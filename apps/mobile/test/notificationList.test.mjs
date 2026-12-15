@@ -21,14 +21,13 @@ const notice = (fields) => ({
   ...fields,
 })
 const pr = {
-  id: 'check:u:1',
+  id: 'review:u:1',
   taskId: '',
   sessionId: '',
-  kind: 'check',
+  kind: 'review',
   title: 'Fix login',
-  body: 'Checks failed',
+  body: 'Review requested from you',
   url: 'https://github.com/a/b/pull/7',
-  repoId: 'r1',
 }
 
 test('every paired host’s notices are one list, newest first, and unpaired hosts are left out', () => {
@@ -47,26 +46,13 @@ test('every paired host’s notices are one list, newest first, and unpaired hos
 })
 
 test('a pull request notice is worded and opened as the desktop does', () => {
-  const [check, review] = notificationRows(
-    {
-      a: [
-        { ...pr, at: 2 },
-        { ...pr, id: 'review:u:1', kind: 'review', body: 'Review requested from you', repoId: undefined, at: 1 },
-      ],
-    },
-    ['a'],
-    say,
-  )
-  assert.equal(check.title, 'Checks failed: Fix login')
-  assert.equal(check.detail, '')
-  assert.equal(check.mark, 'error')
-  assert.equal(check.fix, true)
-  assert.equal(check.mutes, 'check')
-  assert.deepEqual(check.target, { kind: 'pull-request', url: pr.url })
-  assert.equal(check.openLabel, 'Open pull request')
+  const [review] = notificationRows({ a: [{ ...pr, at: 1 }] }, ['a'], say)
   assert.equal(review.title, 'Review requested: Fix login')
-  assert.equal(review.fix, false)
+  assert.equal(review.detail, '')
   assert.equal(review.mark, 'info')
+  assert.equal(review.mutes, 'review')
+  assert.deepEqual(review.target, { kind: 'pull-request', url: pr.url })
+  assert.equal(review.openLabel, 'Open pull request')
 })
 
 test('each kind opens what it is about', () => {
@@ -109,13 +95,13 @@ test('rows carry the desktop’s marks, labels and steps', () => {
     say,
   )
   assert.deepEqual(
-    rows.map((row) => [row.mark, row.openLabel, row.fix, row.reminder, row.mutes]),
+    rows.map((row) => [row.mark, row.openLabel, row.reminder, row.mutes]),
     [
-      ['question', 'Open thread', false, false, 'input'],
-      ['error', 'Open thread', false, false, 'failed'],
-      ['reminder', 'Open', false, true, null],
-      ['info', 'Open Usage', false, false, 'usage'],
-      ['model', 'Open Models', false, false, null],
+      ['question', 'Open thread', false, 'input'],
+      ['error', 'Open thread', false, 'failed'],
+      ['reminder', 'Open', true, null],
+      ['info', 'Open Usage', false, 'usage'],
+      ['model', 'Open Models', false, null],
     ],
   )
   // A body that repeats the title is not shown twice.

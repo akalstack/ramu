@@ -39,8 +39,6 @@ export interface NotificationRow {
   target: NoticeTarget | null
   /** What opening it is called, as an English copy key. */
   openLabel: string
-  /** **Fix it** asks a thread to fix a failing check. */
-  fix: boolean
   /** A routine's reminder, which offers **Done** and **Snooze 1 hour**. */
   reminder: boolean
   /** The kind **Don't tell me about this** mutes, or null for what cannot be muted from here. */
@@ -61,7 +59,9 @@ function row(host: string, notice: NeedsYouNotice, say: Say): NotificationRow {
         ? say('New model: {0}', { 0: notice.title })
         : !pullRequest
           ? notice.title
-          : say(notice.kind === 'check' ? 'Checks failed: {0}' : 'Review requested: {0}', { 0: notice.title }),
+          : notice.kind === 'review'
+            ? say('Review requested: {0}', { 0: notice.title })
+            : notice.title,
     detail:
       notice.kind === 'model'
         ? notice.provider
@@ -71,7 +71,7 @@ function row(host: string, notice: NeedsYouNotice, say: Say): NotificationRow {
           ? ''
           : notice.body,
     mark:
-      notice.kind === 'failed' || notice.kind === 'check'
+      notice.kind === 'failed'
         ? 'error'
         : notice.kind === 'done'
           ? 'success'
@@ -93,7 +93,6 @@ function row(host: string, notice: NeedsYouNotice, say: Say): NotificationRow {
             : notice.kind === 'reminder' || notice.kind === 'artifact'
               ? 'Open'
               : 'Open thread',
-    fix: action === 'fix',
     reminder,
     mutes: reminder ? null : needsYouNoticeKind(notice.kind),
   }

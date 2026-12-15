@@ -125,9 +125,7 @@ export interface Services {
   ruleFiles?: RuleFiles
   reviews: ReviewService
   notices?: NeedsYouNotices
-  /** **Fix it** on a notice about a failing check. */
-  noticeFixes?: import('../background/noticeFixes').NoticeFixes
-  /** Sends something the host saw for itself (what has gone quiet) to paired phones, as its failing checks go. */
+  /** Sends something the host saw for itself (what has gone quiet) to paired phones. */
   notifyAlert?: (alert: {
     id: string
     kind: import('@ramu/shared/chat/noticeRouting').NoticeKind

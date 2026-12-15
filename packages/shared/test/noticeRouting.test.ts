@@ -64,8 +64,8 @@ it('sends a reminder on time when the person set its time inside quiet hours', (
 
 it('merges notices into one line, most urgent first', () => {
   expect(mergedNoticeText([{ kind: 'done' }, { kind: 'done' }, { kind: 'done' }])).toBe('3 threads finished')
-  expect(mergedNoticeText([{ kind: 'done' }, { kind: 'input' }, { kind: 'input' }, { kind: 'check' }])).toBe(
-    '2 threads need you, 1 thread finished, 1 pull request has failing checks',
+  expect(mergedNoticeText([{ kind: 'done' }, { kind: 'input' }, { kind: 'input' }, { kind: 'review' }])).toBe(
+    '2 threads need you, 1 thread finished, 1 review is waiting on you',
   )
 })
 
@@ -75,5 +75,5 @@ it('turns a thread’s own notices on or off together, leaving other muted kinds
   expect(threadNoticesOn(['review', 'done', 'failed', 'input'])).toBe(false)
   // One of them still on means setup shows them as on, and turning them on unmutes all three.
   expect(threadNoticesOn(['done', 'failed'])).toBe(true)
-  expect(withThreadNotices(['done', 'failed', 'check'], true)).toEqual(['check'])
+  expect(withThreadNotices(['done', 'failed', 'review'], true)).toEqual(['review'])
 })

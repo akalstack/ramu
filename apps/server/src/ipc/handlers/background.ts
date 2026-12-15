@@ -12,7 +12,6 @@ export const registerBackgroundHandlers: RegisterHandlers = ({
   memory,
   learning,
   notices,
-  noticeFixes,
   resources,
   storage,
   servers,
@@ -130,18 +129,14 @@ export const registerBackgroundHandlers: RegisterHandlers = ({
   'notices.list': { args: z.tuple([]), run: () => notices?.list() ?? [] },
   'notices.dismiss': {
     args: z.tuple([z.string().max(300)]),
-    run: (id: string) => {
-      // Dismissing what Fix it could have dealt with teaches Ramu not to start that kind by itself.
-      noticeFixes?.declined(id)
-      return notices?.dismiss(id)
-    },
+    run: (id: string) => notices?.dismiss(id),
   },
   'notices.clear': { args: z.tuple([]), run: () => notices?.clear() },
+  // Kept for older apps; failing-check notices are no longer raised.
   'notices.fix': {
     args: z.tuple([z.string().min(1).max(500)]),
-    run: (id: string) => {
-      if (!noticeFixes) throw new Error('Fix it is not available on this host.')
-      return noticeFixes.fix(id)
+    run: () => {
+      throw new Error('That was already dealt with.')
     },
   },
 })

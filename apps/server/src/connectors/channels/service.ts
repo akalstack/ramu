@@ -1949,9 +1949,8 @@ ${where}`,
   }
 
   /**
-   * Notices for the person in the owner's direct messages, as one message: a notice alone with its title and, when the
-   * host can fix what it is about, **Fix it**; several as one line ("3 threads finished"). Rejects when the channel
-   * cannot take it now, so the notice goes to the phone instead.
+   * Notices for the person in the owner's direct messages, as one message: a notice alone with its title; several as
+   * one line ("3 threads finished"). Rejects when the channel cannot take it now, so the notice goes to the phone instead.
    */
   async notify(channelId: string, notices: ChannelNotice[]): Promise<void> {
     const channel = this.channel(channelId)
@@ -1963,16 +1962,15 @@ ${where}`,
       notices.length === 1 && only
         ? [title, this.say(only.body)].filter(Boolean).join('\n')
         : this.say(mergedNoticeText(notices))
-    const id = randomUUID().slice(0, 8)
-    const fixable = notices.length === 1 && only?.key && this.host.canFix?.(only.key)
-    const messageId = await transport.send(channel.ownerChat, text, {
-      ...(fixable ? { choices: [{ label: this.say('Fix it'), data: `fix:${id}` }] } : {}),
-      ...loudness(channel, channel.ownerChat, notices.every((notice) => FYI.has(notice.kind)) ? 'never' : 'once'),
-    })
+    const messageId = await transport.send(
+      channel.ownerChat,
+      text,
+      loudness(channel, channel.ownerChat, notices.every((notice) => FYI.has(notice.kind)) ? 'never' : 'once'),
+    )
     const about = notices.flatMap((notice) => (notice.key ? [{ key: notice.key, taskId: notice.taskId ?? '' }] : []))
     if (!messageId || !about.length) return
     const sent: SentNotice = {
-      id,
+      id: randomUUID().slice(0, 8),
       channelId,
       conversationId: channel.ownerChat,
       messageId,
@@ -2007,18 +2005,6 @@ ${where}`,
     }
   }
 
-  /** **Fix it** under a notice: the owner's tap starts the fix, once. */
-  private async fixNotice(channel: SavedChannel, choice: IncomingChoice, id: string): Promise<void> {
-    const entry = this.sentNotices().find((item) => item.id === id && item.channelId === channel.id)
-    const key = entry?.about[0]?.key
-    if (!entry || !key || !this.host.fix || !this.host.canFix?.(key)) {
-      await this.acknowledge(channel.id, choice.conversationId, this.say('That was already dealt with.'))
-      return
-    }
-    await this.host.fix(key)
-    await this.acknowledge(channel.id, choice.conversationId, this.say('Ramu started on a fix. Its thread is in Work.'))
-  }
-
   /**
    * A notice for the owner in their direct messages and in Needs you, on the thread of those direct messages. Without a
    * linked owner there is no such thread, and the channel's card in Settings shows what happened.
@@ -2048,7 +2034,8 @@ ${where}`,
   private async choose(channelId: string, choice: IncomingChoice): Promise<void> {
     const channel = this.channel(channelId)
     if (channel.owner?.id !== choice.sender.id) return
-    if (choice.data.startsWith('fix:')) return this.fixNotice(channel, choice, choice.data.slice(4))
+    if (choice.data.startsWith('fix:'))
+      return this.acknowledge(channel.id, choice.conversationId, this.say('That was already dealt with.'))
     if (choice.data.startsWith('ui:')) return this.answerCard(channelId, choice, choice.data.slice(3))
     if (choice.data.startsWith('act:')) return this.answerAction(channelId, choice, choice.data.slice(4))
     const [action, requestId] = choice.data.split(':')

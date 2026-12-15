@@ -25,7 +25,6 @@ const KIND_LABELS: Record<Exclude<NoticeKind, 'quiet'>, string> = {
   failed: 'Threads that failed',
   done: 'Threads that finished',
   scheduled: 'Routine runs',
-  check: 'Failing checks on your pull requests',
   review: 'Reviews waiting on you',
   usage: 'Plans near their limit',
   artifacts: 'Artifact notifications',
@@ -115,7 +114,7 @@ export function NotificationSettings({ draft, onChange, busy }: DraftProps) {
         <SettingsLabel
           title={t('Quiet until needed')}
           help={t(
-            'Only urgent notices reach you: a question, an approval, a failure or a failing check. Everything else waits in Needs you.',
+            'Only urgent notices reach you: a question, an approval or a failure. Everything else waits in Needs you.',
           )}
         />
         <Switch
