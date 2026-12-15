@@ -1,7 +1,6 @@
 // Archived threads on the phone: kept out of every list, read a page at a time on the Archived screen, and held
 // only while one is open. No React Native in here.
 import {
-  archivedByName,
   archivedCursor,
   archivedOrder,
   isArchivedThread,
@@ -72,18 +71,12 @@ export function archivedRows(
 export const moreArchived = (pages: Readonly<Record<string, ArchivedHostPages>>) =>
   Object.values(pages).some((held) => held.remaining > 0)
 
-/**
- * "Archived by …" for a row and for the bar an archived thread opens with: the archiving thread by name, "you", Ramu,
- * or plain "Archived" when it was not recorded.
- */
+/** "Archived by …" for a row and for the bar an archived thread opens with: "you", Ramu, or plain "Archived". */
 export function archivedByText(
   by: ArchivedBy | null | undefined,
-  titleOf: (taskId: string) => string | undefined,
   say: (text: string, values?: TranslationValues) => string,
 ): string {
-  const name = archivedByName(by, titleOf)
-  if (name.kind === 'thread') return say('Archived by {0}', { 0: name.title })
-  if (name.kind === 'person') return say('Archived by you')
-  if (name.kind === 'ramu') return say('Archived by Ramu')
+  if (by?.kind === 'person') return say('Archived by you')
+  if (by?.kind === 'ramu') return say('Archived by Ramu')
   return say('Archived')
 }

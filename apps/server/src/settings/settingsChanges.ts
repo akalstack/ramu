@@ -40,10 +40,10 @@ interface Sessions {
 const pageLabel = (section: SettingsMenuId) => SETTINGS_MENU.find((entry) => entry.id === section)?.label ?? section
 
 /**
- * Settings that decide how long agents run on their own, which browser and sign-ins they use, or which tools they can
- * call. An agent may ask, but the person presses Apply in every access mode, Full access included.
+ * Settings that decide how long agents run on their own, which browser and sign-ins they use, which tools they can
+ * call, or how soon cleanup archives the person's threads. An agent may ask, but the person presses Apply in every access mode, Full access included.
  */
-const ALWAYS_ASKS = /^(?:goals|agentBrowser)\./
+const ALWAYS_ASKS = /^(?:(?:goals|agentBrowser)\.|doneArchiveDays$)/
 
 /** A setting's constraints for an agent: the values it may ask for, without Settings' own annotations. */
 function allowedValues(schema: SettingSchema): SettingSchema {

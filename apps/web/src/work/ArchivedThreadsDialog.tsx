@@ -99,7 +99,6 @@ export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
     error: !!failed,
   })
   const sourceOf = (host: string) => sources.find((source) => source.host === host)
-  const titleOf = (host: string) => (taskId: string) => sourceOf(host)?.tasks.find((task) => task.id === taskId)?.title
   const hostName = (host: string) => computers.find((computer) => computer.id === host)?.name
 
   const hide = (key: string, gone: boolean) =>
@@ -179,7 +178,7 @@ export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
     [
       threadProjectName(sourceOf(row.host)?.projects ?? [], task.projectId),
       many ? hostName(row.host) : undefined,
-      archivedByText(task.archivedBy, titleOf(row.host)),
+      archivedByText(task.archivedBy),
     ]
       .filter(Boolean)
       .join(' · ')

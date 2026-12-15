@@ -79,11 +79,8 @@ it('takes a row off the page at once when it is unarchived or deleted, and drops
   expect(archivedRows(archives, new Set([archivedRowKey('mini', 'a')])).map((row) => row.task.id)).toEqual(['b'])
 })
 
-it('says who archived a thread: the thread by its current title, you, Ramu, or only that it is archived', () => {
-  const titles = (id: string) => (id === 'lead' ? 'Lead renamed' : undefined)
-  expect(archivedByText({ kind: 'thread', taskId: 'lead', title: 'Lead' }, titles)).toBe('Archived by Lead renamed')
-  expect(archivedByText({ kind: 'thread', taskId: 'deleted', title: 'Old lead' }, titles)).toBe('Archived by Old lead')
-  expect(archivedByText({ kind: 'person' }, titles)).toBe('Archived by you')
-  expect(archivedByText({ kind: 'ramu' }, titles)).toBe('Archived by Ramu')
-  expect(archivedByText(null, titles)).toBe('Archived')
+it('says who archived a thread: you, Ramu, or only that it is archived', () => {
+  expect(archivedByText({ kind: 'person' })).toBe('Archived by you')
+  expect(archivedByText({ kind: 'ramu' })).toBe('Archived by Ramu')
+  expect(archivedByText(null)).toBe('Archived')
 })

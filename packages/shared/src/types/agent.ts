@@ -638,12 +638,12 @@ type AgentEventBody =
       /** Threads started together for one request report back once, all together, as that request's report. */
       request?: ReportRequest
     }
+  /** Ramu archived a read-only thread this one started, once its report arrived. The card offers Undo. */
+  | { kind: 'thread-archived'; taskId: string; title: string }
   /**
-   * An agent archived a thread with `thread_archive`; `afterTurn` when the thread archived itself, which happens once
-   * its turn ends. The card offers Undo.
+   * An agent marked a thread done with `thread_done`; `afterTurn` when that waits for a turn to end. The card offers
+   * Undo.
    */
-  | { kind: 'thread-archived'; taskId: string; title: string; afterTurn?: boolean }
-  /** An agent marked a thread done with `thread_done`; `afterTurn` as for `thread-archived`. The card offers Undo. */
   | {
       kind: 'thread-done'
       taskId: string

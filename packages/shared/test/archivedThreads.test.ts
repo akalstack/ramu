@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { archivedByName, archivedCursor, archivedThreadsPage } from '../src/archivedThreads'
+import { archivedCursor, archivedThreadsPage } from '../src/archivedThreads'
 
 const archived = (id: string, archivedAt: number | null, title = id) => ({
   id,
@@ -31,13 +31,5 @@ describe('archived threads a page at a time', () => {
 
   it('keeps only titles holding the query, ignoring case', () => {
     expect(archivedThreadsPage(tasks, null, 25, ' SIDEBAR ').page.map((task) => task.id)).toEqual(['a2'])
-  })
-
-  it('names who archived it by the archiving thread’s current title, or the one it had then', () => {
-    const by = { kind: 'thread', taskId: 't', title: 'Then' } as const
-    expect(archivedByName(by, () => 'Now')).toEqual({ kind: 'thread', taskId: 't', title: 'Now' })
-    expect(archivedByName(by, () => undefined)).toMatchObject({ title: 'Then' })
-    expect(archivedByName({ kind: 'person' }, () => undefined)).toEqual({ kind: 'person' })
-    expect(archivedByName(null, () => undefined)).toEqual({ kind: 'unknown' })
   })
 })

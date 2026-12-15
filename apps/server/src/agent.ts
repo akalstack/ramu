@@ -654,7 +654,7 @@ export class AgentService {
     return this.createSession(taskId, scope, settings, 'idle')
   }
 
-  /** A thread an agent archived, as a card with Undo where it was asked. */
+  /** A thread Ramu archived once it reported, as a card with Undo where it was asked. */
   threadArchived(sessionId: string, note: Omit<Extract<AgentEvent, { kind: 'thread-archived' }>, 'kind'>): void {
     this.record(sessionId, { kind: 'thread-archived', ...note })
   }

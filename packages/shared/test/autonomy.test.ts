@@ -32,8 +32,7 @@ describe('autonomy policy', () => {
   })
 
   it('asks for force', () => {
-    expect(autonomyTier('thread_archive', { force: true })).toBe('ask')
-    expect(autonomyTier('thread_archive', {})).toBe('undo')
+    expect(autonomyTier('storage_free', { force: true })).toBe('ask')
   })
 
   it('lets a project ask more, or drop Undo, but never loosen what always asks', () => {

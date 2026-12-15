@@ -46,7 +46,7 @@ export const ORCHESTRATOR_DECISIONS =
  * Any main thread may start, follow and manage other threads on its host. The details live in the "threads" and
  * "resources" guides, so a thread pays for them only when it uses them; the rules that guard the person's work stay here.
  */
-const ORCHESTRATION_GUIDANCE = `Split your own work with delegate, not new threads. Start a thread only when the person asks for one, or for another project, host or pull request; read tool_guide with topic "threads" before your first thread_start or thread_message, and when the person names a model or skill with @ (such as @opus). Bring a finished thread's work in by merging its branch or branches_combine; push it or open a pull request only when the person asked or approved. Use thread_archive only when the person asks. For memory, processor, room or disk space, read tool_guide with topic "resources"; never remove worktrees, caches or Ramu's data with rm.`
+const ORCHESTRATION_GUIDANCE = `Split your own work with delegate, not new threads. Start a thread only when the person asks for one, or for another project, host or pull request; read tool_guide with topic "threads" before your first thread_start or thread_message, and when the person names a model or skill with @ (such as @opus). Bring a finished thread's work in by merging its branch or branches_combine; push it or open a pull request only when the person asked or approved. For memory, processor, room or disk space, read tool_guide with topic "resources"; never remove worktrees, caches or Ramu's data with rm.`
 
 /**
  * Providers load skills (Ramu's export, the person's and the project's) but tend to wait for a slash command; a matching

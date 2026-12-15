@@ -88,7 +88,7 @@ export type ThreadNoteEvent = Extract<
 >
 
 /**
- * The line a thread leaves when an agent marked it done or archived it, or when it started after waiting for room, and
+ * The line a thread leaves when an agent marked it done, Ramu archived it, or when it started after waiting for room, and
  * whether it can still be undone. `task` is the thread as it is now: restored or reopened since reads as undone.
  */
 export function threadNote(
@@ -100,11 +100,9 @@ export function threadNote(
   if (event.kind === 'thread-room-started') return { text: '“{0}” started.', values, undoable: false }
   const done = event.kind === 'thread-done'
   const applied = !undone && (task === undefined || (done ? !!task.doneAt : task.status === 'archived'))
-  if (!applied && (undone || !event.afterTurn)) return { text: 'Kept “{0}” open.', values, undoable: false }
+  if (!applied && (undone || !(done && event.afterTurn))) return { text: 'Kept “{0}” open.', values, undoable: false }
   const text = !applied
-    ? done
-      ? 'Marks “{0}” done when this turn ends.'
-      : 'Archives “{0}” when this turn ends.'
+    ? 'Marks “{0}” done when this turn ends.'
     : done
       ? event.reason === 'delivered'
         ? 'Delivered, so “{0}” moved to Done.'

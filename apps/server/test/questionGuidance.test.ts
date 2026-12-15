@@ -182,7 +182,7 @@ it('has threads end delivered work with thread_done, and archive other threads o
   expect(sessionGuidance({ ...base, done: false })).not.toContain('thread_done')
   const managing = sessionGuidance({ ...base, orchestration: true })
   expect(managing).toContain('call thread_done as your last step')
-  expect(managing).toContain('Use thread_archive only when the person asks')
+  expect(managing).not.toContain('thread_archive')
 })
 
 it('tells a thread to commit finished work, and to push or open a pull request only when asked', () => {

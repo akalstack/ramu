@@ -654,7 +654,7 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id, z.boolean(), z.boolean().optional(), z.boolean().optional()]),
       run: (t: string, done: boolean, stopTurn = false, byAgent = false) => {
         // Undo on the card of a thread that marks itself done after its turn keeps it open instead.
-        if (!done) threads?.cancelArchive(t)
+        if (!done) threads?.cancelDone(t)
         return setDone(t, done, stopTurn, byAgent)
       },
     },
@@ -663,7 +663,7 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
       args: z.union([z.tuple([id, z.boolean()]), z.tuple([id, z.boolean(), archivedBySchema])]),
       run: (t: string, archived: boolean, by?: ArchivedBy) => {
         // Undo on the card of a thread that archives itself after its turn keeps it open instead.
-        if (!archived) threads?.cancelArchive(t)
+        if (!archived) threads?.cancelDone(t)
         return setArchived(t, archived, by)
       },
     },

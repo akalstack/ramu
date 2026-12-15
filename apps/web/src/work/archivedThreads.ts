@@ -1,11 +1,5 @@
 // The Archived page's rows: each host's archived threads read a page at a time, shown as one list newest first.
-import {
-  archivedByName,
-  archivedCursor,
-  archivedOrder,
-  type ArchivedBy,
-  type ArchivedCursor,
-} from '@ramu/shared/archivedThreads'
+import { archivedCursor, archivedOrder, type ArchivedBy, type ArchivedCursor } from '@ramu/shared/archivedThreads'
 import type { Task } from '@ramu/shared/types'
 import { t } from '../i18n'
 
@@ -50,14 +44,9 @@ export function archivedRows(
 export const moreArchived = (archives: Readonly<Record<string, HostArchive>>) =>
   Object.values(archives).some((archive) => archive.remaining > 0)
 
-/**
- * Who archived a thread, as its row and its bar say it: the thread that did (by its current title while it is still
- * here), you, or Ramu; an archive from before this was recorded says only that it is archived.
- */
-export function archivedByText(by: ArchivedBy | null | undefined, titleOf: (taskId: string) => string | undefined) {
-  const name = archivedByName(by, titleOf)
-  if (name.kind === 'thread') return t('Archived by {0}', { 0: name.title })
-  if (name.kind === 'person') return t('Archived by you')
-  if (name.kind === 'ramu') return t('Archived by Ramu')
+/** Who archived a thread, as its row and its bar say it: you or Ramu, else only that it is archived. */
+export function archivedByText(by: ArchivedBy | null | undefined) {
+  if (by?.kind === 'person') return t('Archived by you')
+  if (by?.kind === 'ramu') return t('Archived by Ramu')
   return t('Archived')
 }

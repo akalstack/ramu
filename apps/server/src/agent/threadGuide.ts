@@ -37,7 +37,7 @@ thread_message reaches any thread here by its threadId; a thread in another proj
 ${ORCHESTRATOR_DECISIONS}
 
 Finishing threads
-When the person asks to merge or push a finished thread's work, merge its branch (or combine several with branches_combine) and push it, or open a pull request, with git, gh or the pull request tools. thread_done marks a finished thread done by its threadId; thread_update changes a thread's state, title, place in line or, while it waits, its brief and model. Archiving is the person's: use thread_archive only when they ask; thread_unarchive brings one back.`
+When the person asks to merge or push a finished thread's work, merge its branch (or combine several with branches_combine) and push it, or open a pull request, with git, gh or the pull request tools. thread_done marks a finished thread done by its threadId; thread_update changes a thread's state, title, place in line or, while it waits, its brief and model. Archiving is the person's and no tool does it: tell them to use Archive in the thread list. thread_unarchive brings one back.`
 
 /** A thread frees disk space through Ramu's own measurements, never with rm on its folders. */
 const STORAGE_GUIDE =

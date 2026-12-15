@@ -137,6 +137,7 @@ it('waits for Apply even in Full access for an agent’s own limits, its browser
   for (const [path, value] of [
     ['agentBrowser.agentBrowser', 'provider'],
     ['agentBrowser.defaultProfileId', 'signed-in'],
+    ['doneArchiveDays', 3],
     ['goals.maxTurns', (saved.goals.maxTurns ?? 0) + 1],
   ] as const) {
     const before = structuredClone(saved)

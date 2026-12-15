@@ -49,8 +49,8 @@ describe('the line a thread leaves', () => {
   })
 
   it('waits for the turn to end when a thread did it to itself', () => {
-    expect(threadNote({ ...done, kind: 'thread-archived', afterTurn: true }, task())).toMatchObject({
-      text: 'Archives “{0}” when this turn ends.',
+    expect(threadNote({ ...done, afterTurn: true }, task())).toMatchObject({
+      text: 'Marks “{0}” done when this turn ends.',
       undoable: true,
     })
   })
