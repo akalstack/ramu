@@ -301,6 +301,7 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
     agents.refreshAccountUsage = (provider) =>
       Promise.all([accountUsage.refresh(provider), providers.accountLogins().catch(() => undefined)]).then(() => {})
     agents.apiKeyLogins = () => providers.apiKeyLogins()
+    agents.accountLogins = () => providers.accountLogins()
     // An upgrade or downgrade changes which models a login offers and how its usage is counted: read both again now.
     const planChanged = (provider: AgentProvider, accountId: string) => {
       agents.modelNews?.accessChanged(provider)

@@ -4771,3 +4771,122 @@ describe('one reply to a message, and no loops', () => {
     expect(submitted).toHaveLength(1)
   })
 })
+
+describe('thread_start login selection', () => {
+  const providerBinaries = {
+    'claude-code': {
+      binary: '',
+      defaultAccountName: 'Personal',
+      accounts: [
+        { id: 'work', name: 'Work' },
+        { id: 'off', name: 'Disabled', enabled: false },
+      ],
+      accountOrder: ['default', 'work', 'off'],
+    },
+    codex: {
+      binary: '',
+      defaultAccountName: 'Codex Main',
+      accounts: [{ id: 'codex-work', name: 'Codex Work' }],
+      accountOrder: ['default', 'codex-work'],
+    },
+  }
+
+  it('starts threads on the chosen login by name or id (whole-call and per-thread) and keeps helpers on another login as threads', async () => {
+    await callerIn(api)
+    ws.setAppState('app-preferences', { providerBinaries })
+    const { call } = tools('caller')
+
+    // Whole-call login with explicit model
+    const whole = await call('thread_start', {
+      model: 'opus',
+      login: 'Work',
+      threads: [{ prompt: 'Review auth', checkout: 'worktree' }],
+    })
+    expect(whole.started[0]).toMatchObject({ provider: 'claude-code', model: 'opus', accountId: 'work' })
+    expect(sessions.get('started-1')!.settings).toMatchObject({
+      provider: 'claude-code',
+      model: 'opus',
+      accountId: 'work',
+    })
+
+    // Per-thread login overriding whole-call login, and a helper on a different login than the caller runs as a thread (not native subagent)
+    const perThread = await call('thread_start', {
+      model: 'opus',
+      login: 'Personal',
+      threads: [
+        { prompt: 'Check billing', login: 'work' },
+        { prompt: 'Check ui', checkout: 'worktree' },
+      ],
+    })
+    expect(perThread.subagents).toBeUndefined()
+    expect(perThread.started).toHaveLength(2)
+    expect(sessions.get('started-2')!.settings.accountId).toBe('work')
+    expect(sessions.get('started-3')!.settings.accountId).toBe('default')
+  })
+
+  it('refuses disabled, unknown, or wrong-provider logins without falling back', async () => {
+    await callerIn(api)
+    ws.setAppState('app-preferences', { providerBinaries })
+    const { call } = tools('caller')
+
+    await expect(
+      call('thread_start', { model: 'opus', login: 'Disabled', threads: [{ prompt: 'Test', checkout: 'worktree' }] }),
+    ).rejects.toThrow(/turned off/)
+
+    await expect(
+      call('thread_start', { model: 'opus', login: 'Codex Work', threads: [{ prompt: 'Test', checkout: 'worktree' }] }),
+    ).rejects.toThrow(/login for Codex, not Claude/)
+
+    await expect(
+      call('thread_start', { model: 'opus', login: 'Nope', threads: [{ prompt: 'Test', checkout: 'worktree' }] }),
+    ).rejects.toThrow(/not an enabled Claude login/)
+  })
+
+  it('keeps Models for started threads rules winning over an agent login choice, and sizes on the login provider when no rule overrides', async () => {
+    await callerIn(api)
+    const resetsAt = Date.now() + 2 * 3_600_000
+    usageReadings = [
+      { provider: 'claude-code', window: 'five_hour', usedPercent: 90, resetsAt, status: 'warning', updatedAt: 1 },
+      { provider: 'codex', window: 'five_hour', usedPercent: 5, resetsAt, status: 'ok', updatedAt: 1 },
+    ]
+    const rules = { providers: [], strong: null, mid: null, small: null, switchProviders: 'room' as const }
+
+    // No person rule for mid: agent chose login 'Work' on Claude without model -> stays on Claude (does not switch to Codex)
+    ws.setAppState('app-preferences', { providerBinaries, startedThreads: rules })
+    await tools('caller').call('thread_start', {
+      login: 'Work',
+      threads: [{ prompt: 'Add the dueDate column' }],
+    })
+    expect(sessions.get('started-1')!.settings).toMatchObject({ provider: 'claude-code', accountId: 'work' })
+
+    // Person rule sets mid to Codex with accountId 'codex-work': person's rule wins over agent's login
+    ws.setAppState('app-preferences', {
+      providerBinaries,
+      startedThreads: {
+        ...rules,
+        mid: { provider: 'codex', model: 'gpt-5.5', effort: 'low', accountId: 'codex-work' },
+      },
+    })
+    await tools('caller').call('thread_start', {
+      login: 'Work',
+      threads: [{ prompt: 'Add the dueDate index' }],
+    })
+    expect(sessions.get('started-2')!.settings).toMatchObject({
+      provider: 'codex',
+      model: 'gpt-5.5',
+      accountId: 'codex-work',
+    })
+
+    // Person allows only Codex: agent's Claude login without model is refused
+    ws.setAppState('app-preferences', {
+      providerBinaries,
+      startedThreads: { ...rules, providers: ['codex'] },
+    })
+    await expect(
+      tools('caller').call('thread_start', {
+        login: 'Work',
+        threads: [{ prompt: 'Add the dueDate filter' }],
+      }),
+    ).rejects.toThrow(/not allowed for threads agents start/)
+  })
+})

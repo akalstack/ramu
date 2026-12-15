@@ -40,6 +40,8 @@ When a thread hits a limit, Ramu moves it on its own only to a login that uses a
 
 At 80% of a limit, a chip above the message box says so. To switch login, open the model menu under the message box: the **Account** row shows each login's label and how much room it has, and the thread moves over with its conversation.
 
+An AI agent starting a thread with `thread_start` can also pick an enabled login by its display name or id (`login`, listed per provider with its remaining room in `agent_models`), per thread or as a call default, and the thread keeps that login for its run until you change it. Logins turned off or belonging to a different provider than the thread's model are refused, your own choices in **Models for started threads** still win where set, and Ramu still never switches to another subscription login by itself at a limit.
+
 ### API keys
 
 Claude Code, Codex, Cursor and OpenCode logins can use an API key instead of a subscription: choose the key button on a login, or **Use an API key** beside a signed-out one. Usage is billed to the key, and a key login gives threads somewhere to go when your plan runs out. Keys stay in the host's OS credential store (Codex keeps its own). **Remove key** returns the login to its subscription.

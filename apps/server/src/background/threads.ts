@@ -4,7 +4,7 @@ import { reportKind } from '@ramu/shared/chat/threadReports'
 import { questionStates } from '@ramu/shared/chat/questions'
 import { DEFAULT_REPORTS_TOGETHER_SECONDS } from '@ramu/shared/reportGathering'
 import { createHash, randomUUID } from 'node:crypto'
-import { withUsableLogin } from '../providers/providerBinaries'
+import { identityConfiguration, withUsableLogin } from '../providers/providerBinaries'
 import { providerAdapter } from '../providers/adapters'
 import { crossHostWarning } from '@ramu/shared/identities'
 import { PROJECT_NAME } from '@ramu/shared/stacks'
@@ -31,7 +31,7 @@ import {
 import { routeByName } from '@ramu/shared/workspace/projectRouting'
 import { agentModelList, findModelByHandle, modelHandle, modelHandles } from '@ramu/shared/chat/modelChoice'
 import { projectHolding } from './terminalProjects'
-import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
+import { AGENT_PROVIDERS, providerName, resolveProviderLogin } from '@ramu/shared/providers/providers'
 import {
   DEFAULT_PULL_REQUEST_REVIEW_PREFERENCES,
   NO_PROJECT,
@@ -206,6 +206,14 @@ const MODEL_CHOICE = {
       "A model handle from agent_models, from any provider signed in here (or, with host, from that host's own). Without it a thread here runs a model Ramu sizes to its task (see thread_start), and one on another host keeps this thread's model when that host has it, or uses its own default.",
     ),
   effort: EFFORT.optional().describe('The reasoning effort for that model.'),
+  login: z
+    .string()
+    .min(1)
+    .max(120)
+    .optional()
+    .describe(
+      'A provider login by its display name or id from agent_models, as the default for threads in this call that name none. Leave it out to use the default login.',
+    ),
 }
 
 const SUBAGENT_CHOICE = z
@@ -413,6 +421,8 @@ export interface ThreadRequest {
   askPerson?: boolean
   /** Its own model, named in its brief with @, by a skill it runs or picked for its size and room, instead of the call's. */
   settings?: AgentSettings
+  /** A provider login by display name or id from agent_models, for this thread. */
+  login?: string
 }
 
 interface Planned extends ThreadRequest {
@@ -541,6 +551,7 @@ const routed = (entry: Planned, settings: AgentSettings) => {
     provider: own.provider,
     ...(own.model ? { model: own.model } : {}),
     ...(own.effort ? { effort: own.effort } : {}),
+    ...(own.accountId ? { accountId: own.accountId } : {}),
   }
 }
 
@@ -854,6 +865,14 @@ const thread = z.object({
   effort: EFFORT.optional().describe(
     'For a part: the reasoning effort for its model. Otherwise use effort for the whole call.',
   ),
+  login: z
+    .string()
+    .min(1)
+    .max(120)
+    .optional()
+    .describe(
+      'A provider login by its display name or id from agent_models, for this thread (on this host). Leave it out to use the call login or the default login.',
+    ),
   checkout: z
     .enum(['default', 'current', 'worktree'])
     .optional()
@@ -2018,7 +2037,10 @@ With continue (the default), a thread with no project moves into this project wh
             subagent: SUBAGENT_CHOICE,
           },
         },
-        ({ threads: asked, request, access, host, model, effort, requestId, reportBack, race, subagent }, extra) =>
+        (
+          { threads: asked, request, access, host, model, effort, login, requestId, reportBack, race, subagent },
+          extra,
+        ) =>
           this.once(sessionId, 'thread_start', requestId, async () => {
             if (reportBack === false && (race || host || asked.some((entry) => entry.id || entry.needs?.length)))
               throw new Error(
@@ -2029,16 +2051,21 @@ With continue (the default), a thread with no project moves into this project wh
               throw new Error(
                 'A skill runs as a helper of this thread on this host: leave skill out of a race, parts or a start on another host.',
               )
-            const threads = race ? await this.raceThreads(asked, race, { host, model }) : asked
+            const threads = race ? await this.raceThreads(asked, race, { host, model, login }) : asked
             // Threads named by id are parts of one request, planned together on one card.
             if (parts)
-              return this.proposeParts(sessionId, threads, { request, access, host, model, effort }, extra.signal)
+              return this.proposeParts(
+                sessionId,
+                threads,
+                { request, access, host, model, effort, login },
+                extra.signal,
+              )
             const skilled =
               race || host ? { threads, skills: [] } : await this.skillThreads(sessionId, threads, { access, model })
             const started = await this.startThreads(
               sessionId,
               skilled.threads,
-              { access, host, model, effort, reportBack, helpers: !race, subagent, request },
+              { access, host, model, effort, login, reportBack, helpers: !race, subagent, request },
               extra.signal,
             )
             const out = skilled.skills.length ? { ...started, skills: skilled.skills } : started
@@ -3266,6 +3293,7 @@ With continue (the default), a thread with no project moves into this project wh
       host?: string
       model?: string
       effort?: z.infer<typeof EFFORT>
+      login?: string
     },
     signal: AbortSignal,
   ) {
@@ -3308,6 +3336,9 @@ With continue (the default), a thread with no project moves into this project wh
           throw new Error(`The part "${id}" cannot have more access than this thread.`)
         const model = rest.model ?? call.model
         const effort = rest.effort ?? call.effort
+        const login = rest.login ?? call.login
+        if (host && login)
+          throw new Error(`A login can only be chosen on this host; leave login out for the part "${id}".`)
         return {
           id,
           project,
@@ -3321,12 +3352,17 @@ With continue (the default), a thread with no project moves into this project wh
           ...(access ? { access } : {}),
           ...(model ? { model } : {}),
           ...(effort ? { effort } : {}),
+          ...(login ? { login } : {}),
         }
       },
     )
     const request = call.request?.trim()
     if (!request) throw new Error("With parts, pass request: the person's request in one line, shown on the card.")
-    const placed = await this.partModels(await this.placeParts(parts, { sessionId, signal }), caller.settings)
+    const placed = await this.partModels(
+      await this.placeParts(parts, { sessionId, signal }),
+      caller.settings,
+      caller.taskId,
+    )
     const split = await this.splits.propose(
       { taskId: caller.taskId, sessionId },
       { request, parts: placed },
@@ -3356,17 +3392,25 @@ With continue (the default), a thread with no project moves into this project wh
    * names: a part here against this host's models, a part elsewhere against that host's own when it lists them.
    */
   private async partModels<
-    T extends { id: string; access?: AgentSettings['access']; model?: string; effort?: z.infer<typeof EFFORT> } & Pick<
-      SplitPartRequest,
-      'remote'
-    >,
-  >(parts: T[], base: AgentSettings): Promise<(T & Pick<SplitPartRequest, 'settings'>)[]> {
+    T extends {
+      id: string
+      access?: AgentSettings['access']
+      model?: string
+      effort?: z.infer<typeof EFFORT>
+      login?: string
+    } & Pick<SplitPartRequest, 'remote'>,
+  >(parts: T[], base: AgentSettings, taskId?: string): Promise<(T & Pick<SplitPartRequest, 'settings'>)[]> {
     return Promise.all(
       parts.map(async (part) => {
-        if (!part.access && !part.model && !part.effort) return part
+        if (!part.access && !part.model && !part.effort && !part.login) return part
         if (!part.remote) {
           const asked = { ...base, ...(part.access ? { access: part.access } : {}) }
-          return { ...part, settings: await this.localModel(asked, part.model, part.effort) }
+          let settings = await this.localModel(asked, part.model, part.effort)
+          if (part.login) {
+            const resolved = await this.resolveLogin(part.login, settings.provider, taskId)
+            settings = { ...settings, accountId: resolved.accountId }
+          }
+          return { ...part, settings }
         }
         if (!part.model) return part
         const wanted = part.model.trim().replace(/^@/, '').toLowerCase()
@@ -4434,13 +4478,13 @@ With continue (the default), a thread with no project moves into this project wh
   private async raceThreads(
     threads: z.infer<typeof thread>[],
     handles: string[],
-    { host, model }: { host?: string; model?: string },
+    { host, model, login }: { host?: string; model?: string; login?: string },
   ): Promise<z.infer<typeof thread>[]> {
     const [task] = threads
     if (threads.length !== 1 || !task || task.id || task.needs?.length)
       throw new Error('A race runs one task: pass one thread, without id or needs.')
-    if (host || model || task.readOnly || task.subject)
-      throw new Error('A race picks its own models on this host: leave out host, model, readOnly and subject.')
+    if (host || model || login || task.login || task.readOnly || task.subject)
+      throw new Error('A race picks its own models on this host: leave out host, model, login, readOnly and subject.')
     const models = (await this.agents.catalog()).flatMap((catalog) => catalog.models)
     const unknown = handles.filter((handle) => !findModelByHandle(models, handle))
     if (unknown.length)
@@ -4529,17 +4573,46 @@ With continue (the default), a thread with no project moves into this project wh
     )
   }
 
+  /** Resolves an agent's `login` choice (display name, email, or id) against enabled, identity-allowed logins. */
+  private async resolveLogin(
+    wantedLogin: string,
+    provider: AgentSettings['provider'],
+    taskId?: string,
+  ): Promise<{ accountId: string; name: string }> {
+    const binaries = this.workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).providerBinaries
+    const restricted = binaries && taskId ? identityConfiguration(binaries, taskId) : undefined
+    const logins = await this.agents.accountLogins?.().catch(() => undefined)
+    return resolveProviderLogin(wantedLogin, provider, binaries, {
+      restricted,
+      logins,
+      apiKeyLogins: this.agents.apiKeyLogins?.(),
+    })
+  }
+
   /**
    * Threads whose model nobody named run on the person's model for their task's size, else one sized to it, on an
    * allowed provider with room, as Settings › Models › Models for started threads says. The start card says which and
    * why. A model the agent named must be from an allowed provider; a skill's model that is not falls back to routing.
    */
-  private async routeModels(planned: Planned[], base: AgentSettings, callModel: boolean): Promise<Planned[]> {
+  private async routeModels(
+    planned: Planned[],
+    base: AgentSettings,
+    callModel: boolean,
+    callerTaskId?: string,
+    callLogin?: string,
+  ): Promise<Planned[]> {
     const prefs = this.workspace.getAppState<Partial<AppPreferences>>('app-preferences', {})
     const rules = startedThreadRules(prefs)
     if (callModel) {
       this.mustAllow(prefs, base, 'model')
-      return planned
+      return Promise.all(
+        planned.map(async (entry) => {
+          if (!entry.login) return entry
+          const own = entry.settings ?? base
+          const resolved = await this.resolveLogin(entry.login, own.provider, callerTaskId)
+          return { ...entry, settings: { ...own, accountId: resolved.accountId } }
+        }),
+      )
     }
     const catalogs = await this.agents.catalog()
     const readings = this.agents.usage?.all?.() ?? []
@@ -4559,71 +4632,107 @@ With continue (the default), a thread with no project moves into this project wh
     // Models Ramu may pick: models listed in Providers, less the ones Ramu may not pick by itself.
     const mayPick = (model: AgentModel) => orchestrationAllows(prefs, model)
     const narrowed = catalogs.some((catalog) => catalog.models.some((model) => !model.isLegacy && !mayPick(model)))
-    return planned.map((entry) => {
-      const allowed = allowedProviders(prefs)
-      if (entry.settings && providerAllowed(allowed, entry.settings.provider)) return entry
-      if (prefs.modelPerTask === false && !entry.settings && providerAllowed(allowed, base.provider)) return entry
-      const size = taskSize(entry.prompt)
-      const routed = routeModel(catalogs, readings, size, base.provider, {
-        switchProviders: rules.switchProviders,
-        now,
-        paid,
-        allowed,
-        pick: prefs.modelPerTask === false ? null : rules[size],
-        mayPick,
-      })
-      if (!routed) {
-        this.mustAllow(prefs, base, 'routing')
+    return Promise.all(
+      planned.map(async (entry) => {
+        const allowed = allowedProviders(prefs)
+        const entryLogin = entry.login ?? callLogin
+        if (entry.settings && providerAllowed(allowed, entry.settings.provider)) {
+          if (!entryLogin) return entry
+          const resolved = await this.resolveLogin(entryLogin, entry.settings.provider, callerTaskId)
+          return { ...entry, settings: { ...entry.settings, accountId: resolved.accountId } }
+        }
+        const resolvedLogin = entryLogin ? await this.resolveLogin(entryLogin, base.provider, callerTaskId) : null
+        if (prefs.modelPerTask === false && !entry.settings && providerAllowed(allowed, base.provider)) {
+          return resolvedLogin ? { ...entry, settings: { ...base, accountId: resolvedLogin.accountId } } : entry
+        }
+        const size = taskSize(entry.prompt)
+        const pick = prefs.modelPerTask === false ? null : rules[size]
+        let routed = routeModel(catalogs, readings, size, base.provider, {
+          switchProviders: rules.switchProviders,
+          now,
+          paid,
+          allowed,
+          pick,
+          mayPick,
+        })
+        // When the agent chose a login (without a model) and no person rule overrides it, keep routing on that login's
+        // provider rather than switching providers away from the chosen login.
+        if (resolvedLogin && routed?.why !== 'rule') {
+          this.mustAllow(prefs, base, 'model')
+          routed = routeModel(catalogs, readings, size, base.provider, {
+            switchProviders: 'never',
+            now,
+            paid,
+            allowed: new Set([base.provider]),
+            pick: null,
+            mayPick,
+          })
+        }
+        if (!routed) {
+          this.mustAllow(prefs, base, 'routing')
+          const { settings: _skillModel, ...rest } = entry
+          const withLogin = resolvedLogin
+            ? { ...rest, settings: { ...base, accountId: resolvedLogin.accountId } }
+            : rest
+          if (!narrowed) return withLogin
+          // An empty model is the provider's default.
+          const own = catalogs
+            .find((catalog) => catalog.provider === base.provider)
+            ?.models.find((model) => (base.model ? model.id === base.model : model.isDefault))
+          const name = own?.name ?? (base.model || `${providerName(base.provider)}'s default model`)
+          return {
+            ...withLogin,
+            routing: {
+              model: name,
+              size,
+              why: 'fallback' as const,
+              fromList: true as const,
+              rule: `Models for started threads › Models Ramu may pick: none of the allowed models fits on an allowed, signed-in provider, so it stays on the starting thread's model, ${name}`,
+            },
+          }
+        }
         const { settings: _skillModel, ...rest } = entry
-        if (!narrowed) return rest
-        // An empty model is the provider's default.
-        const own = catalogs
-          .find((catalog) => catalog.provider === base.provider)
-          ?.models.find((model) => (base.model ? model.id === base.model : model.isDefault))
-        const name = own?.name ?? (base.model || `${providerName(base.provider)}'s default model`)
+        const listed = narrowed && routed.why !== 'rule'
+        const routing = {
+          model: routed.model.name,
+          size: routed.size,
+          why: routed.why,
+          ...(listed ? { fromList: true as const } : {}),
+          rule: routingRule(
+            routed.why,
+            routed.size,
+            rules.switchProviders,
+            allowed,
+            base.provider,
+            listed ? { model: routed.model.name } : undefined,
+          ),
+        }
+        const accountId =
+          routed.why === 'rule'
+            ? (routed.accountId ?? (routed.model.provider === base.provider ? resolvedLogin?.accountId : undefined))
+            : resolvedLogin?.accountId
+        if (
+          routed.model.provider === base.provider &&
+          routed.model.id === base.model &&
+          routed.why !== 'rule' &&
+          (!accountId || accountId === base.accountId)
+        )
+          return listed ? { ...rest, routing } : rest
+        // Another provider signs in with its own login, which the project's identity picks when the thread starts.
+        const { accountId: _accountId, ...other } = base
         return {
           ...rest,
-          routing: {
-            model: name,
-            size,
-            why: 'fallback' as const,
-            fromList: true as const,
-            rule: `Models for started threads › Models Ramu may pick: none of the allowed models fits on an allowed, signed-in provider, so it stays on the starting thread's model, ${name}`,
+          settings: {
+            ...(routed.model.provider === base.provider ? base : other),
+            provider: routed.model.provider,
+            model: routed.model.id,
+            effort: routed.effort,
+            ...(accountId ? { accountId } : {}),
           },
+          routing,
         }
-      }
-      const { settings: _skillModel, ...rest } = entry
-      const listed = narrowed && routed.why !== 'rule'
-      const routing = {
-        model: routed.model.name,
-        size: routed.size,
-        why: routed.why,
-        ...(listed ? { fromList: true as const } : {}),
-        rule: routingRule(
-          routed.why,
-          routed.size,
-          rules.switchProviders,
-          allowed,
-          base.provider,
-          listed ? { model: routed.model.name } : undefined,
-        ),
-      }
-      if (routed.model.provider === base.provider && routed.model.id === base.model && routed.why !== 'rule')
-        return listed ? { ...rest, routing } : rest
-      // Another provider signs in with its own login, which the project's identity picks when the thread starts.
-      const { accountId: _accountId, ...other } = base
-      return {
-        ...rest,
-        settings: {
-          ...(routed.model.provider === base.provider ? base : other),
-          provider: routed.model.provider,
-          model: routed.model.id,
-          effort: routed.effort,
-          ...(routed.accountId ? { accountId: routed.accountId } : {}),
-        },
-        routing,
-      }
-    })
+      }),
+    )
   }
 
   /**
@@ -4684,6 +4793,7 @@ With continue (the default), a thread with no project moves into this project wh
   private nativeHelper(caller: AgentSessionInfo, entry: Planned, settings: AgentSettings): NativeHelper | null {
     const own = caller.settings.provider
     if (!entry.helper || !entry.readOnly || settings.provider !== own || !settings.model) return null
+    if ((settings.accountId ?? 'default') !== (caller.settings.accountId ?? 'default')) return null
     const model = providerAdapter(own).native?.subagentModel?.(settings.model)
     if (!model) return null
     return { title: entry.title?.trim() || clipText(entry.prompt.split('\n')[0]!, 80), model, prompt: entry.prompt }
@@ -5047,6 +5157,7 @@ With continue (the default), a thread with no project moves into this project wh
       host,
       model,
       effort,
+      login,
       reportBack = true,
       helpers = false,
       subagent,
@@ -5056,6 +5167,7 @@ With continue (the default), a thread with no project moves into this project wh
       host?: string
       model?: string
       effort?: z.infer<typeof EFFORT>
+      login?: string
       reportBack?: boolean
       /** Threads on a model the agent named start as helpers (see `helperRequests`). */
       helpers?: boolean
@@ -5075,10 +5187,17 @@ With continue (the default), a thread with no project moves into this project wh
       throw new Error(
         `${own.join(', ')} on one thread ${own.length === 1 ? 'is' : 'are'} only for parts with ids. Pass ${own.join(', ')} for the whole call, or start threads that differ in separate calls.`,
       )
+    if (host && (login || threads.some((entry) => entry.login)))
+      throw new Error('A login can only be chosen on this host; leave login out when starting on another host.')
     const caller = this.agents.get(sessionId)
     refuseInHelper(this.db, caller.taskId)
+    const callerTask = this.workspace.getTask(caller.taskId)
     const asked = { ...caller.settings, ...(access ? { access } : {}) }
-    const settings = !host && (model || effort) ? await this.localModel(asked, model, effort) : asked
+    let settings = !host && (model || effort) ? await this.localModel(asked, model, effort) : asked
+    if (!host && (model || effort) && login) {
+      const resolved = await this.resolveLogin(login, settings.provider, callerTask.id)
+      settings = { ...settings, accountId: resolved.accountId }
+    }
     if (ACCESS_RANK[settings.access] > ACCESS_RANK[caller.settings.access])
       throw new Error('A started thread cannot have more access than this thread.')
     const depth = this.depthOf(caller.taskId) + 1
@@ -5092,7 +5211,6 @@ With continue (the default), a thread with no project moves into this project wh
       threads.filter((entry) => !this.startedBefore(caller.taskId, entry)).map((entry) => entry.prompt),
       'This thread',
     )
-    const callerTask = this.workspace.getTask(caller.taskId)
     if (host)
       return this.startRemote(
         sessionId,
@@ -5110,6 +5228,8 @@ With continue (the default), a thread with no project moves into this project wh
       await this.briefModels(await this.plan(requests, callerTask, settings, signal), settings, !!model),
       settings,
       !!model,
+      callerTask.id,
+      login,
     )
     // A helper on the caller's own provider runs as its own sub-agent, inline in its transcript, when that runtime's
     // sub-agent tool can take the model; the rest start as threads.
@@ -5133,7 +5253,7 @@ With continue (the default), a thread with no project moves into this project wh
         existing.push(same)
         continue
       }
-      const into = entry.subject ? await this.continueSubject(callerTask, entry, settings) : null
+      const into = entry.subject ? await this.continueSubject(callerTask, entry, entry.settings ?? settings) : null
       if (into) continued.push(into)
       else fresh.push(entry)
     }
