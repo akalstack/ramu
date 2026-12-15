@@ -122,10 +122,13 @@ function ChatImageViewer({
   const shown = gallery.images[gallery.index]!
   const count = gallery.images.length
   const shownMenu = useContextMenu(t('Image actions'), imageActions(shown))
+  // Steps chain from the latest index, so a held key or quick clicks never repeat a step before a render has caught up.
   const step = (direction: 1 | -1) => {
-    if (!gallery.images[gallery.index + direction]) return
+    setGallery((now) => {
+      const index = now.index + direction
+      return now.images[index] ? { ...now, index } : now
+    })
     setSize(null)
-    setGallery({ ...gallery, index: gallery.index + direction })
   }
   return (
     <ViewerDialog
