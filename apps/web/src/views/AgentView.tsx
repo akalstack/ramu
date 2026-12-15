@@ -1162,6 +1162,7 @@ export const AgentView = memo(function AgentView({
     host.invoke('agent.forgetPermission', view.sessionId, requestId, scope).then(() => undefined),
   )
   const onStopTask = useHandler(runStopTask)
+  const onOpenGoal = useHandler(() => setGoalOpen(true))
   const onOpenQuestion = useHandler(openQuestion)
   const onReviewAccess = useHandler(() => setMcpOpen(true))
   const onEditMessage = useHandler(editMessage)
@@ -1215,6 +1216,7 @@ export const AgentView = memo(function AgentView({
     claimArrival,
     freshArrival,
     onOpenAgent: setOpenAgent,
+    onOpenGoal: shownGoal ? onOpenGoal : undefined,
     onStopTask,
     onOpenQuestion,
     onReviewAccess,

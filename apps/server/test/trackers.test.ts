@@ -280,3 +280,33 @@ describe('Jira', () => {
     ).toBe('one\na\nb')
   })
 })
+
+describe('searching the built-in trackers', () => {
+  it('asks Linear for every word, or the identifier, in the state shown', async () => {
+    const { fetcher, calls } = fake(() => json({ data: { viewer: { id: 'me' }, issues: { nodes: [linearNode()] } } }))
+    const read = { closed: false, limit: 100, search: { query: 'ENG-12', state: 'open' as const } }
+    expect(await TRACKERS.linear.issues(LINEAR_KEY, fetcher, read)).toHaveLength(1)
+    expect(calls).toHaveLength(1)
+    const filter = JSON.stringify((calls[0]!.body!.variables as Record<string, unknown>).filter)
+    expect(filter).toContain('"title":{"containsIgnoreCase":"ENG-12"}')
+    expect(filter).toContain('"number":{"eq":12}')
+    expect(filter).toContain('"isMe":{"eq":true}')
+    expect(filter).toContain('"nin":["completed","canceled"]')
+  })
+
+  it('sends Jira only the words, so what is typed stays inside the person’s own issues', async () => {
+    const { fetcher, calls } = fake((url) =>
+      url.pathname.endsWith('/myself') ? json({ accountId: 'me' }) : json({ issues: [], isLast: true }),
+    )
+    const key = { token: 'jira-search-token', fields: { site: 'https://acme.atlassian.net', email: 'a@acme.test' } }
+    await TRACKERS.jira.issues(key, fetcher, {
+      closed: true,
+      limit: 100,
+      search: { query: 'login") OR (project = "X', state: 'all' },
+    })
+    const jql = calls.at(-1)!.url.searchParams.get('jql')!
+    expect(jql).toContain('text ~ "login*" AND text ~ "OR*" AND text ~ "project*" AND text ~ "X*"')
+    expect(jql.startsWith('(assignee = currentUser()')).toBe(true)
+    expect(jql).not.toContain('statusCategory')
+  })
+})

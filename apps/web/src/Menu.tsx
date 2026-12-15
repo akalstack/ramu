@@ -578,7 +578,7 @@ export function Dropdown({
   value: string
   /** `tag` marks one option inline, such as the one Ramu suggests, instead of listing it twice. */
   /** `group` heads the options that share it, which must be next to each other. */
-  options: { value: string; label: string; disabled?: boolean; tag?: string; group?: string }[]
+  options: { value: string; label: string; disabled?: boolean; tag?: string; group?: string; title?: string }[]
   onChange: (value: string) => void
   icon?: ReactNode
   placeholder?: string
@@ -618,6 +618,7 @@ export function Dropdown({
   const isDefault = (option: { value: string }) =>
     (typeof fallback === 'string' || typeof fallback === 'number' || typeof fallback === 'boolean') &&
     option.value === String(fallback)
+  const selectedOption = options.find((o) => o.value === value)
   // Base UI Select treats null as unselected, so an empty option needs a sentinel value.
   const emptyValue = '__ramu_empty_option__'
   return (
@@ -631,22 +632,23 @@ export function Dropdown({
       disabled={disabled || !options.length}
     >
       <SelectTrigger
-        className={`dropdown-trigger [&_>_svg]:flex-none [&_>_svg]:w-3.5 [&_>_svg]:h-3.5 [&_>_svg]:text-muted-foreground [&_>_svg:last-child]:w-3 [&_>_svg:last-child]:h-3 [&_>_svg:last-child]:ml-auto [&_>_svg:last-child]:text-muted-foreground [&:hover]:bg-hover [&.on]:bg-hover [&.control-btn]:min-h-6 [&.control-btn]:p-[3px_4px] [&.control-btn]:[border:0] [&.control-btn]:bg-transparent [&.control-btn]:text-caption [&.control-btn]:leading-[18px] [&.control-btn]:gap-[5px] [&.control-btn:hover]:bg-hover [&.control-btn.on]:bg-hover [.sidebar-scope_&_>_svg:last-child]:ml-auto [.sidebar-scope_&_>_svg:last-child]:text-muted-foreground [:is(.settings-page-content,_.routine-editor,_.routine-card,_.changes-page,_.start-page,_.dialog,_.model-settings)_&_>_svg:last-child]:text-muted-foreground flex items-center gap-2 min-h-7 h-auto data-[size=default]:h-auto p-[5px_10px] border-transparent rounded-(--radius-s) text-[length:var(--ui-font-size)] leading-[18px] text-left bg-fill dark:bg-fill hover:bg-fill-hover dark:hover:bg-fill-hover aria-expanded:bg-fill-hover ${className}`}
+        className={`dropdown-trigger [&_>_svg]:flex-none [&_>_svg]:w-3.5 [&_>_svg]:h-3.5 [&_>_svg]:text-muted-foreground [&_>_svg:last-child]:w-3 [&_>_svg:last-child]:h-3 [&_>_svg:last-child]:ml-auto [&_>_svg:last-child]:text-muted-foreground [&:hover]:bg-hover [&.on]:bg-hover [&.control-btn]:min-h-6 [&.control-btn]:p-[3px_4px] [&.control-btn]:[border:0] [&.control-btn]:bg-transparent [&.control-btn]:text-caption [&.control-btn]:leading-[18px] [&.control-btn]:gap-[5px] [&.control-btn:hover]:bg-hover [&.control-btn.on]:bg-hover [.sidebar-scope_&_>_svg:last-child]:ml-auto [.sidebar-scope_&_>_svg:last-child]:text-muted-foreground [:is(.settings-page-content,_.routine-editor,_.routine-card,_.changes-page,_.start-page,_.dialog,_.model-settings)_&_>_svg:last-child]:text-muted-foreground flex min-w-0 items-center gap-2 min-h-7 h-auto data-[size=default]:h-auto p-[5px_10px] border-transparent rounded-(--radius-s) text-[length:var(--ui-font-size)] leading-[18px] text-left bg-fill dark:bg-fill hover:bg-fill-hover dark:hover:bg-fill-hover aria-expanded:bg-fill-hover ${className}`}
         aria-label={label}
-        title={title}
+        title={title ?? selectedOption?.title ?? selectedOption?.label}
       >
         {icon}
         <SelectValue placeholder={placeholder}>
           {(selected: unknown) => {
             const hit = options.find((o) => (o.value || emptyValue) === selected)
-            if (!hit) return selected ? String(selected) : placeholder
+            if (!hit)
+              return <span className="min-w-0 flex-1 truncate">{selected ? String(selected) : placeholder}</span>
             return hit.tag ? (
-              <span className="flex min-w-0 items-center gap-1.5">
-                <span className="truncate">{hit.label}</span>
+              <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                <span className="min-w-0 flex-1 truncate">{hit.label}</span>
                 <OptionTag>{hit.tag}</OptionTag>
               </span>
             ) : (
-              hit.label
+              <span className="min-w-0 flex-1 truncate">{hit.label}</span>
             )
           }}
         </SelectValue>
@@ -655,22 +657,35 @@ export function Dropdown({
         {[...new Set(options.map((option) => option.group))].map((group) => (
           <SelectGroup key={group ?? ''} className="p-0">
             {group && (
-              <SelectPrimitive.GroupLabel className="px-2 py-1 text-caption text-muted-foreground">
+              <SelectPrimitive.GroupLabel
+                className="truncate px-2 py-1 text-caption text-muted-foreground"
+                title={group}
+              >
                 {group}
               </SelectPrimitive.GroupLabel>
             )}
             {options
               .filter((option) => option.group === group)
-              .map((option) => (
-                <SelectItem
-                  key={option.value || emptyValue}
-                  value={option.value || emptyValue}
-                  disabled={option.disabled}
-                >
-                  {isDefault(option) ? t('{0} (default)', { 0: option.label }) : option.label}
-                  {option.tag && <OptionTag>{option.tag}</OptionTag>}
-                </SelectItem>
-              ))}
+              .map((option) => {
+                const optionLabel = isDefault(option) ? t('{0} (default)', { 0: option.label }) : option.label
+                return (
+                  <SelectItem
+                    key={option.value || emptyValue}
+                    value={option.value || emptyValue}
+                    disabled={option.disabled}
+                    title={option.title ?? optionLabel}
+                  >
+                    {option.tag ? (
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className="min-w-0 flex-1 truncate">{optionLabel}</span>
+                        <OptionTag>{option.tag}</OptionTag>
+                      </span>
+                    ) : (
+                      optionLabel
+                    )}
+                  </SelectItem>
+                )
+              })}
           </SelectGroup>
         ))}
       </SelectContent>

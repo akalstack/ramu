@@ -94,6 +94,20 @@ export const issueListLimit = (page: number, pages: number) => Math.min(ISSUE_PA
 export const ISSUES_PER_TRACKER = 200
 export const ISSUE_EXCERPT_CHARS = 1_000
 
+/** A search shorter than this filters what is loaded without asking the trackers, unless it is an issue number. */
+const ISSUE_SEARCH_MIN = 2
+export const ISSUE_SEARCH_MAX = 100
+/** Matches one host's search answers with at most. */
+export const ISSUE_SEARCH_LIMIT = 100
+/** How long typing has to pause before the trackers are asked, so a word costs one search and not one per letter. */
+export const ISSUE_SEARCH_DEBOUNCE = 400
+
+/** What the trackers are asked for what is typed; empty when it is too little to ask them. */
+export function issueSearchTerm(input: string): string {
+  const term = input.trim().replace(/\s+/g, ' ').slice(0, ISSUE_SEARCH_MAX).trim()
+  return term.length >= ISSUE_SEARCH_MIN || /^\d$/.test(term) ? term : ''
+}
+
 /** Words trackers use for an issue that is finished, compared without case. */
 export const CLOSED_ISSUE_WORDS = ['done', 'closed', 'resolved', 'canceled', 'cancelled', 'completed', 'duplicate']
 
@@ -193,6 +207,29 @@ export function mergedIssueRows(lists: readonly { host: string; list: IssueList 
     }
   return [...rows.values()].sort((a, b) => b.issue.updatedAt - a.issue.updatedAt)
 }
+
+/** Whether a loaded issue has every word of a search, in what its row and pane say about it. */
+function matchesIssueRow(row: IssueRow, search: string): boolean {
+  const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  if (!words.length) return true
+  const { key, title, status, excerpt } = row.issue
+  const haystack = `${key} ${title} ${status} ${row.projectName ?? ''} ${excerpt}`.toLowerCase()
+  return words.every((word) => haystack.includes(word))
+}
+
+/**
+ * The rows a search shows: what the trackers found (which may match on text a row does not carry, so it is not
+ * filtered again) with the loaded rows that match, each issue once and the newest change first.
+ */
+export function searchedIssueRows(loaded: readonly IssueRow[], found: readonly IssueRow[], search: string): IssueRow[] {
+  const rows = new Map(loaded.filter((row) => matchesIssueRow(row, search)).map((row) => [row.issue.url, row]))
+  for (const row of found) rows.set(row.issue.url, row)
+  return [...rows.values()].sort((a, b) => b.issue.updatedAt - a.issue.updatedAt)
+}
+
+/** Whether a failed search means the host runs a Ramu too old to search issues. */
+export const issueSearchUnsupported = (error: unknown): boolean =>
+  /\bUnknown method\b/.test(error instanceof Error ? error.message : String(error))
 
 /** Tracker words for work under way, compared without case as whole words. */
 const STARTED_ISSUE_WORDS = /\b(in progress|in review|doing|started|active)\b/i

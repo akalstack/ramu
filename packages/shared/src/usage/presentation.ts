@@ -58,6 +58,42 @@ export const usageStale = (reading: UsageReading, now: number): boolean =>
   !Number.isFinite(reading.updatedAt) ||
   now - reading.updatedAt > USAGE_STALE_MS ||
   Boolean(reading.resetsAt && reading.resetsAt <= now)
+export interface UsagePlanGroup {
+  scope: string | null
+  readings: UsageReading[]
+}
+
+const WINDOW_RANK: Record<string, number> = {
+  five_hour: 0,
+  weekly: 1,
+  monthly: 2,
+  quota: 3,
+}
+
+/**
+ * Groups a login's readings by plan (`scope`), keeping unscoped windows first and each scoped plan in first-seen
+ * order, with each group's windows ordered shortest-first (`five_hour`, `weekly`, `monthly`, `quota`).
+ */
+export function groupReadingsByPlan(readings: readonly UsageReading[]): UsagePlanGroup[] {
+  const unscoped: UsageReading[] = []
+  const scoped = new Map<string, UsageReading[]>()
+  for (const reading of readings) {
+    const scope = typeof reading.scope === 'string' ? reading.scope.trim() : ''
+    if (!scope) {
+      unscoped.push(reading)
+      continue
+    }
+    const list = scoped.get(scope)
+    if (list) list.push(reading)
+    else scoped.set(scope, [reading])
+  }
+  const byWindow = (a: UsageReading, b: UsageReading) => (WINDOW_RANK[a.window] ?? 4) - (WINDOW_RANK[b.window] ?? 4)
+  const groups: UsagePlanGroup[] = []
+  if (unscoped.length) groups.push({ scope: null, readings: [...unscoped].sort(byWindow) })
+  for (const [scope, list] of scoped) groups.push({ scope, readings: [...list].sort(byWindow) })
+  return groups
+}
+
 /**
  * A login's headline windows: the short one first, then the weekly, monthly or quota allowance. Model-specific windows
  * and limits known only from a notice are left to the full Plan limits list.

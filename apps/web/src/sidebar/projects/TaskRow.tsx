@@ -263,13 +263,19 @@ export function TaskRow({
     t('Pull request #{0}: {1}', {
       '0': String(task.pullRequest.number),
       '1': pullRequestStageDetail(task.pullRequest, t),
-    })
+    }) + otherPullRequestsNote(task.pullRequest.otherCount)
   const pullIcon = task.pullRequest && (
     <PullRequestIcon pr={task.pullRequest} state={taskPullRequestState(task.pullRequest)} size={12} tinted />
   )
-  const pullMark = pullIcon && (
-    <span className="mode-icon flex-none inline-flex" role="img" title={pullLabel!} aria-label={pullLabel!}>
+  const pullMark = pullIcon && task.pullRequest && (
+    <span
+      className="mode-icon flex-none inline-flex items-center gap-0.5"
+      role="img"
+      title={pullLabel!}
+      aria-label={pullLabel!}
+    >
       {pullIcon}
+      <OtherPullRequests count={task.pullRequest.otherCount} />
     </span>
   )
   const pinMark = task.pinnedAt && !archived && !hidePin && (
@@ -660,6 +666,7 @@ export function TaskRow({
                   <span className="flex-none tabular-nums" aria-hidden="true">
                     #{fact.pullRequest.number}
                   </span>
+                  <OtherPullRequests count={fact.pullRequest.otherCount} />
                 </span>
               ) : fact?.kind === 'branch' ? (
                 <BranchFact branch={fact.branch} worktree={task.mode === 'worktree'} />
@@ -935,6 +942,23 @@ function wideState(
   return { word, tone, title: [word, detail].filter(Boolean).join(' · ') || undefined }
 }
 
+function otherPullRequestsNote(count?: number): string {
+  return count ? `. ${t('{0} more linked pull requests', { 0: count })}` : ''
+}
+
+/** "+N" beside a row's pull request when its thread links others; it adds a few characters, never a line. */
+function OtherPullRequests({ count }: { count?: number }) {
+  if (!count) return null
+  return (
+    <span
+      className="flex-none text-caption font-medium tabular-nums text-muted-foreground"
+      title={t('{0} more linked pull requests', { 0: count })}
+      aria-hidden="true"
+    >
+      +{count}
+    </span>
+  )
+}
 /** Whether the thread waits on something other than the person, whose words then take the branch's place on its row. */
 function waitsOnWork(task: Task): boolean {
   const wait = threadLifecycle(task, task.goalState).waiting

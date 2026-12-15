@@ -192,6 +192,24 @@ export class ThreadTitles {
     return this.request(taskId, own ?? settings, force ? 'manual' : 'automatic')
   }
 
+  /**
+   * A title for the rename field to offer. Nothing is stored: the thread keeps its title, and no state or job is
+   * written, until the person saves a name with `rename`.
+   */
+  async suggest(taskId: string, settings: AgentSettings): Promise<{ title: string }> {
+    if (this.stopping) throw new Error('Title generation is stopping')
+    const draft = await this.agents.draftTitleResult(
+      taskId,
+      this.titleSettings(this.threadSettings(taskId) ?? settings),
+      {
+        previousTitle: this.workspace.getTask(taskId).title,
+        timeoutMs: this.deadlineMs,
+      },
+    )
+    if (!draft) throw new Error('Could not generate a useful title. Try again.')
+    return { title: draft.title }
+  }
+
   private threadSettings(taskId: string): AgentSettings | null {
     try {
       return this.agents.list(taskId).at(-1)?.settings ?? null

@@ -1,5 +1,5 @@
 import { automaticCompactionOrigin } from '@ramu/shared/chat/compaction'
-import { ramuToolHasOwnUi } from '@ramu/shared/chat/ramuTools'
+import { ramuPairedCalls } from '@ramu/shared/chat/ramuTools'
 import { requestOutcomes } from '@ramu/shared/chat/questions'
 import { matchResolvedApprovals, type MatchedApproval } from '@ramu/shared/chat/resolvedApprovals'
 import type { AgentEvent } from '@ramu/shared/types'
@@ -15,10 +15,12 @@ import type { AgentTask } from '@ramu/shared/types'
 
 const SILENT = new Set<AgentEvent['kind']>(['provider-wait', 'init', 'usage', 'title', 'context'])
 
-/** Visible tool-use ids in `events` (excluding calls hidden behind their own cards, such as questions or sub-agents). */
+/** Visible tool-use ids in `events` (excluding calls represented by their own rendered card, such as started threads or sub-agents). */
 function visibleToolsOf(events: AgentEvent[]): {
   failed: Set<string>
   agentCalls: Set<string>
+  cardCalls: Set<string>
+  pairedGoals: Set<AgentEvent>
   visible: Set<string>
 } {
   const failed = new Set(
@@ -30,14 +32,15 @@ function visibleToolsOf(events: AgentEvent[]): {
       event.kind === 'agent' && event.taskType !== 'local_bash' && event.toolUseId ? [event.toolUseId] : [],
     ),
   )
+  const { cardCalls, pairedGoals } = ramuPairedCalls(events)
   const visible = new Set<string>()
   for (const event of events) {
     if (event.agentId && event.kind !== 'agent') continue
     if (event.kind !== 'tool-use') continue
-    if ((ramuToolHasOwnUi(event) || agentCalls.has(event.toolUseId)) && !failed.has(event.toolUseId)) continue
+    if ((cardCalls.has(event.toolUseId) || agentCalls.has(event.toolUseId)) && !failed.has(event.toolUseId)) continue
     visible.add(event.toolUseId)
   }
-  return { failed, agentCalls, visible }
+  return { failed, agentCalls, cardCalls, pairedGoals, visible }
 }
 
 /** Resolved approvals matched to visible tool calls in `events`, keyed by `toolUseId`. */
@@ -60,7 +63,7 @@ export function toBlocks(events: AgentEvent[]): Block[] {
   const outcomes = requestOutcomes(events)
   const echoes = failureEchoes(events)
   const threadQuestions = foldThreadQuestions(events)
-  const { failed, agentCalls, visible } = visibleToolsOf(events)
+  const { failed, agentCalls, cardCalls, pairedGoals, visible } = visibleToolsOf(events)
   const { folded: foldedApprovals } = matchResolvedApprovals(events, visible)
   for (const event of events) {
     // A sub-agent's own output lives in its panel; its card stands for it here.
@@ -86,10 +89,11 @@ export function toBlocks(events: AgentEvent[]): Block[] {
     }
     // Background commands use their Bash row.
     if (event.kind === 'agent' && event.taskType === 'local_bash') continue
-    // Questions, goals, routines and sub-agents have their own place in the chat; a failed call stays, since nothing else shows it.
+    // Calls that produced a visible card in the transcript (started threads, inline UI, routines, questions, sub-agents)
+    // use that card as their row; failed calls and calls without a card stay as compact tool rows.
     if (
       event.kind === 'tool-use' &&
-      (ramuToolHasOwnUi(event) || agentCalls.has(event.toolUseId)) &&
+      (cardCalls.has(event.toolUseId) || agentCalls.has(event.toolUseId)) &&
       !failed.has(event.toolUseId)
     )
       continue
@@ -99,8 +103,8 @@ export function toBlocks(events: AgentEvent[]): Block[] {
       if (card) blocks.push({ kind: 'event', event: card })
       continue
     }
-    // A goal leaves a line at each turning point; the rest of its ticks live in the tray.
-    if (event.kind === 'goal' && goalNotes.has(event)) {
+    // A goal leaves a line at turning points not already shown by an agent goal tool call; the rest lives in the tray.
+    if (event.kind === 'goal' && goalNotes.has(event) && !pairedGoals.has(event)) {
       blocks.push({ kind: 'event', event })
       continue
     }

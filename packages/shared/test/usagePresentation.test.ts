@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import type { UsageReading } from '../src/types'
 import {
+  groupReadingsByPlan,
   headlineWindows,
   usageOnlyAtLimit,
   usagePace,
@@ -180,4 +181,31 @@ it('measures elapsed pace across 5-hour, weekly and monthly windows, including r
   expect(
     usagePace(reading({ window: 'five_hour', source: 'notice', usedPercent: 100, resetsAt: now + hour }), now),
   ).toBeNull()
+})
+
+it('groups plan readings by scope with unscoped first and shortest window first in each group', () => {
+  const groups = groupReadingsByPlan([
+    reading({ provider: 'antigravity', scope: 'Claude and GPT', window: 'weekly', usedPercent: 50 }),
+    reading({ provider: 'antigravity', scope: 'Gemini', window: 'weekly', usedPercent: 68 }),
+    reading({ provider: 'antigravity', scope: 'Gemini', window: 'five_hour', usedPercent: 9 }),
+    reading({
+      provider: 'antigravity',
+      scope: 'Claude and GPT',
+      window: 'five_hour',
+      usedPercent: 100,
+      status: 'limited',
+    }),
+    reading({ provider: 'antigravity', scope: 'Third plan', window: 'quota', usedPercent: 12 }),
+    reading({ provider: 'antigravity', scope: 'Third plan', window: 'monthly', usedPercent: 30 }),
+    reading({ provider: 'claude-code', window: 'weekly', usedPercent: 40 }),
+    reading({ provider: 'claude-code', scope: '  ', window: 'five_hour', usedPercent: 10 }),
+  ])
+  expect(groups.map((g) => g.scope)).toEqual([null, 'Claude and GPT', 'Gemini', 'Third plan'])
+  expect(groups[0]!.readings.map((r) => r.window)).toEqual(['five_hour', 'weekly'])
+  expect(groups[1]!.readings.map((r) => [r.window, r.status])).toEqual([
+    ['five_hour', 'limited'],
+    ['weekly', 'ok'],
+  ])
+  expect(groups[2]!.readings.map((r) => r.window)).toEqual(['five_hour', 'weekly'])
+  expect(groups[3]!.readings.map((r) => r.window)).toEqual(['monthly', 'quota'])
 })

@@ -33,11 +33,7 @@ export function SheetGroup({
         ))}
       </Card>
       {footer ? (
-        <T
-          size={font.caption}
-          tone="text2"
-          style={{ paddingHorizontal: space.l + 4, paddingTop: space.s, lineHeight: 18 }}
-        >
+        <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.s, lineHeight: 18 }}>
           {footer}
         </T>
       ) : null}
@@ -121,7 +117,7 @@ export function SheetOption({
           <I size={control.icon.default} color={danger ? c.bad : selected ? c.accent : c.text2} strokeWidth={1.8} />
         </View>
       ) : null}
-      <View style={{ flex: 1, gap: 2 }}>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <T weight={selected ? '600' : '500'} tone={danger ? 'bad' : 'text'} numberOfLines={2}>
           {title}
         </T>

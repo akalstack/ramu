@@ -61,16 +61,12 @@ export function SessionCheckpointSheet({
       })
     : ''
   return (
-    <Sheet open={open && !!checkpoint} onClose={onClose} title={say('Session checkpoint')}>
-      {checkpoint ? (
-        <View style={{ paddingHorizontal: space.l, paddingBottom: space.l, gap: space.m }}>
-          <T size={font.caption} tone="text2">
-            {`${say('Saved {0}', { 0: saved })} · ${say('This thread only. Newer messages and current files take priority over this summary.')}`}
-          </T>
-          <Markdown text={checkpointMarkdown(checkpoint.summary)} />
-          <T size={font.caption} tone="text2">
-            {say('Copy to reuse it in another thread')}
-          </T>
+    <Sheet
+      open={open && !!checkpoint}
+      onClose={onClose}
+      title={say('Session checkpoint')}
+      footer={
+        checkpoint ? (
           <View style={{ flexDirection: 'row', gap: space.s }}>
             <Button
               kind="secondary"
@@ -85,6 +81,18 @@ export function SessionCheckpointSheet({
             />
             <Button title={say('Done')} style={{ flex: 1 }} onPress={onClose} />
           </View>
+        ) : undefined
+      }
+    >
+      {checkpoint ? (
+        <View style={{ paddingHorizontal: space.l, gap: space.m }}>
+          <T size={font.caption} tone="text2">
+            {`${say('Saved {0}', { 0: saved })} · ${say('This thread only. Newer messages and current files take priority over this summary.')}`}
+          </T>
+          <Markdown text={checkpointMarkdown(checkpoint.summary)} />
+          <T size={font.caption} tone="text2">
+            {say('Copy to reuse it in another thread')}
+          </T>
         </View>
       ) : null}
     </Sheet>

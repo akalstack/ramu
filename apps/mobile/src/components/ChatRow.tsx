@@ -265,7 +265,10 @@ export const ChatRow = memo(function ChatRow({
   const fact = threadRowFact({ pullRequest: chat.pullRequest, branch: chat.branch, title: chat.title })
   const pr = chat.pullRequest ?? null
   // Where its pull request stands is the glyph's colour, with the words for VoiceOver.
-  const prLabel = pr ? say('Pull request #{0}: {1}', { 0: pr.number, 1: pullRequestStageDetail(pr, say) }) : null
+  const prLabel = pr
+    ? say('Pull request #{0}: {1}', { 0: pr.number, 1: pullRequestStageDetail(pr, say) }) +
+      (pr.otherCount ? `. ${say('{0} more linked pull requests', { 0: pr.otherCount })}` : '')
+    : null
   const prGlyph = pr ? (
     <PullRequestGlyph
       pr={pr}
@@ -675,6 +678,11 @@ export const ChatRow = memo(function ChatRow({
                           >
                             {`#${fact.pullRequest.number}`}
                           </T>
+                          {fact.pullRequest.otherCount ? (
+                            <T size={font.caption} weight="600" tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
+                              {`+${fact.pullRequest.otherCount}`}
+                            </T>
+                          ) : null}
                         </View>
                       ) : fact?.kind === 'branch' ? (
                         <Fact key="fact" size={font.control} icon={<GitBranch size={11} color={c.text2} />} grow middle>

@@ -20,7 +20,7 @@ import { Check, ChevronRight, Lightbulb, X } from '@/icons'
 import { approvalOutcome, type MatchedApproval, type SavedApprovalScope } from '@ramu/shared/chat/resolvedApprovals'
 import { knownToolFailure } from '@ramu/shared/chat/toolFailure'
 import { thoughtBlock, thoughtEnding, thoughtLine } from '@ramu/shared/chat/thoughtLine'
-import { describeRamuTool, normalizeToolUse, ramuTool } from '@ramu/shared/chat/ramuTools'
+import { describeRamuTool, isGoalRamuTool, normalizeToolUse, ramuTool } from '@ramu/shared/chat/ramuTools'
 import { toolIsRunning, toolVerb } from '@ramu/shared/chat/toolStatus'
 import { queuedCall } from '@ramu/shared/chat/threadStatus'
 import { useHostTask } from '../../../workspace/workspace'
@@ -149,6 +149,7 @@ type ToolGroupProps = {
   taskId?: string
   onBackground?: (toolUseId: string) => void
   onForgetApproval?: (requestId: string, scope: SavedApprovalScope) => void | Promise<void>
+  onOpenGoal?: () => void
 }
 
 /**
@@ -166,6 +167,7 @@ export const ToolGroup = memo(function ToolGroup({
   live = false,
   onBackground,
   onForgetApproval,
+  onOpenGoal,
   taskId,
 }: ToolGroupProps) {
   useLanguage()
@@ -292,6 +294,7 @@ export const ToolGroup = memo(function ToolGroup({
             taskId={taskId}
             onBackground={onBackground}
             onForgetApproval={onForgetApproval}
+            onOpenGoal={onOpenGoal}
           />
         </FoldPanel>
       </Collapsible>
@@ -315,6 +318,7 @@ type CallProps = {
   taskId?: string
   onBackground?: (toolUseId: string) => void
   onForgetApproval?: (requestId: string, scope: SavedApprovalScope) => void | Promise<void>
+  onOpenGoal?: () => void
 }
 
 /**
@@ -372,6 +376,7 @@ const ToolCall = memo(function ToolCall({
   taskId,
   onBackground,
   onForgetApproval,
+  onOpenGoal,
 }: CallProps & { tool: ToolUse }) {
   const t = normalizeToolUse(rawTool)
   const r = results.get(t.toolUseId)
@@ -380,6 +385,7 @@ const ToolCall = memo(function ToolCall({
   const failed = failedResult(t, r)
   const queued = toolRunning ? queuedCall(hold, t.toolUseId) : null
   const movable = !!onBackground && t.name === 'Bash' && toolRunning && !queued
+  const goalTool = isGoalRamuTool(t)
   // The row as the phone draws it too: its mark, its line, how it stands and the quiet tag beside it.
   const model = toolWorkRow({
     name: t.name,
@@ -460,6 +466,17 @@ const ToolCall = memo(function ToolCall({
           {translate(model.tag.label)}
         </Button>
       )}
+      {goalTool && onOpenGoal && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className={WORK_ROW_TAG_CLASS}
+          title={translate('Open goal')}
+          onClick={onOpenGoal}
+        >
+          {translate('Goal')}
+        </Button>
+      )}
       <FoldPanel className={cn(TOOL_DISCLOSURE_PANEL_CLASS, 'col-span-full min-w-0')} holds={[t, r]}>
         <ToolCallDetail
           tool={t}
@@ -489,6 +506,7 @@ function sameCallProps(a: CallProps & { tool: ToolUse }, b: CallProps & { tool: 
     a.taskId === b.taskId &&
     a.onBackground === b.onBackground &&
     a.onForgetApproval === b.onForgetApproval &&
+    a.onOpenGoal === b.onOpenGoal &&
     (a.hold === b.hold || JSON.stringify(queuedCall(a.hold, id)) === JSON.stringify(queuedCall(b.hold, id)))
   )
 }

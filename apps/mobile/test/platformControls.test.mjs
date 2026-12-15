@@ -582,7 +582,7 @@ function load(file, os, given = {}, globals = {}) {
 }
 function nodes(tree) {
   if (!tree || typeof tree !== 'object') return []
-  return [tree, ...[tree.props?.children].flat(Infinity).flatMap(nodes)]
+  return [tree, ...[tree.props?.children, tree.props?.footer].flat(Infinity).flatMap(nodes)]
 }
 function find(tree, type) {
   return nodes(tree).find((node) => node.type === type)
@@ -2933,7 +2933,7 @@ test('workspace catalogs discard late hosts, explain failures and clear disconne
 })
 
 for (const os of ['ios', 'android']) {
-  test(`${os} Rename offers Suggest a name, shows the host's naming, and asks for a name once`, async () => {
+  test(`${os} Rename offers a suggestion that only fills the field, and Save is the one thing that stores a name`, async () => {
     const hooks = hookHarness()
     const calls = []
     const request = deferred()
@@ -2954,6 +2954,8 @@ for (const os of ['ios', 'android']) {
       '../runtime/identities': { useHostIdentities: () => null, projectIdentity: () => null },
       '../runtime/store': { useStore: () => store },
       './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+      './NameForm': { NameForm: 'NameForm' },
+      '../runtime/renameDraft': { suggestName: (calls) => calls.suggest() },
       '../runtime/groupRuns': { runsBy },
     })
     let chat = {
@@ -2970,23 +2972,24 @@ for (const os of ['ios', 'android']) {
     }
     let rename = true
     const render = () => hooks.render(() => ChatActionsSheet({ chat, open: true, rename, onClose() {} }))
-    const button = (tree, label) => nodes(tree).find((node) => node.type === 'Button' && node.props.title === label)
+    const form = (tree) => nodes(tree).find((node) => node.type === 'NameForm')
     // The form opens with the sheet, once its effect has run.
     render()
-    assert.equal(button(render(), 'Naming thread').props.disabled, true)
+    // While the host names the thread by itself there is nothing to suggest, but the field stays editable.
+    assert.equal(form(render()).props.suggest, undefined)
+    assert.equal(form(render()).props.disabled, false)
     chat = { ...chat, titleGenerationState: 'failed' }
-    const suggest = button(render(), 'Suggest a name')
-    assert.equal(suggest.props.disabled, false)
-    suggest.props.onPress()
-    suggest.props.onPress()
-    assert.equal(calls.length, 1)
-    assert.deepEqual(calls[0].slice(0, 3), ['remote', 'tasks.generateTitle', 'task'])
-    assert.equal(calls[0][4], true)
+    const { suggest, onSave } = form(render()).props
     request.resolve({ title: 'New title' })
-    await settle()
-    assert.equal(nodes(render()).find((node) => node.props?.placeholder === 'Thread title').props.value, 'New title')
+    assert.equal((await suggest()).title, 'New title')
+    // Asking only drafts a name: no rename, no save, nothing stored on the host.
+    assert.deepEqual(
+      calls.map((call) => call[1]),
+      ['tasks.suggestTitle'],
+    )
+    assert.equal(typeof onSave, 'function')
     online = false
-    assert.equal(button(render(), 'Suggest a name').props.disabled, true)
+    assert.equal(form(render()).props.disabled, true)
     // The sheet lists the thread's actions in the shared menu's order, as the desktop does; naming is in Rename only.
     online = true
     rename = false
@@ -9381,8 +9384,11 @@ test('the Issues tab says why it is empty: an older host, every host offline, or
           ...issues,
           reload: async () => {},
         }),
+        useIssueSearch: () => ({ answered: [], failed: [], searching: false, reload: async () => {} }),
       },
       './LoadMoreRow': { LoadMoreRow: 'LoadMoreRow' },
+      './ListSearch': { ListSearch: 'ListSearch' },
+      './Spinner': { Spinner: 'Spinner' },
       '../runtime/identities': {
         useIdentityView: () => ({ choices: null, only: null, toggle() {}, shows: () => true }),
       },
@@ -13345,7 +13351,7 @@ test('native dialog search sits under the title, above the results, and does not
   assert.equal(field.props.placeholder, 'Search models')
   // A bottom-bar field folded into a lone magnifier button floating over the list.
   assert.ok(!nodes(root).some((node) => node.type === 'SwiftToolbarItem' && node.props.placement === 'bottomBar'))
-  const content = find(root, 'RNHost').props.children.props.children
+  const content = find(root, 'RNHost').props.children.props.children.filter(Boolean)
   assert.equal(content.at(-1), 'Results')
   assert.equal(find(root, 'NativeSearch'), undefined)
 })

@@ -51,14 +51,29 @@ export function SkillInstallSheet({
   }
   const scripts = preview?.files.filter((file) => file.script).length ?? 0
   return (
-    <Sheet open={!!preview} onClose={cancel} title={preview ? say('Install {name}', { name: preview.name }) : ''}>
+    <Sheet
+      open={!!preview}
+      onClose={cancel}
+      title={preview ? say('Install {name}', { name: preview.name }) : ''}
+      footer={
+        preview ? (
+          <>
+            {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
+            <Button size="lg" title={busy ? say('Installing…') : say('Install')} busy={busy} onPress={confirm} />
+            <T size={font.caption} tone="text2" style={{ textAlign: 'center' }}>
+              {say('Every agent gets it in every project. Change that on the host.')}
+            </T>
+          </>
+        ) : undefined
+      }
+    >
       {preview ? (
-        <View style={{ paddingHorizontal: space.l, paddingBottom: space.l, gap: space.m }}>
+        <View style={{ paddingHorizontal: space.l, gap: space.m }}>
           {preview.description ? <T tone="text2">{preview.description}</T> : null}
           <T size={font.caption} tone="text2" mono numberOfLines={2}>
             {preview.source}
           </T>
-          <SectionLabel>{say('What it tells agents')}</SectionLabel>
+          <SectionLabel flush>{say('What it tells agents')}</SectionLabel>
           <Card style={{ padding: space.m }}>
             <T size={font.caption} mono numberOfLines={30} copyable={preview.markdown}>
               {preview.markdown}
@@ -85,11 +100,6 @@ export function SkillInstallSheet({
                   })}
             </T>
           ) : null}
-          {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
-          <Button size="lg" title={busy ? say('Installing…') : say('Install')} busy={busy} onPress={confirm} />
-          <T size={font.caption} tone="text2">
-            {say('Every agent gets it in every project. Change that on the host.')}
-          </T>
         </View>
       ) : null}
     </Sheet>

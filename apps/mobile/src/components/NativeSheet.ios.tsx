@@ -22,6 +22,7 @@ import {
 import { space, useTheme } from '../theme'
 import type { NativeSheetProps } from './NativeSheet'
 import { BottomSearch } from './BottomSearch'
+import { SheetFooter } from './SheetFooter'
 import { useHostedWidth } from './hostedWidth'
 import { useSay } from '../i18n'
 
@@ -35,6 +36,7 @@ export function NativeSheet({
   presentation,
   search,
   onBack,
+  footer,
   onDismiss,
 }: NativeSheetProps) {
   const { c, scheme } = useTheme()
@@ -48,13 +50,14 @@ export function NativeSheet({
           backgroundColor: c.window,
           // Content that scrolls itself reaches the sheet's bottom edge, so the line being typed can sit right above the
           // keyboard instead of under a strip of padding.
-          ...(scroll ? { paddingBottom: space.l } : { flex: 1 }),
+          ...(scroll ? { paddingBottom: footer ? 0 : space.l } : { flex: 1 }),
         }}
       >
         {/* Under the title, as in every other search sheet: a bottom-bar field folded into a lone magnifier button
             that floated over the list. */}
         {search ? <BottomSearch {...search} inputOnly /> : null}
         {children}
+        {footer ? <SheetFooter>{footer}</SheetFooter> : null}
       </View>
     </RNHostView>
   )

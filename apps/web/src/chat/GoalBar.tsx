@@ -1,4 +1,4 @@
-import { TOOL_DISCLOSURE_PANEL_CLASS } from '../views/agent/styles'
+import { TOOL_DISCLOSURE_PANEL_CLASS, WORK_ROW_TAG_CLASS } from '../views/agent/styles'
 import { StatusGlyph } from '@/components/status-glyph'
 import type { StatusKind } from '@ramu/shared/tokens'
 import { GoalLoopLine } from './GoalLoopLine'
@@ -220,11 +220,11 @@ export function GoalPanel({
 }
 
 /** A finished goal sits in the transcript where the work ended, as quiet as the turn's tool rows. */
-export function GoalDone({ goal }: { goal: ChatGoal }) {
+export function GoalDone({ goal, onOpenGoal }: { goal: ChatGoal; onOpenGoal?: () => void }) {
   useLanguage()
   return (
     <Collapsible
-      className="goal-done chat-activity-disclosure [&_.goal-details]:pl-[22px] [&_.goal-details]:text-chat"
+      className="goal-done chat-activity-disclosure grid grid-cols-[minmax(0,1fr)_auto] items-center [&_.goal-details]:pl-[22px] [&_.goal-details]:text-chat"
       aria-label={t('Thread goal')}
     >
       <CollapsibleTrigger render={<ChatActivityButton />}>
@@ -241,7 +241,12 @@ export function GoalDone({ goal }: { goal: ChatGoal }) {
           className="caret [&.open]:[transform:rotate(90deg)] [:is(.tool-group,_.tool)_>_[data-slot='collapsible-trigger']:is(:hover,_:focus-visible)_&]:opacity-100 [:is(.tool-group,_.tool)[data-open]_>_[data-slot='collapsible-trigger']_>_&]:[transform:rotate(90deg)] text-muted-foreground flex-none [transition:transform_0.15s_var(--ease)]"
         />
       </CollapsibleTrigger>
-      <CollapsibleContent className={TOOL_DISCLOSURE_PANEL_CLASS}>
+      {onOpenGoal && (
+        <Button variant="ghost" size="sm" className={WORK_ROW_TAG_CLASS} title={t('Open goal')} onClick={onOpenGoal}>
+          {t('Goal')}
+        </Button>
+      )}
+      <CollapsibleContent className={`${TOOL_DISCLOSURE_PANEL_CLASS} col-span-full min-w-0`}>
         <GoalDetails goal={goal} />
       </CollapsibleContent>
     </Collapsible>
@@ -262,12 +267,12 @@ const NOTE_STYLE: Record<GoalChangeType, { Icon: typeof Target; tone: string }> 
 }
 
 /** A turning point in a goal's life, left in the transcript where it happened. Same quiet line as a finished goal. */
-export function GoalNote({ change }: { change: GoalChange }) {
+export function GoalNote({ change, onOpenGoal }: { change: GoalChange; onOpenGoal?: () => void }) {
   useLanguage()
   const { Icon, tone } = NOTE_STYLE[change.type]
   return (
     <Collapsible
-      className="goal-note chat-activity-disclosure [&_.goal-details]:pl-[22px] [&_.goal-details]:text-chat"
+      className="goal-note chat-activity-disclosure grid grid-cols-[minmax(0,1fr)_auto] items-center [&_.goal-details]:pl-[22px] [&_.goal-details]:text-chat"
       aria-label={t('Thread goal')}
     >
       <CollapsibleTrigger render={<ChatActivityButton />}>
@@ -284,7 +289,12 @@ export function GoalNote({ change }: { change: GoalChange }) {
           className="caret flex-none text-muted-foreground [transition:transform_0.15s_var(--ease)] [[data-open]>_[data-slot='collapsible-trigger']_&]:[transform:rotate(90deg)]"
         />
       </CollapsibleTrigger>
-      <CollapsibleContent className={TOOL_DISCLOSURE_PANEL_CLASS}>
+      {onOpenGoal && (
+        <Button variant="ghost" size="sm" className={WORK_ROW_TAG_CLASS} title={t('Open goal')} onClick={onOpenGoal}>
+          {t('Goal')}
+        </Button>
+      )}
+      <CollapsibleContent className={`${TOOL_DISCLOSURE_PANEL_CLASS} col-span-full min-w-0`}>
         <GoalDetails goal={change.goal} />
       </CollapsibleContent>
     </Collapsible>
