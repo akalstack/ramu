@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import {
   describeRamuTool as describeRow,
+  isGoalRamuTool,
   type RamuToolCall,
   type RamuToolResult,
   normalizeToolUse,
+  ramuPairedCalls,
   ramuTool,
-  ramuToolHasOwnUi,
+  ramuToolMayHaveCard,
   unwrapMcpCall,
 } from '../src/chat/ramuTools'
+import { indonesian } from '../src/locales/id'
+import type { AgentEvent, ChatGoal, Routine } from '../src/types'
 
 const use = (name: string, input?: unknown, summary = '') => ({
   name,
@@ -131,40 +135,147 @@ describe('Ramu tool calls', () => {
     expect(ramuTool(use('mcp__ramu__tool_invoke', { name: 'tool_invoke', arguments: {} }))?.name).toBe('tool_invoke')
   })
 
-  it('hides only calls that already have a place in the thread', () => {
-    for (const name of ['ask_user', 'routine_create', 'advisor'])
-      expect(ramuToolHasOwnUi(use(`mcp__ramu__${name}`)), name).toBe(true)
-    expect(ramuToolHasOwnUi(use('mcp__ramu__tool_invoke', { name: 'routine_create', arguments: {} }))).toBe(true)
+  it('pairs only calls whose card or goal event is actually drawn in the transcript', () => {
+    const goal: ChatGoal = { id: 'g1', objective: 'Ship it', status: 'active', turns: 0, reason: '', updatedAt: 1 }
+    const routine = { id: 'r1', name: 'Morning brief' } as Routine
+    const toolUse = (toolUseId: string, name: string, input?: unknown): AgentEvent => ({
+      kind: 'tool-use',
+      toolUseId,
+      name,
+      summary: '',
+      ...(input ? { input: JSON.stringify(input) } : {}),
+    })
+    const toolResult = (toolUseId: string, isError = false): AgentEvent => ({
+      kind: 'tool-result',
+      toolUseId,
+      isError,
+      summary: isError ? 'boom' : '{}',
+    })
+
     for (const name of [
+      'thread_start',
+      'advisor',
+      'delegate',
+      'show_ui',
+      'routine_create',
+      'routine_update',
+      'ask_user',
       'set_goal',
-      'get_goal',
       'update_goal',
-      'test_device_open',
-      'memory_save',
-      'skill_find',
-      'routine_list',
-      'tool_search',
-      'agent_models',
     ])
-      expect(ramuToolHasOwnUi(use(`mcp__ramu__${name}`)), name).toBe(false)
-    expect(ramuToolHasOwnUi(use('Bash', { command: 'ls' }))).toBe(false)
+      expect(ramuToolMayHaveCard(use(`mcp__ramu__${name}`)), name).toBe(true)
+    for (const name of ['question_status', 'close_question', 'get_goal', 'memory_save', 'tool_search'])
+      expect(ramuToolMayHaveCard(use(`mcp__ramu__${name}`)), name).toBe(false)
+    expect(ramuToolMayHaveCard(use('Bash', { command: 'ls' }))).toBe(false)
+    expect(isGoalRamuTool(use('mcp__ramu__set_goal'))).toBe(true)
+    expect(isGoalRamuTool(use('mcp__ramu__update_goal'))).toBe(true)
+    expect(isGoalRamuTool(use('mcp__ramu__get_goal'))).toBe(true)
+    expect(isGoalRamuTool(use('mcp__ramu__thread_start'))).toBe(false)
+
+    const agentGoalEvent: AgentEvent = { kind: 'goal', goal }
+    const userGoalEvent: AgentEvent = { kind: 'goal', goal: { ...goal, status: 'paused' } }
+    const events: AgentEvent[] = [
+      // Card-producing calls with their card present -> paired (no duplicate tool row).
+      toolUse('ts-card', 'mcp__ramu__thread_start', { threads: [{ title: 'Worker' }] }),
+      { kind: 'threads-started', threads: [{ taskId: 't1', title: 'Worker', projectName: 'ramu' }] },
+      toolResult('ts-card'),
+      toolUse('rc-card', 'mcp__ramu__tool_invoke', { name: 'routine_create', arguments: { name: 'Morning brief' } }),
+      { kind: 'routine', routine },
+      toolResult('rc-card'),
+      toolUse('ui-card', 'mcp__ramu__show_ui', { messages: [{ createSurface: { surfaceId: 's1' } }] }),
+      {
+        kind: 'inline-ui',
+        surface: {
+          surfaceId: 's1',
+          catalogId: 'basic',
+          revision: 1,
+          sendDataModel: false,
+          components: [],
+          dataModel: {},
+        },
+      },
+      toolResult('ui-card'),
+      toolUse('ask-card', 'mcp__ramu__ask_user', { questions: [{ question: 'Pick one', options: [] }] }),
+      { kind: 'question', requestId: 'q1', questions: [] },
+      toolResult('ask-card'),
+      toolUse('adv-card', 'mcp__ramu__advisor', { focus: 'Plan' }),
+      { kind: 'threads-started', threads: [{ taskId: 't2', title: 'Advice', projectName: 'ramu' }] },
+      toolResult('adv-card'),
+      // Calls without a visible card -> stay visible as compact tool rows.
+      toolUse('ts-declined', 'mcp__ramu__thread_start', { threads: [{ title: 'Skipped' }] }),
+      toolResult('ts-declined'),
+      toolUse('ru-pause', 'mcp__ramu__routine_update', { id: 'r1', paused: true }),
+      toolResult('ru-pause'),
+      toolUse('ui-del', 'mcp__ramu__show_ui', { messages: [{ deleteSurface: { surfaceId: 's2' } }] }),
+      {
+        kind: 'inline-ui',
+        surface: {
+          surfaceId: 's2',
+          catalogId: 'basic',
+          revision: 2,
+          sendDataModel: false,
+          deleted: true,
+          components: [],
+          dataModel: {},
+        },
+      },
+      toolResult('ui-del'),
+      toolUse('adv-reuse', 'mcp__ramu__advisor', { focus: 'Follow-up' }),
+      toolResult('adv-reuse'),
+      toolUse('qs', 'mcp__ramu__question_status', { requestId: 'q1' }),
+      toolResult('qs'),
+      toolUse('cq', 'mcp__ramu__close_question', { requestId: 'q1', reason: 'No longer needed' }),
+      toolResult('cq'),
+      // Failed call stays even if a card event somehow appeared.
+      toolUse('ts-fail', 'mcp__ramu__thread_start', { threads: [{ title: 'Oops' }] }),
+      { kind: 'threads-started', threads: [{ taskId: 't3', title: 'Oops', projectName: 'ramu' }] },
+      toolResult('ts-fail', true),
+      // Agent goal call pairs its own goal event; user goal event outside a call is not paired.
+      toolUse('sg', 'mcp__ramu__set_goal', { objective: 'Ship it', continuationReason: 'Multi-part' }),
+      agentGoalEvent,
+      toolResult('sg'),
+      userGoalEvent,
+    ]
+    const paired = ramuPairedCalls(events)
+    expect([...paired.cardCalls].sort()).toEqual(['adv-card', 'ask-card', 'rc-card', 'ts-card', 'ui-card'])
+    expect(paired.pairedGoals.has(agentGoalEvent)).toBe(true)
+    expect(paired.pairedGoals.has(userGoalEvent)).toBe(false)
   })
 
   it('reads a refused goal update as not updated, not as the status it asked for', () => {
     const call = { name: 'update_goal', args: { status: 'completed', reason: 'All done' } }
-    expect(describeRamuTool(call)).toMatchObject({ running: 'Updating the goal', subject: 'completed' })
+    expect(describeRamuTool(call)).toMatchObject({
+      done: 'Completed the goal',
+      running: 'Completing the goal',
+      subject: '“All done”',
+    })
     const refused = { summary: 'Wait for the question to be answered.', isError: true }
     expect(describeRamuTool(call, refused)).toEqual(expect.objectContaining({ done: 'Goal not updated' }))
     expect(describeRamuTool(call, refused).subject).toBeUndefined()
-    expect(describeRamuTool(call, JSON.stringify({ status: 'completed' }))).toMatchObject({
-      done: 'Updated the goal',
-      subject: 'completed',
+    expect(describeRamuTool(call, JSON.stringify({ status: 'completed', objective: 'Ship it' }))).toMatchObject({
+      done: 'Completed the goal',
+      subject: '“Ship it”',
     })
+    expect(describeRamuTool({ name: 'update_goal', args: { status: 'paused', reason: 'Waiting' } })).toMatchObject({
+      done: 'Paused the goal',
+      running: 'Pausing the goal',
+      subject: '“Waiting”',
+    })
+    expect(describeRamuTool({ name: 'update_goal', args: { status: 'blocked', reason: 'Need key' } })).toMatchObject({
+      done: 'Blocked the goal',
+      subject: '“Need key”',
+    })
+    expect(describeRamuTool({ name: 'update_goal', args: { status: 'active', reason: 'Step 1 done' } })).toMatchObject({
+      done: 'Updated the goal',
+      subject: '“Step 1 done”',
+    })
+    // Old transcript with no outcome/reason still renders cleanly.
+    expect(describeRamuTool({ name: 'update_goal', args: {} })).toMatchObject({ done: 'Updated the goal' })
   })
 
   it('never reads a successful goal update as refused because its result is long', () => {
     const call = { name: 'update_goal', args: { status: 'completed', reason: 'All done' } }
-    const updated = { done: 'Updated the goal', subject: 'completed' }
+    const updated = { done: 'Completed the goal' }
     const result = recorded(longGoal)
     expect(describeRamuTool(call, result)).toMatchObject(updated)
     // Only the cut summary is left: unreadable, but still not a refusal.
@@ -173,6 +284,52 @@ describe('Ramu tool calls', () => {
     const codex = (extra: object) => ({ summary: JSON.stringify({ content: result.content, ...extra }) })
     expect(describeRamuTool(call, codex({}))).toMatchObject(updated)
     expect(describeRamuTool(call, codex({ isError: true })).done).toBe('Goal not updated')
+  })
+
+  it('describes thread_start, show_ui, routine, advisor and question tools in plain words with Indonesian translations', () => {
+    const rows = [
+      describeRamuTool({ name: 'thread_start', args: { threads: [{ title: 'Fix tests' }] } }),
+      describeRamuTool({ name: 'thread_start', args: { threads: [{ title: 'A' }, { title: 'B' }] } }),
+      describeRamuTool(
+        { name: 'thread_start', args: { threads: [{ title: 'A' }] } },
+        JSON.stringify({ declined: true }),
+      ),
+      describeRamuTool({ name: 'show_ui', args: { messages: [{ createSurface: {} }] } }),
+      describeRamuTool({ name: 'show_ui', args: { messages: [{ deleteSurface: {} }] } }),
+      describeRamuTool({ name: 'routine_create', args: { name: 'Standup' } }),
+      describeRamuTool({ name: 'routine_update', args: { paused: true } }),
+      describeRamuTool({ name: 'routine_update', args: { skipNext: true } }),
+      describeRamuTool({ name: 'routine_update', args: { done: true } }),
+      describeRamuTool({ name: 'routine_update', args: { snoozeUntil: '2026-12-16T09:00:00Z' } }),
+      describeRamuTool({ name: 'ask_user', args: { questions: [{ question: 'Which DB?' }] } }),
+      describeRamuTool({ name: 'ask_user', args: { questions: [{ question: 'A?' }, { question: 'B?' }] } }),
+      describeRamuTool({ name: 'question_status', args: { requestId: 'q1' } }),
+      describeRamuTool({ name: 'question_status', args: { requestId: 'q1', wait: true } }),
+      describeRamuTool({ name: 'close_question', args: { requestId: 'q1', reason: 'Not needed' } }),
+      describeRamuTool({ name: 'advisor', args: { focus: 'Check edge cases' } }),
+      describeRamuTool({ name: 'set_goal', args: { objective: 'Ship it' } }),
+      describeRamuTool({ name: 'update_goal', args: { status: 'completed', reason: 'Done' } }),
+      describeRamuTool({ name: 'update_goal', args: { status: 'paused', reason: 'Hold' } }),
+      describeRamuTool({ name: 'update_goal', args: { status: 'blocked', reason: 'Wait' } }),
+    ]
+    for (const row of rows) {
+      expect(row.done).not.toBe('Used')
+      expect(indonesian[row.done], `missing id translation for done: ${row.done}`).toBeTruthy()
+      expect(indonesian[row.running], `missing id translation for running: ${row.running}`).toBeTruthy()
+      for (const fact of row.facts)
+        expect(indonesian[fact.label], `missing id translation for fact: ${fact.label}`).toBeTruthy()
+    }
+    expect(indonesian['Open goal']).toBeTruthy()
+  })
+
+  it('keeps a question check title plain and shows its status as a detail', () => {
+    const row = describeRamuTool(
+      ramuTool(use('mcp__ramu__question_status', { requestId: 'r1' }))!,
+      '{"status":"answered"}',
+    )
+    expect(row.done).toBe('Checked a question')
+    expect(row.subject).toBeUndefined()
+    expect(row.facts).toEqual([{ label: 'Status', value: 'answered' }])
   })
 
   it('reads the other rows from the whole of a long result too', () => {

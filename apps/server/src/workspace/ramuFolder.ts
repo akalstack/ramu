@@ -1,6 +1,6 @@
-import { mkdirSync, realpathSync, rmdirSync } from 'node:fs'
+import { existsSync, mkdirSync, realpathSync, renameSync, rmdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { NO_PROJECT } from '@ramu/shared/types'
 import type { Db } from '../db'
 
@@ -23,7 +23,10 @@ export function profileRamuFolder(userData: string, installed: string, env: Node
   return sandbox || resolve(userData) !== resolve(installed) ? join(userData, 'Ramu') : null
 }
 
-/** Where a thread with no project keeps its files, chosen once so a renamed thread keeps its folder. */
+/**
+ * Where a thread with no project keeps its files, chosen once so a renamed thread keeps its folder. A chat's folder
+ * alone follows the chat's title (see `ChatFolderNames`).
+ */
 export const threadFolderKey = (taskId: string): string => `thread-folder:${taskId}`
 
 const MAX_NAME = 40
@@ -70,6 +73,88 @@ export function allocateFolder(parent: string, title: string, claimed: ReadonlyS
     }
   }
   throw new Error(`Too many folders named "${base}" in ${parent}. Rename or remove some first.`)
+}
+
+/**
+ * What Ramu remembers of a chat's folder beside where it is (`threadFolderKey`). Ramu renames a chat's folder after the
+ * chat's title only with this record, so a folder from before it, or anybody else's, keeps its name.
+ */
+export interface FolderNaming {
+  /** The folder Ramu made, so one the person swapped in under the same name is never taken for it. */
+  dev?: number
+  ino?: number
+  /** Made before the chat had a title ("New chat"), so its first real title names it. */
+  provisional?: boolean
+  /** A new name waits until nothing runs in the folder. */
+  pending?: boolean
+  /** Failed renames, so one that keeps failing is given up instead of tried forever. */
+  attempts?: number
+  /** Where the folder was before each rename, so paths written then still lead into it. */
+  former?: string[]
+}
+export const folderNamingKey = (taskId: string): string => `thread-folder-name:${taskId}`
+
+/** The folder's identity on disk, or null when nothing is there. */
+export function folderIdentity(folder: string): { dev: number; ino: number } | null {
+  try {
+    const info = statSync(folder)
+    return info.isDirectory() ? { dev: info.dev, ino: info.ino } : null
+  } catch {
+    return null
+  }
+}
+
+/** Whether `name` is what {@link allocateFolder} gives `title`: its name, or its name with " 2" to " 999" after it. */
+export function fitsTitle(name: string, title: string): boolean {
+  const base = threadFolderName(title)
+  return name === base || (name.startsWith(`${base} `) && /^[1-9]\d{0,2}$/.test(name.slice(base.length + 1)))
+}
+
+/**
+ * Renames `folder` after `title` in the folder it is in, adding " 2", " 3"… when the name is taken, as
+ * {@link allocateFolder} does. Returns the new path, or `folder` when its name already fits the title. An empty folder
+ * someone else made under the name is never replaced: the name is claimed first, and only that claim is replaced.
+ */
+export function renameFolder(folder: string, title: string, claimed: ReadonlySet<string> = new Set()): string {
+  if (fitsTitle(basename(folder), title)) return folder
+  const parent = dirname(folder)
+  const base = threadFolderName(title)
+  const own = folderIdentity(folder)
+  for (let n = 1; n < 1000; n++) {
+    const candidate = join(parent, n === 1 ? base : `${base} ${n}`)
+    if (claimed.has(resolve(candidate))) continue
+    const there = folderIdentity(candidate)
+    // A name that differs only in case is the same folder on a disk that ignores case.
+    if (there && own && there.dev === own.dev && there.ino === own.ino) {
+      renameSync(folder, candidate)
+      return candidate
+    }
+    if (process.platform === 'win32') {
+      // Windows never renames onto a folder that exists.
+      if (existsSync(candidate)) continue
+      renameSync(folder, candidate)
+      return candidate
+    }
+    try {
+      mkdirSync(candidate)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+      continue
+    }
+    try {
+      renameSync(folder, candidate)
+    } catch (error) {
+      removeIfEmpty(candidate)
+      throw error
+    }
+    return candidate
+  }
+  throw new Error(`Too many folders named "${base}" in ${parent}. Rename or remove some first.`)
+}
+
+/** `path` with `from` (the folder or anything in it) moved to `to`; any other path as it is. */
+export function swapFolder(path: string, from: string, to: string): string {
+  return path === from || path.startsWith(from.endsWith(sep) ? from : from + sep) ? to + path.slice(from.length) : path
 }
 
 /**

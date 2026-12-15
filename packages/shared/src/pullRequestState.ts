@@ -1,4 +1,10 @@
-import type { PullRequestReviewStage, PullRequestStage, PullRequestSummary, TaskPullRequest } from './types'
+import type {
+  PullRequestReviewStage,
+  PullRequestStage,
+  PullRequestSummary,
+  TaskPullRequest,
+  TaskPullRequestOther,
+} from './types'
 import {
   PULL_REQUEST_REVIEW_STAGE_LABEL,
   PULL_REQUEST_REVIEW_STAGE_TONE,
@@ -396,4 +402,65 @@ export function taskPullRequestState(pr: Pick<TaskPullRequest, 'stage' | 'review
     }
   }
   return pullRequestStageBadge(pr.stage, { yours: pr.role !== 'reviewer' })
+}
+
+/** How many other linked pull requests a thread's payload lists; the count says how many there are in all. */
+export const TASK_PULL_REQUEST_OTHERS_SHOWN = 5
+
+function urgencyOf(pr: TaskPullRequestOther): number {
+  const at = PULL_REQUEST_BADGE_PRIORITY.indexOf(pullRequestStageBadge(pr.stage, { yours: pr.role !== 'reviewer' }).key)
+  return at < 0 ? PULL_REQUEST_BADGE_PRIORITY.length : at
+}
+
+/**
+ * Orders a thread's linked pull requests (oldest link first) for its row: open ones before merged or closed, the most
+ * urgent of the shared badge priority first, the latest link first among equals.
+ */
+export function pullRequestsByUrgency<T extends TaskPullRequestOther>(links: readonly T[]): T[] {
+  return links
+    .map((pr, at) => ({ pr, at, open: pr.state === 'open' ? 0 : 1, urgency: pr.state === 'open' ? urgencyOf(pr) : 0 }))
+    .sort((a, b) => a.open - b.open || a.urgency - b.urgency || b.at - a.at)
+    .map((entry) => entry.pr)
+}
+
+/** The pull request a thread's row shows, with the others behind a count; null when it links none. */
+export function taskPullRequestOf(links: readonly TaskPullRequestOther[]): TaskPullRequest | null {
+  const [chosen, ...others] = pullRequestsByUrgency(links)
+  if (!chosen) return null
+  if (!others.length) return chosen
+  return { ...chosen, otherCount: others.length, others: others.slice(0, TASK_PULL_REQUEST_OTHERS_SHOWN) }
+}
+
+/** One line of a thread's list of linked pull requests: its lifecycle badge and, when it has one, its most urgent. */
+export interface LinkedPullRequest {
+  pr: TaskPullRequestOther
+  /** The one the thread's row shows. */
+  chosen: boolean
+  lifecycle: PullRequestBadge
+  urgent: PullRequestBadge | null
+}
+
+/**
+ * Every linked pull request a thread's payload carries, the row's own first, for the hover card and the details sheet,
+ * and how many more the host left out of the list.
+ */
+export function linkedPullRequests(pr: TaskPullRequest): { items: LinkedPullRequest[]; hidden: number } {
+  const { otherCount, others, ...own } = pr
+  const rows = [own, ...(others ?? [])]
+  return {
+    items: rows.map((row, at) => {
+      const state = taskPullRequestState(row)
+      return {
+        pr: row,
+        chosen: at === 0,
+        lifecycle: lifecycleBadge(row),
+        urgent: state.dimension === 'lifecycle' ? null : state,
+      }
+    }),
+    hidden: Math.max(0, (otherCount ?? 0) - (others?.length ?? 0)),
+  }
+}
+
+function lifecycleBadge(pr: Pick<TaskPullRequestOther, 'state' | 'draft'>): PullRequestBadge {
+  return badge(pr.state === 'merged' ? 'merged' : pr.state === 'closed' ? 'closed' : pr.draft ? 'draft' : 'open', {})
 }

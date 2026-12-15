@@ -1044,6 +1044,8 @@ export interface StartedThread {
   /** The model and effort it starts on, when its settings name them rather than the provider's defaults. */
   model?: string
   effort?: ReasoningEffort | null
+  /** The login id it starts on when chosen or non-default. */
+  accountId?: string
 }
 
 /**

@@ -477,6 +477,8 @@ interface MessageMenuActions {
   goTo(itemId: string): void
   /** Leads a quote back to where it was said, before the row that quotes it. */
   showQuote(quote: string, before?: string): void
+  /** Opens the thread's goal tray from a goal row. */
+  openGoal?(): void
 }
 const MessageMenu = createContext<MessageMenuActions | null>(null)
 
@@ -562,6 +564,7 @@ export function MessageMenuProvider({ actions, children }: { actions: MessageMen
   latest.current = actions
   const { readOnly, offline, hasSession, inChat } = actions
   const startsThreads = !!actions.startThread
+  const opensGoal = !!actions.openGoal
   const [sheetTarget, setSheetTarget] = useState<MessageSheetTarget | null>(null)
   const menu = useMemo<MessageMenuActions>(
     () => ({
@@ -581,8 +584,9 @@ export function MessageMenuProvider({ actions, children }: { actions: MessageMen
       },
       goTo: (itemId) => latest.current.goTo(itemId),
       showQuote: (quote, before) => latest.current.showQuote(quote, before),
+      openGoal: opensGoal ? () => latest.current.openGoal?.() : undefined,
     }),
-    [readOnly, offline, hasSession, inChat, startsThreads],
+    [readOnly, offline, hasSession, inChat, startsThreads, opensGoal],
   )
   return (
     <MessageMenu.Provider value={menu}>
@@ -2876,6 +2880,9 @@ function ToolRow({
   const title = `${words.verb} ${words.subject}`.trim()
   const facts = item.ramu?.facts ?? []
   const background = useContext(BackgroundTool)
+  const openGoal = useContext(MessageMenu)?.openGoal
+  const goalTool =
+    item.source.ramu === 'set_goal' || item.source.ramu === 'update_goal' || item.source.ramu === 'get_goal'
   const movable = !!background && running && !item.ramu && item.verb === 'Bash'
   // The row as the desktop draws it too: its mark, its line, how it stands and the quiet tag beside it.
   const model = toolWorkRow({
@@ -2975,6 +2982,7 @@ function ToolRow({
             </T>
           </Pressable>
         ) : null}
+        {goalTool && openGoal ? <GoalLink onPress={openGoal} /> : null}
       </View>
       {open ? null : failed ? (
         <ToolRefusal output={item.detail} />
@@ -4381,9 +4389,40 @@ function CommandNote({
   )
 }
 
+/** The quiet tag on a goal row that opens the thread's goal tray. */
+function GoalLink({ onPress }: { onPress: () => void }) {
+  const { c } = useTheme()
+  const say = useSay()
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={say('Open goal')}
+      hitSlop={8}
+      onPress={() => {
+        tap()
+        onPress()
+      }}
+      style={({ pressed }) => ({
+        flexShrink: 0,
+        opacity: pressed ? 0.6 : 1,
+        paddingHorizontal: 6,
+        paddingVertical: 1,
+        borderRadius: radius.s,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: c.line,
+      })}
+    >
+      <T size={font.caption} tone="text2" numberOfLines={1}>
+        {say('Goal')}
+      </T>
+    </Pressable>
+  )
+}
+
 function GoalNote({ item }: { item: Extract<TranscriptItem, { kind: 'note' }> }) {
   const { c } = useTheme()
   const say = useSay()
+  const openGoal = useContext(MessageMenu)?.openGoal
   const [open, setOpen] = useState(false)
   const type = item.goalNote!
   const warn = type === 'blocked' || type === 'stalled' || type === 'turn-limit'
@@ -4400,26 +4439,29 @@ function GoalNote({ item }: { item: Extract<TranscriptItem, { kind: 'note' }> })
   const title = item.titleCopy ? say(item.titleCopy.text, item.titleCopy.values) : say(GOAL_NOTE_LABELS[type])
   return (
     <View style={{ gap: space.s }}>
-      <TouchRow
-        height={32}
-        accessibilityRole="button"
-        accessibilityLabel={item.objective ? `${title}: ${item.objective}` : title}
-        accessibilityState={{ expanded: open }}
-        onPress={() => {
-          tap()
-          setOpen((value) => !value)
-        }}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}
-      >
-        <Icon size={14} color={color} strokeWidth={1.8} />
-        <T size={font.control} tone="text2">
-          {title}
-        </T>
-        <T size={font.control} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
-          {item.objective ?? ''}
-        </T>
-        <Disclosure open={open} color={c.text2} />
-      </TouchRow>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+        <TouchRow
+          height={32}
+          accessibilityRole="button"
+          accessibilityLabel={item.objective ? `${title}: ${item.objective}` : title}
+          accessibilityState={{ expanded: open }}
+          onPress={() => {
+            tap()
+            setOpen((value) => !value)
+          }}
+          style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}
+        >
+          <Icon size={14} color={color} strokeWidth={1.8} />
+          <T size={font.control} tone="text2">
+            {title}
+          </T>
+          <T size={font.control} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
+            {item.objective ?? ''}
+          </T>
+          <Disclosure open={open} color={c.text2} />
+        </TouchRow>
+        {openGoal ? <GoalLink onPress={openGoal} /> : null}
+      </View>
       <Collapse open={open}>
         <View style={{ gap: space.s, paddingLeft: 14 + space.s }}>
           {item.objective ? <ClampedText text={item.objective} /> : null}
@@ -4434,28 +4476,32 @@ function GoalNote({ item }: { item: Extract<TranscriptItem, { kind: 'note' }> })
 function GoalDone({ item }: { item: Extract<TranscriptItem, { kind: 'goal' }> }) {
   const { c } = useTheme()
   const say = useSay()
+  const openGoal = useContext(MessageMenu)?.openGoal
   const [open, setOpen] = useState(false)
   return (
     <View style={{ gap: space.s }}>
-      <TouchRow
-        height={32}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        onPress={() => {
-          tap()
-          setOpen((value) => !value)
-        }}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}
-      >
-        <CircleCheck size={14} color={c.ok} strokeWidth={1.8} />
-        <T size={font.control} tone="text2">
-          {say('Goal completed')}
-        </T>
-        <T size={font.control} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
-          {item.objective}
-        </T>
-        <Disclosure open={open} color={c.text2} />
-      </TouchRow>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+        <TouchRow
+          height={32}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: open }}
+          onPress={() => {
+            tap()
+            setOpen((value) => !value)
+          }}
+          style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}
+        >
+          <CircleCheck size={14} color={c.ok} strokeWidth={1.8} />
+          <T size={font.control} tone="text2">
+            {say('Goal completed')}
+          </T>
+          <T size={font.control} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
+            {item.objective}
+          </T>
+          <Disclosure open={open} color={c.text2} />
+        </TouchRow>
+        {openGoal ? <GoalLink onPress={openGoal} /> : null}
+      </View>
       <Collapse open={open}>
         <View style={{ gap: space.s, paddingLeft: 14 + space.s }}>
           <ClampedText text={item.objective} />

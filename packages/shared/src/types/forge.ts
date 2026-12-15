@@ -365,7 +365,17 @@ export interface TaskPullRequest {
   prepared?: { kind: 'replies'; count: number } | { kind: 'review' }
   /** What it waits on people for, when its stage is waiting on review or on requested changes. */
   waiting?: PullRequestWaiting
+  /**
+   * How many other pull requests this thread links, when more than one. Absent on a thread with one and on older
+   * hosts, so an app reads absent as none.
+   */
+  otherCount?: number
+  /** The other linked pull requests, most urgent first, at most `TASK_PULL_REQUEST_OTHERS_SHOWN`; `otherCount` has the rest. */
+  others?: TaskPullRequestOther[]
 }
+
+/** One of a thread's other linked pull requests, as the hover card and the details list it. */
+export type TaskPullRequestOther = Omit<TaskPullRequest, 'otherCount' | 'others'>
 
 export type MergeMethod = 'merge' | 'squash' | 'rebase'
 

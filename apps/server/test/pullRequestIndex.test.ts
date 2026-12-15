@@ -149,6 +149,24 @@ describe('pull requests on thread rows', () => {
     expect(index.linksOf(tasks[0]!).map((entry) => entry.number)).toEqual([9, 1])
   })
 
+  it('shows the most urgent open pull request with a count of the others, and its checks', async () => {
+    await at(0)
+    expect(index.forTask(tasks[0]!)?.otherCount).toBeUndefined()
+    index.link('worktree', 'repo', {
+      url: 'https://github.com/o/r/pull/9',
+      number: 9,
+      title: 'Later',
+      checks: 'success',
+    })
+    const row = index.forTask(tasks[0]!)
+    // The failing one stays the row's, though the other was linked later.
+    expect(row).toMatchObject({ number: 1, stage: 'checks-failing', otherCount: 1 })
+    expect(row?.others?.map((entry) => entry.number)).toEqual([9])
+    expect(index.checksOf(tasks[0]!)).toBe('failure')
+    index.unlink('worktree', 'https://github.com/o/r/pull/9')
+    expect(index.forTask(tasks[0]!)?.others).toBeUndefined()
+  })
+
   it('keeps a link after the branch moves on, with its last-known state refreshed by later looks', async () => {
     await at(0)
     vi.mocked(currentBranch).mockResolvedValue('main')

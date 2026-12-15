@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import * as forge from '../src/workspace/forge'
+import { githubSearchWords } from '../src/workspace/forge/trackerIssues'
 import { createDispatcher, type Services } from '../src/ipc'
 
 it('lists no issues for a folder that is not a Git repository, without running gh', async () => {
@@ -41,4 +42,8 @@ it('lists no issues, rather than failing, when the repository has no GitHub remo
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+it('quotes each word of a GitHub search, so what is typed cannot widen it with a qualifier', () => {
+  expect(githubSearchWords('login "crash" repo:other/secret')).toBe('"login" "crash" "repo:other/secret"')
 })
