@@ -11912,8 +11912,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No issues match “{0}”': 'Tidak ada issue yang cocok dengan “{0}”',
   'Showing only the first matches from {0}': 'Hanya menampilkan hasil pertama dari {0}',
   'Try other words, or another state.': 'Coba kata lain, atau status lain.',
-  'Sent to you, as a notification and in Needs you. Link a chat app to post into a group.':
-    'Dikirim kepadamu, sebagai notifikasi dan di Perlu tindakanmu. Hubungkan aplikasi chat untuk mengirim ke grup.',
   '{0}’s package manager installs Ramu updates. Update Ramu there with your other updates.': 'Pengelola paket {0} memasang pembaruan Ramu. Perbarui Ramu di sana bersama pembaruan lainnya.',
   'The Ramu app on {0} cannot install updates itself. Install the release from GitHub there.': 'Aplikasi Ramu di {0} tidak bisa memasang pembaruan sendiri. Pasang rilisnya dari GitHub di sana.',
   '{0} runs Ramu from npm. Run npm install --global {1} there and restart it.': '{0} menjalankan Ramu dari npm. Jalankan npm install --global {1} di sana lalu mulai ulang.',
