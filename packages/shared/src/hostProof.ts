@@ -22,7 +22,7 @@ export function verifyHostProof(key: string, hostId: string, challenge: string, 
 
 export type HostVerification =
   /** `routes` are other addresses the host named in this same proven answer; each still has to prove itself before use. */
-  | { state: 'verified'; hostId: string; routes: string[] }
+  | { state: 'verified'; hostId: string; routes: string[]; sealKey?: string }
   /** The address answered, but not as the host this device paired with: do not send it the credential. */
   | { state: 'mismatch' }
   /** Continuity cannot be proven, so pairing again is explicit. */
@@ -65,6 +65,7 @@ export async function verifyHost(input: {
     proof?: unknown
     alternates?: unknown
     routes?: unknown
+    sealKey?: unknown
   }
   try {
     body = (await response.json()) as typeof body
@@ -82,7 +83,13 @@ export async function verifyHost(input: {
     )
   )
     return { state: 'mismatch' }
-  return { state: 'verified', hostId: body.hostId, routes: learnedRoutes(body.routes) }
+  return {
+    state: 'verified',
+    hostId: body.hostId,
+    routes: learnedRoutes(body.routes),
+    // For the caller to keep only when this address is on the person's own network (`onOwnNetwork`).
+    ...(typeof body.sealKey === 'string' && /^[0-9a-f]{64}$/.test(body.sealKey) ? { sealKey: body.sealKey } : {}),
+  }
 }
 
 export const MAX_LEARNED_ROUTES = 8
