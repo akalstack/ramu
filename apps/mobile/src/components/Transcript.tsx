@@ -1035,7 +1035,7 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
             ) : (
               <ThreadMessageCards from={item.from} chat={chat} at={at} answered={reportAnswered(chat.items, item.id)} />
             )}
-            {meta?.userFooter ?? (item.steered ? <DeliveredFooter text={item.from.detail} /> : null)}
+            {meta?.userFooter ?? (item.steered ? <DeliveredFooter text={item.from.kind === 'ramu' ? undefined : item.from.detail} /> : null)}
           </>
         )
       }

@@ -28,7 +28,7 @@ export function UserEntry({ answered = false, ...props }: Props) {
     const row =
       actions ??
       (e.steered ? (
-        <MessageActions>{e.from.detail && <CopyButton text={e.from.detail} />}</MessageActions>
+        <MessageActions>{e.from.kind !== 'ramu' && e.from.detail && <CopyButton text={e.from.detail} />}</MessageActions>
       ) : null)
     return row ? (
       <div className="group/message flex min-w-0 flex-col">
