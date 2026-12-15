@@ -11,6 +11,7 @@ import {
 import { threadChipSource } from '@ramu/shared/chat/linkChips'
 import { byNoun, threadNoun } from '@ramu/shared/chat/threadNoun'
 import { SheetGroup, SheetOption } from './SheetOptions'
+import { LinkedPullRequests } from './PullRequestParts'
 import { projectIdentity, useHostIdentities } from '../runtime/identities'
 import { roomAction, roomActionLabel, threadStatus, titleSourceNote } from '@ramu/shared/chat/threadStatus'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
@@ -722,6 +723,7 @@ export function ChatActionsSheet({
                 {about}
               </T>
             ) : null}
+            {chat.pullRequest?.otherCount ? <LinkedPullRequests pr={chat.pullRequest} /> : null}
             {runsBy(rows, (row) => row.group).map((run) => (
               <SheetGroup key={run[0]!.label} title={run[0]!.heading}>
                 {run.map((row) => (
