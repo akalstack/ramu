@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { LifecycleChip } from '../../workspace/LifecycleChip'
-import { pullRequestWaitingDetail } from '@ramu/shared/pullRequests'
+import { outsideRepository, pullRequestWaitingDetail } from '@ramu/shared/pullRequests'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { goalReason, isUserPaused } from '@ramu/shared/chat/goalHold'
 import { titleSourceNote } from '@ramu/shared/chat/threadStatus'
 import { Target } from '@/icons'
-import { taskPullRequestState } from '@ramu/shared/pullRequestState'
+import { linkedPullRequests, taskPullRequestState } from '@ramu/shared/pullRequestState'
+import { ramu } from '../../ipc'
 import { StateBadge } from '../../git/PullRequestIcon'
 import { HoverCardContent } from '@/components/ui/hover-card'
 import { Button } from '@/components/desktop-button'
@@ -238,6 +239,7 @@ function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace
                 {prTitle}
               </span>
               <StateBadge state={taskPullRequestState(task.pullRequest)} className="max-w-full" />
+              {task.pullRequest.otherCount ? <LinkedPullRequests pr={task.pullRequest} /> : null}
               {prWaiting && (
                 <span className="line-clamp-2 min-w-0 max-w-full break-words text-muted-foreground" title={prWaiting}>
                   {prWaiting}
@@ -321,6 +323,39 @@ function WorkingFor({ since, goal }: { since: number; goal: boolean }) {
 }
 
 /** One named fact: its label in the left column, the value beside it. */
+/** Every pull request the thread links, the row's own marked, each opening on its Git host. */
+function LinkedPullRequests({ pr }: { pr: NonNullable<Task['pullRequest']> }) {
+  const { items, hidden } = linkedPullRequests(pr)
+  return (
+    <ul className="m-0 flex min-w-0 max-w-full list-none flex-col gap-1.5 p-0" aria-label={t('Linked pull requests')}>
+      {items.map(({ pr: row, chosen, lifecycle, urgent }) => {
+        const repo = outsideRepository(row.repoId)
+        return (
+          <li key={row.url} className="min-w-0">
+            <button
+              type="button"
+              className="flex min-w-0 max-w-full flex-col items-start gap-0.5 text-left hover:underline"
+              onClick={() => void ramu.invoke('app.openExternal', row.url).catch(() => {})}
+              aria-current={chosen ? 'true' : undefined}
+            >
+              <span className="line-clamp-1 min-w-0 max-w-full break-words" title={row.title}>
+                #{row.number} {row.title}
+                {chosen ? <span className="text-muted-foreground"> · {t('Shown on the row')}</span> : null}
+              </span>
+              {repo && <span className="max-w-full truncate text-muted-foreground">{repo}</span>}
+              <span className="flex flex-wrap items-center gap-1">
+                <StateBadge state={lifecycle} />
+                {urgent && <StateBadge state={urgent} />}
+              </span>
+            </button>
+          </li>
+        )
+      })}
+      {hidden > 0 && <li className="text-muted-foreground">{t('and {0} more', { 0: hidden })}</li>}
+    </ul>
+  )
+}
+
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <>

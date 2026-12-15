@@ -4870,6 +4870,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Post review': 'Kirim review',
   'Posting…': 'Mengirim…',
   'Pull request #{0}: {1}': 'Pull request #{0}: {1}',
+  '{0} more linked pull requests': '{0} pull request lain tertaut',
+  'Shown on the row': 'Tampil di baris',
   'Push and reply': 'Push dan balas',
   'Push first': 'Push dulu',
   'Refresh pull requests': 'Muat ulang pull request',

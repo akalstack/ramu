@@ -1,4 +1,4 @@
-import { View } from 'react-native'
+import { Linking, Pressable, View } from 'react-native'
 import {
   ArrowDown,
   Bot,
@@ -18,15 +18,17 @@ import {
   TriangleAlert,
   Zap,
 } from '../icons'
-import type { PullRequestSummary } from '@ramu/shared/types'
+import type { PullRequestSummary, TaskPullRequest } from '@ramu/shared/types'
+import { outsideRepository } from '@ramu/shared/pullRequests'
 import { pullRequestGlyph } from '@ramu/shared/pullRequests'
 import {
   PULL_REQUEST_GLYPH_TONE,
+  linkedPullRequests,
   type PullRequestBadge,
   type PullRequestState,
   type PullRequestStateIcon,
 } from '@ramu/shared/pullRequestState'
-import { font, radius, useTheme } from '../theme'
+import { font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { StatusGlyph } from './StatusGlyph'
 import { T, paletteTone } from './ui'
@@ -222,6 +224,55 @@ export function ChecksLine({ checks, compact }: { checks: PullRequestSummary['ch
           {say(label)}
         </T>
       )}
+    </View>
+  )
+}
+
+/**
+ * Every pull request a thread links, for its details sheet: number, title, repository, lifecycle and most urgent badge,
+ * each opening on its Git host, with the one the row shows marked.
+ */
+export function LinkedPullRequests({ pr }: { pr: TaskPullRequest }) {
+  const say = useSay()
+  const { items, hidden } = linkedPullRequests(pr)
+  return (
+    <View
+      style={{ paddingHorizontal: space.l, paddingTop: space.s, gap: space.s }}
+      accessibilityLabel={say('Linked pull requests')}
+    >
+      <T size={font.caption} tone="text2" weight="600">
+        {say('Linked pull requests')}
+      </T>
+      {items.map(({ pr: row, chosen, lifecycle, urgent }) => {
+        const repo = outsideRepository(row.repoId)
+        return (
+          <Pressable
+            key={row.url}
+            accessibilityRole="link"
+            accessibilityLabel={`#${row.number} ${row.title}`}
+            onPress={() => void Linking.openURL(row.url)}
+            style={{ gap: 3, minWidth: 0 }}
+          >
+            <T size={font.control} numberOfLines={1}>
+              {`#${row.number} ${row.title}`}
+            </T>
+            {repo || chosen ? (
+              <T size={font.caption} tone="text2" numberOfLines={1}>
+                {[repo, chosen ? say('Shown on the row') : null].filter(Boolean).join(' · ')}
+              </T>
+            ) : null}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 5 }}>
+              <StateBadge state={lifecycle} />
+              {urgent ? <StateBadge state={urgent} /> : null}
+            </View>
+          </Pressable>
+        )
+      })}
+      {hidden > 0 ? (
+        <T size={font.caption} tone="text2">
+          {say('and {0} more', { 0: hidden })}
+        </T>
+      ) : null}
     </View>
   )
 }
