@@ -109,8 +109,9 @@ export default function Scratchpad() {
         title={say('Scratchpad')}
         subtitle={
           <T size={font.caption} tone="text2" numberOfLines={1}>
-            {store.computers.find((host) => host.id === params.computer)?.name}
-            {listing ? ` · ${used}` : ''}
+            {[store.computers.find((host) => host.id === params.computer)?.name, listing ? used : '']
+              .filter(Boolean)
+              .join(' · ')}
           </T>
         }
         right={

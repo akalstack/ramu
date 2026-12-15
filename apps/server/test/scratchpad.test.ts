@@ -20,7 +20,7 @@ vi.mock('node:fs/promises', async (original) => ({
 }))
 import type { AgentEvent } from '@ramu/shared/types'
 import { DEFAULT_AGENT_SETTINGS, NO_PROJECT } from '@ramu/shared/types'
-import { SCRATCHPAD_REPO } from '@ramu/shared/workspace/scratchpad'
+import { SCRATCHPAD_REPO, scratchpadRepoId } from '@ramu/shared/workspace/scratchpad'
 import type { BackgroundTerminalInfo } from '@ramu/shared/api'
 import { createCanUseTool, inScratchpad } from '../src/agent/permissions'
 import { scratchpadCapHooks } from '../src/agent/scratchpadTools'
@@ -168,6 +168,23 @@ describe('writing in the scratchpad', () => {
     message = 'Full again.'
     now += 60_000
     expect(await ran()).toMatchObject({ hookSpecificOutput: { additionalContext: 'Full again.' } })
+    // A write that fills it is measured right away, so the next one is refused without waiting out the last check.
+    message = null
+    expect(await ran()).toEqual({})
+    expect(await write(join(scratchpad, 'a.md'))).toEqual({})
+    message = 'Filled by that write.'
+    const wrote = (path: string) =>
+      post(
+        { hook_event_name: 'PostToolUse', tool_name: 'Write', tool_input: { file_path: path } } as never,
+        'id',
+        signal,
+      )
+    expect(await wrote(join(scratchpad, 'dump.bin'))).toMatchObject({
+      hookSpecificOutput: { additionalContext: 'Filled by that write.' },
+    })
+    expect(await write(join(scratchpad, 'more.md'))).toMatchObject({
+      hookSpecificOutput: { permissionDecision: 'deny', permissionDecisionReason: 'Filled by that write.' },
+    })
   })
 
   it('is named in the session guidance with what goes there', () => {
@@ -206,9 +223,15 @@ describe('the scratchpad in a workspace', () => {
     expect(ws.fileBindings(task.id).map((binding) => binding.repoId)).not.toContain(SCRATCHPAD_REPO)
     expect(ws.getBinding(task.id, SCRATCHPAD_REPO).cwd).toBe(path)
     expect(ws.scratchpadBinding('project:whatever')).toBeNull()
+    // File tabs belong to the checkout, which other threads may share: there a tab names the thread.
+    expect(ws.getBinding(`project:${NO_PROJECT}`, scratchpadRepoId(task.id)).cwd).toBe(path)
+    expect(ws.scratchpadBinding('project:another', scratchpadRepoId(task.id))).toBeNull()
+    const other = await ws.createTask({ projectId: NO_PROJECT, title: 'Other', mode: 'current' })
+    expect(ws.scratchpadBinding(other.id, scratchpadRepoId(task.id))).toBeNull()
+    expect(() => ws.getBinding(other.id, scratchpadRepoId(task.id))).toThrow('Only a thread has a scratchpad.')
     writeFileSync(join(path, 'report.md'), '# Report')
     expect(await resolveFileLink(ws, task.id, join(path, 'report.md'))).toEqual({
-      repoId: SCRATCHPAD_REPO,
+      repoId: scratchpadRepoId(task.id),
       path: 'report.md',
     })
     await ws.deleteTask(task.id, false)

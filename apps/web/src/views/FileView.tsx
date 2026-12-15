@@ -1,5 +1,5 @@
 import { WorkspaceAccessBoundary } from '../components/workspace-access-boundary'
-import { SCRATCHPAD_REPO } from '@ramu/shared/workspace/scratchpad'
+import { isScratchpadRepo } from '@ramu/shared/workspace/scratchpad'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { cn } from 'cn'
 import { t, useLanguage } from './../i18n'
@@ -421,7 +421,7 @@ function TextFileView({
     <div className="file-view flex flex-col flex-1 min-h-0 min-w-0">
       <div className="view-header [&_.path]:flex-1 [&_button]:text-control [&_button]:p-[2px_8px] [&>[aria-pressed='true']]:bg-hover [&>[aria-pressed='true']]:text-foreground flex gap-2.5 items-center h-8 p-[0_12px] flex-none min-w-0 text-control text-muted-foreground">
         <span className="strong font-semibold">
-          {binding.repoId === SCRATCHPAD_REPO ? t('Scratchpad') : binding.repoName}
+          {isScratchpadRepo(binding.repoId) ? t('Scratchpad') : binding.repoName}
         </span>
         <span className="path text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap min-w-0">
           {view.path}

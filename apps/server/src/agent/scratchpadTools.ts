@@ -58,6 +58,14 @@ export function scratchpadCapHooks(
     if (!checked || now() - checked.at >= CAP_CHECK_MS) checked = { at: now(), message: await fullMessage() }
     return checked.message
   }
+  const targetOf = (toolInput: unknown) => {
+    const { file_path: file, notebook_path: notebook } = (toolInput ?? {}) as {
+      file_path?: unknown
+      notebook_path?: unknown
+    }
+    const path = file ?? notebook
+    return typeof path === 'string' ? path : null
+  }
   return {
     PreToolUse: [
       {
@@ -65,9 +73,8 @@ export function scratchpadCapHooks(
         hooks: [
           async (input) => {
             if (input.hook_event_name !== 'PreToolUse') return {}
-            const toolInput = (input.tool_input ?? {}) as { file_path?: unknown; notebook_path?: unknown }
-            const path = toolInput.file_path ?? toolInput.notebook_path
-            if (typeof path !== 'string' || !inScratchpad(scratchpad, path)) return {}
+            const path = targetOf(input.tool_input)
+            if (!path || !inScratchpad(scratchpad, path)) return {}
             const message = await current()
             return message
               ? {
@@ -88,6 +95,9 @@ export function scratchpadCapHooks(
         hooks: [
           async (input) => {
             if (input.hook_event_name !== 'PostToolUse') return {}
+            // What just ran may have filled it: measure again rather than trust the last check.
+            const path = targetOf(input.tool_input)
+            if (input.tool_name === 'Bash' || (path && inScratchpad(scratchpad, path))) checked = null
             const message = await current()
             if (!message) {
               told = false

@@ -3,9 +3,26 @@ import type { RepositoryBinding } from '../types'
 /**
  * A thread's scratchpad: its own folder on its host, outside the project and the Explorer's tree, for what its agent
  * makes along the way (helper scripts, logs, downloads, drafts) so the working folder keeps only real deliverables.
- * File views name it with this repository id; its paths are relative to the scratchpad.
+ * File views name it with this repository id, or {@link scratchpadRepoId} where several threads share the views; its
+ * paths are relative to the scratchpad.
  */
 export const SCRATCHPAD_REPO = 'scratchpad'
+
+/**
+ * The repository id naming one thread's scratchpad. File tabs belong to a checkout that several threads can share, so a
+ * tab names whose scratchpad it shows; the bare {@link SCRATCHPAD_REPO} means the context's own thread.
+ */
+export const scratchpadRepoId = (taskId: string): string => `${SCRATCHPAD_REPO}:${taskId}`
+
+/** Whether a repository id names a scratchpad. */
+export const isScratchpadRepo = (repoId: string): boolean =>
+  repoId === SCRATCHPAD_REPO || repoId.startsWith(`${SCRATCHPAD_REPO}:`)
+
+/** The thread whose scratchpad a repository id names in a context, or null when it names no scratchpad. */
+export function scratchpadThreadOf(repoId: string, ctx: string): string | null {
+  if (repoId === SCRATCHPAD_REPO) return ctx
+  return repoId.startsWith(`${SCRATCHPAD_REPO}:`) ? repoId.slice(SCRATCHPAD_REPO.length + 1) || null : null
+}
 
 /** How much one thread's scratchpad may hold by default, in MB; Settings → Threads changes it. */
 export const DEFAULT_SCRATCHPAD_CAP_MB = 500
@@ -62,10 +79,10 @@ export const usesScratchpad = (command: { cwd: string; command: string }, scratc
   command.cwd === scratchpad || command.cwd.startsWith(`${scratchpad}/`) || command.command.includes(scratchpad)
 
 /** The scratchpad as the folder a file view reads from; its place on the host is the server's to know. */
-export function scratchpadFolderBinding(taskId: string): RepositoryBinding {
+export function scratchpadFolderBinding(ctx: string, repoId: string = SCRATCHPAD_REPO): RepositoryBinding {
   return {
-    taskId,
-    repoId: SCRATCHPAD_REPO,
+    taskId: ctx,
+    repoId,
     repoName: 'Scratchpad',
     folderOnly: true,
     mode: 'current',

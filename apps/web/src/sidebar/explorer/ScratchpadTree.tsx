@@ -6,7 +6,12 @@ import { Input } from '@/components/desktop-input'
 import { formatSize } from '@ramu/shared/formatSize'
 import { visibleName } from '@ramu/shared/text'
 import type { RepositoryBinding } from '@ramu/shared/types'
-import { SCRATCHPAD_REPO, type ScratchpadFile, type ScratchpadListing } from '@ramu/shared/workspace/scratchpad'
+import {
+  SCRATCHPAD_REPO,
+  scratchpadRepoId,
+  type ScratchpadFile,
+  type ScratchpadListing,
+} from '@ramu/shared/workspace/scratchpad'
 import { t, useLanguage } from '../../i18n'
 import { copyText } from '../../ipc'
 import { Dialog, Dropdown, Menu, timeAgo, useContextMenu, type MenuEntry } from '../../Menu'
@@ -97,7 +102,8 @@ export function ScratchpadSection({
   const absolute = (file: ScratchpadFile | null) => (file ? `${listing.path}/${file.path}` : listing.path)
   const fail = (reason: unknown) => notifyError(errorText(reason), 'Explorer')
   const openFile = (file: ScratchpadFile, preview: boolean) =>
-    ws.openView(taskId, { kind: 'file', repoId: SCRATCHPAD_REPO, path: file.path, preview })
+    // The thread's checkout may share its file tabs with other threads, so the tab names whose scratchpad it shows.
+    ws.openView(taskId, { kind: 'file', repoId: scratchpadRepoId(taskId), path: file.path, preview })
   const reveal = (file: ScratchpadFile | null) =>
     void host.invoke('files.reveal', taskId, SCRATCHPAD_REPO, file?.path ?? '').catch(fail)
   const askMove = (file: ScratchpadFile) =>
@@ -238,20 +244,22 @@ export function ScratchpadSection({
             setTarget(null)
             context.onContextMenu(event)
           }}
-          title={t('Scripts, logs and drafts the agent keeps outside the project')}
+          title={`${t('Scripts, logs and drafts the agent keeps outside the project')}\n${used}`}
         >
           <TreeCaret open={open} />
           <FilePenLine size={14} className="flex-none text-muted-foreground" />
           <span className="strong font-semibold text-foreground">{t('Scratchpad')}</span>
           <span
-            className={`min-w-4 flex-none rounded-(--radius-xs) bg-fill px-1 text-center text-micro tabular-nums ${listing.full ? 'text-warn' : 'text-muted-foreground'}`}
+            className={`min-w-4 flex-none rounded-(--radius-xs) bg-fill px-1 text-center text-micro tabular-nums ${listing.full ? 'text-need' : 'text-muted-foreground'}`}
             aria-label={listing.count === 1 ? t('1 file') : t('{0} files', { 0: listing.count })}
           >
             {listing.count.toLocaleString()}
           </span>
           {listing.count > 0 && (
-            <span className="muted text-muted-foreground small text-caption min-w-0 overflow-hidden text-ellipsis">
-              {used}
+            <span
+              className={`small text-caption min-w-0 overflow-hidden text-ellipsis ${listing.full ? 'text-need' : 'muted text-muted-foreground'}`}
+            >
+              {formatSize(listing.bytes)}
             </span>
           )}
         </Button>
@@ -269,7 +277,7 @@ export function ScratchpadSection({
           style={{ '--tree-guide-left': '14px' } as CSSProperties}
         >
           {listing.full && (
-            <p className="text-caption text-warn py-1 pl-5 pr-2 leading-[1.45]" role="status">
+            <p className="text-caption text-need py-1 pl-5 pr-2 leading-[1.45]" role="status">
               {t('The scratchpad is full ({0}). Its agent is told to clear room; delete files here to make some.', {
                 0: used,
               })}

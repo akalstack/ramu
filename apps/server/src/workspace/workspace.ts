@@ -10,7 +10,7 @@ import { channelThreadKey, conversationThreadKey, keptThreadKey } from './channe
 import { ChoreTrash } from '../background/choreTrash'
 import { allocateFolder, ramuFolder, removeIfEmpty, threadFolderKey } from './ramuFolder'
 import { Scratchpads } from './scratchpad'
-import { DEFAULT_SCRATCHPAD_CAP_MB, SCRATCHPAD_REPO } from '@ramu/shared/workspace/scratchpad'
+import { DEFAULT_SCRATCHPAD_CAP_MB, SCRATCHPAD_REPO, scratchpadThreadOf } from '@ramu/shared/workspace/scratchpad'
 import { KeyedLock } from '../ipc/keyedLock'
 import { eachLimited } from '../eachLimited'
 import { randomUUID } from 'node:crypto'
@@ -1598,18 +1598,26 @@ export class Workspace {
   }
 
   /**
-   * A thread's scratchpad as a folder its file views read and change, or null for a context that is no thread. It is
-   * not one of `fileBindings`, so the Explorer's tree, search and Source Control never include it.
+   * A thread's scratchpad as a folder its file views read and change, or null when `repoId` names none in `ctx`. A bare
+   * {@link SCRATCHPAD_REPO} is the context's own thread; a {@link scratchpadRepoId} names a thread working in `ctx`,
+   * whose checkout's file tabs other threads share. It is not one of `fileBindings`, so the Explorer's tree, search and
+   * Source Control never include it.
    */
-  scratchpadBinding(ctx: string): RepositoryBinding | null {
-    if (isProjectCtx(ctx) || isWorktreeCtx(ctx)) return null
-    if (!this.db.prepare('SELECT 1 FROM tasks WHERE id = ?').get(ctx)) return null
+  scratchpadBinding(ctx: string, repoId: string = SCRATCHPAD_REPO): RepositoryBinding | null {
+    const thread = scratchpadThreadOf(repoId, ctx)
+    if (!thread || isProjectCtx(thread) || isWorktreeCtx(thread)) return null
+    const row = this.db
+      .prepare('SELECT project_id AS projectId, workspace_id AS workspaceId FROM tasks WHERE id = ?')
+      .get(thread) as { projectId: string; workspaceId: string | null } | undefined
+    if (!row) return null
+    const checkout = row.workspaceId ? `${WORKTREE_PREFIX}${row.workspaceId}` : `${PROJECT_PREFIX}${row.projectId}`
+    if (thread !== ctx && ctx !== checkout) return null
     return {
       taskId: ctx,
-      repoId: SCRATCHPAD_REPO,
+      repoId,
       repoName: 'Scratchpad',
       folderOnly: true,
-      cwd: this.scratchpads.pathOf(ctx),
+      cwd: this.scratchpads.pathOf(thread),
       mode: 'current',
       taskBranch: null,
       baseRef: null,
@@ -1620,8 +1628,8 @@ export class Workspace {
 
   /** The binding for (context, repo), which must be ready before any surface may use it. */
   getBinding(ctx: string, repoId: string): RepositoryBinding {
-    if (repoId === SCRATCHPAD_REPO) {
-      const scratchpad = this.scratchpadBinding(ctx)
+    if (scratchpadThreadOf(repoId, ctx)) {
+      const scratchpad = this.scratchpadBinding(ctx, repoId)
       if (!scratchpad) throw new Error('Only a thread has a scratchpad.')
       return scratchpad
     }

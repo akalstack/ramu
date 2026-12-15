@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { SCRATCHPAD_REPO, usesScratchpad } from '@ramu/shared/workspace/scratchpad'
+import { isScratchpadRepo, usesScratchpad } from '@ramu/shared/workspace/scratchpad'
 import { lockCheckout } from '../helpers'
 import { id, relPath } from '../schemas'
 import type { HandlerContext, RegisterHandlers } from '../types'
@@ -50,7 +50,7 @@ export const registerScratchpadHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id, relPath.min(1), id, relPath.min(1)]),
       run: (taskId: string, path: string, repoId: string, target: string) => {
         const root = scratchpadOf(ctx, taskId)
-        if (repoId === SCRATCHPAD_REPO) throw new Error('Choose a folder of the thread, not the scratchpad.')
+        if (isScratchpadRepo(repoId)) throw new Error('Choose a folder of the thread, not the scratchpad.')
         refuseWhileRunning(ctx, taskId, `${root}/${path}`)
         const destination = ctx.cwdOf(taskId, repoId)
         return lockCheckout(ctx, destination, () => workspace.scratchpads.moveTo(taskId, path, destination, target))
