@@ -155,15 +155,17 @@ export function SettingsChangeCard({ computerId, cardId }: { computerId: string;
       {card.state === 'waiting' ? (
         <View style={{ flexDirection: 'row', gap: space.s, flexWrap: 'wrap' }}>
           <Button
+            size="sm"
             title={say('Dismiss')}
             kind="ghost"
             disabled={busy}
             onPress={() => void run('settings.changeCard.dismiss')}
           />
           {openSettings ? (
-            <Button title={say('Open in Settings')} kind="secondary" disabled={busy} onPress={openSettings} />
+            <Button size="sm" title={say('Open in Settings')} kind="secondary" disabled={busy} onPress={openSettings} />
           ) : null}
           <Button
+            size="sm"
             title={say('Apply')}
             disabled={busy}
             style={{ flex: 1 }}
@@ -173,9 +175,10 @@ export function SettingsChangeCard({ computerId, cardId }: { computerId: string;
       ) : card.state === 'applied' ? (
         <View style={{ flexDirection: 'row', gap: space.s, flexWrap: 'wrap' }}>
           {problem && openSettings ? (
-            <Button title={say('Open in Settings')} kind="secondary" disabled={busy} onPress={openSettings} />
+            <Button size="sm" title={say('Open in Settings')} kind="secondary" disabled={busy} onPress={openSettings} />
           ) : null}
           <Button
+            size="sm"
             title={say('Undo')}
             icon={Undo2}
             kind="secondary"

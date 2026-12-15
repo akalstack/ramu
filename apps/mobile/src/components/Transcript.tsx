@@ -220,6 +220,7 @@ import {
   tap,
   type Icon,
 } from './ui'
+import { TouchRow } from './TouchRow'
 import type { ElicitationField } from '@ramu/shared/types'
 import { ActivityText, Arrive, Collapse, Disclosure } from './Motion'
 import { StatusGlyph } from './StatusGlyph'
@@ -1752,7 +1753,8 @@ function ThreadReportCard({
             </CardLine>
           ) : null}
           {pullRequest ? (
-            <Pressable
+            <TouchRow
+              height={32}
               onPress={() => void openLink(pullRequest.url)}
               accessibilityRole="link"
               style={{ minHeight: 32, justifyContent: 'center', paddingLeft: 16 + space.s }}
@@ -1760,7 +1762,7 @@ function ThreadReportCard({
               <T size={font.caption} tone="accent">
                 {pullRequest.text}
               </T>
-            </Pressable>
+            </TouchRow>
           ) : null}
           {words.reason ? (
             <View accessibilityRole="alert">
@@ -2619,7 +2621,8 @@ function PlanCard({ item }: { item: Extract<TranscriptItem, { kind: 'plan' }> })
   const [open, setOpen] = useState(true)
   return (
     <View style={{ gap: space.s }}>
-      <Pressable
+      <TouchRow
+        height={32}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         onPress={() => {
@@ -2632,7 +2635,7 @@ function PlanCard({ item }: { item: Extract<TranscriptItem, { kind: 'plan' }> })
           {translate(language, 'Plan')} · {planDone(item.entries)}/{item.entries.length}
         </T>
         <Disclosure open={open} color={c.text2} />
-      </Pressable>
+      </TouchRow>
       <Collapse open={open}>
         <View style={{ gap: space.s }}>
           {item.entries.map((entry, index) => (
@@ -4186,7 +4189,8 @@ function CommandNote({
         : say('Command finished')
   return (
     <View style={{ gap: space.s }}>
-      <Pressable
+      <TouchRow
+        height={32}
         accessibilityRole="button"
         accessibilityLabel={`${title}: ${commandLine(command.text)}`}
         accessibilityState={{ expanded: open }}
@@ -4209,7 +4213,7 @@ function CommandNote({
           </T>
         ) : null}
         <Disclosure open={open} color={c.text2} />
-      </Pressable>
+      </TouchRow>
       <Collapse open={open}>
         <View
           style={{ marginLeft: 14 + space.s, padding: space.s + 2, backgroundColor: c.code, borderRadius: radius.s }}
@@ -4261,7 +4265,8 @@ function GoalNote({ item }: { item: Extract<TranscriptItem, { kind: 'note' }> })
   const title = item.titleCopy ? say(item.titleCopy.text, item.titleCopy.values) : say(GOAL_NOTE_LABELS[type])
   return (
     <View style={{ gap: space.s }}>
-      <Pressable
+      <TouchRow
+        height={32}
         accessibilityRole="button"
         accessibilityLabel={item.objective ? `${title}: ${item.objective}` : title}
         accessibilityState={{ expanded: open }}
@@ -4279,7 +4284,7 @@ function GoalNote({ item }: { item: Extract<TranscriptItem, { kind: 'note' }> })
           {item.objective ?? ''}
         </T>
         <Disclosure open={open} color={c.text2} />
-      </Pressable>
+      </TouchRow>
       <Collapse open={open}>
         <View style={{ gap: space.s, paddingLeft: 14 + space.s }}>
           {item.objective ? <ClampedText text={item.objective} /> : null}
@@ -4297,7 +4302,8 @@ function GoalDone({ item }: { item: Extract<TranscriptItem, { kind: 'goal' }> })
   const [open, setOpen] = useState(false)
   return (
     <View style={{ gap: space.s }}>
-      <Pressable
+      <TouchRow
+        height={32}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         onPress={() => {
@@ -4314,7 +4320,7 @@ function GoalDone({ item }: { item: Extract<TranscriptItem, { kind: 'goal' }> })
           {item.objective}
         </T>
         <Disclosure open={open} color={c.text2} />
-      </Pressable>
+      </TouchRow>
       <Collapse open={open}>
         <View style={{ gap: space.s, paddingLeft: 14 + space.s }}>
           <ClampedText text={item.objective} />
