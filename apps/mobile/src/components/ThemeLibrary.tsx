@@ -22,6 +22,7 @@ import { THEME_PRESETS } from '@ramu/shared/themePresets'
 import { useStore } from '../runtime/store'
 import { font, radius, space, useTheme } from '../theme'
 import { keepCarriedPictures, themePictureData, withPhoneTones } from '../theme/pictures'
+import { NameForm } from './NameForm'
 import { Button, Card, Divider, IconButton, Row, SectionLabel, Sheet, T, TextField } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { Hint } from './SettingRows'
@@ -65,7 +66,6 @@ export function ThemeLibrary() {
   const [busy, setBusy] = useState(false)
   const [acting, setActing] = useState<RamuTheme | null>(null)
   const [renaming, setRenaming] = useState<RamuTheme | null>(null)
-  const [name, setName] = useState('')
   const [asking, setAsking] = useState(false)
   const [wish, setWish] = useState('')
   const [starting, setStarting] = useState(false)
@@ -315,7 +315,6 @@ export function ThemeLibrary() {
                   onPress={() => {
                     const item = acting
                     setActing(null)
-                    setName(item.name)
                     setTimeout(() => setRenaming(item), 300)
                   }}
                 />
@@ -369,26 +368,20 @@ export function ThemeLibrary() {
         ) : null}
       </Sheet>
       <Sheet open={!!renaming} onClose={() => setRenaming(null)} title={t('Rename theme')}>
-        <View style={{ paddingHorizontal: space.l, gap: space.m }}>
-          <TextField
-            value={name}
-            onChangeText={setName}
-            autoFocus
+        {renaming ? (
+          <NameForm
+            key={renaming.id}
+            current={renaming.name}
+            label={t('Theme name')}
+            placeholder={t('Theme name')}
             maxLength={80}
-            accessibilityLabel={t('Theme name')}
-            returnKeyType="done"
-            onSubmitEditing={() => {
-              if (renaming && renameTheme(renaming.id, name)) setRenaming(null)
+            onSave={async (next) => {
+              if (!renameTheme(renaming.id, next)) throw new Error(t('Could not rename the theme'))
+              setRenaming(null)
             }}
+            onCancel={() => setRenaming(null)}
           />
-          <Button
-            title={t('Rename')}
-            disabled={!name.trim()}
-            onPress={() => {
-              if (renaming && renameTheme(renaming.id, name)) setRenaming(null)
-            }}
-          />
-        </View>
+        ) : null}
       </Sheet>
     </>
   )

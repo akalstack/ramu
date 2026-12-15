@@ -12,7 +12,14 @@ import {
   type LoginRow as SharedLoginRow,
 } from '@ramu/shared/usageAcrossHosts'
 import { useComputers } from '../workspace/computers'
-import { usageTone, usagePercent, usageOnlyAtLimit, usagePace, type UsagePace } from '@ramu/shared/usage/presentation'
+import {
+  groupReadingsByPlan,
+  usageTone,
+  usagePercent,
+  usageOnlyAtLimit,
+  usagePace,
+  type UsagePace,
+} from '@ramu/shared/usage/presentation'
 export { usageTone } from '@ramu/shared/usage/presentation'
 import { t, useLanguage, formatLocale } from '../i18n'
 import { Button } from '@/components/desktop-button'
@@ -171,7 +178,7 @@ export type UsageTone = 'ok' | 'warn' | 'bad'
 /** Provider order on screen: the two subscription providers first. */
 const ORDER: AgentProvider[] = ['claude-code', 'codex', 'opencode', 'cursor', 'antigravity']
 
-export function windowLabel(reading: UsageReading, short = false): string {
+export function windowLabel(reading: UsageReading, short = false, includeScope = true): string {
   const base =
     reading.window === 'five_hour'
       ? short
@@ -186,7 +193,7 @@ export function windowLabel(reading: UsageReading, short = false): string {
           : short
             ? t('wk')
             : t('Weekly')
-  return reading.scope ? `${reading.scope} ${short ? base : base.toLowerCase()}` : base
+  return includeScope && reading.scope ? `${reading.scope} ${short ? base : base.toLowerCase()}` : base
 }
 
 export function resetText(at: number | undefined, now = Date.now()): string | null {
@@ -265,14 +272,15 @@ function UsageBar({ reading, tone, pace }: { reading: UsageReading; tone: UsageT
 }
 
 /** One limit window of a login: its name and how much is used, a bar with a pace tick, and when it resets. */
-function WindowMeter({ reading }: { reading: UsageReading }) {
+function WindowMeter({ reading, includeScope = true }: { reading: UsageReading; includeScope?: boolean }) {
   const tone = usageTone(reading),
     reset = resetText(reading.resetsAt),
-    pace = usagePace(reading)
+    pace = usagePace(reading),
+    label = windowLabel(reading, false, includeScope)
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <div className="flex items-baseline justify-between gap-2 text-caption">
-        <span className="truncate text-muted-foreground">{windowLabel(reading)}</span>
+        <span className="truncate text-muted-foreground">{label}</span>
         <span className={cn('flex-none tabular-nums', toneText[tone])}>{usageStatusText(reading)}</span>
       </div>
       {usagePercent(reading) !== null && <UsageBar reading={reading} tone={tone} pace={pace} />}
@@ -281,14 +289,10 @@ function WindowMeter({ reading }: { reading: UsageReading }) {
   )
 }
 
-/** Windows in reading order: the short window, then the weekly or monthly allowance, then model-specific ones. */
-const windowOrder = (reading: UsageReading) =>
-  (reading.scope ? 2 : 0) + (reading.window === 'five_hour' ? 0 : reading.window === 'quota' ? 1.5 : 1)
-
-/** Every limit of a login, one per line with its name, state and reset, for a hover over a single headline. */
+/** Every limit of a login, grouped by plan with shortest window first, for a hover over a single headline. */
 export const limitLines = (readings: readonly UsageReading[]): string =>
-  [...readings]
-    .sort((a, b) => windowOrder(a) - windowOrder(b))
+  groupReadingsByPlan(readings)
+    .flatMap((group) => group.readings)
     .map((reading) =>
       [windowLabel(reading), usageStatusText(reading), resetText(reading.resetsAt)].filter(Boolean).join(' · '),
     )
@@ -404,8 +408,8 @@ function ProviderLogins({
   useLanguage()
   const withRoom = loginsWithRoom(rows)
   return (
-    <section className="flex flex-col gap-2" aria-label={providerName(provider)}>
-      <header className="flex items-center gap-2">
+    <section className="flex min-w-0 flex-col gap-2" aria-label={providerName(provider)}>
+      <header className="flex min-w-0 items-center gap-2">
         <ProviderIcon provider={provider} size={16} />
         <h3 className="m-0 text-control font-semibold">{providerName(provider)}</h3>
         {chosen && !rows.some((row) => row.chosen) && <span className="text-caption text-brand">{t('Selected')}</span>}
@@ -415,13 +419,15 @@ function ProviderLogins({
           </span>
         )}
       </header>
-      <div className="flex flex-col gap-2">
+      <div className="flex min-w-0 flex-col gap-2">
         {rows.map((row) => {
-          const readings = [...row.readings].sort((a, b) => windowOrder(a) - windowOrder(b))
+          const groups = groupReadingsByPlan(row.readings)
+          const unscoped = groups.find((group) => group.scope === null)
+          const scoped = groups.filter((group) => group.scope !== null)
           return (
             <div
               key={`${row.email ?? ''}:${row.places.map((place) => `${place.hostId}/${place.accountId}`).join(',')}`}
-              className="grid items-start gap-x-6 gap-y-2.5 rounded-(--radius-m) bg-fill px-4 py-3.5 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]"
+              className="grid grid-cols-1 items-start gap-x-6 gap-y-2.5 rounded-(--radius-m) bg-fill px-4 py-3.5 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]"
             >
               <div className="flex min-w-0 flex-col gap-1">
                 <span className="truncate text-control" title={row.name}>
@@ -436,18 +442,39 @@ function ProviderLogins({
                   </span>
                 )}
                 {multiHost && <LoginHosts where={row.where} />}
-                {readings.length > 0 && Date.now() - row.newest > STALE_MS && (
+                {row.readings.length > 0 && Date.now() - row.newest > STALE_MS && (
                   <span className="text-caption text-need" title={t('Refreshes when this provider next runs.')}>
                     {t('Updated')} {ageText(row.newest)}
                   </span>
                 )}
               </div>
-              {readings.length ? (
-                // Two even columns whatever a login reports, so a lone weekly window lines up with the others' windows.
-                <div className="grid grid-cols-2 gap-x-6 gap-y-3">
-                  {readings.map((reading) => (
-                    <WindowMeter key={`${reading.window}:${reading.scope ?? ''}`} reading={reading} />
-                  ))}
+              {groups.length ? (
+                <div className="flex min-w-0 flex-col gap-4">
+                  {unscoped && (
+                    // Two even columns on desktop so a lone weekly window lines up with the others; stacks on narrow screens.
+                    <div className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
+                      {unscoped.readings.map((reading, index) => (
+                        <WindowMeter key={`${reading.window}:${index}`} reading={reading} />
+                      ))}
+                    </div>
+                  )}
+                  {scoped.length > 0 && (
+                    // Each plan group keeps its windows together (shortest first) and flows by group, stacking when narrow.
+                    <div className="grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-2">
+                      {scoped.map((group) => (
+                        <div key={group.scope} className="flex min-w-0 flex-col gap-2.5">
+                          <div className="truncate text-caption font-medium text-foreground" title={group.scope!}>
+                            {group.scope}
+                          </div>
+                          <div className="flex flex-col gap-3">
+                            {group.readings.map((reading, index) => (
+                              <WindowMeter key={`${reading.window}:${index}`} reading={reading} includeScope={false} />
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ) : usageOnlyAtLimit(provider) ? (
                 <span className="flex flex-wrap items-center gap-x-2 self-center text-caption text-muted-foreground">

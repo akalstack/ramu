@@ -254,6 +254,20 @@ export default function Explorer() {
       setActed(false)
     }
   }
+  const submitRename = () => {
+    if (!acting || !scope || renameDraft === null) return
+    const plan = planRename(acting.entry.path, renameDraft)
+    if (!plan.ok) {
+      if (plan.reason === 'invalid') setActionError(t.explorerNameInvalid)
+      else if (plan.reason === 'unchanged') closeActions()
+      return
+    }
+    void change(
+      () => store.invoke(scope.host, 'files.rename', scope.context, acting.repoId, acting.entry.path, plan.destination),
+      parentFolder(acting.entry.path),
+      acting.repoId,
+    )
+  }
   const scopeIdentity = scope ? JSON.stringify([scope.host, scope.context]) : ''
   const activeScope = useRef(scopeIdentity)
   activeScope.current = scopeIdentity
@@ -1304,32 +1318,17 @@ export default function Explorer() {
                     onChangeText={setRenameDraft}
                     autoCapitalize="none"
                     autoCorrect={false}
+                    returnKeyType="done"
+                    onSubmitEditing={submitRename}
                   />
-                  <Button
-                    title={t.explorerRename}
-                    disabled={acted}
-                    onPress={() => {
-                      const plan = planRename(acting.entry.path, renameDraft)
-                      if (!plan.ok) {
-                        if (plan.reason === 'invalid') setActionError(t.explorerNameInvalid)
-                        else if (plan.reason === 'unchanged') closeActions()
-                        return
-                      }
-                      void change(
-                        () =>
-                          store.invoke(
-                            scope.host,
-                            'files.rename',
-                            scope.context,
-                            acting.repoId,
-                            acting.entry.path,
-                            plan.destination,
-                          ),
-                        parentFolder(acting.entry.path),
-                        acting.repoId,
-                      )
-                    }}
-                  />
+                  <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: space.m }}>
+                    <Button title={t.cancel} kind="ghost" disabled={acted} onPress={closeActions} />
+                    <Button
+                      title={t.explorerRename}
+                      disabled={acted || !renameDraft.trim() || renameDraft === acting.entry.name}
+                      onPress={submitRename}
+                    />
+                  </View>
                 </View>
               </>
             )}
