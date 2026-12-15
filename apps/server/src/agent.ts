@@ -1867,6 +1867,9 @@ export class AgentService {
   endActions(...args: Parameters<UserRequests['endActions']>) {
     return this.parts.requests.endActions(...args)
   }
+  hasBlockingQuestions(...args: Parameters<UserRequests['hasBlockingQuestions']>) {
+    return this.parts.requests.hasBlockingQuestions(...args)
+  }
   openQuestions(...args: Parameters<UserRequests['openQuestions']>) {
     return this.parts.requests.openQuestions(...args)
   }

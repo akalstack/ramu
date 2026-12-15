@@ -2923,6 +2923,13 @@ threads.skillNamed = (taskId, name) => {
   return found ? folderHelperSkill(found.path, found.name) : null
 }
 threads.lifecycleFacts = lifecycleFacts
+threads.quiet.waits = {
+  held: (taskId) =>
+    admission.waiting(taskId) ||
+    !!threadHolds({ computer, admission, agents, commandQueue, pauser, roomHolders })(taskId),
+  runningHeavy: (taskId) => commandQueue.runningTasks().has(taskId),
+  commands: (taskId) => terminals.listBackground(taskId),
+}
 threads.releaseWorktree = (taskId) => releaseThreadWorktrees(taskId, false)
 threads.deliveries = {
   delivered: (taskId) => {
