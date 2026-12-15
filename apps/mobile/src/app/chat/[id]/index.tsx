@@ -1990,6 +1990,7 @@ function ChatView({
             actions={{
               readOnly: viewOnly,
               showQuote: findQuote,
+              ...(chat.goal ? { openGoal: () => setGoalOpen(true) } : {}),
               fork: (seq) => void forkFromReply(seq),
               // A chat has no branch to fork: its replies start threads in a project instead.
               ...(isConversation(chat) ? { startThread: (text: string) => setStartFrom(text.slice(0, 20_000)) } : {}),

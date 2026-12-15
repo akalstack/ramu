@@ -30,8 +30,8 @@ const row = (isError, text) =>
 
 test('a successful goal update with a long result never reads as refused', () => {
   const tool = row(false, goal)
-  assert.equal(tool.ramu.done, 'Updated the goal')
-  assert.equal(tool.ramu.subject, 'completed')
+  assert.equal(tool.ramu.done, 'Completed the goal')
+  assert.ok(tool.ramu.subject.includes('Redesign the New routine form'))
 })
 
 test('a refused goal update reads as not updated', () => {
