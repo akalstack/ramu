@@ -199,6 +199,20 @@ function CleanupSettings({ draft, onChange, busy }: DraftProps) {
         ],
         (value) => onChange({ ...draft, cacheCleanupHours: value }),
       )}
+      {row(
+        'scratchpadCapMb',
+        t('Scratchpad size per thread'),
+        t('How much a thread’s scratchpad may hold. At the cap, its agent is told to clear room.'),
+        draft.scratchpadCapMb,
+        [
+          { value: '100', label: t('100 MB') },
+          { value: '500', label: t('500 MB') },
+          { value: '2048', label: t('2 GB') },
+          { value: '10240', label: t('10 GB') },
+          { value: '0', label: t('No limit') },
+        ],
+        (value) => onChange({ ...draft, scratchpadCapMb: value }),
+      )}
       <ToggleRow
         draft={draft}
         onChange={onChange}

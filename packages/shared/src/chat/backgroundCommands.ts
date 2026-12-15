@@ -4,6 +4,7 @@ import { terminalPlainLines } from '@ramu/shared/workspace/terminalText'
 import type { BackgroundTerminalInfo } from '../api'
 import type { AgentTask } from '../types'
 import type { StatusKind } from '../tokens'
+import { scratchpadCommandName } from '@ramu/shared/workspace/scratchpad'
 
 export type BackgroundCommand =
   | { kind: 'terminal'; id: string; name: string; startedAt?: number; terminal: BackgroundTerminalInfo }
@@ -18,7 +19,7 @@ export function backgroundCommands(
     ...terminals.map((terminal): BackgroundCommand => ({
       kind: 'terminal',
       id: terminal.id,
-      name: terminal.command,
+      name: scratchpadCommandName(terminal.command, terminal.scratchpad),
       startedAt: terminal.startedAt,
       terminal,
     })),
@@ -58,6 +59,7 @@ export function commandState(command: BackgroundCommand): string[] {
       : { stopping: 'Stopping', exited: stoppedBy ? 'Stopped' : 'Completed', failed: 'Failed', unknown: 'Unknown' }[
           state
         ],
+    ...(command.terminal.scratchpad ? ['Runs from the scratchpad'] : []),
     ...(startedBy ? ['Started by a sub-agent'] : []),
     ...(stoppedBy ? [stoppedBy === 'user' ? 'Stop requested by you' : 'Stop requested by agent'] : []),
   ]

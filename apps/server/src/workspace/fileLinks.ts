@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import { stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { HOST_FILES_REPO, localFileLink } from '@ramu/shared/workspace/fileLinks'
+import { scratchpadRepoId } from '@ramu/shared/workspace/scratchpad'
 import { currentFolderPath } from './chatFolderNames'
 import { listFolderFiles, resolveInRoot } from './files'
 import { listFiles } from './git'
@@ -76,9 +77,13 @@ async function fileLinkMatches(
           .filter((binding) => binding.repoName && target.path.startsWith(`${binding.repoName}/`))
           .map((binding) => resolve(binding.cwd, target.path.slice(binding.repoName.length + 1))),
       ]
+  // A file the agent wrote to its scratchpad opens there, though the scratchpad is withheld from host files below. The
+  // match names the thread, since the views it opens in may belong to a checkout other threads share.
+  const scratchpad = workspace.scratchpadBinding(taskId, scratchpadRepoId(taskId))
+  const searched = scratchpad ? [...bindings, scratchpad] : bindings
   const matches = new Map<string, FileLinkMatch>()
   for (const candidate of candidates)
-    for (const binding of bindings) {
+    for (const binding of searched) {
       if (binding.setupState !== 'ready') continue
       const path = relative(binding.cwd, candidate)
       try {

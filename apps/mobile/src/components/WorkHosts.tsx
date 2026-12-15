@@ -4,9 +4,9 @@ import { memorySize } from '@ramu/shared/resources'
 import {
   preselected,
   selectedBytes,
-  STORAGE_CATEGORIES,
-  STORAGE_CATEGORY_LABEL,
+  scratchpadItemName,
   STORAGE_UNDO_GROUP,
+  storageBreakdown,
   type StorageSnapshot,
 } from '@ramu/shared/storage'
 import { failed } from '../runtime/feedback'
@@ -149,13 +149,13 @@ export function HostStorage({
           { share: (used - ramu) / disk.totalBytes, color: data.low ? c.need : c.line2 },
         ]}
       />
-      {STORAGE_CATEGORIES.filter((category) => (data.totals[category] ?? 0) > 0).map((category) => (
-        <View key={category} style={{ flexDirection: 'row' }}>
+      {storageBreakdown(data).map((row) => (
+        <View key={row.key} style={{ flexDirection: 'row' }}>
           <T size={font.caption} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
-            {say(STORAGE_CATEGORY_LABEL[category])}
+            {say(row.label)}
           </T>
           <T size={font.caption} style={{ fontVariant: ['tabular-nums'] }}>
-            {memorySize(data.totals[category] ?? 0)}
+            {memorySize(row.bytes)}
           </T>
         </View>
       ))}
@@ -234,7 +234,10 @@ function FreeSpace({ hostId, onFree }: { hostId: string; onFree: (ids: string[],
             {group.items.slice(0, FREE_ITEMS_SHOWN).map((item) => (
               <View key={item.id} style={{ flexDirection: 'row', gap: space.s }}>
                 <T size={font.control} numberOfLines={1} style={{ flex: 1 }}>
-                  {item.projectName ? `${item.label} · ${item.projectName}` : item.label}
+                  {(({ text, values }) =>
+                    item.projectName ? `${say(text, values)} · ${item.projectName}` : say(text, values))(
+                    scratchpadItemName(item) ?? { text: item.label, values: {} },
+                  )}
                 </T>
                 <T size={font.control} style={{ fontVariant: ['tabular-nums'] }}>
                   {memorySize(item.bytes)}

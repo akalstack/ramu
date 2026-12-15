@@ -1,5 +1,6 @@
 import { homedir } from 'node:os'
 import { z } from 'zod'
+import { usesScratchpad } from '@ramu/shared/workspace/scratchpad'
 import { id } from '../schemas'
 import type { RegisterHandlers } from '../types'
 
@@ -65,7 +66,15 @@ export const registerTerminalHandlers: RegisterHandlers = ({ workspace, terminal
         command,
       ),
   },
-  'term.background.list': { args: z.tuple([id]), run: (taskId: string) => terminals.listBackground(taskId) },
+  'term.background.list': {
+    args: z.tuple([id]),
+    run: (taskId: string) => {
+      const scratchpad = workspace.scratchpadBinding(taskId)?.cwd
+      return terminals
+        .listBackground(taskId)
+        .map((command) => (scratchpad && usesScratchpad(command, scratchpad) ? { ...command, scratchpad } : command))
+    },
+  },
   'term.background.inspect': {
     args: z.tuple([id, id]),
     run: (taskId: string, termId: string) => terminals.inspectBackground(taskId, termId),

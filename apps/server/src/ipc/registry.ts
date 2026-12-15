@@ -9,6 +9,7 @@ import { registerBrowserActivityHandlers } from './handlers/browserActivity'
 import { registerComputerHandlers } from './handlers/computer'
 import { registerHostBrowserHandlers } from './handlers/hostBrowser'
 import { registerFileHandlers } from './handlers/files'
+import { registerScratchpadHandlers } from './handlers/scratchpad'
 import { registerForgeHandlers } from './handlers/forge'
 import { registerIssueHandlers } from './handlers/issues'
 import { registerDeployHandlers } from './handlers/deploy'
@@ -108,6 +109,7 @@ export const registerHandlers = (ctx: HandlerContext): MethodTable => {
     registerThreadForkHandlers(ctx),
     registerChannelHandlers(ctx),
     registerFileHandlers(ctx),
+    registerScratchpadHandlers(ctx),
     registerSearchHandlers(ctx),
     registerReviewHandlers(ctx),
     registerTerminalHandlers(ctx),

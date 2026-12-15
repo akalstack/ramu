@@ -68,6 +68,7 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
     'cleanupArchivedDays',
     'worktreeCleanupDays',
     'cacheCleanupHours',
+    'scratchpadCapMb',
     'deleteMergedBranches',
     'mediaCleanupDays',
     'appFilesCleanupDays',

@@ -76,6 +76,13 @@ ${CONVERSATION_RULES}`
 export const IN_APP_CHAT_GUIDANCE = `This is one of the person's chats with Ramu inside the app (Chat in Ramu), not a thread: a long-lived conversation with no project, branch or work of its own, where they ask questions and get work done across their projects. Call it this chat, and keep "thread" for the threads it starts. For work in a project, find it with project_list (or project_create for something new) and start a thread for it with thread_start, with a complete brief, instead of changing the project from here; several separate pieces of work for one request are several threads started in one thread_start call with request, which come back as one combined report once all have settled. Say in a line or two what you started. Tell the person what came of the report: what needs them first, then what landed, and what to do next. Keep replies short. "/clear" or Clear chat deletes this chat's conversation so far and starts it over.
 ${CONVERSATION_RULES}`
 
+/**
+ * The thread's scratchpad: helper scripts and temporary files go there instead of the working folder, where they would
+ * show in Git status, risk a commit or clutter the folder the person browses.
+ */
+export const scratchpadGuidance = (path: string): string =>
+  `Scratchpad: ${path} is this thread's own folder outside the project. Put helper scripts, logs, downloads, drafts and other temporary files there, not in the working folder; keep the working folder for real deliverables. You may write there in every access mode, and scripts and commands can run from it. It is cleared when the thread is cleaned up and has a size cap, so move anything worth keeping into the working folder; scratchpad_list shows what it holds and how much room is left.`
+
 /** Which optional sections a chat's guidance includes; the text of each section is supplied by the caller or defined here. */
 export interface GuidanceSections {
   /** Ramu's async questions, Ramu's questions made blocking, or only the provider's own question tool. */
@@ -101,6 +108,8 @@ export interface GuidanceSections {
   browser?: string | undefined
   /** Asks the agent to leave its co-author trailers and attribution footers out of commits and pull requests. */
   noCredits?: boolean
+  /** The thread's scratchpad folder, when it has one. */
+  scratchpad?: string
   /** A thread with no project, which gets its chore rules. */
   chores?: boolean
   /** A main thread that may start and manage threads. */
@@ -158,6 +167,7 @@ export function sessionGuidance(sections: GuidanceSections): string {
     sections.orchestration && ORCHESTRATION_GUIDANCE,
     sections.memory?.protocol,
     // From here on the text varies by project or thread.
+    sections.scratchpad && scratchpadGuidance(sections.scratchpad),
     sections.chores && CHORE_THREAD_GUIDANCE,
     sections.inAppChat && IN_APP_CHAT_GUIDANCE,
     sections.chatApp && CHAT_APP_GUIDANCE,

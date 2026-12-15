@@ -5,6 +5,7 @@ import { useWorkspace } from '../workspace/workspace'
 import { ExplorerHeader } from './explorer/ExplorerHeader'
 import { RepoTree } from './explorer/RepoTree'
 import { HostFolderTree } from './explorer/HostFolderTree'
+import { ScratchpadTree } from './explorer/ScratchpadTree'
 import { HOST_FILES_REPO } from '@ramu/shared/workspace/fileLinks'
 import { nestedRoots } from './explorer/paths'
 import { treeKeys } from './explorer/menuEntries'
@@ -66,6 +67,7 @@ export function ExplorerPanel() {
             />
           )}
         </OverlayScrollArea>
+        <ScratchpadTree key={`${host.id}:${taskId}:scratchpad`} taskId={taskId} bindings={bindings} />
         <TreeKeys />
       </div>
     </WorkspaceAccessBoundary>

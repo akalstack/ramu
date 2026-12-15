@@ -36,6 +36,7 @@ import { isChoreThread, projectRoots } from '../workspace/ramuFolder'
 import { isConversationThread, isInAppChat } from '../workspace/channelThreads'
 import { NOT_STARTED, startedWork } from '../background/threadOutcome'
 import { ramuFileHooks } from './ramuFiles'
+import { scratchpadCapHooks } from './scratchpadTools'
 import { commandGate } from './commandGate'
 import { heavyCommandHooks } from './heavyCommandHooks'
 import { projectHeavyCommands } from '../workspace/projectConfig'
@@ -138,6 +139,8 @@ export interface SessionProcessHost
   memoryInstructions(): AgentService['memoryInstructions']
   rulesInstructions(): AgentService['rulesInstructions']
   turnNote(): AgentService['turnNote']
+  scratchpad(): AgentService['scratchpad']
+  scratchpadFull(): AgentService['scratchpadFull']
   preferences(): AppPreferences | undefined
   preferencesSource(): (() => AppPreferences) | undefined
   /** Whether a thread has started threads, so its turns come far apart. */
@@ -489,6 +492,16 @@ export class SessionProcess {
     return { resume: native, built }
   }
 
+  /** The thread's scratchpad, made now; a host that cannot make it launches without one rather than failing. */
+  private scratchpadOf(taskId: string): string | null {
+    try {
+      return this.host.scratchpad()?.(taskId) ?? null
+    } catch (error) {
+      console.warn('Making a thread’s scratchpad:', error)
+      return null
+    }
+  }
+
   /** `forkAt` forks `resume` as a new provider session ending at that message (Claude Code only), leaving it as it is. */
   launch(
     id: string,
@@ -505,6 +518,11 @@ export class SessionProcess {
       this.host.offersGoals(id) && /^\/goal\s+(\S[\s\S]*)$/.exec(prompt.split('\n\n<ramu-context>')[0]!.trim())
     if (explicitGoal) this.host.setGoal(id, explicitGoal[1]!, true)
     const connection = this.connectionFor(s)
+    // The thread's own scratch folder, told to its agent and writable in every access mode. Helpers and read-only
+    // threads write nothing of their own.
+    const scratchpad =
+      !s.parentId && !connection?.helper && !isReadOnlyThread(this.db, s.taskId) ? this.scratchpadOf(s.taskId) : null
+    const scope = scratchpad ? { ...s, additionalDirs: [...s.additionalDirs, scratchpad] } : s
     // Enabled Always rules are required: a launch that cannot hand them over stops with the reason, never drops them.
     let rulesText: string | undefined
     try {
@@ -577,6 +595,7 @@ export class SessionProcess {
         browser: connection.browserInstructions,
         noCredits: this.host.preferences()?.removeAgentCredits !== false,
         chores: !s.parentId && isChoreThread(this.db, s.taskId),
+        ...(scratchpad ? { scratchpad } : {}),
         inAppChat: !s.parentId && isInAppChat(this.db, s.taskId),
         chatApp: !s.parentId && isConversationThread(this.db, s.taskId) && !isInAppChat(this.db, s.taskId),
         orchestration:
@@ -609,7 +628,7 @@ export class SessionProcess {
         : undefined
       try {
         runner = this.host.runnerFactory(s.provider)(
-          s,
+          scope,
           s.settings,
           (event, limit) => {
             if (this.host.runners.get(id) !== runner) return
@@ -735,10 +754,11 @@ export class SessionProcess {
       cwd: s.cwd,
       projectRoots: () => projectRoots(this.db),
       savedOutput: (path) => toolOutputFiles().holds(s.taskId, path),
+      ...(scratchpad ? { scratchpad } : {}),
     })
     const options: Options = {
       ...claudeLaunchOptions({
-        session: s,
+        session: scope,
         connection,
         advisorModel: this.host.claudeAdvisorModel(id),
         abort,
@@ -751,6 +771,9 @@ export class SessionProcess {
           toolOutputHooks((label, text) => toolOutputFiles().save(s.taskId, label, text)),
           readOnly ? readOnlyBashHooks() : undefined,
           ramuFileHooks(s),
+          scratchpad
+            ? scratchpadCapHooks(scratchpad, () => this.host.scratchpadFull()?.(s.taskId) ?? Promise.resolve(null))
+            : undefined,
           connection && !connection.helper ? subagentCheckHooks() : undefined,
           !readOnly && this.host.commandQueue()
             ? heavyCommandHooks(this.host.commandQueue()!, { taskId: s.taskId, sessionId: id }, () =>

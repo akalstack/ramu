@@ -7,6 +7,7 @@ import {
   buildCacheDirs,
   isCriticalDisk,
   isLowDisk,
+  isScratchpadItem,
   parseDu,
   preselected,
   reclaimable,
@@ -50,6 +51,18 @@ export interface StorageThread {
   worktrees: { cwd: string }[]
 }
 
+/** A thread that has a scratchpad, as storage sees it. */
+export interface StorageScratchpadThread {
+  title: string
+  projectId: string
+  projectName: string
+  state: 'archived' | 'done' | 'active'
+  busy: boolean
+  /** Pinned or kept. */
+  held: boolean
+  lastActiveAt: number
+}
+
 export interface StorageHost {
   userData: string
   /** The default worktrees folder, on the disk whose free space is watched. */
@@ -66,6 +79,13 @@ export interface StorageHost {
   limits(): ReclaimLimits
   /** Attachments a thread that is not finished, or is pinned, kept or working, still shows. */
   attachmentsInUse(): Promise<Set<string>>
+  /** The folder holding every thread's scratchpad, one folder per thread id; absent where there are none. */
+  scratchpadRoot?: string
+  /** Every thread by id, for the scratchpads; a scratchpad whose id is missing belonged to a deleted thread. */
+  scratchpadThreads?(): Map<string, StorageScratchpadThread>
+  /** A command still runs from the thread's scratchpad. */
+  scratchpadInUse?(taskId: string): boolean
+  removeScratchpad?(taskId: string): Promise<void>
   /** Told after each measurement, so Needs you and the line for room follow the disk. */
   changed?(): void
 }
@@ -227,9 +247,13 @@ export class StorageService {
   }
 
   private roots(): string[] {
-    return [...this.worktreeRoots(), this.host.userData, this.host.trashRoot, ...this.host.otherCaches()].map((root) =>
-      resolve(root),
-    )
+    return [
+      ...this.worktreeRoots(),
+      this.host.userData,
+      this.host.trashRoot,
+      ...this.host.otherCaches(),
+      ...(this.host.scratchpadRoot ? [this.host.scratchpadRoot] : []),
+    ].map((root) => resolve(root))
   }
 
   /** Inside one of Ramu's own folders and not the folder itself, after links are followed. */
@@ -569,9 +593,56 @@ export class StorageService {
         })
     }
 
+    const scratchpadBytes = await this.readScratchpads(items, add)
+
     items.sort((a, b) => b.bytes - a.bytes)
     const ramuBytes = Object.values(totals).reduce((sum, bytes) => sum + (bytes ?? 0), 0)
-    return { ramuBytes, totals, items, measuredAt: this.now() }
+    return { ramuBytes, totals, items, measuredAt: this.now(), ...(scratchpadBytes ? { scratchpadBytes } : {}) }
+  }
+
+  /**
+   * Each thread's scratchpad, counted with Ramu's other caches; one with a thread that is open stays, and one whose
+   * thread is gone can always go. Returns what they hold together.
+   */
+  private async readScratchpads(items: StorageItem[], add: (category: StorageCategory, bytes: number) => void) {
+    const root = this.host.scratchpadRoot
+    if (!root) return 0
+    const names = (await readdir(root, { withFileTypes: true }).catch(() => []))
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+    if (!names.length) return 0
+    const threads = this.host.scratchpadThreads?.() ?? new Map<string, StorageScratchpadThread>()
+    const measured = await this.measureSizes(names.map((name) => join(root, name)))
+    let total = 0
+    for (const name of names) {
+      const path = join(root, name)
+      const bytes = measured.get(path) ?? 0
+      const thread = threads.get(name)
+      // An empty folder of an open thread is just where its agent was told to write.
+      if (!bytes && thread) continue
+      total += bytes
+      add('caches', bytes)
+      items.push({
+        id: `scratchpad:${name}`,
+        category: 'caches',
+        label: thread?.title ?? 'Scratchpad of a deleted thread',
+        path,
+        bytes,
+        ...(thread
+          ? {
+              taskId: name,
+              projectId: thread.projectId,
+              projectName: thread.projectName,
+              thread: thread.state,
+              ...(thread.busy ? { busy: true } : {}),
+              ...(thread.held ? { held: true } : {}),
+            }
+          : { thread: 'none' as const }),
+        removable: !thread || (thread.state !== 'active' && !thread.busy),
+        undo: 'none',
+      })
+    }
+    return total
   }
 
   /** Screenshots and recordings older than the chosen age that no unfinished or held thread shows. */
@@ -741,6 +812,18 @@ export class StorageService {
       case 'updates':
         await rm(item.path, { recursive: true, force: true })
         return null
+      case 'caches': {
+        if (!isScratchpadItem(item)) return 'skip:Ramu does not remove this from here.'
+        const taskId = item.id.slice('scratchpad:'.length)
+        // Read again: the thread may have started working, or a command from the scratchpad, since the measurement.
+        const thread = this.host.scratchpadThreads?.().get(taskId)
+        if (thread?.busy) return 'skip:Its thread is working now.'
+        if (thread?.state === 'active') return 'skip:Its thread is still open.'
+        if (this.host.scratchpadInUse?.(taskId)) return 'skip:A command still runs from it.'
+        if (!this.host.removeScratchpad) return 'skip:Ramu does not remove this from here.'
+        await this.host.removeScratchpad(taskId)
+        return null
+      }
       case 'screenshots':
       case 'recordings':
         // Read again: a message since the measurement may show one of them now.
@@ -776,6 +859,10 @@ export class StorageService {
         .filter((thread) => !thread.busy)
         .map((thread) => [thread.taskId, { lastActiveAt: thread.lastActiveAt, held: thread.pinned || thread.kept }]),
     )
+    // Threads with a scratchpad but no worktree of their own, such as chats and threads in the project's checkout.
+    for (const [taskId, thread] of this.host.scratchpadThreads?.() ?? [])
+      if (!thread.busy && !threads.has(taskId))
+        threads.set(taskId, { lastActiveAt: thread.lastActiveAt, held: thread.held })
     const ids = reclaimable(
       this.last.items,
       threads,
