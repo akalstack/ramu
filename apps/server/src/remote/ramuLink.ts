@@ -1,6 +1,7 @@
 // The host's side of Ramu Link: asks the relay for this host's tunnel, keeps its token in the credential store, waits on
 // the list when every slot is taken, and tells the relay when the host goes away. The relay never sees a device token;
 // it only hands out the tunnel, and every call through it still needs a paired device's token here.
+import { randomBytes } from 'node:crypto'
 import {
   LINK_LIMITS,
   LINK_URL,
@@ -80,6 +81,8 @@ const blank = (relay: string): LinkStatus => ({
 
 export class LinkClient {
   private readonly token: SavedCredential<{ token: string; hostname: string }>
+  /** What shows the relay that a request comes from this host, not from another sign-in to the account. */
+  private readonly secret: SavedCredential<{ token: string; hostname?: string }>
   private readonly fetcher: typeof fetch
   private current: LinkStatus
   private waitTimer?: ReturnType<typeof setTimeout>
@@ -98,6 +101,12 @@ export class LinkClient {
     const set = (key: string, value: unknown) => host.setState(key, value)
     this.token = new SavedCredential(
       { key: 'ramu-link-token', connectionId: 'ramu-link-token', shown: 'hostname' },
+      get,
+      set,
+      host.credentials,
+    )
+    this.secret = new SavedCredential(
+      { key: 'ramu-link-secret', connectionId: 'ramu-link-secret', shown: 'hostname' },
       get,
       set,
       host.credentials,
@@ -166,6 +175,14 @@ export class LinkClient {
     return asking
   }
 
+  private async hostSecret(): Promise<string> {
+    const saved = await this.secret.read()
+    if (saved) return saved.token
+    const token = randomBytes(32).toString('hex')
+    await this.secret.save({ token })
+    return token
+  }
+
   private async ask(relay: string, target: string): Promise<LinkLease | null> {
     this.asked = { relay, target }
     const url = new URL(target)
@@ -177,7 +194,8 @@ export class LinkClient {
     }
     let reply: LinkReply
     try {
-      reply = (await this.call<LinkReply>(relay, 'POST', '/v1/links', request)).body
+      const secret = await this.hostSecret()
+      reply = (await this.call<LinkReply>(relay, 'POST', '/v1/links', { ...request, secret })).body
     } catch (error) {
       if (error instanceof SignedOut) {
         this.set({ ...blank(relay), state: 'signed-out' })

@@ -34,6 +34,7 @@ interface SlotRow {
   suspended_until: number | null
   bytes: number
   counted_at: number
+  secret_hash: string | null
 }
 interface WaitingRow {
   user_id: string
@@ -60,6 +61,7 @@ const slotOf = (row: SlotRow): Slot => ({
   suspendedUntil: row.suspended_until,
   bytes: row.bytes,
   countedAt: row.counted_at,
+  secretHash: row.secret_hash,
 })
 const waitingOf = (row: WaitingRow): Waiting => ({
   userId: row.user_id,
@@ -82,6 +84,9 @@ function migrate(sql: SqlStorage) {
     sql.exec('INSERT OR IGNORE INTO host_waitlist SELECT * FROM waitlist')
     sql.exec('DROP TABLE waitlist')
   }
+  // Added last, so the copy above still matches the older table's columns.
+  const table = sql.exec<{ sql: string }>("SELECT sql FROM sqlite_master WHERE name = 'host_slots'").toArray()[0]
+  if (!table!.sql.includes('secret_hash')) sql.exec('ALTER TABLE host_slots ADD COLUMN secret_hash TEXT')
 }
 
 export function sqlStore(sql: SqlStorage): Store {
@@ -105,7 +110,7 @@ export function sqlStore(sql: SqlStorage): Store {
     },
     putSlot(slot) {
       sql.exec(
-        `INSERT OR REPLACE INTO host_slots VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT OR REPLACE INTO host_slots VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         slot.userId,
         slot.hostId,
         slot.hostName,
@@ -122,6 +127,7 @@ export function sqlStore(sql: SqlStorage): Store {
         slot.suspendedUntil,
         slot.bytes,
         slot.countedAt,
+        slot.secretHash,
       )
     },
     deleteSlot(userId, hostId) {

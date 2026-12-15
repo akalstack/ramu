@@ -14,7 +14,7 @@ For people using Ramu.
 - [Scripts, agents and editors](guide/agents-and-editors.md): `ramu -p`, the MCP server and Ramu as an ACP agent.
 - [Background work](guide/background-work.md): threads, terminals and routines that keep running with the window closed.
 - [Memory and learning](guide/memory-and-learning.md): what carries over between threads.
-- [Ramu account and settings backup](guide/account.md): optional free sign-in, end-to-end encrypted settings backups, and devices on the same account connecting to your hosts without a code.
+- [Ramu account and settings backup](guide/account.md): optional free sign-in, end-to-end encrypted settings backups, and devices on the same account finding your hosts, each paired once you allow it.
 - [Identities and moving settings](guide/identities.md): work and personal accounts picked per project, and settings copied between hosts.
 - [Connectors](guide/connectors.md): sign in to Jira, Linear, Google and Microsoft, add MCP servers, get tools suggested while a thread runs, and send skills and servers to your other hosts.
 - [Channels](guide/channels.md): reach Ramu from Telegram, Discord, Slack or WhatsApp, a thread per conversation, with an allowlist, groups and status reactions.

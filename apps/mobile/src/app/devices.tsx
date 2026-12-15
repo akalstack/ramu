@@ -306,12 +306,29 @@ function PairingRequests({
           <View key={request.id} style={{ padding: space.l, gap: space.s }}>
             {index ? <Divider /> : null}
             <RowLabel
-              title={request.name || say('A device')}
-              help={say('Allow it only if it shows {0}.', { 0: request.code })}
+              title={
+                request.kind === 'host'
+                  ? say('{0} wants its agents to work here', { 0: request.name || say('A device') })
+                  : request.name || say('A device')
+              }
+              help={
+                request.viaAccount
+                  ? say('Asked through your Ramu account. Allow it only if you just started this and it shows:')
+                  : say('Allow it only if it shows:')
+              }
             />
+            <T mono weight="700" size={font.title} accessibilityLabel={request.code} style={{ letterSpacing: 3 }}>
+              {request.code}
+            </T>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
-              <Button title={say('Full access')} onPress={() => onAnswer(request.id, 'owner')} />
-              <Button kind="secondary" title={say('View only')} onPress={() => onAnswer(request.id, 'viewer')} />
+              {request.kind === 'host' ? (
+                <Button title={say('Allow')} onPress={() => onAnswer(request.id, 'owner')} />
+              ) : (
+                <>
+                  <Button title={say('Full access')} onPress={() => onAnswer(request.id, 'owner')} />
+                  <Button kind="secondary" title={say('View only')} onPress={() => onAnswer(request.id, 'viewer')} />
+                </>
+              )}
               <Button kind="ghost" title={say('Deny')} onPress={() => onAnswer(request.id, 'deny')} />
             </View>
           </View>

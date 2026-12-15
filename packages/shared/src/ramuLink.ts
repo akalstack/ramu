@@ -80,6 +80,11 @@ export interface LinkRequest {
   name: string
   port: number
   https: boolean
+  /**
+   * Made by the host and kept there (64 hex characters). The relay binds the address to the first one it is given, so
+   * another sign-in to the same account cannot ask for this host's tunnel. Absent from older hosts.
+   */
+  secret?: string
 }
 
 /** A host's link, as Settings and the phone show it. */

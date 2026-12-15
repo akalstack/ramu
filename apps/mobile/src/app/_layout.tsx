@@ -1,7 +1,6 @@
 import { PhoneBackup } from '../components/PhoneBackup'
 import { SettingQueue } from '../components/SettingQueue'
 import { PhoneThemeSync } from '../components/PhoneThemeSync'
-import { AccountHosts } from '../components/AccountHosts'
 import { ComputerUseProvider } from '../runtime/computerUse'
 import { LiveActivityMonitor } from '../components/LiveActivityMonitor'
 import { StartupScreen } from '../components/StartupScreen'
@@ -123,7 +122,6 @@ function Navigator() {
       <PhoneBackup />
       <SettingQueue />
       <PhoneThemeSync />
-      <AccountHosts />
       <WelcomeGate />
       <ToneReader />
       <StatusBar style={statusBarStyle(c.window, scheme)} />

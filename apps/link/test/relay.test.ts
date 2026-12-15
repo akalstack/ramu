@@ -249,3 +249,25 @@ it('suspends a host over the month traffic until the next month, then lets it ba
     usage: { bytes: 0 },
   })
 })
+
+it('gives a host’s tunnel only to that host, not to every sign-in of its account', async () => {
+  const relay = relayWith(2)
+  const mac = { ...host('mac'), secret: 'a'.repeat(64) }
+  expect((await ask(relay, 'token-alice', mac)).body).toMatchObject({ state: 'active' })
+  for (const thief of [host('mac'), { ...host('mac', 9999), secret: 'b'.repeat(64) }]) {
+    const reply = await ask(relay, 'token-alice', thief)
+    expect(reply).toEqual({ status: 403, body: { state: 'unavailable', reason: 'not-this-host' } })
+  }
+  // The refused requests changed nothing: the host still gets its own tunnel on its own port.
+  expect((await ask(relay, 'token-alice', mac)).body).toMatchObject({ state: 'active' })
+  expect(store.slotOf('alice', 'mac')!.port).toBe(7788)
+})
+
+it('ends the tunnel an older request was handed once the host binds its address', async () => {
+  const relay = relayWith(2)
+  const before = (await ask(relay, 'token-alice', host('mac'))).body as { token: string; hostname: string }
+  const after = (await ask(relay, 'token-alice', { ...host('mac'), secret: 'a'.repeat(64) })).body as typeof before
+  expect(after.hostname).toBe(before.hostname)
+  expect(after.token).not.toBe(before.token)
+  expect((await ask(relay, 'token-alice', host('mac'))).status).toBe(403)
+})

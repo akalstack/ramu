@@ -1,6 +1,6 @@
 // The phone's own side of the optional Ramu account: sign-in by code in the browser, the backup key kept in the
 // phone's secure store, approving a new host's request for that key after both screens show the same number, the
-// phone's own preferences backed up sealed in a slot of their own, and pairing with a listed host without a code.
+// phone's own preferences backed up sealed in a slot of their own, and asking a listed host to pair.
 // Device tokens, paired hosts' credentials and drafts never go into a backup.
 import * as SecureStore from 'expo-secure-store'
 import type { RamuTheme } from '@ramu/shared/theme'
@@ -14,16 +14,17 @@ import {
   type ListedHostInfo,
 } from '@ramu/shared/account'
 import {
+  exchangeCode,
   exchangeCommit,
+  exchangeKey,
   exchangeKeys,
-  exchangeSecrets,
   fromBase64,
   newBackupKey,
   open,
   recoveryKey,
   seal,
   toBase64,
-  type ExchangeKeys,
+  type KeyExchange,
   type Random,
 } from '@ramu/shared/accountCrypto'
 
@@ -137,46 +138,33 @@ async function backupKey(): Promise<Uint8Array | null> {
 
 // ---- New devices asking for the key ----
 
-const answering = new Map<string, ExchangeKeys>()
+const answering = new Map<string, KeyExchange>()
 
 export async function keyRequests(): Promise<{ id: string; name: string; code: string | null }[]> {
   if (!(await backupKey())) return []
   const requests = await call<KeyRequestInfo[]>('GET', '/api/key-requests')
   return requests.map((request) => {
-    const keys = answering.get(request.id)
-    const code =
-      keys && request.requesterKey
-        ? exchangeSecrets(keys.secret, request.requesterKey, {
-            requestId: request.id,
-            commit: request.commit,
-            requesterKey: request.requesterKey,
-            approverKey: keys.publicKey,
-          }).code
-        : null
+    const exchange = answering.get(request.id)
+    const code = exchange ? exchangeCode(exchange, request.requesterKey, true) : null
     return { id: request.id, name: request.name, code }
   })
 }
 
 export async function answerKeyRequest(id: string, random: Random) {
+  // The new device's commitment is taken before this phone shows its key, so no key can be chosen to fit it.
+  const request = (await call<KeyRequestInfo[]>('GET', '/api/key-requests')).find((entry) => entry.id === id)
+  if (!request) throw new Error('That request expired. Ask again from the new device.')
   const keys = exchangeKeys(random)
+  answering.set(id, { keys, requestId: id, commit: request.commit })
   await call('POST', `/api/key-requests/${id}/offer`, { approverKey: keys.publicKey })
-  answering.set(id, keys)
 }
 
 export async function approveKeyRequest(id: string, random: Random) {
-  const keys = answering.get(id)
+  const exchange = answering.get(id)
   const key = await backupKey()
-  if (!keys || !key) throw new Error('Answer the request first.')
-  const request = (await call<KeyRequestInfo[]>('GET', '/api/key-requests')).find((entry) => entry.id === id)
-  if (!request?.requesterKey) throw new Error('The new device has not shown its number yet.')
-  const secrets = exchangeSecrets(keys.secret, request.requesterKey, {
-    requestId: id,
-    commit: request.commit,
-    requesterKey: request.requesterKey,
-    approverKey: keys.publicKey,
-  })
+  if (!exchange || !key) throw new Error('Answer the request first.')
   await call('POST', `/api/key-requests/${id}/approve`, {
-    envelope: toBase64(seal(secrets.key, key, random, `key:${id}`)),
+    envelope: toBase64(seal(exchangeKey(exchange, true), key, random, `key:${id}`)),
   })
   answering.delete(id)
 }
@@ -189,30 +177,20 @@ export async function denyKeyRequest(id: string) {
 /** This phone asks a device that has the backup key for it; `onCode` shows the number to compare there. */
 export async function requestKey(name: string, random: Random, onCode: (code: string) => void): Promise<void> {
   const keys = exchangeKeys(random)
-  const { id } = await call<{ id: string }>('POST', '/api/key-requests', {
-    name: name.slice(0, 60),
-    commit: exchangeCommit(keys.publicKey),
-  })
+  const commit = exchangeCommit(keys.publicKey)
+  const { id } = await call<{ id: string }>('POST', '/api/key-requests', { name: name.slice(0, 60), commit })
+  const exchange: KeyExchange = { keys, requestId: id, commit }
   const until = Date.now() + ACCOUNT_LIMITS.requestMs
   while (Date.now() < until) {
     await new Promise((resolve) => setTimeout(resolve, 2000))
     const request = await call<KeyRequestInfo>('GET', `/api/key-requests/${id}`)
-    const transcript = (approverKey: string) => ({
-      requestId: id,
-      commit: request.commit,
-      requesterKey: keys.publicKey,
-      approverKey,
-    })
-    if (request.approverKey && !request.requesterKey) {
+    if (request.approverKey && !exchange.peerKey) {
       await call('POST', `/api/key-requests/${id}/reveal`, { requesterKey: keys.publicKey })
-      onCode(exchangeSecrets(keys.secret, request.approverKey, transcript(request.approverKey)).code)
+      onCode(exchangeCode(exchange, request.approverKey, false)!)
     }
-    if (request.envelope && request.approverKey) {
-      const secrets = exchangeSecrets(keys.secret, request.approverKey, transcript(request.approverKey))
-      await SecureStore.setItemAsync(
-        KEY,
-        toBase64(open(secrets.key, fromBase64(request.envelope), `key:${id}`).plaintext),
-      )
+    if (request.envelope && exchange.peerKey) {
+      const opened = open(exchangeKey(exchange, false), fromBase64(request.envelope), `key:${id}`)
+      await SecureStore.setItemAsync(KEY, toBase64(opened.plaintext))
       return
     }
   }

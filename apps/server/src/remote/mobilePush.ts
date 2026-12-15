@@ -353,6 +353,20 @@ export class MobilePush {
       present: false,
     })
   }
+  /**
+   * A device asked to join this host, or did. Pushed even while the person is at a screen here, since someone else may
+   * be doing it; the words stay generic for the push service.
+   */
+  async deliverDevice(id: string, body: string) {
+    await this.route({
+      id,
+      kind: 'input',
+      key: id,
+      body,
+      data: { kind: 'input', target: 'needs-you' satisfies PushTarget },
+      present: false,
+    })
+  }
   private wants(registration: Registration, category: PushCategory) {
     return registration.categories ? registration.categories.includes(category) : true
   }

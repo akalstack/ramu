@@ -1,40 +1,42 @@
 import { grantActive } from '@ramu/shared/devicePermissions'
 import type { AgentHostSummary, Computer } from '@ramu/shared/types'
-import { invoke, invokeOn } from '../ipc'
+import { invoke, invokeOn, ramu } from '../ipc'
 import { onHostEvent } from './workspace'
 import type { LinkTarget } from '../settings/agentHostLinks'
 
-/** How a link is going, for the row or card that shows it. */
-export type LinkProgress = 'linking' | 'waiting'
+/**
+ * How a link is going, for the row or card that shows it: `waiting` for the other host to allow Agents, `approve` for it
+ * to allow the request showing the code.
+ */
+export type LinkProgress = 'linking' | 'waiting' | 'approve'
 
 /** How often to look again while the other host decides, for a host this window does not stream events from. */
 const WAIT_POLL_MS = 4000
 
 /**
- * Links `target` for this host's agents by the quickest route that works: through the Ramu account when both hosts are
- * on it, else through this window's own pairing there, asking that host for Agents and waiting for its answer. Resolves
- * with the agent hosts once it is linked; rejects with the other host's reason when it declines or nothing can link it.
+ * Links `target` for this host's agents: through this window's own pairing there when it is connected, asking that host
+ * for Agents and waiting for its answer, else through the Ramu account, where a person there allows the request.
+ * Resolves with the agent hosts once it is linked; rejects with the other host's reason when it declines or nothing can
+ * link it.
  */
 export async function linkHost(
   target: LinkTarget,
-  onProgress: (progress: LinkProgress) => void,
+  onProgress: (progress: LinkProgress, code?: string) => void,
   signal?: AbortSignal,
 ): Promise<AgentHostSummary[]> {
   onProgress('linking')
-  let accountRefusal: unknown = null
-  if (target.listed) {
+  const { computer, listed } = target
+  if (listed && computer?.status !== 'connected') {
+    const stop = ramu.on('network:linking', ({ listedId, code }) => {
+      if (listedId === listed.id) onProgress('approve', code)
+    })
     try {
-      return await invoke('network.linkAccountHost', target.listed.id)
-    } catch (error) {
-      if (!target.computer) throw error
-      accountRefusal = error
+      return await invoke('network.linkAccountHost', listed.id)
+    } finally {
+      stop()
     }
   }
-  const computer = target.computer
-  if (!computer) {
-    if (accountRefusal) throw accountRefusal
-    throw new Error(`Connect to ${target.name} from this computer first, under Hosts you use.`)
-  }
+  if (!computer) throw new Error(`Connect to ${target.name} from this computer first, under Hosts you use.`)
   await waitForAgents(computer, onProgress, signal)
   onProgress('linking')
   const { code } = await invokeOn(computer.id, 'device.agentPairing')

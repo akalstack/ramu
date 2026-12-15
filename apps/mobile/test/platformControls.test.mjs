@@ -430,6 +430,7 @@ function load(file, os, given = {}, globals = {}) {
       if (id === './profileSave') return profileSave
       if (id === '@ramu/shared/outbox') return sharedOutbox
       if (id.endsWith('runtime/unsentDraft')) return unsentDrafts
+      if (id.endsWith('runtime/asideQuestion')) return asideQuestion
       if (id === '@ramu/shared/mapBounded') return { mapBounded: (items, _limit, run) => Promise.all(items.map(run)) }
       if (id === './hostName') return load('runtime/hostName.ts', os, {}, globals)
       if (id === '@ramu/shared/hostLabel') return load('../../../packages/shared/src/hostLabel.ts', os, {}, globals)
@@ -2413,6 +2414,7 @@ for (const os of ['ios', 'android']) {
 }
 
 /** Real: one copy for every component, as in the app. */
+const asideQuestion = load('runtime/asideQuestion.ts', 'ios', {})
 const unsentDrafts = load('runtime/unsentDraft.ts', 'ios', { '@ramu/shared/chat/fileContext': fileContextKeys })
 
 function hookHarness() {
@@ -13639,8 +13641,7 @@ test('a side question shows as asked before its host answers, and a failed one c
   const drafts = {}
   const { default: AsideScreen } = load('app/chat/[id]/aside.tsx', 'ios', {
     react: hooks.react,
-    // Typed as /btw in the thread, so it is asked as the side chat opens.
-    'expo-router': { useLocalSearchParams: () => ({ id: 'chat', ask: 'Why this way?' }) },
+    'expo-router': { useLocalSearchParams: () => ({ id: 'chat' }) },
     'react-native': { Alert: { alert: (...args) => alerts.push(args) } },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 59, bottom: 34 }) },
     '../../../runtime/store': {
@@ -13670,6 +13671,8 @@ test('a side question shows as asked before its host answers, and a failed one c
     'react-native-reanimated': { useSharedValue: (value) => ({ value, set() {} }) },
   })
   const render = () => hooks.render(() => AsideScreen())
+  // Typed as /btw in the thread, so it is asked as the side chat opens.
+  asideQuestion.handOverAside('chat', 'Why this way?')
   render()
   const shown = () => find(render(), 'PageKeyboardLegendList').props.data.map((message) => message.text)
   assert.deepEqual([...shown()], ['Why this way?'])

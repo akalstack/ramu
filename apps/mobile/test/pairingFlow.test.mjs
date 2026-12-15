@@ -57,7 +57,7 @@ function harness(os, options = {}) {
     },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 34 }) },
     'expo-router': {
-      useLocalSearchParams: () => ({}),
+      useLocalSearchParams: () => options.params ?? {},
       useRouter: () => ({ canDismiss: () => false, replace: (path) => navigation.push(path) }),
     },
     'expo-camera': { CameraView: 'CameraView', useCameraPermissions: () => [{ granted: true }, () => {}] },
@@ -488,3 +488,18 @@ for (const os of ['ios', 'android']) {
     assert.ok(find(tree, 'T', (props) => props.children === 'welcomeAccount'))
   })
 }
+
+test('a pairing form a link filled in says so, and names what this phone would connect to', () => {
+  const h = harness('ios', { params: { url: 'https://not-mine.example', code: 'ABCDE-FGHJK' } })
+  const notice = find(h.render(), 'T', (props) => props.children === 'A link filled this in')
+  assert.ok(notice)
+  assert.ok(
+    nodes(h.render()).some((node) => String(node.props?.children).includes('will connect to {0}')),
+    'says what to check',
+  )
+  assert.deepEqual(h.calls, [], 'nothing pairs until the person taps')
+  assert.equal(
+    find(harness('ios').render(), 'T', (props) => props.children === 'A link filled this in'),
+    undefined,
+  )
+})

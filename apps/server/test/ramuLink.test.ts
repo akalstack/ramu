@@ -74,7 +74,7 @@ it('reconnects after a restart with the kept token before the relay answers, and
   const host = client(first.fetcher)
   await host.link.lease(LINK_URL, 'http://127.0.0.1:7788')
   let answer: (reply: Response) => void = () => {}
-  const slow = (async () => new Promise<Response>((resolve) => (answer = resolve))) as typeof fetch
+  const slow = vi.fn<typeof fetch>(async () => new Promise<Response>((resolve) => (answer = resolve)))
   const restarted = new LinkClient({ ...(host.link as unknown as { host: object }).host, fetch: slow } as never)
   const leased = vi.fn()
   restarted.onLease = leased
@@ -82,6 +82,7 @@ it('reconnects after a restart with the kept token before the relay answers, and
     token: 'old',
     url: 'https://ramu-abc.akalstack.com',
   })
+  await vi.waitFor(() => expect(slow).toHaveBeenCalled())
   answer(Response.json({ state: 'active', hostname: 'ramu-abc.akalstack.com', token: 'new', releasesAt: 2, usage }))
   await vi.waitFor(() => expect(leased).toHaveBeenCalledWith({ token: 'new', url: 'https://ramu-abc.akalstack.com' }))
 })
@@ -225,4 +226,17 @@ it('accepts a relay address with https and no path', () => {
   expect(parseRelay('http://localhost:8787')).toBe('http://localhost:8787')
   expect(() => parseRelay('http://link.example.com')).toThrow(/https/)
   expect(() => parseRelay('https://link.example.com/v1')).toThrow(/no path/)
+})
+
+it('shows the relay the same secret every time, kept in the credential store and nowhere else', async () => {
+  const active: LinkReply = { state: 'active', hostname: 'ramu-abc.akalstack.com', token: 't', releasesAt: 1, usage }
+  const { calls, fetcher } = relay([active, active])
+  const { link, make, vault } = client(fetcher)
+  await link.lease(LINK_URL, 'http://127.0.0.1:7788')
+  await make().lease(LINK_URL, 'http://127.0.0.1:7788')
+  await vi.waitFor(() => expect(calls.filter((call) => call.method === 'POST')).toHaveLength(2))
+  const secrets = calls.filter((call) => call.method === 'POST').map((call) => (call.body as { secret: string }).secret)
+  expect(secrets[0]).toMatch(/^[0-9a-f]{64}$/)
+  expect(secrets[1]).toBe(secrets[0])
+  expect([...vault.values()].join()).toContain(secrets[0])
 })
