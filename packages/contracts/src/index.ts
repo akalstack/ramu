@@ -56,6 +56,8 @@ export const CAPABILITIES = {
   operationKeys: 'operation-keys',
   /** GET /socket upgrades to the one WebSocket that carries every call and event; there is no HTTP or SSE equivalent. */
   webSocket: 'websocket',
+  /** Supports `agent.configureBulk` for atomic per-item bulk model/login switches and next-turn deferral. */
+  bulkConfigure: 'bulk-configure',
 } as const
 export type Capability = (typeof CAPABILITIES)[keyof typeof CAPABILITIES]
 

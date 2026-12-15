@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, View } from 'react-native'
 import { ChevronDown } from '../icons'
-import { font, space, useTheme } from '../theme'
+import { font, radius, space, useTheme } from '../theme'
 import { Button, T, tap, type Icon } from './ui'
 
 /**
@@ -58,6 +58,8 @@ export function ComposerNotice({
         size="sm"
         title={action.label}
         disabled={action.disabled}
+        // A chip-like action in a one-line bar is a capsule; ordinary buttons keep the normal radius.
+        style={{ borderRadius: radius.full }}
         onPress={() => {
           tap()
           action.onPress()

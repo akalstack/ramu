@@ -6,10 +6,21 @@ import { AppSettingsOverride, useAppSettings } from '../../../settings/AppSettin
 import { HostProvider } from '../../../workspace/HostProvider'
 import { invokeOn } from '../../../ipc'
 
-interface Catalog {
+export interface HostModelCatalog {
   preferences: ModelPreferences
   catalogs: ProviderCatalog[]
   app: AppPreferences
+}
+
+/** Reads a host's model sets, catalogs and app settings, as its own composer starts from. */
+export async function loadHostModelCatalog(hostId: string): Promise<HostModelCatalog> {
+  const [saved, catalogs, app] = await Promise.all([
+    invokeOn(hostId, 'settings.models.get'),
+    invokeOn(hostId, 'agent.catalog'),
+    invokeOn(hostId, 'settings.app.get'),
+  ])
+  // A host that never saved its sets uses the recommended ones, as its own composer does.
+  return { preferences: saved ?? recommendedSets(catalogs), catalogs, app }
 }
 
 /**
@@ -18,11 +29,8 @@ interface Catalog {
  */
 export function HostModelBar({
   hostId,
-  settings,
-  onChange,
-  disabled,
   fallback,
-  children,
+  ...props
 }: {
   hostId: string
   settings: AgentSettings
@@ -33,19 +41,11 @@ export function HostModelBar({
   /** Shown after the bar once it is there. */
   children?: ReactNode
 }) {
-  const app = useAppSettings()
-  const [catalog, setCatalog] = useState<Catalog | null>(null)
+  const [catalog, setCatalog] = useState<HostModelCatalog | null>(null)
   useEffect(() => {
     let live = true
-    void Promise.all([
-      invokeOn(hostId, 'settings.models.get'),
-      invokeOn(hostId, 'agent.catalog'),
-      invokeOn(hostId, 'settings.app.get'),
-    ]).then(
-      ([saved, catalogs, there]) => {
-        // A host that never saved its sets uses the recommended ones, as its own composer does.
-        if (live) setCatalog({ preferences: saved ?? recommendedSets(catalogs), catalogs, app: there })
-      },
+    void loadHostModelCatalog(hostId).then(
+      (loaded) => live && setCatalog(loaded),
       () => {},
     )
     return () => {
@@ -53,18 +53,45 @@ export function HostModelBar({
     }
   }, [hostId])
   if (!catalog) return fallback
-  const update = (next: Partial<Catalog>) => setCatalog((current) => current && { ...current, ...next })
+  return <HostCatalogModelBar hostId={hostId} catalog={catalog} onCatalog={setCatalog} {...props} />
+}
+
+/**
+ * The bar on a catalog already read from that host. `ownLogins` offers that host's own logins too, for changing the
+ * login of a thread that already runs there.
+ */
+export function HostCatalogModelBar({
+  hostId,
+  catalog,
+  onCatalog,
+  settings,
+  onChange,
+  disabled,
+  ownLogins = false,
+  children,
+}: {
+  hostId: string
+  catalog: HostModelCatalog
+  onCatalog: (catalog: HostModelCatalog) => void
+  settings: AgentSettings
+  onChange: (settings: AgentSettings) => void
+  disabled: boolean
+  ownLogins?: boolean
+  children?: ReactNode
+}) {
+  const app = useAppSettings()
+  const update = (next: Partial<HostModelCatalog>) => onCatalog({ ...catalog, ...next })
   return (
     <HostProvider hostId={hostId}>
       <AppSettingsOverride
         value={{
           ...app,
-          // That host's own favorites and visible models; its logins are its own, so the bar offers none to pick.
+          // That host's own favorites and visible models. Its logins are its own: offered only where they apply there.
           preferences: {
             ...app.preferences,
             favoriteModels: catalog.app.favoriteModels,
             visibleModels: catalog.app.visibleModels,
-            providerBinaries: {},
+            providerBinaries: ownLogins ? catalog.app.providerBinaries : {},
           },
           save: async (value) =>
             update({

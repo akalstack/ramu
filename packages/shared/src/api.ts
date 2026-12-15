@@ -14,6 +14,7 @@ import type { BranchChoice, BranchNamingIntent, BranchNamingStrategy } from './w
 import type { AntigravitySignIn, ProviderEnvironmentStatus, ProviderEnvironmentValues } from './providers/environment'
 import type { WorkModel } from './providers/workModel'
 import type { HostOverview, HostDestination, HostTaskMethod } from './hostOverview'
+import type { BulkModelChangeResult, BulkModelItemRequest } from './chat/bulkModelChange'
 import type { ThreadDoneImpact } from './chat/threadDone'
 import type { PrivacyPane } from './privacyPanes'
 import type { TranscriptChanges } from './transcriptChanges'
@@ -2486,8 +2487,10 @@ export interface RamuMethods extends ArtifactMethods {
     messageId?: string,
   ): AgentSessionInfo
   'agent.catalog'(refresh?: boolean): ProviderCatalog[]
-  /** Applies at once unless the provider's own sub-agents or commands are running; then it waits for them, or `now` ends them. */
-  'agent.configure'(sessionId: string, settings: AgentSettings, when?: 'now'): AgentSessionInfo
+  /** Applies at once unless the provider's own sub-agents or commands are running; then it waits for them, or `now` ends them. `next` also waits for a running turn to end. */
+  'agent.configure'(sessionId: string, settings: AgentSettings, when?: 'now' | 'next'): AgentSessionInfo
+  /** Applies a model and login change atomically per thread/chat, deferring running turns to their next turn, and returns per-item outcomes with previous values for Undo. */
+  'agent.configureBulk'(items: BulkModelItemRequest[]): Promise<BulkModelChangeResult>
   'files.all'(taskId: string): { repoId: string; path: string }[]
   'files.resolveLink'(
     taskId: string,

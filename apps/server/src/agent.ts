@@ -1290,6 +1290,10 @@ export class AgentService {
     return this.parts.router.configure(...args)
   }
 
+  configureForBulk(...args: Parameters<FallbackRouter['configureForBulk']>) {
+    return this.parts.router.configureForBulk(...args)
+  }
+
   draftCommit(...args: Parameters<BackgroundAnalysis['draftCommit']>) {
     return this.parts.analysis.draftCommit(...args)
   }
