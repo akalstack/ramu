@@ -1,11 +1,9 @@
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Bot } from '@/icons'
+import { avatarInitials } from '@ramu/shared/pullRequestPeople'
 import { cn } from 'cn'
 import { useHost } from '../workspace/HostProvider'
-
-// By grapheme: `part[0]` is half of an emoji ("🦊 Fox") and drops a combining accent.
-const letters = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
-const firstLetter = (word: string) => letters.segment(word)[Symbol.iterator]().next().value?.segment ?? ''
 
 /**
  * A comment author's picture, fetched through the host (devices never load it from the service), or their initials on
@@ -31,13 +29,8 @@ export function CommentAvatar({
     staleTime: Infinity,
     retry: false,
   })
-  const initials = (name ?? '?')
-    .replace(/\[bot\]$/i, '')
-    .split(/[\s._-]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => firstLetter(part).toUpperCase())
-    .join('')
+  // A picture that will not draw falls back to the initials, as one the service never gave does.
+  const [broken, setBroken] = useState<string | null>(null)
   return (
     <span
       aria-hidden="true"
@@ -46,7 +39,7 @@ export function CommentAvatar({
       )}
       style={{ width: size, height: size, fontSize: Math.round(size * 0.4) }}
     >
-      {picture.data ? (
+      {picture.data && broken !== picture.data ? (
         <img
           src={picture.data}
           alt=""
@@ -54,11 +47,12 @@ export function CommentAvatar({
           height={size}
           draggable={false}
           className="size-full object-cover"
+          onError={() => setBroken(picture.data ?? null)}
         />
       ) : bot ? (
         <Bot size={Math.round(size * 0.55)} />
       ) : (
-        initials || '?'
+        avatarInitials(name)
       )}
     </span>
   )

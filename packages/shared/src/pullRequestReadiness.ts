@@ -30,7 +30,7 @@ export function readinessRows(pr: PullRequestSummary, openThreads: number): Read
     pr.checks === 'success'
       ? { key: 'checks', tone: 'ok', text: 'All checks passed' }
       : pr.checks === 'failure'
-        ? { key: 'checks', tone: 'bad', text: 'Checks failing' }
+        ? { key: 'checks', tone: 'bad', text: 'Checks failed' }
         : pr.checks === 'pending'
           ? { key: 'checks', tone: 'warn', text: 'Checks running' }
           : { key: 'checks', tone: 'muted', text: 'No checks' }

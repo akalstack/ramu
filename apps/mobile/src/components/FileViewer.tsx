@@ -33,6 +33,8 @@ import {
 } from '../icons'
 import { fileProblemView, systemErrorKind, type FileProblemKind } from '@ramu/shared/systemErrors'
 import { Nothing } from './NeedsYouParts'
+import { mediaKind, type MediaKind } from '@ramu/shared/mediaFile'
+import { FileMedia } from './FileMedia'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { copyText, failed } from '../runtime/feedback'
 import { useT, useSay } from '../i18n'
@@ -68,7 +70,6 @@ const PROBLEM_ICONS: Record<FileProblemKind, typeof File> = {
   unknown: CircleHelp,
 }
 const IMAGE = /\.(png|jpe?g|gif|webp|avif|bmp|ico)$/i
-const OTHER_MEDIA = /\.(pdf|mp3|wav|ogg|m4a|flac|mp4|mov|webm)$/i
 const MARKDOWN = /\.(md|markdown|mdx)$/i
 // SVG opens as an image, like Markdown opens rendered; Source shows the code.
 const SVG = /\.svg$/i
@@ -167,6 +168,7 @@ export function FileViewer({
     | { kind: 'text'; lines: string[]; raw: string; hash?: string }
     | { kind: 'image'; uri: string }
     | { kind: 'unsupported'; note: string }
+    | { kind: 'media'; media: MediaKind | null }
     | { kind: 'diff'; file: ChangedFile | null }
   // Bumped to read the file again: Retry, a restore, or the file coming back on the host.
   const [attempt, setAttempt] = useState(0)
@@ -374,15 +376,26 @@ export function FileViewer({
           file: diff.original === diff.modified ? null : changedFile(path, repoName, diff.original, diff.modified),
         }
       }
-      if (IMAGE.test(path))
-        return {
-          kind: 'image' as const,
-          uri: (await store.invoke(computerId, 'files.media', taskId, repoId, path)).url,
-        }
-      if (OTHER_MEDIA.test(path))
-        return { kind: 'unsupported' as const, note: say('This kind of file can only be previewed on the host.') }
-      const { content, hash } = await store.invoke(computerId, 'files.read', taskId, repoId, path)
-      return { kind: 'text' as const, raw: content, lines: content.split('\n'), hash }
+      const media = mediaKind(path)
+      // Pictures that fit in one call show at once; anything longer, and every sound, video, PDF and model, opens in
+      // the media viewer, which brings the file to this phone in parts.
+      if (media === 'image' && IMAGE.test(path)) {
+        const picture = await store.invoke(computerId, 'files.media', taskId, repoId, path).then(
+          (found) => found.url,
+          () => null,
+        )
+        return picture ? { kind: 'image' as const, uri: picture } : { kind: 'media' as const, media }
+      }
+      if (media && media !== 'image') return { kind: 'media' as const, media }
+      try {
+        const { content, hash } = await store.invoke(computerId, 'files.read', taskId, repoId, path)
+        return { kind: 'text' as const, raw: content, lines: content.split('\n'), hash }
+      } catch (error) {
+        // A file that is not text and not a known kind of media: there is nothing to show, but it can be shared.
+        if (/binary file/i.test(error instanceof Error ? error.message : ''))
+          return { kind: 'media' as const, media: null }
+        throw error
+      }
     }
     run().then(
       (next) => {
@@ -935,6 +948,16 @@ export function FileViewer({
               />
             ) : null}
             {state.kind === 'unsupported' ? <Nothing icon={FileQuestion} title={state.note} detail="" /> : null}
+            {state.kind === 'media' ? (
+              <View style={{ height: Math.max(360, scroll.viewport - space.l * 2) }}>
+                <FileMedia
+                  key={readIdentity}
+                  computerId={computerId}
+                  request={{ from: 'file', taskId, repoId, path, name }}
+                  kind={state.media}
+                />
+              </View>
+            ) : null}
             {state.kind === 'image' ? (
               <ScrollView
                 maximumZoomScale={5}

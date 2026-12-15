@@ -67,9 +67,13 @@ The Flatpak sandbox changes a few things; the `.deb`, `.rpm` and AppImage have n
 
 ## Windows
 
-Download the [setup program for Windows x64](https://getramu.dev/download/windows-x64) (every release is also on [GitHub Releases](https://github.com/akalstack/ramu/releases)). It installs for your account without administrator rights and updates itself. It isn't code-signed yet, so Windows asks before running it.
+Download the [setup program for Windows x64](https://getramu.dev/download/windows-x64) (every release is also on [GitHub Releases](https://github.com/akalstack/ramu/releases)) and run it. It installs for your account without administrator rights and updates itself.
 
-Once Microsoft approves it, winget works too: `winget install Akalstack.Ramu`.
+**If Windows says "Windows protected your PC".** Releases aren't code-signed yet, so Microsoft Defender SmartScreen shows a blue box with the file's name and "Unknown publisher" the first time you run the setup program. Choose **More info**, then **Run anyway**. Once a release is signed, the box names the publisher and SmartScreen can still ask for a while until enough people have downloaded that file.
+
+**Check the download first.** Each release lists the SHA-256 of every Windows file under **Windows checksums** in its notes, and carries them in `SHA256SUMS-win32-x64.txt`. In PowerShell, run `Get-FileHash .\win32-x64-Ramu-Setup.exe` (use the name your browser saved) and compare the `Hash` with the release's. A different hash means the file isn't the release's: download it again from GitHub Releases.
+
+**winget.** Once Microsoft approves the package, `winget install Akalstack.Ramu` installs and `winget upgrade Akalstack.Ramu` updates it. winget checks the same SHA-256 before it runs the setup program. Until then, use the download above.
 
 ## Phone
 

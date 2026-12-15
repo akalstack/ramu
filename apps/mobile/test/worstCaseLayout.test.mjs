@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
-import { appModule } from './tsModule.mjs'
+import { appModule, sharedModule } from './tsModule.mjs'
 
 const require = createRequire(import.meta.url)
 
@@ -156,6 +156,7 @@ test('a pull request headline keeps long branches and labels on the screen', asy
   ]
   const { PullRequestHeadline } = load('components/PullRequestOverview.tsx', {
     '@ramu/shared/pullRequests': pullRequests,
+    '@ramu/shared/pullRequestState': sharedModule('pullRequestState'),
     '../runtime/store': { useStoreValue: (select) => select({ chats }) },
     '../runtime/pullRequestList': { diffCount: (n) => n.toLocaleString('en-US') },
   })

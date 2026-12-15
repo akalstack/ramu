@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import type { PullRequestSummary, RepositoryPullRequests } from '../src/types'
+import type { PullRequestStage, PullRequestSummary, RepositoryPullRequests } from '../src/types'
+import {
+  pullRequestBadgeSummary,
+  pullRequestBadges,
+  taskPullRequestState,
+  type PullRequestStateView,
+} from '../src/pullRequestState'
 import { translate } from '../src/i18n'
 import { indonesian } from '../src/locales/id'
 import {
@@ -16,7 +22,6 @@ import {
   pullRequestReviewStage,
   pullRequestRowDetail,
   pullRequestStageDetail,
-  pullRequestStageTone,
   pullRequestWaiting,
   pullRequestWaitingDetail,
   pullRequestWaitingLine,
@@ -29,7 +34,6 @@ import {
   pullRequestRepoDisplay,
   pullRequestReviewFollowUp,
   pullRequestRowTime,
-  pullRequestStageWord,
   matchesPullRequest,
   matchesPullRequestFile,
   matchesPullRequestRow,
@@ -68,6 +72,29 @@ const pr = (overrides: Partial<PullRequestSummary> = {}): PullRequestSummary => 
   updatedAt: 1,
   ...overrides,
 })
+
+/** The service's fields of a pull request in each stage. */
+const STAGE_FIELDS: Record<PullRequestStage, Partial<PullRequestSummary>> = {
+  'replies-ready': {},
+  'agent-working': {},
+  conflicts: { mergeable: 'conflicts' },
+  'checks-failing': { checks: 'failure' },
+  'changes-requested': { reviewDecision: 'changes-requested' },
+  draft: { draft: true, checks: null, reviewDecision: null },
+  'checks-pending': { checks: 'pending', reviewDecision: null },
+  'review-required': { reviewDecision: 'review-required' },
+  ready: { reviewDecision: 'approved', checks: 'success', mergeable: 'clean' },
+  merged: { state: 'merged' },
+  closed: { state: 'closed' },
+}
+
+/** The badge a list row shows beside a pull request's lifecycle in that stage, without its mark. */
+const pullRequestStageWord = (stage: PullRequestStage, view?: PullRequestStateView) => {
+  const local = { draftsReady: stage === 'replies-ready', agentWorking: stage === 'agent-working' }
+  const { urgent, lifecycle } = pullRequestBadgeSummary(pullRequestBadges(pr(STAGE_FIELDS[stage]), local, view))
+  const { label, values, tone, running } = urgent ?? lifecycle
+  return { label, ...(values ? { values } : {}), tone, running }
+}
 
 describe('pull request stage', () => {
   it('names the most pressing thing first', () => {
@@ -174,7 +201,7 @@ describe('the Pull requests page', () => {
   })
 
   it('colours a stage word only while the next step is yours, and names a review asked of you', () => {
-    expect(pullRequestStageWord('checks-failing')).toEqual({ label: 'Checks failing', tone: 'bad', running: false })
+    expect(pullRequestStageWord('checks-failing')).toEqual({ label: 'Checks failed', tone: 'bad', running: false })
     expect(pullRequestStageWord('checks-failing', { yours: false }).tone).toBe('muted')
     expect(pullRequestStageWord('review-required', { asked: true })).toMatchObject({
       label: 'Review requested',
@@ -184,8 +211,8 @@ describe('the Pull requests page', () => {
       label: 'You reviewed',
       tone: 'muted',
     })
-    expect(pullRequestStageWord('checks-pending')).toMatchObject({ tone: 'muted', running: true })
-    expect(pullRequestStageWord('agent-working')).toMatchObject({ tone: 'muted', running: true })
+    expect(pullRequestStageWord('checks-pending')).toMatchObject({ tone: 'warn', running: true })
+    expect(pullRequestStageWord('agent-working')).toMatchObject({ tone: 'accent', running: true })
     expect(pullRequestStageWord('merged', { yours: false }).tone).toBe('accent')
   })
 
@@ -566,7 +593,7 @@ describe('what a pull request waits on people for', () => {
       '#42 · needs 1 more approval from @payments-team',
     )
     // A stage that is the person's or the agent's keeps its own words.
-    expect(pullRequestRowDetail({ number: 42, stage: 'checks-failing', waiting }, t)).toBe('#42 · Checks failing')
+    expect(pullRequestRowDetail({ number: 42, stage: 'checks-failing', waiting }, t)).toBe('#42 · Checks failed')
     expect(pullRequestRowDetail({ number: 42, stage: 'review-required' }, t)).toBe('#42 · Waiting on review')
   })
 })
@@ -658,7 +685,7 @@ describe('pullRequestReviewStage', () => {
       expect(pullRequestStageDetail(taskPr, t)).toBe(en)
       expect(pullRequestStageDetail(taskPr, tid)).toBe(indonesianLabel)
       expect(indonesian[PULL_REQUEST_REVIEW_STAGE_LABEL[reviewStage]]).toBe(indonesianLabel)
-      expect(pullRequestStageTone(taskPr)).toBe(tone)
+      expect(taskPullRequestState(taskPr).tone).toBe(tone)
       expect(PULL_REQUEST_REVIEW_STAGE_TONE[reviewStage]).toBe(tone)
       expect(pullRequestNeedsReviewer(taskPr)).toBe(false)
     }
@@ -840,13 +867,17 @@ describe('reviewed pull request follow-up activity', () => {
       expect(pullRequestNeedsYou(row)).toBe(false)
       expect(pullRequestGroupOf(row)).toBe('waiting')
       expect(inPullRequestFilter(row, 'needs-you')).toBe(false)
-      expect(
-        pullRequestStageWord(row.stage, {
+      // Its review side says it waits on its author, quietly; failing checks, when it has them, read first.
+      const review = pullRequestBadges(
+        row.pr,
+        {},
+        {
           asked: true,
           yours: false,
           followUp: pullRequestReviewFollowUp(row.pr),
-        }),
-      ).toEqual({ label: 'Waiting on author', tone: 'muted', running: false })
+        },
+      ).find((badge) => badge.dimension === 'review')
+      expect(review).toMatchObject({ label: 'Waiting on author', tone: 'muted', running: false })
     }
     // Drafted replies/review ready to send still keep the PR in Needs your review.
     const drafted = {

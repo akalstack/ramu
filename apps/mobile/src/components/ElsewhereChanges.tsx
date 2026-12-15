@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Pressable, View } from 'react-native'
+import { View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { ChevronDown, ChevronRight } from '../icons'
 import type { ChangeElsewhere, ChangeFile } from '@ramu/shared/types'
@@ -8,6 +8,7 @@ import { useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { font, radius, space, useTheme } from '../theme'
 import { Button, T } from './ui'
+import { TouchRow } from './TouchRow'
 
 const groupKey = (group: ChangeElsewhere) => (group.byYou ? 'you' : (group.taskId ?? 'unknown'))
 
@@ -70,7 +71,8 @@ export function ElsewhereChanges({
         const Chevron = expanded ? ChevronDown : ChevronRight
         return (
           <View key={key} style={{ borderRadius: radius.m, backgroundColor: c.fill, padding: space.s, gap: space.xs }}>
-            <Pressable
+            <TouchRow
+              height={32}
               accessibilityRole="button"
               accessibilityState={{ expanded }}
               onPress={() => setOpen((state) => ({ ...state, [key]: !expanded }))}
@@ -83,7 +85,7 @@ export function ElsewhereChanges({
               {group.taskId ? (
                 <Button kind="ghost" size="sm" title={say('Open thread')} onPress={() => openThread(group.taskId!)} />
               ) : null}
-            </Pressable>
+            </TouchRow>
             {expanded
               ? group.files.map((file) => (
                   <T key={file.id} size={font.caption} mono numberOfLines={1} style={{ paddingLeft: space.l }}>

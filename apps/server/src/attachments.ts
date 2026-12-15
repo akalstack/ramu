@@ -4,7 +4,8 @@ import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:f
 import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
 import type { ContentBlockParam } from '@anthropic-ai/sdk/resources/messages'
-import type { Attachment } from '@ramu/shared/types'
+import { readMediaChunk } from './mediaChunk'
+import type { Attachment, MediaChunk } from '@ramu/shared/types'
 
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
 export const MAX_ATTACHMENTS = 10
@@ -310,6 +311,11 @@ export class AttachmentStore {
   resolve(ids: string[] = []): Attachment[] {
     if (ids.length > MAX_ATTACHMENTS) throw new Error('Attach up to 10 files per message.')
     return [...new Set(ids)].map((id) => this.get(id))
+  }
+
+  /** Up to `MEDIA_CHUNK_BYTES` of an attachment from `offset`, for a phone that keeps a copy to play from. */
+  async chunk(id: string, offset: number): Promise<MediaChunk> {
+    return readMediaChunk(this.get(id).path, offset)
   }
 
   /** A 3D model attachment's bytes, for the viewer; refused for any other file. */
