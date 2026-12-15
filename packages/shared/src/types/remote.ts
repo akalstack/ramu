@@ -135,6 +135,8 @@ export interface NetworkStatus {
   /** `command-line` means --listen or RAMU_LISTEN set it, so Settings can show but not change it. */
   source: 'settings' | 'command-line'
   tls: boolean
+  /** Refuses unsealed connections from outside this network. Absent on an older host. */
+  sealedOnly?: boolean
   error: string | null
   /** Who holds the port when `error` is EADDRINUSE, when it could be found. */
   errorHolder?: PortHolder | null
@@ -244,6 +246,8 @@ export interface NetworkSettingsInput {
   discoverable?: boolean
   /** A tunnel's https:// address, or null for none. Leave out to keep the saved one. */
   publicUrl?: string | null
+  /** Refuse unsealed connections from outside this network. Leave out to keep the saved choice. */
+  sealedOnly?: boolean
 }
 /**
  * A paired computer inviting this host to connect back to it: the person there chose it, and the person here accepts by

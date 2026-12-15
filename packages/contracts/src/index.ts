@@ -60,7 +60,10 @@ export const CAPABILITIES = {
 export type Capability = (typeof CAPABILITIES)[keyof typeof CAPABILITIES]
 
 /** Where a client reaches a workspace server. */
-export type RuntimeEndpoint = { kind: 'socket'; path: string } | { kind: 'http'; url: string; token: string }
+export type RuntimeEndpoint =
+  | { kind: 'socket'; path: string }
+  /** `sealKey`, once known, is the host's key: everything then travels sealed to it. */
+  | { kind: 'http'; url: string; token: string; sealKey?: string }
 
 export const AUTH_SCHEME = 'Bearer'
 /** GET /identity?device=<id>&challenge=<nonce>: the host proves it knows this device's key, without any credential being sent. */

@@ -197,6 +197,7 @@ import { isNamedPipe, runtimeInvoke, runtimeNetwork } from '@ramu/client-runtime
 import { HostPresence } from './remote/presence'
 import { completeOAuthCallback, HOSTED_CALLBACK_PATH, oauthPage } from './connectors/mcp/oauth'
 import { serveSockets, type EventSink, type SocketHost, type SocketInvokeResult } from './remote/socket'
+import { hostSealKey } from './remote/sealKey'
 import { systemErrorCode } from '@ramu/shared/systemErrors'
 import {
   CAPABILITIES,
@@ -466,9 +467,15 @@ const pairBackInvites = new PairBackInvites(Date.now, (invites) => {
   const message = `data: ${JSON.stringify({ channel: 'pairBack:invites', payload: { invites } })}\n\n`
   for (const client of hostClients) if (!client.destroyed) writeEvent(client, message)
 })
+const sealKeys = hostSealKey(
+  (key, fallback) => workspace.getAppState(key, fallback),
+  (key, value) => workspace.setAppState(key, value),
+)
+void sealKeys.secret().catch((error: unknown) => console.error(`The sealing key could not be read: ${String(error)}`))
 const remoteAccess = new RemoteAccess({
   devices,
   hostId,
+  sealedOnly: () => network.sealedOnly === true,
   pairing: pairingRequests,
   paired: () => syncDiscovery(),
   peer: (req) => clientAddress(req, publicTunnel()),
@@ -4558,7 +4565,17 @@ const refusedCall = (error: unknown): SocketInvokeResult => {
 }
 /** Streams that arrived through Ramu Link, and their device, for the count Settings shows. */
 const linkStreams = new Map<object, string>()
+const answerRemote = handle()
+/** What a device may ask over a sealed connection besides the socket: what has to happen before there is one. */
+const SEALED_REQUESTS = new Set(['/health', '/identity', '/pair', '/renew', '/session'])
 const socketHost: SocketHost = {
+  sealed: {
+    secret: sealKeys.secret,
+    request: async (req, res) => {
+      if (SEALED_REQUESTS.has((req.url ?? '').split('?')[0]!)) await answerRemote(req, res)
+      else res.writeHead(404).end()
+    },
+  },
   accept: async (req, res) => {
     const device = await remoteAccess.accept(req, res)
     if (device && ramuLink?.routed(req.headers.host)) ramuLink.arrived(device.id)
@@ -4662,8 +4679,8 @@ function startRemote() {
   remoteError = null
   remoteHolder = null
   const server = (remote = config.tls
-    ? createHttpsServer({ cert: readFileSync(config.tls.cert), key: readFileSync(config.tls.key) }, handle())
-    : createServer(handle()))
+    ? createHttpsServer({ cert: readFileSync(config.tls.cert), key: readFileSync(config.tls.key) }, answerRemote)
+    : createServer(answerRemote))
   sockets = serveSockets(server, socketHost, socketOptions)
   listenRemote(server)
 }
@@ -4707,6 +4724,7 @@ function networkStatus() {
     port: network.port,
     source: config.listen ? ('command-line' as const) : ('settings' as const),
     tls: Boolean(config.tls),
+    sealedOnly: network.sealedOnly === true,
     error: remoteError,
     errorHolder: remoteHolder,
     addresses: localAddresses(),
@@ -4828,6 +4846,7 @@ async function networkMethod(method: string, args: unknown[]) {
             discoverable: input.discoverable ?? network.discoverable,
             publicUrl: input.publicUrl === undefined ? network.publicUrl : input.publicUrl,
             tunnel: input.tunnel === undefined ? network.tunnel : input.tunnel,
+            sealedOnly: (input as { sealedOnly?: unknown }).sealedOnly ?? network.sealedOnly,
           }
         : args[0],
       Boolean(config.tls),
