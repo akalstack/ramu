@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { TYPE_SCALE } from '../../../packages/shared/src/tokens.ts'
-import { TOUCH_TARGET, control, radius, slopFor, typeScale } from '../src/theme/scale.ts'
+import { TOUCH_TARGET, control, radius, sheetLayout, slopFor, space, typeScale } from '../src/theme/scale.ts'
 
 test('the phone type ladder keeps the desktop hierarchy within readable platform minimums', () => {
   const ladder = ['micro', 'caption', 'control', 'body', 'heading', 'title', 'hero'].map((step) => typeScale[step])
@@ -67,4 +67,11 @@ test('no screen hard-codes text below the minimum', () => {
       .map((match) => `${path.slice(root.length)}: ${match[0]}`),
   )
   assert.deepEqual(tiny, [])
+})
+
+test('a sheet sets its primary action a clear step below the content, on the shared spacing scale', () => {
+  const steps = Object.values(space)
+  assert.ok(sheetLayout.footerGap >= space.m && steps.includes(sheetLayout.footerGap), 'the gap is on the scale')
+  assert.ok(steps.includes(sheetLayout.footerBottom), 'the bottom padding is on the scale')
+  assert.ok(sheetLayout.maxHeightRatio > 0.5 && sheetLayout.maxHeightRatio < 0.9, 'the page behind stays visible')
 })
