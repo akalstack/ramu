@@ -18,16 +18,17 @@ const latest = await fetch('https://api.github.com/repos/akalstack/ramu/releases
   .then(latestRelease)
   .catch(() => null)
 
-const title = 'Ramu — Tell Ramu. Your agents ship it.'
+const title = 'Ramu — One chat for every coding agent'
 const description =
-  'One chat runs Claude Code, Codex and your other coding agents on your own computers. It picks the project, hands out the work, shows what really changed and tells you when something needs you, even from Telegram or WhatsApp. Free and open source, on accounts you own.'
+  'Say what you want and Ramu starts a thread for each job, in the right project, on Claude Code, Codex and your other coding agents. When one plan runs out another picks up, pull requests get looked after, and you can answer from your phone or chat apps. Free and open source, on your own computers.'
 const canonical = new URL('/', Astro.site)
 // Shorter copy for link previews (WhatsApp, Slack, X...), which cut the description after a line or two.
-const shareTitle = 'Ramu: Tell Ramu. Your agents ship it.'
+const shareTitle = 'Ramu: one chat for every coding agent'
 const shareDescription =
-  'One chat for every coding agent, on your own computers. Claude Code, Codex and more, free and open source, on accounts you own.'
+  'Threads run in parallel across your projects on Claude Code, Codex and more, on your own computers. Free and open source.'
 const ogImage = new URL('/og.png', Astro.site).href
-const ogImageAlt = 'Ramu: Tell Ramu. Your agents ship it. One chat for every coding agent, on your own computers.'
+const ogImageAlt =
+  'Ramu: Tell Ramu. Your agents take it from there. Threads run in parallel on Claude Code, Codex and more, on your own computers.'
 
 const structuredData = {
   '@context': 'https://schema.org',
@@ -45,46 +46,75 @@ const structuredData = {
   publisher: { '@type': 'Organization', name: 'Akalstack', url: AKALSTACK, sameAs: ['https://github.com/akalstack'] },
 }
 
-/** The person's path from an idea to a live app, as Ramu runs it today. */
+/** The person's path from an idea to a running app, as Ramu runs it today. */
 const PATH = [
-  { title: 'Say what you want', body: 'At most three questions, each with a suggested answer. Then a stack in one line.' },
-  { title: 'Ramu makes the project', body: 'It runs the framework’s own generator, commits, and sets a goal: build and tests pass.' },
-  { title: 'Watch it take shape', body: 'The app opens in the browser panel as soon as it runs. Questions come as cards.' },
-  { title: 'Deploy to your account', body: 'The agent deploys with your host’s own CLI, or runs it on this computer with a public address. Production always waits for your OK.' },
-  { title: 'Keep changing it', body: 'Each change is a pull request with CI. Merging ships it when your host deploys from the repo.' },
+  { title: 'Say what you want', body: 'It asks only what it can’t work out, with a suggested answer, then picks a current stack.' },
+  { title: 'Ramu makes the project', body: 'It runs the framework’s own setup, commits, and sets a goal: build and tests pass.' },
+  { title: 'Watch it take shape', body: 'The app opens in the browser panel once it runs. Questions come as cards.' },
+  { title: 'Deploy to your account', body: 'The agent deploys with your host’s own CLI or MCP server. Outside Full access, production waits for your OK.' },
+  { title: 'Keep changing it', body: 'Each change is committed on a branch. Ask for a pull request; merging ships it when your host deploys from the repo.' },
 ]
 
-const SAFELY = [
-  'Previews and CI show up as checks on the pull request',
-  'Production asks you first, and runs migrations before it ships',
-  'After a push, the thread hears how its checks went',
+const REVIEW = [
+  'Changes are recorded per turn; tick Viewed file by file',
+  'Fix checks until green and Address review comments each have their own switch',
+  'Replies to reviewers are drafted for you to send',
+  'Outside Full access, production asks you first, then runs the migration you set',
 ]
 
-/** What a person gets from Ramu today, each with the guide that explains it. */
-const TODAY = [
-  {
-    icon: 'code',
-    title: 'Threads',
-    body: 'Each task is a thread with its own agent, branch and worktree. Run many at once, on any provider, and review what each changed.',
-    href: '/docs/threads',
-  },
-  {
-    icon: 'branch',
-    title: 'Pull requests',
-    body: 'Review and merge pull requests in one place. The thread that opened one wakes on failing checks and review comments.',
-    href: `${REPO}/blob/main/docs/guide/git-hosting.md`,
-  },
+/** The four things that set Ramu apart, in the order the README lists them too. */
+const WHY = [
   {
     icon: 'users',
-    title: 'Chats',
-    body: 'Ask Ramu in the app, Telegram, Discord, Slack or WhatsApp. It answers, starts threads for the work and reports back.',
+    title: 'One chat, many agents',
+    body: 'Say what you want once. Ramu starts a thread for each job, in the right project and on its own branch. They run side by side and report back to the chat.',
     href: `${REPO}/blob/main/docs/guide/channels.md`,
   },
   {
+    icon: 'shuffle',
+    title: 'Limits don’t stop you',
+    body: 'Rank your fallbacks once. When one plan runs out, another picks up with the context, and hands the thread back when your first choice has room.',
+    href: `${REPO}/blob/main/docs/guide/working-with-agents.md#usage-limits-and-fallback`,
+  },
+  {
+    icon: 'branch',
+    title: 'Pull requests looked after',
+    body: 'A thread opens the pull request when you ask, fixes failing checks and pushes, and drafts replies to review comments for you to send. You decide when to merge.',
+    href: `${REPO}/blob/main/docs/guide/git-hosting.md#the-pull-request-watch`,
+  },
+  {
     icon: 'phone',
-    title: 'Phone app',
-    body: 'Pair your iPhone or Android phone to follow threads, answer questions, approve and review from anywhere.',
+    title: 'From your phone or chat apps',
+    body: 'Answer, review and approve in the iPhone or Android app. From Telegram, Discord, Slack or WhatsApp, ask for work, answer questions and hear what needs you.',
     href: '/docs/phone',
+  },
+] as const
+
+/** What a person gets from Ramu every day, each with the guide that explains it. */
+const TODAY = [
+  {
+    icon: 'code',
+    title: 'Chats and threads',
+    body: 'A chat answers and hands out work; each task is a thread with its own agent, branch and worktree. Reorder and pin them, and see every project a chat touched.',
+    href: '/docs/threads',
+  },
+  {
+    icon: 'inbox',
+    title: 'Needs you',
+    body: 'One list of the questions and approvals waiting on you, across every computer and your phone.',
+    href: `${REPO}/blob/main/docs/guide/needs-you.md`,
+  },
+  {
+    icon: 'search',
+    title: 'Review file by file',
+    body: 'Read what changed one file at a time and tick Viewed. The desktop and phone share the ticks.',
+    href: `${REPO}/blob/main/docs/guide/background-work.md#reviews-and-undo`,
+  },
+  {
+    icon: 'target',
+    title: 'Goals',
+    body: 'Longer work keeps going across turns. A goal is done only when the agent reports its checks and none failed.',
+    href: `${REPO}/blob/main/docs/guide/goals.md`,
   },
   {
     icon: 'brain',
@@ -100,40 +130,61 @@ const TODAY = [
   },
 ] as const
 
-const WHY = [
+const CONTROL = [
   {
-    icon: 'shuffle',
-    title: 'Limits don’t stop you',
-    body: 'When one provider runs out, the next picks up the thread with its context, and hands it back when your first choice has room.',
+    icon: 'back',
+    title: 'Undo',
+    body: 'Undo a turn’s changes, or only the files you pick, after seeing the reverse change. Chores outside a project go to Ramu’s trash, and agent actions such as new threads and routines offer Undo.',
+    href: `${REPO}/blob/main/docs/guide/background-work.md#reviews-and-undo`,
   },
   {
-    icon: 'rocket',
-    title: 'One sentence to a live app',
-    body: 'Ramu asks, builds until the tests pass, and the agent deploys it to your own account. Production waits for your OK.',
+    icon: 'id',
+    title: 'Accounts and identities',
+    body: 'Keep work and personal apart: Git author, provider logins and accounts follow the project. With several logins, each thread shows which one it uses, and you can switch a chat and its threads together.',
+    href: `${REPO}/blob/main/docs/guide/identities.md`,
   },
   {
-    icon: 'target',
-    title: 'Work that finishes itself',
-    body: 'Longer tasks get a goal. Ramu calls it done only when the checks really pass.',
+    icon: 'gauge',
+    title: 'Plan usage at a glance',
+    body: 'Every login’s limit windows and reset times, across your computers, grouped by plan. OpenCode and Cursor show a limit once it is reached.',
+    href: `${REPO}/blob/main/docs/guide/providers.md#usage`,
   },
 ] as const
 
 const WORK = [
-  { icon: 'moon', title: 'Leave it running', body: 'Threads, terminals and routines keep going after you close the window, and Needs you shows what waits on you when you’re back.' },
-  { icon: 'users', title: 'A second model reviews', body: 'Before a pull request opens, a read-only review on another provider’s model checks the branch. Threads can start threads on any provider.' },
-  { icon: 'layers', title: 'Artifacts you keep', body: 'Pages and Docs: apps, charts, reports and diagrams, made in any chat. Export to Word, PDF or HTML.' },
-  { icon: 'inbox', title: 'Ramu, Work and Needs you', body: 'Tell Ramu what you want. Work lists every thread, routine, issue, pull request and artifact. Needs you holds what waits on you.' },
+  { icon: 'moon', title: 'Leave it running', body: 'Threads, terminals and routines keep going after you close the window.' },
+  { icon: 'users', title: 'A second model reviews', body: 'Turn on Review before pull requests and a read-only thread checks each branch on another model first.' },
+  {
+    icon: 'puzzle',
+    title: 'Customize',
+    body: 'Connectors, MCP servers, skills and signed plugins in one place. Jira, Linear, Google and Microsoft are built in, and skills are read before they install.',
+    href: '/plugins',
+    more: 'Browse plugins',
+  },
+  {
+    icon: 'terminal',
+    title: 'Scripts, agents and editors',
+    body: 'ramu -p answers from a shell or script. ramu mcp serve lets another agent start threads, and ramu acp runs Ramu inside an editor such as Zed.',
+    href: `${REPO}/blob/main/docs/guide/agents-and-editors.md`,
+    more: 'Read the guide',
+  },
+  { icon: 'layers', title: 'Artifacts you keep', body: 'Apps, reports, charts and diagrams made in any thread. Change them by asking, keep their data, export to PDF.' },
   {
     icon: 'shield',
     title: 'Approvals you set',
-    body: 'Pick how much agents may do. Even Full access asks before a force-push. Passwords go in masked cards, not the chat.',
+    body: 'New threads start in Full access, which runs commands without asking. Pick Auto or Ask before edits for work you don’t trust. Secrets go in masked cards.',
+    href: `${REPO}/blob/main/docs/security-model.md`,
+    more: 'Security model',
   },
-  { icon: 'gauge', title: 'Plan usage at a glance', body: 'Every login’s limits and reset times, across providers and computers, in one view.' },
-  { icon: 'puzzle', title: 'Plugins, connectors and channels', body: 'Jira, Linear, Google and Microsoft built in, and signed plugins for Vercel, Sentry, Figma and more. Reach Ramu’s chat from Telegram, Discord, Slack or WhatsApp.', href: '/plugins', more: 'Browse plugins' },
-  { icon: 'id', title: 'Identities', body: 'Work and personal Git authors and logins, picked per project, so nothing is switched by hand.' },
   { icon: 'globe', title: 'Browser and devices', body: 'Agents drive a browser, your screen, or their own iOS Simulator or Android emulator. Watch or take over.' },
-  { icon: 'branch', title: 'Git, done for you', body: 'Branches, worktrees, pull requests and reviews on GitHub, GitLab, Bitbucket and Azure DevOps.' },
-  { icon: 'server', title: 'Any computer', body: 'Run agents on another machine over your network, Tailscale, SSH or a tunnel, or headless on a server.' },
+  { icon: 'code', title: 'Git, done for you', body: 'Branches, worktrees, pull requests and reviews on GitHub, GitLab, Bitbucket and Azure DevOps.' },
+  {
+    icon: 'server',
+    title: 'Any computer, sealed',
+    body: 'Run agents on another machine over your network, Tailscale, SSH or a tunnel, or headless on a server. Desktop and phone connections are encrypted to the host’s own key.',
+    href: `${REPO}/blob/main/docs/guide/remote-hosts.md`,
+    more: 'Remote hosts',
+  },
 ] as const
 ---
 
@@ -168,7 +219,7 @@ const WORK = [
     <script type="application/ld+json" set:html={JSON.stringify(structuredData)} />
   </head>
   <body>
-    <a class="skip" href="#today">Skip to content</a>
+    <a class="skip" href="#why">Skip to content</a>
 
     <header class="nav">
       <div class="nav-inner">
@@ -176,7 +227,7 @@ const WORK = [
           <Brand size={20} />
         </a>
         <nav class="nav-links" aria-label="Primary">
-          <a href="#today">What it does</a>
+          <a href="#why">What it does</a>
           <a href="#path">How it works</a>
           <a href="#work">Features</a>
           <a href="#mobile">Mobile</a>
@@ -201,11 +252,10 @@ const WORK = [
           Free and open source · {latest ? `v${latest.version}` : 'Pre-release'}
           <span aria-hidden="true">→</span>
         </a>
-        <h1>Tell Ramu. <span class="grad">Your agents ship it.</span></h1>
+        <h1>Tell Ramu. <span class="grad">Your agents take it from there.</span></h1>
         <p class="hero-sub">
-          One chat runs Claude Code, Codex and your other coding agents on your own computers. It picks the project,
-          hands out the work, shows what really changed and tells you when something needs you, even from Telegram or
-          WhatsApp. Free and open source, on accounts you own.
+          Say what you want and threads run in parallel across your projects, on Claude Code, Codex and your other coding
+          agents, on your own computers. Free and open source, on accounts you own.
         </p>
         <div class="hero-actions">
           <LinkButton tone="primary" href="#download">Download Ramu</LinkButton>
@@ -226,10 +276,83 @@ const WORK = [
         </div>
       </section>
 
+      <section class="section" id="why">
+        <div class="section-head center reveal">
+          <span class="eyebrow">Why Ramu</span>
+          <h2>Less babysitting. More done.</h2>
+        </div>
+        <ul class="why">
+          {
+            WHY.map((w, i) => (
+              <li class="card reveal" style={`--d:${i * 90}ms`}>
+                <div class={`viz viz-${i}`} aria-hidden="true">
+                  {w.icon === 'users' && (
+                    <>
+                      <span class="viz-prompt">“Sort reminders, receipts and pricing”</span>
+                      <ul class="viz-checks">
+                        <li>barbershop-booking · reminders</li>
+                        <li>warung-pos · receipts</li>
+                        <li>studio-site · pricing</li>
+                      </ul>
+                    </>
+                  )}
+                  {w.icon === 'branch' && (
+                    <ul class="viz-checks">
+                      <li>Failed check fixed and pushed</li>
+                      <li>Checks are green</li>
+                      <li>Replies drafted for you</li>
+                      <li class="viz-done">Merge is yours</li>
+                    </ul>
+                  )}
+                  {w.icon === 'phone' && (
+                    <>
+                      <span class="viz-prompt">“Which plan should be the default?”</span>
+                      <span class="viz-arrow" />
+                      <span class="viz-live">
+                        <i />
+                        Answered from your phone
+                      </span>
+                    </>
+                  )}
+                  {w.icon === 'shuffle' && (
+                    <div class="viz-meters">
+                      <div class="vm vm-a">
+                        <ProviderLogo provider={PROVIDERS[0]!} size={22} />
+                        <span class="vm-track">
+                          <span class="vm-fill" />
+                        </span>
+                        <span class="vm-tag">Limit</span>
+                      </div>
+                      <div class="vm vm-b">
+                        <ProviderLogo provider={PROVIDERS[1]!} size={22} />
+                        <span class="vm-track">
+                          <span class="vm-fill" />
+                        </span>
+                        <span class="vm-tag">Picks up</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <div class="card-body">
+                  <span class="card-icon">
+                    <Icon name={w.icon} />
+                  </span>
+                  <h3>{w.title}</h3>
+                  <p>{w.body}</p>
+                  <a class="tile-more" href={w.href}>
+                    Learn more<span class="sr-only"> about {w.title}</span>
+                  </a>
+                </div>
+              </li>
+            ))
+          }
+        </ul>
+      </section>
+
       <section class="section" id="today">
         <div class="section-head center reveal">
           <span class="eyebrow">What it does today</span>
-          <h2>Your agents’ work, in one place.</h2>
+          <h2>Your agents’ work, in one window.</h2>
         </div>
         <figure class="shot reveal">
           <img
@@ -238,7 +361,7 @@ const WORK = [
             height="1000"
             loading="lazy"
             decoding="async"
-            alt="Ramu's window: projects and their threads in the sidebar, an agent's finished reply with its test results, and the project's files"
+            alt="Ramu's window: one chat has started three threads in three projects, on Claude Code and Codex, with its threads listed under it in the sidebar"
           />
         </figure>
         <ul class="grid">
@@ -279,70 +402,10 @@ const WORK = [
         </div>
       </section>
 
-      <section class="section" id="why">
-        <div class="section-head center reveal">
-          <span class="eyebrow">Why Ramu</span>
-          <h2>Less babysitting. More shipping.</h2>
-        </div>
-        <ul class="why">
-          {
-            WHY.map((w, i) => (
-              <li class="card reveal" style={`--d:${i * 90}ms`}>
-                <div class={`viz viz-${i}`} aria-hidden="true">
-                  {w.icon === 'rocket' && (
-                    <>
-                      <span class="viz-prompt">“A booking page for my barbershop”</span>
-                      <span class="viz-arrow" />
-                      <span class="viz-live">
-                        <i />
-                        barbershop.vercel.app
-                      </span>
-                    </>
-                  )}
-                  {w.icon === 'target' && (
-                    <ul class="viz-checks">
-                      <li>Build passes</li>
-                      <li>12 tests pass</li>
-                      <li>Changes are in the repo</li>
-                      <li class="viz-done">Goal met</li>
-                    </ul>
-                  )}
-                  {w.icon === 'shuffle' && (
-                    <div class="viz-meters">
-                      <div class="vm vm-a">
-                        <ProviderLogo provider={PROVIDERS[0]!} size={22} />
-                        <span class="vm-track">
-                          <span class="vm-fill" />
-                        </span>
-                        <span class="vm-tag">Limit</span>
-                      </div>
-                      <div class="vm vm-b">
-                        <ProviderLogo provider={PROVIDERS[1]!} size={22} />
-                        <span class="vm-track">
-                          <span class="vm-fill" />
-                        </span>
-                        <span class="vm-tag">Picks up</span>
-                      </div>
-                    </div>
-                  )}
-                </div>
-                <div class="card-body">
-                  <span class="card-icon">
-                    <Icon name={w.icon} />
-                  </span>
-                  <h3>{w.title}</h3>
-                  <p>{w.body}</p>
-                </div>
-              </li>
-            ))
-          }
-        </ul>
-      </section>
-
       <section class="section section-split" id="path">
         <div class="section-head split-sticky reveal">
           <span class="eyebrow">How it works</span>
-          <h2>From an idea to a live app.</h2>
+          <h2>One sentence to a running app.</h2>
           <p>New to code or shipping daily, it’s the same path. Developers can start at any step.</p>
         </div>
         <ol class="timeline">
@@ -362,10 +425,10 @@ const WORK = [
 
       <section class="section section-split" id="safely">
         <div class="section-head reveal">
-          <span class="eyebrow">Ship safely</span>
-          <h2>Every change, reviewed before it’s live.</h2>
-          <p>Ramu works on a branch and opens a pull request. You see it running before anyone else does.</p>
-          <ul class="checks">{SAFELY.map((line) => <li>{line}</li>)}</ul>
+          <span class="eyebrow">Stay in charge</span>
+          <h2>Every change, yours to review.</h2>
+          <p>Ramu works on a branch. Ask for a pull request and see it running before you merge.</p>
+          <ul class="checks">{REVIEW.map((line) => <li>{line}</li>)}</ul>
         </div>
         <figure class="pr reveal" aria-label="Example pull request with checks and a preview">
           <figcaption>
@@ -376,11 +439,12 @@ const WORK = [
           <ul class="pr-checks">
             <li class="ok">CI · build and test<span>Passed</span></li>
             <li class="ok">Preview deployed<span>barbershop-git-reminders.vercel.app</span></li>
+            <li class="ok">Review comment<span>Reply drafted</span></li>
             <li class="wait">Production<span>Waits for you</span></li>
           </ul>
           <div class="pr-actions">
             <span class="pr-merge">Merge…</span>
-            <span class="pr-note">Production asks you first</span>
+            <span class="pr-note">Merging is your call</span>
           </div>
         </figure>
       </section>
@@ -390,8 +454,8 @@ const WORK = [
           <span class="eyebrow">Your accounts</span>
           <h2>Your agents. Your accounts. Their official tools.</h2>
           <p>
-            Ramu runs each agent through its own CLI or SDK, signed in with the plan you already pay for. Ramu resells
-            nothing and hosts nothing. Keys stay in your keychain.
+            Ramu runs each agent through its own CLI or SDK, signed in with the plan you already pay for. Ramu resells no
+            model access, and your agents run on your computers. Keys stay in the computer’s credential store.
           </p>
         </div>
         <ul class="ingredients">
@@ -403,6 +467,29 @@ const WORK = [
                   <h3>{p.name}</h3>
                   <p>{p.signIn}</p>
                 </div>
+              </li>
+            ))
+          }
+        </ul>
+      </section>
+
+      <section class="section" id="control">
+        <div class="section-head center reveal">
+          <span class="eyebrow">Stay in control</span>
+          <h2>Take it back. Keep it apart. Know what’s left.</h2>
+        </div>
+        <ul class="grid">
+          {
+            CONTROL.map((c, i) => (
+              <li class="card tile reveal" style={`--d:${(i % 3) * 80}ms`}>
+                <span class="card-icon">
+                  <Icon name={c.icon} />
+                </span>
+                <h3>{c.title}</h3>
+                <p>{c.body}</p>
+                <a class="tile-more" href={c.href}>
+                  Learn more<span class="sr-only"> about {c.title}</span>
+                </a>
               </li>
             ))
           }
@@ -439,8 +526,9 @@ const WORK = [
         <div class="section-head reveal">
           <span class="eyebrow">Review</span>
           <h2>See what changed. Keep what you like.</h2>
-          <p>Every turn’s changes are recorded. Comment inline to steer the agent, or undo just the parts you don’t want.</p>
+          <p>Every turn’s changes are recorded. Comment inline to steer the agent, or undo the files you don’t want.</p>
           <ul class="checks">
+            <li>Tick Viewed and move on to the next file</li>
             <li>Monaco editor and split terminals</li>
             <li>Branches, staging, stashes and sync</li>
             <li>Drafts saved per thread</li>
@@ -456,7 +544,7 @@ const WORK = [
             <b>You</b> Key by API key, not IP. Several customers share one proxy.
             <div class="comment-actions">
               <span>Sent to Codex</span>
-              <span class="comment-undo" aria-hidden="true">Undo this change</span>
+              <span class="comment-undo" aria-hidden="true">Undo this file</span>
             </div>
           </div>
         </figure>
@@ -468,8 +556,9 @@ const WORK = [
           <h2>Step away. Stay with the work.</h2>
           <p>Pair the iOS or Android app with your computer. Follow progress, answer questions and approve from anywhere.</p>
           <ul class="checks">
-            <li>Ramu’s chat, Work and Needs you</li>
-            <li>Diffs, comments and Git</li>
+            <li>Work, Needs you, Pull requests and Issues</li>
+            <li>Changes file by file, comments and Git</li>
+            <li>Audio, video and PDFs open in a viewer</li>
             <li>Live terminals on every paired computer</li>
             <li>Push notifications when an agent needs you</li>
           </ul>
@@ -530,13 +619,13 @@ const WORK = [
           <StoreBadges />
           <p class="download-fine">
             Or install with <code>brew install --cask akalstack/tap/ramu</code>, or from Ramu's{' '}
-            <a href={`${REPO}#get-started`}>APT and DNF repositories</a> or the AUR (<code>ramu-bin</code>), which bring
-            each new release. The desktop app updates itself. See <a href={`${REPO}/blob/main/docs/guide/providers.md`}
+            <a href={`${REPO}/blob/main/docs/guide/install.md`}>APT and DNF repositories</a> or the AUR (<code>ramu-bin</code>), which bring
+            each new release. The desktop app updates itself. Every release lists SHA-256 checksums for its Windows files. The Windows installer isn’t code-signed yet, so Windows asks before running it. See <a href={`${REPO}/blob/main/docs/guide/providers.md`}
               >provider setup</a
             >, and ask questions or share feedback in <a href={FEEDBACK}>GitHub Discussions</a>.
           </p>
           <p class="download-fine">
-            Free code signing provided by <a href="https://about.signpath.io">SignPath.io</a>, certificate by{' '}
+            Windows releases are to be signed with free code signing from <a href="https://about.signpath.io">SignPath.io</a>, certificate by{' '}
             <a href="https://signpath.org">SignPath Foundation</a>. See the{' '}
             <a href={`${AKALSTACK}/code-signing`}>code signing policy</a>.
           </p>

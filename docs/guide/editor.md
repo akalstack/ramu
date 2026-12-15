@@ -3,7 +3,7 @@
 Ramu's editor is Monaco: syntax highlighting, find and replace, multiple cursors, folding and diffs. It has no language server or inline AI completion.
 
 - **Preview tabs:** a single click opens a tab the next click replaces. Double-click or edit to keep it.
-- **Saving** checks for changes on disk first. Unsaved buffers can go to the agent as context.
+- **Saving** checks for changes on disk first.
 - **Markdown** opens in a rich editor. **Source** shows it in Monaco and **Preview** read-only.
 - **Mermaid diagrams** draw in place in replies, Markdown previews and `.mmd` or `.mermaid` files. **Expand diagram** opens one full size to zoom and pan.
 - **Files outside the project**, such as a report an agent wrote to `/tmp`, open and save from a path in a reply. The Explorer then shows **Outside the project**, read-only.

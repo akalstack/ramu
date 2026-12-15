@@ -12,11 +12,10 @@ Settings has five groups, the same on the desktop and the phone (the phone leave
 
 | Group | Sections |
 | --- | --- |
-| **You** | Accounts (your Ramu account and each provider's logins), Identities, Memory and learning, Notifications |
-| **Agents** | Models, Usage and limits, Threads, Permissions (rules, environment, default access and what agents do by themselves), Goals and advisor, Review before pull requests, Routines (such as the **Holiday country** working-day routines skip) |
-| **Tools** | What Ramu can do, Browser, Computer, Test devices, Git |
-| **Work and tools** | What Ramu can do, Review before pull requests, Models, Threads, Routines (such as the **Holiday country** working-day routines skip), Browser, Computer, Test devices, Git, Rules and environment (with default access), Usage and limits |
-| **Hosts and devices** | Hosts and phones, Running in background, Chats (linking chat apps on the desktop only) |
+| **You** | Ramu account, Providers (each provider's logins and CLI), Identities, Memory and learning, Notifications |
+| **Agents** | Models, Usage and limits, Chats & threads, Permissions (default access, rules, environment), Goals and advisor, Review before pull requests, Routines (such as the **Holiday country** working-day routines skip) |
+| **Tools** | What Ramu can do, Browser, Computer, Test devices, Git, Projects (desktop) |
+| **Hosts and devices** | Hosts and phones, Running in background, Chat apps (linking chat apps on the desktop only) |
 | **App** | Appearance, Editor and terminal, Keyboard shortcuts, About |
 
 On the desktop, connectors, MCP servers and skills have their own place, **Customize** at the foot of the sidebar ([Connectors](connectors.md)).
@@ -92,10 +91,10 @@ An optional `ramu.json` at a project's root (or `.ramu/config.json`) shares team
 - **Two addresses.** `https://getramu.dev/schema/ramu.json` always follows the latest format; `https://getramu.dev/schema/v1/ramu.json` stays on format v1, the current one. A v2 comes only with a breaking change, and Ramu then migrates older files itself.
 - **Unknown keys.** Your editor flags keys the schema doesn't know, so typos show. Ramu ignores them, so a file written for a newer release still loads, and says once in its log which keys it ignored.
 
-- **Actions** appear in the project menu and run only when you choose them. **Manage actions** reorders and hides them for this host.
-- **Default model** applies to new threads until you pick another. If it isn't available, Ramu asks you to choose.
-- **Workspace** and **commit** fields override the host's defaults for this project.
-- **Stack** says how to run, build and test the project. `id` names one of Ramu's stacks; a framework an agent looked up has a `name` instead. New threads in the project read it, so the agent uses these commands without being told. The agent fills this in when it scaffolds a new project. `"migrate"` (an argument list, such as `["npx", "prisma", "migrate", "deploy"]`) runs against the production database before each production deploy ([Migrations first](deploy.md#migrations-first)). `"quickCheck"` is a cheap check, such as a type check, that agents run themselves before handing over work.
+- **Actions** appear in the project menu and run only when you choose them. **Manage actions** reorders and hides them for this host. `heavy: true` makes agents wait for room before running one, as they do for installs and test suites.
+- **Agent** (`preferredProvider`, `preferredModel`) applies to new threads until you pick another. If it isn't available, Ramu asks you to choose.
+- **Workspace** (`defaultCheckoutMode`, `branchPrefix`, `branchNaming`, `branchInstructions`) and **commit** (`commitStyle`, `commitInstructions`) fields override the host's defaults for this project.
+- **Stack** says how to run, build and test the project. `id` names one of Ramu's stacks; a framework an agent looked up has a `name` instead. New threads in the project read it, so the agent uses these commands without being told. The agent fills this in when it scaffolds a new project. `"migrate"` (an argument list, such as `["npx", "prisma", "migrate", "deploy"]`) runs against the production database before each production deploy ([Migrations first](deploy.md#migrations-first)). `"quickCheck"` is a cheap check, such as a type check, that Ramu runs after each goal turn that changed files; `"test"` and `"build"` check goals the same way. All three are read only from the default branch. `"database": true` says the project stores data in Postgres.
 
 ## About
 

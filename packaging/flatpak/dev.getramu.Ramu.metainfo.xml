@@ -12,15 +12,14 @@
   </developer>
   <description>
     <p>
-      Tell Ramu. Your agents ship it. One chat runs Claude Code, Codex and your other coding agents on your own
-      computers. It picks the project, hands out the work, shows what really changed and tells you when something needs
-      you, even from Telegram or WhatsApp. Free and open source, on accounts you own; it sells no tokens.
+      Say what you want and threads run in parallel across your projects, on Claude Code, Codex and your other coding
+      agents, on your own computers. Free and open source, on accounts you own; it sells no tokens.
     </p>
     <ul>
-      <li>Work lists every thread, routine, issue, pull request and artifact; Needs you holds what waits on you</li>
+      <li>One chat starts a thread for each job, in the right project; Needs you holds the questions and approvals waiting on you</li>
       <li>Each thread can work in its own Git worktree with its diff, undo and review before its pull request opens</li>
       <li>When one plan reaches its usage limit, the thread moves to the next agent with its context</li>
-      <li>Routines, reminders and a morning brief keep work going while you do something else, and the phone app follows it</li>
+      <li>Routines keep work going while you do something else, and the phone app and chat apps follow it</li>
     </ul>
     <p>
       Ramu needs at least one coding agent installed and signed in on this computer. The Flatpak can see your home
@@ -36,7 +35,7 @@
   <url type="contribute">https://github.com/akalstack/ramu/blob/main/CONTRIBUTING.md</url>
   <screenshots>
     <screenshot type="default">
-      <caption>A finished Claude Code thread with the changed project open in the Explorer</caption>
+      <caption>One chat with the three threads it started in three projects</caption>
       <image>https://raw.githubusercontent.com/akalstack/ramu/main/packaging/flatpak/screenshots/main.png</image>
     </screenshot>
   </screenshots>

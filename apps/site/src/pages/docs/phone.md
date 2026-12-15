@@ -6,7 +6,7 @@ description: Pair the Ramu iPhone or Android app with your computer to follow th
 
 # Phone
 
-The phone app connects to the computer that runs your agents. Follow threads, answer questions, approve, review diffs and use terminals from anywhere.
+The phone app connects to the computer that runs your agents. Follow chats and threads, answer questions, approve, review changes and use terminals from anywhere.
 
 ## Get the app
 
@@ -23,6 +23,8 @@ The computer must stay awake and reachable. Drafts and messages you send offline
 
 ## What's on the phone
 
-**Threads**, **Needs you**, **Pull requests**, **Issues**, **Routines** and **Artifacts**, plus live terminals, files, Git and push notifications when an agent needs you.
+The tabs are **Work** (chats and threads), **Needs you**, **Pull requests**, **Issues** and **More** (**Routines**, **Artifacts**, **Customize**, notifications and settings). Add live terminals, files, Git, Issues search, an audio, video and PDF viewer, and push notifications when an agent needs you.
+
+Connections between the phone and your computer are encrypted to the computer's own key, even through a tunnel or Ramu Link.
 
 Full guides: [Ramu mobile](https://github.com/akalstack/ramu/blob/main/apps/mobile/README.md), [Connect a phone](https://github.com/akalstack/ramu/blob/main/docs/guide/remote-hosts.md#connect-a-phone).
