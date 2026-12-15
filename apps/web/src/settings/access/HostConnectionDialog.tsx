@@ -114,15 +114,23 @@ export function HostConnectionDialog({ computer, onClose }: { computer: Computer
                 <CopyButton text={computer.url ?? ''} label={t('Copy address')} />
               </div>
               <p className="m-0 text-caption text-muted-foreground">
-                {computer.url?.startsWith('https:')
-                  ? t('HTTPS connection')
-                  : computer.url && routeEncrypted(computer.url)
-                    ? t('Encrypted by your VPN')
-                    : t('Not encrypted')}
+                {computer.encrypted
+                  ? t('Encrypted end to end')
+                  : computer.url?.startsWith('https:')
+                    ? t('HTTPS connection')
+                    : computer.url && routeEncrypted(computer.url)
+                      ? t('Encrypted by your VPN')
+                      : t('Not encrypted')}
                 {computer.pairedAt
                   ? ` · ${t('Paired {0}', { 0: new Date(computer.pairedAt).toLocaleDateString() })}`
                   : ''}
               </p>
+              {!computer.encrypted &&
+                [computer.url ?? '', ...routes].some((route) => networkName(hostOfUrl(route)) === 'Ramu Link') && (
+                  <p className="m-0 text-caption text-muted-foreground">
+                    {t('Connect once on your network, or pair again, to encrypt this connection end to end.')}
+                  </p>
+                )}
             </div>
             {routes.length > 1 && (
               <div className="flex items-center justify-between gap-4">

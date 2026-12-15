@@ -11856,4 +11856,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Write the message to send.': 'Tulis pesan yang akan dikirim.',
   'Say what the agent should do.': 'Tulis apa yang harus dikerjakan agen.',
   'Sent to you, as a notification and in Needs you. Link a chat app to post into a group.': 'Dikirim kepadamu, sebagai notifikasi dan di Perlu tindakanmu. Hubungkan aplikasi chat untuk mengirim ke grup.',
+  'Require end-to-end encryption from outside': 'Wajibkan enkripsi ujung ke ujung dari luar',
+  'Refuses phones, computers and browsers that connect from outside your network without it, such as apps not updated yet. A browser can’t be encrypted end to end, so it only works on your network.':
+    'Menolak ponsel, komputer, dan browser yang tersambung dari luar jaringanmu tanpanya, misalnya aplikasi yang belum diperbarui. Browser tidak bisa dienkripsi ujung ke ujung, jadi hanya bisa dipakai di jaringanmu.',
+  'Encrypted end to end': 'Terenkripsi ujung ke ujung',
+  'Connect once on your network, or pair again, to encrypt this connection end to end.':
+    'Sambungkan sekali lewat jaringanmu, atau pasangkan lagi, agar sambungan ini terenkripsi ujung ke ujung.',
 }
