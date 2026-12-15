@@ -6,7 +6,7 @@ import { goalReason, isUserPaused } from '@ramu/shared/chat/goalHold'
 import { titleSourceNote } from '@ramu/shared/chat/threadStatus'
 import { Target } from '@/icons'
 import { linkedPullRequests, taskPullRequestState } from '@ramu/shared/pullRequestState'
-import { ramu } from '../../ipc'
+import { invoke as openOnThisComputer } from '../../ipc'
 import { StateBadge } from '../../git/PullRequestIcon'
 import { HoverCardContent } from '@/components/ui/hover-card'
 import { Button } from '@/components/desktop-button'
@@ -338,10 +338,11 @@ function LinkedPullRequests({ pr }: { pr: NonNullable<Task['pullRequest']> }) {
         const repo = outsideRepository(row.repoId)
         return (
           <li key={row.url} className="min-w-0">
-            <button
-              type="button"
-              className="m-0 flex h-auto min-w-0 max-w-full flex-col items-start gap-0.5 rounded-none border-0 bg-transparent p-0 text-left shadow-none hover:bg-transparent hover:underline"
-              onClick={() => void ramu.invoke('app.openExternal', row.url).catch(() => {})}
+            <Button
+              variant="ghost"
+              size="sm"
+              className="m-0 flex h-auto min-h-0 min-w-0 max-w-full flex-col items-start gap-0.5 whitespace-normal rounded-none border-0 bg-transparent! p-0 text-left font-normal shadow-none hover:bg-transparent hover:underline"
+              onClick={() => void openOnThisComputer('app.openExternal', row.url).catch(() => {})}
               aria-current={chosen ? 'true' : undefined}
             >
               <span className="line-clamp-2 min-w-0 max-w-full break-words" title={row.title}>
@@ -353,7 +354,7 @@ function LinkedPullRequests({ pr }: { pr: NonNullable<Task['pullRequest']> }) {
                 {urgent && <StateBadge state={urgent} />}
                 {chosen ? <span className="text-muted-foreground">{t('Shown on the row')}</span> : null}
               </span>
-            </button>
+            </Button>
           </li>
         )
       })}
