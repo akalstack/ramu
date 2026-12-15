@@ -121,7 +121,7 @@ export function SheetOption({
           <I size={control.icon.default} color={danger ? c.bad : selected ? c.accent : c.text2} strokeWidth={1.8} />
         </View>
       ) : null}
-      <View style={{ flex: 1, gap: 2 }}>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <T weight={selected ? '600' : '500'} tone={danger ? 'bad' : 'text'} numberOfLines={2}>
           {title}
         </T>

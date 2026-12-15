@@ -1055,6 +1055,9 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Jangan sertakan trailer Co-authored-by dan baris Generated with untuk agent AI di commit dan pull request. Agent diminta tidak menambahkannya, dan Ramu menghapus sisanya. Kredit untuk orang tetap ada.',
   'Watch in thread': 'Pantau di thread',
   'Watch off': 'Pemantauan mati',
+  'Do not watch this pull request automatically': 'Jangan pantau pull request ini secara otomatis',
+  'Watch PR #{0}': 'Pantau PR #{0}',
+  'Watch PR #{0} in thread': 'Pantau PR #{0} di thread',
   'New failures and requested changes return to this thread, even with the window closed. You review and push.':
     'Kegagalan baru dan permintaan perubahan masuk ke thread ini, meski jendela ditutup. Kamu yang meninjau dan push.',
   'Choose a thread to handle new failures and requested changes automatically.':

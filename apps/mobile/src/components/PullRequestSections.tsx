@@ -365,7 +365,7 @@ export function CurrentPullRequest({
             <T size={font.control} weight="500" style={{ flexShrink: 0 }}>
               {say('Watch in thread')}
             </T>
-            <T size={font.control} tone="text2" numberOfLines={1} style={{ flex: 1, textAlign: 'right' }}>
+            <T size={font.control} tone="text2" numberOfLines={1} style={{ flex: 1, minWidth: 0, textAlign: 'right' }}>
               {watchedThread?.title ?? say('Watch off')}
             </T>
             <ChevronDown size={15} color={c.text2} />
@@ -383,17 +383,29 @@ export function CurrentPullRequest({
         </View>
       ) : null}
       <Sheet open={picking} onClose={() => setPicking(false)} title={say('Watch in thread')}>
-        <SheetGroup>
-          <SheetOption title={say('Watch off')} selected={!watch?.sessionId} onPress={() => void chooseWatch(null)} />
-          {(watch?.threads ?? []).map((thread) => (
-            <SheetOption
-              key={thread.id}
-              title={thread.title}
-              selected={thread.id === watch?.sessionId}
-              onPress={() => void chooseWatch(thread.id)}
-            />
-          ))}
+        <SheetGroup title={say('Watch PR #{0}', { 0: String(pr.number) })}>
+          <SheetOption
+            title={say('Watch off')}
+            help={say('Do not watch this pull request automatically')}
+            selected={!watch?.sessionId}
+            onPress={() => void chooseWatch(null)}
+          />
         </SheetGroup>
+        {(watch?.threads ?? []).length ? (
+          <SheetGroup
+            title={say('Watch PR #{0} in thread', { 0: String(pr.number) })}
+            footer={say('Choose a thread to handle new failing checks and review comments automatically.')}
+          >
+            {(watch?.threads ?? []).map((thread) => (
+              <SheetOption
+                key={thread.id}
+                title={thread.title}
+                selected={thread.id === watch?.sessionId}
+                onPress={() => void chooseWatch(thread.id)}
+              />
+            ))}
+          </SheetGroup>
+        ) : null}
       </Sheet>
     </Card>
   )

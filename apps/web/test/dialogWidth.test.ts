@@ -23,3 +23,18 @@ it('widens a dialog with an sm: max-width, which is the only kind that beats the
         offenders.push(`${relative(SRC, path)}: ${match[0].slice(0, 90)}`)
   expect(offenders).toEqual([])
 })
+
+it('constrains dialog grid tracks to minmax(0,1fr) and keeps footers opaque', () => {
+  const dialogSource = readFileSync(join(SRC, 'components/ui/dialog.tsx'), 'utf8')
+  const alertDialogSource = readFileSync(join(SRC, 'components/ui/alert-dialog.tsx'), 'utf8')
+  expect(dialogSource).toContain('grid-cols-[minmax(0,1fr)]')
+  expect(alertDialogSource).toContain('grid-cols-[minmax(0,1fr)]')
+  expect(dialogSource).not.toContain('bg-muted/50')
+  expect(alertDialogSource).not.toContain('bg-muted/50')
+})
+
+it('truncates select item text on a block/truncate element instead of flex shrink-0', () => {
+  const selectSource = readFileSync(join(SRC, 'components/ui/select.tsx'), 'utf8')
+  expect(selectSource).toContain('truncate')
+  expect(selectSource).not.toMatch(/ItemText[^>]*shrink-0/)
+})
