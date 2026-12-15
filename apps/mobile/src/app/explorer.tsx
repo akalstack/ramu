@@ -185,7 +185,7 @@ export default function Explorer() {
     params.readOnly === '1' ||
     (scope ? store.computers.find((computer) => computer.id === scope.host)?.access === 'viewer' : false)
   const scopeChat = scope
-    ? store.chats.find((chat) => chat.computerId === scope.host && chat.taskId === scope.context)
+    ? store.chats?.find((chat) => chat.computerId === scope.host && chat.taskId === scope.context)
     : undefined
   // The row whose actions are open, and its rename draft; closing the sheet changes nothing.
   const [acting, setActing] = useState<{ repoId: string; entry: DirEntry } | null>(null)
