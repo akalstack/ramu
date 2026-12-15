@@ -27,6 +27,7 @@ import {
   Pin,
   PinOff,
   RotateCcw,
+  SlidersHorizontal,
   Square,
   Trash2,
   X,
@@ -36,6 +37,7 @@ import { copyText } from '../ipc'
 import { afterMenuCloses, Dialog, type MenuEntry } from '../Menu'
 import { notifyError } from '../chat/Notifications'
 import { clearAfterUndo } from '../chat/clearChat'
+import { BulkModelDialog } from '../chat/LazyBulkModelDialog'
 import { DeleteThreadDialog } from '../chat/DeleteThreadDialog'
 import { finishThreads } from '../chat/FinishThreadDialog'
 import { RenameThreadDialog } from '../chat/RenameThreadDialog'
@@ -63,6 +65,7 @@ const MENU_ICONS: Record<ThreadMenuIcon, typeof Pin> = {
   link: Link2,
   'pull-request': GitPullRequest,
   schedule: CalendarClock,
+  model: SlidersHorizontal,
   follow: MessageSquareShare,
   clear: MessageCircleDashed,
   stop: Square,
@@ -121,6 +124,7 @@ export function useThreadMenu(input: ThreadMenuInput): {
   const [naming, setNaming] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [clearing, setClearing] = useState(false)
+  const [changingModel, setChangingModel] = useState(false)
   const ws = store()
   const follow = useFollowMenu(onScreen ? task : undefined, ws, host.invoke)
   const refresh = () => store()?.refresh() ?? Promise.resolve()
@@ -210,6 +214,9 @@ export function useThreadMenu(input: ThreadMenuInput): {
       // The page mounts first; it then opens its editor for this thread.
       setTimeout(() => window.dispatchEvent(new CustomEvent('ramu:routine', { detail: { thread } })), 100)
     },
+    'change-model': later(() => {
+      if (canWrite()) setChangingModel(true)
+    }),
     follow: () => {},
     'clear-chat': later(() => {
       if (canWrite()) setClearing(true)
@@ -249,6 +256,7 @@ export function useThreadMenu(input: ThreadMenuInput): {
       list: !!input.onSelectRow,
       workspace: !!input.onRenameWorkspace,
       tabOpen: input.tabOpen,
+      changeModel: !offline,
       ...threadStopFacts(task, ws?.tasks ?? []),
     }),
   )
@@ -337,6 +345,9 @@ export function useThreadMenu(input: ThreadMenuInput): {
             setDeleting(false)
           }}
         />
+      )}
+      {changingModel && (
+        <BulkModelDialog target={{ kind: 'chat', hostId: host.id, task }} onClose={() => setChangingModel(false)} />
       )}
     </>
   )

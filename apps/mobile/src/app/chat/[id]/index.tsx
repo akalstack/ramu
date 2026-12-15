@@ -579,12 +579,13 @@ function ChatView({
   }, [])
   const browserTabs = useThreadBrowserTabs(chat)
   const [backgroundFor, setBackgroundFor] = useState<string | null>(null)
-  const [actions, setActions] = useState<'closed' | 'menu' | 'rename' | 'follow'>('closed')
+  const [actions, setActions] = useState<'closed' | 'menu' | 'rename' | 'follow' | 'change-model'>('closed')
   // The header's menu lists the same chat or thread actions as the long-press sheet and the desktop, from one model.
   const threadMenu = useChatMenu(chat, {
     close: () => {},
     onRename: () => setActions('rename'),
     onFollow: () => setActions('follow'),
+    onChangeModel: () => setActions('change-model'),
     onGone: () => goBackOrHome(router),
   })
   const [busy, setBusy] = useState(false)
@@ -2742,6 +2743,7 @@ function ChatView({
               open={actions === 'menu' || actions === 'rename'}
               rename={actions === 'rename'}
               follow={actions === 'follow'}
+              changeModel={actions === 'change-model'}
               onClose={() => setActions('closed')}
             />
           ) : null}

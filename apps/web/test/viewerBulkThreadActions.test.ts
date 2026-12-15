@@ -78,10 +78,13 @@ it('retained bulk actions refuse viewer writes and deletion while local selectio
   retained.done(tasks)
   retained.archive(tasks)
   retained.requestDelete(tasks)
+  retained.requestChangeModel(tasks)
   await settle()
   expect(state.host.invoke).not.toHaveBeenCalled()
   expect(RenderActions().deleting).toEqual([])
+  expect(RenderActions().changingModel).toEqual([])
   retained.cancelDelete()
+  retained.cancelChangeModel()
 })
 it.each(['viewer', 'disconnect', 'host switch'])('stops the remainder of a batch after a %s change', async (change) => {
   let finish!: () => void

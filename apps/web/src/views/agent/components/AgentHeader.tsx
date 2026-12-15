@@ -18,6 +18,7 @@ import {
   MoreHorizontal,
   Search,
   ShieldQuestion,
+  SlidersHorizontal,
 } from '@/icons'
 import { formatKeys } from '../../../commands'
 import { CommitPushButton } from '../../../git/CommitPushButton'
@@ -97,6 +98,7 @@ export function AgentHeader({
   forking = false,
   latestRequest,
   chat = false,
+  onChangeModel,
 }: {
   history?: React.ReactNode
   /** The thread's goal chip, while it has one to show. */
@@ -133,6 +135,8 @@ export function AgentHeader({
   latestRequest?: string
   /** One of the person's chats: it has no project, so changes, commits and checkpoints are left out. */
   chat?: boolean
+  /** Opens bulk model/login change for this chat and its nested threads. */
+  onChangeModel?: () => void
 }) {
   useLanguage()
   const [row, compact] = useCompactHeader()
@@ -340,6 +344,19 @@ export function AgentHeader({
             onSelect: () => setToolCallDisplay(toolCalls === 'shown' ? 'hidden' : 'shown'),
           },
           ...moved,
+          ...(chat && onChangeModel && !readOnly
+            ? [
+                {
+                  key: 'change-model',
+                  label: (
+                    <>
+                      <SlidersHorizontal size={13} /> {translate('Change model for this chat and its threads…')}
+                    </>
+                  ),
+                  onSelect: onChangeModel,
+                },
+              ]
+            : []),
           ...reportBack.entries,
           ...(mergeTarget !== undefined && onMergeBack && !readOnly
             ? [

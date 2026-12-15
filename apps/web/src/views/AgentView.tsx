@@ -166,6 +166,7 @@ import { QueuedEditChip } from './agent/components/QueuedEditChip'
 import { useQueuedEdit } from './agent/hooks/useQueuedEdit'
 import { MESSAGE_ACTION_EVENT, type MessageActionDetail } from './agent/components/MessageQuoteActions'
 import { PendingSettingsChange } from './agent/components/PendingSettingsChange'
+import { BulkModelDialog } from '../chat/LazyBulkModelDialog'
 import { PendingSubmission } from './agent/components/PendingSubmission'
 import { sendThenNext, useNextWaiting } from '../needs-you/NextWaiting'
 import {
@@ -273,6 +274,7 @@ export const AgentView = memo(function AgentView({
     (files) => files.length === 0,
   )
   const [mcpOpen, setMcpOpen] = useState(false)
+  const [changingModel, setChangingModel] = useState(false)
   useEffect(() => {
     const open = () => {
       if (root.current?.checkVisibility()) setMcpOpen(true)
@@ -1495,6 +1497,11 @@ export const AgentView = memo(function AgentView({
               onMergeBack={threadFork.openMerge}
               forking={threadFork.forking}
               chat={inChat}
+              onChangeModel={
+                inChat && !viewOnly && !hostOffline && session?.taskId && ws.task(session.taskId)
+                  ? () => setChangingModel(true)
+                  : undefined
+              }
               latestRequest={
                 events.findLast(
                   (event): event is Extract<typeof event, { kind: 'user' }> =>
@@ -1509,6 +1516,12 @@ export const AgentView = memo(function AgentView({
                     key={`${host.id}:${view.sessionId}:${session?.provider}`}
                     sessionId={view.sessionId}
                     onClose={() => setMcpOpen(false)}
+                  />
+                )}
+                {changingModel && session?.taskId && ws.task(session.taskId) && (
+                  <BulkModelDialog
+                    target={{ kind: 'chat', hostId: host.id, task: ws.task(session.taskId)! }}
+                    onClose={() => setChangingModel(false)}
                   />
                 )}
                 {editing && (

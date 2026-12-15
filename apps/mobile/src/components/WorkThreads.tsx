@@ -32,6 +32,7 @@ import {
   Archive,
   Check,
   CircleCheck,
+  SlidersHorizontal,
   Trash2,
 } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
@@ -55,6 +56,7 @@ import { TopFade } from './Glass'
 import { HostChip } from './HostChip'
 import { showsHost } from '@ramu/shared/chat/threadRowFact'
 import { useBulkThreadActions } from './BulkThreadActions'
+import { BulkModelSheet } from './BulkModelSheet'
 import { threadSelection, useThreadSelection } from '../runtime/threadSelection'
 import { threadsSync } from '../runtime/threadsSync'
 import { useDelayedStatus } from '../runtime/useDelayedStatus'
@@ -200,6 +202,7 @@ export function WorkThreads() {
   const pc = computers.find((x) => x.id === selected)
   const selection = useThreadSelection()
   const bulk = useBulkThreadActions()
+  const [bulkModelChats, setBulkModelChats] = useState<Chat[] | null>(null)
   const picked = useMemo(() => chats.filter((chat) => selection.ids.has(chat.id)), [chats, selection.ids])
   // Deleted threads leave the selection; leaving the tab ends selecting.
   useEffect(() => threadSelection.keep(new Set(chats.map((chat) => chat.id))), [chats])
@@ -662,6 +665,23 @@ export function WorkThreads() {
       title={picked.length ? say('{0} selected', { 0: picked.length }) : say('Select threads')}
       right={
         <>
+          {picked.some(
+            (chat) =>
+              chat.status !== 'archived' &&
+              store.isOnline(chat.computerId) &&
+              store.computers.find((host) => host.id === chat.computerId)?.access !== 'viewer',
+          ) ? (
+            <HeaderButton
+              actionId="select-model"
+              icon={SlidersHorizontal}
+              label={say('Change model…')}
+              systemIcon="slider.horizontal.3"
+              onPress={() => {
+                setBulkModelChats(picked)
+                threadSelection.clear()
+              }}
+            />
+          ) : null}
           {bulk.writable(picked) ? (
             <>
               <HeaderButton
@@ -934,6 +954,11 @@ export function WorkThreads() {
 
       {selection.on ? null : <FloatingActionButton icon={SquarePen} label={newWork.label} onPress={newWork.press} />}
       {newWork.sheet}
+      <BulkModelSheet
+        target={bulkModelChats ? { kind: 'selection', chats: bulkModelChats } : null}
+        open={!!bulkModelChats}
+        onClose={() => setBulkModelChats(null)}
+      />
     </Screen>
   )
 }
