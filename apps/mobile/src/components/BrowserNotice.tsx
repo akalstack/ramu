@@ -46,7 +46,15 @@ export function useThreadBrowserTabs(chat: Chat | undefined) {
     const off = io().subscribe(host, (...[channel, payload]) => {
       if ((channel === 'browser:present' || channel === 'hostBrowser:present') && payload.threadId === task)
         notePresented(host, task)
-      if (['browser:changed', 'hostBrowser:changed', 'browser:present', 'hostBrowser:present'].includes(channel))
+      if (
+        [
+          'browser:changed',
+          'hostBrowser:changed',
+          'browser:present',
+          'hostBrowser:present',
+          'background:connection',
+        ].includes(channel)
+      )
         void load()
     })
     // No poll: the host pushes every change, and a reconnect re-runs this effect (it depends on online).

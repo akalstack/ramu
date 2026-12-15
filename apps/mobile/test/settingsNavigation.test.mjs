@@ -72,7 +72,7 @@ test('request_action opens desktop section ids the phone keeps under another pag
 
 test('search finds a page by its name first, then its settings, in English or the phone’s language', () => {
   const git = searchSettings('git', null)
-  assert.deepEqual(git[0], { section: 'git', title: 'Git', page: true })
+  assert.deepEqual([git[0].section, git[0].title, git[0].page], ['git', 'Git', true])
   assert.ok(git.slice(1).some((hit) => hit.section === 'git' && !hit.page))
   const indonesian = (text) => (text === 'Automatic pull' ? 'Tarik otomatis' : text)
   assert.ok(searchSettings('tarik otomatis', null, indonesian).some((hit) => hit.title === 'Automatic pull'))

@@ -20,6 +20,7 @@ import { t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime } from '../workspace/workspace'
 import { notifyError } from '../chat/Notifications'
+import { onHostChanges } from '../workspace/hostChanges'
 
 /** What a capability does, in the words the grant sheet and settings use. */
 export function capabilityLine(name: ArtifactCapability, page: Pick<ArtifactInfo, 'capabilities'>): string {
@@ -364,9 +365,13 @@ export function PageSettings({ page, onClose }: { page: ArtifactInfo; onClose():
         .catch(() => {})
     }
     load()
-    return on('artifacts:changed', (payload) => {
-      if (payload.artifactId === page.id) load()
-    })
+    const offs = [
+      on('artifacts:changed', (payload) => {
+        if (payload.artifactId === page.id) load()
+      }),
+      onHostChanges(on, [], load),
+    ]
+    return () => offs.forEach((off) => off())
   }, [invoke, on, page.id])
   const act = async (work: () => Promise<unknown>) => {
     try {

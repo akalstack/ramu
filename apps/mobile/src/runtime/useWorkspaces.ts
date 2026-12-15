@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { WorktreeWorkspace } from '@ramu/shared/types'
 import { useStore } from './store'
+import { saysChanged } from './hostSubscription'
 
 /** Read the existing host catalog without creating a thread or allocating a checkout. */
 export function useWorkspaces(host: string, enabled = true) {
@@ -35,7 +36,7 @@ export function useWorkspaces(host: string, enabled = true) {
     }
     read()
     const off = store.subscribe(host, (...[channel]) => {
-      if (channel === 'workspace:changed') setRevision((value) => value + 1)
+      if (saysChanged(channel, 'workspace:changed')) setRevision((value) => value + 1)
     })
     return () => {
       alive = false

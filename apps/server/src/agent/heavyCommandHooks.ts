@@ -5,9 +5,9 @@ import { waitedNote, type CommandQueue } from '../background/commandQueue'
 /** How long a heavy command may wait its turn inside one call; the person can always choose Start now. */
 const LONGEST_WAIT_S = 6 * 60 * 60
 
-const commandOf = (input: unknown): string | null => {
-  const command = (input as { command?: unknown } | undefined)?.command
-  return typeof command === 'string' ? command : null
+const textOf = (input: unknown, field: 'command' | 'description'): string | null => {
+  const value = (input as Partial<Record<typeof field, unknown>> | undefined)?.[field]
+  return typeof value === 'string' ? value : null
 }
 
 /**
@@ -42,10 +42,14 @@ export function heavyCommandHooks(
         hooks: [
           async (input, _toolUseId, { signal }) => {
             if (input.hook_event_name !== 'PreToolUse') return {}
-            const command = commandOf(input.tool_input)
+            const command = textOf(input.tool_input, 'command')
             if (!command || !heavyCommand(command, projectCommands())) return {}
+            const description = textOf(input.tool_input, 'description')?.trim().slice(0, 120)
             try {
-              const room = await queue.acquire({ ...owner, command, toolUseId: input.tool_use_id }, signal)
+              const room = await queue.acquire(
+                { ...owner, command, toolUseId: input.tool_use_id, ...(description ? { description } : {}) },
+                signal,
+              )
               const note = waitedNote(room)
               return note
                 ? { hookSpecificOutput: { hookEventName: 'PreToolUse' as const, additionalContext: note } }

@@ -37,6 +37,8 @@ function deps(patch: Partial<HostUpdateDeps> = {}) {
     check: async () => status(),
     download: async () => status({ phase: 'ready' }),
     desktopAttached: () => false,
+    canInstall: () => false,
+    installKind: () => 'zip',
     installOnDesktop: vi.fn(async () => {}),
     sourceRoot: null,
     run: async (command, args) => {
@@ -199,4 +201,23 @@ it('finds the checkout a server was built from, and knows when a service manager
   expect(isSupervised({ XPC_SERVICE_NAME: '0' })).toBe(false)
   expect(isSupervised({ RAMU_SUPERVISED: '1' })).toBe(true)
   expect(isSupervised({})).toBe(false)
+})
+
+it('says whether it can be updated from another device, and why not', () => {
+  const remote = (patch: Partial<HostUpdateDeps>) => new HostUpdater(deps(patch).value).remoteUpdate()
+  const installs = { canInstall: () => true }
+  expect(remote({ desktopAttached: () => true, ...installs })).toEqual({ blocked: null, installsItself: true })
+  expect(remote({ openDesktopToInstall: () => {}, ...installs })).toEqual({ blocked: null, installsItself: true })
+  expect(remote({ sourceRoot: '/opt/ramu' })).toEqual({ blocked: null, installsItself: false })
+  expect(remote({ desktopAttached: () => true })).toMatchObject({ blocked: 'manual' })
+  expect(remote({ desktopAttached: () => true, installKind: () => 'package' })).toMatchObject({
+    blocked: 'packageManager',
+  })
+  expect(remote({ installKind: () => 'package' })).toMatchObject({ blocked: 'packageManager' })
+  expect(remote({ npmPackage: '@akalstack/ramu' })).toEqual({
+    blocked: 'npm',
+    npmPackage: '@akalstack/ramu',
+    installsItself: false,
+  })
+  expect(remote({})).toMatchObject({ blocked: 'closed' })
 })

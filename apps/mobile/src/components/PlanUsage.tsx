@@ -26,6 +26,7 @@ import { font, space, useTheme } from '../theme'
 import { Card, Chip, MarkedBar, Pill, SectionLabel, Sheet, T } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { afterDismissals } from '../runtime/presentation'
+import { saysChanged } from '../runtime/hostSubscription'
 
 /** One limit window inside a login's card, which names the plan and how fresh its readings are once for all of them. */
 function PlanUsageReading({ reading: r }: { reading: UsageReading }) {
@@ -208,7 +209,7 @@ export function PlanLimits({
       .map((id) => {
         read(id)
         return store.subscribe(id, (...[channel]) => {
-          if (channel === 'usage:changed') read(id)
+          if (saysChanged(channel, 'usage:changed')) read(id)
         })
       })
     return () => {
