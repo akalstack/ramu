@@ -8,10 +8,10 @@ type Listed = { id: string; status: string; title?: string; archivedAt?: number 
 export const ARCHIVED_PAGE = 25
 
 /**
- * Who archived a thread: the person, another thread's agent (or the thread itself), or Ramu on its own (cleanup, a
- * delivered thread, `/clear`). Null on threads archived before this was recorded.
+ * Who archived a thread: the person, or Ramu on its own (cleanup, a delivered thread, `/clear`). Null on threads
+ * archived before this was recorded.
  */
-export type ArchivedBy = { kind: 'person' } | { kind: 'thread'; taskId: string; title: string } | { kind: 'ramu' }
+export type ArchivedBy = { kind: 'person' } | { kind: 'ramu' }
 
 /** Where a page of archived threads starts: archived before `archivedAt`, or then, after `id`. */
 export interface ArchivedCursor {
@@ -56,17 +56,4 @@ export function archivedThreadsPage<T extends Listed>(
 export function archivedCursor(tasks: readonly Listed[]): ArchivedCursor | null {
   const oldest = tasks.filter(isArchivedThread).sort(archivedOrder).at(-1)
   return oldest ? { archivedAt: archivedTime(oldest), id: oldest.id } : null
-}
-
-/**
- * The name the "Archived by" bar shows: the archiving thread's current title when it is still here, else the title it
- * had then. Null for the person (shown as "you") and for an unrecorded archive.
- */
-export function archivedByName(
-  by: ArchivedBy | null | undefined,
-  titleOf: (taskId: string) => string | undefined,
-): { kind: 'person' | 'ramu' | 'unknown' } | { kind: 'thread'; taskId: string; title: string } {
-  if (!by) return { kind: 'unknown' }
-  if (by.kind !== 'thread') return { kind: by.kind }
-  return { kind: 'thread', taskId: by.taskId, title: titleOf(by.taskId) || by.title }
 }

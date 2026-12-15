@@ -80,18 +80,11 @@ test('rows unarchived or deleted a moment ago leave the list until their Undo br
   )
 })
 
-test('who archived a thread is named, by its current title when the phone holds the archiving thread', () => {
-  const say = (text, values = {}) => text.replace('{0}', String(values[0]))
-  const titles = { t1: 'Renamed helper' }
-  const titleOf = (id) => titles[id]
-  assert.equal(
-    archivedByText({ kind: 'thread', taskId: 't1', title: 'Helper' }, titleOf, say),
-    'Archived by Renamed helper',
-  )
-  assert.equal(archivedByText({ kind: 'thread', taskId: 't2', title: 'Gone' }, titleOf, say), 'Archived by Gone')
-  assert.equal(archivedByText({ kind: 'person' }, titleOf, say), 'Archived by you')
-  assert.equal(archivedByText({ kind: 'ramu' }, titleOf, say), 'Archived by Ramu')
-  assert.equal(archivedByText(null, titleOf, say), 'Archived')
+test('who archived a thread is named: you or Ramu, else only that it is archived', () => {
+  const say = (text) => text
+  assert.equal(archivedByText({ kind: 'person' }, say), 'Archived by you')
+  assert.equal(archivedByText({ kind: 'ramu' }, say), 'Archived by Ramu')
+  assert.equal(archivedByText(null, say), 'Archived')
 })
 
 test('a thread the phone does not hold is read from its host before anything says it is gone', () => {

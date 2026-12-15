@@ -268,8 +268,7 @@ beforeEach(async () => {
     ),
     deliverUpdate: (id: string, text: string) => delivered.push({ id, text }),
     threadsStarted: (id: string, threads: unknown[]) => recorded.push({ id, threads }),
-    threadArchived: (id: string, note: { taskId: string; title: string; afterTurn?: boolean }) =>
-      archiveCards.push({ id, ...note }),
+    threadArchived: (id: string, note: { taskId: string; title: string }) => archiveCards.push({ id, ...note }),
     threadDone: (id: string, note: { taskId: string; title: string; afterTurn?: boolean }) =>
       doneCards.push({ id, ...note }),
     interrupt: vi.fn(async (id: string) => interrupted.push(id)),
@@ -1866,7 +1865,6 @@ describe('Review before pull requests', () => {
       'advisor',
       'thread_list',
       'project_list',
-      'thread_archive',
       'thread_unarchive',
       'thread_done',
       'thread_reopen',
@@ -1965,7 +1963,6 @@ describe('Advisor', () => {
       'advisor',
       'thread_list',
       'project_list',
-      'thread_archive',
       'thread_unarchive',
       'thread_done',
       'thread_reopen',
@@ -1987,7 +1984,6 @@ describe('Let threads start threads', () => {
       'advisor',
       'thread_list',
       'project_list',
-      'thread_archive',
       'thread_unarchive',
       'thread_done',
       'thread_reopen',
@@ -2679,7 +2675,7 @@ describe('reports across a restart', () => {
   })
 })
 
-describe('thread_archive', () => {
+describe('thread_done and thread_unarchive', () => {
   const said = (sessionId: string, seq: number, kind: 'text' | 'user', text: string) => {
     db.exec('PRAGMA foreign_keys = OFF')
     db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, ?, ?)').run(
@@ -2698,106 +2694,23 @@ describe('thread_archive', () => {
     return { chat, other }
   }
 
-  // Threads no longer archive themselves; a wish to, saved before that, is still carried out when its turn ends.
-  const wishedArchive = (sessionId: string, taskId: string) =>
-    ws.setAppState(`thread-archive-after-turn:${taskId}`, { sessionId, userSeq: 0 })
-
-  it('archives a thread that asked to before threads marked themselves done, after its last report goes out', async () => {
-    await callerIn(api)
-    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
-    const child = out.started[0].threadId as string
-    wishedArchive('started-1', child)
-    // It reads as waiting to be archived, and marking done does not overrule it.
-    expect(await tools('started-1').call('thread_done', {})).toMatchObject({
-      marking: true,
-      note: 'It is archived when this turn ends.',
-    })
-    await service.tick()
-    await service.tick()
-    expect(ws.getTask(child).status).not.toBe('archived')
-    sessions.get('started-1')!.state = 'idle'
-    said('started-1', 1, 'text', 'Merged and pushed.')
-    await service.tick()
-    await service.tick()
-    expect(submitted).toHaveLength(1)
-    expect(submitted[0]).toMatchObject({ id: 'caller', from: { kind: 'thread-report', taskId: child } })
-    expect(submitted[0]!.from).toMatchObject({ detail: 'Merged and pushed.' })
-    expect(ws.getTask(child).status).toBe('archived')
-    // The thread archived itself, so its own title names who did.
-    expect(ws.getTask(child).archivedBy).toEqual({ kind: 'thread', taskId: child, title: ws.getTask(child).title })
-  })
-
-  it('keeps a thread that asked to be archived open when the person writes to it, or it takes that back', async () => {
-    await callerIn(api)
-    approvals.push(true)
-    const out = await tools('caller').call('thread_start', {
-      threads: [{ prompt: 'Write the migration' }, { prompt: 'Write the docs' }],
-    })
-    const [first, second] = out.started.map((entry: { threadId: string }) => entry.threadId) as string[]
-    wishedArchive('started-1', first!)
-    wishedArchive('started-2', second!)
-    said('started-1', 5, 'user', 'Wait, one more thing.')
-    expect(await tools('started-2').call('thread_unarchive', {})).toMatchObject({ archived: false })
-    for (const id of ['started-1', 'started-2']) sessions.get(id)!.state = 'idle'
-    await service.tick()
-    await service.tick()
-    expect(ws.getTask(first!).status).not.toBe('archived')
-    expect(ws.getTask(second!).status).not.toBe('archived')
-  })
-
-  it('lets a thread the person talks to archive and restore a thread it did not start, with a card', async () => {
-    const { chat, other } = await ramuChat()
-    expect(await tools('chat').call('thread_archive', { threadId: other.id })).toMatchObject({ archived: true })
-    expect(ws.getTask(other.id).status).toBe('archived')
-    expect(ws.getTask(other.id).archivedBy).toEqual({ kind: 'thread', taskId: chat.id, title: 'Ramu' })
-    expect(ws.getTask(other.id).archivedAt).toEqual(expect.any(Number))
-    expect(archiveCards).toEqual([{ id: 'chat', taskId: other.id, title: 'Revamp the sidebar' }])
-    expect(await tools('chat').call('thread_unarchive', { threadId: other.id })).toMatchObject({ archived: false })
-    expect(ws.getTask(other.id).status).not.toBe('archived')
-    expect(ws.getTask(other.id)).toMatchObject({ archivedAt: null, archivedBy: null })
-    expect(ws.getTask(chat.id).status).not.toBe('archived')
-  })
-
-  it('offers thread_archive only to threads the person talks to; a started thread ends its work with thread_done', async () => {
+  it('offers no tool that archives a thread', async () => {
     await ramuChat()
     await callerIn(web)
     await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
-    const thread = tools('started-1').registered
-    expect(thread.thread_archive).toBeUndefined()
-    expect(thread.thread_done).toBeDefined()
-    expect(thread.thread_unarchive).toBeDefined()
-    expect(tools('chat').registered.thread_archive).toBeDefined()
-    expect(tools('caller').registered.thread_archive).toBeDefined()
+    for (const session of ['chat', 'caller', 'started-1'])
+      expect(tools(session).registered.thread_archive).toBeUndefined()
   })
 
-  it('refuses a thread that is running or waits for the person, even with force', async () => {
+  it('brings back a thread the person archived', async () => {
     const { other } = await ramuChat()
-    sessions.get('other')!.state = 'running'
-    await expect(tools('chat').call('thread_archive', { threadId: other.id, force: true })).rejects.toThrow(/running/)
-    sessions.get('other')!.state = 'needs-input'
-    await expect(tools('chat').call('thread_archive', { threadId: other.id, force: true })).rejects.toThrow(
-      /waiting for the person/,
-    )
+    ws.setArchived(other.id, true)
+    expect(await tools('chat').call('thread_unarchive', { threadId: other.id })).toMatchObject({ archived: false })
+    expect(ws.getTask(other.id)).toMatchObject({ archivedAt: null, archivedBy: null })
     expect(ws.getTask(other.id).status).not.toBe('archived')
-  })
-
-  it('refuses unpushed commits and pinned threads unless forced, naming what is at risk', async () => {
-    const { other } = await ramuChat()
-    const run = (...args: string[]) => execFileSync('git', args, { cwd: apiRoot })
-    const bare = `${apiRoot}-origin.git`
-    execFileSync('git', ['clone', '-q', '--bare', apiRoot, bare])
-    run('remote', 'add', 'origin', bare)
-    run('fetch', '-q', 'origin')
-    run('branch', '-q', '-u', 'origin/main')
-    writeFileSync(join(apiRoot, 'schema.ts'), 'export const fields = ["dueDate"]\n')
-    run('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qam', 'dueDate')
-    ws.setPinned(other.id, true)
-    const refused = tools('chat').call('thread_archive', { threadId: other.id })
-    await expect(refused).rejects.toThrow(/it is pinned/)
-    await expect(refused).rejects.toThrow(/1 unpushed commit on main/)
-    expect(ws.getTask(other.id).status).not.toBe('archived')
-    await tools('chat').call('thread_archive', { threadId: other.id, force: true })
-    expect(ws.getTask(other.id).status).toBe('archived')
+    expect(await tools('chat').call('thread_unarchive', { threadId: other.id })).toMatchObject({
+      note: 'It was not archived.',
+    })
   })
 
   it('marks a thread done itself once its turn ends, and the person writing to it keeps it open', async () => {
@@ -2891,7 +2804,7 @@ describe('thread_archive', () => {
       next: 'Tell the person it waits for them, then end your turn.',
     })
     expect(ws.getTask(other.id).doneAt).toBeFalsy()
-    service.cancelArchive(other.id)
+    service.cancelDone(other.id)
     sessions.get('other')!.state = 'idle'
     await callerIn(web)
     await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
@@ -4068,7 +3981,6 @@ describe("where Ramu's chat reads projects and threads", () => {
     expect(Object.keys(registered).sort()).toEqual([
       'advisor',
       'project_list',
-      'thread_archive',
       'thread_done',
       'thread_list',
       'thread_reopen',

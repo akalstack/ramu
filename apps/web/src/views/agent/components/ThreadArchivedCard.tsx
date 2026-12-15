@@ -13,8 +13,8 @@ import { useHost } from '../../../workspace/HostProvider'
 import { useWorkspace } from '../../../workspace/workspace'
 
 /**
- * A thread an agent archived with `thread_archive` or marked done with `thread_done`, with Undo as the sidebar offers
- * it. A thread that did this to itself waits for its turn to end; Undo then keeps it open.
+ * A thread Ramu archived or an agent marked done with `thread_done`, with Undo as the sidebar offers it. A thread that
+ * marked itself done waits for its turn to end; Undo then keeps it open.
  */
 export function ThreadArchivedCard({
   event,

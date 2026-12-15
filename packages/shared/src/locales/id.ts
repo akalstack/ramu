@@ -9842,11 +9842,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Archive this topic; its threads keep running and the main chat gets a summary.':
     'Arsipkan topik ini; thread-nya tetap berjalan dan chat utama mendapat ringkasannya.',
   'Archived “{0}”.': '“{0}” diarsipkan.',
-  'Archives “{0}” when this turn ends.': '“{0}” diarsipkan saat giliran ini selesai.',
   'Kept “{0}” open.': '“{0}” tetap terbuka.',
-  'Archived a thread': 'Mengarsipkan thread',
-  'Archiving a thread': 'Mengarsipkan thread',
-  'Archives this thread after this turn': 'Mengarsipkan thread ini setelah giliran ini',
   'Restored a thread': 'Memulihkan thread',
   'Restoring a thread': 'Memulihkan thread',
   'Marked “{0}” done.': '“{0}” ditandai selesai.',
@@ -10276,8 +10272,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Folder baru dengan generator framework itu sendiri, atau folder yang sudah ada ditambahkan sebagai proyek.',
   'Adds a CI workflow to the project, listed under Done by agents lately.':
     'Menambahkan alur kerja CI ke proyek, tercantum di Dikerjakan agent baru-baru ini.',
-  'A thread archives another only when the person asks to tidy up. With force, it asks.':
-    'Thread mengarsipkan thread lain hanya jika orang itu meminta merapikan. Dengan force, tetap bertanya.',
   'Reaches someone other than the person: replies, reviews and comments on others’ pull requests, and deleting a comment.':
     'Menjangkau orang lain selain kamu: balasan, review, dan komentar di pull request milik orang lain, serta menghapus komentar.',
   'Anything anyone with the link can see.': 'Apa pun yang bisa dilihat siapa saja yang punya tautannya.',
@@ -11386,7 +11380,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Showing only the first issues from {0}': 'Hanya menampilkan issue pertama dari {0}',
   'Showing the {0} most recently updated open issues of {1}':
     'Menampilkan {0} issue terbuka yang terakhir diperbarui dari {1}',
-  'Archived by {0}': 'Diarsipkan oleh {0}',
   'Archived by you': 'Diarsipkan oleh kamu',
   'Archived by Ramu': 'Diarsipkan oleh Ramu',
   Unarchived: 'Batal diarsipkan',

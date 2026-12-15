@@ -1,4 +1,3 @@
-import type { ArchivedBy } from '@ramu/shared/archivedThreads'
 import { PROJECT_CONFIG_SCHEMA_URL } from '@ramu/shared/projectConfig'
 import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
 import { reportKind } from '@ramu/shared/chat/threadReports'
@@ -357,13 +356,6 @@ function sinceMs(since: string | number): number {
 const OFF =
   'Starting threads from agents is turned off on this host. The person can turn on Let threads start threads in Settings → Threads.'
 
-/** A thread's agent archived it, named as it was then, should that thread be gone by the time someone looks. */
-const archivedByThread = (task: { id: string; title: string }): ArchivedBy => ({
-  kind: 'thread',
-  taskId: task.id,
-  title: task.title.slice(0, 200),
-})
-
 type Invoke = (method: string, args: unknown[]) => Promise<unknown>
 
 /** Kept in app state so a No project thread still moves into the project it created after a restart. */
@@ -603,8 +595,8 @@ function roomReason(wait: AdmissionWait): string {
     : `because ${wait.running} of ${wait.limit} agents already run here`
 }
 
-/** A thread that archived itself, kept until its turn ends so it is still archived after a restart. */
-const ARCHIVE_AFTER_TURN = 'thread-archive-after-turn:'
+/** A thread to be marked done once its turn ends, kept so it still is after a restart. */
+const DONE_AFTER_TURN = 'thread-done-after-turn:'
 /** When a started thread closed itself, and whether its worktree was freed since. */
 const CLOSED_ITSELF = 'thread-closed-itself:'
 /** The last message of a reopened thread when it was reopened: it does not close again before a newer one. */
@@ -613,23 +605,17 @@ const STAYS_OPEN = 'thread-stays-open:'
 const SWEEP_MS = 60_000
 const FREE_AFTER_MS = 10 * 60_000
 
-/** The turn that asked to archive its own thread: a later message from the person keeps the thread open. */
-interface ArchiveAfterTurn {
+/** The turn a thread is marked done after: a later message from the person keeps the thread open. */
+interface DoneAfterTurn {
   sessionId: string
   /** The newest message the person had sent when the agent asked. */
   userSeq: number
-  /** Marks the thread done (thread_done) instead of archiving it. */
-  done?: true
 }
 
-/** How the refusals name what was asked: archiving the thread, or marking it done. */
+/** How the refusals name what was asked. */
 interface ThreadAction {
   verb: string
   person: string
-}
-const ARCHIVE_ACTION: ThreadAction = {
-  verb: 'archive',
-  person: 'the person archives it there',
 }
 /** Something a thread waits on the person for, as thread_status and reports show it. */
 interface OpenRequest {
@@ -654,6 +640,10 @@ const DECLINES_COMMIT = /\b(don'?t|do not|never|without|no|skip|avoid)\s+(commit
 const UPDATE_ACTION: ThreadAction = {
   verb: 'change',
   person: 'the person changes it there',
+}
+const UNARCHIVE_ACTION: ThreadAction = {
+  verb: 'unarchive',
+  person: 'the person unarchives it there',
 }
 const DONE_ACTION: ThreadAction = {
   verb: 'mark done',
@@ -682,9 +672,7 @@ const DELIVERY_NOTES: Record<MessageDelivery, string> = {
   started: 'It started a new turn.',
 }
 
-const UPDATE_DESCRIPTION = `Change a thread this one may change (itself, the threads it started, or any thread here when the person asks): its state, title, place in the line for room, and, while it still waits to start, its brief, model and effort. One call may change several. state done and open act as thread_done and thread_reopen (open also brings back an archived thread); cancel takes a thread still waiting to start out of the line, marked done, and the person sees it with Undo; queue puts a start that a Stop took out of the line back in it, only when the person asks after that Stop. Only the person starts a waiting thread ahead of the host's pressure (Start now) and archives threads; thread_archive stays for when they ask. Changing a running thread's work is a message (thread_message), not an update. goal resume resumes the paused goals of threads you started (threadIds takes several; a message alone does not resume one): only the thread that started them, on this host, and never past a turn or usage limit. One the person paused or stopped resumes only when they ask you in this conversation, never on your own or on another agent's request; its history says you resumed it. reportTo moves a thread's reports to another thread: the thread then shows under it and its next report goes there. The thread that started it, or another thread when the person asks, may move it. reportBack false lets a thread this one started or follows go as the person's own, exactly as their Stop reporting back does: it stops reporting here. follow sends every later report to a chat or another thread too, as the person's Follow in chat does; only when the person asked to keep hearing from that thread.`
-
-const ARCHIVE_DESCRIPTION = `Archive a thread, as the sidebar's Archive does: it leaves the thread list and its card shows here with Undo. Only when the person asks, such as "tidy up" or "archive these"; a thread whose work is finished is marked done with thread_done instead, and Ramu's cleanup archives done threads later. Never just because a turn ended. Another thread that is running or waits for the person is refused. A pinned thread, one the person chose to keep, and one whose checkout has uncommitted or unpushed changes are refused unless force is true; pass force only when the person asked to archive it anyway.`
+const UPDATE_DESCRIPTION = `Change a thread this one may change (itself, the threads it started, or any thread here when the person asks): its state, title, place in the line for room, and, while it still waits to start, its brief, model and effort. One call may change several. state done and open act as thread_done and thread_reopen (open also brings back an archived thread); cancel takes a thread still waiting to start out of the line, marked done, and the person sees it with Undo; queue puts a start that a Stop took out of the line back in it, only when the person asks after that Stop. Only the person starts a waiting thread ahead of the host's pressure (Start now) and archives threads. Changing a running thread's work is a message (thread_message), not an update. goal resume resumes the paused goals of threads you started (threadIds takes several; a message alone does not resume one): only the thread that started them, on this host, and never past a turn or usage limit. One the person paused or stopped resumes only when they ask you in this conversation, never on your own or on another agent's request; its history says you resumed it. reportTo moves a thread's reports to another thread: the thread then shows under it and its next report goes there. The thread that started it, or another thread when the person asks, may move it. reportBack false lets a thread this one started or follows go as the person's own, exactly as their Stop reporting back does: it stops reporting here. follow sends every later report to a chat or another thread too, as the person's Follow in chat does; only when the person asked to keep hearing from that thread.`
 
 /** What a waiting start needs once there is room: the agent's start and the finish line it was given. */
 interface RoomStart {
@@ -1852,34 +1840,11 @@ export class ThreadService {
             }
           }, manager),
       )
-    // Archiving is the person's: a thread archives when they ask, and threads end with thread_done instead. It stays
-    // where threads may not start threads, as tidying up does not start anything.
-    if (manager)
-      server.registerTool(
-        'thread_archive',
-        {
-          description: ARCHIVE_DESCRIPTION,
-          inputSchema: {
-            threadId: z
-              .string()
-              .max(100)
-              .optional()
-              .describe('The thread to archive, from thread_list or thread_status.'),
-            force: z
-              .boolean()
-              .optional()
-              .describe(
-                'Archive a pinned or kept thread, or one with uncommitted or unpushed changes. Only when the person asked.',
-              ),
-          },
-        },
-        ({ threadId, force }) => this.result(() => this.archiveThread(sessionId, threadId, force === true), true),
-      )
     server.registerTool(
       'thread_unarchive',
       {
         description:
-          'Bring back an archived thread (archived by the person, by a thread or by cleanup), or keep this thread open if it is waiting to be archived when its turn ends. Any thread here, when the person asks.',
+          'Bring back an archived thread (archived by the person or by Ramu). Any thread here, when the person asks.',
         inputSchema: { threadId: z.string().max(100).optional() },
       },
       ({ threadId }) => this.result(() => this.unarchiveThread(sessionId, threadId), true),
@@ -2568,10 +2533,10 @@ With continue (the default), a thread with no project moves into this project wh
   }
 
   /**
-   * The thread an archive tool names, when the caller may change it: its own thread, any thread here for a thread the
+   * The thread a tool names, when the caller may change it: its own thread, any thread here for a thread the
    * person talks to, and for a read-only thread only the threads it started.
    */
-  private archivable(sessionId: string, threadId: string | undefined, action = ARCHIVE_ACTION) {
+  private changeable(sessionId: string, threadId: string | undefined, action: ThreadAction) {
     const caller = this.agents.get(sessionId)
     const taskId = threadId ? this.resolveThread(caller.taskId, threadId) : caller.taskId
     const own = taskId === caller.taskId
@@ -2599,44 +2564,10 @@ With continue (the default), a thread with no project moves into this project wh
     return { caller, task, own }
   }
 
-  private async archiveThread(sessionId: string, threadId: string | undefined, force: boolean) {
-    const { caller, task, own } = this.archivable(sessionId, threadId)
-    if (task.status === 'archived') return { archived: true, threadId: task.id, note: 'It was already archived.' }
-    const pending = this.workspace.getAppState<ArchiveAfterTurn | null>(`${ARCHIVE_AFTER_TURN}${task.id}`, null)
-    if (own && pending && !pending.done)
-      return { archiving: true, threadId: task.id, note: 'It is archived when this turn ends.' }
-    if (!own) this.refuseBusy(task.id, 'Archive')
-    if (!force) {
-      const holds = [
-        ...(task.pinnedAt ? ['it is pinned'] : []),
-        ...(this.keptByPerson(task.id) ? ['the person chose to keep it'] : []),
-        ...(await this.unsavedWork(task.id)),
-      ]
-      if (holds.length)
-        throw new Error(
-          `Not archived: ${holds.join('; ')}. Cleanup later deletes archived threads with their worktrees, so that work could be lost. Commit and push it first, or pass force: true if the person asked to archive it anyway.`,
-        )
-    }
-    if (own) {
-      this.afterTurn(caller.id, task.id, false)
-      this.agents.threadArchived(sessionId, { taskId: task.id, title: task.title, afterTurn: true })
-      return {
-        archiving: true,
-        threadId: task.id,
-        note: 'This thread is archived when this turn ends, after its final message reaches whoever follows it. End your turn now with a short final message. A later message from the person keeps it open.',
-      }
-    }
-    await this.invoke('tasks.archive', [task.id, true, archivedByThread(this.workspace.getTask(caller.taskId))])
-    this.changed()
-    this.agents.threadArchived(sessionId, { taskId: task.id, title: task.title })
-    return { archived: true, threadId: task.id, title: task.title, note: 'The person sees a card here with Undo.' }
-  }
-
   private async unarchiveThread(sessionId: string, threadId: string | undefined) {
-    const { task } = this.archivable(sessionId, threadId)
-    const waited = this.cancelArchive(task.id)
-    if (task.status === 'archived') await this.invoke('tasks.archive', [task.id, false])
-    else if (!waited) return { archived: false, threadId: task.id, note: 'It was not archived.' }
+    const { task } = this.changeable(sessionId, threadId, UNARCHIVE_ACTION)
+    if (task.status !== 'archived') return { archived: false, threadId: task.id, note: 'It was not archived.' }
+    await this.invoke('tasks.archive', [task.id, false])
     this.changed()
     return { archived: false, threadId: task.id, title: task.title }
   }
@@ -2661,36 +2592,21 @@ With continue (the default), a thread with no project moves into this project wh
     return row?.seq ?? 0
   }
 
-  /** The thread whose turn asked to be archived once it ends: the thread itself, by its own call. */
-  private archivedByTurn(sessionId: string): ArchivedBy {
-    try {
-      return archivedByThread(this.workspace.getTask(this.agents.get(sessionId).taskId))
-    } catch {
-      return { kind: 'ramu' }
-    }
-  }
-
-  /** Keeps this thread's wish to be archived or marked done once its turn ends, so it holds across a restart. */
-  private afterTurn(sessionId: string, taskId: string, done: boolean) {
-    this.workspace.setAppState(`${ARCHIVE_AFTER_TURN}${taskId}`, {
+  /** Keeps this thread's wish to be marked done once its turn ends, so it holds across a restart. */
+  private doneAfterTurn(sessionId: string, taskId: string) {
+    this.workspace.setAppState(`${DONE_AFTER_TURN}${taskId}`, {
       sessionId,
       userSeq: this.lastUserSeq(sessionId),
-      ...(done ? { done: true as const } : {}),
-    } satisfies ArchiveAfterTurn)
+    } satisfies DoneAfterTurn)
   }
 
   private async doneThread(sessionId: string, threadId: string | undefined, force: boolean) {
-    const { caller, task, own } = this.archivable(sessionId, threadId, DONE_ACTION)
+    const { caller, task, own } = this.changeable(sessionId, threadId, DONE_ACTION)
     if (task.status === 'archived')
       throw new Error('That thread is archived. thread_unarchive brings it back first, if it should be in Done.')
     if (task.doneAt) return { done: true, threadId: task.id, note: 'It was already done.' }
-    const pending = this.workspace.getAppState<ArchiveAfterTurn | null>(`${ARCHIVE_AFTER_TURN}${task.id}`, null)
-    if (pending && (own || pending.done))
-      return {
-        marking: true,
-        threadId: task.id,
-        note: pending.done ? 'It is marked done when this turn ends.' : 'It is archived when this turn ends.',
-      }
+    const pending = this.workspace.getAppState<DoneAfterTurn | null>(`${DONE_AFTER_TURN}${task.id}`, null)
+    if (pending) return { marking: true, threadId: task.id, note: 'It is marked done when this turn ends.' }
     let runningTurn: string | null = null
     let waitingTurn: string | null = null
     if (!own) {
@@ -2723,7 +2639,7 @@ With continue (the default), a thread with no project moves into this project wh
       }
     }
     if (own) {
-      this.afterTurn(caller.id, task.id, true)
+      this.doneAfterTurn(caller.id, task.id)
       this.agents.threadDone(sessionId, { taskId: task.id, title: task.title, afterTurn: true })
       return {
         marking: true,
@@ -2733,7 +2649,7 @@ With continue (the default), a thread with no project moves into this project wh
     }
     if (waitingTurn) {
       // What the person was asked stays theirs; the thread moves to Done once they answer and its turn ends.
-      this.afterTurn(waitingTurn, task.id, true)
+      this.doneAfterTurn(waitingTurn, task.id)
       this.agents.threadDone(sessionId, { taskId: task.id, title: task.title, afterTurn: true })
       const waiting = this.openRequests(task.id)
       return {
@@ -2750,7 +2666,7 @@ With continue (the default), a thread with no project moves into this project wh
       }
     }
     if (runningTurn) {
-      this.afterTurn(runningTurn, task.id, true)
+      this.doneAfterTurn(runningTurn, task.id)
       this.agents.threadDone(sessionId, { taskId: task.id, title: task.title, afterTurn: true })
       return {
         marking: true,
@@ -2837,7 +2753,7 @@ With continue (the default), a thread with no project moves into this project wh
       follow?: string
     },
   ) {
-    const { task, own, caller } = this.archivable(sessionId, input.threadId, UPDATE_ACTION)
+    const { task, own, caller } = this.changeable(sessionId, input.threadId, UPDATE_ACTION)
     const changed: string[] = []
     const notes: string[] = []
     let moved: ReturnType<ThreadService['moveReports']> | null = null
@@ -3057,18 +2973,18 @@ With continue (the default), a thread with no project moves into this project wh
   }
 
   private async reopenThread(sessionId: string, threadId: string | undefined) {
-    const { task } = this.archivable(sessionId, threadId, DONE_ACTION)
-    const pending = this.workspace.getAppState<ArchiveAfterTurn | null>(`${ARCHIVE_AFTER_TURN}${task.id}`, null)
-    const waited = !!pending?.done && this.cancelArchive(task.id)
+    const { task } = this.changeable(sessionId, threadId, DONE_ACTION)
+    const pending = this.workspace.getAppState<DoneAfterTurn | null>(`${DONE_AFTER_TURN}${task.id}`, null)
+    const waited = !!pending && this.cancelDone(task.id)
     if (task.doneAt) await this.invoke('tasks.done', [task.id, false])
     else if (!waited) return { done: false, threadId: task.id, note: 'It was not done.' }
     this.changed()
     return { done: false, threadId: task.id, title: task.title }
   }
 
-  /** Drops a thread's wish to archive itself or be marked done after its turn, for Undo; true when there was one. */
-  cancelArchive(taskId: string): boolean {
-    return !!this.db.prepare('DELETE FROM app_state WHERE key = ?').run(`${ARCHIVE_AFTER_TURN}${taskId}`).changes
+  /** Drops a thread's wish to be marked done after its turn, for Undo; true when there was one. */
+  cancelDone(taskId: string): boolean {
+    return !!this.db.prepare('DELETE FROM app_state WHERE key = ?').run(`${DONE_AFTER_TURN}${taskId}`).changes
   }
 
   /** Threads the person chose to keep from cleanup, or brought back with its Undo; read from cleanup's own state. */
@@ -3104,24 +3020,24 @@ With continue (the default), a thread with no project moves into this project wh
   }
 
   /**
-   * Threads that archived themselves or marked themselves done get it once their turn has ended, after `report` has
-   * passed their final message on; a thread another one marked done while it ran gets it once that turn ends. One the
+   * Threads that marked themselves done get it once their turn has ended, after `report` has passed their final
+   * message on; a thread another one marked done while it ran gets it once that turn ends. One the
    * person wrote to since, or whose turn failed or was stopped, stays open.
    */
   private readonly endedTurns = new Map<string, string>()
-  private async archiveAfterTurns(): Promise<void> {
+  private async markDoneAfterTurns(): Promise<void> {
     const rows = this.db
       .prepare('SELECT key FROM app_state WHERE key LIKE ? ORDER BY rowid')
-      .all(`${ARCHIVE_AFTER_TURN}%`) as { key: string }[]
+      .all(`${DONE_AFTER_TURN}%`) as { key: string }[]
     for (const { key } of rows) {
       if (this.stopping) return
-      const taskId = key.slice(ARCHIVE_AFTER_TURN.length)
-      const wish = this.workspace.getAppState<ArchiveAfterTurn | null>(key, null)
+      const taskId = key.slice(DONE_AFTER_TURN.length)
+      const wish = this.workspace.getAppState<DoneAfterTurn | null>(key, null)
       const drop = () => this.db.prepare('DELETE FROM app_state WHERE key = ?').run(key)
       let status: ThreadOutcome
       try {
         const task = this.workspace.getTask(taskId)
-        if (!wish || task.status === 'archived' || (wish.done && task.doneAt)) {
+        if (!wish || task.status === 'archived' || task.doneAt) {
           drop()
           continue
         }
@@ -3146,13 +3062,10 @@ With continue (the default), a thread with no project moves into this project wh
       drop()
       if (status !== 'completed') continue
       try {
-        await this.invoke(
-          wish.done ? 'tasks.done' : 'tasks.archive',
-          wish.done ? [taskId, true, false, true] : [taskId, true, this.archivedByTurn(wish.sessionId)],
-        )
+        await this.invoke('tasks.done', [taskId, true, false, true])
         this.changed()
       } catch (error) {
-        console.error(`A thread to be ${wish.done ? 'marked done' : 'archived'} stayed open: ${messageOf(error)}`)
+        console.error(`A thread to be marked done stayed open: ${messageOf(error)}`)
       }
     }
   }
@@ -6555,7 +6468,7 @@ With continue (the default), a thread with no project moves into this project wh
    */
   private nextStep(taskId: string, status: ThreadOutcome | null, started: boolean) {
     const waitingOn = status === 'needs-input' ? this.openRequests(taskId) : []
-    const marking = !!this.workspace.getAppState<ArchiveAfterTurn | null>(`${ARCHIVE_AFTER_TURN}${taskId}`, null)?.done
+    const marking = !!this.workspace.getAppState<DoneAfterTurn | null>(`${DONE_AFTER_TURN}${taskId}`, null)
     const next = !started
       ? 'It has not started; thread_message adds to its brief. Its report comes once it has run.'
       : status === 'running'
@@ -6619,7 +6532,7 @@ With continue (the default), a thread with no project moves into this project wh
     this.running = this.moveThreads()
       .then(() => this.startAfterOthers())
       .then(() => this.report())
-      .then(() => this.archiveAfterTurns())
+      .then(() => this.markDoneAfterTurns())
       .then(() => this.closeFinished())
       .finally(() => {
         this.running = null

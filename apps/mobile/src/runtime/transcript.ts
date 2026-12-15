@@ -269,9 +269,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         kind: 'note',
         id,
         thread: e,
-        ...(e.afterTurn
-          ? noteTitle('Archives “{0}” when this turn ends.', { 0: e.title })
-          : noteTitle('Archived “{0}”.', { 0: e.title })),
+        ...noteTitle('Archived “{0}”.', { 0: e.title }),
       })
     else if (e.kind === 'thread-done')
       items.push({

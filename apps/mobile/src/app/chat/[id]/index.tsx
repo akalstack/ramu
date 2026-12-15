@@ -299,16 +299,7 @@ function ChatView({
   })
   // An archived thread, or one finished long ago, is not in the list the phone reads: it is read from its host here.
   const lookup = useThreadLookup(id, !!chat, listedOn.status, listedOn.read)
-  // Who archived it, named by the archiving thread's current title when the phone holds that thread.
-  const archivedBy = useStoreValue((s) =>
-    chat?.status === 'archived'
-      ? archivedByText(
-          chat.archivedBy,
-          (taskId) => s.chats.find((entry) => entry.computerId === chat.computerId && entry.taskId === taskId)?.title,
-          tr,
-        )
-      : null,
-  )
+  const archivedBy = chat?.status === 'archived' ? archivedByText(chat.archivedBy, tr) : null
   const hostIdentities = useHostIdentities(chat?.computerId)
   const { seeFailure } = useBackgroundWork()
   const [continueHost, setContinueHost] = useState<string | null>(null)

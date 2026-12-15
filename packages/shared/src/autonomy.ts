@@ -311,13 +311,6 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
     tools: ['pull_request_open', 'pull_request_update', 'pull_request_revert', 'pull_request_stack_rebase'],
   },
   {
-    id: 'archive',
-    tier: 'undo',
-    label: 'Archive threads',
-    detail: 'A thread archives another only when the person asks to tidy up. With force, it asks.',
-    tools: ['thread_archive'],
-  },
-  {
     id: 'people',
     tier: 'ask',
     label: 'Messages and comments to people',

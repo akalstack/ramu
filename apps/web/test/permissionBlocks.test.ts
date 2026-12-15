@@ -270,13 +270,13 @@ describe('permission request visibility', () => {
       requestId: 'req-thread',
       toolName: 'starting a thread in ramu',
       title: 'Allow starting a thread in ramu?',
-      detail: 'Add thread_archive tool · ramu · new worktree\n**Who may archive what:**',
+      detail: 'Add thread_board tool · ramu · new worktree\n**Who may read what:**',
       approvalOnceOnly: true,
       brief: threadStartBrief(
         [
           {
-            prompt: 'Agents can archive threads they started.\n\n**Who may archive what:**\n- Its own threads',
-            title: 'Add thread_archive tool for agents',
+            prompt: 'Agents can archive threads they started.\n\n**Who may read what:**\n- Its own threads',
+            title: 'Add thread_board tool for agents',
             project: 'ramu',
             checkout: 'worktree',
           },
@@ -288,18 +288,18 @@ describe('permission request visibility', () => {
       createElement(PermissionRequestCard, { event, sessionId: 's-1', pending: true, outcome: undefined }),
     )
     expect(markup).toContain('Start a thread in {0}?')
-    expect(markup).toContain('Add thread_archive tool for agents')
+    expect(markup).toContain('Add thread_board tool for agents')
     for (const chip of ['ramu', 'Separate worktree', 'Opus 5.5 · high', 'Auto']) expect(markup).toContain(chip)
     expect(markup).toContain('Agents can archive threads they started.')
     // The full prompt waits behind Show details, and the noisy once-only note is only the Allow button's tooltip.
     expect(markup).toContain('Show details')
-    expect(markup).not.toContain('Who may archive what')
+    expect(markup).not.toContain('Who may read what')
     expect(markup).not.toContain('<p class="m-0 text-caption text-muted-foreground">Applies to this request only.</p>')
 
     const done = renderToStaticMarkup(
       createElement(PermissionRequestCard, { event, sessionId: 's-1', pending: false, outcome: 'allowed' }),
     )
-    expect(done).toContain('Allowed · Start a thread in {0}: Add thread_archive tool for agents')
+    expect(done).toContain('Allowed · Start a thread in {0}: Add thread_board tool for agents')
   })
 })
 
