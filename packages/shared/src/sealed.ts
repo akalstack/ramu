@@ -1,0 +1,146 @@
+// A channel sealed to a host's own key, run inside whatever carries it (Ramu Link, another tunnel, a LAN), so whoever
+// carries it sees ciphertext only. The device knows the host's public key beforehand; each connection adds fresh keys on
+// both sides, so recorded traffic stays closed even if that key leaks later. Only the holder of the host's secret can
+// read the first thing the device says, which is where it names itself, so no token ever reaches anyone in between.
+// The device is authenticated inside the channel, as on any connection.
+import { xchacha20poly1305 } from '@noble/ciphers/chacha.js'
+import { x25519 } from '@noble/curves/ed25519.js'
+import { hkdf } from '@noble/hashes/hkdf.js'
+import { sha256 } from '@noble/hashes/sha2.js'
+import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js'
+// The browser build on every runtime: the Node one declares its own `require`, which a bundle that has one rejects.
+import { inflateSync } from 'fflate/browser'
+
+/** The WebSocket upgrade that carries the sealed channel. */
+export const SEALED_PATH = '/sealed'
+const VERSION = 1
+const HELLO_BYTES = 33
+
+/** A frame's kind: its payload is raw deflate, after the plain length as four bytes. */
+export const SEALED_DEFLATE = 1
+
+export function frameBytes(length: number, compressed: Uint8Array): Uint8Array {
+  const framed = new Uint8Array(4 + compressed.length)
+  new DataView(framed.buffer).setUint32(0, length)
+  framed.set(compressed, 4)
+  return framed
+}
+
+/** The text of a `SEALED_DEFLATE` payload, refusing one larger than `limit`. */
+export function inflateFrame(payload: Uint8Array, limit: number): Uint8Array {
+  const length = new DataView(payload.buffer, payload.byteOffset, payload.byteLength).getUint32(0)
+  if (length > limit) throw new Error('A sealed message is too large')
+  return inflateSync(payload.subarray(4), { out: new Uint8Array(length) })
+}
+
+/** Whether a value can be a host's sealing key: 32 bytes as lower-case hex. */
+export const isSealKey = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value)
+
+/** One side of an open channel. Frames must be opened in the order they were sealed, as a WebSocket delivers them. */
+export interface SealedChannel {
+  /** `kind` is one byte the other side reads back, to tell plain payloads from compressed ones. */
+  seal(payload: Uint8Array, kind?: number): Uint8Array
+  /** Throws for anything changed, replayed, reordered or not from the other side; the connection is then over. */
+  open(frame: Uint8Array): { kind: number; payload: Uint8Array }
+}
+
+type Random = (bytes: number) => Uint8Array
+
+function secretKey(random: Random): Uint8Array {
+  const secret = random(32)
+  if (secret.length !== 32) throw new Error('Secure random bytes are unavailable')
+  return secret
+}
+
+export const sealPublicKey = (secret: Uint8Array): string => bytesToHex(x25519.getPublicKey(secret))
+
+function agree(secret: Uint8Array, peer: Uint8Array): Uint8Array {
+  const shared = x25519.getSharedSecret(secret, peer)
+  if (shared.every((byte) => byte === 0)) throw new Error('Invalid sealing key')
+  return shared
+}
+
+function direction(key: Uint8Array) {
+  let count = 0
+  return () => {
+    const nonce = new Uint8Array(24)
+    new DataView(nonce.buffer).setUint32(20, count)
+    // Far past anything a connection carries; a repeated nonce must never happen.
+    if (++count > 0xffff_fffe) throw new Error('The sealed connection has carried too much; reconnect')
+    return xchacha20poly1305(key, nonce)
+  }
+}
+
+function channel(sendKey: Uint8Array, receiveKey: Uint8Array): SealedChannel {
+  const sending = direction(sendKey)
+  const receiving = direction(receiveKey)
+  return {
+    seal(payload, kind = 0) {
+      const plain = new Uint8Array(payload.length + 1)
+      plain[0] = kind
+      plain.set(payload, 1)
+      return sending().encrypt(plain)
+    },
+    open(frame) {
+      const plain = receiving().decrypt(frame)
+      return { kind: plain[0]!, payload: plain.subarray(1) }
+    },
+  }
+}
+
+function keys(es: Uint8Array, ee: Uint8Array, hostKey: string, deviceHello: Uint8Array, hostHello: Uint8Array) {
+  const ikm = new Uint8Array([...es, ...ee])
+  const info = utf8ToBytes(`ramu-sealed:1:${hostKey}:${bytesToHex(deviceHello)}:${bytesToHex(hostHello)}`)
+  const okm = hkdf(sha256, ikm, undefined, info, 64)
+  return { fromDevice: okm.slice(0, 32), fromHost: okm.slice(32) }
+}
+
+function helloKey(hello: Uint8Array): Uint8Array {
+  if (hello.length !== HELLO_BYTES || hello[0] !== VERSION) throw new Error('Unsupported sealed connection')
+  return hello.subarray(1)
+}
+
+const hello = (secret: Uint8Array) => new Uint8Array([VERSION, ...x25519.getPublicKey(secret)])
+
+/** The device's side: send `hello`, then `finish` with the host's answer. `random` must be cryptographically secure. */
+export function sealedDevice(hostKey: string, random: Random) {
+  if (!isSealKey(hostKey)) throw new Error('Invalid sealing key')
+  const secret = secretKey(random)
+  const mine = hello(secret)
+  return {
+    hello: mine,
+    finish(answer: Uint8Array): SealedChannel {
+      const theirs = helloKey(answer)
+      const derived = keys(agree(secret, hexToBytes(hostKey)), agree(secret, theirs), hostKey, mine, answer)
+      return channel(derived.fromDevice, derived.fromHost)
+    },
+  }
+}
+
+/** The host's side: its answer to a device's hello, and the channel. */
+export function sealedHost(hostSecret: Uint8Array, deviceHello: Uint8Array, random: Random) {
+  const theirs = helloKey(deviceHello)
+  const secret = secretKey(random)
+  const mine = hello(secret)
+  const derived = keys(agree(hostSecret, theirs), agree(secret, theirs), sealPublicKey(hostSecret), deviceHello, mine)
+  return { hello: mine, channel: channel(derived.fromHost, derived.fromDevice) }
+}
+
+/**
+ * Whether an address is on a network of the person's own (this computer, a home or office network, a VPN), where no
+ * public tunnel stands in between. A device that paired before it could know a host's key learns it only from such an
+ * address: learnt through a tunnel, it could be the tunnel's own.
+ */
+export function onOwnNetwork(address: string): boolean {
+  const host = /^[a-z]+:\/\/(\[[^\]]*\]|[^/:?#]+)/i
+    .exec(address)?.[1]
+    ?.replace(/^\[|\]$/g, '')
+    .toLowerCase()
+  if (!host) return false
+  if (host === 'localhost' || host.endsWith('.local') || host.endsWith('.ts.net')) return true
+  if (host.includes(':')) return host === '::1' || /^(f[cd]|fe[89ab])[0-9a-f]*:/.test(host)
+  if (!/^[\d.]+$/.test(host)) return !host.includes('.')
+  return /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(
+    host,
+  )
+}

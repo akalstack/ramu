@@ -124,7 +124,7 @@ function HostQueuedRow({
   const relay = parseTaskMessage(message.text)
   const full = relay
     ? `To ${relay.name}: ${relay.body}`
-    : message.joins
+    : message.from
       ? queuedText(message, translate)
       : visibleText(message.text) || (message.attachments ?? []).map((file) => file.name).join(', ')
   // Two ways not to wait for the turn to end: Steer joins it once the active tools finish; Send now waits for nothing.
@@ -206,7 +206,8 @@ function HostQueuedRow({
         </div>
         <QueuedRowActions
           removeDisabled={locked}
-          editDisabled={locked || editing || !!relay}
+          // Another sender's message is worded for the agent, so it is not opened in the message box.
+          editDisabled={locked || editing || !!relay || !!message.from}
           onRemove={() => {
             onRemoved()
             void act(() => invoke('agent.removeQueued', sessionId, message.id))

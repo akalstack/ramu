@@ -1,4 +1,5 @@
 import { ActionError } from './Screen'
+import { offerThreadUndo } from './ChatActions'
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { useRouter } from 'expo-router'
@@ -405,6 +406,15 @@ export function ContinuedCard({ event, chat }: { event: ContinuedEvent; chat: Ch
       setError(cause instanceof Error ? cause.message : String(cause))
     }
   }
+  const viewOnly = store.computers.some((pc) => pc.id === chat.computerId && pc.access === 'viewer')
+  // The original thread, as on the desktop: archived only when asked, with Undo.
+  const archive = () => {
+    setError('')
+    void store
+      .invoke(chat.computerId, 'tasks.archive', chat.taskId, true)
+      .then(() => offerThreadUndo(store, chat, 'archived'))
+      .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)))
+  }
   return (
     <View style={{ gap: space.xs, paddingVertical: space.s }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
@@ -422,6 +432,7 @@ export function ContinuedCard({ event, chat }: { event: ContinuedEvent; chat: Ch
           }
         />
         <Button kind="ghost" title={say('Bring back result')} onPress={() => void bringBack()} />
+        <Button kind="ghost" title={say('Archive')} disabled={viewOnly} onPress={archive} />
       </View>
       {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
     </View>

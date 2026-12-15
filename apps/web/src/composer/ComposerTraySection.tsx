@@ -1,5 +1,5 @@
 import type { ComponentProps, MouseEvent, ReactNode } from 'react'
-import { ChevronDown } from '@/icons'
+import { ChevronUp } from '@/icons'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import { Row } from '@/components/list-row'
@@ -110,7 +110,8 @@ export function ComposerTraySection({
         <CollapsibleTrigger render={<Button variant="ghost" />} className="composer-tray-trigger">
           {icon}
           {label(title)}
-          <ChevronDown className="composer-tray-chevron" />
+          {/* The section opens upward from the message box: up to open it, down once open. */}
+          <ChevronUp className="composer-tray-chevron" />
         </CollapsibleTrigger>
         {actions && <div className="composer-tray-actions">{actions}</div>}
       </div>
@@ -139,7 +140,6 @@ export function TrayRow({
   title,
   tooltip,
   detail,
-  aside,
   actions,
   onClick,
   onAuxClick,
@@ -151,8 +151,6 @@ export function TrayRow({
   /** The row's tooltip when the whole title is not all it should say; the title by default. */
   tooltip?: string
   detail?: ReactNode
-  /** Small marks on the second line's end, such as an agent's provider and model. */
-  aside?: ReactNode
   actions?: ReactNode
   onClick?: (event: MouseEvent<HTMLButtonElement>) => void
   /** A middle click, such as opening a server in the person's own browser. */
@@ -170,7 +168,6 @@ export function TrayRow({
         lead={lead}
         title={title}
         reason={detail}
-        aside={aside}
         tooltip={tooltip ?? title}
         {...(onClick ? { onClick, onAuxClick, disabled, 'aria-label': label ? `${label}: ${title}` : undefined } : {})}
       />

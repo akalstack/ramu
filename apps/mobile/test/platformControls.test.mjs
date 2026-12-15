@@ -318,6 +318,10 @@ function load(file, os, given = {}, globals = {}) {
       if (id.endsWith('/i18n') && id in mocks && !mocks[id].useSay) return { ...mocks[id], useSay: () => english }
       if (id.endsWith('/i18n') && !(id in mocks)) return { useT: () => ({}), useSay: () => english, ago: () => '' }
       if (id in mocks) return mocks[id]
+      // No host in these tests has a sealing key, so requests go as they are.
+      if (id === './sealedHosts') return { holdSealKey() {} }
+      if (id === './phoneSealed') return { phoneSealed: { fetch: (plain) => plain } }
+      if (id === '@ramu/shared/sealed') return { onOwnNetwork: () => false }
       // The app's icon module wraps the icon library; tests draw the library's stand-ins for either.
       if (/^\.{1,2}\/(?:\.\.\/)*icons$/.test(id)) return mocks['lucide-react-native']
       // Opening a referenced file navigates; tests that follow a tap supply their own opener.

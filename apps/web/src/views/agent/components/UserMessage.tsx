@@ -119,20 +119,31 @@ function UserShell({
   actions,
   children,
   className,
+  start = false,
+  failed = false,
+  below,
   ...props
 }: React.ComponentProps<typeof Message> & {
   header?: React.ReactNode
   attachments?: Attachment[]
   actions?: React.ReactNode
+  /** Begins the rise from the message box. */
+  start?: boolean
+  /** A send that failed: dimmed, with `below` saying so under it. */
+  failed?: boolean
+  below?: React.ReactNode
 }) {
   // The host's copy of a message sent from here finishes the rise its pending copy began.
-  const rise = useSentRise<HTMLDivElement>(false)
+  const rise = useSentRise<HTMLDivElement>(start)
   return (
     <Message align="end" className={`${SENT_MESSAGE_CLASS} ${className ?? ''}`} {...props}>
       <MessageContent ref={rise} className="w-auto max-w-[80%] origin-bottom-right items-end gap-2">
-        {header && <MessageHeader className="gap-1 px-0">{header}</MessageHeader>}
-        {attachments?.length ? <Attachments files={attachments} className="justify-end" /> : null}
-        {children}
+        <div className={failed ? 'flex max-w-full min-w-0 flex-col items-end gap-2 opacity-60' : 'contents'}>
+          {header && <MessageHeader className="gap-1 px-0">{header}</MessageHeader>}
+          {attachments?.length ? <Attachments files={attachments} className="justify-end" /> : null}
+          {children}
+        </div>
+        {below}
       </MessageContent>
       {actions}
     </Message>
@@ -152,6 +163,11 @@ export function UserMessage({
   onEdit,
   onOpenAgent,
   via,
+  actions,
+  start,
+  failed,
+  below,
+  busy,
 }: {
   event: Extract<AgentEvent, { kind: 'user' }>
   /** The chat app the person wrote this in, named above their bubble. */
@@ -163,8 +179,17 @@ export function UserMessage({
   editor?: React.ReactNode
   onEdit?: (text: string, attachments: Attachment[]) => void
   onOpenAgent?: (agentId: string) => void
+  /** The row under the message in place of the time and buttons while it waits on something; null for none. */
+  actions?: React.ReactNode
+  start?: boolean
+  failed?: boolean
+  below?: React.ReactNode
+  /** Still on its way. */
+  busy?: boolean
 }) {
   useLanguage()
+  const waits = { start, failed, below, 'aria-busy': busy }
+  const under = (own: React.ReactNode) => (actions === undefined ? own : actions)
   const text = visibleText(e.text)
   const comments = sentComments(e.text)
   const content = sentInteractiveAttachments(e.text)
@@ -174,15 +199,24 @@ export function UserMessage({
     return null
   // A sub-agent's report comes back as a message, shown as a report and not as something you typed.
   const report = parseTaskReport(e.text)
-  if (report) return <TaskReport report={report} onOpenAgent={onOpenAgent} />
+  if (report)
+    return (
+      <>
+        <TaskReport report={report} onOpenAgent={onOpenAgent} />
+        {actions}
+      </>
+    )
   // Stopping a Codex sub-agent goes through the main agent; the chat shows it as a note.
   const stop = parseTaskStop(e.text)
   if (stop)
     return (
-      <div className="chat-activity-row chat-note" role="status">
-        <Square size={11} />
-        {translate('Asked the agent to stop {0}', { '0': stop.name })}
-      </div>
+      <>
+        <div className="chat-activity-row chat-note" role="status">
+          <Square size={11} />
+          {translate('Asked the agent to stop {0}', { '0': stop.name })}
+        </div>
+        {actions}
+      </>
     )
   // Late answers are yours, so they stay on the right, without the delivery note the agent reads.
   const answers = parseAnswerMessage(e.text)
@@ -193,12 +227,13 @@ export function UserMessage({
   if (answers)
     return (
       <UserShell
-        actions={
+        {...waits}
+        actions={under(
           <MessageActions latest={latest}>
             <MessageTime at={e.at} />
             <CopyButton text={answers.body} />
-          </MessageActions>
-        }
+          </MessageActions>,
+        )}
         header={
           <>
             <ShieldQuestion size={12} />
@@ -252,11 +287,12 @@ export function UserMessage({
   if (pressed)
     return (
       <UserShell
-        actions={
+        {...waits}
+        actions={under(
           <MessageActions latest={latest}>
             <MessageTime at={e.at} />
-          </MessageActions>
-        }
+          </MessageActions>,
+        )}
         header={
           <>
             <MousePointerClick size={12} />
@@ -277,8 +313,9 @@ export function UserMessage({
     )
   return (
     <UserShell
+      {...waits}
       attachments={e.attachments}
-      actions={<UserMessageActions event={e} text={text} latest={latest} onEdit={onEdit} />}
+      actions={under(<UserMessageActions event={e} text={text} latest={latest} onEdit={onEdit} />)}
       header={
         relay ? (
           <>

@@ -13,7 +13,7 @@ const LOOPBACK = /^(127\.|::1$|localhost$)/
  * home), and only that: a tunnel's https address is the host's own anywhere, while a local one can be anyone's.
  */
 export function pairQrText(
-  offer: Pick<PairingOffer, 'code' | 'expiresAt'> & Partial<Pick<PairingOffer, 'urls'>>,
+  offer: Pick<PairingOffer, 'code' | 'expiresAt'> & Partial<Pick<PairingOffer, 'urls' | 'sealKey'>>,
   url: string,
   name?: string,
 ): string {
@@ -26,6 +26,7 @@ export function pairQrText(
     expiresAt: offer.expiresAt,
     ...(name ? { name } : {}),
     ...(alternates.length ? { alternates } : {}),
+    ...(offer.sealKey ? { key: offer.sealKey } : {}),
   })
 }
 
