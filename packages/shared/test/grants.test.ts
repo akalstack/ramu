@@ -55,12 +55,12 @@ describe('What Ramu can do', () => {
   it('switches notifications without touching other muted kinds', () => {
     const preferences = {
       ...DEFAULT_APP_PREFERENCES,
-      notifications: { ...DEFAULT_APP_PREFERENCES.notifications, muted: ['check' as const] },
+      notifications: { ...DEFAULT_APP_PREFERENCES.notifications, muted: ['review' as const] },
     }
     const grants = ramuGrants(input({ preferences }))
     expect(grantSettingEdit(byId(grants, 'notifications'), false)).toEqual([
       'notifications.muted',
-      ['check', 'done', 'failed', 'input'],
+      ['review', 'done', 'failed', 'input'],
     ])
   })
 

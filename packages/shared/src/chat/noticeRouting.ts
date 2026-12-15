@@ -6,22 +6,11 @@ import type { NeedsYouNotice } from './notices'
 import { CHANNEL_APP_NAMES, type ChannelInfo } from '@ramu/shared/types/channels'
 
 /**
- * What a notice is about. `done`, `failed` and `input` are a thread's own; `scheduled` is a routine's run; `check` a
- * failing check on the person's pull request; `review` a review asked
- * of them; `usage` a provider plan near its limit; `artifacts` an artifact's own notification; `quiet` something that
- * went quiet (a pull request, mail or thread waiting for days).
+ * What a notice is about. `done`, `failed` and `input` are a thread's own; `scheduled` is a routine's run; `review` a
+ * review asked of them; `usage` a provider plan near its limit; `artifacts` an artifact's own notification; `quiet`
+ * something that went quiet (a pull request, mail or thread waiting for days).
  */
-export const NOTICE_KINDS = [
-  'input',
-  'failed',
-  'done',
-  'scheduled',
-  'check',
-  'review',
-  'usage',
-  'artifacts',
-  'quiet',
-] as const
+export const NOTICE_KINDS = ['input', 'failed', 'done', 'scheduled', 'review', 'usage', 'artifacts', 'quiet'] as const
 export type NoticeKind = (typeof NOTICE_KINDS)[number]
 
 /**
@@ -29,7 +18,8 @@ export type NoticeKind = (typeof NOTICE_KINDS)[number]
  * new-model notices have their own setting in Settings → Models.
  */
 export function needsYouNoticeKind(kind: NeedsYouNotice['kind']): NoticeKind | null {
-  return kind === 'reminder' || kind === 'model' ? null : kind === 'artifact' ? 'artifacts' : kind
+  const mapped = kind === 'reminder' || kind === 'model' ? null : kind === 'artifact' ? 'artifacts' : kind
+  return mapped && (NOTICE_KINDS as readonly string[]).includes(mapped) ? (mapped as NoticeKind) : null
 }
 
 /**
@@ -79,7 +69,7 @@ export interface NotificationPreferences {
 }
 
 /**
- * Quiet until needed: whether only urgent notices (a question, an approval, a failure, a failing check) reach the person at all. What is held back still shows in Needs you.
+ * Quiet until needed: whether only urgent notices (a question, an approval, a failure) reach the person at all. What is held back still shows in Needs you.
  */
 export interface QuietUntilNeeded {
   onlyUrgent: boolean
@@ -96,7 +86,7 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
 }
 
 /** Kinds of notice that still reach the person with Only urgent on: what stops or breaks work. */
-export const URGENT_NOTICE_KINDS: readonly NoticeKind[] = ['input', 'failed', 'check']
+export const URGENT_NOTICE_KINDS: readonly NoticeKind[] = ['input', 'failed']
 
 /** Whether a notice of this kind goes out under the person's Quiet until needed; one at a time they chose always does. */
 export const urgentEnough = (
@@ -185,7 +175,6 @@ const ABOUT_THREADS: Partial<Record<NoticeKind, [one: string, many: string]>> = 
 
 const PHRASES: Record<Exclude<NoticeKind, 'input' | 'failed' | 'done'>, [one: string, many: string]> = {
   scheduled: ['routine update', 'routine updates'],
-  check: ['pull request has failing checks', 'pull requests have failing checks'],
   review: ['review is waiting on you', 'reviews are waiting on you'],
   usage: ['plan is near its limit', 'plans are near their limits'],
   artifacts: ['artifact notification', 'artifact notifications'],

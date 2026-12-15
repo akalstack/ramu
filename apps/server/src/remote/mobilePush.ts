@@ -20,7 +20,6 @@ const CATEGORY: Record<NoticeKind, PushCategory> = {
   done: 'done',
   scheduled: 'scheduled',
   artifacts: 'artifacts',
-  check: 'failed',
   review: 'input',
   usage: 'input',
   quiet: 'input',
@@ -326,7 +325,7 @@ export class MobilePush {
     })
   }
   /**
-   * Something the host saw for itself, such as a failing check on the person's pull request. Its notice in the app has
+   * Something the host saw for itself, such as a review waiting on the person. Its notice in the app has
    * the same id, and clearing that ends the push. Generic text: the tap opens Needs you, where the notice says which.
    */
   async deliverAlert(alert: { id: string; kind: NoticeKind; body: string }) {

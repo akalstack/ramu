@@ -16,7 +16,6 @@ import {
   MessageCircleQuestion,
   OctagonX,
   Sparkles,
-  Wrench,
   X,
 } from '../icons'
 import { ago, useSay } from '../i18n'
@@ -92,10 +91,6 @@ export function NotificationList() {
       router.push({ pathname: '/routines/[id]', params: { id: target.routineId, computer: host } })
     store.dismissNotice(host, notice.id)
   }
-  const fix = ({ host, notice }: NotificationRow) =>
-    void store.invoke(host, 'notices.fix', notice.id).then(({ taskId }) => {
-      if (taskId) openThread(store.resolveChat(host, taskId))
-    }, failure)
   // Done moves the routine on to its next time and Snooze brings the reminder back; either takes it off every device.
   const settle = ({ host, notice }: NotificationRow, snooze: boolean) => {
     if (!notice.routineId) return
@@ -219,9 +214,6 @@ export function NotificationList() {
       <Sheet open={!!menu} onClose={() => setMenu(null)} title={menu?.title}>
         {menu ? (
           <SheetGroup>
-            {menu.fix && writable(menu.host) ? (
-              <SheetOption icon={Wrench} title={say('Fix it')} onPress={() => later(() => fix(menu))} />
-            ) : null}
             {menu.reminder && writable(menu.host) ? (
               <>
                 <SheetOption icon={Check} title={say('Done')} onPress={() => later(() => settle(menu, false))} />

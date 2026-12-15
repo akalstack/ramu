@@ -130,9 +130,6 @@ export interface ChannelHost {
   resolved(id: string): void
   /** A thread's title, for a notice about it in the owner's direct messages. */
   threadTitle?(taskId: string): string | null
-  /** **Fix it** on a notice: whether the notice under this id has a fix, and starting it. */
-  canFix?(noticeId: string): boolean
-  fix?(noticeId: string): Promise<void>
 }
 
 /** What a thread asks the person to do outside the chat app, with the one-tap answers it takes. */
@@ -146,9 +143,6 @@ export interface ChannelActionRequest {
 
 /** The host side of channels, through the same services a person's messages and threads use. */
 export class ChatBridge implements ChannelHost {
-  /** **Fix it** on notices, set once the host's fixes exist. */
-  fixes: { can(id: string): boolean; fix(id: string): Promise<unknown> } | null = null
-
   /** Conversation threads being made, so two first messages at once share one thread. */
   private readonly making = new Map<string, Promise<string>>()
 
@@ -424,15 +418,6 @@ export class ChatBridge implements ChannelHost {
     } catch {
       return null
     }
-  }
-
-  canFix(noticeId: string): boolean {
-    return this.fixes?.can(noticeId) ?? false
-  }
-
-  async fix(noticeId: string): Promise<void> {
-    if (!this.fixes) throw new Error('Fix it is not ready yet.')
-    await this.fixes.fix(noticeId)
   }
 
   private revision(sessionId: string): number {
