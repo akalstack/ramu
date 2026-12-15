@@ -13,7 +13,8 @@ import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { Field } from './RoutineFields'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { Button, Sheet, TextField } from './ui'
+import { Button, Sheet, T, TextField } from './ui'
+import { font } from '../theme'
 
 /** Where a routine's message goes: to the person, or into a chat of an app linked to the computer. */
 export function DeliveryField({
@@ -52,7 +53,12 @@ export function DeliveryField({
   }, [computerId, online])
   const groups = targetsByApp(targets, typing ? undefined : value)
   const typable = apps.filter((app) => canEnterChatId(app, 'direct'))
-  if (!groups.length && !typable.length && !value) return null
+  if (!groups.length && !typable.length && !value)
+    return (
+      <T size={font.control} tone="text2">
+        {say('Sent to you, as a notification and in Needs you. Link a chat app to post into a group.')}
+      </T>
+    )
   const pick = (target?: ChatTarget) => {
     setTyping(null)
     onChange(target)

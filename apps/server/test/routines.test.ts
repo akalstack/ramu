@@ -204,6 +204,50 @@ describe('durable dispatch', () => {
       'another project',
     )
   })
+  const onThread = async (title = 'Release') => {
+    const thread = await ws.createTask({ projectId: NO_PROJECT, title, mode: 'current' })
+    const routine = service.save(
+      { ...input({ kind: 'daily', time: '09:00' }), targetTaskId: thread.id, sourceTaskId: thread.id },
+      undefined,
+      at('2026-10-09T00:00:00Z'),
+    )
+    return { thread, routine }
+  }
+  it('pauses a routine whose thread was archived or deleted, says why, and does not retry', async () => {
+    const lost = vi.fn()
+    service.targetLost = lost
+    const archived = await onThread()
+    ws.setArchived(archived.thread.id, true)
+    const deleted = await onThread('Standup')
+    await ws.deleteTask(deleted.thread.id, false)
+    expect(service.get(deleted.routine.id).destination).toEqual({ kind: 'thread', title: 'Standup', state: 'deleted' })
+    await service.tick(at('2026-10-10T03:00:00Z'))
+    expect(submit).not.toHaveBeenCalled()
+    expect(start).not.toHaveBeenCalled()
+    for (const { routine } of [archived, deleted]) {
+      expect(service.get(routine.id).state).toBe('paused')
+      expect(service.runs(routine.id)[0]).toMatchObject({ status: 'failed', attempts: 0 })
+    }
+    expect(service.get(archived.routine.id).pausedReason).toContain('“Release” is archived')
+    expect(service.get(deleted.routine.id).pausedReason).toContain('“Standup” was deleted')
+    expect(lost).toHaveBeenCalledTimes(2)
+  })
+  it('reopens a done thread to send into it', async () => {
+    const { thread } = await onThread()
+    ws.setDone(thread.id, true)
+    await service.tick(at('2026-10-10T03:00:00Z'))
+    expect(ws.getTask(thread.id).doneAt).toBeNull()
+    expect(submit).toHaveBeenCalledTimes(1)
+  })
+  it('stays editable after the chat it was asked in is deleted', async () => {
+    const { thread, routine } = await onThread()
+    await ws.deleteTask(thread.id, false)
+    const { destination: _gone, ...saved } = service.get(routine.id)
+    const edited = service.save({ ...saved, targetTaskId: null, name: 'Renamed' }, routine.id)
+    expect(edited.name).toBe('Renamed')
+    expect(edited.sourceTaskId).toBeUndefined()
+    expect(edited.destination).toBeUndefined()
+  })
   it('coalesces missed daily runs and prevents duplicate dispatch', async () => {
     const s = service.save(input({ kind: 'daily', time: '09:00' }), undefined, at('2026-10-01T00:00:00Z'))
     await Promise.all([service.tick(at('2026-10-10T03:00:00Z')), service.tick(at('2026-10-10T03:00:00Z'))])
