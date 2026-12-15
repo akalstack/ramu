@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { appModule } from './tsModule.mjs'
 
-const { identityChoices, identityOfProject, splitDone } = appModule('runtime/threadGroups')
+const { identityChoices, identityOfProject, pinnedSplit, splitDone } = appModule('runtime/threadGroups')
 
 test('threads marked done leave their states for one Done list, most recently finished first', () => {
   const { open, done } = splitDone([
@@ -77,4 +77,22 @@ test('a finished thread whose work landed lists under Done, as the desktopâ€™s â
     open.map((entry) => entry.id),
     ['own-branch', 'asking', 'running'],
   )
+})
+
+test('pinned threads keep their own section, narrowed to an identity like the rest, in either sort', () => {
+  const open = [
+    { id: 'a', pinnedAt: 1, position: 0, lastActiveAt: 9 },
+    { id: 'b', pinnedAt: 2, position: 1, lastActiveAt: 1 },
+    { id: 'other', pinnedAt: 3, lastActiveAt: 5 },
+    { id: 'c', pinnedAt: null, position: 1, lastActiveAt: 8 },
+    { id: 'd', pinnedAt: null, position: 0, lastActiveAt: 2 },
+  ]
+  const ids = (list) => list.map((thread) => thread.id)
+  const mine = (thread) => thread.id !== 'other'
+  const auto = pinnedSplit(open, 'auto', mine)
+  assert.deepEqual(ids(auto.pinned), ['b', 'a'])
+  assert.deepEqual(ids(auto.unpinned), ['c', 'd'])
+  const manual = pinnedSplit(open, 'manual', mine)
+  assert.deepEqual(ids(manual.pinned), ['a', 'b'])
+  assert.deepEqual(ids(manual.unpinned), ['d', 'c'])
 })

@@ -65,9 +65,13 @@ vi.mock('../src/Menu', () => ({
 vi.mock('../src/workspace/TaskPane', () => ({ errorText: String }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/sidebar/projects/TaskStateIcon', () => ({
-  TaskEnd: ({ children }: { children: ReactNode | ((time: ReactNode) => ReactNode) }) => {
+  TaskEnd: ({
+    children,
+  }: {
+    children: ReactNode | ((end: ReactNode, parts: { mark: ReactNode; time: ReactNode }) => ReactNode)
+  }) => {
     const time = createElement('span', { key: 'time', className: 'task-time' }, 'time')
-    return typeof children === 'function' ? children(time) : [children, time]
+    return typeof children === 'function' ? children(time, { mark: null, time }) : [children, time]
   },
 }))
 vi.mock('@/components/desktop-button', () => ({ Button: 'button' }))
@@ -343,7 +347,7 @@ it('gives the slot after the place to the status of every wait on work, with the
     TaskRow({ task: { ...task, branch: 'feat/payments-v2', status: 'running' }, projectName: 'ramu', wide: true }),
   )
   expect(working).toMatch(/task-branch[^"]*overflow-hidden.*task-state-word[^>]*>Working</)
-  // With no other status, a pull request's stage is the row's status word, and the fact keeps its number.
+  // With no run state to tell, the pull request's stage is no status word: its icon and its words carry it.
   const review = renderToStaticMarkup(
     TaskRow({
       task: {
@@ -355,36 +359,9 @@ it('gives the slot after the place to the status of every wait on work, with the
       wide: true,
     }),
   )
-  expect(review).toMatch(/#119<\/span><\/span>.*task-state-word[^>]*>Waiting on review</)
-
-  // A thread reviewing someone else's pull request shows its review stage instead of Waiting on review.
-  for (const [reviewStage, expected] of [
-    ['reviewing', 'Reviewing'],
-    ['review-sent', 'Review sent'],
-    ['approved', 'Approved'],
-    ['changes-requested', 'Changes requested'],
-    ['updated-since-review', 'Updated since your review'],
-  ] as const) {
-    const html = renderToStaticMarkup(
-      TaskRow({
-        task: {
-          ...task,
-          executionState: 'idle',
-          pullRequest: {
-            number: 119,
-            stage: 'review-required',
-            role: 'reviewer',
-            reviewStage,
-            url: 'https://example.com/pr/119',
-          },
-        } as unknown as Task,
-        projectName: 'ramu',
-        wide: true,
-      }),
-    )
-    expect(html).toContain(`>${expected}<`)
-    expect(html).not.toContain('Waiting on review')
-  }
+  expect(review).toContain('title="Pull request #{0}: {1}"')
+  expect(review).toContain('#119')
+  expect(review).not.toContain('task-state-word')
 })
 
 it('keeps every wide row two lines tall: no third line, whatever the thread carries', () => {
@@ -404,7 +381,8 @@ it('keeps every wide row two lines tall: no third line, whatever the thread carr
   // A pull request is the fact, its icon with it rather than among the marks, and the branch is left out.
   expect(html).toMatch(/task-detail.*ramu.*task-fact[^>]*aria-label="Pull request #\{0\}: \{1\}".*#231/)
   expect(html).not.toContain('task-branch')
-  expect(html.match(/Pull request #/g)).toHaveLength(1)
+  // Once: its tooltip and its accessible name are the one mark's.
+  expect(html.match(/aria-label="Pull request #/g)).toHaveLength(1)
 })
 
 it('leaves the project chip out of a no-project thread, keeping its fact alone', () => {
@@ -578,4 +556,21 @@ it('names the threads a row waits on, as plain words of work under way, and stop
   // A host that sends no list keeps the plain words.
   expect(draw(waiting)).toContain('Waiting on another thread')
   expect(draw(waiting)).not.toContain('task-waits')
+})
+
+it('shows that a one-line row under a chat is pinned, and offers to pin a chat by that name', () => {
+  const under = renderToStaticMarkup(
+    TaskRow({ task: { ...task, pinnedAt: 1 }, projectName: 'ramu', wide: true, underChat: true }),
+  )
+  expect(under).toContain('aria-label="Pinned"')
+  const chat = renderToStaticMarkup(
+    TaskRow({
+      task: { ...task, projectId: NO_PROJECT, channel: { id: 'ramu-chat', name: 'Chat', inApp: true } },
+      projectName: '',
+      wide: true,
+      inChats: true,
+    }),
+  )
+  expect(chat).toContain('aria-label="Pin chat"')
+  expect(chat).not.toContain('Pin thread')
 })

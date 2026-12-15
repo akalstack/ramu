@@ -70,12 +70,13 @@ export function PullRequestGlyph({
         strokeWidth={size <= 14 ? 1.85 : 2}
       />
       {dot ? (
-        // The dot scales with the glyph and hangs just past its corner, ringed in the page colour to part it from the shape.
+        // The dot scales with the glyph and sits in its corner, inside the box so no row can cut it, ringed in the page
+        // colour to part it from the shape.
         <View
           style={{
             position: 'absolute',
-            right: -1.5,
-            bottom: -1.5,
+            right: 0,
+            bottom: 0,
             width: Math.max(6, Math.round(size * 0.46)),
             height: Math.max(6, Math.round(size * 0.46)),
             borderRadius: 99,

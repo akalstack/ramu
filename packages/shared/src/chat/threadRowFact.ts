@@ -102,22 +102,6 @@ export function rowStateWord<Status extends { short: string }>(status: Status): 
   return SHORT_WORDS[status.short] ?? status.short
 }
 
-/** Which of a row's states takes its one status word. */
-export type ThreadRowStatus = 'state' | 'pull-request'
-
-/**
- * The one status word a thread row shows, the same on the desktop and the phone: the thread's state word, and with
- * none the pull request's stage.
- */
-export function threadRowStatus(parts: {
-  /** Its state word, and whether it asks the person (needs them, or failed). */
-  state?: { asks: boolean } | null
-  pullRequest?: boolean
-}): ThreadRowStatus | null {
-  if (parts.state) return 'state'
-  return parts.pullRequest ? 'pull-request' : null
-}
-
 /** Whether rows name the host each thread runs on: only with more than one, or every row would say the same. */
 export const showsHost = (hostCount: number): boolean => hostCount > 1
 

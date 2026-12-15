@@ -90,6 +90,8 @@ it('returns bounded identity/origin summaries through agent lists and task RPC w
       currentStep: () => null,
       goalOf: () => null,
       stoppedByPerson: () => false,
+      queuePaused: () => false,
+      queued: () => [],
     },
   } as unknown as Services)
   try {
@@ -138,6 +140,8 @@ it('exposes bounded goal context, and nothing of a check an earlier release stor
       currentStep: () => null,
       goalOf: () => goal,
       stoppedByPerson: () => false,
+      queuePaused: () => false,
+      queued: () => [],
     },
   } as unknown as Services)
   try {
@@ -258,6 +262,8 @@ it("sends a chat's latest message with the list, read from its newest messages a
       lastMessagePreview: (id: string) => store.lastMessagePreview(id),
       goalOf: () => null,
       stoppedByPerson: () => false,
+      queuePaused: () => false,
+      queued: () => [],
     },
   } as unknown as Services)
   try {
@@ -303,6 +309,8 @@ it('sends the threads a thread waits on with their titles and where they stand, 
       lastMessagePreview: () => null,
       goalOf: () => null,
       stoppedByPerson: () => false,
+      queuePaused: () => false,
+      queued: () => [],
     },
     threads: {
       waitsOn: (taskId: string) => (taskId === 'lead' ? { threadId: 'asks' } : null),

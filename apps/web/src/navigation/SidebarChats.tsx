@@ -15,6 +15,7 @@ import {
   type ConversationGroup,
 } from '@ramu/shared/chat/conversations'
 import { chatThreadsFoldKey } from '@ramu/shared/chat/threadFold'
+import type { ThreadSort } from '@ramu/shared/chat/threadOrder'
 import { workGroup } from '@ramu/shared/workGroups'
 import { BrandIcon } from '@/components/brand-icon'
 import { Button } from '@/components/desktop-button'
@@ -119,6 +120,7 @@ export function SidebarChats({
   hosts,
   preferred,
   quiet,
+  sort = 'auto',
   rows,
 }: {
   groups: ConversationGroup<Task>[]
@@ -127,6 +129,7 @@ export function SidebarChats({
   preferred: string
   /** Filtering: no Start a chat row, and a line saying so when no chat matches. */
   quiet: boolean
+  sort?: ThreadSort
   /** Draws a list of rows: each chat, then the threads reporting to it one level in. */
   rows: (rows: { task: Task; depth: number }[]) => ReactNode
 }) {
@@ -149,7 +152,7 @@ export function SidebarChats({
     (task) => workGroup(task, task.goalState),
   )
   const closed = layout.heading && folded
-  const parts = chatsParts(layout.groups)
+  const parts = chatsParts(layout.groups, sort)
   return (
     <div className="flex flex-col pb-1" aria-label={t('Chats')} role="group">
       {layout.heading && (

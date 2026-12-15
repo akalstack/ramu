@@ -1,3 +1,4 @@
+import { listOrder, type ThreadSort } from '@ramu/shared/chat/threadOrder'
 /**
  * A window this wide shows a thread beside the thread list instead of on its own: an iPad in landscape, a 13-inch iPad
  * either way, an Android tablet in landscape. Narrower windows (an iPad in portrait or in a Split View half) keep one
@@ -14,18 +15,33 @@ export function showsSplit(width: number, height: number): boolean {
   return Number.isFinite(width) && width >= SPLIT_MIN_WIDTH && Math.min(width, height) >= TABLET_MIN_SIDE
 }
 
-type PaneThread = { id: string; status: string; lastActiveAt: number; pinnedAt: number | null; doneAt?: number | null }
+type PaneThread = {
+  id: string
+  status: string
+  lastActiveAt: number
+  pinnedAt: number | null
+  doneAt?: number | null
+  position?: number | null
+  createdAt?: number
+}
 
 /**
  * The threads the list beside an open thread shows: pinned ones first, then the rest by latest activity, with archived
  * and done threads left to the full list. The open thread always stays listed, so the list shows what is on the right.
  */
-export function paneThreads<T extends PaneThread>(threads: readonly T[], openId: string, limit: number) {
+export function paneThreads<T extends PaneThread>(
+  threads: readonly T[],
+  openId: string,
+  limit: number,
+  sort: ThreadSort = 'auto',
+) {
   const listed = threads.filter((thread) => thread.status !== 'archived' && !thread.doneAt)
-  const pinned = listed
-    .filter((thread) => thread.pinnedAt !== null)
-    .sort((a, b) => (b.pinnedAt ?? 0) - (a.pinnedAt ?? 0))
-  const recent = listed.filter((thread) => thread.pinnedAt === null).sort((a, b) => b.lastActiveAt - a.lastActiveAt)
+  const ordered = listOrder(
+    [...listed].sort((a, b) => b.lastActiveAt - a.lastActiveAt),
+    sort,
+  )
+  const pinned = ordered.filter((thread) => thread.pinnedAt !== null)
+  const recent = ordered.filter((thread) => thread.pinnedAt === null)
   const shown = recent.slice(0, limit)
   const open = threads.find((thread) => thread.id === openId)
   if (open && !pinned.includes(open) && !shown.includes(open)) shown.push(open)

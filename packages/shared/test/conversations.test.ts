@@ -269,6 +269,20 @@ describe('chatsParts', () => {
     expect(apps.every((part) => !part.namesHost)).toBe(true)
   })
 
+  it('keeps pinned chats on top of their own list, newest pin first, with their threads under them', () => {
+    const pinned = (task: Listed, lastActiveAt: number, pinnedAt: number) => ({ ...at(task, lastActiveAt), pinnedAt })
+    const { own, apps } = parts([
+      at(chat('recent'), 9),
+      pinned(chat('first-pin'), 1, 100),
+      pinned(chat('last-pin'), 2, 200),
+      at(thread('helper', { reportsTo: 'first-pin' }), 3),
+      at(telegram('tg-new'), 8),
+      pinned(telegram('tg-pinned'), 1, 50),
+    ])
+    expect(shape(own)).toEqual(['last-pin', 'first-pin', '  helper', 'recent'])
+    expect(shape(apps[0]!.rows)).toEqual(['tg-pinned', 'tg-new'])
+  })
+
   it('names the host on a group only when another host links an app of the same name', () => {
     const { apps } = parts([
       at(telegram('a-tg'), 1),

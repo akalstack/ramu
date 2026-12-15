@@ -1,6 +1,8 @@
 import type { Task } from '../types/workspace'
 import { parentThreadId, nestUnderParents } from '../workThreads'
 import { chatThreadGroups, type ChatThreadTask } from './chatThreads'
+import { chatsParts, type ConversationGroup } from './conversations'
+import { listOrder, type ThreadSort } from './threadOrder'
 import { startedCounts, startedGroup, type StartedCounts } from './startedThreads'
 import { threadLifecycle } from './threadLifecycle'
 import { threadStatus } from './threadStatus'
@@ -32,7 +34,7 @@ export interface ChatThreadList<T> {
  * their work landed) out of the way behind one row, newest first. Each part lists its first few with the rest behind
  * Show more. A filter shows every match, done ones included, and the thread on screen always shows.
  */
-export function chatThreadList<T extends ChatThreadTask>(
+export function chatThreadList<T extends ChatThreadTask & Partial<Pick<Task, 'pinnedAt' | 'position' | 'createdAt'>>>(
   threads: readonly T[],
   state: {
     /** A filter is narrowing the list, so every match shows. */
@@ -43,23 +45,29 @@ export function chatThreadList<T extends ChatThreadTask>(
     moreDone: boolean
     /** How many of each part show at rest. */
     shown?: number
+    sort?: ThreadSort
   },
 ): ChatThreadList<T> {
   const limit = state.shown ?? CHAT_THREADS_SHOWN
   const own = threads.filter((task) => task.status !== 'archived')
-  const live = chatThreadGroups(own).flatMap((group) => group.threads)
+  const live = listOrder(
+    chatThreadGroups(own).flatMap((group) => group.threads),
+    state.sort,
+  )
+  // A pinned thread is never behind Show more.
+  const liveShown = Math.max(limit, live.filter((task) => task.pinnedAt).length)
   const isLive = new Set(live.map((task) => task.id))
   const done = own.filter((task) => !isLive.has(task.id)).sort((a, b) => b.lastActiveAt - a.lastActiveAt)
   const filtering = state.filtering
-  const shows = (list: readonly T[], more: boolean) =>
-    more || filtering || list.slice(limit).some((task) => task.id === state.selected)
-  const allLive = shows(live, state.moreLive)
+  const shows = (list: readonly T[], more: boolean, first: number) =>
+    more || filtering || list.slice(first).some((task) => task.id === state.selected)
+  const allLive = shows(live, state.moreLive, liveShown)
   const doneOpen = done.length > 0 && (state.doneOpen || filtering || done.some((task) => task.id === state.selected))
-  const allDone = shows(done, state.moreDone)
-  const liveHidden = allLive ? 0 : Math.max(0, live.length - limit)
+  const allDone = shows(done, state.moreDone, limit)
+  const liveHidden = allLive ? 0 : Math.max(0, live.length - liveShown)
   const doneHidden = !doneOpen || allDone ? 0 : Math.max(0, done.length - limit)
   return {
-    live: liveHidden ? live.slice(0, limit) : live,
+    live: liveHidden ? live.slice(0, liveShown) : live,
     liveHidden,
     liveFolds: state.moreLive && !filtering && live.length > limit,
     doneCount: done.length,
@@ -68,6 +76,37 @@ export function chatThreadList<T extends ChatThreadTask>(
     doneHidden,
     doneFolds: doneOpen && state.moreDone && !filtering && done.length > limit,
   }
+}
+
+/** Every live thread of a list in the order it shows, those behind Show more included, so a drag can place them all. */
+export const liveThreads = <T extends ChatThreadTask & Partial<Pick<Task, 'pinnedAt' | 'position' | 'createdAt'>>>(
+  threads: readonly T[],
+  sort: ThreadSort,
+): T[] =>
+  chatThreadList(threads, {
+    filtering: false,
+    selected: null,
+    moreLive: true,
+    doneOpen: false,
+    moreDone: false,
+    shown: Number.POSITIVE_INFINITY,
+    sort,
+  }).live
+
+/**
+ * The order the lists show by themselves, group after group: each section's chats, the threads under each, then the
+ * other threads. The first switch to the person's own order saves it, so nothing moves until they drag.
+ */
+export function autoOrder<T extends ChatThreadTask & Partial<Pick<Task, 'pinnedAt' | 'position' | 'createdAt'>>>(
+  groups: readonly ConversationGroup<T>[],
+  rest: readonly T[],
+): T[] {
+  const parts = chatsParts(groups)
+  const chats = [parts.own, ...parts.apps.map((part) => part.rows)].flatMap((rows) =>
+    rows.flatMap((row) => (row.depth === 0 ? [row.task] : [])),
+  )
+  const under = groups.flatMap((group) => group.tasks.map((chat) => group.work[chat.id] ?? []))
+  return [...chats, ...[...under, rest].flatMap((list) => liveThreads(list, 'auto'))]
 }
 
 /** The key a chat keeps whether its threads are folded under on a device: one per chat and host. */
@@ -148,7 +187,7 @@ function bucketOf(task: Parameters<typeof startedGroup>[0] & Pick<Task, 'goalSta
 export function chatThreadsUnder<
   T extends ChatThreadTask &
     Pick<Task, 'projectId' | 'startedFrom' | 'createdAt' | 'step'> &
-    Partial<Pick<Task, 'waitingOn'>>,
+    Partial<Pick<Task, 'waitingOn' | 'pinnedAt' | 'position'>>,
 >(
   threads: readonly T[],
   state: {
@@ -158,6 +197,7 @@ export function chatThreadsUnder<
     doneOpen: boolean
     /** Whether the "more" row is open. */
     allOpen: boolean
+    sort?: ThreadSort
     /** A thread's id as its host names it, which `startedFrom` uses; a phone's rows carry it apart. */
     idOf?: (task: T) => string
   },
@@ -169,14 +209,27 @@ export function chatThreadsUnder<
     doneOpen: state.doneOpen,
     moreDone: true,
     shown: Number.POSITIVE_INFINITY,
+    sort: state.sort,
   })
   const needing = chatThreadGroups(threads).find((group) => group.key === 'needs-you')?.threads ?? []
   const open = !state.folded || state.filtering
   const needs = new Set(needing.map((task) => task.id))
-  const sorted = list.live
-    .map((task) => ({ task, bucket: needs.has(task.id) ? ('needs-you' as const) : bucketOf(task) }))
-    .sort((a, b) => BUCKETS.indexOf(a.bucket) - BUCKETS.indexOf(b.bucket))
-  const held = sorted.filter((entry) => entry.bucket !== 'needs-you' && entry.task.id !== state.selected)
+  const bucketed = list.live.map((task) => ({
+    task,
+    bucket: needs.has(task.id) ? ('needs-you' as const) : bucketOf(task),
+  }))
+  // The person's own order stands as it is; otherwise pinned threads lead and the rest go by how they stand.
+  const sorted =
+    state.sort === 'manual'
+      ? bucketed
+      : bucketed.sort(
+          (a, b) =>
+            Number(!!b.task.pinnedAt) - Number(!!a.task.pinnedAt) ||
+            (a.task.pinnedAt ? 0 : BUCKETS.indexOf(a.bucket) - BUCKETS.indexOf(b.bucket)),
+        )
+  const held = sorted.filter(
+    (entry) => entry.bucket !== 'needs-you' && !entry.task.pinnedAt && entry.task.id !== state.selected,
+  )
   // A row that would hold back a single thread costs as much room as the thread.
   const folds = !state.filtering && held.length > 1
   const shown = folds && !state.allOpen ? sorted.filter((entry) => !held.includes(entry)) : sorted

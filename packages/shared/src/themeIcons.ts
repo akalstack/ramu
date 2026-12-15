@@ -18,6 +18,7 @@ export const THEMEABLE_ICONS = [
   'ArrowRightLeft',
   'ArrowRightToLine',
   'ArrowUp',
+  'ArrowUpDown',
   'ArrowUpRight',
   'BedDouble',
   'Bell',

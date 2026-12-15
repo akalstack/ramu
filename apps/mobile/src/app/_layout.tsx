@@ -171,6 +171,7 @@ function Navigator() {
           <Stack.Screen name="new" options={{ presentation: 'card' }} />
           <Stack.Screen name="new-chat" />
           <Stack.Screen name="search" />
+          <Stack.Screen name="arrange" />
           <Stack.Screen name="routine-edit" options={{ presentation: 'modal' }} />
           <Stack.Screen name="devices" options={{ presentation: 'modal' }} />
           <Stack.Screen name="folders" options={{ presentation: 'modal' }} />

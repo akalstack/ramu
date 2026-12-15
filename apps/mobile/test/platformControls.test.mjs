@@ -214,6 +214,7 @@ function load(file, os, given = {}, globals = {}) {
     // A thread with no aside yet; the hook itself reads the host, which these screens' tests stand in for.
     '../../../runtime/useThreadAsides': { useThreadAsides: () => ({ asides: [], load: async () => [] }) },
     '../runtime/threadGroups': threadGroups,
+    '../runtime/threadSort': appModule('runtime/threadSort'),
     '../runtime/rowGoal': appModule('runtime/rowGoal'),
     '../runtime/openFolds': appModule('runtime/openFolds'),
     '../runtime/threadProjects': appModule('runtime/threadProjects'),
@@ -479,6 +480,7 @@ function load(file, os, given = {}, globals = {}) {
         return load('../../../packages/shared/src/workspace/projectOrder.ts', os, {}, globals)
       if (id.endsWith('/runtime/recentThreads')) return recentThreads
       if (id.endsWith('/runtime/threadGroups')) return threadGroups
+      if (id.endsWith('/runtime/threadSort')) return appModule('runtime/threadSort')
       if (id.endsWith('/runtime/rowGoal')) return appModule('runtime/rowGoal')
       if (id.endsWith('/runtime/threadProjects')) return appModule('runtime/threadProjects')
       if (id.endsWith('/runtime/threadsSync')) return threadsSync
@@ -7897,6 +7899,9 @@ for (const os of ['ios', 'android']) {
     // Like the desktop's thread list, a row draws no agent marks, even for a thread handed from Claude to Codex.
     tree = ChatRow({ chat: { ...chat, providers: ['claude-code', 'codex'] } })
     assert.ok(!nodes(tree).some((node) => node.props?.agents))
+    // A pinned thread on one line under its chat still shows that it is pinned.
+    const under = ChatRow({ chat: { ...chat, pinnedAt: 1 }, depth: 1, underChat: true })
+    assert.ok(nodes(under).some((node) => node.type === 'Pin'))
     // Rows are told apart by space, never by a line between them.
     assert.ok(!nodes(ChatRow({ chat, depth: 1, underChat: true })).some((node) => node.type === 'Divider'))
     tree = ChatRow({ chat: { ...chat, status: 'needs-input', inputSummary: undefined } })
@@ -7909,7 +7914,7 @@ for (const os of ['ios', 'android']) {
     })
     const labels = nodes(tree).map((node) => node.props?.label)
     assert.ok(labels.includes('1 command running'), JSON.stringify(labels))
-    // Pull request rows show review stages for review threads and Waiting on review only for author threads.
+    // A pull request's stage is no status word: the row's glyph carries its colour and names it to VoiceOver.
     const authorRow = ChatRow({
       chat: {
         ...chat,
@@ -7917,7 +7922,9 @@ for (const os of ['ios', 'android']) {
         pullRequest: { number: 42, stage: 'review-required', role: 'author', state: 'open', draft: false, url: 'u' },
       },
     })
-    assert.ok(nodes(authorRow).some((node) => node.props?.children === 'Waiting on review'))
+    const named = (row, label) => nodes(row).some((node) => node.props?.accessibilityLabel === `Pull request #${label}`)
+    assert.ok(named(authorRow, '42: Waiting on review'))
+    assert.ok(!nodes(authorRow).some((node) => node.props?.children === 'Waiting on review'))
     for (const [reviewStage, label] of [
       ['reviewing', 'Reviewing'],
       ['review-sent', 'Review sent'],
@@ -7940,10 +7947,7 @@ for (const os of ['ios', 'android']) {
           },
         },
       })
-      assert.ok(
-        nodes(reviewRow).some((node) => node.props?.children === label),
-        `expected ${label}`,
-      )
+      assert.ok(named(reviewRow, `119: ${label}`), `expected ${label}`)
       assert.ok(!nodes(reviewRow).some((node) => node.props?.children === 'Waiting on review'))
     }
     assert.ok(nodes(tree).some((node) => node.props?.label === '2 agents at work' && node.props.children === '2'))
@@ -7979,9 +7983,9 @@ for (const os of ['ios', 'android']) {
       },
     })
     assert.equal(height(), 60)
-    // The fact names the pull request; its stage is the row's one status word when nothing else is.
+    // The fact names the pull request; with no run state to tell, the row has no status word at all.
     assert.ok(says('#231'))
-    assert.equal(nodes(tree).filter((node) => node.props?.weight === '500').length, 1)
+    assert.equal(nodes(tree).filter((node) => node.props?.weight === '500').length, 0)
     assert.ok(!says('feat/a-very-long-branch-name'))
     // A thread outside any project leaves the project out and keeps its branch alone.
     tree = ChatRow({ chat: { ...placed, projectId: 'no-project' } })
@@ -12811,7 +12815,7 @@ test('Settings uses a native scroll edge and gains a raised background after con
   assert.equal(find(scrolled, 'StackScreen').props.options.scrollEdgeEffects.top, 'soft')
 })
 
-test('Work → Threads uses native toolbar buttons, with New thread alone in the bar on iOS', () => {
+test('Work → Threads uses native toolbar buttons for sorting, search and New thread on iOS', () => {
   const hooks = hookHarness()
   let threadReads = {}
   const react = { ...require('react'), ...hooks.react }
@@ -12880,13 +12884,13 @@ test('Work → Threads uses native toolbar buttons, with New thread alone in the
   assert.equal(header.props.left, undefined)
   const native = screen.Header(header.props)
   const buttons = nodes(native).filter((node) => node.type === 'ToolbarButton')
-  // Search and New thread sit in the header on iOS, so the list starts under the title; Settings lives under More.
+  // Sort, Search and New thread sit in the header on iOS, so the list starts under the title; Settings lives under More.
   assert.deepEqual(
     buttons.map((node) => node.props.accessibilityLabel),
-    ['Search threads', 'New thread'],
+    ['Sort', 'Search threads', 'New thread'],
   )
+  buttons[2].props.onPress()
   buttons[1].props.onPress()
-  buttons[0].props.onPress()
   assert.deepEqual(pushed, ['/new', '/search'])
   // No search field or HostLine sits between the title and the list.
   const listHeader = nodes(find(tree, screen.PageLegendList).props.ListHeaderComponent)
