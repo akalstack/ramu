@@ -35,8 +35,10 @@ export interface AgentHostAccount {
   relay(hostId: string, path: string, body: unknown, signal?: AbortSignal): Promise<{ status: number; body: unknown }>
 }
 
-/** A host that allows it pairs at once; one that waits is an older Ramu asking its person, so this stops waiting. */
-const ACCOUNT_LINK_MS = 60_000
+/** A person at the other host answers; its request lapses after five minutes, so waiting longer cannot help. */
+const ACCOUNT_LINK_MS = 6 * 60_000
+/** How long an agent's own call waits for that answer before it is told the number to have approved. */
+const AGENT_WAIT_MS = 20_000
 
 const NAME_MAX = 80
 const FORMER_NAMES_KEPT = 5
@@ -58,7 +60,12 @@ export class AgentHostService {
     private readonly workspace: Workspace,
     private readonly credentials = new HostCredentialStore(),
     private readonly account?: AgentHostAccount,
+    /** The number to show the person here while a link waits for approval on the other host. */
+    private readonly onCode?: (listedId: string, code: string) => void,
   ) {}
+
+  /** Links through the account that wait for a person at the other host. */
+  private readonly linking = new Map<string, { name: string; code: Promise<string>; done: Promise<AgentHostSummary> }>()
 
   private index(): Index {
     const index = this.workspace.getAppState<Index | null>(KEY, null)
@@ -153,7 +160,8 @@ export class AgentHostService {
 
   /**
    * The host an agent named: an added one, or else one listed in this host's Ramu account, which is linked through the
-   * account first. That host decides whether it lets this host's agents in; its refusal is passed on as it is.
+   * account first. A person there approves it, so a call that hears nothing yet says which number to approve; the link
+   * finishes on its own once they do. A refusal is passed on as it is.
    */
   async resolve(named: string): Promise<AgentHostSummary | null> {
     const found = this.find(named)
@@ -163,22 +171,50 @@ export class AgentHostService {
     const exact = listing.filter((host) => host.name.toLowerCase() === wanted || host.id === named.trim())
     const partial = listing.filter((host) => host.name.toLowerCase().includes(wanted))
     const match = exact.length === 1 ? exact[0] : !exact.length && partial.length === 1 ? partial[0] : undefined
-    return match ? this.linkListed(match) : null
+    if (!match) return null
+    const link = this.linkListed(match)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const waited = await Promise.race([
+      link.done,
+      new Promise<null>((resolve) => (timer = setTimeout(resolve, AGENT_WAIT_MS, null))),
+    ]).finally(() => clearTimeout(timer))
+    if (waited) return waited
+    const code = await Promise.race([link.code, link.done.then(() => '')])
+    throw new Error(
+      `${match.name} has not approved this link yet. Ask the person to open Hosts and phones there and allow the request showing ${code}, or to run \`ramu pair --approve ${code.replace(/\s/g, '')}\` there. Then try again.`,
+    )
   }
 
-  /** Links a host listed in this host's Ramu account, without a code, if that host lets the account's hosts in. */
+  /** Links a host listed in this host's Ramu account, without a pairing code, once a person there approves it. */
   async addViaAccount(listedId: string): Promise<AgentHostSummary> {
     if (!this.account) throw new Error('Sign in to the Ramu account first.')
     const listed = (await this.account.hosts()).find((host) => host.id === listedId)
     if (!listed) throw new Error('That host is not listed in your Ramu account.')
-    return this.linkListed(listed)
+    return this.linkListed(listed).done
+  }
+
+  /** The one link to `listed` in progress, started if there is none. */
+  private linkListed(listed: ListedHostInfo) {
+    const running = this.linking.get(listed.id)
+    if (running) return running
+    let shown!: (code: string) => void
+    const code = new Promise<string>((resolve) => (shown = resolve))
+    const done = this.link(listed, (number) => {
+      shown(number)
+      this.onCode?.(listed.id, number)
+    }).finally(() => this.linking.delete(listed.id))
+    // An agent that stopped waiting leaves no one listening; the next try reads the outcome.
+    done.catch(() => {})
+    const link = { name: listed.name, code, done }
+    this.linking.set(listed.id, link)
+    return link
   }
 
   /**
    * Pairs this host there as a `host` device through the account, by the same exchange as a nearby request: the token
    * is derived on both sides and never crosses the account, and the host's addresses come back sealed to it.
    */
-  private async linkListed(listed: ListedHostInfo): Promise<AgentHostSummary> {
+  private async link(listed: ListedHostInfo, onCode: (code: string) => void): Promise<AgentHostSummary> {
     const account = this.account!
     const linked = this.index().hosts.find((host) => host.listedId === listed.id)
     if (linked) return this.list().find((entry) => entry.id === linked.id)!
@@ -197,15 +233,17 @@ export class AgentHostService {
       name: `${hostDisplayName()} (agents)`,
       kind: 'host',
       random: (bytes) => new Uint8Array(randomBytes(bytes)),
-      onCode: () => {},
+      onCode,
       signal,
     }).catch((error: unknown) => {
       if (signal.aborted)
         throw new Error(
-          `${label} did not link in time. It may run an older Ramu: update it, or pair it with \`ramu pair\` there and \`ramu hosts add\` here.`,
+          `${label} was not approved in time. Try again and allow it there, or pair it with \`ramu pair\` there and \`ramu hosts add\` here.`,
         )
       throw new Error(`${label} refused the link: ${error instanceof Error ? error.message : String(error)}`)
     })
+    // The account lists hosts, so it could name one of its own: the answer has to come from the host that was asked for.
+    if (paired.hostId !== listed.hostKey) throw new Error(`${label} is not the host your Ramu account listed.`)
     const addresses = paired.addresses ?? []
     if (paired.kind !== 'host' || !addresses.length) {
       // An older host paired this as a device instead. It is not used as one: it removes itself there.

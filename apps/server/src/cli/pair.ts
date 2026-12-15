@@ -22,19 +22,32 @@ export const pairCommand = leaf('pair', {
   args: {
     url: { type: 'string', valueHint: 'address', description: 'The address the other device should use' },
     role: { ...role, type: 'enum' },
-    json: { type: 'boolean', description: 'Print { offerId, code, expiresAt, urls, links, listening }' },
-    approve: { type: 'string', valueHint: 'request', description: "Allow a nearby device's request" },
-    deny: { type: 'string', valueHint: 'request', description: "Decline a nearby device's request" },
+    json: {
+      type: 'boolean',
+      description: 'Print { offerId, code, expiresAt, urls, links, listening }, or with --requests the list',
+    },
+    requests: { type: 'boolean', description: 'List the devices and hosts waiting to be allowed, with their codes' },
+    approve: { type: 'string', valueHint: 'code', description: 'Allow the request that shows this code' },
+    deny: { type: 'string', valueHint: 'code', description: 'Decline the request that shows this code' },
   },
   run: async ({ args }) => {
     if (args.approve && args.deny) fail('Use --approve or --deny, not both.')
+    if (args.requests) {
+      const requests = await waitingRequests()
+      if (args.json) console.log(JSON.stringify(requests))
+      else if (!requests.length) console.log('No device or host is waiting.')
+      else for (const request of requests) console.log(`${request.code}  ${requestSummary(request)}`)
+      return
+    }
     if (args.approve) {
-      await invoke('network.approveRequest', [args.approve, args.role])
-      console.log(args.role === 'viewer' ? 'Paired, view only.' : 'Paired, with full access.')
+      const request = findRequest(await waitingRequests(), args.approve)
+      await invoke('network.approveRequest', [request.id, args.role])
+      if (request.kind === 'host') console.log('Linked. Its agents can start threads here.')
+      else console.log(args.role === 'viewer' ? 'Paired, view only.' : 'Paired, with full access.')
       return
     }
     if (args.deny) {
-      await invoke('network.denyRequest', [args.deny])
+      await invoke('network.denyRequest', [findRequest(await waitingRequests(), args.deny).id])
       console.log('Declined.')
       return
     }
@@ -69,6 +82,24 @@ export const pairCommand = leaf('pair', {
     if (running && interactive()) await answerNearby(offerId, args.role)
   },
 })
+
+type WaitingRequest = NonNullable<NetworkStatus['requests']>[number]
+
+async function waitingRequests(): Promise<WaitingRequest[]> {
+  return ((await invoke('network.status')) as NetworkStatus).requests ?? []
+}
+
+/** The request the person means by the code they compared, spaced or not; an id, as older notices print, also works. */
+export function findRequest(requests: WaitingRequest[], named: string): WaitingRequest {
+  const digits = named.replace(/\D/g, '')
+  const found = requests.filter((request) => request.id === named || request.code.replace(/\D/g, '') === digits)
+  if (found.length !== 1) fail('No request shows that code. Run ramu pair --requests to see what is waiting.')
+  return found[0]!
+}
+
+const requestSummary = (request: WaitingRequest) =>
+  `${request.name || 'A device'} (${request.viaAccount ? 'through your Ramu account' : request.address})` +
+  (request.kind === 'host' ? ' wants its agents to work here' : ' wants to pair')
 
 function parseUrl(given: string): string {
   try {
@@ -125,7 +156,7 @@ async function answerNearby(offerId: string, as: 'owner' | 'viewer') {
     }
     answered.add(request.id)
     const allow = await confirm({
-      message: `${request.name || 'A device'} (${request.address}) wants to pair and shows ${request.code}. Allow?`,
+      message: `${requestSummary(request)} and shows ${request.code}. Allow?`,
       initialValue: false,
     })
     if (isCancel(allow)) process.exit(130)

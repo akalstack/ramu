@@ -271,6 +271,15 @@ export default function Pair() {
               </Notice>
             </View>
           ) : null}
+          {params.url && method === 'manual' && !problem ? (
+            <View style={{ width: '100%' }}>
+              <Notice tone="need" icon={CircleAlert} title={say('A link filled this in')}>
+                {say('Pair only if you expected it: this phone will connect to {0}.', {
+                  0: address.trim() || params.url,
+                })}
+              </Notice>
+            </View>
+          ) : null}
           {methods.length > 1 ? (
             <View
               accessibilityRole="tablist"

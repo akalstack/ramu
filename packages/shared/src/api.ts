@@ -2750,7 +2750,9 @@ export type PushEvents = {
   /** Nearby devices waiting for the person at this host to allow them. Sent only to apps on the host itself. */
   'pairing:requests': { requests: NetworkStatus['requests'] }
   /** A device signed in to this host's Ramu account that the host paired on its own. Sent only to apps on the host. */
-  'pairing:joined': { deviceId: string; name: string; role: 'owner' | 'viewer'; email: string; kind?: 'host' }
+  'pairing:joined': { deviceId: string; name: string; role: 'owner' | 'viewer'; kind?: 'host' }
+  /** A link to a host on the Ramu account waits there for a person, who allows the request showing `code`. */
+  'network:linking': { listedId: string; code: string }
   'pairBack:invites': { invites: import('./types').PairBackInvite[] }
   /** A paired device changed this host's devices. Sent only to apps on the host itself. */
   'devices:changed': import('./types').DeviceChange

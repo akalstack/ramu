@@ -70,6 +70,7 @@ import { looseInvoke } from '../../../runtime/settingsModel'
 import { formatChatDate, needsChatDate } from '@ramu/shared/chat/chatDates'
 import { withQuote } from '@ramu/shared/chat/asideDraft'
 import { forkedFrom } from '@ramu/shared/chat/threadFork'
+import { handOverAside } from '../../../runtime/asideQuestion'
 import { commitAndPush, pushBranch } from '../../../runtime/gitQuick'
 import { chooseCommitBranch } from '../../../runtime/commitBranchPrompt'
 import { STANDALONE, providerNames } from '../../../runtime/types'
@@ -2468,12 +2469,11 @@ function ChatView({
                             }
                             // "/aside question" (or "/btw") asks beside the chat: the agent keeps working and never sees it.
                             const side = /^\/(?:aside|btw)\s+(\S[\s\S]*)$/.exec(text.trim())
-                            if (side && !attachments?.length && chat.sessionId)
+                            if (side && !attachments?.length && chat.sessionId) {
                               // The side chat opens at once and asks it there, continuing the thread's one side chat.
-                              return router.push({
-                                pathname: '/chat/[id]/aside',
-                                params: { id: chat.id, ask: side[1]!.trim() },
-                              })
+                              handOverAside(chat.id, side[1]!.trim())
+                              return router.push({ pathname: '/chat/[id]/aside', params: { id: chat.id } })
+                            }
                             const excerpts = readTerminalDraft(latest().drafts, terminalKey)
                             // Comments on the diff go out with this message, as one request to the agent, as on the desktop.
                             if (attachedComments.length) {

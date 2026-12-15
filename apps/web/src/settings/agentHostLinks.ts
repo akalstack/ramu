@@ -25,7 +25,7 @@ export interface LinkTarget {
   name: string
   /** Connected from this window: linked through its own pairing, once that host allows Agents for it. */
   computer?: Computer & { url: string }
-  /** Listed in this host's Ramu account: linked without asking anyone, when that host allows it. */
+  /** Listed in this host's Ramu account: linked once a person there allows the request. */
   listed?: ListedHostInfo
 }
 

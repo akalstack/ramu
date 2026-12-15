@@ -104,6 +104,8 @@ export interface AccountStatus {
   }
   /** Whether this host is listed under Your hosts. */
   listed: boolean
+  /** Why the account service refuses to let this listed host answer, in its words; absent while it can. */
+  listingError?: string
   /** What this host does when a device on the same account asks to pair. */
   trust: AccountTrust
   /**

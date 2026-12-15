@@ -25,7 +25,7 @@ const openSection = (section: string) => window.dispatchEvent(new CustomEvent('r
 /** What the account adds, said where someone decides whether to sign in. */
 const BENEFITS = [
   'Back up settings so only your devices can open them',
-  'Your phone and other computers connect to your hosts without a code',
+  'Your phone and other computers find your hosts, and each pairs once you allow it',
   'A free Ramu Link address that reaches this host from anywhere',
 ]
 
@@ -142,11 +142,7 @@ function PendingSignIn({
 function HostOnAccount({ status }: { status: AccountStatus }) {
   const summary = !status.listed
     ? t('Not listed. Your other devices pair with a code.')
-    : status.trust === 'ask'
-      ? t('Listed. Devices on your account ask here before they connect.')
-      : status.trust === 'viewer'
-        ? t('Listed. Devices on your account connect with view-only access.')
-        : t('Listed. Devices on your account connect with full access.')
+    : t('Listed. Devices on your account ask here before they connect.')
   return (
     <SettingsRow>
       <SettingsLabel title={t('This host on your account')} help={summary} />
