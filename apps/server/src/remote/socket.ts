@@ -391,9 +391,11 @@ export function serveSockets(server: Server, host: SocketHost, options: SocketOp
         // Only data lines are events; SSE comments (keep-alives) have no meaning here.
         if (gone || !chunk.startsWith('data: ')) return true
         const json = chunk.slice(6).trimEnd()
-        if (!current) {
-          // Kept for the client's return, through the same filter it had when it left.
-          if (!wanted(json) || TERMINAL_STREAM.test(json)) return true
+        // Away, or closing before the close is reported: kept for the client's return, or it would come back to be told
+        // it missed nothing.
+        if (!current || current.readyState !== current.OPEN) {
+          // Kept through the same filter it had when it left.
+          if (!seat || !wanted(json) || TERMINAL_STREAM.test(json)) return true
           if (NEEDS_LIVE_CLIENT.test(json)) leave()
           else {
             keep(json)
@@ -401,7 +403,7 @@ export function serveSockets(server: Server, host: SocketHost, options: SocketOp
           }
           return true
         }
-        if (current.readyState !== current.OPEN || !wanted(json)) return true
+        if (!wanted(json)) return true
         // Held back while the client reads what is queued; it fetches what it missed once told to.
         if (catchingUp) {
           leftOut()
@@ -425,7 +427,9 @@ export function serveSockets(server: Server, host: SocketHost, options: SocketOp
         return current && !catchingUp ? queued() : 0
       },
       get destroyed() {
-        return gone || (!!current && (current.readyState === current.CLOSED || current.readyState === current.CLOSING))
+        // A closing connection whose seat can be taken back still takes events, to replay them.
+        const closed = !!current && (current.readyState === current.CLOSED || current.readyState === current.CLOSING)
+        return gone || (closed && (!seat || seat.ended))
       },
       // The host ends it (a revoked device, a reader too slow, shutdown): the seat is not kept for a return.
       destroy: () => {
@@ -488,8 +492,6 @@ export function serveSockets(server: Server, host: SocketHost, options: SocketOp
       })
       // A calls-only connection is attached too, listening to nothing, so revoking its device closes it like any stream.
       if (callsOnly) filter = { channels: new Set(), keys: new Map(), skip: new Map() }
-      // Attached again on a return: the device's address and token may have changed with its network.
-      host.attach(sink, req, taker)
       if (seat && resumeAfter !== null) {
         // Terminal windows start over, as on any new connection; the client fetches each terminal's own gap.
         windows.clear()
@@ -497,6 +499,8 @@ export function serveSockets(server: Server, host: SocketHost, options: SocketOp
         for (const event of seat.recent)
           if (event.n > resumeAfter) ws.send(`{"t":"event","n":${event.n},${event.json.slice(1)}`)
       }
+      // Attached again on a return: the device's address and token may have changed with its network.
+      host.attach(sink, req, taker)
       let inFlight = 0
       let alive = true
       let lastProbe = Date.now()

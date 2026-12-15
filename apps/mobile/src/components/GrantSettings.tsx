@@ -18,6 +18,7 @@ import type { useHostSettings } from '../runtime/useHostSettings'
 import { space } from '../theme'
 import { RowLabel, ToggleRow } from './SettingRows'
 import { Button, Card, Divider, Row, SectionLabel } from './ui'
+import { useHostChanges } from '../runtime/useHostChanges'
 
 type Host = ReturnType<typeof useHostSettings>
 type HostGrants = Omit<GrantInput, 'preferences'>
@@ -61,6 +62,7 @@ export function useHostGrants(hostId: string): [HostGrants, () => void] {
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps -- read again when the computer changes
   }, [hostId, store.invoke])
+  useHostChanges(hostId, ['connectors:changed', 'channels:changed', 'device:permissions'], read)
   useEffect(read, [read])
   return [state, read]
 }

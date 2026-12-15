@@ -15,6 +15,7 @@ import { GroupRow } from '../components/ListRow'
 import { CircleAlert } from '../icons'
 import { useHostChoice } from '../components/SettingsChrome'
 import { PullRefresh } from '../components/PullRefresh'
+import { useHostChanges } from '../runtime/useHostChanges'
 
 /**
  * Settings › Problems on the phone: the host's problem log, newest first. A problem opens in place with Copy for an
@@ -53,6 +54,13 @@ function ProblemLog({ host: chosen, subtitle, sheet }: ReturnType<typeof useHost
       .finally(() => setLoading(false))
   }, [host, invoke])
   useEffect(read, [read])
+  // Agents note and fix problems during their turns, so the log is read again as a turn ends.
+  useHostChanges(
+    host,
+    [],
+    read,
+    (channel, payload) => channel === 'agent:event' && payload.event.kind === 'state' && payload.event.state === 'idle',
+  )
   const { state, slow, refreshing } = useLoadState({ hasData: problems !== null, loading, offline: !host, error })
 
   const setStatus = (entry: ProblemSummary) => {

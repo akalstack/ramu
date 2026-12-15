@@ -889,7 +889,9 @@ export class SessionProcess {
     }
     // Bumped so work that began before the stop, such as a fallback in progress, sees it is stale.
     this.host.revisions.set(id, (this.host.revisions.get(id) ?? 0) + 1)
-    this.host.pauseQueue(id)
+    // A Stop holds what is queued. The service going down is not one: held then, an idle thread's waiting reports
+    // would stay held after the restart until the person sent something.
+    if (!this.host.shutdown()) this.host.pauseQueue(id)
     this.halt(id)
     // A turn the service's shutdown cuts off was not stopped by anyone: its state stays for the next start to read.
     if (interrupted && !this.host.shutdown() && !['failed', 'stopped'].includes(this.host.get(id).state))

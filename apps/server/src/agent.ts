@@ -716,15 +716,15 @@ export class AgentService {
     this.parts.providerWaits.clearProviderTimers()
     this.parts.goals.clearGoalTimers()
     this.parts.analysis.cancelAnalyses()
-    const { registry, store, dispatcher, process, recovery } = this.parts
+    const { registry, dispatcher, process, recovery } = this.parts
     const writing = this.all().filter((session) => WRITING_STATES.includes(session.state))
-    for (const id of new Set([...registry.live.keys(), ...registry.runners.keys()])) {
-      const paused = store.queuePaused(id)
-      process.stop(id)
-      if (preserveRecovery) dispatcher.updateQueue(id, store.queued(id), paused)
+    for (const id of new Set([...registry.live.keys(), ...registry.runners.keys()])) process.stop(id)
+    // Stopped on purpose, nothing resumes them at the next start: they were interrupted, not stopped by the person, and
+    // what waited behind their turn is held for the person.
+    if (!preserveRecovery) {
+      for (const session of writing) dispatcher.pauseQueue(session.id)
+      recovery.markInterrupted(writing.map((session) => session.id))
     }
-    // Stopped on purpose, nothing resumes them at the next start: they were interrupted, not stopped by the person.
-    if (!preserveRecovery) recovery.markInterrupted(writing.map((session) => session.id))
   }
 
   /** Independently running helpers per thread for list views, from one query. */

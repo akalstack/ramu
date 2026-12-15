@@ -30,7 +30,7 @@ vi.mock('@dnd-kit/sortable', () => ({
   sortableKeyboardCoordinates: {},
   arrayMove: () => ['b', 'a'],
 }))
-const { QueuedMessages } = await import('../src/views/agent/components/QueuedMessages')
+const { QueuedMessages, queuedModeLabel } = await import('../src/views/agent/components/QueuedMessages')
 const render = (readOnly: boolean, editingId: string | null = null) =>
   renderToStaticMarkup(
     createElement(QueuedMessages, {
@@ -167,4 +167,11 @@ it('draws a waiting message on one line, with one file glimpsed and the rest cou
   // The whole message stays readable on hover.
   expect(html).toContain('title="First line\n\nsecond   line"')
   expect(html).toContain('<span>+2</span>')
+})
+
+it('says a finished thread’s report held back for the others is not simply waiting for a turn to end', () => {
+  const report = { id: 'r', text: 'Done', mode: 'queue' as const, joins: true as const, brief: 'Tests: finished' }
+  expect(queuedModeLabel(report, false)).toMatchObject({ label: 'Goes with other reports' })
+  expect(queuedModeLabel(report, true)).toEqual({ label: 'Goes with the next message' })
+  expect(queuedModeLabel({ id: 'm', text: 'Hi', mode: 'queue' }, false)).toEqual({ label: 'Send when done' })
 })

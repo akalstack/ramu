@@ -30,6 +30,7 @@ import { ProviderIcon } from './Logos'
 import { Card, MarkedBar, Row, SectionLabel, Segmented, Sheet, T } from './ui'
 import { RowLabel } from './SettingRows'
 import { Hint } from './SettingRows'
+import { useHostChanges } from '../runtime/useHostChanges'
 
 const RANGES = ['1', '7', '30', '90'] as const
 type Range = (typeof RANGES)[number]
@@ -44,6 +45,14 @@ function useCostReports(days: number) {
     reports: { hostId: string; name: string; report: CostReport }[]
     missing: string[]
   } | null>(null)
+  const [spent, setSpent] = useState(0)
+  // A turn that ends has added to what was spent.
+  useHostChanges(
+    hosts.map((computer) => computer.id),
+    [],
+    () => setSpent((value) => value + 1),
+    (channel, payload) => channel === 'agent:event' && payload.event.kind === 'result',
+  )
   useEffect(() => {
     let live = true
     void Promise.all(
@@ -67,7 +76,7 @@ function useCostReports(days: number) {
     return () => {
       live = false
     }
-  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps -- keyed on the range, the hosts and whether each is online
+  }, [key, spent]) // eslint-disable-line react-hooks/exhaustive-deps -- keyed on the range, the hosts and whether each is online
   // Keeps the last reading while another period or host loads, so the page changes in place instead of blanking.
   return state
 }
