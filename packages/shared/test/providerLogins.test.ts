@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest'
 import {
   ACCOUNT_NAME_MAX,
   accountCustomName,
+  agentProviderLogins,
   changeLogins,
   cleanAccountName,
   onlyLoginOn,
+  resolveProviderLogin,
   type ProviderConfiguration,
 } from '../src/providers/providers'
 
@@ -102,5 +104,99 @@ describe('changing a provider’s logins', () => {
     const one = config({ binary: '', accounts: [{ id: 'work', enabled: false }] })
     expect(onlyLoginOn(one, 'claude-code', 'default')).toBe(true)
     expect(onlyLoginOn(one, 'claude-code', 'work')).toBe(false)
+  })
+})
+
+describe('listing and resolving logins for agents', () => {
+  const now = Date.UTC(2026, 11, 15, 12, 0, 0)
+  const reset = now + 2 * 3_600_000
+  const multi: ProviderConfiguration = {
+    'claude-code': {
+      binary: '',
+      defaultAccountName: 'Personal',
+      accounts: [
+        { id: 'work', name: 'Work' },
+        { id: 'off', name: 'Disabled', enabled: false },
+      ],
+      accountOrder: ['default', 'work', 'off'],
+    },
+    codex: {
+      binary: '',
+      accounts: [{ id: 'codex-team', name: 'Team Codex' }],
+    },
+  }
+
+  it('lists enabled logins with display name, default, apiKey and remaining room', () => {
+    const listed = agentProviderLogins(
+      'claude-code',
+      multi,
+      [
+        {
+          provider: 'claude-code',
+          accountId: 'default',
+          window: 'five_hour',
+          usedPercent: 25,
+          resetsAt: reset,
+          status: 'ok',
+          updatedAt: now,
+        },
+        {
+          provider: 'claude-code',
+          accountId: 'work',
+          window: 'five_hour',
+          usedPercent: 100,
+          resetsAt: reset,
+          status: 'limited',
+          updatedAt: now,
+        },
+      ],
+      {
+        apiKeyLogins: new Set(['claude-code:work']),
+        now,
+      },
+    )
+    expect(listed).toEqual([
+      {
+        id: 'default',
+        name: 'Personal',
+        default: true,
+        room: [{ window: 'five_hour', remainingPercent: 75, resetsAt: new Date(reset).toISOString() }],
+      },
+      {
+        id: 'work',
+        name: 'Work · API key',
+        apiKey: true,
+        room: [{ window: 'five_hour', remainingPercent: 0, resetsAt: new Date(reset).toISOString(), atLimit: true }],
+      },
+    ])
+  })
+
+  it('resolves by id, custom name, display name or email, and refuses disabled, restricted, wrong-provider or unknown logins', () => {
+    const logins = { 'claude-code': { default: { email: 'me@example.com' } } }
+    expect(resolveProviderLogin('Work', 'claude-code', multi, { logins })).toEqual({
+      accountId: 'work',
+      name: 'Work',
+    })
+    expect(resolveProviderLogin('work', 'claude-code', multi, { logins })).toEqual({
+      accountId: 'work',
+      name: 'Work',
+    })
+    expect(resolveProviderLogin('me@example.com', 'claude-code', multi, { logins })).toEqual({
+      accountId: 'default',
+      name: 'Personal',
+    })
+    expect(() => resolveProviderLogin('Disabled', 'claude-code', multi)).toThrow(/turned off/)
+    expect(() => resolveProviderLogin('Team Codex', 'claude-code', multi)).toThrow(/login for Codex, not Claude/)
+    expect(() => resolveProviderLogin('Ghost', 'claude-code', multi)).toThrow(/not an enabled Claude login/)
+    const restricted: ProviderConfiguration = {
+      'claude-code': {
+        ...multi['claude-code']!,
+        accounts: [
+          { id: 'work', name: 'Work', enabled: false },
+          { id: 'off', name: 'Disabled', enabled: false },
+        ],
+      },
+    }
+    expect(() => resolveProviderLogin('Work', 'claude-code', multi, { restricted })).toThrow(/identity/)
   })
 })

@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import { stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { HOST_FILES_REPO, localFileLink } from '@ramu/shared/workspace/fileLinks'
+import { currentFolderPath } from './chatFolderNames'
 import { listFolderFiles, resolveInRoot } from './files'
 import { listFiles } from './git'
 import type { Workspace } from './workspace'
@@ -61,7 +62,9 @@ async function fileLinkMatches(
   const written = localFileLink(href)
   if (!written) return []
   // A path from the home folder, as agents and shells write it, is that folder on this host.
-  const target = /^~[\\/]/.test(written.path) ? { ...written, path: join(homedir(), written.path.slice(2)) } : written
+  const home = /^~[\\/]/.test(written.path) ? { ...written, path: join(homedir(), written.path.slice(2)) } : written
+  // A path into the chat's folder written before the folder took the chat's title leads to where it is now.
+  const target = isAbsolute(home.path) ? { ...home, path: currentFolderPath(workspace, taskId, home.path) } : home
   const bindings = workspace.fileBindings(taskId),
     scope = workspace.agentScope(taskId)
   const candidates = isAbsolute(target.path)

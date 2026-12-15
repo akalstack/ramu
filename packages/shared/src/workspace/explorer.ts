@@ -1,6 +1,13 @@
-import type { DirEntry, WorktreeWorkspace } from '../types'
+import type { DirEntry, RepositoryBinding, WorktreeWorkspace } from '../types'
 export const explorerKey = (host: string, context: string, repo: string, path: string) =>
   JSON.stringify([host, context, repo, path])
+/**
+ * What an open file's text is read from, for telling when to read it again: a repository's checkout (another worktree
+ * of it holds another copy), or a thread's own folder wherever it is, since a chat's folder renamed after the chat holds
+ * the same files and an edit not saved yet must stay.
+ */
+export const fileSource = (binding: Pick<RepositoryBinding, 'taskId' | 'repoId' | 'cwd' | 'folderOnly'>): string =>
+  binding.folderOnly ? JSON.stringify([binding.taskId, binding.repoId]) : binding.cwd
 export const sortEntries = (entries: DirEntry[]) =>
   [...entries].sort((a, b) => (a.kind === b.kind ? a.path.localeCompare(b.path) : a.kind === 'dir' ? -1 : 1))
 export function projectExplorerContext(host: string, projectId: string): string {

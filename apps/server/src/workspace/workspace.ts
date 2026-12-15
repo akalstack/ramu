@@ -6,9 +6,17 @@ import { branchForTitle, validBranchName, type BranchChoice } from '@ramu/shared
 import { StaleRead } from '../background/staleRead'
 import { forgetReadOnly } from '../agent/readOnlyThreads'
 import { scopeKey } from '../background/threadScopes'
-import { channelThreadKey, conversationThreadKey, keptThreadKey } from './channelThreads'
+import { channelThreadKey, conversationThreadKey, isInAppChat, keptThreadKey } from './channelThreads'
 import { ChoreTrash } from '../background/choreTrash'
-import { allocateFolder, ramuFolder, removeIfEmpty, threadFolderKey } from './ramuFolder'
+import {
+  allocateFolder,
+  folderIdentity,
+  folderNamingKey,
+  ramuFolder,
+  removeIfEmpty,
+  threadFolderKey,
+  type FolderNaming,
+} from './ramuFolder'
 import { KeyedLock } from '../ipc/keyedLock'
 import { eachLimited } from '../eachLimited'
 import { randomUUID } from 'node:crypto'
@@ -754,8 +762,12 @@ export class Workspace {
       .run(t, id)
     this.db.prepare('DELETE FROM task_title_jobs WHERE task_id = ?').run(id)
     this.db.prepare('DELETE FROM task_title_waits WHERE task_id = ?').run(id)
+    this.titled?.(id, 'manual')
     return this.getTask(id)
   }
+
+  /** Told after a thread's title changes, by the person (`manual`) or by naming (`generated`). Set by the host. */
+  titled?: (taskId: string, kind: 'manual' | 'generated') => void
 
   /** Apply only to the captured revision; deliberate edits and newer requests always win. */
   setGeneratedTitle(
@@ -769,13 +781,13 @@ export class Workspace {
     this.getTask(id)
     const cleaned = cleanLabel(title)
     if (!cleaned) return this.getTask(id)
-    this.db
+    const applied = this.db
       .prepare(
         `UPDATE tasks SET title = ?, title_source = ?, title_revision = title_revision + 1,
         title_generation_state = 'complete', title_needs_refinement = ?
         WHERE id = ? AND (title_source != 'manual' OR ?) AND (? IS NULL OR title_revision = ?)`,
       )
-      .run(cleaned, source, needsRefinement ? 1 : 0, id, force ? 1 : 0, revision ?? null, revision ?? null)
+      .run(cleaned, source, needsRefinement ? 1 : 0, id, force ? 1 : 0, revision ?? null, revision ?? null).changes
     this.db
       .prepare(
         'DELETE FROM task_title_jobs WHERE task_id = ? AND revision < (SELECT title_revision FROM tasks WHERE id = ?)',
@@ -786,6 +798,7 @@ export class Workspace {
         'DELETE FROM task_title_waits WHERE task_id = ? AND revision < (SELECT title_revision FROM tasks WHERE id = ?)',
       )
       .run(id, id)
+    if (applied) this.titled?.(id, 'generated')
     return this.getTask(id)
   }
 
@@ -975,6 +988,7 @@ export class Workspace {
         `pull-request-review:${id}`,
         threadFolderKey(id),
         PLACE_KEY + id,
+        folderNamingKey(id),
         channelThreadKey(id),
         conversationThreadKey(id),
         // Messages held for another thread's delivery.
@@ -1541,7 +1555,8 @@ export class Workspace {
   /**
    * The folder a context with no project works in, or null when it has none yet and `allocate` is off. The No project
    * view uses the Ramu folder itself. Each other thread gets `<Ramu folder>/<its title>` the first time it
-   * needs one, remembered so a rename does not move it; a thread that already had a folder among Ramu's data keeps it.
+   * needs one, remembered so a rename does not move it (a chat's does, see `ChatFolderNames`); a thread that already had
+   * a folder among Ramu's data keeps it.
    */
   private noProjectFolder(ctx: string, allocate: boolean): string | null {
     const existing = (folder: string) => {
@@ -1564,6 +1579,11 @@ export class Workspace {
       new Set(claimed.map((row) => resolve(JSON.parse(row.value) as string))),
     )
     this.setAppState(threadFolderKey(task.id), folder)
+    // A chat made before it has a title ("New chat") gets its folder now, for its first message; its title names it later.
+    this.setAppState(folderNamingKey(task.id), {
+      ...folderIdentity(folder),
+      provisional: isInAppChat(this.db, task.id) && this.titleSource(task.id) === 'prompt',
+    } satisfies FolderNaming)
     return folder
   }
 

@@ -66,6 +66,7 @@ import {
   type RoomCounts,
 } from '@ramu/shared/resources'
 import { isConversationThread, isInAppChat, threadChatApp } from './workspace/channelThreads'
+import { ChatFolderNames } from './workspace/chatFolderNames'
 import { InAppChat } from './connectors/channels/inAppChat'
 import { AGENT_DAEMON_IDLE_MS, processRoots } from './agent/processOwners'
 import { agentThreadOf, terminalCalls } from './background/terminalCalls'
@@ -1247,6 +1248,22 @@ const terminals = new TerminalService(
   new SqliteBackgroundTerminalHistory(db),
 )
 setAcpTerminalService(terminals, { queue: commandQueue, projectCommands: projectHeavyCommands })
+// A chat's folder takes the chat's title once it has one; agents, terminals and every device follow it.
+const chatFolders = new ChatFolderNames(db, workspace, {
+  followAgents: (taskId, realFrom, move) => agents.followFolder(taskId, realFrom, move),
+  commandsRunning: (taskId) => terminals.commandsRunning(taskId),
+  followTerminals: (taskId, move) => terminals.followFolder(taskId, move.realFrom, move.realTo),
+  moved: (taskId, move) => {
+    dispatcher.releaseWatchers(taskId)
+    send('workspace:changed', {})
+    // Devices that watch the old folder (the phone's Explorer and file viewer, open files) read their folder again.
+    send('fs:changed', { cwd: move.realFrom, path: '' })
+    send('term:changed', { taskId })
+  },
+})
+workspace.titled = (taskId, kind) => {
+  if (chatFolders.titled(taskId, kind)) threadWork.wake()
+}
 agents.commandWakes = commandWakes
 agents.commandQueue = commandQueue
 const testDevices = new TestDevices(() => workspace.getAppState<boolean>('test-devices:enabled', false) === true, {
@@ -4341,7 +4358,7 @@ const mcpHttp = createServer(async (req, res) => {
     'agent_models',
     {
       description:
-        "List this host's providers and their current models with the handles thread_start's model takes, at most eight per provider (the default first); subagent is what your own sub-agent tool takes for a model delegate runs natively. query narrows models by name, handle or provider. A provider marked unavailable cannot run a thread now. host lists another host's models instead, for model on thread_start with that host.",
+        "List this host's providers, their current models (with the handles thread_start's model takes, at most eight per provider, default first), and their enabled logins (id, display name, default, apiKey, and remaining usage room per window when known) for thread_start's login; subagent is what your own sub-agent tool takes for a model delegate runs natively. query narrows models by name, handle or provider. A provider marked unavailable cannot run a thread now. host lists another host's models instead, for model on thread_start with that host.",
       inputSchema: { query: z.string().max(80).optional(), host: z.string().min(1).max(100).optional() },
     },
     async ({ query, host }, extra) => {
@@ -4349,7 +4366,7 @@ const mcpHttp = createServer(async (req, res) => {
         return result(
           host
             ? await threads.modelsOn(host, query, { sessionId: source.id, signal: extra.signal })
-            : await agents.agentModels(query),
+            : await agents.agentModels(query, source.taskId),
         )
       } catch (error) {
         return {
@@ -5058,7 +5075,15 @@ const tick = setInterval(() => {
  * after a turn) follows sessions and background work, so it runs when one of them changes, at most once a second; the
  * sweep covers anything that changes without saying so.
  */
-const threadWork = new WakeSweep(() => threads.tick(), 1_000, 15_000)
+const threadWork = new WakeSweep(
+  () =>
+    Promise.all([
+      threads.tick(),
+      chatFolders.tick().catch((error: unknown) => console.error('Chat folder names:', error)),
+    ]).then(() => {}),
+  1_000,
+  15_000,
+)
 threadWake.changed = () => threadWork.wake()
 const sessionWork = new WakeSweep(async () => {
   await Promise.all([

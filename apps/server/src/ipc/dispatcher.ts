@@ -84,6 +84,10 @@ export function createDispatcher(host: RuntimeHost, services: Services) {
       announceWorkspaceChange(method)
       return result
     },
+    /** A thread's folder moved: its watchers close, and the next read of its folders watches the new place. */
+    releaseWatchers(taskId: string) {
+      ctx.watchers.release(taskId)
+    },
     close() {
       ctx.workspace.settingsStore?.close()
       ctx.providers.close()

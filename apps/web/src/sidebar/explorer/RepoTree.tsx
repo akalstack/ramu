@@ -136,7 +136,10 @@ export function RepoTree({
   const outermost = (paths: string[]) =>
     paths.filter((path) => !paths.some((parent) => path !== parent && path.startsWith(`${parent}/`)))
   const here: TreeItems = { hostId: host.id, taskId, repoId: binding.repoId, cwd: binding.cwd, paths: [] }
-  const sameCheckout = (items: TreeItems) => items.hostId === host.id && items.cwd === binding.cwd
+  /** Where picked items are now: a chat's folder may have taken the chat's title since they were picked. */
+  const cwdOf = (items: TreeItems) =>
+    (items.hostId === host.id && ws.binding(items.taskId, items.repoId)?.cwd) || items.cwd
+  const sameCheckout = (items: TreeItems) => items.hostId === host.id && cwdOf(items) === binding.cwd
   const setClip = (paths: string[], cut: boolean) => {
     if (!paths.length) return
     const clip: Clip = { ...here, paths, cut }
@@ -241,7 +244,7 @@ export function RepoTree({
           taskId,
           binding.repoId,
           dir,
-          source.kind === 'system' ? paths : paths.map((path) => `${source.cwd}/${path}`),
+          source.kind === 'system' ? paths : paths.map((path) => `${cwdOf(source)}/${path}`),
         )
         if (move && owner) {
           const affected = viewsWithin(paths, owner)
