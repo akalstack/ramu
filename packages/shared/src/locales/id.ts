@@ -11925,6 +11925,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Encrypted end to end': 'Terenkripsi ujung ke ujung',
   'Connect once on your network, or pair again, to encrypt this connection end to end.':
     'Sambungkan sekali lewat jaringanmu, atau pasangkan lagi, agar sambungan ini terenkripsi ujung ke ujung.',
+  'Suggesting…': 'Mencari saran…',
+  'Could not suggest a name: {0}': 'Tidak bisa menyarankan nama: {0}',
+  'Could not save the name: {0}': 'Tidak bisa menyimpan nama: {0}',
+  'The name is only saved when you tap Save.': 'Nama baru disimpan hanya saat kamu mengetuk Simpan.',
+  'Could not rename the theme': 'Tidak bisa mengganti nama tema',
   'Change model for this chat and its threads…': 'Ganti model untuk chat ini dan thread di bawahnya…',
   'Change model for this chat and its threads': 'Ganti model untuk chat ini dan thread di bawahnya',
   'Change model for {0} selected items': 'Ganti model untuk {0} item yang dipilih',

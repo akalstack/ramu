@@ -542,3 +542,18 @@ it('does not spend the single refinement on an English or Indonesian greeting re
   await flush()
   expect(draft).toHaveBeenCalledTimes(2)
 })
+
+describe('suggesting a title', () => {
+  it('returns a draft without storing it or starting a job', async () => {
+    const suggested = await titles.suggest('task', DEFAULT_AGENT_SETTINGS)
+    expect(suggested).toEqual({ title: 'Prevent duplicate payment retries' })
+    expect(workspace.getTask('task').title).toBe('Use two agents to fix duplicate payment retries')
+    expect(db.prepare('SELECT COUNT(*) AS n FROM task_title_jobs').get()).toEqual({ n: 0 })
+    expect(changed).not.toHaveBeenCalled()
+  })
+
+  it('says so when no useful title came back', async () => {
+    draft.mockResolvedValueOnce(null)
+    await expect(titles.suggest('task', DEFAULT_AGENT_SETTINGS)).rejects.toThrow('Could not generate a useful title')
+  })
+})
