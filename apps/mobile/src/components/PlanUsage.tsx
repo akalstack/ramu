@@ -15,7 +15,14 @@ import {
   type ChosenPlan,
   type LoginRow,
 } from '@ramu/shared/usageAcrossHosts'
-import { usagePace, usagePercent, usageStale, usageTone, usageWindow } from '@ramu/shared/usage/presentation'
+import {
+  groupReadingsByPlan,
+  usagePace,
+  usagePercent,
+  usageStale,
+  usageTone,
+  usageWindow,
+} from '@ramu/shared/usage/presentation'
 import { useStore } from '../runtime/store'
 import { useAccountLogins } from '../runtime/useAccountLogins'
 import { useAccountLabel } from '../runtime/accountNames'
@@ -29,7 +36,7 @@ import { afterDismissals } from '../runtime/presentation'
 import { saysChanged } from '../runtime/hostSubscription'
 
 /** One limit window inside a login's card, which names the plan and how fresh its readings are once for all of them. */
-function PlanUsageReading({ reading: r }: { reading: UsageReading }) {
+function PlanUsageReading({ reading: r, hideScope = false }: { reading: UsageReading; hideScope?: boolean }) {
   const { c } = useTheme()
   const { language } = useStore()
   const say = useSay()
@@ -68,7 +75,7 @@ function PlanUsageReading({ reading: r }: { reading: UsageReading }) {
     <View style={{ paddingHorizontal: space.m, paddingVertical: space.s, gap: space.s }}>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s }}>
         <T size={font.cardTitle} weight="500" style={{ flex: 1 }} numberOfLines={1}>
-          {usageWindow(r, false, language)}
+          {usageWindow(hideScope ? { ...r, scope: undefined } : r, false, language)}
         </T>
         {percent === null ? (
           <T tone="text2" size={font.caption}>
@@ -115,10 +122,6 @@ function relative(at: number, say: ReturnType<typeof useSay>, id: boolean): stri
   if (hours < 24) return say('{0} h ago', { 0: hours })
   return new Date(at).toLocaleDateString(id ? 'id-ID' : 'en-US')
 }
-
-/** Windows in reading order: the short window, then the weekly or monthly allowance, then model-specific ones. */
-const windowOrder = (reading: UsageReading) =>
-  (reading.scope ? 2 : 0) + (reading.window === 'five_hour' ? 0 : reading.window === 'quota' ? 1.5 : 1)
 
 /** Each provider's sign-in emails by account id, from a host's logins, for matching a login across hosts. */
 /** Each login's own id at its provider, which is how one account signed in on two hosts is listed once. */
@@ -465,7 +468,7 @@ function LoginCard({
   const say = useSay()
   const now = Date.now()
   const stale = offline || row.readings.every((reading) => usageStale(reading, now))
-  const readings = [...row.readings].sort((a, b) => windowOrder(a) - windowOrder(b))
+  const groups = groupReadingsByPlan(row.readings)
   return (
     <View style={{ paddingVertical: space.s }}>
       <View style={{ paddingHorizontal: space.m, paddingTop: space.xs, gap: space.xs }}>
@@ -488,18 +491,26 @@ function LoginCard({
           </T>
         ) : null}
       </View>
-      {/* Two limits, the short window and the weekly one, sit side by side as on the desktop: both read at a glance
-          and the card is half as tall. More than two, or a wide text size, stack. */}
-      <View style={readings.length === 2 ? { flexDirection: 'row' } : undefined}>
-        {readings.map((reading) => (
-          <View
-            key={`${reading.window}:${reading.scope ?? ''}`}
-            style={readings.length === 2 ? { flex: 1 } : undefined}
-          >
-            <PlanUsageReading reading={reading} />
+      {groups.map((group) => (
+        <View key={group.scope ?? '__default'}>
+          {group.scope ? (
+            <View style={{ paddingHorizontal: space.m, paddingTop: space.s }}>
+              <T size={font.caption} weight="600" numberOfLines={1}>
+                {group.scope}
+              </T>
+            </View>
+          ) : null}
+          {/* Two limits in a plan, the short window and the weekly one, sit side by side as on the desktop: both read
+              at a glance and the card is half as tall. More than two, or a wide text size, stack. */}
+          <View style={group.readings.length === 2 ? { flexDirection: 'row' } : undefined}>
+            {group.readings.map((reading, index) => (
+              <View key={`${reading.window}:${index}`} style={group.readings.length === 2 ? { flex: 1 } : undefined}>
+                <PlanUsageReading reading={reading} hideScope={group.scope !== null} />
+              </View>
+            ))}
           </View>
-        ))}
-      </View>
+        </View>
+      ))}
     </View>
   )
 }

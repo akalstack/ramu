@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { transcript } from '../src/runtime/transcript.ts'
+import { conversationRows } from '../src/runtime/toolCallRows.ts'
+import { foldTurns } from '../src/runtime/turns.ts'
 
 const use = (toolUseId, name, input) => ({
   kind: 'tool-use',
@@ -30,13 +32,78 @@ test("Ramu's own tools read as what they did, with their facts, not as raw tool 
   )
 })
 
-test('calls that already have a card in the chat stay out of the tool rows unless they failed', () => {
-  const quiet = transcript([use('q1', 'mcp__ramu__ask_user', { questions: [] }), done('q1')])
-  assert.equal(quiet.filter((item) => item.kind === 'tool').length, 0)
-  const failed = transcript([use('q2', 'mcp__ramu__ask_user', { questions: [] }), done('q2', true)])
+test('card-producing calls render once as their card; calls without a card render as compact tool rows', () => {
+  // With a paired question event, the question row IS the row (no duplicate tool row).
+  const withQuestion = transcript([
+    use('q1', 'mcp__ramu__ask_user', { questions: [{ question: 'Pick one', options: [] }] }),
+    { kind: 'question', requestId: 'req-1', questions: [{ question: 'Pick one', options: [] }] },
+    done('q1'),
+  ])
+  assert.deepEqual(
+    withQuestion.map((item) => item.kind),
+    ['question'],
+  )
+
+  // Without a question event (or when failed), ask_user renders a compact tool row.
+  const withoutQuestion = transcript([use('q2', 'mcp__ramu__ask_user', { questions: [] }), done('q2')])
+  assert.equal(withoutQuestion.filter((item) => item.kind === 'tool').length, 1)
+  assert.equal(withoutQuestion[0].ramu.done, 'Asked a question')
+  const failed = transcript([use('q3', 'mcp__ramu__ask_user', { questions: [] }), done('q3', true)])
   assert.equal(failed.filter((item) => item.kind === 'tool').length, 1)
-  const goal = transcript([use('g1', 'mcp__ramu__set_goal', { objective: 'Ship it' }), done('g1')])
-  assert.equal(goal.filter((item) => item.kind === 'tool').length, 1)
+
+  // thread_start, show_ui, routine_create, advisor with cards render once as their card.
+  const withCards = transcript([
+    use('ts1', 'mcp__ramu__thread_start', { threads: [{ title: 'Worker' }] }),
+    { kind: 'threads-started', threads: [{ taskId: 't1', title: 'Worker', projectName: 'ramu' }] },
+    done('ts1'),
+    use('ui1', 'mcp__ramu__show_ui', { messages: [{ createSurface: { surfaceId: 's1' } }] }),
+    { kind: 'inline-ui', surface: { surfaceId: 's1', revision: 1, components: [], dataModel: {} } },
+    done('ui1'),
+    use('rc1', 'mcp__ramu__routine_create', { name: 'Daily check' }),
+    { kind: 'routine', routine: { id: 'r1', name: 'Daily check' } },
+    done('rc1'),
+    use('adv1', 'mcp__ramu__advisor', { focus: 'Review' }),
+    { kind: 'threads-started', threads: [{ taskId: 't2', title: 'Advice', projectName: 'ramu' }] },
+    done('adv1'),
+  ])
+  assert.deepEqual(
+    withCards.map((item) => item.kind),
+    ['threads', 'inline-ui', 'routine', 'threads'],
+  )
+
+  // Goal calls, question_status, close_question, pause routine_update, advisor reuse stay grouped as one tool group
+  // without a duplicate GoalNote, and hide when tool calls are hidden.
+  const goalObj = { id: 'g1', objective: 'Ship it', status: 'active', turns: 0, reason: '', updatedAt: 1 }
+  const rows = transcript([
+    { kind: 'user', text: 'Work on it', at: 1 },
+    use('g1', 'mcp__ramu__set_goal', { objective: 'Ship it', continuationReason: 'Multi-step' }),
+    { kind: 'goal', goal: goalObj },
+    done('g1'),
+    use('qs1', 'mcp__ramu__question_status', { requestId: 'req-1' }),
+    done('qs1'),
+    use('cq1', 'mcp__ramu__close_question', { requestId: 'req-1', reason: 'Done' }),
+    done('cq1'),
+    use('ru1', 'mcp__ramu__routine_update', { id: 'r1', paused: true }),
+    done('ru1'),
+    use('adv2', 'mcp__ramu__advisor', { focus: 'Follow-up' }),
+    done('adv2'),
+    use('g2', 'mcp__ramu__update_goal', { status: 'paused', reason: 'Hold' }),
+    { kind: 'goal', goal: { ...goalObj, status: 'paused' } },
+    done('g2'),
+  ])
+  assert.deepEqual(
+    rows.map((item) => item.kind),
+    ['user', 'tool', 'tool', 'tool', 'tool', 'tool', 'tool'],
+  )
+  assert.equal(rows[1].ramu.done, 'Set a goal')
+  assert.equal(rows[6].ramu.done, 'Paused the goal')
+  // Consecutive tool rows fold into one group and hide under Hide tool calls.
+  const folded = foldTurns(rows, true, false)
+  assert.equal(folded.filter((item) => item.kind === 'tools').length, 1)
+  assert.deepEqual(
+    conversationRows(folded, 'hidden').map((item) => item.kind),
+    ['user'],
+  )
 })
 
 test("a sub-agent's report back is its own card, not text the person typed", () => {

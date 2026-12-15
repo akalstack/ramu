@@ -33,6 +33,7 @@ vi.mock('@/components/desktop-button', () => ({
     return createElement('button', props)
   },
 }))
+vi.mock('../src/ipc', () => ({ invoke: vi.fn() }))
 vi.mock('../src/dataQueries', () => ({ ipcQueryKeyOn: (...args: unknown[]) => args, cachedDataOn: () => undefined }))
 vi.mock('../src/git/hostQuery', () => ({
   queryInvokerFor: () => () => {

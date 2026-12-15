@@ -8,7 +8,7 @@ import { interactiveRevisions, interactiveSuccessor, interactiveUpdates } from '
 import { foregroundCommands, helperGroups } from '@ramu/shared/chat/helperPresentation'
 import { toolKind } from '@ramu/shared/chat/agentTools'
 import { visibleMessage } from '@ramu/shared/chat/visibleMessage'
-import { describeRamuTool, normalizeToolUse, ramuTool, ramuToolHasOwnUi } from '@ramu/shared/chat/ramuTools'
+import { describeRamuTool, normalizeToolUse, ramuPairedCalls, ramuTool } from '@ramu/shared/chat/ramuTools'
 import { stripMemoryMarks, turnMemory } from '@ramu/shared/chat/memoryUse'
 import { fileToolDiffs, fileToolLine } from '@ramu/shared/chat/fileTools'
 import type { Chat, ToolKind, TranscriptItem, TranscriptToolApproval } from './types'
@@ -187,11 +187,14 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       helperEvents.set(e.agentId, own)
     }
   }
-  // As on the desktop, the call that started a sub-agent is the helper row it produced, not a tool row of its own.
+  // As on the desktop, a call represented by its own rendered card (started threads, inline UI, routines, questions, sub-agents)
+  // uses that card as its row; failed calls and calls without a card stay as compact tool rows.
   const agentCalls = new Set(
     events.flatMap((e) => (e.kind === 'agent' && e.taskType !== 'local_bash' && e.toolUseId ? [e.toolUseId] : [])),
   )
-  const ownPlace = (e: Extract<AgentEvent, { kind: 'tool-use' }>) => ramuToolHasOwnUi(e) || agentCalls.has(e.toolUseId)
+  const { cardCalls, pairedGoals } = ramuPairedCalls(events)
+  const ownPlace = (e: Extract<AgentEvent, { kind: 'tool-use' }>) =>
+    cardCalls.has(e.toolUseId) || agentCalls.has(e.toolUseId)
   const visibleTools = new Set<string>()
   for (const e of events) {
     if (e.agentId || e.kind !== 'tool-use') continue
@@ -243,7 +246,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
                 }
               : { kind: 'note', id, icon: 'card', ...noteTitle('From a card'), detail: pressed!.summary },
       )
-    } else if (e.kind === 'goal' && goals.has(e)) {
+    } else if (e.kind === 'goal' && goals.has(e) && !pairedGoals.has(e)) {
       const { type, goal } = goals.get(e)!
       const [verb, values] = goalNoteCopy({ type, goal })
       items.push({
@@ -404,6 +407,9 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       })
     else if (e.kind === 'tool-use') {
       const result = results.get(`:${e.toolUseId}`)
+      const failedCall = result ? result.isError : e.status === 'failed'
+      // As on desktop, a call represented by its own rendered card uses that card as its row; a failed call stays.
+      if (ownPlace(e) && !failedCall) return
       const matched = toolApprovals.get(e.toolUseId)
       const approvalKey = matched ? `${matched.event.requestId}:${matched.outcome}:${matched.pattern ?? ''}` : ''
       const known = settledTools.get(e)
@@ -412,9 +418,6 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         positions.set(known.item, index)
         return
       }
-      const failedCall = result ? result.isError : e.status === 'failed'
-      // As on desktop, a question, goal, routine or sub-agent call has its own place in the chat; a failed one stays.
-      if (ownPlace(e) && !failedCall) return
       const tool = normalizeToolUse(e)
       const call = ramuTool(tool)
       const ramu = call ? describeRamuTool(call, result) : undefined

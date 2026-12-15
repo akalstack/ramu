@@ -59,6 +59,7 @@ import * as modelLabels from '../../../packages/shared/src/providers/modelLabel.
 import * as providerNames from '../../../packages/shared/src/providers/providers.ts'
 import * as matchWords from '../../../packages/shared/src/search/matchWords.ts'
 import { test } from 'node:test'
+import { messageActionEntries, hasMoreMessageActions } from '../src/runtime/messageActions.ts'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -345,6 +346,8 @@ function load(file, os, given = {}, globals = {}) {
         return { accessLevelIcon: (level) => mocks['lucide-react-native'][`AccessLevel${level}`] }
       // Logins name themselves only when a host answers; tests that need names supply them.
       if (id.endsWith('/useAccountLogins')) return { useAccountLogins: () => ({}) }
+      // A single login on, as for most people: no login badge, unless a test gives one.
+      if (id === './LoginBadge') return { LoginBadge: 'LoginBadge', useThreadLoginBadge: () => null }
       // Login names follow the shared rules with names hidden, until a test shows them.
       if (id.endsWith('/runtime/accountNames'))
         return {
@@ -577,7 +580,7 @@ function load(file, os, given = {}, globals = {}) {
 }
 function nodes(tree) {
   if (!tree || typeof tree !== 'object') return []
-  return [tree, ...[tree.props?.children].flat(Infinity).flatMap(nodes)]
+  return [tree, ...[tree.props?.children, tree.props?.footer].flat(Infinity).flatMap(nodes)]
 }
 function find(tree, type) {
   return nodes(tree).find((node) => node.type === type)
@@ -2928,7 +2931,7 @@ test('workspace catalogs discard late hosts, explain failures and clear disconne
 })
 
 for (const os of ['ios', 'android']) {
-  test(`${os} Rename offers Suggest a name, shows the host's naming, and asks for a name once`, async () => {
+  test(`${os} Rename offers a suggestion that only fills the field, and Save is the one thing that stores a name`, async () => {
     const hooks = hookHarness()
     const calls = []
     const request = deferred()
@@ -2949,6 +2952,8 @@ for (const os of ['ios', 'android']) {
       '../runtime/identities': { useHostIdentities: () => null, projectIdentity: () => null },
       '../runtime/store': { useStore: () => store },
       './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+      './NameForm': { NameForm: 'NameForm' },
+      '../runtime/renameDraft': { suggestName: (calls) => calls.suggest() },
       '../runtime/groupRuns': { runsBy },
     })
     let chat = {
@@ -2965,23 +2970,24 @@ for (const os of ['ios', 'android']) {
     }
     let rename = true
     const render = () => hooks.render(() => ChatActionsSheet({ chat, open: true, rename, onClose() {} }))
-    const button = (tree, label) => nodes(tree).find((node) => node.type === 'Button' && node.props.title === label)
+    const form = (tree) => nodes(tree).find((node) => node.type === 'NameForm')
     // The form opens with the sheet, once its effect has run.
     render()
-    assert.equal(button(render(), 'Naming thread').props.disabled, true)
+    // While the host names the thread by itself there is nothing to suggest, but the field stays editable.
+    assert.equal(form(render()).props.suggest, undefined)
+    assert.equal(form(render()).props.disabled, false)
     chat = { ...chat, titleGenerationState: 'failed' }
-    const suggest = button(render(), 'Suggest a name')
-    assert.equal(suggest.props.disabled, false)
-    suggest.props.onPress()
-    suggest.props.onPress()
-    assert.equal(calls.length, 1)
-    assert.deepEqual(calls[0].slice(0, 3), ['remote', 'tasks.generateTitle', 'task'])
-    assert.equal(calls[0][4], true)
+    const { suggest, onSave } = form(render()).props
     request.resolve({ title: 'New title' })
-    await settle()
-    assert.equal(nodes(render()).find((node) => node.props?.placeholder === 'Thread title').props.value, 'New title')
+    assert.equal((await suggest()).title, 'New title')
+    // Asking only drafts a name: no rename, no save, nothing stored on the host.
+    assert.deepEqual(
+      calls.map((call) => call[1]),
+      ['tasks.suggestTitle'],
+    )
+    assert.equal(typeof onSave, 'function')
     online = false
-    assert.equal(button(render(), 'Suggest a name').props.disabled, true)
+    assert.equal(form(render()).props.disabled, true)
     // The sheet lists the thread's actions in the shared menu's order, as the desktop does; naming is in Rename only.
     online = true
     rename = false
@@ -3924,18 +3930,24 @@ test('the account row shows only while the model’s provider has several logins
   const { AccountRow } = load('components/AccountRows.tsx', 'ios', {
     '../runtime/store': { useStore: () => ({ appPreferences: { a: { providerBinaries: {} } } }) },
     '../runtime/useAccountLogins': { useAccountLogins: () => ({}) },
-    '../runtime/accountNames': { useAccountLabel: () => (_provider, id) => id },
+    '../runtime/accountNames': { useAccountLabel: () => (_provider, id) => id, useAccountNamesShown: () => true },
     './AccountNamesToggle': { AccountNamesToggle: 'AccountNamesToggle' },
     '../i18n': { useSay: () => (text) => text },
     '@ramu/shared/providers/providers': {
       providerName: (provider) => provider,
       providerAccountOrder: (_config, provider) => accounts[provider],
-      startingAccountId: (_config, provider, id) => id ?? accounts[provider][0],
+    },
+    '@ramu/shared/providers/loginBadge': {
+      threadLogin: (_config, provider, id) => (accounts[provider].length > 1 ? (id ?? accounts[provider][0]) : null),
+      loginBadge: (_config, _provider, id) => ({ letter: id[0].toUpperCase(), color: 0 }),
     },
   })
   const row = (provider) => AccountRow({ computerId: 'a', provider, onPress() {} })
   assert.equal(row('claude-code').props.accessibilityLabel, 'Account: work')
   assert.equal(typeof row('claude-code').props.onPress, 'function')
+  // The login's badge, the same one the composer's chip and the thread's details show.
+  const badge = row('claude-code').props.children.find((child) => child?.type === 'LoginBadge')
+  assert.deepEqual(badge.props.badge, { letter: 'W', color: 0 })
   // Another provider's logins never put a row under a model with a single one.
   assert.equal(row('codex'), null)
 })
@@ -3988,8 +4000,8 @@ test('the account list carries the picker’s eye toggle and names each login as
     '@ramu/shared/providers/providers': {
       providerName: () => 'Claude',
       providerAccountOrder: () => ['default', 'work'],
-      startingAccountId: () => 'default',
     },
+    '@ramu/shared/providers/loginBadge': { threadLogin: () => 'default' },
   })
   const group = AccountRows({ computerId: 'a', provider: 'claude-code', model: 'opus', onPick() {} })
   assert.equal(group.props.right.type, 'AccountNamesToggle')
@@ -6560,6 +6572,7 @@ function chatView() {
       useContext: () => openContext,
     },
     '../runtime/store': { useStore: () => store },
+    '../runtime/messageActions': { messageActionEntries, hasMoreMessageActions },
     '@ramu/shared/i18n': { translate: (_language, text) => text },
     '../i18n': { useT: () => ({}), fill: (text) => text },
     './ui': { ...components, tap() {}, T: 'T', Card: 'Card' },
@@ -9367,8 +9380,11 @@ test('the Issues tab says why it is empty: an older host, every host offline, or
           ...issues,
           reload: async () => {},
         }),
+        useIssueSearch: () => ({ answered: [], failed: [], searching: false, reload: async () => {} }),
       },
       './LoadMoreRow': { LoadMoreRow: 'LoadMoreRow' },
+      './ListSearch': { ListSearch: 'ListSearch' },
+      './Spinner': { Spinner: 'Spinner' },
       '../runtime/identities': {
         useIdentityView: () => ({ choices: null, only: null, toggle() {}, shows: () => true }),
       },
@@ -9598,58 +9614,82 @@ for (const os of ['ios', 'android']) {
 }
 
 for (const os of ['ios', 'android']) {
-  test(`${os} viewer message menus keep copy/quote and refuse actions from an already open sheet`, () => {
+  test(`${os} viewer message menus keep copy/quote-new and refuse actions from an already open sheet`, () => {
     const calls = [],
-      sheets = [],
-      hooks = hookHarness()
+      providerHooks = hookHarness(),
+      sheetHooks = hookHarness(),
+      actionHooks = hookHarness()
     let menu = {
       readOnly: false,
+      hasSession: true,
       quote: () => calls.push('quote'),
       quoteNew: () => calls.push('new'),
       edit: () => calls.push('edit'),
       undo: () => calls.push('undo'),
       aside: () => calls.push('aside'),
     }
-    const component = load('components/Transcript.tsx', os, {
-      react: { ...require('react'), ...hooks.react, useContext: () => menu },
+    let currentMenu = null
+    const commonDeps = {
       './ui': { ...components, tap() {} },
-      'react-native': {
-        ActionSheetIOS: {
-          showActionSheetWithOptions: (options, select) => sheets.push({ options: options.options, select }),
+      './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+      '../runtime/messageActions': { messageActionEntries, hasMoreMessageActions },
+      '../runtime/presentation': {
+        afterDismissals: (run) => {
+          run()
+          return () => {}
         },
-        Alert: {
-          alert: (_title, _body, actions) =>
-            sheets.push({
-              options: actions.map((action) => action.text),
-              select: (index) => actions[index].onPress?.(),
-            }),
-        },
+        whenUncovered: (run) => run(),
       },
       'expo-clipboard': { setStringAsync: async () => calls.push('copy') },
+    }
+    const providerComponent = load('components/Transcript.tsx', os, {
+      react: { ...require('react'), ...providerHooks.react },
+      ...commonDeps,
     })
-    const root = component.TranscriptItemView({
+    const actionComponent = load('components/Transcript.tsx', os, {
+      react: { ...require('react'), ...actionHooks.react, useContext: () => currentMenu },
+      ...commonDeps,
+    })
+    const renderProvider = () =>
+      providerHooks.render(() => providerComponent.MessageMenuProvider({ actions: menu, children: null }))
+    let provider = renderProvider()
+    currentMenu = provider.props.value
+    const root = actionComponent.TranscriptItemView({
       item: { kind: 'user', seq: 7, text: 'Original request' },
       chat: { id: 'chat' },
     })
     const block = nodes(root).find((node) => node.type?.name === 'TranscriptBlock')
     const action = block.type(block.props)
-    const render = () => hooks.render(() => action.type(action.props))
-    // Without the native Markdown view (the web build), a long press opens the message's actions; in an app build the
-    // native selection menu's More opens the same sheet.
-    const openMore = () => find(render(), 'Pressable').props.onLongPress()
-    openMore()
-    assert.ok(sheets[0].options.includes('Change message'))
+    const actionTree = actionHooks.render(() => action.type(action.props))
+    const optionTitles = (tree) =>
+      nodes(tree)
+        .filter((node) => node.type === 'SheetOption')
+        .map((node) => node.props.title)
+    const pressOption = (tree, title) =>
+      nodes(tree)
+        .find((node) => node.type === 'SheetOption' && node.props.title === title)
+        .props.onPress()
+    // Without the native Markdown view (the web build), a long press or More button opens the bottom sheet.
+    find(actionTree, 'Pressable').props.onLongPress()
+    provider = renderProvider()
+    const sheetNode = provider.props.children[1]
+    const openTree = sheetHooks.render(() => sheetNode.type(sheetNode.props))
+    assert.ok(optionTitles(openTree).includes('Change message'))
+    // Read-only viewer cannot run mutating actions even from an already open sheet.
     menu = { ...menu, readOnly: true }
-    openMore()
-    assert.deepEqual(Array.from(sheets[1].options), ['Copy', 'Quote in reply', 'Quote in new thread', 'Cancel'])
-    for (const label of ['Change message', 'Undo file changes from here', 'Ask aside about this'])
-      sheets[0].select(sheets[0].options.indexOf(label))
+    provider = renderProvider()
+    const lockedSheet = provider.props.children[1]
+    const lockedTree = sheetHooks.render(() => lockedSheet.type(lockedSheet.props))
+    assert.deepEqual(optionTitles(lockedTree), ['Copy', 'Quote in new thread'])
+    for (const label of ['Change message', 'Undo file changes from here', 'Ask aside about this message'])
+      pressOption(openTree, label)
     assert.deepEqual(calls, [])
-    sheets[1].select(0)
-    sheets[1].select(1)
-    sheets[1].select(2)
-    assert.deepEqual(calls, ['copy', 'quote', 'new'])
-    hooks.dispose()
+    pressOption(lockedTree, 'Copy')
+    pressOption(lockedTree, 'Quote in new thread')
+    assert.deepEqual(calls, ['copy', 'new'])
+    providerHooks.dispose()
+    sheetHooks.dispose()
+    actionHooks.dispose()
   })
 }
 
@@ -9688,47 +9728,50 @@ test('a late answer shows as a note naming each question and its answer, and lea
 for (const os of ['ios', 'android']) {
   test(`${os} selecting message text uses the native menu, whose More opens the message's actions`, () => {
     const calls = [],
-      sheets = [],
-      hooks = hookHarness()
+      providerHooks = hookHarness(),
+      actionHooks = hookHarness()
     const { createContext } = require('react')
     const selectionMenu = createContext(null)
     let menu = {
       readOnly: false,
+      hasSession: true,
       quote: (text) => calls.push(`quote:${text}`),
       quoteNew: (text) => calls.push(`new:${text}`),
       edit: () => calls.push('edit'),
       undo: () => calls.push('undo'),
       aside: (text, from) => calls.push(`aside:${text}:${from}`),
     }
-    const component = load('components/Transcript.tsx', os, {
-      react: { ...require('react'), ...hooks.react, useContext: () => menu },
+    let currentMenu = null
+    const commonDeps = {
       './ui': { ...components, tap() {} },
+      './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+      '../runtime/messageActions': { messageActionEntries, hasMoreMessageActions },
       './NativeMarkdown': {
         nativeMarkdown: true,
         MessageSelectionMenuContext: selectionMenu,
         TextMarkContext: createContext(null),
       },
-      'react-native': {
-        ActionSheetIOS: {
-          showActionSheetWithOptions: (options, select) => sheets.push({ options: options.options, select }),
-        },
-        Alert: {
-          alert: (_title, _body, actions) =>
-            sheets.push({
-              options: actions.map((action) => action.text),
-              select: (index) => actions[index].onPress?.(),
-            }),
-        },
-      },
       'expo-clipboard': { setStringAsync: async () => calls.push('copy') },
+    }
+    const providerComponent = load('components/Transcript.tsx', os, {
+      react: { ...require('react'), ...providerHooks.react },
+      ...commonDeps,
     })
-    const root = component.TranscriptItemView({
+    const actionComponent = load('components/Transcript.tsx', os, {
+      react: { ...require('react'), ...actionHooks.react, useContext: () => currentMenu },
+      ...commonDeps,
+    })
+    const renderProvider = () =>
+      providerHooks.render(() => providerComponent.MessageMenuProvider({ actions: menu, children: null }))
+    let provider = renderProvider()
+    currentMenu = provider.props.value
+    const root = actionComponent.TranscriptItemView({
       item: { kind: 'user', seq: 7, text: 'Original request' },
       chat: { id: 'chat' },
     })
     const block = nodes(root).find((node) => node.type?.name === 'TranscriptBlock')
     const action = block.type(block.props)
-    const selecting = () => hooks.render(() => action.type(action.props))
+    const selecting = () => actionHooks.render(() => action.type(action.props))
     const provided = selecting()
     // No bar of its own: the message is wrapped only in the native menu's actions, with no long-press handler.
     assert.equal(provided.type, selectionMenu.Provider)
@@ -9740,11 +9783,16 @@ for (const os of ['ios', 'android']) {
     provided.props.value.aside('picked words')
     provided.props.value.more()
     assert.deepEqual(calls, ['quote:picked words', 'aside:picked words:user'])
-    assert.ok(sheets[0].options.includes('Change message'))
-    // A viewer can still quote, but the menu offers no aside.
+    provider = renderProvider()
+    const sheetNode = provider.props.children[1]
+    const openTree = providerHooks.render(() => sheetNode.type(sheetNode.props))
+    assert.ok(nodes(openTree).some((node) => node.type === 'SheetOption' && node.props.title === 'Change message'))
+    // A viewer can still quote in a new thread, but the menu offers no aside.
     menu = { ...menu, readOnly: true }
+    currentMenu = renderProvider().props.value
     assert.equal(selecting().props.value.aside, undefined)
-    hooks.dispose()
+    providerHooks.dispose()
+    actionHooks.dispose()
   })
 }
 
@@ -10196,7 +10244,10 @@ for (const os of ['ios', 'android']) {
         react: {
           ...hooks.react,
           createContext: () => ({ Provider: 'Store' }),
-          useEffect() {},
+          // Only the subscription to waiting changes runs, as a render would pick up a change.
+          useEffect(run, deps) {
+            if (run.toString().includes('pending.subscribe')) hooks.react.useEffect(run, deps)
+          },
           useRef(value) {
             const ref = hooks.react.useRef(value)
             refs.push(ref)
@@ -10245,8 +10296,10 @@ for (const os of ['ios', 'android']) {
     await store.send('a:one', 'Steer it', 'steer', [], [], configure)
     assert.equal(calls.length, 0, 'shown before the host is asked for anything')
     assert.equal(current.current.outbox[0].text, 'Steer it')
-    assert.equal(current.current.chats[0].model, 'new')
+    assert.equal(render().chats[0].model, 'new')
     await later()
+    // A read that started before the host answered cannot bring the old model back.
+    assert.equal(render().chats[0].model, 'new')
     assert.deepEqual(
       calls.map(([method]) => method),
       ['agent.get', 'agent.configure'],
@@ -13294,7 +13347,7 @@ test('native dialog search sits under the title, above the results, and does not
   assert.equal(field.props.placeholder, 'Search models')
   // A bottom-bar field folded into a lone magnifier button floating over the list.
   assert.ok(!nodes(root).some((node) => node.type === 'SwiftToolbarItem' && node.props.placement === 'bottomBar'))
-  const content = find(root, 'RNHost').props.children.props.children
+  const content = find(root, 'RNHost').props.children.props.children.filter(Boolean)
   assert.equal(content.at(-1), 'Results')
   assert.equal(find(root, 'NativeSearch'), undefined)
 })
@@ -16152,6 +16205,7 @@ test('the image viewer says an image was saved or copied, or why not, above the 
       Easing: { out: (easing) => easing },
       ReduceMotion: { System: 'system' },
       cancelAnimation() {},
+      useAnimatedReaction() {},
       useSharedValue: (value) => ({ value }),
       useAnimatedStyle: () => ({}),
       withSpring: (value) => value,

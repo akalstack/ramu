@@ -146,3 +146,109 @@ it('draws a pace tick, label and accessible summary on plan usage windows with a
   expect(html).toContain('30% used')
   expect(html).not.toContain('30% used"')
 })
+
+it('groups scoped plan bars by plan with 5-hour before weekly and keeps each plan together', () => {
+  const now = Date.now()
+  const hour = 3_600_000
+  const longName = 'A Very Long Plan Name That Should Truncate Cleanly Without Breaking Layout'
+  const html = renderToStaticMarkup(
+    createElement(PlanLimitList, {
+      limits: {
+        hosts: [
+          {
+            hostId: 'local',
+            host: 'This host',
+            readings: [],
+            emails: {},
+            accountKeys: {},
+            logins: {},
+            config: undefined,
+          },
+        ],
+        multiHost: false,
+        reveal: true,
+        sections: [
+          {
+            provider: 'antigravity',
+            rows: [
+              {
+                provider: 'antigravity',
+                name: 'Antigravity',
+                email: null,
+                hosts: ['This host'],
+                places: [{ hostId: 'local', accountId: 'default' }],
+                namedBy: { hostId: 'local', accountId: 'default' },
+                where: [{ hostId: 'local', host: 'This host', inUse: true }],
+                inUse: true,
+                newest: now,
+                readings: [
+                  {
+                    provider: 'antigravity',
+                    scope: 'Claude and GPT',
+                    window: 'five_hour',
+                    usedPercent: 100,
+                    resetsAt: now + 2 * hour,
+                    status: 'limited',
+                    updatedAt: now,
+                  },
+                  {
+                    provider: 'antigravity',
+                    scope: 'Gemini',
+                    window: 'weekly',
+                    usedPercent: 68,
+                    resetsAt: now + 72 * hour,
+                    status: 'ok',
+                    updatedAt: now,
+                  },
+                  {
+                    provider: 'antigravity',
+                    scope: 'Gemini',
+                    window: 'five_hour',
+                    usedPercent: 9,
+                    resetsAt: now + 4 * hour,
+                    status: 'ok',
+                    updatedAt: now,
+                  },
+                  {
+                    provider: 'antigravity',
+                    scope: 'Claude and GPT',
+                    window: 'weekly',
+                    usedPercent: 50,
+                    resetsAt: now + 96 * hour,
+                    status: 'ok',
+                    updatedAt: now,
+                  },
+                  {
+                    provider: 'antigravity',
+                    scope: longName,
+                    window: 'weekly',
+                    usedPercent: 22,
+                    resetsAt: now + 48 * hour,
+                    status: 'ok',
+                    updatedAt: now,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    }),
+  )
+  const claudePos = html.indexOf('>Claude and GPT<')
+  const limitPos = html.indexOf('Limit reached')
+  const fiftyPos = html.indexOf('50% used')
+  const geminiPos = html.indexOf('>Gemini<')
+  const ninePos = html.indexOf('9% used')
+  const sixtyEightPos = html.indexOf('68% used')
+  const longPos = html.indexOf(`>${longName}<`)
+  const twentyTwoPos = html.indexOf('22% used')
+  expect(claudePos).toBeGreaterThan(-1)
+  expect(claudePos).toBeLessThan(limitPos)
+  expect(limitPos).toBeLessThan(fiftyPos)
+  expect(fiftyPos).toBeLessThan(geminiPos)
+  expect(geminiPos).toBeLessThan(ninePos)
+  expect(ninePos).toBeLessThan(sixtyEightPos)
+  expect(sixtyEightPos).toBeLessThan(longPos)
+  expect(longPos).toBeLessThan(twentyTwoPos)
+})

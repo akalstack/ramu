@@ -59,6 +59,17 @@ export function WorktreeBaseReview({ item, onClose }: { item: OutboxItem; onClos
       onClose={() => {
         if (!pending.current) onClose()
       }}
+      footer={
+        <>
+          {error ? <ActionError>{error}</ActionError> : null}
+          <Button
+            title={t.branchRetryBases}
+            disabled={!online || !plan?.length || plan.some((entry) => !entry.baseOid) || saving}
+            onPress={() => void save()}
+          />
+          <Button title={t.cancel} kind="ghost" disabled={saving} onPress={onClose} />
+        </>
+      }
     >
       <View style={{ paddingHorizontal: space.l, gap: space.m }}>
         <T>{t.branchReviewHint}</T>
@@ -77,13 +88,6 @@ export function WorktreeBaseReview({ item, onClose }: { item: OutboxItem; onClos
             </T>
           </View>
         ))}
-        {error ? <ActionError>{error}</ActionError> : null}
-        <Button
-          title={t.branchRetryBases}
-          disabled={!online || !plan?.length || plan.some((entry) => !entry.baseOid) || saving}
-          onPress={() => void save()}
-        />
-        <Button title={t.cancel} kind="ghost" disabled={saving} onPress={onClose} />
       </View>
     </Sheet>
   )

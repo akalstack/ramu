@@ -39,6 +39,7 @@ import {
   Play,
   RotateCcw,
   Server,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   X,
@@ -275,14 +276,17 @@ export function TaskRow({
       {task.pullRequest
         ? !wide && (
             <span
-              className="mode-icon flex-none inline-flex"
+              className="mode-icon flex-none inline-flex items-center gap-0.5"
               role="img"
-              aria-label={t('Pull request #{0}: {1}', {
-                '0': String(task.pullRequest.number),
-                '1': pullRequestStageDetail(task.pullRequest, t),
-              })}
+              aria-label={
+                t('Pull request #{0}: {1}', {
+                  '0': String(task.pullRequest.number),
+                  '1': pullRequestStageDetail(task.pullRequest, t),
+                }) + otherPullRequestsNote(task.pullRequest.otherCount)
+              }
             >
               <PullRequestIcon pr={task.pullRequest} state={taskPullRequestState(task.pullRequest)} size={12} />
+              <OtherPullRequests count={task.pullRequest.otherCount} />
             </span>
           )
         : // A worktree whose branch is not known yet; a branch the row leaves out is still there.
@@ -368,6 +372,15 @@ export function TaskRow({
             </>
           ),
           onSelect: () => bulk!.done(group),
+        },
+        {
+          key: 'g-model',
+          label: (
+            <>
+              <SlidersHorizontal size={14} /> {t('Change model for selected…')}
+            </>
+          ),
+          onSelect: () => bulk!.requestChangeModel(group),
         },
         {
           key: 'g-archive',
@@ -637,15 +650,18 @@ export function TaskRow({
                 <span
                   className="task-fact flex min-w-0 flex-[1_1_0] items-center gap-1 overflow-hidden"
                   role="img"
-                  aria-label={t('Pull request #{0}: {1}', {
-                    '0': String(fact.pullRequest.number),
-                    '1': pullRequestStageDetail(fact.pullRequest, t),
-                  })}
+                  aria-label={
+                    t('Pull request #{0}: {1}', {
+                      '0': String(fact.pullRequest.number),
+                      '1': pullRequestStageDetail(fact.pullRequest, t),
+                    }) + otherPullRequestsNote(fact.pullRequest.otherCount)
+                  }
                 >
                   <PullRequestIcon pr={fact.pullRequest} state={taskPullRequestState(fact.pullRequest)} size={12} />
                   <span className="flex-none tabular-nums" aria-hidden="true">
                     #{fact.pullRequest.number}
                   </span>
+                  <OtherPullRequests count={fact.pullRequest.otherCount} />
                 </span>
               ) : fact?.kind === 'branch' ? (
                 <BranchFact branch={fact.branch} worktree={task.mode === 'worktree'} />
@@ -928,6 +944,24 @@ const PULL_REQUEST_WORD_TONE: Record<PullRequestTone, 'need' | 'bad' | 'ok' | 'a
   accent: 'accent',
   ok: 'ok',
   muted: undefined,
+}
+
+function otherPullRequestsNote(count?: number): string {
+  return count ? `. ${t('{0} more linked pull requests', { 0: count })}` : ''
+}
+
+/** "+N" beside a row's pull request when its thread links others; it adds a few characters, never a line. */
+function OtherPullRequests({ count }: { count?: number }) {
+  if (!count) return null
+  return (
+    <span
+      className="flex-none text-caption font-medium tabular-nums text-muted-foreground"
+      title={t('{0} more linked pull requests', { 0: count })}
+      aria-hidden="true"
+    >
+      +{count}
+    </span>
+  )
 }
 
 /**

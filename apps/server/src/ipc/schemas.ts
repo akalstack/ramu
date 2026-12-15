@@ -35,6 +35,17 @@ export const workModel = z.object({
 })
 export const workModelChoice = z.union([z.object({ use: z.enum(['default', 'thread']) }), workModel]).nullable()
 
+/** Model and login choice for `agent.configureBulk`. */
+export const bulkModelChoice = z
+  .object({
+    provider: agentSettings.shape.provider,
+    model: agentSettings.shape.model,
+    effort: agentSettings.shape.effort,
+    accountId: agentSettings.shape.accountId,
+    serviceTier: z.enum(['standard', 'fast']).optional(),
+  })
+  .strict()
+
 /** Files and selections the composer attaches to a prompt. */
 export const fileContext = z
   .array(

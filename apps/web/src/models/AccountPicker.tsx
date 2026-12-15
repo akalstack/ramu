@@ -1,6 +1,7 @@
-import { Check, ChevronRight, UserRound } from '@/icons'
+import { Check, ChevronRight } from '@/icons'
 import { providerAccountOrder, providerName } from '@ramu/shared/providers/providers'
 import { loginUsage, loginUsageLine } from '@ramu/shared/providers/loginUsage'
+import { loginBadge, threadLogin } from '@ramu/shared/providers/loginBadge'
 import type { AgentSettings } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { currentLanguage, t, useLanguage } from '../i18n'
@@ -8,7 +9,8 @@ import { MenuItems, type MenuEntry } from '../Menu'
 import { useAppSettings } from '../settings/AppSettings'
 import { useAccountLogins, useAccountUsage } from '../settings/Usage'
 import { useModelLimits } from '../settings/modelLimits'
-import { AccountNamesToggle, useAccountLabel } from '../settings/accountNames'
+import { AccountNamesToggle, useAccountLabel, useAccountNamesShown } from '../settings/accountNames'
+import { LoginBadge } from './LoginBadge'
 
 /**
  * The provider's logins for the model panel: each one's name and how much room it has for this model. Null when the
@@ -22,9 +24,10 @@ export function useLoginChoices(settings: AgentSettings) {
   const logins = useAccountLogins(several)[settings.provider] ?? {}
   const readings = useAccountUsage(several)
   const label = useAccountLabel('picker')
+  const shown = useAccountNamesShown('picker')
   const { resolve } = useModelLimits()
-  if (!several) return null
-  const current = settings.accountId && order.includes(settings.accountId) ? settings.accountId : order[0]!
+  const current = threadLogin(config, settings.provider, settings.accountId)
+  if (!current) return null
   const model = resolve(settings.provider, settings.model)
   const usage = (id: string) => loginUsage(readings, settings.provider, id, model)
   return {
@@ -32,6 +35,7 @@ export function useLoginChoices(settings: AgentSettings) {
     current,
     // Several logins are on, so the picker always has a name for each: the label, the email or its place.
     name: (id: string) => label(settings.provider, id, logins[id]) ?? providerName(settings.provider),
+    badge: (id: string) => loginBadge(config, settings.provider, id, logins[id], shown),
     usage,
     line: (id: string) => loginUsageLine(usage(id), currentLanguage()),
   }
@@ -62,7 +66,7 @@ export function AccountRow({
       aria-label={t('Account · {0}', { 0: choices.name(current) })}
       onClick={onOpen}
     >
-      <UserRound size={14} className="flex-none text-muted-foreground" />
+      <LoginBadge badge={choices.badge(current)} size={16} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-control text-foreground">{choices.name(current)}</span>
         {choices.line(current) && (
@@ -98,6 +102,7 @@ export function AccountList({
         selected: id === choices.current,
         label: (
           <>
+            <LoginBadge badge={choices.badge(id)} size={16} />
             <span className="grow flex-1 min-w-0 text-left">
               <span className="block truncate">{choices.name(id)}</span>
               {line && (

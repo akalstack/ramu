@@ -16,6 +16,7 @@ import type {
 } from '@ramu/shared/types'
 import { existsSync } from 'node:fs'
 import { draftsReady, unsentReplies } from '@ramu/shared/pullRequestRoles'
+import { taskPullRequestOf } from '@ramu/shared/pullRequestState'
 import { join } from 'node:path'
 import { NO_PROJECT } from '@ramu/shared/types'
 import {
@@ -312,19 +313,19 @@ export class PullRequestIndex {
     return this.links()[taskId]?.find((entry) => entry.url === url)?.snapshot.waiting
   }
 
-  /** What a thread row shows: the open pull request first, otherwise the latest one. */
+  /**
+   * What a thread row shows: the most urgent open pull request (the latest among equals), otherwise the latest one,
+   * with the thread's others behind a count.
+   */
   forTask(task: Task): TaskPullRequest | null {
-    const links = this.links()[task.id]
-    if (!links?.length) return null
-    const chosen = links.findLast((entry) => entry.snapshot.state === 'open') ?? links.at(-1)!
-    return this.rowOf(task, chosen)
+    return taskPullRequestOf(this.linksOf(task))
   }
 
   /** The checks on a thread's pull request as its Git host last said, for the same pull request its row shows. */
   checksOf(task: Task): PullRequestSummary['checks'] {
-    const links = this.links()[task.id]
-    if (!links?.length) return null
-    return (links.findLast((entry) => entry.snapshot.state === 'open') ?? links.at(-1)!).snapshot.checks
+    const chosen = this.forTask(task)
+    if (!chosen) return null
+    return this.links()[task.id]?.find((entry) => entry.url === chosen.url)?.snapshot.checks ?? null
   }
 
   /** What Ramu itself knows about a pull request: replies drafted for it, or an agent of these threads working on it. */

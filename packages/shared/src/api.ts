@@ -13,6 +13,7 @@ import type { BranchChoice, BranchNamingIntent, BranchNamingStrategy } from './w
 import type { AntigravitySignIn, ProviderEnvironmentStatus, ProviderEnvironmentValues } from './providers/environment'
 import type { WorkModel } from './providers/workModel'
 import type { HostOverview, HostDestination, HostTaskMethod } from './hostOverview'
+import type { BulkModelChangeResult, BulkModelItemRequest } from './chat/bulkModelChange'
 import type { ThreadDoneImpact } from './chat/threadDone'
 import type { TouchedProjects } from './chat/touchedProjects'
 import type { PrivacyPane } from './privacyPanes'
@@ -1586,6 +1587,8 @@ export interface RamuMethods extends ArtifactMethods {
   'tasks.rename'(taskId: string, title: string): Task
   /** AI-written title. An automatic call leaves a title the user typed alone; `force` replaces it. */
   'tasks.generateTitle'(taskId: string, settings: AgentSettings, force?: boolean): Task
+  /** An AI-written title to offer in a rename field. It changes nothing: `tasks.rename` stores the name the person keeps. */
+  'tasks.suggestTitle'(taskId: string, settings: AgentSettings): { title: string }
   /**
    * `by` names who archived it when that is not the person: a thread's agent or Ramu on its own. Only the host's own
    * calls set it.
@@ -2333,6 +2336,15 @@ export interface RamuMethods extends ArtifactMethods {
    * list, read with no model call. `force` skips the host's short cache.
    */
   'issues.list'(filter: import('./issues').IssueFilter, force?: boolean): import('./issues').IssueList
+  /**
+   * The trackers' own search for issues matching `query`, past what `issues.list` has read: each service is asked
+   * once, and the answer is kept a minute unless `force` asks again.
+   */
+  'issues.search'(
+    query: string,
+    state: import('./issues').IssueState | 'all',
+    force?: boolean,
+  ): import('./issues').IssueList
   /** The first message of a thread started from an issue, and the project it opens in when one matches. */
   'issues.brief'(id: string): { prompt: string; projectId: string | null }
   /** Links a thread to the issue it was started from: its subject, and its pull request's reference to the issue. */
@@ -2478,8 +2490,10 @@ export interface RamuMethods extends ArtifactMethods {
     messageId?: string,
   ): AgentSessionInfo
   'agent.catalog'(refresh?: boolean): ProviderCatalog[]
-  /** Applies at once unless the provider's own sub-agents or commands are running; then it waits for them, or `now` ends them. */
-  'agent.configure'(sessionId: string, settings: AgentSettings, when?: 'now'): AgentSessionInfo
+  /** Applies at once unless the provider's own sub-agents or commands are running; then it waits for them, or `now` ends them. `next` also waits for a running turn to end. */
+  'agent.configure'(sessionId: string, settings: AgentSettings, when?: 'now' | 'next'): AgentSessionInfo
+  /** Applies a model and login change atomically per thread/chat, deferring running turns to their next turn, and returns per-item outcomes with previous values for Undo. */
+  'agent.configureBulk'(items: BulkModelItemRequest[]): Promise<BulkModelChangeResult>
   'files.all'(taskId: string): { repoId: string; path: string }[]
   'files.resolveLink'(
     taskId: string,

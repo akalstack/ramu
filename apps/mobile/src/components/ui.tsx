@@ -2,6 +2,7 @@ import { copyText } from '../runtime/feedback'
 import { BottomSearch } from './BottomSearch'
 import type { SheetSearchProps } from './NativeSheet'
 import { NativeSheet } from './NativeSheet'
+import { SheetFooter } from './SheetFooter'
 import { pastScrollEdge } from '../runtime/scrollSurface'
 import { clampToggle } from '../runtime/textClamp'
 import {
@@ -45,7 +46,18 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { Pressable as GesturePressable } from 'react-native-gesture-handler'
 import * as Haptics from 'expo-haptics'
 import { ChevronDown, ChevronsUpDown, X, type LucideProps, ChevronLeft } from '../icons'
-import { ROW_FONT_LIMIT, control, font, iconButtonGlyph, radius, slopFor, space, TEXT_SCALE, useTheme } from '../theme'
+import {
+  ROW_FONT_LIMIT,
+  control,
+  font,
+  iconButtonGlyph,
+  radius,
+  sheetLayout,
+  slopFor,
+  space,
+  TEXT_SCALE,
+  useTheme,
+} from '../theme'
 import type { ComputerStatus } from '../runtime/types'
 import { MaterialSheet } from './MaterialSheet'
 import { usePresentation } from '../runtime/usePresentation'
@@ -761,12 +773,18 @@ export function Row({
   )
 }
 
-export function SectionLabel({ children, right }: { children: ReactNode; right?: ReactNode }) {
+/** `flush`: inside a container that already pads its sides, so the label lines up with the cards beside it. */
+export function SectionLabel({ children, right, flush }: { children: ReactNode; right?: ReactNode; flush?: boolean }) {
   return (
     <View
       style={[
         styles.row,
-        { paddingHorizontal: space.l, paddingTop: space.l, paddingBottom: space.s, justifyContent: 'space-between' },
+        {
+          paddingHorizontal: flush ? 0 : space.l,
+          paddingTop: space.l,
+          paddingBottom: space.s,
+          justifyContent: 'space-between',
+        },
       ]}
     >
       <T
@@ -1064,6 +1082,11 @@ type SheetProps = {
   search?: SheetSearchProps
   /** One level down inside the sheet: a back arrow leads the header, and Close stays at its far side. */
   onBack?: () => void
+  /**
+   * The sheet's primary action (and the error above it). Pinned under the scrolling body with the sheet's own spacing, so
+   * the button never touches the group above it and no sheet leaves dead space beneath it.
+   */
+  footer?: ReactNode
 }
 
 /** What every sheet shows: an optional drag handle (iOS draws its own; Android's Material sheet has one), the title, the content. */
@@ -1075,6 +1098,7 @@ function SheetBody({
   drag,
   search,
   onBack,
+  footer,
 }: Omit<SheetProps, 'open' | 'onClose'> & { handle: boolean; drag?: object }) {
   const { c } = useTheme()
   const say = useSay()
@@ -1106,8 +1130,8 @@ function SheetBody({
               numberOfLines={1}
               style={{
                 flex: 1,
-                paddingLeft: onBack ? space.xs : space.l + 4,
-                paddingRight: space.l + 4,
+                paddingLeft: onBack ? space.xs : space.l,
+                paddingRight: space.l,
                 paddingTop: space.m,
                 paddingBottom: space.s,
               }}
@@ -1124,14 +1148,15 @@ function SheetBody({
           keyboardShouldPersistTaps="handled"
           bounces={false}
           style={{ flexGrow: 0 }}
-          contentContainerStyle={{ paddingBottom: space.m }}
+          contentContainerStyle={{ paddingBottom: footer ? 0 : space.m }}
         >
           {children}
         </ScrollView>
       ) : (
-        <View style={{ paddingBottom: space.m, flexShrink: 1 }}>{children}</View>
+        <View style={{ paddingBottom: footer ? 0 : space.m, flexShrink: 1 }}>{children}</View>
       )}
       {search ? <BottomSearch {...search} inputOnly /> : null}
+      {footer ? <SheetFooter>{footer}</SheetFooter> : null}
     </SheetScroll.Provider>
   )
 }
@@ -1200,7 +1225,15 @@ function ScreenSheet({ open, onClose, ...props }: SheetProps) {
     </Modal>
   )
 }
-function ScreenSheetBody({ title, children, scroll = true, onClose, search, onBack }: Omit<SheetProps, 'open'>) {
+function ScreenSheetBody({
+  title,
+  children,
+  scroll = true,
+  onClose,
+  search,
+  onBack,
+  footer,
+}: Omit<SheetProps, 'open'>) {
   const say = useSay()
   const { c } = useTheme()
   const insets = useSafeAreaInsets()
@@ -1248,13 +1281,14 @@ function ScreenSheetBody({ title, children, scroll = true, onClose, search, onBa
               scrollEventThrottle={16}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="interactive"
-              contentContainerStyle={{ paddingBottom: space.l }}
+              contentContainerStyle={{ paddingBottom: footer ? 0 : space.l }}
             >
               {children}
             </ScrollView>
           ) : (
             <View style={{ flex: 1 }}>{children}</View>
           )}
+          {footer ? <SheetFooter>{footer}</SheetFooter> : null}
         </View>
       </SheetScroll.Provider>
     </KeyboardAvoidingView>
@@ -1275,7 +1309,7 @@ function SheetPanel({ children }: { children: ReactNode }) {
         borderColor: c.line2,
         marginHorizontal: 8,
         marginBottom: Math.max(insets.bottom - 18, 8),
-        maxHeight: '80%',
+        maxHeight: `${sheetLayout.maxHeightRatio * 100}%`,
       }}
     >
       {children}
@@ -1283,7 +1317,7 @@ function SheetPanel({ children }: { children: ReactNode }) {
   )
 }
 
-function FloatingSheet({ open, onClose, title, children, scroll, search, onBack }: SheetProps) {
+function FloatingSheet({ open, onClose, title, children, scroll, search, onBack, footer }: SheetProps) {
   const say = useSay()
   const [mounted, setMounted] = useState(open)
   const progress = useRef(new Animated.Value(0)).current
@@ -1304,7 +1338,15 @@ function FloatingSheet({ open, onClose, title, children, scroll, search, onBack 
     }),
   ).current
   const body = (
-    <SheetBody title={title} scroll={scroll} search={search} onBack={onBack} handle drag={pan.panHandlers}>
+    <SheetBody
+      title={title}
+      scroll={scroll}
+      search={search}
+      onBack={onBack}
+      footer={footer}
+      handle
+      drag={pan.panHandlers}
+    >
       {children}
     </SheetBody>
   )

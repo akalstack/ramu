@@ -641,6 +641,13 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
         return threadTitles.generate(t, settings, force)
       },
     },
+    'tasks.suggestTitle': {
+      args: z.tuple([id, agentSettings]),
+      run: (t: string, settings: AgentSettings) => {
+        if (!threadTitles) throw new Error('Title generation is unavailable')
+        return threadTitles.suggest(t, settings)
+      },
+    },
     'tasks.rename': {
       args: z.tuple([id, z.string().max(200)]),
       run: (t: string, title: string) => {

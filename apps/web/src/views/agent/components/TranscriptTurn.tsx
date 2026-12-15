@@ -81,10 +81,11 @@ function TranscriptBlock({
             taskId={ctx.taskId}
             onBackground={ctx.onBackground}
             onForgetApproval={ctx.onForgetApproval}
+            onOpenGoal={ctx.onOpenGoal}
           />
         ) : b.event.kind === 'goal' ? (
           ctx.goalNotes.has(b.event) ? (
-            <GoalNote change={ctx.goalNotes.get(b.event)!} />
+            <GoalNote change={ctx.goalNotes.get(b.event)!} onOpenGoal={ctx.onOpenGoal} />
           ) : null
         ) : b.event.kind === 'agent' ? (
           <AgentTaskRow
@@ -444,7 +445,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
         />
       )}
       {completedGoals?.map((done) => (
-        <GoalDone key={done.id} goal={done} />
+        <GoalDone key={done.id} goal={done} onOpenGoal={ctx.onOpenGoal} />
       ))}
     </div>
   )

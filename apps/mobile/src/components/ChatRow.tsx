@@ -286,7 +286,10 @@ export const ChatRow = memo(function ChatRow({
   // says more than the title.
   const fact = threadRowFact({ pullRequest: chat.pullRequest, branch: chat.branch, title: chat.title })
   const pr = chat.pullRequest ?? null
-  const prLabel = pr ? say('Pull request #{0}: {1}', { 0: pr.number, 1: pullRequestStageDetail(pr, say) }) : null
+  const prLabel = pr
+    ? say('Pull request #{0}: {1}', { 0: pr.number, 1: pullRequestStageDetail(pr, say) }) +
+      (pr.otherCount ? `. ${say('{0} more linked pull requests', { 0: pr.otherCount })}` : '')
+    : null
   // Where it runs: the project, then the host when the list mixes several. A chat has no project, so its host is its
   // place and it always names it. A host that cannot be reached says so beside its name.
   const hostName = useStoreValue(({ computers }) =>
@@ -686,6 +689,11 @@ export const ChatRow = memo(function ChatRow({
                           >
                             {`#${fact.pullRequest.number}`}
                           </T>
+                          {fact.pullRequest.otherCount ? (
+                            <T size={font.caption} weight="600" tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
+                              {`+${fact.pullRequest.otherCount}`}
+                            </T>
+                          ) : null}
                         </View>
                       ) : fact?.kind === 'branch' ? (
                         <Fact key="fact" size={font.control} icon={<GitBranch size={11} color={c.text2} />} grow middle>
