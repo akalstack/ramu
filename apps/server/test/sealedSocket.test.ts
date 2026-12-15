@@ -55,8 +55,8 @@ async function start() {
   const port = (server.address() as AddressInfo).port
   const carrier = createTcp((from) => {
     const to = connect(port, '127.0.0.1')
-    from.on('data', (data) => seen.push(data))
-    to.on('data', (data) => seen.push(data))
+    from.on('data', (data: Buffer) => seen.push(data))
+    to.on('data', (data: Buffer) => seen.push(data))
     from.pipe(to).pipe(from)
     from.on('error', () => to.destroy())
     to.on('error', () => from.destroy())
