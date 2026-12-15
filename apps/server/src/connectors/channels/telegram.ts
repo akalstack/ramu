@@ -7,10 +7,12 @@ import {
   type IncomingMessage,
   type OutgoingOptions,
 } from './transport'
+import { chatMessage, chatMessages, type ChatMessage } from './format'
 
 const API = 'https://api.telegram.org'
 /** Telegram's longest message; a longer reply goes out in parts. */
 const MESSAGE_LIMIT = 4096
+const CAPTION_LIMIT = 1024
 const POLL_SECONDS = 25
 /** Telegram allows only its own reaction set, which has no check mark, cross or tears of joy. */
 const MARKS: Record<ChannelMark, string> = {
@@ -81,23 +83,9 @@ interface Answer<T> {
 const nameOf = (user: User | undefined) =>
   [user?.first_name, user?.last_name].filter(Boolean).join(' ') || (user?.username ? `@${user.username}` : 'Someone')
 
-/** Splits a reply at line breaks where it can, so no part is over Telegram's limit. */
-export function messageParts(text: string, limit = MESSAGE_LIMIT): string[] {
-  const parts: string[] = []
-  let rest = text.trim()
-  while (rest.length > limit) {
-    const cut = rest.lastIndexOf('\n', limit)
-    const at = cut > limit / 2 ? cut : limit
-    parts.push(rest.slice(0, at).trimEnd())
-    rest = rest.slice(at).trimStart()
-  }
-  if (rest) parts.push(rest)
-  return parts
-}
-
 /**
- * A Telegram bot over the Bot API, read by long polling so the host needs no public address. Messages go out as plain
- * text, so nothing an agent writes is read as Telegram markup.
+ * A Telegram bot over the Bot API, read by long polling so the host needs no public address. Formatting goes beside plain
+ * text as entities, so nothing an agent writes is read as Telegram markup and no send fails to parse.
  */
 export class TelegramTransport implements ChannelTransport {
   private bot: { id: number; username: string } | null = null
@@ -248,13 +236,13 @@ export class TelegramTransport implements ChannelTransport {
   }
 
   async send(conversationId: string, text: string, options: OutgoingOptions = {}): Promise<string | void> {
-    const parts = messageParts(text)
+    const parts = chatMessages(text, 'telegram', MESSAGE_LIMIT)
     let sent: string | undefined
     for (const [index, part] of parts.entries()) {
       const last = index === parts.length - 1
       const message = await this.call<{ message_id?: number } | undefined>('sendMessage', {
         chat_id: conversationId,
-        text: part,
+        ...part,
         link_preview_options: { is_disabled: true },
         ...(isSilent(options.notify, last) ? { disable_notification: true } : {}),
         ...(options.thread ? { message_thread_id: Number(options.thread) } : {}),
@@ -286,7 +274,11 @@ export class TelegramTransport implements ChannelTransport {
     const form = new FormData()
     form.set('chat_id', conversationId)
     form.set(field!, new Blob([new Uint8Array(image.data)], { type: image.mime }), image.name)
-    if (options.caption) form.set('caption', options.caption.slice(0, 1024))
+    if (options.caption) {
+      const caption: ChatMessage = chatMessage(options.caption, 'telegram', CAPTION_LIMIT)
+      form.set('caption', caption.text)
+      if (caption.entities) form.set('caption_entities', JSON.stringify(caption.entities))
+    }
     if (options.thread) form.set('message_thread_id', options.thread)
     if (isSilent(options.notify, true)) form.set('disable_notification', 'true')
     await this.call(method!, form)
@@ -296,7 +288,7 @@ export class TelegramTransport implements ChannelTransport {
     await this.call('editMessageText', {
       chat_id: conversationId,
       message_id: Number(messageId),
-      text: messageParts(text)[0] ?? text,
+      ...chatMessage(text, 'telegram', MESSAGE_LIMIT),
       link_preview_options: { is_disabled: true },
     })
   }

@@ -146,6 +146,8 @@ If **Reach me on** is the phone, a chat app's answer still replaces the phone pu
 
 What the conversation's agent says at the end of a turn goes back to the app once, whatever started the turn: your message, a report from a thread it started, a routine, or something you typed in that conversation in Ramu. A report itself is not forwarded, only what the agent says about it.
 
+A reply is written in each app's own formatting. What an app cannot show is put another way: a table becomes one short block per row, a task list gets ☐ and ☑, WhatsApp shows a link's address after its words, and a link to a file on the host keeps only its words. A long reply goes out in parts, each formatted on its own.
+
 A picture the reply shows from a file on the host goes as an attachment, in your conversations only (a **Can ask** sender never gets files from your computer). A picture that can't be sent is left out.
 
 If the app refuses a reply, **Needs you** says so on the conversation's thread, and Ramu tries again a few times over the next hour.

@@ -48,7 +48,7 @@ function checksSummary(checks: ForgeCheck[]): string {
 
 function ChecksIcon({ checks }: { checks: ForgeCheck[] }) {
   if (checks.some((check) => check.state === 'failure'))
-    return <StatusGlyph status="failed" size={12} label={t('Checks failing')} />
+    return <StatusGlyph status="failed" size={12} label={t('Checks failed')} />
   if (checks.some((check) => check.state === 'pending'))
     return <StatusGlyph status="running" size={12} label={t('Checks running')} />
   return <StatusGlyph status="done" size={12} label={t('Checks passed')} />

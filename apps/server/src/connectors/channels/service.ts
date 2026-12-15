@@ -644,7 +644,7 @@ export class ChannelService {
   }
 
   /**
-   * Posts a message in a chat, as written. Throws `ChannelNotReady` while nothing was sent and a later try can work, and
+   * Posts a message in a chat, formatted for its app. Throws `ChannelNotReady` while nothing was sent and a later try can work, and
    * a plain error when the message cannot reach the chat.
    */
   async post(target: ChatTarget, text: string): Promise<void> {

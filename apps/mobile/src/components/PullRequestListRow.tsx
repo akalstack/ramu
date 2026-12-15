@@ -13,9 +13,9 @@ import { ago, useSay } from '../i18n'
 import { T } from './ui'
 import { ListRow } from './ListRow'
 import { BrandIcon } from './Logos'
-import { PullRequestGlyph } from './PullRequestParts'
-import { StatusGlyph } from './StatusGlyph'
-import { checksAside, diffCount, pullRequestRepoLabel, pullRequestRowStage } from '../runtime/pullRequestList'
+import { pullRequestStateOf } from '@ramu/shared/pullRequestState'
+import { ListStateBadges, PullRequestGlyph } from './PullRequestParts'
+import { diffCount, pullRequestRepoLabel } from '../runtime/pullRequestList'
 
 /**
  * One pull request in the list, matching the desktop row grammar: its state shape in its state colour at the lead,
@@ -55,7 +55,7 @@ export function PullRequestListRow({
   const { c } = useTheme()
   const { pr } = row
   const thread = row.threads.at(-1)
-  const stage = pullRequestRowStage(row)
+  const state = pullRequestStateOf(pr, {}, row.stage)
   const waiting = pullRequestWaitingDetail(row.stage, pr.waiting, say)
   const where = [
     `${row.repoName} ${pullRequestRef(row.service, pr.number)}`,
@@ -66,7 +66,6 @@ export function PullRequestListRow({
     .filter(Boolean)
     .join(' · ')
   const sized = pr.additions !== undefined && pr.deletions !== undefined
-  const checks = checksAside(row) ? (pr.checks === 'failure' ? 'failure' : 'pending') : null
   return (
     <ListRow
       lead={<PullRequestGlyph pr={pr} size={18} />}
@@ -74,17 +73,7 @@ export function PullRequestListRow({
       titleTone={pr.draft ? 'text2' : undefined}
       meta={
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 0 }}>
-          {stage.running ? <StatusGlyph status="running" size={12} label={null} /> : null}
-          <T
-            maxFontSizeMultiplier={ROW_FONT_LIMIT}
-            size={font.caption}
-            weight="500"
-            tone={stage.tone}
-            numberOfLines={1}
-          >
-            {say(stage.label, stage.values)}
-          </T>
-          {checks ? <StatusGlyph status={checks === 'failure' ? 'failed' : 'running'} size={12} label={null} /> : null}
+          <ListStateBadges state={state} />
           <T
             maxFontSizeMultiplier={ROW_FONT_LIMIT}
             size={font.control}
@@ -155,8 +144,8 @@ export function PullRequestListRow({
         pullRequestRepoLabel(row),
         FORGE_NAMES[row.service],
         pr.author ?? null,
-        waiting ?? say(stage.label, stage.values),
-        checks ? say(checks === 'failure' ? 'Checks failing' : 'Checks running') : null,
+        ...state.badges.map((badge) => say(badge.label, badge.values)),
+        waiting,
         pr.openThreads ? `${pr.openThreads} ${say('Open review threads')}` : null,
         hostName ? say('On {0}', { 0: hostName }) : null,
         thread ? say('In {0}', { 0: thread.title }) : null,

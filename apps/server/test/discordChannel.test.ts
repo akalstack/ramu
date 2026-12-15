@@ -265,4 +265,18 @@ describe('Discord channel', () => {
     expect(JSON.parse(body.payload_json as string)).toEqual({ content: 'After', allowed_mentions: { parse: [] } })
     expect((body['files[0]'] as File).name).toBe('shot.png')
   })
+
+  it('keeps Discord’s bold and turns what it cannot show into text', async () => {
+    const { calls, request } = fakeRest()
+    const transport = new DiscordTransport('t', request)
+    await transport.send(
+      '300',
+      'Yang terakhir ke-log itu **10 Des**:\n\n- DEV-626: 1 jam\n\nDraft **14 Des (1,5 jam)**, tapi **belum di-post**.' +
+        '\n\n| Issue | Time |\n|---|---|\n| DEV-626 | 1h |\n\n- [x] 2*3*4 in file_name',
+    )
+    expect((calls[0]!.body as { content: string }).content).toBe(
+      'Yang terakhir ke-log itu **10 Des**:\n\n- DEV-626: 1 jam\n\nDraft **14 Des (1,5 jam)**, tapi **belum di-post**.' +
+        '\n\n**Issue: Time**\n• DEV-626: 1h\n\n☑ 2\\*3\\*4 in file_name',
+    )
+  })
 })

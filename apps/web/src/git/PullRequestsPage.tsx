@@ -53,15 +53,12 @@ import {
   matchesPullRequestRow,
   mergedPullRequestRows,
   parsePullRequestListPrefs,
-  pullRequestGroupOf,
   pullRequestNeedsYou,
   pullRequestRef,
   pullRequestRepoDisplay,
   pullRequestRepoKey,
-  pullRequestReviewFollowUp,
   pullRequestRowTime,
   pullRequestWaitingDetail,
-  reviewedByYou,
   sortPullRequestRows,
   type MergedPullRequestRow,
   type PullRequestGrouping,
@@ -86,7 +83,9 @@ import { RepositoryAccessNotices } from './RepositoryAccessNotices'
 import { needsAccess } from '@ramu/shared/pullRequestAccess'
 import { queryInvokerFor } from './hostQuery'
 import { errorText } from '../lib/errors'
-import { PullRequestIcon, StageWord } from './PullRequestIcon'
+import { pullRequestStateOf } from '@ramu/shared/pullRequestState'
+import { CommentAvatar } from './CommentAvatar'
+import { ListStateBadges, PullRequestIcon } from './PullRequestIcon'
 import { PullRequestView } from './PullRequestView'
 import { SectionHead } from '../sidebar/projects/SectionHead'
 import { identityChoices, threadIdentity } from '@ramu/shared/identities'
@@ -458,25 +457,9 @@ export function PullRequestsPage() {
   const row = (entry: MergedPullRequestRow) => {
     const { pr } = entry
     const thread = entry.threads.at(-1)
-    const group = pullRequestGroupOf(entry)
+    const state = pullRequestStateOf(pr, {}, entry.stage)
     const elsewhere = entry.sources.slice(1).map((source) => hostName(source.host))
-    // The stage already says when checks are failing or running; the mark adds it only when the stage is about something else.
-    const checksAside =
-      entry.stage !== 'checks-failing' &&
-      entry.stage !== 'checks-pending' &&
-      (pr.checks === 'failure' || pr.checks === 'pending')
     const waiting = pullRequestWaitingDetail(entry.stage, pr.waiting, t)
-    const followUp = pullRequestReviewFollowUp(pr)
-    const stageWord = (
-      <StageWord
-        stage={entry.stage}
-        reviewed={reviewedByYou(pr, entry.stage)}
-        asked={pr.group === 'review'}
-        yours={group === 'review' || group === 'yours'}
-        followUp={followUp}
-        title={waiting ?? undefined}
-      />
-    )
     return (
       <Row
         key={pr.url}
@@ -513,8 +496,9 @@ export function PullRequestsPage() {
               </span>
             )}
             {prefs.showAuthor && pr.author && (
-              <span className="inline-flex flex-none items-center gap-1.5 text-(--text-3)">
+              <span className="inline-flex flex-none items-center gap-1 text-(--text-3)">
                 <span aria-hidden="true">·</span>
+                <CommentAvatar name={pr.author} url={pr.authorAvatarUrl} size={14} />
                 <span>{pr.author}</span>
               </span>
             )}
@@ -578,18 +562,11 @@ export function PullRequestsPage() {
             </span>
           </>
         }
-        // Where it stands as a coloured word just before its time, as Work's rows read, so a list scans down one column
-        // of states; checks follow in words when the stage is about something else.
+        // Where it stands just before its time: its lifecycle, its most urgent other badge and "+N", the same badges its
+        // detail header shows in full, so a list scans down one column of states.
         meta={
           <span className="inline-flex items-baseline gap-2">
-            <span className="inline-flex items-baseline gap-1">
-              {stageWord}
-              {checksAside && (
-                <span className={pr.checks === 'failure' ? 'text-bad' : 'text-(--run)'}>
-                  · {pr.checks === 'failure' ? t('Checks failing') : t('Checks running')}
-                </span>
-              )}
-            </span>
+            <ListStateBadges state={state} title={waiting ?? undefined} />
             <span className="inline-block min-w-7 text-right">{timeAgo(pullRequestRowTime(pr))}</span>
           </span>
         }

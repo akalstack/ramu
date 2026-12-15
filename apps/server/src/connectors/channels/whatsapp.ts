@@ -1,7 +1,7 @@
 import { mkdir, rm } from 'node:fs/promises'
 import type { WAMessage } from '@whiskeysockets/baileys'
 import { translate } from '@ramu/shared/i18n'
-import { messageParts } from './telegram'
+import { chatMessage, chatMessages } from './format'
 import type {
   ChannelImage,
   ChannelMark,
@@ -423,14 +423,15 @@ export class WhatsAppTransport implements ChannelTransport {
     }
     const quoted = options.replyTo ? this.recent.get(`${conversationId}:${options.replyTo}`) : undefined
     let last: string | undefined
-    for (const [index, part] of messageParts(body, MESSAGE_LIMIT).entries())
-      last = await this.paced(() => this.linked().sendText(conversationId, part, index === 0 ? quoted : undefined))
+    for (const [index, part] of chatMessages(body, 'whatsapp', MESSAGE_LIMIT).entries())
+      last = await this.paced(() => this.linked().sendText(conversationId, part.text, index === 0 ? quoted : undefined))
     if (last) remember(this.sentAt, `${conversationId}:${last}`, Date.now())
     return last
   }
 
   async sendImage(conversationId: string, image: ChannelImage, options: { caption?: string } = {}): Promise<void> {
-    await this.paced(() => this.linked().sendImage(conversationId, image, options.caption))
+    const caption = options.caption && chatMessage(options.caption, 'whatsapp', MESSAGE_LIMIT).text
+    await this.paced(() => this.linked().sendImage(conversationId, image, caption))
   }
 
   /**
@@ -440,7 +441,8 @@ export class WhatsAppTransport implements ChannelTransport {
   async edit(conversationId: string, messageId: string, text: string): Promise<void> {
     const at = this.sentAt.get(`${conversationId}:${messageId}`)
     if (at !== undefined && Date.now() - at >= EDIT_WINDOW_MS) return
-    await this.paced(() => this.linked().editText(conversationId, messageId, text))
+    const body = chatMessage(text, 'whatsapp', MESSAGE_LIMIT).text
+    await this.paced(() => this.linked().editText(conversationId, messageId, body))
   }
 
   private paced<T>(work: () => Promise<T>): Promise<T> {
