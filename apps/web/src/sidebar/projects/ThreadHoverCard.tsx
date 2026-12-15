@@ -5,7 +5,8 @@ import { useQueries, useQuery } from '@tanstack/react-query'
 import { goalReason, isUserPaused } from '@ramu/shared/chat/goalHold'
 import { titleSourceNote } from '@ramu/shared/chat/threadStatus'
 import { Target } from '@/icons'
-import { StageChip } from '../../git/PullRequestIcon'
+import { taskPullRequestState } from '@ramu/shared/pullRequestState'
+import { StateBadge } from '../../git/PullRequestIcon'
 import { HoverCardContent } from '@/components/ui/hover-card'
 import { Button } from '@/components/desktop-button'
 import { MiddleCut } from '@/components/middle-cut'
@@ -236,11 +237,7 @@ function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace
               <span className="line-clamp-2 min-w-0 max-w-full break-words" title={prTitle}>
                 {prTitle}
               </span>
-              <StageChip
-                stage={task.pullRequest.stage}
-                reviewStage={task.pullRequest.reviewStage}
-                className="max-w-full"
-              />
+              <StateBadge state={taskPullRequestState(task.pullRequest)} className="max-w-full" />
               {prWaiting && (
                 <span className="line-clamp-2 min-w-0 max-w-full break-words text-muted-foreground" title={prWaiting}>
                   {prWaiting}

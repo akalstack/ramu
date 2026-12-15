@@ -114,18 +114,25 @@ export function ThemeProposal({
       {previewing ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
           <Button
+            size="sm"
             title={t('Keep theme')}
             onPress={() => {
               const issues = keepTheme(ready)
               setNotice(issues.map((issue) => issue.message).join(' '))
             }}
           />
-          <Button kind="ghost" title={t('Revert')} onPress={() => tryTheme(null)} />
+          <Button size="sm" kind="ghost" title={t('Revert')} onPress={() => tryTheme(null)} />
         </View>
       ) : (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
-          <Button title={busy ? t('Preparing…') : t('Preview theme')} disabled={busy} onPress={() => void preview()} />
           <Button
+            size="sm"
+            title={busy ? t('Preparing…') : t('Preview theme')}
+            disabled={busy}
+            onPress={() => void preview()}
+          />
+          <Button
+            size="sm"
             kind="ghost"
             title={t('Themes')}
             onPress={() => router.push({ pathname: '/settings/[section]', params: { section: 'appearance' } })}

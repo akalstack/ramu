@@ -12,6 +12,7 @@ import type {
 } from '@ramu/shared/types'
 import { forgeProblemText, problemOf } from '@ramu/shared/forgeScopes'
 import { pullRequestStage } from '@ramu/shared/pullRequests'
+import { pullRequestStageBadge, pullRequestStateOf } from '@ramu/shared/pullRequestState'
 import { control, font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
@@ -20,7 +21,7 @@ import { Button, Card, Sheet, T } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { CreatePullRequest } from './CreatePullRequest'
 import { WatchSwitches } from './WatchSwitches'
-import { ChecksLine, PullRequestGlyph, StageText } from './PullRequestParts'
+import { ChecksLine, PullRequestGlyph, StateBadge, StateBadges } from './PullRequestParts'
 import { pullRequestCopy } from '../runtime/pullRequestCopy'
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -203,6 +204,10 @@ export function CurrentPullRequest({
         },
     { draftsReady },
   )
+  // The same state its list row and detail show where the service's own list read it; the thread's own read of the
+  // pull request is all there is before that.
+  const state = summary?.url === pr.url ? pullRequestStateOf(summary, { draftsReady }, stage) : null
+  const badge = state ? (state.urgent ?? state.lifecycle) : pullRequestStageBadge(stage)
   const watchedThread = watch?.sessionId ? watch.threads.find((thread) => thread.id === watch.sessionId) : null
   const canPick = !readOnly && !watching && !!watch && (!!watch.threads.length || !!watch.sessionId)
   const chooseWatch = async (sessionId: string | null) => {
@@ -270,14 +275,14 @@ export function CurrentPullRequest({
         style={({ pressed }) => ({ gap: 4, opacity: pressed ? 0.7 : 1 })}
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-          <PullRequestGlyph pr={pr} stage={stage} size={15} />
+          <PullRequestGlyph pr={pr} state={badge} size={15} />
           <T weight="600" numberOfLines={2} style={{ flex: 1 }}>
             {pr.title} <T tone="text2" weight="400">{`#${pr.number}`}</T>
           </T>
           <ChevronRight size={16} color={c.text2} />
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.m, rowGap: 2 }}>
-          <StageText stage={stage} />
+          {state ? <StateBadges state={state} /> : <StateBadge state={badge} />}
           {pr.checks.length ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               <ChecksLine checks={rolledChecks(pr.checks)} compact />

@@ -40,9 +40,10 @@ import { matchesWords } from '@ramu/shared/search/matchWords'
  */
 const PR_LIST_FRAGMENT = `fragment pr on PullRequest {
   id number title url state isDraft baseRefName headRefName headRefOid updatedAt isCrossRepository
-  reviewDecision mergeable mergeStateStatus additions deletions
+  reviewDecision mergeable mergeStateStatus additions deletions autoMergeRequest { enabledAt }
   labels(first: 10) { nodes { name } }
-  author { login }
+  author { login avatarUrl(size: 64) }
+  assignees(first: 5) { nodes { login avatarUrl(size: 64) } }
   reviewRequests(first: 10) { nodes { requestedReviewer { ... on User { login } ... on Team { slug } } } }
   latestOpinionatedReviews(first: 20) { nodes { state author { login } } }
   viewerLatestReview { state submittedAt commit { oid } }
@@ -52,9 +53,10 @@ const PR_LIST_FRAGMENT = `fragment pr on PullRequest {
 
 const PR_FRAGMENT = `fragment pr on PullRequest {
   id number title url state isDraft baseRefName headRefName headRefOid updatedAt isCrossRepository
-  reviewDecision mergeable mergeStateStatus additions deletions
+  reviewDecision mergeable mergeStateStatus additions deletions autoMergeRequest { enabledAt }
   labels(first: 10) { nodes { name } }
-  author { login }
+  author { login avatarUrl(size: 64) }
+  assignees(first: 5) { nodes { login avatarUrl(size: 64) } }
   reviewRequests(first: 10) { nodes { requestedReviewer { ... on User { login } ... on Team { slug } } } }
   latestOpinionatedReviews(first: 20) { nodes { state author { login } } }
   viewerLatestReview { state submittedAt commit { oid } }
@@ -100,7 +102,10 @@ export interface RawListPullRequest {
   additions?: number
   deletions?: number
   labels?: { nodes: { name: string }[] }
-  author: { login: string } | null
+  author: { login: string; avatarUrl?: string } | null
+  assignees?: { nodes: { login: string; avatarUrl?: string }[] }
+  /** Set while the pull request is to merge by itself once its checks and reviews pass. */
+  autoMergeRequest?: { enabledAt: string | null } | null
   reviewRequests?: { nodes: { requestedReviewer: { login?: string; slug?: string } | null }[] }
   /** Each reviewer's latest review that approves or requests changes. */
   latestOpinionatedReviews?: { nodes: { state: string; author: { login: string } | null }[] }
@@ -276,6 +281,10 @@ function parseViewerReview(raw: RawListPullRequest, viewer: string): PullRequest
   }
 }
 
+/** Assignees as the list shows them: their login, and their picture where the service sent one. */
+const assigneesOf = (nodes: { login: string; avatarUrl?: string }[]) =>
+  nodes.map((node) => ({ login: node.login, ...(node.avatarUrl ? { avatarUrl: node.avatarUrl } : {}) }))
+
 /** One search result as a list row. Results that are issues (empty objects in a PullRequest fragment) are skipped. */
 export function parseListPullRequest(
   raw: RawListPullRequest,
@@ -299,6 +308,9 @@ export function parseListPullRequest(
     headBranch: raw.headRefName,
     ...(raw.headRefOid ? { headCommit: raw.headRefOid } : {}),
     author,
+    ...(raw.author?.avatarUrl ? { authorAvatarUrl: raw.author.avatarUrl } : {}),
+    ...(raw.assignees?.nodes.length ? { assignees: assigneesOf(raw.assignees.nodes) } : {}),
+    ...(raw.autoMergeRequest ? { merging: 'auto' as const } : {}),
     fork: raw.isCrossRepository,
     reviewDecision: DECISION[raw.reviewDecision ?? ''] ?? null,
     checks: rollupState(raw.commits?.nodes[0]?.commit.statusCheckRollup?.state),
