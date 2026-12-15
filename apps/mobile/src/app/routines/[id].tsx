@@ -184,11 +184,7 @@ function Detail({
               ) : null}
             </View>
           ) : (
-            <Fact label={say('Runs in')}>
-              {[ownThreadText(routine, project, say), routine.settings.model || routine.settings.provider]
-                .filter(Boolean)
-                .join(' · ')}
-            </Fact>
+            <Fact label={say('Runs in')}>{ownThreadText(routine, project, say)}</Fact>
           )}
           {agent && kind === 'agent' ? (
             <View style={{ gap: 2 }} accessible accessibilityLabel={`${say('Runs on')} ${agent.label}`}>
