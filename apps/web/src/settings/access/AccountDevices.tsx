@@ -9,6 +9,7 @@ import { t } from '../../i18n'
 import { errorText } from '../../lib/errors'
 import { useSettingsEvents, useSettingsInvoke } from '../SettingsScope'
 import { AccessSection } from './AccessSection'
+import { onHostChanges } from '../../workspace/hostChanges'
 
 const openAccount = () => window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'account' } }))
 
@@ -26,7 +27,7 @@ export function AccountDevices() {
   const reload = useCallback(() => invoke('account.status').then(setStatus, () => setStatus(null)), [invoke])
   useEffect(() => {
     void reload()
-    return on('account:changed', () => void reload())
+    return onHostChanges(on, ['account:changed'], () => void reload())
   }, [on, reload])
   if (!status) return null
   const title = t('Devices on your Ramu account')

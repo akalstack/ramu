@@ -32,7 +32,13 @@ export function PendingSteerFooter({
       copyLabel={say('Copy message')}
       status={
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, paddingRight: 2, maxWidth: '86%' }}>
-          <T size={font.caption} tone="text2" numberOfLines={2} style={{ flexShrink: 1, textAlign: 'right' }}>
+          {/* Two lines and the button stay within the footer's height, so delivery does not move what is under it. */}
+          <T
+            size={font.caption}
+            tone="text2"
+            numberOfLines={2}
+            style={{ flexShrink: 1, textAlign: 'right', lineHeight: 14 }}
+          >
             {message.sending
               ? say('Sending…')
               : message.held
@@ -45,6 +51,7 @@ export function PendingSteerFooter({
               size="sm"
               icon={Send}
               title={say('Send now')}
+              style={{ minHeight: 28, paddingVertical: 0 }}
               accessibilityHint={say('Send it now, without waiting for the running tool')}
               onPress={onSendNow}
             />

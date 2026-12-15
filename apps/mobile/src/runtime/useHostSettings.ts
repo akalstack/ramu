@@ -17,6 +17,7 @@ import {
   SETTING_QUEUE_KEY,
   discardWrites,
   planScopedWrites,
+  hasQueuedWrites,
   queueWrites,
   queuedFor,
   scopeHosts,
@@ -151,6 +152,8 @@ export function useHostSettings(computerId: string, only = false) {
   }, [computerId, linkedKey])
 
   const [writes, setWrites] = useState<Record<string, RowWrite>>({})
+  // A row's outcome belongs to the page it was made on; its Retry would write to whichever host is shown now.
+  useEffect(() => setWrites({}), [computerId, only])
   // A page set to one offline host: what it last reported here, and the changes held for it on top.
   const storedKnown = store.drafts[LAST_KNOWN_KEY]
   const storedQueue = store.drafts[SETTING_QUEUE_KEY]
@@ -281,7 +284,15 @@ export function useHostSettings(computerId: string, only = false) {
     spread: (path: string) =>
       settingSpread(path, only ? hosts().filter((entry) => entry.id === computerId) : hosts(), computerId),
     /** How the last change to a row went across hosts, while it is worth saying. */
-    write: (path: string): RowWrite | undefined => writes[path],
+    write: (path: string): RowWrite | undefined => {
+      const last = writes[path]
+      // What waited for an offline host has applied or been discarded: there is nothing left to say or retry.
+      const stale =
+        !!last?.plan.queued.length &&
+        !last.failed.length &&
+        !last.plan.queued.some((write) => hasQueuedWrites(storedQueue, write.host))
+      return stale ? undefined : last
+    },
     /** Tries a row's last change again on the hosts that did not take it. */
     retry: (path: string) => {
       const last = writes[path]

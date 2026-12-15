@@ -2059,6 +2059,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           watches.connected(computer.id, (channels, keys) => connection.client.watch(channels, keys))
           // Reachability and history synchronization are separate. A long transcript must not keep the host Connecting.
           status(computer.id, 'online')
+          // Screens already open keep what they read before; nothing replays what changed while this host was away.
+          for (const listener of listeners.current.get(computer.id) ?? [])
+            listener('background:connection', { connected: true })
           void flush(computer.id)
           void learnRoutes(computer.id)
           if (pushToken.current) void registerPushOn(computer.id).catch(report)

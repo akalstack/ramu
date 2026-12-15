@@ -19,7 +19,8 @@ export function useThreadAsides(computerId: string | undefined, sessionId: strin
     if (!computerId) return
     const unwatch = sessionId ? store.watch(computerId, ['aside:changed'], { 'aside:changed': [sessionId] }) : () => {}
     const off = store.subscribe(computerId, (channel, payload) => {
-      if (channel === 'aside:changed' && payload.sessionId === sessionId) void load().catch(() => {})
+      if (channel === 'background:connection' || (channel === 'aside:changed' && payload.sessionId === sessionId))
+        void load().catch(() => {})
     })
     return () => {
       off()

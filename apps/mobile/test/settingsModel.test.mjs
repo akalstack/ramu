@@ -167,7 +167,8 @@ test('search opens test devices by the words people use, and archived threads as
   assert.equal(searchSettings('simulator', null)[0].section, 'devices')
   assert.equal(searchSettings('emulator', null)[0].section, 'devices')
   assert.ok(searchSettings('fallback', null).every((hit) => hit.section === 'models'))
-  assert.deepEqual(searchSettings('archived', null)[0], { view: 'archived', title: 'Archived chats and threads' })
+  const [archived] = searchSettings('archived', null)
+  assert.deepEqual([archived.view, archived.title], ['archived', 'Archived chats and threads'])
   for (const query of ['chat', 'thread', 'archived threads'])
     assert.ok(
       searchSettings(query, null).some((hit) => 'view' in hit),

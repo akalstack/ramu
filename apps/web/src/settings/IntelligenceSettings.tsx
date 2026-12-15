@@ -12,6 +12,7 @@ import { notifyError } from '../chat/Notifications'
 import { errorText } from '../lib/errors'
 import { WorkModelNote } from './WorkModels'
 import { type IntelligencePreferences, type LearningSnapshot } from '@ramu/shared/types'
+import { onHostChanges } from '../workspace/hostChanges'
 
 type Props = { value: IntelligencePreferences; onChange: (value: IntelligencePreferences) => void }
 const withCurrent = (values: number[], current: number) => [...new Set([...values, current])].sort((a, b) => a - b)
@@ -104,9 +105,7 @@ function useLearning() {
     setBusy(false)
     if (viewOnly) return
     void reload().catch((e) => notifyError(errorText(e), 'Learning'))
-    return on('memory:changed', () => {
-      void reload().catch(() => {})
-    })
+    return onHostChanges(on, ['memory:changed'], () => void reload().catch(() => {}))
   }, [reload, on, viewOnly])
   const act = async (fn: () => Promise<unknown>) => {
     if (access.current.host !== host || access.current.viewOnly) return

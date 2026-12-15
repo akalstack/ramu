@@ -40,7 +40,7 @@ import { GoalQueueTray, type QueuedEdit } from './Composer'
 import { confirmClearGoal } from './confirmClearGoal'
 import { GoalSheet } from './GoalSheet'
 import { moveQueued } from '../runtime/queueOrder'
-import { oneLine } from '@ramu/shared/chat/queueActions'
+import { oneLine, queuedText } from '@ramu/shared/chat/queueActions'
 import { showError } from '../runtime/toast'
 import { LimitTray } from './LimitTray'
 export function ThreadActivity({
@@ -276,7 +276,7 @@ export function ThreadActivity({
             ) : (
               queued.map((q) => (
                 <T key={q.id} numberOfLines={1}>
-                  {oneLine(q.text)}
+                  {oneLine(queuedText(q, say))}
                 </T>
               ))
             )}

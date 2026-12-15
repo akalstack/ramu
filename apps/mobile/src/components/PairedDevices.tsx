@@ -11,6 +11,7 @@ import { font, space, useTheme } from '../theme'
 import { DeviceIcon } from './DeviceIcon'
 import { RowLabel } from './SettingRows'
 import { Card, Divider, Row, SectionLabel, T, iconRowDivider } from './ui'
+import { useHostChanges } from '../runtime/useHostChanges'
 
 /**
  * The phones and computers paired with the chosen host, listed on the host's own page so the person sees them without
@@ -27,8 +28,11 @@ export function PairedDevices({ computerId, name }: { computerId: string; name: 
   const access = devicesAccess(host?.access, store.permissions[computerId], Date.now())
   const online = host?.status === 'online'
   const [status, setStatus] = useState<NetworkStatus | null>(null)
+  const [changes, setChanges] = useState(0)
+  useHostChanges(computerId, ['devices:changed'], () => setChanges((value) => value + 1))
+  // Kept through a re-read; only another host's card starts empty.
+  useEffect(() => setStatus(null), [computerId])
   useEffect(() => {
-    setStatus(null)
     if (!online || access !== 'manage') return
     let live = true
     void invoke(computerId, 'network.status').then(
@@ -38,7 +42,7 @@ export function PairedDevices({ computerId, name }: { computerId: string; name: 
     return () => {
       live = false
     }
-  }, [computerId, online, access, invoke])
+  }, [computerId, online, access, invoke, changes])
   if (access === 'viewer') return null
   const rows = status ? deviceRows(status) : []
   const open = () => router.push('/devices')
