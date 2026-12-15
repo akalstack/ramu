@@ -114,12 +114,35 @@ export function splitPastEdge(value: number, limit: number): { offset: number; p
   return { offset, past: value - offset }
 }
 
-/** A page swipe turns the page when it went half a page, or was flicked that way; never past the first or last. */
-export function pageAfterSwipe(page: number, count: number, dragX: number, velocityX: number, width: number): number {
+/**
+ * The page the strip's offset is nearest to, clamped to the first and last: the page in view, which the title and
+ * counter follow the moment it passes the halfway point.
+ */
+export function pageAtOffset(offset: number, count: number, width: number): number {
   'worklet'
-  let next = page
-  if (dragX < -width / 2 || (dragX < -10 && velocityX < -500)) next = page + 1
-  else if (dragX > width / 2 || (dragX > 10 && velocityX > 500)) next = page - 1
+  if (width <= 0) return 0
+  return Math.min(count - 1, Math.max(0, Math.round(-offset / width)))
+}
+
+/**
+ * The page a swipe settles on when the finger lifts with the strip at `offset`, however it got there: wherever the
+ * previous swipe was still settling. Past half a page it settles on the nearest page; a flick the way the finger
+ * travelled goes on to the next page that way, counted from the strip's position and not from a page the strip has
+ * not reached. Never past the first or last.
+ */
+export function pageAfterRelease(
+  offset: number,
+  count: number,
+  travelX: number,
+  velocityX: number,
+  width: number,
+): number {
+  'worklet'
+  if (width <= 0) return 0
+  const at = -offset / width
+  let next = Math.round(at)
+  if (velocityX < -500 && travelX < -10) next = Math.floor(at) + 1
+  else if (velocityX > 500 && travelX > 10) next = Math.ceil(at) - 1
   return Math.min(count - 1, Math.max(0, next))
 }
 
