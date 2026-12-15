@@ -43,7 +43,7 @@ import {
   X,
 } from '@/icons'
 import { useEffect, useState } from 'react'
-import { NO_PROJECT, type Task, type TaskPullRequest, type ThreadInputRequest } from '@ramu/shared/types'
+import { NO_PROJECT, type Task, type ThreadInputRequest } from '@ramu/shared/types'
 import { formatCount, t, useLanguage } from '../../i18n'
 import { useContextMenu, type MenuEntry } from '../../Menu'
 import { VIEW_ONLY_WRITE_NOTICE } from '../../composer/viewerAccess'
