@@ -193,7 +193,7 @@ describe('advisor', () => {
     const calls: Options[] = []
     const svc = service(calls)
     await svc.analyze('commit: summarize', { ...DEFAULT_AGENT_SETTINGS })
-    expect(calls[0]!.settings).toEqual({ advisorModel: '' })
+    expect(calls[0]!.settings).toMatchObject({ advisorModel: '' })
   })
 
   it("briefs the review thread with the transcript and the agent's focus", () => {

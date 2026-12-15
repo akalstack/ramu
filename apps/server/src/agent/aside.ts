@@ -86,6 +86,8 @@ export async function answerOnFork(
       cwd: s.cwd,
       resume: s.providerSessionId,
       forkSession: true,
+      // The fork is thrown away after one answer; saved, it would copy the whole conversation into a new transcript.
+      persistSession: false,
       tools: [],
       maxTurns: 1,
       abortController: abort,

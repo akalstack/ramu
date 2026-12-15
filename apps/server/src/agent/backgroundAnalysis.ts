@@ -1,4 +1,4 @@
-import { knownProviderAccount, providerAccountId, providerEnvironment } from '../providers/providerBinaries'
+import { knownProviderAccount, providerAccountId } from '../providers/providerBinaries'
 import { nearestEffort } from '@ramu/shared/providers/routing'
 import { usageAppliesTo } from '@ramu/shared/providers/usageScope'
 import {
@@ -11,7 +11,8 @@ import type { AgentRunner, AgentRunnerFactory } from './agentRunner'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
+import { claudeOneOffOptions } from './claudeOptions'
 import {
   DEFAULT_FALLBACK_PREFERENCES,
   type Attachment,
@@ -318,20 +319,13 @@ export class BackgroundAnalysis {
             const abort = new AbortController()
             const query = this.host.providerQuery({
               prompt: input,
-              options: {
+              options: claudeOneOffOptions({
                 cwd,
-                tools: [],
-                maxTurns: 1,
-                abortController: abort,
-                permissionMode: 'default',
-                // Background analysis never consults Claude Code's own advisor from the user's settings.
-                settings: { advisorModel: '' },
-                canUseTool: async () => ({ behavior: 'deny', message: 'Commit drafts cannot use tools' }),
-                // The chosen login, so moving to another login at a limit really runs there.
-                env: providerEnvironment('claude-code', undefined, chosen.accountId ?? 'default', cwd),
-                ...(chosen.model ? { model: chosen.model } : {}),
-                ...(chosen.effort ? { effort: chosen.effort as Options['effort'] } : {}),
-              },
+                accountId: chosen.accountId ?? 'default',
+                abort,
+                model: chosen.model,
+                effort: chosen.effort,
+              }),
             })
             input.push(prompt, attachments)
             input.close()
