@@ -11,7 +11,7 @@ Install Ramu on the computer where your agents should run. You also need one cod
 ## 1. Install
 
 - **macOS:** the DMG for [Apple silicon](/download/mac-arm64) or [Intel](/download/mac-x64), or `brew install --cask akalstack/tap/ramu`.
-- **Windows:** the [setup program for x64](/download/windows-x64). It installs for your account without administrator rights.
+- **Windows:** the [setup program for x64](/download/windows-x64). It installs for your account without administrator rights. It isn't code-signed yet, so Windows asks before running it; each release lists SHA-256 checksums to compare.
 - **Linux:** `curl -fsSL https://getramu.dev/install.sh | sh` picks Ramu's APT or DNF repository, the AUR or the AppImage. Single files are under [All downloads](/#download).
 
 The desktop app updates itself. **Settings → About** shows the version and any update waiting. Package managers bring new releases with your other updates.
@@ -24,10 +24,10 @@ A new install opens **Getting started**, three steps that each can be skipped:
 2. **Add projects** lists the Git repositories you worked in lately; you can also open a folder or clone one.
 3. **Start your first thread** asks the agent to explain the project. It only reads the code.
 
-New threads start in **Full access**, which runs commands without asking. Change that in **Settings → Permissions**.
+New threads start in **Full access**, which runs commands without asking. Change that in **Settings → Permissions**. To use Ramu from your phone, see [Phone](/docs/phone).
 
 ## 3. Start a thread
 
-**New thread** (⌘N), then say what you want. **Choose for me** picks the project from your message, and **New project** asks what to build, sets it up and keeps going until the build and tests pass. Continue with [Threads](/docs/threads).
+**New thread** (⌘N), then say what you want. **Choose for me** picks the project from your message, and **New project** asks what to build, sets it up and keeps going until the build and tests pass. Or say it in a **chat** and Ramu starts the threads for you. Continue with [Threads](/docs/threads).
 
 Full guides: [Install and update](https://github.com/akalstack/ramu/blob/main/docs/guide/install.md), [Providers](https://github.com/akalstack/ramu/blob/main/docs/guide/providers.md).

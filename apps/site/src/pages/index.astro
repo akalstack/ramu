@@ -18,16 +18,17 @@ const latest = await fetch('https://api.github.com/repos/akalstack/ramu/releases
   .then(latestRelease)
   .catch(() => null)
 
-const title = 'Ramu — Tell Ramu. Your agents ship it.'
+const title = 'Ramu — One chat for every coding agent'
 const description =
-  'Say what you want and threads run in parallel across your projects, on Claude Code, Codex and your other coding agents. When one plan runs out another picks up, pull requests get looked after, and you can answer from your phone or chat apps. Free and open source.'
+  'Say what you want and Ramu starts a thread for each job, in the right project, on Claude Code, Codex and your other coding agents. When one plan runs out another picks up, pull requests get looked after, and you can answer from your phone or chat apps. Free and open source, on your own computers.'
 const canonical = new URL('/', Astro.site)
 // Shorter copy for link previews (WhatsApp, Slack, X...), which cut the description after a line or two.
-const shareTitle = 'Ramu: Tell Ramu. Your agents ship it.'
+const shareTitle = 'Ramu: one chat for every coding agent'
 const shareDescription =
-  'One chat, many agents, on your own computers. When one plan runs out, another picks up. Free and open source, on accounts you own.'
+  'Threads run in parallel across your projects on Claude Code, Codex and more, on your own computers. Free and open source.'
 const ogImage = new URL('/og.png', Astro.site).href
-const ogImageAlt = 'Ramu: Tell Ramu. Your agents ship it. One chat for every coding agent, on your own computers.'
+const ogImageAlt =
+  'Ramu: Tell Ramu. Your agents take it from there. Threads run in parallel on Claude Code, Codex and more, on your own computers.'
 
 const structuredData = {
   '@context': 'https://schema.org',
@@ -45,7 +46,7 @@ const structuredData = {
   publisher: { '@type': 'Organization', name: 'Akalstack', url: AKALSTACK, sameAs: ['https://github.com/akalstack'] },
 }
 
-/** The person's path from an idea to a live app, as Ramu runs it today. */
+/** The person's path from an idea to a running app, as Ramu runs it today. */
 const PATH = [
   { title: 'Say what you want', body: 'It asks only what it can’t work out, with a suggested answer, then picks a current stack.' },
   { title: 'Ramu makes the project', body: 'It runs the framework’s own setup, commits, and sets a goal: build and tests pass.' },
@@ -54,11 +55,11 @@ const PATH = [
   { title: 'Keep changing it', body: 'Each change is committed on a branch. Ask for a pull request; merging ships it when your host deploys from the repo.' },
 ]
 
-const SAFELY = [
-  'Previews and CI show up as checks on the pull request',
+const REVIEW = [
+  'Changes are recorded per turn; tick Viewed file by file',
   'Fix checks until green and Address review comments each have their own switch',
+  'Replies to reviewers are drafted for you to send',
   'Outside Full access, production asks you first, then runs the migration you set',
-  'On GitHub and GitLab, the thread hears how the checks on its push went',
 ]
 
 /** The four things that set Ramu apart, in the order the README lists them too. */
@@ -93,14 +94,14 @@ const WHY = [
 const TODAY = [
   {
     icon: 'code',
-    title: 'Threads',
-    body: 'Each task is a thread with its own agent, branch and worktree. Run many at once, on any provider.',
+    title: 'Chats and threads',
+    body: 'A chat answers and hands out work; each task is a thread with its own agent, branch and worktree. Reorder and pin them, and see every project a chat touched.',
     href: '/docs/threads',
   },
   {
     icon: 'inbox',
     title: 'Needs you',
-    body: 'One list of the questions, approvals and failures waiting on you, across every computer.',
+    body: 'One list of the questions and approvals waiting on you, across every computer and your phone.',
     href: `${REPO}/blob/main/docs/guide/needs-you.md`,
   },
   {
@@ -138,14 +139,14 @@ const CONTROL = [
   },
   {
     icon: 'id',
-    title: 'Identities',
-    body: 'Keep work and personal apart: Git author, provider logins and accounts follow the project’s folder or remote. Ramu checks the account before it pushes or merges.',
+    title: 'Accounts and identities',
+    body: 'Keep work and personal apart: Git author, provider logins and accounts follow the project. With several logins, each thread shows which one it uses, and you can switch a chat and its threads together.',
     href: `${REPO}/blob/main/docs/guide/identities.md`,
   },
   {
     icon: 'gauge',
     title: 'Plan usage at a glance',
-    body: 'Every login’s limit windows and reset times, across your computers, with a warning at 80%. OpenCode and Cursor show a limit once it is reached.',
+    body: 'Every login’s limit windows and reset times, across your computers, grouped by plan. OpenCode and Cursor show a limit once it is reached.',
     href: `${REPO}/blob/main/docs/guide/providers.md#usage`,
   },
 ] as const
@@ -155,8 +156,8 @@ const WORK = [
   { icon: 'users', title: 'A second model reviews', body: 'Turn on Review before pull requests and a read-only thread checks each branch on another model first.' },
   {
     icon: 'puzzle',
-    title: 'Plugins and skills',
-    body: 'Install skills, scripts included, after reading them. Signed plugins add connectors and vendors’ own skills. Jira, Linear, Google and Microsoft are built in.',
+    title: 'Customize',
+    body: 'Connectors, MCP servers, skills and signed plugins in one place. Jira, Linear, Google and Microsoft are built in, and skills are read before they install.',
     href: '/plugins',
     more: 'Browse plugins',
   },
@@ -177,7 +178,13 @@ const WORK = [
   },
   { icon: 'globe', title: 'Browser and devices', body: 'Agents drive a browser, your screen, or their own iOS Simulator or Android emulator. Watch or take over.' },
   { icon: 'code', title: 'Git, done for you', body: 'Branches, worktrees, pull requests and reviews on GitHub, GitLab, Bitbucket and Azure DevOps.' },
-  { icon: 'server', title: 'Any computer', body: 'Run agents on another machine over your network, Tailscale, SSH or a tunnel, or headless on a server.' },
+  {
+    icon: 'server',
+    title: 'Any computer, sealed',
+    body: 'Run agents on another machine over your network, Tailscale, SSH or a tunnel, or headless on a server. Desktop and phone connections are encrypted to the host’s own key.',
+    href: `${REPO}/blob/main/docs/guide/remote-hosts.md`,
+    more: 'Remote hosts',
+  },
 ] as const
 ---
 
@@ -245,7 +252,7 @@ const WORK = [
           Free and open source · {latest ? `v${latest.version}` : 'Pre-release'}
           <span aria-hidden="true">→</span>
         </a>
-        <h1>Tell Ramu. <span class="grad">Your agents ship it.</span></h1>
+        <h1>Tell Ramu. <span class="grad">Your agents take it from there.</span></h1>
         <p class="hero-sub">
           Say what you want and threads run in parallel across your projects, on Claude Code, Codex and your other coding
           agents, on your own computers. Free and open source, on accounts you own.
@@ -272,7 +279,7 @@ const WORK = [
       <section class="section" id="why">
         <div class="section-head center reveal">
           <span class="eyebrow">Why Ramu</span>
-          <h2>Less babysitting. More shipping.</h2>
+          <h2>Less babysitting. More done.</h2>
         </div>
         <ul class="why">
           {
@@ -345,7 +352,7 @@ const WORK = [
       <section class="section" id="today">
         <div class="section-head center reveal">
           <span class="eyebrow">What it does today</span>
-          <h2>Your agents’ work, in one place.</h2>
+          <h2>Your agents’ work, in one window.</h2>
         </div>
         <figure class="shot reveal">
           <img
@@ -354,7 +361,7 @@ const WORK = [
             height="1000"
             loading="lazy"
             decoding="async"
-            alt="Ramu's window: one chat has started three threads in three projects, on Claude Code and Codex, with the running threads listed under it in the sidebar"
+            alt="Ramu's window: one chat has started three threads in three projects, on Claude Code and Codex, with its threads listed under it in the sidebar"
           />
         </figure>
         <ul class="grid">
@@ -398,7 +405,7 @@ const WORK = [
       <section class="section section-split" id="path">
         <div class="section-head split-sticky reveal">
           <span class="eyebrow">How it works</span>
-          <h2>One sentence to a live app.</h2>
+          <h2>One sentence to a running app.</h2>
           <p>New to code or shipping daily, it’s the same path. Developers can start at any step.</p>
         </div>
         <ol class="timeline">
@@ -418,10 +425,10 @@ const WORK = [
 
       <section class="section section-split" id="safely">
         <div class="section-head reveal">
-          <span class="eyebrow">Ship safely</span>
+          <span class="eyebrow">Stay in charge</span>
           <h2>Every change, yours to review.</h2>
-          <p>Ramu works on a branch. Ask for a pull request and you can see it running before you merge.</p>
-          <ul class="checks">{SAFELY.map((line) => <li>{line}</li>)}</ul>
+          <p>Ramu works on a branch. Ask for a pull request and see it running before you merge.</p>
+          <ul class="checks">{REVIEW.map((line) => <li>{line}</li>)}</ul>
         </div>
         <figure class="pr reveal" aria-label="Example pull request with checks and a preview">
           <figcaption>
@@ -549,8 +556,9 @@ const WORK = [
           <h2>Step away. Stay with the work.</h2>
           <p>Pair the iOS or Android app with your computer. Follow progress, answer questions and approve from anywhere.</p>
           <ul class="checks">
-            <li>Chats, threads and Needs you</li>
+            <li>Work, Needs you, Pull requests and Issues</li>
             <li>Changes file by file, comments and Git</li>
+            <li>Audio, video and PDFs open in a viewer</li>
             <li>Live terminals on every paired computer</li>
             <li>Push notifications when an agent needs you</li>
           </ul>
@@ -611,14 +619,13 @@ const WORK = [
           <StoreBadges />
           <p class="download-fine">
             Or install with <code>brew install --cask akalstack/tap/ramu</code>, or from Ramu's{' '}
-            <a href={`${REPO}#get-started`}>APT and DNF repositories</a> or the AUR (<code>ramu-bin</code>), which bring
-            each new release. The desktop app updates itself. The Windows installer isn’t code-signed yet, so Windows asks
-            before running it. See <a href={`${REPO}/blob/main/docs/guide/providers.md`}
+            <a href={`${REPO}/blob/main/docs/guide/install.md`}>APT and DNF repositories</a> or the AUR (<code>ramu-bin</code>), which bring
+            each new release. The desktop app updates itself. Every release lists SHA-256 checksums for its Windows files. The Windows installer isn’t code-signed yet, so Windows asks before running it. See <a href={`${REPO}/blob/main/docs/guide/providers.md`}
               >provider setup</a
             >, and ask questions or share feedback in <a href={FEEDBACK}>GitHub Discussions</a>.
           </p>
           <p class="download-fine">
-            Free code signing provided by <a href="https://about.signpath.io">SignPath.io</a>, certificate by{' '}
+            Windows releases are to be signed with free code signing from <a href="https://about.signpath.io">SignPath.io</a>, certificate by{' '}
             <a href="https://signpath.org">SignPath Foundation</a>. See the{' '}
             <a href={`${AKALSTACK}/code-signing`}>code signing policy</a>.
           </p>

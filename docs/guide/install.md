@@ -69,7 +69,7 @@ The Flatpak sandbox changes a few things; the `.deb`, `.rpm` and AppImage have n
 
 Download the [setup program for Windows x64](https://getramu.dev/download/windows-x64) (every release is also on [GitHub Releases](https://github.com/akalstack/ramu/releases)) and run it. It installs for your account without administrator rights and updates itself.
 
-**If Windows says "Windows protected your PC".** Releases aren't code-signed yet, so Microsoft Defender SmartScreen shows a blue box with the file's name and "Unknown publisher" the first time you run the setup program. Choose **More info**, then **Run anyway**. Once a release is signed, the box names the publisher and SmartScreen can still ask for a while until enough people have downloaded that file.
+**If Windows says "Windows protected your PC".** A setup program without a code signature makes Microsoft Defender SmartScreen show a blue box with the file's name and "Unknown publisher" the first time you run it. Choose **More info**, then **Run anyway**. For a signed one the box names the publisher, and SmartScreen can still ask for a while until enough people have downloaded that file.
 
 **Check the download first.** Each release lists the SHA-256 of every Windows file under **Windows checksums** in its notes, and carries them in `SHA256SUMS-win32-x64.txt`. In PowerShell, run `Get-FileHash .\win32-x64-Ramu-Setup.exe` (use the name your browser saved) and compare the `Hash` with the release's. A different hash means the file isn't the release's: download it again from GitHub Releases.
 
