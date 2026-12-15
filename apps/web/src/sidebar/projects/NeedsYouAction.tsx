@@ -22,7 +22,7 @@ export const rowRequestText = (request: ThreadInputRequest) =>
   (request.kind === 'approval' ? t('Approval') : request.kind === 'connector' ? t('Connector request') : t('Question'))
 
 export interface RowAction {
-  key: 'allow' | 'deny' | 'answer'
+  key: 'allow' | 'deny' | 'sign-in'
   label: string
   /** Names the request too, since a list reads many rows' buttons in a row. */
   ariaLabel: string
@@ -31,8 +31,8 @@ export interface RowAction {
 }
 
 /**
- * The step a row takes for its request, through the same calls the thread's own cards make: an approval is allowed once
- * or denied right there; a question or sign-in opens the thread on its card, where every kind of answer fits.
+ * The steps a row takes for its request, through the same calls the thread's own cards make: an approval is allowed once
+ * or denied right there, and a sign-in opens the thread on its card. A question has none: the row itself opens it.
  */
 export function rowActions(
   request: ThreadInputRequest,
@@ -56,10 +56,11 @@ export function rowActions(
         run: () => invoke('agent.replyPermission', request.sessionId, request.requestId, false, undefined, 'once'),
       },
     ]
+  if (request.kind === 'question') return []
   return [
     {
-      key: 'answer',
-      label: request.kind === 'connector' ? t('Sign in') : t('Answer'),
+      key: 'sign-in',
+      label: t('Sign in'),
       ariaLabel: t('Open to answer: {0}', { 0: name }),
       primary: true,
       run: openRequest,
@@ -68,8 +69,8 @@ export function rowActions(
 }
 
 /**
- * The buttons a thread's row in the list carries while the thread waits on the person, so answering takes one click
- * without opening the thread first. Nothing while it waits on nothing, or on a device that may only watch.
+ * The buttons a thread's row in the list carries while it waits on an approval or a sign-in. Nothing while it waits on
+ * a question or on nothing, or on a device that may only watch.
  */
 export function NeedsYouAction({ task, disabled = false }: { task: Task; disabled?: boolean }) {
   useLanguage()
@@ -85,9 +86,10 @@ export function NeedsYouAction({ task, disabled = false }: { task: Task; disable
     openRequest: () =>
       select(hostId, { kind: 'task', taskId: task.id, sessionId: request.sessionId, requestId: request.requestId }),
   })
+  if (!actions.length) return null
   const take = (action: RowAction) => {
-    // An answer leaves the row at once; the host confirms after, and a refusal brings the request back with Retry.
-    if (action.key !== 'answer' && store) {
+    // A decision leaves the row at once; the host confirms after, and a refusal brings the request back with Retry.
+    if (action.key !== 'sign-in' && store) {
       void runThreadAction(
         store,
         task.id,

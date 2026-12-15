@@ -1,6 +1,8 @@
 import WebSocket from 'ws'
 import { MAX_REQUEST_BYTES } from '@ramu/contracts'
 import { foreignSocket } from './localSocket'
+import { randomBytes } from 'node:crypto'
+import { sealedSocketFactory, type ByteSocketFactory, type SealedDevice } from './sealed'
 import type { SocketFactory } from './socket'
 
 /** The Node WebSocket, which can send the Authorization header and reports why an upgrade was refused. */
@@ -42,3 +44,37 @@ export const nodeSocketFactory: SocketFactory = (url, headers, handlers) => {
     close: () => ws.terminate(),
   }
 }
+
+const nodeByteSocket: ByteSocketFactory = (url, handlers) => {
+  const ws = new WebSocket(url, {
+    maxPayload: MAX_REQUEST_BYTES + 64,
+    handshakeTimeout: 10_000,
+    perMessageDeflate: false,
+  })
+  let status: number | undefined
+  let code: string | undefined
+  ws.on('open', () => {
+    ;(ws as unknown as { _socket?: { unref?: () => void } })._socket?.unref?.()
+    handlers.onopen()
+  })
+  ws.on('message', (data, binary) => {
+    if (binary) handlers.onbytes(data as Buffer)
+  })
+  ws.on('unexpected-response', (_request, response) => {
+    status = response.statusCode
+    response.resume()
+    ws.terminate()
+  })
+  ws.on('error', (error) => {
+    code = (error as NodeJS.ErrnoException).code
+  })
+  ws.on('close', () => handlers.onclose({ ...(status ? { status } : {}), ...(code ? { code } : {}) }))
+  return { send: (bytes) => ws.send(bytes), close: () => ws.terminate() }
+}
+
+/** What a Node process needs to speak sealed. */
+export const nodeSealed: SealedDevice = {
+  sockets: nodeByteSocket,
+  random: (bytes) => new Uint8Array(randomBytes(bytes)),
+}
+export const nodeSealedSocketFactory = (hostKey: string): SocketFactory => sealedSocketFactory(hostKey, nodeSealed)

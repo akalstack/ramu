@@ -120,6 +120,7 @@ import { RemoteServers, type Sealer } from './remoteServers'
 import type { DeviceOs } from '@ramu/shared/types'
 import { ComputerBroadcaster } from './computerBroadcast'
 import { ComputerRegistry, LOCAL } from './computers'
+import { isSealKey } from '@ramu/shared/sealed'
 import { BrowserImporter, IMPORT_SOURCE_IDS, type ImportSourceId } from './browserImport'
 import {
   ensureRuntime,
@@ -1140,8 +1141,8 @@ async function main() {
         },
       ),
     invoke: runtimeInvoke,
-    pair: runtimePair,
-    renew: (url, token) => runtimeRenew(url, token),
+    pair: (url, code, name, sealKey) => runtimePair(url, code, name, undefined, sealKey),
+    renew: runtimeRenew,
     holdsKey: () => deviceProver() !== null,
     deliver: (id, ...[channel, payload]) => {
       if (id === LOCAL && channel === 'pairing:requests') pairing.receive(payload.requests)
@@ -1848,7 +1849,7 @@ async function main() {
       return openComputer(args[0])
     }
     if (method === 'computers.pair') {
-      const [address, code, label, offered] = args
+      const [address, code, label, offered, key] = args
       if (
         typeof address !== 'string' ||
         typeof code !== 'string' ||
@@ -1861,7 +1862,7 @@ async function main() {
         ? offered.filter((url): url is string => typeof url === 'string' && url.startsWith('https://')).slice(0, 3)
         : []
       const previous = servers.list()
-      await computers.pair(address, code, label, alternates)
+      await computers.pair(address, code, label, alternates, isSealKey(key) ? key : undefined)
       for (const server of previous) if (!computers.exists(server.id)) await closeComputer(server.id)
       return computers.list(self)
     }

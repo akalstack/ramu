@@ -22,7 +22,8 @@ function setup() {
     live: new Map(),
     runners: new Map([['session', { replyPermission: runnerReply }]]),
   } as unknown as UserRequestsHost
-  const requests = new UserRequests(host, {} as Db)
+  // Acting on a closed request reads its rows to send them again.
+  const requests = new UserRequests(host, { prepare: () => ({ all: () => [] }) } as unknown as Db)
   const requestId = () =>
     (events.findLast((e) => e.kind === 'permission-request') as Extract<AgentEvent, { kind: 'permission-request' }>)
       .requestId

@@ -3,6 +3,7 @@ import { RuntimeSocket, type SocketFactory } from '@ramu/client-runtime/socket'
 import { hostSubscription, type Interest } from './hostSubscription'
 import { registerRequestProof, registerSocketProvider, type HostSocket } from './transport'
 import { phoneProver } from './deviceKey'
+import { phoneSealed } from './phoneSealed'
 
 /**
  * React Native's WebSocket accepts request headers as a third argument (a React Native extension), which the host's
@@ -68,7 +69,7 @@ export function socketFor(address: string, token: string): HostSocket {
     const socket = new RuntimeSocket({
       url: address,
       token,
-      factory: nativeSocketFactory,
+      factory: phoneSealed.sockets(nativeSocketFactory),
       prover: phoneProver() ?? undefined,
       // A changed network is checked at once when the phone sees it; this catches a route that falls silent anyway, within
       // about a minute, without waking the radio every few seconds.
@@ -129,7 +130,7 @@ registerSocketProvider(
     const socket = new RuntimeSocket({
       url: address,
       token,
-      factory: nativeSocketFactory,
+      factory: phoneSealed.sockets(nativeSocketFactory),
       prover: phoneProver() ?? undefined,
       events: false,
       connectTimeoutMs: 3000,

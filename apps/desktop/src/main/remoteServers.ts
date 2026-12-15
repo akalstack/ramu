@@ -34,6 +34,8 @@ interface StoredServer {
   /** What pairing bound: this device's id on the host and, when the host gave one, its durable id. */
   deviceId?: string
   hostId?: string
+  /** The host's sealing key: once held, everything to this host travels sealed to it, whatever the address. */
+  sealKey?: string
   /** Other addresses the host named in a proven identity answer; tried only when the saved one stops answering. */
   routes?: string[]
   /**
@@ -56,10 +58,13 @@ export interface SavedServer {
   /** The host's durable id, bound at pairing. */
   hostId?: string
   routeMode?: 'auto' | 'manual'
+  /** Its connection is sealed to the host's key. */
+  encrypted?: boolean
 }
 export interface PairedIdentity {
   deviceId?: string
   hostId?: string
+  sealKey?: string
 }
 export interface ComputerUpdate {
   /** A name chosen on this device; `null` goes back to the host's own. */
@@ -150,17 +155,20 @@ export class RemoteServers {
   }
 
   list(): SavedServer[] {
-    return this.read().servers.map(({ id, name, url, pairedAt, enabled, retryMode, ssh, hostId, routeMode }) => ({
-      id,
-      name,
-      url,
-      pairedAt,
-      enabled: enabled !== false,
-      retryMode: retryMode === 'periodic' ? 'periodic' : 'events',
-      ...(ssh ? { ssh } : {}),
-      ...(hostId ? { hostId } : {}),
-      ...(routeMode === 'manual' ? { routeMode } : {}),
-    }))
+    return this.read().servers.map(
+      ({ id, name, url, pairedAt, enabled, retryMode, ssh, hostId, routeMode, sealKey }) => ({
+        id,
+        name,
+        url,
+        pairedAt,
+        enabled: enabled !== false,
+        retryMode: retryMode === 'periodic' ? 'periodic' : 'events',
+        ...(ssh ? { ssh } : {}),
+        ...(hostId ? { hostId } : {}),
+        ...(routeMode === 'manual' ? { routeMode } : {}),
+        ...(sealKey ? { encrypted: true } : {}),
+      }),
+    )
   }
   get(id: string): SavedServer | undefined {
     this.load()
@@ -176,6 +184,7 @@ export class RemoteServers {
           ...(server.ssh ? { ssh: server.ssh } : {}),
           ...(server.hostId ? { hostId: server.hostId } : {}),
           ...(server.routeMode === 'manual' ? { routeMode: server.routeMode } : {}),
+          ...(server.sealKey ? { encrypted: true } : {}),
         }
       : undefined
   }
@@ -203,6 +212,7 @@ export class RemoteServers {
         kind: 'http' as const,
         url: server.url,
         token: server.sealed ? this.opened.get(server.token) : server.token,
+        ...(server.sealKey ? { sealKey: server.sealKey } : {}),
       }
       if (endpoint.token === undefined) {
         // Not opened yet, as when the keychain was locked at startup: try again, so a later call finds it.
@@ -287,6 +297,8 @@ export class RemoteServers {
       ...(ssh ? { ssh } : {}),
       ...(identity.deviceId ? { deviceId: identity.deviceId } : {}),
       ...(identity.hostId ? { hostId: identity.hostId } : {}),
+      // A host this device already seals to stays sealed, even if pairing it again brought no key.
+      ...((identity.sealKey ?? sameHost?.sealKey) ? { sealKey: identity.sealKey ?? sameHost!.sealKey } : {}),
     }
     // The same tunnel target replaces its entry even when the local tunnel port changed.
     this.write({
@@ -306,7 +318,23 @@ export class RemoteServers {
       retryMode: server.retryMode ?? 'events',
       ...(ssh ? { ssh } : {}),
       ...(identity.hostId ? { hostId: identity.hostId } : {}),
+      ...(server.sealKey ? { encrypted: true } : {}),
     }
+  }
+
+  /**
+   * Keeps the key of a host paired before this device could know it. Only a first one: a key never changes on an
+   * address's say-so. The token may have been read on the way until now, so it is due for renewal. True when kept.
+   */
+  learnSealKey(id: string, sealKey: string): boolean {
+    const file = this.read(),
+      server = file.servers.find((entry) => entry.id === id)
+    if (!server || server.sealKey) return false
+    server.sealKey = sealKey
+    delete server.renewedAt
+    this.endpoints.delete(id)
+    this.write(file)
+    return true
   }
 
   /** When this computer's token was last rotated, or null. */

@@ -19,6 +19,7 @@ test('native connections suppress synthesized browser origins and retain device 
       if (name === './hostSubscription') return {}
       if (name === './transport') return { registerSocketProvider() {}, registerRequestProof() {} }
       if (name === './deviceKey') return { phoneProver: () => null }
+      if (name === './phoneSealed') return { phoneSealed: { sockets: (factory) => factory } }
       if (name === './link') return { linkAware: (factory) => factory }
       throw new Error(name)
     },

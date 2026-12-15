@@ -286,6 +286,7 @@ import { playableMedia } from '@ramu/shared/playableMedia'
 import { MemoryTurnLine } from './MemoryTurnLine'
 import { LearningTurnLine } from './LearningReviews'
 import { SplitCard } from './SplitCard'
+import { RoutineCard } from './RoutineCard'
 import { ActionPlaceButton, actionAnswerLabel, OpenThreadViewer } from './ActionPlaceButton'
 import { useOpenThread } from './paneContext'
 import { afterDismissals, whenUncovered } from '../runtime/presentation'
@@ -1101,6 +1102,8 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       return <StartedThreadsCard threads={item.threads} request={item.request} chat={chat} />
     case 'pull-request-writes':
       return <PullRequestWritesCard computerId={chat.computerId} cardId={item.cardId} />
+    case 'routine':
+      return <RoutineCard routine={item.routine} computerId={chat.computerId} />
     case 'work-split':
       return <SplitCard splitId={item.splitId} computerId={chat.computerId} />
     case 'review-draft':
@@ -1848,7 +1851,6 @@ const NOTE_ICONS: Record<NoteIcon, LucideIcon> = {
   recovery: RotateCcw,
   stop: OctagonX,
   command: SquareTerminal,
-  routine: CalendarClock,
   message: Send,
   answers: MessageSquareReply,
   card: MousePointerClick,
@@ -3174,7 +3176,7 @@ function ThreadQuestionCard({
   const openThread = useOpenThread()
   const go = () =>
     router.push({ pathname: '/chat/[id]', params: { id: latestStore().resolveChat(chat.computerId, item.taskId) } })
-  const first = questionPreview(item.questions[0]?.question ?? '')
+  const first = questionPreview(item.dependsOn || item.questions[0]?.question || '')
   const provider = leadProvider(asking)
   return (
     <TranscriptCard label={say('{0} asks', { 0: item.title })}>
