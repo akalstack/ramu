@@ -84,7 +84,7 @@ export function RepositoryControl({
   // Shared per repository, so work started from the status bar, commands or the shortcut also disables this panel.
   const busy = useGitBusy(taskId, binding.repoId)
   const [settings] = useAgentSettings(taskId)
-  const [historyOpen, setHistoryOpen] = useState(true)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const [conflictsOpen, setConflictsOpen] = useState(true)
   const [stagedOpen, setStagedOpen] = useState(true)
   const [changesOpen, setChangesOpen] = useState(true)

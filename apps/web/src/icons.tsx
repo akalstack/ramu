@@ -10,12 +10,10 @@ import {
   Archive as BaseArchive,
   ArchiveRestore as BaseArchiveRestore,
   ArrowDown as BaseArrowDown,
-  ArrowDownToLine as BaseArrowDownToLine,
   ArrowLeft as BaseArrowLeft,
   ArrowLeftRight as BaseArrowLeftRight,
   ArrowRight as BaseArrowRight,
   ArrowRightLeft as BaseArrowRightLeft,
-  ArrowRightToLine as BaseArrowRightToLine,
   ArrowUp as BaseArrowUp,
   ArrowUpRight as BaseArrowUpRight,
   BedDouble as BaseBedDouble,
@@ -141,7 +139,6 @@ import {
   Keyboard as BaseKeyboard,
   Laptop as BaseLaptop,
   Layers as BaseLayers,
-  LayoutGrid as BaseLayoutGrid,
   LayoutList as BaseLayoutList,
   Lightbulb as BaseLightbulb,
   Link as BaseLink,
@@ -289,12 +286,10 @@ export const AppWindow = themed('AppWindow', BaseAppWindow)
 export const Archive = themed('Archive', BaseArchive)
 export const ArchiveRestore = themed('ArchiveRestore', BaseArchiveRestore)
 export const ArrowDown = themed('ArrowDown', BaseArrowDown)
-export const ArrowDownToLine = themed('ArrowDownToLine', BaseArrowDownToLine)
 export const ArrowLeft = themed('ArrowLeft', BaseArrowLeft)
 export const ArrowLeftRight = themed('ArrowLeftRight', BaseArrowLeftRight)
 export const ArrowRight = themed('ArrowRight', BaseArrowRight)
 export const ArrowRightLeft = themed('ArrowRightLeft', BaseArrowRightLeft)
-export const ArrowRightToLine = themed('ArrowRightToLine', BaseArrowRightToLine)
 export const ArrowUp = themed('ArrowUp', BaseArrowUp)
 export const ArrowUpRight = themed('ArrowUpRight', BaseArrowUpRight)
 export const BedDouble = themed('BedDouble', BaseBedDouble)
@@ -420,7 +415,6 @@ export const KeyRound = themed('KeyRound', BaseKeyRound)
 export const Keyboard = themed('Keyboard', BaseKeyboard)
 export const Laptop = themed('Laptop', BaseLaptop)
 export const Layers = themed('Layers', BaseLayers)
-export const LayoutGrid = themed('LayoutGrid', BaseLayoutGrid)
 export const LayoutList = themed('LayoutList', BaseLayoutList)
 export const Lightbulb = themed('Lightbulb', BaseLightbulb)
 export const Link = themed('Link', BaseLink)
