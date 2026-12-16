@@ -1,3 +1,4 @@
+import { PUSH_CALL_TIMEOUT_MS, PUSHING_METHODS } from '@ramu/shared/pushHook'
 import {
   AUTH_SCHEME,
   decodeSocketFrame,
@@ -533,7 +534,9 @@ export class RuntimeSocket {
         else send()
       }
       options.signal?.addEventListener('abort', onAbort, { once: true })
-      const timer = this.after(options.timeoutMs ?? 180_000, () =>
+      // A push may install dependencies and run hooks first, so it outlasts a caller's shorter limit.
+      const waitMs = Math.max(options.timeoutMs ?? 180_000, PUSHING_METHODS.has(method) ? PUSH_CALL_TIMEOUT_MS : 0)
+      const timer = this.after(waitMs, () =>
         // A call that waited the whole time for a slot never reached the host, so trying it again is safe.
         finish(lost('Background service request timed out', !sent)),
       )
