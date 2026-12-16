@@ -1,5 +1,5 @@
 import { taskAccountId } from '../providers/providerBinaries'
-import { supportsProviderAccounts } from '@ramu/shared/providers/providers'
+import { providerName, supportsProviderAccounts } from '@ramu/shared/providers/providers'
 import { randomUUID } from 'node:crypto'
 import {
   DEFAULT_AGENT_SETTINGS,
@@ -10,7 +10,8 @@ import {
   type MessageOrigin,
 } from '@ramu/shared/types'
 import { stepKey } from '@ramu/shared/providers/routing'
-import { goalInstructions, goalState, openGoal } from './goals'
+import { goalInstructions, goalState, noGoalMode, openGoal } from './goals'
+import { isConversationThread } from '../workspace/channelThreads'
 import { nativeGoalProvider } from './nativeFeatures'
 import { WRITING_STATES } from './constants'
 import { RECORDED_ACCOUNT_PROVIDERS } from './settings'
@@ -42,7 +43,7 @@ export interface SessionStarterHost
       | 'workspaceQueue'
       | 'workspaceReservations'
     >,
-    Pick<GoalManager, 'controlGoal' | 'getGoal' | 'goalPreferences'>,
+    Pick<GoalManager, 'controlGoal' | 'getGoal' | 'goalPreferences' | 'supportsGoals'>,
     Pick<
       SessionProcess,
       | 'fail'
@@ -204,6 +205,15 @@ export class SessionStarter {
     if (scope.covers.some((cwd) => this.host.workspaceReservations.has(cwd)))
       throw new Error('Files are being updated. Try again when the workspace operation finishes.')
     if (this.host.shutdown()) throw new Error('Application is shutting down')
+    // The person's own first `/goal` is refused as a later one is, not sent on as text that sets no goal. A chat hands
+    // the words to its agent.
+    if (
+      !from &&
+      /^\/goal\s+\S/.test(prompt.trim()) &&
+      !this.host.supportsGoals(settings.provider) &&
+      !isConversationThread(this.db, taskId)
+    )
+      throw new Error(noGoalMode(providerName(settings.provider)))
     const session = this.host.createSession(taskId, scope, settings, 'starting')
     this.host.attempted.set(session.id, new Set([stepKey(settings)]))
     this.host.attemptedAccounts.delete(session.id)

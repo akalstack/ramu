@@ -295,6 +295,7 @@ export class AgentService {
       getGoal: (...a) => parts.goals.getGoal(...a),
       goalCommand: (...a) => parts.dispatcher.goalCommand(...a),
       goalPreferences: (...a) => parts.goals.goalPreferences(...a),
+      supportsGoals: (...a) => parts.goals.supportsGoals(...a),
       get goalPolicySent() {
         return parts.process.goalPolicySent
       },

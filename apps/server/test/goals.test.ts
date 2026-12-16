@@ -346,6 +346,19 @@ describe('Ramu goals', () => {
     expect(service.getGoal(session)).toBeNull()
   })
 
+  it('refuses a new thread’s first /goal on a provider without a goal mode, starting no agent', () => {
+    prefs.goals.providerOverrides.cursor = 'default'
+    const before = prompts.length
+    expect(() =>
+      service.start('t', { cwd: '/tmp', covers: [], additionalDirs: [] }, '/goal Fix the login', {
+        ...DEFAULT_AGENT_SETTINGS,
+        provider: 'cursor',
+      }),
+    ).toThrow('Goals are off for Cursor')
+    expect(prompts).toHaveLength(before)
+    expect(service.list('t').map((session) => session.id)).toEqual([id])
+  })
+
   it('gives lists the latest goal and keeps it current as the goal changes', async () => {
     expect(service.goalOf(id)).toBeNull()
     service.setGoal(id, 'Ship the login change')
