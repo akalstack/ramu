@@ -45,7 +45,6 @@ import type { Chat } from '../runtime/types'
 import { useT } from '../i18n'
 import { Header, HeaderButton, LargeTitle, Screen, useScrolledUnderBar, PageLegendList } from './Screen'
 
-import { HostActivity } from './HostActivity'
 import { WorkPinned } from './WorkPinned'
 import { FloatingActionButton } from './FloatingActionButton'
 import { CHAT_THREAD_INDENT, ChatRow, ChatThreadGuide } from './ChatRow'
@@ -975,7 +974,6 @@ export function WorkThreads() {
                   ))}
                 </HScroll>
               ) : null}
-              <HostActivity host={merged ? null : selected} />
             </>
           </>
         }
