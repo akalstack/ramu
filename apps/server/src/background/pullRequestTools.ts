@@ -147,11 +147,12 @@ export function registerPullRequestTools(
   const outcomeOf = (outcome: Awaited<ReturnType<PullRequestWrites['request']>>) => ({
     ...outcome,
     meaning:
-      outcome.state === 'posted'
+      outcome.held ??
+      (outcome.state === 'posted'
         ? 'Posted. The card offers Undo where the service can take it back.'
         : outcome.state === 'failed'
           ? 'The service refused it; the error is in the card too.'
-          : 'Waiting in the card for the person to post it. Nothing was sent yet.',
+          : 'Waiting in the card for the person to post it. Nothing was sent yet.'),
     ...(outcome.duplicate
       ? { note: 'The same write was asked for a moment ago or is already on the pull request; nothing new was sent.' }
       : {}),
@@ -927,7 +928,7 @@ export function registerPullRequestTools(
   )
   write(
     'pull_request_merge',
-    'Merges with an allowed method (see pull_request_view), optionally deleting the branch, or with whenChecksPass merges automatically once required checks pass. Waits for the person outside Full access.',
+    'Merges with an allowed method (see pull_request_view), optionally deleting the branch, or with whenChecksPass merges once the checks pass: the service does it where it can, else Ramu waits and merges, so never wait or poll for checks yourself. Waits for the person outside Full access.',
     {
       method: z.enum(['merge', 'squash', 'rebase']),
       deleteBranch: z.boolean().optional(),

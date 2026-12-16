@@ -214,6 +214,7 @@ const webBase = (repo: AzureRepository) => `${API}${projectPath(repo)}/_git/${q(
 const branchOf = (ref: string) => ref.replace(/^refs\/heads\//, '')
 
 interface RawPullRequest {
+  createdBy?: RawIdentity
   pullRequestId: number
   title: string
   status: 'active' | 'completed' | 'abandoned' | 'notSet'
@@ -309,6 +310,7 @@ export function parsePullRequest(raw: RawPullRequest, checks: ForgeCheck[], repo
     headBranch: branchOf(raw.sourceRefName),
     ...(raw.lastMergeSourceCommit?.commitId ? { headCommit: raw.lastMergeSourceCommit.commitId } : {}),
     ...(raw.mergeStatus ? { mergeable: azureMergeability(raw.mergeStatus) } : {}),
+    ...(nameOf(raw.createdBy) ? { author: nameOf(raw.createdBy) } : {}),
     reviewDecision: reviewDecision(raw.reviewers),
     checks,
   }

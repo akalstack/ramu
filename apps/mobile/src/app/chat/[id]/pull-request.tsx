@@ -154,6 +154,7 @@ import { PullRequestStackCard } from '../../../components/PullRequestStack'
 import { PullRefresh } from '../../../components/PullRefresh'
 import { afterDismissals } from '../../../runtime/presentation'
 import { useHostChanges } from '../../../runtime/useHostChanges'
+import { MergeWaitNotice, useMergeWait } from '../../../components/MergeWaitNotice'
 
 const METHOD_LABEL: Record<MergeMethod, string> = {
   squash: 'Squash and merge',
@@ -425,6 +426,7 @@ export default function PullRequestScreen() {
   }, [read, computerId])
 
   useHostChanges(computerId, ['forge:changed'], () => void read(false))
+  const held = useMergeWait(computerId, taskId, repoId, url)
 
   // While the files are read, the list is asked every minute (the host keeps it, so this costs the service nothing
   // extra) for the head, so newer commits are offered without swapping the diff.
@@ -701,8 +703,14 @@ export default function PullRequestScreen() {
   const [search, setSearch] = useState('')
   const shownThreads = shownReviewThreads(threads ?? [], threadFilter, threadOrder, search)
   const shownFiles = files ? files.files.filter((file) => matchesPullRequestFile(file, search)) : []
-  const step = pr && stage ? readinessStep(pullRequestNextStep(pr, stage, mine), !!outside) : 'none'
-  const mergeOffer = pr ? pullRequestMergeOffer(pr, supportsPullRequest(service, 'auto-merge')) : 'none'
+  const suggested = pr && stage ? readinessStep(pullRequestNextStep(pr, stage, mine), !!outside) : 'none'
+  // Ramu already holds the merge; its notice offers Cancel.
+  const step = suggested === 'merge' && held.wait?.state === 'waiting' ? 'none' : suggested
+  // While Ramu holds the merge there is nothing more to ask for; cancelling brings the button back.
+  const mergeOffer =
+    pr && held.wait?.state !== 'waiting'
+      ? pullRequestMergeOffer(pr, held.holds || supportsPullRequest(service, 'auto-merge'))
+      : 'none'
   const mergeTitle = mergeOffer === 'when-ready' ? say('Merge when ready…') : say('Merge…')
   // Submitting a review works from any tab on an open writable pull request; line comments need a service that takes them.
   const canFinishReview = !!pr && open && canWrite
@@ -1274,6 +1282,14 @@ export default function PullRequestScreen() {
 
               {tab === 'overview' ? (
                 <>
+                  {open && held.wait ? (
+                    <MergeWaitNotice
+                      wait={held.wait}
+                      disabled={!canWrite}
+                      onCancel={held.cancel}
+                      onRetry={held.retry}
+                    />
+                  ) : null}
                   <PullRequestReadinessCard
                     pr={pr}
                     openThreads={openThreads.length}
@@ -1842,6 +1858,7 @@ export default function PullRequestScreen() {
           url={url}
           service={service}
           whenReady={mergeOffer === 'when-ready'}
+          holds={held.holds}
           threadTaskId={thread?.taskId ?? null}
           onClose={(merged) => {
             setMerging(false)
@@ -1889,6 +1906,7 @@ function MergeSheet({
   url,
   service,
   whenReady,
+  holds,
   threadTaskId,
   onClose,
 }: {
@@ -1899,6 +1917,8 @@ function MergeSheet({
   service: ForgeService
   /** The service will not take a merge yet, so the sheet opens on leaving it to merge on its own. */
   whenReady: boolean
+  /** The host holds a merge itself where the service will not. */
+  holds: boolean
   threadTaskId: string | null
   onClose: (merged: boolean) => void
 }) {
@@ -1942,7 +1962,7 @@ function MergeSheet({
       }
       onClose(true)
     } catch (e) {
-      setError(message(e))
+      setError(say(message(e)))
       setBusy(false)
     }
   }
@@ -2018,9 +2038,9 @@ function MergeSheet({
           ))}
         </SheetGroup>
       ) : null}
-      {!queue && (options?.canDeleteBranch || threadTaskId || supportsPullRequest(service, 'auto-merge')) ? (
+      {!queue && (options?.canDeleteBranch || threadTaskId || holds || supportsPullRequest(service, 'auto-merge')) ? (
         <SheetGroup>
-          {supportsPullRequest(service, 'auto-merge') ? (
+          {holds || supportsPullRequest(service, 'auto-merge') ? (
             <SheetOption
               title={say('Merge automatically once required checks pass')}
               trailing={

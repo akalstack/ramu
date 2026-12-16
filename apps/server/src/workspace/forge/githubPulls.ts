@@ -709,7 +709,12 @@ export function mergeOptionsOf(raw: Omit<RawOne['repository'], 'pullRequest'>, p
   if (raw.viewerPermission && !['ADMIN', 'MAINTAIN', 'WRITE'].includes(raw.viewerPermission))
     blockers.push('This account cannot merge into this repository.')
   if (!methods.length) blockers.push('This repository allows no merge method.')
-  return { methods, blockers, canDeleteBranch: !pr.isCrossRepository && !raw.deleteBranchOnMerge }
+  return {
+    methods,
+    blockers,
+    canDeleteBranch: !pr.isCrossRepository && !raw.deleteBranchOnMerge,
+    ...(merge === 'unknown' && !pr.isDraft ? { undecided: true } : {}),
+  }
 }
 
 export async function mergeOptions(cwd: string, url: string): Promise<MergeOptions> {
@@ -761,7 +766,7 @@ export async function pullRequestAction(cwd: string, url: string, action: PullRe
           `mutation($id: ID!, $method: PullRequestMergeMethod!, $head: GitObjectID) {
             mergePullRequest(input: { pullRequestId: $id, mergeMethod: $method, expectedHeadOid: $head }) { clientMutationId }
           }`,
-          { id, method: MERGE_METHOD[action.method], head: pr.headRefOid ?? null },
+          { id, method: MERGE_METHOD[action.method], head: action.head ?? pr.headRefOid ?? null },
         )
       } catch (error) {
         const after = await readOne(cwd, url).catch(() => null)

@@ -2189,13 +2189,20 @@ export interface RamuMethods extends ArtifactMethods {
   /** How many commits `head` is ahead of `since` on the pull request; null where the service cannot say. */
   'forge.newCommits'(taskId: string, repoId: string, url: string, since: string, head: string): number | null
   'forge.mergeOptions'(taskId: string, repoId: string, url: string): import('./types').MergeOptions
-  /** Merge, close, reopen, mark ready or update the branch. Never available to agents. */
+  /** The merge Ramu holds until the checks pass, or why it stopped; null when it holds none. */
+  'forge.mergeWait'(taskId: string, repoId: string, url: string): import('./types').MergeWait | null
+  /** Stops Ramu holding a merge, or clears why it stopped. */
+  'forge.cancelMergeWait'(taskId: string, repoId: string, url: string): void
+  /**
+   * Merge, close, reopen, mark ready or update the branch. Never available to agents. Returns the wait where Ramu
+   * holds a merge the service will not.
+   */
   'forge.pullRequestAction'(
     taskId: string,
     repoId: string,
     url: string,
     action: import('./types').PullRequestAction,
-  ): void
+  ): import('./types').MergeWait | null
   /**
    * Opens a pull request reverting a merged one, titled `Revert “<title>”` and linking back: the service's own revert
    * where it has one, otherwise `git revert` on a new branch from the base, pushed. Conflicts and missing permissions

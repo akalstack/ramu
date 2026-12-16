@@ -1,0 +1,84 @@
+import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import type { MergeWait } from '@ramu/shared/types'
+import { Button } from '@/components/desktop-button'
+import { t } from '../i18n'
+import { ipcQueryKeyOn } from '../dataQueries'
+import { errorText } from '../workspace/TaskPane'
+import { useHost } from '../workspace/HostProvider'
+import { useHostRuntime } from '../workspace/workspace'
+import { queryInvokerFor } from './hostQuery'
+
+/** The merge the host holds for a pull request until its checks pass. A host from before this has none to hold. */
+export function useMergeWait(taskId: string, repoId: string, url: string) {
+  const host = useHost()
+  const call = queryInvokerFor(host.id)
+  const { on } = useHostRuntime()
+  const query = useQuery({
+    queryKey: ipcQueryKeyOn(host.id, 'forge.mergeWait', taskId, repoId, url),
+    queryFn: () => call('forge.mergeWait', taskId, repoId, url),
+    retry: false,
+  })
+  const { refetch } = query
+  useEffect(() => on('workspace:changed', () => void refetch()), [on, refetch])
+  const wait = query.data ?? null
+  return {
+    holds: query.isSuccess,
+    wait,
+    cancel: async () => {
+      await host.invoke('forge.cancelMergeWait', taskId, repoId, url)
+      await refetch()
+    },
+    retry: async () => {
+      if (!wait) return
+      const { method, deleteBranch } = wait
+      await host.invoke('forge.pullRequestAction', taskId, repoId, url, { kind: 'auto-merge', method, deleteBranch })
+      await refetch()
+    },
+  }
+}
+
+export function MergeWaitNotice({
+  wait,
+  onCancel,
+  onRetry,
+}: {
+  wait: MergeWait
+  onCancel: () => Promise<void>
+  onRetry: () => Promise<void>
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const run = async (work: () => Promise<void>) => {
+    setBusy(true)
+    setError(null)
+    try {
+      await work()
+    } catch (e) {
+      setError(errorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const waiting = wait.state === 'waiting'
+  return (
+    <div className="flex flex-col gap-2 rounded-(--radius-m) bg-fill p-[15px]" role="status">
+      <p className="m-0 font-semibold">{waiting ? t('Ramu merges when the checks pass') : t('Not merged')}</p>
+      <p className="m-0 text-caption text-muted-foreground [overflow-wrap:anywhere]">
+        {t(wait.note.text, wait.note.values)}
+        {waiting ? ` ${t('Keep this computer on until then.')}` : ''}
+      </p>
+      {error && <p className="m-0 text-caption text-bad [overflow-wrap:anywhere]">{t(error)}</p>}
+      <div className="flex justify-end gap-2">
+        <Button variant="ghost" size="sm" disabled={busy} onClick={() => void run(onCancel)}>
+          {waiting ? t('Cancel merge') : t('Dismiss')}
+        </Button>
+        {!waiting && wait.retry !== false && (
+          <Button variant="default" size="sm" disabled={busy} onClick={() => void run(onRetry)}>
+            {t('Try again')}
+          </Button>
+        )}
+      </div>
+    </div>
+  )
+}

@@ -165,15 +165,23 @@ function WriteRow({
   const detail = pullRequestWriteDetail(item.write)
   const open = item.state === 'waiting' || item.state === 'failed'
   const lineComments = item.write.kind === 'review' ? item.write.comments : []
+  const merge = item.merge
+  const held = merge?.state === 'waiting'
   return (
     <div className="flex flex-col gap-1.5 border-t border-line pt-2">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <span className="font-medium">{t(title.text, title.values)}</span>
         {detail && <span className="min-w-0 truncate text-caption text-muted-foreground">{detail}</span>}
         <span
-          className={`ml-auto text-caption ${item.state === 'failed' ? 'text-bad' : item.state === 'posted' ? 'text-ok' : 'text-muted-foreground'}`}
+          className={`ml-auto text-caption ${item.state === 'failed' ? 'text-bad' : item.state === 'posted' && !held ? 'text-ok' : 'text-muted-foreground'}`}
         >
-          {item.state === 'waiting' && item.decision ? t('Needs your decision') : STATE_LABEL[item.state]()}
+          {item.state === 'waiting' && item.decision
+            ? t('Needs your decision')
+            : held
+              ? t('Waiting for checks')
+              : merge?.state === 'merged'
+                ? t('Merged')
+                : STATE_LABEL[item.state]()}
         </span>
       </div>
       {editing && open && body !== null ? (
@@ -196,12 +204,17 @@ function WriteRow({
           </PullRequestMarkdown>
         </div>
       ))}
-      {item.error && (
-        <p role="alert" className="m-0 text-caption text-bad [overflow-wrap:anywhere]">
-          {item.error}
+      {held && (
+        <p className="m-0 text-caption text-muted-foreground [overflow-wrap:anywhere]">
+          {t(merge.note.text, merge.note.values)} {t('Ramu merges when the checks pass')}.
         </p>
       )}
-      {(open || (item.state === 'posted' && item.undoable)) && (
+      {item.error && (
+        <p role="alert" className="m-0 text-caption text-bad [overflow-wrap:anywhere]">
+          {merge ? t(merge.note.text, merge.note.values) : t(item.error)}
+        </p>
+      )}
+      {(open || held || (item.state === 'posted' && item.undoable)) && (
         <div className="flex justify-end gap-2">
           {open && (
             <>
@@ -213,10 +226,17 @@ function WriteRow({
                   {t('Edit')}
                 </Button>
               )}
-              <Button size="sm" variant="default" disabled={busy} onClick={onPost}>
-                {item.state === 'failed' ? t('Try again') : t('Post')}
-              </Button>
+              {item.retry !== false && (
+                <Button size="sm" variant="default" disabled={busy} onClick={onPost}>
+                  {item.state === 'failed' ? t('Try again') : t('Post')}
+                </Button>
+              )}
             </>
+          )}
+          {held && (
+            <Button variant="ghost" size="sm" disabled={busy} onClick={onDismiss}>
+              {t('Cancel merge')}
+            </Button>
           )}
           {item.state === 'posted' && item.undoable && (
             <Button variant="ghost" size="sm" disabled={busy} onClick={onUndo}>

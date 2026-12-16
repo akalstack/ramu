@@ -374,3 +374,43 @@ it('follows the author’s answers after a review of someone else’s pull reque
   expect(forge.submitReview).toHaveBeenCalled()
   expect(reviewed).toHaveBeenCalledWith('session', '/repo', 'repo', URL, 'comment')
 })
+
+it('knows the person’s own pull request before the service’s list has it', async () => {
+  vi.mocked(forge.listPullRequests).mockResolvedValue({ availability: 'ready', viewer: 'me', pullRequests: [] })
+  vi.mocked(forge.pullRequestStatus).mockResolvedValue({
+    availability: 'ready',
+    pullRequest: { number: 7, title: 'Fix', url: URL, state: 'open', author: 'me' } as never,
+  })
+  expect(await writes.request('session', URL, { kind: 'comment', body: 'Hi' })).toMatchObject({ role: 'author' })
+})
+
+it('shows a merge Ramu holds as not merged yet, and stops it on dismiss', async () => {
+  ownPullRequest()
+  session.settings.access = 'full'
+  const wait = {
+    id: 'w',
+    url: URL,
+    state: 'waiting',
+    method: 'merge',
+    deleteBranch: false,
+    note: { text: 'Waiting for the checks to finish.' },
+  } as const
+  let kept: typeof wait | null = wait
+  writes.merges = {
+    act: async () => wait,
+    current: () => kept,
+    cancel: () => {
+      kept = null
+      writes.held({ ...wait, state: 'cancelled' })
+    },
+  } as never
+  const result = await writes.request('session', URL, {
+    kind: 'action',
+    action: { kind: 'auto-merge', method: 'merge', deleteBranch: false },
+  })
+  expect(result.held).toMatch(/^Not merged yet/)
+  const card = writes.get(result.cardId)!
+  const dismissed = writes.dismiss(card.id, [card.items[0]!.id])
+  expect(kept).toBeNull()
+  expect(dismissed.items[0]!.state).toBe('dismissed')
+})
