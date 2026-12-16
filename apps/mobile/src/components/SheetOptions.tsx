@@ -1,6 +1,8 @@
 import { Children, Fragment, isValidElement, type ReactNode } from 'react'
-import { View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import { Check } from '../icons'
+import { useStore } from '../runtime/store'
+import { Disclosure } from './Motion'
 import { TOUCH_TARGET, control, font, radius, space, useTheme } from '../theme'
 import { Card, Divider, Row, SectionLabel, T, tap, type Icon } from './ui'
 
@@ -37,6 +39,53 @@ export function SheetGroup({
           {footer}
         </T>
       ) : null}
+    </View>
+  )
+}
+
+/**
+ * A sheet group whose heading folds it, like a Source Control section: the heading stays and the rows hide. What the
+ * person folds is remembered on this device by `foldKey`; `right` stays beside the heading either way.
+ */
+export function FoldingGroup({
+  foldKey,
+  title,
+  right,
+  children,
+}: {
+  foldKey: string
+  title: string
+  right?: ReactNode
+  children: ReactNode
+}) {
+  const { c } = useTheme()
+  const { drafts, setDraft } = useStore()
+  const key = `pref-device:sheet-folded:${foldKey}`
+  const folded = drafts?.[key] === '1'
+  return (
+    <View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={title}
+        accessibilityState={{ expanded: !folded }}
+        onPress={() => {
+          tap()
+          setDraft(key, folded ? '0' : '1')
+        }}
+        style={{ minHeight: TOUCH_TARGET }}
+      >
+        <SectionLabel
+          right={
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+              {right}
+              <Disclosure open={!folded} size={13} color={c.text2} />
+            </View>
+          }
+        >
+          {title}
+        </SectionLabel>
+      </Pressable>
+      {folded ? null : <SheetGroup>{children}</SheetGroup>}
     </View>
   )
 }

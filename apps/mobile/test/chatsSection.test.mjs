@@ -42,10 +42,12 @@ const shape = (rows) =>
       : row.kind === 'conversation'
         ? `${'  '.repeat(row.depth)}${row.chat.taskId}${row.threads ? `:${row.threads.count}${row.threads.open ? '' : ':folded'}` : ''}`
         : row.kind === 'chat-more'
-          ? `  ${row.more.parts.map((part) => part.text.replace('{0}', part.values[0])).join(', ')}${row.more.open ? ':open' : ''}`
-          : row.kind === 'chat-done'
-            ? `  ${row.count} done${row.open ? ':open' : ''}`
-            : row.kind,
+          ? `  +${row.more.count} more${row.more.open ? ':open' : ''}`
+          : row.kind === 'chats-more'
+            ? `${row.key} ${row.hidden ? `show ${row.hidden} more` : 'show less'}`
+            : row.kind === 'chat-done'
+              ? `  ${row.count} done${row.open ? ':open' : ''}`
+              : row.kind,
   )
 
 test('Chats lead with the chats in the app, then chat apps, and keep busy conversations out of the threads below', () => {
@@ -293,7 +295,7 @@ test("a chat's done threads wait behind its own row until it opens", () => {
   ])
 })
 
-test('A chat with many threads shows what needs the person and keeps the rest behind one row', () => {
+test('A chat with many threads shows the first few, needs you first, and keeps the rest behind one "+N more" row', () => {
   const under = (id, extra) => thread(id, 'a', { reportsTo: 'chat', createdAt: 1, ...extra })
   const threads = [
     inApp('chat', 'a'),
@@ -301,7 +303,16 @@ test('A chat with many threads shows what needs the person and keeps the rest be
     under('ready', { executionState: 'idle', lastActiveAt: 1 }),
     under('ask', { status: 'needs-input', lastActiveAt: 0 }),
   ]
-  assert.deepEqual(shape(rowsFor(threads).rows), ['chats-head', 'chat:7', '  ask', '  5 working, 1 finished'])
+  assert.deepEqual(shape(rowsFor(threads).rows), [
+    'chats-head',
+    'chat:7',
+    '  ask',
+    '  w1',
+    '  w2',
+    '  w3',
+    '  w4',
+    '  +2 more',
+  ])
   assert.deepEqual(shape(rowsFor(threads, { allOpen: () => true }).rows).slice(2), [
     '  ask',
     '  w1',
@@ -310,7 +321,7 @@ test('A chat with many threads shows what needs the person and keeps the rest be
     '  w4',
     '  w5',
     '  ready',
-    '  5 working, 1 finished:open',
+    '  +2 more:open',
   ])
 })
 
@@ -344,4 +355,32 @@ test('a pinned chat leads the chats, and the person’s own order holds when the
   assert.deepEqual(order({}), ['pinned', 'recent', 'older'])
   const swapped = [chats[0], chats[1], { ...chats[2], position: -1 }]
   assert.deepEqual(shape(rowsFor(swapped, { sort: 'manual' }).rows).slice(1), ['pinned', 'older', 'recent'])
+})
+
+test('a finished thread stays with the live ones until opened, then folds in with the done ones', () => {
+  const under = (id, extra) => thread(id, 'a', { reportsTo: 'chat', createdAt: 1, ...extra })
+  const threads = [
+    inApp('chat', 'a'),
+    under('ready', { executionState: 'idle' }),
+    under('ask', { status: 'needs-input' }),
+  ]
+  const keepFresh = rowsFor(threads, { fresh: () => true }).rows
+  assert.deepEqual(shape(keepFresh), ['chats-head', 'chat:2', '  ask', '  ready'])
+  const opened = rowsFor(threads, { fresh: () => false }).rows
+  assert.deepEqual(shape(opened), ['chats-head', 'chat:1', '  ask', '  1 done'])
+})
+
+test('older idle chats wait behind one Show more row while busy ones always show', () => {
+  const idle = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) =>
+    inApp(`c${n}`, 'a', { executionState: 'idle', lastActiveAt: 100 - n }),
+  )
+  const threads = [...idle, inApp('busy', 'a', { status: 'running', need: 'running', lastActiveAt: 0 })]
+  const closed = shape(rowsFor(threads).rows)
+  assert.equal(closed.includes('busy'), true)
+  assert.equal(closed.includes('c9'), false)
+  assert.equal(closed.at(-1), 'own show 2 more')
+  const open = shape(rowsFor(threads, { moreChats: (key) => key === 'own' }).rows)
+  assert.equal(open.includes('c10'), true)
+  assert.equal(open.includes('own show less'), true)
+  assert.equal(shape(rowsFor(threads, { quiet: true }).rows).includes('c10'), true)
 })

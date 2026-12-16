@@ -3,6 +3,8 @@ import { listOrder, type ThreadSort } from '@ramu/shared/chat/threadOrder'
 import { landed, type ChatThreadTask } from '@ramu/shared/chat/chatThreads'
 import {
   chatThreadsFoldKey,
+  CHAT_THREADS_SHOWN,
+  chatsShown,
   chatThreadsUnder,
   type ChatThreadsMore,
   type ChatThreadsUnder,
@@ -174,6 +176,8 @@ export type ChatsRow<T> =
   | { kind: 'chat-more'; chat: T; more: ChatThreadsMore }
   /** The quiet "N done" row under a chat, which shows or hides the chat's done threads. */
   | { kind: 'chat-done'; chat: T; count: number; open: boolean }
+  /** The one row that holds a list's older idle chats ("Show 3 more"), or folds them back once open. */
+  | { kind: 'chats-more'; key: string; hidden: number }
   /** Chats are on and there is none yet: one quiet row that starts the first. */
   | { kind: 'chats-start'; host: string }
 
@@ -230,6 +234,10 @@ export function chatsRows<
     quiet: boolean
     sort?: ThreadSort
     needOf: (thread: T) => WorkGroupKey
+    /** Whether a finished thread has not been opened since it finished, so it stays with the live ones. */
+    fresh?: (thread: T) => boolean
+    /** Whether a list's older idle chats show ('own' for the chats in the app, else the chat app group's key). */
+    moreChats?: (key: string) => boolean
   },
 ): { rows: ChatsRow<T>[]; rest: T[]; apps: WatchedChatApp[]; chats: WatchedChatApp[] } {
   const idOf = (thread: T) => thread.taskId
@@ -266,9 +274,16 @@ export function chatsRows<
         : null,
     })
   if (folded) return { rows, rest, apps, chats }
-  const list = (items: readonly { task: T; depth: number }[]) => {
+  const list = (all: readonly { task: T; depth: number }[], partKey: string) => {
+    // Chats with work under way lead and older idle ones wait behind Show more, as on the desktop.
+    const shown = chatsShown(all, {
+      sort: options.sort,
+      more: options.moreChats?.(partKey) ?? false,
+      filtering: options.quiet,
+      selected: null,
+    })
     const own: { chat: T; threads: T[] }[] = []
-    for (const { task, depth } of items)
+    for (const { task, depth } of shown.rows)
       if (depth === 0) own.push({ chat: task, threads: [] })
       else own.at(-1)?.threads.push(task)
     own.forEach(({ chat, threads }, index) => {
@@ -281,6 +296,8 @@ export function chatsRows<
         doneOpen: options.doneOpen(host, chat.taskId),
         allOpen: options.allOpen(host, chat.taskId),
         sort: options.sort,
+        shown: CHAT_THREADS_SHOWN,
+        ...(options.fresh ? { fresh: options.fresh } : {}),
         idOf,
       })
       if (threads.length) chats.push({ key: chatThreadsFoldedKey(host, chat.taskId), folded, needing: under.needing })
@@ -316,8 +333,9 @@ export function chatsRows<
         rows.push({ kind: 'chat-done', chat, count: under.doneCount, open: under.doneOpen })
       under.done.forEach(child)
     })
+    if (shown.hidden > 0 || shown.folds) rows.push({ kind: 'chats-more', key: partKey, hidden: shown.hidden })
   }
-  list(parts.own)
+  list(parts.own, 'own')
   // Where the chats in the app list, above the chat apps' groups.
   if (layout.startRow && layout.chatHost && !options.quiet) rows.push({ kind: 'chats-start', host: layout.chatHost })
   for (const part of parts.apps) {
@@ -335,7 +353,7 @@ export function chatsRows<
         : null,
       namesHost: part.namesHost,
     })
-    if (!closed) list(part.rows)
+    if (!closed) list(part.rows, part.group.key)
   }
   return { rows, rest, apps, chats }
 }

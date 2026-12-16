@@ -10,6 +10,8 @@ import {
   Folder,
   GitBranch,
   GitFork,
+  Plug,
+  Sparkles,
   GitPullRequest,
   IdCard,
   MessageCircle,
@@ -39,7 +41,10 @@ import { chatHasChanges, chatLifecycle } from '../runtime/threadLifecycle'
 import { providerNames, STANDALONE, type Chat } from '../runtime/types'
 import { control, font, space, useTheme } from '../theme'
 import { LifecycleChip } from './LifecycleChip'
-import { SheetGroup, SheetOption } from './SheetOptions'
+import { FoldingGroup, SheetGroup, SheetOption } from './SheetOptions'
+import { pullRequestStage } from '@ramu/shared/chat/threadSummary'
+import type { ThreadSources } from '@ramu/shared/chat/threadSources'
+import { useThreadChanges } from '../runtime/threadChanges'
 import { Sheet, T, type Icon } from './ui'
 import { providerMarkIcon } from './Logos'
 import { useAccountLabel } from '../runtime/accountNames'
@@ -151,6 +156,7 @@ export function ThreadInfoSheet({
   const row = (icon: Icon, value: string, label: string, onPress?: () => void, trailing?: ReactNode) => (
     <SheetOption key={label} icon={icon} title={value} help={label} onPress={onPress} trailing={trailing} />
   )
+  const summary = <ThreadSummaryGroups chat={chat} project={project} branch={branch} onReview={then(onReview)} />
   const started = (
     <StartedThreadsGroup chat={chat} onThread={onThread && ((taskId) => then(() => onThread(taskId))!())} />
   )
@@ -182,6 +188,7 @@ export function ThreadInfoSheet({
           </SheetGroup>
         ) : null}
         {focus === 'threads' ? null : started}
+        {summary}
         <SheetGroup>
           {row(Server, `${host.name} · ${host.status}`, say('Host'))}
           {conversation
@@ -335,7 +342,7 @@ function StartedThreadsGroup({ chat, onThread }: { chat: Chat; onThread?: (taskI
     />
   )
   return (
-    <SheetGroup title={say('Threads')} right={<StartedSplit counts={counts} />}>
+    <FoldingGroup foldKey="info-threads" title={say('Threads')} right={<StartedSplit counts={counts} />}>
       {open.map((entry) => threadRow(entry.task, entry.group))}
       {done.length ? (
         <SheetOption
@@ -353,6 +360,117 @@ function StartedThreadsGroup({ chat, onThread }: { chat: Chat; onThread?: (taskI
         />
       ) : null}
       {showDone ? done.map((task) => threadRow(task)) : null}
-    </SheetGroup>
+    </FoldingGroup>
   )
+}
+
+/**
+ * What the thread did, as the desktop's summary shows it: the lines it changed with its branch, its pull request and
+ * what it drew on (connectors and skills). There is no side panel on a phone, so it sits in the details sheet, each part
+ * folding like a Source Control section. A host from before sources leaves that part out.
+ */
+function ThreadSummaryGroups({
+  chat,
+  project,
+  branch,
+  onReview,
+}: {
+  chat: Chat
+  project?: string
+  branch?: string
+  onReview?: () => void
+}) {
+  const say = useSay()
+  const store = useStore()
+  const changes = useThreadChanges(store.invoke, store.isOnline(chat.computerId), chat)
+  const sources = useThreadSources(chat)
+  const pr = chat.pullRequest
+  const place = [project, branch].filter(Boolean).join(' · ')
+  const lines = changes && (changes.added > 0 || changes.removed > 0)
+  const used = sources ? sources.connectors.length + sources.skills.length : 0
+  return (
+    <>
+      {changes || pr ? (
+        <FoldingGroup foldKey="info-changes" title={say('Changes')}>
+          {changes ? (
+            <SheetOption
+              key="changes"
+              icon={GitBranch}
+              title={place || say('No repository')}
+              onPress={onReview}
+              trailing={
+                lines ? (
+                  <T
+                    size={font.caption}
+                    style={{ fontVariant: ['tabular-nums'] }}
+                    accessibilityLabel={say('{0} lines added, {1} lines removed', {
+                      '0': changes.added,
+                      '1': changes.removed,
+                    })}
+                  >
+                    <T size={font.caption} tone="ok">{`+${changes.added}`}</T>
+                    <T size={font.caption} tone="bad">{` −${changes.removed}`}</T>
+                  </T>
+                ) : (
+                  <T size={font.caption} tone="text2">
+                    {say('No changes')}
+                  </T>
+                )
+              }
+            />
+          ) : null}
+          {pr ? (
+            <SheetOption
+              key="pull-request"
+              icon={GitPullRequest}
+              title={`#${pr.number} ${pr.title}`}
+              trailing={
+                <T size={font.caption} tone="text2">
+                  {say(pullRequestStage(pr))}
+                </T>
+              }
+              onPress={() => void Linking.openURL(pr.url)}
+            />
+          ) : null}
+        </FoldingGroup>
+      ) : null}
+      {sources ? (
+        <FoldingGroup foldKey="info-sources" title={say('Sources')}>
+          {used === 0 ? (
+            <SheetOption key="none" title={say('No connectors or skills used yet')} />
+          ) : (
+            [
+              ...sources.connectors.map((name) => (
+                <SheetOption key={`connector:${name}`} icon={Plug} title={name} help={say('Connector')} />
+              )),
+              ...sources.skills.map((name) => (
+                <SheetOption key={`skill:${name}`} icon={Sparkles} title={name} help={say('Skill')} />
+              )),
+            ]
+          )}
+        </FoldingGroup>
+      ) : null}
+    </>
+  )
+}
+
+/** The connectors and skills a thread's agents used, read when the sheet opens; null until read and on an older host. */
+function useThreadSources(chat: Chat): ThreadSources | null {
+  const store = useStore()
+  const runtime = useRef(store)
+  runtime.current = store
+  const [sources, setSources] = useState<ThreadSources | null>(null)
+  const online = store.isOnline(chat.computerId)
+  useEffect(() => {
+    if (!online) return
+    let current = true
+    runtime.current.invoke(chat.computerId, 'agent.sources', chat.taskId).then(
+      (value) => current && setSources(value),
+      () => undefined,
+    )
+    return () => {
+      current = false
+    }
+  }, [online, chat.computerId, chat.taskId])
+  return sources
 }

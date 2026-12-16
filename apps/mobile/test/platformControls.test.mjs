@@ -8108,8 +8108,8 @@ for (const os of ['ios', 'android']) {
     assert.ok(!pressable(counts))
     assert.match(find(tree, 'Row').props.accessibilityLabel, /2 working · 1 needs you/)
     split = []
-    // Waiting on threads it started, the row names them or counts them as work under way, with the waiting mark, as
-    // plain words: the row opens the thread. One that needs the person or failed takes the row in that tone.
+    // Waiting on threads it started, the row says it with the waiting mark alone, as the desktop does: VoiceOver reads
+    // the words that name them, and the row opens the thread. One that needs the person or failed says it in words.
     const waiting = {
       ...placed,
       inputSummary: undefined,
@@ -8122,8 +8122,8 @@ for (const os of ['ios', 'android']) {
       chat: { ...waiting, waitingOn: [{ threadId: 'x', title: 'Plugins index', state: 'working' }] },
       inChats: true,
     })
-    assert.equal(waitWords('Waiting on Plugins index')?.props.tone, 'accent')
-    assert.ok(!pressable(waitWords('Waiting on Plugins index')))
+    assert.equal(waitWords('Waiting on Plugins index'), undefined)
+    assert.match(find(tree, 'Row').props.accessibilityLabel, /Waiting on Plugins index/)
     assert.ok(!says('Started two threads.') && !says('Waiting on another thread'))
     assert.deepEqual([glyph().status, glyph().waiting, glyph().held], ['idle', true, true])
     tree = ChatRow({
@@ -8136,8 +8136,7 @@ for (const os of ['ios', 'android']) {
       },
       inChats: true,
     })
-    assert.equal(waitWords('2 threads working')?.props.tone, 'accent')
-    assert.ok(!pressable(waitWords('2 threads working')))
+    assert.equal(waitWords('2 threads working'), undefined)
     assert.match(find(tree, 'Row').props.accessibilityLabel, /2 threads working/)
     // Every thread it waited on ended without reporting yet: the row no longer says it waits.
     tree = ChatRow({
@@ -8166,9 +8165,10 @@ for (const os of ['ios', 'android']) {
     tree = ChatRow({ chat: { ...waiting, waitingOn: [{ threadId: 'x', title: 'Tests', state: 'failed' }] } })
     assert.equal(waitWords('Tests failed')?.props.tone, 'bad')
     assert.equal(glyph().status, 'failed')
-    // A host that sends no list keeps the plain words.
+    // A host that sends no list still says it with the mark, and VoiceOver reads the plain words.
     tree = ChatRow({ chat: waiting, inChats: true })
-    assert.ok(says('Waiting on another thread'))
+    assert.ok(!says('Waiting on another thread'))
+    assert.match(find(tree, 'Row').props.accessibilityLabel, /Waiting on another thread/)
   })
 }
 
