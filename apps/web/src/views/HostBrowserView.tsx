@@ -412,14 +412,15 @@ export function HostBrowserView({
   const press = useRef<{ x: number; y: number; point: { x: number; y: number } } | null>(null)
   const dragged = useRef(false)
   const zoom = useScreenZoom(!own)
+  const attachZoom = zoom.attach
   const taps = useTapMarks()
   const frameBox = useRef<HTMLDivElement | null>(null)
   const attachFrame = useCallback(
     (node: HTMLDivElement | null) => {
       frameBox.current = node
-      zoom.attach(node)
+      attachZoom(node)
     },
-    [zoom.attach],
+    [attachZoom],
   )
   const clickAt = (event: { clientX: number; clientY: number }, button: 'left' | 'right' | 'middle', count = 1) => {
     const point = pointOn(event)
