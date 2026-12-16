@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { BackgroundTerminalInfo } from '@ramu/shared/api'
 import type { AgentEvent, AppPreferences, GoalEvidence, ProviderCatalog, UsageReading } from '@ramu/shared/types'
 import {
   DEFAULT_AGENT_SETTINGS,
@@ -7,6 +8,7 @@ import {
   wantsNativeGoal,
 } from '@ramu/shared/types'
 import { AgentService, type QueryFn } from '../src/agent'
+import { CommandWakes } from '../src/agent/commandWakes'
 import { AdmissionQueue } from '../src/background/admission'
 import type { AgentRunnerFactory } from '../src/agent/agentRunner'
 import { openDb, type Db } from '../src/db'
@@ -828,5 +830,72 @@ describe('goal commands from earlier releases', () => {
     // A paired host, a terminal or a helper reaches submit without the person's mark, in either mode.
     await service.submit(id, '/goal Login works', 'queue')
     expect(service.getGoal(id)).toBeNull()
+  })
+})
+
+describe('a restart to update', () => {
+  /** The service the replacement process runs over the same database. */
+  const boot = async () => {
+    const sent: string[] = []
+    const restarted = new AgentService(
+      db,
+      () => {},
+      (() => {
+        throw new Error('Unexpected AI call')
+      }) as QueryFn,
+      (_scope, _settings, callback) => ({
+        start: async (prompt) => {
+          sent.push(prompt)
+          callback({ kind: 'state', state: 'running' })
+        },
+        send: async (prompt) => void sent.push(prompt),
+        steer: async () => {},
+        interrupt: async () => {},
+        stop: async () => {},
+        replyPermission: () => {},
+        replyQuestion: () => {},
+      }),
+    )
+    restarted.preferences = () => prefs
+    restarted.catalog = service.catalog
+    restarted.markRestoredOnBoot()
+    await restarted.recoverOnBoot()
+    await tick(0)
+    return { restarted, sent }
+  }
+  const shutDown = () => {
+    service.beginShutdown()
+    service.prepareForRestart()
+    service.stopAll(true)
+  }
+
+  it('resumes a thread whose ended turn waits on a background command', async () => {
+    done()
+    await tick(0)
+    service.commandWakes = new CommandWakes({
+      commands: () => [{ id: 'c', command: 'pnpm test', state: 'running', startedAt: 1 } as BackgroundTerminalInfo],
+      mark: () => {},
+      wake: () => {},
+    })
+    service.commandWakes.wait(id, 't', ['c'], true)
+    shutDown()
+    const { restarted, sent } = await boot()
+    expect(sent).toEqual([expect.stringContaining('Ramu restarted while this thread was in progress')])
+    restarted.stopAll()
+  })
+
+  it('sends a message the person queued that was still waiting when the service stopped', async () => {
+    done()
+    await tick(0)
+    // As a message waiting for room is kept: in the queue of an idle thread, with nothing else to send it.
+    ;(service as unknown as { updateQueue: (id: string, messages: unknown[], paused: boolean) => void }).updateQueue(
+      id,
+      [{ id: 'q', text: 'Add logout', mode: 'queue' }],
+      false,
+    )
+    shutDown()
+    const { restarted, sent } = await boot()
+    expect(sent).toEqual([expect.stringContaining('Add logout')])
+    restarted.stopAll()
   })
 })

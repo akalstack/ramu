@@ -50,7 +50,8 @@ import { ThemeImages } from './themeImages'
 import { DesktopVoice } from './voice'
 import { voiceErrorMessage } from '@ramu/shared/voice/bridge'
 import { newerVersion } from '@ramu/shared/version'
-import { DesktopUpdater } from './desktopUpdater'
+import { DesktopUpdater, UPDATE_FAILED } from './desktopUpdater'
+import { markUpdateRestart, takeUpdateRestart } from './updateRestart'
 import { whileStarting } from './startupWindow'
 import { serviceIsIdle } from './serviceIdle'
 import { ServiceRestart } from './serviceRestart'
@@ -338,13 +339,16 @@ async function main() {
   // "Starting Ramu" window closes before the main one is made. That quit cut the main page's load short
   // (ERR_FAILED loading index.html). The app quits with its windows only once the main window has existed.
   app.on('window-all-closed', () => {
-    if (shellWindowMade) app.quit()
+    if (shellWindowMade && !desktopUpdater.installing) app.quit()
   })
   // The "Starting Ramu" window opens on the saved appearance and theme too. Read once here; the main window's own copy
   // of the device state owns writes.
   const loaderBackground = savedWindowColor(new DeviceState(join(userData, 'device-state.json')).snapshot())
+  // The person restarted to update, so the service moves to this release now, whatever is running.
+  const updateRestart = !launchedForPairing && takeUpdateRestart(userData, app.getVersion())
   // A service from an older release that turns this app away is moved onto this one when the person agrees.
   const replaceOutdated = async () =>
+    updateRestart ||
     (
       await ask(null, {
         type: 'question',
@@ -427,26 +431,34 @@ async function main() {
     const status = await runtimeInvoke(runtime, 'background.status').catch(() => null)
     return !!status?.running && status.build !== runtimeBuild(daemonPath)
   }
+  const restartStaleServiceOnceIdle = () => {
+    const waiting = setInterval(() => {
+      void (async () => {
+        if (!(await serviceStale())) return clearInterval(waiting)
+        if (!(await serviceIdle())) return
+        clearInterval(waiting)
+        console.info('[ramu] background service is from an older build and now idle; restarting it')
+        await restartRuntime().catch((error: unknown) => console.warn('[ramu] service restart failed', error))
+      })()
+    }, STALE_SERVICE_CHECK_MS)
+    app.once('before-quit', () => clearInterval(waiting))
+  }
   if (app.isPackaged && !process.env.RAMU_USER_DATA && !e2eHeadless && !launchedForPairing && (await serviceStale())) {
-    if (await serviceIdle()) {
-      console.info('[ramu] background service is from an older build and idle; restarting it')
+    const idle = await serviceIdle()
+    if (idle || updateRestart) {
+      console.info('[ramu] background service is from an older build; restarting it')
       await whileStarting(restartRuntime, {
         title: t('Updating Ramu…'),
-        detail: t('The background service is restarting with the new version.'),
+        detail: idle
+          ? t('The background service is restarting with the new version.')
+          : t('Running threads will resume after the restart.'),
         background: loaderBackground,
+      }).catch((error: unknown) => {
+        // A service slow to stop must not keep Ramu from opening.
+        console.warn('[ramu] service restart failed', error)
+        restartStaleServiceOnceIdle()
       })
-    } else {
-      const waiting = setInterval(() => {
-        void (async () => {
-          if (!(await serviceStale())) return clearInterval(waiting)
-          if (!(await serviceIdle())) return
-          clearInterval(waiting)
-          console.info('[ramu] background service is from an older build and now idle; restarting it')
-          await restartRuntime().catch((error: unknown) => console.warn('[ramu] service restart failed', error))
-        })()
-      }, STALE_SERVICE_CHECK_MS)
-      app.once('before-quit', () => clearInterval(waiting))
-    }
+    } else restartStaleServiceOnceIdle()
   }
   // Every crash goes to the host's problem log, counted by its stack there; nothing is uploaded.
   const desktopCrash = (message: string, stack: string) =>
@@ -527,7 +539,11 @@ async function main() {
     // The windows go at once, so quitting feels immediate and no window shows the service going away while it stops.
     for (const window of BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.hide()
     app.dock?.hide()
-    const stopService = runtimeInvoke(runtime, 'background.stop').then(() => waitForRuntimeExit(runtime, 8_000))
+    // A quit to install stops it as a restart, so the new app's service resumes the unfinished threads.
+    const stopService = runtimeInvoke(
+      runtime,
+      desktopUpdater.installing ? 'background.restart' : 'background.stop',
+    ).then(() => waitForRuntimeExit(runtime, 8_000))
     void Promise.race([stopService, new Promise((resolve) => setTimeout(resolve, 10_000))])
       .catch(() => {})
       .finally(() => {
@@ -537,17 +553,23 @@ async function main() {
       })
   })
 
+  /** Installs an update someone asked for; the app that comes up also restarts the service. */
+  const installAskedUpdate = () => {
+    markUpdateRestart(userData, app.getVersion())
+    desktopUpdater.install()
+  }
   let updateStatus: AppUpdateStatus | undefined
   // Windows learn of the native updater's progress once they exist; an update installed at launch has none to tell.
   let showUpdaterChange = () => {}
   const desktopUpdater = new DesktopUpdater(userData, () => showUpdaterChange())
   // A release the service downloaded while Ramu was closed installs now, before any window holds work, rather than
-  // waiting until the person leaves the computer idle with the window open. Only the app restarts; threads keep running.
+  // waiting until the person leaves the computer idle with the window open. The service follows once nothing runs, or at once when the person asked.
   if (
     app.isPackaged &&
     !process.env.RAMU_USER_DATA &&
     !e2eHeadless &&
     !launchedForPairing &&
+    !process.argv.includes(UPDATE_FAILED) &&
     desktopUpdater.supported
   ) {
     const staged = await Promise.all([
@@ -569,6 +591,7 @@ async function main() {
       )
       // A build that fails to prepare starts as it is; the update stays offered in the status bar and Settings.
       if (prepared) {
+        if (launchedToUpdate) markUpdateRestart(userData, app.getVersion())
         desktopUpdater.install()
         return
       }
@@ -1302,7 +1325,7 @@ async function main() {
           // Asked from another of the person's devices: install only a signed build that is fully prepared.
           await desktopUpdater.readyFor(await runtimeInvoke(runtime, 'updates.status'))
           await runtimeInvoke(runtime, 'host.reply', [payload.requestId, null])
-          setTimeout(() => desktopUpdater.install(), 500)
+          setTimeout(installAskedUpdate, 500)
           return
         } else throw new Error('Unknown desktop action')
         await runtimeInvoke(runtime, 'host.reply', [payload.requestId, value])
@@ -2052,18 +2075,19 @@ async function main() {
         if (install) desktopUpdater.install()
         return
       }
-      const idle = !remote && (await serviceIdle())
-      const choice = await ask(win, {
-        type: 'question',
-        message: t('Restart Ramu to finish updating?'),
-        detail: idle
-          ? t('Nothing is running, so the background service updates too.')
-          : t('Running threads keep going. The background service updates once nothing is running.'),
-        buttons: [t('Restart now'), t('Later')],
-        defaultId: 1,
-        cancelId: 1,
-      })
-      if (choice.response === 0) desktopUpdater.install()
+      // Running threads resume after the restart, so only a restart that would lose them is asked about.
+      if ((await runtimeInvoke(runtime, 'settings.app.get')).resumeChatsOnRestart === false && !(await serviceIdle())) {
+        const choice = await ask(win, {
+          type: 'question',
+          message: t('Restart Ramu to finish updating?'),
+          detail: t('Running agents stop, because Continue threads after restart is off.'),
+          buttons: [t('Restart now'), t('Later')],
+          defaultId: 1,
+          cancelId: 1,
+        })
+        if (choice.response !== 0) return
+      }
+      installAskedUpdate()
       return
     }
     if (usesThisAppsUpdater(method, chosenInSettings && remote)) {

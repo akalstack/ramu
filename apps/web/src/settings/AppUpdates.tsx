@@ -341,7 +341,7 @@ function useInstallWhenIdle(state: AppUpdateStatus | null) {
   }, [ready])
 }
 
-/** One status-bar button for a newer release: Update downloads it, Restart applies it; threads keep running. */
+/** One status-bar button for a newer release: Update downloads it, Restart applies it; running threads resume. */
 export function AppUpdateButton() {
   useLanguage()
   const [state, setState] = useState<AppUpdateStatus | null>(null),
@@ -399,7 +399,7 @@ export function AppUpdateButton() {
         className={className}
         disabled={!state.nativeReady || busy}
         title={t(
-          'Ramu {0} is ready. It installs on its own once nothing is running and you step away, or restart now. Threads keep running.',
+          'Ramu {0} is ready. It installs on its own once nothing is running and you step away, or restart now. Running threads resume after the restart.',
           { '0': release.version },
         )}
         onClick={() => void run('updates.restart')}

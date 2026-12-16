@@ -158,7 +158,7 @@ export class HostUpdater {
 
   /**
    * The desktop app is closed: download the release here, then open the app, which installs a downloaded release as it
-   * starts, before any window, and restarts. The service keeps its threads running meanwhile.
+   * starts, before any window, and restarts; the new app then restarts this service, and its threads resume.
    */
   private async openingDesktop(status: AppUpdateStatus, open: () => void): Promise<HostUpdateResult> {
     const release = status.release!

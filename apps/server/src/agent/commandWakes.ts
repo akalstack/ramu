@@ -152,6 +152,11 @@ export class CommandWakes {
     return names.length ? { active: names.length, waiting: 0, commands: names.length, commandNames: names } : null
   }
 
+  /** The sessions waiting on held commands, which a service restart would end without a word. */
+  sessions(): string[] {
+    return [...new Set([...this.held.values()].map((entry) => entry.sessionId))]
+  }
+
   /** The tasks with held commands still running. */
   tasks(): string[] {
     return [...new Set([...this.held.values()].filter((entry) => entry.exitCode === undefined).map((e) => e.taskId))]

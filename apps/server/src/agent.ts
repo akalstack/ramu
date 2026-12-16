@@ -731,6 +731,7 @@ export class AgentService {
    */
   beginShutdown(): void {
     this.shutdown = true
+    this.parts.recovery.keepWaiting(this.commandWakes?.sessions() ?? [])
   }
 
   stopAll(preserveRecovery = false): void {
