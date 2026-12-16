@@ -77,99 +77,102 @@ export function SummaryPane({ taskId }: { taskId: string }) {
   const branch = changes.branch ?? task?.branch
   const lines = changes.added > 0 || changes.removed > 0
   return (
+    // The chat gives it a column; the card itself floats in it at the top, as the popover did, and is only as tall as it needs.
     <aside
-      className="summary-pane flex h-full w-[300px] flex-none flex-col min-h-0 border-l border-(--line)"
+      className="summary-pane flex h-full w-[332px] flex-none flex-col items-stretch min-h-0 py-2 pr-2"
       aria-label={t('Thread summary')}
     >
-      <header className="flex h-10 flex-none items-center justify-between pl-3 pr-1.5">
-        <h2 className="m-0 text-control font-medium">{t('Thread summary')}</h2>
-        <Button variant="ghost" size="icon-xs" aria-label={t('Close')} onClick={() => setSummaryPane(false)}>
-          <X />
-        </Button>
-      </header>
-      <OverlayScrollArea className="min-h-0 flex-1" contentClassName="px-1.5 pb-3">
-        {(bindings.length > 0 || pullRequest) && (
-          <Section label={t('Changes')}>
-            <Row
-              icon={<GitBranch />}
-              onClick={() => {
-                setSummaryPane(false)
-                openChanges(ws, taskId, changes.statuses)
-              }}
-            >
-              <span className="min-w-0 truncate">
-                {[project?.name, branch].filter(Boolean).join(' · ') || t('No repository')}
-              </span>
-              {lines ? (
-                <span
-                  className="ml-auto inline-flex flex-none gap-1 tabular-nums"
-                  aria-label={t('{0} lines added, {1} lines removed', { '0': changes.added, '1': changes.removed })}
-                >
-                  <span className="text-ok">+{changes.added.toLocaleString(formatLocale())}</span>
-                  <span className="text-bad">−{changes.removed.toLocaleString(formatLocale())}</span>
-                </span>
-              ) : (
-                <span className="ml-auto flex-none text-muted-foreground">{t('No changes')}</span>
-              )}
-            </Row>
-            {pullRequest && (
+      <div className="flex min-h-0 max-h-full flex-col rounded-(--radius-m) bg-popover text-popover-foreground ring-1 ring-foreground/10 shadow-md">
+        <header className="flex h-10 flex-none items-center justify-between pl-3 pr-1.5">
+          <h2 className="m-0 text-control font-medium">{t('Thread summary')}</h2>
+          <Button variant="ghost" size="icon-xs" aria-label={t('Close')} onClick={() => setSummaryPane(false)}>
+            <X />
+          </Button>
+        </header>
+        <OverlayScrollArea className="min-h-0" contentClassName="px-1.5 pb-2">
+          {(bindings.length > 0 || pullRequest) && (
+            <Section label={t('Changes')}>
               <Row
-                icon={<GitPullRequest />}
+                icon={<GitBranch />}
                 onClick={() => {
                   setSummaryPane(false)
-                  showPullRequest(ws, pullRequest.url, false)
+                  openChanges(ws, taskId, changes.statuses)
                 }}
               >
                 <span className="min-w-0 truncate">
-                  #{pullRequest.number} {pullRequest.title}
+                  {[project?.name, branch].filter(Boolean).join(' · ') || t('No repository')}
                 </span>
-                <span className="ml-auto flex-none text-muted-foreground">{t(pullRequestStage(pullRequest))}</span>
+                {lines ? (
+                  <span
+                    className="ml-auto inline-flex flex-none gap-1 tabular-nums"
+                    aria-label={t('{0} lines added, {1} lines removed', { '0': changes.added, '1': changes.removed })}
+                  >
+                    <span className="text-ok">+{changes.added.toLocaleString(formatLocale())}</span>
+                    <span className="text-bad">−{changes.removed.toLocaleString(formatLocale())}</span>
+                  </span>
+                ) : (
+                  <span className="ml-auto flex-none text-muted-foreground">{t('No changes')}</span>
+                )}
               </Row>
-            )}
-          </Section>
-        )}
-        {summary.total > 0 && (
-          <Section label={t('Started threads')}>
-            <p className="m-0 flex items-center gap-2 px-2 py-1.5 text-control">
-              <Workflow size={14} className="flex-none text-muted-foreground" aria-hidden="true" />
-              <span className="min-w-0 truncate tabular-nums">{threadLine}</span>
-            </p>
-          </Section>
-        )}
-        <Section label={t('Sources')}>
-          {!sources ? (
-            <p className="m-0 px-2 py-1.5 text-caption text-muted-foreground">{t('Loading…')}</p>
-          ) : sources.connectors.length + sources.skills.length === 0 ? (
-            <p className="m-0 px-2 py-1.5 text-caption text-muted-foreground">
-              {t('No connectors or skills used yet')}
-            </p>
-          ) : (
-            <ul className="m-0 list-none p-0">
-              {sources.connectors.map((name) => (
-                <li key={`connector:${name}`} className="flex items-center gap-2 px-2 py-1.5 text-control">
-                  <Plug size={14} className="flex-none text-muted-foreground" aria-label={t('Connector')} />
-                  <span className="min-w-0 truncate">{name}</span>
-                </li>
-              ))}
-              {sources.skills.map((name) => (
-                <li key={`skill:${name}`} className="flex items-center gap-2 px-2 py-1.5 text-control">
-                  <Sparkles size={14} className="flex-none text-muted-foreground" aria-label={t('Skill')} />
-                  <span className="min-w-0 truncate">{name}</span>
-                </li>
-              ))}
-            </ul>
+              {pullRequest && (
+                <Row
+                  icon={<GitPullRequest />}
+                  onClick={() => {
+                    setSummaryPane(false)
+                    showPullRequest(ws, pullRequest.url, false)
+                  }}
+                >
+                  <span className="min-w-0 truncate">
+                    #{pullRequest.number} {pullRequest.title}
+                  </span>
+                  <span className="ml-auto flex-none text-muted-foreground">{t(pullRequestStage(pullRequest))}</span>
+                </Row>
+              )}
+            </Section>
           )}
-          <Row
-            icon={<Blocks />}
-            onClick={() => {
-              setSummaryPane(false)
-              window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'connectors' } }))
-            }}
-          >
-            <span className="text-muted-foreground">{t('All connectors and skills')}</span>
-          </Row>
-        </Section>
-      </OverlayScrollArea>
+          {summary.total > 0 && (
+            <Section label={t('Started threads')}>
+              <p className="m-0 flex items-center gap-2 px-2 py-1.5 text-control">
+                <Workflow size={14} className="flex-none text-muted-foreground" aria-hidden="true" />
+                <span className="min-w-0 truncate tabular-nums">{threadLine}</span>
+              </p>
+            </Section>
+          )}
+          <Section label={t('Sources')}>
+            {!sources ? (
+              <p className="m-0 px-2 py-1.5 text-caption text-muted-foreground">{t('Loading…')}</p>
+            ) : sources.connectors.length + sources.skills.length === 0 ? (
+              <p className="m-0 px-2 py-1.5 text-caption text-muted-foreground">
+                {t('No connectors or skills used yet')}
+              </p>
+            ) : (
+              <ul className="m-0 list-none p-0">
+                {sources.connectors.map((name) => (
+                  <li key={`connector:${name}`} className="flex items-center gap-2 px-2 py-1.5 text-control">
+                    <Plug size={14} className="flex-none text-muted-foreground" aria-label={t('Connector')} />
+                    <span className="min-w-0 truncate">{name}</span>
+                  </li>
+                ))}
+                {sources.skills.map((name) => (
+                  <li key={`skill:${name}`} className="flex items-center gap-2 px-2 py-1.5 text-control">
+                    <Sparkles size={14} className="flex-none text-muted-foreground" aria-label={t('Skill')} />
+                    <span className="min-w-0 truncate">{name}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <Row
+              icon={<Blocks />}
+              onClick={() => {
+                setSummaryPane(false)
+                window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'connectors' } }))
+              }}
+            >
+              <span className="text-muted-foreground">{t('All connectors and skills')}</span>
+            </Row>
+          </Section>
+        </OverlayScrollArea>
+      </div>
     </aside>
   )
 }
