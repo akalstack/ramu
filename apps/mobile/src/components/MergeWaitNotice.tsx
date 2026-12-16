@@ -1,0 +1,102 @@
+import { useCallback, useEffect, useState } from 'react'
+import { View } from 'react-native'
+import type { MergeWait } from '@ramu/shared/types'
+import { font, space } from '../theme'
+import { useSay } from '../i18n'
+import { useStore } from '../runtime/store'
+import { useHostChanges } from '../runtime/useHostChanges'
+import { ActionError } from './Screen'
+import { Button, Card, T } from './ui'
+
+const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+/** The merge the host holds for a pull request until its checks pass. A host from before this has none to hold. */
+export function useMergeWait(computerId: string, taskId: string, repoId: string, url: string) {
+  const store = useStore()
+  const { invoke } = store
+  const [found, setFound] = useState<{ holds: boolean; wait: MergeWait | null }>({ holds: false, wait: null })
+  const read = useCallback(() => {
+    if (!computerId || !taskId) return
+    void invoke(computerId, 'forge.mergeWait', taskId, repoId, url).then(
+      (wait) => setFound({ holds: true, wait }),
+      () => {},
+    )
+  }, [invoke, computerId, taskId, repoId, url])
+  useEffect(read, [read])
+  useHostChanges(computerId, ['workspace:changed'], read)
+  return {
+    ...found,
+    cancel: async () => {
+      await invoke(computerId, 'forge.cancelMergeWait', taskId, repoId, url)
+      read()
+    },
+    retry: async () => {
+      if (!found.wait) return
+      const { method, deleteBranch } = found.wait
+      await invoke(computerId, 'forge.pullRequestAction', taskId, repoId, url, {
+        kind: 'auto-merge',
+        method,
+        deleteBranch,
+      })
+      read()
+    },
+  }
+}
+
+export function MergeWaitNotice({
+  wait,
+  disabled,
+  onCancel,
+  onRetry,
+}: {
+  wait: MergeWait
+  disabled: boolean
+  onCancel: () => Promise<void>
+  onRetry: () => Promise<void>
+}) {
+  const say = useSay()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const run = async (work: () => Promise<void>) => {
+    setBusy(true)
+    setError(null)
+    try {
+      await work()
+    } catch (e) {
+      setError(message(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const waiting = wait.state === 'waiting'
+  return (
+    <Card style={{ padding: space.m, gap: space.s }}>
+      <T size={font.cardTitle} weight="600">
+        {waiting ? say('Ramu merges when the checks pass') : say('Not merged')}
+      </T>
+      <T size={font.caption} tone="text2">
+        {say(wait.note.text, wait.note.values)}
+        {waiting ? ` ${say('Keep this computer on until then.')}` : ''}
+      </T>
+      {error ? <ActionError size={font.caption}>{say(error)}</ActionError> : null}
+      <View style={{ flexDirection: 'row', gap: space.s }}>
+        <Button
+          size="sm"
+          kind="ghost"
+          title={waiting ? say('Cancel merge') : say('Dismiss')}
+          disabled={busy || disabled}
+          onPress={() => void run(onCancel)}
+        />
+        {!waiting && wait.retry !== false ? (
+          <Button
+            size="sm"
+            title={say('Try again')}
+            disabled={busy || disabled}
+            style={{ flex: 1 }}
+            onPress={() => void run(onRetry)}
+          />
+        ) : null}
+      </View>
+    </Card>
+  )
+}

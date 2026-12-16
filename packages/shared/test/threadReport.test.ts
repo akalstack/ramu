@@ -156,7 +156,7 @@ describe('the report card', () => {
     expect(Object.values(REPORT_STATES).map((state) => state.label)).toEqual([
       'Needs you',
       'Working',
-      'Done',
+      'Finished',
       'Failed',
       'Waiting',
     ])

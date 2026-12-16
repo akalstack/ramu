@@ -46,6 +46,13 @@ class FakeLink implements WhatsAppLink {
   async react(jid: string, key: WhatsAppMessage['key'], emoji: string) {
     this.reactions.push({ jid, key, emoji })
   }
+  presence: string[] = []
+  async typing(jid: string) {
+    this.presence.push(`composing ${jid}`)
+  }
+  async stopTyping(jid: string) {
+    this.presence.push(`paused ${jid}`)
+  }
   async groupName() {
     return 'Team'
   }
@@ -123,6 +130,15 @@ const text = (
 })
 
 describe('WhatsApp channel', () => {
+  it('shows typing and takes it away with WhatsApp’s paused state', async () => {
+    const { transport, link, stop, done } = await listening()
+    await transport.typing('628@s.whatsapp.net')
+    await transport.stopTyping('628@s.whatsapp.net')
+    expect(link.presence).toEqual(['composing 628@s.whatsapp.net', 'paused 628@s.whatsapp.net'])
+    stop.abort()
+    await done
+  })
+
   it('shows each link code until the number scans one, then reconnects as WhatsApp asks and names the number', async () => {
     const first = new FakeLink()
     const second = new FakeLink()

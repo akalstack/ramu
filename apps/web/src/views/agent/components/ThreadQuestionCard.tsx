@@ -24,9 +24,14 @@ export function ThreadQuestionCard({ event }: { event: ThreadQuestionEvent }) {
   const first = questionPreview(event.request.dependsOn || event.request.questions[0]?.question || '')
   const provider = leadProvider(useWorkspace().task(event.taskId))
   return (
-    <TranscriptCard label={t('{0} asks', { 0: event.title })} data-thread-question={event.open ? 'open' : 'closed'}>
+    <TranscriptCard
+      label={t('{0} asks', { 0: event.title })}
+      wash={event.open ? 'need' : null}
+      data-thread-question={event.open ? 'open' : 'closed'}
+    >
       <CardHeader
         icon={<ShieldQuestion />}
+        muted={!event.open}
         title={<ThreadLink taskId={event.taskId} title={event.title} />}
         meta={
           event.open
@@ -39,8 +44,8 @@ export function ThreadQuestionCard({ event }: { event: ThreadQuestionEvent }) {
             : first
         }
         trailing={
-          <span className={`flex-none text-caption ${event.open ? 'text-need' : 'text-muted-foreground'}`}>
-            {event.open ? t('Waiting for your answer') : t(threadQuestionEnd(event.outcome))}
+          <span className={`flex-none text-caption ${event.open ? 'font-medium text-need' : 'text-muted-foreground'}`}>
+            {event.open ? t('Needs you') : t(threadQuestionEnd(event.outcome))}
           </span>
         }
       />

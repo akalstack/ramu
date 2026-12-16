@@ -153,7 +153,7 @@ export type ReportState = 'needs-you' | 'working' | 'done' | 'failed' | 'waiting
 export const REPORT_STATES: Record<ReportState, { label: string; tone: ReportTone }> = {
   'needs-you': { label: 'Needs you', tone: 'warn' },
   working: { label: 'Working', tone: 'accent' },
-  done: { label: 'Done', tone: 'good' },
+  done: { label: 'Finished', tone: 'good' },
   failed: { label: 'Failed', tone: 'bad' },
   waiting: { label: 'Waiting', tone: 'muted' },
 }
@@ -205,6 +205,17 @@ export function reportState(report: Report, live?: ReportLive | null): ReportSta
   if (report.outcome === 'needs-input') return 'needs-you'
   if (report.outcome === 'completed' && !report.midWork) return 'done'
   return 'waiting'
+}
+
+/**
+ * The wash a report card takes, so one whose thread still goes or owes an answer never reads like a finished one; null
+ * once it has settled.
+ */
+export function reportWash(state: ReportState, live?: ReportLive | null): 'accent' | 'need' | null {
+  if (state === 'needs-you') return 'need'
+  if (state === 'working') return 'accent'
+  const now = live?.lifecycle.state
+  return state === 'waiting' && (now === 'waiting' || now === 'queued') ? 'accent' : null
 }
 
 /**

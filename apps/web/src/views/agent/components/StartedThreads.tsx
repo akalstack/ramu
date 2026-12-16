@@ -32,6 +32,7 @@ import {
   REPORT_GLYPHS,
   REPORT_STATES,
   reportStateLabel,
+  reportWash,
   reportAsk,
   reportCommit,
   reportDelivery,
@@ -271,8 +272,7 @@ const LONG_REASON = 90
  */
 function StartedRow({ thread, review }: { thread: StartedThread; review: boolean }) {
   const ws = useWorkspace()
-  const host = useHost()
-  const { canWrite, viewOnly } = useHostWriteAccess()
+  const { viewOnly } = useHostWriteAccess()
   const [open, setOpen] = useState(false)
   const task = thread.taskId && !thread.host ? ws.tasks.find((each) => each.id === thread.taskId) : undefined
   const view = startedView(thread, task, task?.goalState, t)
@@ -355,28 +355,7 @@ function StartedRow({ thread, review }: { thread: StartedThread; review: boolean
           ) : (
             <div className="min-w-0 flex-1">{words}</div>
           )}
-          {reporting && (
-            <Menu
-              label={t('Actions for {0}', { '0': name })}
-              icon={<MoreHorizontal size={14} />}
-              className={`${ICON_BUTTON_CLASS} -my-0.5 opacity-0 group-hover/started:opacity-100 group-focus-within/started:opacity-100 aria-expanded:opacity-100`}
-              align="end"
-              items={[
-                {
-                  key: 'stop-reporting',
-                  label: (
-                    <>
-                      <MessageSquareOff size={14} /> {t("Don't report back")}
-                    </>
-                  ),
-                  title: t('It becomes your own thread and keeps running if this thread stops'),
-                  onSelect: () => {
-                    if (canWrite()) stopReporting(host.invoke, task.id, t("Don't report back"))
-                  },
-                },
-              ]}
-            />
-          )}
+          {reporting && <ReportingMenu taskId={task.id} name={name} />}
           <span className={cn('flex-none text-caption font-medium', TONE[view.tone])} data-started-state="">
             {view.status}
           </span>
@@ -508,6 +487,34 @@ function StartedThreadsActions({ threads, children }: { threads: StartedThread[]
   )
 }
 
+/** A thread card's ⋯ menu, top right: Don't report back makes the thread the person's own. */
+function ReportingMenu({ taskId, name }: { taskId: string; name: string }) {
+  const host = useHost()
+  const { canWrite } = useHostWriteAccess()
+  return (
+    <Menu
+      label={t('Actions for {0}', { '0': name })}
+      icon={<MoreHorizontal size={14} />}
+      className={`${ICON_BUTTON_CLASS} -my-0.5 flex-none text-muted-foreground`}
+      align="end"
+      items={[
+        {
+          key: 'stop-reporting',
+          label: (
+            <>
+              <MessageSquareOff size={14} /> {t("Don't report back")}
+            </>
+          ),
+          title: t('It becomes your own thread and keeps running if this thread stops'),
+          onSelect: () => {
+            if (canWrite()) stopReporting(host.invoke, taskId, t("Don't report back"))
+          },
+        },
+      ]}
+    />
+  )
+}
+
 /** A thread's provider mark beside the words that name its model or provider. */
 function ProviderMark({ provider, words }: { provider: AgentProvider; words: string }) {
   return (
@@ -557,19 +564,31 @@ const TONE: Record<ReportTone, string> = {
 }
 
 /** The sending thread's title, as a link to it where it is a thread on this host. */
-export function ThreadLink({ taskId, host, title }: { taskId?: string; host?: string; title: string }) {
+export function ThreadLink({
+  taskId,
+  host,
+  title,
+  wrap = false,
+}: {
+  taskId?: string
+  host?: string
+  title: string
+  /** Let the title take two lines, where a card gives it the room. */
+  wrap?: boolean
+}) {
+  const clamp = wrap ? 'line-clamp-2 whitespace-normal [overflow-wrap:anywhere]' : 'truncate'
   const ws = useWorkspace()
   const openable = !host && !!taskId && ws.tasks.some((task) => task.id === taskId)
-  if (!openable) return <span className="min-w-0 truncate">{title}</span>
+  if (!openable) return <span className={cn('min-w-0', clamp)}>{title}</span>
   return (
     <Button
       variant="link"
       size="sm"
-      className="h-auto max-w-full min-w-0 shrink justify-start truncate p-0 font-medium text-foreground"
+      className="h-auto max-w-full min-w-0 shrink justify-start p-0 text-left font-medium whitespace-normal text-foreground"
       title={t('Open thread')}
       onClick={() => ws.openTask(taskId!)}
     >
-      <span className="min-w-0 truncate">{title}</span>
+      <span className={cn('min-w-0', clamp)}>{title}</span>
     </Button>
   )
 }
@@ -627,7 +646,19 @@ function RequestReport({
   const headline = requestHeadline(reports)
   return (
     <TranscriptCard label={request.text} data-request-report="">
-      <CardHeader icon={<GitFork />} title={request.text} meta={t(headline.text, headline.values)} at={at} />
+      <CardHeader
+        icon={<GitFork />}
+        stacked
+        title={
+          <span className="flex min-w-0 flex-col">
+            <span className="line-clamp-2 whitespace-normal">{request.text}</span>
+            <span className="truncate text-caption font-normal text-muted-foreground">
+              {t(headline.text, headline.values)}
+            </span>
+          </span>
+        }
+        at={at}
+      />
       <CardBody>
         {requestSections(reports).map(({ section, reports: entries }) => (
           <section
@@ -672,8 +703,7 @@ function ThreadReportRow({
   here?: string
 }) {
   const ws = useWorkspace()
-  const host = useHost()
-  const { canWrite, viewOnly } = useHostWriteAccess()
+  const { viewOnly } = useHostWriteAccess()
   const [open, setOpen] = useState(false)
   const show = reportShow(report, { answered, grouped })
   const local = !report.host && !!report.taskId
@@ -681,6 +711,7 @@ function ThreadReportRow({
   const live: ReportLive | null = task ? { lifecycle: threadLifecycle(task, task.goalState, task.lifecycle) } : null
   const stateKey = reportState(report, live)
   const state = REPORT_STATES[stateKey]
+  const wash = reportWash(stateKey, live)
   const where = reportDelivery(report, t, live)
   const commit = reportCommit(report)
   const words = reportWords(report)
@@ -722,18 +753,26 @@ function ThreadReportRow({
       label={title}
       role="note"
       className={grouped ? 'my-0' : undefined}
+      wash={wash}
       data-thread-report={open ? 'open' : show}
     >
       <CardHeader
         icon={<StatusGlyph status={REPORT_GLYPHS[stateKey]} label={null} />}
-        title={<ThreadLink taskId={report.taskId} host={report.host} title={report.title} />}
-        meta={meta}
+        stacked
+        muted={!wash}
+        title={
+          <span className="flex min-w-0 flex-col items-start">
+            <ThreadLink taskId={report.taskId} host={report.host} title={report.title} wrap />
+            {meta && <span className="max-w-full truncate text-caption font-normal text-muted-foreground">{meta}</span>}
+          </span>
+        }
         trailing={
-          <span className={`flex-none text-caption ${TONE[state.tone]}`} data-report-state="">
+          <span className={`flex-none text-caption font-medium ${TONE[state.tone]}`} data-report-state="">
             {t(reportStateLabel(report, stateKey))}
           </span>
         }
         at={at}
+        menu={reporting ? <ReportingMenu taskId={task.id} name={report.title} /> : undefined}
       />
       {!folded && (
         <CardBody>
@@ -819,29 +858,10 @@ function ThreadReportRow({
               {t('Create pull request')}
             </Button>
           )}
-          {task && <ReviewChangesButton taskId={report.taskId} />}
+          {task && <ReviewChangesButton taskId={report.taskId} filled />}
           {task && !ask && (
-            <Button
-              variant="ghost"
-              size="xs"
-              className="font-normal text-muted-foreground"
-              onClick={() => ws.openTask(report.taskId)}
-            >
+            <Button variant="secondary" size="xs" onClick={() => ws.openTask(report.taskId)}>
               {t('Open thread')}
-            </Button>
-          )}
-          {reporting && (
-            <Button
-              variant="ghost"
-              size="xs"
-              className="font-normal text-muted-foreground"
-              title={t('It becomes your own thread and keeps running if this thread stops')}
-              onClick={() => {
-                if (canWrite()) stopReporting(host.invoke, task.id, t("Don't report back"))
-              }}
-              data-report-stop=""
-            >
-              {t("Don't report back")}
             </Button>
           )}
         </CardActions>

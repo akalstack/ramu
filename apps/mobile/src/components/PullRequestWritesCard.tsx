@@ -186,6 +186,8 @@ function WriteRow({
   const detail = pullRequestWriteDetail(item.write)
   const open = item.state === 'waiting' || item.state === 'failed'
   const lineComments = item.write.kind === 'review' ? item.write.comments : []
+  const merge = item.merge
+  const held = merge?.state === 'waiting'
   return (
     <View style={{ gap: space.s }}>
       <Divider />
@@ -200,10 +202,16 @@ function WriteRow({
         ) : null}
         <T
           size={font.caption}
-          tone={item.state === 'failed' ? 'bad' : item.state === 'posted' ? 'ok' : 'text2'}
+          tone={item.state === 'failed' ? 'bad' : item.state === 'posted' && !held ? 'ok' : 'text2'}
           style={{ marginLeft: 'auto' }}
         >
-          {item.state === 'waiting' && item.decision ? say('Needs your decision') : say(STATE_LABEL[item.state])}
+          {item.state === 'waiting' && item.decision
+            ? say('Needs your decision')
+            : held
+              ? say('Waiting for checks')
+              : merge?.state === 'merged'
+                ? say('Merged')
+                : say(STATE_LABEL[item.state])}
         </T>
       </View>
       {editing && open && body !== null ? (
@@ -219,20 +227,34 @@ function WriteRow({
           <Markdown text={pullRequestWriteBody({ kind: 'line-comment', comment }) ?? ''} density="compact" />
         </View>
       ))}
-      {item.error ? <ActionError size={font.caption}>{item.error}</ActionError> : null}
+      {held ? (
+        <T size={font.caption} tone="text2">
+          {say(merge.note.text, merge.note.values)} {say('Ramu merges when the checks pass')}.
+        </T>
+      ) : null}
+      {item.error ? (
+        <ActionError size={font.caption}>
+          {merge ? say(merge.note.text, merge.note.values) : say(item.error)}
+        </ActionError>
+      ) : null}
+      {held ? (
+        <Button size="sm" title={say('Cancel merge')} kind="secondary" disabled={busy} onPress={onDismiss} />
+      ) : null}
       {open ? (
         <View style={{ flexDirection: 'row', gap: space.s }}>
           <Button size="sm" title={say('Dismiss')} kind="ghost" disabled={busy} onPress={onDismiss} />
           {editableWrite(item) && !editing ? (
             <Button size="sm" title={say('Edit')} kind="secondary" disabled={busy} onPress={onEdit} />
           ) : null}
-          <Button
-            size="sm"
-            title={item.state === 'failed' ? say('Try again') : say('Post')}
-            disabled={busy}
-            style={{ flex: 1 }}
-            onPress={onPost}
-          />
+          {item.retry === false ? null : (
+            <Button
+              size="sm"
+              title={item.state === 'failed' ? say('Try again') : say('Post')}
+              disabled={busy}
+              style={{ flex: 1 }}
+              onPress={onPost}
+            />
+          )}
         </View>
       ) : item.state === 'posted' && item.undoable ? (
         <Button size="sm" title={say('Undo')} icon={Undo2} kind="secondary" disabled={busy} onPress={onUndo} />
