@@ -155,6 +155,27 @@ describe("goals driven by the provider's own /goal", () => {
     expect(goal().native).toMatchObject({ armed: true })
   })
 
+  it('takes the goal back while a followed pull request has checks running, spends no turn, and hands it over when they end', async () => {
+    let waiting = false
+    service.awaitsWatchedChecks = () => waiting
+    service.setGoal(id, 'Implement and verify login')
+    done()
+    await tick()
+    const handed = sets.length
+    waiting = true
+    await round()
+    await tick(60_000)
+    expect(goal()).toMatchObject({ status: 'active', turns: 0, native: { armed: false } })
+    expect(clears).toBeGreaterThan(0)
+    expect(sets).toHaveLength(handed)
+    expect(prompts).toHaveLength(1)
+
+    waiting = false
+    await tick(5000)
+    expect(sets.at(-1)).toMatchObject({ active: true })
+    expect(goal().native).toMatchObject({ armed: true })
+  })
+
   it('completes the goal on the reported evidence while the loop is driving', async () => {
     service.setGoal(id, 'Login works', true)
     done()

@@ -2277,6 +2277,7 @@ const mergeWaits = new MergeWaits(
 pullRequestWrites.merges = mergeWaits
 mergeWaits.updated = (wait) => pullRequestWrites.held(wait)
 agents.awaitsMerge = (taskId) => mergeWaits.holdsFor(taskId)
+agents.awaitsWatchedChecks = (id) => pullRequestWatches.awaitsChecks(id)
 mergeWaits.merged = (place, url, base) => {
   pullRequestIndex.invalidate(place.repoId)
   void pullRequestIndex.tick()

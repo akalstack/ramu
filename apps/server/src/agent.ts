@@ -206,6 +206,8 @@ export class AgentService {
   awaitsReports?: (taskId: string) => boolean
   /** Set by the server: whether Ramu holds a merge for the thread until its checks pass. */
   awaitsMerge?: (taskId: string) => boolean
+  /** Set by the server: a pull request this session follows still has checks running. */
+  awaitsWatchedChecks?: (sessionId: string) => boolean
   /** Ramu's own commands a turn said it waits on, which hold the thread and wake it when they end; set by the host. */
   commandWakes?: CommandWakes
   /** Where agents' heavy commands (installs, test suites, builds) wait for room on the host; set by the host. */
@@ -342,7 +344,11 @@ export class AgentService {
         // A provider loop never lets the turn end, so what the agent says it waits on is held while the turn runs.
         const taskId = this.get(id).taskId
         if (parts.tasks.announcedWait(id)) this.commandWakes?.turnEnded(id, taskId, true)
-        return !!this.commandWakes?.summary({ sessionId: id }) || !!this.awaitsMerge?.(taskId)
+        return (
+          !!this.commandWakes?.summary({ sessionId: id }) ||
+          !!this.awaitsMerge?.(taskId) ||
+          !!this.awaitsWatchedChecks?.(id)
+        )
       },
       providerQuery: (args) => this.providerQuery(args),
       providerPrewarm: () => {
