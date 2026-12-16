@@ -3,7 +3,7 @@ import { pullRequestStage, threadSummary } from '@ramu/shared/chat/threadSummary
 import type { ThreadSources } from '@ramu/shared/chat/threadSources'
 import { Button } from '@/components/desktop-button'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
-import { Blocks, GitBranch, GitPullRequest, ListChecks, Plug, Sparkles, Workflow, X } from '@/icons'
+import { Blocks, GitBranch, GitPullRequest, ListChecks, Plug, Sparkles, Workflow } from '@/icons'
 import { showPullRequest } from '../git/PullRequestsPage'
 import { useGitChanges } from '../git/useGitChangeCount'
 import { formatLocale, t, useLanguage } from '../i18n'
@@ -83,11 +83,8 @@ export function SummaryPane({ taskId }: { taskId: string }) {
       aria-label={t('Thread summary')}
     >
       <div className="flex min-h-0 max-h-full flex-col rounded-(--radius-m) bg-popover text-popover-foreground ring-1 ring-foreground/10 shadow-md">
-        <header className="flex h-10 flex-none items-center justify-between pl-3 pr-1.5">
+        <header className="flex h-10 flex-none items-center px-3">
           <h2 className="m-0 text-control font-medium">{t('Thread summary')}</h2>
-          <Button variant="ghost" size="icon-xs" aria-label={t('Close')} onClick={() => setSummaryPane(false)}>
-            <X />
-          </Button>
         </header>
         <OverlayScrollArea className="min-h-0" contentClassName="px-1.5 pb-2">
           {(bindings.length > 0 || pullRequest) && (
