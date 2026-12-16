@@ -3997,6 +3997,7 @@ test('the account list carries the picker’s eye toggle and names each login as
     '../runtime/useAccountUsage': { useAccountUsage: () => [] },
     '../runtime/accountNames': {
       useAccountLabel: () => (_provider, id) => (id === 'default' ? 'Main login' : 'Login 2'),
+      useAccountNamesShown: () => true,
     },
     './AccountNamesToggle': { AccountNamesToggle: 'AccountNamesToggle' },
     '../i18n': { useSay: () => (text, values) => text.replace('{0}', values?.['0'] ?? '') },
@@ -4005,7 +4006,10 @@ test('the account list carries the picker’s eye toggle and names each login as
       providerName: () => 'Claude',
       providerAccountOrder: () => ['default', 'work'],
     },
-    '@ramu/shared/providers/loginBadge': { threadLogin: () => 'default' },
+    '@ramu/shared/providers/loginBadge': {
+      threadLogin: () => 'default',
+      loginBadge: (_config, _provider, id) => ({ letter: id[0].toUpperCase(), color: 0 }),
+    },
   })
   const group = AccountRows({ computerId: 'a', provider: 'claude-code', model: 'opus', onPick() {} })
   assert.equal(group.props.right.type, 'AccountNamesToggle')
@@ -4013,6 +4017,11 @@ test('the account list carries the picker’s eye toggle and names each login as
   assert.deepEqual(
     group.props.children.map((option) => option.props.title),
     ['Main login', 'Login 2'],
+  )
+  // Each login has a mark of its own, not one shared person icon.
+  assert.deepEqual(
+    group.props.children.map((option) => option.props.leading.props.badge.letter),
+    ['D', 'W'],
   )
 })
 

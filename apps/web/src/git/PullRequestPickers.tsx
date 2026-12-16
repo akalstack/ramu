@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactElement } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Plus, Settings2, Target, User, X } from '@/icons'
+import { Plus, Settings2, Target, User, X } from '@/icons'
 import { cn } from 'cn'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
@@ -199,7 +199,6 @@ function PickerPopover({
                       else setQuery('')
                     }}
                   >
-                    <Check size={13} className={cn('flex-none', !on && 'invisible')} aria-hidden="true" />
                     {option.custom ? (
                       <Plus size={13} className="flex-none text-muted-foreground" aria-hidden="true" />
                     ) : color ? (
