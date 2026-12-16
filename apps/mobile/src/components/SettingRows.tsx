@@ -57,6 +57,7 @@ import {
 } from '@ramu/shared/settingScopes'
 import type { SettingsMenuId } from '@ramu/shared/settingsMenu'
 import { HostSheet } from './HostChip'
+import { ProviderIcon } from './Logos'
 import { Button, Card, Divider, Row, SectionLabel, SelectValue, Sheet, T, TextField, Toggle } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { SettingHighlight } from './SettingHighlight'
@@ -594,21 +595,50 @@ function ProvidersRow({
   disabled?: boolean
 }) {
   const say = useSay()
+  const { c } = useTheme()
   const list = (Array.isArray(value) ? value : []) as AgentProvider[]
   return (
     <SettingHighlight title={row.title}>
       <View style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
         <RowLabel title={say(row.title)} help={row.help && say(row.help)} />
       </View>
-      {AGENT_PROVIDERS.map((provider) => (
-        <ToggleRow
-          key={provider}
-          title={providerName(provider)}
-          value={!list.length || list.includes(provider)}
-          disabled={disabled}
-          onChange={(on) => host.set(row.path, switchAllowedProvider(list, AGENT_PROVIDERS, provider, on))}
-        />
-      ))}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s, padding: space.l, paddingTop: space.m }}>
+        {AGENT_PROVIDERS.map((provider) => {
+          const on = !list.length || list.includes(provider)
+          const change = (next: boolean) =>
+            host.set(row.path, switchAllowedProvider(list, AGENT_PROVIDERS, provider, next))
+          return (
+            <Pressable
+              key={provider}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: on, disabled }}
+              disabled={disabled}
+              onPress={() => change(!on)}
+              style={{
+                flexGrow: 1,
+                flexBasis: '45%',
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: space.s,
+                minHeight: 44,
+                paddingHorizontal: space.m,
+                borderRadius: 10,
+                backgroundColor: c.fill,
+                opacity: disabled ? control.disabledOpacity : 1,
+              }}
+            >
+              <ProviderIcon provider={provider} size={16} />
+              <T style={{ flex: 1 }}>{providerName(provider)}</T>
+              <Toggle
+                accessibilityLabel={providerName(provider)}
+                disabled={disabled}
+                value={on}
+                onValueChange={change}
+              />
+            </Pressable>
+          )
+        })}
+      </View>
     </SettingHighlight>
   )
 }

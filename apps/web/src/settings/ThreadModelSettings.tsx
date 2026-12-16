@@ -8,6 +8,7 @@ import {
 import type { AppPreferences, ProviderSwitch, StartedThreadRules, TaskSize } from '@ramu/shared/types'
 import { SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Switch } from '@/components/ui/switch'
+import { ProviderIcon } from '../models/ProviderIcon'
 import { t } from '../i18n'
 import { Dropdown } from '../Menu'
 import { type DraftSetter } from './constants'
@@ -112,19 +113,23 @@ function AllowedProviders({
   set: (patch: Partial<StartedThreadRules>) => void
 }) {
   return (
-    <SettingsRow setting="startedThreads.providers" className="items-start">
+    <SettingsRow setting="startedThreads.providers" className="settings-stack">
       <SettingsLabel
         title={t('Providers for started threads')}
         help={t(
           'When an agent starts a thread, it can use only the providers switched on here. Ramu refuses a model from any other provider.',
         )}
       />
-      <div className="flex flex-col gap-2">
+      <div className="grid w-full grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-2" role="group">
         {AGENT_PROVIDERS.map((provider) => {
           const on = !rules.providers.length || rules.providers.includes(provider)
           return (
-            <label key={provider} className="flex items-center justify-end gap-2">
-              <span>{providerName(provider)}</span>
+            <label
+              key={provider}
+              className="flex min-h-9 w-full flex-row! cursor-pointer items-center gap-2 rounded-(--radius-row) bg-hover px-3 py-1.5 text-control"
+            >
+              <ProviderIcon provider={provider} size={15} />
+              <span className="min-w-0 flex-1 truncate">{providerName(provider)}</span>
               <Switch
                 aria-label={providerName(provider)}
                 checked={on}
