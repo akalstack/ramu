@@ -211,7 +211,7 @@ const PROVIDER_SWITCHES: ProviderSwitch[] = ['room', 'limit', 'never']
 const NATIVE_GOAL_ROWS: SettingRow[] = (
   [
     ['codex', 'Codex’s own /goal', false],
-    ['claude-code', 'Claude Code’s own /goal', false],
+    ['claude-code', 'Claude Code’s own /goal', true],
     ['opencode', 'OpenCode’s own /goal', false],
     ['cursor', 'Cursor’s own /goal', true],
   ] as const
@@ -875,7 +875,7 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           kind: 'toggle',
           path: 'goals.native',
           title: 'Goals use each provider’s own /goal when it has one',
-          help: 'Codex, Claude Code and OpenCode then continue the work in their own loop. Ramu keeps the goal, its limits and its checks, and completes it only when they pass.',
+          help: 'Codex and OpenCode then continue the work in their own loop. Ramu keeps the goal, its limits and its checks, and completes it only when they pass.',
           words: 'goal native provider own loop codex claude opencode continue driver',
         },
         ...NATIVE_GOAL_ROWS,

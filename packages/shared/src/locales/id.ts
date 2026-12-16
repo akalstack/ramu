@@ -1626,8 +1626,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Ramu checks completion whichever loop drives the goal.':
     'Ramu memeriksa penyelesaian, loop mana pun yang menjalankan goal.',
   'Goals use each provider’s own /goal when it has one': 'Goal memakai /goal milik tiap penyedia bila ada',
-  'Codex, Claude Code and OpenCode then continue the work in their own loop. Ramu keeps the goal, its limits and its checks, and completes it only when they pass.':
-    'Codex, Claude Code, dan OpenCode lalu melanjutkan pekerjaan dalam loop mereka sendiri. Ramu tetap menyimpan goal, batas, dan pemeriksaannya, dan hanya menyelesaikannya bila pemeriksaan lolos.',
+  'Codex and OpenCode then continue the work in their own loop. Ramu keeps the goal, its limits and its checks, and completes it only when they pass.':
+    'Codex dan OpenCode lalu melanjutkan pekerjaan dalam loop mereka sendiri. Ramu tetap menyimpan goal, batas, dan pemeriksaannya, dan hanya menyelesaikannya bila pemeriksaan lolos.',
   '{0}’s own /goal': '/goal milik {0}',
   'Codex’s own /goal': '/goal milik Codex',
   'Claude Code’s own /goal': '/goal milik Claude Code',

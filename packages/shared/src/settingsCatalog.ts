@@ -312,7 +312,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'goals',
     title: 'Use the agent’s built-in goal mode',
     path: 'goals.native',
-    help: 'Codex, Claude Code and OpenCode then continue the work in their own loop. Ramu keeps the goal, its limits and its checks, and completes it only when they pass.',
+    help: 'Codex and OpenCode then continue the work in their own loop. Ramu keeps the goal, its limits and its checks, and completes it only when they pass.',
     words: 'goal native provider own /goal loop codex claude opencode continue driver',
   },
   {
@@ -327,7 +327,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'goals',
     title: 'Claude Code’s own /goal',
     path: 'goals.providerOverrides.claude-code',
-    help: 'Default follows the built-in goal mode setting; On or Off decides for this provider alone.',
+    help: 'Off unless you turn it on here: its own goal loop is still unreliable.',
     words: 'goal native provider own loop override claude code',
     options: GOAL_OVERRIDE_OPTIONS,
   },

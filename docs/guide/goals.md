@@ -21,11 +21,11 @@ In **Settings → Goals and advisor**:
 
 ## Provider goal loops
 
-Codex, Claude Code (2.1.139 or later) and OpenCode (2.2.5 or later) have their own `/goal` loop. With the setting on, Ramu hands an active goal to that loop after its first turn. Cursor's loop is off unless you set **Cursor’s own /goal** to **On**. Antigravity has none, so Ramu's loop drives it. An older provider version, a refused goal or the setting turned off keeps the goal on Ramu's loop. The goal bar says which loop drives it, such as **Driven by Codex’s own /goal** or **Driven by Ramu**.
+Codex, Claude Code (2.1.139 or later) and OpenCode (2.2.5 or later) have their own `/goal` loop. With the setting on, Ramu hands an active goal to the Codex or OpenCode loop after its first turn. The Claude Code and Cursor loops are off unless you set **Claude Code’s own /goal** or **Cursor’s own /goal** to **On**: Claude Code's cannot wait, so it sends the agent back to work while there is nothing to do but wait. Antigravity has none, so Ramu's loop drives it. An older provider version, a refused goal or the setting turned off keeps the goal on Ramu's loop. The goal bar says which loop drives it, such as **Driven by Codex’s own /goal** or **Driven by Ramu**.
 
 Ramu stays in charge either way:
 
-- Each provider round counts against the turn limit.
+- Each provider round counts against the turn limit, except while the thread waits (see [Waiting](#waiting)): Ramu takes the goal back from the loop and hands it over again when the wait ends.
 - When the provider says the goal is met, the agent still has to report it completed with evidence. If it has not, the goal goes back to the agent once with the reason; a second time stops the goal and waits for you.
 - **Pause goal**, **Stop**, **Clear goal**, deleting the thread or an agent crash clears the provider's copy, so it never works on its own. **Resume** hands it over again.
 - Switching provider moves the goal to the new provider's loop, or to Ramu's.
@@ -36,9 +36,15 @@ When you ask for work with a checkable end, such as "the billing tests pass", th
 
 A thread with a goal that waits on threads it started, or on a reply to its message, takes no turns until their [reports](working-with-agents.md#waiting-for-started-threads) arrive. If you stop one of them or take it over, the goal carries on by itself.
 
+## Waiting
+
+A goal takes no turn while its thread has nothing to do but wait: for the [reports](working-with-agents.md#waiting-for-started-threads) of threads it started, for background commands it said it waits on, or for a merge Ramu holds until the checks pass. Waiting never counts against the turn limit.
+
 ## How completion is checked
 
 The agent must report the checks it ran and the files it changed. Missing checks or a failed check reject the claim; a change the report names nowhere is shown with the completion. Ramu runs no command of its own: the agent's reported evidence decides.
+
+A goal that reached its turn limit starts no more turns, but the agent can still report it completed, with the same evidence.
 
 Two continuations in a row that change nothing stop the goal as **No progress**. A continuation that ends without a tool call shows the goal as **Waiting**: it starts no paid turn until your message, a report from a started thread, a finished background command or an answer wakes it.
 

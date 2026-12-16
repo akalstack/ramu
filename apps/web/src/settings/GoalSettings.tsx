@@ -45,7 +45,7 @@ export function GoalSettings({
         <SettingsLabel
           title={t('Use the agent’s built-in goal mode')}
           help={t(
-            'Codex, Claude Code and OpenCode then continue the work in their own loop. Ramu keeps the goal, its limits and its checks, and completes it only when they pass.',
+            'Codex and OpenCode then continue the work in their own loop. Ramu keeps the goal, its limits and its checks, and completes it only when they pass.',
           )}
         />
         <Switch

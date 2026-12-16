@@ -2281,6 +2281,7 @@ const mergeWaits = new MergeWaits(
 )
 pullRequestWrites.merges = mergeWaits
 mergeWaits.updated = (wait) => pullRequestWrites.held(wait)
+agents.awaitsMerge = (taskId) => mergeWaits.holdsFor(taskId)
 mergeWaits.merged = (place, url, base) => {
   pullRequestIndex.invalidate(place.repoId)
   void pullRequestIndex.tick()
@@ -4019,6 +4020,7 @@ const mcpHttp = createServer(async (req, res) => {
     (detail, signal) => agents.requestPermission(source.id, 'Background command', detail, signal),
     { queue: commandQueue, projectCommands: () => projectHeavyCommands(agents.get(source.id).cwd) },
     () => projectOwnCommands(agents.get(source.id).cwd),
+    (ids) => commandWakes.watch(ids),
   )
   if (tracksBackgroundCommands(source))
     registerBackgroundWaitTools(server, (taskIds, waiting) => agents.awaitCommands(source.id, taskIds, waiting))

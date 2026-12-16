@@ -69,6 +69,10 @@ export interface GoalManagerHost
   catalog(refresh?: boolean): Promise<ProviderCatalog[]>
   /** Whether a report the thread waits for is still to come; see ThreadService.awaitsReports. */
   awaitsReports(taskId: string): boolean
+  /** Whether commands the session said it waits on still run, or Ramu holds a merge for the thread until checks pass. */
+  awaitsChecks(id: string): boolean
+  /** Claude Code's /goal of the running process whatever Settings say, to take back a goal it should not be running. */
+  loopOf(id: string): GoalDriver | null
   goalProbes(): GoalProbes
   preferences(): AppPreferences | undefined
   shutdown(): AgentService['shutdown']
@@ -337,7 +341,7 @@ export class GoalManager {
   nativeReport(id: string, process: object, report: NativeGoalReport | null): void {
     if (this.host.shutdown()) return
     const armed = this.armedIn.get(id)
-    const driver = armed?.process === process ? armed : this.host.goalDriver(id)
+    const driver = armed?.process === process ? armed : (this.host.goalDriver(id) ?? this.host.loopOf(id))
     if (!driver || driver.process !== process) return
     const goal = this.getGoal(id)
     // A goal with other wording in the same process is not ours: the provider replaced it (its own goal tool).
@@ -373,7 +377,10 @@ export class GoalManager {
     if (report.status === 'active') {
       // Claude Code runs every round inside one turn, so its rounds are counted here rather than when a turn ends.
       const rounds = Math.max(0, (report.rounds ?? 0) - (current.native?.rounds ?? 0))
-      if (driver.provider === 'claude-code' && rounds > 0) return this.countRounds(id, { ...current, native }, rounds)
+      if (driver.provider === 'claude-code' && rounds > 0) {
+        if (this.mustWait(id)) return this.takeBack(id, { ...current, native }, true)
+        return this.countRounds(id, { ...current, native }, rounds)
+      }
       if (JSON.stringify(native) !== JSON.stringify(current.native)) this.saveGoal(id, { ...current, native })
       return
     }
@@ -415,6 +422,8 @@ export class GoalManager {
       this.armedIn.set(id, driver)
       return this.haltRunaway(id, goal, `${providerName(driver.provider)} kept working after it said the goal was met.`)
     }
+    // A loop Settings no longer offer, restored with a resumed conversation: its round is ended too, or it never stops.
+    if (own && !this.host.goalDriver(id)) void driver.stop?.().catch(() => {})
     void driver.control.clear().catch(() => {})
     if (own || report.status !== 'active' || !goal || goal.status !== 'active') return
     // Blocked rather than paused: the person did not stop it, so it waits in Needs you until they reply or resume it.
@@ -437,6 +446,28 @@ export class GoalManager {
       reason: `${reason} Ramu stopped it; reply or resume the goal to continue.`,
       updatedAt: Date.now(),
     })
+  }
+
+  /**
+   * Whether the next turn has nothing to do but wait: for another thread's report, for checks, for a background task, or
+   * for a message that only the end of the turn delivers.
+   */
+  private mustWait(id: string): boolean {
+    return (
+      this.host.queued(id).length > 0 ||
+      this.host.hasRunningTasks(id) ||
+      this.host.awaitsChecks(id) ||
+      this.host.awaitsReports(this.host.get(id).taskId)
+    )
+  }
+
+  /**
+   * A provider's loop cannot wait: it sends the agent straight back to work, and each empty round would count against
+   * the limit. Ramu takes the goal back, without counting the round, and hands it over again once the wait ends.
+   */
+  private takeBack(id: string, goal: ChatGoal, stop = false): void {
+    this.releaseNative(id, stop)
+    this.saveGoal(id, { ...goal, native: { ...goal.native!, armed: false }, updatedAt: Date.now() })
   }
 
   /** Rounds the provider's loop ran: they count against the goal's turn limit like Ramu's own continuations. */
@@ -477,6 +508,7 @@ export class GoalManager {
       })
       return
     }
+    if (this.mustWait(id)) return this.takeBack(id, latest)
     // The provider's loop decides its own next round, so a round without tool calls never leaves the goal idle here.
     const { idle: _idle, ...stall } = assessed.stall
     this.countRounds(id, { ...latest, stall }, 1)
@@ -595,8 +627,12 @@ export class GoalManager {
     evidence?: GoalEvidence,
   ): Promise<ChatGoal> {
     const goal = this.getGoal(id)
-    if (!goal || !['active', 'blocked'].includes(goal.status))
-      throw new Error('No active goal. Only the user can resume a paused goal.')
+    // A goal out of turns takes no more work, but a finished one is still recorded as finished.
+    const open = (status: 'active' | 'completed' | 'blocked', current: ChatGoal) =>
+      ['active', 'blocked'].includes(current.status) || (status === 'completed' && current.status === 'turn-limit')
+    if (goal?.status === 'turn-limit' && status !== 'completed')
+      throw new Error('This goal reached its turn limit. Report it completed if it is met; only the user can resume it.')
+    if (!goal || !open(status, goal)) throw new Error('No active goal. Only the user can resume a paused goal.')
     if (!reason.trim() || reason.length > 8000)
       throw new Error('Include unfinished work, completion evidence, or the blocker.')
     if (status !== 'completed')
@@ -622,7 +658,7 @@ export class GoalManager {
       this.host.shutdown() ||
       this.completionState(id) !== state ||
       this.completionPending(id) ||
-      !['active', 'blocked'].includes(current.status)
+      !open(status, current)
     )
       throw new Error('The goal changed while its evidence was checked. Review it and report again.')
     return this.saveGoal(id, {
@@ -748,9 +784,9 @@ export class GoalManager {
     if (this.goalDispatching.has(id)) return
     const session = this.host.get(id)
     if (WRITING_STATES.includes(session.state)) return // The next terminal state re-arms the goal.
-    // A report it waits for wakes it, so a continuation meanwhile would only spend a turn checking. Looked at again
-    // rather than left to that report: a thread the person stops or takes over sends none.
-    if (this.host.awaitsReports(session.taskId)) {
+    // A report or the end of its checks wakes it, so a continuation meanwhile would only spend a turn checking. Looked
+    // at again rather than left to that: a thread the person stops or takes over sends no report.
+    if (this.host.awaitsReports(session.taskId) || this.host.awaitsChecks(id)) {
       this.scheduleGoal(id, AWAIT_REPORTS_MS)
       return
     }

@@ -337,6 +337,33 @@ describe('Ramu goals', () => {
     expect(prompts).toHaveLength(2)
   })
 
+  it('takes no continuation while Ramu holds a merge for the thread’s checks', async () => {
+    let held = true
+    service.awaitsMerge = () => held
+    service.setGoal(id, 'Ship the fix')
+    finish()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(prompts).toHaveLength(1)
+    expect(service.getGoal(id)).toMatchObject({ status: 'active', turns: 0 })
+    held = false
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(prompts).toHaveLength(2)
+  })
+
+  it('records a met goal as completed at its turn limit, and takes no other report there', async () => {
+    prefs.goals.maxTurns = 0
+    service.setGoal(id, 'Ship the fix')
+    finish()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(service.getGoal(id)).toMatchObject({ status: 'turn-limit' })
+    await expect(service.updateGoal(id, 'active', 'more to do')).rejects.toThrow('turn limit')
+    const completed = await service.updateGoal(id, 'completed', 'merged', {
+      checks: [{ name: 'pnpm test', passed: true }],
+      changedFiles: [],
+    })
+    expect(completed.status).toBe('completed')
+  })
+
   it('gives lists the latest goal and keeps it current as the goal changes', async () => {
     expect(service.goalOf(id)).toBeNull()
     service.setGoal(id, 'Ship the login change')

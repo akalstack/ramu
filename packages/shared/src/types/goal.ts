@@ -24,7 +24,7 @@ export const DEFAULT_GOAL_PREFERENCES: GoalPreferences = {
  */
 export const NATIVE_GOAL_SUPPORT: Record<NativeGoalProvider, 'on' | 'opt-in'> = {
   codex: 'on',
-  'claude-code': 'on',
+  'claude-code': 'opt-in',
   opencode: 'on',
   cursor: 'opt-in',
 }

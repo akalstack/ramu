@@ -136,6 +136,27 @@ describe("goals driven by the provider's own /goal", () => {
     expect(prompts).toHaveLength(1)
   })
 
+  it('takes the goal back while the thread waits on checks, spends no turn, and hands it over when they end', async () => {
+    let waiting = false
+    service.awaitsMerge = () => waiting
+    service.setGoal(id, 'Implement and verify login')
+    done()
+    await tick()
+    const handed = sets.length
+    waiting = true
+    await round()
+    await tick(60_000)
+    expect(goal()).toMatchObject({ status: 'active', turns: 0, native: { armed: false } })
+    expect(clears).toBeGreaterThan(0)
+    expect(sets).toHaveLength(handed)
+    expect(prompts).toHaveLength(1)
+
+    waiting = false
+    await tick(5000)
+    expect(sets.at(-1)).toMatchObject({ active: true })
+    expect(goal().native).toMatchObject({ armed: true })
+  })
+
   it("does not take the loop's word for done: the reason goes to the agent once, a second time blocks the goal", async () => {
     service.setGoal(id, 'Implement and verify login')
     done()
@@ -240,7 +261,8 @@ describe('native goal settings', () => {
   it('uses Codex, Claude Code and OpenCode by default, Cursor only when turned on, never Antigravity', () => {
     const goals = DEFAULT_APP_PREFERENCES.goals
     expect(wantsNativeGoal(goals, 'codex')).toBe(true)
-    expect(wantsNativeGoal(goals, 'claude-code')).toBe(true)
+    expect(wantsNativeGoal(goals, 'claude-code')).toBe(false)
+    expect(wantsNativeGoal({ providerOverrides: { 'claude-code': 'on' } }, 'claude-code')).toBe(true)
     expect(wantsNativeGoal(goals, 'opencode')).toBe(true)
     expect(wantsNativeGoal(goals, 'cursor')).toBe(false)
     expect(wantsNativeGoal(goals, 'antigravity')).toBe(false)

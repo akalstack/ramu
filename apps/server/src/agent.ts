@@ -202,6 +202,8 @@ export class AgentService {
   waitsOnOthers?: (taskId: string) => boolean
   /** Whether a report a thread waits for is still to come; set by the host once threads exist. */
   awaitsReports?: (taskId: string) => boolean
+  /** Set by the server: whether Ramu holds a merge for the thread until its checks pass. */
+  awaitsMerge?: (taskId: string) => boolean
   /** Ramu's own commands a turn said it waits on, which hold the thread and wake it when they end; set by the host. */
   commandWakes?: CommandWakes
   /** Where agents' heavy commands (installs, test suites, builds) wait for room on the host; set by the host. */
@@ -334,6 +336,9 @@ export class AgentService {
       preferencesSource: () => this.preferences,
       waitsOnOthers: (taskId) => this.waitsOnOthers?.(taskId) ?? false,
       awaitsReports: (taskId) => this.awaitsReports?.(taskId) ?? false,
+      awaitsChecks: (id) =>
+        !!this.commandWakes?.summary({ sessionId: id }) || !!this.awaitsMerge?.(this.get(id).taskId),
+      loopOf: (id) => parts.pump.goalDriver(id),
       providerQuery: (args) => this.providerQuery(args),
       providerPrewarm: () => {
         const prewarm = this.prewarm
@@ -1544,8 +1549,14 @@ export class AgentService {
     return this.parts.tasks.backgroundTool(...args)
   }
 
-  awaitCommands(...args: Parameters<AgentTasks['awaitCommands']>) {
-    return this.parts.tasks.awaitCommands(...args)
+  /** background_wait, for the provider's own background commands and those the thread launched through Ramu. */
+  awaitCommands(...[id, taskIds, waiting]: Parameters<AgentTasks['awaitCommands']>) {
+    const own = this.parts.tasks.awaitCommands(id, taskIds, waiting)
+    const launched = this.commandWakes?.wait(id, this.get(id).taskId, own.unmatched, waiting) ?? []
+    return {
+      matched: [...own.matched, ...launched],
+      unmatched: own.unmatched.filter((taskId) => !launched.includes(taskId)),
+    }
   }
 
   stopTask(...args: Parameters<AgentTasks['stopTask']>) {
