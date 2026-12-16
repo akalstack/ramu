@@ -1,2 +1,2 @@
 export { ChangeReviewTab } from './changes/ChangeReviewTab'
-export { SessionChangesButton, TurnChanges } from './changes/SessionChanges'
+export { TurnChanges } from './changes/SessionChanges'

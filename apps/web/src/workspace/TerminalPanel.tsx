@@ -1,7 +1,7 @@
 import { t, useLanguage } from '../i18n'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Button } from '@/components/desktop-button'
-import { ArrowDownToLine, ArrowRightToLine, Columns2, Ellipsis, Plus, Rows2, SquareTerminal, X } from '@/icons'
+import { Columns2, Ellipsis, Plus, Rows2, SquareTerminal, X } from '@/icons'
 import { useEffect, useRef } from 'react'
 import { useAppSettings } from '../settings/AppSettings'
 import { Menu, useContextMenu } from '../Menu'
@@ -14,20 +14,9 @@ import { useHostRuntime, useWorkspace } from './workspace'
 import { useHost } from './HostProvider'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { VIEW_ONLY_TERMINAL_NOTICE } from '../composer/viewerAccess'
-import { beginDrag, setActiveDrag, TERMINAL_DRAG_TYPE } from '../lib/dragState'
 
 /** Each tab owns a group of panes. All shells stay mounted while other groups are hidden. */
-export function TerminalPanel({
-  taskId,
-  visible,
-  hidden = false,
-  dock = 'right',
-}: {
-  taskId: string
-  visible: boolean
-  hidden?: boolean
-  dock?: 'right' | 'bottom'
-}) {
+export function TerminalPanel({ taskId, visible }: { taskId: string; visible: boolean }) {
   useLanguage()
   const ws = useWorkspace()
   const runtime = useHostRuntime()
@@ -44,15 +33,15 @@ export function TerminalPanel({
   const focusedId = activeGroup?.terminalIds.includes(activeId ?? '') ? activeId : activeGroup?.terminalIds[0]
   const position = state?.terminalTabPosition ?? preferences.terminalTabPosition
   const open = !!terminals.length && (state?.terminalOpen ?? true)
-  const tabScroll = useTabScroll(activeGroup?.id, position === 'top', open && visible && !hidden)
+  const tabScroll = useTabScroll(activeGroup?.id, position === 'top', open && visible)
   const focusTerminal = () =>
     requestAnimationFrame(() =>
       panel.current?.querySelector<HTMLTextAreaElement>('.terminal-pane.focused textarea')?.focus(),
     )
   useEffect(() => {
-    if (open && visible && !hidden && !panel.current?.querySelector('.terminal-tabs')?.contains(document.activeElement))
+    if (open && visible && !panel.current?.querySelector('.terminal-tabs')?.contains(document.activeElement))
       focusTerminal()
-  }, [open, visible, hidden, focusedId])
+  }, [open, visible, focusedId])
   // Shells opened or closed from another device (the phone) appear and disappear here too. The host's list is the truth.
   const views = useRef(terminals)
   views.current = terminals
@@ -159,12 +148,12 @@ export function TerminalPanel({
       ref={(element) => {
         panel.current = element
       }}
-      className={`terminal-panel [&[data-slot='tabs']]:gap-0 relative flex-1 h-full min-h-0 min-w-0 flex-col bg-[var(--code-bg)] [border-top:0] [border-bottom:0] [border-left:0] [border-right:0] rounded-none overflow-hidden dock-${dock}`}
+      className={`terminal-panel [&[data-slot='tabs']]:gap-0 relative flex-1 h-full min-h-0 min-w-0 flex-col bg-[var(--code-bg)] [border-top:0] [border-bottom:0] [border-left:0] [border-right:0] rounded-none overflow-hidden dock-bottom`}
       aria-label={t('Terminal panel')}
-      style={{ display: open && !hidden ? 'flex' : 'none' }}
+      style={{ display: open ? 'flex' : 'none' }}
     >
       <header className="terminal-toolbar [&_.terminal-tabs]:flex [&_.terminal-tabs]:gap-0.5 [&_.terminal-tabs]:p-0 [&_.terminal-tabs]:[border:0] [&_.terminal-tabs]:overflow-x-auto [&_.terminal-tabs]:min-w-0 [&_.terminal-tabs]:flex-initial flex items-center flex-none [border-bottom-color:var(--line)] h-8 p-[3px_6px] [border-bottom:0] gap-1">
-        {dock === 'right' ? null : position === 'top' ? (
+        {position === 'top' ? (
           tabList
         ) : (
           <span className="terminal-panel-title pl-2 text-control font-medium text-muted-foreground">
@@ -241,38 +230,12 @@ export function TerminalPanel({
         >
           <Rows2 data-icon="inline-start" />
         </Button>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
-          aria-label={dock === 'right' ? t('Dock terminal at bottom') : t('Move terminal to workspace tabs')}
-          onClick={() => ws.setTerminalPanel(taskId, { terminalDock: dock === 'right' ? 'bottom' : 'right' })}
-        >
-          {dock === 'right' ? (
-            <ArrowDownToLine data-icon="inline-start" />
-          ) : (
-            <ArrowRightToLine data-icon="inline-start" />
-          )}
-        </Button>
         <Menu
           label={t('Terminal layout')}
           icon={<Ellipsis />}
           className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
           align="end"
           items={[
-            {
-              key: 'dock-right',
-              label: t('Move terminal to workspace tabs'),
-              selected: dock === 'right',
-              onSelect: () => ws.setTerminalPanel(taskId, { terminalDock: 'right' }),
-            },
-            {
-              key: 'dock-bottom',
-              label: t('Dock terminal at bottom'),
-              selected: dock === 'bottom',
-              onSelect: () => ws.setTerminalPanel(taskId, { terminalDock: 'bottom' }),
-            },
-            { key: 'dock-separator', separator: true },
             {
               key: 'unsplit',
               label: t('Move active pane to a new tab'),
@@ -297,22 +260,20 @@ export function TerminalPanel({
             },
           ]}
         />
-        {dock === 'bottom' && (
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
-            aria-label={t('Hide terminal panel')}
-            onClick={() => ws.setTerminalPanel(taskId, { terminalOpen: false })}
-          >
-            <X data-icon="inline-start" />
-          </Button>
-        )}
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
+          aria-label={t('Hide terminal panel')}
+          onClick={() => ws.setTerminalPanel(taskId, { terminalOpen: false })}
+        >
+          <X data-icon="inline-start" />
+        </Button>
       </header>
       <div
         className={`terminal-panel-body [&.tabs-top]:flex-col [&.tabs-right_.terminal-tabs]:[order:1] [&.tabs-right_.terminal-tabs]:w-[164px] [&.tabs-right_.terminal-tabs]:flex-col [&.tabs-right_.terminal-tabs]:[border-bottom:none] [&.tabs-right_.terminal-tabs]:p-1 flex flex-1 min-h-0 min-w-0 tabs-${position}`}
       >
-        {dock === 'bottom' && position === 'right' && tabList}
+        {position === 'right' && tabList}
         <TabsContent
           value={activeGroup?.id ?? null}
           keepMounted
@@ -337,7 +298,7 @@ export function TerminalPanel({
                   backgroundTaskId={view.backgroundTaskId}
                   label={label(view)}
                   run={view.command && view.runAt && Date.now() - view.runAt < 15_000 ? view.command : undefined}
-                  active={shown && open && visible && !hidden}
+                  active={shown && open && visible}
                   onExit={() => ws.closeView(taskId, view.id)}
                   actions={
                     <>
@@ -439,13 +400,6 @@ function TerminalTab({
   ])
   return (
     <div
-      draggable
-      onDragStart={(event) => {
-        event.dataTransfer.setData(TERMINAL_DRAG_TYPE, group.id)
-        event.dataTransfer.effectAllowed = 'move'
-        beginDrag('terminal')
-      }}
-      onDragEnd={() => setActiveDrag(null)}
       className={`terminal-tab [&.active]:bg-accent [&.active]:text-foreground [&_>_button[role='tab']]:[border:none] [&_>_button[role='tab']]:bg-transparent [&_>_button[role='tab']]:min-w-0 [&_>_button[role='tab']]:h-[26px] [&_>_button[role='tab']]:min-h-[26px] [&_>_button[role='tab']]:p-[0_4px_0_8px] [&_>_button[role='tab']]:gap-1.5 [&_>_button[role='tab']]:text-control [&_>_button[role='tab']]:text-inherit [&_>_button[role='tab']]:rounded-(--radius-s) [&_>_button[role='tab']_span]:overflow-hidden [&_>_button[role='tab']_span]:text-ellipsis [&_>_button[role='tab']_span]:whitespace-nowrap [&_>_button[role='tab']_svg]:flex-none [.tabs-right_&_>_button[role='tab']]:flex-1 [&_[role='tab']_>_span]:relative [&_[role='tab']_>_span]:top-[-1px] [&:hover]:bg-hover [&:hover]:text-muted-foreground [&:hover_.terminal-tab-close]:opacity-100 [&.active_.terminal-tab-close]:opacity-100 [&_[data-slot='tabs-trigger']::after]:hidden flex items-center text-muted-foreground flex-none h-[26px] rounded-(--radius-s) [transition:background_0.12s_var(--ease),_color_0.12s_var(--ease)] ${active ? ' active' : ''}`}
       onContextMenu={context.onContextMenu}
       onKeyDown={context.onKeyDown}

@@ -1,7 +1,14 @@
 // Pure workspace rules shared by every host's store: contexts, view identity and order, and how a chat's own views
 // combine with its workspace's shared ones. No React and no bridge, so the store's logic can be tested.
 import { AUTO_PROJECT, NO_PROJECT, isGlobalPage } from '@ramu/shared/types'
-import type { RepositoryBinding, Task, TaskUiState, ViewDescriptor, WorkspaceUiState } from '@ramu/shared/types'
+import type {
+  GitStatus,
+  RepositoryBinding,
+  Task,
+  TaskUiState,
+  ViewDescriptor,
+  WorkspaceUiState,
+} from '@ramu/shared/types'
 import { newerTaskSnapshot } from '@ramu/shared/chat/threadStatus'
 import { sameValue } from '../lib/shareValues'
 
@@ -114,21 +121,8 @@ export function withoutDuplicateChats(state: TaskUiState): TaskUiState {
 }
 
 /** The active tab is the main content; the last focused conversation is the one docked beside files. */
-export function focus(s: TaskUiState, v: ViewDescriptor, defaultDock: 'right' | 'bottom'): TaskUiState {
-  if (v.kind === 'terminal')
-    return {
-      ...s,
-      activeTerminalId: v.id,
-      terminalOpen: true,
-      ...((s.terminalDock ?? defaultDock) === 'right'
-        ? {
-            activeViewId: v.id,
-            terminalReturnViewId: s.views.some((view) => view.id === s.activeViewId && view.kind === 'terminal')
-              ? s.terminalReturnViewId
-              : s.activeViewId,
-          }
-        : {}),
-    }
+export function focus(s: TaskUiState, v: ViewDescriptor): TaskUiState {
+  if (v.kind === 'terminal') return { ...s, activeTerminalId: v.id, terminalOpen: true }
   return { ...s, activeViewId: v.id, activeAgentViewId: v.kind === 'agent' ? v.id : s.activeAgentViewId }
 }
 
@@ -167,6 +161,33 @@ export const NEW_CHAT = 'new-chat'
 /** No project, Auto and a new chat have no project pane to open, so their drafts stay on the start screen. */
 export function composesOnHome(destination: string): boolean {
   return destination === NO_PROJECT || destination === AUTO_PROJECT || destination === NEW_CHAT
+}
+
+export type WorkspaceTool = 'explorer' | 'search' | 'scm'
+
+export const workspaceToolOf = (sidebar: string): WorkspaceTool | null =>
+  sidebar === 'explorer' || sidebar === 'search' || sidebar === 'scm' ? sidebar : null
+
+/** What the panel shows as changes: a diff, the thread's review, a commit or comparison, or conflicts. */
+export const isChangesView = (view: ViewDescriptor | undefined | null) =>
+  !!view && ['diff', 'review', 'checkout', 'git', 'conflict'].includes(view.kind)
+
+/** Shows the first uncommitted file's diff as a preview tab. */
+export function openUncommitted(
+  ws: { openView(taskId: string, view: ViewInput): void },
+  taskId: string,
+  statuses: { repoId: string; status: Pick<GitStatus, 'entries'> }[],
+) {
+  const first = statuses.find(({ status }) => status.entries.length)
+  const entry = first?.status.entries[0]
+  if (first && entry)
+    ws.openView(taskId, {
+      kind: 'diff',
+      repoId: first.repoId,
+      path: entry.path,
+      staged: !entry.unstaged,
+      preview: true,
+    })
 }
 
 export const EMPTY_TASK_UI: TaskUiState = { views: [], activeViewId: null }

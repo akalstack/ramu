@@ -55,21 +55,6 @@ export function EditorSettings({ draft, onChange, busy }: DraftProps) {
           onChange={(value) => onChange({ ...draft, terminalFontSize: Number(value) })}
         />
       </SettingsRow>
-      <SettingsRow setting="defaultTerminalDock">
-        <SettingsLabel
-          title={t('Default terminal position')}
-          help={t('Choose where the terminal panel opens. Checkouts with a saved terminal position keep that choice.')}
-        />
-        <Dropdown
-          label={t('Default terminal position')}
-          value={draft.defaultTerminalDock}
-          options={[
-            { value: 'bottom', label: t('Bottom') },
-            { value: 'right', label: t('Workspace tabs') },
-          ]}
-          onChange={(value) => onChange({ ...draft, defaultTerminalDock: value === 'right' ? 'right' : 'bottom' })}
-        />
-      </SettingsRow>
       <p className="muted text-muted-foreground small text-caption">
         {t('Files and terminals are shared by threads in the same checkout. Isolated worktrees keep separate state.')}
       </p>

@@ -26,7 +26,6 @@ import type { Task } from '@ramu/shared/types'
 import { formatKeys } from '../../../commands'
 import { CommitPushButton } from '../../../git/CommitPushButton'
 import { Menu, type MenuEntry } from '../../../Menu'
-import { SessionChangesButton } from '../../../Changes'
 import { SessionCheckpointButton } from '../../../chat/SessionCheckpoint'
 import { setToolCallDisplay, useToolCallDisplay } from '../../../chat/toolCallDisplay'
 import { StartedThreadCounts, ThreadFollowersChip, ThreadOriginChip } from './StartedThreads'
@@ -322,7 +321,6 @@ export function AgentHeader({
     >
       {history}
       {goal}
-      {!chat && <SessionChangesButton sessionId={sessionId} taskId={taskId} />}
       {!chat && taskId && !readOnly && <CommitPushButton taskId={taskId} />}
       {!chat && <SessionCheckpointButton sessionId={sessionId} />}
       <ThreadOriginChip taskId={taskId} />
