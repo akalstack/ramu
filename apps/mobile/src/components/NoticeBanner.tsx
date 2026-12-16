@@ -131,7 +131,7 @@ export function NoticeBanner() {
           slideStyle,
         ]}
       >
-        <Glass floating radius={radius.banner}>
+        <Glass floating radius={radius.m}>
           <View
             style={{
               flexDirection: 'row',
@@ -173,7 +173,7 @@ export function NoticeBanner() {
               style={({ pressed }) => ({
                 width: CLOSE,
                 height: CLOSE,
-                borderRadius: radius.full,
+                borderRadius: radius.control,
                 alignItems: 'center',
                 justifyContent: 'center',
                 backgroundColor: pressed ? c.pressed : 'transparent',

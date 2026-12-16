@@ -24,8 +24,7 @@ export const SPACE = { 1: 4, 2: 8, 3: 12, 4: 16, 5: 20, 6: 24, 8: 32 } as const
 /**
  * Corners. `control` is an ordinary button's, field's or select's corner, the same 8 as a chip-sized badge or menu row.
  * `full` makes a capsule or circle, kept for what is round by identity: floating controls, chips and status pills, the
- * message box's round buttons, tab pills and the search field. `banner` is a phone banner or toast that runs to two
- * lines (the desktop's longer toasts take `composer`).
+ * message box's round buttons, tab pills and the search field. Toasts and banners take `pane`.
  */
 export const RADIUS = {
   kbd: 4,
@@ -33,7 +32,6 @@ export const RADIUS = {
   row: 10,
   pane: 12,
   card: 20,
-  banner: 22,
   composer: 24,
   full: 999,
   control: 8,
