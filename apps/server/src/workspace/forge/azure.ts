@@ -43,6 +43,7 @@ import { ISSUE_CHOICES } from '@ramu/shared/types'
 import { unsupportedPullRequestText } from '@ramu/shared/pullRequestSupport'
 import { redactSecrets } from '@ramu/shared/forgeRemote'
 import { currentBranch, git } from '../git'
+import { pushRunningHooks } from '../pushHooks'
 import {
   FILES_PAGE,
   TIMELINE_LENGTH,
@@ -684,7 +685,7 @@ export async function publishRepository(cwd: string, input: PublishRepositoryInp
   if (!clone) throw new Error('Azure DevOps created the repository without an HTTPS address.')
   await git(cwd, ['remote', 'add', 'origin', clone.cloneUrl])
   forgetForgeRemote(cwd)
-  await git(cwd, ['push', '-u', 'origin', 'HEAD'])
+  await pushRunningHooks(cwd, () => git(cwd, ['push', '-u', 'origin', 'HEAD']))
 }
 
 async function whoAmI(credential: Target, organization: string): Promise<string | null> {

@@ -17,6 +17,7 @@ import type {
   ReviewVerdict,
 } from '@ramu/shared/types'
 import { Dropdown } from '../Menu'
+import { PullRequestMarkdown } from './PullRequestMarkdown'
 import { t } from '../i18n'
 import { errorText } from '../workspace/TaskPane'
 import { useHost } from '../workspace/HostProvider'
@@ -185,6 +186,9 @@ function RepliesCard({ batch, onDone }: { batch: ReviewReplyBatch; onDone: () =>
   )
 }
 
+/** Enough of a comment to recognise it; the whole of it is in the thread above. */
+const excerpt = (body: string) => (body.length > 600 ? `${body.slice(0, 600)}…` : body)
+
 /** One drafted answer to a review thread: the comment it answers, its outcome and its words. */
 function ReplyRow({
   draft,
@@ -211,18 +215,19 @@ function ReplyRow({
         {thread?.path ? `${thread.path}${thread.line ? `:${thread.line}` : ''}` : t('Conversation')}
       </div>
       {last && (
-        <blockquote className="m-0 border-l-2 border-line pl-2 text-caption text-muted-foreground [overflow-wrap:anywhere] whitespace-pre-wrap">
-          <span className="text-muted-foreground">{last.author ?? (reviewer ? t('Author') : t('Reviewer'))}: </span>
-          {last.body.slice(0, 600)}
+        <blockquote className="m-0 min-w-0 border-l-2 border-line pl-2 text-muted-foreground">
+          <div className="text-caption font-medium">{last.author ?? (reviewer ? t('Author') : t('Reviewer'))}</div>
+          <PullRequestMarkdown>{excerpt(last.body)}</PullRequestMarkdown>
         </blockquote>
       )}
-      <div className="flex items-start gap-2">
+      <div className="flex flex-col gap-1.5">
         <Dropdown
           label={t('Outcome')}
           value={value.outcome}
           options={OUTCOMES[role].map((option) => ({ value: option.value, label: t(option.label) }))}
           onChange={(outcome) => onOutcome(outcome as ReviewReplyOutcome)}
-          className="w-32 flex-none"
+          // styles.css makes every select full width; this one is as wide as its choice.
+          className="w-fit! min-w-32 max-w-full self-start"
         />
         <Textarea
           rows={2}
@@ -233,7 +238,7 @@ function ReplyRow({
           disabled={value.outcome === 'skipped'}
           onChange={(event) => onType(event.target.value)}
           onBlur={onBlur}
-          className="min-h-14 flex-1 resize-y text-control"
+          className="min-h-14 w-full resize-y text-control"
         />
       </div>
       {draft.outcome === 'fixed' && draft.commit && (

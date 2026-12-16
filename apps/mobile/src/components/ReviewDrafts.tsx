@@ -1,4 +1,5 @@
 import { ActionError } from './Screen'
+import { PullRequestMarkdown } from './PullRequestMarkdown'
 import { useState } from 'react'
 import { Alert, View } from 'react-native'
 import { Send, Trash2, Upload } from '../icons'
@@ -18,8 +19,9 @@ import type {
 import { font, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
-import { Button, Card, Divider, IconButton, Segmented, T, TextField, Toggle } from './ui'
+import { Button, Card, Chip, Divider, IconButton, Segmented, T, TextField, Toggle } from './ui'
 import { showError } from '../runtime/toast'
+import { plainErrorText } from '../runtime/plainError'
 import { answerSends, replyDraftChange, reviewDraftChange } from '../runtime/reviewDraftEdits'
 
 /** The author answers reviewers; the reviewer settles or follows up on the author's answers. */
@@ -134,7 +136,7 @@ function Replies({
         onDone()
       }
     } catch (e) {
-      setError(message(e))
+      setError(plainErrorText(message(e), say))
     } finally {
       setBusy(false)
     }
@@ -263,23 +265,26 @@ function ReplyItem({
       </T>
       {last ? (
         <View style={{ borderLeftWidth: 2, borderLeftColor: c.line2, paddingLeft: space.s }}>
-          <T size={font.caption} tone="text2" numberOfLines={6}>
-            <T
-              size={font.caption}
-              tone="text2"
-            >{`${last.author ?? (role === 'reviewer' ? say('Author') : say('Reviewer'))}: `}</T>
-            {last.body.slice(0, 600)}
+          <T size={font.caption} tone="text2" weight="600">
+            {last.author ?? (role === 'reviewer' ? say('Author') : say('Reviewer'))}
           </T>
+          <PullRequestMarkdown text={last.body.length > 600 ? `${last.body.slice(0, 600)}…` : last.body} />
         </View>
       ) : null}
-      <Segmented
-        small
-        value={value.outcome}
-        onChange={(outcome) => {
-          if (!readOnly) onChange({ ...value, outcome }, true)
-        }}
-        options={OUTCOMES[role].map((option) => ({ key: option.key, label: say(option.label) }))}
-      />
+      {/* Chips wrap onto a second line, where four equal segments cut words like "Tanpa perubahan". */}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
+        {OUTCOMES[role].map((option) => (
+          <Chip
+            key={option.key}
+            small
+            label={say(option.label)}
+            selected={option.key === value.outcome}
+            onPress={() => {
+              if (!readOnly) onChange({ ...value, outcome: option.key }, true)
+            }}
+          />
+        ))}
+      </View>
       <TextField
         value={value.reply}
         onChangeText={(reply) => onChange({ ...value, reply }, false)}

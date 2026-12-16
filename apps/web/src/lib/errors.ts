@@ -1,3 +1,4 @@
+import { parsePushHookMessage } from '@ramu/shared/pushHook'
 import { plainSystemError, systemErrorKind } from '@ramu/shared/systemErrors'
 import { t } from '../i18n'
 
@@ -12,6 +13,8 @@ export function errorText(e: unknown): string {
       'The connection dropped before the host answered. It may have done this already, so check before trying again.',
     )
   if (OLDER_SERVICE.test(text)) return t(OLDER_RAMU)
+  const hook = parsePushHookMessage(text)
+  if (hook) return `${t(hook.text, hook.values)}${hook.detail}`
   // A raw system error (ENOENT, EACCES…) reads as plain words naming only the file. One with no plain words keeps its
   // own, which say more than a vague sentence where there is no Details to open.
   const plain = plainSystemError(e)

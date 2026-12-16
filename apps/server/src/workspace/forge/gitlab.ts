@@ -51,6 +51,7 @@ import { unsupportedPullRequestText, unsupportedVerdictText } from '@ramu/shared
 import { glabHosts, parseGitlabRemote, type GitlabProject } from '@ramu/shared/forgeHosts'
 import { redactSecrets } from '@ramu/shared/forgeRemote'
 import { currentBranch, git } from '../git'
+import { pushRunningHooks } from '../pushHooks'
 import {
   FILES_PAGE,
   TIMELINE_LENGTH,
@@ -1048,7 +1049,7 @@ export async function publishRepository(cwd: string, input: PublishRepositoryInp
   })
   await git(cwd, ['remote', 'add', 'origin', project.http_url_to_repo])
   forgetForgeRemote(cwd)
-  await git(cwd, ['push', '-u', 'origin', 'HEAD'])
+  await pushRunningHooks(cwd, () => git(cwd, ['push', '-u', 'origin', 'HEAD']))
 }
 
 export async function repositoryAccount(cwd: string): Promise<ForgeRepositoryAccount> {
