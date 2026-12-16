@@ -4,12 +4,25 @@
  */
 export type ToolCallDisplay = 'shown' | 'hidden'
 
-/** The stored value of a device that chose to hide tool calls; anything else, nothing saved included, shows them. */
+/** The stored value of a device that chose to hide tool calls in threads; anything else, nothing saved included, shows them. */
 export const TOOL_CALLS_HIDDEN = 'hidden'
 
-/** Reads a saved choice: tool calls show unless this device hid them. */
+/** The stored value of a device that chose to show tool calls in chats; anything else, nothing saved included, hides them. */
+export const CHAT_TOOL_CALLS_SHOWN = 'shown'
+
+/**
+ * Reads the saved choice for threads: tool calls show unless this device hid them. It is the one key older apps know,
+ * so what a person chose before the split is their choice for threads.
+ */
 export const toolCallDisplayOf = (saved: string | null | undefined): ToolCallDisplay =>
   saved === TOOL_CALLS_HIDDEN ? 'hidden' : 'shown'
+
+/** Reads the saved choice for chats, kept under its own key: chats hide tool calls unless this device showed them. */
+export const chatToolCallDisplayOf = (saved: string | null | undefined): ToolCallDisplay =>
+  saved === CHAT_TOOL_CALLS_SHOWN ? 'shown' : 'hidden'
+
+/** What a transcript belongs to: a chat with Ramu, or a thread of work. */
+export type ToolCallScope = 'chats' | 'threads'
 
 /** What a transcript row is to the choice to hide tool calls. Each app sorts its own rows into these. */
 export type TranscriptRowRole =

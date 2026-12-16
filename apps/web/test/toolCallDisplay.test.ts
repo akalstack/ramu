@@ -178,3 +178,28 @@ it('draws a waiting steer as the last thing in the running turn, below its tools
   expect(html.indexOf('Use b.ts')).toBeGreaterThan(html.indexOf('The files are fixed.'))
   expect(html.endsWith('Use b.ts</div>')).toBe(true)
 })
+
+it('keeps the old device value for threads, hides chats by default and stores each choice under its own key', async () => {
+  vi.resetModules()
+  const data = new Map<string, string>([['ramu.tool-calls', 'hidden']])
+  vi.doMock('../src/deviceStorage', () => ({
+    deviceStorage: {
+      getItem: (key: string) => data.get(key) ?? null,
+      setItem: (key: string, value: string) => void data.set(key, value),
+      removeItem: (key: string) => void data.delete(key),
+      keys: () => [],
+      subscribe: () => () => {},
+    },
+  }))
+  const { readToolCallDisplay, setToolCallDisplay } = await import('../src/chat/toolCallDisplay')
+  expect(readToolCallDisplay('threads')).toBe('hidden')
+  expect(readToolCallDisplay('chats')).toBe('hidden')
+  setToolCallDisplay('chats', 'shown')
+  expect(readToolCallDisplay('chats')).toBe('shown')
+  expect(readToolCallDisplay('threads')).toBe('hidden')
+  expect(data.get('ramu.tool-calls')).toBe('hidden')
+  setToolCallDisplay('threads', 'shown')
+  expect(readToolCallDisplay('threads')).toBe('shown')
+  expect(readToolCallDisplay('chats')).toBe('shown')
+  vi.doUnmock('../src/deviceStorage')
+})

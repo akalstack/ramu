@@ -1,10 +1,13 @@
 import { SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
+import { Switch } from '@/components/ui/switch'
 import { EfficiencySettings } from './IntelligenceSettings'
 import { t } from '../i18n'
 import { Dropdown } from '../Menu'
 import { SETTINGS_FORM_CLASS } from './constants'
 import { ToggleRow, type DraftProps } from './ToggleRow'
 import { Button } from '@/components/desktop-button'
+import { setToolCallDisplay, useToolCallDisplay } from '../chat/toolCallDisplay'
+import { useStagedValue } from './stagedChanges'
 import { showArchivedThreads } from '../work/showArchivedThreads'
 import { CleanUpNow } from './CleanUpNow'
 
@@ -27,6 +30,7 @@ export function ThreadsSettings({ draft, onChange, busy }: DraftProps) {
           {t('Open')}
         </Button>
       </SettingsRow>
+      <TranscriptSettings />
       <SettingsGroupTitle>{t('Sending messages')}</SettingsGroupTitle>
       <SettingsRow setting="busyMessageAction">
         <SettingsLabel
@@ -111,6 +115,49 @@ export function ThreadsSettings({ draft, onChange, busy }: DraftProps) {
         description="Adds Float to the Browser, Computer and test device chips: a small live view you open yourself, in a corner or a window above other apps. It follows what the agent uses and never opens by itself. Stop stays in reach."
       />
     </div>
+  )
+}
+
+/** What chats and threads show on this device, each with its own choice. */
+function TranscriptSettings() {
+  const savedChats = useToolCallDisplay('chats')
+  const savedThreads = useToolCallDisplay('threads')
+  const [chats, stageChats] = useStagedValue('chatToolCalls', savedChats, (display) =>
+    setToolCallDisplay('chats', display),
+  )
+  const [threads, stageThreads] = useStagedValue('toolCalls', savedThreads, (display) =>
+    setToolCallDisplay('threads', display),
+  )
+  return (
+    <>
+      <SettingsGroupTitle>{t('Transcript')}</SettingsGroupTitle>
+      <SettingsRow>
+        <SettingsLabel
+          title={t('Show tool calls in chats')}
+          help={t(
+            'Off by default: chats show only the conversation. Turn on to see the agent’s steps in them too. Saved on this device only.',
+          )}
+        />
+        <Switch
+          aria-label={t('Show tool calls in chats')}
+          checked={chats === 'shown'}
+          onCheckedChange={(checked) => stageChats(checked ? 'shown' : 'hidden')}
+        />
+      </SettingsRow>
+      <SettingsRow>
+        <SettingsLabel
+          title={t('Show tool calls in threads')}
+          help={t(
+            'Turn off to read only the conversation in threads: your messages, the agent’s replies and what needs you. Saved on this device only.',
+          )}
+        />
+        <Switch
+          aria-label={t('Show tool calls in threads')}
+          checked={threads === 'shown'}
+          onCheckedChange={(checked) => stageThreads(checked ? 'shown' : 'hidden')}
+        />
+      </SettingsRow>
+    </>
   )
 }
 

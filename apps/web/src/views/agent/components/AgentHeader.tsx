@@ -210,7 +210,7 @@ export function AgentHeader({
 }) {
   useLanguage()
   const [row, compact] = useCompactHeader()
-  const toolCalls = useToolCallDisplay()
+  const toolCalls = useToolCallDisplay(chat ? 'chats' : 'threads')
   const host = useHost()
   const reportBack = useReportBackMenu(taskId)
   const login = useThreadLoginBadge(settings)
@@ -393,7 +393,7 @@ export function AgentHeader({
             keys: formatKeys('mod+f'),
             onSelect: onFind,
           },
-          // The same device choice as Settings › Appearance, here where the person reads, for every thread at once.
+          // The same device choice as Settings › Appearance, here where the person reads, for every chat or every thread at once, as this one is.
           {
             key: 'tool-calls',
             label:
@@ -406,7 +406,7 @@ export function AgentHeader({
                   <Eye size={13} /> {translate('Show tool calls')}
                 </>
               ),
-            onSelect: () => setToolCallDisplay(toolCalls === 'shown' ? 'hidden' : 'shown'),
+            onSelect: () => setToolCallDisplay(chat ? 'chats' : 'threads', toolCalls === 'shown' ? 'hidden' : 'shown'),
           },
           ...moved,
           ...(chat && onChangeModel && !readOnly

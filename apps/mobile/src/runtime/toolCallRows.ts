@@ -1,8 +1,11 @@
 import { transcriptRowShown, type ToolCallDisplay, type TranscriptRowRole } from '@ramu/shared/chat/toolCallDisplay'
 import type { TranscriptItem } from './types'
 
-/** The device setting (kept in drafts) that hides the agent's tool calls in every thread on this phone. */
+/** The device setting (kept in drafts) that hides the agent's tool calls in every thread on this phone. Older apps know only this key. */
 export const TOOL_CALLS_KEY = 'tool-calls'
+
+/** The device setting that shows them in chats; without it chats hide them. Older apps never read it. */
+export const CHAT_TOOL_CALLS_KEY = 'tool-calls-chats'
 
 function itemRole(item: TranscriptItem): TranscriptRowRole {
   switch (item.kind) {
