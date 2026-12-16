@@ -27,6 +27,7 @@ import { useSearchEngine } from './searchEngine'
 import { takeBrowserNavigation, onBrowserNavigation } from './browserNavigation'
 import { takeWantedTab, onWantedTab, NEW_TAB } from './browserPane'
 import { HostBrowserDownloads } from './HostBrowserDownloads'
+import { useScreenZoom, useTapMarks } from '../chat/screenZoom'
 import { hasClosedTab, rememberClosedTabs, takeClosedTab } from '@ramu/shared/closedBrowserTabs'
 import { PermissionNeeded, useMayUse } from '../settings/DevicePermissions'
 import { refusedPermission, type DevicePermission } from '@ramu/shared/devicePermissions'
@@ -410,9 +411,21 @@ export function HostBrowserView({
   // A press that moves is a drag, not the click the browser reports after it.
   const press = useRef<{ x: number; y: number; point: { x: number; y: number } } | null>(null)
   const dragged = useRef(false)
+  const zoom = useScreenZoom(!own)
+  const taps = useTapMarks()
+  const frameBox = useRef<HTMLDivElement | null>(null)
+  const attachFrame = useCallback(
+    (node: HTMLDivElement | null) => {
+      frameBox.current = node
+      zoom.attach(node)
+    },
+    [zoom.attach],
+  )
   const clickAt = (event: { clientX: number; clientY: number }, button: 'left' | 'right' | 'middle', count = 1) => {
     const point = pointOn(event)
-    if (point) input({ kind: 'click', ...point, button, clickCount: count >= 2 ? 2 : 1 })
+    if (!point) return
+    if (own) taps.mark(event, frameBox.current)
+    input({ kind: 'click', ...point, button, clickCount: count >= 2 ? 2 : 1 })
   }
   // The mouse's own back and forward buttons move the page's history, not the app's.
   const historyButton = (button: number) =>
@@ -780,47 +793,59 @@ export function HostBrowserView({
             />
           )}
           {image ? (
-            <img
-              ref={picture}
-              draggable={false}
-              alt={t('Browser page on the execution host')}
-              className="block w-full"
-              src={`data:${image.mimeType};base64,${image.data}`}
-              onPointerDown={(event) => {
-                dragged.current = false
-                const point = pointOn(event)
-                press.current = event.button === 0 && point ? { x: event.clientX, y: event.clientY, point } : null
-                if (!own) return
-                keys.current?.focus({ preventScroll: true })
-                event.preventDefault()
-                if (press.current) event.currentTarget.setPointerCapture?.(event.pointerId)
-              }}
-              onPointerUp={(event) => {
-                const start = press.current
-                press.current = null
-                const move = historyButton(event.button)
-                if (move && own && tab) return void act(() => host.invoke('hostBrowser.history', taskId, tab.id, move))
-                const end = pointOn(event)
-                if (!start || !end || !tab?.canDrag) return
-                if (Math.hypot(event.clientX - start.x, event.clientY - start.y) <= DRAG_SLOP) return
-                dragged.current = true
-                input({ kind: 'drag', ...start.point, toX: end.x, toY: end.y })
-              }}
-              onClick={(event) => {
-                if (!dragged.current) clickAt(event, 'left', event.detail)
-              }}
-              onAuxClick={(event) => {
-                if (event.button === 1) clickAt(event, 'middle')
-              }}
-              onContextMenu={(event) => {
-                if (!own) return
-                event.preventDefault()
-                clickAt(event, 'right')
-              }}
-              onMouseDown={(event) => {
-                if (own && historyButton(event.button)) event.preventDefault()
-              }}
-            />
+            <div ref={attachFrame} data-zoomed={zoom.zoomed || undefined} className="relative overflow-hidden">
+              <img
+                style={zoom.style}
+                ref={picture}
+                draggable={false}
+                alt={t('Browser page on the execution host')}
+                className="block w-full"
+                src={`data:${image.mimeType};base64,${image.data}`}
+                onPointerDown={(event) => {
+                  dragged.current = false
+                  const point = pointOn(event)
+                  press.current = event.button === 0 && point ? { x: event.clientX, y: event.clientY, point } : null
+                  if (!own) return
+                  keys.current?.focus({ preventScroll: true })
+                  event.preventDefault()
+                  if (press.current) event.currentTarget.setPointerCapture?.(event.pointerId)
+                }}
+                onPointerUp={(event) => {
+                  const start = press.current
+                  press.current = null
+                  const move = historyButton(event.button)
+                  if (move && own && tab)
+                    return void act(() => host.invoke('hostBrowser.history', taskId, tab.id, move))
+                  const end = pointOn(event)
+                  if (!start || !end || !tab?.canDrag) return
+                  if (Math.hypot(event.clientX - start.x, event.clientY - start.y) <= DRAG_SLOP) return
+                  dragged.current = true
+                  input({ kind: 'drag', ...start.point, toX: end.x, toY: end.y })
+                }}
+                onClick={(event) => {
+                  if (!dragged.current) clickAt(event, 'left', event.detail)
+                }}
+                onAuxClick={(event) => {
+                  if (event.button === 1) clickAt(event, 'middle')
+                }}
+                onContextMenu={(event) => {
+                  if (!own) return
+                  event.preventDefault()
+                  clickAt(event, 'right')
+                }}
+                onMouseDown={(event) => {
+                  if (own && historyButton(event.button)) event.preventDefault()
+                }}
+              />
+              {taps.marks}
+              {zoom.zoomed && (
+                <div className="absolute right-3 bottom-3">
+                  <Button size="sm" variant="secondary" onClick={zoom.reset}>
+                    {t('Fit screen')}
+                  </Button>
+                </div>
+              )}
+            </div>
           ) : !listed || busy || opening || !!tab ? (
             <div className="flex items-center justify-center gap-2 p-6 text-muted-foreground">
               <LoaderCircle size={15} className="spin [animation:spin_0.9s_linear_infinite]" aria-hidden />

@@ -45,6 +45,7 @@ import { cn } from 'cn'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { controllerLabel } from './computerLabels'
 import { useComputerVideo } from './useComputerVideo'
+import { useScreenZoom, useTapMarks } from './screenZoom'
 import { ComposerTraySection } from '../composer/ComposerTraySection'
 import { PermissionNeeded } from '../settings/DevicePermissions'
 import { refusedPermission } from '@ramu/shared/devicePermissions'
@@ -359,9 +360,13 @@ function Viewer({
     if (videoElement.current) videoElement.current.srcObject = live ? video.stream : null
   }, [live, video.stream])
   const screen = useRef<HTMLDivElement>(null)
+  // The picture as drawn, zoomed or not: points are read from it, so a click lands where it is seen.
+  const layer = useRef<HTMLDivElement>(null)
+  const zoom = useScreenZoom(!human)
+  const taps = useTapMarks()
   /** The computer pixel under the pointer; the picture is letterboxed inside the screen area. */
   const point = (event: { clientX: number; clientY: number }) => {
-    const box = screen.current?.getBoundingClientRect()
+    const box = (layer.current ?? screen.current)?.getBoundingClientRect()
     if (!box || !surface) return null
     return frameOffset({ x: event.clientX - box.left, y: event.clientY - box.top }, box, surface)
   }
@@ -373,7 +378,7 @@ function Viewer({
     const pending = wheel.current
     pending.timer = 0
     if (!surface || !screen.current) return
-    const box = screen.current.getBoundingClientRect()
+    const box = (layer.current ?? screen.current).getBoundingClientRect()
     const scale = surface.width / Math.max(1, Math.min(box.width, (box.height * surface.width) / surface.height))
     const dx = Math.round(pending.dx * scale)
     const dy = Math.round(pending.dy * scale)
@@ -493,6 +498,7 @@ function Viewer({
             send({ kind: 'drag', fromX: start.x, fromY: start.y, toX: end.x, toY: end.y })
             return
           }
+          taps.mark(event, screen.current)
           const button = start.button === 2 ? 'right' : start.button === 1 ? 'middle' : 'left'
           // The second press of a double-click completes it; the first was already sent as a click.
           const clickCount = button === 'left' && event.detail >= 2 ? 2 : 1
@@ -532,42 +538,54 @@ function Viewer({
           if (text) send({ kind: 'type', text })
         }}
       >
-        {live ? (
-          <video
-            ref={videoElement}
-            autoPlay
-            muted
-            playsInline
-            aria-hidden
-            onLoadedMetadata={measureVideo}
-            onResize={measureVideo}
-            className="pointer-events-none h-full w-full object-contain"
-          />
-        ) : frame ? (
-          <img
-            alt=""
-            draggable={false}
-            className={cn('pointer-events-none h-full w-full object-contain', view.problem && 'opacity-50')}
-            src={`data:${frame.mimeType};base64,${frame.data}`}
-          />
-        ) : (
-          <div className="flex h-full items-center justify-center p-6">
-            {/* A card of its own, so the words read on the dark screen in either theme. */}
-            <div
-              className="flex max-w-sm flex-col items-center gap-3 rounded-lg bg-popover px-5 py-4 text-center text-control text-popover-foreground shadow-sm ring-1 ring-border"
-              onPointerDown={(event) => event.stopPropagation()}
-            >
-              {device ? (
-                <Smartphone aria-hidden className="size-6 text-muted-foreground" />
-              ) : (
-                <Monitor aria-hidden className="size-6 text-muted-foreground" />
-              )}
-              {view.problem ? (
-                <ScreenProblem layout="center" problem={view.problem} onNext={nextStep} />
-              ) : (
-                <span role="status">{status}</span>
-              )}
-            </div>
+        <div ref={zoom.attach} data-zoomed={zoom.zoomed || undefined} className="h-full w-full">
+          <div ref={layer} className="h-full w-full" style={zoom.style}>
+            {live ? (
+              <video
+                ref={videoElement}
+                autoPlay
+                muted
+                playsInline
+                aria-hidden
+                onLoadedMetadata={measureVideo}
+                onResize={measureVideo}
+                className="pointer-events-none h-full w-full object-contain"
+              />
+            ) : frame ? (
+              <img
+                alt=""
+                draggable={false}
+                className={cn('pointer-events-none h-full w-full object-contain', view.problem && 'opacity-50')}
+                src={`data:${frame.mimeType};base64,${frame.data}`}
+              />
+            ) : (
+              <div className="flex h-full items-center justify-center p-6">
+                {/* A card of its own, so the words read on the dark screen in either theme. */}
+                <div
+                  className="flex max-w-sm flex-col items-center gap-3 rounded-lg bg-popover px-5 py-4 text-center text-control text-popover-foreground shadow-sm ring-1 ring-border"
+                  onPointerDown={(event) => event.stopPropagation()}
+                >
+                  {device ? (
+                    <Smartphone aria-hidden className="size-6 text-muted-foreground" />
+                  ) : (
+                    <Monitor aria-hidden className="size-6 text-muted-foreground" />
+                  )}
+                  {view.problem ? (
+                    <ScreenProblem layout="center" problem={view.problem} onNext={nextStep} />
+                  ) : (
+                    <span role="status">{status}</span>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+        {taps.marks}
+        {zoom.zoomed && (
+          <div className="absolute right-3 bottom-3" onPointerDown={(event) => event.stopPropagation()}>
+            <Button size="sm" variant="secondary" onClick={zoom.reset}>
+              {t('Fit screen')}
+            </Button>
           </div>
         )}
         {(frame || live) && view.problem && (

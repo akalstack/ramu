@@ -1,3 +1,4 @@
+import { useTapMarks } from './TapMarks'
 import { LONG_PRESS_MS } from '@ramu/shared/computerControl'
 import { BrowserViewerInput, browserControlNotice, watchBrowserFrames } from '@ramu/shared/browserLiveViewer'
 import { BROWSER_NEXT_STEP_LABEL, type BrowserNextStep } from '@ramu/shared/browserViewerProblem'
@@ -484,7 +485,9 @@ export function BrowserViewer({
     blockedTimer.current = setTimeout(() => setBlocked(false), BLOCKED_NOTICE_MS)
   }
   const whyBlocked = !viewOnly && state ? blockedText(state, tab?.released) : undefined
+  const taps = useTapMarks()
   const latestGesture = {
+    mark: taps.mark,
     input,
     area,
     base,
@@ -640,6 +643,7 @@ export function BrowserViewer({
         touch.current.lastX = x
         touch.current.lastY = y
         tapped.current = point
+        current.mark(x, y)
         current.input(result)
       },
     }),
@@ -1164,6 +1168,7 @@ export function BrowserViewer({
               collapsable={false}
               style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }}
             />
+            {taps.marks}
             {zoomed ? (
               <View style={{ position: 'absolute', right: space.m, bottom: space.m }}>
                 <ControlPill

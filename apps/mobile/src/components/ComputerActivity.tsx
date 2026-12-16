@@ -53,6 +53,7 @@ import {
   useViewerMenu,
   type ViewerMenuItem,
 } from './ViewerChrome'
+import { useTapMarks } from './TapMarks'
 import { useComputerVideo, webrtc } from './useComputerVideo'
 import {
   blockedInputNotice,
@@ -350,8 +351,29 @@ function ComputerViewer({
   const typed = useRef<Promise<void>>(Promise.resolve())
   // One surface handles every touch: tap clicks, a double tap double-clicks, a held touch right-clicks, a drag scrolls,
   // hold-then-drag drags, and two fingers pinch or move the zoomed picture. Watching, one finger moves a zoomed picture.
-  const latest = useRef({ human, surface, area, view, send, followFocus, showBlocked, touchScreen: current.touch })
-  latest.current = { human, surface, area, view, send, followFocus, showBlocked, touchScreen: current.touch }
+  const taps = useTapMarks()
+  const latest = useRef({
+    mark: taps.mark,
+    human,
+    surface,
+    area,
+    view,
+    send,
+    followFocus,
+    showBlocked,
+    touchScreen: current.touch,
+  })
+  latest.current = {
+    mark: taps.mark,
+    human,
+    surface,
+    area,
+    view,
+    send,
+    followFocus,
+    showBlocked,
+    touchScreen: current.touch,
+  }
   type Touch = {
     start: { x: number; y: number }
     mode: 'pending' | 'hold' | 'scroll' | 'drag' | 'pan' | 'pinch'
@@ -442,6 +464,7 @@ function ComputerViewer({
         const from = screenPoint(current.start, rect, surface)
         if (!from) return
         if (current.mode === 'scroll') return flushScroll(current)
+        if (current.mode !== 'drag') latest.current.mark(current.start.x, current.start.y)
         if (current.mode === 'drag') {
           const to = screenPoint(
             { x: current.start.x + current.moved.dx, y: current.start.y + current.moved.dy },
@@ -730,6 +753,7 @@ function ComputerViewer({
             </T>
           </View>
         )}
+        {taps.marks}
       </View>
       {device && !viewOnly ? (
         // The device's own buttons: a mirrored iPhone has no edge to swipe from and no Home button to press.

@@ -84,4 +84,6 @@ A recording never includes the computer's own screen. It stops after one minute 
 
 **Float** on the desktop's Browser, Computer and test device chips keeps a small live view of the thread while you work elsewhere in Ramu. Only you open it. Drag it by its title anywhere in the window; it remembers its place. **Keep on top of other apps** moves it into a small window above every app, hidden from screen sharing. Turn the button off in **Settings → Chats & threads → Float on desktop**.
 
+In the desktop's browser and screen viewers, pinch on the trackpad (or hold Control and scroll) to zoom into the picture, up to four times, and press **Fit screen** to see it whole; nothing is sent to the host. Each click or tap you send leaves a brief ring where it went.
+
 The phone has no Float: Browser, Computer and test devices show as pills that open a full-screen viewer.
