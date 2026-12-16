@@ -6,7 +6,7 @@ describe('the panel tab strip', () => {
   it('shows one tab for a split terminal group beside the other tabs', () => {
     const state: TaskUiState = {
       views: [
-        { id: 'chat', kind: 'agent' },
+        { id: 'chat', kind: 'agent', sessionId: 's' },
         { id: 'one', kind: 'terminal' },
         { id: 'two', kind: 'terminal' },
         { id: 'other', kind: 'terminal' },

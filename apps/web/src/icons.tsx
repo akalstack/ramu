@@ -96,7 +96,6 @@ import {
   FileMinus2 as BaseFileMinus2,
   FilePenLine as BaseFilePenLine,
   FilePlus as BaseFilePlus,
-  FileSearch as BaseFileSearch,
   FileSpreadsheet as BaseFileSpreadsheet,
   FileText as BaseFileText,
   FileType as BaseFileType,
@@ -372,7 +371,6 @@ export const FileLock = themed('FileLock', BaseFileLock)
 export const FileMinus2 = themed('FileMinus2', BaseFileMinus2)
 export const FilePenLine = themed('FilePenLine', BaseFilePenLine)
 export const FilePlus = themed('FilePlus', BaseFilePlus)
-export const FileSearch = themed('FileSearch', BaseFileSearch)
 export const FileSpreadsheet = themed('FileSpreadsheet', BaseFileSpreadsheet)
 export const FileText = themed('FileText', BaseFileText)
 export const FileType = themed('FileType', BaseFileType)
