@@ -898,7 +898,11 @@ function ThreadReportRow({
           )}
         </CardActions>
       )}
-      {task && mergingPr && <ReportMergeDialog taskId={task.id} pr={mergingPr} onClose={() => setMerging(null)} />}
+      {task && mergingPr && (
+        <Suspense fallback={null}>
+          <ReportMergeDialog taskId={task.id} pr={mergingPr} onClose={() => setMerging(null)} />
+        </Suspense>
+      )}
     </TranscriptCard>
   )
 }
