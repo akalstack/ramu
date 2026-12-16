@@ -15,14 +15,14 @@ import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { useModelSets } from '../models/ModelSets'
 import { useInAppChatHosts } from '../navigation/SidebarChats'
-import { openThread } from '../navigation/openThread'
 import { StartingThreadView } from '../views/agent/components/StartingThread'
 import { useComputers } from '../workspace/computers'
 import { useHost } from '../workspace/HostProvider'
 import { useHostSelection } from '../workspace/HostSelection'
 import { RunOnMenu } from '../workspace/RunOnMenu'
 import { reducedMotion } from '../workspace/panelMotion'
-import { startingThreads, type StartingThread } from '../workspace/startingThreads'
+import type { StartingThread } from '../workspace/startingThreads'
+import { beginChat } from './beginChat'
 import { useWorkspace } from '../workspace/workspace'
 import { NEW_CHAT } from '../workspace/workspaceModel'
 import { AgentControls } from './AgentControls'
@@ -121,24 +121,9 @@ export function ChatStart() {
     }
     setError(null)
     moveComposer(() => setPending(opening))
-    let created: string | null = null
     try {
-      const { taskId } = await host.invoke('chats.start')
-      created = taskId
-      startingThreads.set(taskId, opening)
-      const listed = ws.refresh().catch(() => {})
-      const files = attachments.map((file) => file.id)
-      await host.invoke('agent.start', taskId, prompt, settings, files, context, undefined, opening.messageId)
-      consumeDraft()
-      await listed
-      openThread(ws, taskId)
+      await beginChat(ws, host.invoke, opening, { context, onSent: consumeDraft })
     } catch (cause) {
-      if (created) {
-        startingThreads.delete(created)
-        // A chat exists only with its first message: one whose agent did not start goes, so no empty row stays.
-        await host.invoke('tasks.delete', created, false).catch(() => {})
-        void ws.refresh().catch(() => {})
-      }
       moveComposer(() => {
         setPending(null)
         setError(errorText(cause))

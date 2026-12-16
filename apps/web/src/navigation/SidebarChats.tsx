@@ -37,7 +37,7 @@ import { deviceStorage } from '../deviceStorage'
 import { useSectionFolded } from './SidebarThreadsSection'
 
 /** Whether the Chats section is folded, remembered on this device across windows and restarts. */
-const FOLDED_KEY = 'ramu.chats-folded'
+export const CHATS_FOLDED_KEY = 'ramu.chats-folded'
 
 /** Where whether a chat's threads are folded is kept, per chat, on this device across windows and restarts. */
 const chatThreadsKey = (host: string, chatId: string) => `ramu.${chatThreadsFoldKey(host, chatId)}`
@@ -136,7 +136,7 @@ export function SidebarChats({
   useLanguage()
   const inAppOn = useInAppChatHosts(hosts)
   const layout = chatsLayout(groups, hosts, inAppOn, preferred)
-  const [folded, setFolded] = useSectionFolded(FOLDED_KEY)
+  const [folded, setFolded] = useSectionFolded(CHATS_FOLDED_KEY)
   const { select } = useHostSelection()
   const body = useId()
   const foldAll = useFoldAll(layout.shown ? layout.groups : [])

@@ -3,6 +3,8 @@ import { View } from 'react-native'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import {
   clockText,
+  FIRST_CHAT_EXAMPLES,
+  FIRST_CHAT_EXPLAINED,
   FIRST_RUN_TARGET_MS,
   FIRST_THREAD_PROMPT,
   FIRST_THREAD_TITLE,
@@ -11,9 +13,14 @@ import {
 } from '@ramu/shared/firstRun'
 import { connectedCount, providerName, type ProviderStatus } from '@ramu/shared/providers/providers'
 import type { RecentRepository } from '@ramu/shared/workspace/hostFolders'
-import type { Project } from '@ramu/shared/types'
+import { DEFAULT_AGENT_SETTINGS, type Project } from '@ramu/shared/types'
 import { Check, FolderGit2, FolderPlus, Plug } from '../icons'
-import { useStore } from '../runtime/store'
+import { useLatestStore, useStore } from '../runtime/store'
+import { newComposerKey } from '../runtime/composerDrafts'
+import { draftChoice } from '../runtime/modelPick'
+import { startChat } from '../runtime/startChat'
+import { useAgentDraft } from '../runtime/useAgentDraft'
+import { CHATS_FOLDED_KEY } from '../components/ChatsSection'
 import { showError } from '../runtime/toast'
 import { useSay } from '../i18n'
 import { font, space, useTheme } from '../theme'
@@ -24,13 +31,13 @@ import { Button, InsetGroup, T, TextField } from '../components/ui'
 const STEP_NAMES: Record<FirstRunStep, string> = {
   provider: 'Connect a provider',
   projects: 'Add projects',
-  thread: 'Start your first thread',
+  thread: 'Start your first chat',
 }
 
 /**
  * The host's first run from the phone: the same three steps the computer shows (connect a provider, add projects, start
- * the first thread), each done, skipped or next, with the time each took. The host keeps the record, so a step done on
- * either device shows done on both.
+ * the first chat, or a thread in an added project), each done, skipped or next, with the time each took. The host keeps
+ * the record, so a step done on either device shows done on both.
  */
 export default function FirstRun() {
   const say = useSay()
@@ -44,7 +51,19 @@ export default function FirstRun() {
   const [projects, setProjects] = useState<Project[]>([])
   const [recent, setRecent] = useState<RecentRepository[] | null>(null)
   const [projectPick, setProjectPick] = useState<string | null>(null)
-  const [prompt, setPrompt] = useState(() => say(FIRST_THREAD_PROMPT))
+  const [threadPrompt, setThreadPrompt] = useState(() => say(FIRST_THREAD_PROMPT))
+  const [wantsThread, setWantsThread] = useState(false)
+  /** Null until the person types or picks: the box then follows whether there is a project to ask about. */
+  const [typed, setTyped] = useState<string | null>(null)
+  const preset = store.defaults[computerId]
+  const agentDraft = useAgentDraft(
+    computerId,
+    null,
+    newComposerKey(computerId, 'first-run'),
+    preset ?? DEFAULT_AGENT_SETTINGS,
+    !!preset,
+  )
+  const latest = useLatestStore()
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(() => {
@@ -57,7 +76,7 @@ export default function FirstRun() {
   }, [computerId, store])
   // Back from the folder picker or a sign-in, the steps read the host again.
   useFocusEffect(load)
-  useEffect(() => setPrompt(say(FIRST_THREAD_PROMPT)), [say])
+  useEffect(() => setThreadPrompt(say(FIRST_THREAD_PROMPT)), [say])
 
   const run = async (work: () => Promise<void>) => {
     setBusy(true)
@@ -86,15 +105,29 @@ export default function FirstRun() {
     })
   const projectId =
     projectPick && projects.some((project) => project.id === projectPick) ? projectPick : (projects[0]?.id ?? null)
-  const start = () =>
+  const thread = wantsThread && projects.length > 0
+  const chatPrompt = typed ?? (projects.length ? say(FIRST_CHAT_EXAMPLES[0]) : '')
+  const startFirstChat = () =>
     run(async () => {
-      if (!projectId || !prompt.trim()) return
+      if (!chatPrompt.trim()) return
+      const model = draftChoice(await agentDraft.verify())
+      const id = await startChat(latest, computerId, { text: chatPrompt.trim(), model })
+      agentDraft.consume()
+      await store.invoke(computerId, 'firstRun.mark', 'thread')
+      // Setup ends here, so going back from the chat shows the list with Chats open rather than this sheet.
+      await store.invoke(computerId, 'firstRun.finish')
+      store.setDraft(CHATS_FOLDED_KEY, '0')
+      router.dismissTo({ pathname: '/chat/[id]', params: { id } })
+    })
+  const startThread = () =>
+    run(async () => {
+      if (!projectId || !threadPrompt.trim()) return
       const { task } = await store.invoke(
         computerId,
         'thread.begin',
         { projectId, title: say(FIRST_THREAD_TITLE), mode: 'current' },
         undefined,
-        prompt.trim(),
+        threadPrompt.trim(),
         undefined,
         [],
         [],
@@ -225,36 +258,65 @@ export default function FirstRun() {
         {skip('projects')}
 
         {section('thread')}
-        {projects.length > 0 ? (
-          <>
-            <InsetGroup>
-              {projects.slice(0, 5).map((project) => (
-                <GroupRow
-                  key={project.id}
-                  icon={FolderGit2}
-                  title={project.name}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: project.id === projectId }}
-                  meta={project.id === projectId ? <Check size={16} color={c.accent} /> : null}
-                  onPress={() => setProjectPick(project.id)}
+        <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l }}>
+          {say(FIRST_CHAT_EXPLAINED)}
+        </T>
+        {thread ? (
+          <InsetGroup>
+            {projects.slice(0, 5).map((project) => (
+              <GroupRow
+                key={project.id}
+                icon={FolderGit2}
+                title={project.name}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: project.id === projectId }}
+                meta={project.id === projectId ? <Check size={16} color={c.accent} /> : null}
+                onPress={() => setProjectPick(project.id)}
+              />
+            ))}
+          </InsetGroup>
+        ) : null}
+        <View style={{ paddingHorizontal: space.l, gap: space.s }}>
+          <TextField
+            label={say('First message')}
+            multiline
+            placeholder={thread ? undefined : say('Ask Ramu anything')}
+            value={thread ? threadPrompt : chatPrompt}
+            onChangeText={thread ? setThreadPrompt : setTyped}
+          />
+          {thread ? (
+            <T size={font.caption} tone="text2">
+              {say('The suggested task only reads the code, so it is safe to try.')}
+            </T>
+          ) : (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
+              {FIRST_CHAT_EXAMPLES.map((example) => (
+                <Button
+                  key={example}
+                  kind="secondary"
+                  size="sm"
+                  title={say(example)}
+                  onPress={() => setTyped(say(example))}
                 />
               ))}
-            </InsetGroup>
-            <View style={{ paddingHorizontal: space.l, gap: space.s }}>
-              <TextField label={say('First message')} multiline value={prompt} onChangeText={setPrompt} />
-              <Button
-                title={say('Start thread')}
-                busy={busy}
-                disabled={!projectId || !prompt.trim()}
-                onPress={() => void start()}
-              />
             </View>
-          </>
-        ) : (
-          <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l }}>
-            {say('Add a project first, or skip this step and start a thread without one.')}
-          </T>
-        )}
+          )}
+          <Button
+            title={thread ? say('Start thread') : say('Start chat')}
+            busy={busy}
+            disabled={thread ? !projectId || !threadPrompt.trim() : !chatPrompt.trim()}
+            onPress={() => void (thread ? startThread() : startFirstChat())}
+          />
+          {projects.length > 0 ? (
+            <Button
+              kind="link"
+              size="sm"
+              title={thread ? say('or start a chat instead') : say('or start a thread in this project')}
+              disabled={busy}
+              onPress={() => setWantsThread(!thread)}
+            />
+          ) : null}
+        </View>
         {skip('thread')}
 
         <View style={{ paddingHorizontal: space.l }}>
