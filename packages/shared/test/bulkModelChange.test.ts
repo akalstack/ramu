@@ -340,11 +340,15 @@ describe('multi-host execution, older host fallback, undo and viewer permissions
 
     const undo = buildBulkUndoItems(results)
     expect(undo).toEqual([
-      { hostId: 'local', taskId: 't1', choice: { provider: 'codex', model: 'gpt-5', effort: 'medium' } },
+      {
+        hostId: 'local',
+        taskId: 't1',
+        choice: { accountId: 'default', provider: 'codex', model: 'gpt-5', effort: 'medium' },
+      },
       {
         hostId: 'old-host',
         taskId: 't-old',
-        choice: { provider: 'claude-code', model: 'claude-haiku', effort: 'low' },
+        choice: { accountId: 'default', provider: 'claude-code', model: 'claude-haiku', effort: 'low' },
       },
       {
         hostId: 'local',
