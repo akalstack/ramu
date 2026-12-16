@@ -12145,4 +12145,5 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Undo all': 'Urungkan semua',
   Rotate: 'Putar',
   'Only a test device can be turned.': 'Hanya perangkat uji yang bisa diputar.',
+  'Type on the page': 'Ketik di halaman',
 }

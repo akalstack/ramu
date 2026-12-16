@@ -45,6 +45,8 @@ export interface BrowserTabInfo {
   resting?: boolean
   /** The page is laid out at the controlling phone's screen size; it returns to the default when control changes. */
   fitted?: boolean
+  /** The host takes a person's drag on this tab. */
+  canDrag?: boolean
   /** The size the agent laid the page out at, to check a phone or tablet layout. Ends when a person takes control. */
   viewport?: BrowserViewport
   /** Page zoom when not 100%. */

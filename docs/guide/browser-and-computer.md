@@ -33,6 +33,8 @@ On the phone, the Browser pill opens a full-screen viewer. **Open on this phone*
 
 While the phone controls a page, the page is laid out at the phone's width, on a host Chromium and in the desktop app's browser alike (the desktop shows that layout too until control ends). **Display → Layout → Desktop** keeps the wide layout.
 
+When you use a page from another device's viewer, drag on it to move sliders and maps or select text (on the phone, hold first, then drag), right-click and the mouse's back and forward buttons work, and scrolling moves what is under the pointer.
+
 In the viewer, pinch to zoom the page, up to five times; this needs no control and sends nothing to the website. While zoomed, drag to move around (at the picture's edge the drag scrolls the page), tap to click where you see it, and use **Fit screen** to see the whole page again. Tapping a text field on a small desktop-width page zooms in on it and keeps it above the keyboard.
 
 ## Computer use

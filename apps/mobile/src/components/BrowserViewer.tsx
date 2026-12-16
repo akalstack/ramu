@@ -1,3 +1,4 @@
+import { LONG_PRESS_MS } from '@ramu/shared/computerControl'
 import { BrowserViewerInput, browserControlNotice, watchBrowserFrames } from '@ramu/shared/browserLiveViewer'
 import { BROWSER_NEXT_STEP_LABEL, type BrowserNextStep } from '@ramu/shared/browserViewerProblem'
 import { hasClosedTab, rememberClosedTabs, takeClosedTab } from '@ramu/shared/closedBrowserTabs'
@@ -82,6 +83,7 @@ import {
   viewerProblem,
   addressLabel,
   frameLayout,
+  framePoint,
   quietControlState,
   pagePoint,
   pageRect,
@@ -467,6 +469,7 @@ export function BrowserViewer({
     dx: 0,
     dy: 0,
     moved: false,
+    dragging: false,
     origin: { x: 0, y: 0 },
     pinch: null as null | { distance: number; center: { x: number; y: number }; rect: PageRect },
     pinched: false,
@@ -489,6 +492,7 @@ export function BrowserViewer({
     view,
     pageWidth: frameSize.width,
     enabled: usable && !busy && !!placed?.width,
+    canDrag: !!tab?.canDrag,
     blocked: !!whyBlocked,
     showBlocked,
   }
@@ -545,6 +549,7 @@ export function BrowserViewer({
         touch.current.dx = 0
         touch.current.dy = 0
         touch.current.moved = false
+        touch.current.dragging = false
         touch.current.pinch = null
         touch.current.pinched = false
       },
@@ -570,7 +575,13 @@ export function BrowserViewer({
         // The finger left on the glass after a pinch moves nothing.
         if (touch.current.pinched) return
         if (!touch.current.moved && Math.hypot(gesture.dx, gesture.dy) <= 8) return
+        // Held first and then moved drags on the page, as on the computer's screen; a plain drag scrolls.
+        if (!touch.current.moved) {
+          const { canDrag, enabled, view } = gestureState.current
+          touch.current.dragging = canDrag && enabled && !view && Date.now() - touch.current.at >= LONG_PRESS_MS
+        }
         touch.current.moved = true
+        if (touch.current.dragging) return
         const dx = gesture.dx - touch.current.dx
         const dy = gesture.dy - touch.current.dy
         touch.current.dx = gesture.dx
@@ -586,6 +597,17 @@ export function BrowserViewer({
         const current = gestureState.current
         if (touch.current.pinched || touch.current.moved || Math.hypot(gesture.dx, gesture.dy) > 8) {
           touch.current.lastTap = 0
+          if (!touch.current.pinched && touch.current.dragging) {
+            const rect = current.rect
+            const from = rect && pagePoint({ x: touch.current.x, y: touch.current.y }, rect)
+            if (rect && from && current.enabled && samePage()) {
+              const at = (x: number, y: number) => framePoint(x, y, rect.width, rect.width / rect.height)
+              const start = { x: touch.current.x - rect.left, y: touch.current.y - rect.top }
+              const end = at(start.x + gesture.dx, start.y + gesture.dy)
+              current.input({ kind: 'drag', ...at(start.x, start.y), toX: end.x, toY: end.y })
+            }
+            return
+          }
           // A flick can end before any move event reports it.
           if (!touch.current.pinched) drag(gesture.dx - touch.current.dx, gesture.dy - touch.current.dy)
           return
@@ -1130,7 +1152,13 @@ export function BrowserViewer({
               accessibilityRole="image"
               accessibilityLabel={t('Browser page on the execution host')}
               accessibilityHint={
-                usable ? t('Tap to click, hold to right-click, drag to scroll, pinch to zoom') : t('Pinch to zoom')
+                usable
+                  ? t(
+                      tab?.canDrag
+                        ? 'Tap to click, hold to right-click, drag to scroll, hold then drag to move, pinch to zoom'
+                        : 'Tap to click, hold to right-click, drag to scroll, pinch to zoom',
+                    )
+                  : t('Pinch to zoom')
               }
               pointerEvents="box-only"
               collapsable={false}

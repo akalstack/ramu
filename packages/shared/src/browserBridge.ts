@@ -14,6 +14,8 @@ export type BrowserHumanInput =
   | { kind: 'click'; x: number; y: number; button: BrowserMouseButton; clickCount: 1 | 2 }
   /** `at` is where the pointer is, normalized like a click, so the page under the finger scrolls; absent, the page's centre. */
   | { kind: 'scroll'; x: number; y: number; at?: { x: number; y: number } }
+  /** Press at one point and release at another, for sliders, maps and selecting text. Only for a tab with `canDrag`. */
+  | { kind: 'drag'; x: number; y: number; toX: number; toY: number }
   | { kind: 'text'; text: string }
   | { kind: 'key'; key: string; modifiers?: BrowserInputModifier[] }
 

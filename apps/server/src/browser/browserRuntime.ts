@@ -311,6 +311,7 @@ export class BrowserRuntime {
       ...(tab.blockedAt ? { blockedAt: tab.blockedAt } : {}),
       ...(tab.resting ? { resting: true } : {}),
       ...(tab.fit ? { fitted: true } : {}),
+      ...(tab.page.input ? { canDrag: true as const } : {}),
       ...(tab.viewport ? { viewport: tab.viewport } : {}),
       ...(tab.zoom && tab.zoom !== 1 ? { zoom: tab.zoom } : {}),
       ...(tab.colorScheme ? { colorScheme: tab.colorScheme } : {}),

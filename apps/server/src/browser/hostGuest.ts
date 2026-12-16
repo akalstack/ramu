@@ -489,7 +489,15 @@ export class HostGuestFactory implements GuestFactory {
             button: input.button,
             clickCount: input.clickCount,
           })
-        else if (input.kind === 'scroll') {
+        else if (input.kind === 'drag') {
+          await page.mouse.move(input.x * css().width, input.y * css().height)
+          await page.mouse.down()
+          try {
+            await page.mouse.move(input.toX * css().width, input.toY * css().height, { steps: 5 })
+          } finally {
+            await page.mouse.up()
+          }
+        } else if (input.kind === 'scroll') {
           // Wheel where the finger is, so the scrollable area under it moves, not whatever the last pointer was over.
           if (input.at) await page.mouse.move(input.at.x * css().width, input.at.y * css().height)
           await page.mouse.wheel(input.x, input.y)
