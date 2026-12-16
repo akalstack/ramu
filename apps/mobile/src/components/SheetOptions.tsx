@@ -54,11 +54,12 @@ function flatten(children: ReactNode): ReactNode[] {
 const OPTION_TILE = 28
 
 /**
- * One option or action: an icon tile, the title, an optional line of help (or the reason it is unavailable) and a check
- * when it is the current choice.
+ * One option or action: an icon tile or a `leading` mark of its own, the title, an optional line of help (or the reason
+ * it is unavailable) and, at the end, a check when it is the current choice.
  */
 export function SheetOption({
   icon: I,
+  leading,
   title,
   help,
   selected,
@@ -68,6 +69,8 @@ export function SheetOption({
   onPress,
 }: {
   icon?: Icon
+  /** Drawn where the icon tile goes, at its size: a login's badge, a person's picture. */
+  leading?: ReactNode
   title: string
   help?: string
   selected?: boolean
@@ -97,13 +100,11 @@ export function SheetOption({
         opacity: disabled ? control.disabledOpacity : 1,
       }}
     >
-      {/* A choice among several marks the chosen one first, where the eye starts; every choice keeps the room for it. */}
-      {selected === undefined ? null : (
-        <View style={{ width: control.icon.default, alignItems: 'center' }}>
-          {selected ? <Check size={control.icon.default} color={c.accent} strokeWidth={2.2} /> : null}
+      {leading ? (
+        <View style={{ width: OPTION_TILE, height: OPTION_TILE, alignItems: 'center', justifyContent: 'center' }}>
+          {leading}
         </View>
-      )}
-      {I ? (
+      ) : I ? (
         <View
           style={{
             width: OPTION_TILE,
@@ -128,6 +129,12 @@ export function SheetOption({
         ) : null}
       </View>
       {trailing}
+      {/* The chosen one is marked at the end, as the platform does; every choice keeps the room, so ends line up. */}
+      {selected === undefined ? null : (
+        <View style={{ width: control.icon.default, alignItems: 'center' }}>
+          {selected ? <Check size={control.icon.default} color={c.accent} strokeWidth={2.2} /> : null}
+        </View>
+      )}
     </Row>
   )
 }
