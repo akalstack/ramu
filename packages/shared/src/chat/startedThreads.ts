@@ -18,7 +18,10 @@ type StartedTask = LifecycleTask &
   Partial<Pick<Task, 'waitingOn' | 'lifecycle'>>
 
 /** The same state its sidebar row reads, so a thread waiting on another reads as waiting, never as working or done. */
-export function startedGroup(task: StartedTask, goal?: LifecycleGoal | null): StartedGroup {
+export function startedGroup(
+  task: LifecycleTask & Partial<Pick<Task, 'step' | 'waitingOn' | 'lifecycle'>>,
+  goal?: LifecycleGoal | null,
+): StartedGroup {
   if (shownDone(task)) return 'done'
   const status = threadStatus(task, false, goal)
   if (status) {

@@ -9,7 +9,7 @@ import {
 } from '../src/chat/startedThreads'
 import type { Task } from '../src/types/workspace'
 
-type Started = Parameters<typeof startedGroup>[0]
+type Started = Parameters<typeof startedThreads>[1][number]
 
 const ASKS = { count: 1, approvals: 0, connectors: 0, requests: [] }
 

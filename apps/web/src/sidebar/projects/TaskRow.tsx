@@ -5,7 +5,6 @@ import { TONE_TEXT } from '@/components/tone'
 import {
   derivedBranch,
   rowEmphasis,
-  rowStateWord,
   rowTitleBright,
   showsHost,
   threadRowPlace,
@@ -43,7 +42,7 @@ import {
   Trash2,
   X,
 } from '@/icons'
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { NO_PROJECT, type Task, type ThreadInputRequest } from '@ramu/shared/types'
 import { formatCount, t, useLanguage } from '../../i18n'
 import { useContextMenu, type MenuEntry } from '../../Menu'
@@ -59,6 +58,7 @@ import { InlineEdit } from './InlineEdit'
 import { TaskEnd } from './TaskStateIcon'
 import { rowWaits } from './WaitedThreads'
 import type { WaitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
+import type { StartedCountPart } from '@ramu/shared/chat/startedThreads'
 import { AgentStack } from './AgentStack'
 import { PullRequestIcon } from '../../git/PullRequestIcon'
 import { runThreadAction } from '../../workspace/threadActions'
@@ -68,7 +68,6 @@ import { ThreadHoverCard } from './ThreadHoverCard'
 import { NeedsYouAction, rowRequest, rowRequestText } from './NeedsYouAction'
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
 import { HOVER_CLOSE_DELAY_MS, HOVER_OPEN_DELAY_MS, useHoverIntent } from '../../lib/hoverIntent'
-import { StatusGlyph } from '@/components/status-glyph'
 import { ProjectIcon } from '../../components/project-icon'
 import {
   roomAction,
@@ -77,7 +76,6 @@ import {
   threadStatus,
   type ThreadStatus,
 } from '@ramu/shared/chat/threadStatus'
-import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { threadSelection, useThreadSelection } from './threadSelection'
 import { useBulkActionsContext } from './ThreadSelectionBar'
 import { hasOfflineCopy } from '../../workspace/offlineCopy'
@@ -117,8 +115,8 @@ export function TaskRow({
    * failure. Null says nothing there, and no branch either.
    */
   line?: { text: string; tone?: 'bad' } | null
-  /** A short note after the row's place, such as what a folded chat's threads are doing ("5 threads · 1 needs you"). */
-  summary?: string
+  /** How the threads under a chat stand, which its row's status line says ("4 working · 1 needs you"). */
+  summary?: StartedCountPart[]
   /** Every row in the list is on the same host, which the list already names. */
   hideHost?: boolean
   hidePin?: boolean
@@ -172,13 +170,14 @@ export function TaskRow({
   const computers = useComputers()
   // With one host its name would be the same on every row. A chat has no project, so its host is its place and its
   // row always names it.
+  const computer = computers?.computers.find((c) => c.id === host.id)
   const hostName =
-    computers && (inChats || (!hideHost && showsHost(computers.computers.length)))
-      ? computers.computers.find((c) => c.id === host.id)?.name
-      : undefined
+    computers && (inChats || (!hideHost && showsHost(computers.computers.length))) ? computer?.name : undefined
+  // A thread's place leaves out this computer: only a thread running elsewhere names where.
+  const placeHost = computer?.local && !inChats ? undefined : hostName
   // A chat app conversation's thread has no project; the chat app it lives in takes the project's place.
   const placeName = task.projectId === NO_PROJECT && task.channel ? task.channel.name : projectName
-  const place = [hostName, placeName].filter(Boolean).join(' · ')
+  const place = [placeHost, placeName].filter(Boolean).join(' · ')
   const projectMark =
     projectIcon && placeName === projectName && projectName ? (
       <ProjectIcon project={projectIcon} size={12} className="flex-none" />
@@ -351,7 +350,7 @@ export function TaskRow({
         }
       : {}),
     sharedWorktree,
-    hostName: computers?.computers.find((computer) => computer.id === host.id)?.name,
+    hostName: computer?.name,
   })
   const { togglePin, markDone, reopen, unarchive } = menu.actions
   const naming = menu.naming
@@ -532,19 +531,8 @@ export function TaskRow({
     channel: task.channel?.name,
     inChats,
   })
-  // One part owns the slot after the place. While the thread waits on something other than the person (another
-  // thread, room, its checks, a limit) its status says more than its
-  // branch, and both would not fit: the branch gives way and the status takes the line. A pull request stays, since
-  // its stage is part of what the thread waits for; otherwise the branch shows beside a short state word.
-  const statusOwnsLine = waitsOnWork(task)
-  const fact = threadRowFact({
-    pullRequest: task.pullRequest,
-    branch: statusOwnsLine ? null : branch,
-    title: task.title,
-  })
-  const placeText = [chip, hostName && inChats ? shortHostName(hostName) : hostName, summary]
-    .filter(Boolean)
-    .join(' · ')
+  const fact = threadRowFact({ pullRequest: task.pullRequest, branch, title: task.title })
+  const placeText = [chip, placeHost && inChats ? shortHostName(placeHost) : placeHost].filter(Boolean).join(' · ')
   // A chat's place is its host: its mark sits where a thread's project icon does.
   const HostIcon = HOST_SHAPES[hostShape(undefined, hostName ?? '')]
   const emphasis = rowEmphasis(status, waits)
@@ -552,9 +540,18 @@ export function TaskRow({
   const indent = depth
     ? (underChat ? CHAT_THREAD_PADDING - INDENT_PX : 8) + Math.min(depth, MAX_INDENT) * INDENT_PX
     : null
-  // A thread under a chat says in one word at its end why it is not simply working or finished; a working one shows how
-  // long its turn has run.
-  const endWord = compact && (waits || state?.tone !== 'run') ? state : null
+  // A thread under a chat says in one word at its end when it asks the person or failed; otherwise its time, or how
+  // long a working one's turn has run.
+  const endWord = compact && state?.word && state.tone !== 'run' ? state : null
+  // Work under way reads first: a done or idle thread steps back, one not opened yet a little less. A chat is talked
+  // to rather than finished, so it keeps the softer step.
+  const titleTone = rowTitleBright(emphasis)
+    ? 'text-foreground'
+    : cn(inChats || unread ? 'text-(--text-2)' : 'text-(--text-3)', '[.task-row.active_&]:text-foreground')
+  // A chat's line says how the threads under it stand; its own state word joins it only when the chat itself asks or
+  // failed, since the line already counts a thread of it that does.
+  const ownWord =
+    state?.word && (!summary || (!waits && (state.tone === 'need' || state.tone === 'bad'))) ? state : null
   // One quiet word beside the title: the host when the thread runs elsewhere than its chat, else its project when the
   // chat's threads span several.
   const beside = otherHost ? hostName && shortHostName(hostName) : namesProject ? chip : undefined
@@ -563,6 +560,7 @@ export function TaskRow({
       task={task}
       unread={unread}
       done={done}
+      timeOnly
       word={
         endWord?.word ? (
           <span
@@ -582,7 +580,7 @@ export function TaskRow({
             cn(
               // The title takes the room the project beside it leaves; a long project name is cut short.
               'task-title min-w-0 flex-[1_1_auto] overflow-hidden whitespace-nowrap',
-              rowTitleBright(emphasis) ? 'text-foreground' : 'text-(--text-2) [.task-row.active_&]:text-foreground',
+              titleTone,
               (unread || emphasis === 'needs-you' || emphasis === 'failed') && 'font-medium',
             ),
           )}
@@ -620,11 +618,7 @@ export function TaskRow({
             {/* Bright while it is not done (at work, waiting its turn, asking or failed) and dim once it ended, except on
                 the row that is open; unread is the small dot, never brightness. */}
             {title(
-              cn(
-                'task-title min-w-0 flex-1 overflow-hidden whitespace-nowrap',
-                rowTitleBright(emphasis) ? 'text-foreground' : 'text-(--text-2) [.task-row.active_&]:text-foreground',
-                unread && 'font-medium',
-              ),
+              cn('task-title min-w-0 flex-1 overflow-hidden whitespace-nowrap', titleTone, unread && 'font-medium'),
             )}
             {unread && (
               <span
@@ -674,19 +668,15 @@ export function TaskRow({
               {/* The status word keeps its whole width: the project and the branch give way first, and only a word longer
                 than the line itself is cut. */}
               <span className="ml-auto flex max-w-full flex-none items-center justify-end gap-1.5 overflow-hidden">
-                {/* A wait on threads is plain words like any other state; the whole row opens the thread. */}
-                {state?.word && (
+                {ownWord && (
                   <span
-                    className={cn(
-                      'task-state-word min-w-0 truncate font-medium',
-                      waits && 'task-waits',
-                      wordTone(state.tone),
-                    )}
-                    title={state.title}
+                    className={cn('task-state-word min-w-0 truncate font-medium', wordTone(ownWord.tone))}
+                    title={ownWord.title}
                   >
-                    {state.word}
+                    {ownWord.word}
                   </span>
                 )}
+                {summary && <StatusLine parts={summary} />}
                 <span className="task-marks flex flex-none items-center gap-1 empty:hidden">
                   {subthreads && <SubthreadsToggle {...subthreads} />}
                   {markers}
@@ -870,8 +860,8 @@ const INDENT_PX = 14
 const MAX_INDENT = 3
 
 /**
- * Shows or hides the threads a thread started, listed under it, with how many there are, like a folder's disclosure.
- * `attention` marks it amber while one of them needs the person, so a folded list never hides that.
+ * Shows or hides the threads a thread started, listed under it, like a folder's disclosure: a quiet chevron, since the
+ * row's status line already counts them. Its name says how many and whether one needs the person.
  */
 function SubthreadsToggle({
   count,
@@ -890,10 +880,7 @@ function SubthreadsToggle({
     <Button
       variant="ghost"
       size="xs"
-      className={cn(
-        'h-4 min-h-4 flex-none gap-0.5 rounded-(--radius-s) px-1 text-caption tabular-nums text-muted-foreground hover:bg-hover hover:text-foreground',
-        attention && 'text-need hover:text-need',
-      )}
+      className="h-4 min-h-4 flex-none rounded-(--radius-s) px-0.5 text-muted-foreground hover:bg-hover hover:text-foreground"
       aria-expanded={open}
       aria-label={attention ? `${label} · ${t('A thread needs you')}` : label}
       title={label}
@@ -904,16 +891,16 @@ function SubthreadsToggle({
       onKeyDown={(e) => e.stopPropagation()}
     >
       <ChevronRight size={11} aria-hidden className={`transition-transform${open ? ' rotate-90' : ''}`} />
-      {count}
-      {attention && <StatusGlyph status="needs-you" size={8} label={null} />}
     </Button>
   )
 }
 
 /**
  * The state word at the end of a thread row's second line, coloured when the thread needs the person, failed or works,
- * with what it is about (the request, the step, what it waits for) in its tooltip. A finished thread's unread dot says
- * it all, and an idle one says nothing, as on the phone.
+ * with what it is about (the request, the step) in its tooltip. A finished thread's unread dot says it all, and an idle
+ * one says nothing, as on the phone. A thread waiting its turn, or on threads it started that are still at work, says it
+ * with its mark alone, whose tooltip gives its place in line or what it waits on, so a list of waiting threads does not
+ * repeat one word; one of those threads asking the person or failing is said in words.
  */
 function wideState(
   task: Task,
@@ -923,14 +910,13 @@ function wideState(
   waits: WaitedThreadsLine | null,
 ): { word?: string; tone?: 'need' | 'bad' | 'run' | 'held' | 'ok' | 'accent'; title?: string } {
   if (line) return { word: line.text, tone: line.tone, title: line.text }
-  if (waits) {
+  if (waits && waits.tone !== 'quiet') {
     const word = t(waits.text, waits.values)
-    return { word, tone: waits.tone === 'quiet' ? 'run' : waits.tone, title: word }
+    return { word, tone: waits.tone, title: word }
   }
+  if (waits || status?.kind === 'waiting') return {}
   const kind = status ? statusKind(status) : null
   const tone = kind === 'needs-you' ? 'need' : kind === 'failed' ? 'bad' : kind === 'running' ? 'run' : undefined
-  if (status?.kind === 'waiting')
-    return { word: t(rowStateWord(status), status.values), tone: 'held', title: t(status.full, status.values) }
   const step = kind === 'running' && status?.kind !== 'checks' ? task.step : null
   // The row says the same word as the phone's ("Working"); the live step it is on is in the tooltip.
   const word = showsStateWord(status) ? t(status.short, status.values) : undefined
@@ -940,6 +926,32 @@ function wideState(
       ? [t(step.label), step.detail].filter(Boolean).join(' · ')
       : null
   return { word, tone, title: [word, detail].filter(Boolean).join(' · ') || undefined }
+}
+
+/** Each count's colour on a chat's status line: the running colour, softened for waiting, amber for needs you. */
+const SUMMARY_TONE: Record<StartedCountPart['kind'], string> = {
+  working: 'text-(--run)',
+  waiting: 'text-(--run) opacity-70',
+  'needs-you': 'text-need',
+}
+
+/** A chat's status line: how the threads under it stand, each count in its state's colour, "4 working · 1 needs you". */
+function StatusLine({ parts }: { parts: StartedCountPart[] }) {
+  useLanguage()
+  return (
+    <span className="task-summary flex min-w-0 items-center gap-1 overflow-hidden font-medium whitespace-nowrap">
+      {parts.map((part, index) => (
+        <Fragment key={part.kind}>
+          {index > 0 && (
+            <span className="flex-none font-normal text-muted-foreground" aria-hidden="true">
+              ·
+            </span>
+          )}
+          <span className={cn('truncate', SUMMARY_TONE[part.kind])}>{t(part.text, part.values)}</span>
+        </Fragment>
+      ))}
+    </span>
+  )
 }
 
 function otherPullRequestsNote(count?: number): string {
@@ -958,11 +970,6 @@ function OtherPullRequests({ count }: { count?: number }) {
       +{count}
     </span>
   )
-}
-/** Whether the thread waits on something other than the person, whose words then take the branch's place on its row. */
-function waitsOnWork(task: Task): boolean {
-  const wait = threadLifecycle(task, task.goalState).waiting
-  return !!wait && wait.on !== 'person'
 }
 
 /** How much of a branch's end stays when its name is cut in the middle. */
