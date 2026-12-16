@@ -2,13 +2,13 @@
 // model it runs, and the line a thread's done, archived or late start leaves.
 import { providerName } from '../providers/providers'
 import type { StatusKind } from '../tokens'
-import type { AgentEvent, AgentProvider, ReasoningEffort, StartedThread, Task } from '../types'
+import type { AgentEvent, AgentProvider, ReasoningEffort, StartedThread, Task, ThreadHold } from '../types'
 import type { TranslationValues } from '../i18n'
 import { helperModelLabel } from './helperPresentation'
 import { shownDone } from './threadDone'
 import { lifecycleChip, threadLifecycle, type LifecycleGoal, type LifecycleTask } from './threadLifecycle'
 import type { ReportTone } from './threadReport'
-import { statusKind, threadStatus } from './threadStatus'
+import { holdWaitText, statusKind, threadStatus } from './threadStatus'
 
 type Say = (text: string, values?: Record<string, string>) => string
 
@@ -80,6 +80,120 @@ export function startedState(
     return state('done', chip.label, chip.values)
   }
   return shownDone(task) ? state('done', 'Done') : state('idle')
+}
+
+/** A started thread's plain status, as its card says it. */
+export type StartedPhase =
+  | 'starting'
+  | 'working'
+  | 'waiting'
+  | 'needs-you'
+  | 'finished'
+  | 'failed'
+  | 'stopped'
+  | 'archived'
+
+/** What a started thread's row on a card shows, on the desktop and the phone, already in the reader's words. */
+export interface StartedView {
+  phase: StartedPhase
+  /** Still going or owed an answer, so it must look unlike a finished one. */
+  ongoing: boolean
+  glyph: StatusKind
+  tone: ReportTone
+  /** The status word. */
+  status: string
+  /** Why it stands there, in a few plain words. */
+  reason?: string
+  /** The whole story behind the reason (what holds the room, for how long), shown when asked. */
+  detail?: string
+}
+
+type Translate = (key: string, values?: TranslationValues) => string
+
+const PHASES: Record<StartedPhase, { glyph: StatusKind; tone: ReportTone; status: string }> = {
+  starting: { glyph: 'running', tone: 'accent', status: 'Starting' },
+  working: { glyph: 'running', tone: 'accent', status: 'Working' },
+  waiting: { glyph: 'idle', tone: 'accent', status: 'Waiting' },
+  'needs-you': { glyph: 'needs-you', tone: 'warn', status: 'Needs you' },
+  finished: { glyph: 'done', tone: 'good', status: 'Finished' },
+  failed: { glyph: 'failed', tone: 'bad', status: 'Failed' },
+  stopped: { glyph: 'idle', tone: 'muted', status: 'Stopped' },
+  archived: { glyph: 'idle', tone: 'muted', status: 'Archived' },
+}
+
+const ONGOING = new Set<StartedPhase>(['starting', 'working', 'waiting', 'needs-you'])
+
+const PERSON_REASONS = {
+  approval: 'It needs your approval',
+  input: 'It has a question for you',
+  'goal-paused': 'Its goal is paused',
+  'goal-blocked': 'Its goal needs your input',
+  'turn-limit': 'Its goal reached the turn limit',
+}
+
+/** A hold on the host as one short line; `holdWaitText` keeps the rest for the detail. */
+function holdReason(hold: ThreadHold, say: Translate): string {
+  if (hold.kind === 'command') return say('Waiting to run a command')
+  if (hold.kind === 'app') return say('Waiting for {0}', { 0: hold.app })
+  if (hold.kind !== 'room') return say('Waiting for the screen')
+  if (hold.paused) return say('Paused while the computer is busy')
+  if (hold.why === 'memory') return say('Waiting for free memory')
+  if (hold.why === 'processor') return say('Waiting for the processor')
+  if (hold.why === 'disk') return say('Waiting for disk space')
+  return say('Waiting for a free slot')
+}
+
+/**
+ * How a thread on a card stands, in five plain words (working, waiting, needs you, finished, failed; a starting,
+ * stopped or archived one says so), from the same lifecycle the list reads. A host too old to report why something
+ * waits still gives a status.
+ */
+export function startedView(
+  thread: Pick<StartedThread, 'error' | 'pending' | 'host'>,
+  task: CardTask | undefined,
+  goal: LifecycleGoal | null | undefined,
+  say: Translate,
+  now = Date.now(),
+): StartedView {
+  const view = (phase: StartedPhase, reason?: string, detail?: string): StartedView => ({
+    phase,
+    ongoing: ONGOING.has(phase),
+    glyph: PHASES[phase].glyph,
+    tone: PHASES[phase].tone,
+    status: say(PHASES[phase].status),
+    ...(reason ? { reason } : {}),
+    ...(detail && detail !== reason ? { detail } : {}),
+  })
+  if (thread.error) return view('failed', thread.error)
+  if (!task)
+    return thread.pending
+      ? view('waiting', say('Waiting for {0}', { 0: thread.host ?? '' }))
+      : view(thread.host ? 'working' : 'starting')
+  const lifecycle = threadLifecycle(task, goal, task.lifecycle)
+  const wait = lifecycle.waiting
+  if (lifecycle.state === 'archived') return view('archived')
+  if (wait?.on === 'person') {
+    const asks = wait.why !== 'goal-paused'
+    return view(asks ? 'needs-you' : 'stopped', say(PERSON_REASONS[wait.why]))
+  }
+  if (wait?.on === 'room') return view('waiting', holdReason(wait.hold, say), holdWaitText(wait.hold, say, now).line)
+  if (wait?.on === 'thread')
+    return view(
+      'waiting',
+      wait.title ? say('Waiting for “{0}”', { 0: wait.title }) : say('Waiting for another thread'),
+    )
+  if (wait?.on === 'limit') return view('waiting', say('Waiting for usage to reset'))
+  if (wait?.on === 'checks')
+    return view('waiting', say('Waiting for checks'), wait.names?.length ? wait.names.join(', ') : undefined)
+  if (lifecycle.state === 'delivered' || lifecycle.state === 'verified') {
+    const chip = lifecycleChip(lifecycle)
+    return view('finished', say(chip.label, chip.values))
+  }
+  if (lifecycle.outcome === 'failed') return view('failed')
+  if (lifecycle.outcome === 'finished') return view('finished')
+  if (lifecycle.outcome === 'stopped') return view(shownDone(task) ? 'finished' : 'stopped')
+  if (lifecycle.state === 'queued') return shownDone(task) ? view('finished') : view('waiting', say('Not started yet'))
+  return view('working', lifecycle.goal ? say('Working toward its goal') : undefined)
 }
 
 export type ThreadNoteEvent = Extract<

@@ -2,7 +2,7 @@ import { threadQuestionEnd } from '@ramu/shared/chat/threadQuestions'
 import { PLAN_STEPS, planDone } from '@ramu/shared/chat/planSteps'
 import {
   leadProvider,
-  startedState,
+  startedView,
   threadModelWords,
   threadNote,
   type ThreadNoteEvent,
@@ -1421,6 +1421,8 @@ function StartedThreadsCard({
         ? say('Started a thread')
         : say('Started {0} threads', { '0': threads.length })
   const open = openStartedIds(threads, store.chats, chat.computerId)
+  const single =
+    threads.length === 1 ? { live: startedLive(threads[0]!, store.chats, chat.computerId) } : undefined
   const canAct = !store.computers.some((pc) => pc.id === chat.computerId && pc.access === 'viewer')
   const failed = (reason: unknown) =>
     showError(reason instanceof Error ? reason.message : String(reason), { again: true })
@@ -1472,119 +1474,201 @@ function StartedThreadsCard({
             }
           : {})}
       />
-      {threads.map((thread, index) => {
-        const live = startedLive(thread, store.chats, chat.computerId)
-        const waitHold =
-          live?.hold && (live.hold.kind === 'room' || live.hold.kind === 'command')
-            ? holdWaitText(live.hold, say)
-            : null
-        const state = startedState(thread, live, live ? (live.goal ?? live.goalState) : undefined)
-        const following = canAct && live && !unfollowed.has(live.taskId) && followsStarted(live, chat.taskId)
-        const reporting = !!live && !letGo.has(live.taskId) && reportsBack(live)
-        const go = live
-          ? () => {
-              router.push({
-                pathname: '/chat/[id]',
-                params: { id: latestStore().resolveChat(chat.computerId, live.taskId) },
-              })
-            }
-          : undefined
-        const name = live?.title || thread.title
-        const offer = canAct && live && reporting ? () => offerStopReporting(live.taskId, name) : undefined
-        const provider = leadProvider(live, thread.provider)
-        const model = threadModelWords({ name, model: thread.model, effort: thread.effort, provider }, say)
-        const rest = [
-          thread.host ? say('on {0}', { '0': thread.host }) : '',
-          waitHold?.line ?? '',
-          thread.pending ? say('Waiting for {0}', { '0': thread.host ?? '' }) : '',
-          live && !reporting ? say("Doesn't report back") : '',
-        ]
-        return (
-          <View key={thread.taskId || index}>
-            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Pressable
-                onPress={go}
-                onLongPress={offer}
-                delayLongPress={350}
-                disabled={!go && !offer}
-                accessibilityRole={go ? 'button' : undefined}
-                accessibilityActions={offer ? [{ name: 'stopReporting', label: say("Don't report back") }] : undefined}
-                onAccessibilityAction={(event) => event.nativeEvent.actionName === 'stopReporting' && offer?.()}
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: space.s,
-                  minHeight: 44,
-                  paddingHorizontal: space.m,
-                }}
-              >
-                <View style={{ width: 16, alignItems: 'center' }}>
-                  <StatusGlyph status={state.glyph} label={null} />
-                </View>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-                    <T size={font.control} numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
-                      {name}
-                    </T>
-                    {state.label ? (
-                      <T size={font.caption} tone={cardTone(state.tone)}>
-                        {say(state.label, state.values)}
-                      </T>
+      <View style={{ gap: space.xs, paddingHorizontal: space.xs, paddingBottom: space.xs }}>
+        {threads.map((thread, index) => {
+          const live = startedLive(thread, store.chats, chat.computerId)
+          const following = canAct && live && !unfollowed.has(live.taskId) && followsStarted(live, chat.taskId)
+          const reporting = !!live && !letGo.has(live.taskId) && reportsBack(live)
+          const name = live?.title || thread.title
+          return (
+            <StartedThreadRow
+              key={thread.taskId || index}
+              thread={thread}
+              live={live}
+              name={name}
+              reporting={reporting}
+              onOpen={
+                live
+                  ? () => {
+                      router.push({
+                        pathname: '/chat/[id]',
+                        params: { id: latestStore().resolveChat(chat.computerId, live.taskId) },
+                      })
+                    }
+                  : undefined
+              }
+              onOffer={canAct && live && reporting ? () => offerStopReporting(live.taskId, name) : undefined}
+              actions={
+                (live && !single) || following ? (
+                  <>
+                    {live && !single ? <ReviewChanges thread={live} filled /> : null}
+                    {following ? (
+                      <CardAction
+                        label={say('Unfollow')}
+                        accessibilityLabel={say('Stop following {0}', { 0: name })}
+                        hint={say('Its reports no longer come to this thread')}
+                        onPress={() => unfollow(live.taskId)}
+                        primary
+                      />
                     ) : null}
-                  </View>
-                  {thread.error ? (
-                    <T size={font.caption} tone="bad" numberOfLines={2}>
-                      {thread.error}
-                    </T>
-                  ) : (
-                    <ThreadDetails
-                      before={thread.projectName}
-                      provider={model ? provider : undefined}
-                      words={[model, ...rest].filter(Boolean).join(' · ')}
-                    />
-                  )}
-                </View>
-              </Pressable>
-              {following ? (
-                <Button
-                  kind="ghost"
-                  size="sm"
-                  title={say('Unfollow')}
-                  accessibilityLabel={say('Stop following {0}', { 0: name })}
-                  accessibilityHint={say('Its reports no longer come to this thread')}
-                  onPress={() => unfollow(live.taskId)}
-                  style={{ marginRight: space.s }}
-                />
-              ) : null}
-            </View>
-            {live ? (
-              // Under the row's text, so a narrow screen keeps the title whole.
-              <ReviewChanges thread={live} style={{ paddingLeft: space.m + 16 + space.s }} />
+                  </>
+                ) : null
+              }
+            />
+          )
+        })}
+      </View>
+      <CardActions>
+        {single && single.live ? <ReviewChanges thread={single.live} filled /> : null}
+        {canAct && undone ? (
+          <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.s, paddingVertical: space.m }}>
+            {say('Undone')}
+          </T>
+        ) : canAct && open.length ? (
+          <>
+            {anyStoppable(threads, store.chats, chat.computerId) ? (
+              <CardAction
+                label={open.length > 1 ? say('Stop all') : say('Stop')}
+                icon={Square}
+                onPress={() => act(false)}
+                busy={busy}
+                primary
+              />
             ) : null}
-          </View>
-        )
-      })}
-      {canAct && (undone || open.length) ? (
-        <CardActions>
-          {undone ? (
-            <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.s, paddingVertical: space.m }}>
-              {say('Undone')}
-            </T>
-          ) : (
-            <>
-              {anyStoppable(threads, store.chats, chat.computerId) ? (
-                <CardAction label={say('Stop')} icon={Square} onPress={() => act(false)} busy={busy} />
-              ) : null}
-              <CardAction label={say('Undo')} icon={Undo2} onPress={confirmUndo} busy={busy} />
-            </>
-          )}
-        </CardActions>
-      ) : null}
+            <CardAction
+              label={open.length > 1 ? say('Undo all') : say('Undo')}
+              icon={Undo2}
+              onPress={confirmUndo}
+              busy={busy}
+              primary
+            />
+          </>
+        ) : null}
+      </CardActions>
     </TranscriptCard>
   )
 }
+
+/**
+ * One started thread, as on the desktop: its status glyph, its title on up to two lines with the status word beside it,
+ * where it runs and on what, why it stands there (a press opens the whole story), then its actions. One still going or
+ * owed an answer sits on a wash and reads brighter than a finished one.
+ */
+function StartedThreadRow({
+  thread,
+  live,
+  name,
+  reporting,
+  onOpen,
+  onOffer,
+  actions,
+}: {
+  thread: import('@ramu/shared/types').StartedThread
+  live: Chat | undefined
+  name: string
+  reporting: boolean
+  onOpen?: () => void
+  onOffer?: () => void
+  actions: ReactNode
+}) {
+  const say = useSay()
+  const { c } = useTheme()
+  const [expanded, setExpanded] = useState(false)
+  const view = startedView(thread, live, live ? (live.goal ?? live.goalState) : undefined, say)
+  const provider = leadProvider(live, thread.provider)
+  const model = threadModelWords({ name, model: thread.model, effort: thread.effort, provider }, say)
+  const words = [
+    model,
+    thread.host ? say('on {0}', { '0': thread.host }) : '',
+    live && !reporting ? say("Doesn't report back") : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const wash = !view.ongoing ? undefined : view.phase === 'needs-you' ? c.needWash : c.accentWash
+  const reasonTone = view.phase === 'failed' ? 'bad' : view.phase === 'needs-you' ? 'need' : 'text2'
+  const expandable = !!view.detail || (view.reason?.length ?? 0) > LONG_STARTED_REASON
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        gap: space.s,
+        paddingHorizontal: space.s,
+        paddingVertical: space.s,
+        borderRadius: radius.control,
+        backgroundColor: wash,
+      }}
+    >
+      <View style={{ width: 16, height: 20, alignItems: 'center', justifyContent: 'center' }}>
+        <StatusGlyph status={view.glyph} label={null} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0, gap: space.xs }}>
+        <Pressable
+          onPress={onOpen}
+          onLongPress={onOffer}
+          delayLongPress={350}
+          disabled={!onOpen && !onOffer}
+          accessibilityRole={onOpen ? 'button' : undefined}
+          accessibilityActions={onOffer ? [{ name: 'stopReporting', label: say("Don't report back") }] : undefined}
+          onAccessibilityAction={(event) => event.nativeEvent.actionName === 'stopReporting' && onOffer?.()}
+          style={{ gap: 2 }}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.s }}>
+            <T
+              size={font.control}
+              weight={view.ongoing ? '600' : '400'}
+              tone={view.ongoing ? 'text' : 'text2'}
+              numberOfLines={2}
+              style={{ flex: 1, minWidth: 0 }}
+            >
+              {name}
+            </T>
+            <T size={font.caption} weight="600" tone={cardTone(view.tone)} style={{ marginTop: 1 }}>
+              {view.status}
+            </T>
+          </View>
+          <ThreadDetails
+            before={thread.projectName}
+            provider={model ? provider : undefined}
+            words={words}
+            lines={1}
+          />
+        </Pressable>
+        {view.reason ? (
+          <Pressable
+            disabled={!expandable}
+            onPress={() => {
+              tap()
+              setExpanded((value) => !value)
+            }}
+            accessibilityRole={expandable ? 'button' : undefined}
+            accessibilityState={expandable ? { expanded } : undefined}
+            hitSlop={8}
+            style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.xs }}
+          >
+            <T size={font.caption} tone={reasonTone} numberOfLines={expanded ? undefined : 2} style={{ flexShrink: 1 }}>
+              {view.reason}
+            </T>
+            {expandable ? (
+              <View style={{ marginTop: 3 }}>
+                <Disclosure open={expanded} size={12} color={c.text2} flip />
+              </View>
+            ) : null}
+          </Pressable>
+        ) : null}
+        {expanded && view.detail ? (
+          <T size={font.caption} tone="text2" selectable>
+            {view.detail}
+          </T>
+        ) : null}
+        {actions ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>{actions}</View> : null}
+      </View>
+    </View>
+  )
+}
+
+/** A reason longer than this is clamped until opened. */
+const LONG_STARTED_REASON = 90
 
 const REPORT_TITLES: Record<import('@ramu/shared/types').ThreadReportOutcome, string> = {
   completed: '{0} finished',

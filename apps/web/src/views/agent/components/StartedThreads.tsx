@@ -7,9 +7,9 @@ import {
   requestProgress,
   requestSections,
 } from '@ramu/shared/chat/requestReport'
-import { Row } from '@/components/list-row'
 import { StatusGlyph } from '@/components/status-glyph'
 import {
+  ChevronDown,
   CircleAlert,
   ExternalLink,
   Eye,
@@ -44,8 +44,8 @@ import {
   type ReportTone,
 } from '@ramu/shared/chat/threadReport'
 import { pullRequestRepo, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
-import { holdWaitText } from '@ramu/shared/chat/threadStatus'
-import { leadProvider, startedState, threadModelWords } from '@ramu/shared/chat/threadCard'
+import { leadProvider, startedView, threadModelWords, type StartedPhase } from '@ramu/shared/chat/threadCard'
+import { cn } from 'cn'
 import { providerName } from '@ramu/shared/providers/providers'
 import { ProviderIcon } from '../../../models/ProviderIcon'
 import type {
@@ -206,8 +206,6 @@ const ROUTING_SIZE: Record<NonNullable<StartedThread['routing']>['size'], string
 export function ThreadsStartedCard({ threads, request }: { threads: StartedThread[]; request?: ReportRequest }) {
   useLanguage()
   const ws = useWorkspace()
-  const host = useHost()
-  const { canWrite, viewOnly } = useHostWriteAccess()
   const followed = threads.every((thread) => thread.followed)
   const tasks = threads.flatMap((thread) => {
     const task = thread.taskId && !thread.host ? ws.tasks.find((each) => each.id === thread.taskId) : undefined
@@ -216,6 +214,7 @@ export function ThreadsStartedCard({ threads, request }: { threads: StartedThrea
   const progress = request
     ? requestProgress(tasks.map((task) => threadLifecycle(task, task.goalState, task.lifecycle)))
     : null
+  const local = threads.length === 1 ? tasks[0] : undefined
   const title = request
     ? request.text
     : followed
@@ -225,11 +224,12 @@ export function ThreadsStartedCard({ threads, request }: { threads: StartedThrea
       : threads.length === 1
         ? t('Started a thread')
         : t('Started {0} threads', { '0': threads.length })
+  const single = threads.length === 1
   return (
     <TranscriptCard label={title} data-started-threads="" {...(request ? { 'data-request': '' } : {})}>
       <CardHeader
         icon={<GitFork />}
-        title={title}
+        title={request ? <span className="line-clamp-2 whitespace-normal">{title}</span> : title}
         {...(request
           ? {
               trailing: (
@@ -242,97 +242,176 @@ export function ThreadsStartedCard({ threads, request }: { threads: StartedThrea
             }
           : {})}
       />
-      <ul className="m-0 flex list-none flex-col px-1.5 pt-0 pb-1">
-        {threads.map((thread, index) => {
-          const task = thread.taskId && !thread.host ? ws.tasks.find((each) => each.id === thread.taskId) : undefined
-          const state = startedState(thread, task, task?.goalState)
-          const waitHold =
-            task?.hold && (task.hold.kind === 'room' || task.hold.kind === 'command')
-              ? holdWaitText(task.hold, t)
-              : null
-          const routing = thread.routing
-            ? [
-                thread.routing.model,
-                t(ROUTING_SIZE[thread.routing.size]),
-                thread.routing.why === 'room'
-                  ? t('its provider has the most room')
-                  : thread.routing.why === 'rule'
-                    ? t('your model for this size')
-                    : thread.routing.why === 'allowed'
-                      ? t('on a provider you allow')
-                      : thread.routing.why === 'fallback'
-                        ? t('nothing in Models Ramu may pick fits, so it stays on this thread’s model')
-                        : '',
-                thread.routing.fromList && thread.routing.why !== 'fallback' ? t('from Models Ramu may pick') : '',
-              ]
-                .filter(Boolean)
-                .join(' · ')
-            : ''
-          const name = task?.title || thread.title
-          const provider = leadProvider(task, thread.provider)
-          const model = threadModelWords({ name, model: thread.model, effort: thread.effort, provider }, t)
-          // One line: where it runs and on what, then what is left to say; the state word stands at the end.
-          const details: ReactNode[] = [
-            thread.projectName,
-            thread.host ? t('on {0}', { '0': thread.host }) : '',
-            model && provider ? <ProviderMark key="model" provider={provider} words={model} /> : model,
-            waitHold?.line ?? '',
-            thread.pending ? t('Waiting for {0}', { '0': thread.host ?? '' }) : '',
-            task && !parentThreadId(task) ? t("Doesn't report back") : '',
-          ].filter(Boolean)
-          const reason = thread.error ? (
-            <span className="text-bad">{thread.error}</span>
-          ) : (
-            details.map((detail, at) => (
-              <Fragment key={at}>
-                {at ? ' · ' : ''}
-                {detail}
-              </Fragment>
-            ))
-          )
-          const reporting = !!task && !viewOnly && !!parentThreadId(task)
-          return (
-            <li key={thread.taskId || index} className="group/started flex min-w-0 items-center">
-              <Row
-                className="min-w-0 flex-1"
-                lead={<StatusGlyph status={state.glyph} label={null} />}
-                title={name}
-                reason={reason}
-                meta={
-                  state.label ? <span className={TONE[state.tone]}>{t(state.label, state.values)}</span> : undefined
-                }
-                tooltip={[waitHold?.line ?? '', routing, thread.error ?? ''].filter(Boolean).join('\n')}
-                {...(task ? { onClick: () => ws.openTask(task.id) } : {})}
-              />
-              {task && <ReviewChangesButton taskId={task.id} />}
-              {reporting && (
-                <Menu
-                  label={t('Actions for {0}', { '0': name })}
-                  icon={<MoreHorizontal size={14} />}
-                  className={`${ICON_BUTTON_CLASS} opacity-0 group-hover/started:opacity-100 group-focus-within/started:opacity-100 aria-expanded:opacity-100`}
-                  align="end"
-                  items={[
-                    {
-                      key: 'stop-reporting',
-                      label: (
-                        <>
-                          <MessageSquareOff size={14} /> {t("Don't report back")}
-                        </>
-                      ),
-                      title: t('It becomes your own thread and keeps running if this thread stops'),
-                      onSelect: () => {
-                        if (canWrite()) stopReporting(host.invoke, task.id, t("Don't report back"))
-                      },
-                    },
-                  ]}
-                />
-              )}
-            </li>
-          )
-        })}
+      <ul className="m-0 flex list-none flex-col gap-1 px-1.5 pt-0 pb-1.5">
+        {threads.map((thread, index) => (
+          <StartedRow key={thread.taskId || index} thread={thread} review={!single} />
+        ))}
       </ul>
-      <StartedThreadsActions threads={threads} row />
+      <StartedThreadsActions threads={threads}>
+        {single && local ? <ReviewChangesButton taskId={local.id} filled /> : null}
+      </StartedThreadsActions>
     </TranscriptCard>
+  )
+}
+
+/** The wash behind a thread still going or owed an answer, so it never reads like a finished one. */
+const ONGOING_WASH: Partial<Record<StartedPhase, string>> = {
+  starting: 'bg-brand-wash',
+  working: 'bg-brand-wash',
+  waiting: 'bg-brand-wash',
+  'needs-you': 'bg-(--need-wash)',
+}
+
+/** A reason longer than this is clamped until opened. */
+const LONG_REASON = 90
+
+/**
+ * One started thread: its status glyph, its title on up to two lines with the status word beside it, where it runs and
+ * on what, why it stands there (opening to the whole story), and in a card of several threads its Review changes.
+ */
+function StartedRow({ thread, review }: { thread: StartedThread; review: boolean }) {
+  const ws = useWorkspace()
+  const host = useHost()
+  const { canWrite, viewOnly } = useHostWriteAccess()
+  const [open, setOpen] = useState(false)
+  const task = thread.taskId && !thread.host ? ws.tasks.find((each) => each.id === thread.taskId) : undefined
+  const view = startedView(thread, task, task?.goalState, t)
+  const routing = thread.routing
+    ? [
+        thread.routing.model,
+        t(ROUTING_SIZE[thread.routing.size]),
+        thread.routing.why === 'room'
+          ? t('its provider has the most room')
+          : thread.routing.why === 'rule'
+            ? t('your model for this size')
+            : thread.routing.why === 'allowed'
+              ? t('on a provider you allow')
+              : thread.routing.why === 'fallback'
+                ? t('nothing in Models Ramu may pick fits, so it stays on this thread’s model')
+                : '',
+        thread.routing.fromList && thread.routing.why !== 'fallback' ? t('from Models Ramu may pick') : '',
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : ''
+  const name = task?.title || thread.title
+  const provider = leadProvider(task, thread.provider)
+  const model = threadModelWords({ name, model: thread.model, effort: thread.effort, provider }, t)
+  // One line: where it runs and on what.
+  const meta: ReactNode[] = [
+    thread.projectName,
+    model && provider ? <ProviderMark key="model" provider={provider} words={model} /> : model,
+    thread.host ? t('on {0}', { '0': thread.host }) : '',
+    task && !parentThreadId(task) ? t("Doesn't report back") : '',
+  ].filter(Boolean)
+  const reporting = !!task && !viewOnly && !!parentThreadId(task)
+  const words = (
+    <>
+      <span
+        className={cn(
+          'line-clamp-2 [overflow-wrap:anywhere]',
+          view.ongoing ? 'font-semibold text-foreground' : 'font-normal text-muted-foreground',
+        )}
+        data-started-title=""
+      >
+        {name}
+      </span>
+      <span
+        className="block max-w-full truncate text-caption font-normal text-muted-foreground"
+        title={routing || undefined}
+        data-started-meta=""
+      >
+        {meta.map((detail, at) => (
+          <Fragment key={at}>
+            {at ? ' · ' : ''}
+            {detail}
+          </Fragment>
+        ))}
+      </span>
+    </>
+  )
+  const reasonTone = view.phase === 'failed' ? 'text-bad' : view.phase === 'needs-you' ? 'text-need' : 'text-soft'
+  const expandable = !!view.detail || (view.reason?.length ?? 0) > LONG_REASON
+  return (
+    <li
+      className={cn('group/started flex min-w-0 gap-2 rounded-(--radius-s) px-2 py-1.5', ONGOING_WASH[view.phase])}
+      data-phase={view.phase}
+    >
+      <span className="grid h-5 w-4 flex-none place-items-center" aria-hidden="true">
+        <StatusGlyph status={view.glyph} label={null} />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
+        <div className="flex w-full min-w-0 items-start gap-2">
+          {task ? (
+            <Button
+              variant="link"
+              className="h-auto min-w-0 flex-1 flex-col items-start gap-0 p-0 text-left whitespace-normal hover:no-underline"
+              title={t('Open thread')}
+              onClick={() => ws.openTask(task.id)}
+            >
+              {words}
+            </Button>
+          ) : (
+            <div className="min-w-0 flex-1">{words}</div>
+          )}
+          <span className={cn('flex-none text-caption font-medium', TONE[view.tone])} data-started-state="">
+            {view.status}
+          </span>
+          {reporting && (
+            <Menu
+              label={t('Actions for {0}', { '0': name })}
+              icon={<MoreHorizontal size={14} />}
+              className={`${ICON_BUTTON_CLASS} -my-0.5 opacity-0 group-hover/started:opacity-100 group-focus-within/started:opacity-100 aria-expanded:opacity-100`}
+              align="end"
+              items={[
+                {
+                  key: 'stop-reporting',
+                  label: (
+                    <>
+                      <MessageSquareOff size={14} /> {t("Don't report back")}
+                    </>
+                  ),
+                  title: t('It becomes your own thread and keeps running if this thread stops'),
+                  onSelect: () => {
+                    if (canWrite()) stopReporting(host.invoke, task.id, t("Don't report back"))
+                  },
+                },
+              ]}
+            />
+          )}
+        </div>
+        {view.reason &&
+          (expandable ? (
+            <Button
+              variant="link"
+              className={cn(
+                'h-auto max-w-full items-start gap-1 p-0 text-left text-caption font-normal whitespace-normal hover:no-underline',
+                reasonTone,
+              )}
+              aria-expanded={open}
+              onClick={() => setOpen(!open)}
+              data-started-reason=""
+            >
+              <span className={cn('min-w-0 [overflow-wrap:anywhere]', !open && 'line-clamp-2')}>{view.reason}</span>
+              <ChevronDown
+                size={12}
+                className={cn('mt-0.5 flex-none transition-transform', open && 'rotate-180')}
+                aria-hidden="true"
+              />
+            </Button>
+          ) : (
+            <span className={cn('text-caption [overflow-wrap:anywhere]', reasonTone)} data-started-reason="">
+              {view.reason}
+            </span>
+          ))}
+        {open && view.detail && (
+          <span className="text-caption text-muted-foreground [overflow-wrap:anywhere]" data-started-detail="">
+            {view.detail}
+          </span>
+        )}
+        {review && task && <ReviewChangesButton taskId={task.id} filled />}
+      </div>
+    </li>
   )
 }
 
@@ -340,7 +419,7 @@ export function ThreadsStartedCard({ threads, request }: { threads: StartedThrea
  * A thread's Review changes with its line counts: its review opens beside this chat, without going to that thread.
  * Absent while there is nothing to review.
  */
-function ReviewChangesButton({ taskId }: { taskId: string | null }) {
+function ReviewChangesButton({ taskId, filled = false }: { taskId: string | null; filled?: boolean }) {
   const ws = useWorkspace()
   const changes = useThreadChanges(taskId)
   const [overrides] = useShortcutOverrides()
@@ -351,9 +430,9 @@ function ReviewChangesButton({ taskId }: { taskId: string | null }) {
   const label = t('Review changes')
   return (
     <Button
-      variant="ghost"
+      variant={filled ? 'secondary' : 'ghost'}
       size="xs"
-      className="flex-none font-normal text-muted-foreground"
+      className={filled ? 'flex-none' : 'flex-none font-normal text-muted-foreground'}
       title={keys && shown && isConversation(shown) ? `${label} (${formatKeys(keys)})` : label}
       onClick={changes.open}
       data-review-changes=""
@@ -365,20 +444,10 @@ function ReviewChangesButton({ taskId }: { taskId: string | null }) {
 }
 
 /**
- * Stop and Undo for threads an agent started by itself: Stop ends what they are doing now, Undo also marks them done.
- * Gone once every one of them is done or archived.
+ * The card's foot: what leads it, then Stop and Undo for threads an agent started by itself. Stop ends what they are
+ * doing now, Undo also marks them done; both are gone once every one of them is done or archived.
  */
-export function StartedThreadsActions({
-  threads,
-  stop = true,
-  row = false,
-}: {
-  threads: StartedThread[]
-  /** Offer Stop as well as Undo; off where each thread's own card has its Stop. */
-  stop?: boolean
-  /** Drawn as the card's action row rather than beside a heading. */
-  row?: boolean
-}) {
+function StartedThreadsActions({ threads, children }: { threads: StartedThread[]; children?: ReactNode }) {
   useLanguage()
   const ws = useWorkspace()
   const host = useHost()
@@ -390,7 +459,6 @@ export function StartedThreadsActions({
     const task = ws.task(thread.taskId)
     return task && !task.doneAt && task.status !== 'archived'
   })
-  if (!undone && !open.length) return null
   // Stop is for threads with something to stop: one at work, asking, or waiting on its host. A thread that finished its
   // turn has nothing left for it.
   const stoppable = open.some((thread) => {
@@ -410,32 +478,32 @@ export function StartedThreadsActions({
       .catch((error) => notifyError(errorText(error), undo ? t('Undo') : t('Stop')))
       .finally(() => setBusy(false))
   }
-  const buttons = undone ? (
-    <span className="px-2 text-caption text-muted-foreground">{t('Undone')}</span>
-  ) : (
-    <>
-      {stop && stoppable && (
-        <Button variant="ghost" size="xs" disabled={busy || viewOnly} onClick={() => act(false)}>
-          <Square data-icon="inline-start" />
-          {t('Stop')}
-        </Button>
-      )}
-      <Button
-        variant="ghost"
-        size="xs"
-        disabled={busy || viewOnly}
-        title={t('Stops them and marks them done')}
-        onClick={() => act(true)}
-      >
-        <Undo2 data-icon="inline-start" />
-        {t('Undo')}
-      </Button>
-    </>
-  )
-  return row ? (
-    <CardActions>{buttons}</CardActions>
-  ) : (
-    <span className="flex flex-none items-center gap-1">{buttons}</span>
+  return (
+    <CardActions>
+      {children}
+      {undone ? (
+        <span className="px-2 text-caption text-muted-foreground">{t('Undone')}</span>
+      ) : open.length ? (
+        <>
+          {stoppable && (
+            <Button variant="secondary" size="xs" disabled={busy || viewOnly} onClick={() => act(false)}>
+              <Square data-icon="inline-start" />
+              {open.length > 1 ? t('Stop all') : t('Stop')}
+            </Button>
+          )}
+          <Button
+            variant="secondary"
+            size="xs"
+            disabled={busy || viewOnly}
+            title={t('Stops them and marks them done')}
+            onClick={() => act(true)}
+          >
+            <Undo2 data-icon="inline-start" />
+            {open.length > 1 ? t('Undo all') : t('Undo')}
+          </Button>
+        </>
+      ) : null}
+    </CardActions>
   )
 }
 

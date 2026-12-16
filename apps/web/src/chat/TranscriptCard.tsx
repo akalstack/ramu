@@ -161,7 +161,7 @@ export function CardActions({
   useLanguage()
   if (!children && !more) return null
   return (
-    <div className="-mt-1 flex min-w-0 flex-wrap items-center gap-1 px-1.5 pb-1.5" data-card-actions="">
+    <div className="-mt-1 flex min-w-0 flex-wrap items-center gap-1 px-1.5 pb-1.5 empty:hidden" data-card-actions="">
       {children}
       {more && (
         <Button
