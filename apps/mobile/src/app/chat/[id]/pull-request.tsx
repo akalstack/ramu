@@ -214,6 +214,8 @@ export default function PullRequestScreen() {
     url: string
     /** Opened to ask someone to review it, so the reviewers come up first. */
     ask?: string
+    /** Opened by Merge on a report card, so the merge choices come up. */
+    merge?: string
   }>()
   const { repoId, url } = params
   const chat = useChat(params.id)
@@ -291,7 +293,7 @@ export default function PullRequestScreen() {
   const [refreshing, setRefreshing] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [merging, setMerging] = useState(false)
+  const [merging, setMerging] = useState(params.merge === '1')
   const [people, setPeople] = useState<PullRequestPickerKind | null>(params.ask === 'reviewers' ? 'reviewers' : null)
   const [revision, setRevision] = useState(0)
   const clearPeople = useCallback(() => setPeople(null), [])

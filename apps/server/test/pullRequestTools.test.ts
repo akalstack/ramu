@@ -63,7 +63,7 @@ it('follows a linked pull request checked out here unless another thread follows
   expect(JSON.parse(reply.content[0]!.text)).toEqual({ linked: [], following: false })
 })
 
-function opening(access: 'full' | 'edits', allowed = true, repos = ['web']) {
+function opening(access: 'full' | 'edits', allowed = true, repos = ['web'], availability?: 'signed-out') {
   const tools = new Map<string, (args: Record<string, unknown>, extra: { signal: AbortSignal }) => Promise<Reply>>()
   const server = { registerTool: (name: string, _def: unknown, run: never) => tools.set(name, run) }
   const asked = vi.fn(async () => allowed)
@@ -87,6 +87,7 @@ function opening(access: 'full' | 'edits', allowed = true, repos = ['web']) {
     {
       draft: async () => ({ title: 'x', body: 'y', base: 'main', branch: 'fix-login', issue: null }),
       create,
+      ...(availability ? { availability: async () => availability } : {}),
     },
   )
   const call = async (args: Record<string, unknown>) => {
@@ -125,6 +126,13 @@ it('opens a pull request through Ramu’s own path, moving commits off the base 
   expect(await opening('full', true, ['api', 'web']).call({ title: 't', body: 'b' })).toEqual({
     error: 'Pass repository, one of: api, web.',
   })
+})
+
+it('pushes and asks nothing where the repository’s service cannot be used', async () => {
+  const signedOut = opening('edits', true, ['web'], 'signed-out')
+  expect(await signedOut.call({ title: 't', body: 'b' })).toMatchObject({ opened: false })
+  expect(signedOut.asked).not.toHaveBeenCalled()
+  expect(signedOut.create).not.toHaveBeenCalled()
 })
 
 const thread = (

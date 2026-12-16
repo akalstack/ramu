@@ -19,6 +19,7 @@ import {
   ciRunLogs,
   listPullRequests as listForgePullRequests,
 } from './workspace/forge'
+import { finishedWorkInstruction } from './workspace/finishedWork'
 import { NO_PROJECT_GUIDE, projectFactsText } from './workspace/projectCreate'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import { TEST_DEVICE_GUIDE, TestDevices, testDeviceList } from './testDevice/testDevices'
@@ -2311,6 +2312,24 @@ forgeTriggers.liveRoot = (root) => livePullRequests.isLive(root)
 pullRequestWatches.liveRoot = (root) => livePullRequests.isLive(root)
 pullRequestWatches.drafts = pullRequestDrafts
 pullRequestWatches.index = pullRequestIndex
+pullRequestWatches.ready = {
+  tell: (pr, sessionId) => {
+    const id = `ready:${pr.url}`
+    // A review notice: apps already shipped open its pull request.
+    notices.raise({
+      id,
+      kind: 'review',
+      taskId: agents.get(sessionId).taskId,
+      sessionId,
+      title: `#${pr.number} ${pr.title}`,
+      body: 'Ready to merge',
+      url: pr.url,
+      at: Date.now(),
+    })
+    void mobilePush.deliverAlert({ id, kind: 'review', body: 'A pull request is ready to merge.' }).catch(() => {})
+  },
+  settle: (url) => notices.dismiss(`ready:${url}`),
+}
 pullRequestWrites.linked = (taskId) =>
   pullRequestIndex
     .linksOf(workspace.getTask(taskId))
@@ -2504,6 +2523,10 @@ agents.rulesInstructions = (session) => {
         ? NO_PROJECT_GUIDE
         : projectFactsText(workspace.projectConfiguration(project).config)
   return [rules.instructions(project, session.provider), facts].filter(Boolean).join('\n\n') || undefined
+}
+agents.finishedWorkInstructions = (session) => {
+  const project = projectOf(session)
+  return project && project !== NO_PROJECT ? finishedWorkInstruction(workspace, project) : undefined
 }
 agents.mcpDestination = (session, settings) => {
   const project = projectOf(session)
@@ -2940,6 +2963,7 @@ threads.quiet.waits = {
   runningHeavy: (taskId) => commandQueue.runningTasks().has(taskId),
   commands: (taskId) => terminals.listBackground(taskId),
 }
+threads.followsPullRequest = (sessionId) => pullRequestWatches.follows(sessionId)
 threads.releaseWorktree = (taskId) => releaseThreadWorktrees(taskId, false)
 threads.deliveries = {
   delivered: (taskId) => {
@@ -4074,6 +4098,12 @@ const mcpHttp = createServer(async (req, res) => {
         origin.run({ network: false }, () =>
           dispatcher.invoke('forge.pullRequestDraft', [taskId, repoId]),
         ) as Promise<PullRequestDraft>,
+      availability: async (taskId, repoId) =>
+        (
+          (await origin.run({ network: false }, () =>
+            dispatcher.invoke('forge.pullRequest', [taskId, repoId]),
+          )) as ForgeStatus
+        ).availability,
       create: (taskId, repoId, input) =>
         origin.run({ network: false }, () =>
           dispatcher.invoke('forge.createPullRequest', [taskId, repoId, input]),

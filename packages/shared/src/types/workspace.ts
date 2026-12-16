@@ -26,6 +26,15 @@ export interface Project {
   reachable?: false
 }
 
+/** What happens to a thread's finished code change in a project. */
+export type FinishedWork = 'pull-request' | 'branch'
+
+/** A project's finished work setting: what the person chose (null: nothing yet) and what applies until then. */
+export interface ProjectFinishedWork {
+  choice: FinishedWork | null
+  fallback: FinishedWork
+}
+
 /** A saved command for a project, run from the window bar in a new terminal at the chat's workspace. */
 export interface ProjectAction {
   id: string

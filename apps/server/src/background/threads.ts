@@ -1089,6 +1089,8 @@ export class ThreadService {
 
   /** Removes a thread's clean worktree, keeping any branch that holds commits of its own; false when it stays. */
   releaseWorktree?: (taskId: string) => Promise<boolean>
+  /** Supplied by the host: whether this session follows a pull request that is still open. */
+  followsPullRequest?: (sessionId: string) => boolean
 
   /** What the host knows about a thread's work; set once the host has it. */
   deliveries?: {
@@ -7082,6 +7084,8 @@ With continue (the default), a thread with no project moves into this project wh
     // Reopened and given nothing new since: whoever reopened it wants it open.
     if (this.lastUserSeq(session.id) <= this.workspace.getAppState<number>(`${STAYS_OPEN}${task.id}`, -1)) return false
     if (this.agents.list(task.id).some((entry) => entry.inputSummary?.count)) return false
+    // Done would pause its queue, so failing checks and review comments on its open pull request would sit unread.
+    if (this.followsPullRequest?.(session.id)) return false
     // It waits on threads of its own: one it started that is still open, or a reply to a message it sent.
     return !this.db
       .prepare(
