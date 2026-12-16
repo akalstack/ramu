@@ -1,3 +1,5 @@
+import { MAX_FALLBACKS, nextFallbackRow } from '@ramu/shared/providers/fallbackRows'
+import type { ProviderConfiguration } from '@ramu/shared/providers/providers'
 import type { AgentModel, FallbackStep, ModelPreferences, ModelStep, ProviderCatalog } from '@ramu/shared/types'
 import { modelStepLabel } from '@ramu/shared/providers/providers'
 
@@ -5,7 +7,7 @@ import { modelStepLabel } from '@ramu/shared/providers/providers'
 // the host's schema accepts (`modelPreferences` and `fallback.order` in apps/server/src/ipc/preferences.ts), so a save
 // is never refused for its shape.
 
-export const MAX_FALLBACKS = 10
+export { MAX_FALLBACKS }
 export const MAX_MODEL_SETS = 20
 export const MAX_SET_STEPS = 20
 export const MAX_SET_NAME = 80
@@ -29,6 +31,8 @@ export type PickedModel = Pick<AgentModel, 'id' | 'efforts' | 'defaultEffort' | 
 export function fallbackStepFor(model: PickedModel, id: string, previous?: FallbackStep | null): FallbackStep {
   return {
     id: previous?.id ?? id,
+    // Another provider's login is not this one's.
+    ...(previous?.accountId && model.provider === previous.provider ? { accountId: previous.accountId } : {}),
     provider: model.provider,
     model: model.id,
     effort: previous?.effort && model.efforts.includes(previous.effort) ? previous.effort : model.defaultEffort,
@@ -38,12 +42,18 @@ export function fallbackStepFor(model: PickedModel, id: string, previous?: Fallb
   }
 }
 
-/** The next fallback the desktop's Add fallback picks: the first model not yet in the order, else the first model. */
-export function nextFallback(chain: readonly FallbackStep[], models: readonly PickedModel[], id: string) {
-  if (chain.length >= MAX_FALLBACKS) return null
-  const used = new Set(chain.map((step) => `${step.provider}:${step.model}`))
-  const model = models.find((entry) => !used.has(`${entry.provider}:${entry.id}`)) ?? models[0]
-  return model ? fallbackStepFor(model, id) : null
+/** The next fallback the desktop's Add fallback picks; see `nextFallbackRow`. */
+export function nextFallback(
+  chain: readonly FallbackStep[],
+  models: readonly PickedModel[],
+  id: string,
+  config?: ProviderConfiguration,
+) {
+  return nextFallbackRow<FallbackStep>(
+    chain,
+    models.map((model) => fallbackStepFor(model, id)),
+    config,
+  )
 }
 
 /** A model set's step for `model`, named as the bar shows it; another provider's login does not carry over. */

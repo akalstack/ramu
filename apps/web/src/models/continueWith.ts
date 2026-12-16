@@ -50,5 +50,6 @@ export function settingsOnStep(settings: AgentSettings, step: FallbackStep): Age
     model: step.model,
     effort: step.effort,
     ...(step.serviceTier ? { serviceTier: step.serviceTier } : {}),
+    ...(step.accountId ? { accountId: step.accountId } : {}),
   }
 }

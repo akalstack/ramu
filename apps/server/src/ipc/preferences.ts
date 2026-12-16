@@ -101,6 +101,10 @@ export const fallbackStep = z.object({
   model: z.string().max(200),
   effort: z.enum(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']).nullable(),
   serviceTier: z.enum(['standard', 'fast']).optional(),
+  accountId: z
+    .string()
+    .regex(/^[a-zA-Z0-9_-]{1,80}$/)
+    .optional(),
 })
 const threshold = z.union([z.literal(80), z.literal(90), z.literal(95), z.null()])
 const order = z.array(fallbackStep).max(10)

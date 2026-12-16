@@ -49,7 +49,10 @@ test('move up and down stay inside the list, and an edge move changes nothing', 
 test('Add fallback picks the first model not in the order, and stops at the host’s limit', () => {
   const chain = [fallbackStepFor(model('m'), 'x')]
   assert.equal(nextFallback(chain, [model('m'), model('n')], 'y').model, 'n')
-  assert.equal(nextFallback(chain, [model('m')], 'y').model, 'm')
+  // The same model again only with a login no other row pairs it with.
+  assert.equal(nextFallback(chain, [model('m')], 'y'), null)
+  const config = { codex: { binary: '', accounts: [{ id: 'work' }] } }
+  assert.equal(nextFallback(chain, [model('m')], 'y', config).accountId, 'default')
   const full = Array.from({ length: MAX_FALLBACKS }, (_, i) => fallbackStepFor(model(`m${i}`), `s${i}`))
   assert.equal(nextFallback(full, [model('n')], 'y'), null)
   assert.equal(nextFallback([], [], 'y'), null)

@@ -30,6 +30,9 @@ import {
   limitReason,
   nextStep,
   nextAccount,
+  namesLogins,
+  triedKeys,
+  rowKey,
   accountKey,
   peakFor,
   planRoute,
@@ -68,6 +71,8 @@ export interface FallbackRouterHost
   refreshAccountUsage(): AgentService['refreshAccountUsage']
   /** Logins known to run on an API key, as `provider:account`: the only ones a limit moves a thread to on its own. */
   apiKeyLogins(): ReadonlySet<string>
+  /** Logins last found signed out, as `provider:account`; a fallback row naming one is skipped. */
+  signedOutLogins(): ReadonlySet<string>
   shutdown(): AgentService['shutdown']
   usage(): AgentService['usage']
   setupOmissions(): AgentService['setupOmissions']
@@ -458,6 +463,7 @@ export class FallbackRouter {
       usage: routing.usage,
       accounts: routing.accounts,
       apiKeyLogins: this.host.apiKeyLogins(),
+      signedOut: this.host.signedOutLogins(),
       catalogs,
       switchAt: policy.switchAt,
       now: Date.now(),
@@ -529,6 +535,7 @@ export class FallbackRouter {
   ): string | null {
     if (!settings.autoFallback || !supportsProviderAccounts(settings.provider)) return null
     if (launchCompatibility.isBlocked(settings.provider)) return null
+    if (namesLogins(routing.prefs.fallback.order ?? [], settings.provider)) return null
     const accounts = providerAccountOrder(routing.prefs.providerBinaries, settings.provider)
     if (accounts.length < 2) return null
     return nextAccount(settings, accounts, {
@@ -603,6 +610,7 @@ export class FallbackRouter {
       usage: routing.usage,
       accounts: routing.accounts,
       apiKeyLogins: this.host.apiKeyLogins(),
+      signedOut: this.host.signedOutLogins(),
       catalogs,
       switchAt: routing.prefs.fallback.switchAt,
       blocked: await this.blockedProviders(),
@@ -648,6 +656,7 @@ export class FallbackRouter {
       usage: routing.usage,
       accounts: routing.accounts,
       apiKeyLogins: this.host.apiKeyLogins(),
+      signedOut: this.host.signedOutLogins(),
       catalogs,
       switchAt: policy.switchAt,
       now: Date.now(),
@@ -796,6 +805,18 @@ export class FallbackRouter {
       const catalogs = await this.host.catalog()
       if (this.host.shutdown() || revision !== (this.host.revisions.get(id) ?? 0)) return
       resolveAttempted(catalogs)
+      // The login that just hit its limit, so a row naming it is not tried again when no usage reading says so.
+      attempted.add(
+        rowKey({
+          id: '',
+          provider: s.provider,
+          model:
+            resolveStep({ id: '', provider: s.provider, model: s.settings.model, effort: null }, catalogs)?.model ??
+            s.settings.model,
+          effort: null,
+          accountId: s.settings.accountId,
+        }),
+      )
       let routing = this.routing(s.settings, s.taskId)
       const configured = !!routing?.prefs.fallback.order
       const policy = this.policyOf(catalogs, routing?.prefs)
@@ -870,6 +891,7 @@ export class FallbackRouter {
           attempted,
           blocked,
           apiKeyLogins: this.host.apiKeyLogins(),
+          signedOut: this.host.signedOutLogins(),
           from: s.settings,
         })
       // A conversation that does not fit another provider's handoff budget is never sent truncated: skip that model, and
@@ -893,7 +915,7 @@ export class FallbackRouter {
         } catch (error) {
           rejected = error instanceof Error ? error.message : String(error)
         }
-        attempted.add(stepKey(step))
+        for (const key of triedKeys(step)) attempted.add(key)
         step = next()
       }
       if (!step) {
@@ -917,7 +939,7 @@ export class FallbackRouter {
         )
         return
       }
-      attempted.add(stepKey(step))
+      for (const key of triedKeys(step)) attempted.add(key)
       const settings = this.withStep(s.settings, step)
       const same = step.provider === s.provider
       const peak = peakFor(routing?.usage ?? [], s.provider, s.settings.model)
@@ -936,7 +958,7 @@ export class FallbackRouter {
       this.host.record(id, {
         kind: 'settings',
         settings,
-        reason: `${providerName(s.provider)} usage limit reached${peak ? ` (${limitReason(s.provider, peak).replace(`${providerName(s.provider)}'s `, '')})` : ''} — continuing with ${providerName(step.provider)}${same ? ` on ${step.model}` : ''}`,
+        reason: `${providerName(s.provider)} usage limit reached${peak ? ` (${limitReason(s.provider, peak).replace(`${providerName(s.provider)}'s `, '')})` : ''} — continuing ${same && s.settings.model === step.model ? `on ${this.loginWord(s.provider, false)}` : `with ${providerName(step.provider)}${same ? ` on ${step.model}` : ''}`}`,
         handoff: !!plan?.info,
         previous: s.settings,
         limitMove: true,

@@ -420,12 +420,20 @@ export class ProviderWaits {
     const session = this.host.get(id)
     const now = Date.now(),
       previous = this.providerWait(id)
-    const readings = this.host.routing(session.settings)?.usage ?? []
+    const routing = this.host.routing(session.settings)
+    const readings = routing?.usage ?? []
+    const all = routing?.all ?? []
     const order = session.settings.autoFallback ? this.host.orderOf([], this.host.preferences()) : []
     const resets = [session.settings, ...order]
       .map((step) => {
-        const applicable = readings.filter(
-          (r) => r.provider === step.provider && peakFor([r], step.provider, step.model, now) && isOver(r, null),
+        // A row of the fallback order that names its login waits on that login's readings.
+        const own = 'accountId' in step && step.accountId ? step.accountId : undefined
+        const applicable = (own ? all : readings).filter(
+          (r) =>
+            r.provider === step.provider &&
+            (!own || (r.accountId ?? 'default') === own) &&
+            peakFor([r], step.provider, step.model, now) &&
+            isOver(r, null),
         )
         return applicable.length && applicable.every((r) => r.resetsAt)
           ? Math.max(...applicable.map((r) => r.resetsAt!))

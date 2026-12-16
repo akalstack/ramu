@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Alert, View } from 'react-native'
 import { limitChoiceOf, limitChoiceSwitches } from '@ramu/shared/chat/limitPolicy'
 import { isGeneratedModelSet, recommendedSets } from '@ramu/shared/providers/modelDefaults'
 import { isModelListed } from '@ramu/shared/providers/modelVisibility'
 import { effortName, modelStepLabel, providerName } from '@ramu/shared/providers/providers'
 import { defaultOrder } from '@ramu/shared/providers/routing'
+import { ROW_LOGIN_PROBLEMS, isDuplicateRow, rowLoginProblem, withFreeLogin } from '@ramu/shared/providers/fallbackRows'
+import { rowsNameLogins } from '@ramu/shared/settingsCompatibility'
 import type {
   AgentProvider,
   FallbackStep,
@@ -38,6 +40,9 @@ import {
   withSetSteps,
   type PickedModel,
 } from '../runtime/modelSets'
+import { useAccountLabel } from '../runtime/accountNames'
+import { useAccountLogins } from '../runtime/useAccountLogins'
+import { AccountRows } from './AccountRows'
 import { ChoiceRow, Hint, RowLabel } from './SettingRows'
 import { SettingHighlight } from './SettingHighlight'
 import { SheetGroup, SheetOption } from './SheetOptions'
@@ -97,6 +102,34 @@ function FallbackOrder({
   const disabled = locked || off
   const save = (order: FallbackStep[]) => host.set('fallback.order', order)
   const step = chain.find((entry) => entry.id === editing)
+  const store = useStore()
+  const computerId = host.computerId
+  const config = store.appPreferences[computerId]?.providerBinaries
+  // A host from before rows named a login would drop the choice, so it is not offered there.
+  const accounts = rowsNameLogins(
+    host.state.status === 'ready' ? host.state.settings.find((s) => s.path === 'fallback.order')?.schema : undefined,
+  )
+  const named = [...new Set(chain.flatMap((entry) => (entry.accountId ? [entry.provider] : [])))]
+  const logins = useAccountLogins([computerId], named.length > 0)[computerId] ?? {}
+  const label = useAccountLabel(computerId, 'picker')
+  const problemOf = (entry: FallbackStep) =>
+    rowLoginProblem(config, entry.provider, entry.accountId, logins[entry.provider]?.[entry.accountId ?? ''])
+  const detailOf = (entry: FallbackStep) => {
+    const problem = problemOf(entry)
+    const login =
+      entry.accountId && problem !== 'off'
+        ? label(entry.provider, entry.accountId, logins[entry.provider]?.[entry.accountId])
+        : null
+    // The row has one line, so it says only that it is skipped; its sheet says why.
+    const skipped = problem === 'off' ? say('Login off, skipped') : problem ? say('Skipped at a limit') : null
+    return [providerName(entry.provider), login, skipped].filter(Boolean).join(' · ')
+  }
+  const replace = (next: FallbackStep) => {
+    const free = withFreeLogin(chain, next, config)
+    if (free) save(chain.map((entry) => (entry.id === free.id ? free : entry)))
+    else Alert.alert(say('Model'), say('This model is already listed with every login.'))
+  }
+  const added = nextFallback(chain, models, 'next', config)
   return (
     <SettingHighlight title="Fallback order">
       <SectionLabel>{say('Fallback order')}</SectionLabel>
@@ -113,7 +146,7 @@ function FallbackOrder({
               index={index}
               count={chain.length}
               label={modelStepLabel(entry, catalogs)}
-              detail={providerName(entry.provider)}
+              detail={detailOf(entry)}
               disabled={disabled}
               labels={{
                 open: say('Model {0}', { 0: index + 1 }),
@@ -136,10 +169,9 @@ function FallbackOrder({
               ? say('Up to {0} fallbacks. Remove one to add another.', { 0: MAX_FALLBACKS })
               : undefined
           }
-          disabled={disabled || chain.length >= MAX_FALLBACKS}
+          disabled={disabled || !added}
           onPress={() => {
-            const next = nextFallback(chain, models, correlationId())
-            if (next) save([...chain, next])
+            if (added) save([...chain, { ...added, id: correlationId() }])
           }}
         />
       </Card>
@@ -157,11 +189,29 @@ function FallbackOrder({
             catalogs={catalogs}
             models={models}
             withSpeed
-            onChange={(model, effort, serviceTier) => {
-              const next = { ...fallbackStepFor(model, step.id, { ...step, serviceTier }), effort }
-              save(chain.map((entry) => (entry.id === step.id ? next : entry)))
-            }}
-          />
+            onChange={(model, effort, serviceTier) =>
+              replace({ ...fallbackStepFor(model, step.id, { ...step, serviceTier }), effort })
+            }
+          >
+            {accounts ? (
+              <AccountRows
+                computerId={computerId}
+                provider={step.provider}
+                model={step.model}
+                accountId={step.accountId}
+                onPick={(accountId) => replace({ ...step, accountId })}
+                fallbackRow={{
+                  onAutomatic: () => {
+                    const { accountId: _account, ...unnamed } = step
+                    replace(unnamed)
+                  },
+                  taken: (accountId) => isDuplicateRow(chain, { ...step, accountId }),
+                  footer: problemOf(step) ? say(ROW_LOGIN_PROBLEMS[problemOf(step)!]) : undefined,
+                  disabled,
+                }}
+              />
+            ) : null}
+          </StepChoices>
         ) : null}
       </Sheet>
     </SettingHighlight>
@@ -549,7 +599,10 @@ function StepChoices({
   models,
   withSpeed,
   onChange,
+  children,
 }: {
+  /** More choices below the model's own, hidden while the model itself is being chosen. */
+  children?: ReactNode
   step: Step
   catalogs: ProviderCatalog[]
   models: PickedModel[]
@@ -627,6 +680,7 @@ function StepChoices({
           ))}
         </SheetGroup>
       ) : null}
+      {children}
     </>
   )
 }

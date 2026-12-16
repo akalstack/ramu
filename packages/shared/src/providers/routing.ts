@@ -173,10 +173,51 @@ export interface RouteContext {
   attemptedAccounts?: ReadonlySet<string>
   /** Logins that run on an API key, as `provider:account`; see `nextAccount`. */
   apiKeyLogins?: ReadonlySet<string>
+  /** Logins known to be signed out, as `provider:account`; a row naming one is skipped. */
+  signedOut?: ReadonlySet<string>
   /** Providers whose runtime is proven incompatible on this host: never an automatic destination, and not a usage limit. */
   blocked?: ReadonlySet<AgentProvider>
   /** The login the chat runs on now; a step on the same provider stays on it unless another login runs on an API key. */
-  from?: { provider: AgentProvider; accountId?: string }
+  from?: { provider: AgentProvider; accountId?: string; model?: string }
+}
+
+/** A step to move to. `pinned`: its row of the fallback order names the login. */
+export type RouteStep = FallbackStep & { pinned?: true }
+
+/** `provider:model@account`: what counts as tried for a row that names its login. */
+export const rowKey = (step: FallbackStep) => `${stepKey(step)}@${step.accountId || 'default'}`
+
+/** The keys to add to `attempted` for a step that was tried or refused. */
+export const triedKeys = (step: RouteStep): string[] => (step.pinned ? [rowKey(step)] : [stepKey(step), rowKey(step)])
+
+/** Whether rows of the order name logins of `provider`; Ramu then moves only between the listed ones. */
+export const namesLogins = (order: FallbackStep[], provider: AgentProvider): boolean =>
+  order.some((step) => step.provider === provider && !!step.accountId)
+
+/** Whether the row's own login can take over now: on, signed in, not the thread's current one, and under the limit. */
+function pinnedStepUsable(step: FallbackStep, context: RouteContext, now: number): boolean {
+  const account = step.accountId!
+  const key = accountKey(step.provider, account)
+  if (context.attempted?.has(rowKey(step)) || context.signedOut?.has(key)) return false
+  const configuration = context.accounts?.configuration
+  // Turned off or removed since the row was saved.
+  if (configuration && !providerAccountOrder(configuration, step.provider).includes(account)) return false
+  const from = context.from?.provider === step.provider ? context.from : undefined
+  const own = from?.accountId || providerAccountOrder(configuration, step.provider)[0] || 'default'
+  // A row is a choice of order, not leave to work around a limit: another subscription stays the person's to pick
+  // (see `nextAccount`), so only the login a model would start on anyway, or one billed per use, is taken.
+  if (account !== own && !context.apiKeyLogins?.has(key)) return false
+  if (from && own === account) {
+    const model = resolveStep(
+      { id: '', provider: from.provider, model: from.model ?? '', effort: null },
+      context.catalogs,
+    )?.model
+    if (model === step.model) return false
+  }
+  const readings = (context.accounts?.usage ?? context.usage).filter(
+    (reading) => (reading.accountId ?? 'default') === account,
+  )
+  return !isOver(peakFor(readings, step.provider, step.model, now), context.switchAt)
 }
 
 /**
@@ -192,11 +233,16 @@ function automaticAccounts(provider: AgentProvider, context: RouteContext): stri
 }
 
 /** The first chain entry that is available, not tried yet and under the threshold. */
-export function nextStep(chain: FallbackStep[], context: RouteContext): (FallbackStep & { accountId?: string }) | null {
+export function nextStep(chain: FallbackStep[], context: RouteContext): RouteStep | null {
   const now = context.now ?? Date.now()
   for (const entry of chain) {
     const step = resolveStep(entry, context.catalogs)
-    if (!step || context.attempted?.has(stepKey(step)) || context.blocked?.has(step.provider)) continue
+    if (!step || context.blocked?.has(step.provider)) continue
+    if (step.accountId) {
+      if (pinnedStepUsable(step, context, now)) return { ...step, pinned: true }
+      continue
+    }
+    if (context.attempted?.has(stepKey(step))) continue
     if (context.accounts) {
       for (const accountId of automaticAccounts(step.provider, context)) {
         const usage = context.accounts.usage.filter((reading) => (reading.accountId ?? 'default') === accountId)
@@ -212,7 +258,7 @@ export function nextStep(chain: FallbackStep[], context: RouteContext): (Fallbac
 
 /** The usage reading that requires switching models. */
 export interface RouteDecision {
-  step: FallbackStep & { accountId?: string }
+  step: RouteStep
   reason: string
   peak: UsageReading
 }
@@ -261,7 +307,7 @@ export function planRoute(
     : context.usage
   const peak = peakFor(usage, settings.provider, model, context.now)
   if (peak && isOver(peak, context.switchAt)) {
-    if (context.accounts) {
+    if (context.accounts && !namesLogins(order, settings.provider)) {
       const next = nextAccount(
         { ...settings, accountId },
         providerAccountOrder(context.accounts.configuration, settings.provider),
@@ -281,7 +327,7 @@ export function planRoute(
           reason: limitReason(settings.provider, peak),
         }
     }
-    const step = nextStep(order, { ...context, attempted, from: { provider: settings.provider, accountId } })
+    const step = nextStep(order, { ...context, attempted, from: { provider: settings.provider, accountId, model } })
     return step ? { step, peak, reason: limitReason(settings.provider, peak) } : null
   }
   return null

@@ -20,7 +20,7 @@ import { LoginBadge } from './LoginBadge'
  * The provider's logins for a picker, with the one the thread runs on. `pending`: the thread has not started, so a
  * login it does not name is chosen when it starts and none is marked as its own.
  */
-export function useLoginChoices(settings: AgentSettings, pending = false) {
+export function useLoginChoices(settings: Pick<AgentSettings, 'provider' | 'model' | 'accountId'>, pending = false) {
   const { preferences } = useAppSettings()
   const config = preferences.providerBinaries
   const order = providerAccountOrder(config, settings.provider)

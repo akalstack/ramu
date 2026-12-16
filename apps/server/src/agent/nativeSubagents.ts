@@ -14,7 +14,7 @@ export interface NativeSubagentsHost
   extends
     Pick<SessionRecorder, 'record'>,
     Pick<FallbackRouter, 'policyOf' | 'routing' | 'withStep' | 'otherAccount' | 'freshAccountUsage'>,
-    Pick<FallbackRouterHost, 'apiKeyLogins'>,
+    Pick<FallbackRouterHost, 'apiKeyLogins' | 'signedOutLogins'>,
     Pick<SessionStore, 'events' | 'get'>,
     Pick<AgentTasks, 'updateTask'> {
   catalog(refresh?: boolean): Promise<ProviderCatalog[]>
@@ -68,6 +68,7 @@ export class NativeSubagents {
             switchAt: policy.switchAt,
             attempted: new Set([settingsKey(parent.settings, catalogs)]),
             apiKeyLogins: this.host.apiKeyLogins(),
+            signedOut: this.host.signedOutLogins(),
             from: settings,
           })
       if (!step) return

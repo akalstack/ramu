@@ -88,6 +88,7 @@ it.each(AGENT_PROVIDERS)(
       usage: () => usage,
       catalog: async () => catalogs,
       apiKeyLogins,
+      signedOutLogins: () => new Set<string>(),
       refreshAccountUsage: () => refresh,
     } as unknown as FallbackRouterHost
     const router = new FallbackRouter(host, db)
@@ -118,6 +119,7 @@ it.each(AGENT_PROVIDERS)(
       usage: () => usage,
       catalog: async () => catalogs,
       apiKeyLogins: () => keys,
+      signedOutLogins: () => new Set<string>(),
       refreshAccountUsage: () => async () => {},
     } as unknown as FallbackRouterHost
     const router = new FallbackRouter(host, db)
@@ -438,6 +440,7 @@ it('prefers a login that already has the thread’s MCP connector access, and fa
     usage: () => usage,
     catalog: async () => catalogs,
     apiKeyLogins,
+    signedOutLogins: () => new Set<string>(),
     refreshAccountUsage: () => async () => {},
     mcpDestination: () => async (_session: unknown, next: AgentSettings) => {
       checked.push(next.accountId)
@@ -484,6 +487,7 @@ it('pauses a limit fallback instead of moving a thread onto a login that would l
     usage: () => usage,
     catalog: async () => catalogs,
     apiKeyLogins,
+    signedOutLogins: () => new Set<string>(),
     refreshAccountUsage: () => async () => {},
     mcpDestination: () => async () => attention,
     get: () => ({ id: 's', provider, settings: settings(provider), state: 'running' }),

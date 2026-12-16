@@ -125,13 +125,25 @@ export function portableSettings(
   })
 }
 
+/** Whether a host's fallback order stores the login a row names. */
+export const rowsNameLogins = (schema: SettingSchema | undefined): boolean => !!schema?.items?.properties?.accountId
+
+function withoutRowLogins(schema: SettingSchema): SettingSchema {
+  if (!schema.items?.properties) return schema
+  const { accountId: _account, ...properties } = schema.items.properties
+  return { ...schema, items: { ...schema.items, properties } }
+}
+
 /** Different option lists are compatible only for choices every target accepts. */
 export function commonSettings(snapshots: SettingsSnapshot[]): SharedSetting[] {
   if (!snapshots.length) return []
   return snapshots[0]!.settings.flatMap((first) => {
     const fields = snapshots.map((snapshot) => snapshot.settings.find((field) => field.path === first.path))
     if (fields.some((field) => !field || field.schema.type !== first.schema.type)) return []
-    const schemas = fields.map((field) => field!.schema)
+    let schemas = fields.map((field) => field!.schema)
+    // A host from before fallback rows named a login stores them without one, so beside it no host is offered the choice.
+    if (first.path === 'fallback.order' && schemas.some((schema) => !rowsNameLogins(schema)))
+      schemas = schemas.map(withoutRowLogins)
     const ranges = [
       ['minimum', 'maximum'],
       ['minLength', 'maxLength'],
@@ -143,8 +155,8 @@ export function commonSettings(snapshots: SettingsSnapshot[]): SharedSetting[] {
           ([key]) => key !== 'enum' && !ranges.some(([lower, upper]) => key === lower || key === upper),
         ),
       )
-    if (schemas.some((schema) => schemaKey(stripOptions(schema)) !== schemaKey(stripOptions(first.schema)))) return []
-    const shared = { ...first.schema }
+    if (schemas.some((schema) => schemaKey(stripOptions(schema)) !== schemaKey(stripOptions(schemas[0]!)))) return []
+    const shared = { ...schemas[0]! }
     for (const [lower, upper] of ranges) {
       const minimum = Math.max(
         ...schemas.map((schema) => (typeof schema[lower] === 'number' ? (schema[lower] as number) : -Infinity)),
