@@ -335,7 +335,7 @@ function OrderEditor({
               <span className="settings-step-number w-[18px] flex-none text-muted-foreground text-caption text-center">
                 {index + 1}
               </span>
-              <div className="flex flex-col gap-1.5 min-w-0">
+              <div className="flex flex-1 flex-col gap-1.5 min-w-0">
                 <StepPicker
                   label={t('Model {0}', { '0': index + 1 })}
                   step={step}

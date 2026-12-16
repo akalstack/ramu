@@ -120,7 +120,9 @@ function FallbackOrder({
       entry.accountId && problem !== 'off'
         ? label(entry.provider, entry.accountId, logins[entry.provider]?.[entry.accountId])
         : null
-    return [providerName(entry.provider), login, problem ? say(ROW_LOGIN_PROBLEMS[problem]) : null]
+    // The row has one line, so it says only that it is skipped; its sheet says why.
+    const skipped = problem === 'off' ? say('Login off, skipped') : problem ? say('Skipped at a limit') : null
+    return [providerName(entry.provider), login, skipped]
       .filter(Boolean)
       .join(' · ')
   }

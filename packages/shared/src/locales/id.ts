@@ -12092,4 +12092,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Skipped at a limit: Ramu never switches to another subscription on its own.': 'Dilewati saat batas tercapai: Ramu tidak pernah pindah sendiri ke langganan lain.',
   'Best first. A row may name a login with accountId, so one model can be listed once per login. At a limit Ramu takes another login of a provider only when it runs on an API key.':
     'Terbaik lebih dulu. Satu baris bisa menyebut login dengan accountId, jadi satu model bisa didaftarkan sekali per login. Saat batas tercapai, Ramu hanya memakai login lain dari suatu penyedia jika login itu memakai kunci API.',
+  'Login off, skipped': 'Login mati, dilewati',
+  'Skipped at a limit': 'Dilewati saat batas',
 }
