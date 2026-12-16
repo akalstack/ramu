@@ -177,3 +177,18 @@ describe('physical input detection on macOS', () => {
     expect(scripts.at(-1)).toContain('kCGEventLeftMouseUp')
   })
 })
+
+describe('what a person does to the screen besides input', () => {
+  it('takes a free screen and runs, but never from the agent', async () => {
+    const { session } = setup(display)
+    const work = vi.fn(async () => {})
+    await session.humanDoes('phone', session.state.generation, work)
+    expect(work).toHaveBeenCalledOnce()
+    expect(session.state.controller).toEqual({ kind: 'human', deviceId: 'phone' })
+
+    const other = setup(display).session
+    other.open('run')
+    await expect(other.humanDoes('phone', other.state.generation, work)).rejects.toThrow()
+    expect(work).toHaveBeenCalledOnce()
+  })
+})

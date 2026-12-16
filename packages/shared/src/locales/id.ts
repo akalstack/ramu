@@ -12143,4 +12143,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Not started yet': 'Belum dimulai',
   'Working toward its goal': 'Sedang mengerjakan goal-nya',
   'Undo all': 'Urungkan semua',
+  Rotate: 'Putar',
+  'Only a test device can be turned.': 'Hanya perangkat uji yang bisa diputar.',
 }

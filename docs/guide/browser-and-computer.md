@@ -70,7 +70,7 @@ When the host is full, a thread waits in line instead of failing. Opening a devi
 
 **What agents do:** install a `.app` or `.apk` from the workspace, launch it, open links, read logs and rotate an iPhone, with no shell. `test_device_observe` returns a screenshot and the screen's elements, each with a ref, so the agent taps by ref instead of guessing. Taps, typing, keys, scrolls and drags go to the device, never the computer.
 
-When you watch a device, its screen plays as live video, and your touches and keys go straight to it.
+When you watch a device, its screen plays as live video, and your touches and keys go straight to it. Hold a tap or the mouse button for half a second or more for a long press, and use **Rotate** beside the device's buttons to turn it.
 
 ## Recordings
 

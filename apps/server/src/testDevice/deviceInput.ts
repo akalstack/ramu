@@ -68,11 +68,14 @@ export class DeviceInput {
     for (const message of messages) socket.send(message)
   }
 
-  /** A finger held as briefly as a real tap: controls such as switches ignore a touch that ends as it begins. */
-  async tap(at: Fraction) {
+  /**
+   * A finger held as briefly as a real tap, since controls such as switches ignore a touch that ends as it begins, or
+   * for as long as the person held it.
+   */
+  async tap(at: Fraction, holdMs = TAP_HOLD_MS) {
     const point = { x: clamp(at.x), y: clamp(at.y) }
     await this.send(inputMessage(TAG.touch, { type: 'begin', ...point }))
-    await this.wait(TAP_HOLD_MS)
+    await this.wait(holdMs)
     await this.send(inputMessage(TAG.touch, { type: 'end', ...point }))
   }
 

@@ -2,7 +2,18 @@ import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { isDeviceTool } from '@ramu/shared/chat/deviceTools'
 import { useHostRuntime, useWorkspaceActions } from '../workspace/workspace'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronLeft, Ellipsis, House, Keyboard, Layers, Lock, Monitor, PictureInPicture2, Smartphone } from '@/icons'
+import {
+  ChevronLeft,
+  Ellipsis,
+  House,
+  Keyboard,
+  Layers,
+  Lock,
+  Monitor,
+  PictureInPicture2,
+  RotateCw,
+  Smartphone,
+} from '@/icons'
 import { floatLiveView } from '../liveView/liveViewStore'
 import { OPEN_COMPUTER_EVENT, openComputer } from './openComputer'
 import { takeWaitingScreen } from './openActionPlace'
@@ -15,7 +26,9 @@ import {
   computerKeyAction,
   computerShortcuts,
   frameOffset,
+  longPress,
   needsHandoff,
+  turnedOrientation,
   sendComputerInput,
   testDeviceShortcuts,
   TEST_DEVICE_NAVIGATION,
@@ -352,7 +365,9 @@ function Viewer({
     if (!box || !surface) return null
     return frameOffset({ x: event.clientX - box.left, y: event.clientY - box.top }, box, surface)
   }
-  const press = useRef<{ x: number; y: number; clientX: number; clientY: number; button: number } | null>(null)
+  const press = useRef<{ x: number; y: number; clientX: number; clientY: number; button: number; at: number } | null>(
+    null,
+  )
   const wheel = useRef({ dx: 0, dy: 0, at: { x: 0, y: 0 }, timer: 0 as ReturnType<typeof setTimeout> | 0 })
   const flushWheel = () => {
     const pending = wheel.current
@@ -460,7 +475,13 @@ function Viewer({
           const at = point(event)
           if (!at) return
           event.preventDefault()
-          press.current = { ...at, clientX: event.clientX, clientY: event.clientY, button: event.button }
+          press.current = {
+            ...at,
+            clientX: event.clientX,
+            clientY: event.clientY,
+            button: event.button,
+            at: event.timeStamp,
+          }
         }}
         onPointerUp={(event) => {
           const start = press.current
@@ -481,6 +502,7 @@ function Viewer({
             y: start.y,
             ...(button === 'left' ? {} : { button }),
             ...(clickCount > 1 ? { clickCount } : {}),
+            ...(button === 'left' ? longPress(current.touch, event.timeStamp - start.at) : {}),
           })
         }}
         onWheel={(event) => {
@@ -594,6 +616,11 @@ function Viewer({
             !surface ? t('The device’s screen is not showing yet.') : !human ? t(words.agentBusy) : undefined
           }
           onKey={(action) => send(action)}
+          onRotate={
+            current.touch && surface
+              ? () => void run(() => invoke('computer.rotate', taskId, current.generation, turnedOrientation(surface)))
+              : undefined
+          }
         />
       )}
       {viewOnly && (
@@ -619,9 +646,12 @@ const DEVICE_KEY_ICONS = { back: ChevronLeft, home: House, appSwitcher: Layers, 
 function DeviceKeys({
   disabledReason,
   onKey,
+  onRotate,
 }: {
   disabledReason: string | undefined
   onKey(action: ComputerAction): void
+  /** Absent on a host that cannot turn a device for the person. */
+  onRotate?(): void
 }) {
   return (
     <div
@@ -646,6 +676,19 @@ function DeviceKeys({
           </Button>
         )
       })}
+      {onRotate && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="text-foreground"
+          aria-label={t('Rotate')}
+          title={disabledReason ?? t('Rotate')}
+          disabled={!!disabledReason}
+          onClick={onRotate}
+        >
+          <RotateCw />
+        </Button>
+      )}
     </div>
   )
 }

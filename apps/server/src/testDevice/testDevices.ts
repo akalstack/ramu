@@ -1172,7 +1172,7 @@ export class TestDevices {
     const at = (x: number, y: number) => ({ x: x / width, y: y / height })
     const input = this.input(entry)
     if (action.kind === 'click' && !action.ref && action.x !== undefined && action.y !== undefined)
-      return input.tap(at(action.x, action.y))
+      return input.tap(at(action.x, action.y), action.longPressMs)
     if (action.kind === 'drag') return input.drag(at(action.fromX, action.fromY), at(action.toX, action.toY))
     if (action.kind === 'scroll' && action.x !== undefined && action.y !== undefined)
       return input.scroll(at(action.x, action.y), action.dx / width, action.dy / height)
