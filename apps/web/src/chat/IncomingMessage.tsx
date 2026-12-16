@@ -46,10 +46,7 @@ export function IncomingMessage({
   const [open, setOpen] = useState(false)
   return (
     <section
-      className={cn(
-        'my-2 flex w-full min-w-0 flex-col rounded-(--radius-m) border border-line bg-surface text-control',
-        className,
-      )}
+      className={cn('my-2 flex w-full min-w-0 flex-col rounded-(--radius-m) bg-fill text-control', className)}
       role="note"
       aria-label={label}
       data-incoming=""
