@@ -1,5 +1,18 @@
 import { DragHandle } from '@/components/drag-handle'
 import { SettingsField, SettingTitleHosts, useSettingsInvoke } from './SettingsScope'
+import { useSettingsField } from './settingsField'
+import { notifyError } from '../chat/Notifications'
+import { rowsNameLogins } from '@ramu/shared/settingsCompatibility'
+import {
+  MAX_FALLBACKS,
+  ROW_LOGIN_PROBLEMS,
+  isDuplicateRow,
+  nextFallbackRow,
+  rowLoginProblem,
+  withFreeLogin,
+} from '@ramu/shared/providers/fallbackRows'
+import { useLoginChoices } from '../models/AccountPicker'
+import { LoginBadge } from '../models/LoginBadge'
 import { SettingsGroupTitle, SettingsRow, SettingsTitle } from '@/components/settings-row'
 import { limitChoiceOf, limitChoiceSwitches } from '@ramu/shared/chat/limitPolicy'
 import { isModelListed } from '@ramu/shared/providers/modelVisibility'
@@ -41,7 +54,7 @@ import { effortDisplayName, useModelSets } from '../models/ModelSets'
 import { missingModelOption, modelOption } from '../models/modelOptions'
 import { Combobox } from '@/components/combobox'
 import { useModelLimits } from './modelLimits'
-import { limitLines, usageTone, useUsage } from './Usage'
+import { limitLines, usageTone, useAccountLogins, useAccountUsage, useUsage } from './Usage'
 import { defaultOrder } from '@ramu/shared/providers/routing'
 
 const newId = () => crypto.randomUUID()
@@ -188,6 +201,55 @@ function SortableRow({
   )
 }
 
+/**
+ * The login a row runs on, for a provider with several: left to Ramu, or one of them, with how much room it has. A login
+ * another row already pairs with this model is greyed out, and one Ramu would pass over at a limit says why.
+ */
+function RowAccount({
+  label,
+  chain,
+  step,
+  disabled,
+  onChange,
+}: {
+  label: string
+  chain: FallbackStep[]
+  step: FallbackStep
+  disabled?: boolean
+  onChange: (step: FallbackStep) => void
+}) {
+  useLanguage()
+  const config = useAppSettings().preferences.providerBinaries
+  const choices = useLoginChoices({ provider: step.provider, model: step.model, accountId: step.accountId })
+  const logins = useAccountLogins(!!step.accountId)[step.provider]
+  const problem = rowLoginProblem(config, step.provider, step.accountId, logins?.[step.accountId ?? ''])
+  // One login leaves nothing to choose, unless the row still names one that is gone.
+  if (!choices && !step.accountId) return null
+  const { accountId: _account, ...unnamed } = step
+  const off = problem === 'off'
+  return (
+    <div className="flex flex-col gap-1 min-w-0 [&_.dropdown-trigger]:w-full [&_.dropdown-trigger]:min-w-0">
+      <Dropdown
+        label={label}
+        icon={choices && step.accountId && !off ? <LoginBadge badge={choices.badge(step.accountId)} size={14} /> : null}
+        value={step.accountId ?? ''}
+        disabled={disabled}
+        options={[
+          { value: '', label: t('Any login, chosen by Ramu'), disabled: isDuplicateRow(chain, unnamed) },
+          ...(choices?.order ?? []).map((id) => ({
+            value: id,
+            label: [choices!.name(id), choices!.line(id)].filter(Boolean).join(' · '),
+            disabled: isDuplicateRow(chain, { ...step, accountId: id }),
+          })),
+          ...(off && step.accountId ? [{ value: step.accountId, label: t('Unavailable login') }] : []),
+        ]}
+        onChange={(id) => onChange(id ? { ...step, accountId: id } : unnamed)}
+      />
+      {problem && <span className="text-caption text-need">{t(ROW_LOGIN_PROBLEMS[problem])}</span>}
+    </div>
+  )
+}
+
 /** Models ranked best first: chats use the highest one with room. */
 function OrderEditor({
   title,
@@ -208,6 +270,16 @@ function OrderEditor({
   useLanguage()
   const usage = useUsage()
   const { catalogs } = useModelSets()
+  const config = useAppSettings().preferences.providerBinaries
+  const field = useSettingsField()
+  // A host from before rows named a login would drop the choice, so it is not offered there.
+  const accounts = !field || rowsNameLogins(field.schema)
+  const readings = useAccountUsage(chain.some((step) => step.accountId))
+  const replace = (next: FallbackStep) => {
+    const free = withFreeLogin(chain, next, config)
+    if (free) onChange(chain.map((entry) => (entry.id === free.id ? free : entry)))
+    else notifyError(t('This model is already listed with every login.'), 'Fallback order')
+  }
   const move = (index: number, delta: number) => {
     const next = [...chain]
     const [moved] = next.splice(index, 1)
@@ -223,12 +295,14 @@ function OrderEditor({
       to = chain.findIndex((step) => step.id === event.over?.id)
     if (from >= 0 && to >= 0 && from !== to) onChange(arrayMove(chain, from, to))
   }
+  const models = catalogs.flatMap((catalog) => catalog.models)
+  const nextRow = nextFallbackRow(
+    chain,
+    models.map((model) => stepFor(model)),
+    config,
+  )
   const add = () => {
-    const used = new Set(chain.map((step) => `${step.provider}:${step.model}`))
-    const model =
-      catalogs.flatMap((catalog) => catalog.models).find((entry) => !used.has(`${entry.provider}:${entry.id}`)) ??
-      catalogs.flatMap((catalog) => catalog.models)[0]
-    if (model) onChange([...chain, stepFor(model)])
+    if (nextRow) onChange([...chain, { ...nextRow, id: newId() }])
   }
   return (
     <section className="fallback-chain [&_+_.fallback-chain]:mt-2 mb-6 flex flex-col gap-1.5 p-[10px_12px] [border:1px_solid_transparent] rounded-(--radius-m) bg-fill">
@@ -261,13 +335,28 @@ function OrderEditor({
               <span className="settings-step-number w-[18px] flex-none text-muted-foreground text-caption text-center">
                 {index + 1}
               </span>
-              <StepPicker
-                label={t('Model {0}', { '0': index + 1 })}
-                step={step}
-                disabled={disabled}
-                onChange={(next) => next && onChange(chain.map((entry) => (entry.id === step.id ? next : entry)))}
+              <div className="flex flex-col gap-1.5 min-w-0">
+                <StepPicker
+                  label={t('Model {0}', { '0': index + 1 })}
+                  step={step}
+                  disabled={disabled}
+                  onChange={replace}
+                />
+                {accounts && (
+                  <RowAccount
+                    label={t('Model {0} account', { '0': index + 1 })}
+                    chain={chain}
+                    step={step}
+                    disabled={disabled}
+                    onChange={replace}
+                  />
+                )}
+              </div>
+              <UsageHint
+                provider={step.provider}
+                model={step.model}
+                usage={step.accountId ? readings.filter((r) => (r.accountId ?? 'default') === step.accountId) : usage}
               />
-              <UsageHint provider={step.provider} model={step.model} usage={usage} />
               <span className="settings-step-actions flex gap-0.5">
                 <Button
                   variant="ghost"
@@ -311,8 +400,12 @@ function OrderEditor({
         variant="ghost"
         size="sm"
         className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover small fallback-add mt-1 -ml-2 self-start gap-1.5"
-        disabled={disabled || chain.length >= 10}
-        title={chain.length >= 10 ? t('Up to {0} fallbacks. Remove one to add another.', { 0: 10 }) : undefined}
+        disabled={disabled || !nextRow}
+        title={
+          chain.length >= MAX_FALLBACKS
+            ? t('Up to {0} fallbacks. Remove one to add another.', { 0: MAX_FALLBACKS })
+            : undefined
+        }
         onClick={add}
       >
         <Plus size={13} />

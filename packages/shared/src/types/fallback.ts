@@ -7,6 +7,11 @@ export interface FallbackStep {
   model: string
   effort: ReasoningEffort | null
   serviceTier?: 'standard' | 'fast'
+  /**
+   * The login a row of the fallback order runs on, `default` being the provider's main one. Unset leaves the choice to
+   * Ramu: the thread's own login, else the provider's first, else one billed through an API key.
+   */
+  accountId?: string
 }
 /** Percent of a usage window at which Ramu moves on; null waits for the limit itself. */
 export type SwitchThreshold = 80 | 90 | 95 | null

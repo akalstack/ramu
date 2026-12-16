@@ -38,6 +38,8 @@ A login shows by its sign-in email, or as Main login or Login 2 where there is n
 
 When a thread hits a limit, Ramu moves it on its own only to a login that uses an API key, then to the next model in your fallback list. It never switches to another subscription login by itself: plan limits are for one person's use, and stacking subscriptions to get around them can break the provider's terms. You can still pick any login yourself. When the original login has room again, the thread switches back. A provider or login turned off is never used.
 
+A row of **Provider fallback** can name one of these logins; see [Usage limits and fallback](working-with-agents.md#usage-limits-and-fallback).
+
 At 80% of a limit, a chip above the message box says so. To switch login, open the model menu under the message box: the **Account** row shows each login's label and how much room it has, and the thread moves over with its conversation. To change the login or model of a chat and the threads under it that are not done at once, each row on its own or all to one choice, use **Change model for this chat and its threads…** from the chat's menu (or **Change model…** in **Select** mode); see [Changing the model](working-with-agents.md#changing-the-model).
 
 An AI agent starting a thread with `thread_start` can also pick an enabled login by its display name or id (`login`, listed per provider with its remaining room in `agent_models`), per thread or as a call default, and the thread keeps that login for its run until you change it. Logins turned off or belonging to a different provider than the thread's model are refused, your own choices in **Models for started threads** still win where set, and Ramu still never switches to another subscription login by itself at a limit.

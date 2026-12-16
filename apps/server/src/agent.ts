@@ -182,6 +182,7 @@ export class AgentService {
   refreshAccountUsage: ((provider: AgentProvider) => Promise<void>) | undefined
   /** Logins known to run on an API key, as `provider:account`; set by the host, absent in tests. */
   apiKeyLogins: (() => ReadonlySet<string>) | undefined
+  signedOutLogins: (() => ReadonlySet<string>) | undefined
   /** Sign-in email and API key flags per provider login; set by the host, absent in tests. */
   accountLogins: (() => Promise<Record<string, Record<string, AccountLogin>>>) | undefined
   /**
@@ -354,6 +355,7 @@ export class AgentService {
       sentId: (...a) => parts.dispatcher.sentId(...a),
       refreshAccountUsage: () => this.refreshAccountUsage,
       apiKeyLogins: () => this.apiKeyLogins?.() ?? new Set<string>(),
+      signedOutLogins: () => this.signedOutLogins?.() ?? new Set<string>(),
       refreshContext: (...a) => parts.contexts.refreshContext(...a),
       rememberSession: (...a) => parts.process.rememberSession(...a),
       refreshProviderTools: (...a) => parts.process.refreshProviderTools(...a),

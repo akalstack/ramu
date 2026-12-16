@@ -12084,4 +12084,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'by {0}': 'oleh {0}',
   'Assigned to {0}': 'Ditugaskan ke {0}',
   'Also: {0}': 'Juga: {0}',
+  'Any login, chosen by Ramu': 'Login apa saja, dipilih Ramu',
+  'This model is already listed with every login.': 'Model ini sudah ada di daftar untuk setiap login.',
+  'Unavailable login': 'Login tidak tersedia',
+  'Model {0} account': 'Akun model {0}',
+  'This login is off or removed, so the row is skipped.': 'Login ini dimatikan atau sudah dihapus, jadi baris ini dilewati.',
+  'Skipped at a limit: Ramu never switches to another subscription on its own.': 'Dilewati saat batas tercapai: Ramu tidak pernah pindah sendiri ke langganan lain.',
+  'Best first. A row may name a login with accountId, so one model can be listed once per login. At a limit Ramu takes another login of a provider only when it runs on an API key.':
+    'Terbaik lebih dulu. Satu baris bisa menyebut login dengan accountId, jadi satu model bisa didaftarkan sekali per login. Saat batas tercapai, Ramu hanya memakai login lain dari suatu penyedia jika login itu memakai kunci API.',
 }

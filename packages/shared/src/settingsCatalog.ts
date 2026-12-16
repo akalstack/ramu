@@ -748,7 +748,8 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'models',
     title: 'Fallback order',
     path: 'fallback.order',
-    words: 'provider model effort chain list order',
+    help: 'Best first. A row may name a login with accountId, so one model can be listed once per login. At a limit Ramu takes another login of a provider only when it runs on an API key.',
+    words: 'provider model effort chain list order account login',
   },
   {
     section: 'routines',

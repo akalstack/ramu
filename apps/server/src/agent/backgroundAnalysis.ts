@@ -47,7 +47,7 @@ export interface BackgroundAnalysisHost
     Pick<BackgroundAnalysis, 'analyze'>,
     Pick<CatalogService, 'validateSettings'>,
     Pick<FallbackRouter, 'orderOf' | 'route' | 'routing' | 'withStep' | 'otherAccount' | 'freshAccountUsage'>,
-    Pick<FallbackRouterHost, 'apiKeyLogins'>,
+    Pick<FallbackRouterHost, 'apiKeyLogins' | 'signedOutLogins'>,
     Pick<SessionStore, 'events' | 'get' | 'list' | 'titleContext' | 'readPooled'> {
   catalog(refresh?: boolean): Promise<ProviderCatalog[]>
   providerQuery: QueryFn
@@ -404,6 +404,7 @@ export class BackgroundAnalysis {
                 switchAt: routing ? routing.prefs.fallback.switchAt : DEFAULT_FALLBACK_PREFERENCES.switchAt,
                 attempted: tried,
                 apiKeyLogins: this.host.apiKeyLogins(),
+                signedOut: this.host.signedOutLogins(),
                 from: chosen,
               })
             : null

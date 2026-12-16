@@ -320,6 +320,15 @@ export class ProviderService {
     return keys
   }
   /**
+   * Logins a check last found signed out, as `provider:account`. A CLI too busy to answer reads as signed out too, so
+   * one seen signed in within the last hour (see `keepLogin`) is not listed.
+   */
+  signedOutLogins(): Set<string> {
+    return new Set(
+      [...this.seenLogins].flatMap(([key, who]) => (who === 'out' && !this.logins.get(key)?.seenAt ? [key] : [])),
+    )
+  }
+  /**
    * Reads every login again, as when a person refreshes Providers after signing one in from a terminal: a login now on
    * another account is reported like a sign-in through Ramu.
    */
