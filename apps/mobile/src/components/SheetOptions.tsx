@@ -14,17 +14,20 @@ export function SheetGroup({
   title,
   right,
   footer,
+  headed = !!title,
   children,
 }: {
   title?: string
   /** A control beside the title, such as a place's eye toggle. */
   right?: ReactNode
   footer?: string
+  /** A heading is already drawn above the card, so it takes no space of its own. */
+  headed?: boolean
   children: ReactNode
 }) {
   const rows = flatten(children)
   return (
-    <View style={{ paddingTop: title ? 0 : space.m }}>
+    <View style={{ paddingTop: headed ? 0 : space.m }}>
       {title ? <SectionLabel right={right}>{title}</SectionLabel> : null}
       <Card style={{ marginHorizontal: space.l }}>
         {rows.map((row, index) => (
@@ -72,7 +75,8 @@ export function FoldingGroup({
           tap()
           setDraft(key, folded ? '0' : '1')
         }}
-        style={{ minHeight: TOUCH_TARGET }}
+        // The heading is a few points short of a touch target; the slop makes it up without adding a gap.
+        hitSlop={{ bottom: space.xs }}
       >
         <SectionLabel
           right={
@@ -85,7 +89,7 @@ export function FoldingGroup({
           {title}
         </SectionLabel>
       </Pressable>
-      {folded ? null : <SheetGroup>{children}</SheetGroup>}
+      {folded ? null : <SheetGroup headed>{children}</SheetGroup>}
     </View>
   )
 }
