@@ -2,38 +2,67 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { pullRequestStage, threadSummary } from '@ramu/shared/chat/threadSummary'
 import type { ThreadSources } from '@ramu/shared/chat/threadSources'
 import { Button } from '@/components/desktop-button'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Blocks, GitBranch, GitPullRequest, ListChecks, Plug, Sparkles, Workflow } from '@/icons'
+import { OverlayScrollArea } from '@/components/overlay-scroll-area'
+import { Blocks, GitBranch, GitPullRequest, ListChecks, Plug, Sparkles, Workflow, X } from '@/icons'
 import { showPullRequest } from '../git/PullRequestsPage'
 import { useGitChanges } from '../git/useGitChangeCount'
 import { formatLocale, t, useLanguage } from '../i18n'
 import { useHost } from './HostProvider'
 import { openChanges } from './panelOpen'
+import { setSummaryPane, useSummaryPane } from './summaryPane'
 import { useWorkspace } from './workspace'
 
 /**
- * The thread's summary in the title bar: what it changed, the threads it started and what it drew on (connectors and
- * skills). It steps aside when the workspace panel opens, which shows the same things in full, and opens again on top.
+ * The summary's button in the title bar. The summary itself docks beside the chat like the workspace panel, and steps
+ * aside when that panel opens, which shows the same things in full; the button brings it back.
  */
 export function ThreadSummary({ taskId, panelOpen }: { taskId: string; panelOpen: boolean }) {
   useLanguage()
   const ws = useWorkspace()
+  const open = useSummaryPane()
+  const needsYou = useMemo(
+    () => threadSummary(taskId, ws.tasks, (entry) => entry.goalState).needsYou,
+    [taskId, ws.tasks],
+  )
+  const wasOpen = useRef(panelOpen)
+  useEffect(() => {
+    if (panelOpen && !wasOpen.current) setSummaryPane(false)
+    wasOpen.current = panelOpen
+  }, [panelOpen])
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      className="ghost relative bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center"
+      aria-label={t('Thread summary')}
+      title={t('Thread summary')}
+      aria-expanded={open}
+      onClick={() => setSummaryPane(!open)}
+    >
+      <ListChecks data-icon="inline-start" />
+      {needsYou && (
+        <span
+          role="status"
+          aria-label={t('A started thread needs you')}
+          className="absolute right-[3px] bottom-[3px] size-1.5 rounded-full bg-need pointer-events-none"
+        />
+      )}
+    </Button>
+  )
+}
+
+/** The summary beside the chat: what the thread changed, the threads it started and what it drew on. */
+export function SummaryPane({ taskId }: { taskId: string }) {
+  useLanguage()
+  const ws = useWorkspace()
   const { invoke } = useHost()
-  const [open, setOpen] = useState(false)
   const [sources, setSources] = useState<ThreadSources | null>(null)
   const task = ws.task(taskId)
   const bindings = (ws.bindings[taskId] ?? []).filter((b) => b.setupState === 'ready' && !b.folderOnly)
-  const changes = useGitChanges(open ? taskId : null, bindings, true)
+  const changes = useGitChanges(taskId, bindings, true)
   const summary = useMemo(() => threadSummary(taskId, ws.tasks, (entry) => entry.goalState), [taskId, ws.tasks])
   const threadLine = summary.parts.map((part) => t(part.text, part.values)).join(' · ')
-  // Opening the panel puts the panel's own Changes in front; the summary closes rather than covering it.
-  const wasOpen = useRef(panelOpen)
   useEffect(() => {
-    if (panelOpen && !wasOpen.current) setOpen(false)
-    wasOpen.current = panelOpen
-  }, [panelOpen])
-  useEffect(() => {
-    if (!open) return
     let disposed = false
     void invoke('agent.sources', taskId).then(
       (value) => !disposed && setSources(value),
@@ -42,41 +71,29 @@ export function ThreadSummary({ taskId, panelOpen }: { taskId: string; panelOpen
     return () => {
       disposed = true
     }
-  }, [open, invoke, taskId])
-  const needsYou = summary.needsYou
+  }, [invoke, taskId])
   const pullRequest = task?.pullRequest
   const project = ws.projectOf(taskId)
   const branch = changes.branch ?? task?.branch
   const lines = changes.added > 0 || changes.removed > 0
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="ghost relative bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center"
-            aria-label={t('Thread summary')}
-            title={t('Thread summary')}
-          />
-        }
-      >
-        <ListChecks data-icon="inline-start" />
-        {needsYou && (
-          <span
-            role="status"
-            aria-label={t('A started thread needs you')}
-            className="absolute right-[3px] bottom-[3px] size-1.5 rounded-full bg-need pointer-events-none"
-          />
-        )}
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-[340px] gap-0 p-1.5">
+    <aside
+      className="summary-pane flex h-full w-[300px] flex-none flex-col min-h-0 border-l border-(--line)"
+      aria-label={t('Thread summary')}
+    >
+      <header className="flex h-10 flex-none items-center justify-between pl-3 pr-1.5">
+        <h2 className="m-0 text-control font-medium">{t('Thread summary')}</h2>
+        <Button variant="ghost" size="icon-xs" aria-label={t('Close')} onClick={() => setSummaryPane(false)}>
+          <X />
+        </Button>
+      </header>
+      <OverlayScrollArea className="min-h-0 flex-1" contentClassName="px-1.5 pb-3">
         {(bindings.length > 0 || pullRequest) && (
           <Section label={t('Changes')}>
             <Row
               icon={<GitBranch />}
               onClick={() => {
-                setOpen(false)
+                setSummaryPane(false)
                 openChanges(ws, taskId, changes.statuses)
               }}
             >
@@ -99,7 +116,7 @@ export function ThreadSummary({ taskId, panelOpen }: { taskId: string; panelOpen
               <Row
                 icon={<GitPullRequest />}
                 onClick={() => {
-                  setOpen(false)
+                  setSummaryPane(false)
                   showPullRequest(ws, pullRequest.url, false)
                 }}
               >
@@ -145,15 +162,15 @@ export function ThreadSummary({ taskId, panelOpen }: { taskId: string; panelOpen
           <Row
             icon={<Blocks />}
             onClick={() => {
-              setOpen(false)
+              setSummaryPane(false)
               window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'connectors' } }))
             }}
           >
             <span className="text-muted-foreground">{t('All connectors and skills')}</span>
           </Row>
         </Section>
-      </PopoverContent>
-    </Popover>
+      </OverlayScrollArea>
+    </aside>
   )
 }
 

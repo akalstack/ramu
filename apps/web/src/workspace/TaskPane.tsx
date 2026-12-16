@@ -16,6 +16,8 @@ import { createPortal } from 'react-dom'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { useTabScroll } from '../lib/useTabScroll'
 import { WorkspaceSplit } from './WorkspaceSplit'
+import { SummaryPane } from './ThreadSummary'
+import { useSummaryPane } from './summaryPane'
 import { Button } from '@/components/desktop-button'
 import { ConversationState } from '../chat/ConversationState'
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
@@ -95,6 +97,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   const project = ws.projectOf(taskId)
   const composing = isWorkspaceCtx(taskId) && ws.composing === project?.id
   const workspaceId = ws.workspaceOf(taskId)
+  const summaryOpen = useSummaryPane()
   useEffect(() => {
     void ws.refreshBindings(workspaceId)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [workspaceId, ws.refreshBindings] by design; the values it reads beyond these are current as of that run
@@ -355,6 +358,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
             secondary={<PaneSlot host={editorHost} />}
           />
         </div>
+        {summaryOpen && visible && <SummaryPane taskId={taskId} />}
         {createPortal(
           <div
             className="main-chat h-full w-full [&_>_.start-page]:flex-1 [&_>_.start-page]:min-h-0 flex-1 min-w-0 flex-col bg-surface"
