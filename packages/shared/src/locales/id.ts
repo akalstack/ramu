@@ -976,9 +976,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Agents can search your earlier threads for context.': 'Agent bisa mencari thread sebelumnya untuk konteks.',
   'After a thread, a background review proposes notes and reusable skills for you to approve.':
     'Setelah thread selesai, tinjauan di latar belakang mengusulkan catatan dan skill yang dapat dipakai ulang untuk kamu setujui.',
-  'Continue goals automatically': 'Lanjutkan tujuan otomatis',
-  'When a thread has a goal, the agent keeps going until it is met, up to a turn limit.':
-    'Jika thread punya tujuan, agent terus bekerja sampai tujuan tercapai, hingga batas giliran.',
   'Copy diagram source': 'Salin sumber diagram',
   'Mermaid diagram': 'Diagram Mermaid',
   'The diagram renderer did not load.': 'Penampil diagram gagal dimuat.',
@@ -1130,7 +1127,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   Usage: 'Penggunaan',
   'Service version': 'Versi layanan',
   'Providers & models': 'Provider & model',
-  'Goals & delegation': 'Goal & delegasi',
   'What Ramu can do': 'Yang bisa dilakukan Ramu',
   'Usage and limits': 'Pemakaian dan batas',
   'A provider is close to or at its limit': 'Ada provider yang hampir atau sudah mencapai batasnya',
@@ -1295,12 +1291,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Pull saat checkout bersih dan bisa fast-forward. Dilewati saat agent bekerja, ada file belum disimpan, atau Git sedang sibuk.',
   'Resume unfinished threads when the service restarts. Stopped and completed threads stay stopped.':
     'Lanjutkan thread yang belum selesai saat layanan restart. Thread yang dihentikan atau selesai tetap berhenti.',
-  'Goals resume after a usage limit resets, and Stop pauses them. Changes also apply to goals already running.':
-    'Goal berlanjut setelah batas penggunaan direset, dan Stop menjeda goal. Perubahan juga berlaku untuk goal yang sedang berjalan.',
   'How Pull and Sync combine local and remote commits. Tracked edits are stashed and restored for you.':
     'Cara Pull dan Sync menggabungkan commit lokal dan remote. Perubahan yang dilacak di-stash lalu dipulihkan otomatis.',
-  "How many follow-up turns a goal may take on its own. Your messages and the first turn don't count.":
-    'Berapa giliran lanjutan yang boleh dijalankan goal sendiri. Pesanmu dan giliran pertama tidak dihitung.',
   'Let the agent keep working when a command runs longer than this.':
     'Agent tetap bekerja saat perintah berjalan lebih lama dari ini.',
   'Move slow commands to background': 'Pindahkan perintah lambat ke latar belakang',
@@ -1321,10 +1313,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Continue in a new thread. The aside stays here, and nothing is sent until you send it.':
     'Lanjutkan di thread baru. Pertanyaan sampingan tetap di sini, dan tidak ada yang dikirim sampai kamu mengirimnya.',
   'Same as thread': 'Sama dengan thread',
-  'Turn limit for this goal': 'Batas giliran untuk tujuan ini',
-  'Settings default ({0})': 'Bawaan Pengaturan ({0})',
-  'Settings default (no limit)': 'Bawaan Pengaturan (tanpa batas)',
-  'Limit {0}': 'Batas {0}',
   'No limit': 'Tanpa batas',
   'Writes learning reviews, memory cleanup, branch names and suggestions. Same as thread uses the thread’s model and account, and the default model for work without a thread.':
     'Menulis tinjauan pembelajaran, pembersihan memori, nama branch, dan saran. Sama dengan thread memakai model dan akun thread, dan model bawaan untuk pekerjaan tanpa thread.',
@@ -1602,17 +1590,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Automatic goals': 'Goal otomatis',
   'Auto (recommended)': 'Otomatis (disarankan)',
   Manual: 'Manual',
-  'Maximum continuation turns': 'Maksimum giliran lanjutan',
-  Unlimited: 'Tanpa batas',
   'Thread goal': 'Goal thread',
   'Show or hide goal details': 'Tampilkan atau sembunyikan detail tujuan',
-  'turn {0}': 'giliran {0}',
-  'turn {0} of {1}': 'giliran {0} dari {1}',
-  '1 turn used': '1 giliran terpakai',
-  '{0} turns used': '{0} giliran terpakai',
-  '1 turn used · no limit': '1 giliran terpakai · tanpa batas',
-  '{0} turns used · no limit': '{0} giliran terpakai · tanpa batas',
-  '{0} of {1} turns used · {2} left': '{0} dari {1} giliran terpakai · sisa {2}',
   'Turn limit reached': 'Batas giliran tercapai',
   'Working toward goal': 'Mengerjakan goal',
   'Goal completed': 'Goal selesai',
@@ -1621,7 +1600,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Goal turn limit reached': 'Batas giliran goal tercapai',
   'Pause goal': 'Jeda goal',
   'Driven by {0}’s own /goal': 'Dijalankan oleh /goal milik {0}',
-  'Driven by Ramu': 'Dijalankan oleh Ramu',
   'Last reason: {0}': 'Alasan terakhir: {0}',
   'Ramu checks completion whichever loop drives the goal.':
     'Ramu memeriksa penyelesaian, loop mana pun yang menjalankan goal.',
@@ -1630,15 +1608,10 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Codex, Claude Code, dan OpenCode lalu melanjutkan pekerjaan dalam loop mereka sendiri. Ramu tetap menyimpan goal, batas, dan pemeriksaannya, dan hanya menyelesaikannya bila pemeriksaan lolos.',
   'Could not start: {0}': 'Tidak bisa dimulai: {0}',
   '{0}’s own /goal': '/goal milik {0}',
-  'Codex’s own /goal': '/goal milik Codex',
-  'Claude Code’s own /goal': '/goal milik Claude Code',
-  'OpenCode’s own /goal': '/goal milik OpenCode',
   'Cursor’s own /goal': '/goal milik Cursor',
   'Off unless you turn it on here: its own goal loop is still unreliable.':
     'Mati kecuali kamu menyalakannya di sini: loop goal miliknya belum andal.',
   'Default (off)': 'Bawaan (mati)',
-  'Same as above': 'Sama seperti di atas',
-  'Raise limit': 'Naikkan batas',
   'Resume goal': 'Lanjutkan goal',
   'Reply to continue the goal': 'Balas untuk melanjutkan goal',
   'Clear goal': 'Hapus goal',
@@ -1646,12 +1619,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'The thread stops working toward it on its own. Its messages and changes stay; start another with /goal.':
     'Thread berhenti mengerjakannya sendiri. Pesan dan perubahannya tetap ada; mulai yang lain dengan /goal.',
   'Keep working until a goal is complete': 'Terus bekerja sampai goal selesai',
-  'Create goals for longer tasks. Turn off to start goals with /goal. Existing goals keep running.':
-    'Buat goal untuk tugas panjang. Jika mati, mulai goal dengan /goal. Goal yang ada tetap berjalan.',
   'Limit automatic follow-up turns. Your messages and the first turn do not count.':
     'Batasi giliran lanjutan otomatis. Pesanmu dan giliran pertama tidak dihitung.',
-  'Goals resume after usage limits reset. Stop pauses the goal. Changes apply to existing goals.':
-    'Goal berlanjut setelah batas penggunaan direset. Stop menjeda goal. Perubahan berlaku untuk goal yang ada.',
   Viewed: 'Sudah dilihat',
   'Mark {0} as viewed': 'Tandai {0} sudah dilihat',
   '{0} / {1} viewed': '{0} / {1} sudah dilihat',
@@ -10480,12 +10449,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Ask asks before each call, Allow runs without asking, Off hides it.':
     'Tanya dulu meminta izin sebelum tiap panggilan, Izinkan berjalan tanpa bertanya, Mati menyembunyikannya.',
   'Goal: {0}': 'Goal: {0}',
-  'Goal needs you': 'Goal perlu tindakanmu',
-  'It stopped at its turn limit before it was finished': 'Goal berhenti di batas giliran sebelum selesai',
   'Its host is offline; act on it once it reconnects':
     'Host-nya sedang offline; tindak lanjuti setelah tersambung lagi',
   // Phone polish (simpler lists, goal chip, composer).
-  'Raise the turn limit, then resume': 'Naikkan batas giliran, lalu lanjutkan',
   // Issues grouped like pull requests.
   'Assigned to you': 'Ditugaskan ke kamu',
   'Mentioning you or in your projects': 'Menyebut kamu atau di proyekmu',
@@ -10612,7 +10578,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Couldn’t search the web': 'Gagal mencari di web',
   'On it': 'Lagi dikerjakan',
   'On it · {0}': 'Lagi dikerjakan · {0}',
-  'On the goal': 'Lagi mengejar goal',
   'Editing a file': 'Mengedit 1 file',
   'Running a command': 'Menjalankan perintah',
   'Using a tool': 'Memakai alat',
@@ -10928,9 +10893,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Choose an account’s identity where you connect it: Accounts, Git, MCP, Connectors or Browser profiles. Until then it works for every identity.':
     'Pilih identitas akun di tempat kamu menghubungkannya: Akun, Git, MCP, Konektor, atau Profil browser. Sampai saat itu, akun berlaku untuk semua identitas.',
   'Copy default model list': 'Salin daftar model bawaan',
-  'Default (on)': 'Bawaan (aktif)',
-  'Default follows the built-in goal mode setting; On or Off decides for this provider alone.':
-    'Bawaan mengikuti setelan mode goal bawaan agent; Aktif atau Mati berlaku hanya untuk provider ini.',
   'Default preset': 'Preset bawaan',
   'Default updates automatically from active providers. Add a custom preset to edit model and effort choices.':
     'Bawaan diperbarui otomatis dari provider yang aktif. Tambahkan preset kustom untuk mengubah pilihan model dan effort.',
@@ -10944,10 +10906,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Goals and advisor': 'Goal dan advisor',
   'Hold notifications from the start time to the end time. A reminder you set for a time inside them still arrives on time.':
     'Tahan notifikasi dari jam mulai sampai jam selesai. Pengingat yang kamu atur pada jam di dalamnya tetap datang tepat waktu.',
-  'How many times the agent keeps going without you.': 'Berapa kali agent terus bekerja tanpa kamu.',
   'Kept when Ramu converted this computer’s threads and settings from an earlier beta. Delete it once everything looks right.':
     'Disimpan saat Ramu mengonversi thread dan pengaturan komputer ini dari beta sebelumnya. Hapus setelah semuanya terlihat benar.',
-  'Leave it empty for no limit.': 'Kosongkan untuk tanpa batas.',
   'Let agents search earlier threads across providers. Turning this off keeps your history and same-thread recall.':
     'Izinkan agent mencari thread sebelumnya lintas provider. Jika dimatikan, riwayat dan ingatan dalam thread yang sama tetap ada.',
   'Let the agent set a goal for longer tasks. When off, start one with /goal.':
@@ -10986,7 +10946,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Send when done': 'Kirim setelah selesai',
   'Sends the thread transcript to the advisor model and uses model tokens.':
     'Mengirim transkrip thread ke model advisor dan memakai token model.',
-  'Steps a goal can take on its own': 'Langkah goal tanpa kamu',
   'The agent keeps working on other parts while it waits for your answer.':
     'Agent tetap mengerjakan bagian lain sambil menunggu jawabanmu.',
   'The automatic preset follows your providers and cannot be removed.':
@@ -10998,7 +10957,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Merapikan memori dan meninjau skill di antara thread. Bawaan: model bawaanmu.',
   'Unnamed preset': 'Preset tanpa nama',
   'Up to {0} presets. Remove one to add another.': 'Maksimal {0} preset. Hapus satu untuk menambah yang lain.',
-  'Use the agent’s built-in goal mode': 'Pakai mode goal bawaan agent',
   'Whether a started thread may move to another allowed provider: when another has more room left before its reset, only when one is at its limit, or never.':
     'Apakah thread yang dimulai boleh pindah ke provider lain yang diizinkan: saat provider lain punya sisa kuota lebih banyak sebelum direset, hanya saat satu provider mencapai batasnya, atau tidak pernah.',
   'Which browser agents use on this computer. Ramu must stay open there.':
@@ -12121,6 +12079,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   Rotate: 'Putar',
   'Only a test device can be turned.': 'Hanya perangkat uji yang bisa diputar.',
   'Type on the page': 'Ketik di halaman',
+  'Cursor’s own goal mode is still unreliable, so it is off unless you turn it on here.':
+    'Mode tujuan bawaan Cursor belum andal, jadi nonaktif kecuali Anda menyalakannya di sini.',
+  'A goal runs on the provider’s own goal mode. Codex, Claude Code, OpenCode and Antigravity have one; Cursor’s is optional.':
+    'Goal berjalan di mode goal bawaan provider. Codex, Claude Code, OpenCode, dan Antigravity memilikinya; milik Cursor opsional.',
   'Finished work': 'Pekerjaan selesai',
   'Finished work in {0}': 'Pekerjaan selesai di {0}',
   'Open a pull request': 'Buka pull request',

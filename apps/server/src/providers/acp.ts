@@ -1,4 +1,5 @@
 import type { TurnTokens } from '@ramu/shared/types'
+import { GoalReports } from '../agent/nativeGoals'
 import { runnable } from './windowsCommand'
 import { mcpCallSkipsCard, selfGatedRamuTool, type McpCallServer } from '../agent/toolApprovals'
 import { ownedEnvironment, trackProcess } from '../agent/processOwners'
@@ -35,7 +36,7 @@ import { limitedReading } from './usageLimit'
 import { noteRuntimeTransports } from './runtimeTransports'
 import { exitReason, recordOutput } from './exitReason'
 import { ACP_TERMINAL_METHODS, type AcpTerminalHost } from './acpTerminals'
-import type { AgentRunner, AgentRunnerFactory } from '../agent/agentRunner'
+import type { AgentRunner, NativeGoalControl, AgentRunnerFactory } from '../agent/agentRunner'
 
 /** How long a cancelled turn may take to end before steering or interrupting gives up. */
 const cancelWaitMs = () => Number(process.env.RAMU_ACP_CANCEL_WAIT_MS) || 15_000
@@ -470,6 +471,11 @@ class AcpSession implements AgentRunner {
   private relaunch = false
   private session: Wire = {}
   private prompts?: { image?: boolean }
+  private readonly goalReports = new GoalReports()
+  /** The objective of the run Antigravity's own `/goal` loop drives now. */
+  private goalRun?: string
+  /** Antigravity's own `/goal`, sent as a slash command; its marker at the end of the run is the verdict. */
+  readonly goal?: NativeGoalControl
   constructor(
     private scope: AgentScope,
     private settings: AgentSettings,
@@ -478,6 +484,34 @@ class AcpSession implements AgentRunner {
     private onTitle?: (title: string) => void,
   ) {
     this.events = new AcpEvents(settings.provider === 'antigravity' ? ['invoke_subagent'] : ['task', 'subagent'])
+    if (settings.provider !== 'antigravity') return
+    this.goal = {
+      set: async ({ objective, active }) => {
+        if (!active) return
+        this.goalRun = objective
+        this.goalReports.send({ objective, status: 'active' })
+        await this.send(`/goal ${objective}`)
+      },
+      clear: async () => {
+        if (!this.goalRun) return
+        this.goalRun = undefined
+        this.goalReports.send(null)
+        await this.interrupt()
+      },
+      onReport: (listener) => this.goalReports.add(listener),
+    }
+  }
+  /** The run that carried `/goal` ended: what it said about the goal goes to Ramu. */
+  private endGoalRun(failed: boolean): void {
+    const objective = this.goalRun
+    this.goalRun = undefined
+    if (!objective) return
+    const verdict = failed ? undefined : this.events.goalVerdict
+    this.goalReports.send({
+      objective,
+      status: verdict === 'complete' ? 'complete' : 'paused',
+      ...(verdict ? {} : { reason: 'the run ended without saying the goal was met' }),
+    })
   }
   setTools(connection: McpConnection): void {
     this.connection = connection
@@ -724,6 +758,7 @@ class AcpSession implements AgentRunner {
             ? classifyLimit(reply, { provider: this.settings.provider, channel: 'error' })
             : null)
         if (match) this.markLimited(reply, match.confidence)
+        this.endGoalRun(!!match || r.stopReason !== 'end_turn')
         const tokens = acpTurnTokens(r.usage)
         this.emit(
           {
@@ -741,6 +776,7 @@ class AcpSession implements AgentRunner {
         this.active = undefined
         this.cancelPending()
         if (this.stopped || this.steering) return
+        this.endGoalRun(true)
         const match = classifyLimit(e.message, { provider: this.settings.provider, channel: 'error' })
         if (match) this.markLimited(e.message, match.confidence)
         this.emit({ kind: 'result', isError: true, text: e.message, costUsd: null }, limitSignal(match))

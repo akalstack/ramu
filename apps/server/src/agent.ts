@@ -204,6 +204,8 @@ export class AgentService {
   waitsOnOthers?: (taskId: string) => boolean
   /** Whether a report a thread waits for is still to come; set by the host once threads exist. */
   awaitsReports?: (taskId: string) => boolean
+  /** Set by the server: whether Ramu holds a merge for the thread until its checks pass. */
+  awaitsMerge?: (taskId: string) => boolean
   /** Ramu's own commands a turn said it waits on, which hold the thread and wake it when they end; set by the host. */
   commandWakes?: CommandWakes
   /** Where agents' heavy commands (installs, test suites, builds) wait for room on the host; set by the host. */
@@ -303,7 +305,6 @@ export class AgentService {
       hasNativeWork: (...a) => parts.store.hasNativeWork(...a),
       helperSummary: (id) => this.sessionHelperSummary(id),
       helperHistory: () => this.helperHistory,
-      goalProbes: () => this.goalProbes,
       isRecoveryPending: (...a) => parts.store.isRecoveryPending(...a),
       launch: (...a) => parts.process.launch(...a),
       learningInstructions: () => this.learningInstructions,
@@ -337,6 +338,12 @@ export class AgentService {
       preferencesSource: () => this.preferences,
       waitsOnOthers: (taskId) => this.waitsOnOthers?.(taskId) ?? false,
       awaitsReports: (taskId) => this.awaitsReports?.(taskId) ?? false,
+      awaitsChecks: (id) => {
+        // A provider loop never lets the turn end, so what the agent says it waits on is held while the turn runs.
+        const taskId = this.get(id).taskId
+        if (parts.tasks.announcedWait(id)) this.commandWakes?.turnEnded(id, taskId, true)
+        return !!this.commandWakes?.summary({ sessionId: id }) || !!this.awaitsMerge?.(taskId)
+      },
       providerQuery: (args) => this.providerQuery(args),
       providerPrewarm: () => {
         const prewarm = this.prewarm
@@ -395,6 +402,7 @@ export class AgentService {
       noteRequest: (...a) => parts.contexts.noteRequest(...a),
       setContext: (...a) => parts.contexts.setContext(...a),
       offersGoals: (...a) => parts.goals.offersGoals(...a),
+      goalRefusal: (id) => parts.goals.goalRefusal(id),
       setGoal: (...a) => parts.goals.setGoal(...a),
       setState: (...a) => parts.recorder.setState(...a),
       requestStop: (...a) => parts.recorder.requestStop(...a),
@@ -765,6 +773,9 @@ export class AgentService {
     return this.parts.goals.goalOf(...args)
   }
 
+  supportsGoals(...args: Parameters<GoalManager['supportsGoals']>) {
+    return this.parts.goals.supportsGoals(...args)
+  }
   offersGoals(...args: Parameters<GoalManager['offersGoals']>) {
     return this.parts.goals.offersGoals(...args)
   }
@@ -773,7 +784,7 @@ export class AgentService {
     return this.parts.goals.getGoal(...args)
   }
 
-  /** The goal settings every goal starts with, such as its turn limit. */
+  /** The host’s goal settings, such as whether agents set goals themselves. */
   goalPreferences() {
     return this.parts.goals.goalPreferences()
   }
@@ -1543,8 +1554,14 @@ export class AgentService {
     return this.parts.tasks.backgroundTool(...args)
   }
 
-  awaitCommands(...args: Parameters<AgentTasks['awaitCommands']>) {
-    return this.parts.tasks.awaitCommands(...args)
+  /** background_wait, for the provider's own background commands and those the thread launched through Ramu. */
+  awaitCommands(...[id, taskIds, waiting]: Parameters<AgentTasks['awaitCommands']>) {
+    const own = this.parts.tasks.awaitCommands(id, taskIds, waiting)
+    const launched = this.commandWakes?.wait(id, this.get(id).taskId, own.unmatched, waiting) ?? []
+    return {
+      matched: [...own.matched, ...launched],
+      unmatched: own.unmatched.filter((taskId) => !launched.includes(taskId)),
+    }
   }
 
   stopTask(...args: Parameters<AgentTasks['stopTask']>) {

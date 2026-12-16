@@ -3,7 +3,7 @@ import type { Identity } from '@ramu/shared/identities'
 import type { AgentEvent, AgentSettings, Task, TaskPullRequest, ThreadHold, UsageReading } from '@ramu/shared/types'
 import { usageAppliesTo } from '@ramu/shared/providers/usageScope'
 import { usageEndsAt, usageHit } from '@ramu/shared/usage/limits'
-import { NO_PROJECT, goalTurnLimit } from '@ramu/shared/types'
+import { NO_PROJECT } from '@ramu/shared/types'
 import {
   cardChangeable,
   cardOwner,
@@ -121,7 +121,7 @@ export class WorkCards {
             // Cards in released apps read it; Ramu runs no check of its own.
             checked: null,
             turns: goal.turns,
-            limit: goalTurnLimit(goal, this.host.agents.goalPreferences()),
+            limit: null,
           }
         : null,
       hold: this.host.hold(taskId),

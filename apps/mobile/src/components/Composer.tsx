@@ -78,6 +78,7 @@ import {
 } from '../icons'
 import {
   DEFAULT_AGENT_SETTINGS,
+  wantsNativeGoal,
   type AgentProvider,
   type AgentSettings,
   type ChatGoal,
@@ -126,7 +127,6 @@ import { useKeyboardHeight } from './Keyboard'
 import { ProviderIcon } from './Logos'
 import { FileIcon } from './FileIcon'
 import { useOpenFile } from '../runtime/openFile'
-import { GoalLimitTray } from './GoalLimitTray'
 import { AutoResumeRows, LimitTray } from './LimitTray'
 import { AccountRow, AccountRows } from './AccountRows'
 import { LoginBadge, useThreadLoginBadge } from './LoginBadge'
@@ -1145,6 +1145,7 @@ export function Composer({
     chatId,
     onMcp,
     compact: limitChat?.provider === 'claude-code',
+    goals: !limitChat || wantsNativeGoal(store.appPreferences?.[pc]?.goals, limitChat.provider),
     text: field.text,
     caret,
     onSecret: viewOnly ? undefined : () => setSecretSheet(true),
@@ -1710,7 +1711,6 @@ export function Composer({
         </View>
       ) : null}
       {limited && chatId ? <LimitTray chatId={chatId} /> : null}
-      {chatId ? <GoalLimitTray chatId={chatId} readOnly={!!viewOnly} /> : null}
       {activity}
       {!activity && (
         <GoalQueueTray

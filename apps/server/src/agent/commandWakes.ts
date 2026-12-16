@@ -26,6 +26,8 @@ export interface CommandWakesHost {
  */
 export class CommandWakes {
   private readonly held = new Map<string, Held>()
+  /** Commands an agent's wait call is reading now: it sees how they end, so no message need say so. */
+  private readonly watched = new Map<string, number>()
   /** When each session's current turn began, so only commands from the turn that announced the wait are held. */
   private readonly turnStarts = new Map<string, number>()
 
@@ -44,15 +46,56 @@ export class CommandWakes {
     const since = this.turnStarts.get(sessionId)
     this.turnStarts.delete(sessionId)
     if (!announcedWait || since === undefined) return []
+    const own = this.host.commands(taskId).filter((command) => !command.startedBy && command.startedAt >= since)
+    return this.holdRunning(sessionId, taskId, own)
+  }
+
+  /**
+   * background_wait on commands Ramu launched: holds the running ones among `ids`, or with `waiting` false lets them go.
+   * Returns the ids it matched.
+   */
+  wait(sessionId: string, taskId: string, ids: readonly string[], waiting: boolean): string[] {
+    const named = this.host.commands(taskId).filter((command) => ids.includes(command.id))
+    if (waiting) {
+      this.holdRunning(sessionId, taskId, named)
+      return named.filter((command) => this.held.has(command.id)).map((command) => command.id)
+    }
+    for (const command of named) if (this.held.delete(command.id)) this.host.mark(command.id, false)
+    return named.map((command) => command.id)
+  }
+
+  private holdRunning(sessionId: string, taskId: string, commands: BackgroundTerminalInfo[]): string[] {
     const held: string[] = []
-    for (const command of this.host.commands(taskId)) {
-      if (command.state !== 'running' || command.startedBy || command.startedAt < since || this.held.has(command.id))
-        continue
+    for (const command of commands) {
+      if (command.state !== 'running' || this.held.has(command.id)) continue
       this.held.set(command.id, { sessionId, taskId, name: command.command })
       this.host.mark(command.id, true)
       held.push(command.id)
     }
     return held
+  }
+
+  /** An agent's wait call began on these commands; call the result once it has returned, with those it saw end. */
+  watch(ids: readonly string[]): (ended: readonly string[]) => void {
+    for (const id of ids) this.watched.set(id, (this.watched.get(id) ?? 0) + 1)
+    return (ended) => {
+      for (const id of ids) {
+        const left = (this.watched.get(id) ?? 1) - 1
+        if (left > 0) this.watched.set(id, left)
+        else this.watched.delete(id)
+      }
+      const sessions = new Set<string>()
+      for (const id of ids) {
+        const entry = this.held.get(id)
+        if (!entry) continue
+        sessions.add(entry.sessionId)
+        if (!ended.includes(id)) continue
+        this.held.delete(id)
+        if (entry.exitCode === undefined) this.host.mark(id, false)
+      }
+      // Only once every reported one is gone, so none of them is named again in a message.
+      for (const sessionId of sessions) this.wakeWhenDone(sessionId)
+    }
   }
 
   /** A command ended: once none of its session's held commands still runs, the session is woken with how each ended. */
@@ -61,8 +104,13 @@ export class CommandWakes {
     if (!entry) return
     entry.exitCode = exitCode
     this.host.mark(commandId, false)
-    const siblings = [...this.held].filter(([, other]) => other.sessionId === entry.sessionId)
-    if (siblings.some(([, other]) => other.exitCode === undefined)) return
+    this.wakeWhenDone(entry.sessionId)
+  }
+
+  private wakeWhenDone(sessionId: string): void {
+    const siblings = [...this.held].filter(([, other]) => other.sessionId === sessionId)
+    // One still running, or one a wait call is about to report, decides later.
+    if (!siblings.length || siblings.some(([id, other]) => other.exitCode === undefined || this.watched.has(id))) return
     for (const [id] of siblings) this.held.delete(id)
     const lines = siblings.map(
       ([, other]) =>
@@ -70,7 +118,7 @@ export class CommandWakes {
     )
     const failed = siblings.filter(([, other]) => other.exitCode !== 0).length
     this.host.wake(
-      entry.sessionId,
+      sessionId,
       `The background commands you said you would wait for have ended:\n${lines.join('\n')}\nRead their output with background_terminal_inspect if you need it, then continue the work.`,
       {
         kind: 'ramu',
