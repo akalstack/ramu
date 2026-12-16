@@ -4248,6 +4248,44 @@ describe('orchestrating threads', () => {
     ).toMatchObject({ sent: true, queued: true })
   })
 
+  it('starts a waiting thread once the thread it starts after is deleted', async () => {
+    checkoutDefault = 'worktree'
+    await callerIn(api)
+    const first = (await tools('caller').call('thread_start', { threads: [{ prompt: 'Rename the field' }] })).started[0]
+      .threadId as string
+    await tools('caller').call('thread_start', { threads: [{ prompt: 'Use the renamed field', after: first }] })
+    expect(sessions.has('started-2')).toBe(false)
+    await ws.deleteTask(first, false)
+    await service.tick()
+    await vi.waitFor(() => expect(sessions.has('started-2')).toBe(true))
+  })
+
+  it('keeps the brief of a start that fails, says why, and tries again with Start now', async () => {
+    checkoutDefault = 'worktree'
+    await callerIn(api)
+    const first = (await tools('caller').call('thread_start', { threads: [{ prompt: 'Rename the field' }] })).started[0]
+      .threadId as string
+    const second = (
+      await tools('caller').call('thread_start', { threads: [{ prompt: 'Use the renamed field', after: first }] })
+    ).started[0].threadId as string
+    const listBindings = ws.listBindings.bind(ws)
+    const broken = vi.spyOn(ws, 'listBindings').mockImplementation((id) => {
+      if (id === second) throw new Error('worktree is not ready')
+      return listBindings(id)
+    })
+    await ws.deleteTask(first, false)
+    await service.tick()
+    await vi.waitFor(() =>
+      expect(service.parked(second)?.waiting).toEqual({ kind: 'stopped', reason: 'worktree is not ready' }),
+    )
+    expect(
+      await tools('caller').call('thread_message', { threadId: second, text: 'Also update the docs.' }),
+    ).toMatchObject({ sent: true })
+    broken.mockRestore()
+    expect(service.requeue(second)).toBe(true)
+    await vi.waitFor(() => expect(sessions.has('started-2')).toBe(true))
+  })
+
   it('starts after a thread that works in the project’s own checkout, on the branch that checkout has out', async () => {
     await callerIn(api)
     const shared = (await tools('caller').call('thread_start', { threads: [{ prompt: 'Change the schema here' }] }))

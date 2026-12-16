@@ -1601,6 +1601,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Pause goal': 'Jeda goal',
   'Driven by {0}’s own /goal': 'Dijalankan oleh /goal milik {0}',
   'Last reason: {0}': 'Alasan terakhir: {0}',
+  'Ramu checks completion whichever loop drives the goal.':
+    'Ramu memeriksa penyelesaian, loop mana pun yang menjalankan goal.',
+  'Goals use each provider’s own /goal when it has one': 'Goal memakai /goal milik tiap penyedia bila ada',
+  'Codex, Claude Code and OpenCode then continue the work in their own loop. Ramu keeps the goal, its limits and its checks, and completes it only when they pass.':
+    'Codex, Claude Code, dan OpenCode lalu melanjutkan pekerjaan dalam loop mereka sendiri. Ramu tetap menyimpan goal, batas, dan pemeriksaannya, dan hanya menyelesaikannya bila pemeriksaan lolos.',
+  'Could not start: {0}': 'Tidak bisa dimulai: {0}',
   '{0}’s own /goal': '/goal milik {0}',
   'Cursor’s own /goal': '/goal milik Cursor',
   'Off unless you turn it on here: its own goal loop is still unreliable.':
