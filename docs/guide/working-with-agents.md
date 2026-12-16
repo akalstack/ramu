@@ -6,14 +6,14 @@ How a thread's agent works, how to bring in other models, and how work spreads a
 
 Pick another model while a turn runs and Ramu waits five seconds (**Apply now** or **Cancel**). Idle threads switch at once. When the new model can't resume the old session, Ramu hands it the conversation so far (a **Context handoff**). A change the provider can't take leaves the current model running.
 
-To change the model, effort and login of a chat and the threads under it, open the chat's menu (on the desktop, right-click the chat in the sidebar or open **More actions** in its header; on the phone, long-press the chat or open **Chat details**) and choose **Change model for this chat and its threads…**. In **Select** mode, **Change model…** does the same for the chats and threads you picked.
+To change the model, effort and login of a chat and the threads under it, open the chat's menu (on the desktop, right-click the chat in the sidebar or open **More actions** in its header; on the phone, long-press the chat or open **Chat details**) and choose **Change model for this chat and its threads…**. In **Select** mode, **Change model…** does the same for the chats and threads you picked. Only threads that are not done are covered: done and archived ones are left out of the list and stay on the model they finished with, while a thread under a done one is still listed. When you picked done threads in **Select** mode, a line says how many were left out.
 
 - Each chat and thread has its own row, with its state and its own model, effort and login picker, starting from what it runs now. Threads an agent started on another model or login keep theirs unless you change their row.
 - **Set all to** fills every ticked row with one model, effort and login (**Fill this group** does it for one project); you can still change any row after. Only rows whose choice changed are applied; the rest show **No change**.
 - Choose **This chat and its threads** (default) or **This chat only**, and untick any row to leave it out.
 - Idle threads switch at once. A running thread, or one waiting for your answer, is never switched mid-turn: its change applies from its next turn and carries the conversation over, as a switch from the message box does.
 - A row that can't take its choice says why and is skipped, never changed to something else: an offline or view-only host, a provider or login turned off, a login of another provider, or a model that host doesn't have.
-- After applying, every row shows what happened, and **Undo** puts each changed item back on its own previous model and login. Your defaults for new threads don't change.
+- After applying, every row shows what happened, and **Undo** puts only the items it changed back on its own previous model and login. Your defaults for new threads don't change.
 
 Codex models and the Claude models that have fast mode (Opus and Fable) offer **Standard** and **Fast** in the model picker. Fast answers sooner at a higher usage cost. On Claude it's Claude Code's fast mode, set per thread: a thread on Standard never picks up a fast mode saved in Claude Code's own settings.
 

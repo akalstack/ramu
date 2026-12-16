@@ -3,6 +3,7 @@ import {
   buildBulkUndoItems,
   bulkModelChoiceFromSettings,
   collectChatScopeTasks,
+  coveredBulkSelection,
   executeBulkModelChange,
   fillBulkTargets,
   planBulkRows,
@@ -71,6 +72,38 @@ describe('bulk model change scope and nesting', () => {
       ['grandchild-1', 'local', 2, false],
       ['remote-child', 'mac-studio', 1, false],
     ])
+  })
+
+  it('leaves done threads out but keeps the threads under them that are not done', () => {
+    const chat = chatTask('chat-1')
+    const all: Task[] = [
+      chat,
+      task('done-child', { reportsTo: 'chat-1', doneAt: 10 }),
+      task('open-under-done', { startedFrom: { groupId: 'g1', taskId: 'done-child', title: 'done-child' } }),
+      task('done-leaf', { startedFrom: { groupId: 'g2', taskId: 'open-under-done', title: 'x' }, doneAt: 11 }),
+      task('open-child', { reportsTo: 'chat-1' }),
+      task('open-grandchild', { startedFrom: { groupId: 'g3', taskId: 'open-child', title: 'open-child' } }),
+    ]
+    const scoped = collectChatScopeTasks(chat, all, () => 'local', 'chat-and-threads')
+    expect(scoped.map((entry) => [entry.taskId, entry.depth])).toEqual([
+      ['chat-1', 0],
+      ['open-under-done', 1],
+      ['open-child', 1],
+      ['open-grandchild', 2],
+    ])
+
+    // A done chat is left out too, while its open threads stay.
+    const doneChat = chatTask('chat-1', { doneAt: 9 })
+    const fromDone = collectChatScopeTasks(doneChat, [doneChat, ...all.slice(1)], () => 'local', 'chat-and-threads')
+    expect(fromDone.map((entry) => entry.taskId)).toEqual(['open-under-done', 'open-child', 'open-grandchild'])
+    expect(collectChatScopeTasks(doneChat, [doneChat], () => 'local', 'chat-only')).toEqual([])
+  })
+
+  it('covers only picked threads that are not done, counting the done ones it leaves out', () => {
+    const picked = [task('a'), task('b', { doneAt: 3 }), task('c', { status: 'archived' }), task('d', { doneAt: 4 })]
+    const { items, doneLeftOut } = coveredBulkSelection(picked, (entry) => entry)
+    expect(items.map((entry) => entry.id)).toEqual(['a'])
+    expect(doneLeftOut).toBe(2)
   })
 })
 

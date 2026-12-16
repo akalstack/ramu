@@ -404,7 +404,7 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
         const results: BulkModelItemResult[] = []
         for (const item of items) {
           const { taskId, choice } = item
-          let task: { status: string }
+          let task: { status: string; doneAt?: number | null }
           try {
             task = workspace.getTask(taskId)
           } catch {
@@ -413,6 +413,11 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
           }
           if (task.status === 'archived') {
             results.push({ taskId, status: 'skipped', reason: 'archived', message: 'This thread is archived.' })
+            continue
+          }
+          // Done threads stay as they finished, even when an older client still sends them.
+          if (task.doneAt) {
+            results.push({ taskId, status: 'skipped', reason: 'done', message: 'This thread is done.' })
             continue
           }
           const accountCheck = validateBulkAccountOnConfig(config, choice.provider, choice.accountId)
