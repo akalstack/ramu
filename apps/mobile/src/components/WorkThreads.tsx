@@ -96,6 +96,8 @@ type HomeRow = { key: string } & Position &
     | { kind: 'chat-more'; chat: Chat; more: ChatThreadsMore }
     // A chat's own "N done" row, one level in under it.
     | { kind: 'chat-done'; chat: Chat; count: number; open: boolean }
+    // A list's older idle chats, behind one row.
+    | { kind: 'chats-more'; part: string; hidden: number }
     | { kind: 'done'; count: number; closed: boolean }
     // `group` set: show the rest of one section (or fewer again); unset: more of the flat filtered list.
     | { kind: 'more'; group?: string; hidden?: number }
@@ -130,6 +132,8 @@ const DONE_KEY = 'section:done'
 const chatDoneKey = (chat: Chat) => `chat-done:${chat.computerId}:${chat.taskId}`
 /** The same for the waiting, stopped and finished ones behind its "more" row. */
 const chatMoreKey = (chat: Chat) => `chat-more:${chat.computerId}:${chat.taskId}`
+/** The same for a list's older idle chats behind its own Show more. */
+const chatsMoreKey = (part: string) => `chats-more:${part}`
 
 /** A quiet row under a chat's threads, on the chat's guide: its "more" row and its "N done" row. */
 function ChatThreadsToggle({ label, open, onPress }: { label: string; open: boolean; onPress: () => void }) {
@@ -300,6 +304,18 @@ export function WorkThreads() {
   const foldedThreads = Object.keys(drafts ?? {})
     .filter((key) => key.startsWith('pref-device:chat-threads-folded:') && drafts[key] === '1')
     .join('\n')
+  // A thread that finished stays with the live ones until it is opened, which clears the host's finished notice.
+  const unopenedKeys = Object.keys(store.notices)
+    .flatMap((host) =>
+      (store.notices[host] ?? [])
+        .filter((notice) => notice.kind === 'done')
+        .map((notice) => `${host}:${notice.sessionId}`),
+    )
+    .join('\n')
+  const unopened = useCallback(
+    (chat: Chat) => !!chat.sessionId && unopenedKeys.split('\n').includes(`${chat.computerId}:${chat.sessionId}`),
+    [unopenedKeys],
+  )
   const chatsPart = useMemo(
     () =>
       chatsRows(mine, {
@@ -312,6 +328,8 @@ export function WorkThreads() {
         threadsFolded: (host, id) => foldedThreads.split('\n').includes(chatThreadsFoldedKey(host, id)),
         doneOpen: (host, id) => expanded.has(`chat-done:${host}:${id}`),
         allOpen: (host, id) => expanded.has(`chat-more:${host}:${id}`),
+        moreChats: (part) => expanded.has(chatsMoreKey(part)),
+        fresh: (chat) => unopened(chat),
         quiet: filtering || shownProject !== null,
         sort,
         needOf: (chat) => workGroup(chat, rowGoal(chat)),
@@ -328,6 +346,7 @@ export function WorkThreads() {
       filtering,
       shownProject,
       sort,
+      unopened,
     ],
   )
   // A folded chat app's group opens by itself when a chat inside starts needing the person.
@@ -402,11 +421,13 @@ export function WorkThreads() {
             }
           : row.kind === 'chat-more'
             ? { ...row, key: `chats-more:${row.chat.id}` }
-            : row.kind === 'chat-done'
-              ? { ...row, gap, key: `chats-done:${row.chat.id}` }
-              : row.kind === 'chats-group'
-                ? { ...row, gap, key: `chats-group:${row.group.key}` }
-                : { ...row, gap, key: row.kind },
+            : row.kind === 'chats-more'
+              ? { kind: 'chats-more', part: row.key, hidden: row.hidden, gap, key: `chats-more-part:${row.key}` }
+              : row.kind === 'chat-done'
+                ? { ...row, gap, key: `chats-done:${row.chat.id}` }
+                : row.kind === 'chats-group'
+                  ? { ...row, gap, key: `chats-group:${row.group.key}` }
+                  : { ...row, gap, key: row.kind },
       )
     }
     // Narrowed to one identity, threads of another identity's projects leave the list, pinned ones too.
@@ -603,12 +624,16 @@ export function WorkThreads() {
         </Pressable>
       ) : row.kind === 'chat-more' ? (
         <ChatThreadsToggle
-          label={
-            row.more.open ? say('Show fewer') : row.more.parts.map((part) => say(part.text, part.values)).join(' · ')
-          }
+          label={row.more.open ? say('Show fewer') : say('+{0} more', { 0: row.more.count })}
           open={row.more.open}
           onPress={() => toggle(setExpanded, chatMoreKey(row.chat))}
         />
+      ) : row.kind === 'chats-more' ? (
+        <Row onPress={() => toggle(setExpanded, chatsMoreKey(row.part))} style={{ paddingVertical: 11 }}>
+          <T size={font.control} tone="text2">
+            {row.hidden ? say('Show {0} more', { 0: row.hidden }) : say('Show less')}
+          </T>
+        </Row>
       ) : row.kind === 'chat-done' ? (
         <ChatThreadsToggle
           label={say('{0} done', { 0: row.count })}

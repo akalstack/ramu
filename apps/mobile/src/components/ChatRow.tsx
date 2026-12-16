@@ -228,9 +228,7 @@ export const ChatRow = memo(function ChatRow({
   const started = useStartedCounts(chat, conversation)
   // The threads listed under the row are what it counts, as on the desktop.
   const counts = threads?.counts ?? started
-  // A "more" row under the chat counts its threads already, so the chat's own row leaves them out.
-  const counted = !!threads?.more
-  const split = conversation && !selecting && !counted ? startedSplit(counts) : []
+  const split = conversation && !selecting ? startedSplit(counts) : []
   const store = useStore()
   const threadsLabel = threads
     ? say(threads.open ? 'Hide {0} threads it started' : 'Show {0} threads it started', { 0: threads.count })
@@ -256,7 +254,10 @@ export const ChatRow = memo(function ChatRow({
   // Where it stands, as a coloured word at the end of the row's last line; a thread that finished and was
   // seen has nothing to report, and unread shows in its title's weight.
   // A new thread whose host is reachable is being started there, not waiting.
-  const stateWord = showsStateWord(status) ? shortText! : null
+  // A thread waiting its turn, or on threads it started, says it with its mark alone (whose label gives its place in
+  // line or what it waits on), so a list of waiting threads does not repeat one word; one asking you or failed says it.
+  const stateWord =
+    showsStateWord(status) && !(waits ? waits.tone === 'quiet' : status.kind === 'waiting') ? shortText! : null
   const word = chat.pending ? say(hostState === 'online' ? 'Starting…' : 'Waiting to send') : stateWord
   const wordTone = chat.pending ? (hostState === 'online' ? 'run' : 'text2') : working ? 'run' : tone
   // Waiting its turn: the running colour, softened.
@@ -295,7 +296,12 @@ export const ChatRow = memo(function ChatRow({
     channel: chat.channel?.name,
     inChats,
   })
-  const hostPart = [hostName ? shortHostName(hostName) : '', online ? '' : strings.offline].filter(Boolean).join(' · ')
+  // A chat leading threads gives the room to its status line, so with one host it leaves the host out.
+  const severalHosts = useStoreValue(({ computers }) => showsHost(computers.length))
+  const placeHost = !split.length || severalHosts ? hostName : undefined
+  const hostPart = [placeHost ? shortHostName(placeHost) : '', online ? '' : strings.offline]
+    .filter(Boolean)
+    .join(' · ')
   // One quiet word beside a one-line row's title: the host when the thread runs elsewhere than its chat, else its
   // project when the chat's threads span several.
   const beside = otherHost ? hostName && shortHostName(hostName) : namesProject ? projectName : undefined
@@ -651,7 +657,7 @@ export const ChatRow = memo(function ChatRow({
                               />
                             ) : !online ? (
                               <CloudOff size={11} color={c.text2} />
-                            ) : inChats && hostName ? (
+                            ) : inChats && placeHost ? (
                               // A chat's place is its host: its mark sits where a thread's project icon does.
                               <HostIcon size={13} color={c.text2} strokeWidth={1.8} />
                             ) : undefined

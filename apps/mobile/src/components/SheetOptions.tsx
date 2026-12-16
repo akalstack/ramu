@@ -1,6 +1,8 @@
 import { Children, Fragment, isValidElement, type ReactNode } from 'react'
-import { View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import { Check } from '../icons'
+import { useStore } from '../runtime/store'
+import { Disclosure } from './Motion'
 import { TOUCH_TARGET, control, font, radius, space, useTheme } from '../theme'
 import { Card, Divider, Row, SectionLabel, T, tap, type Icon } from './ui'
 
@@ -12,17 +14,20 @@ export function SheetGroup({
   title,
   right,
   footer,
+  headed = !!title,
   children,
 }: {
   title?: string
   /** A control beside the title, such as a place's eye toggle. */
   right?: ReactNode
   footer?: string
+  /** A heading is already drawn above the card, so it takes no space of its own. */
+  headed?: boolean
   children: ReactNode
 }) {
   const rows = flatten(children)
   return (
-    <View style={{ paddingTop: title ? 0 : space.m }}>
+    <View style={{ paddingTop: headed ? 0 : space.m }}>
       {title ? <SectionLabel right={right}>{title}</SectionLabel> : null}
       <Card style={{ marginHorizontal: space.l }}>
         {rows.map((row, index) => (
@@ -37,6 +42,54 @@ export function SheetGroup({
           {footer}
         </T>
       ) : null}
+    </View>
+  )
+}
+
+/**
+ * A sheet group whose heading folds it, like a Source Control section: the heading stays and the rows hide. What the
+ * person folds is remembered on this device by `foldKey`; `right` stays beside the heading either way.
+ */
+export function FoldingGroup({
+  foldKey,
+  title,
+  right,
+  children,
+}: {
+  foldKey: string
+  title: string
+  right?: ReactNode
+  children: ReactNode
+}) {
+  const { c } = useTheme()
+  const { drafts, setDraft } = useStore()
+  const key = `pref-device:sheet-folded:${foldKey}`
+  const folded = drafts?.[key] === '1'
+  return (
+    <View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={title}
+        accessibilityState={{ expanded: !folded }}
+        onPress={() => {
+          tap()
+          setDraft(key, folded ? '0' : '1')
+        }}
+        // The heading is a few points short of a touch target; the slop makes it up without adding a gap.
+        hitSlop={{ bottom: space.xs }}
+      >
+        <SectionLabel
+          right={
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+              {right}
+              <Disclosure open={!folded} size={13} color={c.text2} />
+            </View>
+          }
+        >
+          {title}
+        </SectionLabel>
+      </Pressable>
+      {folded ? null : <SheetGroup headed>{children}</SheetGroup>}
     </View>
   )
 }
