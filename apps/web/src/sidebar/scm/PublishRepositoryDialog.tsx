@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Input } from '@/components/desktop-input'
+import { DIALOG_FIELDS } from '@/components/dialog-fields'
 import type { ForgeRepositoryAccount } from '@ramu/shared/types'
 import { Checkbox } from '@/components/desktop-checkbox'
 import { Dialog } from '../../Menu'
@@ -68,10 +69,7 @@ export function PublishRepositoryDialog({
       onCancel={() => onDone(false)}
       onConfirm={() => void publish()}
     >
-      <fieldset
-        disabled={busy}
-        className="grid gap-3 mt-1 border-0 p-0 [&_label]:flex [&_label]:flex-col [&_label]:gap-1.5 [&_label]:text-caption"
-      >
+      <fieldset disabled={busy} className={`${DIALOG_FIELDS} border-0 p-0`}>
         <p className="muted text-muted-foreground small text-caption m-0">
           {t('Creates a GitHub repository with the GitHub CLI, adds it as origin and pushes the current branch.')}
         </p>
