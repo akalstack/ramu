@@ -153,10 +153,11 @@ it('keeps a routing draft and blocks an old Save callback when the dialog become
     return ProjectRoutingDialog({ project: { id: 'project', name: 'Project' }, readOnly, onSave: save, onClose: close })
   }
   const before = RenderRouting(false)
-  const children = before.props.children as { props?: { 'aria-label'?: string; onChange?: (event: unknown) => void } }[]
-  children.find((child) => child?.props?.['aria-label'] === 'Other names, separated by commas')!.props!.onChange!({
-    target: { value: 'Draft alias' },
-  })
+  type Node = { props?: { children?: Node | Node[]; value?: string; onChange?: (event: unknown) => void } }
+  const fields = (before.props.children as Node[]).find((child) => child && Array.isArray(child.props?.children))!
+  const labels = fields.props!.children as Node[]
+  const aliasInput = (labels[0]!.props!.children as Node[])[1]!
+  aliasInput.props!.onChange!({ target: { value: 'Draft alias' } })
   const retained = RenderRouting(false).props.onConfirm
   const viewer = RenderRouting(true)
   expect(viewer.props.confirmDisabled).toBe(true)

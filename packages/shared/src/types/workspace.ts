@@ -26,6 +26,15 @@ export interface Project {
   reachable?: false
 }
 
+/** What happens to a thread's finished code change in a project. */
+export type FinishedWork = 'pull-request' | 'branch'
+
+/** A project's finished work setting: what the person chose (null: nothing yet) and what applies until then. */
+export interface ProjectFinishedWork {
+  choice: FinishedWork | null
+  fallback: FinishedWork
+}
+
 /** A saved command for a project, run from the window bar in a new terminal at the chat's workspace. */
 export interface ProjectAction {
   id: string
@@ -119,9 +128,12 @@ export interface ParkedThread {
   messages: { text: string; at: number; from?: string; origin?: import('./agent').MessageOrigin }[]
   /**
    * Room on its host, with its place in line while it is in line, or the thread it starts after; `stopped` when a Stop
-   * took it out of the line and only Start now puts it back.
+   * took it out of the line, or it could not start (`reason`, absent on older hosts), and only Start now puts it back.
    */
-  waiting: { kind: 'room'; position?: number } | { kind: 'thread'; taskId: string; title: string } | { kind: 'stopped' }
+  waiting:
+    | { kind: 'room'; position?: number }
+    | { kind: 'thread'; taskId: string; title: string }
+    | { kind: 'stopped'; reason?: string }
 }
 
 /** One thread currently holding room on the host (working agent, heavy command, dev server or test device). */

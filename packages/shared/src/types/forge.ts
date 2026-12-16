@@ -360,6 +360,8 @@ export interface TaskPullRequest {
   state: PullRequestSummary['state']
   draft: boolean
   stage: PullRequestStage
+  /** Its checks rolled into one; absent without checks and from older hosts. */
+  checks?: 'success' | 'failure' | 'pending'
   /** Whether this thread opened the pull request (`author`) or is reviewing someone else's (`reviewer`). */
   role?: PullRequestRole
   /** Where the person's review stands, set for open pull requests in review flow. */

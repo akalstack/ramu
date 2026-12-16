@@ -11,7 +11,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { CodexRpc } from '../src/providers/codex'
-import { goalContinuation, goalInstructions, registerGoalTools } from '../src/agent/goals'
+import { goalStart, goalInstructions, registerGoalTools } from '../src/agent/goals'
 import type { AgentService } from '../src/agent'
 import { DEFAULT_GOAL_PREFERENCES, type ChatGoal, type GoalPreferences } from '@ramu/shared/types'
 
@@ -186,7 +186,7 @@ describe.runIf(process.env.RAMU_REAL_GOALS === '1')('Ramu automatic goals with r
           ephemeral: true,
           approvalPolicy: 'never',
           sandbox: 'danger-full-access',
-          developerInstructions: goalInstructions(preferences, null),
+          developerInstructions: goalInstructions(preferences, null, 'codex'),
         })
         trace({ stage: 'thread started' })
         // Establish actual tool availability before scoring model behavior.
@@ -254,7 +254,7 @@ describe.runIf(process.env.RAMU_REAL_GOALS === '1')('Ramu automatic goals with r
           expect(batches).toBe(1)
           expect(service.getGoal('live-test')?.status).toBe('active')
           turn++
-          await run(goalContinuation(goal!))
+          await run(goalStart(goal!))
           expect(batches).toBe(2)
           expect(service.getGoal('live-test')?.status).toBe('completed')
           trace({ continuationVerified: true, completed: batches, goal: service.getGoal('live-test') })

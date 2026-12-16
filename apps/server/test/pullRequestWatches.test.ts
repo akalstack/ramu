@@ -844,3 +844,50 @@ describe('switches and scale of the watch', () => {
     expect(read).toEqual(expect.arrayContaining(watches.slice(-5).map((entry) => entry.url)))
   })
 })
+
+describe('telling the person a pull request is ready to merge', () => {
+  const told = vi.fn()
+  const settled = vi.fn()
+  beforeEach(() => {
+    told.mockClear()
+    settled.mockClear()
+    service.ready = { tell: told, settle: settled }
+    pr.mergeable = 'clean'
+    pr.checks = [{ name: 'Build', state: 'success', url: null }]
+  })
+
+  it('says it once, after two reads agree, and takes it back when it merges', async () => {
+    await watch()
+    await service.tick(0)
+    expect(told).not.toHaveBeenCalled()
+    await service.tick(60_000)
+    await service.tick(120_000)
+    pr.headCommit = 'sha2'
+    await service.tick(180_000)
+    await service.tick(240_000)
+    expect(told).toHaveBeenCalledTimes(1)
+    pr.state = 'merged'
+    await service.tick(300_000)
+    expect(settled).toHaveBeenCalledWith(pr.url)
+  })
+
+  it('stays quiet while a check runs or a review is owed', async () => {
+    await watch()
+    pr.checks = [{ name: 'Build', state: 'pending', url: null }]
+    await service.tick(0)
+    await service.tick(60_000)
+    pr.checks = []
+    pr.reviewDecision = 'review-required'
+    await service.tick(120_000)
+    await service.tick(180_000)
+    expect(told).not.toHaveBeenCalled()
+  })
+
+  it('knows the thread follows it until the watch ends', async () => {
+    await watch()
+    expect(service.follows('session')).toBe(true)
+    pr.state = 'closed'
+    await service.tick(0)
+    expect(service.follows('session')).toBe(false)
+  })
+})

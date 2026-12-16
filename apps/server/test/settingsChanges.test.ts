@@ -104,12 +104,12 @@ it('applies at once outside Full access too, and marks the rows with the thread'
 
 it('refuses Apply for a row that changed after the agent asked', async () => {
   access = 'full'
-  const asked = (saved.goals.maxTurns ?? 0) + 1
-  await changes.request('session', [{ path: 'goals.maxTurns', value: asked }], 'x')
-  await personSaves('goals.maxTurns', asked + 5)
+  const path = 'goals.providerOverrides.cursor'
+  await changes.request('session', [{ path, value: 'on' }], 'x')
+  await personSaves(path, 'off')
   const card = await changes.apply(shown[0]!)
   expect(card).toMatchObject({ state: 'waiting', error: expect.stringMatching(/changed after the agent asked/) })
-  expect(saved.goals.maxTurns).toBe(asked + 5)
+  expect(saved.goals.providerOverrides.cursor).toBe('off')
 })
 
 it('applies at once in Full access, and Undo restores the values from before', async () => {
@@ -137,7 +137,7 @@ it('waits for Apply even in Full access for an agent’s own limits, its browser
   for (const [path, value] of [
     ['agentBrowser.agentBrowser', 'provider'],
     ['agentBrowser.defaultProfileId', 'signed-in'],
-    ['goals.maxTurns', (saved.goals.maxTurns ?? 0) + 1],
+    ['goals.providerOverrides.cursor', 'on'],
   ] as const) {
     const before = structuredClone(saved)
     // A harmless setting beside it never carries it through.
@@ -152,13 +152,13 @@ it('waits for Apply even in Full access for an agent’s own limits, its browser
     expect([path, outcome.state]).toEqual([path, 'waiting'])
     expect(saved).toEqual(before)
   }
-  expect((await changes.find('maximum continuation turns'))[0]).toMatchObject({ change: 'agent', alwaysAsks: true })
+  expect((await changes.find('cursor goal'))[0]).toMatchObject({ change: 'agent', alwaysAsks: true })
   expect((await changes.find('suggest next message'))[0]).not.toHaveProperty('alwaysAsks')
-  const turns = saved.goals.maxTurns
+  const cursor = saved.goals.providerOverrides.cursor
   expect((await changes.apply(shown.at(-1)!)).state).toBe('applied')
-  expect(saved.goals.maxTurns).toBe((turns ?? 0) + 1)
+  expect(saved.goals.providerOverrides.cursor).toBe('on')
   expect((await changes.undo(shown.at(-1)!)).state).toBe('undone')
-  expect(saved.goals.maxTurns).toBe(turns)
+  expect(saved.goals.providerOverrides.cursor).toBe(cursor)
 })
 
 it('changes the picker’s models and favorites, refusing one this host does not list', async () => {

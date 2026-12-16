@@ -113,6 +113,7 @@ export function useComposerSuggest({
   chatId,
   onMcp,
   compact,
+  goals = true,
   text,
   caret,
   onSecret,
@@ -123,6 +124,8 @@ export function useComposerSuggest({
   onMcp?: () => void
   /** The thread's provider summarizes its own context when sent `/compact`. */
   compact?: boolean
+  /** Offers /goal; off where the thread's provider has no goal mode. */
+  goals?: boolean
   text: string
   caret: number
   /** Opens the masked secret sheet for `/secret`; absent where the phone cannot send. */
@@ -241,13 +244,17 @@ export function useComposerSuggest({
         kind: 'Command',
         run: go('/new'),
       },
-      {
-        id: 'goal',
-        label: slashCommand('goal'),
-        description: say('Keep working until a goal is complete'),
-        kind: 'Command',
-        insertion: `${slashCommand('goal')} `,
-      },
+      ...(goals
+        ? [
+            {
+              id: 'goal',
+              label: slashCommand('goal'),
+              description: say('Keep working until a goal is complete'),
+              kind: 'Command' as const,
+              insertion: `${slashCommand('goal')} `,
+            },
+          ]
+        : []),
       ...(onSecret
         ? [
             {
@@ -452,7 +459,7 @@ export function useComposerSuggest({
     )
     const shownThreads = matched.filter((choice) => choice.kind === 'Thread').slice(0, THREADS_SHOWN)
     return [...matched.filter((choice) => choice.kind !== 'Thread').slice(0, 30 - shownThreads.length), ...shownThreads]
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [mode, query, data, chatId, compact, computerId, the host's models, language, whether /secret is offered, the host's threads, the project's pull requests] by design; the values it reads beyond these are current as of that run
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [mode, query, data, chatId, compact, computerId, the host's models, language, whether /goal and /secret are offered, the host's threads, the project's pull requests] by design; the values it reads beyond these are current as of that run
   }, [
     mode,
     query,
@@ -463,6 +470,7 @@ export function useComposerSuggest({
     hostCatalogs,
     store.language,
     offersSecret,
+    goals,
     store.chats,
     projectPullRequests,
   ])

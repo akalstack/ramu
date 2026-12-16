@@ -52,7 +52,8 @@ export function useMergeForm({
   taskId: string
   repoId: string
   url: string
-  service: ForgeService
+  /** Absent where the caller does not know it, so only a host that holds merges offers merging later. */
+  service?: ForgeService
   /** The service will not take a merge yet when `when-ready`, so the form starts on leaving it to merge on its own. */
   offer: PullRequestMergeOffer
   /** The host holds a merge itself where the service will not. */
@@ -80,7 +81,7 @@ export function useMergeForm({
   const blockers = options.data?.blockers ?? []
   // A merge queue picks the method, merges in its turn and takes a pull request whose checks have not finished.
   const queue = !!options.data?.queue
-  const autoMerge = (holds || supportsPullRequest(service, 'auto-merge')) && !queue
+  const autoMerge = (holds || (!!service && supportsPullRequest(service, 'auto-merge'))) && !queue
   const whenChecksPass = autoMerge && (checksPass ?? offer === 'when-ready')
   const later = whenChecksPass || queue
   const ready = (!!chosen || queue) && (!blockers.length || later) && options.isSuccess && !busy
@@ -150,7 +151,16 @@ export function mergeLabel(form: MergeForm) {
  * The Merge block under a pull request's review threads: the method as a chip, the choices as checkboxes
  * and the merge button, so merging needs no dialog. What blocks it is said above the choices.
  */
-export function MergeBlock({ form, draft }: { form: MergeForm; draft: boolean }) {
+export function MergeBlock({
+  form,
+  draft,
+  bare = false,
+}: {
+  form: MergeForm
+  draft: boolean
+  /** Inside a dialog that has its own title and Merge button. */
+  bare?: boolean
+}) {
   useLanguage()
   const check = (checked: boolean, onChange: (next: boolean) => void, label: string) => (
     <label className="inline-flex items-center gap-1.5 text-caption text-muted-foreground">
@@ -160,7 +170,7 @@ export function MergeBlock({ form, draft }: { form: MergeForm; draft: boolean })
   )
   return (
     <section aria-label={t('Merge')} className="flex flex-col gap-2">
-      <h3 className="m-0 flex h-6 items-center text-caption font-semibold text-(--text-3)">{t('Merge')}</h3>
+      {!bare && <h3 className="m-0 flex h-6 items-center text-caption font-semibold text-(--text-3)">{t('Merge')}</h3>}
       {!!form.blockers.length && (
         <ul className="m-0 flex list-none flex-col gap-1 p-0 text-caption text-need">
           {form.blockers.map((blocker) => (
@@ -195,22 +205,24 @@ export function MergeBlock({ form, draft }: { form: MergeForm; draft: boolean })
               onChange={(value) => form.setMethod(value as MergeMethod)}
             />
           )}
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={draft || !form.ready}
-            title={
-              draft
-                ? t('Mark it ready for review before merging')
-                : form.whenChecksPass
-                  ? t('It cannot merge yet. The hosting service merges it once it can.')
-                  : undefined
-            }
-            onClick={() => void form.merge()}
-          >
-            <GitMerge size={13} />
-            {mergeLabel(form)}
-          </Button>
+          {!bare && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={draft || !form.ready}
+              title={
+                draft
+                  ? t('Mark it ready for review before merging')
+                  : form.whenChecksPass
+                    ? t('It cannot merge yet. The hosting service merges it once it can.')
+                    : undefined
+              }
+              onClick={() => void form.merge()}
+            >
+              <GitMerge size={13} />
+              {mergeLabel(form)}
+            </Button>
+          )}
         </div>
       </div>
       {(form.error ?? (form.options.isError ? errorText(form.options.error) : null)) && (

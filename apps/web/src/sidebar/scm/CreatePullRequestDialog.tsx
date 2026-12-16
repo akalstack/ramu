@@ -1,5 +1,6 @@
 import { LoadingDots } from '@/components/loading-dots'
 import { Input, Textarea } from '@/components/desktop-input'
+import { DIALOG_FIELDS } from '@/components/dialog-fields'
 import { useEffect, useState } from 'react'
 import { Checkbox } from '@/components/desktop-checkbox'
 import type { PullRequestInput } from '@ramu/shared/types'
@@ -9,9 +10,6 @@ import { errorText } from '../../workspace/TaskPane'
 import { useHost } from '../../workspace/HostProvider'
 import { NewPullRequestPicks } from '../../git/PullRequestPickers'
 import { notifyError } from '../../chat/Notifications'
-
-const FIELDS =
-  'grid gap-3 mt-1 [&_label]:flex [&_label]:flex-col [&_label]:gap-1.5 [&_label]:text-caption [&_textarea]:resize-y [&_textarea]:leading-[1.5]'
 
 /**
  * Title and description drafted from the branch's commits (closing the issue its chat started from),
@@ -95,7 +93,7 @@ export function CreatePullRequestDialog({
       onConfirm={() => void create()}
     >
       {input ? (
-        <fieldset disabled={busy} className={`${FIELDS} border-0 p-0`}>
+        <fieldset disabled={busy} className={`${DIALOG_FIELDS} border-0 p-0`}>
           <p className="muted text-muted-foreground small text-caption m-0">
             {input.branch !== undefined
               ? t('Into {0}. Your commits move to a new branch, which is published first. {0} itself is not changed.', {

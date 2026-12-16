@@ -145,6 +145,7 @@ export function ChatStart() {
             <ComposerStack ref={box} className="chat-composer-glide">
               <Composer
                 autoFocus
+                provider={settings.provider}
                 value={prompt}
                 onChange={setPrompt}
                 attachments={attachments}

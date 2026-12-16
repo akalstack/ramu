@@ -9,38 +9,37 @@ A goal keeps a thread working toward an objective across turns, even when the pr
 /goal clear
 ```
 
-A thread's goal is a chip in its header, beside **Changes**: **Active**, **Blocked**, **Paused** or **Completed**, with the turn it is on against its limit, such as **turn 3 of 10**. Its details, like the goal's sheet on the phone, say **3 of 10 turns used · 7 left** and have **Pause goal** (or **Resume goal**), **Clear goal** and **Turn limit for this goal** (**Settings default**, a limit or **No limit**). **Stop** interrupts the turn and pauses the goal. Threads it started keep working; see [waiting for started threads](working-with-agents.md#waiting-for-started-threads). A met goal shows in the transcript as **Goal completed**.
+A goal runs on the provider's own goal mode, which keeps the agent working until it says the goal is met. Ramu sets the goal, shows it, pauses or clears it, and reports what the provider says; it starts no follow-up turns of its own and sets no turn limit.
+
+| Provider    | Goals                                                             |
+| ----------- | ----------------------------------------------------------------- |
+| Codex       | Yes                                                               |
+| Claude Code | Yes, 2.1.139 or later                                             |
+| OpenCode    | Yes, 2.2.5 or later                                               |
+| Antigravity | Yes                                                               |
+| Cursor      | Only with **Cursor’s own /goal** set to **On**; off unless you do |
+
+Without one, a thread takes no goal: `/goal` is not offered and says why, and a started thread gets the finish line in its brief instead. An older provider version that refuses the goal shows it as **Goal blocked** with the reason.
+
+A thread's goal is a chip in its header, beside **Changes**: **Active**, **Blocked**, **Paused** or **Completed**. Its details, like the goal's sheet on the phone, have the objective, the provider's last reason, **Pause goal** (or **Resume goal**) and **Clear goal**. **Stop** interrupts the turn and pauses the goal. Threads it started keep working; see [waiting for started threads](working-with-agents.md#waiting-for-started-threads). A met goal shows in the transcript as **Goal completed**.
 
 ## Settings
 
 In **Settings → Goals and advisor**:
 
 - **Automatic goals** (on): agents create goals for work that needs more turns. Turn it off to set goals yourself with `/goal`.
-- **Steps a goal can take on its own** (10): 1 to 1000, or empty for no limit. Your own messages don't count. At the limit the goal stops and a **Goal needs you** note above the message box offers **Resume** and **Raise limit** for that goal.
-- **Use the agent’s built-in goal mode** (on): see [Provider goal loops](#provider-goal-loops). Each provider has its own switch, such as **Codex’s own /goal**, set to **Default**, **On** or **Off**.
+- **Cursor’s own /goal** (off): Cursor's goal mode is still unreliable.
 
-## Provider goal loops
+## While the goal runs
 
-Codex, Claude Code (2.1.139 or later) and OpenCode (2.2.5 or later) have their own `/goal` loop. With the setting on, Ramu hands an active goal to that loop after its first turn. Cursor's loop is off unless you set **Cursor’s own /goal** to **On**. Antigravity has none, so Ramu's loop drives it. An older provider version, a refused goal or the setting turned off keeps the goal on Ramu's loop. The goal bar says which loop drives it, such as **Driven by Codex’s own /goal** or **Driven by Ramu**.
-
-Ramu stays in charge either way:
-
-- Each provider round counts against the turn limit.
-- When the provider says the goal is met, the agent still has to report it completed with evidence. If it has not, the goal goes back to the agent once with the reason; a second time stops the goal and waits for you.
+- A goal that waits takes no turns: while the thread waits for the [reports](working-with-agents.md#waiting-for-started-threads) of threads it started or for a reply to its message, for background commands it said it waits on, or for a merge Ramu holds until the checks pass, Ramu takes the goal back from the provider and hands it over again when the wait ends. If you stop a started thread or take it over, the goal carries on by itself.
 - **Pause goal**, **Stop**, **Clear goal**, deleting the thread or an agent crash clears the provider's copy, so it never works on its own. **Resume** hands it over again.
-- Switching provider moves the goal to the new provider's loop, or to Ramu's.
+- Switching provider moves the goal to the new provider's goal mode. On a provider without one the goal is blocked.
+- The agent can record what it did (the checks it ran and the files it changed) or say it is blocked. The provider decides when the goal is met.
 
 ## Goals on started threads
 
-When you ask for work with a checkable end, such as "the billing tests pass", the started thread gets it as its goal and reports back once. With **Automatic goals** off, the thread starts without a goal.
-
-A thread with a goal that waits on threads it started, or on a reply to its message, takes no turns until their [reports](working-with-agents.md#waiting-for-started-threads) arrive. If you stop one of them or take it over, the goal carries on by itself.
-
-## How completion is checked
-
-The agent must report the checks it ran and the files it changed. Missing checks or a failed check reject the claim; a change the report names nowhere is shown with the completion. Ramu runs no command of its own: the agent's reported evidence decides.
-
-Two continuations in a row that change nothing stop the goal as **No progress**. A continuation that ends without a tool call shows the goal as **Waiting**: it starts no paid turn until your message, a report from a started thread, a finished background command or an answer wakes it.
+When you ask for work with a checkable end, such as "the billing tests pass", the started thread gets it as its goal and reports back once. With **Automatic goals** off, or on a provider without a goal mode, the thread starts without a goal.
 
 ## Resuming a started thread's goal
 
@@ -48,7 +47,7 @@ The thread or chat that started a thread can resume that thread's paused goal. A
 
 - Only the direct starter resumes it (the thread it shows under), not a thread of the same project or one that only follows it after messaging it, and not across [linked hosts](working-with-agents.md#on-another-host): resume those where they run.
 - A goal you paused or stopped is resumed only when you ask for it in that conversation, after you paused it. The agent never does it on its own or because another agent asked.
-- It never goes past a turn limit or a provider's usage limit, and a thread marked done is reopened first.
+- It never goes past a provider's usage limit, and a thread marked done is reopened first.
 
 A message alone does not resume a paused goal.
 
@@ -57,4 +56,4 @@ A message alone does not resume a paused goal.
 - **Goal paused:** you paused it. It never resumes by itself and stays out of **Needs you**.
 - **Limit reached**, with when it resumes: a provider limit. The goal continues at the reset unless auto-resume is off.
 - **Connection lost:** the connection to the provider dropped (the network went, the Mac woke up, the service was briefly down). The goal waits and tries again by itself, every few minutes at most, whatever auto-resume says, even after a restart.
-- **Goal blocked:** the agent needs an answer or an outside change. It waits in **Needs you** with the reason and a reply box; your reply resumes the goal. A goal at its turn limit waits there too, with **Continue** and **Mark done**.
+- **Goal blocked:** the agent needs an answer or an outside change. It waits in **Needs you** with the reason and a reply box; your reply resumes the goal. A goal an earlier release stopped at its turn limit waits there too, with **Continue** and **Mark done**.

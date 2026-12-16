@@ -25,6 +25,7 @@ import {
   reportCommit,
   reportDelivery,
   reportPictures,
+  reportPullRequests,
   reportShow,
   reportState,
   reportWords,
@@ -1917,6 +1918,9 @@ function ThreadReportCard({
     : store.chats.find((other) => other.computerId === chat.computerId && other.taskId === report.taskId)
   const lifecycle = thread ? threadLifecycle(thread, thread.goal ?? thread.goalState, thread.lifecycle) : null
   const live: ReportLive | null = lifecycle && thread ? { lifecycle } : null
+  const prs = reportPullRequests(thread)
+  const viewOnly = store.computers.some((pc) => pc.id === chat.computerId && pc.access === 'viewer')
+  const mergeable = viewOnly ? [] : prs.filter((pr) => pr.merge)
   const stateKey = reportState(report, live)
   const state = REPORT_STATES[stateKey]
   const wash = reportWash(stateKey, live)
@@ -2004,7 +2008,20 @@ function ThreadReportCard({
               ) : null}
             </CardLine>
           ) : null}
-          {pullRequest ? (
+          {prs.map((pr) => (
+            <TouchRow
+              key={pr.url}
+              height={32}
+              onPress={() => void openLink(pr.url)}
+              accessibilityRole="link"
+              style={{ minHeight: 32, justifyContent: 'center', paddingLeft: 16 + space.s }}
+            >
+              <T size={font.caption} tone="accent">
+                {`#${pr.number} · ${pr.status.map((key) => say(key)).join(' · ')}`}
+              </T>
+            </TouchRow>
+          ))}
+          {pullRequest && !prs.length ? (
             <TouchRow
               height={32}
               onPress={() => void openLink(pullRequest.url)}
@@ -2050,6 +2067,21 @@ function ThreadReportCard({
       ) : null}
       <CardActions more={expandable ? { open, onToggle: () => setOpen((value) => !value) } : undefined}>
         {ask && go ? <CardAction label={say(REPORT_ASK_LABELS[ask])} onPress={go} tone="need" primary /> : null}
+        {thread
+          ? mergeable.map((pr) => (
+              <CardAction
+                key={pr.url}
+                label={mergeable.length > 1 ? say('Merge #{0}…', { 0: pr.number }) : say('Merge…')}
+                onPress={() =>
+                  router.push({
+                    pathname: '/chat/[id]/pull-request',
+                    params: { id: thread.id, repoId: pr.repoId, url: pr.url, merge: '1' },
+                  })
+                }
+                primary
+              />
+            ))
+          : null}
         {createRepo ? (
           <CardAction label={say('Create pull request')} onPress={() => setCreating(true)} primary />
         ) : null}

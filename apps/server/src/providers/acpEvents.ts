@@ -87,6 +87,8 @@ export function withoutRuntimeMarkers(text: string): string {
 }
 
 export class AcpEvents {
+  /** How Antigravity's /goal loop said the current turn's goal ended, from its marker. */
+  goalVerdict?: 'complete' | 'cancelled'
   private context?: { used: number; max: number }
   private compactions = new Map<string, Extract<AgentEvent, { kind: 'compaction' }>>()
   private pendingCompaction?: string
@@ -103,6 +105,7 @@ export class AcpEvents {
   /** `subagentTools` names tool calls that start a sub-agent, so they also appear as task cards. */
   constructor(private subagentTools: string[] = []) {}
   beginTurn(): void {
+    this.goalVerdict = undefined
     this.stream = undefined
     this.pendingCompaction = undefined
     this.tools.clear()
@@ -260,6 +263,8 @@ export class AcpEvents {
       if (u.content?.type === 'text') {
         if (!this.stream || this.stream.kind !== kind) this.stream = { kind, messageId: randomUUID(), text: '' }
         this.stream.text += String(u.content.text ?? '')
+        const marker = kind === 'text' && /<!--\s*GOAL_(COMPLETE|CANCELLED)\s*-->/.exec(this.stream.text)
+        if (marker) this.goalVerdict = marker[1] === 'COMPLETE' ? 'complete' : 'cancelled'
         const shown = kind === 'text' ? withoutRuntimeMarkers(this.stream.text) : this.stream.text
         return [{ kind, text: shown, messageId: this.stream.messageId }]
       }

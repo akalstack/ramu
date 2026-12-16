@@ -1536,6 +1536,7 @@ export function NewThread({
           )}
           <Composer
             scopeId={workspaceId ? `worktree:${workspaceId}` : `project:${projectId}`}
+            provider={settings.provider}
             // The message is in the transcript above while it starts; the draft stays, to come back if starting fails.
             attachments={pending ? [] : attachments}
             onAttachmentsChange={setAttachments}

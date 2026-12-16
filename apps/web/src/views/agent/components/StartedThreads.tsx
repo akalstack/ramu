@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState, type ReactNode } from 'react'
+import { lazy, Suspense, Fragment, useMemo, useState, type ReactNode } from 'react'
 import { startedCounts, startedSplit, startedThreads } from '@ramu/shared/chat/startedThreads'
 import { collapseReports, earlierReportLines, reportsHeadline } from '@ramu/shared/chat/threadReports'
 import {
@@ -15,6 +15,7 @@ import {
   Eye,
   GitFork,
   GitCommitHorizontal,
+  GitMerge,
   GitPullRequest,
   MessageCircle,
   MessageSquareShare,
@@ -43,6 +44,7 @@ import {
   shortReport,
   type ReportLive,
   type ReportTone,
+  reportPullRequests,
 } from '@ramu/shared/chat/threadReport'
 import { pullRequestRepo, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { cardAgent, leadProvider, startedView, threadModelWords, type StartedPhase } from '@ramu/shared/chat/threadCard'
@@ -80,6 +82,11 @@ import { formatKeys, REVIEW_KEYS, useShortcutOverrides } from '../../../shortcut
 import { useThreadChanges } from '../reviewChanges'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { invoke as openOnThisComputer } from '../../../ipc'
+
+// Loaded when Merge is chosen: the merge form brings the pull request page's code with it.
+const ReportMergeDialog = lazy(() =>
+  import('../../../git/ReportMergeDialog').then((module) => ({ default: module.ReportMergeDialog })),
+)
 
 /** The header chip on a thread an agent started: it opens the starting thread. */
 export function ThreadOriginChip({ taskId }: { taskId: string | undefined }) {
@@ -716,7 +723,12 @@ function ThreadReportRow({
   const commit = reportCommit(report)
   const words = reportWords(report)
   const short = shortReport(report, t)
-  const pullRequest = short.link?.kind === 'url' ? short.link : null
+  const prs = reportPullRequests(task)
+  // Its open pull requests have lines of their own, so the delivery line names one only once none is open.
+  const pullRequest = !prs.length && short.link?.kind === 'url' ? short.link : null
+  const [merging, setMerging] = useState<string | null>(null)
+  const mergingPr = prs.find((pr) => pr.url === merging)
+  const mergeable = viewOnly ? [] : prs.filter((pr) => pr.merge)
   const pictures = show === 'line' && !open ? [] : reportPictures(report)
   const folded = show === 'line' && !open
   const message = words.message ?? ''
@@ -802,6 +814,20 @@ function ThreadReportRow({
               )}
             </CardLine>
           )}
+          {prs.map((pr) => (
+            <CardLine key={pr.url} icon={<GitPullRequest />} tone={pr.tone} data-report-pull-request="">
+              <Button
+                variant="link"
+                size="sm"
+                className="h-auto flex-none p-0 text-caption"
+                onClick={() => void openOnThisComputer('app.openExternal', pr.url)}
+              >
+                #{pr.number}
+                <ExternalLink data-icon="inline-end" />
+              </Button>
+              <span className="min-w-0 truncate">{pr.status.map((key) => t(key)).join(' · ')}</span>
+            </CardLine>
+          ))}
           {words.reason && (
             <div
               className={`flex min-w-0 items-start gap-2 text-caption ${report.outcome === 'failed' ? 'text-bad' : 'text-need'}`}
@@ -841,6 +867,12 @@ function ThreadReportRow({
       )}
       {(task || expandable) && (
         <CardActions more={expandable ? { open, onToggle: () => setOpen(!open) } : undefined}>
+          {mergeable.map((pr) => (
+            <Button key={pr.url} variant="secondary" size="xs" onClick={() => setMerging(pr.url)} data-report-merge="">
+              <GitMerge data-icon="inline-start" />
+              {mergeable.length > 1 ? t('Merge #{0}', { 0: pr.number }) : t('Merge')}
+            </Button>
+          ))}
           {ask && task && (
             <Button
               variant="secondary"
@@ -865,6 +897,11 @@ function ThreadReportRow({
             </Button>
           )}
         </CardActions>
+      )}
+      {task && mergingPr && (
+        <Suspense fallback={null}>
+          <ReportMergeDialog taskId={task.id} pr={mergingPr} onClose={() => setMerging(null)} />
+        </Suspense>
       )}
     </TranscriptCard>
   )
