@@ -280,7 +280,7 @@ export function ThemeGallery({
             <FileUp size={13} />
             {t('Import')}
           </Button>
-          <Button size="sm" variant="ghost" onClick={onPaste}>
+          <Button size="sm" variant="outline" onClick={onPaste}>
             <ClipboardPaste size={13} />
             {t('Paste JSON')}
           </Button>

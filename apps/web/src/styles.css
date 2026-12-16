@@ -86,9 +86,9 @@
   --space-6: 24px;
   --space-8: 32px;
   /* Radii: kbd 4, badge, menu item and multi-line field 8, row 10, pane, strip and approval 12, large surfaces 20,
-     composer and multi-line toasts 24. Buttons, fields, selects and dropdown triggers take the 8px control corner
-     (--radius-control). Only what is round by identity is a capsule or circle (--radius-full): floating controls
-     and toasts, chips and status pills, the message box's round buttons and the toolbar search field. Focus rings follow the
+     composer 24. Buttons, fields, selects and dropdown triggers take the 8px control corner
+     (--radius-control). Only what is round by identity is a capsule or circle (--radius-full): floating controls,
+     chips and status pills, the message box's round buttons and the toolbar search field. Focus rings follow the
      control's shape. */
   --radius-xs: 4px;
   --radius-chip: 8px;
@@ -1632,7 +1632,7 @@ button.ghost.danger-text {
   @apply [-webkit-backdrop-filter:var(--float-blur)];
   @apply [backdrop-filter:var(--float-blur)];
   @apply [border-color:transparent];
-  @apply rounded-(--radius-xl);
+  @apply rounded-(--radius-m);
   @apply [box-shadow:var(--shadow-float),_var(--float-highlight)];
   @apply text-foreground;
   @apply select-text;
@@ -1641,10 +1641,7 @@ button.ghost.danger-text {
   @apply p-[14px_14px_14px_16px];
   @apply items-center;
 }
-/* A one-line toast (a title, no description or actions) is a capsule; a longer one keeps the 24px corner. */
-[data-slot='toast']:not(:has([data-slot='toast-description'], [data-slot='toast-action'], [role='progressbar'])) {
-  @apply rounded-(--radius-full);
-}
+/* A one-line toast (a title, no description or actions) is compact and centred; it keeps the same corner. */
 [data-slot='toast']:not(:has([data-slot='toast-description'], [data-slot='toast-action'], [role='progressbar']))
   [data-slot='toast-content'] {
   @apply p-[8px_8px_8px_16px];
@@ -1674,7 +1671,7 @@ button.ghost.danger-text {
 }
 [data-slot='toast-close'] {
   @apply [background:transparent];
-  @apply rounded-(--radius-full);
+  @apply rounded-(--radius-control);
   @apply text-muted-foreground;
 }
 [data-slot='toast-close']:hover:not(:disabled) {

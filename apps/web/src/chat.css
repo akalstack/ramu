@@ -487,13 +487,13 @@
 }
 .composer-bar .control-btn {
   max-width: 100%;
-  /* The composer's model and access controls are quiet pills: no fill until pointed at. */
+  /* The composer's model and access pickers are quiet: no fill until pointed at. */
   height: 30px;
   min-height: 30px;
   padding: 4px 8px;
   gap: 5px;
   border: 0;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-control);
   background: transparent;
   box-shadow: none;
   color: var(--text-2);

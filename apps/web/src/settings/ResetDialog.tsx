@@ -1,10 +1,8 @@
+import { ConfirmFooter } from '../components/confirm-footer'
 import {
   AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
-  AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
@@ -43,12 +41,7 @@ export function ShorterDeleteDialog({
             )}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={onConfirm}>
-            {t('Delete sooner')}
-          </AlertDialogAction>
-        </AlertDialogFooter>
+        <ConfirmFooter label={t('Delete sooner')} destructive onConfirm={onConfirm} />
       </AlertDialogContent>
     </AlertDialog>
   )
@@ -95,10 +88,7 @@ export function ResetDialog({
                 )}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
-          <AlertDialogAction onClick={onConfirm}>{t('Reset')}</AlertDialogAction>
-        </AlertDialogFooter>
+        <ConfirmFooter label={t('Reset')} onConfirm={onConfirm} />
       </AlertDialogContent>
     </AlertDialog>
   )

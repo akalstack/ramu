@@ -12,11 +12,9 @@ export const radius = {
    * the search field and icon-only buttons are round (`full`).
    */
   control: RADIUS.control,
-  /** A banner or toast that runs to two lines; a one-line toast is a capsule (`full`). */
-  banner: RADIUS.banner,
   /** List rows and the tiles inside them. */
   row: RADIUS.row,
-  /** Small panes: tiles and code. */
+  /** Small panes: tiles, code, toasts and banners. */
   m: RADIUS.pane,
   /**
    * Cards and grouped lists. The desktop draws its cards (settings cards, panes, strips) at 12; its 20 is kept for a

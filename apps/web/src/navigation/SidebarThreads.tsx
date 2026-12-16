@@ -218,7 +218,7 @@ export function SidebarThreads({ onNewThread }: { onNewThread: () => void }) {
           }
           align="end"
           items={items}
-          className={cn(ICON_BUTTON_CLASS, 'size-[30px]', filtered && 'text-primary')}
+          className={cn(ICON_BUTTON_CLASS, 'size-7', filtered && 'text-primary')}
           icon={<ListFilter size={15} />}
         />
       </div>

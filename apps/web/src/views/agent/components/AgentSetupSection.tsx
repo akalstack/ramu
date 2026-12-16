@@ -4,7 +4,7 @@ import { estimatedTokens } from '@ramu/shared/rules'
 import { useHost } from '../../../workspace/HostProvider'
 import { t, useLanguage } from '../../../i18n'
 import { errorText } from '../../../lib/errors'
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/desktop-button'
 
 const stateLabel = (state: SetupItem['state']) => {
   switch (state) {

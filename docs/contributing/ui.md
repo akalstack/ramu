@@ -69,11 +69,11 @@ Pick a button's variant by its role and its size by where it sits. Don't restyle
 
   | Shape | Where |
   | --- | --- |
-  | 8px control corner | Text buttons in cards, dialogs, forms, settings, list rows, tool and report cards; toolbar actions and desktop icon-only toolbar buttons; text fields, selects, dropdown triggers and menu rows; a search field inside a form or dialog. |
-  | Capsule or circle (`--radius-full`, `radius.full`; `round` on the desktop `Button`) | Floating controls (the phone's floating bar and glass buttons, go to latest, a header's "Next: needs you", overlay arrows), toasts and their ✕, chips, filter chips, badges and status pills, the message box's round buttons (send, stop, mic, dictation), tab pills, the phone's list search, and the phone's icon-only buttons. |
+  | 8px control corner | Text buttons in cards, dialogs, forms, settings, list rows, tool and report cards; toolbar actions and desktop icon-only toolbar buttons; the message box's model and access pickers; toast actions and their ✕; text fields, selects, dropdown triggers and menu rows; a search field inside a form or dialog. |
+  | Capsule or circle (`--radius-full`, `radius.full`; `round` on the desktop `Button`) | Floating controls (the phone's floating bar and glass buttons, go to latest, a header's "Next: needs you", overlay arrows), chips, filter chips, badges and status pills, the message box's round buttons (send, stop, mic, dictation), tab pills, the phone's list search, and the phone's icon-only buttons. |
 
   A round button that runs full width or whose words wrap keeps the corner. Cards, panels, dialogs, multi-line fields and the message box keep their own larger corners.
-- Toasts and banners: a one-line toast is a capsule, a longer one has a 24px corner, and its ✕ is a circle.
+- Toasts and banners, one line or many, have the 12px pane corner (`--radius-m`, `radius.m`) on both platforms.
 - An icon-only button needs an `aria-label` (the types require it). The label is also its tooltip unless it sets a `title`.
 - Tooltips are the `title` attribute, which `TitleTooltips` draws as Ramu's one tooltip (`lib/titleTip.ts` decides when); never add a second tooltip mechanism or let the system's native tip show beside it, and never set a `title` that only repeats visible text. Give a control with visible text a `title` only when it adds something: a shortcut, why it is disabled, or details the control does not show. Truncating text (a row title, a path, a branch, a chip) may carry its own text as its `title`: the tip shows only while the text is cut off. `Row` does this for a text title, so pass `tooltip` only for details the row does not show.
 - A disabled button with a `title` stays focusable so its tooltip can say why. A working button stays disabled in place, and its label ends in "…" (Saving…).

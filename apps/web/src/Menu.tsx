@@ -19,7 +19,6 @@ import {
   DropdownMenuSubContent,
 } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/desktop-button'
-import { Button as NativeButton } from '@/components/ui/button'
 import { ChevronRight } from '@/icons'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -125,9 +124,8 @@ export function Menu({
     }
   }, [])
   const popup = useRef<HTMLDivElement>(null)
-  const TriggerButton = standard ? NativeButton : Button
   const trigger = (
-    <TriggerButton
+    <Button
       variant={standard ? 'ghost' : 'secondary'}
       disabled={disabled}
       // Its title only names the menu, and the menu trigger's own handlers expect a natively disabled button.
@@ -138,7 +136,7 @@ export function Menu({
       onClick={(e) => e.stopPropagation()}
     >
       {icon}
-    </TriggerButton>
+    </Button>
   )
   if (header)
     return (

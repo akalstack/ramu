@@ -24,7 +24,7 @@ import { EXIT_MS, flickPasses, motionMs, RELEASE_SPRING, rubberband, SETTLE_SPRI
 /** How far it rises into place, and how far down a slow drag must take it before letting go dismisses it. */
 const RISE = 16
 const SWIPE_AWAY = 32
-/** The ✕: a circle, reaching the 44pt touch target with slop. */
+/** The ✕: a square with the control corner, reaching the 44pt touch target with slop. */
 const CLOSE = 32
 
 /** How far the keyboard reaches up the screen, so a message near the bottom can sit above it. */
@@ -71,7 +71,6 @@ export function UndoToast() {
   const reduced = useReducedMotion()
   // The toast on screen: it stays while it sinks away after the store has dropped it.
   const [shown, setShown] = useState(toast)
-  const [lines, setLines] = useState(1)
   const progress = useSharedValue(toast ? 1 : 0)
   const swipe = useSharedValue(0)
   const swipeFrom = useSharedValue(0)
@@ -119,8 +118,6 @@ export function UndoToast() {
   }))
   const item = toast ?? shown
   if (!item) return null
-  // One line is a capsule; a message that wraps takes the banner corner, so its text never runs into a round end.
-  const corner = lines > 1 ? radius.banner : radius.full
   // A copy key, or text that is already written (an error from the host).
   const word = (key: string) => (t[key as keyof Strings] as string | undefined) ?? key
   return (
@@ -137,7 +134,7 @@ export function UndoToast() {
       <GestureDetector gesture={swipeAway}>
         {/* Leaving, it no longer takes touches: a tap meant for what is under it goes through. */}
         <Reanimated.View pointerEvents={toast ? 'auto' : 'none'} style={motion}>
-          <Glass floating radius={corner}>
+          <Glass floating radius={radius.m}>
             <View
               accessibilityLiveRegion="polite"
               style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: space.l, paddingRight: space.s }}
@@ -151,7 +148,6 @@ export function UndoToast() {
                 size={font.control}
                 weight="500"
                 numberOfLines={item.error ? 3 : undefined}
-                onTextLayout={(event) => setLines(event.nativeEvent.lines.length)}
                 style={{ flex: 1, paddingVertical: space.m }}
               >
                 {item.error ? plainErrorText(word(item.message), say) : word(item.message)}
@@ -187,7 +183,7 @@ export function UndoToast() {
                   height: CLOSE,
                   width: CLOSE,
                   marginVertical: (40 - CLOSE) / 2,
-                  borderRadius: radius.full,
+                  borderRadius: radius.control,
                   alignItems: 'center',
                   justifyContent: 'center',
                   backgroundColor: pressed ? c.pressed : 'transparent',
