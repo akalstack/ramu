@@ -35,8 +35,7 @@ export interface ExternalMcpGatewayHost {
   record(call: ExternalMcpCall): void
   /**
    * Asks the person. A production deploy comes here even when the tool is set to Allow: it asks outside Full access,
-   * offers nothing lasting, and runs the project's migrations before it resolves; their failure throws, and nothing is
-   * called.
+   * and offers nothing lasting.
    */
   approve(input: {
     call: ExternalMcpCall

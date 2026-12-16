@@ -150,9 +150,9 @@ it('asks before a production deploy even when the tool is allowed, and calls not
   expect(approve).not.toHaveBeenCalled()
   await first.invoke(connection.id, catalog.catalogRevision, 'deploy_site', {})
   expect(approve).toHaveBeenCalledWith(expect.objectContaining({ production: true }))
-  approve.mockRejectedValueOnce(new Error('The migration (npm run migrate) failed.\nNothing was deployed.'))
+  approve.mockRejectedValueOnce(new Error('Approval failed.'))
   await expect(first.invoke(connection.id, catalog.catalogRevision, 'deploy_site', {})).rejects.toThrow(
-    'Nothing was deployed',
+    'Approval failed',
   )
   approve.mockResolvedValueOnce(false)
   await expect(first.invoke(connection.id, catalog.catalogRevision, 'deploy_site', {})).rejects.toThrow('declined')

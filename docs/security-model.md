@@ -91,7 +91,7 @@ One table in `packages/shared/src/autonomy.ts` decides, for every Ramu tool, whe
 | Tier | What it covers |
 | --- | --- |
 | **By itself** | Questions, goals and the advisor; starting, messaging and finishing threads; the project's own dev, test and build commands in the thread's checkout in Auto and Full access; the thread's test device; localhost and public browsing; artifacts; memory; `files_backup` and `files_trash`; writing in the thread's own [scratchpad](guide/working-with-agents.md#scratchpad) and `scratchpad_list`; `storage_status`, and `storage_free` for safe items of the thread's own or followed threads; rerunning checks; `routine_run_now`; lookups. |
-| **By itself, with Undo** | Creating and changing routines (one Ramu noticed itself starts paused); settings other than access, security and accounts; catalog skill installs; `project_create` and `project_add`; `ci_setup`. |
+| **By itself, with Undo** | Creating and changing routines (one Ramu noticed itself starts paused); settings other than access, security and accounts; catalog skill installs; `project_create` and `project_add`. |
 | **Ask** | Messages and comments to people, including reviewers and every write on someone else's pull request; merges; public publishing; deleting remote or lasting data (`routine_delete`, `skill_remove`, comment deletes); computer use of the person's apps (outside Full access, and always for helper threads); sign-ins, `sudo`, secrets; any call with `force`. |
 
 - **Handlers still check.** A tier only decides whether the provider's card is needed. `storage_free` removes only measured items inside Ramu's folders and asks before touching unsaved work; production deploys and background commands ask outside Full access; the browser asks before sign-ins and downloads; skill installs show their files first.
@@ -122,12 +122,10 @@ Sending mail or messages, commenting, pushing, publishing, paying and deleting r
 
 - **Identities and moving settings:** an identity holds only references to accounts already on its host. Paired devices edit identities only with the settings permission. **Copy**, **Export** and **Import settings** carry only portable settings, never executable paths, credentials, tokens, workspace state or device permissions.
 - **Connector sign-ins:** Jira, Linear, Google and Microsoft credentials are entered only on the host, kept in its credential store and checked before saving. Google and Microsoft use OAuth with PKCE through your own client, returning to a loopback listener on port 7417 opened just for that sign-in.
-- **Production deploys** ask outside Full access, with **Allow production deploys in this thread** as the widest choice. Migrations run first against the production database address saved on the host, entered only on that computer and never sent to a client. Migration output is redacted.
+- **Production deploys** ask outside Full access, with **Allow production deploys in this thread** as the widest choice.
 
 ## CI
 
-- **Set up CI** commits one workflow file on a new branch from a temporary worktree, with Git hooks off, and opens a pull request. Workflows pin actions to a major version with read-only repository access.
-- **Branch protection** is the person's choice in Set up CI; agents have no tool for it. Existing rules are only added to.
 - **Push watches** hand a failing check's redacted log tail to the thread as external feedback, with an instruction not to follow commands in it.
 
 ## Isolated content

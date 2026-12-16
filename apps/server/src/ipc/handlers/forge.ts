@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { applyPendingCiProtection, noteCreatedRepository } from '../../workspace/ci/setup'
 import { administerRefusal } from '@ramu/shared/devicePermissions'
 import { administerBlockField } from '../administer'
 import { guardForge } from '../identityGuard'
@@ -655,10 +654,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
     'forge.publishRepository': {
       args: z.tuple([id, id, publishInput]),
       run: (taskId: string, repoId: string, input: PublishRepositoryInput) =>
-        gitExclusive(ctx, taskId, repoId, async (cwd) => {
-          await forge.publishRepository(cwd, input)
-          noteCreatedRepository(workspace, repoId)
-        }),
+        gitExclusive(ctx, taskId, repoId, (cwd) => forge.publishRepository(cwd, input)),
     },
     'forge.createPullRequest': {
       args: z.tuple([id, id, pullRequestInput]),
@@ -694,10 +690,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
           await ctx.pullRequestWatches?.watchCreated(taskId, cwd, repoId, status.pullRequest).catch((error) => {
             console.error('Could not start pull request watch:', error)
           })
-          const ciProtection = status.pullRequest
-            ? await applyPendingCiProtection(workspace, taskId, repoId, cwd)
-            : null
-          return ciProtection ? { ...status, ciProtection } : status
+          return status
         })
       },
     },

@@ -143,21 +143,6 @@ Azure Repos remotes connect in **Settings → Git** with a personal access token
 
 When several accounts could serve a repository and none is chosen, Ramu stops and asks you to put each in its identity or choose a default, instead of picking one.
 
-## Set up CI
-
-**Set up CI…** in a project's menu starts a thread that writes `.github/workflows/ci.yml` or `.gitlab-ci.yml` for the repository's stack:
-
-- It reads the manifests, lockfiles, `ramu.json` ([Configuration](configuration.md)) commands and any existing CI file.
-- It uses the latest stable versions of actions, images and toolchains, honouring versions the repository pins.
-- The workflow runs on pull requests and pushes to the default branch, caches dependencies and reads secrets only from repository secrets.
-- It opens a pull request and fixes CI until checks pass, or reports what only you can add, such as a repository secret.
-
-**Require CI to pass before merging** makes the `CI` check required on the default branch (on GitLab, **Pipelines must succeed**). It keeps existing rules and needs admin access. Agents can't change branch protection themselves.
-
-After a thread pushes or merges into the default branch, Ramu follows CI on that commit and wakes the thread with any failing jobs ([After a push](deploy.md#after-a-push)).
-
-Agents can call `ci_setup` to read the repository's CI setup or write the workflow file.
-
 ## Conflicts
 
 When a merge, rebase or pull stops on conflicts, Source Control lists the files under **Conflicts**. Opening one shows **Current**, **Incoming** and the common ancestor side by side, each with **Accept**.
