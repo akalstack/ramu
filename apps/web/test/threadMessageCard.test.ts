@@ -89,7 +89,7 @@ beforeEach(() => {
 it('folds a report to its title and branch, one state word and where it stands with its commit', () => {
   const html = render(finished)
   expect(html).toContain('aria-label="Group the sidebar finished"')
-  expect(html).toMatch(/data-report-state="">Done</)
+  expect(html).toMatch(/data-report-state="">Finished</)
   expect(html).toContain('>4d7899f<')
   expect(html).toMatch(/<header.*ramu\/group-the-sidebar.*<\/header>/)
   expect(html).toMatch(/data-report-delivery="">.*Not pushed/)
@@ -101,7 +101,7 @@ it('shows no check history, open or folded, even for a report that carries one',
     ui.open = open
     const html = render(withHistory)
     // A finished thread with an early failed run is done, not failed, and lists neither run nor claim.
-    expect(html).toMatch(/data-report-state="">Done</)
+    expect(html).toMatch(/data-report-state="">Finished</)
     expect(html).toMatch(/data-report-delivery="">.*Not pushed/)
     expect(html).not.toContain('data-report-checks')
     expect(html).not.toContain('data-report-check-rows')
@@ -120,7 +120,7 @@ it('says every state with the sidebar’s glyph and one state word in the same p
     render(finished),
   ]
   const words = states.map((html) => /<span class="([^"]*)" data-report-state="">([^<]*)</.exec(html))
-  expect(words.map((word) => word?.[2])).toEqual(['Needs you', 'Failed', 'Waiting', 'Done'])
+  expect(words.map((word) => word?.[2])).toEqual(['Needs you', 'Failed', 'Waiting', 'Finished'])
   // The same word every time; only its tone changes.
   const shape = (classes: string) => classes.replace(/text-(?!caption)\S+/g, '').trim()
   expect(new Set(words.map((word) => shape(word![1]!))).size).toBe(1)
@@ -271,12 +271,14 @@ it('draws every sender the person is not as the same incoming message, with its 
 it("offers Don't report back only on a report from a thread that still reports here", () => {
   const draw = (here?: string) =>
     renderToStaticMarkup(createElement(ThreadMessageCard, { from: finished, at: 1, here }))
+  // The action sits in the card's ⋯ menu, never as a button in its action row.
+  const menu = 'aria-label="Actions for Group the sidebar"'
   ui.tasks = [sidebar({ startedFrom: { groupId: 'g', taskId: 'chat', title: 'Chat' } })]
-  expect(draw('chat')).toContain('Don&#x27;t report back')
-  expect(draw('another')).not.toContain('report back')
-  expect(draw()).not.toContain('report back')
+  expect(draw('chat')).toContain(menu)
+  expect(draw('another')).not.toContain(menu)
+  expect(draw()).not.toContain(menu)
   ui.tasks = [sidebar()]
-  expect(draw('chat')).not.toContain('report back')
+  expect(draw('chat')).not.toContain(menu)
   ui.tasks = [sidebar({ followedBy: [{ taskId: 'chat', title: 'Chat' }] })]
-  expect(draw('chat')).toContain('Don&#x27;t report back')
+  expect(draw('chat')).toContain(menu)
 })

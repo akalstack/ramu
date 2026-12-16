@@ -13,6 +13,12 @@ import { timeFormat } from '../views/agent/lib/format'
  */
 export const CARD_CLASS = 'my-2 flex min-w-0 flex-col rounded-(--radius-m) bg-fill text-control'
 
+/** A card whose thread still goes or owes an answer, so it never reads like a finished one. */
+const WASH = {
+  accent: '[background-image:linear-gradient(var(--accent-wash),var(--accent-wash))]',
+  need: '[background-image:linear-gradient(var(--need-wash),var(--need-wash))]',
+} as const
+
 /** Inner padding, the same for the header, the lines and the folded words, so everything lines up under the title. */
 const PAD = 'px-3'
 
@@ -20,16 +26,18 @@ export function TranscriptCard({
   label,
   role = 'group',
   className,
+  wash,
   children,
   ...data
 }: {
+  wash?: keyof typeof WASH | null
   label: string
   role?: 'group' | 'note' | 'region'
   className?: string
   children: ReactNode
 } & Record<`data-${string}`, string | undefined>) {
   return (
-    <section className={cn(CARD_CLASS, className)} role={role} aria-label={label} {...data}>
+    <section className={cn(CARD_CLASS, wash && WASH[wash], className)} role={role} aria-label={label} {...data}>
       {children}
     </section>
   )
@@ -45,7 +53,16 @@ export function CardHeader({
   meta,
   at,
   trailing,
+  stacked = false,
+  muted = false,
+  menu,
 }: {
+  /** The card's ⋯ menu, at the far right. */
+  menu?: ReactNode
+  /** The title takes more than one line, so the mark, state and time stay level with its first. */
+  stacked?: boolean
+  /** What the card is about has settled: its title reads quieter. */
+  muted?: boolean
   icon: ReactNode
   title: ReactNode
   meta?: ReactNode
@@ -54,18 +71,34 @@ export function CardHeader({
   trailing?: ReactNode
 }) {
   return (
-    <header className={cn('flex min-h-9 min-w-0 items-center gap-2 pt-1', PAD)}>
+    <header
+      className={cn(
+        'flex min-h-9 min-w-0 gap-2 pt-1',
+        stacked ? 'items-start py-2 [&>*]:leading-5' : 'items-center',
+        PAD,
+      )}
+    >
       <span
         className="grid size-4 flex-none place-items-center text-muted-foreground [&>svg]:size-4"
         aria-hidden={typeof icon === 'string' ? undefined : true}
       >
         {icon}
       </span>
-      <span className="min-w-0 flex-initial truncate font-medium text-foreground">{title}</span>
+      <span
+        className={cn(
+          'min-w-0 flex-initial truncate',
+          muted
+            ? 'text-muted-foreground [&_*]:font-normal [&_button]:text-muted-foreground'
+            : 'font-medium text-foreground',
+        )}
+      >
+        {title}
+      </span>
       {meta ? <span className="min-w-0 flex-1 truncate text-caption text-muted-foreground">{meta}</span> : null}
       {!meta && <span className="flex-1" />}
       {trailing}
       {at !== undefined && <CardTime at={at} />}
+      {menu}
     </header>
   )
 }

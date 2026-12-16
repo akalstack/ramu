@@ -20,6 +20,7 @@ import {
   REPORT_GLYPHS,
   REPORT_STATES,
   reportStateLabel,
+  reportWash,
   reportAsk,
   reportCommit,
   reportDelivery,
@@ -1348,6 +1349,20 @@ function useStopReporting(computerId: string) {
   const say = useSay()
   const store = useStore()
   const [letGo, setLetGo] = useState<ReadonlySet<string>>(new Set())
+  /** A card's ⋯ menu as the phone's own sheet: what it does, under the thread's name. */
+  const offerAction = (name: string, label: string, hint: string, run: () => void) => {
+    tap()
+    if (Platform.OS === 'ios')
+      ActionSheetIOS.showActionSheetWithOptions(
+        { title: name, message: hint, options: [label, say('Cancel')], cancelButtonIndex: 1 },
+        (index) => index === 0 && run(),
+      )
+    else
+      Alert.alert(name, hint, [
+        { text: say('Cancel'), style: 'cancel' },
+        { text: label, onPress: run },
+      ])
+  }
   const stopReporting = (taskId: string) => {
     setLetGo((current) => new Set(current).add(taskId))
     void store.invoke(computerId, 'threads.stopReporting', taskId).catch((reason: unknown) => {
@@ -1359,22 +1374,14 @@ function useStopReporting(computerId: string) {
       showError(reason instanceof Error ? reason.message : String(reason), { again: true })
     })
   }
-  const offerStopReporting = (taskId: string, name: string) => {
-    tap()
-    const label = say("Don't report back")
-    const hint = say('It becomes your own thread and keeps running if this thread stops')
-    if (Platform.OS === 'ios')
-      ActionSheetIOS.showActionSheetWithOptions(
-        { title: name, message: hint, options: [label, say('Cancel')], cancelButtonIndex: 1 },
-        (index) => index === 0 && stopReporting(taskId),
-      )
-    else
-      Alert.alert(name, hint, [
-        { text: say('Cancel'), style: 'cancel' },
-        { text: label, onPress: () => stopReporting(taskId) },
-      ])
-  }
-  return { letGo, offerStopReporting }
+  const offerStopReporting = (taskId: string, name: string) =>
+    offerAction(
+      name,
+      say("Don't report back"),
+      say('It becomes your own thread and keeps running if this thread stops'),
+      () => stopReporting(taskId),
+    )
+  return { letGo, offerStopReporting, offerAction }
 }
 
 /**
@@ -1401,7 +1408,7 @@ function StartedThreadsCard({
   const [undone, setUndone] = useState(false)
   // Unfollowed here before the host's list says so; a refusal takes the entry out again.
   const [unfollowed, setUnfollowed] = useState<ReadonlySet<string>>(new Set())
-  const { letGo, offerStopReporting } = useStopReporting(chat.computerId)
+  const { letGo, offerStopReporting, offerAction } = useStopReporting(chat.computerId)
   const followed = threads.every((thread) => thread.followed)
   // Threads started together for one request are headed by it, with how many have settled, in one line that changes
   // in place; their one combined report follows when the last settles.
@@ -1481,6 +1488,7 @@ function StartedThreadsCard({
           const following = canAct && live && !unfollowed.has(live.taskId) && followsStarted(live, chat.taskId)
           const reporting = !!live && !letGo.has(live.taskId) && reportsBack(live)
           const name = live?.title || thread.title
+          const offer = canAct && live && reporting ? () => offerStopReporting(live.taskId, name) : undefined
           return (
             <StartedThreadRow
               key={thread.taskId || index}
@@ -1488,6 +1496,14 @@ function StartedThreadsCard({
               live={live}
               name={name}
               reporting={reporting}
+              onMenu={
+                following
+                  ? () =>
+                      offerAction(name, say('Unfollow'), say('Its reports no longer come to this thread'), () =>
+                        unfollow(live.taskId),
+                      )
+                  : offer
+              }
               onOpen={
                 live
                   ? () => {
@@ -1498,23 +1514,8 @@ function StartedThreadsCard({
                     }
                   : undefined
               }
-              onOffer={canAct && live && reporting ? () => offerStopReporting(live.taskId, name) : undefined}
-              actions={
-                (live && !single) || following ? (
-                  <>
-                    {live && !single ? <ReviewChanges thread={live} filled /> : null}
-                    {following ? (
-                      <CardAction
-                        label={say('Unfollow')}
-                        accessibilityLabel={say('Stop following {0}', { 0: name })}
-                        hint={say('Its reports no longer come to this thread')}
-                        onPress={() => unfollow(live.taskId)}
-                        primary
-                      />
-                    ) : null}
-                  </>
-                ) : null
-              }
+              onOffer={offer}
+              actions={live && !single ? <ReviewChanges thread={live} filled /> : null}
             />
           )
         })}
@@ -1562,8 +1563,11 @@ function StartedThreadRow({
   reporting,
   onOpen,
   onOffer,
+  onMenu,
   actions,
 }: {
+  /** The ⋯ button at the row's top right: Don't report back, or Unfollow. */
+  onMenu?: () => void
   thread: import('@ramu/shared/types').StartedThread
   live: Chat | undefined
   name: string
@@ -1628,6 +1632,16 @@ function StartedThreadRow({
             <T size={font.caption} weight="600" tone={cardTone(view.tone)} style={{ marginTop: 1 }}>
               {view.status}
             </T>
+            {onMenu ? (
+              <IconButton
+                icon={Ellipsis}
+                tone="text2"
+                label={say('Actions for {0}', { '0': name })}
+                size={28}
+                onPress={onMenu}
+                style={{ marginTop: -4, marginBottom: -4 }}
+              />
+            ) : null}
           </View>
           <ThreadDetails before={thread.projectName} provider={model ? provider : undefined} words={words} lines={1} />
         </Pressable>
@@ -1905,6 +1919,7 @@ function ThreadReportCard({
   const live: ReportLive | null = lifecycle && thread ? { lifecycle } : null
   const stateKey = reportState(report, live)
   const state = REPORT_STATES[stateKey]
+  const wash = reportWash(stateKey, live)
   const where = reportDelivery(report, say, live)
   const commit = reportCommit(report)
   const words = reportWords(report)
@@ -1946,20 +1961,32 @@ function ThreadReportCard({
     .filter(Boolean)
     .join(' · ')
   return (
-    <TranscriptCard label={title} style={grouped ? { marginVertical: 0 } : undefined}>
+    <TranscriptCard label={title} style={grouped ? { marginVertical: 0 } : undefined} wash={wash}>
       <CardHeader
         icon={<StatusGlyph status={REPORT_GLYPHS[stateKey]} label={null} />}
         title={report.title}
         meta={meta || undefined}
         mark={provider}
+        muted={!wash}
         trailing={
-          <T size={font.caption} tone={cardTone(state.tone)}>
+          <T size={font.caption} weight="600" tone={cardTone(state.tone)}>
             {say(reportStateLabel(report, stateKey))}
           </T>
         }
         at={at}
         onPress={go}
         hint={go ? say('Open thread') : undefined}
+        menu={
+          reporting ? (
+            <IconButton
+              icon={Ellipsis}
+              tone="text2"
+              label={say('Actions for {0}', { '0': report.title })}
+              size={28}
+              onPress={() => offerStopReporting(report.taskId, report.title)}
+            />
+          ) : undefined
+        }
       />
       {!folded ? (
         <CardBody>
@@ -2026,14 +2053,8 @@ function ThreadReportCard({
         {createRepo ? (
           <CardAction label={say('Create pull request')} onPress={() => setCreating(true)} primary />
         ) : null}
-        {thread ? <ReviewChanges thread={thread} /> : null}
-        {go && !ask ? <CardAction label={say('Open thread')} onPress={go} /> : null}
-        {reporting ? (
-          <CardAction
-            label={say("Don't report back")}
-            onPress={() => offerStopReporting(report.taskId, report.title)}
-          />
-        ) : null}
+        {thread ? <ReviewChanges thread={thread} filled /> : null}
+        {go && !ask ? <CardAction label={say('Open thread')} onPress={go} primary /> : null}
       </CardActions>
       {createRepo && thread ? (
         <CreatePullRequest
@@ -3391,15 +3412,16 @@ function ThreadQuestionCard({
   const first = questionPreview(item.dependsOn || item.questions[0]?.question || '')
   const provider = leadProvider(cardTask(asking))
   return (
-    <TranscriptCard label={say('{0} asks', { 0: item.title })}>
+    <TranscriptCard label={say('{0} asks', { 0: item.title })} wash={item.open ? 'need' : null}>
       <CardHeader
         icon={<MessageCircleQuestion size={14} color={c.text2} />}
         title={item.title}
         meta={item.open ? (provider ? providerNames[provider] : undefined) : first}
         mark={item.open ? provider : undefined}
+        muted={!item.open}
         trailing={
-          <T size={font.caption} tone={item.open ? 'need' : 'text2'}>
-            {say(item.open ? 'Waiting for your answer' : threadQuestionEnd(item.outcome))}
+          <T size={font.caption} weight={item.open ? '600' : '400'} tone={item.open ? 'need' : 'text2'}>
+            {say(item.open ? 'Needs you' : threadQuestionEnd(item.outcome))}
           </T>
         }
         onPress={go}
