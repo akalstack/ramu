@@ -69,6 +69,16 @@ export function browserShortcuts(): { keys: BrowserShortcut[]; shortcuts: Browse
 export type BrowserPageAction =
   | { kind: 'upload'; snapshot: number; ref: number; name: string; data: string }
   | { kind: 'click'; snapshot: number; ref: number; button?: BrowserMouseButton; clickCount?: 1 | 2 | 3 }
+  /** A point on the run's latest screenshot, for what has no element ref, such as a canvas or a map. */
+  | {
+      kind: 'click'
+      x: number
+      y: number
+      snapshot?: undefined
+      ref?: undefined
+      button?: BrowserMouseButton
+      clickCount?: 1 | 2 | 3
+    }
   | { kind: 'hover'; snapshot: number; ref: number }
   | { kind: 'drag'; snapshot: number; ref: number; toRef: number }
   | { kind: 'type'; snapshot: number; ref: number; text: string; submit: boolean; clear?: boolean }
