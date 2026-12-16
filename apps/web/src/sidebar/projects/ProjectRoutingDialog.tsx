@@ -2,6 +2,7 @@ import { VIEW_ONLY_WRITE_NOTICE } from '../../composer/viewerAccess'
 import { useEffect, useRef, useState } from 'react'
 import type { Project } from '@ramu/shared/types'
 import { Input } from '../../components/desktop-input'
+import { DIALOG_FIELDS } from '../../components/dialog-fields'
 import { Dialog } from '../../Menu'
 import { t, useLanguage } from '../../i18n'
 import { errorText } from '../../lib/errors'
@@ -71,28 +72,32 @@ export function ProjectRoutingDialog({
           'Choose for me matches these names in your first message. The description is shared with the model that chooses.',
         )}
       </p>
-      <Input
-        autoFocus
-        aria-label={t('Other names, separated by commas')}
-        placeholder={t('Other names, separated by commas')}
-        value={aliases}
-        disabled={readOnly || busy}
-        onChange={(event) => setAliases(event.target.value)}
-      />
-      <Input
-        aria-label={t('What this project is')}
-        placeholder={t('What this project is')}
-        value={description}
-        maxLength={280}
-        disabled={readOnly || busy}
-        onChange={(event) => setDescription(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
-            event.preventDefault()
-            void save()
-          }
-        }}
-      />
+      <div className={DIALOG_FIELDS}>
+        <label>
+          {t('Other names, separated by commas')}
+          <Input
+            autoFocus
+            value={aliases}
+            disabled={readOnly || busy}
+            onChange={(event) => setAliases(event.target.value)}
+          />
+        </label>
+        <label>
+          {t('What this project is')}
+          <Input
+            value={description}
+            maxLength={280}
+            disabled={readOnly || busy}
+            onChange={(event) => setDescription(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                event.preventDefault()
+                void save()
+              }
+            }}
+          />
+        </label>
+      </div>
     </Dialog>
   )
 }
