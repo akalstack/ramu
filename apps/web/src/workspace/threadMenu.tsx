@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { threadChipSource } from '@ramu/shared/chat/linkChips'
+import { threadMarkdown } from '@ramu/shared/chat/threadMarkdown'
 import { shownDone } from '@ramu/shared/chat/threadDone'
 import {
   threadMenu,
@@ -17,9 +17,9 @@ import {
   Bug,
   CalendarClock,
   Check,
+  Copy,
   FolderGit2,
   GitPullRequest,
-  Link2,
   ListChecks,
   MessageCircleDashed,
   MessageSquareShare,
@@ -36,6 +36,9 @@ import { t } from '../i18n'
 import { copyText } from '../ipc'
 import { afterMenuCloses, Dialog, type MenuEntry } from '../Menu'
 import { notifyError } from '../chat/Notifications'
+import { readToolCallDisplay } from '../chat/toolCallDisplay'
+import { notify } from '@/components/app-toaster'
+import { TOAST_MS } from '../chat/notificationCenter'
 import { clearAfterUndo } from '../chat/clearChat'
 import { BulkModelDialog } from '../chat/LazyBulkModelDialog'
 import { DeleteThreadDialog } from '../chat/DeleteThreadDialog'
@@ -63,7 +66,7 @@ const MENU_ICONS: Record<ThreadMenuIcon, typeof Pin> = {
   workspace: FolderGit2,
   pin: Pin,
   unpin: PinOff,
-  link: Link2,
+  copy: Copy,
   'pull-request': GitPullRequest,
   schedule: CalendarClock,
   model: SlidersHorizontal,
@@ -188,6 +191,18 @@ export function useThreadMenu(input: ThreadMenuInput): {
     await call().catch((reason) => notifyError(errorText(reason), t('Stop')))
   }
   const later = (open: () => void) => () => afterMenuCloses(open)
+  /** The conversation as Markdown: its main session's events, read from the host (every host serves them). */
+  const copyThread = async () => {
+    const session = (await host.invoke('agent.list', task.id)).findLast((entry) => !entry.parentId)
+    if (!session) throw new Error(t('Nothing to copy yet.'))
+    const events = await host.invoke('agent.events', session.id)
+    await copyText(
+      threadMarkdown(events, {
+        title: task.title,
+        toolCalls: readToolCallDisplay(noun === 'chat' ? 'chats' : 'threads'),
+      }),
+    )
+  }
   /** What each action does here; the shared model decides which show, in what groups, with which label and icon. */
   const actions: Record<ThreadMenuAction, () => void> = {
     select: () => input.onSelectRow?.(),
@@ -199,8 +214,14 @@ export function useThreadMenu(input: ThreadMenuInput): {
     },
     pin: () => void togglePin(),
     copy: () =>
-      void copyText(threadChipSource(task.title, task.id)).catch((reason) =>
-        notifyError(errorText(reason), t('Copy link')),
+      void copyThread().then(
+        () =>
+          notify.add({
+            type: 'success',
+            title: byNoun(noun, t('Chat copied'), t('Thread copied')),
+            timeout: TOAST_MS.success,
+          }),
+        (reason) => notifyError(errorText(reason), byNoun(noun, t('Copy chat'), t('Copy thread'))),
       ),
     'pull-requests': () => setManagingPullRequests(true),
     schedule: () => {

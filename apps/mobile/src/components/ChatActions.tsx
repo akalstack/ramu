@@ -1,3 +1,4 @@
+import * as Clipboard from 'expo-clipboard'
 import { copyText, failed } from '../runtime/feedback'
 import { shownDone } from '@ramu/shared/chat/threadDone'
 import {
@@ -8,7 +9,10 @@ import {
   type ThreadMenuAction,
   type ThreadMenuIcon,
 } from '@ramu/shared/chat/threadMenu'
-import { threadChipSource } from '@ramu/shared/chat/linkChips'
+import { threadMarkdown } from '@ramu/shared/chat/threadMarkdown'
+import { chatToolCallDisplayOf, toolCallDisplayOf } from '@ramu/shared/chat/toolCallDisplay'
+import { isConversation } from '@ramu/shared/chat/conversations'
+import { CHAT_TOOL_CALLS_KEY, TOOL_CALLS_KEY } from '../runtime/toolCallRows'
 import { byNoun, threadNoun } from '@ramu/shared/chat/threadNoun'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { LinkedPullRequests } from './PullRequestParts'
@@ -49,7 +53,6 @@ import {
   Check,
   RotateCcw,
   FolderGit2,
-  Link2,
   MessageCircleDashed,
   X,
 } from '../icons'
@@ -317,7 +320,7 @@ const MENU_ICONS: Record<ThreadMenuIcon, Icon> = {
   workspace: FolderGit2,
   pin: Pin,
   unpin: PinOff,
-  link: Link2,
+  copy: Copy,
   'pull-request': GitPullRequest,
   schedule: CalendarClock,
   model: SlidersHorizontal,
@@ -338,7 +341,7 @@ const MENU_SYMBOLS: Record<ThreadMenuIcon, HeaderMenuAction['icon']> = {
   workspace: 'folder',
   pin: 'pin',
   unpin: 'pin.slash',
-  link: 'link',
+  copy: 'doc.on.doc',
   'pull-request': 'arrow.triangle.pull',
   schedule: 'calendar.badge.clock',
   model: 'slider.horizontal.3',
@@ -449,8 +452,20 @@ export function useChatMenu(
       ),
     copy: () => {
       close()
-      // Pasted into a message box it is the thread's chip; anywhere else it reads as a Markdown link.
-      void copyText(threadChipSource(chat.title, chat.taskId))
+      // The conversation as Markdown, from its main session's events (every host serves them), as the desktop copies it.
+      void (async () => {
+        const sessionId =
+          chat.sessionId ??
+          (await latest().invoke(chat.computerId, 'agent.list', chat.taskId)).findLast((entry) => !entry.parentId)?.id
+        if (!sessionId) throw new Error(say('Nothing to copy yet.'))
+        const events = await latest().invoke(chat.computerId, 'agent.events', sessionId)
+        const drafts = latest().drafts
+        const toolCalls = isConversation(chat)
+          ? chatToolCallDisplayOf(drafts[CHAT_TOOL_CALLS_KEY])
+          : toolCallDisplayOf(drafts[TOOL_CALLS_KEY])
+        await Clipboard.setStringAsync(threadMarkdown(events, { title: chat.title, toolCalls }))
+        showToast('threadCopied', undefined, { success: true })
+      })().catch(failed)
     },
     'pull-requests': () => {
       if (hostAway(latest(), chat)) return

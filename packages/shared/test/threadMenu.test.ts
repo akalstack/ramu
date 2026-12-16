@@ -22,7 +22,7 @@ const owner = { viewOnly: false }
 describe('the one chat and thread menu', () => {
   it('gives a chat what a conversation needs, with Clear chat… and Delete… set apart', () => {
     expect(labels(threadMenuFacts(chat, owner))).toEqual([
-      ['Rename…', 'Pin', 'Schedule a message…', 'Change model for this chat and its threads…', 'Copy link'],
+      ['Rename…', 'Pin', 'Schedule a message…', 'Change model for this chat and its threads…', 'Copy chat'],
       ['Clear chat…', 'Archive'],
       ['Delete…'],
     ])
@@ -38,7 +38,7 @@ describe('the one chat and thread menu', () => {
 
   it('gives a thread its work actions, Pull requests… only with a repository', () => {
     expect(labels(threadMenuFacts(task({}), owner))).toEqual([
-      ['Rename…', 'Pin', 'Copy link', 'Pull requests…', 'Schedule a message…', 'Follow in chat…'],
+      ['Rename…', 'Pin', 'Copy thread', 'Pull requests…', 'Schedule a message…', 'Follow in chat…'],
       ['Mark done', 'Archive', 'Report a problem…'],
       ['Delete…'],
     ])
@@ -60,7 +60,15 @@ describe('the one chat and thread menu', () => {
   it('adds the desktop’s workspace actions and the list’s Select where they apply', () => {
     expect(labels(threadMenuFacts(task({}), { viewOnly: false, list: true, workspace: true, tabOpen: true }))).toEqual([
       ['Select'],
-      ['Rename…', 'Rename workspace…', 'Pin', 'Copy link', 'Pull requests…', 'Schedule a message…', 'Follow in chat…'],
+      [
+        'Rename…',
+        'Rename workspace…',
+        'Pin',
+        'Copy thread',
+        'Pull requests…',
+        'Schedule a message…',
+        'Follow in chat…',
+      ],
       ['Mark done', 'Archive', 'Close workspace', 'Report a problem…'],
       ['Delete…'],
     ])
@@ -73,7 +81,7 @@ describe('the one chat and thread menu', () => {
 
   it('keeps a chat app’s linked conversation: cleared, never archived or deleted', () => {
     expect(labels(threadMenuFacts(telegram, owner))).toEqual([
-      ['Rename…', 'Pin', 'Schedule a message…', 'Change model for this chat and its threads…', 'Copy link'],
+      ['Rename…', 'Pin', 'Schedule a message…', 'Change model for this chat and its threads…', 'Copy chat'],
       ['Clear chat…'],
     ])
     // Once its app is unlinked it is an ordinary conversation that can go.
@@ -83,10 +91,10 @@ describe('the one chat and thread menu', () => {
   })
 
   it('gives a view-only device only what it can do: copy, and close the tab', () => {
-    expect(labels(threadMenuFacts(task({}), { viewOnly: true, list: true }))).toEqual([['Copy link']])
-    expect(labels(threadMenuFacts(chat, { viewOnly: true, tabOpen: true }))).toEqual([['Copy link', 'Close tab']])
+    expect(labels(threadMenuFacts(task({}), { viewOnly: true, list: true }))).toEqual([['Copy thread']])
+    expect(labels(threadMenuFacts(chat, { viewOnly: true, tabOpen: true }))).toEqual([['Copy chat', 'Close tab']])
     expect(labels(threadMenuFacts(task({}), { viewOnly: true, tabOpen: true }))).toEqual([
-      ['Copy link', 'Close workspace'],
+      ['Copy thread', 'Close workspace'],
     ])
   })
 
