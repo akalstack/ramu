@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState, type ReactNode } from 'react'
+import { lazy, Suspense, Fragment, useMemo, useState, type ReactNode } from 'react'
 import { startedCounts, startedSplit, startedThreads } from '@ramu/shared/chat/startedThreads'
 import { collapseReports, earlierReportLines, reportsHeadline } from '@ramu/shared/chat/threadReports'
 import {
@@ -68,7 +68,6 @@ import { useWorkspace } from '../../../workspace/workspace'
 import { useHost } from '../../../workspace/HostProvider'
 import { openChannelPerson } from '../../../connectors/ChannelPeople'
 import { openCreatePullRequest } from '../../../git/CreatePullRequestHost'
-import { ReportMergeDialog } from '../../../git/ReportMergeDialog'
 import { useHostWriteAccess } from '../../../composer/useHostWriteAccess'
 import { notifyError } from '../../../chat/Notifications'
 import { errorText } from '../../../lib/errors'
@@ -83,6 +82,11 @@ import { formatKeys, REVIEW_KEYS, useShortcutOverrides } from '../../../shortcut
 import { useThreadChanges } from '../reviewChanges'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { invoke as openOnThisComputer } from '../../../ipc'
+
+// Loaded when Merge is chosen: the merge form brings the pull request page's code with it.
+const ReportMergeDialog = lazy(() =>
+  import('../../../git/ReportMergeDialog').then((module) => ({ default: module.ReportMergeDialog })),
+)
 
 /** The header chip on a thread an agent started: it opens the starting thread. */
 export function ThreadOriginChip({ taskId }: { taskId: string | undefined }) {
