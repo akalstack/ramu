@@ -318,7 +318,7 @@ Each host has **Add project…** (an existing folder, as from the project switch
 - **Manage actions…** shows, hides, orders and edits the project's window bar actions.
 - **Move up** and **Move down** change the host's project order, which the project switcher and the phone follow.
 
-**Rename**, **Names for Auto…** (other names and a description), **Production database…**, **Set up CI…**, the identity, **Connect a repository…**, **Reveal in Finder** (this computer's projects) and **Archive threads** work as they do from the project's menu. Defaults for checkouts, branch names and commits are in **Settings → Git**, and a project's `ramu.json` can set its own along with its test and build commands ([Repository settings](configuration.md#repository-settings)). Project rules are in **Settings → Permissions**.
+**Rename**, **Names for Auto…** (other names and a description), the identity, **Connect a repository…**, **Reveal in Finder** (this computer's projects) and **Archive threads** work as they do from the project's menu. Defaults for checkouts, branch names and commits are in **Settings → Git**, and a project's `ramu.json` can set its own along with its test and build commands ([Repository settings](configuration.md#repository-settings)). Project rules are in **Settings → Permissions**.
 
 ### Project icons
 
@@ -434,9 +434,7 @@ Agents draw cards with `show_ui`, which takes [A2UI](https://a2ui.org) v1.0 mess
 
 ## Deploys
 
-Threads deploy with the platform's own tools: its MCP server or its CLI in their shell. Ramu recognises a production deploy from the action itself on every path. Outside Full access it asks you, with **Allow production deploys in this thread** as the widest choice, and runs the project's migrations first. A preview follows the thread's access mode. After a push, the thread is woken once when the commit's checks (the platform's deploy included) finish. See [Deploying an app](deploy.md#deploying).
-
-`ci_setup` reads or writes the repository's CI workflow file (`.github/workflows/ci.yml` or `.gitlab-ci.yml`) in the thread's checkout — with no hardcoded stack template — before the agent commits on a branch and opens a pull request. See [Set up CI](git-hosting.md#set-up-ci).
+Threads deploy with the platform's own tools: its MCP server or its CLI in their shell. Ramu recognises a production deploy from the action itself on every path. Outside Full access it asks you, with **Allow production deploys in this thread** as the widest choice. A preview follows the thread's access mode. After a push, the thread is woken once when the commit's checks (the platform's deploy included) finish. See [Deploying an app](deploy.md#deploying).
 
 ## Rules and MCP
 

@@ -492,18 +492,6 @@ async function mergeRequestMutation(a: Access, mutation: string, iid: number, mi
   if (refused) throw new Error(`GitLab refused: ${refused.slice(0, 300)}`)
 }
 
-/**
- * Turns on the project's "Pipelines must succeed" merge setting, so a merge request cannot merge while CI fails.
- * Nothing else in the project's settings is changed.
- */
-export async function requirePipeline(cwd: string, request: typeof fetch = fetch): Promise<'required' | 'already'> {
-  const a = await access(cwd, request)
-  const project = await projectApi<{ only_allow_merge_if_pipeline_succeeds?: boolean } | null>(a)
-  if (project?.only_allow_merge_if_pipeline_succeeds) return 'already'
-  await projectApi(a, '', { method: 'PUT', body: { only_allow_merge_if_pipeline_succeeds: true } })
-  return 'required'
-}
-
 /** The names of the project's CI/CD variables; values are never read back. */
 export async function gitlabVariableNames(cwd: string, request: typeof fetch = fetch): Promise<string[]> {
   const a = await access(cwd, request)

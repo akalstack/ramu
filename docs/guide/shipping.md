@@ -1,6 +1,6 @@
 # Shipping an app
 
-Go from one sentence in **New thread** to a live app on your own accounts, with CI and previews for every later change. Ramu hosts nothing: the repository, hosting, database and their bills stay yours.
+Go from one sentence in **New thread** to a live app on your own accounts, with previews for every later change. Ramu hosts nothing: the repository, hosting, database and their bills stay yours.
 
 Ask for everything at once ("build a booking page for my barbershop and put it live") and the agent runs steps 1 to 4 without stopping. It stops only for your decisions: its first questions, a token or secret on a masked card, and the first production deploy. Or take the steps one at a time.
 
@@ -25,19 +25,12 @@ When it needs something only you know, such as an API key, it asks with a masked
 Ask the agent to deploy. It picks a platform that suits the stack (Vercel, Netlify, Railway, Cloudflare, Fly.io and others) and asks for a token when it needs one ([Deploying](deploy.md#deploying)).
 
 - **Previews** follow the thread's access mode.
-- **Production** asks first outside Full access. Migrations run before it, and a failed migration stops the deploy ([Migrations first](deploy.md#migrations-first)).
+- **Production** asks first outside Full access.
 
-## 5. What the app needs
-
-The project's menu sets the rest:
-
-- **Production database…** keeps the address migrations run against ([Migrations first](deploy.md#migrations-first)).
-- **Set up CI…** opens a pull request with a workflow built from the project's scripts ([Set up CI](git-hosting.md#set-up-ci)).
-
-## 6. Every later change
+## 5. Every later change
 
 Ask a thread for the change. The agent commits it on the thread's branch, and pushes or opens a pull request when you ask ([Finished work](git-hosting.md#finished-work)). After a push or merge, Ramu follows the checks and wakes the thread with failing logs or deploy links ([After a push](deploy.md#after-a-push)).
 
 ## Existing projects
 
-Every step works on its own: ask any project's agent to deploy, choose **Production database…**, or run **Set up CI…**.
+Every step works on its own: ask any project's agent to deploy.

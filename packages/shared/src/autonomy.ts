@@ -31,7 +31,6 @@ export type AutonomyGroupId =
   | 'settings'
   | 'installs'
   | 'projects'
-  | 'ci'
   | 'pull-requests'
   | 'archive'
   | 'people'
@@ -296,13 +295,6 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
     label: 'New projects',
     detail: 'A new folder with the framework’s own generator, or an existing folder added as a project.',
     tools: ['project_create', 'project_add'],
-  },
-  {
-    id: 'ci',
-    tier: 'undo',
-    label: 'Set up CI',
-    detail: 'Adds a CI workflow to the project, listed under Done by agents lately.',
-    tools: ['ci_setup'],
   },
   {
     id: 'pull-requests',

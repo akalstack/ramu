@@ -4557,7 +4557,7 @@ it('runs commands that only read in the workspace without a card on any provider
   }
 })
 
-it('asks before a production deploy command whatever the provider would do, runs migrations first, and honours Allow in this thread', async () => {
+it('asks before a production deploy command whatever the provider would do, and honours Allow in this thread', async () => {
   let command = 'vercel deploy --prod'
   let seq = 0
   const factory: import('../src/agent/agentRunner').AgentRunnerFactory = (_scope, _settings, emit) => {
@@ -4587,8 +4587,6 @@ it('asks before a production deploy command whatever the provider would do, runs
     }
   }
   const svc = new AgentService(db, () => {}, fakeQuery([]), factory)
-  const migrate = vi.fn(async () => 'Ran npm run migrate against production first.')
-  svc.beforeProduction = migrate
   // A saved rule for the exact command does not let a production deploy through.
   new PermissionApprovals(db).remember('codex', 'key:vercel deploy --prod', 'user', undefined, { label: 'vercel' })
   try {
@@ -4600,22 +4598,14 @@ it('asks before a production deploy command whatever the provider would do, runs
     expect(() => svc.replyPermission(session.id, 'deploy-1', true, undefined, 'user')).toThrow('once')
     svc.replyPermission(session.id, 'deploy-1', true, undefined, 'thread')
     await until(() => svc.get(session.id).state === 'idle')
-    expect(migrate).toHaveBeenCalledTimes(1)
-    // Allowed for the thread: the next production deploy goes after its migrations, with no card to answer.
+    // Allowed for the thread: the next production deploy goes with no card to answer.
     await svc.send(session.id, 'Ship again')
-    await until(() => migrate.mock.calls.length === 2 && svc.get(session.id).state === 'idle')
-    expect(svc.events(session.id)).toContainEqual(
-      expect.objectContaining({ kind: 'request-resolved', requestId: 'deploy-2', outcome: 'allowed' }),
+    await until(() =>
+      svc.events(session.id).some((event) => event.kind === 'request-resolved' && event.requestId === 'deploy-2'),
     )
-    // A failed migration refuses the deploy, and the thread says why.
-    migrate.mockRejectedValueOnce(new Error('The migration (npm run migrate) failed.'))
-    await svc.send(session.id, 'Ship once more')
     await until(() => svc.get(session.id).state === 'idle')
     expect(svc.events(session.id)).toContainEqual(
-      expect.objectContaining({ kind: 'request-resolved', requestId: 'deploy-3', outcome: 'denied' }),
-    )
-    expect(svc.events(session.id)).toContainEqual(
-      expect.objectContaining({ kind: 'error', message: expect.stringContaining('Nothing was deployed') }),
+      expect.objectContaining({ kind: 'request-resolved', requestId: 'deploy-2', outcome: 'allowed' }),
     )
     // A preview follows the normal rules.
     command = 'vercel deploy'

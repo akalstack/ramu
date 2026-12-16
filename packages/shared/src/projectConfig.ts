@@ -106,13 +106,6 @@ export const projectConfigSchema = z
             'A cheap check, such as a type check, Ramu runs after each goal turn that changed files. Read only from the default branch, like `test` and `build` for goals.',
           ),
         database: z.boolean().optional().describe('The project stores data in a Postgres database.'),
-        migrate: z
-          .array(z.string().min(1).max(1000))
-          .min(1)
-          .max(50)
-          .optional()
-          .describe('An argument list run against the production database before each production deploy from Ramu.')
-          .meta({ examples: [['npx', 'prisma', 'migrate', 'deploy']] }),
       })
       .optional()
       .describe(

@@ -116,13 +116,13 @@ export class ExternalSessionTools {
       signal: AbortSignal,
       options: PermissionOptions,
     ) => Promise<boolean>,
-    /** Asks for a production deploy and runs the project's migrations; null when refused, throws when they fail. */
+    /** Asks for a production deploy; false when refused. */
     private readonly approveProduction: (
       sessionId: string,
       title: string,
       detail: string,
       signal: AbortSignal,
-    ) => Promise<string | null>,
+    ) => Promise<boolean>,
     /**
      * Lets the agent go on while a card waits: `allowed` says whether this thread does (the person's setting to keep
      * working while waiting), and `deliver` hands it the outcome once the person answered.
@@ -190,7 +190,7 @@ export class ExternalSessionTools {
         const outward = describeOutward(call.toolName, args, { server: serverName, action: call.action })
         // Always allow would let production change without a person, so a production deploy never offers it.
         return production
-          ? (await this.approveProduction(source.sessionId, title, detail, signal)) !== null
+          ? this.approveProduction(source.sessionId, title, detail, signal)
           : this.approve(source.sessionId, title, detail, signal, {
               always: () => service.allowTool(call.connectionId, call.toolName),
               ...(outward ? { outward } : {}),
