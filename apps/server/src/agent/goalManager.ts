@@ -1,25 +1,21 @@
 import type { Db } from '../db'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import {
   type AppPreferences,
   type AgentEvent,
   type AgentProvider,
   type ProviderCatalog,
   DEFAULT_GOAL_PREFERENCES,
-  goalTurnLimit,
+  wantsNativeGoal,
   type ChatGoal,
   type GoalEvidence,
-  type GoalFiles,
 } from '@ramu/shared/types'
 import { isOver, peakFor } from '@ramu/shared/providers/routing'
-import { STALL_REASON } from '@ramu/shared/chat/goalHistory'
 import { goalContinues, goalReason, isLimitHold, isUserPaused } from '@ramu/shared/chat/goalHold'
-import { goalContinuation, nativeObjective, openGoal } from './goals'
+import { goalStart, nativeObjective, noGoalMode, openGoal } from './goals'
 import type { AdmissionClass } from '../background/admission'
 import { isConversationThread } from '../workspace/channelThreads'
 import type { NativeGoalControl, NativeGoalReport } from './agentRunner'
-import { changedSince, evidenceProblem, fingerprintOf, turnActivity, unlistedChanges } from './goalEvidence'
-import type { GoalProbes, WorkspaceSnapshot } from './goalProbes'
 import { providerName } from '@ramu/shared/providers/providers'
 import { WRITING_STATES } from './constants'
 import { errorMessage } from './util'
@@ -71,9 +67,6 @@ export interface GoalManagerHost
   awaitsReports(taskId: string): boolean
   /** Whether commands the session said it waits on still run, or Ramu holds a merge for the thread until checks pass. */
   awaitsChecks(id: string): boolean
-  /** Claude Code's /goal of the running process whatever Settings say, to take back a goal it should not be running. */
-  loopOf(id: string): GoalDriver | null
-  goalProbes(): GoalProbes
   preferences(): AppPreferences | undefined
   shutdown(): AgentService['shutdown']
   usage(): AgentService['usage']
@@ -82,12 +75,10 @@ export interface GoalManagerHost
    * `kind` is `unattended` unless the turn carries on work already asked for.
    */
   admitStart(taskId: string, wake: () => void, valid: () => boolean, kind?: AdmissionClass): boolean
-  /** The provider's own /goal loop for the session's running process, when settings and the runtime allow it. */
+  /** The provider's own /goal loop for the session's running process, when the provider and its runtime have one. */
   goalDriver(id: string): GoalDriver | null
 }
 
-/** Continuations in a row that leave the workspace and the tool trail unchanged before the goal is blocked. */
-const STALL_LIMIT = 2
 /** Fields of goals stored by releases where Ramu ran checks itself; no client should show or act on them. */
 const RETIRED_FIELDS = ['verify', 'check', 'claim', 'quick', 'quickCommand', 'quickCheck']
 /** Whether a provider's goal is the copy Ramu handed it of this goal: its objective begins with the goal's own words. */
@@ -97,7 +88,10 @@ const ownCopy = (goal: ChatGoal, objective: string) =>
 /** When the person's hold on this goal began: now, unless they already hold it. */
 const heldSince = (goal: ChatGoal) => (isUserPaused(goal) && goal.pausedAt ? goal.pausedAt : Date.now())
 
-/** Chat goals: the durable goal record, its commands, and the timer that continues an active goal turn by turn. */
+/**
+ * Chat goals: the durable goal record, its commands, and handing an active goal to the provider's own goal loop. The
+ * provider's loop starts the follow-up turns and says when the goal is met; Ramu starts none of its own.
+ */
 export class GoalManager {
   constructor(
     private readonly host: GoalManagerHost,
@@ -114,8 +108,8 @@ export class GoalManager {
    */
   private readonly armedIn = new Map<string, GoalDriver>()
 
-  /** Processes whose goal loop refused a goal (an old build, the feature off): Ramu's own loop drives the goal there. */
-  private readonly nativeRefused = new WeakSet<object>()
+  /** The goal each session was sent one message for, to start its process; see `handOver`. */
+  private readonly startedFor = new Map<string, string>()
 
   /** The latest goal of each session, read once from the transcript and kept current by `saveGoal`, so list reads stay cheap. */
   private readonly latestGoals = new Map<string, ChatGoal | null>()
@@ -165,14 +159,26 @@ export class GoalManager {
   }
 
   /**
-   * Whether the session is offered goals: main threads are, and a chat (in the app or a chat app's conversation) is
-   * not, since it hands work to threads and their goals. A chat keeps a goal it already has until that is completed or
-   * cleared.
+   * Whether the session is offered goals: main threads on a provider with its own goal mode are, and a chat (in the app
+   * or a chat app's conversation) is not, since it hands work to threads and their goals. A goal the thread already has
+   * stays in reach until it is completed or cleared.
    */
   offersGoals(id: string): boolean {
     const session = this.host.get(id)
     if (!takesGoals(session)) return false
-    return !isConversationThread(this.db, session.taskId) || !!openGoal(this.getGoal(id))
+    if (openGoal(this.getGoal(id))) return true
+    return !isConversationThread(this.db, session.taskId) && this.supportsGoals(session.provider)
+  }
+
+  supportsGoals(provider: AgentProvider): boolean {
+    return wantsNativeGoal(this.goalPreferences(), provider)
+  }
+
+  /** Why `/goal` cannot be taken here; null where it can, or where a chat hands the words to its agent. */
+  goalRefusal(id: string): string | null {
+    const session = this.host.get(id)
+    if (this.offersGoals(id) || !takesGoals(session) || isConversationThread(this.db, session.taskId)) return null
+    return noGoalMode(providerName(session.provider))
   }
 
   getGoal(id: string): ChatGoal | null {
@@ -202,31 +208,8 @@ export class GoalManager {
     if (before?.native?.armed && (!goal?.native?.armed || goal.id !== before.id)) this.releaseNative(id)
     this.host.record(id, { kind: 'goal', goal })
     this.latestGoals.set(id, goal)
-    if (!goal || goal.status === 'completed') this.endGoalTracking(before?.id)
     if (goal && goalContinues(goal)) this.scheduleGoal(id)
     return goal
-  }
-
-  private baselineKey = (goalId: string) => `goal-baseline:${goalId}`
-
-  /** What the workspace looked like when the goal began, so only changes made during the goal need to be accounted for. */
-  private async captureBaseline(id: string, goalId: string): Promise<void> {
-    const session = this.host.get(id)
-    const snapshot = await this.host.goalProbes().snapshot(session.cwd)
-    if (snapshot && this.getGoal(id)?.id === goalId)
-      this.db
-        .prepare('INSERT OR REPLACE INTO app_state (key, value) VALUES (?, ?)')
-        .run(this.baselineKey(goalId), JSON.stringify(snapshot.files))
-  }
-
-  private baseline(goalId: string): Record<string, string> | null {
-    const row = this.db.prepare('SELECT value FROM app_state WHERE key = ?').get(this.baselineKey(goalId)) as
-      { value: string } | undefined
-    return row ? (JSON.parse(row.value) as Record<string, string>) : null
-  }
-
-  private endGoalTracking(goalId?: string): void {
-    if (goalId) this.db.prepare('DELETE FROM app_state WHERE key = ?').run(this.baselineKey(goalId))
   }
 
   setGoal(id: string, objective: string, fromUser = false): ChatGoal {
@@ -234,7 +217,8 @@ export class GoalManager {
       current = this.getGoal(id),
       prefs = this.goalPreferences()
     if (!takesGoals(session)) throw new Error('Goals belong to main threads.')
-    if (!this.offersGoals(id)) throw new Error(CHAT_GOAL_REFUSAL)
+    if (isConversationThread(this.db, session.taskId) && !openGoal(current)) throw new Error(CHAT_GOAL_REFUSAL)
+    if (!this.supportsGoals(session.provider)) throw new Error(noGoalMode(providerName(session.provider)))
     if (!fromUser && prefs.mode === 'manual' && !current)
       throw new Error('Manual mode requires the user to start a goal with /goal.')
     if (!fromUser && current && ['paused', 'turn-limit'].includes(current.status))
@@ -245,28 +229,21 @@ export class GoalManager {
       id: reuse ? current.id : randomUUID(),
       objective: objective.trim(),
       status: 'active',
-      turns: reuse ? current.turns : 0,
+      turns: 0,
       reason: reuse ? current.reason : '',
       updatedAt: Date.now(),
-      ...(reuse && current.maxTurns !== undefined ? { maxTurns: current.maxTurns } : {}),
     }
+    this.startedFor.delete(id)
     // A goal set again is taken back from the provider's loop (its copy has the old wording) and handed over afresh.
     const saved = this.saveGoal(id, goal)!
-    if (!reuse) void this.captureBaseline(id, saved.id).catch(() => {})
-    // The provider holds a new goal paused while Ramu's own first turn runs with the thread's model and access; Ramu
-    // sets it active after that turn.
-    const driver = this.driver(id)
+    // The provider holds a new goal paused while the turn that set it runs with the thread's model and access; Ramu sets
+    // it active after that turn.
+    const driver = this.host.goalDriver(id)
     if (driver && !reuse)
       void driver.control
-        .set({ objective: nativeObjective(saved, driver.provider, null), active: false, tokenBudget: null })
+        .set({ objective: nativeObjective(saved, driver.provider), active: false, tokenBudget: null })
         .catch(() => {})
     return saved
-  }
-
-  /** The provider's own goal loop for the session's running process, unless that process refused a goal before. */
-  private driver(id: string): GoalDriver | null {
-    const driver = this.host.goalDriver(id)
-    return driver && !this.nativeRefused.has(driver.process) ? driver : null
   }
 
   /** Takes the goal back from the provider's loop: it starts no more turns. The provider's own copy is cleared. */
@@ -290,58 +267,70 @@ export class GoalManager {
     await Promise.race([driver.control.clear().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 2000))])
   }
 
-  /** Hands an active goal to the provider's own loop, which starts working at once; Ramu's loop drives if it refuses. */
+  /** Hands an active goal to the provider's own loop, which starts working at once. */
   private async armNative(id: string, goal: ChatGoal, driver: GoalDriver): Promise<void> {
-    const cap = goalTurnLimit(goal, this.goalPreferences())
     this.armedIn.set(id, driver)
+    this.startedFor.delete(id)
     const armed = this.saveGoal(id, {
       ...goal,
-      native: {
-        provider: driver.provider,
-        armed: true,
-        ...(goal.native?.provider === driver.provider && goal.native.retried ? { retried: true } : {}),
-      },
+      native: { provider: driver.provider, armed: true },
       updatedAt: Date.now(),
     })!
     try {
       await driver.control.set({
-        objective: nativeObjective(armed, driver.provider, cap === null ? null : Math.max(1, cap - armed.turns)),
+        objective: nativeObjective(armed, driver.provider),
         active: true,
         tokenBudget: null,
       })
     } catch {
-      this.nativeRefused.add(driver.process)
-      const latest = this.getGoal(id)
-      if (latest?.id === goal.id && latest.native) this.saveGoal(id, { ...latest, native: undefined })
+      this.refused(id, driver.process)
     }
   }
 
   /**
-   * The provider did not take the goal it was given (a release whose /goal Ramu cannot read): Ramu's own loop drives
-   * the goal from here, for as long as that process runs.
+   * The provider did not take the goal it was given (an old release, or its goal feature is off): nothing else drives a
+   * goal, so it waits for the person.
    */
   nativeUnavailable(id: string, process: object): void {
-    this.nativeRefused.add(process)
     if (this.armedIn.get(id)?.process !== process) return
-    this.armedIn.delete(id)
+    this.refused(id, process)
+  }
+
+  private refused(id: string, process: object): void {
+    if (this.armedIn.get(id)?.process === process) this.armedIn.delete(id)
     const goal = this.getGoal(id)
-    if (goal?.native) this.saveGoal(id, { ...goal, native: undefined })
+    if (goal?.status !== 'active') return
+    const name = providerName(this.host.get(id).provider)
+    this.block(id, goal, `${name} would not take this goal. Update ${name}, then resume the goal.`)
+  }
+
+  /** Stops a goal that needs the person, saying why. */
+  private block(id: string, goal: ChatGoal, reason: string): void {
+    this.saveGoal(id, {
+      ...goal,
+      status: 'blocked',
+      pausedBy: undefined,
+      retryAt: undefined,
+      ...(goal.native ? { native: { ...goal.native, armed: false } } : {}),
+      reason,
+      updatedAt: Date.now(),
+    })
   }
 
   /** Whether the provider's own loop drives this goal now, in the process that runs the thread. */
   private nativeDriving(id: string, goal: ChatGoal): boolean {
     const process = this.armedIn.get(id)?.process
-    return !!goal.native?.armed && !!process && this.driver(id)?.process === process
+    return !!goal.native?.armed && !!process && this.host.goalDriver(id)?.process === process
   }
 
   /**
-   * What a provider's own goal loop reported. Ramu's goal stays the record: the provider's counts and reason are kept
-   * on it, its "met" starts Ramu's own checks, and a goal Ramu did not give it is cleared.
+   * What a provider's own goal loop reported. Ramu's goal is the record of it: the provider's counts, reason and verdict
+   * are kept on it, and a goal Ramu did not give it is cleared.
    */
   nativeReport(id: string, process: object, report: NativeGoalReport | null): void {
     if (this.host.shutdown()) return
     const armed = this.armedIn.get(id)
-    const driver = armed?.process === process ? armed : (this.host.goalDriver(id) ?? this.host.loopOf(id))
+    const driver = armed?.process === process ? armed : this.host.goalDriver(id)
     if (!driver || driver.process !== process) return
     const goal = this.getGoal(id)
     // A goal with other wording in the same process is not ours: the provider replaced it (its own goal tool).
@@ -355,13 +344,11 @@ export class GoalManager {
       // The provider dropped a goal it was driving, without saying it was met.
       if (ours) {
         this.armedIn.delete(id)
-        this.saveGoal(id, {
-          ...goal!,
-          status: 'blocked',
-          native: { ...goal!.native!, armed: false },
-          reason: `${providerName(driver.provider)} ended its own goal before the completion was reported. Send a message or resume the goal to continue.`,
-          updatedAt: Date.now(),
-        })
+        this.block(
+          id,
+          goal!,
+          `${providerName(driver.provider)} ended its goal without saying it was met. Resume the goal to continue.`,
+        )
       }
       return
     }
@@ -375,18 +362,22 @@ export class GoalManager {
     }
     const current = goal!
     if (report.status === 'active') {
-      // Claude Code runs every round inside one turn, so its rounds are counted here rather than when a turn ends.
-      const rounds = Math.max(0, (report.rounds ?? 0) - (current.native?.rounds ?? 0))
-      if (driver.provider === 'claude-code' && rounds > 0) {
-        if (this.mustWait(id)) return this.takeBack(id, { ...current, native }, true)
-        return this.countRounds(id, { ...current, native }, rounds)
-      }
+      // Claude Code runs every round inside one turn, so a wait is seen here rather than when a turn ends.
+      const round = (report.rounds ?? 0) > (current.native?.rounds ?? 0)
+      if (driver.provider === 'claude-code' && round && this.mustWait(id))
+        return this.takeBack(id, { ...current, native }, true)
       if (JSON.stringify(native) !== JSON.stringify(current.native)) this.saveGoal(id, { ...current, native })
       return
     }
     this.armedIn.delete(id)
     if (report.status === 'complete') {
-      this.saveGoal(id, { ...current, native: { ...native, armed: false, done: true }, updatedAt: Date.now() })
+      this.saveGoal(id, {
+        ...current,
+        status: 'completed',
+        native: { ...native, armed: false },
+        reason: report.reason ?? current.reason,
+        updatedAt: Date.now(),
+      })
       return
     }
     if (report.status === 'usage') {
@@ -394,58 +385,38 @@ export class GoalManager {
       this.saveGoal(id, { ...current, native: { ...native, armed: false } })
       return
     }
-    this.saveGoal(id, {
-      ...current,
-      status: report.status === 'limited' ? 'turn-limit' : 'blocked',
-      native: { ...native, armed: false },
-      reason:
-        report.status === 'limited'
-          ? `${providerName(driver.provider)} reached its token budget for this goal. Resume to allow more, or raise this goal's limit.`
-          : report.status === 'blocked'
-            ? `${providerName(driver.provider)} says the goal is blocked${report.reason ? `: ${report.reason}` : '.'} Reply with what it needs to continue.`
-            : `${providerName(driver.provider)} paused its own goal${report.reason ? `: ${report.reason}` : '.'} Reply or resume the goal to continue.`,
-      updatedAt: Date.now(),
-    })
+    const name = providerName(driver.provider)
+    const why = report.reason ? `: ${report.reason}` : '.'
+    this.block(
+      id,
+      { ...current, native },
+      report.status === 'limited'
+        ? `${name} reached its token budget for this goal. Resume to allow more.`
+        : report.status === 'blocked'
+          ? `${name} says the goal is blocked${why} Reply with what it needs to continue.`
+          : `${name} paused its goal${why} Reply or resume the goal to continue.`,
+    )
   }
 
   /**
    * A goal at the provider that Ramu is not running there. A copy of this thread's own goal (left by an ended process
-   * or the provider before a switch) is cleared quietly, and Ramu hands its goal over again. Any other is cleared and,
-   * when it runs while Ramu's goal is active, pauses that goal so nothing works toward an objective nobody set here.
+   * or the provider before a switch) is cleared quietly; one still looping after its goal was held, or during a wait,
+   * has its round ended too. Any other goal is cleared and, when it runs while Ramu's goal is active, stops that goal
+   * so nothing works toward an objective nobody set here.
    */
   private strayNative(id: string, goal: ChatGoal | null, report: NativeGoalReport, driver: GoalDriver): void {
-    const own = !!goal && goalContinues(goal) && ownCopy(goal, report.objective)
-    // Held paused for Ramu's own first turn, or met and over: it starts no turns, and the next hand-over replaces it.
+    const own = !!goal && ownCopy(goal, report.objective)
+    // Held paused for the turn that set it, or met and over: it starts no turns, and the next hand-over replaces it.
     if (own && report.status !== 'active') return
-    // A loop that goes on after it said the goal was met is running away.
-    if (own && goal.native?.done) {
-      this.armedIn.set(id, driver)
-      return this.haltRunaway(id, goal, `${providerName(driver.provider)} kept working after it said the goal was met.`)
-    }
-    // A loop Settings no longer offer, restored with a resumed conversation: its round is ended too, or it never stops.
-    if (own && !this.host.goalDriver(id)) void driver.stop?.().catch(() => {})
+    if (own && (goal.status !== 'active' || this.mustWait(id))) void driver.stop?.().catch(() => {})
     void driver.control.clear().catch(() => {})
     if (own || report.status !== 'active' || !goal || goal.status !== 'active') return
     // Blocked rather than paused: the person did not stop it, so it waits in Needs you until they reply or resume it.
-    this.saveGoal(id, {
-      ...goal,
-      status: 'blocked',
-      pausedBy: undefined,
-      reason: `${providerName(driver.provider)} started a goal of its own that Ramu did not set. Ramu cleared it and stopped this goal; reply or resume it to continue.`,
-      updatedAt: Date.now(),
-    })
-  }
-
-  /** Pauses a goal whose provider loop misbehaves and takes it back, ending the round under way. */
-  private haltRunaway(id: string, goal: ChatGoal, reason: string): void {
-    this.releaseNative(id, true)
-    this.saveGoal(id, {
-      ...goal,
-      status: 'blocked',
-      pausedBy: undefined,
-      reason: `${reason} Ramu stopped it; reply or resume the goal to continue.`,
-      updatedAt: Date.now(),
-    })
+    this.block(
+      id,
+      goal,
+      `${providerName(driver.provider)} started a goal of its own that Ramu did not set. Ramu cleared it and stopped this goal; reply or resume it to continue.`,
+    )
   }
 
   /**
@@ -462,164 +433,33 @@ export class GoalManager {
   }
 
   /**
-   * A provider's loop cannot wait: it sends the agent straight back to work, and each empty round would count against
-   * the limit. Ramu takes the goal back, without counting the round, and hands it over again once the wait ends.
+   * A provider's loop cannot wait: it sends the agent straight back to work, round after empty round. Ramu takes the
+   * goal back and hands it over again once the wait ends.
    */
   private takeBack(id: string, goal: ChatGoal, stop = false): void {
     this.releaseNative(id, stop)
     this.saveGoal(id, { ...goal, native: { ...goal.native!, armed: false }, updatedAt: Date.now() })
   }
 
-  /** Rounds the provider's loop ran: they count against the goal's turn limit like Ramu's own continuations. */
-  private countRounds(id: string, goal: ChatGoal, rounds: number): void {
-    const turns = goal.turns + rounds
-    const cap = goalTurnLimit(goal, this.goalPreferences())
-    if (cap !== null && turns >= cap) {
-      this.releaseNative(id, true)
-      this.saveGoal(id, {
-        ...goal,
-        turns,
-        status: 'turn-limit',
-        reason: `Reached ${cap} automatic continuation turns. Resume to allow another batch, or raise this goal's limit.`,
-        updatedAt: Date.now(),
-      })
-      return
-    }
-    this.saveGoal(id, { ...goal, turns, updatedAt: Date.now() })
-  }
-
-  /**
-   * A turn of the provider's own loop ended. It counts as a continuation, and a loop going round in circles (the same
-   * tool calls, no file changes) is stopped as Ramu's own would be.
-   */
-  private async nativeRoundEnded(id: string, goal: ChatGoal): Promise<void> {
-    const session = this.host.get(id)
-    const assessed = await this.assessStall(id, goal, session.cwd)
-    const latest = this.getGoal(id)
-    if (!latest || latest.id !== goal.id || !this.nativeDriving(id, latest)) return
-    if (assessed.stalled) {
-      this.releaseNative(id, true)
-      this.saveGoal(id, {
-        ...latest,
-        status: 'blocked',
-        reason: `${STALL_REASON}: the last ${STALL_LIMIT} rounds of ${providerName(latest.native!.provider)}'s own goal loop changed no files and repeated the same tool calls with the same results. Give new instructions or resume to try again.`,
-        stall: assessed.stall,
-        updatedAt: Date.now(),
-      })
-      return
-    }
-    if (this.mustWait(id)) return this.takeBack(id, latest)
-    // The provider's loop decides its own next round, so a round without tool calls never leaves the goal idle here.
-    const { idle: _idle, ...stall } = assessed.stall
-    this.countRounds(id, { ...latest, stall }, 1)
-  }
-
-  /**
-   * The provider's loop said the goal is met, and the agent made no completion report (a report completes the goal
-   * already). Ramu does not take the loop's word for it: the goal goes back to the loop once with the reason, and a
-   * second time blocks it.
-   */
-  private nativeDone(id: string, goal: ChatGoal): void {
-    this.nativeRejected(
-      id,
-      goal,
-      `${providerName(goal.native!.provider)}'s own goal loop said the goal is met, but you have not reported it completed. Check every requirement; if it is done, call update_goal with completed and evidence (the checks you ran with their results, and the files you changed).`,
-    )
-  }
-
-  /** Ramu did not accept the provider's "met": the goal goes back to its loop once with the reason, then blocks. */
-  private nativeRejected(id: string, goal: ChatGoal, why: string): void {
-    if (goal.native?.retried) {
-      this.saveGoal(id, {
-        ...goal,
-        status: 'blocked',
-        native: { ...goal.native, done: false, handBack: undefined },
-        reason: `${why} This happened twice, so Ramu stopped the goal. Send a message or resume it to continue.`,
-        updatedAt: Date.now(),
-      })
-      return
-    }
-    this.saveGoal(id, {
-      ...goal,
-      native: { ...goal.native!, done: false, retried: true, handBack: why },
-      reason: `${providerName(goal.native!.provider)} said the goal is met, but the agent did not report it completed. The agent gets the reason, then the goal goes back to ${providerName(goal.native!.provider)} once.`,
-      updatedAt: Date.now(),
-    })
-  }
-
-  /** A turn ended: one of a provider loop that runs each round as its own turn is counted here. */
+  /** A turn ended: a provider loop that runs each round as its own turn is taken back here when the thread waits. */
   turnEnded(id: string): void {
     const goal = this.getGoal(id)
-    // Claude Code's rounds are counted as it reports them.
-    if (goal?.status === 'active' && goal.native?.provider !== 'claude-code' && this.nativeDriving(id, goal))
-      void this.nativeRoundEnded(id, goal).catch(() => {})
+    // Claude Code's wait is seen as it reports its rounds.
+    if (goal?.status !== 'active' || goal.native?.provider === 'claude-code' || !this.nativeDriving(id, goal)) return
+    if (this.mustWait(id)) this.takeBack(id, goal)
+  }
+
+  /** Goals take no turn limit; kept so an older app's request still answers with the goal. */
+  setTurnLimit(id: string, _limit: number | null | 'default'): ChatGoal {
+    const goal = this.getGoal(id)
+    if (!goal) throw new Error('This thread has no goal. Start one with /goal first.')
+    return goal
   }
 
   /**
-   * The person sets this goal's own limit on automatic turns: a number, null for none, or `default` to follow Settings.
-   * A goal held at its limit carries on at once when the new limit leaves it room.
+   * What the agent says about its goal. Progress and a completion claim are kept on the goal; only the provider's own
+   * loop says the goal is met. A blocker stops the goal for the person.
    */
-  setTurnLimit(id: string, limit: number | null | 'default'): ChatGoal {
-    const goal = this.getGoal(id)
-    if (!goal) throw new Error('This thread has no goal. Start one with /goal first.')
-    if (goal.status === 'completed') throw new Error('This goal is already complete. Start a new goal.')
-    const next: ChatGoal = { ...goal, updatedAt: Date.now() }
-    if (limit === 'default') delete next.maxTurns
-    else next.maxTurns = limit
-    const cap = goalTurnLimit(next, this.goalPreferences())
-    if (next.status === 'turn-limit' && (cap === null || next.turns < cap)) {
-      next.status = 'active'
-      next.reason = 'Continuation limit increased.'
-    }
-    return this.saveGoal(id, next)!
-  }
-
-  /** Question drafts/answers update in place, so a sequence alone is not an input revision. */
-  private inputState(id: string): string {
-    const rows = this.db
-      .prepare(
-        "SELECT seq, event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') IN ('user', 'queue', 'question', 'question-state', 'permission-request', 'elicitation', 'request-resolved') ORDER BY seq",
-      )
-      .iterate(id) as Iterable<{ seq: number; event: string }>
-    const hash = createHash('sha256')
-    for (const row of rows) hash.update(JSON.stringify([row.seq, row.event]))
-    return hash.digest('hex')
-  }
-
-  private goalSeq(id: string): number {
-    return (
-      this.db
-        .prepare(
-          "SELECT COALESCE(MAX(seq), 0) AS seq FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'goal'",
-        )
-        .get(id) as { seq: number }
-    ).seq
-  }
-
-  private completionState(id: string): string {
-    return JSON.stringify([
-      this.goalSeq(id),
-      this.inputState(id),
-      this.host.revisions.get(id) ?? 0,
-      this.host.get(id).cwd,
-    ])
-  }
-
-  private completionPending(id: string): boolean {
-    return !!this.pendingCompletion(id)
-  }
-
-  /** What has to settle before the agent may declare the goal done, in words it can act on; null when nothing does. */
-  private pendingCompletion(id: string): string | null {
-    if (this.host.hasBlockingQuestions(id)) return 'A question or approval is still open: wait for its answer.'
-    if (this.host.hasRunningTasks(id)) return 'A helper or background task is still running: wait for it to finish.'
-    const queued = this.host.queued(id)[0]
-    if (!queued) return null
-    const words = queued.text.split('<ramu-context>')[0]!.trim().replace(/\s+/g, ' ')
-    const first = words.length > 120 ? `${words.slice(0, 119)}…` : words
-    return `A message has not reached you yet${first ? ` ("${first}")` : ''}: end this turn to read it, then complete.`
-  }
-
   async updateGoal(
     id: string,
     status: 'active' | 'completed' | 'blocked',
@@ -627,50 +467,23 @@ export class GoalManager {
     evidence?: GoalEvidence,
   ): Promise<ChatGoal> {
     const goal = this.getGoal(id)
-    // A goal out of turns takes no more work, but a finished one is still recorded as finished.
-    const open = (status: 'active' | 'completed' | 'blocked', current: ChatGoal) =>
-      ['active', 'blocked'].includes(current.status) || (status === 'completed' && current.status === 'turn-limit')
-    if (goal?.status === 'turn-limit' && status !== 'completed')
-      throw new Error('This goal reached its turn limit. Report it completed if it is met; only the user can resume it.')
-    if (!goal || !open(status, goal)) throw new Error('No active goal. Only the user can resume a paused goal.')
+    if (!goal || !['active', 'blocked'].includes(goal.status))
+      throw new Error('No active goal. Only the user can resume a paused goal.')
     if (!reason.trim() || reason.length > 8000)
       throw new Error('Include unfinished work, completion evidence, or the blocker.')
-    if (status !== 'completed')
-      return this.saveGoal(id, { ...goal, status, reason: reason.trim(), updatedAt: Date.now() })!
-    const pending = this.pendingCompletion(id)
-    if (pending) throw new Error(pending)
-    const state = this.completionState(id)
-    const session = this.host.get(id)
-    const snapshot = await this.host.goalProbes().snapshot(session.cwd)
-    const baseline = snapshot ? this.baseline(goal.id) : null
-    const problem = evidenceProblem(evidence)
-    if (problem) throw new Error(problem)
-    const unlisted = unlistedChanges(
-      evidence!,
-      snapshot && baseline ? { snapshot, changed: changedSince(baseline, snapshot), cwd: session.cwd } : null,
-    )
-    // Only the files are kept: the checks were read just now to accept the claim, and are not history to show.
-    const { checks: _checks, ...files } = evidence!
-    const kept: GoalFiles = unlisted.length ? { ...files, unlisted } : files
-    const current = this.getGoal(id)
-    if (
-      !current ||
-      this.host.shutdown() ||
-      this.completionState(id) !== state ||
-      this.completionPending(id) ||
-      !open(status, current)
-    )
-      throw new Error('The goal changed while its evidence was checked. Review it and report again.')
+    // Only the files are kept: the checks are the provider loop's to read in the conversation.
+    const { checks: _checks, ...files } = evidence ?? { checks: [], changedFiles: [] }
     return this.saveGoal(id, {
-      ...current,
-      status: 'completed',
+      ...goal,
+      status: status === 'blocked' ? 'blocked' : 'active',
       reason: reason.trim(),
-      evidence: kept,
+      ...(evidence ? { evidence: files } : {}),
       updatedAt: Date.now(),
     })!
   }
 
   controlGoal(id: string, action: 'pause' | 'resume' | 'clear', by?: ChatGoal['resumedBy']): ChatGoal | null {
+    this.startedFor.delete(id)
     const goal = this.getGoal(id)
     if (action === 'clear') return this.saveGoal(id, null)
     if (!goal) throw new Error('This thread has no goal.')
@@ -685,15 +498,13 @@ export class GoalManager {
       pausedBy: action === 'pause' ? 'user' : undefined,
       pausedAt: action === 'pause' ? heldSince(goal) : undefined,
       resumedBy: action === 'resume' ? by : undefined,
-      turns: action === 'resume' && goal.status === 'turn-limit' ? 0 : goal.turns,
+      turns: action === 'resume' ? 0 : goal.turns,
       retryAt: undefined,
       retryDelay: undefined,
-      // A resume, or a user message that unblocks a goal, starts stall counting over.
+      // What releases that continued goals themselves kept about their turns ends with a resume.
       ...(action === 'resume' ? { stall: undefined, closed: undefined } : {}),
-      // A resumed goal goes to the provider's loop afresh, with no earlier verdict held against it.
-      ...(action === 'resume' && goal.native
-        ? { native: { ...goal.native, armed: false, done: undefined, retried: undefined, handBack: undefined } }
-        : {}),
+      // A resumed goal goes to the provider's loop afresh.
+      ...(action === 'resume' && goal.native ? { native: { provider: goal.native.provider, armed: false } } : {}),
       updatedAt: Date.now(),
     })
   }
@@ -743,16 +554,11 @@ export class GoalManager {
     }[]) {
       if (this.host.providerWait(id)) this.host.scheduleProvider(id)
       const goal = this.getGoal(id)
-      const cap = goal ? goalTurnLimit(goal, this.goalPreferences()) : null
-      if (goal?.status === 'turn-limit' && (cap === null || goal.turns < cap)) {
-        this.saveGoal(id, { ...goal, status: 'active', reason: 'Continuation limit increased.', updatedAt: Date.now() })
-        continue
-      }
       if (goal && goalContinues(goal)) this.scheduleGoal(id)
     }
   }
 
-  /** Sessions whose goal's next turn is about to start by itself. */
+  /** Sessions whose goal is about to be handed to their provider's loop. */
   continuing(): string[] {
     return [...this.goalTimers.keys()]
   }
@@ -761,7 +567,7 @@ export class GoalManager {
     if (this.host.shutdown() || this.goalTimers.has(id)) return
     const timer = setTimeout(() => {
       this.goalTimers.delete(id)
-      void this.continueGoal(id).catch((error) => {
+      void this.handOver(id).catch((error) => {
         if (this.host.shutdown()) return
         const goal = this.getGoal(id)
         if (goal?.status === 'active')
@@ -776,7 +582,11 @@ export class GoalManager {
     this.goalTimers.set(id, timer)
   }
 
-  private async continueGoal(id: string): Promise<void> {
+  /**
+   * Gives an active goal to the provider's loop, once the thread is free and has something to do. A thread whose process
+   * is not running is sent one message first, which starts it; the goal follows when that turn ends.
+   */
+  private async handOver(id: string): Promise<void> {
     let goal = this.getGoal(id)
     if (this.host.shutdown() || this.host.providerWait(id) || !goal || !goalContinues(goal)) return
     // Reopening a done thread does not resume its goal by itself; the person resumes it.
@@ -784,14 +594,6 @@ export class GoalManager {
     if (this.goalDispatching.has(id)) return
     const session = this.host.get(id)
     if (WRITING_STATES.includes(session.state)) return // The next terminal state re-arms the goal.
-    // A report or the end of its checks wakes it, so a continuation meanwhile would only spend a turn checking. Looked
-    // at again rather than left to that: a thread the person stops or takes over sends no report.
-    if (this.host.awaitsReports(session.taskId) || this.host.awaitsChecks(id)) {
-      this.scheduleGoal(id, AWAIT_REPORTS_MS)
-      return
-    }
-    // A continuation that made no tool calls left the goal waiting: only new input since then starts another turn.
-    if (goal.stall?.idle && !this.inputSince(id, goal.stall.seq)) return
     if (
       this.host.queuePaused(id) ||
       this.host.queued(id).length ||
@@ -799,27 +601,23 @@ export class GoalManager {
       this.host.transitioning.has(id) ||
       this.host.isRecoveryPending(id) ||
       this.host.hasBlockingQuestions(id) ||
-      this.host.hasRunningTasks(id) ||
       this.host.workspaceBusy(session.covers)
     ) {
       this.scheduleGoal(id, 1000)
       return
     }
+    // Looked at again rather than left to what it waits for: a thread the person stops or takes over sends no report.
+    if (this.mustWait(id)) {
+      this.scheduleGoal(id, AWAIT_REPORTS_MS)
+      return
+    }
     if (goal.native?.armed) {
-      // The provider's own loop drives this goal; Ramu acts on what it reports.
       if (this.nativeDriving(id, goal)) return
       // It was handed to a process that has since ended: it is handed over again below.
       goal = this.saveGoal(id, { ...goal, native: { ...goal.native, armed: false } })!
     }
-    if (goal.native?.done && goal.status === 'active') return this.nativeDone(id, goal)
-    const cap = goalTurnLimit(goal, this.goalPreferences())
-    if (!isLimitHold(goal) && cap !== null && goal.turns >= cap) {
-      this.saveGoal(id, {
-        ...goal,
-        status: 'turn-limit',
-        reason: `Reached ${cap} automatic continuation turns. Resume to allow another batch, or raise this goal's limit.`,
-        updatedAt: Date.now(),
-      })
+    if (!this.supportsGoals(session.provider)) {
+      if (goal.status === 'active') this.block(id, goal, noGoalMode(providerName(session.provider)))
       return
     }
     const readings = this.host.usage()?.list({ [session.provider]: session.settings.accountId ?? 'default' }) ?? []
@@ -848,7 +646,7 @@ export class GoalManager {
     }
     // Another timer may have started a dispatch while this one awaited the catalog.
     if (this.goalDispatching.has(id) || this.host.shutdown()) return
-    // A continuation is a turn nobody started just now: while the host is under pressure it waits for room in line.
+    // Handing a goal over starts a turn nobody started just now: while the host is under pressure it waits for room in line.
     const wanted = () => {
       try {
         const latest = this.getGoal(id)
@@ -882,111 +680,18 @@ export class GoalManager {
         this.scheduleGoal(id)
         return
       }
-      // The provider's own loop takes the goal from here, unless Ramu owes the agent a failure first: its own turn
-      // carries that, and the goal is handed over when the turn ends.
-      const driver = this.driver(id)
-      const owed = !!goal.native?.handBack
-      if (driver && !owed) {
-        await this.armNative(id, { ...goal, status: 'active', pausedBy: undefined, retryAt: undefined }, driver)
+      const next: ChatGoal = { ...goal, status: 'active', pausedBy: undefined, retryAt: undefined }
+      const driver = this.host.goalDriver(id)
+      if (driver) return await this.armNative(id, next, driver)
+      if (this.startedFor.get(id) === goal.id) {
+        this.refused(id, {})
         return
       }
-      const retry = isLimitHold(goal)
-      // A retry after a usage limit repeats the turn that was cut off, so it is not a continuation and never a stall.
-      let stall = goal.stall
-      if (!retry) {
-        const goalRevision = this.goalSeq(id)
-        const assessed = await this.assessStall(id, goal, session.cwd)
-        const latest = this.getGoal(id)
-        if (
-          !latest ||
-          this.goalSeq(id) !== goalRevision ||
-          latest.status !== 'active' ||
-          revision !== (this.host.revisions.get(id) ?? 0)
-        ) {
-          this.scheduleGoal(id)
-          return
-        }
-        if (assessed.stalled) {
-          this.saveGoal(id, {
-            ...latest,
-            status: 'blocked',
-            reason: `${STALL_REASON}: the last ${STALL_LIMIT} continuations changed no files and repeated the same tool calls with the same results. Give new instructions or resume to try again.`,
-            stall: assessed.stall,
-            updatedAt: Date.now(),
-          })
-          return
-        }
-        if (assessed.stall.idle) {
-          if (!latest.stall?.idle) this.saveGoal(id, { ...latest, stall: assessed.stall, updatedAt: Date.now() })
-          return
-        }
-        stall = assessed.stall
-        goal = latest
-      }
-      const next: ChatGoal = {
-        ...goal,
-        status: 'active' as const,
-        pausedBy: undefined,
-        turns: goal.turns + (retry ? 0 : 1),
-        retryAt: undefined,
-        stall,
-        ...(goal.native?.handBack ? { native: { ...goal.native, handBack: undefined } } : {}),
-        updatedAt: Date.now(),
-      }
-      this.saveGoal(id, next)
-      await this.host.send(id, goalContinuation(next, goal.native?.handBack), [], undefined, false, {
-        revision,
-        goalId: goal.id,
-      })
+      this.startedFor.set(id, goal.id)
+      this.saveGoal(id, { ...next, updatedAt: Date.now() })
+      await this.host.send(id, goalStart(next), [], undefined, false, { revision, goalId: goal.id })
     } finally {
       this.goalDispatching.delete(id)
-    }
-  }
-
-  /** Whether new input (a message, a report, a finished command, an answer, a resume after restart) arrived after `seq`. */
-  private inputSince(id: string, seq: number): boolean {
-    return !!this.db
-      .prepare(
-        "SELECT 1 FROM agent_events WHERE session_id = ? AND seq > ? AND json_extract(event, '$.kind') IN ('user', 'recovery') AND json_extract(event, '$.agentId') IS NULL LIMIT 1",
-      )
-      .get(id, seq)
-  }
-
-  /**
-   * Compares what the turn since the last continuation left behind (files changed since the goal began, tool calls and their
-   * results) with the continuation before it. Two in a row that match mean the agent is going round in circles. A
-   * continuation that made no tool calls at all, with no new input since, leaves the goal idle: it did nothing a further
-   * paid turn would build on, so the goal waits for something new instead.
-   */
-  private async assessStall(
-    id: string,
-    goal: ChatGoal,
-    cwd: string,
-  ): Promise<{ stalled: boolean; stall: NonNullable<ChatGoal['stall']> }> {
-    const snapshot: WorkspaceSnapshot | null = await this.host.goalProbes().snapshot(cwd)
-    const baseline = snapshot ? this.baseline(goal.id) : null
-    const changed = snapshot ? (baseline ? changedSince(baseline, snapshot) : snapshot.files) : null
-    const previous = goal.stall
-    const rows = this.db
-      .prepare(
-        "SELECT seq, event FROM agent_events WHERE session_id = ? AND seq > ? AND json_extract(event, '$.kind') IN ('tool-use', 'tool-result', 'user', 'recovery') ORDER BY seq",
-      )
-      .all(id, previous?.seq ?? 0) as { seq: number; event: string }[]
-    const last =
-      (
-        this.db.prepare('SELECT MAX(seq) AS seq FROM agent_events WHERE session_id = ?').get(id) as {
-          seq: number | null
-        }
-      ).seq ?? 0
-    const activity = turnActivity(rows.map((row) => JSON.parse(row.event) as AgentEvent))
-    const fingerprint = fingerprintOf(changed, activity.tools)
-    // The first continuation has nothing before it to match, and a user message changes the task.
-    const unchanged = !previous || activity.user || previous.fingerprint !== fingerprint ? 0 : previous.unchanged + 1
-    // Only a turn Ramu continued can go idle: the turn before the first continuation is the person's own.
-    const idle = !!previous && !activity.user && activity.calls === 0
-    return {
-      stalled: !idle && unchanged >= STALL_LIMIT,
-      stall: { fingerprint, unchanged, seq: last, ...(idle ? { idle: true as const } : {}) },
     }
   }
 

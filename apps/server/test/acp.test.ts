@@ -71,6 +71,7 @@ rl.on('line',line=>{
   if(current==='limit'){send({id:m.id,error:{code:-32000,message:'quota exceeded 429'}});return;}
   if(current==='limitreply'){send({method:'session/update',params:{sessionId:'session-1',update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text:"You've hit your usage limit. Resets at 5pm."}}}});send({id:m.id,result:{stopReason:'end_turn'}});return;}
   if(current==='long')return;
+  if(current.startsWith('/goal ')){send({method:'session/update',params:{sessionId:'session-1',update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text:current.includes('finishes')?'Done.\\n<!-- GOAL_COMPLETE -->':'Stopping here.'}}}});finish();return;}
   if(current==='late'){send({id:m.id,result:{stopReason:'end_turn'}});setTimeout(()=>send({method:'session/update',params:{sessionId:'session-1',update:{sessionUpdate:'tool_call',toolCallId:'late1',kind:'read',title:'Read .gitignore',status:'in_progress'}}}),50);setTimeout(()=>send({method:'session/update',params:{sessionId:'session-1',update:{sessionUpdate:'tool_call_update',toolCallId:'late1',status:'completed'}}}),150);return;}
   if(current==='elicit'){send({id:901,method:'elicitation/create',params:{mode:'form',sessionId:'session-1',message:'Pick a name',requestedSchema:{type:'object',properties:{name:{type:'string',title:'Name'}},required:['name']}}});return;}
   if(current==='compact'){
@@ -384,6 +385,19 @@ it('ends an Antigravity turn that stays silent, and continues the session on a f
   await until(() => log().filter((m) => m.method === 'session/load').length === 1)
   expect(log().filter((m) => m.method === 'initialize')).toHaveLength(2)
   expect(log().find((m) => m.method === 'session/load')?.params.sessionId).toBe('session-1')
+})
+it.each([
+  ['Ship it, which finishes', 'complete'],
+  ['Ship it, which gives up', 'paused'],
+])('runs a goal on Antigravity’s own /goal and reports %s as %s', async (objective, status) => {
+  await start('hello', 'antigravity', 'full')
+  await until(() => events.some((e) => e.kind === 'result'))
+  const reports: unknown[] = []
+  runner!.goal!.onReport((report) => reports.push(report))
+  await runner!.goal!.set({ objective, active: true, tokenBudget: null })
+  await until(() => reports.length === 2)
+  expect(reports).toMatchObject([{ status: 'active' }, { objective, status }])
+  expect(log().some((m) => m.params?.prompt?.[0]?.text === `/goal ${objective}`)).toBe(true)
 })
 it('keeps a turn waiting on the person past the silence limit', async () => {
   vi.stubEnv('RAMU_ACP_SILENT_TURN_MS', '300')

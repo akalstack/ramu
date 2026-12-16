@@ -84,7 +84,6 @@ beforeEach(async () => {
   )
   service.preferences = () => prefs
   service.goalProbes = {
-    snapshot: async () => null,
     verify: async () => ({ ok: true, code: 0, timedOut: false, output: '' }),
   }
   service.catalog = async () =>
@@ -123,17 +122,16 @@ describe("goals driven by the provider's own /goal", () => {
     expect(goal().native).toMatchObject({ tokens: 1200, seconds: 30 })
   })
 
-  it('counts each round of the loop against the turn limit and takes the goal back at the limit', async () => {
+  it('takes no turn limit: the loop runs until the provider says the goal is met', async () => {
     prefs.goals.maxTurns = 2
     service.setGoal(id, 'Implement and verify login')
     done()
     await tick()
-    await round()
-    expect(goal()).toMatchObject({ status: 'active', turns: 1 })
-    await round()
-    expect(goal()).toMatchObject({ status: 'turn-limit', turns: 2, native: { armed: false } })
-    expect(clears).toBeGreaterThan(0)
+    for (let n = 0; n < 15; n++) await round()
+    expect(goal()).toMatchObject({ status: 'active', native: { armed: true } })
     expect(prompts).toHaveLength(1)
+    report({ objective: objectiveAt(1), status: 'complete' })
+    expect(goal()).toMatchObject({ status: 'completed', native: { armed: false } })
   })
 
   it('takes the goal back while the thread waits on checks, spends no turn, and hands it over when they end', async () => {
@@ -155,27 +153,6 @@ describe("goals driven by the provider's own /goal", () => {
     await tick(5000)
     expect(sets.at(-1)).toMatchObject({ active: true })
     expect(goal().native).toMatchObject({ armed: true })
-  })
-
-  it("does not take the loop's word for done: the reason goes to the agent once, a second time blocks the goal", async () => {
-    service.setGoal(id, 'Implement and verify login')
-    done()
-    await tick()
-    report({ objective: objectiveAt(1), status: 'complete' })
-    await tick()
-    await tick()
-    // Ramu's own turn carries why it did not accept the claim, then the goal goes back to the loop.
-    expect(prompts).toHaveLength(2)
-    expect(prompts[1]).toContain('you have not reported it completed')
-    expect(goal()).toMatchObject({ status: 'active', native: { retried: true } })
-    done()
-    await tick()
-    expect(goal().native).toMatchObject({ armed: true, retried: true })
-    report({ objective: objectiveAt(2), status: 'complete' })
-    await tick()
-    expect(goal()).toMatchObject({ status: 'blocked' })
-    expect(goal().reason).toContain('twice')
-    expect(prompts).toHaveLength(2)
   })
 
   it('completes the goal on the reported evidence while the loop is driving', async () => {
@@ -235,42 +212,25 @@ describe("goals driven by the provider's own /goal", () => {
     expect(goal()).toMatchObject({ status: 'blocked', native: { armed: false, reason: 'needs an API key' } })
   })
 
-  it("keeps Ramu's own loop when the setting is off for the provider", async () => {
-    prefs.goals.providerOverrides = { ...prefs.goals.providerOverrides, codex: 'off' }
-    service.setGoal(id, 'Implement and verify login')
-    done()
-    await tick()
-    expect(sets).toEqual([])
-    expect(prompts).toHaveLength(2)
-    expect(goal().native).toBeUndefined()
-  })
-
-  it("falls back to Ramu's own loop when the provider refuses the goal", async () => {
+  it('stops for the person when the provider refuses the goal, and starts no turn instead', async () => {
     refuse = true
     service.setGoal(id, 'Implement and verify login')
     done()
     await tick()
-    await tick()
-    expect(prompts).toHaveLength(2)
-    expect(goal()).toMatchObject({ status: 'active', turns: 1 })
-    expect(goal().native).toBeUndefined()
+    await tick(60_000)
+    expect(prompts).toHaveLength(1)
+    expect(goal()).toMatchObject({ status: 'blocked' })
+    expect(goal().reason).toContain('would not take this goal')
   })
 })
 
 describe('native goal settings', () => {
-  it('uses Codex, Claude Code and OpenCode by default, Cursor only when turned on, never Antigravity', () => {
-    const goals = DEFAULT_APP_PREFERENCES.goals
-    expect(wantsNativeGoal(goals, 'codex')).toBe(true)
-    expect(wantsNativeGoal(goals, 'claude-code')).toBe(false)
-    expect(wantsNativeGoal({ providerOverrides: { 'claude-code': 'on' } }, 'claude-code')).toBe(true)
-    expect(wantsNativeGoal(goals, 'opencode')).toBe(true)
+  it('offers goals where the provider has its own goal mode, Cursor only when turned on', () => {
+    const goals = { providerOverrides: {} }
+    for (const provider of ['codex', 'claude-code', 'opencode', 'antigravity'] as const)
+      expect(wantsNativeGoal(goals, provider)).toBe(true)
     expect(wantsNativeGoal(goals, 'cursor')).toBe(false)
-    expect(wantsNativeGoal(goals, 'antigravity')).toBe(false)
-    expect(wantsNativeGoal({ ...goals, providerOverrides: { cursor: 'on' } }, 'cursor')).toBe(true)
-    expect(wantsNativeGoal({ ...goals, native: false }, 'codex')).toBe(false)
-    expect(wantsNativeGoal({ ...goals, native: false, providerOverrides: { codex: 'on' } }, 'codex')).toBe(true)
-    // Settings saved before the setting existed read as on.
-    expect(wantsNativeGoal({}, 'codex')).toBe(true)
+    expect(wantsNativeGoal({ providerOverrides: { cursor: 'on' } }, 'cursor')).toBe(true)
   })
 })
 

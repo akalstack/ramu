@@ -27,7 +27,7 @@ export const goalPreferencesSchema = z.object({
     .default({ codex: 'default', 'claude-code': 'default', opencode: 'default', cursor: 'default' }),
 })
 
-const AUTO_GOAL_POLICY = `A goal makes Ramu start another agent turn by itself after your response ends, until the work is done and verified; it is not a plan or a progress tracker. Decide in your first response, in this order:
+const AUTO_GOAL_POLICY = `A goal keeps the agent starting another turn by itself after your response ends, through the provider’s own goal mode, until it is met; it is not a plan or a progress tracker. Decide in your first response, in this order:
 1. Respect an explicit request not to create a goal or to keep going by itself. Questions, explanations, brainstorming and plan-only discussion authorize no implementation and no goal.
 2. A /goal command has already created the goal; Ramu sends it as "Work toward this Ramu goal", so work toward it without calling set_goal again, which would replace the person’s wording. A message that asks in words for a Ramu goal is the other explicit request; then call set_goal and quote the person’s exact words in continuationReason. Never write a quote or a /goal the person did not send. A greeting, a test message, a question or a single action (such as opening an app) is never a goal request: answer it or do it directly.
 3. Call set_goal before substantial work when the request has many separate parts or cannot honestly be finished and verified in one turn:
@@ -61,50 +61,43 @@ export function goalState(goal: ChatGoal | null): string {
   return `${CURRENT_GOAL}${open ? JSON.stringify(promptGoal(open)) : 'none'}`
 }
 
-/** How the thread's goals continue: Ramu's own loop, or Ramu handing the goal to the provider's own /goal loop. */
-function continuationPolicy(native: AgentProvider | null): string {
-  if (!native)
-    return "Ramu owns goals and continuation for this thread. Do not start the provider's native /goal or another continuation loop."
-  return `Ramu owns goals for this thread and hands an active goal to ${providerName(native)}'s own /goal loop, which then starts your follow-up turns. Do not start, change or clear that /goal yourself, and do not call set_goal again for a goal the thread already has. Ramu still decides completion: the loop saying the goal is met is not enough, so when everything is done call update_goal with completed and evidence before you stop.`
-}
-
-/** `native`: the provider whose own /goal loop may drive this thread's goals; null when Ramu's own loop does. */
+/** `native`: the provider whose own /goal loop drives this thread's goals; null when it has none. */
 export function goalInstructions(
   preferences: GoalPreferences,
   goal: ChatGoal | null,
-  native: AgentProvider | null = null,
+  native: AgentProvider | null,
 ): string {
-  return `${continuationPolicy(native)}
+  if (!native)
+    return `This thread's provider has no goal mode, so it takes no goal: do the work directly.\n${goalState(goal)}`
+  return `Ramu sets this thread's goals and hands an active one to ${providerName(native)}'s own /goal loop, which starts your follow-up turns and says when the goal is met. Do not start, change or clear that /goal yourself, and do not call set_goal again for a goal the thread already has.
 Use Ramu's MCP tools set_goal, get_goal and update_goal. When a goal is warranted, use set_goal rather than merely describing a goal in your response.
 ${preferences.mode === 'auto' ? AUTO_GOAL_POLICY : 'Only create a goal when the user explicitly requests one.'}
-Keep the goal within the user-authorized scope. Later instructions refine that scope; questions do not cancel unfinished work. The objective states the whole requested outcome: call set_goal again only when the user adds, removes or changes a requirement, and keep progress out of it. Record progress with update_goal instead.
-Before ending each turn that worked on an active goal, audit ALL requirements against files, tests, tool results or produced artifacts; a turn that only answered an unrelated side request leaves the goal as it was. Call update_goal with active and a reason naming what is done and the next concrete step, since the next continuation starts from that reason; completed only when everything requested is done, or blocked and the missing input or obstacle when no useful independent work remains. Completed needs the evidence update_goal describes: only checks you actually ran for this goal, and every file you changed. A finished turn, a proposed plan, or an exhausted budget does not establish completion. Pending required approvals/answers prevent completion: while one is pending, report active if useful work remains, else blocked naming what you wait for. Ramu blocks a goal whose continuations repeat the same tool calls and change nothing, and a continuation that makes no tool call leaves the goal waiting until a message, a thread's report or a finished command arrives.
-The user controls pause, resume, clear and turn limits. Ramu starts follow-up turns only while the thread is idle. Do not keep working on a paused goal unless the user requests it.
+Keep the goal within the user-authorized scope. Later instructions refine that scope; questions do not cancel unfinished work. The objective states the whole requested outcome: call set_goal again only when the user adds, removes or changes a requirement, and keep progress out of it.
+Before ending each turn that worked on an active goal, audit ALL requirements against files, tests, tool results or produced artifacts, and call update_goal: active with what is done and the next step, completed with the checks you ran and the files you changed, or blocked with the missing input or obstacle when no useful independent work remains. Say in your reply what you verified, since ${providerName(native)}'s loop decides from the conversation. A turn that only answered an unrelated side request leaves the goal as it was.
+The user controls pause, resume and clear. Do not keep working on a paused goal unless the user requests it.
 ${goalState(goal)}`
 }
 
-/**
- * Ramu's own next turn for a goal. `handBack`: why Ramu did not accept the completion the provider's own /goal loop
- * reported, sent once before the goal goes back to that loop.
- */
-export function goalContinuation(goal: ChatGoal, handBack?: string): string {
-  return `Ramu goal continuation: ${JSON.stringify({ objective: goal.objective, progress: goal.reason })}${handBack ? `\n${handBack}` : ''}
-Audit the latest user instructions and actual evidence first. Finish remaining authorized work; do not repeat completed actions. If already done, call update_goal with completed and evidence (checks you ran with results, and files you changed). If work remains, continue and report active with the next concrete step before ending. If a required answer, permission or external change prevents progress, report blocked. Use Ramu's goal tools, not the provider's native goals.`
+/** What a person or an agent is told when the provider has no goal mode. */
+export const noGoalMode = (provider: string) =>
+  provider === 'Cursor'
+    ? 'Goals are off for Cursor. Turn its goal mode on in Settings → Goals.'
+    : `${provider} has no goal mode of its own, so this thread takes no goal.`
+
+/** The one message that starts a thread's process for a goal its provider's loop takes over when that turn ends. */
+export function goalStart(goal: ChatGoal): string {
+  return `Work toward this Ramu goal: ${JSON.stringify({ objective: goal.objective, progress: goal.reason })}
+Audit the latest user instructions and actual evidence first. Finish remaining authorized work; do not repeat completed actions.`
 }
 
 /** Claude Code reads a `/goal` condition of at most 4000 characters, on one line. */
 const CLAUDE_CONDITION_MAX = 3800
 
-/**
- * What Ramu gives a provider's own /goal loop. Claude Code's evaluator reads only the conversation, so its condition
- * names what Ramu checks too (the completion report) and the rounds Ramu still allows.
- */
-export function nativeObjective(goal: ChatGoal, provider: AgentProvider, rounds: number | null): string {
+/** What Ramu gives a provider's own /goal loop: the goal in one line, within what Claude Code reads. */
+export function nativeObjective(goal: ChatGoal, provider: AgentProvider): string {
   const objective = goal.objective.replace(/\s+/g, ' ').trim()
-  if (provider !== 'claude-code') return objective
-  const checks = `Met only when the agent has called Ramu's update_goal with status completed and evidence.${rounds !== null ? ` Stop after ${rounds} more rounds even if it is not met.` : ''}`
-  const room = CLAUDE_CONDITION_MAX - checks.length - 2
-  return `${objective.length > room ? `${objective.slice(0, room - 1)}…` : objective}. ${checks}`
+  if (provider !== 'claude-code' || objective.length <= CLAUDE_CONDITION_MAX) return objective
+  return `${objective.slice(0, CLAUDE_CONDITION_MAX - 1)}…`
 }
 
 export function registerGoalTools(server: McpServer, agents: AgentService, sessionId: string): void {
@@ -159,7 +152,7 @@ export function registerGoalTools(server: McpServer, agents: AgentService, sessi
     'update_goal',
     {
       description:
-        'Audit goal completion before ending a turn. Report active with what is done and the next concrete step (the next continuation starts from this reason), completed with evidence, or blocked with the missing input/obstacle, including an answer or approval you wait for once no useful work remains. Completed requires evidence: the checks you ran with their results (evidence.checks) and the files you changed (evidence.changedFiles; evidence.otherChanges for uncommitted files you did not change). Completion is rejected with no checks or a failed check; changes you name in neither list are shown with it. User controls pause/resume/clear.',
+        'Report on the goal before ending a turn: active with what is done and the next concrete step, completed with the checks you ran and the files you changed, or blocked with the missing input or obstacle, including an answer or approval you wait for once no useful work remains. The provider’s own goal loop says when the goal is met; blocked stops it for the user. User controls pause/resume/clear.',
       inputSchema: {
         status: z.enum(['active', 'completed', 'blocked']),
         reason: z.string().trim().min(1).max(8000),

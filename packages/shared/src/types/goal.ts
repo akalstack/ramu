@@ -11,6 +11,7 @@ export interface GoalPreferences {
 }
 export type NativeGoalChoice = 'default' | 'on' | 'off'
 type NativeGoalProvider = 'codex' | 'claude-code' | 'opencode' | 'cursor'
+type GoalProvider = NativeGoalProvider | 'antigravity'
 export const DEFAULT_GOAL_PREFERENCES: GoalPreferences = {
   mode: 'auto',
   maxTurns: 10,
@@ -19,74 +20,25 @@ export const DEFAULT_GOAL_PREFERENCES: GoalPreferences = {
 }
 
 /**
- * Which providers have a /goal loop Ramu can drive. `on`: used unless the person turns it off. `opt-in`: used only when
- * the person turns it on for that provider (its loop is known to misbehave). Absent: Ramu's own loop always.
+ * Which providers have their own goal loop, the only thing that runs a goal. `opt-in`: offered only when the person turns
+ * it on for that provider (its loop is known to misbehave). Absent: the provider takes no goal.
  */
-export const NATIVE_GOAL_SUPPORT: Record<NativeGoalProvider, 'on' | 'opt-in'> = {
+export const NATIVE_GOAL_SUPPORT: Record<GoalProvider, 'on' | 'opt-in'> = {
   codex: 'on',
-  'claude-code': 'opt-in',
+  'claude-code': 'on',
   opencode: 'on',
+  antigravity: 'on',
   cursor: 'opt-in',
 }
 
-/** Whether goals on `provider` should be driven by its own /goal loop, by the settings alone. */
+/** Whether a thread on `provider` takes goals: its provider has a goal loop, and an opt-in one is turned on. */
 export function wantsNativeGoal(
-  preferences: { native?: boolean; providerOverrides?: Partial<GoalPreferences['providerOverrides']> },
+  preferences: { providerOverrides?: Partial<GoalPreferences['providerOverrides']> } | undefined,
   provider: AgentProvider,
 ) {
-  if (!(provider in NATIVE_GOAL_SUPPORT)) return false
-  const support = NATIVE_GOAL_SUPPORT[provider as NativeGoalProvider]
-  const override = preferences.providerOverrides?.[provider as NativeGoalProvider]
-  if (override === 'on' || override === 'off') return override === 'on'
-  return support === 'on' && preferences.native !== false
-}
-/** The automatic follow-up turns this goal may take: its own limit when the person set one, else Settings'. */
-export function goalTurnLimit(goal: Pick<ChatGoal, 'maxTurns'>, preferences: Pick<GoalPreferences, 'maxTurns'>) {
-  return goal.maxTurns === undefined ? preferences.maxTurns : goal.maxTurns
-}
-type TurnsCopy = [key: string, values: Record<string, number>]
-/**
- * A goal's automatic turns against its limit, as translation keys with values: `short` for a header (null before the
- * first turn), `long` for the goal's details (null for a goal that completed without any). A completed goal only says
- * how many it ran.
- */
-export function goalTurnsCopy(
-  goal: Pick<ChatGoal, 'status' | 'turns' | 'maxTurns'>,
-  preferences: Pick<GoalPreferences, 'maxTurns'>,
-): { short: TurnsCopy | null; long: TurnsCopy | null } {
-  const { turns } = goal
-  const done = goal.status === 'completed'
-  const limit = done ? null : goalTurnLimit(goal, preferences)
-  const short: TurnsCopy | null = !turns
-    ? null
-    : limit === null
-      ? ['turn {0}', { 0: turns }]
-      : ['turn {0} of {1}', { 0: turns, 1: limit }]
-  if (done) return { short, long: !turns ? null : [turns === 1 ? '1 turn used' : '{0} turns used', { 0: turns }] }
-  return {
-    short,
-    long:
-      limit === null
-        ? [turns === 1 ? '1 turn used · no limit' : '{0} turns used · no limit', { 0: turns }]
-        : ['{0} of {1} turns used · {2} left', { 0: turns, 1: limit, 2: Math.max(0, limit - turns) }],
-  }
-}
-/** Limits a goal can take instead of Settings', the common ones a person reaches for. */
-export const GOAL_LIMIT_CHOICES = [5, 10, 20, 50, 100]
-/**
- * A goal stopped at its turn limit, for the notice above the message box: how far it got, how many turns Resume gives
- * it, and the limits that would let it carry on. Null in any other state, which has no such notice.
- */
-export function goalLimitNotice(
-  goal: Pick<ChatGoal, 'status' | 'turns' | 'maxTurns'> | null | undefined,
-  preferences: Pick<GoalPreferences, 'maxTurns'>,
-): { turns: number; more: number; raise: number[] } | null {
-  if (goal?.status !== 'turn-limit') return null
-  return {
-    turns: goal.turns,
-    more: goalTurnLimit(goal, preferences) ?? goal.turns,
-    raise: GOAL_LIMIT_CHOICES.filter((limit) => limit > goal.turns),
-  }
+  const support = NATIVE_GOAL_SUPPORT[provider as GoalProvider] as 'on' | 'opt-in' | undefined
+  if (support !== 'opt-in') return support === 'on'
+  return preferences?.providerOverrides?.[provider as NativeGoalProvider] === 'on'
 }
 /** What the agent reports when it declares a goal complete: each check it ran and the files it changed. */
 export interface GoalEvidence {
@@ -96,8 +48,8 @@ export interface GoalEvidence {
   /** Uncommitted files the agent did not change (the user's, another thread's). */
   otherChanges?: string[]
   /**
-   * Files changed in the checkout while the goal ran that neither list names, recorded by Ramu. Shown with the
-   * completion rather than refusing it: threads share checkouts, and another thread's edits must not hold this one.
+   * Files changed in the checkout while the goal ran that neither list names, recorded by earlier releases and still
+   * shown with their completions.
    */
   unlisted?: string[]
 }
@@ -140,7 +92,7 @@ export interface ChatGoal {
    * Resume. `verified` is false; goals closed by earlier releases may say true and are `completed`.
    */
   closed?: { at: number; verified: boolean }
-  /** The provider's own /goal loop this goal was handed to; absent while Ramu's own loop drives it. */
+  /** The provider's own /goal loop this goal was handed to; absent before the first hand-over. */
   native?: NativeGoalState
 }
 

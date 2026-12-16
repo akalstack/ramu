@@ -1,5 +1,4 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { DEFAULT_GOAL_PREFERENCES } from '@ramu/shared/types'
 import { View } from 'react-native'
 import { helperActive } from '@ramu/shared/chat/helperPresentation'
 import { failed } from '../runtime/feedback'
@@ -80,7 +79,6 @@ export function ThreadActivity({
   const connecting = useStoreValue(
     (store) => store.computers?.find((host) => host.id === chat.computerId)?.status === 'connecting',
   )
-  const maxTurns = useStoreValue((store) => store.appPreferences?.[chat.computerId]?.goals?.maxTurns)
   const activity = mobileThreadActivity(chat, online)
   // As the desktop's tray: a steer waits in the transcript after the latest tool call, so only queued messages count.
   const queued = chat.queue.filter((message) => message.mode !== 'steer')
@@ -287,8 +285,6 @@ export function ThreadActivity({
             goal={chat.goal}
             onToggle={() => latest().toggleGoal(chat.id)}
             onClear={() => confirmClearGoal(say, () => latest().clearGoal(chat.id))}
-            defaultLimit={maxTurns ?? DEFAULT_GOAL_PREFERENCES.maxTurns}
-            onLimit={(limit) => latest().setGoalLimit(chat.id, limit)}
           />
         ) : null}
         {online && opened === 'queue' ? (

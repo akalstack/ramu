@@ -1,3 +1,4 @@
+import { noGoalMode } from '../agent/goals'
 import { PROJECT_CONFIG_SCHEMA_URL } from '@ramu/shared/projectConfig'
 import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
 import { reportKind } from '@ramu/shared/chat/threadReports'
@@ -684,7 +685,7 @@ const DELIVERY_NOTES: Record<MessageDelivery, string> = {
   started: 'It started a new turn.',
 }
 
-const UPDATE_DESCRIPTION = `Change a thread this one may change (itself, the threads it started, or any thread here when the person asks): its state, title, place in the line for room, and, while it still waits to start, its brief, model and effort. One call may change several. state done and open act as thread_done and thread_reopen (open also brings back an archived thread); cancel takes a thread still waiting to start out of the line, marked done, and the person sees it with Undo; queue puts a start that a Stop took out of the line back in it, only when the person asks after that Stop. Only the person starts a waiting thread ahead of the host's pressure (Start now) and archives threads. Changing a running thread's work is a message (thread_message), not an update. goal resume resumes the paused goals of threads you started (threadIds takes several; a message alone does not resume one): only the thread that started them, on this host, and never past a turn or usage limit. One the person paused or stopped resumes only when they ask you in this conversation, never on your own or on another agent's request; its history says you resumed it. reportTo moves a thread's reports to another thread: the thread then shows under it and its next report goes there. The thread that started it, or another thread when the person asks, may move it. reportBack false lets a thread this one started or follows go as the person's own, exactly as their Stop reporting back does: it stops reporting here. follow sends every later report to a chat or another thread too, as the person's Follow in chat does; only when the person asked to keep hearing from that thread.`
+const UPDATE_DESCRIPTION = `Change a thread this one may change (itself, the threads it started, or any thread here when the person asks): its state, title, place in the line for room, and, while it still waits to start, its brief, model and effort. One call may change several. state done and open act as thread_done and thread_reopen (open also brings back an archived thread); cancel takes a thread still waiting to start out of the line, marked done, and the person sees it with Undo; queue puts a start that a Stop took out of the line back in it, only when the person asks after that Stop. Only the person starts a waiting thread ahead of the host's pressure (Start now) and archives threads. Changing a running thread's work is a message (thread_message), not an update. goal resume resumes the paused goals of threads you started (threadIds takes several; a message alone does not resume one): only the thread that started them, on this host, and never past a usage limit. One the person paused or stopped resumes only when they ask you in this conversation, never on your own or on another agent's request; its history says you resumed it. reportTo moves a thread's reports to another thread: the thread then shows under it and its next report goes there. The thread that started it, or another thread when the person asks, may move it. reportBack false lets a thread this one started or follows go as the person's own, exactly as their Stop reporting back does: it stops reporting here. follow sends every later report to a chat or another thread too, as the person's Follow in chat does; only when the person asked to keep hearing from that thread.`
 
 /** What a waiting start needs once there is room: the agent's start and the finish line it was given. */
 interface RoomStart {
@@ -2888,7 +2889,7 @@ With continue (the default), a thread with no project moves into this project wh
     if (goal.status === 'blocked')
       throw new Error('Its goal is blocked, not paused: send it what it needs with thread_message, which resumes it.')
     if (goal.status === 'turn-limit')
-      throw new Error('Its goal is at its turn limit; only the person allows more turns.')
+      throw new Error('Its goal stopped at the turn limit an earlier release set; only the person resumes it.')
     if (isLimitHold(goal))
       throw new Error('Its goal waits on a provider usage limit and continues at the reset by itself.')
     if (!this.answersPerson(sessionId, caller.taskId, goal.pausedAt ?? goal.updatedAt))
@@ -5556,6 +5557,8 @@ With continue (the default), a thread with no project moves into this project wh
     const groupId = options.groupId ?? randomUUID()
     const titles = planned.map((entry) => entry.title?.trim() || titleOf(entry.prompt))
     const started: StartedThread[] = []
+    // Why a thread asked for with a goal has none, by its place in the list.
+    const goalNotes = new Map<number, string>()
     for (const [index, planEntry] of planned.entries()) {
       const title = titles[index]!
       const requestId = `thread-start:${groupId}:${index}`
@@ -5626,10 +5629,18 @@ With continue (the default), a thread with no project moves into this project wh
         const carried =
           entry.bringChanges && options.source ? await this.carryChanges(options.source.taskId, task.id) : ''
         // A thread given a goal is told so, or it reads its brief as open-ended work and sets a second goal of its own.
-        const givenGoal =
-          entry.goal?.trim() && !entry.readOnly && this.agents.goalPreferences().mode !== 'manual'
-            ? `\n\n${GIVEN_GOAL}`
-            : ''
+        const goal = entry.readOnly ? undefined : entry.goal?.trim()
+        const provider = (entry.settings ?? options.settings).provider
+        const noGoal = !!goal && !this.agents.supportsGoals(provider)
+        if (noGoal) goalNotes.set(index, noGoalMode(providerName(provider)))
+        const givenGoal = !goal
+          ? ''
+          : noGoal
+            ? // The finish line still belongs to the work, though nothing keeps the thread going until it is met.
+              `\n\nDone means: ${goal}`
+            : this.agents.goalPreferences().mode !== 'manual'
+              ? `\n\n${GIVEN_GOAL}`
+              : ''
         const brief = briefOf(entry.prompt, options.context, carried) + givenGoal
         const from = this.startedBy(options, entry.prompt)
         const start: RoomStart = {
@@ -5707,8 +5718,9 @@ With continue (the default), a thread with no project moves into this project wh
     // How its checkout was chosen, when it was not what was asked: the agent says so rather than finding out later.
     for (const [index, entry] of planned.entries()) {
       const row = started[index]
-      if (row && !row.error && entry.checkoutNote)
-        row.note = row.note ? `${entry.checkoutNote} ${row.note}` : entry.checkoutNote
+      if (!row || row.error) continue
+      const notes = [entry.checkoutNote, row.note, goalNotes.get(index)].filter(Boolean)
+      if (notes.length) row.note = notes.join(' ')
     }
     this.changed()
     return started

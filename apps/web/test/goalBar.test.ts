@@ -89,15 +89,14 @@ it('shows a long objective and reason whole but clamped, with line breaks kept, 
   expect(html).not.toContain('continuation turns')
 })
 
-it('shows the goal as a header chip: its state and its turn of its limit, with the objective on hover', () => {
+it('shows the goal as a header chip: its state and why it stopped, with the objective on hover', () => {
   const props = {
     open: false,
     onOpenChange: vi.fn(),
     onControl: vi.fn(),
-    onLimit: vi.fn(),
   }
   const running = renderToStaticMarkup(createElement(GoalChip, { ...props, goal: goal({ turns: 3 }) }))
-  expect(running.replace(/<[^>]*>/g, '')).toBe('GoalActiveturn 3 of 10')
+  expect(running.replace(/<[^>]*>/g, '')).toBe('GoalActive')
   expect(running).toContain('title="Login works"')
 
   const blocked = renderToStaticMarkup(

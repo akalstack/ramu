@@ -27,7 +27,7 @@ const mainThread = (own: Partial<GuidanceSections>): GuidanceSections => ({
   secrets: true,
   pullRequests: true,
   done: true,
-  goal: goalInstructions(preferences, null),
+  goal: goalInstructions(preferences, null, 'codex'),
   memory: { protocol: PROTOCOL, index: '' },
   toolSearch: false,
   nativeToolSearch: true,
@@ -41,7 +41,7 @@ const mainThread = (own: Partial<GuidanceSections>): GuidanceSections => ({
 it('opens every thread with the same text and puts what is its own after it', () => {
   const first = sessionGuidance(
     mainThread({
-      goal: goalInstructions(preferences, goal('Ship the login page')),
+      goal: goalInstructions(preferences, goal('Ship the login page'), 'codex'),
       memory: { protocol: PROTOCOL, index: '<pinned-memories>\n- [m1] user, global: Prefers bun\n</pinned-memories>' },
       rules: `${RULES_PREAMBLE}\n\n### Web\nUse the app's button wrapper.`,
     }),

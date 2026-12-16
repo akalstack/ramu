@@ -84,15 +84,17 @@ export class CommandWakes {
         if (left > 0) this.watched.set(id, left)
         else this.watched.delete(id)
       }
+      const sessions = new Set<string>()
       for (const id of ids) {
         const entry = this.held.get(id)
         if (!entry) continue
-        if (ended.includes(id)) {
-          this.held.delete(id)
-          if (entry.exitCode === undefined) this.host.mark(id, false)
-          this.wakeWhenDone(entry.sessionId)
-        } else if (entry.exitCode !== undefined) this.wakeWhenDone(entry.sessionId)
+        sessions.add(entry.sessionId)
+        if (!ended.includes(id)) continue
+        this.held.delete(id)
+        if (entry.exitCode === undefined) this.host.mark(id, false)
       }
+      // Only once every reported one is gone, so none of them is named again in a message.
+      for (const sessionId of sessions) this.wakeWhenDone(sessionId)
     }
   }
 

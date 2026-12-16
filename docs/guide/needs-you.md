@@ -78,7 +78,7 @@ Choosing an issue shows its details. **Start a thread** opens a thread in the is
 
 Items are grouped most urgent first:
 
-- **Decide:** questions, approvals, connector sign-ins and secrets, threads held by cleanup, [learning reviews](memory-and-learning.md) waiting for **Apply**, blocked goals or goals at their turn limit, hosts low on memory or [disk space](working-with-agents.md#disk-space) or overloaded, and due reminders.
+- **Decide:** questions, approvals, connector sign-ins and secrets, threads held by cleanup, [learning reviews](memory-and-learning.md) waiting for **Apply**, blocked goals, hosts low on memory or [disk space](working-with-agents.md#disk-space) or overloaded, and due reminders.
 - **Failed:** failed threads you haven't opened, goals that failed their check, and threads stuck on an offline host.
 - **Ready for review:** pull requests waiting on you.
 
@@ -120,7 +120,7 @@ A row goes as soon as its state changes on any device.
 | Approval, sign-in or question | An agent asks and waits | You answer anywhere, the turn stops, or the thread is archived, done or deleted |
 | Failed | A turn stops with an error you haven't opened | You open or retry it, or the thread is archived, done or deleted |
 | Pull request | The thread's pull request has replies to send, is ready to merge, has conflicts or has no reviewer | Its next step isn't yours, it's merged or closed, or the thread is archived, done or deleted |
-| Goal | The goal is blocked, at its turn limit or failing its check (not when you paused it) | You reply, continue or finish it, or the goal ends |
+| Goal | The goal is blocked (not when you paused it) | You reply, continue or finish it, or the goal ends |
 | Host low on memory or disk | The host reports too little | It has room again |
 | Host overloaded | The processor stays busy. The row says what uses it, measured over every process on the host: a thread by name, with **Stop**, when it uses at least half of the CPU in use and more than any other app; the other apps by name when Ramu's part is under a quarter; otherwise both parts in percent. Helper processes count as their app | The processor has room again |
 | **Learning reviews** | A thread's lessons wait for **Apply** | You apply or dismiss them |

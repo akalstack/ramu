@@ -99,7 +99,7 @@ export function waitsOnThreads(
 
 /** Which loop drives a goal, with what a provider's own loop counted, for the goal bar on every device. */
 export interface GoalLoop {
-  /** The provider whose own /goal drives the turns now; null while Ramu's own loop does. */
+  /** The provider whose own /goal drives the turns now; null while none does. */
   provider: AgentProvider | null
   /** `240K`, from the provider's own count. */
   tokens?: string

@@ -1,36 +1,38 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentEvent, AppPreferences, GoalEvidence, ProviderCatalog, UsageReading } from '@ramu/shared/types'
-import { DEFAULT_AGENT_SETTINGS, DEFAULT_APP_PREFERENCES, DEFAULT_GOAL_PREFERENCES } from '@ramu/shared/types'
+import {
+  DEFAULT_AGENT_SETTINGS,
+  DEFAULT_APP_PREFERENCES,
+  DEFAULT_GOAL_PREFERENCES,
+  wantsNativeGoal,
+} from '@ramu/shared/types'
 import { AgentService, type QueryFn } from '../src/agent'
 import { AdmissionQueue } from '../src/background/admission'
 import type { AgentRunnerFactory } from '../src/agent/agentRunner'
 import { openDb, type Db } from '../src/db'
 import { NOT_STARTED, threadOutcome } from '../src/background/threadOutcome'
-import { turnActivity } from '../src/agent/goalEvidence'
-import { goalRowStatus } from '@ramu/shared/chat/goalHold'
 import { CHAT_GOAL_REFUSAL } from '../src/agent/goalManager'
 import { conversationThreadKey } from '../src/workspace/channelThreads'
 import { goalInstructions, goalPreferencesSchema, goalState, registerGoalTools } from '../src/agent/goals'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import type { WorkspaceSnapshot } from '../src/agent/goalProbes'
+import type { NativeGoalReport } from '../src/agent/agentRunner'
 
 let db: Db, service: AgentService, prefs: AppPreferences, id: string
 let emit: (event: AgentEvent, limit?: boolean) => void
 let prompts: string[]
 let readings: UsageReading[]
-// What the stubbed git reports: the uncommitted files.
-let snapshot: WorkspaceSnapshot | null
+// The fake provider's goal loop: what Ramu set on it, and what it reports back.
+let report: (report: NativeGoalReport | null) => void
+let sets: { objective: string; active: boolean }[]
+let clears: number
+/** The objectives Ramu handed the provider's loop to drive. */
+const handed = () => sets.filter((set) => set.active).map((set) => set.objective)
 const evidence: GoalEvidence = { checks: [{ name: 'pnpm test', passed: true, output: '12 passed' }], changedFiles: [] }
 let step = 0
 /** A turn that ran something new, so continuations are not mistaken for a stall. */
 const work = () => emit({ kind: 'tool-use', toolUseId: `tool-${step}`, name: 'shell', summary: `step ${step++}` })
 const done = () => emit({ kind: 'result', isError: false, text: 'Turn ended', costUsd: null })
 /** A turn that runs the same command with the same result as the last one, so it changes nothing. */
-const repeat = () => {
-  const call = `repeat-${step++}`
-  emit({ kind: 'tool-use', toolUseId: call, name: 'shell', summary: 'pnpm test' })
-  emit({ kind: 'tool-result', toolUseId: call, isError: false, summary: '3 failing' })
-}
 const tick = async (ms = 1000) => {
   await vi.advanceTimersByTimeAsync(ms)
 }
@@ -44,7 +46,8 @@ beforeEach(async () => {
   prefs = structuredClone(DEFAULT_APP_PREFERENCES)
   prompts = []
   readings = []
-  snapshot = null
+  sets = []
+  clears = 0
   step = 0
   const factory: AgentRunnerFactory = (_scope, _settings, callback) => {
     emit = callback
@@ -64,6 +67,17 @@ beforeEach(async () => {
       stop: async () => {},
       replyPermission: () => {},
       replyQuestion: () => {},
+      goal: {
+        set: async (input) => {
+          sets.push(input)
+        },
+        clear: async () => {
+          clears++
+        },
+        onReport: (listener) => {
+          report = listener
+        },
+      },
     }
   }
   service = new AgentService(
@@ -76,7 +90,6 @@ beforeEach(async () => {
   )
   service.preferences = () => prefs
   service.goalProbes = {
-    snapshot: async () => snapshot,
     verify: async () => {
       throw new Error('A goal runs no command')
     },
@@ -119,7 +132,7 @@ describe('Ramu goals', () => {
   })
 
   it('sets a goal at the first response for open-ended or multi-part work, and not for one bounded task', () => {
-    const prompt = goalInstructions(prefs.goals, null)
+    const prompt = goalInstructions(prefs.goals, null, 'codex')
     expect(prompt).toContain('Decide in your first response')
     expect(prompt).toContain('find and fix whatever is broken')
     expect(prompt).toContain('three or more separate changes, each needing its own work and its own check')
@@ -133,8 +146,8 @@ describe('Ramu goals', () => {
     expect(prompt).toContain('audit ALL requirements')
     // A quick unrelated request mid-goal needs no goal report; a pending answer says what to report.
     expect(prompt).toContain('only answered an unrelated side request leaves the goal as it was')
-    expect(prompt).toContain('else blocked naming what you wait for')
-    expect(goalInstructions({ ...prefs.goals, mode: 'manual' }, null)).toContain('explicitly requests')
+    expect(prompt).toContain('or blocked with the missing input or obstacle')
+    expect(goalInstructions({ ...prefs.goals, mode: 'manual' }, null, 'codex')).toContain('explicitly requests')
   })
 
   it('offers a chat no goal: no policy, no set_goal, and /goal reaches its agent as a message', async () => {
@@ -158,7 +171,7 @@ describe('Ramu goals', () => {
     await tick(0)
     expect(service.offersGoals(chat)).toBe(false)
     expect(service.offersGoals(id)).toBe(true)
-    expect(connection.instructions).not.toContain('Ramu owns goals')
+    expect(connection.instructions).not.toContain('Ramu sets this thread')
     expect(() => service.setGoal(chat, 'Ship it')).toThrow(CHAT_GOAL_REFUSAL)
     done()
     await tick()
@@ -202,18 +215,19 @@ describe('Ramu goals', () => {
       autoFallback: false,
     }).id
     await tick(0)
-    expect(connection.instructions).not.toContain('Ramu owns goals')
+    expect(connection.instructions).not.toContain('Ramu sets this thread')
     done()
     await tick()
     const before = prompts.length
     await service.send(manual, '/goal Fix login')
     await tick()
-    expect(prompts.slice(before).join('\n')).toContain('Ramu owns goals')
+    expect(prompts.slice(before).join('\n')).toContain('Ramu sets this thread')
     const sent = prompts.length
     done()
     await tick()
-    expect(prompts.length).toBeGreaterThan(sent)
-    expect(prompts.slice(sent).join('\n')).not.toContain('Ramu owns goals')
+    await service.send(manual, 'and the tests')
+    await tick()
+    expect(prompts.slice(sent).join('\n')).not.toContain('Ramu sets this thread')
     expect(prompts.at(-1)).toContain(goalState(service.getGoal(manual)).slice(0, 20))
   })
 
@@ -249,119 +263,87 @@ describe('Ramu goals', () => {
     })
   })
 
-  it('lets one goal take more turns than Settings allow, and carries on at once when its new limit leaves room', async () => {
-    prefs.goals.maxTurns = 1
-    service.setGoal(id, 'Implement and verify login')
-    done()
-    await tick()
-    work()
-    done()
-    await tick()
-    expect(service.getGoal(id)).toMatchObject({ status: 'turn-limit', turns: 1 })
-    expect(service.setGoalTurnLimit(id, 3)).toMatchObject({ status: 'active', maxTurns: 3 })
-    await tick()
-    expect(service.getGoal(id)?.turns).toBe(2)
-    // The agent refining its goal keeps the person's limit; Default goes back to Settings.
-    service.setGoal(id, 'Implement and verify login with tests')
-    expect(service.getGoal(id)?.maxTurns).toBe(3)
-    expect(service.setGoalTurnLimit(id, 'default').maxTurns).toBeUndefined()
-    expect(service.setGoalTurnLimit(id, null).maxTurns).toBeNull()
-  })
-
-  it('holds a continuation while the host runs as many agents as it may, and never counts it as the person asking', async () => {
+  it('waits for room before handing a goal over, and never counts that turn as the person asking', async () => {
     const admission = new AdmissionQueue({ pressure: () => null, running: () => 4, limit: () => 4 })
     service.admission = admission
-    // The person's opening message is the turn running now; starts from it are their own request.
-    expect(service.personMessageThisTurn(id, 0)).toMatchObject({ first: true })
     service.setGoal(id, 'Implement and verify login')
     done()
-    expect(service.personMessageThisTurn(id, 0)).toBeNull()
     await tick()
-    expect(prompts).toHaveLength(1)
+    expect(handed()).toHaveLength(0)
     expect(admission.queued()).toEqual(['t'])
-    // Its turn once given room is a continuation, not the person's: nothing it starts skips the line.
     admission.startNow('t')
     await tick()
-    expect(prompts).toHaveLength(2)
-    expect(service.personMessageThisTurn(id, 0)).toBeNull()
-    // A report from another thread starts a turn nobody asked for either.
-    done()
-    await service.send(id, 'Thread finished', [], undefined, true, undefined, false, {
-      kind: 'thread-report',
-      taskId: 'other',
-      title: 'Other',
-      outcome: 'completed',
-    })
-    expect(service.personMessageThisTurn(id, 0)).toBeNull()
-    // The person writing again is their request, until it is older than asked for.
-    done()
-    await service.send(id, 'Also start a thread for the docs')
-    expect(service.personMessageThisTurn(id, 0)).toMatchObject({ first: false })
-    expect(service.personMessageThisTurn(id, Date.now() + 1)).toBeNull()
-    admission.stop()
+    expect(handed()).toEqual(['Implement and verify login'])
+    expect(prompts).toHaveLength(1)
   })
 
-  it('continues idle unfinished work, keeps user history intact, and stops at the cap', async () => {
-    prefs.goals.maxTurns = 2
-    service.setGoal(id, 'Implement and verify login')
-    done()
-    await tick()
-    expect(prompts).toHaveLength(2)
-    expect(prompts[1]).toContain('Audit the latest user instructions')
-    expect(service.getGoal(id)).toMatchObject({ status: 'active', turns: 1 })
-    work()
-    done()
-    await tick()
-    expect(prompts).toHaveLength(3)
-    work()
-    done()
-    await tick()
-    expect(prompts).toHaveLength(3)
-    expect(service.getGoal(id)).toMatchObject({ status: 'turn-limit', turns: 2 })
-    expect(service.events(id).filter((e) => e.kind === 'user')).toHaveLength(1)
-    service.controlGoal(id, 'resume')
-    await tick()
-    expect(prompts).toHaveLength(4)
-  })
-
-  it('spends no continuation while a report is still to come, and continues once none is', async () => {
+  it('hands a goal over only once the reports and the merge the thread waits for are in', async () => {
     let awaiting = true
+    let held = true
     service.awaitsReports = () => awaiting
+    service.awaitsMerge = () => held
     service.setGoal(id, 'Migrate both apps')
     done()
-    await tick()
-    expect(prompts).toHaveLength(1)
+    await tick(60_000)
+    expect(handed()).toHaveLength(0)
     // It looks again by itself: a thread the person stops sends nothing that would.
     awaiting = false
     await tick(5000)
-    expect(prompts).toHaveLength(2)
-  })
-
-  it('takes no continuation while Ramu holds a merge for the thread’s checks', async () => {
-    let held = true
-    service.awaitsMerge = () => held
-    service.setGoal(id, 'Ship the fix')
-    finish()
-    await vi.advanceTimersByTimeAsync(60_000)
-    expect(prompts).toHaveLength(1)
-    expect(service.getGoal(id)).toMatchObject({ status: 'active', turns: 0 })
+    expect(handed()).toHaveLength(0)
     held = false
-    await vi.advanceTimersByTimeAsync(5000)
-    expect(prompts).toHaveLength(2)
+    await tick(5000)
+    expect(handed()).toHaveLength(1)
+    expect(prompts).toHaveLength(1)
   })
 
-  it('records a met goal as completed at its turn limit, and takes no other report there', async () => {
-    prefs.goals.maxTurns = 0
+  it('completes a goal when the provider says it is met, and starts no turn of its own', async () => {
     service.setGoal(id, 'Ship the fix')
-    finish()
-    await vi.advanceTimersByTimeAsync(1000)
-    expect(service.getGoal(id)).toMatchObject({ status: 'turn-limit' })
-    await expect(service.updateGoal(id, 'active', 'more to do')).rejects.toThrow('turn limit')
-    const completed = await service.updateGoal(id, 'completed', 'merged', {
-      checks: [{ name: 'pnpm test', passed: true }],
-      changedFiles: [],
-    })
-    expect(completed.status).toBe('completed')
+    done()
+    await tick()
+    await service.updateGoal(id, 'completed', 'Merged', evidence)
+    expect(service.getGoal(id)).toMatchObject({ status: 'active', reason: 'Merged' })
+    report({ objective: handed()[0]!, status: 'complete' })
+    expect(service.getGoal(id)).toMatchObject({ status: 'completed', reason: 'Merged' })
+    await tick(60_000)
+    expect(prompts).toHaveLength(1)
+    expect(handed()).toHaveLength(1)
+  })
+
+  it('stops a goal the agent reports blocked, and takes it back from the provider', async () => {
+    service.setGoal(id, 'Ship the fix')
+    done()
+    await tick()
+    await service.updateGoal(id, 'blocked', 'Needs a signing key')
+    expect(service.getGoal(id)).toMatchObject({ status: 'blocked', native: { armed: false } })
+    expect(clears).toBeGreaterThan(0)
+  })
+
+  it('offers no goal on a provider without its own goal mode', async () => {
+    prefs.goals.providerOverrides.cursor = 'default'
+    expect(goalInstructions(prefs.goals, null, null)).toContain('no goal mode')
+    expect(wantsNativeGoal(prefs.goals, 'cursor')).toBe(false)
+    expect(wantsNativeGoal({ providerOverrides: { cursor: 'on' } }, 'cursor')).toBe(true)
+    for (const provider of ['codex', 'claude-code', 'opencode', 'antigravity'] as const)
+      expect(wantsNativeGoal({ providerOverrides: {} }, provider)).toBe(true)
+  })
+
+  it('refuses /goal plainly on a provider without a goal mode, sending nothing to the agent', async () => {
+    prefs.goals.providerOverrides.cursor = 'default'
+    const session = service.start('t', { cwd: '/tmp', covers: [], additionalDirs: [] }, 'Hello', {
+      ...DEFAULT_AGENT_SETTINGS,
+      provider: 'cursor',
+      autoFallback: false,
+    }).id
+    await tick(0)
+    done()
+    await tick()
+    const before = prompts.length
+    await expect((async () => service.send(session, '/goal Fix the login'))()).rejects.toThrow(
+      'Goals are off for Cursor',
+    )
+    await tick()
+    expect(prompts).toHaveLength(before)
+    expect(service.getGoal(session)).toBeNull()
   })
 
   it('gives lists the latest goal and keeps it current as the goal changes', async () => {
@@ -389,9 +371,9 @@ describe('Ramu goals', () => {
 
   it('stops repeating a completed goal in later prompts, so a new message is not read as a goal request', async () => {
     service.setGoal(id, 'Login works and tests pass')
-    await service.updateGoal(id, 'completed', 'Implemented login; authentication tests passed', evidence)
     done()
     await tick()
+    report({ objective: handed()[0]!, status: 'complete' })
     const before = prompts.length
     await service.send(id, 'test')
     await tick()
@@ -400,17 +382,17 @@ describe('Ramu goals', () => {
   })
 
   it('counts only a request in words as an explicit goal request', () => {
-    const prompt = goalInstructions(prefs.goals, null)
+    const prompt = goalInstructions(prefs.goals, null, 'codex')
     expect(prompt).toContain('A greeting, a test message, a question or a single action')
     expect(prompt).not.toContain('even for a small task')
     expect(prompt).toContain('Never write a quote or a /goal the person did not send')
   })
 
   it('keeps a /goal objective in the person’s words and progress out of the objective', () => {
-    const prompt = goalInstructions(prefs.goals, null)
+    const prompt = goalInstructions(prefs.goals, null, 'codex')
     expect(prompt).toContain('without calling set_goal again')
     expect(prompt).toContain('keep progress out of it')
-    expect(prompt).toContain('the next continuation starts from that reason')
+    expect(prompt).toContain('active with what is done and the next step')
   })
 
   it('closes the goal without verification when the thread is marked done, and takes no continuation after', async () => {
@@ -459,10 +441,8 @@ describe('Ramu goals', () => {
       expect(service.getGoal(id)).not.toHaveProperty(field)
     done()
     await tick()
-    expect(prompts).toHaveLength(2)
-    expect(prompts[1]).toContain('Ramu goal continuation')
-    expect(prompts[1]).not.toContain('FAIL')
-    expect(service.getGoal(id)).toMatchObject({ status: 'active', turns: 1 })
+    expect(handed()).toEqual(['Implement login'])
+    expect(service.getGoal(id)).toMatchObject({ status: 'active' })
   })
 
   it('brings a goal closed with its thread back paused on reopen, and never restarts it by itself', async () => {
@@ -476,10 +456,10 @@ describe('Ramu goals', () => {
     expect(reopened.closed).toBeUndefined()
     done()
     await tick(10_000)
-    expect(prompts).toHaveLength(1)
+    expect(handed()).toHaveLength(0)
     service.controlGoal(id, 'resume')
     await tick()
-    expect(prompts).toHaveLength(2)
+    expect(handed()).toHaveLength(1)
   })
 
   it('Stop cancels pending continuation and only the user can resume', async () => {
@@ -496,14 +476,6 @@ describe('Ramu goals', () => {
     expect(prompts).toHaveLength(2)
   })
 
-  it('refuses completion while a message waits, naming it so the agent knows to end the turn and read it', async () => {
-    service.setGoal(id, 'Implement login')
-    await service.submit(id, 'Also include logout\n\n<ramu-context>\nhidden\n</ramu-context>', 'queue')
-    await expect(service.updateGoal(id, 'completed', 'Done', evidence)).rejects.toThrow(
-      'A message has not reached you yet ("Also include logout"): end this turn to read it, then complete.',
-    )
-  })
-
   it('queued user messages run before goal continuation', async () => {
     service.setGoal(id, 'Implement login')
     await service.submit(id, 'Also include logout', 'queue')
@@ -514,22 +486,7 @@ describe('Ramu goals', () => {
     expect(service.getGoal(id)?.turns).toBe(0)
     done()
     await tick()
-    expect(prompts).toHaveLength(3)
-  })
-
-  it('raising a reached limit preserves accounting and allows more turns', async () => {
-    prefs.goals.maxTurns = 1
-    service.setGoal(id, 'Login')
-    done()
-    await tick()
-    work()
-    done()
-    await tick()
-    expect(service.getGoal(id)).toMatchObject({ status: 'turn-limit', turns: 1 })
-    prefs.goals.maxTurns = 3
-    service.goalsSettingsChanged()
-    await tick()
-    expect(service.getGoal(id)).toMatchObject({ status: 'active', turns: 2 })
+    expect(handed()).toHaveLength(1)
   })
 
   it('preserves file context when /goal is set on an existing thread', async () => {
@@ -548,14 +505,13 @@ describe('Ramu goals', () => {
     expect(prompts[1]).not.toMatch(/^\/goal/)
   })
 
-  it('turning off automatic goals rejects implicit activation but keeps explicit goals and continuation', async () => {
+  it('turning off automatic goals rejects implicit activation but keeps explicit goals', async () => {
     service.setGoal(id, 'Login')
     prefs.goals.mode = 'manual'
     service.goalsSettingsChanged()
     done()
     await tick()
-    expect(prompts).toHaveLength(2)
-    expect(service.getGoal(id)).toMatchObject({ status: 'active', turns: 1 })
+    expect(handed()).toEqual(['Login'])
     service.controlGoal(id, 'pause')
     service.controlGoal(id, 'resume')
     expect(service.getGoal(id)?.status).toBe('active')
@@ -569,33 +525,21 @@ describe('Ramu goals', () => {
       undefined,
       true,
     )
+    await tick()
     expect(service.getGoal(id)?.objective).toBe('Login')
-    done()
-    await tick()
-    done()
-    await tick()
-    expect(service.getGoal(id)?.turns).toBe(1)
-    expect(prompts).toHaveLength(4)
   })
 
-  it('unlimited exceeds the default cap and usage exhaustion waits, retries, and preserves the turn count', async () => {
-    prefs.goals.maxTurns = null
+  it('waits out a usage limit and keeps the goal', async () => {
     service.setGoal(id, 'Implement login')
-    for (let n = 0; n < 12; n++) {
-      work()
-      done()
-      await tick()
-    }
-    expect(service.getGoal(id)?.turns).toBe(12)
     emit({ kind: 'result', isError: true, text: 'usage_limit_reached', costUsd: null }, true)
-    expect(service.getGoal(id)).toMatchObject({ status: 'paused', pausedBy: 'provider-limit', turns: 12 })
+    expect(service.getGoal(id)).toMatchObject({ status: 'paused', pausedBy: 'provider-limit' })
     expect(service.get(id).state).toBe('idle')
     const before = prompts.length
     await tick(59_000)
     expect(prompts).toHaveLength(before)
     await tick(1001)
     expect(prompts).toHaveLength(before + 1)
-    expect(service.getGoal(id)).toMatchObject({ status: 'active', turns: 12 })
+    expect(service.getGoal(id)).toMatchObject({ status: 'active' })
   })
 
   it('waits for a known reset time even when the provider shows room sooner, and tries then', async () => {
@@ -814,16 +758,13 @@ describe('Ramu goals', () => {
         })
       ).isError,
     ).toBeUndefined()
-    // Completion without evidence is an error the agent can read and fix.
-    const refused = await calls.get('update_goal')!({ status: 'completed', reason: 'Tests pass' })
-    expect(refused.isError).toBe(true)
-    expect(refused.content[0].text).toContain('needs evidence')
-    expect(descriptions.get('update_goal')).toContain('evidence.checks')
+    // The claim is kept; the provider's own loop says whether the goal is met.
+    expect(descriptions.get('update_goal')).toContain('provider’s own goal loop says when')
     expect(descriptions.get('update_goal')).toContain('an answer or approval you wait for')
     expect(
       (await calls.get('update_goal')!({ status: 'completed', reason: 'Tests pass', evidence })).isError,
     ).toBeUndefined()
-    expect((await calls.get('update_goal')!({ status: 'active', reason: 'Restart' })).isError).toBe(true)
+    expect(service.getGoal(id)).toMatchObject({ status: 'active', reason: 'Tests pass' })
   })
 
   it('refuses a set_goal reason that cites a /goal the person never sent', async () => {
@@ -873,142 +814,6 @@ describe('Ramu goals', () => {
   })
 })
 
-describe('goal completion evidence', () => {
-  it('rejects a completion claim with no evidence, no checks, or a failed check', async () => {
-    service.setGoal(id, 'Login works')
-    await expect(service.updateGoal(id, 'completed', 'All done')).rejects.toThrow('needs evidence')
-    await expect(
-      service.updateGoal(id, 'completed', 'All done', { checks: [], changedFiles: ['auth.ts'] }),
-    ).rejects.toThrow('needs evidence')
-    await expect(
-      service.updateGoal(id, 'completed', 'All done', {
-        checks: [
-          { name: 'pnpm test', passed: true },
-          { name: 'pnpm typecheck', passed: false, output: '2 errors' },
-        ],
-        changedFiles: [],
-      }),
-    ).rejects.toThrow('pnpm typecheck')
-    expect(service.getGoal(id)?.status).toBe('active')
-    const done = await service.updateGoal(id, 'completed', 'All done', evidence)
-    // The checks decided the claim and are not kept: the goal holds only the files it named.
-    expect(done).toMatchObject({ status: 'completed', evidence: { changedFiles: [] } })
-    expect(done.evidence).not.toHaveProperty('checks')
-  })
-
-  it.each(['objective', 'instructions', 'pause'] as const)(
-    'rejects completion when %s changes while workspace evidence is checked',
-    async (change) => {
-      service.setGoal(id, 'Login works', true)
-      await tick(0)
-      let resolve!: (value: WorkspaceSnapshot | null) => void
-      service.goalProbes.snapshot = () =>
-        new Promise((ready) => {
-          resolve = ready
-        })
-      const completion = service.updateGoal(id, 'completed', 'Login passed', evidence)
-      const rejected = expect(completion).rejects.toThrow('goal changed')
-      if (change === 'objective') service.setGoal(id, 'Login AND logout work', true)
-      if (change === 'instructions') await service.submit(id, 'Also cover logout', 'queue')
-      if (change === 'pause') service.controlGoal(id, 'pause')
-      resolve(null)
-      await rejected
-      expect(service.getGoal(id)?.status).not.toBe('completed')
-    },
-  )
-
-  it('rejects a claim when a required question arrives during evidence validation', async () => {
-    service.setGoal(id, 'Login works', true)
-    await tick(0)
-    let resolve!: (value: WorkspaceSnapshot | null) => void
-    service.goalProbes.snapshot = () =>
-      new Promise((ready) => {
-        resolve = ready
-      })
-    const completion = service.updateGoal(id, 'completed', 'Done', evidence)
-    const rejected = expect(completion).rejects.toThrow('goal changed')
-    emit({
-      kind: 'question',
-      requestId: 'q1',
-      questions: [{ question: 'Which login?', header: 'Login', options: [], multiSelect: false }],
-    })
-    resolve(null)
-    await rejected
-    expect(service.getGoal(id)?.status).toBe('active')
-  })
-
-  it('rejects completion when a question draft changes in place during validation', async () => {
-    service.setGoal(id, 'Login works', true)
-    await tick(0)
-    emit({
-      kind: 'question',
-      requestId: 'draft-q',
-      responseMode: 'message',
-      questions: [{ question: 'Which account?', header: 'Account', options: [], multiSelect: false }],
-    })
-    emit({ kind: 'question-state', requestId: 'draft-q', drafts: { Account: 'First account' } })
-    let resolve!: (value: WorkspaceSnapshot | null) => void
-    service.goalProbes.snapshot = () =>
-      new Promise((ready) => {
-        resolve = ready
-      })
-    const completion = service.updateGoal(id, 'completed', 'Done', evidence)
-    const rejected = expect(completion).rejects.toThrow('goal changed')
-    emit({ kind: 'question-state', requestId: 'draft-q', drafts: { Account: 'Second account' } })
-    resolve(null)
-    await rejected
-    expect(service.getGoal(id)?.status).toBe('active')
-  })
-
-  it('does not ask for evidence when the goal stays active or is blocked', async () => {
-    service.setGoal(id, 'Login works')
-    expect(await service.updateGoal(id, 'active', 'Two files left')).toMatchObject({ status: 'active' })
-    expect(await service.updateGoal(id, 'blocked', 'Need the endpoint')).toMatchObject({ status: 'blocked' })
-  })
-
-  it('completes with changes the evidence does not name, and records them for the person to see', async () => {
-    snapshot = { root: '/repo', files: { 'notes.md': 'user-draft' } }
-    service.setGoal(id, 'Login works')
-    await tick(0)
-    snapshot = {
-      root: '/repo',
-      files: { 'notes.md': 'user-draft', 'src/auth.ts': 'h1', 'src/auth.test.ts': 'h2', 'other/thread.ts': 'h3' },
-    }
-    // Another thread editing the same checkout must not hold this goal; notes.md was dirty before and is unchanged.
-    const done = await service.updateGoal(id, 'completed', 'Done', {
-      ...evidence,
-      changedFiles: ['/repo/src/auth.ts'],
-      otherChanges: ['src/auth.test.ts'],
-    })
-    expect(done).toMatchObject({ status: 'completed' })
-    expect(done.evidence?.unlisted).toEqual(['other/thread.ts'])
-  })
-
-  it('names nothing extra when every change is listed, by relative, absolute or directory path', async () => {
-    service.setGoal(id, 'Login works')
-    await tick(0)
-    snapshot = { root: '/repo', files: { 'src/auth.ts': 'h1', 'src/auth.test.ts': 'h2' } }
-    const done = await service.updateGoal(id, 'completed', 'Done', { ...evidence, changedFiles: ['src/'] })
-    expect(done.evidence?.unlisted).toBeUndefined()
-  })
-
-  it('names a file that was already dirty and changed again during the goal', async () => {
-    snapshot = { root: '/repo', files: { 'notes.md': 'v1' } }
-    service.setGoal(id, 'Login works')
-    await tick(0)
-    snapshot = { root: '/repo', files: { 'notes.md': 'v2' } }
-    expect((await service.updateGoal(id, 'completed', 'Done', evidence)).evidence?.unlisted).toEqual(['notes.md'])
-  })
-
-  it('skips the workspace check outside a git repository or when no baseline was taken', async () => {
-    service.setGoal(id, 'Login works')
-    await tick(0)
-    snapshot = { root: '/repo', files: { 'src/auth.ts': 'h1' } }
-    // The baseline was taken while the probe reported no repository, so there is nothing to compare with.
-    expect(await service.updateGoal(id, 'completed', 'Done', evidence)).toMatchObject({ status: 'completed' })
-  })
-})
-
 describe('goal commands from earlier releases', () => {
   it('keeps a trailing verify line in the objective for the agent, and ignores /goal verify: alone', async () => {
     done()
@@ -1023,208 +828,5 @@ describe('goal commands from earlier releases', () => {
     // A paired host, a terminal or a helper reaches submit without the person's mark, in either mode.
     await service.submit(id, '/goal Login works', 'queue')
     expect(service.getGoal(id)).toBeNull()
-  })
-})
-
-describe('goal stall detection', () => {
-  beforeEach(() => {
-    prefs.goals.maxTurns = null
-  })
-
-  it('blocks after two continuations that change nothing and repeat the same tool calls', async () => {
-    service.setGoal(id, 'Login works')
-    for (let n = 0; n < 3; n++) {
-      emit({ kind: 'tool-use', toolUseId: `t${n}`, name: 'shell', summary: 'pnpm test' })
-      emit({ kind: 'tool-result', toolUseId: `t${n}`, isError: false, summary: '3 failing' })
-      done()
-      await tick()
-    }
-    expect(prompts).toHaveLength(3)
-    expect(service.getGoal(id)).toMatchObject({ status: 'blocked', turns: 2 })
-    expect(service.getGoal(id)?.reason).toContain('No progress')
-    expect(service.getGoal(id)?.stall?.unchanged).toBe(2)
-    await tick(10_000)
-    expect(prompts).toHaveLength(3)
-  })
-
-  it('leaves a goal waiting after a continuation that made no tool calls, without starting another turn', async () => {
-    service.setGoal(id, 'Login works')
-    done()
-    await tick()
-    expect(prompts).toHaveLength(2)
-    // The continuation only wrote text: nothing a further paid turn would build on.
-    done()
-    await tick(10_000)
-    expect(prompts).toHaveLength(2)
-    expect(service.getGoal(id)).toMatchObject({ status: 'active', turns: 1, stall: { idle: true } })
-    expect(goalRowStatus(service.getGoal(id)!)).toEqual({ tone: 'idle', label: 'Waiting' })
-    // A restart or settings change re-arms goals; a waiting one stays waiting.
-    service.goalsSettingsChanged()
-    await tick(10_000)
-    expect(prompts).toHaveLength(2)
-  })
-
-  it('keeps continuing after continuations that made tool calls', async () => {
-    service.setGoal(id, 'Login works')
-    done()
-    await tick()
-    for (let n = 0; n < 3; n++) {
-      work()
-      done()
-      await tick()
-    }
-    expect(prompts).toHaveLength(5)
-    expect(service.getGoal(id)).toMatchObject({ status: 'active', turns: 4 })
-    expect(service.getGoal(id)?.stall?.idle).toBeUndefined()
-  })
-
-  it('wakes a waiting goal when new input arrives, such as a thread report', async () => {
-    service.setGoal(id, 'Login works')
-    done()
-    await tick()
-    done()
-    await tick(10_000)
-    expect(prompts).toHaveLength(2)
-    await service.send(id, 'Thread finished', [], undefined, true, undefined, false, {
-      kind: 'thread-report',
-      taskId: 'other',
-      title: 'Other',
-      outcome: 'completed',
-    })
-    expect(prompts).toHaveLength(3)
-    // The report's own turn needed no tools; the goal carries on after it.
-    done()
-    await tick()
-    expect(prompts).toHaveLength(4)
-    expect(prompts[3]).toContain('Audit the latest user instructions')
-    expect(service.getGoal(id)).toMatchObject({ status: 'active', turns: 2 })
-    expect(service.getGoal(id)?.stall?.idle).toBeUndefined()
-  })
-
-  it('tracks bounded result content and errors without volatile tool or terminal IDs', () => {
-    const trail = (id: string, text: string, isError = false) =>
-      turnActivity([
-        { kind: 'tool-use', toolUseId: id, name: 'shell', summary: 'migration status' },
-        {
-          kind: 'tool-result',
-          toolUseId: id,
-          isError,
-          summary: 'Result',
-          content: [{ type: 'terminal', terminalId: id, output: text }],
-        },
-      ]).tools
-    expect(trail('a', '1 done')).toBe(trail('b', '1 done'))
-    expect(trail('a', '1 done')).not.toBe(trail('a', '2 done'))
-    expect(trail('a', '1 done')).not.toBe(trail('a', '1 done', true))
-    expect(trail('a', 'x'.repeat(100_000)).length).toBeLessThan(9000)
-  })
-
-  it('keeps remote work active while identical calls return changing results', async () => {
-    service.setGoal(id, 'Finish remote migration')
-    for (let n = 0; n < 5; n++) {
-      emit({ kind: 'tool-use', toolUseId: `t${n}`, name: 'shell', summary: 'migration status' })
-      emit({ kind: 'tool-result', toolUseId: `t${n}`, isError: false, summary: `${n} batches completed` })
-      done()
-      await tick()
-      expect(service.getGoal(id)).toMatchObject({ status: 'active', stall: { unchanged: 0 } })
-    }
-  })
-
-  it('ignores changing helper results and unassociated results when parent work repeats', async () => {
-    service.setGoal(id, 'Finish migration')
-    for (let n = 0; n < 3; n++) {
-      emit({ kind: 'tool-use', toolUseId: `t${n}`, name: 'shell', summary: 'migration status' })
-      emit({ kind: 'tool-result', toolUseId: `t${n}`, isError: false, summary: '0 completed' })
-      emit({ kind: 'tool-use', agentId: 'helper', toolUseId: `h${n}`, name: 'shell', summary: `step ${n}` })
-      emit({ kind: 'tool-result', agentId: 'helper', toolUseId: `h${n}`, isError: false, summary: `result ${n}` })
-      emit({ kind: 'tool-result', toolUseId: `orphan${n}`, isError: false, summary: `result ${n}` })
-      done()
-      await tick()
-    }
-    expect(service.getGoal(id)).toMatchObject({ status: 'blocked', stall: { unchanged: 2 } })
-  })
-
-  it('does not stall while the tool trail or the files keep changing', async () => {
-    service.setGoal(id, 'Login works')
-    snapshot = { root: '/repo', files: {} }
-    await tick(0)
-    for (let n = 0; n < 4; n++) {
-      // Identical tool calls, but each turn left different files behind.
-      emit({ kind: 'tool-use', toolUseId: `t${n}`, name: 'shell', summary: 'pnpm test' })
-      snapshot = { root: '/repo', files: { 'a.ts': `v${n}` } }
-      done()
-      await tick()
-    }
-    for (let n = 4; n < 8; n++) {
-      work()
-      done()
-      await tick()
-    }
-    expect(service.getGoal(id)?.status).toBe('active')
-    expect(prompts).toHaveLength(9)
-  })
-
-  it('counts changes made before the goal began as no progress', async () => {
-    snapshot = { root: '/repo', files: { 'a.ts': 'old' } }
-    service.setGoal(id, 'Login works')
-    await tick(0)
-    for (let n = 0; n < 3; n++) {
-      repeat()
-      done()
-      await tick()
-    }
-    expect(service.getGoal(id)?.status).toBe('blocked')
-  })
-
-  it('does not count a retry after a usage limit, or a user message, towards a stall', async () => {
-    service.setGoal(id, 'Login works')
-    repeat()
-    done()
-    await tick()
-    expect(service.getGoal(id)?.stall).toMatchObject({ unchanged: 0 })
-    repeat()
-    done()
-    await tick()
-    expect(service.getGoal(id)?.stall).toMatchObject({ unchanged: 1 })
-    // Held at a usage limit and retried twice: the goal waits, and is never blocked as stalled.
-    emit({ kind: 'result', isError: true, text: 'usage_limit_reached', costUsd: null }, true)
-    expect(service.getGoal(id)).toMatchObject({ status: 'paused', pausedBy: 'provider-limit' })
-    await tick(60_000)
-    emit({ kind: 'result', isError: true, text: 'usage_limit_reached', costUsd: null }, true)
-    await tick(120_000)
-    expect(service.getGoal(id)).toMatchObject({ status: 'active', stall: { unchanged: 1 } })
-    // The user speaking resets the count.
-    await service.submit(id, 'Also cover logout', 'queue')
-    done()
-    await tick()
-    done()
-    await tick()
-    expect(service.getGoal(id)?.stall?.unchanged).toBeLessThan(2)
-    expect(service.getGoal(id)?.status).toBe('active')
-  })
-
-  it('reaches the turn limit before it is called a stall', async () => {
-    prefs.goals.maxTurns = 2
-    service.setGoal(id, 'Login works')
-    for (let n = 0; n < 4; n++) {
-      repeat()
-      done()
-      await tick()
-    }
-    expect(service.getGoal(id)?.status).toBe('turn-limit')
-  })
-
-  it('starts counting again after the user resumes a blocked goal', async () => {
-    service.setGoal(id, 'Login works')
-    for (let n = 0; n < 3; n++) {
-      repeat()
-      done()
-      await tick()
-    }
-    expect(service.getGoal(id)?.status).toBe('blocked')
-    service.controlGoal(id, 'resume')
-    expect(service.getGoal(id)?.stall).toBeUndefined()
-    await tick()
-    expect(service.getGoal(id)).toMatchObject({ status: 'active', stall: { unchanged: 0 } })
   })
 })
