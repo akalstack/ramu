@@ -1661,7 +1661,10 @@ function StartedThreadRow({
             {view.detail}
           </T>
         ) : null}
-        {actions ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>{actions}</View> : null}
+        {actions ? (
+          // The actions carry their own touch padding; their fill lines up with the words above.
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -space.xs }}>{actions}</View>
+        ) : null}
       </View>
     </View>
   )

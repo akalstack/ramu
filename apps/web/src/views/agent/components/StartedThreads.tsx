@@ -242,7 +242,7 @@ export function ThreadsStartedCard({ threads, request }: { threads: StartedThrea
             }
           : {})}
       />
-      <ul className="m-0 flex list-none flex-col gap-1 px-1.5 pt-0 pb-1.5">
+      <ul className="m-0 flex list-none flex-col gap-1 px-1.5 pt-0 pb-2.5">
         {threads.map((thread, index) => (
           <StartedRow key={thread.taskId || index} thread={thread} review={!single} />
         ))}
@@ -354,9 +354,6 @@ function StartedRow({ thread, review }: { thread: StartedThread; review: boolean
           ) : (
             <div className="min-w-0 flex-1">{words}</div>
           )}
-          <span className={cn('flex-none text-caption font-medium', TONE[view.tone])} data-started-state="">
-            {view.status}
-          </span>
           {reporting && (
             <Menu
               label={t('Actions for {0}', { '0': name })}
@@ -379,6 +376,9 @@ function StartedRow({ thread, review }: { thread: StartedThread; review: boolean
               ]}
             />
           )}
+          <span className={cn('flex-none text-caption font-medium', TONE[view.tone])} data-started-state="">
+            {view.status}
+          </span>
         </div>
         {view.reason &&
           (expandable ? (
