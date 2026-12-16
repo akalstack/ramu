@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { History } from '@/icons'
 import { providerEnabled, type ProviderStatus } from '@ramu/shared/providers/providers'
 import {
+  FIRST_CHAT_EXAMPLES,
+  FIRST_CHAT_EXPLAINED,
   FIRST_THREAD_PROMPT,
   FIRST_THREAD_TITLE,
   FIRST_RUN_STEPS,
@@ -17,7 +19,10 @@ import { invoke } from '../ipc'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { activeProviders, providerChoice, withDefaultModel, withModelStep } from './defaultModel'
-import { AgentsStep, FinishStep, ProjectsStep, StepList, ThreadStep, stepName } from './OnboardingSteps'
+import { AgentsStep, ChatStep, FinishStep, ProjectsStep, StepList, stepName } from './OnboardingSteps'
+import { beginChat } from '../chat/beginChat'
+import { deviceStorage } from '../deviceStorage'
+import { CHATS_FOLDED_KEY } from '../navigation/SidebarChats'
 import { useWorkspace } from '../workspace/workspace'
 import { useAddProject } from '../workspace/addProject'
 import { beginThread } from '../workspace/beginThread'
@@ -28,7 +33,7 @@ const LEADS: Record<FirstRunStep, string> = {
   provider:
     'Ramu runs the agents you already use, with your own accounts. Agents signed in on this computer are connected already.',
   projects: 'Add the repositories you work in. The ones you used lately are listed first.',
-  thread: 'Start a thread in one of your projects. The suggested first task only reads the code, so it is safe to try.',
+  thread: FIRST_CHAT_EXPLAINED,
 }
 
 /** The step to show: the first one still to do, or the end once every step is done or skipped. */
@@ -39,9 +44,9 @@ export const FIRST_RUN_EVENT = 'ramu:first-run'
 
 /**
  * First run in three steps the host keeps track of: connect a provider (agents already signed in count with no click),
- * add projects (recent repositories one click each) and start a first thread (a prefilled, read-only task). Each step
- * can be skipped; the step list shows which are done and how long each took. Finished or skipped, it does not open on
- * its own again, and Help › Getting started brings it back.
+ * add projects (recent repositories one click each) and start a first chat, or a first thread in an added project. Each
+ * step can be skipped; the step list shows which are done and how long each took. Finished or skipped, it does not open
+ * on its own again, and Help › Getting started brings it back.
  */
 export function Onboarding() {
   useLanguage()
@@ -57,7 +62,10 @@ export function Onboarding() {
   const [statuses, setStatuses] = useState<ProviderStatus[] | null>(null)
   const [leadPick, setLeadPick] = useState<AgentProvider>(models.initialSettings.provider)
   const [projectPick, setProjectPick] = useState<string | null>(null)
-  const [prompt, setPrompt] = useState(() => t(FIRST_THREAD_PROMPT))
+  const [threadPrompt, setThreadPrompt] = useState(() => t(FIRST_THREAD_PROMPT))
+  const [wantsThread, setWantsThread] = useState(false)
+  /** Null until the person types or picks: the box then follows whether there is a project to ask about. */
+  const [typed, setTyped] = useState<string | null>(null)
   const [keepWorking, setKeepWorking] = useState(true)
 
   const all = models.catalogs.flatMap((catalog) => catalog.models)
@@ -70,6 +78,8 @@ export function Onboarding() {
     projectPick && ws.projects.some((project) => project.id === projectPick)
       ? projectPick
       : (ws.projects[0]?.id ?? null)
+  const thread = wantsThread && ws.projects.length > 0
+  const chatPrompt = typed ?? (ws.projects.length ? t(FIRST_CHAT_EXAMPLES[0]) : '')
 
   const refresh = useCallback(async () => {
     setError('')
@@ -157,12 +167,33 @@ export function Onboarding() {
       setShown(after ?? 'done')
     })
 
+  const stepDone = async () => {
+    setView(await invoke('firstRun.mark', 'thread'))
+    setShown('done')
+  }
+
+  const startChat = () =>
+    run(async () => {
+      if (!chatPrompt.trim()) return
+      await beginChat(ws, invoke, {
+        text: chatPrompt.trim(),
+        attachments: [],
+        sentAt: Date.now(),
+        status: t('Starting the agent…'),
+        settings: models.initialSettings,
+        messageId: crypto.randomUUID(),
+      })
+      // The chat is behind this dialog: the sidebar shows it under Chats, even if that was folded before.
+      deviceStorage.removeItem(CHATS_FOLDED_KEY)
+      await stepDone()
+    })
+
   const startThread = () =>
     run(async () => {
-      if (!projectId || !prompt.trim()) return
-      await beginThread(ws, invoke, { projectId, title: t(FIRST_THREAD_TITLE), mode: 'current' }, prompt.trim())
-      setView(await invoke('firstRun.mark', 'thread'))
-      setShown('done')
+      if (!projectId || !threadPrompt.trim()) return
+      const input = { projectId, title: t(FIRST_THREAD_TITLE), mode: 'current' as const }
+      await beginThread(ws, invoke, input, threadPrompt.trim())
+      await stepDone()
     })
 
   /** Ends setup; from the last screen it also applies Keep working. Skipping setup leaves the thread list on screen. */
@@ -196,7 +227,9 @@ export function Onboarding() {
       : shown === 'projects'
         ? { label: t('Continue'), disabled: !ws.projects.length, run: () => complete('projects', false) }
         : shown === 'thread'
-          ? { label: t('Start thread'), disabled: !projectId || !prompt.trim(), run: startThread }
+          ? thread
+            ? { label: t('Start thread'), disabled: !projectId || !threadPrompt.trim(), run: startThread }
+            : { label: t('Start chat'), disabled: !chatPrompt.trim(), run: startChat }
           : { label: t('Done'), disabled: false, run: () => finish(true) }
   return (
     <Dialog
@@ -227,7 +260,7 @@ export function Onboarding() {
             {shown !== 'done'
               ? t(LEADS[shown])
               : view.steps.at(-1)?.state === 'done'
-                ? t('Your first thread is working. Two more things, both optional.')
+                ? t('Your agent is working. Two more things, both optional.')
                 : t('Two more things, both optional.')}
           </p>
         </div>
@@ -277,12 +310,16 @@ export function Onboarding() {
             />
           )}
           {shown === 'thread' && (
-            <ThreadStep
+            <ChatStep
               projects={ws.projects}
+              thread={thread}
+              onThread={setWantsThread}
+              chatPrompt={chatPrompt}
+              onChatPrompt={setTyped}
               projectId={projectId}
               onProject={setProjectPick}
-              prompt={prompt}
-              onPrompt={setPrompt}
+              threadPrompt={threadPrompt}
+              onThreadPrompt={setThreadPrompt}
             />
           )}
           {shown === 'done' && (

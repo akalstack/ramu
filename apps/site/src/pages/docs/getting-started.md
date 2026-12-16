@@ -1,7 +1,7 @@
 ---
 layout: ../../layouts/docs.astro
 title: Getting started
-description: Install Ramu on macOS, Windows or Linux, connect a coding agent and start your first thread.
+description: Install Ramu on macOS, Windows or Linux, connect a coding agent and start your first chat.
 ---
 
 # Getting started
@@ -22,7 +22,7 @@ A new install opens **Getting started**, three steps that each can be skipped:
 
 1. **Connect a provider** finds the agent tools you have installed and picks the default agent for new threads.
 2. **Add projects** lists the Git repositories you worked in lately; you can also open a folder or clone one.
-3. **Start your first thread** asks the agent to explain the project. It only reads the code.
+3. **Start your first chat**, where you talk and plan. It needs no project. A thread does work in one project and reports back to the chat; with a project added, you can start a thread here instead.
 
 New threads start in **Full access**, which runs commands without asking. Change that in **Settings → Permissions**. To use Ramu from your phone, see [Phone](/docs/phone).
 

@@ -853,19 +853,23 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Set up later': 'Atur nanti',
   'Connect a provider': 'Hubungkan provider',
   'Add projects': 'Tambahkan proyek',
-  'Start your first thread': 'Mulai thread pertama Anda',
+  'Start your first chat': 'Mulai chat pertama Anda',
+  'A chat is where you talk and plan; a thread does work in one project and reports back to the chat.':
+    'Chat adalah tempat Anda ngobrol dan merencanakan; thread mengerjakan satu proyek lalu melapor kembali ke chat.',
+  'What’s broken in my project?': 'Apa yang rusak di proyek saya?',
+  'Plan a feature': 'Rencanakan sebuah fitur',
+  'or start a thread in this project': 'atau mulai thread di proyek ini',
+  'or start a chat instead': 'atau mulai chat saja',
+  'The suggested task only reads the code, so it is safe to try.':
+    'Tugas yang disarankan hanya membaca kode, jadi aman dicoba.',
   'Ramu runs the agents you already use, with your own accounts. Agents signed in on this computer are connected already.':
     'Ramu menjalankan agent yang sudah Anda pakai, dengan akun Anda sendiri. Agent yang sudah masuk di komputer ini langsung terhubung.',
   'Add the repositories you work in. The ones you used lately are listed first.':
     'Tambahkan repositori tempat Anda bekerja. Yang baru-baru ini dipakai ada di urutan teratas.',
-  'Start a thread in one of your projects. The suggested first task only reads the code, so it is safe to try.':
-    'Mulai thread di salah satu proyek Anda. Tugas pertama yang disarankan hanya membaca kode, jadi aman untuk dicoba.',
   'Explain this repository: what it does, how it is laid out, how to build and test it, and where a newcomer should start reading.':
     'Jelaskan repositori ini: apa fungsinya, bagaimana susunannya, cara build dan mengujinya, dan dari mana pendatang baru sebaiknya mulai membaca.',
   'Explain this repository': 'Jelaskan repositori ini',
   'About five minutes': 'Sekitar lima menit',
-  'Add a project first, or skip this step and start a thread without one.':
-    'Tambahkan proyek dulu, atau lewati langkah ini dan mulai thread tanpa proyek.',
   'Add folder…': 'Tambah folder…',
   'Clone…': 'Clone…',
   'Done in {0}': 'Selesai dalam {0}',
@@ -882,8 +886,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Step times stay on this computer. Open these steps again from Help › Getting started.':
     'Waktu tiap langkah hanya disimpan di komputer ini. Buka langkah-langkah ini lagi dari Bantuan › Memulai.',
   'Two more things, both optional.': 'Dua hal lagi, keduanya opsional.',
-  'Your first thread is working. Two more things, both optional.':
-    'Thread pertama Anda sedang bekerja. Dua hal lagi, keduanya opsional.',
+  'Your agent is working. Two more things, both optional.':
+    'Agen Anda sedang bekerja. Dua hal lagi, keduanya opsional.',
   'Your projects': 'Proyek Anda',
   'You’re set up': 'Semua sudah siap',
   '{0} of {1} steps done': '{0} dari {1} langkah selesai',
@@ -3593,6 +3597,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   Files: 'File',
   Send: 'Kirim',
   'Start thread': 'Mulai thread',
+  'Start chat': 'Mulai chat',
   'Create worktrees and start': 'Buat worktree dan mulai',
   'Work on your existing branches and files. Nothing is changed.':
     'Kerjakan di branch dan file yang sudah ada. Tidak ada yang diubah.',

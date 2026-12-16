@@ -4,7 +4,7 @@ A new host opens **Getting started**: three steps that take you from a fresh ins
 
 1. **Connect a provider.** Ramu finds the agent CLIs installed on the host (Claude Code, Codex, OpenCode, Cursor, Antigravity). One already signed in shows **Signed in** and counts as connected with no click. The others offer **Sign in** or **Setup instructions**. Pick the **Default agent** for new threads here; each starts on its recommended model. **Restore your settings?** brings settings from a backup or another host instead.
 2. **Add projects.** Git repositories you worked in lately are listed newest first, each with **Add**. Ramu looks in your home folder and the usual code folders (`~/Projects`, `~/code`, `~/Developer`, `~/src`, `~/dev`, `~/repos`, `~/git`, `~/GitHub`, `~/work`) a few levels down, and at the folders VS Code, Cursor, Windsurf and VSCodium opened lately. **Add folder…** opens the folder picker and **Clone…** clones from GitHub or a Git address.
-3. **Start your first thread.** Choose a project and send the prefilled first message, which asks the agent to explain the repository. It only reads the code, so it is safe to try. You can change the message first.
+3. **Start your first chat.** A chat is where you talk and plan; a [thread](working-with-agents.md) does work in one project and reports back to the chat. A chat needs no project, so this step works even when you added none. Type a message or pick **What’s broken in my project?** or **Plan a feature**, and send it: you land in the chat, listed under **Chats** in the sidebar. With a project added, **or start a thread in this project** starts a thread instead, with a prefilled task that asks the agent to explain the repository and only reads the code.
 
 Every step has **Skip this step**, and **Skip setup** closes the steps. The last screen shows the total time, turns on **Keep working while I'm away** (start at login, stay awake on power) unless you switch it off, and offers **Pair your phone**.
 
@@ -12,7 +12,7 @@ Once finished or skipped, the steps don't open on their own again, and a host th
 
 ## On the phone
 
-While a paired host's setup is unfinished, the **Work** tab shows a **Getting started** card with how many steps are done. It opens the same three steps: signed-in agents (or **Sign in to an agent**), recent repositories with **Add** and **Add folder or clone…**, and the prefilled first thread. The host keeps one record, so a step done on the phone shows done on the computer too.
+While a paired host's setup is unfinished, the **Work** tab shows a **Getting started** card with how many steps are done. It opens the same three steps: signed-in agents (or **Sign in to an agent**), recent repositories with **Add** and **Add folder or clone…**, and the first chat or thread. Sending the first chat ends setup and opens the chat. The host keeps one record, so a step done on the phone shows done on the computer too.
 
 ## Step times
 

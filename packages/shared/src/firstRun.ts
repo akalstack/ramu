@@ -1,4 +1,4 @@
-// First run on a host: connect a provider, add projects, start the first thread. The host keeps one record of when each
+// First run on a host: connect a provider, add projects, start the first chat. The host keeps one record of when each
 // step was done or skipped, so the desktop and the phone show the same steps and the time each took. The timings stay
 // in the host's own database; nothing is sent anywhere.
 
@@ -31,10 +31,20 @@ export interface FirstRunView {
   totalMs: number | null
 }
 
-/** The goal: a new person is working in a thread within five minutes of opening Ramu. */
+/** The goal: a new person is talking to an agent within five minutes of opening Ramu. */
 export const FIRST_RUN_TARGET_MS = 5 * 60_000
 
-/** The first thread's prefilled message, a read-only task any repository answers. */
+/**
+ * How the last step tells chats and threads apart. That step is stored as `thread`, the key hosts and released phones
+ * already use, and a chat counts for it: a chat is a thread on the host.
+ */
+export const FIRST_CHAT_EXPLAINED =
+  'A chat is where you talk and plan; a thread does work in one project and reports back to the chat.'
+
+/** Starting points for the first chat. The first one is prefilled once there is a project to ask about. */
+export const FIRST_CHAT_EXAMPLES = ['What’s broken in my project?', 'Plan a feature'] as const
+
+/** The prefilled message for a first thread instead, a read-only task any repository answers. */
 export const FIRST_THREAD_PROMPT =
   'Explain this repository: what it does, how it is laid out, how to build and test it, and where a newcomer should start reading.'
 

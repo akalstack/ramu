@@ -3,7 +3,13 @@ import { cn } from 'cn'
 import { Check, ExternalLink, FolderGit2, FolderPlus, Laptop, RefreshCw, Smartphone } from '@/icons'
 import { providerName, type ProviderStatus } from '@ramu/shared/providers/providers'
 import type { RecentRepository } from '@ramu/shared/workspace/hostFolders'
-import { clockText, FIRST_RUN_TARGET_MS, type FirstRunStep, type FirstRunView } from '@ramu/shared/firstRun'
+import {
+  clockText,
+  FIRST_CHAT_EXAMPLES,
+  FIRST_RUN_TARGET_MS,
+  type FirstRunStep,
+  type FirstRunView,
+} from '@ramu/shared/firstRun'
 import type { AgentProvider, Project } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { Textarea } from '@/components/desktop-input'
@@ -323,55 +329,84 @@ export function ProjectsStep({
   )
 }
 
-/** The first thread: a project to work in and a prefilled task that reads it, both changeable. */
-export function ThreadStep({
+/**
+ * The first chat: a message and two starting points, needing no project. With a project added, a thread in it can be
+ * started here instead, with a prefilled task that only reads the code.
+ */
+export function ChatStep({
   projects,
+  thread,
+  onThread,
+  chatPrompt,
+  onChatPrompt,
   projectId,
   onProject,
-  prompt,
-  onPrompt,
+  threadPrompt,
+  onThreadPrompt,
 }: {
   projects: Project[]
+  /** Whether a thread was chosen over a chat. */
+  thread: boolean
+  onThread(thread: boolean): void
+  chatPrompt: string
+  onChatPrompt(prompt: string): void
   projectId: string | null
   onProject(projectId: string): void
-  prompt: string
-  onPrompt(prompt: string): void
+  threadPrompt: string
+  onThreadPrompt(prompt: string): void
 }) {
-  if (!projects.length)
-    return (
-      <p className="m-0 text-caption text-(--text-3)">
-        {t('Add a project first, or skip this step and start a thread without one.')}
-      </p>
-    )
   return (
     <div className="flex flex-col gap-3">
-      <h3 id="first-run-project" className="m-0 mt-1 text-caption font-medium text-(--text-3)">
-        {t('Project')}
-      </h3>
-      <div role="radiogroup" aria-labelledby="first-run-project">
-        <Group className="max-h-[184px] overflow-y-auto">
-          {projects.slice(0, 8).map((project) => (
-            <Choice
-              key={project.id}
-              selected={project.id === projectId}
-              title={
-                <>
-                  <FolderGit2 size={14} className="flex-none text-(--text-3)" />
-                  {project.name}
-                </>
-              }
-              onSelect={() => onProject(project.id)}
-            />
-          ))}
-        </Group>
-      </div>
+      {thread && (
+        <>
+          <h3 id="first-run-project" className="m-0 mt-1 text-caption font-medium text-(--text-3)">
+            {t('Project')}
+          </h3>
+          <div role="radiogroup" aria-labelledby="first-run-project">
+            <Group className="max-h-[184px] overflow-y-auto">
+              {projects.slice(0, 8).map((project) => (
+                <Choice
+                  key={project.id}
+                  selected={project.id === projectId}
+                  title={
+                    <>
+                      <FolderGit2 size={14} className="flex-none text-(--text-3)" />
+                      {project.name}
+                    </>
+                  }
+                  onSelect={() => onProject(project.id)}
+                />
+              ))}
+            </Group>
+          </div>
+        </>
+      )}
       <h3 className="m-0 mt-1 text-caption font-medium text-(--text-3)">{t('First message')}</h3>
       <Textarea
         aria-label={t('First message')}
-        value={prompt}
+        value={thread ? threadPrompt : chatPrompt}
+        placeholder={thread ? undefined : t('Ask Ramu anything')}
         rows={3}
-        onChange={(event) => onPrompt(event.target.value)}
+        onChange={(event) => (thread ? onThreadPrompt : onChatPrompt)(event.target.value)}
       />
+      {thread ? (
+        <p className="m-0 text-caption text-(--text-3)">
+          {t('The suggested task only reads the code, so it is safe to try.')}
+        </p>
+      ) : (
+        <div role="group" aria-label={t('Starting points')} className="flex flex-wrap gap-1.5">
+          {FIRST_CHAT_EXAMPLES.map((example) => (
+            <Button key={example} size="sm" variant="secondary" onClick={() => onChatPrompt(t(example))}>
+              {t(example)}
+            </Button>
+          ))}
+        </div>
+      )}
+      {projects.length > 0 && (
+        <Button variant="link" className="self-start text-caption" onClick={() => onThread(!thread)}>
+          {thread ? t('or start a chat instead') : t('or start a thread in this project')}
+        </Button>
+      )}
     </div>
   )
 }
@@ -379,7 +414,7 @@ export function ThreadStep({
 const STEP_NAMES: Record<FirstRunStep, string> = {
   provider: 'Connect a provider',
   projects: 'Add projects',
-  thread: 'Start your first thread',
+  thread: 'Start your first chat',
 }
 
 export const stepName = (step: FirstRunStep) => t(STEP_NAMES[step])

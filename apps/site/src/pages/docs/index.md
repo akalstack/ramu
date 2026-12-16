@@ -8,7 +8,7 @@ description: Short guides to installing Ramu, working in chats and threads, the 
 
 Ramu runs Claude Code, Codex and your other coding agents on your own computers, from one window, your phone and your chat apps. These pages cover the parts most people use first. Each ends with a link to the full guide.
 
-- [Getting started](/docs/getting-started): install Ramu, connect an agent and start your first thread.
+- [Getting started](/docs/getting-started): install Ramu, connect an agent and start your first chat.
 - [Chats and threads](/docs/threads): one task per thread, its agent, branch and review.
 - [Phone](/docs/phone): pair the iPhone or Android app and follow work from anywhere.
 - [Hosts](/docs/hosts): run agents on another computer or a server.
