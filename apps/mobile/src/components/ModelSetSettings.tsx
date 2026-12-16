@@ -122,9 +122,7 @@ function FallbackOrder({
         : null
     // The row has one line, so it says only that it is skipped; its sheet says why.
     const skipped = problem === 'off' ? say('Login off, skipped') : problem ? say('Skipped at a limit') : null
-    return [providerName(entry.provider), login, skipped]
-      .filter(Boolean)
-      .join(' · ')
+    return [providerName(entry.provider), login, skipped].filter(Boolean).join(' · ')
   }
   const replace = (next: FallbackStep) => {
     const free = withFreeLogin(chain, next, config)
