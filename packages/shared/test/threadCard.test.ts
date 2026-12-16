@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { leadProvider, startedState, threadModelWords, threadNote } from '../src/chat/threadCard'
+import { leadProvider, startedState, startedView, threadModelWords, threadNote } from '../src/chat/threadCard'
+import { translate, type TranslationValues } from '../src/i18n'
 import type { Task } from '../src/types'
 
 const task = (rest: Partial<Task> = {}) => ({ id: 't', title: 'T', status: 'idle', createdAt: 1, ...rest }) as Task
@@ -52,6 +53,49 @@ describe('the line a thread leaves', () => {
     expect(threadNote({ ...done, afterTurn: true }, task())).toMatchObject({
       text: 'Marks “{0}” done when this turn ends.',
       undoable: true,
+    })
+  })
+})
+
+describe('startedView', () => {
+  const say = (key: string, values?: TranslationValues) => translate('en', key, values)
+  const view = (more: Partial<Parameters<typeof startedView>[1] & object> = {}) =>
+    startedView({}, task({ executionState: 'idle', ...more }), null, say)
+
+  it('gives each state one plain word, and marks what is still going', () => {
+    expect(view({ status: 'running', executionState: 'running' })).toMatchObject({
+      phase: 'working',
+      status: 'Working',
+      ongoing: true,
+    })
+    expect(view({ status: 'needs-input' })).toMatchObject({ status: 'Needs you', ongoing: true })
+    expect(view({ status: 'failed' })).toMatchObject({ status: 'Failed', ongoing: false })
+    expect(view()).toMatchObject({ status: 'Finished', ongoing: false })
+    expect(startedView({}, undefined, null, say)).toMatchObject({ status: 'Starting', ongoing: true })
+  })
+
+  it('shortens a wait to plain words and keeps the whole of it as detail', () => {
+    const waiting = view({
+      hold: {
+        kind: 'room',
+        host: 'mac',
+        next: true,
+        why: 'agents',
+        position: 1,
+        running: 3,
+        limit: 2,
+        holders: { agents: [{ taskId: 'a', title: 'Fix login' }], commands: [] },
+      },
+    })
+    expect(waiting).toMatchObject({ status: 'Waiting', reason: 'Waiting for a free slot', ongoing: true })
+    expect(waiting.detail).toContain('1 agent working')
+  })
+
+  it('still says why on a host that reports no more than a hold on room', () => {
+    expect(view({ hold: { kind: 'room', host: 'mac' } })).toMatchObject({
+      status: 'Waiting',
+      reason: 'Waiting for a free slot',
+      detail: 'Waiting for room on this Mac',
     })
   })
 })
