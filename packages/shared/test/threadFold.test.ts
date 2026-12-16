@@ -39,13 +39,13 @@ describe('chatThreadList', () => {
     expect(list.done).toEqual([])
   })
 
-  it('opens done threads newest first, five at a time', () => {
-    const threads = Array.from({ length: 7 }, (_, index) => done(`d${index}`, index + 1))
+  it('opens done threads newest first, ten at a time', () => {
+    const threads = Array.from({ length: 12 }, (_, index) => done(`d${index}`, index + 1))
     const open = chatThreadList(threads, { ...rest, doneOpen: true })
-    expect(ids(open.done)).toEqual(['d6', 'd5', 'd4', 'd3', 'd2'])
+    expect(ids(open.done)).toEqual(['d11', 'd10', 'd9', 'd8', 'd7', 'd6', 'd5', 'd4', 'd3', 'd2'])
     expect(open.doneHidden).toBe(2)
     const all = chatThreadList(threads, { ...rest, doneOpen: true, moreDone: true })
-    expect(all.done).toHaveLength(7)
+    expect(all.done).toHaveLength(12)
     expect(all.doneHidden).toBe(0)
     expect(all.doneFolds).toBe(true)
   })
@@ -337,14 +337,14 @@ describe('chatsShown', () => {
   const heads = (rows: { task: Task; depth: number }[]) => rows.filter((row) => !row.depth).map((row) => row.task.id)
 
   it('puts chats with work under way first and folds older idle ones behind Show more', () => {
-    const idle = Array.from({ length: 7 }, (_, index) => [chat(`idle${index}`)])
+    const idle = Array.from({ length: 12 }, (_, index) => [chat(`idle${index}`)])
     const busy = [chat('busy'), task('helper', { status: 'running' })]
     const shown = chatsShown(rowsOf(...idle, busy), state)
-    expect(heads(shown.rows)).toEqual(['busy', 'idle0', 'idle1', 'idle2', 'idle3'])
+    expect(heads(shown.rows)).toEqual(['busy', ...Array.from({ length: 8 }, (_, index) => `idle${index}`)])
     expect(shown.rows[1]!.task.id).toBe('helper')
-    expect(shown.hidden).toBe(3)
+    expect(shown.hidden).toBe(4)
     const all = chatsShown(rowsOf(...idle, busy), { ...state, more: true })
-    expect(heads(all.rows)).toHaveLength(8)
+    expect(heads(all.rows)).toHaveLength(13)
     expect(all.folds).toBe(true)
   })
 
@@ -353,12 +353,26 @@ describe('chatsShown', () => {
       ...Array.from({ length: 6 }, (_, index) => [chat(`b${index}`, { status: 'running' })]),
       [chat('pinned', { pinnedAt: 1 })],
       [chat('old'), task('open')],
-      [chat('older')],
-      [chat('oldest')],
+      ...Array.from({ length: 10 }, (_, index) => [chat(`x${index}`)]),
     ]
     const shown = chatsShown(rowsOf(...groups), { ...state, selected: 'open' })
-    expect(heads(shown.rows)).toEqual(['pinned', 'b0', 'b1', 'b2', 'b3', 'b4', 'b5', 'old'])
-    expect(shown.hidden).toBe(2)
+    expect(heads(shown.rows)).toEqual([
+      'pinned',
+      'b0',
+      'b1',
+      'b2',
+      'b3',
+      'b4',
+      'b5',
+      'old',
+      'x0',
+      'x1',
+      'x2',
+      'x3',
+      'x4',
+      'x5',
+    ])
+    expect(shown.hidden).toBe(4)
   })
 
   it('keeps the person’s own order and shows every match while filtering', () => {

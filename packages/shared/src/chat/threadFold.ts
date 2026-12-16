@@ -13,8 +13,11 @@ export const CHAT_THREADS_SHOWN = 5
 /** How many rows the sidebar's Threads section shows before the rest wait behind Show more. */
 export const THREADS_SHOWN = 10
 
-/** How many chats the Chats section shows at rest; chats with work under way always show. */
-export const CHATS_SHOWN = 5
+/** How many done threads a list shows once opened, newest first, before the rest wait behind Show more. */
+export const DONE_SHOWN = 10
+
+/** How many idle chats the Chats section shows at rest, the most recent first; chats with work under way, pinned or on screen always show. */
+export const CHATS_IDLE_SHOWN = 8
 
 /** What a sidebar thread list shows: its live work, and its done threads behind one quiet row. */
 export interface ChatThreadList<T> {
@@ -83,18 +86,18 @@ export function chatThreadList<T extends ChatThreadTask & Partial<Pick<Task, 'pi
     more || filtering || list.slice(first).some((task) => task.id === state.selected)
   const allLive = shows(live, state.moreLive, liveShown)
   const doneOpen = done.length > 0 && (state.doneOpen || filtering || done.some((task) => task.id === state.selected))
-  const allDone = shows(done, state.moreDone, limit)
+  const allDone = shows(done, state.moreDone, DONE_SHOWN)
   const liveHidden = allLive ? 0 : Math.max(0, live.length - liveShown)
-  const doneHidden = !doneOpen || allDone ? 0 : Math.max(0, done.length - limit)
+  const doneHidden = !doneOpen || allDone ? 0 : Math.max(0, done.length - DONE_SHOWN)
   return {
     live: liveHidden ? live.slice(0, liveShown) : live,
     liveHidden,
     liveFolds: state.moreLive && !filtering && live.length > limit,
     doneCount: done.length,
     doneOpen,
-    done: !doneOpen ? [] : doneHidden ? done.slice(0, limit) : done,
+    done: !doneOpen ? [] : doneHidden ? done.slice(0, DONE_SHOWN) : done,
     doneHidden,
-    doneFolds: doneOpen && state.moreDone && !filtering && done.length > limit,
+    doneFolds: doneOpen && state.moreDone && !filtering && done.length > DONE_SHOWN,
   }
 }
 
@@ -388,13 +391,15 @@ export function chatsShown<T extends BucketTask & Pick<Task, 'id'> & Partial<Pic
           (a, b) =>
             Number(!!b.rows[0]!.task.pinnedAt) - Number(!!a.rows[0]!.task.pinnedAt) || Number(b.busy) - Number(a.busy),
         )
-  const limit = state.shown ?? CHATS_SHOWN
-  const kept = (chat: (typeof chats)[number], index: number) =>
-    index < limit ||
+  const limit = state.shown ?? CHATS_IDLE_SHOWN
+  // Idle chats count on their own, so a busy chat never takes an idle one's place.
+  const idleRank = new Map(ordered.filter((chat) => !chat.busy).map((chat, index) => [chat, index]))
+  const kept = (chat: (typeof chats)[number]) =>
+    (idleRank.get(chat) ?? 0) < limit ||
     chat.busy ||
     !!chat.rows[0]!.task.pinnedAt ||
     chat.rows.some((row) => row.task.id === state.selected)
-  const held = ordered.filter((chat, index) => !kept(chat, index))
+  const held = ordered.filter((chat) => !kept(chat))
   const folds = !state.filtering && held.length > 1
   const shown = folds && !state.more ? ordered.filter((chat) => !held.includes(chat)) : ordered
   return {
