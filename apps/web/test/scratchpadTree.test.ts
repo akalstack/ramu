@@ -43,25 +43,21 @@ const listing = (over: Partial<ScratchpadListing> = {}): ScratchpadListing => ({
   full: false,
   ...over,
 })
-const render = (value: ScratchpadListing, open = true) =>
+const render = (value: ScratchpadListing) =>
   renderToStaticMarkup(
     createElement(ScratchpadSection, {
       taskId: 't1',
       bindings: [] as RepositoryBinding[],
       listing: value,
-      open,
-      setOpen: () => {},
       refresh: () => {},
     }),
   )
 
 it('names the scratchpad with its file count and use, and lists each file with its size', () => {
-  const closed = render(listing(), false)
-  expect(closed).toContain('Scratchpad')
-  expect(closed).toContain('aria-label="2 files"')
-  expect(closed).toMatch(/3 MB of 500 MB/)
-  expect(closed).not.toContain('merge.mjs')
   const open = render(listing())
+  expect(open).toContain('Scratchpad')
+  expect(open).toContain('aria-label="2 files"')
+  expect(open).toMatch(/3 MB of 500 MB/)
   expect(open).toContain('merge.mjs')
   expect(open).toContain('run.log')
   // A file in a folder shows the folder after its name.

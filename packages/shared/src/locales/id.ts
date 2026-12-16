@@ -12138,4 +12138,5 @@ export const indonesian: Readonly<Record<string, string>> = {
   Sources: 'Sumber',
   'Thread summary': 'Ringkasan thread',
   '{0} terminals opened on another device': '{0} terminal dibuka di perangkat lain',
+  'Resize sections': 'Ubah ukuran bagian',
 }

@@ -1,7 +1,7 @@
 import { Button } from '@/components/desktop-button'
 import { SearchField } from '@/components/search-field'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
-import { ArrowLeft, ChevronDown, ChevronRight, GitBranch } from '@/icons'
+import { ArrowLeft, ChevronDown, GitBranch } from '@/icons'
 import { fuzzy } from '@ramu/shared/fuzzy'
 import type { ViewDescriptor } from '@ramu/shared/types'
 import { latestReview } from '@ramu/shared/review/reviewGroups'
@@ -13,6 +13,8 @@ import { formatLocale, t, useLanguage } from '../i18n'
 import { Menu } from '../Menu'
 import { rankTop } from '../palette/sources'
 import { ExplorerPanel } from '../sidebar/ExplorerPanel'
+import { ScratchpadSection, useScratchpad } from '../sidebar/explorer/ScratchpadTree'
+import { SectionFrame, StackedSections } from '@/components/stacked-sections'
 import { FileRowLabel } from '../sidebar/FileRow'
 import { ScmPanel } from '../sidebar/ScmPanel'
 import { LETTER } from '../sidebar/scm/constants'
@@ -86,7 +88,6 @@ function FileTree({ taskId, changes, shown }: { taskId: string; changes: boolean
   const ws = useWorkspace()
   const { invoke } = useHost()
   const [filter, setFilter] = useState('')
-  const [folded, setFolded] = useState<Record<string, boolean>>({})
   const [files, setFiles] = useState<{ repoId: string; path: string }[] | null>(null)
   const query = filter.trim()
   useEffect(() => {
@@ -100,12 +101,9 @@ function FileTree({ taskId, changes, shown }: { taskId: string; changes: boolean
       disposed = true
     }
   }, [query, files, invoke, taskId])
-  // Files opens on all files and Changes on what changed; each remembers what the person folded while it is open.
+  // Files opens on all files and Changes on what changed; each remembers its own folds and sizes.
   const mode = changes ? 'changes' : 'files'
-  const changedOpen = folded[`${mode}:changed`] ?? changes
-  const allOpen = folded[`${mode}:all`] ?? !changes
-  const toggle = (group: 'changed' | 'all', value: boolean) =>
-    setFolded((current) => ({ ...current, [`${mode}:${group}`]: value }))
+  const scratchpad = useScratchpad(taskId)
   const many = (ws.bindings[taskId] ?? []).length > 1
   const matches = query ? rankTop(files ?? [], (file) => fuzzy(query, file.path)?.score ?? null, 200).items : []
   return (
@@ -140,49 +138,51 @@ function FileTree({ taskId, changes, shown }: { taskId: string; changes: boolean
         </OverlayScrollArea>
       ) : (
         <>
-          <TreeGroup label={t('Changed files')} open={changedOpen} onOpenChange={(value) => toggle('changed', value)}>
-            <ChangedFiles taskId={taskId} shown={shown} />
-          </TreeGroup>
-          <TreeGroup label={t('All files')} open={allOpen} onOpenChange={(value) => toggle('all', value)} grow>
-            <ExplorerPanel />
-          </TreeGroup>
+          <StackedSections
+            id={`tree-${mode}`}
+            sections={[
+              {
+                id: 'changed',
+                size: 30,
+                folded: !changes,
+                node: (
+                  <SectionFrame label={t('Changed files')}>
+                    <ChangedFiles taskId={taskId} shown={shown} />
+                  </SectionFrame>
+                ),
+              },
+              {
+                id: 'all',
+                size: 50,
+                folded: changes,
+                node: (
+                  <SectionFrame label={t('All files')}>
+                    <ExplorerPanel />
+                  </SectionFrame>
+                ),
+              },
+              ...(scratchpad.listing
+                ? [
+                    {
+                      id: 'scratchpad',
+                      size: 20,
+                      folded: true,
+                      node: (
+                        <ScratchpadSection
+                          taskId={taskId}
+                          bindings={ws.bindings[taskId] ?? []}
+                          listing={scratchpad.listing}
+                          refresh={scratchpad.refresh}
+                        />
+                      ),
+                    },
+                  ]
+                : []),
+            ]}
+          />
         </>
       )}
     </div>
-  )
-}
-
-function TreeGroup({
-  label,
-  open,
-  onOpenChange,
-  grow = false,
-  children,
-}: {
-  label: string
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  /** Fills the room left, for the group that scrolls on its own (all files). */
-  grow?: boolean
-  children: ReactNode
-}) {
-  return (
-    <section
-      className={`flex flex-col min-h-0 ${open && grow ? 'flex-1' : 'flex-none'} ${open && !grow ? 'max-h-[45%]' : ''}`}
-      aria-label={label}
-    >
-      <Button
-        variant="ghost"
-        size="sm"
-        className="mx-1 flex-none justify-start gap-1 px-1.5 font-medium text-muted-foreground hover:text-foreground"
-        aria-expanded={open}
-        onClick={() => onOpenChange(!open)}
-      >
-        {open ? <ChevronDown data-icon="inline-start" /> : <ChevronRight data-icon="inline-start" />}
-        {label}
-      </Button>
-      {open && <div className="flex flex-col flex-1 min-h-0 min-w-0">{children}</div>}
-    </section>
   )
 }
 
