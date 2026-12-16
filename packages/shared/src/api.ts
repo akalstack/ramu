@@ -256,6 +256,8 @@ export interface ComputerSessionSummary {
   released?: boolean
   /** False when mouse and keyboard use on the computer cannot be noticed, so the person must take control explicitly. */
   detectsLocalInput?: boolean
+  /** A touch screen on a host that takes a person's long press and can turn the device. */
+  touch?: true
 }
 
 export interface ComputerLockedUse {
@@ -502,6 +504,12 @@ export interface RamuMethods extends ArtifactMethods {
   'computer.rtcClose'(threadId: string, peerId: string): void
   'computer.input'(threadId: string, generation: number, capturedAt: number, action: ComputerAction): void
   /** The kind of text field focused on the computer, for the controlling device's keyboard. */
+  /** The person turns their test device. Only for a screen with `touch`. */
+  'computer.rotate'(
+    threadId: string,
+    generation: number,
+    orientation: import('./testDevices').TestDeviceOrientation,
+  ): void
   'computer.focus'(threadId: string): import('./browserBridge').BrowserFieldFocus
   'computer.disconnect'(threadId: string): void
   'hostBrowser.status'(): {

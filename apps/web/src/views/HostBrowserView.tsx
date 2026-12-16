@@ -27,11 +27,14 @@ import { useSearchEngine } from './searchEngine'
 import { takeBrowserNavigation, onBrowserNavigation } from './browserNavigation'
 import { takeWantedTab, onWantedTab, NEW_TAB } from './browserPane'
 import { HostBrowserDownloads } from './HostBrowserDownloads'
+import { useScreenZoom, useTapMarks } from '../chat/screenZoom'
 import { hasClosedTab, rememberClosedTabs, takeClosedTab } from '@ramu/shared/closedBrowserTabs'
 import { PermissionNeeded, useMayUse } from '../settings/DevicePermissions'
 import { refusedPermission, type DevicePermission } from '@ramu/shared/devicePermissions'
 
 const MAC = navigator.platform.toUpperCase().includes('MAC')
+/** How far a pressed pointer travels before it is a drag, in this window's pixels. */
+const DRAG_SLOP = 5
 /** Shortcuts that edit the page: select all, copy, cut, undo, redo, and word or line jumps with the arrows. */
 const SHORTCUTS = browserShortcuts()
 const PAGE_SHORTCUTS = /^([acxzy]|Arrow(Up|Down|Left|Right)|Backspace|Delete|Home|End)$/
@@ -386,15 +389,59 @@ export function HostBrowserView({
     reopenClosed: hasClosedTab(host.id, taskId) ? () => void reopenClosed() : undefined,
   }
   const page = useRef<HTMLDivElement | null>(null)
+  const picture = useRef<HTMLImageElement | null>(null)
+  // Holds the keyboard over the picture, so an input method and dead keys have a field to compose in.
+  const keys = useRef<HTMLTextAreaElement | null>(null)
+  const typeComposed = () => {
+    const field = keys.current
+    if (!field?.value) return
+    input({ kind: 'text', text: field.value.slice(0, 2000) })
+    field.value = ''
+  }
+  /** Where the pointer is on the page, as fractions of the picture shown. */
+  const pointOn = (event: { clientX: number; clientY: number }) => {
+    const box = picture.current?.getBoundingClientRect()
+    if (!box?.width || !box.height) return undefined
+    const clamp = (value: number) => Math.max(0, Math.min(1, value))
+    return {
+      x: clamp((event.clientX - box.left) / box.width),
+      y: clamp((event.clientY - box.top) / box.height),
+    }
+  }
+  // A press that moves is a drag, not the click the browser reports after it.
+  const press = useRef<{ x: number; y: number; point: { x: number; y: number } } | null>(null)
+  const dragged = useRef(false)
+  const zoom = useScreenZoom(!own)
+  const attachZoom = zoom.attach
+  const taps = useTapMarks()
+  const frameBox = useRef<HTMLDivElement | null>(null)
+  const attachFrame = useCallback(
+    (node: HTMLDivElement | null) => {
+      frameBox.current = node
+      attachZoom(node)
+    },
+    [attachZoom],
+  )
+  const clickAt = (event: { clientX: number; clientY: number }, button: 'left' | 'right' | 'middle', count = 1) => {
+    const point = pointOn(event)
+    if (!point) return
+    if (own) taps.mark(event, frameBox.current)
+    input({ kind: 'click', ...point, button, clickCount: count >= 2 ? 2 : 1 })
+  }
+  // The mouse's own back and forward buttons move the page's history, not the app's.
+  const historyButton = (button: number) =>
+    button === 3 ? ('back' as const) : button === 4 ? ('forward' as const) : null
   const wheelAction = useRef<(event: WheelEvent) => void>(() => {})
   wheelAction.current = (event) => {
     if (!own || busy) return
     event.preventDefault()
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? (image?.height ?? 768) : 1
+    const at = pointOn(event)
     input({
       kind: 'scroll',
       x: Math.max(-2000, Math.min(2000, event.deltaX * unit)),
       y: Math.max(-2000, Math.min(2000, event.deltaY * unit)),
+      ...(at ? { at } : {}),
     })
   }
   const wheelListener = useRef((event: WheelEvent) => wheelAction.current(event)).current
@@ -697,6 +744,9 @@ export function HostBrowserView({
           className="min-h-0 flex-1 overflow-auto bg-background outline-none"
           tabIndex={own ? 0 : -1}
           aria-label={t('Page')}
+          onFocus={(event) => {
+            if (own && event.target === event.currentTarget) keys.current?.focus({ preventScroll: true })
+          }}
           // Typing goes straight to the page, as in a browser: characters as text, editing keys and shortcuts such as
           // ⌘A as keys (on the page's own computer's shortcut key), and pasting as text.
           onKeyDown={(event) => {
@@ -729,23 +779,79 @@ export function HostBrowserView({
           }}
           ref={attachPage}
         >
-          {image ? (
-            <img
-              draggable={false}
-              alt={t('Browser page on the execution host')}
-              className="block w-full"
-              src={`data:${image.mimeType};base64,${image.data}`}
-              onClick={(event) => {
-                const bounds = event.currentTarget.getBoundingClientRect()
-                input({
-                  kind: 'click',
-                  x: Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width)),
-                  y: Math.max(0, Math.min(1, (event.clientY - bounds.top) / bounds.height)),
-                  button: 'left',
-                  clickCount: event.detail >= 2 ? 2 : 1,
-                })
+          {own && (
+            <textarea
+              ref={keys}
+              aria-label={t('Type on the page')}
+              className="sr-only"
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+              onInput={(event) => {
+                if (!(event.nativeEvent as InputEvent).isComposing) typeComposed()
               }}
+              onCompositionEnd={typeComposed}
             />
+          )}
+          {image ? (
+            <div ref={attachFrame} data-zoomed={zoom.zoomed || undefined} className="relative overflow-hidden">
+              <img
+                style={zoom.style}
+                ref={picture}
+                draggable={false}
+                alt={t('Browser page on the execution host')}
+                className="block w-full"
+                src={`data:${image.mimeType};base64,${image.data}`}
+                onPointerDown={(event) => {
+                  dragged.current = false
+                  const point = pointOn(event)
+                  press.current = event.button === 0 && point ? { x: event.clientX, y: event.clientY, point } : null
+                  if (!own) return
+                  keys.current?.focus({ preventScroll: true })
+                  event.preventDefault()
+                  if (press.current) event.currentTarget.setPointerCapture?.(event.pointerId)
+                }}
+                onPointerUp={(event) => {
+                  const start = press.current
+                  press.current = null
+                  const move = historyButton(event.button)
+                  if (move && own && tab)
+                    return void act(() => host.invoke('hostBrowser.history', taskId, tab.id, move))
+                  const end = pointOn(event)
+                  if (!start || !end || !tab?.canDrag) return
+                  if (Math.hypot(event.clientX - start.x, event.clientY - start.y) <= DRAG_SLOP) return
+                  dragged.current = true
+                  input({ kind: 'drag', ...start.point, toX: end.x, toY: end.y })
+                }}
+                onClick={(event) => {
+                  if (!dragged.current) clickAt(event, 'left', event.detail)
+                }}
+                onAuxClick={(event) => {
+                  if (event.button === 1) clickAt(event, 'middle')
+                }}
+                onContextMenu={(event) => {
+                  if (!own) return
+                  event.preventDefault()
+                  clickAt(event, 'right')
+                }}
+                onMouseDown={(event) => {
+                  if (own && historyButton(event.button)) event.preventDefault()
+                }}
+              />
+              {taps.marks}
+              {zoom.zoomed && (
+                <div className="absolute right-3 bottom-3">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="bg-popover text-popover-foreground shadow-sm ring-1 ring-border"
+                    onClick={zoom.reset}
+                  >
+                    {t('Fit screen')}
+                  </Button>
+                </div>
+              )}
+            </div>
           ) : !listed || busy || opening || !!tab ? (
             <div className="flex items-center justify-center gap-2 p-6 text-muted-foreground">
               <LoaderCircle size={15} className="spin [animation:spin_0.9s_linear_infinite]" aria-hidden />

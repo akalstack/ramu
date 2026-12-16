@@ -12076,6 +12076,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Not started yet': 'Belum dimulai',
   'Working toward its goal': 'Sedang mengerjakan goal-nya',
   'Undo all': 'Urungkan semua',
+  Rotate: 'Putar',
+  'Only a test device can be turned.': 'Hanya perangkat uji yang bisa diputar.',
+  'Type on the page': 'Ketik di halaman',
   'Cursor’s own goal mode is still unreliable, so it is off unless you turn it on here.':
     'Mode tujuan bawaan Cursor belum andal, jadi nonaktif kecuali Anda menyalakannya di sini.',
   'A goal runs on the provider’s own goal mode. Codex, Claude Code, OpenCode and Antigravity have one; Cursor’s is optional.':

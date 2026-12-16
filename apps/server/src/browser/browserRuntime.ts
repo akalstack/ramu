@@ -195,6 +195,8 @@ interface Tab {
   /** Identifies the last inspection; element references from an older one are refused. */
   snapshot: number
   observing: boolean
+  /** The agent's latest screenshot, which a click by coordinates is measured on. Any action spends it. */
+  shot?: { width: number; height: number; snapshot: number; generation: number }
   replacing: boolean
   respondingDialog: boolean
   /** The controlling person's own input still running. It never makes the tab look busy to that person. */
@@ -311,6 +313,7 @@ export class BrowserRuntime {
       ...(tab.blockedAt ? { blockedAt: tab.blockedAt } : {}),
       ...(tab.resting ? { resting: true } : {}),
       ...(tab.fit ? { fitted: true } : {}),
+      ...(tab.page.input ? { canDrag: true as const } : {}),
       ...(tab.viewport ? { viewport: tab.viewport } : {}),
       ...(tab.zoom && tab.zoom !== 1 ? { zoom: tab.zoom } : {}),
       ...(tab.colorScheme ? { colorScheme: tab.colorScheme } : {}),
@@ -1116,8 +1119,19 @@ export class BrowserRuntime {
   ): Promise<{ ok: boolean; reason?: string; scroll?: BrowserPageSnapshot['scroll'] }> {
     const tab = this.tab(id)
     this.assertOwner(tab, owner)
+    const shot = tab.shot
+    tab.shot = undefined
+    const byPoint = action.kind === 'click' && action.ref === undefined
+    if (action.kind === 'click' && action.ref === undefined) {
+      if (!shot || shot.snapshot !== tab.snapshot || shot.generation !== tab.lease.generation)
+        throw new BrowserError('stale-snapshot', 'Take a new screenshot first, then click a point on it.')
+      const { x, y } = action
+      if (!(x >= 0 && y >= 0 && x < shot.width && y < shot.height))
+        throw new BrowserError('stale-snapshot', `That point is outside the ${shot.width}×${shot.height} screenshot.`)
+      action = { ...action, x: x / shot.width, y: y / shot.height }
+    }
     const needsSnapshot =
-      action.kind === 'click' ||
+      (action.kind === 'click' && !byPoint) ||
       action.kind === 'hover' ||
       action.kind === 'drag' ||
       action.kind === 'type' ||
@@ -1172,6 +1186,7 @@ export class BrowserRuntime {
       if (this.tabs.get(id) !== tab || tab.lease.generation !== generation || tab.snapshot !== revision)
         throw new BrowserError('stale-snapshot', 'The page or its controller changed during capture. Capture again.')
       tab.lease = observed(tab.lease, runId)
+      tab.shot = { width: image.width, height: image.height, snapshot: revision, generation }
       return image
     } finally {
       tab.observing = false

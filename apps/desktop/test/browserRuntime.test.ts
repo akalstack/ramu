@@ -1230,3 +1230,22 @@ describe('low memory', () => {
     runtime.closeAll()
   })
 })
+
+it('clicks a point only on the run’s current screenshot, once, and never after a person had the page', async () => {
+  const { runtime, created } = setup()
+  const { tab } = await runtime.open(run, 'https://a.test')
+  const page = created[0]!.page
+  page.screenshot = async () => ({ mimeType: 'image/jpeg', data: 'AAAA', width: 200, height: 100 })
+  const click = { kind: 'click' as const, x: 50, y: 25 }
+  await expect(runtime.actForAgent(tab.id, run.runId, user, click)).rejects.toMatchObject({ code: 'stale-snapshot' })
+  await runtime.screenshotForAgent(tab.id, run.runId, user)
+  await runtime.actForAgent(tab.id, run.runId, user, click)
+  expect(page.act).toHaveBeenLastCalledWith({ kind: 'click', x: 0.25, y: 0.25 })
+  await expect(runtime.actForAgent(tab.id, run.runId, user, click)).rejects.toMatchObject({ code: 'stale-snapshot' })
+  await runtime.screenshotForAgent(tab.id, run.runId, user)
+  await expect(runtime.actForAgent(tab.id, run.runId, user, { ...click, x: 200 })).rejects.toThrow(/outside/)
+  await runtime.screenshotForAgent(tab.id, run.runId, user)
+  runtime.takeControl(tab.id, 'local')
+  await expect(runtime.actForAgent(tab.id, run.runId, user, click)).rejects.toThrow()
+  expect(page.act).toHaveBeenCalledTimes(1)
+})

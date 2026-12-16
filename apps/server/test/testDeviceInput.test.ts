@@ -69,3 +69,16 @@ it('holds a tap briefly, since switches ignore a touch that ends as it begins', 
   expect(waits).toEqual([60])
   expect(sent.map(({ body }) => body.type)).toEqual(['begin', 'end'])
 })
+
+it('holds a long press for as long as the person held it', async () => {
+  const { socket } = fakeSocket()
+  const waits: number[] = []
+  const input = new DeviceInput(
+    'ws://device',
+    'token',
+    () => socket,
+    async (ms) => void waits.push(ms),
+  )
+  await input.tap({ x: 0.5, y: 0.5 }, 900)
+  expect(waits).toEqual([900])
+})

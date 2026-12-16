@@ -283,7 +283,10 @@ it('returns a browser screenshot through MCP image content and keeps named profi
   const { client, messages } = await setup()
   const tabId = '8b360495-a21b-4bf6-9970-bc05cc2c1183'
   const image = await client.callTool({ name: 'browser_screenshot', arguments: { tabId } })
-  expect(image.content).toEqual([{ type: 'image', mimeType: 'image/jpeg', data: 'AA==' }])
+  expect(image.content).toEqual([
+    { type: 'image', mimeType: 'image/jpeg', data: 'AA==' },
+    { type: 'text', text: expect.stringContaining('"width"') },
+  ])
   expect(messages[0]).toMatchObject({
     threadId: 'thread',
     runId: expect.stringMatching(/^run-/),

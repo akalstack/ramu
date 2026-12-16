@@ -7,6 +7,7 @@ import { useRouter } from 'expo-router'
 import {
   ChevronLeft,
   ClipboardPaste,
+  RotateCw,
   Ellipsis,
   Hand,
   House,
@@ -27,7 +28,9 @@ import type { ComputerSessionSummary } from '@ramu/shared/api'
 import {
   computerControllerLabel,
   computerShortcuts,
+  longPress,
   needsHandoff,
+  turnedOrientation,
   sendComputerInput,
   testDeviceShortcuts,
   TEST_DEVICE_NAVIGATION,
@@ -50,6 +53,7 @@ import {
   useViewerMenu,
   type ViewerMenuItem,
 } from './ViewerChrome'
+import { useTapMarks } from './TapMarks'
 import { useComputerVideo, webrtc } from './useComputerVideo'
 import {
   blockedInputNotice,
@@ -347,11 +351,33 @@ function ComputerViewer({
   const typed = useRef<Promise<void>>(Promise.resolve())
   // One surface handles every touch: tap clicks, a double tap double-clicks, a held touch right-clicks, a drag scrolls,
   // hold-then-drag drags, and two fingers pinch or move the zoomed picture. Watching, one finger moves a zoomed picture.
-  const latest = useRef({ human, surface, area, view, send, followFocus, showBlocked })
-  latest.current = { human, surface, area, view, send, followFocus, showBlocked }
+  const taps = useTapMarks()
+  const latest = useRef({
+    mark: taps.mark,
+    human,
+    surface,
+    area,
+    view,
+    send,
+    followFocus,
+    showBlocked,
+    touchScreen: current.touch,
+  })
+  latest.current = {
+    mark: taps.mark,
+    human,
+    surface,
+    area,
+    view,
+    send,
+    followFocus,
+    showBlocked,
+    touchScreen: current.touch,
+  }
   type Touch = {
     start: { x: number; y: number }
     mode: 'pending' | 'hold' | 'scroll' | 'drag' | 'pan' | 'pinch'
+    at: number
     moved: { dx: number; dy: number }
     sent: { dx: number; dy: number; at: number }
     pinch?: { distance: number; center: { x: number; y: number }; zoom: number; pan: { x: number; y: number } }
@@ -366,7 +392,13 @@ function ComputerViewer({
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: (event) => {
         const start = { x: event.nativeEvent.locationX, y: event.nativeEvent.locationY }
-        const next: Touch = { start, mode: 'pending', moved: { dx: 0, dy: 0 }, sent: { dx: 0, dy: 0, at: 0 } }
+        const next: Touch = {
+          start,
+          at: Date.now(),
+          mode: 'pending',
+          moved: { dx: 0, dy: 0 },
+          sent: { dx: 0, dy: 0, at: 0 },
+        }
         next.timer = setTimeout(() => {
           if (touch.current === next && next.mode === 'pending' && latest.current.human) {
             next.mode = 'hold'
@@ -432,6 +464,7 @@ function ComputerViewer({
         const from = screenPoint(current.start, rect, surface)
         if (!from) return
         if (current.mode === 'scroll') return flushScroll(current)
+        if (current.mode !== 'drag') latest.current.mark(current.start.x, current.start.y)
         if (current.mode === 'drag') {
           const to = screenPoint(
             { x: current.start.x + current.moved.dx, y: current.start.y + current.moved.dy },
@@ -441,7 +474,11 @@ function ComputerViewer({
           if (to) void send({ kind: 'drag', fromX: from.x, fromY: from.y, toX: to.x, toY: to.y })
           return
         }
-        if (current.mode === 'hold') return send({ kind: 'click', ...from, button: 'right' })
+        // A touch screen takes the press as long as it was held; a computer's equivalent is the right button.
+        if (current.mode === 'hold') {
+          const pressed = longPress(latest.current.touchScreen, Date.now() - current.at)
+          return send({ kind: 'click', ...from, ...(pressed.longPressMs ? pressed : { button: 'right' as const }) })
+        }
         const now = Date.now()
         const previous = lastTap.current
         const double =
@@ -716,6 +753,7 @@ function ComputerViewer({
             </T>
           </View>
         )}
+        {taps.marks}
       </View>
       {device && !viewOnly ? (
         // The device's own buttons: a mirrored iPhone has no edge to swipe from and no Home button to press.
@@ -730,6 +768,26 @@ function ComputerViewer({
             paddingVertical: space.xs,
           }}
         >
+          {current.touch ? (
+            <ControlPill
+              icon={RotateCw}
+              label={t('Rotate')}
+              disabled={!keysReady}
+              size={TOOLBAR_PILL}
+              onPress={() =>
+                surface &&
+                void act(() =>
+                  io.current.invoke(
+                    chat.computerId,
+                    'computer.rotate',
+                    taskId,
+                    current.generation,
+                    turnedOrientation(surface),
+                  ),
+                )
+              }
+            />
+          ) : null}
           {TEST_DEVICE_NAVIGATION.map((entry) => (
             <ControlPill
               key={entry.id}

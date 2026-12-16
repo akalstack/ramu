@@ -433,6 +433,9 @@ function guestOperation(
     }
     return { ok: true }
   }
+  // A point from a screenshot, already a fraction of the viewport: the runtime checked the screenshot is current.
+  if (action.kind === 'click' && action.ref === undefined)
+    return { ok: true, points: [{ x: action.x * innerWidth, y: action.y * innerHeight }] }
   if (!old) return refuse('The page changed. Take a new snapshot first.')
   if (action.ref === undefined) return refuse('An element reference is required for this action.')
   const record = old.records[action.ref - 1]
