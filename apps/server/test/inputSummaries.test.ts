@@ -329,6 +329,7 @@ it('sends the threads a thread waits on with their titles and where they stand, 
         ]),
       awaitsApproval: () => false,
       startStopped: () => false,
+      parked: () => null,
     },
     lifecycleFacts: {
       refresh: () => {},
@@ -350,6 +351,61 @@ it('sends the threads a thread waits on with their titles and where they stand, 
       expect(settled?.waitingOn).toEqual([])
       expect(settled?.lifecycle?.state).not.toBe('waiting')
     }
+  } finally {
+    dispatcher.close()
+  }
+})
+
+it('lists a thread whose agent has not started with what it starts on, never the default provider', async () => {
+  const starts = {
+    provider: 'antigravity' as const,
+    model: 'claude-sonnet-5-5',
+    effort: 'high' as const,
+    access: 'full' as const,
+    autoFallback: true,
+  }
+  const dispatcher = createDispatcher({ userData: '/tmp/ramu-parked-settings', native: async () => null, send() {} }, {
+    workspace: {
+      getAppState: (_key: string, fallback: unknown) => fallback,
+      listTasks: () => [
+        { id: 'parked', title: 'Waits for room', projectId: 'p', status: 'idle' },
+        { id: 'plain', title: 'Never waited', projectId: 'p', status: 'idle' },
+      ],
+      threadBranches: async () => new Map(),
+    },
+    agents: {
+      helperSummaries: () => new Map(),
+      list: () => [],
+      listByTask: () => new Map(),
+      providerUses: () => new Map(),
+      turnStartedAt: () => null,
+      currentStep: () => null,
+      lastMessagePreview: () => null,
+      goalOf: () => null,
+      stoppedByPerson: () => false,
+      queuePaused: () => false,
+      queued: () => [],
+    },
+    threads: {
+      waitsOn: () => null,
+      waitedOn: () => new Map(),
+      awaitsApproval: () => false,
+      startStopped: () => false,
+      parked: (taskId: string) =>
+        taskId === 'parked'
+          ? { prompt: 'Fix it', settings: starts, messages: [], waiting: { kind: 'room', position: 1 } }
+          : null,
+    },
+    lifecycleFacts: { refresh: () => {}, read: () => undefined },
+  } as unknown as Services)
+  try {
+    const tasks = (await dispatcher.invoke('tasks.list', [])) as Task[]
+    const parked = tasks.find((task) => task.id === 'parked')
+    expect(parked?.startSettings).toEqual(starts)
+    expect(parked?.providers).toEqual(['antigravity'])
+    const plain = tasks.find((task) => task.id === 'plain')
+    expect(plain?.startSettings).toBeUndefined()
+    expect(plain?.providers).toEqual([])
   } finally {
     dispatcher.close()
   }

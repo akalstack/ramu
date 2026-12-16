@@ -1,4 +1,6 @@
 import { StartingBrief, useHostStart } from '../../../components/StartingThread'
+import { shownChat } from '../../../runtime/chatSettings'
+import { chosenLogin } from '@ramu/shared/chat/threadSettings'
 import { projectIdentity, useHostIdentities } from '../../../runtime/identities'
 import { ProjectIcon } from '../../../components/ProjectIcon'
 import { noteThreadHost } from '@ramu/shared/resources'
@@ -284,7 +286,15 @@ function ChatView({
 }) {
   const [approving, setApproving] = useState(approve)
   const tr = useSay()
-  const chat = useChat(id)
+  const listed = useChat(id)
+  // A thread waiting for room (or for the thread it starts after) shows its brief, and messages wait with it.
+  const parked = useParkedThread(listed)
+  const hostStart = useHostStart(listed)
+  // Until its agent starts, every part of the screen names what it starts on, never the default provider.
+  const chat = useMemo(
+    () => listed && shownChat(listed, parked.data, hostStart.data),
+    [listed, parked.data, hostStart.data],
+  )
   // A new approval comes up as its sheet by itself, once: closing it leaves the Approval needed chip to open it again.
   const waitingApproval = chat ? pendingApproval(chat)?.id : undefined
   useEffect(() => {
@@ -632,9 +642,6 @@ function ChatView({
   useEffect(() => {
     if (focused && chat?.computerId) noteThreadHost(chat.computerId)
   }, [focused, chat?.computerId])
-  // A thread waiting for room (or for the thread it starts after) shows its brief, and messages wait with it.
-  const parked = useParkedThread(chat)
-  const hostStart = useHostStart(chat)
   useEffect(() => {
     if (focused && hasNotice && chat) store.acknowledge(chat.id)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [focused, hasNotice, chat?.id] by design; the values it reads beyond these are current as of that run
@@ -1981,7 +1988,7 @@ function ChatView({
             hosts={[chat.computerId]}
             open={usageOpen}
             onClose={() => setUsageOpen(false)}
-            chosen={{ provider: chat.provider, accountId: chat.settings?.accountId }}
+            chosen={chat.settings ? chosenLogin(chat.settings, !!chat.sessionId) : undefined}
             context={
               <View style={{ padding: space.m }}>
                 <ContextMeter computerId={chat.computerId} sessionId={chat.sessionId} />
@@ -2618,6 +2625,7 @@ function ChatView({
                           offline={offline}
                           restore={restore}
                           limited={!!limit && !running}
+                          loginPending={!chat.sessionId}
                           resumeLabel={
                             limit && !stopped ? (limit.action === 'resume' ? t.resume : t.tryAgain) : undefined
                           }

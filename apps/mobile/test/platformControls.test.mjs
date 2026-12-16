@@ -464,6 +464,10 @@ function load(file, os, given = {}, globals = {}) {
         return load('../../../packages/shared/src/archivedThreads.ts', os, {}, globals)
       if (id === './archivedThreads' || id.endsWith('/runtime/archivedThreads'))
         return load('runtime/archivedThreads.ts', os, overrides, globals)
+      if (id === '@ramu/shared/chat/threadSettings')
+        return load('../../../packages/shared/src/chat/threadSettings.ts', os, {}, globals)
+      if (id === './chatSettings' || id.endsWith('/runtime/chatSettings'))
+        return load('runtime/chatSettings.ts', os, {}, globals)
       if (id === '@ramu/shared/chat/routeStale')
         return load('../../../packages/shared/src/chat/routeStale.ts', os, {}, globals)
       if (id === '@ramu/shared/chat/messagePreview')
@@ -7821,6 +7825,7 @@ for (const os of ['ios', 'android']) {
       '@ramu/shared/deviceOs': load('../../../packages/shared/src/deviceOs.ts', os),
       '@ramu/shared/chat/threadStatus': status,
       '@ramu/shared/chat/threadProviders': providers,
+      '../runtime/chatSettings': load('runtime/chatSettings.ts', os),
       '@ramu/shared/chat/threadRowFact': load('../../../packages/shared/src/chat/threadRowFact.ts', os, {
         '../workspaceDefaults': workspaceDefaults,
         '../i18n': { ordinal: (position) => ({ ordinal: position }) },

@@ -11260,6 +11260,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Message this thread. It reads it after the first message when it starts.':
     'Kirim pesan ke thread ini. Ia membacanya setelah pesan pertama saat mulai.',
   'Sends when it starts': 'Terkirim saat mulai',
+  'Login chosen when it starts': 'Login dipilih saat mulai',
   after: 'setelah',
   'waiting for room': 'menunggu ruang',
   'Sends when it starts · waiting for room': 'Terkirim saat mulai · menunggu ruang',
