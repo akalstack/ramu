@@ -574,3 +574,24 @@ it('shows that a one-line row under a chat is pinned, and offers to pin a chat b
   expect(chat).toContain('aria-label="Pin chat"')
   expect(chat).not.toContain('Pin thread')
 })
+
+it('gives a chat row a one-click Archive with its Undo, and never Mark done', async () => {
+  state.host = { id: 'local', status: 'connected' }
+  const chat = { ...task, projectId: NO_PROJECT, channel: { id: 'ramu-chat', name: 'Ramu', inApp: true } } as Task
+  state.store = { ...remoteStore(), tasks: [chat] }
+  const buttons = elements(TaskRow({ task: chat }))
+  expect(buttons.some((node) => node.props['aria-label'] === 'Mark thread done')).toBe(false)
+  const archive = buttons.find((node) => node.props['aria-label'] === 'Archive chat')!
+  ;(archive.props.onClick as (e: { stopPropagation(): void }) => void)({ stopPropagation() {} })
+  await vi.waitFor(() => expect(state.hostInvoke).toHaveBeenCalledWith('tasks.archive', 'same-id', true))
+  expect(state.hostChange).toHaveBeenLastCalledWith(
+    'same-id',
+    { status: 'archived' },
+    expect.any(Function),
+    'same-id:archive',
+  )
+  // A thread row keeps its Mark done and gets no Archive button.
+  const threadButtons = elements(TaskRow({ task }))
+  expect(threadButtons.some((node) => node.props['aria-label'] === 'Archive chat')).toBe(false)
+  expect(threadButtons.some((node) => node.props['aria-label'] === 'Mark thread done')).toBe(true)
+})

@@ -353,7 +353,7 @@ export function TaskRow({
     sharedWorktree,
     hostName: computers?.computers.find((computer) => computer.id === host.id)?.name,
   })
-  const { togglePin, markDone, reopen, unarchive } = menu.actions
+  const { togglePin, markDone, reopen, unarchive, archive } = menu.actions
   const naming = menu.naming
 
   const group = selected && picked.size > 1 && bulk ? bulk.pick(picked) : null
@@ -468,7 +468,23 @@ export function TaskRow({
           {task.pinnedAt ? <PinOff size={14} /> : <Pin size={14} />}
         </Button>
       )}
-      {/* A chat is talked to, never finished: its row offers no Mark done, as its menu does not. */}
+      {/* A chat is talked to, never finished: its row offers no Mark done, as its menu does not, but Archive in one click. */}
+      {!kept && !archived && isConversation(task) && (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className={ICON_BUTTON_CLASS}
+          disabled={unavailable}
+          aria-label={t('Archive chat')}
+          title={t('Archive')}
+          onClick={(e) => {
+            e.stopPropagation()
+            void archive()
+          }}
+        >
+          <Archive size={14} />
+        </Button>
+      )}
       {!kept && (archived || !isConversation(task)) && (
         <Button
           variant="ghost"
