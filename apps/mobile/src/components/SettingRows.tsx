@@ -602,7 +602,8 @@ function ProvidersRow({
       <View style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
         <RowLabel title={say(row.title)} help={row.help && say(row.help)} />
       </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s, padding: space.l, paddingTop: space.m }}>
+      {/* One full-width row each: two to a line left no room for a name beside its mark and switch. */}
+      <View style={{ gap: space.s, padding: space.l, paddingTop: space.m }}>
         {AGENT_PROVIDERS.map((provider) => {
           const on = !list.length || list.includes(provider)
           const change = (next: boolean) =>
@@ -615,8 +616,6 @@ function ProvidersRow({
               disabled={disabled}
               onPress={() => change(!on)}
               style={{
-                flexGrow: 1,
-                flexBasis: '45%',
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: space.s,
@@ -931,7 +930,7 @@ export function HostNotice({ host, name, children }: { host: Host; name?: string
   return (
     <View style={{ padding: space.xl, gap: space.m, alignItems: 'center' }}>
       {state.status === 'loading' ? <Spinner /> : null}
-      <T tone="text2" style={{ textAlign: 'center', lineHeight: 21 }}>
+      <T tone="text2" style={{ textAlign: 'center' }}>
         {state.status === 'loading'
           ? name
             ? say('Loading settings from {0}…', { 0: name })

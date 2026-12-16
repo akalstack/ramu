@@ -93,7 +93,7 @@ export function ScopedChoiceRow<V extends string>({
 /** A note inside the card, lined up with the row's title and controls rather than with text under a card. */
 function CardNote({ children }: { children: string }) {
   return (
-    <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.s, lineHeight: 18 }}>
+    <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
       {children}
     </T>
   )

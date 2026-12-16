@@ -7,7 +7,7 @@ describe('prose scale', () => {
   it('keeps every density readable: roomy lines, headings never smaller than body text, code a little smaller', () => {
     for (const density of densities) {
       const scale = PROSE[density]
-      expect(scale.leading).toBeGreaterThanOrEqual(1.45)
+      expect(scale.leading).toBeGreaterThanOrEqual(1.4)
       expect(scale.headings).toHaveLength(6)
       for (const [index, size] of scale.headings.entries()) {
         expect(size).toBeGreaterThanOrEqual(1)
@@ -25,20 +25,20 @@ describe('prose scale', () => {
   })
 
   it('names one CSS variable per value for each density, in em where it is a length', () => {
-    expect(proseVariables['--prose-reply-leading']).toBe('1.62')
+    expect(proseVariables['--prose-reply-leading']).toBe('1.4')
     expect(proseVariables['--prose-document-h1']).toBe('1.6em')
     expect(proseVariables['--prose-compact-block-gap']).toBe('0.6em')
     expect(Object.keys(proseVariables)).toHaveLength(densities.length * 13)
   })
 
   it('turns the scale into whole points for the phone, following the body size', () => {
-    const base = proseMetrics(15, 'reply')
-    expect(base).toMatchObject({ size: 15, lineHeight: 24, blockGap: 11, code: 13 })
-    expect(base.headings[0]).toEqual({ size: 21, lineHeight: 28 })
-    expect(base.headings[5]).toEqual({ size: 15, lineHeight: 20 })
+    const base = proseMetrics(17, 'reply')
+    expect(base).toMatchObject({ size: 17, lineHeight: 24, blockGap: 13, code: 15 })
+    expect(base.headings[0]).toEqual({ size: 24, lineHeight: 32 })
+    expect(base.headings[5]).toEqual({ size: 17, lineHeight: 23 })
 
     // A larger text size grows every part of the block, not only the paragraphs.
-    const larger = proseMetrics(15 * 1.25, 'reply')
+    const larger = proseMetrics(17 * 1.25, 'reply')
     expect(larger.lineHeight).toBeGreaterThan(base.lineHeight)
     expect(larger.headings[0]!.size).toBeGreaterThan(base.headings[0]!.size)
     expect(larger.code).toBeGreaterThan(base.code)

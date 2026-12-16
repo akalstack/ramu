@@ -511,7 +511,7 @@ function AccountRow({
       <BrandIcon brand={brand} size={16} />
       <View style={{ flex: 1, gap: 2 }}>
         <T weight="500">{title}</T>
-        <T size={font.caption} tone={need ? 'need' : 'text2'} style={{ lineHeight: 18 }}>
+        <T size={font.caption} tone={need ? 'need' : 'text2'}>
           {detail}
         </T>
       </View>
@@ -565,7 +565,7 @@ function TokenSheet({
   return (
     <Sheet open onClose={close} title={replacing ? say('Replace credential') : say(copy.title)}>
       <View style={{ paddingHorizontal: space.l, gap: space.m }}>
-        <T size={font.caption} tone="text2" style={{ lineHeight: 18 }}>
+        <T size={font.caption} tone="text2">
           {say(copy.instructions)}
         </T>
         <ScopeList host={form.service} />
@@ -605,7 +605,7 @@ function TokenSheet({
           returnKeyType="done"
           onSubmitEditing={() => void save()}
         />
-        <T size={font.caption} tone="text2" style={{ lineHeight: 18 }}>
+        <T size={font.caption} tone="text2">
           {say('The host checks the token, keeps it in its credential store and sends it only to {0}.', {
             0: say('this server'),
           })}

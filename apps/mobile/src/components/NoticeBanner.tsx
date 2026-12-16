@@ -157,10 +157,10 @@ export function NoticeBanner() {
             >
               <Bell size={16} color={c.accent} />
               <View style={{ flex: 1, gap: 1 }}>
-                <T size={font.control} weight="600" numberOfLines={1}>
+                <T size={font.rowTitle} weight="600" numberOfLines={1}>
                   {shown.title}
                 </T>
-                <T size={font.caption} tone="text2" numberOfLines={1}>
+                <T size={font.rowSecondary} tone="text2" numberOfLines={1}>
                   {computer ? `${computer} · ${say(shown.body)}` : say(shown.body)}
                 </T>
               </View>
