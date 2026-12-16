@@ -115,6 +115,7 @@ export function useThreadMenu(input: ThreadMenuInput): {
     markDone(): Promise<void>
     reopen(): Promise<boolean>
     unarchive(): Promise<boolean>
+    archive(): Promise<void>
   }
 } {
   const { task, host, store, onScreen, unavailable } = input
@@ -352,7 +353,7 @@ export function useThreadMenu(input: ThreadMenuInput): {
       )}
     </>
   )
-  return { entries: shown, dialogs, naming, actions: { togglePin, markDone, reopen, unarchive } }
+  return { entries: shown, dialogs, naming, actions: { togglePin, markDone, reopen, unarchive, archive } }
 }
 
 /**

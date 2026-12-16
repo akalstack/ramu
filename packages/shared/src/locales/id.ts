@@ -11895,6 +11895,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Move {0}': 'Pindahkan {0}',
   'Pin chat': 'Sematkan chat',
   'Unpin chat': 'Lepas sematan chat',
+  'Archive chat': 'Arsipkan chat',
   'Arrange': 'Susun',
   'Arrange…': 'Susun…',
   'Under {0}': 'Di bawah {0}',
