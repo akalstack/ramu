@@ -19,14 +19,27 @@ export function TranscriptCard({
   label,
   children,
   style,
+  wash,
 }: {
+  /** A thread still going or owed an answer, so its card never reads like a finished one. */
+  wash?: 'accent' | 'need' | null
   label?: string
   children: ReactNode
   style?: StyleProp<ViewStyle>
 }) {
+  const { c } = useTheme()
   return (
     <View accessibilityLabel={label} style={[{ marginVertical: space.s }, style]}>
-      <Card style={{ paddingBottom: space.xs }}>{children}</Card>
+      <Card style={{ overflow: 'hidden' }}>
+        <View
+          style={{
+            paddingBottom: space.xs,
+            backgroundColor: wash === 'need' ? c.needWash : wash === 'accent' ? c.accentWash : undefined,
+          }}
+        >
+          {children}
+        </View>
+      </Card>
     </View>
   )
 }
@@ -45,7 +58,13 @@ export function CardHeader({
   trailing,
   onPress,
   hint,
+  muted = false,
+  menu,
 }: {
+  /** The card's ⋯ button, at the far right. */
+  menu?: ReactNode
+  /** What the card is about has settled: its title reads quieter. */
+  muted?: boolean
   icon: ReactNode
   title: ReactNode
   meta?: string
@@ -56,18 +75,33 @@ export function CardHeader({
   onPress?: () => void
   hint?: string
 }) {
-  return (
+  const header = (
     <Pressable
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityHint={hint}
-      style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.s, padding: space.m, paddingBottom: space.s }}
+      style={{
+        flex: 1,
+        minWidth: 0,
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        gap: space.s,
+        padding: space.m,
+        paddingBottom: space.s,
+        ...(menu ? { paddingRight: 0 } : null),
+      }}
     >
       <View style={{ width: 16, height: 20, alignItems: 'center', justifyContent: 'center' }}>{icon}</View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.s }}>
-          <T size={font.control} weight="600" numberOfLines={2} style={{ flexShrink: 1 }}>
+          <T
+            size={font.control}
+            weight={muted ? '400' : '600'}
+            tone={muted ? 'text2' : 'text'}
+            numberOfLines={2}
+            style={{ flexShrink: 1 }}
+          >
             {title}
           </T>
           <View style={{ flex: 1 }} />
@@ -89,6 +123,13 @@ export function CardHeader({
         {meta || mark ? <ThreadDetails provider={mark} words={meta ?? ''} lines={1} /> : null}
       </View>
     </Pressable>
+  )
+  // Beside the header rather than inside it, so the two presses stay apart.
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+      {header}
+      {menu ? <View style={{ marginTop: space.s, marginRight: space.xs }}>{menu}</View> : null}
+    </View>
   )
 }
 

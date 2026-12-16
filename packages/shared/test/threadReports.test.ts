@@ -48,7 +48,7 @@ it('shows a thread that reported twice once, keeping what only the first carried
 
 it('says a thread that reported and started again is working again', () => {
   expect(reportStateLabel(report('completed'), 'working')).toBe('Working again')
-  expect(reportStateLabel(report('completed'), 'done')).toBe('Done')
+  expect(reportStateLabel(report('completed'), 'done')).toBe('Finished')
   // Answering its question is what it was waiting for.
   expect(reportStateLabel(report('needs-input'), 'working')).toBe('Working')
 })
