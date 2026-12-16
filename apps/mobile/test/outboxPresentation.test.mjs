@@ -18,6 +18,7 @@ function load({ online = true, setState = () => {}, native = {} } = {}) {
       exports: module.exports,
       require: (id) => {
         if (id === 'react/jsx-runtime') return require(id)
+        if (id === '@ramu/shared/systemErrors') return { plainSystemError: () => null }
         if (id === 'react') return { useState: () => [false, setState], useEffect() {} }
         if (id === 'react-native' && Object.keys(native).length) return native
         if (id === '../runtime/store') return { useStore: () => ({ language: 'en', isOnline: () => online }) }
@@ -61,17 +62,29 @@ test('one held on the phone says why in the same footer line, which offers cance
   const [cancel] = tree.props.status.props.children
   assert.equal(cancel.props.accessibilityRole, 'button')
   assert.equal(cancel.props.accessibilityLabel, 'Waiting to send: Hello. Tap to cancel')
-  const line = cancel.props.children[1]
-  // One line: a long host name is cut short instead of growing the row.
+  const [, line, action] = cancel.props.children
+  // One line: a long host name is cut short instead of growing the row, and Cancel is apart so it is never cut.
   assert.equal(line.props.numberOfLines, 1)
-  assert.match(words(line), /^Waiting · sends when Mac is back · Cancel$/)
+  assert.equal(words(line), 'Sends when Mac is back')
+  assert.match(words(action), /^· ?Cancel$/)
 })
 
-test('a delivery in doubt keeps its reason in view and stays cancellable', () => {
+test('a delivery in doubt is one line, stays cancellable and keeps its reason under Details', () => {
   for (const state of ['uncertain', 'refused']) {
-    const [cancel] = footer(true, state).props.status.props.children
+    const shown = []
+    const tree = load({
+      native: { Alert: { alert: (...args) => shown.push(args) }, Pressable: 'Pressable', View: 'View' },
+    }).OutboxFooter({
+      item: { id: 'a', text: 'Hello', state, mode: 'send', error: 'Archived. Restore it first.' },
+      computer: 'Mac',
+      onEdit() {},
+    })
+    const [cancel, details] = tree.props.status.props.children
     assert.equal(cancel.props.accessibilityRole, 'button')
-    assert.ok(cancel.props.children[1].props.numberOfLines > 1)
+    assert.equal(cancel.props.children[1].props.numberOfLines, 1)
+    assert.equal(details.props.title, 'Details')
+    details.props.onPress()
+    assert.match(shown[0][1], /Archived\. Restore it first\./)
   }
 })
 

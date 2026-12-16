@@ -2395,6 +2395,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Queued message actions': 'Aksi pesan dalam antrean',
   'Drop this waiting message': 'Buang pesan yang menunggu ini',
   'Sends after the current step': 'Terkirim setelah langkah ini selesai',
+  'After this step': 'Setelah langkah ini',
   'Move to the queue': 'Pindahkan ke antrean',
   'Cancel message': 'Batalkan pesan',
   'Open in the browser pane. ⌘-click for your browser.': 'Buka di panel browser. ⌘-klik untuk browser kamu.',
@@ -8156,7 +8157,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Sending: {0}': 'Mengirim: {0}',
   'Waiting to send: {0}. Tap to cancel': 'Menunggu dikirim: {0}. Ketuk untuk membatalkan',
   'Check delivery on host': 'Periksa pengiriman di host',
-  'sends when {0} is back': 'terkirim saat {0} kembali',
   'Paste into host terminal?': 'Tempel ke terminal host?',
   'Stop the running command?': 'Hentikan perintah yang berjalan?',
   'Closing this terminal ends what is running in it.':

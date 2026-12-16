@@ -1,7 +1,7 @@
 import { View } from 'react-native'
-import { ListPlus, Send, X } from '../icons'
+import { ListPlus, X } from '../icons'
 import type { QueuedMessage } from '@ramu/shared/types'
-import { font } from '../theme'
+import { font, space } from '../theme'
 import { useSay } from '../i18n'
 import { visibleText } from '../runtime/transcript'
 import { Button, IconButton, T } from './ui'
@@ -31,27 +31,24 @@ export function PendingSteerFooter({
       text={visibleText(message.text)}
       copyLabel={say('Copy message')}
       status={
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, paddingRight: 2, maxWidth: '86%' }}>
-          {/* Two lines and the button stay within the footer's height, so delivery does not move what is under it. */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, paddingRight: 2, flexShrink: 1 }}>
+          {/* One line at the footer's height, so delivery does not move what is under it. The visible words are short
+           * enough to sit beside Send now on a narrow phone; a screen reader hears the whole sentence. */}
           <T
             size={font.caption}
             tone="text2"
-            numberOfLines={2}
-            style={{ flexShrink: 1, textAlign: 'right', lineHeight: 14 }}
+            numberOfLines={1}
+            style={{ flexShrink: 1 }}
+            {...(message.sending || message.held ? {} : { accessibilityLabel: say('Sends after the current step') })}
           >
-            {message.sending
-              ? say('Sending…')
-              : message.held
-                ? say('Held while editing')
-                : say('Sends after the current step')}
+            {message.sending ? say('Sending…') : message.held ? say('Held while editing') : say('After this step')}
           </T>
           {!message.sending && !message.held && onSendNow ? (
             <Button
               kind="ghost"
               size="sm"
-              icon={Send}
               title={say('Send now')}
-              style={{ minHeight: 28, paddingVertical: 0 }}
+              style={{ minHeight: 28, paddingVertical: 0, paddingHorizontal: space.s }}
               accessibilityHint={say('Send it now, without waiting for the running tool')}
               onPress={onSendNow}
             />
