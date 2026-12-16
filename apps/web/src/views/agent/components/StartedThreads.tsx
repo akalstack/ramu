@@ -47,7 +47,7 @@ import {
   reportPullRequests,
 } from '@ramu/shared/chat/threadReport'
 import { pullRequestRepo, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
-import { cardAgent, leadProvider, startedView, threadModelWords, type StartedPhase } from '@ramu/shared/chat/threadCard'
+import { cardAgent, leadProvider, startedView, threadModelWords } from '@ramu/shared/chat/threadCard'
 import { cn } from 'cn'
 import { providerName } from '@ramu/shared/providers/providers'
 import { ProviderIcon } from '../../../models/ProviderIcon'
@@ -262,14 +262,6 @@ export function ThreadsStartedCard({ threads, request }: { threads: StartedThrea
   )
 }
 
-/** The wash behind a thread still going or owed an answer, so it never reads like a finished one. */
-const ONGOING_WASH: Partial<Record<StartedPhase, string>> = {
-  starting: 'bg-brand-wash',
-  working: 'bg-brand-wash',
-  waiting: 'bg-brand-wash',
-  'needs-you': 'bg-(--need-wash)',
-}
-
 /** A reason longer than this is clamped until opened. */
 const LONG_REASON = 90
 
@@ -342,7 +334,7 @@ function StartedRow({ thread, review }: { thread: StartedThread; review: boolean
   const expandable = !!view.detail || (view.reason?.length ?? 0) > LONG_REASON
   return (
     <li
-      className={cn('group/started flex min-w-0 gap-2 rounded-(--radius-s) px-2 py-1.5', ONGOING_WASH[view.phase])}
+      className="group/started flex min-w-0 gap-2 rounded-(--radius-s) px-2 py-1.5 hover:bg-hover"
       data-phase={view.phase}
     >
       <span className="grid h-5 w-4 flex-none place-items-center" aria-hidden="true">

@@ -23,12 +23,12 @@ import { useWorkspace } from '../../workspace/workspace'
 import { ipcQueryKeyOn } from '../../dataQueries'
 import { queryInvokerFor } from '../../git/hostQuery'
 import { FileRowLabel } from '../FileRow'
-import { ICON_BUTTON_CLASS, REPO_TREE_CLASS, TREE_CHILDREN_CLASS, TREE_ROOT_CLASS } from './constants'
-import { TreeCaret } from './TreeCaret'
+import { ICON_BUTTON_CLASS, TREE_CHILDREN_CLASS } from './constants'
+import { OverlayScrollArea } from '@/components/overlay-scroll-area'
+import { SectionFrame } from '@/components/stacked-sections'
 
-/** How often an open scratchpad is read again while its agent may be writing there; nothing watches it for changes. */
-const OPEN_REFRESH_MS = 4000
-const CLOSED_REFRESH_MS = 30_000
+/** How often the scratchpad is read again while its agent may be writing there; nothing watches it for changes. */
+const REFRESH_MS = 6000
 
 type Pending =
   | { kind: 'delete'; file: ScratchpadFile }
@@ -36,53 +36,35 @@ type Pending =
   | { kind: 'move'; file: ScratchpadFile; repoId: string; target: string }
 
 /**
- * The thread's scratchpad under its folders: what its agent made along the way (scripts, logs, drafts), kept out of
- * the project. Files open in the file viewer; each can be copied as a path, shown in Finder, moved into the project or
- * deleted, and the whole scratchpad cleared. A host from before scratchpads, or a context that is no thread, shows
- * nothing.
+ * The thread's scratchpad: what its agent made along the way (scripts, logs, drafts), kept out of the project. It
+ * lists here, or nothing for a host from before scratchpads or a context that is no thread.
  */
-export function ScratchpadTree({ taskId, bindings }: { taskId: string; bindings: RepositoryBinding[] }) {
+export function useScratchpad(taskId: string) {
   const host = useHost()
-  const [open, setOpen] = useState(false)
   const query = useQuery({
     queryKey: ipcQueryKeyOn(host.id, 'scratchpad.list', taskId),
     queryFn: () => queryInvokerFor(host.id)('scratchpad.list', taskId),
     retry: false,
-    refetchInterval: open ? OPEN_REFRESH_MS : CLOSED_REFRESH_MS,
+    refetchInterval: REFRESH_MS,
   })
   useEffect(() => {
     const refresh = () => void query.refetch()
     window.addEventListener('ramu:refresh-explorer', refresh)
     return () => window.removeEventListener('ramu:refresh-explorer', refresh)
   })
-  // An older host has no scratchpad to list, and a project view has no thread of its own.
-  if (!query.data) return null
-  return (
-    <ScratchpadSection
-      taskId={taskId}
-      bindings={bindings}
-      listing={query.data}
-      open={open}
-      setOpen={setOpen}
-      refresh={() => void query.refetch()}
-    />
-  )
+  return { listing: query.data, refresh: () => void query.refetch() }
 }
 
-/** The scratchpad's section once the host has listed it. */
+/** The scratchpad's section once the host has listed it; a stacked section of the Files tree. */
 export function ScratchpadSection({
   taskId,
   bindings,
   listing,
-  open,
-  setOpen,
   refresh,
 }: {
   taskId: string
   bindings: RepositoryBinding[]
   listing: ScratchpadListing
-  open: boolean
-  setOpen: (update: (open: boolean) => boolean) => void
   refresh: () => void
 }) {
   useLanguage()
@@ -232,23 +214,16 @@ export function ScratchpadSection({
     : formatSize(listing.bytes)
 
   return (
-    <div className={`${REPO_TREE_CLASS} -mx-2 mb-0 flex-none border-t border-(--line) px-2 pt-1`} data-scratchpad>
-      {context.menu}
-      <div className="flex items-center gap-0.5">
-        <Button
-          variant="tree"
-          className={`${TREE_ROOT_CLASS} min-w-0 flex-1`}
-          aria-expanded={open}
-          onClick={() => setOpen((current) => !current)}
-          onContextMenu={(event) => {
-            setTarget(null)
-            context.onContextMenu(event)
-          }}
-          title={`${t('Scripts, logs and drafts the agent keeps outside the project')}\n${used}`}
-        >
-          <TreeCaret open={open} />
-          <FilePenLine size={14} className="flex-none text-muted-foreground" />
-          <span className="strong font-semibold text-foreground">{t('Scratchpad')}</span>
+    <SectionFrame
+      label={t('Scratchpad')}
+      icon={<FilePenLine size={14} className="flex-none text-muted-foreground" />}
+      title={`${t('Scripts, logs and drafts the agent keeps outside the project')}\n${used}`}
+      onContextMenu={(event) => {
+        setTarget(null)
+        context.onContextMenu(event)
+      }}
+      meta={
+        <>
           <span
             className={`min-w-4 flex-none rounded-(--radius-xs) bg-fill px-1 text-center text-micro tabular-nums ${listing.full ? 'text-need' : 'text-muted-foreground'}`}
             aria-label={listing.count === 1 ? t('1 file') : t('{0} files', { 0: listing.count })}
@@ -262,7 +237,9 @@ export function ScratchpadSection({
               {formatSize(listing.bytes)}
             </span>
           )}
-        </Button>
+        </>
+      }
+      actions={
         <Menu
           label={t('Scratchpad actions')}
           icon={<MoreHorizontal size={14} />}
@@ -270,64 +247,65 @@ export function ScratchpadSection({
           align="end"
           items={folderItems}
         />
-      </div>
-      {open && (
-        <div
-          className={`${TREE_CHILDREN_CLASS} max-h-[38vh] overflow-y-auto pb-1`}
-          style={{ '--tree-guide-left': '14px' } as CSSProperties}
-        >
-          {listing.full && (
-            <p className="text-caption text-need py-1 pl-5 pr-2 leading-[1.45]" role="status">
-              {t('The scratchpad is full ({0}). Its agent is told to clear room; delete files here to make some.', {
-                0: used,
-              })}
-            </p>
-          )}
-          {listing.files.length === 0 ? (
-            <p className="muted text-muted-foreground text-caption py-1 pl-5 pr-2 leading-[1.45]">
-              {t('Empty. The agent puts helper scripts, logs, downloads and drafts here instead of the project.')}
-            </p>
-          ) : (
-            listing.files.map((file) => (
-              <Button
-                key={file.path}
-                variant="tree"
-                data-path={`${SCRATCHPAD_REPO}:${file.path}`}
-                className="tree-row [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:none] flex items-center h-7 min-h-7 rounded-(--radius-s) gap-1.5 whitespace-nowrap w-full bg-transparent [border:none] p-[3px_8px_3px_20px] text-left justify-start text-foreground"
-                title={`${file.path}\n${formatSize(file.bytes)} · ${new Date(file.modifiedAt).toLocaleString()}`}
-                onClick={() => openFile(file, true)}
-                onDoubleClick={() => openFile(file, false)}
-                onContextMenu={(event) => {
-                  setTarget(file)
-                  context.onContextMenu(event)
-                }}
-                onKeyDown={(event) => {
-                  setTarget(file)
-                  context.onKeyDown(event)
-                }}
-              >
-                <FileRowLabel
-                  path={file.path}
-                  name={visibleName(file.path.slice(file.path.lastIndexOf('/') + 1))}
-                  dir={file.path.includes('/') ? file.path.slice(0, file.path.lastIndexOf('/')) : undefined}
-                  gutter={false}
-                />
-                <span className="ml-auto flex-none pl-2 text-micro tabular-nums text-muted-foreground">
-                  {formatSize(file.bytes)} · {timeAgo(file.modifiedAt)}
-                </span>
-              </Button>
-            ))
-          )}
-          {listing.count > listing.files.length && (
-            <p className="muted text-muted-foreground text-caption py-1 pl-5">
-              {t('Showing the newest {0} of {1} files.', {
-                0: listing.files.length.toLocaleString(),
-                1: listing.count.toLocaleString(),
-              })}
-            </p>
-          )}
-        </div>
-      )}
+      }
+    >
+      {context.menu}
+      {
+        <OverlayScrollArea className="min-h-0 flex-1" contentClassName="px-2 pb-1">
+          <div className={TREE_CHILDREN_CLASS} style={{ '--tree-guide-left': '14px' } as CSSProperties}>
+            {listing.full && (
+              <p className="text-caption text-need py-1 pl-5 pr-2 leading-[1.45]" role="status">
+                {t('The scratchpad is full ({0}). Its agent is told to clear room; delete files here to make some.', {
+                  0: used,
+                })}
+              </p>
+            )}
+            {listing.files.length === 0 ? (
+              <p className="muted text-muted-foreground text-caption py-1 pl-5 pr-2 leading-[1.45]">
+                {t('Empty. The agent puts helper scripts, logs, downloads and drafts here instead of the project.')}
+              </p>
+            ) : (
+              listing.files.map((file) => (
+                <Button
+                  key={file.path}
+                  variant="tree"
+                  data-path={`${SCRATCHPAD_REPO}:${file.path}`}
+                  className="tree-row [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:none] flex items-center h-7 min-h-7 rounded-(--radius-s) gap-1.5 whitespace-nowrap w-full bg-transparent [border:none] p-[3px_8px_3px_20px] text-left justify-start text-foreground"
+                  title={`${file.path}\n${formatSize(file.bytes)} · ${new Date(file.modifiedAt).toLocaleString()}`}
+                  onClick={() => openFile(file, true)}
+                  onDoubleClick={() => openFile(file, false)}
+                  onContextMenu={(event) => {
+                    setTarget(file)
+                    context.onContextMenu(event)
+                  }}
+                  onKeyDown={(event) => {
+                    setTarget(file)
+                    context.onKeyDown(event)
+                  }}
+                >
+                  <FileRowLabel
+                    path={file.path}
+                    name={visibleName(file.path.slice(file.path.lastIndexOf('/') + 1))}
+                    dir={file.path.includes('/') ? file.path.slice(0, file.path.lastIndexOf('/')) : undefined}
+                    gutter={false}
+                  />
+                  <span className="ml-auto flex-none pl-2 text-micro tabular-nums text-muted-foreground">
+                    {formatSize(file.bytes)} · {timeAgo(file.modifiedAt)}
+                  </span>
+                </Button>
+              ))
+            )}
+            {listing.count > listing.files.length && (
+              <p className="muted text-muted-foreground text-caption py-1 pl-5">
+                {t('Showing the newest {0} of {1} files.', {
+                  0: listing.files.length.toLocaleString(),
+                  1: listing.count.toLocaleString(),
+                })}
+              </p>
+            )}
+          </div>
+        </OverlayScrollArea>
+      }
       {pending && (
         <Dialog
           title={
@@ -389,6 +367,6 @@ export function ScratchpadSection({
           )}
         </Dialog>
       )}
-    </div>
+    </SectionFrame>
   )
 }

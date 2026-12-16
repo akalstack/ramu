@@ -1,29 +1,27 @@
 import { t, useLanguage } from '../i18n'
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Button } from '@/components/desktop-button'
 import { Columns2, Ellipsis, Plus, Rows2, SquareTerminal, X } from '@/icons'
 import { useEffect, useRef } from 'react'
-import { useAppSettings } from '../settings/AppSettings'
-import { Menu, useContextMenu } from '../Menu'
+import { Menu } from '../Menu'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
 import type { TerminalGroup } from '@ramu/shared/types'
-import { OverlayScrollArea } from '@/components/overlay-scroll-area'
-import { useTabScroll } from '../lib/useTabScroll'
 import { TerminalView } from '../views/TerminalView'
 import { useHostRuntime, useWorkspace } from './workspace'
 import { useHost } from './HostProvider'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { VIEW_ONLY_TERMINAL_NOTICE } from '../composer/viewerAccess'
 
-/** Each tab owns a group of panes. All shells stay mounted while other groups are hidden. */
-export function TerminalPanel({ taskId, visible }: { taskId: string; visible: boolean }) {
+/**
+ * A terminal tab of the workspace panel: the panes of the terminal group it shows, with new, split and arrange above
+ * them. Every shell stays mounted while another tab is shown, so switching never restarts one.
+ */
+export function TerminalPanel({ taskId, visible, shown }: { taskId: string; visible: boolean; shown: boolean }) {
   useLanguage()
   const ws = useWorkspace()
   const runtime = useHostRuntime()
   const { invoke } = useHost()
   const { viewOnly, canWrite } = useHostWriteAccess()
   const { forgetTerminal, isOpening, queueAdopt, shellOf, adoptQueued } = runtime.terminals
-  const { preferences } = useAppSettings()
   const panel = useRef<HTMLElement>(null)
   const state = ws.taskUi[taskId]
   const terminals = state?.views.filter((v) => v.kind === 'terminal') ?? []
@@ -31,16 +29,13 @@ export function TerminalPanel({ taskId, visible }: { taskId: string; visible: bo
   const activeId = state?.activeTerminalId ?? terminals.at(-1)?.id
   const activeGroup = groups.find((group) => group.terminalIds.includes(activeId ?? '')) ?? groups.at(-1)
   const focusedId = activeGroup?.terminalIds.includes(activeId ?? '') ? activeId : activeGroup?.terminalIds[0]
-  const position = state?.terminalTabPosition ?? preferences.terminalTabPosition
-  const open = !!terminals.length && (state?.terminalOpen ?? true)
-  const tabScroll = useTabScroll(activeGroup?.id, position === 'top', open && visible)
+  const open = shown && !!terminals.length
   const focusTerminal = () =>
     requestAnimationFrame(() =>
       panel.current?.querySelector<HTMLTextAreaElement>('.terminal-pane.focused textarea')?.focus(),
     )
   useEffect(() => {
-    if (open && visible && !panel.current?.querySelector('.terminal-tabs')?.contains(document.activeElement))
-      focusTerminal()
+    if (open && visible) focusTerminal()
   }, [open, visible, focusedId])
   // Shells opened or closed from another device (the phone) appear and disappear here too. The host's list is the truth.
   const views = useRef(terminals)
@@ -104,62 +99,14 @@ export function TerminalPanel({ taskId, visible }: { taskId: string; visible: bo
         terminalGroups: groups.map((group) => (group.id === activeGroup.id ? { ...group, layout } : group)),
       })
   }
-  const tabList = (
-    <OverlayScrollArea
-      horizontal={position === 'top'}
-      viewportRef={tabScroll}
-      className={
-        position === 'top'
-          ? 'terminal-tab-scroll min-w-0 flex-initial h-[26px]'
-          : 'terminal-tab-scroll flex-none w-[164px] h-full min-h-0'
-      }
-      contentClassName={position === 'top' ? 'w-max! min-w-full!' : undefined}
-    >
-      <TabsList
-        className="terminal-tabs [&[data-slot='tabs-list']]:w-auto [&[data-slot='tabs-list']]:h-auto [&[data-slot='tabs-list']]:[border-radius:0] [&[data-slot='tabs-list']]:p-0 [&[data-slot='tabs-list']]:bg-transparent [&[data-slot='tabs-list']]:justify-start [.tabs-right_&[data-slot='tabs-list']]:flex-col flex flex-none gap-0.5 p-[2px_8px] [border-bottom-color:var(--line)]"
-        aria-label={t('Terminal groups')}
-      >
-        {groups.map((group, index) => (
-          <TerminalTab
-            key={group.id}
-            taskId={taskId}
-            group={group}
-            groups={groups}
-            index={index}
-            label={label(terminals.find((view) => view.id === group.terminalIds[0]))}
-            active={group.id === activeGroup?.id}
-            activeId={focusedId}
-            onActivate={focusTerminal}
-          />
-        ))}
-      </TabsList>
-    </OverlayScrollArea>
-  )
   return (
-    <Tabs
-      value={activeGroup?.id ?? null}
-      orientation={position === 'top' ? 'horizontal' : 'vertical'}
-      onValueChange={(value) => {
-        const group = groups.find((entry) => entry.id === value)
-        if (group)
-          ws.activateView(taskId, group.id === activeGroup?.id && focusedId ? focusedId : group.terminalIds[0]!)
-      }}
-      render={<section />}
-      ref={(element) => {
-        panel.current = element
-      }}
-      className={`terminal-panel [&[data-slot='tabs']]:gap-0 relative flex-1 h-full min-h-0 min-w-0 flex-col bg-[var(--code-bg)] [border-top:0] [border-bottom:0] [border-left:0] [border-right:0] rounded-none overflow-hidden dock-bottom`}
+    <section
+      ref={panel}
+      className="terminal-panel relative flex-1 h-full min-h-0 min-w-0 flex-col bg-[var(--code-bg)] overflow-hidden"
       aria-label={t('Terminal panel')}
       style={{ display: open ? 'flex' : 'none' }}
     >
-      <header className="terminal-toolbar [&_.terminal-tabs]:flex [&_.terminal-tabs]:gap-0.5 [&_.terminal-tabs]:p-0 [&_.terminal-tabs]:[border:0] [&_.terminal-tabs]:overflow-x-auto [&_.terminal-tabs]:min-w-0 [&_.terminal-tabs]:flex-initial flex items-center flex-none [border-bottom-color:var(--line)] h-8 p-[3px_6px] [border-bottom:0] gap-1">
-        {position === 'top' ? (
-          tabList
-        ) : (
-          <span className="terminal-panel-title pl-2 text-control font-medium text-muted-foreground">
-            {t('Terminal')}
-          </span>
-        )}
+      <header className="terminal-toolbar flex items-center flex-none h-8 p-[3px_6px] gap-1">
         {viewOnly ? (
           <Button
             variant="ghost"
@@ -245,195 +192,62 @@ export function TerminalPanel({ taskId, visible }: { taskId: string; visible: bo
             { key: 'sep1', separator: true },
             { key: 'horizontal', label: t('Arrange group side by side'), onSelect: () => arrange('horizontal') },
             { key: 'vertical', label: t('Arrange group stacked'), onSelect: () => arrange('vertical') },
-            { key: 'sep2', separator: true },
-            {
-              key: 'top',
-              label: t('Horizontal tabs'),
-              selected: position === 'top',
-              onSelect: () => ws.setTerminalPanel(taskId, { terminalTabPosition: 'top' }),
-            },
-            {
-              key: 'right',
-              label: t('Vertical tabs on the right'),
-              selected: position === 'right',
-              onSelect: () => ws.setTerminalPanel(taskId, { terminalTabPosition: 'right' }),
-            },
           ]}
         />
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
-          aria-label={t('Hide terminal panel')}
-          onClick={() => ws.setTerminalPanel(taskId, { terminalOpen: false })}
-        >
-          <X data-icon="inline-start" />
-        </Button>
       </header>
       <div
-        className={`terminal-panel-body [&.tabs-top]:flex-col [&.tabs-right_.terminal-tabs]:[order:1] [&.tabs-right_.terminal-tabs]:w-[164px] [&.tabs-right_.terminal-tabs]:flex-col [&.tabs-right_.terminal-tabs]:[border-bottom:none] [&.tabs-right_.terminal-tabs]:p-1 flex flex-1 min-h-0 min-w-0 tabs-${position}`}
+        className={`terminal-panes [&.layout-vertical]:flex-col [&:not(:has(.terminal-pane:not([style*='none'])_~_.terminal-pane:not([style*='none'])))_.terminal-view_>_.view-header]:hidden flex flex-1 min-w-0 min-h-0 overflow-auto layout-${activeGroup?.layout ?? 'horizontal'}`}
+        aria-label={t('Active terminal group')}
       >
-        {position === 'right' && tabList}
-        <TabsContent
-          value={activeGroup?.id ?? null}
-          keepMounted
-          className={`terminal-panes [&.layout-vertical]:flex-col [&.layout-tabs_.terminal-pane_>_.terminal-view_>_.view-header]:hidden [&:not(:has(.terminal-pane:not([style*='none'])_~_.terminal-pane:not([style*='none'])))_.terminal-view_>_.view-header]:hidden flex flex-1 min-w-0 min-h-0 overflow-auto layout-${activeGroup?.layout ?? 'horizontal'}`}
-          id={`terminal-group-panel-${taskId}`}
-          aria-label={t('Active terminal group')}
-        >
-          {terminals.map((view) => {
-            const shown = !!activeGroup?.terminalIds.includes(view.id)
-            return (
-              <div
-                key={view.id}
-                className={`view flex-1 min-w-0 min-h-0 flex-col terminal-pane [.layout-horizontal_&_+_.terminal-pane]:[border-left:var(--pane-border-width)_solid_var(--pane-border-color)] [.layout-vertical_&_+_.terminal-pane]:[border-top:var(--pane-border-width)_solid_var(--pane-border-color)] [&_.view-header]:h-6 [&_.view-header]:p-[0_8px] [&_.view-header]:gap-2 [&_.view-header]:text-caption [&_.view-header]:overflow-hidden [&_.view-header_.path]:text-caption [&_.view-header_.path]:whitespace-nowrap [&_.view-header_.path]:overflow-hidden [&_.view-header_.path]:text-ellipsis [&_.terminal-host]:p-[4px_0_0_8px] [&_.terminal-host]:pt-1.5 [&.focused_.view-header]:text-foreground [&_.view-header_.small-icon]:w-5 [&_.view-header_.small-icon]:h-5 [&_.view-header_.small-icon]:min-h-5 [&.focused]:[box-shadow:none] min-w-[120px] min-h-[80px] ${view.id === focusedId ? ' focused' : ''}`}
-                style={{ display: shown ? 'flex' : 'none' }}
-                onFocusCapture={() => view.id !== focusedId && ws.activateView(taskId, view.id)}
-              >
-                <TerminalView
-                  viewId={view.id}
-                  taskId={taskId}
-                  repoId={view.repoId ?? null}
-                  backgroundId={view.backgroundId}
-                  backgroundTaskId={view.backgroundTaskId}
-                  label={label(view)}
-                  run={view.command && view.runAt && Date.now() - view.runAt < 15_000 ? view.command : undefined}
-                  active={shown && open && visible}
-                  onExit={() => ws.closeView(taskId, view.id)}
-                  actions={
-                    <>
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
-                        aria-label={t('Move {0} pane to a new tab', { '0': label(view) })}
-                        title={t('Move pane to a new tab')}
-                        disabled={!shown || activeGroup!.terminalIds.length < 2}
-                        onClick={() => ws.unsplitTerminal(taskId, view.id)}
-                      >
-                        <SquareTerminal size={12} />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
-                        aria-label={t('Close {0} terminal pane', { '0': label(view) })}
-                        title={t('Close pane')}
-                        onClick={() => ws.closeView(taskId, view.id)}
-                      >
-                        <X size={12} />
-                      </Button>
-                    </>
-                  }
-                />
-              </div>
-            )
-          })}
-        </TabsContent>
+        {terminals.map((view) => {
+          const inGroup = !!activeGroup?.terminalIds.includes(view.id)
+          return (
+            <div
+              key={view.id}
+              className={`view flex-1 min-w-0 min-h-0 flex-col terminal-pane [.layout-horizontal_&_+_.terminal-pane]:[border-left:var(--pane-border-width)_solid_var(--pane-border-color)] [.layout-vertical_&_+_.terminal-pane]:[border-top:var(--pane-border-width)_solid_var(--pane-border-color)] [&_.view-header]:h-6 [&_.view-header]:p-[0_8px] [&_.view-header]:gap-2 [&_.view-header]:text-caption [&_.view-header]:overflow-hidden [&_.view-header_.path]:text-caption [&_.view-header_.path]:whitespace-nowrap [&_.view-header_.path]:overflow-hidden [&_.view-header_.path]:text-ellipsis [&_.terminal-host]:p-[4px_0_0_8px] [&_.terminal-host]:pt-1.5 [&.focused_.view-header]:text-foreground [&_.view-header_.small-icon]:w-5 [&_.view-header_.small-icon]:h-5 [&_.view-header_.small-icon]:min-h-5 [&.focused]:[box-shadow:none] min-w-[120px] min-h-[80px] ${view.id === focusedId ? ' focused' : ''}`}
+              style={{ display: inGroup ? 'flex' : 'none' }}
+              onFocusCapture={() => view.id !== focusedId && ws.activateView(taskId, view.id)}
+            >
+              <TerminalView
+                viewId={view.id}
+                taskId={taskId}
+                repoId={view.repoId ?? null}
+                backgroundId={view.backgroundId}
+                backgroundTaskId={view.backgroundTaskId}
+                label={label(view)}
+                run={view.command && view.runAt && Date.now() - view.runAt < 15_000 ? view.command : undefined}
+                active={inGroup && open && visible}
+                onExit={() => ws.closeView(taskId, view.id)}
+                actions={
+                  <>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
+                      aria-label={t('Move {0} pane to a new tab', { '0': label(view) })}
+                      title={t('Move pane to a new tab')}
+                      disabled={!inGroup || activeGroup!.terminalIds.length < 2}
+                      onClick={() => ws.unsplitTerminal(taskId, view.id)}
+                    >
+                      <SquareTerminal size={12} />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
+                      aria-label={t('Close {0} terminal pane', { '0': label(view) })}
+                      title={t('Close pane')}
+                      onClick={() => ws.closeView(taskId, view.id)}
+                    >
+                      <X size={12} />
+                    </Button>
+                  </>
+                }
+              />
+            </div>
+          )
+        })}
       </div>
-    </Tabs>
-  )
-}
-
-function TerminalTab({
-  taskId,
-  group,
-  groups,
-  index,
-  label,
-  active,
-  activeId,
-  onActivate,
-}: {
-  taskId: string
-  group: TerminalGroup
-  groups: TerminalGroup[]
-  index: number
-  label: string
-  active: boolean
-  activeId?: string
-  onActivate: () => void
-}) {
-  useLanguage()
-  const ws = useWorkspace()
-  const close = (entries: TerminalGroup[]) =>
-    ws.closeViews(
-      taskId,
-      entries.flatMap((entry) => entry.terminalIds),
-    )
-  const target = active && activeId ? activeId : group.terminalIds[0]!
-  const activate = () => ws.activateView(taskId, target)
-  const split = (direction: 'horizontal' | 'vertical') => {
-    activate()
-    ws.splitTerminal(taskId, direction)
-  }
-  const context = useContextMenu('Terminal group actions', [
-    { key: 'split', label: t('Split side by side'), onSelect: () => split('horizontal') },
-    { key: 'stack', label: t('Split stacked'), onSelect: () => split('vertical') },
-    {
-      key: 'unsplit',
-      label: t('Move active pane to a new tab'),
-      disabled: group.terminalIds.length < 2,
-      onSelect: () => ws.unsplitTerminal(taskId, target),
-    },
-    { key: 'separator', separator: true },
-    { key: 'close', label: t('Close group'), onSelect: () => close([group]) },
-    {
-      key: 'others',
-      label: t('Close other groups'),
-      disabled: groups.length < 2,
-      onSelect: () => close(groups.filter((entry) => entry.id !== group.id)),
-    },
-    {
-      key: 'left',
-      label: t('Close groups before this'),
-      disabled: index === 0,
-      onSelect: () => close(groups.slice(0, index)),
-    },
-    {
-      key: 'right',
-      label: t('Close groups after this'),
-      disabled: index === groups.length - 1,
-      onSelect: () => close(groups.slice(index + 1)),
-    },
-    { key: 'all', label: t('Close all terminals'), onSelect: () => close(groups) },
-  ])
-  return (
-    <div
-      className={`terminal-tab [&.active]:bg-accent [&.active]:text-foreground [&_>_button[role='tab']]:[border:none] [&_>_button[role='tab']]:bg-transparent [&_>_button[role='tab']]:min-w-0 [&_>_button[role='tab']]:h-[26px] [&_>_button[role='tab']]:min-h-[26px] [&_>_button[role='tab']]:p-[0_4px_0_8px] [&_>_button[role='tab']]:gap-1.5 [&_>_button[role='tab']]:text-control [&_>_button[role='tab']]:text-inherit [&_>_button[role='tab']]:rounded-(--radius-s) [&_>_button[role='tab']_span]:overflow-hidden [&_>_button[role='tab']_span]:text-ellipsis [&_>_button[role='tab']_span]:whitespace-nowrap [&_>_button[role='tab']_svg]:flex-none [.tabs-right_&_>_button[role='tab']]:flex-1 [&_[role='tab']_>_span]:relative [&_[role='tab']_>_span]:top-[-1px] [&:hover]:bg-hover [&:hover]:text-muted-foreground [&:hover_.terminal-tab-close]:opacity-100 [&.active_.terminal-tab-close]:opacity-100 [&_[data-slot='tabs-trigger']::after]:hidden flex items-center text-muted-foreground flex-none h-[26px] rounded-(--radius-s) [transition:background_0.12s_var(--ease),_color_0.12s_var(--ease)] ${active ? ' active' : ''}`}
-      onContextMenu={context.onContextMenu}
-      onKeyDown={context.onKeyDown}
-    >
-      <TabsTrigger
-        value={group.id}
-        onClick={onActivate}
-        title={`${label} · ${group.terminalIds.length} ${group.terminalIds.length === 1 ? 'terminal' : 'panes'}`}
-      >
-        <SquareTerminal size={13} />
-        <span>
-          {label}
-          {groups.length > 1 ? ` ${index + 1}` : ''}
-        </span>
-        {group.terminalIds.length > 1 && (
-          <span
-            className="terminal-group-count min-w-4 p-[0_4px] rounded-(--radius-xs) bg-accent text-muted-foreground text-[length:10px]"
-            aria-label={t('{0} panes', { '0': group.terminalIds.length })}
-          >
-            {group.terminalIds.length}
-          </span>
-        )}
-      </TabsTrigger>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon terminal-tab-close opacity-0"
-        aria-label={t('Close terminal group {0}', { '0': index + 1 })}
-        title={t('Close group')}
-        onClick={() => close([group])}
-      >
-        <X size={12} />
-      </Button>
-      {context.menu}
-    </div>
+    </section>
   )
 }

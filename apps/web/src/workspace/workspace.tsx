@@ -97,6 +97,7 @@ import {
   openChat,
   withoutDuplicateChats,
   keepNewerTasks,
+  workspaceToolOf,
 } from './workspaceModel'
 import { stableContext } from '../lib/stableContext'
 import { deletedOpenThreads, sayThreadDeleted } from '../navigation/findThread'
@@ -174,21 +175,15 @@ export interface WorkspaceApi {
   showChat(taskId: string): void
   /** Reopens the workspace on the tab that was open when it was hidden (or the newest editor tab). */
   showWorkspace(taskId: string): void
-  /** Hides the workspace pane and terminal without closing tabs; `showWorkspace` brings both back. */
+  /** Hides the workspace pane without closing tabs; `showWorkspace` brings it back. */
   hideWorkspace(taskId: string): void
   /** Hides everything on the right (tool panel and workspace), or brings back what was hidden. */
   toggleRightPanel(taskId: string): void
-  /** An editor tab or a right-docked terminal is showing beside the chat. */
+  /** A tab of the workspace panel (a file, a change, a terminal…) is showing beside the chat. */
   workspaceVisible(taskId: string): boolean
-  setTerminalPanel(
-    taskId: string,
-    settings: Partial<
-      Pick<
-        TaskUiState,
-        'terminalOpen' | 'restoreTerminal' | 'terminalGroups' | 'terminalTabPosition' | 'terminalHeight'
-      >
-    >,
-  ): void
+  /** Shows or leaves the workspace panel's New tab page. */
+  setLauncher(open: boolean): void
+  setTerminalPanel(taskId: string, settings: Partial<Pick<TaskUiState, 'terminalGroups'>>): void
   splitTerminal(taskId: string, direction: 'horizontal' | 'vertical'): void
   unsplitTerminal(taskId: string, terminalId: string): void
   setDockWidth(taskId: string, width: number): void
@@ -1054,11 +1049,10 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       }
       for (const [owner, ids] of owners) {
         updateTaskUi(owner, (state) => {
-          const ordered = tabOrder(state.views).filter((view) => view.kind !== 'terminal')
+          const ordered = tabOrder(state.views)
           const index = ordered.findIndex((view) => view.id === state.activeViewId)
           const views = state.views.filter((view) => !ids.has(view.id))
-          const remaining = tabOrder(views).filter((view) => view.kind !== 'terminal')
-          const terminals = views.filter((view) => view.kind === 'terminal')
+          const remaining = tabOrder(views)
           const activeViewId = ids.has(state.activeViewId ?? '')
             ? (remaining[Math.max(0, Math.min(index, remaining.length - 1))]?.id ?? null)
             : state.activeViewId
@@ -1071,7 +1065,6 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
               : state.activeAgentViewId,
             terminalGroups: terminalGroups({ ...state, views }),
             activeTerminalId: terminalFocusAfterClose(state, ids),
-            terminalOpen: terminals.length ? state.terminalOpen : false,
           }
         })
         if (owner !== taskId)
@@ -1163,7 +1156,9 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
             : [task, ...current],
         ),
       refreshBindings,
-      setSidebar: (sidebar) => setUi((u) => ({ ...u, sidebar })),
+      // Files, Changes or search take the New tab page's place, as picking anything on it does.
+      setSidebar: (sidebar) =>
+        setUi((u) => ({ ...u, sidebar, launcher: workspaceToolOf(sidebar) ? false : u.launcher })),
       showSection: (sidebar, activeTaskId) => {
         if (activeTaskId !== undefined) setComposing(null)
         setUi((u) => ({ ...u, sidebar, ...(activeTaskId !== undefined ? { activeTaskId } : {}) }))
@@ -1263,8 +1258,8 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
           if (view.url && !view.tabId) requestBrowserNavigation(desc.id, taskId, view.url)
           else if (view.tabId && previous) requestBrowserTab(desc.id, view.tabId)
         }
-        if (owner !== taskId && desc.kind !== 'terminal')
-          updateTaskUi(taskId, (own) => ({ ...own, activeViewId: desc.id }))
+        if (desc.kind !== 'agent') setUi((u) => (u.launcher ? { ...u, launcher: false } : u))
+        if (owner !== taskId) updateTaskUi(taskId, (own) => ({ ...own, activeViewId: desc.id }))
         updateTaskUi(owner, (s) => {
           const twin = previous ? undefined : openChat(s.views, desc)
           const shown: ViewDescriptor = twin ? { ...desc, id: twin.id } : desc
@@ -1351,42 +1346,35 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       workspaceVisible(taskId) {
         const state = effectiveUi[taskId]
         if (!state) return false
-        return state.views.some(
-          (view) => view.id === state.activeViewId && view.kind !== 'agent' && view.kind !== 'terminal',
-        )
+        return state.views.some((view) => view.id === state.activeViewId && view.kind !== 'agent')
       },
+      setLauncher: (launcher) => setUi((u) => (!!u.launcher === launcher ? u : { ...u, launcher })),
       hideWorkspace(taskId) {
-        const state = effectiveUi[taskId]
-        const terminalOpen = !!state?.views.some((view) => view.kind === 'terminal') && (state.terminalOpen ?? true)
         api.showChat(taskId)
-        updateTaskUi(workspaceOf(taskId), (s) => ({ ...s, terminalOpen: false, restoreTerminal: terminalOpen }))
+        setUi((u) => (u.launcher ? { ...u, launcher: false } : u))
       },
       toggleRightPanel(taskId) {
-        const state = effectiveUi[taskId]
-        const terminalOpen = !!state?.views.some((view) => view.kind === 'terminal') && (state.terminalOpen ?? true)
         const tool = ui.sidebar === 'explorer' || ui.sidebar === 'search' || ui.sidebar === 'scm' ? ui.sidebar : null,
-          workspace = api.workspaceVisible(taskId) || terminalOpen
-        if (tool || workspace) {
+          workspace = api.workspaceVisible(taskId)
+        if (tool || workspace || ui.launcher) {
           if (workspace) api.hideWorkspace(taskId)
-          setUi((u) => ({ ...u, sidebar: 'projects', hiddenRight: { tool, workspace } }))
+          setUi((u) => ({ ...u, sidebar: 'projects', launcher: false, hiddenRight: { tool, workspace } }))
           return
         }
         // Nothing was recorded (each part was closed on its own): open the workspace.
         const hidden = ui.hiddenRight ?? { tool: null, workspace: true }
-        const canRestore =
-          viewsOf(taskId).some((view) => view.kind !== 'agent' && view.kind !== 'terminal') || state?.restoreTerminal
-        // A layout toggle must visibly open something even before a file has been opened.
+        const canRestore = viewsOf(taskId).some((view) => view.kind !== 'agent')
+        // With nothing to bring back, the panel opens on its New tab page, so the toggle always shows something.
         setUi((u) => ({
           ...u,
-          sidebar: hidden.tool ?? (hidden.workspace && canRestore ? u.sidebar : 'explorer'),
+          sidebar: hidden.tool ?? u.sidebar,
+          launcher: !hidden.tool && !(hidden.workspace && canRestore),
           hiddenRight: undefined,
         }))
         if (hidden.workspace) api.showWorkspace(taskId)
       },
       showWorkspace(taskId) {
-        if (effectiveUi[taskId]?.restoreTerminal)
-          updateTaskUi(workspaceOf(taskId), (state) => ({ ...state, terminalOpen: true, restoreTerminal: false }))
-        const editors = viewsOf(taskId).filter((view) => view.kind !== 'agent' && view.kind !== 'terminal')
+        const editors = viewsOf(taskId).filter((view) => view.kind !== 'agent')
         const target = editors.find((view) => view.id === effectiveUi[taskId]?.lastWorkspaceViewId) ?? editors.at(-1)
         if (!target) return
         const owner = workspaceOf(taskId)
@@ -1397,9 +1385,10 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         const view = viewsOf(taskId).find((v) => v.id === viewId)
         if (!view) return
         if (view.kind === 'agent') updateTaskUi(workspaceOf(taskId), (state) => ({ ...state, activeViewId: null }))
+        else setUi((u) => (u.launcher ? { ...u, launcher: false } : u))
         const owner = view.kind === 'agent' ? taskId : workspaceOf(taskId)
         updateTaskUi(owner, (s) => focus(s, view))
-        if (owner !== taskId && view.kind !== 'terminal') updateTaskUi(taskId, (s) => ({ ...s, activeViewId: viewId }))
+        if (owner !== taskId) updateTaskUi(taskId, (s) => ({ ...s, activeViewId: viewId }))
       },
       setTerminalPanel: (taskId, settings) => updateTaskUi(workspaceOf(taskId), (s) => ({ ...s, ...settings })),
       splitTerminal: (taskId, direction) => {
@@ -1494,15 +1483,11 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       captureIncoming = false,
     ) => animatePanelChange(() => update(latestPanelApi.current), scope, entering, captureIncoming)
     const active = (taskId: string) => taskId === api.ui.activeTaskId
-    const terminalShown = (taskId: string) =>
-      !!api.taskUi[taskId]?.views.some((v) => v.kind === 'terminal') && (api.taskUi[taskId]?.terminalOpen ?? true)
     // The right pane is already on screen while a tool rail is open, so a file opening or closing in it is not a pane change.
     const toolOpen = () => ['explorer', 'search', 'scm'].includes(api.ui.sidebar)
     const editorShown = (taskId: string) =>
       toolOpen() ||
-      !!api.taskUi[taskId]?.views.some(
-        (v) => v.id === api.taskUi[taskId]?.activeViewId && v.kind !== 'agent' && v.kind !== 'terminal',
-      )
+      !!api.taskUi[taskId]?.views.some((v) => v.id === api.taskUi[taskId]?.activeViewId && v.kind !== 'agent')
     return {
       ...api,
       setSidebar: (sidebar) => {
@@ -1512,22 +1497,14 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         else api.setSidebar(sidebar)
       },
       openView: (taskId, view) => {
-        const opening =
-          view.kind === 'terminal' ? !terminalShown(taskId) : view.kind !== 'agent' && !editorShown(taskId)
-        if (active(taskId) && opening)
-          change((current) => current.openView(taskId, view), view.kind === 'terminal' ? 'terminal' : 'editor', true)
+        const opening = view.kind !== 'agent' && !editorShown(taskId)
+        if (active(taskId) && opening) change((current) => current.openView(taskId, view), 'editor', true)
         else api.openView(taskId, view)
       },
       activateView: (taskId, viewId) => {
         const view = api.taskUi[taskId]?.views.find((v) => v.id === viewId)
-        const opening =
-          view?.kind === 'terminal' ? !terminalShown(taskId) : !!view && view.kind !== 'agent' && !editorShown(taskId)
-        if (active(taskId) && opening)
-          change(
-            (current) => current.activateView(taskId, viewId),
-            view?.kind === 'terminal' ? 'terminal' : 'editor',
-            true,
-          )
+        const opening = !!view && view.kind !== 'agent' && !editorShown(taskId)
+        if (active(taskId) && opening) change((current) => current.activateView(taskId, viewId), 'editor', true)
         else api.activateView(taskId, viewId)
       },
       hideWorkspace: (taskId) =>
@@ -1543,22 +1520,14 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
               'right',
               () => {
                 const current = latestPanelApi.current
-                const state = current.taskUi[taskId]
-                const terminalOpen =
-                  !!state?.views.some((view) => view.kind === 'terminal') && (state.terminalOpen ?? true)
                 return (
                   !current.workspaceVisible(taskId) &&
-                  !terminalOpen &&
+                  !current.ui.launcher &&
                   !['explorer', 'scm', 'search'].includes(current.ui.sidebar)
                 )
               },
             )
           : api.toggleRightPanel(taskId),
-      setTerminalPanel: (taskId, settings) => {
-        if (active(taskId) && 'terminalOpen' in settings)
-          change((current) => current.setTerminalPanel(taskId, settings), 'terminal', settings.terminalOpen === true)
-        else api.setTerminalPanel(taskId, settings)
-      },
       closeView: (taskId, viewId) =>
         runtime.terminals.closeAfterTerminalCheck([viewId], () => {
           const scope = closingPanel(api.taskUi[taskId], [viewId])

@@ -1157,6 +1157,10 @@ export class AgentService {
     return this.parts.store.rowsOfKinds(...args)
   }
 
+  toolsUsed(taskId: string) {
+    return this.parts.store.toolsUsed(taskId)
+  }
+
   eventsOfKinds(...args: Parameters<SessionStore['eventsOfKinds']>) {
     return this.parts.store.eventsOfKinds(...args)
   }

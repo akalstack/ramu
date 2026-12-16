@@ -48,3 +48,9 @@ export const useChatHidden = (id: string) => {
   const [value, set] = useLayoutPref<'shown' | 'hidden'>('chat', id, 'shown', ['shown', 'hidden'])
   return [value === 'hidden', (hidden: boolean) => set(hidden ? 'hidden' : 'shown')] as const
 }
+
+/** Whether the file tree beside Files and Changes is folded away, the same in every workspace. */
+export const useTreeHidden = () => {
+  const [value, set] = useLayoutPref<'shown' | 'hidden'>('tree', 'all', 'shown', ['shown', 'hidden'])
+  return [value === 'hidden', (hidden: boolean) => set(hidden ? 'hidden' : 'shown')] as const
+}

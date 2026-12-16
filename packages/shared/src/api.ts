@@ -2405,6 +2405,8 @@ export interface RamuMethods extends ArtifactMethods {
     block?: string,
   ): 'selectAll' | 'clear' | 'addToChat' | { paste: string } | null
   'agent.list'(taskId: string): AgentSessionInfo[]
+  /** The MCP servers (connectors) and skills a thread's agents used, each once, Ramu's own tools left out. */
+  'agent.sources'(taskId: string): import('./chat/threadSources').ThreadSources
   'agent.get'(sessionId: string): AgentSessionInfo
   'agent.goal'(sessionId: string): ChatGoal | null
   'agent.goal.control'(sessionId: string, action: 'pause' | 'resume' | 'clear'): ChatGoal | null

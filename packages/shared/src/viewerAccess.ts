@@ -8,6 +8,8 @@ const viewerMethods = new Set([
   'host.name',
   'agent.all',
   'agent.list',
+  // The servers and skills a thread used, which a viewer can already read in its transcript.
+  'agent.sources',
   // The threads cleanup holds name only threads a viewer can already list.
   'threads.held',
   // A thread's card names only what a viewer can already read in that thread.

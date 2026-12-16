@@ -34,3 +34,12 @@ it('shows the latest three agents and counts the rest, while the label and toolt
 it('shows nothing for a host that does not report agents', () => {
   expect(render([])).toBe('')
 })
+
+it('shows only the leading agent on a narrow row, with no count beside it, while its label names every agent', () => {
+  const html = renderToStaticMarkup(
+    createElement(AgentStack, { task: { providers: ['claude-code', 'codex'] } as Task, leadOnly: true }),
+  )
+  expect(shown(html)).toEqual(['codex'])
+  expect(html).not.toContain('+')
+  expect(html).toContain('aria-label="Claude, Codex"')
+})

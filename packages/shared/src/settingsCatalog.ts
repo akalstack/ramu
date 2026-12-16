@@ -630,13 +630,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   { section: 'editor', title: 'Editor font size', path: 'editorFontSize', words: 'monaco text' },
   { section: 'editor', title: 'Terminal font size', path: 'terminalFontSize', words: 'xterm text' },
   {
-    section: 'editor',
-    title: 'Default terminal tabs',
-    path: 'terminalTabPosition',
-    help: 'Choose where terminal tabs sit: along the top or down the right side. Checkouts with a saved tab position keep that choice.',
-    words: 'terminal tab tabs position top right side horizontal vertical layout',
-  },
-  {
     section: 'providers',
     title: 'Provider logins',
     words:

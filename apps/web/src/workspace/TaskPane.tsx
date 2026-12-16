@@ -16,6 +16,8 @@ import { createPortal } from 'react-dom'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { useTabScroll } from '../lib/useTabScroll'
 import { WorkspaceSplit } from './WorkspaceSplit'
+import { SummaryPane } from './ThreadSummary'
+import { useSummaryPane } from './summaryPane'
 import { Button } from '@/components/desktop-button'
 import { ConversationState } from '../chat/ConversationState'
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
@@ -32,9 +34,9 @@ import {
   GitPullRequest,
   Globe,
   History,
-  FileSearch,
   Files,
   Plus,
+  ListTree,
   Maximize2,
   Minimize2,
   Monitor,
@@ -53,7 +55,6 @@ import { Composer } from '../composer/Composer'
 import { Menu, useContextMenu } from '../Menu'
 import { copyText } from '../ipc'
 import { useHost, useHostConnection } from './HostProvider'
-import { ownHostId } from '../hosts'
 import { NEW_TAB, openBrowser } from '../views/browserPane'
 import { AgentView } from '../views/AgentView'
 import { ErrorBoundary } from '../ErrorBoundary'
@@ -69,11 +70,15 @@ import { TerminalPanel } from './TerminalPanel'
 import { NewThread } from '../NewThread'
 import { FILE_DRAG_TYPE } from '../composer/ComposerSuggestions'
 import { TAB_DRAG_TYPE } from '../lib/dragState'
-import { useChatHidden } from './layoutPrefs'
+import { useChatHidden, useTreeHidden } from './layoutPrefs'
 import { isPreviewable, isWorkspaceCtx, tabOrder, useHostRuntime, useWorkspace } from './workspace'
-import { WorkspaceColumn } from './WorkspaceTools'
-import { isChangesView, openUncommitted, workspaceToolOf } from './workspaceModel'
+import { ChangesScope, WorkspaceColumn } from './WorkspaceTools'
+import { isChangesView, panelTabs, treeFor, workspaceToolOf } from './workspaceModel'
 import { useGitChanges } from '../git/useGitChangeCount'
+import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
+import { PanelLauncher } from './PanelLauncher'
+import { openChanges, openFiles } from './panelOpen'
+import { openScreen } from '../chat/screenTabs'
 import { openComputer } from '../chat/openComputer'
 import { HideWorkspaceButton } from './HideWorkspaceButton'
 import { PaneBanner } from '../components/pane-banner'
@@ -92,14 +97,15 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   const project = ws.projectOf(taskId)
   const composing = isWorkspaceCtx(taskId) && ws.composing === project?.id
   const workspaceId = ws.workspaceOf(taskId)
+  const summaryOpen = useSummaryPane()
   useEffect(() => {
     void ws.refreshBindings(workspaceId)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [workspaceId, ws.refreshBindings] by design; the values it reads beyond these are current as of that run
   }, [workspaceId, ws.refreshBindings])
   const state = ws.taskUi[taskId] ?? { views: [], activeViewId: null }
   const bindings = ws.bindings[taskId] ?? []
-  const terminalOpen = state.views.some((view) => view.kind === 'terminal') && (state.terminalOpen ?? true)
-  const tabs = tabOrder(state.views).filter((v) => v.kind !== 'terminal')
+  const tabs = tabOrder(state.views)
+  const panelTabList = panelTabs(state)
   const agentViews = tabs.filter((v) => v.kind === 'agent')
   // A file of a thread this chat started, restored with the window, needs that thread's folders to open.
   const borrowed = [
@@ -144,15 +150,29 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   // One terminal instance serves both docks: its host element moves between slots so shells never remount.
   const [chatHost] = useState(() => createPaneHost('chat-slot'))
   const [editorHost] = useState(() => createPaneHost('editor-slot'))
-  const [terminalHost] = useState(() => {
-    const el = document.createElement('div')
-    el.className = 'terminal-slot flex h-full w-full min-w-0 min-h-0'
-    return el
-  })
-  const [bottomSlot, setBottomSlot] = useState<HTMLDivElement | null>(null)
   const [chatHidden, setChatHidden] = useChatHidden(workspaceId)
   const chatHiddenRef = useRef(chatHidden)
   chatHiddenRef.current = chatHidden
+  const [treeHidden, setTreeHidden] = useTreeHidden()
+  const runtime = useHostRuntime()
+  // The terminal tab: shells another device opened here join as tabs first, instead of a new shell.
+  const showTerminal = () => {
+    const held = runtime.activity.releaseShells(workspaceId)
+    for (const shell of held) {
+      runtime.terminals.queueAdopt(workspaceId, shell)
+      ws.openView(taskId, { kind: 'terminal' })
+    }
+    if (held.length) return
+    const current = ws.taskUi[taskId]
+    const terminal =
+      current?.views.find((view) => view.kind === 'terminal' && view.id === current.activeTerminalId) ??
+      current?.views.findLast((view) => view.kind === 'terminal')
+    if (terminal) ws.activateView(taskId, terminal.id)
+    else ws.openView(taskId, { kind: 'terminal' })
+  }
+  const showTerminalRef = useRef(showTerminal)
+  showTerminalRef.current = showTerminal
+  const terminalShownRef = useRef(false)
 
   // Palette and shortcut actions that act on this task's own view state.
   useEffect(() => {
@@ -161,6 +181,10 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
       if (target !== taskId) return
       if (action === 'new-chat') ws.newTask(ws.projectOf(taskId)?.id)
       if (action === 'toggle-chat') setChatHidden(!chatHiddenRef.current)
+      if (action === 'toggle-terminal') {
+        if (terminalShownRef.current) ws.toggleRightPanel(taskId)
+        else showTerminalRef.current()
+      }
     }
     window.addEventListener('ramu:task-action', onAction)
     return () => window.removeEventListener('ramu:task-action', onAction)
@@ -214,21 +238,43 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   // The conversation always stays in the main chat pane beside the active workspace view.
   // Files and Changes are columns of this pane, so opening one opens the pane too, also beside New chat.
   const workspaceTool = !visible ? null : workspaceToolOf(ws.ui.sidebar)
-  // With a tool open the pane shows a file tab if there is one; otherwise an empty-state hint beside the rail.
+  // With Files or Changes open and no tab picked, the pane shows the last tab of that kind, or the tree on its own.
   const editorView =
     active && active.kind !== 'agent'
       ? active
-      : workspaceTool
-        ? (tabs.findLast((v) => v.kind !== 'agent') ?? null)
-        : null
+      : workspaceTool === 'explorer' || workspaceTool === 'search'
+        ? (tabs.findLast((v) => v.kind === 'file') ?? null)
+        : workspaceTool === 'scm'
+          ? (tabs.findLast(isChangesView) ?? null)
+          : null
+  const launcher = visible && !!ws.ui.launcher
+  // What the pane draws: the New tab page sits in front of every other tab while it is open.
+  const shown = launcher ? null : editorView
+  // A split terminal group is one tab: the tab of its first terminal stands for whichever pane has focus.
+  const shownTab =
+    shown?.kind === 'terminal'
+      ? (panelTabList.find(
+          (view) =>
+            view.kind === 'terminal' &&
+            terminalGroups(state).some(
+              (group) => group.terminalIds[0] === view.id && group.terminalIds.includes(shown.id),
+            ),
+        ) ?? shown)
+      : shown
+  const terminalShown = visible && shown?.kind === 'terminal'
+  terminalShownRef.current = terminalShown
+  const tree = launcher || treeHidden ? null : treeFor(shown, workspaceTool)
   // New chat only replaces the conversation: open files, terminals and the rail stay as they were.
-  const tabScroll = useTabScroll(editorView?.id, true, visible && !!editorView)
+  const tabScroll = useTabScroll(launcher ? 'launcher' : shownTab?.id, true, visible && (!!shown || launcher))
   const chatView = composing ? null : active?.kind === 'agent' ? active : editorView ? focusedChat : null
   const showLauncherMain = !editorView && !chatView
-  const editorOpen = !!editorView || !!workspaceTool
+  const editorOpen = !!editorView || !!workspaceTool || launcher
+  // Which workspace's terminals someone is looking at, so output elsewhere marks the panel toggle.
   useLayoutEffect(() => {
-    if (terminalOpen && bottomSlot && terminalHost.parentElement !== bottomSlot) bottomSlot.appendChild(terminalHost)
-  }, [terminalOpen, bottomSlot, terminalHost])
+    if (!visible) return
+    runtime.activity.setShownTerminal(terminalShown ? workspaceId : null)
+    return () => runtime.activity.setShownTerminal(null)
+  }, [runtime.activity, terminalShown, visible, workspaceId])
 
   // A saved chat may not have a saved view yet. Restore its conversation before
   // showing a composer for a session that does not exist.
@@ -254,6 +300,8 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [visible, taskId, chatView?.id, showLauncherMain, composing] by design; the values it reads beyond these are current as of that run
   }, [visible, taskId, chatView?.id, showLauncherMain, composing])
 
+  const gitBindings = bindings.filter((b) => b.setupState === 'ready' && !b.folderOnly)
+  const { statuses: gitStatuses } = useGitChanges(taskId, gitBindings)
   const repoName = (repoId?: string) => (repoId ? (ws.binding(taskId, repoId)?.repoName ?? '?') : 'workspace')
   const openSession = (s: AgentSessionInfo) => {
     ws.openView(taskId, { kind: 'agent', sessionId: s.id })
@@ -301,28 +349,16 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
       <div className="task-body flex-1 min-h-0 min-w-0 flex" ref={body}>
         <div className="task-main relative flex-1 min-h-0 min-w-0">
           <WorkspaceSplit
-            id={`${workspaceId}.terminal-bottom`}
-            orientation="vertical"
-            resizePreview
-            open={terminalOpen}
-            label={t('Resize terminal panel')}
-            defaultShare={30}
-            primaryMin={240}
-            secondaryMin={120}
-            primary={
-              <WorkspaceSplit
-                id={`${workspaceId}.editor`}
-                open={editorOpen}
-                primaryCollapsed={chatHidden}
-                label={t('Resize thread pane')}
-                defaultShare={55}
-                primary={<PaneSlot host={chatHost} />}
-                secondary={<PaneSlot host={editorHost} />}
-              />
-            }
-            secondary={<div className="h-full w-full min-w-0 min-h-0" ref={setBottomSlot} />}
+            id={`${workspaceId}.editor`}
+            open={editorOpen}
+            primaryCollapsed={chatHidden}
+            label={t('Resize thread pane')}
+            defaultShare={55}
+            primary={<PaneSlot host={chatHost} />}
+            secondary={<PaneSlot host={editorHost} />}
           />
         </div>
+        {summaryOpen && visible && <SummaryPane taskId={taskId} />}
         {createPortal(
           <div
             className="main-chat h-full w-full [&_>_.start-page]:flex-1 [&_>_.start-page]:min-h-0 flex-1 min-w-0 flex-col bg-surface"
@@ -455,7 +491,6 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                 className="workspace-tab-toolbar flex items-center flex-none min-w-0 min-h-[40px] gap-1 px-2 py-1.5"
                 style={{ display: editorOpen ? 'flex' : 'none' }}
               >
-                <PanelModes taskId={taskId} tool={workspaceTool} shown={editorView} />
                 <OverlayScrollArea
                   horizontal
                   className="flex-initial min-w-0 w-max max-w-full h-[27px] [&:focus-within_>_[data-slot='scroll-area-scrollbar']]:opacity-0 [&_>_[data-slot='scroll-area-scrollbar'][data-scrolling]]:opacity-0 [&:hover_>_[data-slot='scroll-area-scrollbar']]:opacity-100 [&_>_[data-slot='scroll-area-scrollbar'][data-dragging]]:opacity-100 [&_>_[data-slot='scroll-area-scrollbar']]:h-[9px] [&_>_[data-slot='scroll-area-scrollbar']]:p-0 [&_>_[data-slot='scroll-area-scrollbar']]:pt-[6px] [&_>_[data-slot='scroll-area-scrollbar']]:bottom-px [&_[data-slot='scroll-area-thumb']]:[background:color-mix(in_srgb,_var(--text)_22%,_transparent)] [&_[data-slot='scroll-area-thumb']:hover]:[background:color-mix(in_srgb,_var(--text)_38%,_transparent)]"
@@ -510,77 +545,65 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                     },
                   }}
                 >
-                  {tabs
-                    .filter((v) => v.kind !== 'agent')
-                    .map((view) => (
-                      <FileTab
-                        key={view.id}
-                        taskId={taskId}
-                        view={view}
-                        tabs={tabs}
-                        active={editorView?.id === view.id}
-                        repoName={repoName}
-                      />
-                    ))}
+                  {panelTabList.map((view) => (
+                    <FileTab
+                      key={view.id}
+                      taskId={taskId}
+                      view={view}
+                      tabs={panelTabList}
+                      active={shownTab?.id === view.id}
+                      repoName={repoName}
+                    />
+                  ))}
+                  {(launcher || (!editorView && workspaceTool)) && (
+                    <PlaceTab
+                      label={
+                        launcher
+                          ? t('New tab')
+                          : workspaceTool === 'scm'
+                            ? t('Changes')
+                            : workspaceTool === 'search'
+                              ? t('Search')
+                              : t('Files')
+                      }
+                      icon={
+                        launcher ? (
+                          <Plus size={13} className="kind" />
+                        ) : workspaceTool === 'scm' ? (
+                          <FileDiff size={13} className="kind" />
+                        ) : (
+                          <Files size={13} className="kind" />
+                        )
+                      }
+                      onClose={() => (launcher ? ws.setLauncher(false) : ws.setSidebar('projects'))}
+                    />
+                  )}
                 </OverlayScrollArea>
-                <Menu
-                  standard
-                  label={t('New tab')}
-                  icon={<Plus />}
-                  className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center"
-                  items={[
-                    {
-                      key: 'file',
-                      label: (
-                        <>
-                          <FileSearch data-icon="inline-start" />
-                          {t('Open file')}
-                          <span className="ml-auto text-muted-foreground">{formatKeys('mod+p')}</span>
-                        </>
-                      ),
-                      onSelect: () => window.dispatchEvent(new Event('ramu:open-file')),
-                    },
-                    {
-                      key: 'terminal',
-                      label: (
-                        <>
-                          <SquareTerminal data-icon="inline-start" />
-                          {t('New terminal')}
-                        </>
-                      ),
-                      onSelect: () => {
-                        ws.openView(taskId, { kind: 'terminal' })
-                      },
-                    },
-                    ...(typeof window.ramu?.invoke === 'function' && host === ownHostId()
-                      ? [
-                          {
-                            key: 'browser',
-                            label: (
-                              <>
-                                <Globe data-icon="inline-start" />
-                                {t('Open browser')}
-                                <span className="ml-auto text-muted-foreground">{formatKeys('mod+shift+l')}</span>
-                              </>
-                            ),
-                            onSelect: () => openBrowser(ws, taskId, NEW_TAB),
-                          },
-                        ]
-                      : []),
-                    {
-                      key: 'computer',
-                      label: (
-                        <>
-                          <Monitor data-icon="inline-start" />
-                          {t('Open computer')}
-                          <span className="ml-auto text-muted-foreground">{formatKeys('mod+alt+m')}</span>
-                        </>
-                      ),
-                      onSelect: () => void openComputer(invoke as never, ws, taskId),
-                    },
-                  ]}
-                />
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground icon p-0 size-(--action-size) flex-none justify-center"
+                  aria-label={t('New tab')}
+                  title={t('New tab')}
+                  aria-pressed={launcher}
+                  onClick={() => ws.setLauncher(true)}
+                >
+                  <Plus />
+                </Button>
                 <div className="flex-1 min-w-0" />
+                {treeFor(shown, workspaceTool) && !launcher && (
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-pressed:text-foreground icon p-0 size-(--action-size) flex-none justify-center"
+                    aria-label={treeHidden ? t('Show file tree') : t('Hide file tree')}
+                    aria-pressed={!treeHidden}
+                    title={treeHidden ? t('Show file tree') : t('Hide file tree')}
+                    onClick={() => setTreeHidden(!treeHidden)}
+                  >
+                    <ListTree data-icon="inline-start" />
+                  </Button>
+                )}
                 {editorOpen && (
                   <Button
                     variant="ghost"
@@ -610,14 +633,37 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
               </div>
               <div className="flex flex-1 min-h-0 min-w-0">
                 <div className="flex flex-1 flex-col min-w-0 min-h-0 overflow-clip">
+                  {isChangesView(shown) && <ChangesScope taskId={taskId} shown={shown} />}
+                  {launcher && (
+                    <PanelLauncher
+                      taskId={taskId}
+                      visible={launcher}
+                      open={(item, url) => {
+                        if (item === 'files') openFiles(ws, taskId)
+                        else if (item === 'changes') openChanges(ws, taskId, gitStatuses)
+                        else if (item === 'terminal') showTerminal()
+                        else if (item === 'browser')
+                          if (url) ws.openView(taskId, { kind: 'browser', url })
+                          else openBrowser(ws, taskId, NEW_TAB)
+                        else if (item === 'computer') void openComputer(invoke as never, ws, taskId)
+                        else openScreen(ws, taskId, 'device')
+                      }}
+                    />
+                  )}
+                  <div
+                    className="terminal-area flex-1 min-h-0 min-w-0 flex"
+                    style={{ display: terminalShown ? 'flex' : 'none' }}
+                  >
+                    <TerminalPanel taskId={workspaceId} visible={visible} shown={terminalShown} />
+                  </div>
                   <div
                     className="editor-area flex-1 min-h-0 min-w-0 flex flex-col"
-                    style={{ display: editorView ? 'flex' : 'none' }}
+                    style={{ display: shown && shown.kind !== 'terminal' ? 'flex' : 'none' }}
                   >
                     {tabs
-                      .filter((v) => v.kind !== 'agent')
+                      .filter((v) => v.kind !== 'agent' && v.kind !== 'terminal')
                       .map((v) => {
-                        const shown = editorView?.id === v.id && visible
+                        const shown = editorView?.id === v.id && !launcher && visible
                         const repoId = 'repoId' in v ? v.repoId : undefined
                         // A file of a thread this chat started belongs to that thread's checkout.
                         const ownerId =
@@ -674,7 +720,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                         )
                       })}
                   </div>
-                  {!editorView && (
+                  {!editorView && !launcher && (
                     <Empty className="flex-1">
                       <EmptyHeader>
                         <EmptyMedia variant="icon">
@@ -689,13 +735,12 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                     </Empty>
                   )}
                 </div>
-                {workspaceTool && <WorkspaceColumn tool={workspaceTool} shown={editorView} />}
+                {tree && <WorkspaceColumn tool={tree} shown={shown} />}
               </div>
             </div>
           </div>,
           editorHost,
         )}
-        {createPortal(<TerminalPanel taskId={workspaceId} visible={visible} />, terminalHost)}
       </div>
     </section>
   )
@@ -720,54 +765,30 @@ function PaneSlot({ host }: { host: HTMLDivElement }) {
   return <div ref={slot} className="h-full w-full min-w-0 min-h-0" />
 }
 
-/** The panel's two fixed tabs. Each shows its column beside the content; pressing it again hides the column. */
-function PanelModes({
-  taskId,
-  tool,
-  shown,
-}: {
-  taskId: string
-  tool: ReturnType<typeof workspaceToolOf>
-  shown: ViewDescriptor | null
-}) {
-  const ws = useWorkspace()
-  const bindings = (ws.bindings[taskId] ?? []).filter((b) => b.setupState === 'ready' && !b.folderOnly)
-  const { statuses, count } = useGitChanges(taskId, bindings)
-  const files = tool === 'explorer' || tool === 'search'
-  const mode = (label: string, keys: string, pressed: boolean, onClick: () => void, icon: ReactNode) => (
-    <Button
-      variant="ghost"
-      size="sm"
-      className="h-[27px] flex-none gap-1.5 px-2 text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground"
-      aria-pressed={pressed}
-      title={`${label} (${formatKeys(keys)})`}
-      onClick={onClick}
-    >
-      {icon}
-      {label}
-    </Button>
-  )
+/** The tab of a place with nothing of its own open yet: the New tab page, or Files or Changes before a file is picked. */
+function PlaceTab({ label, icon, onClose }: { label: string; icon: ReactNode; onClose: () => void }) {
+  useLanguage()
   return (
-    <>
-      {mode(
-        t('Files'),
-        'mod+shift+e',
-        files,
-        () => ws.setSidebar(files ? 'projects' : 'explorer'),
-        <Files data-icon="inline-start" />,
-      )}
-      {mode(
-        count ? `${t('Changes')} ${count}` : t('Changes'),
-        'ctrl+shift+g',
-        tool === 'scm',
-        () => {
-          if (tool === 'scm') return ws.setSidebar('projects')
-          ws.setSidebar('scm')
-          if (!isChangesView(shown)) openUncommitted(ws, taskId, statuses)
-        },
-        <FileDiff data-icon="inline-start" />,
-      )}
-    </>
+    <div className="tab-slot relative flex items-center flex-none">
+      <div
+        role="tab"
+        tabIndex={0}
+        aria-selected
+        className="view-tab active flex items-center gap-1.5 cursor-default whitespace-nowrap text-foreground bg-accent text-control h-[27px] rounded-(--radius-s) p-[0_5px_0_9px]"
+        onAuxClick={(event) => event.button === 1 && onClose()}
+      >
+        {icon}
+        {label}
+        <Button
+          variant="secondary"
+          className="tab-close inline-grid place-items-center size-[18px] min-h-[18px] p-0 rounded-(--radius-xs) bg-transparent [border:none] text-muted-foreground hover:bg-accent hover:text-foreground"
+          aria-label={t('Close view')}
+          onClick={onClose}
+        >
+          <X size={12} />
+        </Button>
+      </div>
+    </div>
   )
 }
 
@@ -890,10 +911,12 @@ function FileTab({
   const toLeft = files.slice(0, index)
   const toRight = files.slice(index + 1)
   const saved = files.filter((tab) => !ws.dirty[tab.id])
+  // A terminal tab stands for its split group, so closing it closes the group's panes too.
+  const groups = terminalGroups(ws.taskUi[taskId] ?? { views: [], activeViewId: null })
   const close = (views: ViewDescriptor[]) =>
     ws.closeViews(
       taskId,
-      views.map((tab) => tab.id),
+      views.flatMap((tab) => groups.find((group) => group.terminalIds[0] === tab.id)?.terminalIds ?? [tab.id]),
     )
   const context = useContextMenu('Tab actions', [
     ...(isPreviewable(view) && view.preview

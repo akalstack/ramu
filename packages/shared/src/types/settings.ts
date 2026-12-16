@@ -143,6 +143,7 @@ export interface AppPreferences extends WorkspaceDefaults {
   appFilesCleanupDays: number
   /** Files in Ramu's trash are removed for good after this many days; 0 keeps them. */
   trashDays: number
+  /** Saved by earlier versions, when terminals had their own panel; read and ignored. */
   terminalTabPosition: 'top' | 'right'
   /** Default dock for terminals without a saved checkout position. */
   defaultTerminalDock: 'right' | 'bottom'

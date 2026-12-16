@@ -28,14 +28,23 @@ import { useHostThreads, type HostThreads } from '../work/hostThreads'
 import { ownHostId } from '../hosts'
 import { showsHost } from '@ramu/shared/chat/threadRowFact'
 import { ramuHosts } from './hostGroups'
-import { autoOrder, chatThreadList, chatThreadsUnder, liveThreads } from '@ramu/shared/chat/threadFold'
+import {
+  autoOrder,
+  CHAT_THREADS_SHOWN,
+  chatsShown,
+  chatThreadList,
+  chatThreadsUnder,
+  liveThreads,
+  THREADS_SHOWN,
+} from '@ramu/shared/chat/threadFold'
 import { movedTo, placesByHost, type ThreadSort } from '@ramu/shared/chat/threadOrder'
 import { useThreadSort } from './threadSort'
 import { SortableItem, SortableList } from './SortableList'
 import { notifyError } from '../chat/Notifications'
 import { errorText, isOlderServiceError } from '../lib/errors'
 import { invokerFor } from '../ipc'
-import { startedSplit } from '@ramu/shared/chat/startedThreads'
+import { startedSplit, type StartedCountPart } from '@ramu/shared/chat/startedThreads'
+import { useFinishedUnopened } from './finishedThreads'
 import { SidebarThreadsSection } from './SidebarThreadsSection'
 import { setThreadFilters, useThreadFilters, type ThreadShow } from '../sidebar/threadFilters'
 import { PendingThreadsSection, SendingThreadRow } from '../composer/WaitingThreads'
@@ -375,14 +384,25 @@ function ThreadList({
     seeded.current = true
     save(autoOrder(chats.groups, rest))
   })
+  const onScreen = selected && sourceOf.get(selected)?.host === host.id ? selected : null
+  const unopened = useFinishedUnopened(
+    listed.map((task) => ({ key: `${sourceOf.get(task.id)!.host}:${task.id}`, task })),
+    onScreen && `${host.id}:${onScreen}`,
+  )
+  // A finished thread stays with the live work until it is opened: unread on its host, or seen finishing here.
+  const fresh = useHandler((task: Task) => {
+    const source = sourceOf.get(task.id)
+    return !!source && (!!source.store?.unread.has(task.id) || unopened.has(`${source.host}:${task.id}`))
+  })
   const props = {
     sourceOf,
     many,
     query,
-    selected: selected && sourceOf.get(selected)?.host === host.id ? selected : null,
+    selected: onScreen,
     open,
     sort,
     onReorder,
+    fresh,
   }
   return (
     <>
@@ -438,7 +458,7 @@ function ThreadRow({
   namesProject?: boolean
   /** Under a chat on another host than its own, so the row says which it runs on. */
   otherHost?: boolean
-  summary?: string
+  summary?: StartedCountPart[]
   subthreads?: { count: number; open: boolean; onToggle: () => void; attention?: boolean }
   sourceOf: Map<string, HostThreads>
   many: boolean
@@ -481,13 +501,32 @@ function ThreadRow({
   )
 }
 
-function ThreadRows({ tasks, sourceOf, many, query, selected, open, sort, onReorder }: ListProps & { tasks: Task[] }) {
+function ThreadRows({
+  tasks,
+  sourceOf,
+  many,
+  query,
+  selected,
+  open,
+  sort,
+  onReorder,
+  fresh,
+}: ListProps & { tasks: Task[] }) {
   useLanguage()
   const [more, setMore] = useState(false)
   const [doneOpen, setDoneOpen] = useState(false)
   const [moreDone, setMoreDone] = useState(false)
   const filtering = !!query.trim()
-  const list = chatThreadList(tasks, { filtering, selected, moreLive: more, doneOpen, moreDone, sort })
+  const list = chatThreadList(tasks, {
+    filtering,
+    selected,
+    moreLive: more,
+    doneOpen,
+    moreDone,
+    sort,
+    shown: THREADS_SHOWN,
+    fresh,
+  })
   // Every row of a hand-sorted list is wrapped, so one that finishes keeps its place in the tree; done rows stay put.
   const thread = (task: Task, fixed = false) => {
     const row = <ThreadRow key={task.id} task={task} sourceOf={sourceOf} many={many} selected={selected} open={open} />
@@ -523,7 +562,7 @@ function ThreadRows({ tasks, sourceOf, many, query, selected, open, sort, onReor
   return onReorder ? (
     <SortableList
       ids={list.live.map((task) => task.id)}
-      onMove={(from, to) => onReorder(liveThreads(tasks, sort), from, to)}
+      onMove={(from, to) => onReorder(liveThreads(tasks, sort, fresh), from, to)}
     >
       {body}
     </SortableList>
@@ -578,42 +617,73 @@ type ListProps = {
   sort: ThreadSort
   /** Set while the person can drag rows: the whole group as it shows, and which row was dropped on which. */
   onReorder?: (full: Task[], from: string, to: string) => void
+  /** Whether a finished thread has not been opened since, so it still lists with the live work. */
+  fresh: (task: Task) => boolean
 }
 
-/** A Chats group's rows: each chat, then the threads that report to it, folded as `ChatWithThreads` says. */
-function ChatRows({
-  rows,
-  filtering,
-  ...props
-}: ListProps & { rows: { task: Task; depth: number }[]; filtering: boolean }) {
+/** Splits a Chats group's rows into each chat with the threads that report to it. */
+const chatsOf = (rows: readonly { task: Task; depth: number }[]) => {
   const chats: { chat: Task; threads: Task[] }[] = []
   for (const { task, depth } of rows) {
     if (depth === 0) chats.push({ chat: task, threads: [] })
     else chats.at(-1)?.threads.push(task)
   }
+  return chats
+}
+
+/**
+ * A Chats group's rows: chats with work under way first, then the rest by recency, each chat with the threads that
+ * report to it, folded as `ChatWithThreads` says. Older idle chats wait behind one Show more.
+ */
+function ChatRows({
+  rows,
+  filtering,
+  ...props
+}: ListProps & { rows: { task: Task; depth: number }[]; filtering: boolean }) {
+  useLanguage()
+  const [more, setMore] = useState(false)
+  const { onReorder, sort, selected } = props
+  const shown = chatsShown(rows, { sort, more, filtering, selected })
+  const chats = chatsOf(shown.rows)
   const groups = chats.map(({ chat, threads }) => (
     <ChatWithThreads key={chat.id} chat={chat} threads={threads} filtering={filtering} {...props} />
   ))
-  const { onReorder } = props
-  if (!onReorder) return groups
-  const full = chats.map((entry) => entry.chat)
+  const fold =
+    shown.hidden > 0 ? (
+      <QuietRow title={t('Show {0} more', { 0: shown.hidden })} onClick={() => setMore(true)} />
+    ) : (
+      shown.folds && <QuietRow title={t('Show less')} onClick={() => setMore(false)} />
+    )
+  if (!onReorder)
+    return (
+      <>
+        {groups}
+        {fold}
+      </>
+    )
+  // A drag places every chat of the group, those behind Show more included.
+  const full = chatsOf(rows).map((entry) => entry.chat)
   return (
-    <SortableList ids={full.map((chat) => chat.id)} onMove={(from, to) => onReorder(full, from, to)}>
-      {chats.map(({ chat }, index) => (
-        <SortableItem key={chat.id} id={chat.id} title={chat.title}>
-          {groups[index]}
-        </SortableItem>
-      ))}
-    </SortableList>
+    <>
+      <SortableList ids={chats.map((entry) => entry.chat.id)} onMove={(from, to) => onReorder(full, from, to)}>
+        {chats.map(({ chat }, index) => (
+          <SortableItem key={chat.id} id={chat.id} title={chat.title}>
+            {groups[index]}
+          </SortableItem>
+        ))}
+      </SortableList>
+      {fold}
+    </>
   )
 }
 
 /**
  * A chat and the threads reporting to it, one level in, and further in under the one that started them, as one-line
- * rows: what needs the person, then the first few working, with the rest behind one "7 waiting · 2 finished" row and
- * done ones behind one "N done" row. The chevron on the chat folds them away like a folder, remembered per chat; folded, the chat's line says how many there
- * are and how many need the person, and it opens again by itself when one of them starts needing the person or is
- * opened. Right and Left on the chat's row open and fold them, and Left on one of them goes back to the chat.
+ * rows: the first few that need the person, work or wait, in that order, with the rest behind one "+N more" row, and
+ * done ones (and finished ones already opened) behind one "N done" row. The chat's own line says how they stand, as
+ * "4 working · 1 needs you". The chevron on the chat folds them away like a folder, remembered per chat, and they open
+ * again by themselves when one of them starts needing the person or is opened. Right and Left on the chat's row open
+ * and fold them, and Left on one of them goes back to the chat.
  */
 function ChatWithThreads({
   chat,
@@ -626,8 +696,17 @@ function ChatWithThreads({
   const [folded, setFolded] = useChatThreadsFolded(host, chat.id)
   const [doneOpen, setDoneOpen] = useState(false)
   const [allOpen, setAllOpen] = useState(false)
-  const { sort, onReorder } = props
-  const under = chatThreadsUnder(threads, { folded, filtering, selected: props.selected, doneOpen, allOpen, sort })
+  const { sort, onReorder, fresh } = props
+  const under = chatThreadsUnder(threads, {
+    folded,
+    filtering,
+    selected: props.selected,
+    doneOpen,
+    allOpen,
+    sort,
+    shown: CHAT_THREADS_SHOWN,
+    fresh,
+  })
   const needingIds = under.needing.join(',')
   // Opens by itself when a thread starts needing the person, not for one that already did when the list was drawn.
   const seen = useRef<Set<string> | null>(null)
@@ -652,13 +731,13 @@ function ChatWithThreads({
     [threads.length, under.count, open, toggle, under.attention],
   )
   // How its threads stand, "2 working · 6 waiting · 1 needs you": working is an agent actually running, waiting is a
-  // thread in line for room, after another thread, in the line to land or held.
-  // The "more" row under the chat counts them already, so the chat's own line leaves them out.
-  const summary = under.more
-    ? undefined
-    : startedSplit(under.counts)
-        .map((part) => t(part.text, part.values))
-        .join(' · ') || undefined
+  // thread in line for room, after another thread, in the line to land or held. Kept while the counts hold, so the
+  // memoized row is not drawn again for an equal line.
+  const { working, waiting, needsYou } = under.counts
+  const summary = useMemo<StartedCountPart[]>(
+    () => startedSplit({ working, waiting, needsYou }),
+    [working, waiting, needsYou],
+  )
   // The rows are focusable, so the arrows act on the one with focus, as in a tree.
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!threads.length || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return
@@ -687,7 +766,13 @@ function ChatWithThreads({
   return (
     // Only keys bubbling up from its rows, which are buttons, act here.
     <div className="contents" onKeyDown={onKeyDown}>
-      <ThreadRow task={chat} inChats summary={summary} subthreads={subthreads} {...props} />
+      <ThreadRow
+        task={chat}
+        inChats
+        summary={summary.length ? summary : undefined}
+        subthreads={subthreads}
+        {...props}
+      />
       {open && (under.live.length > 0 || under.more || under.doneCount > 0) && (
         // A quiet 1px guide under the middle of the chat's mark, from its first thread to its last, says they belong to it.
         // It is drawn over the rows and never changes with hover or selection.
@@ -696,7 +781,7 @@ function ChatWithThreads({
           {onReorder ? (
             <SortableList
               ids={under.live.map((entry) => entry.task.id)}
-              onMove={(from, to) => onReorder(liveThreads(threads, sort), from, to)}
+              onMove={(from, to) => onReorder(liveThreads(threads, sort, fresh), from, to)}
             >
               {under.live.map((entry) => (
                 <SortableItem key={entry.task.id} id={entry.task.id} title={entry.task.title}>
@@ -710,9 +795,7 @@ function ChatWithThreads({
           {under.more && (
             <QuietRow
               underChat
-              title={
-                under.more.open ? t('Show less') : under.more.parts.map((part) => t(part.text, part.values)).join(' · ')
-              }
+              title={under.more.open ? t('Show less') : t('+{0} more', { 0: under.more.count })}
               opens={under.more.open}
               onClick={() => setAllOpen(!under.more?.open)}
             />

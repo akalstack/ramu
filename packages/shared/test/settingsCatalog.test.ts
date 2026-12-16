@@ -25,13 +25,9 @@ it('finds rows by every word of the query, title matches first', () => {
   expect(findSettingsEntries('   ', label)).toEqual([])
 })
 
-it('finds the default commit action and terminal tab position on the pages that hold them, each on one row', () => {
+it('finds the default commit action on the page that holds it', () => {
   expect(catalogEntryFor('defaultCommitAction')).toMatchObject({ section: 'git', title: 'Default commit action' })
-  expect(catalogEntryFor('terminalTabPosition')).toMatchObject({ section: 'editor', title: 'Default terminal tabs' })
   expect(findSettingsEntries('commit action', label)[0]).toMatchObject({ path: 'defaultCommitAction' })
-  const tabs = findSettingsEntries('terminal tabs', label)
-  expect(tabs[0]).toMatchObject({ path: 'terminalTabPosition' })
-  expect(tabs.filter((entry) => /terminal tabs/i.test(entry.title))).toHaveLength(1)
 })
 
 it('keeps credential-like and per-device layout settings away from agents', () => {

@@ -22,7 +22,6 @@ describe('terminal groups', () => {
     expect(next.terminalGroups?.map((group) => group.terminalIds)).toEqual([['first', 'split'], ['other']])
     expect(next.views.at(-1)).toEqual({ kind: 'terminal', id: 'split', repoId: 'repo' })
     expect(next.activeTerminalId).toBe('split')
-    expect(next.terminalOpen).toBe(true)
     const again = splitTerminal(next, 'vertical', 'third')
     expect(again.terminalGroups?.[0]).toEqual({
       id: 'first',

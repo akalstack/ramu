@@ -11,6 +11,7 @@ import type {
 } from '@ramu/shared/types'
 import { newerTaskSnapshot } from '@ramu/shared/chat/threadStatus'
 import { sameValue } from '../lib/shareValues'
+import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
 
 export type ViewInput = ViewDescriptor extends infer V ? (V extends ViewDescriptor ? Omit<V, 'id'> : never) : never
 
@@ -120,9 +121,12 @@ export function withoutDuplicateChats(state: TaskUiState): TaskUiState {
   }
 }
 
-/** The active tab is the main content; the last focused conversation is the one docked beside files. */
+/**
+ * The active tab is the main content; the last focused conversation is the one docked beside it. A terminal is a tab
+ * like any other, and also the pane its split group focuses.
+ */
 export function focus(s: TaskUiState, v: ViewDescriptor): TaskUiState {
-  if (v.kind === 'terminal') return { ...s, activeTerminalId: v.id, terminalOpen: true }
+  if (v.kind === 'terminal') return { ...s, activeViewId: v.id, activeTerminalId: v.id }
   return { ...s, activeViewId: v.id, activeAgentViewId: v.kind === 'agent' ? v.id : s.activeAgentViewId }
 }
 
@@ -171,6 +175,26 @@ export const workspaceToolOf = (sidebar: string): WorkspaceTool | null =>
 /** What the panel shows as changes: a diff, the thread's review, a commit or comparison, or conflicts. */
 export const isChangesView = (view: ViewDescriptor | undefined | null) =>
   !!view && ['diff', 'review', 'checkout', 'git', 'conflict'].includes(view.kind)
+
+/**
+ * The tabs of the workspace panel, in order: every view but conversations, with a split terminal group as one tab (its
+ * first terminal), since the group's panes show together.
+ */
+export function panelTabs(state: TaskUiState): ViewDescriptor[] {
+  const grouped = new Set(terminalGroups(state).flatMap((group) => group.terminalIds.slice(1)))
+  return state.views.filter((view) => view.kind !== 'agent' && !grouped.has(view.id))
+}
+
+/**
+ * Which tree sits beside a tab: Files beside a file, Changes beside a change, none beside a terminal, browser or
+ * screen. With no tab open, the tool the panel was opened on (Files, Changes or search) decides.
+ */
+export function treeFor(view: ViewDescriptor | null, tool: WorkspaceTool | null): WorkspaceTool | null {
+  if (tool === 'search') return 'search'
+  if (!view) return tool
+  if (isChangesView(view)) return 'scm'
+  return view.kind === 'file' ? 'explorer' : null
+}
 
 /** Shows the first uncommitted file's diff as a preview tab. */
 export function openUncommitted(
@@ -232,12 +256,7 @@ export function effectiveTaskUi(
       dockWidth: shared.dockWidth,
       views: [...own.views.filter((v) => v.kind === 'agent'), ...shared.views.filter((v) => v.kind !== 'agent')],
       activeTerminalId: shared.activeTerminalId,
-      terminalReturnViewId: shared.terminalReturnViewId,
-      terminalOpen: shared.terminalOpen,
       terminalGroups: shared.terminalGroups,
-      terminalTabPosition: shared.terminalTabPosition,
-      terminalHeight: shared.terminalHeight,
-      terminalDock: shared.terminalDock,
     }
   }
   return effective
@@ -260,4 +279,37 @@ export function activeAfterRefresh(
 export function worktreeMatches(worktree: { name: string; branch?: string }, query: string): boolean {
   const wanted = query.trim().toLowerCase()
   return worktree.name.toLowerCase().includes(wanted) || !!worktree.branch?.toLowerCase().includes(wanted)
+}
+
+/**
+ * What the New tab page's search opens as a page: a web address as typed, or a host name that reads like one
+ * (`localhost:3000`, `example.com/docs`); null for anything else, which searches the files. A local address opens over
+ * http, since a dev server rarely has a certificate.
+ */
+export function launcherUrl(text: string): string | null {
+  const value = text.trim()
+  if (!value || /\s/.test(value)) return null
+  if (/^https?:\/\/\S+$/i.test(value)) return value
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/\S*)?$/i.test(value)
+  if (local) return `http://${value}`
+  // Only common endings: a file name such as `App.tsx` or `main.py` has the shape of a domain too.
+  const domain = /^(www\.\S+|([a-z0-9-]+\.)+(com|org|net|io|dev|app|ai|co|id|me|info))(:\d+)?(\/\S*)?$/i
+  return domain.test(value) ? `https://${value}` : null
+}
+
+/** What the New tab page can open. Pinned ones are its tiles; all are in its list, with their shortcuts. */
+export const LAUNCHER_ITEMS = ['changes', 'files', 'terminal', 'browser', 'computer', 'device'] as const
+export type LauncherItem = (typeof LAUNCHER_ITEMS)[number]
+export const DEFAULT_PINS: readonly LauncherItem[] = ['changes', 'files', 'terminal', 'browser']
+
+/** The tiles a saved choice pins, in the list's order; anything unknown or unreadable falls back to the default. */
+export function launcherPins(saved: string | null): LauncherItem[] {
+  if (saved === null) return [...DEFAULT_PINS]
+  try {
+    const value: unknown = JSON.parse(saved)
+    if (!Array.isArray(value)) return [...DEFAULT_PINS]
+    return LAUNCHER_ITEMS.filter((item) => value.includes(item))
+  } catch {
+    return [...DEFAULT_PINS]
+  }
 }
