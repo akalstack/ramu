@@ -2045,7 +2045,7 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
       ? () => {
           setUndoing(true)
           void store
-            .invoke(chat.computerId, 'agent.configure', chat.sessionId!, item.previous!)
+            .invoke(chat.computerId, 'agent.configure', chat.sessionId!, { accountId: 'default', ...item.previous! })
             .then(() => store.refresh(chat.computerId, true))
             .catch((error) =>
               Alert.alert(say('Could not switch back'), error instanceof Error ? error.message : String(error)),
