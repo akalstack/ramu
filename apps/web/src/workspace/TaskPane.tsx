@@ -33,6 +33,7 @@ import {
   Globe,
   History,
   FileSearch,
+  Files,
   Plus,
   Maximize2,
   Minimize2,
@@ -67,14 +68,14 @@ import { useDeviceName, type ThreadScreen } from '../chat/screenTabs'
 import { TerminalPanel } from './TerminalPanel'
 import { NewThread } from '../NewThread'
 import { FILE_DRAG_TYPE } from '../composer/ComposerSuggestions'
-import { beginDrag, setActiveDrag, TAB_DRAG_TYPE, TERMINAL_DRAG_TYPE, useActiveDrag } from '../lib/dragState'
-import { useAppSettings } from '../settings/AppSettings'
-import { useChatHidden, useEditorSide } from './layoutPrefs'
+import { TAB_DRAG_TYPE } from '../lib/dragState'
+import { useChatHidden } from './layoutPrefs'
 import { isPreviewable, isWorkspaceCtx, tabOrder, useHostRuntime, useWorkspace } from './workspace'
-import { WorkspaceRail, workspaceToolOf } from './WorkspaceTools'
+import { WorkspaceColumn } from './WorkspaceTools'
+import { isChangesView, openUncommitted, workspaceToolOf } from './workspaceModel'
+import { useGitChanges } from '../git/useGitChangeCount'
+import { openComputer } from '../chat/openComputer'
 import { HideWorkspaceButton } from './HideWorkspaceButton'
-import { SlidePane } from './paneMotion'
-import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
 import { PaneBanner } from '../components/pane-banner'
 
 /**
@@ -88,7 +89,6 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   const { id: host, invoke } = useHost()
   const { on } = useHostRuntime()
   const { name: hostName } = useHostConnection()
-  const { preferences } = useAppSettings()
   const project = ws.projectOf(taskId)
   const composing = isWorkspaceCtx(taskId) && ws.composing === project?.id
   const workspaceId = ws.workspaceOf(taskId)
@@ -98,14 +98,8 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   }, [workspaceId, ws.refreshBindings])
   const state = ws.taskUi[taskId] ?? { views: [], activeViewId: null }
   const bindings = ws.bindings[taskId] ?? []
-  const terminalDock = state.terminalDock ?? preferences.defaultTerminalDock
   const terminalOpen = state.views.some((view) => view.kind === 'terminal') && (state.terminalOpen ?? true)
-  const groups = terminalGroups(state)
-  const tabs = tabOrder(state.views).filter(
-    (v) =>
-      v.kind !== 'terminal' ||
-      (terminalDock === 'right' && terminalOpen && groups.some((group) => group.terminalIds[0] === v.id)),
-  )
+  const tabs = tabOrder(state.views).filter((v) => v.kind !== 'terminal')
   const agentViews = tabs.filter((v) => v.kind === 'agent')
   // A file of a thread this chat started, restored with the window, needs that thread's folders to open.
   const borrowed = [
@@ -155,10 +149,8 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
     el.className = 'terminal-slot flex h-full w-full min-w-0 min-h-0'
     return el
   })
-  const [rightSlot, setRightSlot] = useState<HTMLDivElement | null>(null)
   const [bottomSlot, setBottomSlot] = useState<HTMLDivElement | null>(null)
   const [chatHidden, setChatHidden] = useChatHidden(workspaceId)
-  const [editorSide, setEditorSide] = useEditorSide(workspaceId)
   const chatHiddenRef = useRef(chatHidden)
   chatHiddenRef.current = chatHidden
 
@@ -216,15 +208,11 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
     }
   }, [taskId, host, invoke, on])
 
-  const activeTerminalGroup = groups.find((group) => group.terminalIds.includes(state.activeViewId ?? ''))
   const active =
-    tabs.find((v) => v.id === state.activeViewId || v.id === activeTerminalGroup?.terminalIds[0]) ??
-    tabs.find((v) => v.id === state.activeAgentViewId) ??
-    null
+    tabs.find((v) => v.id === state.activeViewId) ?? tabs.find((v) => v.id === state.activeAgentViewId) ?? null
   const focusedChat = agentViews.find((v) => v.id === state.activeAgentViewId) ?? agentViews.at(-1) ?? null
   // The conversation always stays in the main chat pane beside the active workspace view.
-  // Explorer, Search and Source Control live in a rail of this pane, so opening one opens the pane too.
-  // New chat keeps the rail too, so Explorer, Search and Source Control open beside the message box.
+  // Files and Changes are columns of this pane, so opening one opens the pane too, also beside New chat.
   const workspaceTool = !visible ? null : workspaceToolOf(ws.ui.sidebar)
   // With a tool open the pane shows a file tab if there is one; otherwise an empty-state hint beside the rail.
   const editorView =
@@ -237,13 +225,10 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   const tabScroll = useTabScroll(editorView?.id, true, visible && !!editorView)
   const chatView = composing ? null : active?.kind === 'agent' ? active : editorView ? focusedChat : null
   const showLauncherMain = !editorView && !chatView
-  const rightTerminal = terminalOpen && terminalDock === 'right' && editorView?.kind === 'terminal'
-  const bottomTerminal = terminalOpen && terminalDock === 'bottom'
-  const editorOpen = !!editorView
+  const editorOpen = !!editorView || !!workspaceTool
   useLayoutEffect(() => {
-    const slot = rightTerminal ? rightSlot : bottomTerminal ? bottomSlot : null
-    if (slot && terminalHost.parentElement !== slot) slot.appendChild(terminalHost)
-  }, [rightTerminal, bottomTerminal, rightSlot, bottomSlot, terminalHost])
+    if (terminalOpen && bottomSlot && terminalHost.parentElement !== bottomSlot) bottomSlot.appendChild(terminalHost)
+  }, [terminalOpen, bottomSlot, terminalHost])
 
   // A saved chat may not have a saved view yet. Restore its conversation before
   // showing a composer for a session that does not exist.
@@ -315,12 +300,11 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
       )}
       <div className="task-body flex-1 min-h-0 min-w-0 flex" ref={body}>
         <div className="task-main relative flex-1 min-h-0 min-w-0">
-          <DockZones taskId={taskId} editorOpen={editorOpen} onEditorSide={setEditorSide} />
           <WorkspaceSplit
             id={`${workspaceId}.terminal-bottom`}
             orientation="vertical"
             resizePreview
-            open={bottomTerminal}
+            open={terminalOpen}
             label={t('Resize terminal panel')}
             defaultShare={30}
             primaryMin={240}
@@ -328,11 +312,9 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
             primary={
               <WorkspaceSplit
                 id={`${workspaceId}.editor`}
-                resizePreview={rightTerminal}
                 open={editorOpen}
-                flip={editorSide === 'left'}
                 primaryCollapsed={chatHidden}
-                label={t(rightTerminal ? 'Resize terminal panel' : 'Resize thread pane')}
+                label={t('Resize thread pane')}
                 defaultShare={55}
                 primary={<PaneSlot host={chatHost} />}
                 secondary={<PaneSlot host={editorHost} />}
@@ -341,7 +323,6 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
             secondary={<div className="h-full w-full min-w-0 min-h-0" ref={setBottomSlot} />}
           />
         </div>
-        <SlidePane open={!!workspaceTool}>{workspaceTool && <WorkspaceRail tool={workspaceTool} />}</SlidePane>
         {createPortal(
           <div
             className="main-chat h-full w-full [&_>_.start-page]:flex-1 [&_>_.start-page]:min-h-0 flex-1 min-w-0 flex-col bg-surface"
@@ -474,6 +455,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                 className="workspace-tab-toolbar flex items-center flex-none min-w-0 min-h-[40px] gap-1 px-2 py-1.5"
                 style={{ display: editorOpen ? 'flex' : 'none' }}
               >
+                <PanelModes taskId={taskId} tool={workspaceTool} shown={editorView} />
                 <OverlayScrollArea
                   horizontal
                   className="flex-initial min-w-0 w-max max-w-full h-[27px] [&:focus-within_>_[data-slot='scroll-area-scrollbar']]:opacity-0 [&_>_[data-slot='scroll-area-scrollbar'][data-scrolling]]:opacity-0 [&:hover_>_[data-slot='scroll-area-scrollbar']]:opacity-100 [&_>_[data-slot='scroll-area-scrollbar'][data-dragging]]:opacity-100 [&_>_[data-slot='scroll-area-scrollbar']]:h-[9px] [&_>_[data-slot='scroll-area-scrollbar']]:p-0 [&_>_[data-slot='scroll-area-scrollbar']]:pt-[6px] [&_>_[data-slot='scroll-area-scrollbar']]:bottom-px [&_[data-slot='scroll-area-thumb']]:[background:color-mix(in_srgb,_var(--text)_22%,_transparent)] [&_[data-slot='scroll-area-thumb']:hover]:[background:color-mix(in_srgb,_var(--text)_38%,_transparent)]"
@@ -567,7 +549,6 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                         </>
                       ),
                       onSelect: () => {
-                        ws.setTerminalPanel(taskId, { terminalDock: 'right' })
                         ws.openView(taskId, { kind: 'terminal' })
                       },
                     },
@@ -586,6 +567,17 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                           },
                         ]
                       : []),
+                    {
+                      key: 'computer',
+                      label: (
+                        <>
+                          <Monitor data-icon="inline-start" />
+                          {t('Open computer')}
+                          <span className="ml-auto text-muted-foreground">{formatKeys('mod+alt+m')}</span>
+                        </>
+                      ),
+                      onSelect: () => void openComputer(invoke as never, ws, taskId),
+                    },
                   ]}
                 />
                 <div className="flex-1 min-w-0" />
@@ -614,93 +606,96 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                     )}
                   </Button>
                 )}
-                <HideWorkspaceButton onHide={() => ws.hideWorkspace(taskId)} />
+                <HideWorkspaceButton onHide={() => ws.toggleRightPanel(taskId)} />
               </div>
-              <div
-                className="editor-area flex-1 min-h-0 min-w-0 flex flex-col"
-                style={{ display: editorView && editorView.kind !== 'terminal' ? 'flex' : 'none' }}
-              >
-                {tabs
-                  .filter((v) => v.kind !== 'agent' && v.kind !== 'terminal')
-                  .map((v) => {
-                    const shown = editorView?.id === v.id && visible
-                    const repoId = 'repoId' in v ? v.repoId : undefined
-                    // A file of a thread this chat started belongs to that thread's checkout.
-                    const ownerId =
-                      (v.kind === 'file' || v.kind === 'pull-request') && v.taskId ? v.taskId : workspaceId
-                    const binding = repoId ? ws.binding(ownerId, repoId) : undefined
-                    const ready =
-                      v.kind === 'review' ||
-                      v.kind === 'checkout' ||
-                      v.kind === 'browser' ||
-                      v.kind === 'screen' ||
-                      binding?.setupState === 'ready'
-                    return (
-                      <div
-                        key={v.id}
-                        className="view flex-1 min-w-0 min-h-0 flex-col"
-                        style={{ display: shown ? 'flex' : 'none' }}
-                      >
-                        {!ready ? (
-                          <div className="empty flex flex-1 items-center justify-center text-muted-foreground p-6 text-center">
-                            {t("This repository isn't ready yet.")}
+              <div className="flex flex-1 min-h-0 min-w-0">
+                <div className="flex flex-1 flex-col min-w-0 min-h-0 overflow-clip">
+                  <div
+                    className="editor-area flex-1 min-h-0 min-w-0 flex flex-col"
+                    style={{ display: editorView ? 'flex' : 'none' }}
+                  >
+                    {tabs
+                      .filter((v) => v.kind !== 'agent')
+                      .map((v) => {
+                        const shown = editorView?.id === v.id && visible
+                        const repoId = 'repoId' in v ? v.repoId : undefined
+                        // A file of a thread this chat started belongs to that thread's checkout.
+                        const ownerId =
+                          (v.kind === 'file' || v.kind === 'pull-request') && v.taskId ? v.taskId : workspaceId
+                        const binding = repoId ? ws.binding(ownerId, repoId) : undefined
+                        const ready =
+                          v.kind === 'review' ||
+                          v.kind === 'checkout' ||
+                          v.kind === 'browser' ||
+                          v.kind === 'screen' ||
+                          binding?.setupState === 'ready'
+                        return (
+                          <div
+                            key={v.id}
+                            className="view flex-1 min-w-0 min-h-0 flex-col"
+                            style={{ display: shown ? 'flex' : 'none' }}
+                          >
+                            {!ready ? (
+                              <div className="empty flex flex-1 items-center justify-center text-muted-foreground p-6 text-center">
+                                {t("This repository isn't ready yet.")}
+                              </div>
+                            ) : (
+                              <VisitedView visible={shown}>
+                                <ErrorBoundary resetKey={v.id}>
+                                  {v.kind === 'file' && binding && (
+                                    <FileView taskId={ownerId} view={v} binding={binding} />
+                                  )}
+                                  {v.kind === 'diff' && binding && (
+                                    <DiffView taskId={workspaceId} view={v} binding={binding} />
+                                  )}
+                                  {v.kind === 'review' && <ChangeReviewTab view={v} visible={shown} />}
+                                  {v.kind === 'checkout' && <CheckoutChangesTab taskId={v.taskId} />}
+                                  {v.kind === 'browser' && <BrowserView taskId={taskId} view={v} visible={shown} />}
+                                  {v.kind === 'screen' && (
+                                    <ScreenView taskId={taskId} screen={v.screen} visible={shown} />
+                                  )}
+                                  {v.kind === 'git' && binding && (
+                                    <GitDetailsView taskId={workspaceId} view={v} binding={binding} />
+                                  )}
+                                  {v.kind === 'pull-request' && <PullRequestView taskId={ownerId} view={v} />}
+                                  {v.kind === 'artifact' && (
+                                    <PageView
+                                      artifactId={v.artifactId}
+                                      onBack={() => ws.closeView(workspaceId, v.id)}
+                                    />
+                                  )}
+                                  {v.kind === 'conflict' && binding && (
+                                    <ConflictView taskId={workspaceId} view={v} binding={binding} />
+                                  )}
+                                </ErrorBoundary>
+                              </VisitedView>
+                            )}
                           </div>
-                        ) : (
-                          <VisitedView visible={shown}>
-                            <ErrorBoundary resetKey={v.id}>
-                              {v.kind === 'file' && binding && <FileView taskId={ownerId} view={v} binding={binding} />}
-                              {v.kind === 'diff' && binding && (
-                                <DiffView taskId={workspaceId} view={v} binding={binding} />
-                              )}
-                              {v.kind === 'review' && <ChangeReviewTab view={v} visible={shown} />}
-                              {v.kind === 'checkout' && <CheckoutChangesTab taskId={v.taskId} />}
-                              {v.kind === 'browser' && <BrowserView taskId={taskId} view={v} visible={shown} />}
-                              {v.kind === 'screen' && <ScreenView taskId={taskId} screen={v.screen} visible={shown} />}
-                              {v.kind === 'git' && binding && (
-                                <GitDetailsView taskId={workspaceId} view={v} binding={binding} />
-                              )}
-                              {v.kind === 'pull-request' && <PullRequestView taskId={ownerId} view={v} />}
-                              {v.kind === 'artifact' && (
-                                <PageView artifactId={v.artifactId} onBack={() => ws.closeView(workspaceId, v.id)} />
-                              )}
-                              {v.kind === 'conflict' && binding && (
-                                <ConflictView taskId={workspaceId} view={v} binding={binding} />
-                              )}
-                            </ErrorBoundary>
-                          </VisitedView>
-                        )}
-                      </div>
-                    )
-                  })}
+                        )
+                      })}
+                  </div>
+                  {!editorView && (
+                    <Empty className="flex-1">
+                      <EmptyHeader>
+                        <EmptyMedia variant="icon">
+                          <FileText />
+                        </EmptyMedia>
+                        <EmptyTitle>
+                          {workspaceTool === 'scm'
+                            ? t('Select a change to review it here.')
+                            : t('Select a file to open it here.')}
+                        </EmptyTitle>
+                      </EmptyHeader>
+                    </Empty>
+                  )}
+                </div>
+                {workspaceTool && <WorkspaceColumn tool={workspaceTool} shown={editorView} />}
               </div>
-              <div
-                className="flex-1 min-w-0 min-h-0"
-                style={{ display: rightTerminal ? 'flex' : 'none' }}
-                ref={setRightSlot}
-              />
-              {!editorView && (
-                <Empty className="flex-1">
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon">
-                      <FileText />
-                    </EmptyMedia>
-                    <EmptyTitle>{t('Select a file to open it here.')}</EmptyTitle>
-                  </EmptyHeader>
-                </Empty>
-              )}
             </div>
           </div>,
           editorHost,
         )}
-        {createPortal(
-          <TerminalPanel
-            taskId={workspaceId}
-            visible={visible}
-            hidden={terminalDock === 'right' && !rightTerminal}
-            dock={terminalDock}
-          />,
-          terminalHost,
-        )}
+        {createPortal(<TerminalPanel taskId={workspaceId} visible={visible} />, terminalHost)}
       </div>
     </section>
   )
@@ -723,6 +718,57 @@ function PaneSlot({ host }: { host: HTMLDivElement }) {
     }
   }, [host])
   return <div ref={slot} className="h-full w-full min-w-0 min-h-0" />
+}
+
+/** The panel's two fixed tabs. Each shows its column beside the content; pressing it again hides the column. */
+function PanelModes({
+  taskId,
+  tool,
+  shown,
+}: {
+  taskId: string
+  tool: ReturnType<typeof workspaceToolOf>
+  shown: ViewDescriptor | null
+}) {
+  const ws = useWorkspace()
+  const bindings = (ws.bindings[taskId] ?? []).filter((b) => b.setupState === 'ready' && !b.folderOnly)
+  const { statuses, count } = useGitChanges(taskId, bindings)
+  const files = tool === 'explorer' || tool === 'search'
+  const mode = (label: string, keys: string, pressed: boolean, onClick: () => void, icon: ReactNode) => (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="h-[27px] flex-none gap-1.5 px-2 text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground"
+      aria-pressed={pressed}
+      title={`${label} (${formatKeys(keys)})`}
+      onClick={onClick}
+    >
+      {icon}
+      {label}
+    </Button>
+  )
+  return (
+    <>
+      {mode(
+        t('Files'),
+        'mod+shift+e',
+        files,
+        () => ws.setSidebar(files ? 'projects' : 'explorer'),
+        <Files data-icon="inline-start" />,
+      )}
+      {mode(
+        count ? `${t('Changes')} ${count}` : t('Changes'),
+        'ctrl+shift+g',
+        tool === 'scm',
+        () => {
+          if (tool === 'scm') return ws.setSidebar('projects')
+          ws.setSidebar('scm')
+          if (!isChangesView(shown)) openUncommitted(ws, taskId, statuses)
+        },
+        <FileDiff data-icon="inline-start" />,
+      )}
+    </>
+  )
 }
 
 /** Restore tab state without constructing editors for tabs the user has not opened. */
@@ -837,27 +883,16 @@ function FileTab({
   useLanguage()
   const ws = useWorkspace()
   const files = tabs.filter((tab) => tab.kind !== 'agent')
-  const groups = terminalGroups(ws.taskUi[taskId] ?? { views: [], activeViewId: null })
-  const terminalGroup = groups.find((group) => group.terminalIds.includes(view.id))
-  const activate = () => {
-    const focused = ws.taskUi[taskId]?.activeTerminalId
-    ws.activateView(taskId, terminalGroup?.terminalIds.includes(focused ?? '') ? focused! : view.id)
-  }
+  const activate = () => ws.activateView(taskId, view.id)
   const index = files.findIndex((tab) => tab.id === view.id)
-  // Terminal groups have their own close actions in the terminal tab menu, so bulk closing only touches files.
-  const closable = files.filter((tab) => tab.kind !== 'terminal')
-  const others = closable.filter((tab) => tab.id !== view.id)
-  const toLeft = files.slice(0, index).filter((tab) => tab.kind !== 'terminal')
-  const toRight = files.slice(index + 1).filter((tab) => tab.kind !== 'terminal')
-  const saved = closable.filter((tab) => !ws.dirty[tab.id])
+  const others = files.filter((tab) => tab.id !== view.id)
+  const toLeft = files.slice(0, index)
+  const toRight = files.slice(index + 1)
+  const saved = files.filter((tab) => !ws.dirty[tab.id])
   const close = (views: ViewDescriptor[]) =>
     ws.closeViews(
       taskId,
-      views.flatMap((tab) =>
-        tab.kind === 'terminal'
-          ? (groups.find((group) => group.terminalIds.includes(tab.id))?.terminalIds ?? [tab.id])
-          : [tab.id],
-      ),
+      views.map((tab) => tab.id),
     )
   const context = useContextMenu('Tab actions', [
     ...(isPreviewable(view) && view.preview
@@ -878,8 +913,7 @@ function FileTab({
     { key: 'right', label: t('Close to the Right'), disabled: !toRight.length, onSelect: () => close(toRight) },
     { key: 'separator', separator: true },
     { key: 'saved', label: t('Close Saved Tabs'), disabled: !saved.length, onSelect: () => close(saved) },
-    { key: 'files', label: t('Close All Editors'), disabled: !closable.length, onSelect: () => close(closable) },
-    { key: 'all', label: t('Close All Editors and Terminals'), onSelect: () => close(files) },
+    { key: 'files', label: t('Close All Editors'), disabled: !files.length, onSelect: () => close(files) },
     {
       key: 'reopen',
       label: (
@@ -924,10 +958,8 @@ function FileTab({
           JSON.stringify({ repoId: view.repoId, path: view.path, kind: 'file' }),
         )
       event.dataTransfer.effectAllowed = 'copyMove'
-      beginDrag('tab')
     },
     onDragEnd: () => {
-      setActiveDrag(null)
       setDrop(null)
     },
     onDragOver: (event: DragEvent<HTMLDivElement>) => {
@@ -946,7 +978,6 @@ function FileTab({
       setDrop(null)
       if (!dragged) return
       event.preventDefault()
-      setActiveDrag(null)
       ws.moveView(taskId, dragged, view.id, drop === 'after')
     },
   }
@@ -986,15 +1017,7 @@ function FileTab({
         ) : (
           <ViewIcon kind={view.kind} path={view.kind === 'file' || view.kind === 'diff' ? view.path : undefined} />
         )}
-        {view.kind === 'terminal' ? (
-          <span className="tab-title truncate">
-            {view.title ?? (view.repoId ? repoName(view.repoId) : t('Workspace'))}
-            {groups.length > 1 ? ` ${groups.findIndex((group) => group.id === terminalGroup?.id) + 1}` : ''}
-            {(terminalGroup?.terminalIds.length ?? 0) > 1 ? ` · ${terminalGroup!.terminalIds.length}` : ''}
-          </span>
-        ) : (
-          <ViewLabel taskId={taskId} view={view} all={tabs} repoName={repoName} />
-        )}
+        <ViewLabel taskId={taskId} view={view} all={tabs} repoName={repoName} />
         {ws.dirty[view.id] && (
           <span
             className="dirty w-[7px] h-[7px] rounded-full [background:var(--text-2)] flex-none"
@@ -1126,74 +1149,6 @@ function ViewLabel({
 }
 
 export { errorText } from '../lib/errors'
-
-/** Edge drop targets that appear while a tab is dragged: docks the editor left or right, or the terminal right or bottom. */
-function DockZones({
-  taskId,
-  editorOpen,
-  onEditorSide,
-}: {
-  taskId: string
-  editorOpen: boolean
-  onEditorSide: (side: 'left' | 'right') => void
-}) {
-  const ws = useWorkspace()
-  const drag = useActiveDrag()
-  const [over, setOver] = useState<string | null>(null)
-  useEffect(() => {
-    if (!drag) setOver(null)
-  }, [drag])
-  if (!drag || (drag === 'tab' && !editorOpen)) return null
-  const type = drag === 'tab' ? TAB_DRAG_TYPE : TERMINAL_DRAG_TYPE
-  const zone = (id: string, label: string, className: string, dock: () => void) => (
-    <div
-      key={id}
-      role="presentation"
-      className={`pointer-events-auto absolute grid place-items-center rounded-(--radius-l) border text-control transition-colors ${className} ${over === id ? 'border-(--accent) bg-brand-wash text-foreground' : 'border-transparent bg-transparent text-transparent'}`}
-      onDragOver={(event) => {
-        if (!event.dataTransfer.types.includes(type)) return
-        event.preventDefault()
-        event.dataTransfer.dropEffect = 'move'
-        setOver(id)
-      }}
-      onDragLeave={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null))
-          setOver((current) => (current === id ? null : current))
-      }}
-      onDrop={(event) => {
-        event.preventDefault()
-        setOver(null)
-        setActiveDrag(null)
-        dock()
-      }}
-    >
-      <span
-        className={`rounded-(--radius-m) bg-fill p-[6px_12px] [border:0] [box-shadow:var(--shadow-float),_var(--float-highlight)] ${over === id ? '' : 'invisible'}`}
-      >
-        {label}
-      </span>
-    </div>
-  )
-  return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-80 p-1.5">
-      {drag === 'tab'
-        ? [
-            zone('left', t('Dock editor on left'), 'top-12 bottom-1.5 left-1.5 w-[18%]', () => onEditorSide('left')),
-            zone('right', t('Dock editor on right'), 'top-12 bottom-1.5 right-1.5 w-[18%]', () =>
-              onEditorSide('right'),
-            ),
-          ]
-        : [
-            zone('right', t('Move terminal to workspace tabs'), 'top-1.5 bottom-[34%] right-1.5 w-[30%]', () =>
-              ws.setTerminalPanel(taskId, { terminalDock: 'right' }),
-            ),
-            zone('bottom', t('Dock terminal at bottom'), 'inset-x-1.5 bottom-1.5 h-[30%]', () =>
-              ws.setTerminalPanel(taskId, { terminalDock: 'bottom' }),
-            ),
-          ]}
-    </div>
-  )
-}
 
 /**
  * Why a thread could not open: its host is unreachable (it opens by itself once the host is back), or the host

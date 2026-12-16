@@ -8,7 +8,7 @@ import { PendingThreadDelivery } from './composer/WaitingThreads'
 import { ToolSyncDelivery } from './connectors/toolSync'
 import { PersonalMemorySync } from './workspace/PersonalMemorySync'
 import { useHostWriteAccess } from './composer/useHostWriteAccess'
-import { openBrowser, presentBrowser } from './views/browserPane'
+import { presentBrowser } from './views/browserPane'
 import { FIRST_RUN_EVENT, Onboarding } from './onboarding/Onboarding'
 import { offerPairLink } from './pairLink'
 import { BackgroundActivity } from './chat/BackgroundActivity'
@@ -16,25 +16,13 @@ import { AppUpdateButton } from './settings/AppUpdates'
 import { animatePanelChange, cancelPanelMotion } from './workspace/panelMotion'
 import { errorText, isCancelled } from './lib/errors'
 import { useSidebarWidth } from './workspace/panelLayout'
-import { t, useLanguage } from './i18n'
-import { Kbd } from '@/components/ui/kbd'
+import { formatLocale, t, useLanguage } from './i18n'
 import { ProviderSetupTerminal } from './models/ProviderSetupTerminal'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { SeparatorOverlay, usePanelRef, type Layout, type PanelSize } from 'react-resizable-panels'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/ui/input'
-import {
-  Files,
-  GitBranch,
-  PanelLeftClose,
-  PanelLeftOpen,
-  PanelRight,
-  SquareTerminal,
-  Globe,
-  LayoutGrid,
-  Monitor,
-  Search,
-} from '@/icons'
+import { FileDiff, PanelLeftClose, PanelLeftOpen, PanelRight, SquareTerminal } from '@/icons'
 import {
   Fragment,
   useCallback,
@@ -59,7 +47,7 @@ import { Palette } from './palette/Palette'
 import type { PaletteMode } from './palette/sources'
 import { invoke, invokerFor, ramu } from './ipc'
 import { useHeldShells, useUnseenTerminalOutput } from './workspace/terminalActivity'
-import { Menu, useContextMenu } from './Menu'
+import { useContextMenu } from './Menu'
 import { RepositoryPicker } from './git/RepositoryPicker'
 import { syncRepositories } from './git/syncRepositories'
 import { ProtectedSyncDialog } from './git/ProtectedSyncDialog'
@@ -110,7 +98,6 @@ import { LINK_TARGET_KEY, linkTargetFrom, pullRequestLinkKey } from '@ramu/share
 import { deviceStorage } from './deviceStorage'
 import { useNeedsYouItems } from './needs-you/useNeedsYouItems'
 import { LiveView } from './liveView/LiveView'
-import { openComputer } from './chat/openComputer'
 import { AUTO_PROJECT, DEFAULT_SIDEBAR_WIDTH, NO_PROJECT, SIDEBAR_WIDTH_RANGE, type Task } from '@ramu/shared/types'
 import { SettingsPanel } from './settings/SettingsPanel'
 import { UsageMeter } from './settings/Usage'
@@ -120,7 +107,8 @@ import { CheckoutSwitcher, NavigationMemory } from './workspace/ProjectSwitcher'
 import { OpenProjectActions } from './workspace/ProjectActions'
 import { runProjectAction, useProjectActions, WindowActions } from './WindowActions'
 import { SearchChats } from './chat/SearchChats'
-import { useGitChangeCount } from './git/useGitChangeCount'
+import { useGitChanges } from './git/useGitChangeCount'
+import { isChangesView, openUncommitted, workspaceToolOf } from './workspace/workspaceModel'
 import { CommitPushButton } from './git/CommitPushButton'
 import { CreateEntryDialog } from './workspace/CreateEntryDialog'
 import { AddProjectDialog } from './workspace/AddProjectDialog'
@@ -494,7 +482,6 @@ function Shell() {
           },
         },
         {
-          defaultTerminalDock: preferences.defaultTerminalDock,
           invoke: hostInvoke,
           hostId: shownHost,
           openPalette: setPalette,
@@ -582,7 +569,6 @@ function Shell() {
       section,
       projectActions,
       addProject.busy,
-      preferences.defaultTerminalDock,
       chatHost,
     ],
   )
@@ -671,7 +657,7 @@ function Shell() {
     window.addEventListener('ramu:open-page', show)
     return () => window.removeEventListener('ramu:open-page', show)
   }, [ws])
-  const workspaceTool = ui.sidebar === 'explorer' || ui.sidebar === 'search' || ui.sidebar === 'scm' ? ui.sidebar : null
+  const workspaceTool = workspaceToolOf(ui.sidebar)
   // Auto exists only on the start screen; a project pane never opens for it.
   const composingProject = ws.composing === AUTO_PROJECT ? NO_PROJECT : ws.composing
   // A new chat has no project or pane: it draws on the start screen until its first message makes it.
@@ -706,7 +692,7 @@ function Shell() {
     setShownPanes({ host: shownHost, workspaces: new Set([...earlier, ...(visiblePane ? [visiblePane] : [])]) })
   }
 
-  const gitChanges = useGitChangeCount(ui.activeTaskId, ws.bindings[ui.activeTaskId ?? ''] ?? [])
+  const gitChanges = useGitChanges(ui.activeTaskId, ws.bindings[ui.activeTaskId ?? ''] ?? [], true)
   const activeWorkspace = ui.activeTaskId ? ws.workspaceOf(ui.activeTaskId) : null
   const activePanelState = ws.taskUi[activeWorkspace ?? '']
   const terminalShown =
@@ -714,21 +700,7 @@ function Shell() {
     !landing &&
     !startProject &&
     !!activePanelState?.views.some((view) => view.kind === 'terminal') &&
-    (activePanelState.terminalOpen ?? true) &&
-    ((activePanelState.terminalDock ?? preferences.defaultTerminalDock) === 'bottom' ||
-      activePanelState.views.some((view) => view.id === activePanelState.activeViewId && view.kind === 'terminal'))
-  const browserShown =
-    threadShown &&
-    !landing &&
-    !startProject &&
-    !!ui.activeTaskId &&
-    ws.workspaceVisible(ui.activeTaskId) &&
-    !!activePanelState?.views.some((view) => view.id === activePanelState.activeViewId && view.kind === 'browser')
-  const unsavedFiles = new Set(
-    [...(ws.taskUi[ui.activeTaskId ?? '']?.views ?? []), ...(ws.taskUi[activeWorkspace ?? '']?.views ?? [])]
-      .filter((view) => view.kind === 'file' && ws.dirty[view.id])
-      .map((view) => view.id),
-  ).size
+    (activePanelState.terminalOpen ?? true)
   // Output from a terminal nobody is looking at: a dot on the Terminal button until the panel is opened.
   // Only this workspace's terminals count, and a freshly opened shell's startup output doesn't (see terminalActivity).
   const { activity, terminals } = useHostRuntime()
@@ -776,34 +748,41 @@ function Shell() {
       }}
     >
       <NavigationMemory />
+      {/* The one way into changes: what is uncommitted, and from there this thread's and the branch's. */}
+      <Button
+        variant="ghost"
+        size="sm"
+        className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground h-(--action-size) flex-none gap-1.5 px-2"
+        aria-label={t('Changes')}
+        aria-description={gitChanges.count ? `${gitChanges.count} ${t('Changes')}` : undefined}
+        aria-pressed={workspaceTool === 'scm'}
+        title={`${t('Changes')} (${formatKeys('ctrl+shift+g')})`}
+        disabled={!ui.activeTaskId}
+        onClick={() => {
+          const id = ui.activeTaskId
+          if (!id) return
+          if (workspaceTool === 'scm') return ws.setSidebar('projects')
+          ws.setSidebar('scm')
+          const shown = activePanelState?.views.find((view) => view.id === activePanelState.activeViewId)
+          if (!isChangesView(shown)) openUncommitted(ws, id, gitChanges.statuses)
+        }}
+      >
+        <FileDiff data-icon="inline-start" />
+        {t('Changes')}
+        {(gitChanges.added > 0 || gitChanges.removed > 0) && (
+          <span
+            className="inline-flex gap-1 tabular-nums"
+            aria-label={t('{0} lines added, {1} lines removed', {
+              '0': gitChanges.added,
+              '1': gitChanges.removed,
+            })}
+          >
+            <span className="text-ok">+{gitChanges.added.toLocaleString(formatLocale())}</span>
+            <span className="text-bad">−{gitChanges.removed.toLocaleString(formatLocale())}</span>
+          </span>
+        )}
+      </Button>
       <OpenProjectActions />
-      {(
-        [
-          { id: 'explorer', label: 'Explorer', keys: 'mod+shift+e', Icon: Files },
-          { id: 'search', label: 'Search', keys: 'mod+shift+f', Icon: Search },
-          { id: 'scm', label: 'Source Control', keys: 'ctrl+shift+g', Icon: GitBranch },
-        ] as const
-      ).map(({ id, label, keys, Icon }) => (
-        <Button
-          variant="secondary"
-          key={id}
-          className={`ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center${workspaceTool === id ? ' active' : ''}`}
-          aria-label={t(label)}
-          aria-description={
-            id === 'scm' && gitChanges
-              ? `${gitChanges} ${t('Changes')}`
-              : id === 'explorer' && unsavedFiles
-                ? `${unsavedFiles} ${t('Unsaved changes')}`
-                : undefined
-          }
-          aria-pressed={workspaceTool === id}
-          title={`${t(label)} (${formatKeys(keys)})${id === 'scm' && gitChanges ? ` · ${gitChanges} ${t('Changes')}` : id === 'explorer' && unsavedFiles ? ` · ${unsavedFiles} ${t('Unsaved changes')}` : ''}`}
-          onClick={() => ws.setSidebar(workspaceTool === id ? 'projects' : id)}
-        >
-          <Icon size={16} />
-          {badge(id === 'scm' ? gitChanges : id === 'explorer' ? unsavedFiles : 0, true)}
-        </Button>
-      ))}
       <Button
         variant="ghost"
         size="icon-sm"
@@ -846,45 +825,6 @@ function Shell() {
           />
         )}
       </Button>
-      {/* Agents open the browser and the computer themselves, and the chat's activity tray shows them while they run,
-          so opening one by hand is rare: one menu instead of two always-present icons. */}
-      <Menu
-        label={t('Browser and computer')}
-        icon={<LayoutGrid size={16} aria-hidden />}
-        align="end"
-        disabled={!ui.activeTaskId}
-        className={`ghost bg-transparent border-transparent hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center ${browserShown ? 'text-brand bg-brand-wash' : 'text-muted-foreground'}`}
-        items={[
-          // Another host's thread uses that host's browser, drawn here from its frames, so every thread offers it.
-          ...(typeof window.ramu?.invoke === 'function'
-            ? [
-                {
-                  key: 'browser',
-                  label: (
-                    <PlaceItem
-                      icon={<Globe aria-hidden />}
-                      label={browserShown ? t('Hide browser') : t('Open browser')}
-                      keys={browserShown ? undefined : 'mod+shift+l'}
-                    />
-                  ),
-                  onSelect: () => {
-                    const id = ui.activeTaskId
-                    if (!id) return
-                    if (browserShown) ws.hideWorkspace(id)
-                    else openBrowser(ws, id)
-                  },
-                },
-              ]
-            : []),
-          {
-            key: 'computer',
-            label: <PlaceItem icon={<Monitor aria-hidden />} label={t('Open computer')} keys="mod+alt+m" />,
-            onSelect: () => {
-              if (ui.activeTaskId) void openComputer(hostInvoke as never, ws, ui.activeTaskId)
-            },
-          },
-        ]}
-      />
       <Button
         variant="ghost"
         size="icon-sm"
@@ -1142,17 +1082,6 @@ function Shell() {
         </div>
       </WaitingThreadsProvider>
     </ListColumnProvider>
-  )
-}
-
-/** A row of the browser-or-computer menu: its icon, what it does and, when it has one, its shortcut as key caps. */
-function PlaceItem({ icon, label, keys }: { icon: ReactNode; label: string; keys?: string }) {
-  return (
-    <>
-      <span className="flex text-muted-foreground [&_svg]:size-4">{icon}</span>
-      <span className="flex-1 whitespace-nowrap">{label}</span>
-      {keys && <Kbd className="ml-4">{formatKeys(keys)}</Kbd>}
-    </>
   )
 }
 

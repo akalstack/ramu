@@ -161,11 +161,9 @@ export class FallbackRouter {
     const accountId =
       settings.accountId ??
       (settings.provider === s.provider ? s.settings.accountId : providerAccountId(settings.provider))
+    // A request that names the default login keeps naming it: dropped here, it would read as naming none, and the
+    // thread's current login would be filled back in.
     if (accountId && accountId !== 'default') settings = { ...settings, accountId }
-    else if (settings.accountId === 'default') {
-      const { accountId: _defaultAccount, ...withoutDefault } = settings
-      settings = withoutDefault
-    }
     if (sameSettings(current, settings)) {
       this.dropWaiting(id)
       return {

@@ -41,10 +41,10 @@ it('finds rows agents can change by the same titles the page shows', () => {
     section: 'threads',
     title: 'Suggest next message',
   })
-  expect(first('terminal position')).toMatchObject({
+  expect(first('terminal tabs')).toMatchObject({
     kind: 'page',
     section: 'editor',
-    title: 'Default terminal position',
+    title: 'Default terminal tabs',
   })
 })
 

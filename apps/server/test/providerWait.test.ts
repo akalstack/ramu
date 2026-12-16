@@ -585,6 +585,33 @@ describe('a model or login changed on a thread held at a limit', () => {
   })
 })
 
+describe('a thread held at a usage limit moved to the default login', () => {
+  const twoLogins = (svc: AgentService) => {
+    const base = svc.preferences!
+    svc.preferences = () => ({
+      ...base()!,
+      providerBinaries: { codex: { binary: '', accounts: [{ id: 'work', label: 'Work' }], accountId: 'work' } },
+    })
+  }
+
+  // The default login is an account of its own: a request naming it must not be read as naming none.
+  it('takes the login picked and carries on there', async () => {
+    script.limit = true
+    const svc = make({ autoResume: false })
+    twoLogins(svc)
+    const s = svc.start('t', scopeOf(cwd), 'task', { ...stay, accountId: 'work' })
+    await until(() => !!waitOf(svc, s.id))
+    const before = starts.length
+    script.limit = false
+
+    const updated = await svc.configure(s.id, { ...stay, accountId: 'default' })
+
+    expect(updated.settings.accountId ?? 'default').toBe('default')
+    await until(() => !waitOf(svc, s.id) && starts.length > before && svc.get(s.id).state === 'idle')
+    expect(svc.get(s.id).settings.accountId ?? 'default').toBe('default')
+  })
+})
+
 describe('agent.retryLimitNow', () => {
   const reading = (patch: Partial<UsageReading>): UsageReading => ({
     provider: 'codex',

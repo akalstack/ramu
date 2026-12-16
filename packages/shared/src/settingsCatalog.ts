@@ -670,13 +670,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   { section: 'editor', title: 'Terminal font size', path: 'terminalFontSize', words: 'xterm text' },
   {
     section: 'editor',
-    title: 'Default terminal position',
-    words: 'terminal panel dock bottom right',
-    path: 'defaultTerminalDock',
-    help: 'Choose where the terminal panel opens. Checkouts with a saved terminal position keep that choice.',
-  },
-  {
-    section: 'editor',
     title: 'Default terminal tabs',
     path: 'terminalTabPosition',
     help: 'Choose where terminal tabs sit: along the top or down the right side. Checkouts with a saved tab position keep that choice.',

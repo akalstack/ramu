@@ -84,12 +84,13 @@ it('makes a thread on this host one row that opens it and says how it is doing',
   )
   expect(html).toContain('Started a thread')
   expect(html).toContain('<button')
-  // One fixed row: the running glyph, the title, where and on what it runs, and what it is doing.
+  // The running glyph, the title, the status word beside it, and one line on where and on what it runs.
   expect(html).toContain('data-status="running"')
-  expect(html).toMatch(/row-reason[^>]*>ramu · /)
+  expect(html).toContain('data-phase="working"')
+  expect(html).toMatch(/data-started-meta[^>]*>ramu · /)
   expect(html).toContain('title="Claude"')
   expect(html).toContain('Sonnet · Medium')
-  expect(html).toMatch(/row-meta[^>]*><span[^>]*>Working</)
+  expect(html).toMatch(/data-started-state[^>]*>Working</)
   // Started by an agent on its own: Stop and Undo sit on the card.
   expect(html).toContain('>Stop<')
   expect(html).toContain('>Undo<')
@@ -101,8 +102,8 @@ it('says a thread no longer reports back, and offers no menu to stop it', () => 
   const html = renderToStaticMarkup(
     createElement(ThreadsStartedCard, { threads: [{ taskId: 'taken', title: 'Taken over', projectName: 'ramu' }] }),
   )
-  expect(html).toMatch(/row-reason[^>]*>ramu · Doesn&#x27;t report back</)
-  expect(html).toMatch(/row-meta[^>]*><span[^>]*>Working</)
+  expect(html).toMatch(/data-started-meta[^>]*>ramu · Doesn&#x27;t report back</)
+  expect(html).toMatch(/data-started-state[^>]*>Working</)
   expect(html).not.toContain('Actions for')
 })
 
@@ -117,21 +118,23 @@ it('lists a thread on another host without an open button, with its host and wai
   )
   expect(html).toContain('Started 2 threads')
   expect(html).not.toContain('<button')
-  expect(html).toMatch(/row-reason[^>]*>ramu · on studio · Waiting for studio</)
-  expect(html).toMatch(/row-meta[^>]*><span class="text-bad">Failed</)
+  expect(html).toMatch(/data-started-meta[^>]*>ramu · on studio</)
+  expect(html).toMatch(/data-started-reason[^>]*>Waiting for studio</)
+  expect(html).toMatch(/text-bad[^>]*data-started-state[^>]*>Failed</)
   expect(html).toContain('No provider signed in')
   expect(html).toContain('data-status="failed"')
 })
 
-it('names what holds the room, the holding thread titles, and wait duration on a waiting started thread', () => {
+it('says why a thread waits in plain words, keeping what holds the room for a press', () => {
   const html = renderToStaticMarkup(
     createElement(ThreadsStartedCard, {
       threads: [{ taskId: 'waiting-1', title: 'Fix popover wrapping', projectName: 'ramu' }],
     }),
   )
-  expect(html).toContain('Waiting for room: 3 agents working, 2 commands')
-  expect(html).toContain('Fix login, Release build, Update docs +1')
-  expect(html).toContain('12m')
+  expect(html).toMatch(/data-started-state[^>]*>Waiting</)
+  expect(html).toContain('Waiting for a free slot')
+  expect(html).toContain('aria-expanded="false"')
+  expect(html).not.toContain('3 agents working')
 })
 
 const row = () =>
