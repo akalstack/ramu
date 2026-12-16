@@ -40,7 +40,6 @@ import { useHandler, useSameFields } from '../lib/steadyProps'
 import type { Attachment, AgentEvent } from '@ramu/shared/types'
 import { agentActivityLabel, isTurnThinking, latestCall, turnStartedAt } from '@ramu/shared/chat/agentActivity'
 import { turnOutcome, workingHeadline } from '@ramu/shared/chat/turnHeadline'
-import { GoalLimitNote } from '../chat/GoalBar'
 import { useReviewChanges, useReviewShortcut } from './agent/reviewChanges'
 import { GoalChip, useShownGoal } from '../chat/GoalChip'
 import { PermissionRequestCard } from './agent/components/PermissionRequestCard'
@@ -1472,7 +1471,6 @@ export const AgentView = memo(function AgentView({
                     waitingOnThreads={goalWaitsOnThreads}
                     readOnly={viewOnly}
                     onControl={(action) => void act(() => invoke('agent.goal.control', view.sessionId, action))}
-                    onLimit={(limit) => void act(() => invoke('agent.goal.limit', view.sessionId, limit))}
                   />
                 )
               }
@@ -1778,18 +1776,6 @@ export const AgentView = memo(function AgentView({
                         {providerWait && (
                           <ProviderWaitNote retry={limitRetry} autoResume={autoResume} readOnly={viewOnly} />
                         )}
-                        {liveGoal && (
-                          <GoalLimitNote
-                            goal={liveGoal}
-                            readOnly={viewOnly}
-                            onResume={() => {
-                              void act(() => invoke('agent.goal.control', view.sessionId, 'resume'))
-                            }}
-                            onLimit={(limit) => {
-                              void act(() => invoke('agent.goal.limit', view.sessionId, limit))
-                            }}
-                          />
-                        )}
                         {/* One row of chips; what needs the person stays a full row above. */}
                         <TrayStack>
                           {session && trayAgents.length > 0 && (
@@ -1979,6 +1965,7 @@ export const AgentView = memo(function AgentView({
                           history={viewOnly ? undefined : sentPrompts}
                           chat
                           helpers={composerHelpers}
+                          provider={session?.provider}
                           onSubmit={(context) => (queuedEdit.save() ? undefined : send(action, context))}
                           onAlternateSubmit={
                             queuedEdit.edit

@@ -98,3 +98,36 @@ it('adds held commands to the helpers read from the transcript', () => {
   })
   expect(withHeld({ active: 1, waiting: 0, commands: 0 }, null)).toEqual({ active: 1, waiting: 0, commands: 0 })
 })
+
+it('holds a command the agent names with background_wait, and lets it go when asked', () => {
+  const { host, wakes } = fixture()
+  expect(wakes.wait('s', 't', ['dev', 'done', 'unknown'], true)).toEqual(['dev'])
+  expect(wakes.summary({ sessionId: 's' })).toMatchObject({ commandNames: ['pnpm dev'] })
+  expect(wakes.wait('s', 't', ['dev'], false)).toEqual(['dev'])
+  expect(wakes.summary({ sessionId: 's' })).toBeNull()
+  expect(host.mark).toHaveBeenLastCalledWith('dev', false)
+})
+
+it('sends no message for a command whose end the agent’s own wait call reports', () => {
+  const { host, wakes } = fixture()
+  wakes.turnStarted('s', 100)
+  wakes.turnEnded('s', 't', true)
+  const seen = wakes.watch(['test', 'lint'])
+  wakes.exited('test', 0)
+  wakes.exited('lint', 0)
+  seen(['test', 'lint'])
+  expect(host.wake).not.toHaveBeenCalled()
+  expect(wakes.summary({ sessionId: 's' })).toBeNull()
+})
+
+it('still wakes for a command that ended during a wait that did not report it', () => {
+  const { host, wakes } = fixture()
+  wakes.turnStarted('s', 100)
+  wakes.turnEnded('s', 't', true)
+  const seen = wakes.watch(['test'])
+  wakes.exited('test', 1)
+  wakes.exited('lint', 0)
+  seen([])
+  expect(host.wake).toHaveBeenCalledOnce()
+  expect(host.wake.mock.calls[0]![1]).toContain('pnpm test: failed (exit code 1)')
+})

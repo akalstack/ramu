@@ -204,30 +204,20 @@ const TASK_SIZE_HELP: Readonly<Record<TaskSize, string>> = {
   small: 'The model and effort for small tasks. Automatic picks a small model on a provider with room.',
 }
 const PROVIDER_SWITCHES: ProviderSwitch[] = ['room', 'limit', 'never']
-/**
- * Each provider's own /goal choice, as `NATIVE_GOAL_SUPPORT` (`@ramu/shared/types`) lists them: a provider whose loop
- * is opt-in stays off by default. Listed here because the phone's settings load without the shared types at run time.
- */
-const NATIVE_GOAL_ROWS: SettingRow[] = (
-  [
-    ['codex', 'Codex’s own /goal', false],
-    ['claude-code', 'Claude Code’s own /goal', false],
-    ['opencode', 'OpenCode’s own /goal', false],
-    ['cursor', 'Cursor’s own /goal', true],
-  ] as const
-).map(([provider, title, optIn]) => ({
+/** Cursor's goal mode is opt-in, as `NATIVE_GOAL_SUPPORT` (`@ramu/shared/types`) lists it. */
+const CURSOR_GOAL_ROW: SettingRow = {
   kind: 'choice',
-  path: `goals.providerOverrides.${provider}`,
-  title,
-  ...(optIn ? { help: 'Off unless you turn it on here: its own goal loop is still unreliable.' } : {}),
-  words: `goal native provider own loop override ${provider}`,
+  path: 'goals.providerOverrides.cursor',
+  title: 'Cursor’s own /goal',
+  help: 'Cursor’s own goal mode is still unreliable, so it is off unless you turn it on here.',
+  words: 'goal native provider own loop override cursor',
   whenUnset: 'default',
   options: [
-    { value: 'default', label: optIn ? 'Default (off)' : 'Same as above' },
+    { value: 'default', label: 'Default (off)' },
     { value: 'on', label: 'On' },
     { value: 'off', label: 'Off' },
   ],
-}))
+}
 /** The rows as the phone draws them; `SETTINGS_ROWS` takes the shared catalog's wording for the rows it lists. */
 const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
   git: [
@@ -862,23 +852,7 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           help: 'Let the agent set a goal for longer tasks. When off, start one with /goal.',
           words: 'goal auto manual off automatic completion continue unfinished',
         },
-        {
-          kind: 'choice',
-          path: 'goals.maxTurns',
-          title: 'Maximum continuation turns',
-          help: "How many follow-up turns a goal may take on its own. Your messages and the first turn don't count.",
-          words: 'goal max limit budget unlimited retry available quota reset custom turn limit',
-          options: [...choice([3, 5, 10, 25, 50, 100], (n) => count(Number(n))), { value: null, label: 'Unlimited' }],
-          custom: { min: 1, max: 1000 },
-        },
-        {
-          kind: 'toggle',
-          path: 'goals.native',
-          title: 'Goals use each provider’s own /goal when it has one',
-          help: 'Codex, Claude Code and OpenCode then continue the work in their own loop. Ramu keeps the goal, its limits and its checks, and completes it only when they pass.',
-          words: 'goal native provider own loop codex claude opencode continue driver',
-        },
-        ...NATIVE_GOAL_ROWS,
+        CURSOR_GOAL_ROW,
       ],
     },
     {
@@ -1136,10 +1110,6 @@ const FROM_CATALOG = new Set([
   'intelligence.archiveSkillDays',
   '$models.defaultBarMode',
   'goals.mode',
-  'goals.maxTurns',
-  'goals.providerOverrides.codex',
-  'goals.providerOverrides.claude-code',
-  'goals.providerOverrides.opencode',
   'goals.providerOverrides.cursor',
 ])
 

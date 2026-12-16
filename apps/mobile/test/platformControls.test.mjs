@@ -16072,48 +16072,23 @@ test('Artifacts asks each host for its next page as the list nears its end, and 
   hooks.dispose()
 })
 
-test('the phone goal sheet sets this goal’s own turn limit, and offers none on a goal it cannot change', async () => {
+test('the phone goal sheet offers Resume to a stopped goal, Pause to a running one and neither once done', async () => {
   const hooks = hookHarness()
   const { GoalSheet } = load('components/GoalSheet.tsx', 'ios', {
     react: hooks.react,
-    '@ramu/shared/types': await import('../../../packages/shared/src/types/goal.ts'),
     '@ramu/shared/chat/goalHold': await import('../../../packages/shared/src/chat/goalHold.ts'),
-    './SettingRows': { ChoiceRow: 'ChoiceRow' },
     './ui': { Button: 'Button', T: 'T' },
   })
-  const sent = []
-  const goal = { objective: 'Ship the release', status: 'active', turns: 3, maxTurns: 7 }
-  const render = (props) =>
-    hooks.render(() => GoalSheet({ goal, defaultLimit: 20, onLimit: (limit) => sent.push(limit), ...props }))
-  const row = find(render(), 'ChoiceRow')
-  // Its own limit, kept among the common ones in order, beside Settings' default and none.
-  assert.equal(row.props.value, '7')
-  assert.deepEqual(
-    Array.from(row.props.options, (option) => option.value),
-    ['default', '5', '7', '10', '20', '50', '100', 'none'],
-  )
-  assert.equal(row.props.options[0].label, 'Settings default (20)')
-  for (const choice of ['10', 'none', 'default']) row.props.onChange(choice)
-  assert.deepEqual(sent, [10, null, 'default'])
-  // A goal following Settings shows that choice; no limit at all reads as none.
-  assert.equal(find(render({ goal: { ...goal, maxTurns: undefined } }), 'ChoiceRow').props.value, 'default')
-  assert.equal(find(render({ goal: { ...goal, maxTurns: null } }), 'ChoiceRow').props.value, 'none')
-  // Its turns read against its limit; a completed goal only says how many ran.
-  const says = (props) => nodes(render(props)).map((node) => String(node?.props?.children))
-  assert.ok(says().includes('3 of 7 turns used · 4 left'))
-  assert.ok(says({ goal: { ...goal, status: 'completed' } }).includes('3 turns used'))
-  // A view-only device cannot change it, so the control is not offered.
-  assert.equal(find(render({ onLimit: undefined }), 'ChoiceRow'), undefined)
-  // A goal stopped at its turn limit offers Resume, like a paused one; a running goal offers Pause; a done one neither.
+  const goal = { objective: 'Ship the release', status: 'active', turns: 3 }
   const toggle = (status) =>
-    nodes(render({ goal: { ...goal, status }, onToggle() {} })).find(
+    nodes(hooks.render(() => GoalSheet({ goal: { ...goal, status }, onToggle() {} }))).find(
       (b) => b?.type === 'Button' && /goal$/.test(String(b.props.title)),
     )?.props.title
+  // A goal an earlier release stopped at its turn limit still resumes.
   assert.equal(toggle('turn-limit'), 'Resume goal')
   assert.equal(toggle('blocked'), 'Resume goal')
   assert.equal(toggle('active'), 'Pause goal')
   assert.equal(toggle('completed'), undefined)
-  hooks.dispose()
 })
 
 test('a file attached to a message opens its text in a sheet, and a file that is not text says so', async () => {
