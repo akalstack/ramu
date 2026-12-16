@@ -110,7 +110,7 @@ export function WorkingLine({
           {call
             ? 'words' in call
               ? call.words
-              : t(call.label)
+              : translate(language, call.label, call.values)
             : counts && running && since
               ? workingHeadline((text, values) => translate(language, text, values), {
                   elapsed: elapsedText(now - since),
