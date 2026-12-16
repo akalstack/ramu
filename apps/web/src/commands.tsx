@@ -57,7 +57,6 @@ export function taskAction(taskId: string, action: TaskAction) {
 }
 
 export interface ShellControls {
-  defaultTerminalDock?: 'right' | 'bottom'
   openPalette(mode: PaletteMode): void
   toggleSidebar(): void
   showSearch(): void
@@ -92,18 +91,10 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
   const hostInvoke = shell.invoke ?? invoke
   const taskId = ws.ui.activeTaskId
   const state = taskId ? ws.taskUi[taskId] : undefined
-  const terminalDock = state?.terminalDock ?? shell.defaultTerminalDock ?? 'bottom'
   const tabs = state ? tabOrder(state.views) : []
   const active = tabs.find((v) => v.id === state?.activeViewId)
   const groups = state ? terminalGroups(state) : []
-  const workspaceTabs = tabs.filter(
-    (view) =>
-      view.kind !== 'agent' &&
-      (view.kind !== 'terminal' ||
-        ((state?.terminalDock ?? shell.defaultTerminalDock ?? 'bottom') === 'right' &&
-          state?.terminalOpen !== false &&
-          groups.some((group) => group.terminalIds[0] === view.id))),
-  )
+  const workspaceTabs = tabs.filter((view) => view.kind !== 'agent' && view.kind !== 'terminal')
   const bindings = taskId ? (ws.bindings[taskId] ?? []).filter((b) => b.setupState === 'ready') : []
   const hasTask = () => !!taskId
   const threadPullRequestRepo = () => {
@@ -121,8 +112,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
   const cycleTab = (delta: number) => {
     const editorTabs = workspaceTabs
     if (!taskId || !editorTabs.length) return
-    const activeGroup = groups.find((group) => group.terminalIds.includes(active?.id ?? ''))
-    const i = editorTabs.findIndex((v) => v.id === active?.id || v.id === activeGroup?.terminalIds[0])
+    const i = editorTabs.findIndex((v) => v.id === active?.id)
     ws.activateView(taskId, editorTabs[(i + delta + editorTabs.length) % editorTabs.length]!.id)
   }
   // Next and Previous thread move through the threads the sidebar lists, every project's on this host.
@@ -139,7 +129,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
   const newTerminal = (repoId?: string) => taskId && ws.openView(taskId, { kind: 'terminal', repoId })
   const toggleTerminal = () => {
     if (!taskId) return
-    if (terminalDock === 'bottom' && state?.views.some((v) => v.kind === 'terminal') && state.terminalOpen !== false) {
+    if (state?.views.some((v) => v.kind === 'terminal') && state.terminalOpen !== false) {
       ws.setTerminalPanel(taskId, { terminalOpen: false })
       return
     }
@@ -323,7 +313,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
     },
     {
       id: 'term.toggle',
-      title: terminalDock === 'right' ? t('Show terminal') : t('Toggle terminal'),
+      title: t('Toggle terminal'),
       category: 'Terminal',
       keys: 'ctrl+`',
       run: toggleTerminal,
@@ -331,7 +321,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
     },
     {
       id: 'term.toggle2',
-      title: terminalDock === 'right' ? t('Show terminal') : t('Toggle panel'),
+      title: t('Toggle panel'),
       category: t('View'),
       keys: 'mod+j',
       run: toggleTerminal,
@@ -457,13 +447,6 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
           ws.splitTerminal(taskId, direction)
         }
       },
-      when: hasTask,
-    })),
-    ...(['right', 'bottom'] as const).map((dock) => ({
-      id: `term.dock.${dock}`,
-      title: t(dock === 'right' ? 'Dock terminal on right' : 'Dock terminal at bottom'),
-      category: 'Terminal',
-      run: () => taskId && ws.setTerminalPanel(taskId, { terminalDock: dock }),
       when: hasTask,
     })),
     ...(['top', 'right'] as const).map((position) => ({

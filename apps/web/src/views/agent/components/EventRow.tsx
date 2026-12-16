@@ -256,7 +256,8 @@ export function EventRow({
                   next={e.settings}
                   title={translate('Go back to the previous model and settings')}
                   onClick={() =>
-                    void invoke('agent.configure', sessionId, e.previous!).catch((error) =>
+                    // Settings naming no login ran on the default one: name it, or the host keeps the current login.
+                    void invoke('agent.configure', sessionId, { accountId: 'default', ...e.previous! }).catch((error) =>
                       notifyError(errorText(error), 'Model'),
                     )
                   }

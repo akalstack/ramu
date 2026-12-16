@@ -44,8 +44,6 @@ export function showChat(id: string, storage: HostStorage): void {
   listeners.forEach((listener) => listener())
 }
 
-export const useEditorSide = (id: string) =>
-  useLayoutPref<'left' | 'right'>('editor-side', id, 'right', ['left', 'right'])
 export const useChatHidden = (id: string) => {
   const [value, set] = useLayoutPref<'shown' | 'hidden'>('chat', id, 'shown', ['shown', 'hidden'])
   return [value === 'hidden', (hidden: boolean) => set(hidden ? 'hidden' : 'shown')] as const

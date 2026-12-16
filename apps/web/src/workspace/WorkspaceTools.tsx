@@ -1,5 +1,9 @@
 import { Button } from '@/components/desktop-button'
-import { Files, GitBranch, Search, X } from '@/icons'
+import { ArrowLeft, Search } from '@/icons'
+import type { ViewDescriptor } from '@ramu/shared/types'
+import { latestReview } from '@ramu/shared/review/reviewGroups'
+import { openReview, useReviews } from '../git/reviews'
+import { useGitChanges } from '../git/useGitChangeCount'
 import { formatKeys } from '../commands'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { t, useLanguage } from '../i18n'
@@ -7,49 +11,45 @@ import { ExplorerPanel } from '../sidebar/ExplorerPanel'
 import { ScmPanel } from '../sidebar/ScmPanel'
 import { SearchPanel } from '../sidebar/SearchPanel'
 import { useWorkspace } from './workspace'
+import { openUncommitted, type WorkspaceTool } from './workspaceModel'
 import { deviceStorage } from '../deviceStorage'
 
-type WorkspaceTool = 'explorer' | 'search' | 'scm'
-
-export const workspaceToolOf = (sidebar: string): WorkspaceTool | null =>
-  sidebar === 'explorer' || sidebar === 'search' || sidebar === 'scm' ? sidebar : null
-
-const TOOLS = [
-  { id: 'explorer', label: 'Explorer', keys: 'mod+shift+e', Icon: Files },
-  { id: 'search', label: 'Search', keys: 'mod+shift+f', Icon: Search },
-  { id: 'scm', label: 'Source Control', keys: 'ctrl+shift+g', Icon: GitBranch },
-] as const
-
 /**
- * Explorer, Search and Source Control share one rail inside the right pane. The top bar's buttons pick the tool (the
- * rail names it, without a second set of the same buttons), and the rail's close button hides only the rail.
+ * The column beside the panel's content: the file tree with search, or Source Control. The panel's Files and Changes
+ * tabs pick which, through the same saved `sidebar` value the separate column used.
  */
-export function WorkspaceTools({ tool }: { tool: WorkspaceTool }) {
+function WorkspaceTools({ tool, shown }: { tool: WorkspaceTool; shown: ViewDescriptor | null }) {
   useLanguage()
   const ws = useWorkspace()
   const taskId = ws.ui.activeTaskId
-  const current = TOOLS.find((entry) => entry.id === tool)!
   return (
     <aside
       className="workspace-tools [&_.sidebar-body]:flex-1 [&_.sidebar-body]:min-h-0 [&_.explorer-title]:m-[0_0_4px] [&_.explorer-title]:min-h-7 [&_.search-title]:m-[0_0_4px] [&_.search-title]:min-h-7 flex flex-col h-full min-w-0 min-h-0 overflow-hidden"
-      aria-label={t(TOOLS.find((entry) => entry.id === tool)!.label)}
+      aria-label={tool === 'scm' ? t('Changes') : t('Files')}
     >
-      <header className="flex flex-none items-center gap-2 min-h-[40px] pl-3 pr-1.5 py-1.5 text-control font-semibold text-muted-foreground">
-        <span className="min-w-0 truncate text-left">{t(current.label)}</span>
-        {current.keys && (
-          <span className="flex-none text-micro font-normal text-(--text-3)">{formatKeys(current.keys)}</span>
-        )}
-        <span className="flex-1" />
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="ghost bg-transparent border-transparent hover:bg-hover icon flex-none justify-center"
-          aria-label={t('Hide {0}', { '0': t(TOOLS.find((entry) => entry.id === tool)!.label) })}
-          onClick={() => ws.setSidebar('projects')}
-        >
-          <X data-icon="inline-start" />
-        </Button>
-      </header>
+      {tool === 'explorer' && (
+        <header className="flex flex-none px-2 pt-2 pb-1">
+          <Button
+            variant="secondary"
+            size="sm"
+            className="w-full justify-start gap-1.5 text-muted-foreground"
+            onClick={() => ws.setSidebar('search')}
+          >
+            <Search data-icon="inline-start" />
+            <span className="min-w-0 truncate">{t('Search in files')}</span>
+            <span className="ml-auto flex-none text-micro text-(--text-3)">{formatKeys('mod+shift+f')}</span>
+          </Button>
+        </header>
+      )}
+      {tool === 'search' && (
+        <header className="flex flex-none px-2 pt-2">
+          <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => ws.setSidebar('explorer')}>
+            <ArrowLeft data-icon="inline-start" />
+            {t('Files')}
+          </Button>
+        </header>
+      )}
+      {tool === 'scm' && taskId && <ChangesScope key={taskId} taskId={taskId} shown={shown} />}
       <CachedTool active={tool === 'explorer'}>
         <ExplorerPanel />
       </CachedTool>
@@ -60,6 +60,47 @@ export function WorkspaceTools({ tool }: { tool: WorkspaceTool }) {
         <SearchPanel key={taskId ? ws.workspaceOf(taskId) : 'empty'} />
       </CachedTool>
     </aside>
+  )
+}
+
+/** Which changes the panel shows: what is uncommitted, what this thread's agent changed, or the branch. */
+function ChangesScope({ taskId, shown }: { taskId: string; shown: ViewDescriptor | null }) {
+  const ws = useWorkspace()
+  const { reviews } = useReviews()
+  const review = latestReview(reviews, taskId)
+  const bindings = (ws.bindings[taskId] ?? []).filter((b) => b.setupState === 'ready' && !b.folderOnly)
+  const { statuses } = useGitChanges(taskId, bindings)
+  const upstream = statuses.find(({ status }) => status.upstream)
+  const scope = shown?.kind === 'review' ? 'thread' : shown?.kind === 'git' && !shown.oid ? 'branch' : 'uncommitted'
+  if (!review && !upstream) return null
+  const scopes = [
+    { id: 'uncommitted', label: t('Uncommitted'), open: () => openUncommitted(ws, taskId, statuses) },
+    review && {
+      id: 'thread',
+      label: t('This thread'),
+      open: () => openReview(ws, { id: review.id, taskId: review.taskId }),
+    },
+    upstream && {
+      id: 'branch',
+      label: t('Branch'),
+      open: () => ws.openView(taskId, { kind: 'git', repoId: upstream.repoId, title: t('Compare with upstream') }),
+    },
+  ].filter((entry) => !!entry)
+  return (
+    <div role="group" aria-label={t('Changes shown')} className="flex flex-none gap-1 px-2 pt-2 pb-1">
+      {scopes.map((entry) => (
+        <Button
+          key={entry.id}
+          variant={scope === entry.id ? 'secondary' : 'ghost'}
+          size="sm"
+          className="min-w-0 flex-1"
+          aria-pressed={scope === entry.id}
+          onClick={entry.open}
+        >
+          <span className="truncate">{entry.label}</span>
+        </Button>
+      ))}
+    </div>
   )
 }
 
@@ -87,8 +128,8 @@ const savedRailWidth = () =>
     Math.max(RAIL_WIDTH.min, Number(deviceStorage.getItem(RAIL_WIDTH.key)) || RAIL_WIDTH.fallback),
   )
 
-/** The tools rail beside the whole task stack, full height, with a draggable inner edge. The width is written straight to the element while dragging and saved on release. */
-export function WorkspaceRail({ tool }: { tool: WorkspaceTool }) {
+/** The panel's tree or Source Control column, with a draggable inner edge. The width is written straight to the element while dragging and saved on release. */
+export function WorkspaceColumn({ tool, shown }: { tool: WorkspaceTool; shown: ViewDescriptor | null }) {
   const rail = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(savedRailWidth)
   // Another host's window dragged the rail: this one follows.
@@ -162,7 +203,7 @@ export function WorkspaceRail({ tool }: { tool: WorkspaceTool }) {
         }}
         className="pane-sash absolute inset-y-0 -left-[3px] z-10 w-[5px] cursor-col-resize outline-none touch-none"
       />
-      <WorkspaceTools tool={tool} />
+      <WorkspaceTools tool={tool} shown={shown} />
     </div>
   )
 }

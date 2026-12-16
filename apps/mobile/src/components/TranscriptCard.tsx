@@ -188,6 +188,8 @@ export function CardAction({
   tone = 'text2',
   primary = false,
   busy = false,
+  accessibilityLabel,
+  hint,
 }: {
   label: string
   onPress: () => void
@@ -195,10 +197,14 @@ export function CardAction({
   tone?: Tone
   primary?: boolean
   busy?: boolean
+  accessibilityLabel?: string
+  hint?: string
 }) {
   const { c } = useTheme()
   return (
     <Pressable
+      accessibilityLabel={accessibilityLabel}
+      accessibilityHint={hint}
       onPress={() => {
         tap()
         onPress()

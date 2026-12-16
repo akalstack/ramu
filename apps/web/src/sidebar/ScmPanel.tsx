@@ -26,7 +26,7 @@ export function ScmPanel() {
   const layoutEpoch = useLayoutEpoch()
   const layout = usePanelLayout('scm', ['repos', 'git'], defaultScmLayout)
   const gitPanel = usePanelRef()
-  const [gitCollapsed, setGitCollapsed] = useState(false)
+  const [gitCollapsed, setGitCollapsed] = useState(true)
   const gitExpandedHeight = useRef(0)
   // Folding the Git heading shrinks its panel to the heading; unfolding restores the size it had.
   useEffect(() => {
@@ -34,6 +34,7 @@ export function ScmPanel() {
     if (!panel) return
     if (gitCollapsed) panel.resize(GIT_COLLAPSED_HEIGHT)
     else if (gitExpandedHeight.current > GIT_COLLAPSED_HEIGHT) panel.resize(gitExpandedHeight.current)
+    else if (panel.getSize().inPixels <= GIT_COLLAPSED_HEIGHT) panel.resize(`${defaultScmLayout().git}%`)
   }, [gitCollapsed, gitPanel])
   if (!taskId) return <NoTask />
   const many = bindings.length > 1

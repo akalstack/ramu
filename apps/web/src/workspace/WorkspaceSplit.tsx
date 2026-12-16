@@ -1,5 +1,5 @@
 import { cn } from 'cn'
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { readSize, useLayoutEpoch } from './panelLayout'
 import { hostStorageFor } from '../hostStorage'
 import { useHost } from './HostProvider'
@@ -15,7 +15,6 @@ export function WorkspaceSplit({
   primaryMin = 320,
   secondaryMin = 240,
   resizePreview = false,
-  flip = false,
   primaryCollapsed = false,
   primary,
   secondary,
@@ -28,8 +27,6 @@ export function WorkspaceSplit({
   primaryMin?: number
   resizePreview?: boolean
   secondaryMin?: number
-  /** Puts the secondary pane first (left); only meaningful for horizontal splits. */
-  flip?: boolean
   /** Hides the primary pane and gives the secondary pane the full track while open. */
   primaryCollapsed?: boolean
   primary: ReactNode
@@ -128,20 +125,15 @@ export function WorkspaceSplit({
   }
   const save = () => hostStorage.setItem(`ramu.layout.${storageKey}`, String(currentShare.current))
   const horizontal = orientation === 'horizontal'
-  const flipped = flip && horizontal
   const collapsed = open && primaryCollapsed
   const first = collapsed ? 0 : open ? 100 - actual : 100
   const gap = open && !collapsed ? '1px' : '0px'
-  const tracks = flipped
-    ? `minmax(0, ${100 - first}fr) ${gap} minmax(0, ${first}fr)`
-    : `minmax(0, ${first}fr) ${gap} minmax(0, ${100 - first}fr)`
-  const place = (column: number): CSSProperties | undefined =>
-    flipped ? { gridColumn: column, gridRow: 1 } : undefined
+  const tracks = `minmax(0, ${first}fr) ${gap} minmax(0, ${100 - first}fr)`
   const movePreview = (value: number, size: number) => {
     if (!preview.current) return
     preview.current.style.visibility = 'visible'
     preview.current.style.transform = horizontal
-      ? `translateX(${Math.round(size * (flipped ? value / 100 : 1 - value / 100))}px)`
+      ? `translateX(${Math.round(size * (1 - value / 100))}px)`
       : `translateY(${Math.round(size * (1 - value / 100))}px)`
   }
   const endDrag = () => {
@@ -173,7 +165,7 @@ export function WorkspaceSplit({
         className="min-w-0 min-h-0 overflow-clip"
         inert={collapsed}
         aria-hidden={collapsed || undefined}
-        style={{ ...place(3), visibility: collapsed ? 'hidden' : 'visible' }}
+        style={{ visibility: collapsed ? 'hidden' : 'visible' }}
       >
         {primary}
       </div>
@@ -193,7 +185,7 @@ export function WorkspaceSplit({
             ? 'cursor-col-resize after:absolute after:inset-y-0 after:left-1/2 after:w-3 after:-translate-x-1/2'
             : 'cursor-row-resize after:absolute after:inset-x-0 after:top-1/2 after:h-3 after:-translate-y-1/2',
         )}
-        style={{ ...place(2), visibility: open && !collapsed ? 'visible' : 'hidden' }}
+        style={{ visibility: open && !collapsed ? 'visible' : 'hidden' }}
         onPointerDown={(event) => {
           if (event.button !== 0 || !open || drag.current || !root.current) return
           event.preventDefault()
@@ -209,12 +201,7 @@ export function WorkspaceSplit({
           const state = drag.current
           if (!state || state.length <= 0 || !open) return
           state.share = clamp(
-            (((horizontal
-              ? flipped
-                ? event.clientX - state.rect.left
-                : state.rect.right - event.clientX
-              : state.rect.bottom - event.clientY) -
-              0.5) /
+            (((horizontal ? state.rect.right - event.clientX : state.rect.bottom - event.clientY) - 0.5) /
               state.length) *
               100,
           )
@@ -256,7 +243,7 @@ export function WorkspaceSplit({
           const earlier = horizontal ? 'ArrowLeft' : 'ArrowUp'
           const later = horizontal ? 'ArrowRight' : 'ArrowDown'
           let next: number
-          const step = (20 / Math.max(1, length)) * 100 * (flipped ? -1 : 1)
+          const step = (20 / Math.max(1, length)) * 100
           if (event.key === earlier) next = actual + step
           else if (event.key === later) next = actual - step
           else if (event.key === 'Home') next = maximum
@@ -273,7 +260,7 @@ export function WorkspaceSplit({
         className="min-w-0 min-h-0 overflow-clip"
         inert={!open}
         aria-hidden={!open}
-        style={{ ...place(1), visibility: open ? 'visible' : 'hidden' }}
+        style={{ visibility: open ? 'visible' : 'hidden' }}
       >
         {secondary}
       </div>
