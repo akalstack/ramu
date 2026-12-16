@@ -9,6 +9,7 @@ import { resolve } from 'node:path'
 import { spawn } from 'node:child_process'
 import { reviewImageType } from '@ramu/shared/review/reviewImages'
 import { environmentFor } from '../userEnvironment'
+import { pushRunningHooks } from './pushHooks'
 import type {
   DiffContents,
   GitCommitFile,
@@ -1034,7 +1035,7 @@ export async function sync(cwd: string, mode: PullMode = 'rebase', approval?: Sy
     // Limit Sync to this branch's upstream even with push.default=matching or custom push refspecs.
     const remote = (await git(cwd, ['config', '--get', `branch.${before.branch}.remote`])).trim()
     if (!remote || !mergeRef.startsWith('refs/heads/')) throw new Error('Configure an upstream before syncing.')
-    await git(cwd, ['push', '--', remote, `${after.oid}:${mergeRef}`])
+    await pushRunningHooks(cwd, () => git(cwd, ['push', '--', remote, `${after.oid}:${mergeRef}`]))
   }
 }
 export async function continueOperation(cwd: string): Promise<void> {
@@ -1057,7 +1058,7 @@ export async function push(cwd: string, expectedBranch?: string, chosenRemote?: 
     )
   if (!s.branch) throw new Error('Switch to a branch before pushing')
   if (s.upstream) {
-    await git(cwd, ['push'])
+    await pushRunningHooks(cwd, () => git(cwd, ['push']))
     return
   }
   const found = await publishRemote(cwd, s.branch)
@@ -1071,7 +1072,7 @@ export async function push(cwd: string, expectedBranch?: string, chosenRemote?: 
         ? ambiguousRemoteMessage(remotes)
         : 'Configure a Git remote or upstream before publishing this branch',
     )
-  await git(cwd, ['push', '--set-upstream', remote, s.branch])
+  await pushRunningHooks(cwd, () => git(cwd, ['push', '--set-upstream', remote, s.branch!]))
 }
 export async function commitDetails(cwd: string, oid: string): Promise<string> {
   if (!/^[a-f0-9]{40,64}$/.test(oid)) throw new Error('Invalid commit identifier')

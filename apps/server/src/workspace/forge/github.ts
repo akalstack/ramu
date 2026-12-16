@@ -38,6 +38,7 @@ import type { ForgeAccountStore } from '../forgeAccounts'
 import type { CiRun } from './adapter'
 import { findExecutable } from '../../providers/providerBinaries'
 import { branchExists, commitBranchInfo, currentBranch, git, headOid, publishRemote } from '../git'
+import { pushRunningHooks } from '../pushHooks'
 import {
   GithubApiError,
   apiRequest,
@@ -1051,7 +1052,8 @@ export async function publishRepository(cwd: string, input: PublishRepositoryInp
     ).catch(directFailure)
     await git(cwd, ['remote', 'add', 'origin', created.clone_url])
     forgetForgeRemote(cwd)
-    await git(cwd, ['push', '-u', 'origin', (await currentBranch(cwd))!])
+    const branch = (await currentBranch(cwd))!
+    await pushRunningHooks(cwd, () => git(cwd, ['push', '-u', 'origin', branch]))
     return
   }
   await gh(cwd, [
