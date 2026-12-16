@@ -471,3 +471,28 @@ export function PressGrow({ pressed, children }: { pressed: boolean; children: R
   const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }))
   return <Reanimated.View style={style}>{children}</Reanimated.View>
 }
+
+/**
+ * Folds its content away to nothing and back: height and opacity on the UI thread, no re-render per frame. The content
+ * keeps its own natural height (measured once it has laid out), so a change in what it holds is followed.
+ */
+export function Collapsing({ hidden, children }: { hidden: boolean; children: ReactNode }) {
+  const reduced = useReducedMotion()
+  const natural = useSharedValue(-1)
+  const progress = useSharedValue(hidden ? 0 : 1)
+  useEffect(() => {
+    progress.value = withTiming(hidden ? 0 : 1, {
+      duration: motionMs(hidden ? EXIT_MS : MOTION.enterMs, reduced),
+      easing: ENTER_EASING,
+    })
+    return () => cancelAnimation(progress)
+  }, [hidden, reduced, progress])
+  const style = useAnimatedStyle(() =>
+    natural.value < 0 ? {} : { height: natural.value * progress.value, opacity: progress.value, overflow: 'hidden' },
+  )
+  return (
+    <Reanimated.View style={style} pointerEvents={hidden ? 'none' : 'auto'}>
+      <View onLayout={(event) => natural.set(event.nativeEvent.layout.height)}>{children}</View>
+    </Reanimated.View>
+  )
+}

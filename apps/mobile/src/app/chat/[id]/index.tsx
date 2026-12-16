@@ -2388,6 +2388,7 @@ function ChatView({
                         </Glass>
                       ) : (
                         <Composer
+                          resting={away}
                           onClearing={onComposerClearing}
                           onSendNext={() => nextWaitingGo.current?.()}
                           activity={
