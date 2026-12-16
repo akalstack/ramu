@@ -1,46 +1,49 @@
 import { Button } from '@/components/desktop-button'
-import { ArrowLeft, Search } from '@/icons'
+import { SearchField } from '@/components/search-field'
+import { OverlayScrollArea } from '@/components/overlay-scroll-area'
+import { ArrowLeft, ChevronDown, ChevronRight, GitBranch } from '@/icons'
+import { fuzzy } from '@ramu/shared/fuzzy'
 import type { ViewDescriptor } from '@ramu/shared/types'
 import { latestReview } from '@ramu/shared/review/reviewGroups'
 import { openReview, useReviews } from '../git/reviews'
 import { useGitChanges } from '../git/useGitChangeCount'
-import { formatKeys } from '../commands'
+import { LineStats } from '../git/LineStats'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { t, useLanguage } from '../i18n'
+import { formatLocale, t, useLanguage } from '../i18n'
+import { Menu } from '../Menu'
+import { rankTop } from '../palette/sources'
 import { ExplorerPanel } from '../sidebar/ExplorerPanel'
+import { FileRowLabel } from '../sidebar/FileRow'
 import { ScmPanel } from '../sidebar/ScmPanel'
+import { LETTER } from '../sidebar/scm/constants'
 import { SearchPanel } from '../sidebar/SearchPanel'
+import { useHost } from './HostProvider'
 import { useWorkspace } from './workspace'
 import { openUncommitted, type WorkspaceTool } from './workspaceModel'
 import { deviceStorage } from '../deviceStorage'
 
+const SOURCE_CONTROL_KEY = 'ramu.panel.source-control'
+
 /**
- * The column beside the panel's content: the file tree with search, or Source Control. The panel's Files and Changes
- * tabs pick which, through the same saved `sidebar` value the separate column used.
+ * The column beside the panel's content. Files and Changes share one tree: a filter, the changed files, and all files;
+ * Files opens with all files, Changes with what changed. Changes can show Source Control instead (commit, stage,
+ * branches), and search in files takes the column while it is asked for.
  */
 function WorkspaceTools({ tool, shown }: { tool: WorkspaceTool; shown: ViewDescriptor | null }) {
   useLanguage()
   const ws = useWorkspace()
   const taskId = ws.ui.activeTaskId
+  const [sourceControl, setSourceControl] = useState(() => deviceStorage.getItem(SOURCE_CONTROL_KEY) === '1')
+  const showSourceControl = tool === 'scm' && sourceControl
+  const toggleSourceControl = () => {
+    deviceStorage.setItem(SOURCE_CONTROL_KEY, sourceControl ? '0' : '1')
+    setSourceControl(!sourceControl)
+  }
   return (
     <aside
       className="workspace-tools [&_.sidebar-body]:flex-1 [&_.sidebar-body]:min-h-0 [&_.explorer-title]:m-[0_0_4px] [&_.explorer-title]:min-h-7 [&_.search-title]:m-[0_0_4px] [&_.search-title]:min-h-7 flex flex-col h-full min-w-0 min-h-0 overflow-hidden"
       aria-label={tool === 'scm' ? t('Changes') : t('Files')}
     >
-      {tool === 'explorer' && (
-        <header className="flex flex-none px-2 pt-2 pb-1">
-          <Button
-            variant="secondary"
-            size="sm"
-            className="w-full justify-start gap-1.5 text-muted-foreground"
-            onClick={() => ws.setSidebar('search')}
-          >
-            <Search data-icon="inline-start" />
-            <span className="min-w-0 truncate">{t('Search in files')}</span>
-            <span className="ml-auto flex-none text-micro text-(--text-3)">{formatKeys('mod+shift+f')}</span>
-          </Button>
-        </header>
-      )}
       {tool === 'search' && (
         <header className="flex flex-none px-2 pt-2">
           <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => ws.setSidebar('explorer')}>
@@ -49,11 +52,25 @@ function WorkspaceTools({ tool, shown }: { tool: WorkspaceTool; shown: ViewDescr
           </Button>
         </header>
       )}
-      {tool === 'scm' && taskId && <ChangesScope key={taskId} taskId={taskId} shown={shown} />}
-      <CachedTool active={tool === 'explorer'}>
-        <ExplorerPanel />
+      {tool === 'scm' && (
+        <header className="flex flex-none items-center px-2 pt-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="min-w-0 flex-1 justify-start gap-1.5 text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground"
+            aria-pressed={showSourceControl}
+            title={t('Commit, stage and branches')}
+            onClick={toggleSourceControl}
+          >
+            <GitBranch data-icon="inline-start" />
+            <span className="truncate">{t('Source control')}</span>
+          </Button>
+        </header>
+      )}
+      <CachedTool active={(tool === 'explorer' || tool === 'scm') && !showSourceControl}>
+        {taskId && <FileTree key={taskId} taskId={taskId} changes={tool === 'scm'} shown={shown} />}
       </CachedTool>
-      <CachedTool active={tool === 'scm'}>
+      <CachedTool active={showSourceControl}>
         <ScmPanel />
       </CachedTool>
       <CachedTool active={tool === 'search'}>
@@ -63,43 +80,281 @@ function WorkspaceTools({ tool, shown }: { tool: WorkspaceTool; shown: ViewDescr
   )
 }
 
-/** Which changes the panel shows: what is uncommitted, what this thread's agent changed, or the branch. */
-function ChangesScope({ taskId, shown }: { taskId: string; shown: ViewDescriptor | null }) {
+/** The tree beside Files and Changes: a filter over every file, the changed files, then all files. */
+function FileTree({ taskId, changes, shown }: { taskId: string; changes: boolean; shown: ViewDescriptor | null }) {
+  useLanguage()
+  const ws = useWorkspace()
+  const { invoke } = useHost()
+  const [filter, setFilter] = useState('')
+  const [folded, setFolded] = useState<Record<string, boolean>>({})
+  const [files, setFiles] = useState<{ repoId: string; path: string }[] | null>(null)
+  const query = filter.trim()
+  useEffect(() => {
+    if (!query || files) return
+    let disposed = false
+    void invoke('files.all', taskId).then(
+      (value) => !disposed && setFiles(value),
+      () => !disposed && setFiles([]),
+    )
+    return () => {
+      disposed = true
+    }
+  }, [query, files, invoke, taskId])
+  // Files opens on all files and Changes on what changed; each remembers what the person folded while it is open.
+  const mode = changes ? 'changes' : 'files'
+  const changedOpen = folded[`${mode}:changed`] ?? changes
+  const allOpen = folded[`${mode}:all`] ?? !changes
+  const toggle = (group: 'changed' | 'all', value: boolean) =>
+    setFolded((current) => ({ ...current, [`${mode}:${group}`]: value }))
+  const many = (ws.bindings[taskId] ?? []).length > 1
+  const matches = query ? rankTop(files ?? [], (file) => fuzzy(query, file.path)?.score ?? null, 200).items : []
+  return (
+    <div className="panel-tree flex flex-col flex-1 min-h-0 min-w-0">
+      <div className="flex-none px-2 pt-2 pb-1">
+        <SearchField
+          size="sm"
+          value={filter}
+          onChange={setFilter}
+          label={t('Filter files')}
+          placeholder={t('Filter files…')}
+        />
+      </div>
+      {query ? (
+        <OverlayScrollArea className="flex-1 min-h-0" contentClassName="px-1 pb-3">
+          <ul className="m-0 list-none p-0" aria-label={t('Matching files')}>
+            {matches.map((file) => (
+              <li key={`${file.repoId}:${file.path}`}>
+                <TreeFileButton
+                  path={file.path}
+                  detail={many ? ws.binding(taskId, file.repoId)?.repoName : undefined}
+                  onClick={() =>
+                    ws.openView(taskId, { kind: 'file', repoId: file.repoId, path: file.path, preview: true })
+                  }
+                />
+              </li>
+            ))}
+          </ul>
+          {files && !matches.length && (
+            <p className="m-0 px-2 py-1.5 text-caption text-muted-foreground">{t('No matching files')}</p>
+          )}
+        </OverlayScrollArea>
+      ) : (
+        <>
+          <TreeGroup label={t('Changed files')} open={changedOpen} onOpenChange={(value) => toggle('changed', value)}>
+            <ChangedFiles taskId={taskId} shown={shown} />
+          </TreeGroup>
+          <TreeGroup label={t('All files')} open={allOpen} onOpenChange={(value) => toggle('all', value)} grow>
+            <ExplorerPanel />
+          </TreeGroup>
+        </>
+      )}
+    </div>
+  )
+}
+
+function TreeGroup({
+  label,
+  open,
+  onOpenChange,
+  grow = false,
+  children,
+}: {
+  label: string
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** Fills the room left, for the group that scrolls on its own (all files). */
+  grow?: boolean
+  children: ReactNode
+}) {
+  return (
+    <section
+      className={`flex flex-col min-h-0 ${open && grow ? 'flex-1' : 'flex-none'} ${open && !grow ? 'max-h-[45%]' : ''}`}
+      aria-label={label}
+    >
+      <Button
+        variant="ghost"
+        size="sm"
+        className="mx-1 flex-none justify-start gap-1 px-1.5 font-medium text-muted-foreground hover:text-foreground"
+        aria-expanded={open}
+        onClick={() => onOpenChange(!open)}
+      >
+        {open ? <ChevronDown data-icon="inline-start" /> : <ChevronRight data-icon="inline-start" />}
+        {label}
+      </Button>
+      {open && <div className="flex flex-col flex-1 min-h-0 min-w-0">{children}</div>}
+    </section>
+  )
+}
+
+function TreeFileButton({
+  path,
+  detail,
+  active = false,
+  onClick,
+  children,
+}: {
+  path: string
+  detail?: string
+  active?: boolean
+  onClick: () => void
+  children?: ReactNode
+}) {
+  const slash = path.lastIndexOf('/')
+  return (
+    <Button
+      variant="tree"
+      className={`w-full justify-start gap-1.5 px-2 ${active ? 'bg-accent text-foreground' : ''}`}
+      title={path}
+      aria-current={active || undefined}
+      onClick={onClick}
+    >
+      <FileRowLabel
+        gutter={false}
+        path={path}
+        name={path.slice(slash + 1)}
+        dir={slash > 0 ? path.slice(0, slash) : detail}
+      />
+      {children}
+    </Button>
+  )
+}
+
+/**
+ * What changed, as the shown change counts it: the files of the turn shown with their line counts, otherwise the
+ * checkout's uncommitted files with their state letter. Picking one opens its change.
+ */
+function ChangedFiles({ taskId, shown }: { taskId: string; shown: ViewDescriptor | null }) {
+  useLanguage()
+  const ws = useWorkspace()
+  const { reviews } = useReviews()
+  const bindings = (ws.bindings[taskId] ?? []).filter((b) => b.setupState === 'ready' && !b.folderOnly)
+  const { statuses } = useGitChanges(taskId, bindings)
+  const review = shown?.kind === 'review' ? reviews.find((entry) => entry.id === shown.reviewId) : undefined
+  const many = bindings.length > 1
+  const rows = review
+    ? review.files.map((file) => (
+        <li key={file.id}>
+          <TreeFileButton
+            path={many ? `${file.repoName}/${file.path}` : file.path}
+            active={shown?.kind === 'review' && shown.fileId === file.id}
+            onClick={() => openReview(ws, { id: review.id, taskId: review.taskId, fileId: file.id })}
+          >
+            <span className="ml-auto flex-none">
+              <LineStats files={[file]} />
+            </span>
+          </TreeFileButton>
+        </li>
+      ))
+    : statuses.flatMap(({ repoId, status }) =>
+        status.entries.map((entry) => {
+          const change = entry.unstaged ?? entry.staged
+          return (
+            <li key={`${repoId}:${entry.path}`}>
+              <TreeFileButton
+                path={many ? `${ws.binding(taskId, repoId)?.repoName ?? ''}/${entry.path}` : entry.path}
+                active={shown?.kind === 'diff' && shown.repoId === repoId && shown.path === entry.path}
+                onClick={() =>
+                  ws.openView(taskId, {
+                    kind: 'diff',
+                    repoId,
+                    path: entry.path,
+                    staged: !entry.unstaged,
+                    preview: true,
+                  })
+                }
+              >
+                <span
+                  className={`ml-auto w-3.5 flex-none text-center font-mono text-caption ${change === 'deleted' ? 'text-bad' : change === 'added' || change === 'untracked' ? 'text-ok' : 'text-need'}`}
+                >
+                  {LETTER[change ?? '']}
+                </span>
+              </TreeFileButton>
+            </li>
+          )
+        }),
+      )
+  return rows.length ? (
+    <OverlayScrollArea className="min-h-0" contentClassName="px-1 pb-1">
+      <ul className="m-0 list-none p-0">{rows}</ul>
+    </OverlayScrollArea>
+  ) : (
+    <p className="m-0 px-3 py-1 text-caption text-muted-foreground">{t('No changes')}</p>
+  )
+}
+
+/**
+ * Which changes the panel shows, picked above them: the last turn's, what is uncommitted, or the branch against its
+ * upstream, each with its line counts where they are known.
+ */
+export function ChangesScope({ taskId, shown }: { taskId: string; shown: ViewDescriptor | null }) {
+  useLanguage()
   const ws = useWorkspace()
   const { reviews } = useReviews()
   const review = latestReview(reviews, taskId)
   const bindings = (ws.bindings[taskId] ?? []).filter((b) => b.setupState === 'ready' && !b.folderOnly)
-  const { statuses } = useGitChanges(taskId, bindings)
-  const upstream = statuses.find(({ status }) => status.upstream)
-  const scope = shown?.kind === 'review' ? 'thread' : shown?.kind === 'git' && !shown.oid ? 'branch' : 'uncommitted'
-  if (!review && !upstream) return null
+  const changes = useGitChanges(taskId, bindings, true)
+  const upstream = changes.statuses.find(({ status }) => status.upstream)
+  const shownReview = shown?.kind === 'review' ? reviews.find((entry) => entry.id === shown.reviewId) : undefined
+  const scope = shown?.kind === 'review' ? 'turn' : shown?.kind === 'git' && !shown.oid ? 'branch' : 'uncommitted'
+  const sum = (files: { addedLines?: number; removedLines?: number }[]) => ({
+    added: files.reduce((total, file) => total + (file.addedLines ?? 0), 0),
+    removed: files.reduce((total, file) => total + (file.removedLines ?? 0), 0),
+  })
   const scopes = [
-    { id: 'uncommitted', label: t('Uncommitted'), open: () => openUncommitted(ws, taskId, statuses) },
     review && {
-      id: 'thread',
-      label: t('This thread'),
+      id: 'turn',
+      label: shownReview && shownReview.id !== review.id ? t('Earlier turn') : t('Last turn'),
+      counts: sum((shownReview ?? review).files),
       open: () => openReview(ws, { id: review.id, taskId: review.taskId }),
+    },
+    {
+      id: 'uncommitted',
+      label: t('Uncommitted'),
+      counts: { added: changes.added, removed: changes.removed },
+      open: () => openUncommitted(ws, taskId, changes.statuses),
     },
     upstream && {
       id: 'branch',
       label: t('Branch'),
+      counts: null,
       open: () => ws.openView(taskId, { kind: 'git', repoId: upstream.repoId, title: t('Compare with upstream') }),
     },
   ].filter((entry) => !!entry)
+  const current = scopes.find((entry) => entry.id === scope) ?? scopes[0]!
+  const counts = (value: { added: number; removed: number } | null) =>
+    value && (value.added > 0 || value.removed > 0) ? (
+      <span
+        className="inline-flex gap-1 tabular-nums"
+        aria-label={t('{0} lines added, {1} lines removed', { '0': value.added, '1': value.removed })}
+      >
+        <span className="text-ok">+{value.added.toLocaleString(formatLocale())}</span>
+        <span className="text-bad">−{value.removed.toLocaleString(formatLocale())}</span>
+      </span>
+    ) : null
   return (
-    <div role="group" aria-label={t('Changes shown')} className="flex flex-none gap-1 px-2 pt-2 pb-1">
-      {scopes.map((entry) => (
-        <Button
-          key={entry.id}
-          variant={scope === entry.id ? 'secondary' : 'ghost'}
-          size="sm"
-          className="min-w-0 flex-1"
-          aria-pressed={scope === entry.id}
-          onClick={entry.open}
-        >
-          <span className="truncate">{entry.label}</span>
-        </Button>
-      ))}
+    <div className="changes-scope flex flex-none items-center gap-1 px-2 pt-1.5">
+      <Menu
+        label={t('Changes shown')}
+        className="ghost inline-flex h-7 items-center gap-1.5 rounded-(--radius-s) border-transparent bg-fill px-2.5 text-control text-foreground hover:bg-fill-hover aria-expanded:bg-fill-hover"
+        icon={
+          <>
+            {current.label}
+            <ChevronDown size={13} className="text-muted-foreground" />
+            {counts(current.counts)}
+          </>
+        }
+        items={scopes.map((entry) => ({
+          key: entry.id,
+          selected: entry.id === scope,
+          label: (
+            <span className="flex w-full items-center gap-3">
+              {entry.label}
+              <span className="ml-auto">{counts(entry.counts)}</span>
+            </span>
+          ),
+          onSelect: entry.open,
+        }))}
+      />
     </div>
   )
 }

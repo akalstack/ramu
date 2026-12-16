@@ -197,15 +197,17 @@ function placeOf(node: ReactNode, name: string, path: string[] = []): string[] |
   return null
 }
 it('keeps an open action editor in place when the saved actions arrive or empty, so it never remounts', () => {
-  button(control(), 'Save a command').props.onClick()
-  const empty = placeOf(control(), 'ActionDialog')
-  expect(empty).not.toBeNull()
-  // A live refresh brings actions in while the editor is open, then a failed one empties them again.
   state.visible = [a]
+  const menu = nodes(control()).find((entry) => entry.type === 'menu' && entry.props.label === 'Saved commands')!
+  menu.props.items.find((item) => item.key === 'add')!.onSelect()
   const filled = placeOf(control(), 'ActionDialog')
+  expect(filled).not.toBeNull()
+  // A failed live refresh empties the actions while the editor is open, then the next one brings them back.
   state.visible = []
-  expect(filled).toEqual(empty)
-  expect(placeOf(control(), 'ActionDialog')).toEqual(empty)
+  const empty = placeOf(control(), 'ActionDialog')
+  state.visible = [a]
+  expect(empty).toEqual(filled)
+  expect(placeOf(control(), 'ActionDialog')).toEqual(filled)
 })
 it('opens the editor over Manage actions instead of replacing it, so the list does not close and reopen', () => {
   state.visible = [a]

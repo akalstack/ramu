@@ -10,6 +10,7 @@ import {
   Image,
   Link2,
   Pencil,
+  Play,
   Route,
   SquarePen,
   UsersRound,
@@ -27,6 +28,7 @@ import { invoke } from '../ipc'
 import { pickHostFolder } from './addProject'
 import { afterMenuCloses, Dialog, Menu, type MenuEntry } from '../Menu'
 import { errorText } from './TaskPane'
+import { ManageActionsDialog } from '../WindowActions'
 import { notifyError } from '../chat/Notifications'
 import { useWorkspace } from './workspace'
 import { ProjectRoutingDialog } from '../sidebar/projects/ProjectRoutingDialog'
@@ -52,10 +54,26 @@ export function OpenProjectActions() {
 export function ProjectActions({ project }: { project: Project }) {
   useLanguage()
   const menu = useProjectMenu(project)
+  const [commands, setCommands] = useState(false)
+  // The bar shows Run only once a command is saved, so saving one starts here.
+  const items: MenuEntry[] = [
+    ...menu.items,
+    { key: 'sep-commands', separator: true },
+    {
+      key: 'commands',
+      label: (
+        <>
+          <Play size={14} /> {t('Saved commands…')}
+        </>
+      ),
+      onSelect: () => afterMenuCloses(() => setCommands(true)),
+    },
+  ]
   return (
     <>
-      <Menu label={t('Project actions')} align="end" icon={<Ellipsis size={14} />} items={menu.items} />
+      <Menu label={t('Project actions')} align="end" icon={<Ellipsis size={14} />} items={items} />
       {menu.dialogs}
+      {commands && <ManageActionsDialog projectId={project.id} onClose={() => setCommands(false)} />}
     </>
   )
 }

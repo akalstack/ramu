@@ -26,7 +26,7 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
     'reduceMotion',
     'sidebarWidth',
   ],
-  editor: ['defaultMarkdownView', 'previewTabs', 'editorFontSize', 'terminalFontSize', 'terminalTabPosition'],
+  editor: ['defaultMarkdownView', 'previewTabs', 'editorFontSize', 'terminalFontSize'],
   'agent-setup': ['defaultAccess', 'autonomy'],
   'chat-apps': ['inAppChat'],
   browser: ['agentBrowser'],

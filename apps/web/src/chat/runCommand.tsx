@@ -33,7 +33,6 @@ export function RunCommandProvider({ taskId, children }: { taskId: string | unde
                 runtime.terminals.queueAdopt(ctx, terminal.id)
                 ws.openView(ctx, { kind: 'terminal' })
               }
-              ws.setTerminalPanel(ctx, { terminalOpen: true })
             },
             (error) => notifyError(errorText(error), t('Run in terminal')),
           )

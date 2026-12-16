@@ -44,12 +44,12 @@ describe('workspace panel', () => {
     expect(isChangesView(null)).toBe(false)
   })
 
-  it('shows a terminal under the panel, leaving a saved right dock and the open tab alone', () => {
+  it('shows a terminal as the open tab, keeping the drawer fields an older version saved', () => {
     const state: TaskUiState = {
       views: [{ kind: 'terminal', id: 'shell' }],
       activeViewId: 'file',
       terminalDock: 'right',
     }
-    expect(focus(state, state.views[0]!)).toEqual({ ...state, activeTerminalId: 'shell', terminalOpen: true })
+    expect(focus(state, state.views[0]!)).toEqual({ ...state, activeViewId: 'shell', activeTerminalId: 'shell' })
   })
 })

@@ -39,7 +39,6 @@ it('draws every catalog title on the desktop, so a search result lands on its ro
     'OpenCode’s own /goal',
     'Cursor’s own /goal',
     'About Ramu',
-    'Default terminal tabs',
     'Provider binaries',
     // Each provider's card lists its logins as "{0} logins".
     'Provider logins',

@@ -43,7 +43,7 @@ describe('scope table', () => {
     expect(rows.filter((path) => !(path in SETTING_SCOPES))).toEqual([])
     const paths = [...rows, ...AGENT_SETTINGS.flatMap((entry) => (entry.path ? [entry.path] : []))]
     // Settings without a row any more keep their scope, so a stored value still saves where it lives.
-    const rowless = ['modelCatalogLookups', 'warmHelpers', 'defaultTerminalDock']
+    const rowless = ['modelCatalogLookups', 'warmHelpers', 'defaultTerminalDock', 'terminalTabPosition']
     expect(Object.keys(SETTING_SCOPES).filter((path) => !paths.includes(path))).toEqual(rowless)
   })
   it('gives every Settings page a scope', () => {

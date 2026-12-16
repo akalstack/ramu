@@ -4,6 +4,7 @@ import { changesOf, tailOf } from '../../agent/transcriptQueries'
 import { toolPictureOf, toolTextOf, type ToolPicture } from '@ramu/shared/chat/toolPictures'
 import { readFile, rm, stat } from 'node:fs/promises'
 import { z } from 'zod'
+import { threadSources } from '@ramu/shared/chat/threadSources'
 import type { AgentSettings, FileContext, PermissionScope, SecretAnswer, SecretInput } from '@ramu/shared/types'
 import type { SecretReference } from '@ramu/shared/secrets'
 import { ENVIRONMENT_KEY_PATTERN, reservedEnvironmentKey } from '@ramu/shared/providers/environment'
@@ -190,6 +191,14 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
   return {
     'agent.all': { args: z.tuple([]), run: () => agents.all() },
     'agent.list': { args: z.tuple([id]), run: (taskId: string) => agents.list(taskId) },
+    // What a thread drew on: the connectors' servers and the skills its agents used, for the thread's summary.
+    'agent.sources': {
+      args: z.tuple([id]),
+      run: (taskId: string) => {
+        const used = agents.toolsUsed(taskId)
+        return threadSources(used.names, used.skillInputs)
+      },
+    },
     'agent.counts': { args: z.tuple([]), run: () => agents.counts() },
     'agent.get': { args: z.tuple([id]), run: (sessionId: string) => agents.get(sessionId) },
     'agent.goal': { args: z.tuple([id]), run: (s: string) => agents.getGoal(s) },

@@ -16,13 +16,13 @@ import { AppUpdateButton } from './settings/AppUpdates'
 import { animatePanelChange, cancelPanelMotion } from './workspace/panelMotion'
 import { errorText, isCancelled } from './lib/errors'
 import { useSidebarWidth } from './workspace/panelLayout'
-import { formatLocale, t, useLanguage } from './i18n'
+import { t, useLanguage } from './i18n'
 import { ProviderSetupTerminal } from './models/ProviderSetupTerminal'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { SeparatorOverlay, usePanelRef, type Layout, type PanelSize } from 'react-resizable-panels'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/ui/input'
-import { FileDiff, PanelLeftClose, PanelLeftOpen, PanelRight, SquareTerminal } from '@/icons'
+import { PanelLeftClose, PanelLeftOpen, PanelRight } from '@/icons'
 import {
   Fragment,
   useCallback,
@@ -105,10 +105,10 @@ import { filteredHost } from './sidebar/threadFilters'
 import { badgeText, needsYouThreadKeys, pullRequestsWaitingElsewhere } from '@ramu/shared/countBadges'
 import { CheckoutSwitcher, NavigationMemory } from './workspace/ProjectSwitcher'
 import { OpenProjectActions } from './workspace/ProjectActions'
+import { ThreadSummary } from './workspace/ThreadSummary'
 import { runProjectAction, useProjectActions, WindowActions } from './WindowActions'
 import { SearchChats } from './chat/SearchChats'
-import { useGitChanges } from './git/useGitChangeCount'
-import { isChangesView, openUncommitted, workspaceToolOf } from './workspace/workspaceModel'
+import { workspaceToolOf } from './workspace/workspaceModel'
 import { CommitPushButton } from './git/CommitPushButton'
 import { CreateEntryDialog } from './workspace/CreateEntryDialog'
 import { AddProjectDialog } from './workspace/AddProjectDialog'
@@ -692,24 +692,16 @@ function Shell() {
     setShownPanes({ host: shownHost, workspaces: new Set([...earlier, ...(visiblePane ? [visiblePane] : [])]) })
   }
 
-  const gitChanges = useGitChanges(ui.activeTaskId, ws.bindings[ui.activeTaskId ?? ''] ?? [], true)
-  const activeWorkspace = ui.activeTaskId ? ws.workspaceOf(ui.activeTaskId) : null
-  const activePanelState = ws.taskUi[activeWorkspace ?? '']
+  const paneShown = threadShown && !landing && !startProject
+  const activePanelState = ws.taskUi[ui.activeTaskId ? ws.workspaceOf(ui.activeTaskId) : '']
   const terminalShown =
-    threadShown &&
-    !landing &&
-    !startProject &&
-    !!activePanelState?.views.some((view) => view.kind === 'terminal') &&
-    (activePanelState.terminalOpen ?? true)
-  // Output from a terminal nobody is looking at: a dot on the Terminal button until the panel is opened.
-  // Only this workspace's terminals count, and a freshly opened shell's startup output doesn't (see terminalActivity).
-  const { activity, terminals } = useHostRuntime()
+    paneShown && activePanelState?.views.find((view) => view.id === activePanelState.activeViewId)?.kind === 'terminal'
+  // Output from a terminal nobody is looking at, or shells another device opened here: a dot on the panel toggle until
+  // a terminal tab is shown. A freshly opened shell's startup output doesn't count (see terminalActivity).
+  const { activity } = useHostRuntime()
+  const activeWorkspace = ui.activeTaskId ? ws.workspaceOf(ui.activeTaskId) : null
   const terminalUnseen = useUnseenTerminalOutput(activity, activeWorkspace)
   const heldShells = useHeldShells(activity, activeWorkspace)
-  useLayoutEffect(
-    () => activity.setShownTerminal(terminalShown ? activeWorkspace : null),
-    [activity, terminalShown, activeWorkspace],
-  )
   // What the Brief holds, so the badge and the list always agree. Pull requests count those waiting on the person that
   // no thread on Needs you already holds, so the two badges never count one thing twice.
   const badges = railBadges({
@@ -730,7 +722,8 @@ function Shell() {
       </span>
     )
 
-  const rightShown = terminalShown || !!workspaceTool || (!!ui.activeTaskId && ws.workspaceVisible(ui.activeTaskId))
+  const rightShown =
+    paneShown && (!!workspaceTool || !!ui.launcher || (!!ui.activeTaskId && ws.workspaceVisible(ui.activeTaskId)))
   const toolButtons = (
     <nav
       key={shownHost}
@@ -748,83 +741,8 @@ function Shell() {
       }}
     >
       <NavigationMemory />
-      {/* The one way into changes: what is uncommitted, and from there this thread's and the branch's. */}
-      <Button
-        variant="ghost"
-        size="sm"
-        className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground h-(--action-size) flex-none gap-1.5 px-2"
-        aria-label={t('Changes')}
-        aria-description={gitChanges.count ? `${gitChanges.count} ${t('Changes')}` : undefined}
-        aria-pressed={workspaceTool === 'scm'}
-        title={`${t('Changes')} (${formatKeys('ctrl+shift+g')})`}
-        disabled={!ui.activeTaskId}
-        onClick={() => {
-          const id = ui.activeTaskId
-          if (!id) return
-          if (workspaceTool === 'scm') return ws.setSidebar('projects')
-          ws.setSidebar('scm')
-          const shown = activePanelState?.views.find((view) => view.id === activePanelState.activeViewId)
-          if (!isChangesView(shown)) openUncommitted(ws, id, gitChanges.statuses)
-        }}
-      >
-        <FileDiff data-icon="inline-start" />
-        {t('Changes')}
-        {(gitChanges.added > 0 || gitChanges.removed > 0) && (
-          <span
-            className="inline-flex gap-1 tabular-nums"
-            aria-label={t('{0} lines added, {1} lines removed', {
-              '0': gitChanges.added,
-              '1': gitChanges.removed,
-            })}
-          >
-            <span className="text-ok">+{gitChanges.added.toLocaleString(formatLocale())}</span>
-            <span className="text-bad">−{gitChanges.removed.toLocaleString(formatLocale())}</span>
-          </span>
-        )}
-      </Button>
       <OpenProjectActions />
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center"
-        aria-label={t('Terminal')}
-        aria-pressed={terminalShown}
-        title={
-          terminalShown
-            ? t('Hide terminal')
-            : heldShells
-              ? t('Show terminal · {0} opened on another device', { 0: heldShells })
-              : t('Show terminal')
-        }
-        disabled={!ui.activeTaskId}
-        onClick={() => {
-          const id = ui.activeTaskId
-          if (!id) return
-          const state = activePanelState
-          if (terminalShown) ws.setTerminalPanel(id, { terminalOpen: false })
-          else {
-            // Shells another device opened here join as tabs now, instead of a new shell.
-            const held = activeWorkspace ? activity.releaseShells(activeWorkspace) : []
-            for (const shell of held) {
-              terminals.queueAdopt(activeWorkspace!, shell)
-              ws.openView(id, { kind: 'terminal' })
-            }
-            const terminal = state?.views.findLast((view) => view.kind === 'terminal')
-            if (held.length) ws.setTerminalPanel(id, { terminalOpen: true })
-            else if (terminal) ws.activateView(id, terminal.id)
-            else ws.openView(id, { kind: 'terminal' })
-          }
-        }}
-      >
-        <SquareTerminal data-icon="inline-start" />
-        {terminalUnseen && !terminalShown && (
-          <span
-            role="status"
-            aria-label={t('New terminal output')}
-            className="absolute right-[3px] bottom-[3px] size-1.5 rounded-full bg-primary pointer-events-none"
-          />
-        )}
-      </Button>
+      {paneShown && ui.activeTaskId && <ThreadSummary taskId={ui.activeTaskId} panelOpen={rightShown} />}
       <Button
         variant="ghost"
         size="icon-sm"
@@ -832,13 +750,22 @@ function Shell() {
         aria-expanded={rightShown}
         aria-pressed={rightShown}
         aria-label={rightShown ? t('Hide workspace') : t('Show workspace')}
-        title={`${rightShown ? t('Hide workspace') : t('Show workspace')} (${formatKeys('mod+alt+b')})`}
+        title={`${rightShown ? t('Hide workspace') : t('Show workspace')} (${formatKeys('mod+alt+b')})${
+          heldShells ? ` · ${t('{0} terminals opened on another device', { 0: heldShells })}` : ''
+        }`}
         disabled={!ui.activeTaskId}
         onClick={() => {
           if (ui.activeTaskId) ws.toggleRightPanel(ui.activeTaskId)
         }}
       >
         <PanelRight data-icon="inline-start" />
+        {(terminalUnseen || heldShells > 0) && !terminalShown && (
+          <span
+            role="status"
+            aria-label={t('New terminal output')}
+            className="absolute right-[3px] bottom-[3px] size-1.5 rounded-full bg-primary pointer-events-none"
+          />
+        )}
       </Button>
     </nav>
   )

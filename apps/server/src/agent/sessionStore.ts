@@ -408,6 +408,31 @@ export class SessionStore {
     return row ? (JSON.parse(row.event) as Extract<AgentEvent, { kind: K }>) : undefined
   }
 
+  /**
+   * The tools a thread's agents called, each name once, and the skills its Skill calls named, read by the kind index
+   * without parsing the transcripts. Sub-agents' calls count: they work for the thread.
+   */
+  toolsUsed(taskId: string): { names: string[]; skillInputs: string[] } {
+    const names = this.db
+      .prepare(
+        `SELECT DISTINCT json_extract(e.event, '$.name') AS name FROM agent_sessions s
+         JOIN agent_events e ON e.session_id = s.id AND json_extract(e.event, '$.kind') = 'tool-use'
+         WHERE s.task_id = ?`,
+      )
+      .all(taskId) as { name: string | null }[]
+    const skills = this.db
+      .prepare(
+        `SELECT DISTINCT json_extract(e.event, '$.input') AS input FROM agent_sessions s
+         JOIN agent_events e ON e.session_id = s.id AND json_extract(e.event, '$.kind') = 'tool-use'
+         WHERE s.task_id = ? AND json_extract(e.event, '$.name') = 'Skill' LIMIT 200`,
+      )
+      .all(taskId) as { input: string | null }[]
+    return {
+      names: names.flatMap((row) => (row.name ? [row.name] : [])),
+      skillInputs: skills.flatMap((row) => (row.input ? [row.input] : [])),
+    }
+  }
+
   /** Every event of one kind, oldest first, read without parsing the rest of the transcript. */
   eventsOfKind<K extends AgentEvent['kind']>(id: string, kind: K): Extract<AgentEvent, { kind: K }>[] {
     const rows = this.db

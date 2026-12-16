@@ -273,7 +273,7 @@ export function ScratchpadSection({
       </div>
       {open && (
         <div
-          className={`${TREE_CHILDREN_CLASS} max-h-[38vh] overflow-y-auto pb-1`}
+          className={`${TREE_CHILDREN_CLASS} max-h-[38vh] overflow-y-auto pb-1 pr-[9px]`}
           style={{ '--tree-guide-left': '14px' } as CSSProperties}
         >
           {listing.full && (

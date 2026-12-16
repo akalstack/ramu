@@ -41,11 +41,6 @@ it('finds rows agents can change by the same titles the page shows', () => {
     section: 'threads',
     title: 'Suggest next message',
   })
-  expect(first('terminal tabs')).toMatchObject({
-    kind: 'page',
-    section: 'editor',
-    title: 'Default terminal tabs',
-  })
 })
 
 it('finds connectors and skills by search, named for the Customize place that holds them', () => {

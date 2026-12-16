@@ -12,7 +12,6 @@ import {
   Eye,
   EyeOff,
   Pencil,
-  Play,
   Plus,
   Settings2,
   SquareTerminal,
@@ -108,19 +107,8 @@ function ActionsControl({ ctx, projectId }: { ctx: string; projectId: string }) 
     <>
       {!main ? (
         <>
-          {/* No saved actions yet: one quiet icon, so the bar carries no filled button the person has never used. */}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="window-action bg-transparent! p-0!"
-            aria-label={t('Save a command')}
-            title={t('Save a command you run often, like a dev server or tests')}
-            onClick={() => setEditing('new')}
-          >
-            <Play size={14} />
-          </Button>
-          {/* Nothing saved means nothing to manage. Saved actions that are all hidden, or a host that refuses them, keep
-            Manage actions here, since it is the only way back to them. */}
+          {/* No saved commands: nothing in the bar; the project's menu saves the first one. Saved commands that are all
+            hidden, or a host that refuses them, keep Manage actions here. */}
           {(settings.actions.length > 0 || !settings.supported || !!settings.error) && (
             <Button variant="ghost" size="icon-xs" aria-label={t('Manage actions')} onClick={() => setManaging(true)}>
               <Settings2 />

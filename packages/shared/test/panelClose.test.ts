@@ -14,12 +14,10 @@ it('keeps closing active or inactive editor tabs instant while another editor re
   expect(closingPanel(tabs, ['a', 'b'])).toBe('editor')
 })
 
-it('animates only the last visible editor or terminal panel', () => {
+it('animates only when the last tabs close, terminals included', () => {
   const tabs = state([file('a'), terminal('t1'), terminal('t2')])
-  expect(closingPanel(tabs, ['a'])).toBe('editor')
-  expect(closingPanel(tabs, ['t1'])).toBeNull()
-  expect(closingPanel(tabs, ['t1', 't2'])).toBe('terminal')
-  expect(closingPanel(tabs, ['a', 't1', 't2'])).toBe('workspace')
-  expect(closingPanel({ ...tabs, activeViewId: null }, ['a'])).toBeNull()
-  expect(closingPanel({ ...tabs, terminalOpen: false }, ['t1', 't2'])).toBeNull()
+  expect(closingPanel(tabs, ['a'])).toBeNull()
+  expect(closingPanel(tabs, ['t1', 't2'])).toBeNull()
+  expect(closingPanel(tabs, ['a', 't1', 't2'])).toBe('editor')
+  expect(closingPanel({ ...tabs, activeViewId: null }, ['a', 't1', 't2'])).toBeNull()
 })

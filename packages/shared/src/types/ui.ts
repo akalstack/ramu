@@ -88,23 +88,26 @@ export type ViewDescriptor =
 export interface TaskUiState {
   terminalGroups?: TerminalGroup[]
   views: ViewDescriptor[]
-  /** Active workspace tab (file, review, or terminal) or conversation. Bottom terminals have independent focus. */
+  /** Active workspace tab (file, review, terminal…) or conversation. */
   activeViewId: string | null
   /** Last focused conversation, kept visible beside the workspace. */
   activeAgentViewId?: string | null
   /** Last editor tab shown before the workspace was hidden, so reopening returns to it. */
   lastWorkspaceViewId?: string | null
-  /** The terminal panel was open when the workspace was hidden; reopen it with the workspace. */
+  /** Saved by earlier versions, when terminals had their own panel; read and ignored. */
   restoreTerminal?: boolean
   /** Dock width in px when files are open beside the conversation. */
   dockWidth?: number
   activeTerminalId?: string | null
   /** Workspace selection to restore when a terminal leaves the shared tab area. */
   terminalReturnViewId?: string | null
+  /** Saved by earlier versions, when terminals had their own panel; read and ignored. */
   terminalOpen?: boolean
+  /** Saved by earlier versions; read and ignored. */
   terminalTabPosition?: 'top' | 'right'
+  /** Saved by earlier versions; read and ignored. */
   terminalHeight?: number
-  /** 'right' shares the workspace file tabs; 'bottom' keeps a separate terminal panel. */
+  /** Saved by earlier versions; read and ignored. */
   terminalDock?: 'right' | 'bottom'
 }
 
@@ -141,4 +144,6 @@ export interface WorkspaceUiState {
   collapsed?: string[]
   /** What the right-side toggle hid (tool panel and/or workspace), restored when it is toggled back. */
   hiddenRight?: { tool: 'explorer' | 'search' | 'scm' | null; workspace: boolean }
+  /** The workspace panel shows its New tab page (search and what to open), in front of its other tabs. Not saved. */
+  launcher?: boolean
 }

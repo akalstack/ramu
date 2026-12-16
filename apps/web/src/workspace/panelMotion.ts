@@ -1,4 +1,4 @@
-export type PanelMotionScope = 'tools' | 'workspace' | 'terminal' | 'editor' | 'sidebar' | 'right' | 'chat'
+export type PanelMotionScope = 'tools' | 'workspace' | 'editor' | 'sidebar' | 'right' | 'chat'
 
 /**
  * Panes animate themselves now (see paneMotion.tsx): their own size eases, live, as in the Codex app. This used to snapshot the

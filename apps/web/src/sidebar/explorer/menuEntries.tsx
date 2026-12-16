@@ -47,7 +47,7 @@ type Ctx = {
 }
 
 /** The keys the tree answers to (`onTreeKey` in RepoTree), shown beside the items they run. */
-export const treeKeys = () => ({
+const treeKeys = () => ({
   cut: formatKeys('mod+x'),
   copy: formatKeys('mod+c'),
   paste: formatKeys('mod+v'),

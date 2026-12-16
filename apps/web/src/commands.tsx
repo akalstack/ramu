@@ -21,6 +21,8 @@ import { pullRequestRepo, threadLifecycle } from '@ramu/shared/chat/threadLifecy
 import { reviewStartedThread, showsStartedReview } from './views/agent/reviewChanges'
 import type { PaletteMode } from './palette/sources'
 import { isPreviewable, tabOrder, type WorkspaceApi } from './workspace/workspace'
+import { panelTabs } from './workspace/workspaceModel'
+import { openChanges, openFiles } from './workspace/panelOpen'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
 import { sidebarThreads } from './sidebar/projects/threadLists'
 import { listedThreadIds } from './sidebar/projects/ThreadList'
@@ -51,7 +53,7 @@ export interface Command {
 }
 
 /** Task-scoped UI actions that live in TaskPane's own state. */
-export type TaskAction = 'new-chat' | 'toggle-chat'
+export type TaskAction = 'new-chat' | 'toggle-chat' | 'toggle-terminal'
 export function taskAction(taskId: string, action: TaskAction) {
   window.dispatchEvent(new CustomEvent('ramu:task-action', { detail: { taskId, action } }))
 }
@@ -94,7 +96,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
   const tabs = state ? tabOrder(state.views) : []
   const active = tabs.find((v) => v.id === state?.activeViewId)
   const groups = state ? terminalGroups(state) : []
-  const workspaceTabs = tabs.filter((view) => view.kind !== 'agent' && view.kind !== 'terminal')
+  const workspaceTabs = state ? panelTabs(state) : []
   const bindings = taskId ? (ws.bindings[taskId] ?? []).filter((b) => b.setupState === 'ready') : []
   const hasTask = () => !!taskId
   const threadPullRequestRepo = () => {
@@ -127,18 +129,8 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
     ws.openTask(ids[(i + delta + ids.length) % ids.length]!)
   }
   const newTerminal = (repoId?: string) => taskId && ws.openView(taskId, { kind: 'terminal', repoId })
-  const toggleTerminal = () => {
-    if (!taskId) return
-    if (state?.views.some((v) => v.kind === 'terminal') && state.terminalOpen !== false) {
-      ws.setTerminalPanel(taskId, { terminalOpen: false })
-      return
-    }
-    const term =
-      tabs.find((v) => v.kind === 'terminal' && v.id === state?.activeTerminalId) ??
-      [...tabs].reverse().find((v) => v.kind === 'terminal')
-    if (term) ws.activateView(taskId, term.id)
-    else newTerminal()
-  }
+  // The workspace's pane shows the terminal tab, adopting shells another device opened; pressed again it hides.
+  const toggleTerminal = () => taskId && taskAction(taskId, 'toggle-terminal')
 
   // Bindings follow VS Code's macOS defaults wherever VS Code has an equivalent. Keys Monaco
   // uses inside the editor (⌘L, ⌘K, ⌘.) are left alone so editing behaves as expected.
@@ -434,7 +426,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
         taskId &&
         ws.closeViews(
           taskId,
-          tabs.filter((tab) => tab.kind !== 'agent' && tab.kind !== 'terminal').map((tab) => tab.id),
+          tabs.filter((tab) => tab.kind !== 'agent').map((tab) => tab.id),
         ),
       when: hasTask,
     },
@@ -447,13 +439,6 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
           ws.splitTerminal(taskId, direction)
         }
       },
-      when: hasTask,
-    })),
-    ...(['top', 'right'] as const).map((position) => ({
-      id: `term.tabs.${position}`,
-      title: t('Show terminal tabs on {0}', { '0': position }),
-      category: 'Terminal',
-      run: () => taskId && ws.setTerminalPanel(taskId, { terminalTabPosition: position }),
       when: hasTask,
     })),
     ...bindings
@@ -626,10 +611,10 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
     },
     {
       id: 'view.explorer',
-      title: t('Show explorer'),
+      title: t('Show files'),
       category: t('View'),
       keys: 'mod+shift+e',
-      run: () => (shell.showSidebar ? shell.showSidebar('explorer') : ws.setSidebar('explorer')),
+      run: () => (taskId ? openFiles(ws, taskId) : shell.showSidebar ? shell.showSidebar('explorer') : undefined),
     },
     {
       id: 'view.search',
@@ -708,10 +693,10 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
     },
     {
       id: 'view.scm',
-      title: t('Show source control'),
+      title: t('Show changes'),
       category: t('View'),
       keys: 'ctrl+shift+g',
-      run: () => (shell.showSidebar ? shell.showSidebar('scm') : ws.setSidebar('scm')),
+      run: () => (taskId ? openChanges(ws, taskId) : shell.showSidebar ? shell.showSidebar('scm') : undefined),
     },
   ]
   return cmds

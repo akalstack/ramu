@@ -27,7 +27,6 @@ export function splitTerminal(state: TaskUiState, layout: TerminalGroup['layout'
     ...state,
     views: [...state.views, next],
     activeTerminalId: newId,
-    terminalOpen: true,
     terminalGroups: group
       ? groups.map((entry) =>
           entry.id === group.id ? { ...entry, layout, terminalIds: [...entry.terminalIds, newId] } : entry,
@@ -43,6 +42,7 @@ export function unsplitTerminal(state: TaskUiState, terminalId: string): TaskUiS
   const remaining = group.terminalIds.filter((id) => id !== terminalId)
   return {
     ...state,
+    activeViewId: terminalId,
     activeTerminalId: terminalId,
     terminalGroups: groups.flatMap((entry) =>
       entry.id === group.id
