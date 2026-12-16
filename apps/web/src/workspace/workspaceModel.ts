@@ -1,4 +1,3 @@
-import { parentThreadId } from '@ramu/shared/workThreads'
 // Pure workspace rules shared by every host's store: contexts, view identity and order, and how a chat's own views
 // combine with its workspace's shared ones. No React and no bridge, so the store's logic can be tested.
 import { AUTO_PROJECT, NO_PROJECT, isGlobalPage } from '@ramu/shared/types'
@@ -195,31 +194,6 @@ export function treeFor(view: ViewDescriptor | null, tool: WorkspaceTool | null)
   if (!view) return tool
   if (isChangesView(view)) return 'scm'
   return view.kind === 'file' ? 'explorer' : null
-}
-
-/**
- * The open threads a thread or chat leads, as the sidebar nests them: those it started or that report to it, and
- * theirs in turn.
- */
-export function threadsOf<T extends Pick<Task, 'id' | 'status' | 'startedFrom' | 'reportsTo'>>(
-  taskId: string,
-  tasks: readonly T[],
-): T[] {
-  const under = new Set([taskId])
-  const found: T[] = []
-  let waiting = tasks.filter((task) => task.status !== 'archived' && task.id !== taskId)
-  for (let more = true; more;) {
-    more = false
-    waiting = waiting.filter((task) => {
-      const parent = parentThreadId(task)
-      if (!(parent && under.has(parent)) && !(task.reportsTo && under.has(task.reportsTo))) return true
-      under.add(task.id)
-      found.push(task)
-      more = true
-      return false
-    })
-  }
-  return found
 }
 
 /** Shows the first uncommitted file's diff as a preview tab. */

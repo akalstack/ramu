@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { startedCounts, startedGroup, startedSplit } from '@ramu/shared/chat/startedThreads'
+import { pullRequestStage, threadSummary } from '@ramu/shared/chat/threadSummary'
 import type { ThreadSources } from '@ramu/shared/chat/threadSources'
 import { Button } from '@/components/desktop-button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -10,7 +10,6 @@ import { formatLocale, t, useLanguage } from '../i18n'
 import { useHost } from './HostProvider'
 import { openChanges } from './panelOpen'
 import { useWorkspace } from './workspace'
-import { threadsOf } from './workspaceModel'
 
 /**
  * The thread's summary in the title bar: what it changed, the threads it started and what it drew on (connectors and
@@ -25,19 +24,8 @@ export function ThreadSummary({ taskId, panelOpen }: { taskId: string; panelOpen
   const task = ws.task(taskId)
   const bindings = (ws.bindings[taskId] ?? []).filter((b) => b.setupState === 'ready' && !b.folderOnly)
   const changes = useGitChanges(open ? taskId : null, bindings, true)
-  const started = useMemo(
-    () => threadsOf(taskId, ws.tasks).map((task) => ({ task, group: startedGroup(task, task.goalState) })),
-    [taskId, ws.tasks],
-  )
-  const unfinished = started.flatMap(({ group }) => (group === 'done' ? [] : [{ group }]))
-  const done = started.length - unfinished.length
-  const threadLine = [
-    ...startedSplit(startedCounts(unfinished)).map((part) => t(part.text, part.values)),
-    ...started.flatMap(({ task }) =>
-      task.pullRequest?.state === 'open' ? [t('#{0} open', { 0: task.pullRequest.number })] : [],
-    ),
-    ...(done ? [t('{0} done', { 0: done })] : []),
-  ].join(' · ')
+  const summary = useMemo(() => threadSummary(taskId, ws.tasks, (entry) => entry.goalState), [taskId, ws.tasks])
+  const threadLine = summary.parts.map((part) => t(part.text, part.values)).join(' · ')
   // Opening the panel puts the panel's own Changes in front; the summary closes rather than covering it.
   const wasOpen = useRef(panelOpen)
   useEffect(() => {
@@ -55,7 +43,7 @@ export function ThreadSummary({ taskId, panelOpen }: { taskId: string; panelOpen
       disposed = true
     }
   }, [open, invoke, taskId])
-  const needsYou = started.some((entry) => entry.group === 'needs-you')
+  const needsYou = summary.needsYou
   const pullRequest = task?.pullRequest
   const project = ws.projectOf(taskId)
   const branch = changes.branch ?? task?.branch
@@ -118,20 +106,12 @@ export function ThreadSummary({ taskId, panelOpen }: { taskId: string; panelOpen
                 <span className="min-w-0 truncate">
                   #{pullRequest.number} {pullRequest.title}
                 </span>
-                <span className="ml-auto flex-none text-muted-foreground">
-                  {pullRequest.draft
-                    ? t('Draft')
-                    : pullRequest.state === 'open'
-                      ? t('Open')
-                      : pullRequest.state === 'merged'
-                        ? t('Merged')
-                        : t('Closed')}
-                </span>
+                <span className="ml-auto flex-none text-muted-foreground">{t(pullRequestStage(pullRequest))}</span>
               </Row>
             )}
           </Section>
         )}
-        {started.length > 0 && (
+        {summary.total > 0 && (
           <Section label={t('Started threads')}>
             <p className="m-0 flex items-center gap-2 px-2 py-1.5 text-control">
               <Workflow size={14} className="flex-none text-muted-foreground" aria-hidden="true" />

@@ -25,7 +25,8 @@ import { rankTop } from '../palette/sources'
 import { useHost } from './HostProvider'
 import { ownHostId } from '../hosts'
 import { useWorkspace } from './workspace'
-import { DEFAULT_PINS, LAUNCHER_ITEMS, launcherPins, launcherUrl, type LauncherItem, threadsOf } from './workspaceModel'
+import { threadsOf } from '@ramu/shared/chat/threadSummary'
+import { DEFAULT_PINS, LAUNCHER_ITEMS, launcherPins, launcherUrl, type LauncherItem } from './workspaceModel'
 
 const PINS_KEY = 'ramu.panel.launcher-pins'
 
