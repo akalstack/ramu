@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { applyPendingCiProtection, noteCreatedRepository } from '../../workspace/ci/setup'
-import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
+import { administerRefusal } from '@ramu/shared/devicePermissions'
+import { administerBlockField } from '../administer'
 import { guardForge } from '../identityGuard'
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -316,7 +317,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
   const { workspace, gitCwdOf, forgeAccounts, agents } = ctx
   const administrator = () => ctx.host.canAdministerIntegrations?.() === true
   const administrate = () => {
-    if (!administrator()) throw new Error(ADMINISTER_REFUSAL)
+    if (!administrator()) throw new Error(administerRefusal(ctx.host.administerBlock?.()))
   }
   /** Provider and store errors reach the client only after secrets are stripped. */
   const redacted = async <T>(work: () => Promise<T>): Promise<T> => {
@@ -483,7 +484,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
     },
     'forge.connections': {
       args: z.tuple([]),
-      run: () => forge.connectionSummary(administrator()),
+      run: async () => ({ ...(await forge.connectionSummary(administrator())), ...administerBlockField(ctx.host) }),
     },
     'forge.gitlab': {
       args: z.tuple([z.boolean()]),

@@ -35,7 +35,7 @@ import { SettingsScopeContext, useSettingsInvoke } from './SettingsScope'
 import { SettingsCard, SettingsCardList, SettingsSectionHead } from './cards'
 import { ListCount, ListEmpty, ListToolbar, useListView } from './ListView'
 import { availabilityLabels, connectionAvailability } from './mcpAvailability'
-import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
+import { administerRefusal } from '@ramu/shared/devicePermissions'
 
 export type Definition = Omit<McpConnectorConnection, 'id' | 'hostId' | 'revision'>
 const statusLabels = {
@@ -639,7 +639,7 @@ export function McpSettings() {
       )}
       {data && !canAdminister && (
         <Alert>
-          <AlertDescription>{t(ADMINISTER_REFUSAL)}</AlertDescription>
+          <AlertDescription>{t(administerRefusal(data?.administerBlock))}</AlertDescription>
         </Alert>
       )}
       {notice && (

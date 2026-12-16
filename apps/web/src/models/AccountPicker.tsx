@@ -16,7 +16,11 @@ import { LoginBadge } from './LoginBadge'
  * The provider's logins for the model panel: each one's name and how much room it has for this model. Null when the
  * provider has a single login, since there is nothing to choose.
  */
-export function useLoginChoices(settings: AgentSettings) {
+/**
+ * The provider's logins for a picker, with the one the thread runs on. `pending`: the thread has not started, so a
+ * login it does not name is chosen when it starts and none is marked as its own.
+ */
+export function useLoginChoices(settings: AgentSettings, pending = false) {
   const { preferences } = useAppSettings()
   const config = preferences.providerBinaries
   const order = providerAccountOrder(config, settings.provider)
@@ -33,6 +37,7 @@ export function useLoginChoices(settings: AgentSettings) {
   return {
     order,
     current,
+    undecided: pending && !settings.accountId,
     // Several logins are on, so the picker always has a name for each: the label, the email or its place.
     name: (id: string) => label(settings.provider, id, logins[id]) ?? providerName(settings.provider),
     badge: (id: string) => loginBadge(config, settings.provider, id, logins[id], shown),
@@ -63,13 +68,17 @@ export function AccountRow({
       variant="ghost"
       disabled={disabled}
       className="h-auto min-h-9 w-full justify-start gap-2 px-2 py-1.5 text-left hover:bg-hover"
-      aria-label={t('Account · {0}', { 0: choices.name(current) })}
+      aria-label={t('Account · {0}', {
+        0: choices.undecided ? t('Login chosen when it starts') : choices.name(current),
+      })}
       onClick={onOpen}
     >
-      <LoginBadge badge={choices.badge(current)} size={16} />
+      {!choices.undecided && <LoginBadge badge={choices.badge(current)} size={16} />}
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-control text-foreground">{choices.name(current)}</span>
-        {choices.line(current) && (
+        <span className="truncate text-control text-foreground">
+          {choices.undecided ? t('Login chosen when it starts') : choices.name(current)}
+        </span>
+        {!choices.undecided && choices.line(current) && (
           <span className={`truncate text-caption ${limited ? 'text-need' : 'text-muted-foreground'}`}>
             {choices.line(current)}
           </span>
@@ -99,7 +108,7 @@ export function AccountList({
       const limited = choices.usage(id)?.limited
       return {
         key: id,
-        selected: id === choices.current,
+        selected: !choices.undecided && id === choices.current,
         label: (
           <>
             <LoginBadge badge={choices.badge(id)} size={16} />
@@ -111,11 +120,11 @@ export function AccountList({
                 </span>
               )}
             </span>
-            {id === choices.current && <Check size={13} />}
+            {!choices.undecided && id === choices.current && <Check size={13} />}
           </>
         ),
         onSelect: () => {
-          if (id !== choices.current) onChange({ ...settings, accountId: id })
+          if (choices.undecided || id !== choices.current) onChange({ ...settings, accountId: id })
         },
       }
     }),

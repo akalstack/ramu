@@ -1,3 +1,4 @@
+import { chatRuns } from '../runtime/chatSettings'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import {
@@ -6,6 +7,7 @@ import {
   bulkSkipReasonText,
   classifyBulkConfigureError,
   collectChatScopeTasks,
+  coveredBulkSelection,
   executeBulkModelChange,
   mergeBulkModelChoice,
   planBulkRows,
@@ -38,11 +40,11 @@ export type BulkModelSheetTarget = { kind: 'chat'; chat: Chat } | { kind: 'selec
 
 /** What a thread runs now as the composer's model choice: its live settings, else its parked start's, else its row. */
 function currentModelChoice(chat: Chat | undefined, parked?: ParkedThread): ModelChoice {
-  const settings = chat?.settings ?? parked?.settings
+  const settings = chatRuns(chat, parked)
   return {
-    provider: settings?.provider ?? chat?.provider ?? DEFAULT_AGENT_SETTINGS.provider,
-    model: settings?.model ?? chat?.model ?? DEFAULT_AGENT_SETTINGS.model,
-    effort: settings?.effort ?? chat?.effort ?? DEFAULT_AGENT_SETTINGS.effort ?? '',
+    provider: settings?.provider ?? DEFAULT_AGENT_SETTINGS.provider,
+    model: settings?.model ?? DEFAULT_AGENT_SETTINGS.model,
+    effort: settings?.effort ?? DEFAULT_AGENT_SETTINGS.effort ?? '',
     settings: {
       access: settings?.access ?? DEFAULT_AGENT_SETTINGS.access,
       autoFallback: settings?.autoFallback ?? DEFAULT_AGENT_SETTINGS.autoFallback,
@@ -171,10 +173,17 @@ export function BulkModelSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset only on open transition
   }, [open])
 
+  // Picked threads that are done are left out; a line under the intro says how many.
+  const selection = useMemo(
+    () => (target?.kind === 'selection' ? coveredBulkSelection(target.chats, (chat) => chat) : null),
+    [target],
+  )
+
   const scopedItems = useMemo(() => {
     if (!target) return []
-    if (target.kind === 'selection')
-      return target.chats.map((chat) => ({ task: chat, hostId: chat.computerId, taskId: chat.taskId, depth: 0 }))
+    if (selection)
+      return selection.items.map((chat) => ({ task: chat, hostId: chat.computerId, taskId: chat.taskId, depth: 0 }))
+    if (target.kind !== 'chat') return []
     const allChats = store.chats.some((entry) => entry.id === target.chat.id)
       ? store.chats
       : [target.chat, ...store.chats]
@@ -185,7 +194,7 @@ export function BulkModelSheet({
       scope,
       (entry) => entry.taskId,
     )
-  }, [target, store.chats, scope])
+  }, [target, selection, store.chats, scope])
 
   const noSessionKey = useMemo(
     () =>
@@ -338,8 +347,7 @@ export function BulkModelSheet({
       })
       const chat = row?.chat
       const base =
-        chat?.settings ??
-        row?.parked?.settings ??
+        chatRuns(chat, row?.parked) ??
         (chat?.sessionId
           ? {
               ...DEFAULT_AGENT_SETTINGS,
@@ -435,7 +443,7 @@ export function BulkModelSheet({
   const title = pickingAccount
     ? say('{0} account', { 0: providerName(setAll.provider) })
     : target?.kind === 'selection'
-      ? say('Change model ({0})', { 0: target.chats.length })
+      ? say('Change model ({0})', { 0: selection?.items.length ?? 0 })
       : say('Change model')
   const titleByKey = new Map(rows.map((row) => [row.key, row.chat.title]))
   const unchangedResults = results?.filter((entry) => entry.reason === 'unchanged').length ?? 0
@@ -478,6 +486,13 @@ export function BulkModelSheet({
                     'Each item keeps its own model and login until you change its row. Only changed rows are applied; defaults for new threads stay as they are.',
                   )}
                 </T>
+                {selection?.doneLeftOut ? (
+                  <T size={font.caption} tone="text2" style={{ marginHorizontal: space.l, marginTop: space.xs }}>
+                    {selection.doneLeftOut === 1
+                      ? say('1 done thread left out')
+                      : say('{0} done threads left out', { 0: selection.doneLeftOut })}
+                  </T>
+                ) : null}
                 {target?.kind === 'chat' ? (
                   <View style={{ marginHorizontal: space.l, marginTop: space.m }}>
                     <Segmented
@@ -547,6 +562,11 @@ export function BulkModelSheet({
                   </T>
                 </Row>
 
+                {!rows.length ? (
+                  <T size={font.caption} tone="text2" style={{ marginHorizontal: space.l, marginTop: space.s }}>
+                    {say('No threads that are not done')}
+                  </T>
+                ) : null}
                 {groups.map((group) => (
                   <SheetGroup
                     key={group.id}

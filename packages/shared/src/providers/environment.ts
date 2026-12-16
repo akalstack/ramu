@@ -1,3 +1,4 @@
+import type { AdministerBlock } from '../devicePermissions'
 import type { AgentProvider } from '../types'
 import { AGENT_PROVIDERS } from './providers'
 
@@ -19,6 +20,8 @@ export interface ProviderEnvironmentStatus {
   /** Values, only for clients that may administer this host. */
   values?: ProviderEnvironmentValues
   canAdminister: boolean
+  /** Why not, when not: older hosts leave it out. */
+  administerBlock?: AdministerBlock
 }
 
 export const ENVIRONMENT_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/

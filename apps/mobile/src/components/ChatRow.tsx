@@ -1,3 +1,4 @@
+import { knownProvider } from '../runtime/chatSettings'
 import { memo, useEffect, useState, type ReactNode } from 'react'
 import { Pressable, View, useWindowDimensions } from 'react-native'
 import {
@@ -301,7 +302,8 @@ export const ChatRow = memo(function ChatRow({
   const where = [projectName ?? (inChats ? '' : say('No project')), hostPart].filter(Boolean).join(' · ')
   // Every agent that has worked here, named to VoiceOver only: the desktop's thread list draws no agent marks, and the
   // same mark on every row said nothing.
-  const allAgents = chat.providers?.length ? chat.providers : chat.provider ? [chat.provider] : []
+  const provider = knownProvider(chat)
+  const allAgents = chat.providers?.length ? chat.providers : provider ? [provider] : []
   // The owner's direct-message thread with a chat app stays while the app is linked, so it swipes to nothing.
   const kept = !!chat.channel?.kept && !commands.archived && !commands.done
   const actions =
@@ -342,9 +344,9 @@ export const ChatRow = memo(function ChatRow({
       >
         {chat.title}
       </T>
-      {chat.provider ? (
-        <View accessible accessibilityLabel={providerNames[chat.provider]} style={{ opacity: 0.8 }}>
-          <ProviderIcon provider={chat.provider} size={12} />
+      {provider ? (
+        <View accessible accessibilityLabel={providerNames[provider]} style={{ opacity: 0.8 }}>
+          <ProviderIcon provider={provider} size={12} />
         </View>
       ) : null}
       {unread ? (

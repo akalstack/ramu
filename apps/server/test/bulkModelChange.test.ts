@@ -73,7 +73,7 @@ const until = async (cond: () => boolean, ms = 5000) => {
 
 describe('agent.configureBulk server RPC', () => {
   let svc: AgentService
-  let tasks: Map<string, { id: string; status: string }>
+  let tasks: Map<string, { id: string; status: string; doneAt?: number | null }>
   let parked: Map<string, ParkedThread>
   let callerIsViewer: boolean
   let savePreferences: ReturnType<typeof vi.fn>
@@ -199,8 +199,8 @@ describe('agent.configureBulk server RPC', () => {
     else process.env.RAMU_FAKE_AGENT = prevFakeAgent
   })
 
-  const addTask = (id: string, status: string) => {
-    tasks.set(id, { id, status })
+  const addTask = (id: string, status: string, doneAt?: number) => {
+    tasks.set(id, { id, status, ...(doneAt ? { doneAt } : {}) })
     db.prepare(
       'INSERT INTO tasks (id, project_id, title, mode, workspace_id, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
     ).run(id, 'proj', id, 'current', null, status, 1)
@@ -229,6 +229,7 @@ describe('agent.configureBulk server RPC', () => {
     addTask('parked-task', 'idle')
     addTask('archived-task', 'archived')
     addTask('empty-task', 'idle')
+    addTask('done-task', 'idle', 5)
     parked.set('parked-task', {
       prompt: 'Wait for room',
       settings: runningSettings,
@@ -238,6 +239,9 @@ describe('agent.configureBulk server RPC', () => {
 
     const idleSession = await svc.start('idle-task', scopeOf(cwd), 'hello', idleSettings)
     await until(() => svc.get(idleSession.id).state === 'idle')
+
+    const doneSession = await svc.start('done-task', scopeOf(cwd), 'hello', idleSettings)
+    await until(() => svc.get(doneSession.id).state === 'idle')
 
     const runningSession = await svc.start('running-task', scopeOf(cwd), '[hold] working', runningSettings)
     await until(() => svc.get(runningSession.id).state === 'running')
@@ -253,6 +257,8 @@ describe('agent.configureBulk server RPC', () => {
       { taskId: 'archived-task', choice: target },
       { taskId: 'empty-task', choice: target },
       { taskId: 'missing-task', choice: target },
+      // An older client may still send a done thread; the host leaves it as it finished.
+      { taskId: 'done-task', choice: target },
     ])
 
     expect(results.map((r) => [r.taskId, r.status, r.deferred ?? false, r.reason])).toEqual([
@@ -262,7 +268,9 @@ describe('agent.configureBulk server RPC', () => {
       ['archived-task', 'skipped', false, 'archived'],
       ['empty-task', 'skipped', false, 'no-session'],
       ['missing-task', 'skipped', false, 'not-found'],
+      ['done-task', 'skipped', false, 'done'],
     ])
+    expect(svc.get(doneSession.id).settings).toMatchObject({ provider: 'codex', model: 'codex-m', effort: 'low' })
 
     // Idle thread updated right away and preserved its own access & autoFallback.
     expect(svc.get(idleSession.id).settings).toMatchObject({

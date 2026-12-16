@@ -1,6 +1,6 @@
+import { assertAdminister } from '../administer'
 import { z } from 'zod'
 import { PLUGIN_NAME } from '@ramu/shared/plugins'
-import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 import { listenForCallback } from '../../connectors/callback'
 import type { ConnectorService } from '../../connectors/service'
 import type { RegisterHandlers } from '../types'
@@ -15,7 +15,7 @@ export const registerConnectorHandlers: RegisterHandlers = (ctx) => {
     return ctx.connectors
   }
   const admin = () => {
-    if (ctx.host.canAdministerIntegrations?.() !== true) throw new Error(ADMINISTER_REFUSAL)
+    assertAdminister(ctx.host)
     return service()
   }
   const changed = () => ctx.host.send('connectors:changed', null)

@@ -2,7 +2,7 @@ import { LoadingLine } from './LoadingLine'
 import { ActionError } from './Screen'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, View } from 'react-native'
-import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
+import { administerRefusal, type AdministerBlock } from '@ramu/shared/devicePermissions'
 import { mcpServerIsOn, mcpSwitchStep } from '@ramu/shared/mcp'
 import type { McpConnectorConnection, McpConnectorInspection, McpConnectorManagement } from '@ramu/shared/mcp'
 import { RECOMMENDED_MCP_SERVERS, recommendedConnection, serverAddress } from '@ramu/shared/mcpCatalog'
@@ -26,7 +26,7 @@ import { SheetGroup, SheetOption } from './SheetOptions'
 import { Button, Card, Divider, Row, RowAction, SectionLabel, Sheet, T, TextField, Toggle } from './ui'
 import { saysChanged } from '../runtime/hostSubscription'
 
-type Status = McpConnectorManagement & { canAdminister: boolean }
+type Status = McpConnectorManagement & { canAdminister: boolean; administerBlock?: AdministerBlock }
 type Entry = McpConnectorManagement['connections'][number]
 
 const needsSignIn = (entry: Entry) => entry.status === 'sign-in-required' || entry.status === 'insufficient-permission'
@@ -283,6 +283,7 @@ export function McpServers({ hostId, ask, onTaken }: { hostId: string } & Custom
             enabled={flips[open.connection.id] ?? mcpServerIsOn(open)}
             describe={describe(open)}
             canAdminister={canAdminister}
+            refusal={administerRefusal(status?.administerBlock)}
             working={busy === open.connection.id}
             logins={loginsFor(open.connection)}
             onEnabled={(value) => toggle(open, value)}
@@ -320,6 +321,7 @@ function ServerDetail({
   enabled,
   describe,
   canAdminister,
+  refusal,
   working,
   logins,
   onEnabled,
@@ -332,6 +334,8 @@ function ServerDetail({
   enabled: boolean
   describe: string
   canAdminister: boolean
+  /** Why changes are off here, in the host's words. */
+  refusal: string
   working: boolean
   logins: { provider: McpConnectorConnection['providers'][number]; accountId: string }[]
   onEnabled: (enabled: boolean) => void
@@ -407,7 +411,7 @@ function ServerDetail({
       <SheetGroup
         footer={
           !canAdminister
-            ? say(ADMINISTER_REFUSAL)
+            ? say(refusal)
             : say('Offered to {0}', { 0: connection.providers.map(providerName).join(', ') })
         }
       >

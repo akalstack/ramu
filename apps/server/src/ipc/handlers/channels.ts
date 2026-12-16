@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
+import { administerRefusal } from '@ramu/shared/devicePermissions'
+import { administerBlockField } from '../administer'
 import {
   CHANNEL_KINDS,
   CHANNEL_NOTIFICATIONS,
@@ -60,7 +61,7 @@ export const registerChannelHandlers: RegisterHandlers = (ctx) => {
   }
   const administrator = () => ctx.host.canAdministerIntegrations?.() === true
   const admin = () => {
-    if (!administrator()) throw new Error(ADMINISTER_REFUSAL)
+    if (!administrator()) throw new Error(administerRefusal(ctx.host.administerBlock?.()))
     return service()
   }
   return {
@@ -69,6 +70,7 @@ export const registerChannelHandlers: RegisterHandlers = (ctx) => {
       run: () => ({
         channels: service().list(),
         canAdminister: administrator(),
+        ...administerBlockField(ctx.host),
         inAppChat: ctx.loadPreferences().inAppChat,
       }),
     },
@@ -150,7 +152,7 @@ export const registerChannelHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([z.uuid()]),
       run: async (id: string) => {
         await admin().remove(id)
-        return { channels: service().list(), canAdminister: administrator() }
+        return { channels: service().list(), canAdminister: administrator(), ...administerBlockField(ctx.host) }
       },
     },
   }

@@ -1,5 +1,6 @@
 import type { z } from 'zod'
 import type { FileContext, SkillInfo, AppPreferences, ModelPreferences } from '@ramu/shared/types'
+import type { AdministerBlock } from '@ramu/shared/devicePermissions'
 import type { InstalledApp } from '@ramu/shared/updates'
 import type { NeedsYouNotices } from '../background/notices'
 import type { ActivityService } from '../background/activity'
@@ -146,6 +147,8 @@ export interface RuntimeHost {
    * settings permission over an encrypted connection.
    */
   canAdministerIntegrations?(): boolean
+  /** Why the current call may not, when it may not: a screen says which piece is missing. */
+  administerBlock?(): AdministerBlock | null
   /** The port of this host's loopback server, where a player on this computer streams an attachment. */
   loopbackPort?(): number | undefined
   /** The current call comes from this host itself, for steps that need someone at it (an OS prompt, a keychain). */

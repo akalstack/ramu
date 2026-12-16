@@ -1,4 +1,5 @@
 // Pull requests and issues on the repository's hosting service (GitHub through the `gh` CLI).
+import type { AdministerBlock } from '../devicePermissions'
 
 /** Why forge features are unavailable for a checkout, or `ready` when they work. */
 export type ForgeAvailability = 'ready' | 'no-cli' | 'signed-out' | 'not-github' | 'no-remote' | 'choose-account'
@@ -981,6 +982,8 @@ export interface ForgeConnectionSummary {
   credentialStore?: 'not-checked' | 'available' | 'unavailable'
   /** Only the machine running the host may add, replace or remove credentials. */
   canAdminister?: boolean
+  /** Why not, when not: older hosts leave it out. */
+  administerBlock?: AdministerBlock
   /** The choice per origin: a saved connection id, or `cli` to keep using the detected sign-in. */
   selection?: Record<string, string>
 }

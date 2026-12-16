@@ -29,6 +29,7 @@ export function ModelBar({
   disabled,
   running = false,
   settingsHost,
+  loginPending = false,
 }: {
   settings: AgentSettings
   current?: AgentSettings
@@ -37,6 +38,8 @@ export function ModelBar({
   running?: boolean
   /** The host whose Settings › Model sets the settings button opens, for a bar on another host's models. */
   settingsHost?: string
+  /** The thread has not started: a login it does not name is chosen when it starts, so none is shown as its own. */
+  loginPending?: boolean
 }) {
   useLanguage()
   const { preferences, catalogs, save } = useModelSets()
@@ -110,7 +113,7 @@ export function ModelBar({
   }, [pending?.deadline, running, disabled])
 
   const [picker, setPicker] = useState<'bar' | 'model' | 'effort' | 'account'>('bar')
-  const logins = useLoginChoices(value)
+  const logins = useLoginChoices(value, loginPending)
   // The login this thread uses is at its usage limit: the chip marks it, as the phone's does, before a message is sent
   // into the wait. With several logins only the chosen one counts; another login's limit says nothing about this one.
   const provider = useModelLimits().model(
@@ -118,7 +121,7 @@ export function ModelBar({
     settings.provider,
     settings.model,
   )
-  const own = logins?.usage(logins.current)
+  const own = logins && !logins.undecided ? logins.usage(logins.current) : undefined
   const limited = logins
     ? own?.limited
       ? own.reading
@@ -249,7 +252,7 @@ export function ModelBar({
                   : limit
                     ? `${modelName} · ${limit}`
                     : logins
-                      ? `${modelName} · ${logins.name(logins.current)}`
+                      ? `${modelName} · ${logins.undecided ? t('Login chosen when it starts') : logins.name(logins.current)}`
                       : modelName
               }
             >
@@ -257,7 +260,9 @@ export function ModelBar({
               <span className={`max-w-[180px] truncate ${limit ? 'text-need' : ''}`}>{modelName}</span>
               <span className="muted flex-none text-muted-foreground">{effortName}</span>
             </span>
-            {logins && <LoginBadge badge={logins.badge(logins.current)} name={logins.name(logins.current)} />}
+            {logins && !logins.undecided && (
+              <LoginBadge badge={logins.badge(logins.current)} name={logins.name(logins.current)} />
+            )}
             {limit && <Clock3 size={12} className="flex-none text-need" role="img" aria-label={limit} />}
             <ChevronDown size={12} />
           </>

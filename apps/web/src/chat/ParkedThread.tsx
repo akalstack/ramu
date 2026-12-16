@@ -151,7 +151,9 @@ export function ParkedThreadView({ task, parked }: { task: Task; parked: ParkedT
             goals={false}
             placeholder={t('Message this thread. It reads it after the first message when it starts.')}
             submitLabel="Queue message"
-            controls={<AgentControls settings={parked.settings} onChange={changeSettings} disabled={busy} />}
+            controls={
+              <AgentControls settings={parked.settings} onChange={changeSettings} disabled={busy} loginPending />
+            }
           />
         </div>
       </div>

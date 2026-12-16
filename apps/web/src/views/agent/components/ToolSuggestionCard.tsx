@@ -12,13 +12,13 @@ import { openPlugin, reviewSkillInstall } from '../../../connectors/openToolSett
 import { ipcQueryKeyOn } from '../../../dataQueries'
 import { queryInvokerFor } from '../../../git/hostQuery'
 import { t, useLanguage } from '../../../i18n'
+import { useAdminister } from '../../../settings/administerNote'
 import { ramu } from '../../../ipc'
 import { errorText } from '../../../lib/errors'
 import { useHostLogins } from '../../../connectors/hostLogins'
 import { finishSignInFrom, PasteSignInAddress } from '../../../connectors/PasteSignInAddress'
 import { useHost } from '../../../workspace/HostProvider'
 import { useHostRuntime } from '../../../workspace/workspace'
-import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 import { RESOLVED_TEXT_CLASS, ResolvedRequestRow, ResolvedSection } from './ResolvedRequestRow'
 
 /**
@@ -44,6 +44,7 @@ export function ToolSuggestionCard({ cardId }: { cardId: string }) {
 }
 
 function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: () => void }) {
+  const administer = useAdminister()
   const { invoke, isLocal } = useHost()
   const loginsFor = useHostLogins()
   const [pasteFor, setPasteFor] = useState<string | null>(null)
@@ -125,7 +126,7 @@ function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: ()
   // The agent's suggestion says where it thinks the tool belongs; that choice is the card's main button.
   const everywhereFirst = card.reason.kind === 'agent' && card.reason.scope === 'everywhere'
   const brand = brandOf(card.tool.name)
-  const elsewhere = t(ADMINISTER_REFUSAL)
+  const elsewhere = t(administer.note)
   const icon = (size: number, className = '') =>
     brand ? (
       <BrandIcon brand={brand} size={size} className={`flex-none ${className}`} />

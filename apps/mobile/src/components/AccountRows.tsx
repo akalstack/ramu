@@ -1,4 +1,4 @@
-import { ChevronRight, UserRound } from '../icons'
+import { ChevronRight } from '../icons'
 import { providerAccountOrder, providerName } from '@ramu/shared/providers/providers'
 import type { AgentProvider } from '@ramu/shared/types'
 import { useSay } from '../i18n'
@@ -41,6 +41,7 @@ export function AccountRows({
   const logins = useAccountLogins([computerId], several)[computerId]?.[provider] ?? {}
   const readings = useAccountUsage(computerId, several)
   const label = useAccountLabel(computerId, 'picker')
+  const shown = useAccountNamesShown('picker')
   const selected = threadLogin(config, provider, accountId)
   if (!selected) return null
   // Several logins are on, so each has a name here: the label, the email or its place.
@@ -54,7 +55,8 @@ export function AccountRows({
       {order.map((id) => (
         <SheetOption
           key={id}
-          icon={UserRound}
+          // No provider gives a picture of its login, so each shows its initial in its own color.
+          leading={<LoginBadge badge={loginBadge(config, provider, id, logins[id], shown)} size={28} />}
           title={name(id)}
           help={loginUsageLine(loginUsage(readings, provider, id, model), store.language)}
           selected={id === selected}

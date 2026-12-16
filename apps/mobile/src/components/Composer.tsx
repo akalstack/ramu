@@ -211,6 +211,7 @@ export function ModelChip({
   computerId,
   limited,
   logins = true,
+  loginPending = false,
   open: opened,
   onClose,
   access: offersAccess = false,
@@ -224,6 +225,8 @@ export function ModelChip({
   computerId?: string
   /** False where the host picks its own login, so the picker offers none. */
   logins?: boolean
+  /** The thread has not started and names no login: it gets one when it starts, so no login is marked as its own. */
+  loginPending?: boolean
   /**
    * Opens the picker from elsewhere, for a sheet that steps aside for it; the chip itself is then not drawn. `onClose`
    * says when it has gone, saved or not.
@@ -242,7 +245,12 @@ export function ModelChip({
   const showing = useRef(false)
   const saving = useRef(false)
   const value = draft ?? saved
-  const login = useThreadLoginBadge(computerId ?? store.selected, value.provider, value.settings?.accountId, logins)
+  const login = useThreadLoginBadge(
+    computerId ?? store.selected,
+    value.provider,
+    value.settings?.accountId,
+    logins && !(loginPending && !value.settings?.accountId),
+  )
   const models = useMemo<ModelRow[]>(
     () =>
       (catalog ?? []).flatMap((p) =>
@@ -943,6 +951,7 @@ export function Composer({
   onResume,
   resumeLabel,
   limited,
+  loginPending,
   onCancelEdit,
   draftKey,
   computerId,
@@ -1015,6 +1024,8 @@ export function Composer({
   resumeLabel?: string
   /** The thread is held at a usage limit: the send button reads Queue and the model chip carries a marker. */
   limited?: boolean
+  /** The thread has not started and names no login yet; see `ModelChip`. */
+  loginPending?: boolean
   onCancelEdit?: () => void
   /** Something else waits to go with the message (terminal output), so Send works with no words typed. */
   extraContent?: boolean
@@ -1952,7 +1963,14 @@ export function Composer({
                 tone="text2"
                 onPress={() => setMenu('actions')}
               />
-              <ModelChip value={model} onChange={onModel} computerId={computerId} limited={limited} access />
+              <ModelChip
+                value={model}
+                onChange={onModel}
+                computerId={computerId}
+                limited={limited}
+                loginPending={loginPending}
+                access
+              />
             </>
           )}
           <View style={{ flex: 1, minWidth: 0 }} />
