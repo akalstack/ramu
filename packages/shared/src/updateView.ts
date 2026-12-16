@@ -68,7 +68,7 @@ export function appUpdateView(state: AppUpdateStatus): AppUpdateView {
     return {
       tone: 'ready',
       title: state.nativeReady ? 'Ramu {0} is ready to install' : 'Preparing Ramu {0}…',
-      detail: 'Restarting takes a few seconds. Threads keep running.',
+      detail: 'Restarting takes a few seconds. Running threads resume after the restart.',
       values: { 0: next },
       action: state.nativeReady ? 'restart' : null,
     }

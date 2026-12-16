@@ -15,6 +15,9 @@ import {
 } from '@ramu/shared/updates'
 import { newerVersion } from '@ramu/shared/version'
 
+/** Set on the start that follows an install that failed. */
+export const UPDATE_FAILED = '--update-failed'
+
 /** How this app installs a release, and whether it can on this machine. */
 export interface UpdateMethod {
   kind: AppInstallKind
@@ -119,6 +122,11 @@ export class DesktopUpdater {
   private preparing?: Promise<void>
   private preparedVersion = ''
   ready = false
+  /**
+   * The app is quitting to install. Closing the last window must not quit it meanwhile: Squirrel.Mac quits the app
+   * itself once it has arranged the relaunch, and a quit that comes first installs without starting Ramu again.
+   */
+  installing = false
   error: string | null = null
   readonly supported: boolean
   readonly kind: AppInstallKind
@@ -140,7 +148,14 @@ export class DesktopUpdater {
       if (this.ready || !this.preparedVersion) return
       this.fail('The update could not be applied. Install the release from GitHub.')
     })
-    autoUpdater.on('error', (error) => this.fail(error.message))
+    autoUpdater.on('error', (error) => {
+      this.fail(error.message)
+      if (!this.installing) return
+      // The windows are already gone, so start again as before; the flag keeps that start from retrying at once.
+      this.installing = false
+      app.relaunch({ args: [...process.argv.slice(1).filter((arg) => arg !== '--install-update'), UPDATE_FAILED] })
+      app.quit()
+    })
   }
   private fail(message: string) {
     this.error = message
@@ -296,10 +311,12 @@ export class DesktopUpdater {
       // mount of the old file, which goes away when it quits.
       renameSync(appImageStaging(this.appImage), this.appImage)
       this.ready = false
+      this.installing = true
       app.relaunch({ execPath: this.appImage, args: [] })
       app.quit()
       return
     }
+    this.installing = true
     autoUpdater.quitAndInstall()
   }
   close() {

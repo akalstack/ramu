@@ -129,6 +129,17 @@ export class RestartRecovery {
     }
   }
 
+  /**
+   * A thread whose ended turn waits on background commands loses them, and its wake-up, with the service: it resumes
+   * like an interrupted one. A stop on purpose clears this with the rest.
+   */
+  keepWaiting(ids: readonly string[]): void {
+    const insert = this.db.prepare(
+      'INSERT OR IGNORE INTO agent_recovery SELECT id, ? FROM agent_sessions WHERE id = ? AND parent_session_id IS NULL',
+    )
+    for (const id of ids) insert.run(Number(this.host.queuePaused(id)), id)
+  }
+
   /** Capture only unfinished root chats, including a finished main turn with helpers still working. */
   prepareForRestart(): void {
     const roots = this.db

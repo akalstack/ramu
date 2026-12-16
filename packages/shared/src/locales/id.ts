@@ -1566,10 +1566,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Now Ramu {0}': 'Sekarang Ramu {0}',
   'Restart now': 'Restart sekarang',
   'Restart Ramu to finish updating?': 'Restart Ramu untuk menyelesaikan pembaruan?',
-  'Nothing is running, so the background service updates too.':
-    'Tidak ada yang berjalan, jadi layanan latar belakang ikut diperbarui.',
-  'Running threads keep going. The background service updates once nothing is running.':
-    'Thread yang berjalan tetap lanjut. Layanan latar belakang diperbarui begitu tidak ada yang berjalan.',
+  'Running threads will resume after the restart.':
+    'Thread yang sedang berjalan akan dilanjutkan setelah mulai ulang.',
+  'Running agents stop, because Continue threads after restart is off.':
+    'Agent yang sedang berjalan akan berhenti, karena Lanjutkan thread setelah mulai ulang dimatikan.',
   'Updating Ramu…': 'Memperbarui Ramu…',
   'The background service is restarting with the new version.':
     'Layanan latar belakang dimulai ulang dengan versi baru.',
@@ -8914,8 +8914,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Pembaruan layanan tersedia. Mulai ulang layanan untuk menerapkannya. Agent berhenti, lalu thread yang belum selesai dilanjutkan.',
   'Download updates automatically, then restart on its own once nothing is running and you step away. Threads keep running.':
     'Unduh pembaruan otomatis, lalu mulai ulang sendiri saat tidak ada yang berjalan dan kamu sedang tidak memakai komputer. Thread tetap berjalan.',
-  'Ramu {0} is ready. It installs on its own once nothing is running and you step away, or restart now. Threads keep running.':
-    'Ramu {0} siap. Pembaruan terpasang sendiri saat tidak ada yang berjalan dan kamu sedang tidak memakai komputer, atau mulai ulang sekarang. Thread tetap berjalan.',
+  'Ramu {0} is ready. It installs on its own once nothing is running and you step away, or restart now. Running threads resume after the restart.':
+    'Ramu {0} siap. Pembaruan terpasang sendiri saat tidak ada yang berjalan dan kamu sedang tidak memakai komputer, atau mulai ulang sekarang. Thread yang sedang berjalan dilanjutkan setelah mulai ulang.',
   'Phones and computers that pair with it, find it nearby or see it on your Ramu account show this name.':
     'Ponsel dan komputer yang dipasangkan dengannya, menemukannya di sekitar, atau melihatnya di akun Ramu kamu menampilkan nama ini.',
   'Rename this host': 'Ganti nama host ini',
@@ -9134,7 +9134,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This build installs by hand. You have {1}.': 'Build ini dipasang manual. Kamu memakai {1}.',
   'Ramu {0} is ready to install': 'Ramu {0} siap dipasang',
   'Preparing Ramu {0}…': 'Menyiapkan Ramu {0}…',
-  'Restarting takes a few seconds. Threads keep running.': 'Memulai ulang hanya beberapa detik. Thread tetap berjalan.',
+  'Restarting takes a few seconds. Running threads resume after the restart.':
+    'Memulai ulang hanya beberapa detik. Thread yang sedang berjalan dilanjutkan setelah mulai ulang.',
   'You have {1}.': 'Kamu memakai {1}.',
   'Ramu {0} is up to date': 'Ramu {0} sudah terbaru',
   'Checked {1}.': 'Diperiksa {1}.',

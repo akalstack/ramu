@@ -760,8 +760,10 @@ export class MessageDispatcher {
   /** The line lives in memory: after a restart, messages that were waiting for room take their places again. */
   wakeWaitingMessages(ids: readonly string[]): void {
     for (const id of ids)
+      // A stopped or failed thread keeps its queue for the person; a paused one is left alone by the dispatch itself.
       if (
-        this.host.queued(id).some((message) => message.from?.kind === 'thread-message') &&
+        this.host.queued(id).length &&
+        !['stopped', 'failed'].includes(this.host.get(id).state) &&
         !this.host.isRecoveryPending(id)
       )
         void this.dispatchQueued(id, true)

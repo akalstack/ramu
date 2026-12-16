@@ -69,8 +69,16 @@ it('prepares the native update but only installs after an explicit user restart 
   mocks.handlers.get('update-downloaded')!()
   expect(updater.ready).toBe(true)
   expect(mocks.updater.quitAndInstall).not.toHaveBeenCalled()
+  // The window-close quit has to stand aside before the windows close, or macOS installs without relaunching.
+  expect(updater.installing).toBe(false)
+  mocks.updater.quitAndInstall.mockImplementationOnce(() => expect(updater.installing).toBe(true))
   updater.install()
   expect(mocks.updater.quitAndInstall).toHaveBeenCalledOnce()
+  // An install that fails after the windows closed starts Ramu again, once.
+  mocks.handlers.get('error')!(new Error('signature') as never)
+  expect(updater.installing).toBe(false)
+  expect(mocks.app.relaunch).toHaveBeenCalledWith({ args: expect.arrayContaining(['--update-failed']) })
+  expect(mocks.app.quit).toHaveBeenCalledOnce()
 })
 const staged = (name: string, body: string, version = '0.3.0'): AppUpdateStatus => {
   mkdirSync(join(directory, 'app-updates'), { recursive: true })
