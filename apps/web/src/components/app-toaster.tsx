@@ -106,7 +106,7 @@ function AppToastList({ closeLabel, listed }: { closeLabel: string; listed: Read
             <ToastDescription />
             {(data?.secondary || item.actionProps) && (
               <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                <ToastAction />
+                <ToastAction render={<Button size="sm" />} />
                 {data?.secondary && (
                   <Button variant="ghost" size="sm" onClick={data.secondary.onClick}>
                     {data.secondary.label}
@@ -116,7 +116,12 @@ function AppToastList({ closeLabel, listed }: { closeLabel: string; listed: Read
             )}
           </div>
           {/* Only a click here counts as the user dismissing it; timeouts and programmatic closes don't call onDismiss. */}
-          <ToastClose aria-label={closeLabel} className="self-start" onClick={() => data?.onDismiss?.()} />
+          <ToastClose
+            render={<Button variant="ghost" size="icon-sm" aria-label={closeLabel} />}
+            aria-label={closeLabel}
+            className="self-start"
+            onClick={() => data?.onDismiss?.()}
+          />
         </ToastContent>
       </Toast>
     )

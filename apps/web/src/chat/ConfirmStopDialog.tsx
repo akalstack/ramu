@@ -1,10 +1,8 @@
+import { ConfirmFooter } from '../components/confirm-footer'
 import {
   AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
-  AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
@@ -37,12 +35,7 @@ export function ConfirmStopDialog({
               : t('The command stops. Anything unfinished is lost.')}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={onConfirm}>
-            {force ? t('Force stop') : t('Stop')}
-          </AlertDialogAction>
-        </AlertDialogFooter>
+        <ConfirmFooter label={force ? t('Force stop') : t('Stop')} destructive onConfirm={onConfirm} />
       </AlertDialogContent>
     </AlertDialog>
   )

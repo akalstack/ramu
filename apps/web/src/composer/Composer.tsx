@@ -743,7 +743,7 @@ export function Composer({
               <Button
                 variant="secondary"
                 type="button"
-                className="chip-more [&:hover]:text-foreground [&:hover]:bg-hover [&.clear]:ml-auto [&.clear]:[border-style:solid] p-[0_10px] [border:1px_dashed_var(--line-2)] rounded-(--radius-row) bg-transparent text-muted-foreground text-caption cursor-pointer"
+                className="chip-more [&:hover]:text-foreground [&:hover]:bg-hover [&.clear]:ml-auto [&.clear]:[border-style:solid] p-[0_10px] [border:1px_dashed_var(--line-2)] rounded-(--radius-control) bg-transparent text-muted-foreground text-caption cursor-pointer"
                 onClick={() => setShowAllChips((value) => !value)}
               >
                 {showAllChips ? t('Show less') : t('+{0} more', { '0': suggestions.pinned.length - CHIPS_SHOWN })}
@@ -753,7 +753,7 @@ export function Composer({
               <Button
                 variant="secondary"
                 type="button"
-                className="chip-more [&:hover]:text-foreground [&:hover]:bg-hover [&.clear]:ml-auto [&.clear]:[border-style:solid] p-[0_10px] [border:1px_dashed_var(--line-2)] rounded-(--radius-row) bg-transparent text-muted-foreground text-caption cursor-pointer clear"
+                className="chip-more [&:hover]:text-foreground [&:hover]:bg-hover [&.clear]:ml-auto [&.clear]:[border-style:solid] p-[0_10px] [border:1px_dashed_var(--line-2)] rounded-(--radius-control) bg-transparent text-muted-foreground text-caption cursor-pointer clear"
                 onClick={() => {
                   suggestions.clearPinned()
                   setAttachmentError(null)

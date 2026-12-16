@@ -129,7 +129,7 @@ export function SidebarTitle({
 }
 
 const TITLE_BUTTON_CLASS =
-  'size-(--action-size) flex-none justify-center rounded-(--radius-row) border-transparent bg-transparent p-0 text-muted-foreground [-webkit-app-region:no-drag] hover:bg-hover hover:text-foreground'
+  'size-(--action-size) flex-none justify-center border-transparent bg-transparent p-0 text-muted-foreground [-webkit-app-region:no-drag] hover:bg-hover hover:text-foreground'
 
 const RAIL_BUTTON_CLASS =
   'relative size-9 flex-none justify-center overflow-visible rounded-(--radius-row) border-transparent bg-transparent p-0 text-muted-foreground hover:bg-(--row-hover) hover:text-foreground'

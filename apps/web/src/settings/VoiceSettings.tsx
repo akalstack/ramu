@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Switch } from '@/components/ui/switch'
-import { Button } from '@/components/ui/button'
+import { Button } from '@/components/desktop-button'
 import { SYSTEM_LANGUAGE } from '@ramu/shared/voice/settings'
 import type { VoiceReadiness } from '@ramu/shared/voice/engine'
 import { Dropdown } from '../Menu'

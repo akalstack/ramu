@@ -5,13 +5,11 @@ import { Input } from '@/components/desktop-input'
 import { InlineAction, LocalInlineAction } from '@/components/inline-action'
 import { Button } from '@/components/desktop-button'
 import { Switch } from '@/components/ui/switch'
+import { ConfirmFooter } from '../components/confirm-footer'
 import {
   AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
-  AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
@@ -273,10 +271,7 @@ export function ProviderLoginRow({
                     )}
                   </AlertDialogDescription>
                 </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
-                  <AlertDialogAction onClick={onRemove}>{t('Remove')}</AlertDialogAction>
-                </AlertDialogFooter>
+                <ConfirmFooter label={t('Remove')} onConfirm={onRemove} />
               </AlertDialogContent>
             </AlertDialog>
           </>
