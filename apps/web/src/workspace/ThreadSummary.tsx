@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { startedCounts, startedSplit, startedThreads } from '@ramu/shared/chat/startedThreads'
+import { startedCounts, startedGroup, startedSplit } from '@ramu/shared/chat/startedThreads'
 import type { ThreadSources } from '@ramu/shared/chat/threadSources'
 import { Button } from '@/components/desktop-button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -10,6 +10,7 @@ import { formatLocale, t, useLanguage } from '../i18n'
 import { useHost } from './HostProvider'
 import { openChanges } from './panelOpen'
 import { useWorkspace } from './workspace'
+import { threadsOf } from './workspaceModel'
 
 /**
  * The thread's summary in the title bar: what it changed, the threads it started and what it drew on (connectors and
@@ -24,8 +25,19 @@ export function ThreadSummary({ taskId, panelOpen }: { taskId: string; panelOpen
   const task = ws.task(taskId)
   const bindings = (ws.bindings[taskId] ?? []).filter((b) => b.setupState === 'ready' && !b.folderOnly)
   const changes = useGitChanges(open ? taskId : null, bindings, true)
-  const started = useMemo(() => startedThreads(taskId, ws.tasks, (entry) => entry.goalState), [taskId, ws.tasks])
-  const parts = startedSplit(startedCounts(started.open))
+  const started = useMemo(
+    () => threadsOf(taskId, ws.tasks).map((task) => ({ task, group: startedGroup(task, task.goalState) })),
+    [taskId, ws.tasks],
+  )
+  const unfinished = started.flatMap(({ group }) => (group === 'done' ? [] : [{ group }]))
+  const done = started.length - unfinished.length
+  const threadLine = [
+    ...startedSplit(startedCounts(unfinished)).map((part) => t(part.text, part.values)),
+    ...started.flatMap(({ task }) =>
+      task.pullRequest?.state === 'open' ? [t('#{0} open', { 0: task.pullRequest.number })] : [],
+    ),
+    ...(done ? [t('{0} done', { 0: done })] : []),
+  ].join(' · ')
   // Opening the panel puts the panel's own Changes in front; the summary closes rather than covering it.
   const wasOpen = useRef(panelOpen)
   useEffect(() => {
@@ -43,7 +55,7 @@ export function ThreadSummary({ taskId, panelOpen }: { taskId: string; panelOpen
       disposed = true
     }
   }, [open, invoke, taskId])
-  const needsYou = started.open.some((entry) => entry.group === 'needs-you')
+  const needsYou = started.some((entry) => entry.group === 'needs-you')
   const pullRequest = task?.pullRequest
   const project = ws.projectOf(taskId)
   const branch = changes.branch ?? task?.branch
@@ -71,62 +83,59 @@ export function ThreadSummary({ taskId, panelOpen }: { taskId: string; panelOpen
         )}
       </PopoverTrigger>
       <PopoverContent align="end" className="w-[340px] gap-0 p-1.5">
-        <Section label={t('Changes')}>
-          <Row
-            icon={<GitBranch />}
-            onClick={() => {
-              setOpen(false)
-              openChanges(ws, taskId, changes.statuses)
-            }}
-          >
-            <span className="min-w-0 truncate">
-              {[project?.name, branch].filter(Boolean).join(' · ') || t('No repository')}
-            </span>
-            {lines ? (
-              <span
-                className="ml-auto inline-flex flex-none gap-1 tabular-nums"
-                aria-label={t('{0} lines added, {1} lines removed', { '0': changes.added, '1': changes.removed })}
-              >
-                <span className="text-ok">+{changes.added.toLocaleString(formatLocale())}</span>
-                <span className="text-bad">−{changes.removed.toLocaleString(formatLocale())}</span>
-              </span>
-            ) : (
-              <span className="ml-auto flex-none text-muted-foreground">{t('No changes')}</span>
-            )}
-          </Row>
-          {pullRequest && (
+        {(bindings.length > 0 || pullRequest) && (
+          <Section label={t('Changes')}>
             <Row
-              icon={<GitPullRequest />}
+              icon={<GitBranch />}
               onClick={() => {
                 setOpen(false)
-                showPullRequest(ws, pullRequest.url, false)
+                openChanges(ws, taskId, changes.statuses)
               }}
             >
               <span className="min-w-0 truncate">
-                #{pullRequest.number} {pullRequest.title}
+                {[project?.name, branch].filter(Boolean).join(' · ') || t('No repository')}
               </span>
-              <span className="ml-auto flex-none text-muted-foreground">
-                {pullRequest.draft
-                  ? t('Draft')
-                  : pullRequest.state === 'open'
-                    ? t('Open')
-                    : pullRequest.state === 'merged'
-                      ? t('Merged')
-                      : t('Closed')}
-              </span>
+              {lines ? (
+                <span
+                  className="ml-auto inline-flex flex-none gap-1 tabular-nums"
+                  aria-label={t('{0} lines added, {1} lines removed', { '0': changes.added, '1': changes.removed })}
+                >
+                  <span className="text-ok">+{changes.added.toLocaleString(formatLocale())}</span>
+                  <span className="text-bad">−{changes.removed.toLocaleString(formatLocale())}</span>
+                </span>
+              ) : (
+                <span className="ml-auto flex-none text-muted-foreground">{t('No changes')}</span>
+              )}
             </Row>
-          )}
-        </Section>
-        {(started.open.length > 0 || started.done.length > 0) && (
+            {pullRequest && (
+              <Row
+                icon={<GitPullRequest />}
+                onClick={() => {
+                  setOpen(false)
+                  showPullRequest(ws, pullRequest.url, false)
+                }}
+              >
+                <span className="min-w-0 truncate">
+                  #{pullRequest.number} {pullRequest.title}
+                </span>
+                <span className="ml-auto flex-none text-muted-foreground">
+                  {pullRequest.draft
+                    ? t('Draft')
+                    : pullRequest.state === 'open'
+                      ? t('Open')
+                      : pullRequest.state === 'merged'
+                        ? t('Merged')
+                        : t('Closed')}
+                </span>
+              </Row>
+            )}
+          </Section>
+        )}
+        {started.length > 0 && (
           <Section label={t('Started threads')}>
             <p className="m-0 flex items-center gap-2 px-2 py-1.5 text-control">
               <Workflow size={14} className="flex-none text-muted-foreground" aria-hidden="true" />
-              <span className="min-w-0 truncate tabular-nums">
-                {[
-                  ...parts.map((part) => t(part.text, part.values)),
-                  ...(started.done.length ? [t('{0} done', { 0: started.done.length })] : []),
-                ].join(' · ')}
-              </span>
+              <span className="min-w-0 truncate tabular-nums">{threadLine}</span>
             </p>
           </Section>
         )}

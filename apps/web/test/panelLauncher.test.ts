@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TaskUiState } from '@ramu/shared/types'
-import { DEFAULT_PINS, launcherPins, launcherUrl, panelTabs, treeFor } from '../src/workspace/workspaceModel'
+import { DEFAULT_PINS, launcherPins, launcherUrl, panelTabs, threadsOf, treeFor } from '../src/workspace/workspaceModel'
 
 describe('the panel tab strip', () => {
   it('shows one tab for a split terminal group beside the other tabs', () => {
@@ -43,5 +43,23 @@ describe('the New tab page', () => {
     expect(launcherPins('{}')).toEqual(DEFAULT_PINS)
     expect(launcherPins('["device","files","gone"]')).toEqual(['files', 'device'])
     expect(launcherPins('[]')).toEqual([])
+  })
+})
+
+describe('the threads a chat leads', () => {
+  it('counts those it started or follows, and theirs, leaving out archived and unrelated ones', () => {
+    const task = (id: string, extra: object = {}) => ({ id, status: 'idle' as const, ...extra })
+    const tasks = [
+      task('grandchild', { startedFrom: { taskId: 'started' } }),
+      task('started', { startedFrom: { taskId: 'chat' } }),
+      task('followed', { reportsTo: 'chat' }),
+      task('gone', { reportsTo: 'chat', status: 'archived' }),
+      task('other'),
+    ]
+    expect(
+      threadsOf('chat', tasks)
+        .map((entry) => entry.id)
+        .sort(),
+    ).toEqual(['followed', 'grandchild', 'started'])
   })
 })

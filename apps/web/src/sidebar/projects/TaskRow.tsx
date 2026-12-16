@@ -173,8 +173,9 @@ export function TaskRow({
   const computer = computers?.computers.find((c) => c.id === host.id)
   const hostName =
     computers && (inChats || (!hideHost && showsHost(computers.computers.length))) ? computer?.name : undefined
-  // A thread's place leaves out this computer: only a thread running elsewhere names where.
-  const placeHost = computer?.local && !inChats ? undefined : hostName
+  // A thread's place leaves out this computer: only a thread running elsewhere names where. So does a chat leading
+  // threads, whose status line needs the room.
+  const placeHost = computer?.local && (!inChats || !!summary) ? undefined : hostName
   // A chat app conversation's thread has no project; the chat app it lives in takes the project's place.
   const placeName = task.projectId === NO_PROJECT && task.channel ? task.channel.name : projectName
   const place = [placeHost, placeName].filter(Boolean).join(' · ')

@@ -12116,6 +12116,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Not started yet': 'Belum dimulai',
   'Working toward its goal': 'Sedang mengerjakan goal-nya',
   'Undo all': 'Urungkan semua',
+  '#{0} open': '#{0} terbuka',
   'A started thread needs you': 'Thread yang dimulai butuh kamu',
   'All connectors and skills': 'Semua konektor dan skill',
   'All places to open': 'Semua tempat yang bisa dibuka',

@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { fuzzy } from '@ramu/shared/fuzzy'
 import { isConversation } from '@ramu/shared/chat/conversations'
-import { parentThreadId } from '@ramu/shared/workThreads'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
 import {
@@ -26,7 +25,7 @@ import { rankTop } from '../palette/sources'
 import { useHost } from './HostProvider'
 import { ownHostId } from '../hosts'
 import { useWorkspace } from './workspace'
-import { DEFAULT_PINS, LAUNCHER_ITEMS, launcherPins, launcherUrl, type LauncherItem } from './workspaceModel'
+import { DEFAULT_PINS, LAUNCHER_ITEMS, launcherPins, launcherUrl, type LauncherItem, threadsOf } from './workspaceModel'
 
 const PINS_KEY = 'ramu.panel.launcher-pins'
 
@@ -92,7 +91,7 @@ export function PanelLauncher({
   const task = ws.task(taskId)
   const projects = useMemo(() => {
     if (!task || !isConversation(task)) return []
-    const ids = new Set(ws.tasks.filter((entry) => parentThreadId(entry) === taskId).map((entry) => entry.projectId))
+    const ids = new Set(threadsOf(taskId, ws.tasks).map((entry) => entry.projectId))
     return ws.projects.filter((project) => ids.has(project.id))
   }, [task, ws.tasks, ws.projects, taskId])
   const url = launcherUrl(query)
