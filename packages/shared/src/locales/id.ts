@@ -12130,7 +12130,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Waiting for “{0}”': 'Menunggu “{0}”',
   'Waiting for another thread': 'Menunggu thread lain',
   'Waiting for usage to reset': 'Menunggu kuota direset',
-  'Waiting for checks': 'Menunggu pemeriksaan',
   'Not started yet': 'Belum dimulai',
   'Working toward its goal': 'Sedang mengerjakan goal-nya',
   'Undo all': 'Urungkan semua',
