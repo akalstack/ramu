@@ -6,6 +6,7 @@ import {
   bulkSkipReasonText,
   classifyBulkConfigureError,
   collectChatScopeTasks,
+  coveredBulkSelection,
   executeBulkModelChange,
   fillBulkTargets,
   mergeBulkModelChoice,
@@ -153,10 +154,17 @@ export function BulkModelDialog({ target, onClose }: { target: BulkModelDialogTa
 
   const primaryHostId = target.kind === 'chat' ? target.hostId : (target.items[0]?.hostId ?? ownHostId())
 
-  // The chat and the threads under it across paired hosts, by the sidebar's own nesting rules.
+  // Picked threads that are done are left out; the line under the title says how many.
+  const selection = useMemo(
+    () => (target.kind === 'selection' ? coveredBulkSelection(target.items, (item) => item.task) : null),
+    [target],
+  )
+
+  // The chat and the threads under it across paired hosts that are not done, by the sidebar's own nesting rules.
   const scopedItems = useMemo(() => {
-    if (target.kind === 'selection')
-      return target.items.map(({ hostId, task }) => ({ task, hostId, taskId: task.id, depth: 0, isRoot: false }))
+    if (selection)
+      return selection.items.map(({ hostId, task }) => ({ task, hostId, taskId: task.id, depth: 0, isRoot: false }))
+    if (target.kind !== 'chat') return []
     const hostByTask = new Map<string, string>()
     const allTasks: Task[] = []
     for (const source of sources)
@@ -169,7 +177,7 @@ export function BulkModelDialog({ target, onClose }: { target: BulkModelDialogTa
       allTasks.push(target.task)
     }
     return collectChatScopeTasks(target.task, allTasks, (entry) => hostByTask.get(entry.id) ?? target.hostId, scope)
-  }, [target, sources, scope])
+  }, [target, selection, sources, scope])
 
   const hostIdsKey = useMemo(
     () => [...new Set(scopedItems.map((item) => item.hostId))].sort().join('\n'),
@@ -450,7 +458,7 @@ export function BulkModelDialog({ target, onClose }: { target: BulkModelDialogTa
   const title =
     target.kind === 'chat'
       ? t('Change model for this chat and its threads')
-      : t('Change model for {0} selected items', { 0: target.items.length })
+      : t('Change model for {0} selected items', { 0: selection?.items.length ?? 0 })
   const titleByKey = new Map(rows.map((row) => [row.key, row.task.title]))
   const unchangedResults = results?.filter((entry) => entry.reason === 'unchanged').length ?? 0
   const resultSummary = results
@@ -500,6 +508,13 @@ export function BulkModelDialog({ target, onClose }: { target: BulkModelDialogTa
                 'Each item keeps its own model and login until you change its row. Only changed rows are applied; defaults for new threads stay as they are.',
               )}
             </p>
+            {!!selection?.doneLeftOut && (
+              <p className="m-0! text-caption text-muted-foreground" role="note">
+                {selection.doneLeftOut === 1
+                  ? t('1 done thread left out')
+                  : t('{0} done threads left out', { 0: selection.doneLeftOut })}
+              </p>
+            )}
             {target.kind === 'chat' && (
               <SegmentedControl
                 value={[scope]}
@@ -559,7 +574,9 @@ export function BulkModelDialog({ target, onClose }: { target: BulkModelDialogTa
             </div>
 
             <div className="flex flex-col gap-2" role="list" aria-label={t('Affected items')}>
-              {loading && !hostInfo.size ? (
+              {!rows.length ? (
+                <p className="m-0! px-2 py-3 text-caption text-muted-foreground">{t('No threads that are not done')}</p>
+              ) : loading && !hostInfo.size ? (
                 <p className="m-0! px-2 py-3 text-caption text-muted-foreground">{t('Loading items…')}</p>
               ) : (
                 groups.map((group) => (

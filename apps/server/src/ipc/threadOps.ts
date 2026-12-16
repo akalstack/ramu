@@ -221,6 +221,9 @@ export function threadOps({
       // Resting after a turn the person stopped reads as stopped, as it does in the transcript, not as finished.
       const stopped = main ? main.state === 'idle' && agents.stoppedByPerson(main.id) : threads?.startStopped(task.id)
       const executionState = stopped ? 'stopped' : main?.state
+      // A thread whose agent has not started yet runs on what its parked start says, so its row, header and pickers
+      // name that provider rather than the default one.
+      const startSettings = main ? undefined : threads?.parked(task.id)?.settings
       // The thread's cast: each session (the main agent and its helpers) at its creation, plus every provider a
       // session handed off between, with the main agent's provider leading.
       const providers = threadProviders(
@@ -228,13 +231,14 @@ export function threadOps({
           { provider: session.settings.provider, at: session.createdAt },
           ...(uses.get(session.id) ?? []),
         ]),
-        main?.settings.provider ?? null,
+        main?.settings.provider ?? startSettings?.provider ?? null,
       )
       // A chat's row shows its latest message; a thread's row says where its work lands instead.
       const chat = isConversation(task)
       const base = {
         ...task,
         providers,
+        ...(startSettings ? { startSettings } : {}),
         inputSummary,
         executionState,
         // Sent as false too, so a client that holds an older true lets it go.

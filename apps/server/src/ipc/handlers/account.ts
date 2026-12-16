@@ -1,5 +1,5 @@
+import { assertAdminister } from '../administer'
 import { z } from 'zod'
-import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 import { ACCOUNT_TRUST, type AccountTrust } from '@ramu/shared/account'
 import { readLibrary } from '@ramu/shared/themeSync'
 import type { AccountService } from '../../account/service'
@@ -16,7 +16,7 @@ export const registerAccountHandlers: RegisterHandlers = (ctx) => {
     return ctx.account
   }
   const admin = () => {
-    if (ctx.host.canAdministerIntegrations?.() !== true) throw new Error(ADMINISTER_REFUSAL)
+    assertAdminister(ctx.host)
     return service()
   }
   return {

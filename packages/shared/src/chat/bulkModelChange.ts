@@ -7,6 +7,7 @@ import {
   type ProviderConfiguration,
 } from '../providers/providers'
 import { choosesSpeed } from '../providers/routing'
+import { isDoneThread } from '../doneThreads'
 import { nestUnderParents, parentThreadId } from '../workThreads'
 import { chatsSection } from './conversations'
 
@@ -31,6 +32,7 @@ export interface BulkModelItemRequest {
 export type BulkModelSkipReason =
   | 'not-found'
   | 'archived'
+  | 'done'
   | 'no-session'
   | 'unchanged'
   | 'provider-disabled'
@@ -206,12 +208,27 @@ export function classifyBulkConfigureError(
   return { reason: 'error', message: message || `Could not switch to ${providerName(provider)}.` }
 }
 
+/** Whether a bulk model change covers a thread: only threads that are not done or archived. */
+export function bulkModelCovers(task: { id: string; status: string; doneAt?: number | null }): boolean {
+  return task.status !== 'archived' && !task.doneAt
+}
+
+/** The picked items a bulk model change covers, and how many picked threads it leaves out because they are done. */
+export function coveredBulkSelection<T>(
+  items: readonly T[],
+  taskOf: (item: T) => { id: string; status: string; doneAt?: number | null },
+): { items: T[]; doneLeftOut: number } {
+  const covered = items.filter((item) => bulkModelCovers(taskOf(item)))
+  return { items: covered, doneLeftOut: items.filter((item) => isDoneThread(taskOf(item))).length }
+}
+
 type ScopeTask = Pick<Task, 'id' | 'projectId' | 'channel' | 'reportsTo' | 'status'> &
-  Partial<Pick<Task, 'providers' | 'startedFrom' | 'startedElsewhere'>>
+  Partial<Pick<Task, 'providers' | 'startedFrom' | 'startedElsewhere' | 'doneAt'>>
 
 /**
- * Collect the chat and (for `'chat-and-threads'`) every non-archived thread nested under it across hosts, using the
- * same nesting rules (`reportsTo`, `startedFrom`, `startedElsewhere`) the sidebar uses.
+ * Collect the chat and (for `'chat-and-threads'`) every thread nested under it across hosts that is not done or
+ * archived, using the same nesting rules (`reportsTo`, `startedFrom`, `startedElsewhere`) the sidebar uses. A thread
+ * under a done one stays in, placed under the nearest covered thread or the chat. A done chat itself is left out.
  */
 export function collectChatScopeTasks<T extends ScopeTask>(
   chat: T,
@@ -229,7 +246,8 @@ export function collectChatScopeTasks<T extends ScopeTask>(
     depth: 0,
     isRoot: true,
   }
-  if (scope === 'chat-only') return [rootItem]
+  const head = bulkModelCovers(chat) ? [rootItem] : []
+  if (scope === 'chat-only') return head
   // Keep non-archived tasks plus the root chat itself so chatsSection resolves nested threads consistently.
   const visible = allTasks.filter(
     (task) => task.status !== 'archived' || (hostOf(task) === rootHost && idOf(task) === rootId),
@@ -239,18 +257,30 @@ export function collectChatScopeTasks<T extends ScopeTask>(
     (entry) => entry.host === rootHost && entry.tasks.some((candidate) => idOf(candidate) === rootId),
   )
   const matched = group?.tasks.find((candidate) => idOf(candidate) === rootId)
-  const under = matched ? (group?.work[matched.id] ?? []) : []
-  if (!under.length) return [rootItem]
-  const nested = nestUnderParents(
-    under,
-    (task) => `${hostOf(task)}:${idOf(task)}`,
-    (task) => {
-      const parent = parentThreadId(task)
-      return parent ? `${hostOf(task)}:${parent}` : undefined
-    },
-  )
+  const all = matched ? (group?.work[matched.id] ?? []) : []
+  const keyOf = (task: T) => `${hostOf(task)}:${idOf(task)}`
+  const parentKey = (task: T) => {
+    const parent = parentThreadId(task)
+    return parent ? `${hostOf(task)}:${parent}` : undefined
+  }
+  const byKey = new Map(all.map((task) => [keyOf(task), task]))
+  const under = all.filter(bulkModelCovers)
+  if (!under.length) return head
+  const covered = new Set(under.map(keyOf))
+  // A thread whose parent is done hangs from the nearest ancestor that is still covered.
+  const coveredParent = (task: T) => {
+    const seen = new Set([keyOf(task)])
+    let parent = parentKey(task)
+    while (parent && !covered.has(parent) && !seen.has(parent)) {
+      seen.add(parent)
+      const next = byKey.get(parent)
+      parent = next ? parentKey(next) : undefined
+    }
+    return parent && covered.has(parent) ? parent : undefined
+  }
+  const nested = nestUnderParents(under, keyOf, coveredParent)
   return [
-    rootItem,
+    ...head,
     ...nested.map((row) => ({
       task: row.thread,
       hostId: hostOf(row.thread),
@@ -535,6 +565,8 @@ export function bulkSkipReasonText(reason?: BulkModelSkipReason): string {
       return 'Conversation is too large to hand off'
     case 'in-progress':
       return 'Another model change is in progress'
+    case 'done':
+      return 'Thread is done'
     case 'host-offline':
       return 'Host is offline'
     case 'view-only':

@@ -2,7 +2,15 @@
 // model it runs, and the line a thread's done, archived or late start leaves.
 import { providerName } from '../providers/providers'
 import type { StatusKind } from '../tokens'
-import type { AgentEvent, AgentProvider, ReasoningEffort, StartedThread, Task, ThreadHold } from '../types'
+import type {
+  AgentEvent,
+  AgentProvider,
+  AgentSettings,
+  ReasoningEffort,
+  StartedThread,
+  Task,
+  ThreadHold,
+} from '../types'
 import type { TranslationValues } from '../i18n'
 import { helperModelLabel } from './helperPresentation'
 import { shownDone } from './threadDone'
@@ -18,6 +26,21 @@ export function leadProvider(
   started?: AgentProvider,
 ): AgentProvider | undefined {
   return task?.providers?.at(-1) ?? task?.provider ?? started
+}
+
+/**
+ * What a started thread's card names it running on. Before its agent starts, what it starts on now (the parked start
+ * changes when the person picks another model); after, the provider leading it, with the model the card recorded only
+ * while that is still the provider, so a mark and a model of two providers never show together.
+ */
+export function cardAgent(
+  task: { providers?: AgentProvider[]; provider?: AgentProvider; startSettings?: AgentSettings } | undefined,
+  started: { provider?: AgentProvider; model?: string; effort?: ReasoningEffort | null },
+): { provider?: AgentProvider; model?: string; effort?: ReasoningEffort | null } {
+  const start = task?.startSettings
+  if (start) return { provider: start.provider, model: start.model, effort: start.effort }
+  const provider = leadProvider(task, started.provider)
+  return provider === started.provider ? { ...started, provider } : { provider }
 }
 
 /** The model and effort beside the provider's mark; the provider's own name where no model is known. */
@@ -84,14 +107,7 @@ export function startedState(
 
 /** A started thread's plain status, as its card says it. */
 export type StartedPhase =
-  | 'starting'
-  | 'working'
-  | 'waiting'
-  | 'needs-you'
-  | 'finished'
-  | 'failed'
-  | 'stopped'
-  | 'archived'
+  'starting' | 'working' | 'waiting' | 'needs-you' | 'finished' | 'failed' | 'stopped' | 'archived'
 
 /** What a started thread's row on a card shows, on the desktop and the phone, already in the reader's words. */
 export interface StartedView {
@@ -178,10 +194,7 @@ export function startedView(
   }
   if (wait?.on === 'room') return view('waiting', holdReason(wait.hold, say), holdWaitText(wait.hold, say, now).line)
   if (wait?.on === 'thread')
-    return view(
-      'waiting',
-      wait.title ? say('Waiting for “{0}”', { 0: wait.title }) : say('Waiting for another thread'),
-    )
+    return view('waiting', wait.title ? say('Waiting for “{0}”', { 0: wait.title }) : say('Waiting for another thread'))
   if (wait?.on === 'limit') return view('waiting', say('Waiting for usage to reset'))
   if (wait?.on === 'checks')
     return view('waiting', say('Waiting for checks'), wait.names?.length ? wait.names.join(', ') : undefined)

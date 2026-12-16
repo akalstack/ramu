@@ -208,11 +208,11 @@ export function PickerOptions({
                       : undefined)
                 }
                 selected={isChosen(option.value)}
-                trailing={
+                leading={
                   color ? (
                     <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: color }} />
                   ) : kind === 'reviewers' || kind === 'assignees' ? (
-                    <CommentAvatar computerId={computerId} name={option.label} url={option.avatarUrl} size={24} />
+                    <CommentAvatar computerId={computerId} name={option.label} url={option.avatarUrl} size={28} />
                   ) : undefined
                 }
                 onPress={() => {

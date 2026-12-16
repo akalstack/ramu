@@ -1,3 +1,5 @@
+import { loginDecided } from '@ramu/shared/chat/threadSettings'
+import { severalLogins } from '@ramu/shared/providers/accountLabel'
 import {
   Archive,
   CalendarClock,
@@ -94,8 +96,12 @@ export function ThreadInfoSheet({
     ?.flatMap((catalog) => catalog.models)
     .find((entry) => entry.provider === chat.provider && entry.id === chat.model)
   const effort = chat.settings?.effort ?? chat.effort
-  const login = useAccountLabel(chat.computerId, 'mention')(chat.provider, chat.settings?.accountId)
-  const badge = useThreadLoginBadge(chat.computerId, chat.provider, chat.settings?.accountId)
+  // A thread that has not started and names no login gets one when it starts: say so, never name the default login.
+  const decided = !chat.settings || loginDecided(chat.settings, !!chat.sessionId)
+  const config = store.appPreferences[chat.computerId]?.providerBinaries
+  const named = useAccountLabel(chat.computerId, 'mention')(chat.provider, chat.settings?.accountId)
+  const login = decided ? named : severalLogins(config, chat.provider) ? say('Login chosen when it starts') : null
+  const badge = useThreadLoginBadge(chat.computerId, chat.provider, chat.settings?.accountId, decided)
   const when = (at: number) =>
     new Date(at).toLocaleString(store.language === 'id' ? 'id-ID' : undefined, {
       dateStyle: 'medium',
@@ -186,14 +192,19 @@ export function ThreadInfoSheet({
           {chat.projectId !== STANDALONE && branch
             ? row(GitBranch, branch, worktree ? say('Branch, in its own worktree') : say('Branch'))
             : null}
-          {row(
-            providerMarkIcon(chat.provider),
-            // The login is named as every inline mention names it: only with several, while account names are shown.
-            [model?.name ?? (chat.model || providerNames[chat.provider]), effort, login].filter(Boolean).join(' · '),
-            say('Model'),
-            undefined,
-            badge ? <LoginBadge badge={badge.badge} name={badge.name} size={18} /> : undefined,
-          )}
+          {/* What it runs on is unknown only before an older host says what it starts on: no row, not the default. */}
+          {!chat.sessionId && !chat.settings
+            ? null
+            : row(
+                providerMarkIcon(chat.provider),
+                // The login is named as every inline mention names it: only with several, while account names are shown.
+                [model?.name ?? (chat.model || providerNames[chat.provider]), effort, login]
+                  .filter(Boolean)
+                  .join(' · '),
+                say('Model'),
+                undefined,
+                badge ? <LoginBadge badge={badge.badge} name={badge.name} size={18} /> : undefined,
+              )}
           {conversation && !viewOnly && store.isOnline(chat.computerId) ? (
             <SheetOption
               key="change-model"

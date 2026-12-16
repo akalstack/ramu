@@ -40,16 +40,3 @@ export function AgentStack({ task, leadOnly = false }: { task: Task; leadOnly?: 
     </span>
   )
 }
-
-/**
- * The thread's leading agent as one quiet mark for a header; the tooltip and label name every agent that worked in it.
- * Nothing while the host sent no providers (an older host), so the header never guesses.
- */
-export function ThreadAgentMark({ task }: { task: Task | undefined }) {
-  if (!task?.providers?.length) return null
-  return (
-    <span className="header-fit flex-none opacity-80">
-      <AgentStack task={task} leadOnly />
-    </span>
-  )
-}

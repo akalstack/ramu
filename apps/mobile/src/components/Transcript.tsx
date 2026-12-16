@@ -1,6 +1,8 @@
+import { cardTask } from '../runtime/chatSettings'
 import { threadQuestionEnd } from '@ramu/shared/chat/threadQuestions'
 import { PLAN_STEPS, planDone } from '@ramu/shared/chat/planSteps'
 import {
+  cardAgent,
   leadProvider,
   startedView,
   threadModelWords,
@@ -61,8 +63,8 @@ import { FileIcon } from './FileIcon'
 import { OutwardDetail } from './OutwardDetail'
 import { isModelFile, ModelTile } from './ModelViewer'
 import { translate, type Language } from '@ramu/shared/i18n'
+import { queuedCall } from '@ramu/shared/chat/threadStatus'
 import { toolVerb } from '@ramu/shared/chat/toolStatus'
-import { holdWaitText, queuedCall } from '@ramu/shared/chat/threadStatus'
 import { answerPairs, parseAnswerMessage, questionPreview } from '@ramu/shared/chat/questions'
 import { questionOptionRows } from '@ramu/shared/questionOptions'
 import { DiffLines } from './DiffLines'
@@ -1421,8 +1423,7 @@ function StartedThreadsCard({
         ? say('Started a thread')
         : say('Started {0} threads', { '0': threads.length })
   const open = openStartedIds(threads, store.chats, chat.computerId)
-  const single =
-    threads.length === 1 ? { live: startedLive(threads[0]!, store.chats, chat.computerId) } : undefined
+  const single = threads.length === 1 ? { live: startedLive(threads[0]!, store.chats, chat.computerId) } : undefined
   const canAct = !store.computers.some((pc) => pc.id === chat.computerId && pc.access === 'viewer')
   const failed = (reason: unknown) =>
     showError(reason instanceof Error ? reason.message : String(reason), { again: true })
@@ -1575,8 +1576,9 @@ function StartedThreadRow({
   const { c } = useTheme()
   const [expanded, setExpanded] = useState(false)
   const view = startedView(thread, live, live ? (live.goal ?? live.goalState) : undefined, say)
-  const provider = leadProvider(live, thread.provider)
-  const model = threadModelWords({ name, model: thread.model, effort: thread.effort, provider }, say)
+  const agent = cardAgent(cardTask(live), thread)
+  const provider = agent.provider
+  const model = threadModelWords({ name, model: agent.model, effort: agent.effort, provider }, say)
   const words = [
     model,
     thread.host ? say('on {0}', { '0': thread.host }) : '',
@@ -1627,12 +1629,7 @@ function StartedThreadRow({
               {view.status}
             </T>
           </View>
-          <ThreadDetails
-            before={thread.projectName}
-            provider={model ? provider : undefined}
-            words={words}
-            lines={1}
-          />
+          <ThreadDetails before={thread.projectName} provider={model ? provider : undefined} words={words} lines={1} />
         </Pressable>
         {view.reason ? (
           <Pressable
@@ -1836,9 +1833,11 @@ function MessageCard({
   const Icon = from.kind === 'channel-message' ? MessageCircle : MessageSquareShare
   const provider = useStoreValue((store) =>
     leadProvider(
-      taskId && !thread?.host
-        ? store.chats.find((other) => other.computerId === chat.computerId && other.taskId === taskId)
-        : undefined,
+      cardTask(
+        taskId && !thread?.host
+          ? store.chats.find((other) => other.computerId === chat.computerId && other.taskId === taskId)
+          : undefined,
+      ),
     ),
   )
   return (
@@ -1938,7 +1937,7 @@ function ThreadReportCard({
         })
       }
     : undefined
-  const provider = leadProvider(thread)
+  const provider = leadProvider(cardTask(thread))
   const meta = [
     provider ? providerNames[provider] : '',
     report.branch,
@@ -2073,7 +2072,7 @@ function ThreadNoteRow({ event, chat }: { event: ThreadNoteEvent; chat: Chat }) 
   const [undone, setUndone] = useState(false)
   const thread = store.chats.find((other) => other.computerId === chat.computerId && other.taskId === event.taskId)
   const note = threadNote(event, thread, undone)
-  const provider = leadProvider(thread)
+  const provider = leadProvider(cardTask(thread))
   const Icon = event.kind === 'thread-done' ? CircleCheck : event.kind === 'thread-archived' ? Archive : Play
   const viewer = store.computers.some((pc) => pc.id === chat.computerId && pc.access === 'viewer')
   const undo = () => {
@@ -3390,7 +3389,7 @@ function ThreadQuestionCard({
   const go = () =>
     router.push({ pathname: '/chat/[id]', params: { id: latestStore().resolveChat(chat.computerId, item.taskId) } })
   const first = questionPreview(item.dependsOn || item.questions[0]?.question || '')
-  const provider = leadProvider(asking)
+  const provider = leadProvider(cardTask(asking))
   return (
     <TranscriptCard label={say('{0} asks', { 0: item.title })}>
       <CardHeader

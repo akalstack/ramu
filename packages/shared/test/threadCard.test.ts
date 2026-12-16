@@ -84,7 +84,7 @@ describe('startedView', () => {
         position: 1,
         running: 3,
         limit: 2,
-        holders: { agents: [{ taskId: 'a', title: 'Fix login' }] },
+        holders: { agents: [{ taskId: 'a', title: 'Fix login' }], commands: [] },
       },
     })
     expect(waiting).toMatchObject({ status: 'Waiting', reason: 'Waiting for a free slot', ongoing: true })

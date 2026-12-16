@@ -1,7 +1,7 @@
+import { assertAdminister } from '../administer'
 import { readdir } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import { z } from 'zod'
-import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 import { PLUGIN_NAME } from '@ramu/shared/plugins'
 import { BUILT_IN_ROUTINE_TEMPLATES, type RoutineTemplate } from '@ramu/shared/routineTemplates'
 import type { PluginService } from '../../plugins/service'
@@ -19,7 +19,7 @@ export const registerPluginHandlers: RegisterHandlers = (ctx) => {
     return ctx.plugins
   }
   const admin = () => {
-    if (ctx.host.canAdministerIntegrations?.() !== true) throw new Error(ADMINISTER_REFUSAL)
+    assertAdminister(ctx.host)
     return service()
   }
   // Plugins and the connectors they add share one channel: Customize reads both lists again on it.

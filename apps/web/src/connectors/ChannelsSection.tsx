@@ -1,4 +1,5 @@
 import { LoadingLine } from '@/components/loading-line'
+import { administerRefusal } from '@ramu/shared/devicePermissions'
 import { Fragment, useContext, useEffect, useId, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ExternalLink, X } from '@/icons'
@@ -265,9 +266,7 @@ export function ChannelsSection({ draft }: { draft?: DraftProps } = {}) {
               </ExtensionGrid>
             </>
           ) : (
-            !summary.channels.length && (
-              <SettingsEmpty>{t('Link chat apps in Ramu on the machine running this host.')}</SettingsEmpty>
-            )
+            <SettingsEmpty>{t(administerRefusal(summary.administerBlock))}</SettingsEmpty>
           )}
         </>
       )}

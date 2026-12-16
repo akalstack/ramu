@@ -1,8 +1,8 @@
+import { assertAdminister } from '../administer'
 import { MAX_WORK_ROWS } from '@ramu/shared/chat/earlierWork'
 import { changesOf, tailOf } from '../../agent/transcriptQueries'
 import { toolPictureOf, toolTextOf, type ToolPicture } from '@ramu/shared/chat/toolPictures'
 import { readFile, rm, stat } from 'node:fs/promises'
-import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 import { z } from 'zod'
 import type { AgentSettings, FileContext, PermissionScope, SecretAnswer, SecretInput } from '@ramu/shared/types'
 import type { SecretReference } from '@ramu/shared/secrets'
@@ -115,7 +115,7 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
   const keepVariables = async (kept: { key: string; value: string }[]) => {
     if (!kept.length) return
     // Like API keys, kept variables are entered only on the host running Ramu.
-    if (host.canAdministerIntegrations?.() !== true) throw new Error(ADMINISTER_REFUSAL)
+    assertAdminister(host)
     const status = environment.status(true)
     if (status.state === 'unavailable') throw new Error('The host credential store is locked. Unlock it and try again.')
     const current = status.values ?? {}
@@ -404,7 +404,7 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
         const results: BulkModelItemResult[] = []
         for (const item of items) {
           const { taskId, choice } = item
-          let task: { status: string }
+          let task: { status: string; doneAt?: number | null }
           try {
             task = workspace.getTask(taskId)
           } catch {
@@ -413,6 +413,11 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
           }
           if (task.status === 'archived') {
             results.push({ taskId, status: 'skipped', reason: 'archived', message: 'This thread is archived.' })
+            continue
+          }
+          // Done threads stay as they finished, even when an older client still sends them.
+          if (task.doneAt) {
+            results.push({ taskId, status: 'skipped', reason: 'done', message: 'This thread is done.' })
             continue
           }
           const accountCheck = validateBulkAccountOnConfig(config, choice.provider, choice.accountId)

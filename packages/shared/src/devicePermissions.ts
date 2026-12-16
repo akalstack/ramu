@@ -161,10 +161,31 @@ export function permissionFor(method: string): DevicePermission | null {
 
 /**
  * Why another device may not set up this host's providers, accounts, keys or connections: these carry sign-ins and keys,
- * so they need full access, the Change settings permission and an encrypted connection.
+ * so they need full access, the Change settings permission and an encrypted connection or a network the host trusts.
  */
 export const ADMINISTER_REFUSAL =
-  'Change this on the host, or from a device with full access and Change settings over an encrypted connection (HTTPS, Ramu Link or Tailscale).'
+  'Change this on the host, or from a device with full access and Change settings over an encrypted connection (HTTPS, Ramu Link or Tailscale) or from the host’s own network once it trusts it.'
+
+/**
+ * Why a device may not set those up, as the host reports it next to `canAdminister`, so a screen says which piece is
+ * missing instead of a general rule. The first one that applies: a view-only device, a connection that is not
+ * encrypted, or a missing Change settings permission.
+ */
+export type AdministerBlock = 'viewer' | 'unencrypted' | 'permission'
+
+/** The words for each reason; `permission` is offered as a request instead, where a screen can send one. */
+export const ADMINISTER_BLOCK_NOTE: Record<AdministerBlock, string> = {
+  viewer:
+    'This device can only view this host. Changing accounts, keys, connectors, MCP servers and plugins needs full access.',
+  unencrypted:
+    'This connection is not encrypted, so accounts, keys, connectors, MCP servers and plugins can’t be changed from here: they carry sign-ins and keys. Use the Ramu app, an HTTPS link, Ramu Link or Tailscale, or change them on the host.',
+  permission:
+    'This device needs the Change settings permission on this host to change accounts, keys, connectors, MCP servers and plugins.',
+}
+
+/** What to tell the person when the host refuses: the reason it gave, or the general rule from a host that gave none. */
+export const administerRefusal = (block?: AdministerBlock | null): string =>
+  block ? ADMINISTER_BLOCK_NOTE[block] : ADMINISTER_REFUSAL
 
 const REFUSAL = /^This device needs the (computer|browser|terminal|settings|agents) permission/
 

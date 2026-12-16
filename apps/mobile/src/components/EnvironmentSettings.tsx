@@ -1,3 +1,4 @@
+import { administerRefusal } from '@ramu/shared/devicePermissions'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, View } from 'react-native'
 import {
@@ -155,7 +156,9 @@ export function EnvironmentSettings({ hostId, locked }: { hostId: string; locked
         {say('Environment variables')}
       </SectionLabel>
       {status && !status.canAdminister ? (
-        <Hint>{say('Values can only be viewed and changed on the host running Ramu. Names are shown here.')}</Hint>
+        <Hint>
+          {say(administerRefusal(status.administerBlock))} {say('Only the names are shown here.')}
+        </Hint>
       ) : null}
       <Card style={{ marginHorizontal: space.l }}>
         <ChoiceRow

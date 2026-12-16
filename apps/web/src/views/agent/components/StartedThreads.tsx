@@ -44,7 +44,7 @@ import {
   type ReportTone,
 } from '@ramu/shared/chat/threadReport'
 import { pullRequestRepo, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
-import { leadProvider, startedView, threadModelWords, type StartedPhase } from '@ramu/shared/chat/threadCard'
+import { cardAgent, leadProvider, startedView, threadModelWords, type StartedPhase } from '@ramu/shared/chat/threadCard'
 import { cn } from 'cn'
 import { providerName } from '@ramu/shared/providers/providers'
 import { ProviderIcon } from '../../../models/ProviderIcon'
@@ -295,8 +295,9 @@ function StartedRow({ thread, review }: { thread: StartedThread; review: boolean
         .join(' · ')
     : ''
   const name = task?.title || thread.title
-  const provider = leadProvider(task, thread.provider)
-  const model = threadModelWords({ name, model: thread.model, effort: thread.effort, provider }, t)
+  const agent = cardAgent(task, thread)
+  const provider = agent.provider
+  const model = threadModelWords({ name, model: agent.model, effort: agent.effort, provider }, t)
   // One line: where it runs and on what.
   const meta: ReactNode[] = [
     thread.projectName,

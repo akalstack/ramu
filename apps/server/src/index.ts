@@ -222,8 +222,10 @@ import { DeviceStore, isHostAccess, validLifetime, type DeviceInfo } from './rem
 import {
   RemoteAccess,
   accessOf,
+  administerBlock,
   encryptedConnection,
   mayAdministerIntegrations,
+  trustedNetworkConnection,
   remoteRefusal,
   terminalEventGate,
 } from './remote/access'
@@ -2501,6 +2503,8 @@ const origin = new AsyncLocalStorage<{
   deviceId?: string
   device?: DeviceInfo
   encrypted?: boolean
+  /** Unencrypted, but from this network after its owner chose to trust it. */
+  trustedNetwork?: boolean
 }>()
 const interactive = new InteractiveStore(db, new ArtifactFolders(join(userData, 'artifacts')), (session, ref) =>
   agents.interactivePublished(session, ref),
@@ -3225,7 +3229,24 @@ const dispatcher = createDispatcher(
     canAdministerIntegrations: () => {
       const caller = origin.getStore()
       return mayAdministerIntegrations(
-        { network: caller?.network === true, device: caller?.device, encrypted: caller?.encrypted },
+        {
+          network: caller?.network === true,
+          device: caller?.device,
+          encrypted: caller?.encrypted,
+          trustedNetwork: caller?.trustedNetwork,
+        },
+        (id, permission) => devices.allows(id, permission),
+      )
+    },
+    administerBlock: () => {
+      const caller = origin.getStore()
+      return administerBlock(
+        {
+          network: caller?.network === true,
+          device: caller?.device,
+          encrypted: caller?.encrypted,
+          trustedNetwork: caller?.trustedNetwork,
+        },
         (id, permission) => devices.allows(id, permission),
       )
     },
@@ -3791,9 +3812,16 @@ async function performInvoke(
     const reason = `background.restart from ${deviceId ?? 'a paired device'}`
     return { value: undefined, after: () => void stop(reason, false, restart.exitCode, restart) }
   } else {
-    const encrypted = remote ? encryptedConnection(req?.socket as { encrypted?: boolean } | undefined) : true
+    const encrypted = remote
+      ? encryptedConnection(
+          req?.socket as { encrypted?: boolean; remoteAddress?: string; localAddress?: string } | undefined,
+        )
+      : true
+    const trustedNetwork = remote && !encrypted && trustedNetworkConnection(req?.socket, network)
     const dispatch = async () =>
-      await origin.run({ network: remote, deviceId, device, encrypted }, () => dispatcher.invoke(method, args))
+      await origin.run({ network: remote, deviceId, device, encrypted, trustedNetwork }, () =>
+        dispatcher.invoke(method, args),
+      )
     value = operationKey
       ? await runOnce(operations, deviceId ?? 'local', operationKey, method, args, dispatch)
       : await dispatch()
