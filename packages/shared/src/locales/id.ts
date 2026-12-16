@@ -2343,8 +2343,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Deleting a file': 'Menghapus file',
   'Moving a file': 'Memindahkan file',
   'Reading a web page': 'Membaca halaman web',
-  'Turn off to read only the conversation: your messages, the agent’s replies and what needs you. Saved on this device only.':
-    'Matikan untuk membaca percakapannya saja: pesanmu, balasan agent, dan yang butuh kamu. Disimpan di perangkat ini saja.',
+  Transcript: 'Transkrip',
+  'Show tool calls in chats': 'Tampilkan pemanggilan alat di obrolan',
+  'Off by default: chats show only the conversation. Turn on to see the agent’s steps in them too. Saved on this device only.':
+    'Mati secara bawaan: obrolan hanya menampilkan percakapannya. Nyalakan untuk melihat langkah agent juga. Disimpan di perangkat ini saja.',
+  'Show tool calls in threads': 'Tampilkan pemanggilan alat di thread',
+  'Turn off to read only the conversation in threads: your messages, the agent’s replies and what needs you. Saved on this device only.':
+    'Matikan untuk membaca percakapannya saja di thread: pesanmu, balasan agent, dan yang butuh kamu. Disimpan di perangkat ini saja.',
   'Where you left off': 'Tempat terakhirmu',
   'Ramu’s chat': 'Chat Ramu',
   'Send through the main agent': 'Kirim lewat agent utama',

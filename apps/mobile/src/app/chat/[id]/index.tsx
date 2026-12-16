@@ -61,8 +61,13 @@ import { useDelayedStatus } from '../../../runtime/useDelayedStatus'
 
 import { rowsShowRun } from '../../../runtime/turns'
 import { threadRows } from '../../../runtime/threadRows'
-import { TOOL_CALLS_KEY } from '../../../runtime/toolCallRows'
-import { TOOL_CALLS_HIDDEN, toolCallDisplayOf } from '@ramu/shared/chat/toolCallDisplay'
+import { CHAT_TOOL_CALLS_KEY, TOOL_CALLS_KEY } from '../../../runtime/toolCallRows'
+import {
+  CHAT_TOOL_CALLS_SHOWN,
+  TOOL_CALLS_HIDDEN,
+  chatToolCallDisplayOf,
+  toolCallDisplayOf,
+} from '@ramu/shared/chat/toolCallDisplay'
 import { limitPlaceholderKey, limitTrayModel, limitWaitOf } from '../../../runtime/limitTray'
 import { fill, useT, useSay } from '../../../i18n'
 import { McpStatusSheet } from '../../../components/McpStatusSheet'
@@ -865,7 +870,10 @@ function ChatView({
   const nextSent = unshown.length > 0
   const rowsRunning = rowsShowRun(chat?.items ?? [], chat?.status === 'running', nextSent)
   // Hidden, the rows are only the conversation, so Find searches what is shown and the status line at the end counts.
-  const toolCalls = useStoreValue((store) => toolCallDisplayOf(store.drafts[TOOL_CALLS_KEY]))
+  const inChat = !!chat && isConversation(chat)
+  const toolCalls = useStoreValue((store) =>
+    inChat ? chatToolCallDisplayOf(store.drafts[CHAT_TOOL_CALLS_KEY]) : toolCallDisplayOf(store.drafts[TOOL_CALLS_KEY]),
+  )
   // The same function while the language stays, so turns that did not change keep the rows they folded to.
   const foldSay = useCallback(
     (text: string, values?: TranslationValues) => translate(shown.language, text, values),
@@ -1696,13 +1704,16 @@ function ChatView({
       group: 'workspace' as const,
       onPress: () => setFinding(true),
     },
-    // The same phone setting as Settings › Appearance, here where the person reads, for every thread at once.
+    // The same phone setting as Settings › Appearance, here where the person reads, for every chat or every thread at once, as this one is.
     {
       icon: toolCalls === 'shown' ? EyeOff : Eye,
       label: tr(toolCalls === 'shown' ? 'Hide tool calls' : 'Show tool calls'),
       symbol: toolCalls === 'shown' ? ('eye.slash' as const) : ('eye' as const),
       group: 'workspace' as const,
-      onPress: () => store.setDraft(TOOL_CALLS_KEY, toolCalls === 'shown' ? TOOL_CALLS_HIDDEN : ''),
+      onPress: () =>
+        inChat
+          ? store.setDraft(CHAT_TOOL_CALLS_KEY, toolCalls === 'shown' ? '' : CHAT_TOOL_CALLS_SHOWN)
+          : store.setDraft(TOOL_CALLS_KEY, toolCalls === 'shown' ? TOOL_CALLS_HIDDEN : ''),
     },
     {
       icon: Folder,

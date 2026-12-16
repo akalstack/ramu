@@ -606,7 +606,7 @@ export const AgentView = memo(function AgentView({
   })
   const statusGroup =
     working && !turns.at(-1)?.ended ? turns.at(-1)?.items.findLast((block) => block.kind === 'tools') : undefined
-  const toolCalls = useToolCallDisplay()
+  const toolCalls = useToolCallDisplay(thread && isConversation(thread) ? 'chats' : 'threads')
   const completedGoals = model.completedGoals
   const turnReviews = useMemo(
     () =>

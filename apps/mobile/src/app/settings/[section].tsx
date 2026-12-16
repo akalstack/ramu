@@ -26,8 +26,13 @@ import { translate } from '@ramu/shared/i18n'
 import { catalogEntryFor } from '@ramu/shared/settingsCatalog'
 import { BUSY_MODE_DEVICE_KEY, readBusyMode, type BusyMode } from '../../runtime/busyMode'
 import { OPEN_ON_KEY, openOnOf } from '../../runtime/openOn'
-import { TOOL_CALLS_KEY } from '../../runtime/toolCallRows'
-import { TOOL_CALLS_HIDDEN, toolCallDisplayOf } from '@ramu/shared/chat/toolCallDisplay'
+import { CHAT_TOOL_CALLS_KEY, TOOL_CALLS_KEY } from '../../runtime/toolCallRows'
+import {
+  CHAT_TOOL_CALLS_SHOWN,
+  TOOL_CALLS_HIDDEN,
+  chatToolCallDisplayOf,
+  toolCallDisplayOf,
+} from '@ramu/shared/chat/toolCallDisplay'
 import { THREAD_COST_HIDDEN, THREAD_COST_KEY, threadCostShown } from '@ramu/shared/usageCost'
 import { useScopedChoice } from '../../runtime/useScopedChoice'
 import { ScopedChoiceRow } from '../../components/ScopedChoiceRow'
@@ -119,15 +124,6 @@ function AppearancePage() {
           ]}
         />
         <Divider inset={space.l} />
-        <ToggleRow
-          title={say('Show tool calls')}
-          help={say(
-            'Turn off to read only the conversation: your messages, the agent’s replies and what needs you. Saved on this device only.',
-          )}
-          value={toolCallDisplayOf(drafts[TOOL_CALLS_KEY]) === 'shown'}
-          onChange={(on) => setDraft(TOOL_CALLS_KEY, on ? '' : TOOL_CALLS_HIDDEN)}
-        />
-        <Divider inset={space.l} />
         <ChoiceRow
           title={say('Language')}
           help={say('Only changes this phone. Each computer keeps its own language.')}
@@ -177,6 +173,36 @@ function ArchivedThreadsLink() {
         onPress={() => router.push('/archived')}
       />
     </InsetGroup>
+  )
+}
+
+/** What chats and threads show on this phone, each with its own choice. */
+function TranscriptSettings() {
+  const { drafts, setDraft } = useStore()
+  const say = useSay()
+  return (
+    <>
+      <SectionLabel>{say('Transcript')}</SectionLabel>
+      <Card style={{ marginHorizontal: space.l }}>
+        <ToggleRow
+          title={say('Show tool calls in chats')}
+          help={say(
+            'Off by default: chats show only the conversation. Turn on to see the agent’s steps in them too. Saved on this device only.',
+          )}
+          value={chatToolCallDisplayOf(drafts[CHAT_TOOL_CALLS_KEY]) === 'shown'}
+          onChange={(on) => setDraft(CHAT_TOOL_CALLS_KEY, on ? CHAT_TOOL_CALLS_SHOWN : '')}
+        />
+        <Divider inset={space.l} />
+        <ToggleRow
+          title={say('Show tool calls in threads')}
+          help={say(
+            'Turn off to read only the conversation in threads: your messages, the agent’s replies and what needs you. Saved on this device only.',
+          )}
+          value={toolCallDisplayOf(drafts[TOOL_CALLS_KEY]) === 'shown'}
+          onChange={(on) => setDraft(TOOL_CALLS_KEY, on ? '' : TOOL_CALLS_HIDDEN)}
+        />
+      </Card>
+    </>
   )
 }
 
@@ -640,6 +666,7 @@ export default function SettingsSectionPage() {
         {id === 'providers' ? <Usage computer={selected} /> : null}
         {/* Archived is a place, not a preference, so it stands in its own group above them. */}
         {id === 'threads' ? <ArchivedThreadsLink /> : null}
+        {id === 'threads' ? <TranscriptSettings /> : null}
         {id === 'threads' ? <BusyBehavior key={`BusyBehavior:${shown}`} host={host} locked={locked} /> : null}
         {id === 'computer' ? <ComputerUseSettings key={`ComputerUseSettings:${selected}`} hostId={selected} /> : null}
         {id === 'devices' ? <TestDeviceSettings key={`TestDeviceSettings:${selected}`} hostId={selected} /> : null}

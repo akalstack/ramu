@@ -61,7 +61,7 @@ export const SEARCH_CASES: SearchCase[] = [
   q('hotkeys', 'Keyboard shortcuts'),
   q('uninstall old data', 'Data from an earlier Ramu beta'),
   q('price in rupiah', 'Currency'),
-  q('hide tool output', 'Show tool calls'),
+  q('hide tool output', 'Show tool calls in chats', 'Show tool calls in threads'),
   q('transfer settings to new computer', 'Copy settings'),
   q('remember things', 'Shared memory', 'Recall past conversations'),
   q('light theme', 'Theme'),

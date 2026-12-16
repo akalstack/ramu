@@ -124,6 +124,18 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'threads',
+    title: 'Show tool calls in chats',
+    help: 'Off by default: chats show only the conversation. Turn on to see the agent’s steps in them too. Saved on this device only.',
+    words: 'hide tools steps work thinking transcript conversation only replies messages compact quiet focus',
+  },
+  {
+    section: 'threads',
+    title: 'Show tool calls in threads',
+    help: 'Turn off to read only the conversation in threads: your messages, the agent’s replies and what needs you. Saved on this device only.',
+    words: 'hide tools steps work thinking transcript conversation only replies messages compact quiet focus',
+  },
+  {
+    section: 'threads',
     title: 'Voice input',
     words: 'microphone dictation speech voice dictate language transcribe record',
   },
@@ -560,12 +572,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     title: 'Show cost on threads',
     help: 'Shows what each thread used so far in its header. The Cost page shows costs either way. Saved on this device only.',
     words: 'money cost price spend spent usage tokens thread header hide biaya',
-  },
-  {
-    section: 'appearance',
-    title: 'Show tool calls',
-    help: 'Turn off to read only the conversation: your messages, the agent’s replies and what needs you. Saved on this device only.',
-    words: 'hide tools steps work thinking transcript conversation only replies messages compact quiet focus',
   },
   {
     section: 'appearance',

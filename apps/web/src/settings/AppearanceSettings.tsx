@@ -19,7 +19,6 @@ import { SETTINGS_FORM_CLASS, sizeOptions } from './constants'
 import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
 import { ToggleRow, type DraftProps } from './ToggleRow'
 import { Switch } from '@/components/ui/switch'
-import { setToolCallDisplay, useToolCallDisplay } from '../chat/toolCallDisplay'
 import { setThreadCostShown, useThreadCostShown } from '../usage/threadCostDisplay'
 
 /** Ramu Default's primary colours, each with the dot its choice and the preview show. */
@@ -50,8 +49,6 @@ export function AppearanceSettings({
   const appearance = useAppearance()
   const [stagedAppearance, stageAppearance] = useStagedValue('appearance', appearance, setAppearance)
   const [stagedOpenOn, stageOpenOn] = useStagedValue('openOn', openOn(), setOpenOn)
-  const toolCalls = useToolCallDisplay()
-  const [stagedToolCalls, stageToolCalls] = useStagedValue('toolCalls', toolCalls, setToolCallDisplay)
   const [stagedThreadCost, stageThreadCost] = useStagedValue('threadCost', useThreadCostShown(), setThreadCostShown)
   useEffect(
     () => previewAppearance(stagedAppearance === appearance ? null : stagedAppearance),
@@ -138,19 +135,6 @@ export function AppearanceSettings({
           )}
         />
         <Switch aria-label={t('Show cost on threads')} checked={stagedThreadCost} onCheckedChange={stageThreadCost} />
-      </SettingsRow>
-      <SettingsRow>
-        <SettingsLabel
-          title={t('Show tool calls')}
-          help={t(
-            'Turn off to read only the conversation: your messages, the agent’s replies and what needs you. Saved on this device only.',
-          )}
-        />
-        <Switch
-          aria-label={t('Show tool calls')}
-          checked={stagedToolCalls === 'shown'}
-          onCheckedChange={(checked) => stageToolCalls(checked ? 'shown' : 'hidden')}
-        />
       </SettingsRow>
       <SettingsRow>
         <SettingsLabel
