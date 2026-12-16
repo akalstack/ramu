@@ -474,7 +474,7 @@ export function TranscriptList({
         tabIndex={0}
         aria-label={translate('Conversation')}
         // Hidden until it has landed where it opens, so the jump there is never seen.
-        className={`w-full flex-1 min-h-0 min-w-0 overscroll-contain contain-content ${LATEST_BUTTON_BAND_CLASS} ${place.viewport} ${ready ? '' : 'invisible'}`}
+        className={`w-full flex-1 min-h-0 min-w-0 overscroll-contain contain-content ${LATEST_BUTTON_BAND_CLASS} ${place.viewport} transition-opacity duration-(--enter-duration) ease-(--ease) ${ready ? '' : 'invisible opacity-0'}`}
       />
       <ScrollToLatestButton working={working} active={away} onClick={() => toEnd(scrollMotion())} />
     </OpenRows.Provider>
