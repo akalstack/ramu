@@ -118,7 +118,7 @@ export const SEARCH_CASES: SearchCase[] = [
   q('next message suggestion', 'Suggest next message'),
   q('queue messages', 'Messages while working'),
   q('markdown preview', 'Default Markdown view'),
-  q('terminal on the right', 'Default terminal position', 'Default terminal tabs'),
+  q('terminal on the right', 'Default terminal tabs'),
   q('zoom', 'Interface font size'),
   q('crash logs', 'Keep local crash reports', 'Copy sanitized diagnostics'),
   q('version', 'About Ramu', 'Check app updates'),

@@ -16783,3 +16783,66 @@ test('a row’s save line goes once the held change applied, and does not follow
   await settle()
   assert.equal(render('c').write('threadsStartThreads'), undefined, 'the line belonged to the other page')
 })
+
+test('a row arranges by its leading handle at once, or by its title after a hold', () => {
+  const hooks = hookHarness()
+  const gesture = () => {
+    const made = { handlers: {} }
+    const chain = new Proxy(made, {
+      get: (target, key) =>
+        key in target
+          ? target[key]
+          : (value) => {
+              if (typeof value === 'function') target.handlers[key] = value
+              else target[key] = value
+              return chain
+            },
+    })
+    return chain
+  }
+  const imports = {
+    react: hooks.react,
+    './ui': { T: 'T', tap() {} },
+    '../icons': { GripVertical: 'GripVertical' },
+    '../theme': theme,
+    '../i18n': { useSay: () => (text) => text },
+    '@ramu/shared/chat/threadOrder': load('../../../packages/shared/src/chat/threadOrder.ts', 'ios'),
+    'react-native-gesture-handler': { Gesture: { Pan: gesture }, GestureDetector: 'GestureDetector' },
+  }
+  const { DragList } = load('components/DragList.tsx', 'ios', imports, { setInterval, clearInterval })
+  const moves = [],
+    locks = []
+  const scroller = {
+    current: { offset: () => 0, scrollBy() {}, edge: () => 0, lock: (locked) => locks.push(locked) },
+  }
+  const render = () =>
+    hooks.render(() =>
+      DragList({
+        items: [
+          { id: 'a', title: 'First' },
+          { id: 'b', title: 'Second' },
+        ],
+        onMove: (...ids) => moves.push(ids),
+        scroller,
+      }),
+    )
+  const rows = () => nodes(render()).filter((node) => node.props?.handle)
+  const [first, second] = rows()
+  const [handle, title] = nodes(first.type(first.props)).filter((node) => node.type === 'GestureDetector')
+  assert.ok(find(handle, 'GripVertical'), 'the handle leads the row')
+  assert.equal(find(title, 'T').props.children, 'First')
+  assert.ok(!('activateAfterLongPress' in handle.props.gesture), 'the handle lifts at once')
+  assert.ok(title.props.gesture.activateAfterLongPress > 0, 'a swipe over a title still scrolls')
+
+  const hold = first.props.hold.handlers
+  hold.onStart()
+  hold.onUpdate({ translationY: 60, absoluteY: 300 })
+  // Another row's hold that never began, such as a second finger that moved away, leaves this drag alone.
+  second.props.hold.handlers.onFinalize()
+  assert.equal(rows()[0].props.lifted, true)
+  hold.onEnd()
+  hold.onFinalize()
+  assert.deepEqual(moves, [['a', 'b']])
+  assert.deepEqual(locks, [true, false])
+  assert.equal(rows()[0].props.lifted, false)
+})

@@ -515,7 +515,8 @@ export async function executeBulkModelChange(
 export function buildBulkUndoItems(results: readonly BulkModelItemResult[]): BulkModelExecutionItem[] {
   return results.flatMap((result) =>
     result.status === 'applied' && result.previous && result.hostId
-      ? [{ hostId: result.hostId, taskId: result.taskId, choice: result.previous }]
+      ? // A choice naming no login keeps the current one, so the default login is named to move back to it.
+        [{ hostId: result.hostId, taskId: result.taskId, choice: { accountId: 'default', ...result.previous } }]
       : [],
   )
 }

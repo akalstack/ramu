@@ -41,9 +41,11 @@ export function ThreadProgress({ task, readOnly }: { task: Task; readOnly: boole
   const lifecycle = threadLifecycle(task, task.goalState, task.lifecycle)
   const current = progressStep(lifecycle)
   if (!current) return null
-  const action = readOnly
+  const next = readOnly
     ? null
     : nextAction(lifecycle, !!task.branch || !!task.lifecycle?.verified || !!task.pullRequest)
+  // Changes has its own button beside this one.
+  const action = next === 'review' ? null : next
   const run = (label: string, work: () => Promise<unknown>) => {
     setBusy(true)
     void work()
@@ -63,7 +65,6 @@ export function ThreadProgress({ task, readOnly }: { task: Task; readOnly: boole
       if (view?.kind !== 'agent') return focusAnswer()
       return run(label, () => invoke('agent.goal.control', view.sessionId, 'resume'))
     }
-    if (next === 'review') return ws.setSidebar('scm')
     if (next === 'create-pr') {
       const repoId = pullRequestRepo(lifecycle)
       if (repoId) void openCreatePullRequest(task.id, repoId)

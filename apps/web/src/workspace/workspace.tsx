@@ -185,12 +185,7 @@ export interface WorkspaceApi {
     settings: Partial<
       Pick<
         TaskUiState,
-        | 'terminalOpen'
-        | 'restoreTerminal'
-        | 'terminalGroups'
-        | 'terminalTabPosition'
-        | 'terminalHeight'
-        | 'terminalDock'
+        'terminalOpen' | 'restoreTerminal' | 'terminalGroups' | 'terminalTabPosition' | 'terminalHeight'
       >
     >,
   ): void
@@ -1059,16 +1054,14 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       }
       for (const [owner, ids] of owners) {
         updateTaskUi(owner, (state) => {
-          const workspaceTerminals = (state.terminalDock ?? preferences.defaultTerminalDock) === 'right'
-          const ordered = tabOrder(state.views).filter((view) => workspaceTerminals || view.kind !== 'terminal')
+          const ordered = tabOrder(state.views).filter((view) => view.kind !== 'terminal')
           const index = ordered.findIndex((view) => view.id === state.activeViewId)
           const views = state.views.filter((view) => !ids.has(view.id))
-          const remaining = tabOrder(views).filter((view) => workspaceTerminals || view.kind !== 'terminal')
+          const remaining = tabOrder(views).filter((view) => view.kind !== 'terminal')
           const terminals = views.filter((view) => view.kind === 'terminal')
           const activeViewId = ids.has(state.activeViewId ?? '')
             ? (remaining[Math.max(0, Math.min(index, remaining.length - 1))]?.id ?? null)
             : state.activeViewId
-          const selectedTerminal = terminals.find((view) => view.id === activeViewId)
           return {
             ...state,
             views,
@@ -1077,7 +1070,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
               ? (views.filter((view) => view.kind === 'agent').at(-1)?.id ?? null)
               : state.activeAgentViewId,
             terminalGroups: terminalGroups({ ...state, views }),
-            activeTerminalId: selectedTerminal?.id ?? terminalFocusAfterClose(state, ids),
+            activeTerminalId: terminalFocusAfterClose(state, ids),
             terminalOpen: terminals.length ? state.terminalOpen : false,
           }
         })
@@ -1301,7 +1294,6 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
                 : {}),
             },
             shown,
-            preferences.defaultTerminalDock,
           )
         })
       },
@@ -1359,9 +1351,9 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       workspaceVisible(taskId) {
         const state = effectiveUi[taskId]
         if (!state) return false
-        const editor = state.views.find((view) => view.id === state.activeViewId && view.kind !== 'agent')
-        const terminalOpen = state.views.some((view) => view.kind === 'terminal') && (state.terminalOpen ?? true)
-        return !!editor || (terminalOpen && (state.terminalDock ?? preferences.defaultTerminalDock) === 'right')
+        return state.views.some(
+          (view) => view.id === state.activeViewId && view.kind !== 'agent' && view.kind !== 'terminal',
+        )
       },
       hideWorkspace(taskId) {
         const state = effectiveUi[taskId]
@@ -1394,16 +1386,11 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       showWorkspace(taskId) {
         if (effectiveUi[taskId]?.restoreTerminal)
           updateTaskUi(workspaceOf(taskId), (state) => ({ ...state, terminalOpen: true, restoreTerminal: false }))
-        const state = effectiveUi[taskId]
-        const editors = viewsOf(taskId).filter(
-          (view) =>
-            view.kind !== 'agent' &&
-            (view.kind !== 'terminal' || (state?.terminalDock ?? preferences.defaultTerminalDock) === 'right'),
-        )
+        const editors = viewsOf(taskId).filter((view) => view.kind !== 'agent' && view.kind !== 'terminal')
         const target = editors.find((view) => view.id === effectiveUi[taskId]?.lastWorkspaceViewId) ?? editors.at(-1)
         if (!target) return
         const owner = workspaceOf(taskId)
-        updateTaskUi(owner, (state) => focus(state, target, preferences.defaultTerminalDock))
+        updateTaskUi(owner, (state) => focus(state, target))
         if (owner !== taskId) updateTaskUi(taskId, (state) => ({ ...state, activeViewId: target.id }))
       },
       activateView(taskId, viewId) {
@@ -1411,27 +1398,10 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         if (!view) return
         if (view.kind === 'agent') updateTaskUi(workspaceOf(taskId), (state) => ({ ...state, activeViewId: null }))
         const owner = view.kind === 'agent' ? taskId : workspaceOf(taskId)
-        updateTaskUi(owner, (s) => focus(s, view, preferences.defaultTerminalDock))
+        updateTaskUi(owner, (s) => focus(s, view))
         if (owner !== taskId && view.kind !== 'terminal') updateTaskUi(taskId, (s) => ({ ...s, activeViewId: viewId }))
       },
-      setTerminalPanel: (taskId, settings) =>
-        updateTaskUi(workspaceOf(taskId), (s) => {
-          const next = { ...s, ...settings }
-          const active = s.views.find((view) => view.id === s.activeViewId)
-          const terminal = s.views.find((view) => view.id === s.activeTerminalId && view.kind === 'terminal')
-          if (
-            terminal &&
-            (next.terminalDock ?? preferences.defaultTerminalDock) === 'right' &&
-            next.terminalOpen !== false &&
-            (settings.terminalDock === 'right' || settings.terminalOpen === true)
-          )
-            return focus(next, terminal, preferences.defaultTerminalDock)
-          if (active?.kind === 'terminal' && (next.terminalDock === 'bottom' || next.terminalOpen === false))
-            next.activeViewId = s.views.some((view) => view.id === s.terminalReturnViewId && view.kind !== 'terminal')
-              ? s.terminalReturnViewId!
-              : null
-          return next
-        }),
+      setTerminalPanel: (taskId, settings) => updateTaskUi(workspaceOf(taskId), (s) => ({ ...s, ...settings })),
       splitTerminal: (taskId, direction) => {
         const id = crypto.randomUUID()
         updateTaskUi(workspaceOf(taskId), (s) => {
@@ -1439,7 +1409,6 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
           return focus(
             next,
             next.views.find((view) => view.id === id)!,
-            preferences.defaultTerminalDock,
           )
         })
       },
@@ -1508,7 +1477,6 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
     setDirty,
     unread,
     preferences.previewTabs,
-    preferences.defaultTerminalDock,
     language,
     storage,
     persistence,
@@ -1587,13 +1555,8 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
             )
           : api.toggleRightPanel(taskId),
       setTerminalPanel: (taskId, settings) => {
-        if (active(taskId) && ('terminalOpen' in settings || 'terminalDock' in settings))
-          change(
-            (current) => current.setTerminalPanel(taskId, settings),
-            'terminal',
-            settings.terminalOpen === true,
-            'terminalDock' in settings,
-          )
+        if (active(taskId) && 'terminalOpen' in settings)
+          change((current) => current.setTerminalPanel(taskId, settings), 'terminal', settings.terminalOpen === true)
         else api.setTerminalPanel(taskId, settings)
       },
       closeView: (taskId, viewId) =>
