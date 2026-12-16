@@ -161,10 +161,10 @@ export function permissionFor(method: string): DevicePermission | null {
 
 /**
  * Why another device may not set up this host's providers, accounts, keys or connections: these carry sign-ins and keys,
- * so they need full access, the Change settings permission and an encrypted connection.
+ * so they need full access, the Change settings permission and an encrypted connection or a network the host trusts.
  */
 export const ADMINISTER_REFUSAL =
-  'Change this on the host, or from a device with full access and Change settings over an encrypted connection (HTTPS, Ramu Link or Tailscale).'
+  'Change this on the host, or from a device with full access and Change settings over an encrypted connection (HTTPS, Ramu Link or Tailscale) or from the host’s own network once it trusts it.'
 
 /**
  * Why a device may not set those up, as the host reports it next to `canAdminister`, so a screen says which piece is

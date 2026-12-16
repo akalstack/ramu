@@ -135,25 +135,41 @@ export function encryptedConnection(
   return !!address && !!local && bare(address) === local
 }
 
+/** This network's own addresses: RFC 1918, link-local, and IPv6 unique-local and link-local. */
+const PRIVATE_NETWORK = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|f[cd][0-9a-f]{2}:|fe[89ab][0-9a-f]:)/i
+
+/**
+ * Whether an unencrypted connection may still set up this host, because its owner chose to trust this network: they
+ * let devices on it connect and accepted that Ramu does not encrypt that. Only a device on the network itself counts,
+ * never one arriving from outside it (a tunnel reaches this host from loopback, not from one of these addresses).
+ */
+export function trustedNetworkConnection(
+  socket: { remoteAddress?: string } | undefined,
+  setting: { enabled: boolean; acceptUnencrypted: boolean },
+): boolean {
+  if (!setting.enabled || !setting.acceptUnencrypted) return false
+  return PRIVATE_NETWORK.test(bare(socket?.remoteAddress ?? ''))
+}
+
 /**
  * Why a caller may not set up this host's providers, accounts, keys and connections, or null when it may. The person
  * here always may. From another device it takes full access, that device's Change settings permission, and an
- * encrypted connection, since these calls carry sign-ins and keys; a key sent is stored here and never shown again.
+ * encrypted connection or a network its owner trusts, since these calls carry sign-ins and keys; a key sent is stored here and never shown again.
  * Anything that is not a paired owner device counts as view-only here.
  */
 export function administerBlock(
-  caller: { network: boolean; device?: DeviceInfo; encrypted?: boolean },
+  caller: { network: boolean; device?: DeviceInfo; encrypted?: boolean; trustedNetwork?: boolean },
   allows: (deviceId: string, permission: DevicePermission) => boolean,
 ): AdministerBlock | null {
   if (!caller.network) return null
   const device = caller.device
   if (!device || device.kind === 'host' || device.role === 'viewer') return 'viewer'
-  if (caller.encrypted !== true) return 'unencrypted'
+  if (caller.encrypted !== true && caller.trustedNetwork !== true) return 'unencrypted'
   return allows(device.id, 'settings') ? null : 'permission'
 }
 
 export const mayAdministerIntegrations = (
-  caller: { network: boolean; device?: DeviceInfo; encrypted?: boolean },
+  caller: { network: boolean; device?: DeviceInfo; encrypted?: boolean; trustedNetwork?: boolean },
   allows: (deviceId: string, permission: DevicePermission) => boolean,
 ): boolean => administerBlock(caller, allows) === null
 

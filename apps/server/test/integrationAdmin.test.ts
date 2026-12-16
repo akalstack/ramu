@@ -1,7 +1,12 @@
 import { ADMINISTER_BLOCK_NOTE, ADMINISTER_REFUSAL, type AdministerBlock } from '@ramu/shared/devicePermissions'
 import { administerBlockField, assertAdminister } from '../src/ipc/administer'
 import { expect, it } from 'vitest'
-import { administerBlock, encryptedConnection, mayAdministerIntegrations } from '../src/remote/access'
+import {
+  administerBlock,
+  encryptedConnection,
+  mayAdministerIntegrations,
+  trustedNetworkConnection,
+} from '../src/remote/access'
 import type { DeviceInfo } from '../src/remote/devices'
 
 const device = (over: Partial<DeviceInfo> = {}) =>
@@ -80,4 +85,30 @@ it('refuses with the reason that applies, so every screen that shows the error s
   expect(() => assertAdminister({ canAdministerIntegrations: () => false })).toThrow(ADMINISTER_REFUSAL)
   expect(administerBlockField(host(false, 'permission'))).toEqual({ administerBlock: 'permission' })
   expect(administerBlockField(host(true, null))).toEqual({})
+})
+
+it('trusts an unencrypted device on this network only once the owner let devices on it connect unencrypted', () => {
+  const trusting = { enabled: true, acceptUnencrypted: true }
+  for (const remoteAddress of ['192.168.1.20', '::ffff:10.0.0.7', '172.20.1.2', 'fd12:3456::1', 'fe80::1%en0'])
+    expect(trustedNetworkConnection({ remoteAddress }, trusting)).toBe(true)
+  // A public address, or a tunnel arriving from loopback, is not this network.
+  for (const remoteAddress of ['8.8.8.8', '172.32.0.1', '127.0.0.1', '', undefined])
+    expect(trustedNetworkConnection({ remoteAddress }, trusting)).toBe(false)
+  // The owner's choice is what makes it trusted.
+  expect(trustedNetworkConnection({ remoteAddress: '192.168.1.20' }, { enabled: true, acceptUnencrypted: false })).toBe(
+    false,
+  )
+  expect(trustedNetworkConnection({ remoteAddress: '192.168.1.20' }, { enabled: false, acceptUnencrypted: true })).toBe(
+    false,
+  )
+})
+
+it('lets a full-access device with Change settings administer from a trusted network, and nobody else', () => {
+  const lan = { network: true, encrypted: false, trustedNetwork: true }
+  expect(administerBlock({ ...lan, device: device() }, granted)).toBeNull()
+  expect(mayAdministerIntegrations({ ...lan, device: device() }, granted)).toBe(true)
+  expect(administerBlock({ ...lan, device: device({ role: 'viewer' }) }, granted)).toBe('viewer')
+  expect(administerBlock({ ...lan }, granted)).toBe('viewer')
+  expect(administerBlock({ ...lan, device: device() }, none)).toBe('permission')
+  expect(administerBlock({ ...lan, trustedNetwork: false, device: device() }, granted)).toBe('unencrypted')
 })
