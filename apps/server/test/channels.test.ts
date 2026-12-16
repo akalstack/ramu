@@ -359,6 +359,18 @@ describe('typing', () => {
     expect(transport.typed).toEqual(['paused 500 after 0', 'typing 500 after 0'])
   })
 
+  // What Run now and a routine's own time both do with a message for a chat.
+  it('leaves typing off after a routine’s message while an earlier request there waits', async () => {
+    const { service, host, transport } = await asked()
+    host.outcome['chat-session'] = { delivered: true, status: 'running', working: false, reply: null }
+    await service.tick(NOW + 5_000)
+    transport.typed = []
+    await service.post({ channel: 'telegram', chatId: '500', kind: 'direct', name: 'Ana' }, 'Take the bins out')
+    await service.tick(NOW + 10_000)
+    await service.tick(NOW + 15_000)
+    expect(transport.typed).toEqual([])
+  })
+
   it('stops when the person stops the work from the chat', async () => {
     const { service, transport, channel } = await asked()
     transport.typed = []
