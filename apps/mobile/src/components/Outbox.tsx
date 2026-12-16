@@ -157,24 +157,21 @@ export function OutboxFooter({
       />
     )
   const ModeIcon = item.mode === 'steer' ? CornerDownRight : item.mode === 'queue' ? ListPlus : Clock
-  // A delivery in doubt keeps its whole reason in view: it waits for the person, so nothing below it moves meanwhile.
   const doubt = item.state === 'uncertain' || item.state === 'refused' || item.state === 'review'
   const state =
-    item.state === 'review'
-      ? null
-      : item.state === 'uncertain'
-        ? item.once
-          ? say('Trying again')
-          : say('Check delivery on host')
-        : item.state === 'refused'
-          ? say('Not sent')
-          : item.state === 'sending'
-            ? say('Sending')
-            : item.mode === 'steer'
-              ? say('Steer')
-              : item.mode === 'queue'
-                ? say('Queued')
-                : say('Waiting')
+    item.state === 'uncertain'
+      ? item.once
+        ? say('Trying again')
+        : say('Check delivery on host')
+      : item.state === 'refused' || item.state === 'review'
+        ? say('Not sent')
+        : item.state === 'sending'
+          ? say('Sending')
+          : item.mode === 'steer'
+            ? say('Steer')
+            : item.mode === 'queue'
+              ? say('Queued')
+              : say('Waiting')
   const why = viewOnly
     ? VIEW_ONLY_WRITE_NOTICE[store.language]
     : item.held
@@ -183,14 +180,19 @@ export function OutboxFooter({
         ? item.error && (plain ? say(plain.text, plain.values) : say(item.error))
         : blocked
           ? say('Waiting for the message above')
-          : say('sends when {0} is back', { 0: computer })
+          : say('Sends when {0} is back', { 0: computer })
+  // The line is one line beside Cancel on a narrow phone. A reason too long for that, why it was not sent or why this
+  // device may not send it, stays whole under Details; otherwise the reason says enough alone, next to the mode's icon.
+  const long = viewOnly || (doubt && !!why)
+  const line = viewOnly ? `${state} · ${say('View only')}` : doubt ? state : why
+  const detail = [long ? why : null, plain?.detail].filter(Boolean).join('\n\n')
   return (
     <MessageFooter
       end
       text={text}
       copyLabel={say('Copy message')}
       status={
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '86%' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 }}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={say('Waiting to send: {0}. Tap to cancel', { 0: text })}
@@ -199,31 +201,40 @@ export function OutboxFooter({
               tap()
               act()
             }}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1, paddingRight: 4 }}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 }}
           >
             <ModeIcon size={12} color={c.text2} />
-            <T size={font.caption} tone="text2" numberOfLines={doubt ? 3 : 1} style={{ flexShrink: 1 }}>
-              {[state, why].filter(Boolean).join(' · ')} ·{' '}
+            <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
+              {line}
+            </T>
+            <T size={font.caption} tone="text2" numberOfLines={1}>
+              ·{' '}
               <T size={font.caption} tone="accent" weight="600">
                 {say('Cancel')}
               </T>
             </T>
           </Pressable>
-          {doubt && plain ? (
+          {detail ? (
             <Button
               kind="link"
               size="sm"
               title={say('Details')}
               onPress={() =>
-                Alert.alert(say('Details'), plain.detail, [
-                  { text: say('Copy'), onPress: () => void copyText(plain.detail) },
+                Alert.alert(say('Details'), detail, [
+                  { text: say('Copy'), onPress: () => void copyText(detail) },
                   { text: say('OK'), style: 'cancel' },
                 ])
               }
             />
           ) : null}
           {!viewOnly && item.state === 'review' ? (
-            <Button kind="link" size="sm" title={t.branchReviewBases} onPress={() => setReviewing(true)} />
+            <Button
+              kind="link"
+              size="sm"
+              title={say('Review')}
+              accessibilityLabel={t.branchReviewBases}
+              onPress={() => setReviewing(true)}
+            />
           ) : null}
           {!viewOnly && reviewing && item.state === 'review' ? (
             <WorktreeBaseReview item={item} onClose={() => setReviewing(false)} />

@@ -10394,17 +10394,17 @@ for (const os of ['ios', 'android']) {
         onEdit() {},
       }),
     ).props.status
-    assert.ok(
-      nodes(tree).some((node) =>
-        [node.props?.children].flat(Infinity).includes(viewerAccess.VIEW_ONLY_WRITE_NOTICE.en),
-      ),
-    )
+    // The line says it shortly; the whole notice is one tap away.
+    nodes(tree)
+      .find((node) => node.props.title === 'Details')
+      .props.onPress()
+    assert.ok(alerts[0].includes(viewerAccess.VIEW_ONLY_WRITE_NOTICE.en))
     assert.equal(
       nodes(tree).some((node) => node.props.accessibilityLabel === 'Review bases'),
       false,
     )
     find(tree, 'Pressable').props.onPress()
-    assert.equal(alerts.length, 1)
+    assert.equal(alerts.length, 2)
     hooks.dispose()
   })
 }
