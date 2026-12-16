@@ -3624,6 +3624,67 @@ describe('reports once per outcome', () => {
     expect(toCaller().at(-1)!.from).toMatchObject({ detail: 'Index added.' })
   })
 
+  it('does not wake the starter for a turn the person started by writing in the thread', async () => {
+    const { task } = await callerIn(api)
+    await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
+    const child = sessions.get('started-1')!
+    child.state = 'idle'
+    const brief = { kind: 'thread-message', taskId: task.id, title: 'Plan' }
+    event(child.id, 1, { kind: 'user', text: 'Write the migration', from: brief, at: 1 })
+    event(child.id, 2, { kind: 'text', text: 'Migration written.' })
+    await service.tick()
+    expect(toCaller()).toHaveLength(1)
+    // The person writes in the thread themselves while it is idle: a turn of theirs.
+    event(child.id, 3, { kind: 'user', text: 'Rename the table', at: Date.now() + 2000 })
+    event(child.id, 4, { kind: 'text', text: 'Table renamed.' })
+    await service.tick()
+    expect(toCaller()).toHaveLength(1)
+    // A failure still reaches the starter.
+    event(child.id, 5, { kind: 'error', message: 'The agent crashed.' })
+    child.state = 'failed'
+    await service.tick()
+    expect(toCaller()).toHaveLength(2)
+    expect(toCaller().at(-1)!.text).toContain(': failed')
+  })
+
+  it('reports a turn the person only steered, and says so; a queued message after it is theirs', async () => {
+    const { task } = await callerIn(api)
+    await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
+    const child = sessions.get('started-1')!
+    child.state = 'idle'
+    const brief = { kind: 'thread-message', taskId: task.id, title: 'Plan' }
+    event(child.id, 1, { kind: 'user', text: 'Write the migration', from: brief, at: 1 })
+    event(child.id, 2, { kind: 'user', text: 'Use Postgres', steered: true, at: 2 })
+    event(child.id, 3, { kind: 'text', text: 'Migration written.' })
+    await service.tick()
+    expect(toCaller()).toHaveLength(1)
+    expect(toCaller()[0]!.text).toContain('The person also wrote in this thread')
+    event(child.id, 4, { kind: 'user', text: 'And add an index', at: Date.now() + 2000 })
+    event(child.id, 5, { kind: 'text', text: 'Index added.' })
+    await service.tick()
+    expect(toCaller()).toHaveLength(1)
+  })
+
+  it('reports a goal continuation of the starter’s turn, not of the person’s', async () => {
+    const { task } = await callerIn(api)
+    await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
+    const child = sessions.get('started-1')!
+    child.state = 'idle'
+    const brief = { kind: 'thread-message', taskId: task.id, title: 'Plan' }
+    event(child.id, 1, { kind: 'user', text: 'Write the migration', from: brief, at: 1 })
+    event(child.id, 2, { kind: 'text', text: 'Part one written.' })
+    await service.tick()
+    event(child.id, 3, { kind: 'user', text: 'Work toward this Ramu goal: {}', at: Date.now() + 2000 })
+    event(child.id, 4, { kind: 'text', text: 'Part two written.' })
+    await service.tick()
+    expect(toCaller()).toHaveLength(2)
+    event(child.id, 5, { kind: 'user', text: 'Also rename it', at: Date.now() + 3000 })
+    event(child.id, 6, { kind: 'user', text: 'Work toward this Ramu goal: {}', at: Date.now() + 3500 })
+    event(child.id, 7, { kind: 'text', text: 'Renamed.' })
+    await service.tick()
+    expect(toCaller()).toHaveLength(2)
+  })
+
   it('does not send a reported thread’s report again for the turn Ramu resumed after a restart', async () => {
     await callerIn(api)
     await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })

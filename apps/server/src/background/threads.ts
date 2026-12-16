@@ -2,6 +2,7 @@ import { noGoalMode } from '../agent/goals'
 import { PROJECT_CONFIG_SCHEMA_URL } from '@ramu/shared/projectConfig'
 import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
 import { reportKind } from '@ramu/shared/chat/threadReports'
+import { reportTurn, type TurnMessage } from '@ramu/shared/chat/turnOrigin'
 import { questionStates } from '@ramu/shared/chat/questions'
 import { DEFAULT_REPORTS_TOGETHER_SECONDS } from '@ramu/shared/reportGathering'
 import { createHash, randomUUID } from 'node:crypto'
@@ -6800,6 +6801,18 @@ With continue (the default), a thread with no project moves into this project wh
       } catch {
         continue
       }
+      // The parent hears back for turns it caused. A turn the person started by writing in the thread themselves is
+      // theirs: once the parent's request has settled, only a failure still reaches it.
+      let personChanged = false
+      if ('started' in row) {
+        const turn = reportTurn(this.turnMessages(target.id), source.taskId)
+        personChanged = turn.personChanged
+        const settled = !!row.reported && FINAL.has(reportedStatus(row.reported) ?? '')
+        if (turn.origin === 'person' && settled && outcome.status !== 'failed') {
+          row.save(signature)
+          continue
+        }
+      }
       // A link awaiting one report ends once the thread's work has, told or not.
       const ended = () => {
         if (row.once && FINAL.has(outcome.status))
@@ -6865,6 +6878,9 @@ With continue (the default), a thread with no project moves into this project wh
             helperAnswer || !latest ? 0 : (answered ?? this.lastReply(target.id, Number.POSITIVE_INFINITY)).length,
           waiting: outcome.status === 'needs-input' ? waitingCounts(this.openRequests(row.targetTaskId)) : null,
         }),
+        personChanged
+          ? 'The person also wrote in this thread since your request, so what it did may differ from what you asked.'
+          : '',
         helperAnswer
           ? `Its answer${latest.length > HELPER_ANSWER_LIMIT ? ' (clipped; thread_status with its threadId has the rest)' : ''}:\n${clipText(latest, HELPER_ANSWER_LIMIT)}`
           : '',
@@ -7410,6 +7426,31 @@ With continue (the default), a thread with no project moves into this project wh
       from?.kind === 'ramu' || (from?.kind === 'thread-message' && !!from.taskId && from.taskId !== sourceTaskId)
     if (!turn.every((event) => notice(event.from))) return false
     return this.committedNothingSince(taskId, startedAt)
+  }
+
+  /** The messages written into a session, as far as who sent them and how they reached the agent. */
+  private turnMessages(sessionId: string): TurnMessage[] {
+    const rows = this.db
+      .prepare(
+        `SELECT json_extract(event, '$.from.kind') AS kind, json_extract(event, '$.from.taskId') AS taskId,
+           json_extract(event, '$.steered') AS steered, json_extract(event, '$.joined') AS joined,
+           substr(json_extract(event, '$.text'), 1, 40) AS text
+         FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'user'
+           AND json_extract(event, '$.agentId') IS NULL ORDER BY seq`,
+      )
+      .all(sessionId) as {
+      kind: string | null
+      taskId: string | null
+      steered: number | null
+      joined: number | null
+      text: string | null
+    }[]
+    return rows.map((row) => ({
+      ...(row.kind ? { from: { kind: row.kind, ...(row.taskId ? { taskId: row.taskId } : {}) } } : {}),
+      ...(row.text ? { text: row.text } : {}),
+      ...(row.steered ? { steered: true } : {}),
+      ...(row.joined ? { joined: true } : {}),
+    }))
   }
 
   /** When the thread's latest turn started, if Ramu's restart recovery started it rather than a message. */
