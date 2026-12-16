@@ -22,7 +22,11 @@ const snapshot = (host: string): SettingsSnapshot => ({
   })),
   preferences: state.values[host] as unknown as SettingsSnapshot['preferences'],
 })
-vi.mock('../src/workspace/computers', () => ({ useComputers: () => state.computers }))
+vi.mock('../src/workspace/computers', () => ({
+  useComputers: () => state.computers,
+  StatusDot: () => null,
+  statusText: () => 'Offline',
+}))
 vi.mock('../src/ipc', () => ({
   ramu: { on: () => () => {} },
   invokeOn: () => Promise.reject(new Error('not answered')),
@@ -158,4 +162,43 @@ it('shows an offline host’s last-known values, with what waits for it and a wa
   expect(row()).not.toContain('Will apply when')
   expect(heldSettings('mini')).toEqual([])
   expect(state.patches).toEqual([])
+})
+
+/** Settings following the sidebar's host, as the panel composes it. */
+function FollowingHost() {
+  const [chosen, setChosen] = useState<string | undefined>()
+  const scope = useSettingsScope('identities', chosen)
+  return createElement(
+    SettingsScopeContext.Provider,
+    { value: scope },
+    createElement(SettingsPage, {
+      section: 'identities',
+      onSection: () => {},
+      busy: false,
+      changes: 0,
+      error: null,
+      onCommit: () => {},
+      onClose: () => {},
+      onHost: setChosen,
+      children: createElement('div', { 'data-testid': 'row' }, `Editing ${scope.target}`),
+    }),
+  )
+}
+
+it('says once that the host is down and lets the person choose another', async () => {
+  state.computers = { ...state.computers!, scope: 'mini' }
+  render(createElement(FollowingHost))
+  const notice = await screen.findByText("Ahmads-mini is not reachable, so its settings can't be shown.")
+  expect(screen.getAllByRole('status')).toEqual([notice.parentElement])
+  expect(document.body.textContent).not.toContain('This host is offline')
+  // Nothing is chosen for the person.
+  expect(screen.queryByTestId('row')).toBeNull()
+  fireEvent.click(within(notice.parentElement!).getByRole('button', { name: 'Choose another host' }))
+  const item = within(await screen.findByRole('menu')).getByText('Server')
+  fireEvent.pointerDown(item)
+  fireEvent.mouseDown(item)
+  fireEvent.pointerUp(item)
+  fireEvent.mouseUp(item)
+  fireEvent.click(item)
+  await waitFor(() => expect(row()).toBe('Editing server'))
 })

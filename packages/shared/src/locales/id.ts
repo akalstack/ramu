@@ -52,7 +52,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Not available on this host': 'Tidak tersedia di host ini',
   'iOS Simulators run only on a Mac.': 'iOS Simulator hanya berjalan di Mac.',
   'iOS Simulators here need a Mac with Apple silicon.': 'iOS Simulator di sini butuh Mac dengan Apple silicon.',
-  'Connect to this host to see its test devices.': 'Hubungkan ke host ini untuk melihat perangkat ujinya.',
   'Agents boot iOS Simulators and Android emulators on this host and check the app they built.':
     'Agent menyalakan iOS Simulator dan emulator Android di host ini lalu memeriksa aplikasi yang dibuatnya.',
   'Held by a thread': 'Dipakai sebuah thread',
@@ -2663,7 +2662,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'You already paired {0}.': 'Kamu sudah memasangkan {0}.',
   'Use this address for {0}': 'Pakai alamat ini untuk {0}',
   'GitHub on this host': 'GitHub di host ini',
-  'Reconnect to check GitHub.': 'Hubungkan lagi untuk memeriksa GitHub.',
   'Saved token': 'Token tersimpan',
   'The credential store on the host is locked or missing, so tokens cannot be saved there. Sign-ins from the GitHub CLI still work.':
     'Penyimpanan kredensial di host terkunci atau tidak ada, jadi token tidak bisa disimpan di sana. Login lewat GitHub CLI tetap jalan.',
@@ -5494,7 +5492,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'All devices and all mobile devices are saved on this computer and apply to the devices that use it. Devices with their own setting keep it.':
     'Semua perangkat dan semua perangkat seluler disimpan di komputer ini dan berlaku untuk perangkat yang memakainya. Perangkat dengan pengaturannya sendiri tetap memakainya.',
   'Update this host to see provider compatibility.': 'Perbarui host ini untuk melihat kompatibilitas provider.',
-  'Reconnect to check provider compatibility.': 'Hubungkan lagi untuk memeriksa kompatibilitas provider.',
   'Update Ramu on the host to change this bundled runtime.': 'Perbarui Ramu di host untuk mengubah runtime bawaan ini.',
   'Change the executable path in Ramu on the host.': 'Ubah path executable di Ramu pada host.',
   'No providers are installed on this computer.': 'Tidak ada provider yang terpasang di komputer ini.',
@@ -5859,7 +5856,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Attach a file': 'Lampirkan file',
   'Choose a photo': 'Pilih foto',
   'Take a photo': 'Ambil foto',
-  'Reconnect this host to see its identities.': 'Sambungkan lagi host ini untuk melihat identitasnya.',
   'Enter an email address, such as you@example.com.': 'Masukkan alamat email, misalnya you@example.com.',
   'Add rule {0}': 'Tambah aturan {0}',
   'Paste a picture': 'Tempel gambar',
@@ -6095,8 +6091,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   '1 file changed': '1 file berubah',
   'This computer is too old to show Computer use here. Update Ramu on it.':
     'Versi Ramu di komputer ini sudah usang, jadi Penggunaan komputer tidak bisa ditampilkan di sini. Perbarui Ramu di sana.',
-  'This computer is not reachable, so Computer use cannot be shown.':
-    'Komputer ini tidak terjangkau, jadi Penggunaan komputer tidak bisa ditampilkan.',
   'On. Dragging in an app can move windows and select text, and it may move your pointer while the agent works.':
     'Aktif. Menyeret di aplikasi bisa memindahkan jendela dan memilih teks, dan pointer bisa bergerak saat agent bekerja.',
   'Off. Drags stay inside the app and never move your pointer, but cannot move windows or select text.':
@@ -12131,4 +12125,11 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Tidak ada yang di-push. Hook pre-push memerlukan {tool}, dan dependensi di {folder} belum dipasang. Jalankan {command} di sana, lalu coba lagi.',
   'Nothing was pushed. The pre-push hook needs {tool}, which was not found. Install it where {folder} can use it, then try again.':
     'Tidak ada yang di-push. Hook pre-push memerlukan {tool}, yang tidak ditemukan. Pasang agar bisa dipakai dari {folder}, lalu coba lagi.',
+  'No other linked host is reachable right now.': 'Tidak ada host tertaut lain yang bisa dijangkau saat ini.',
+  'No other host is linked.': 'Tidak ada host lain yang tertaut.',
+  'Choose another host': 'Pilih host lain',
+  "{0} is not reachable, so its settings can't be shown.": '{0} tidak bisa dijangkau, jadi pengaturannya tidak bisa ditampilkan.',
+  "{0} is not reachable, so Customize can't be shown.": '{0} tidak bisa dijangkau, jadi Sesuaikan tidak bisa ditampilkan.',
+  "{0} is not reachable, so its devices can't be shown.": '{0} tidak bisa dijangkau, jadi perangkatnya tidak bisa ditampilkan.',
+  'Choosing another host discards the unsaved change.': 'Memilih host lain akan membuang perubahan yang belum tersimpan.',
 }

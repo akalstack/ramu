@@ -923,11 +923,15 @@ function ReachMeOnRow({
   )
 }
 
-/** Explains why a computer's settings aren't on screen, with the one action that can help. */
+/**
+ * A computer's settings loading or failing to load, with the one action that can help. A computer that is down is said
+ * once for the whole page, with the other hosts to choose.
+ */
 export function HostNotice({ host, name, children }: { host: Host; name?: string; children?: ReactNode }) {
   const say = useSay()
   const { state } = host
   if (state.status === 'ready') return <>{children}</>
+  if (state.status === 'offline') return null
   return (
     <View style={{ padding: space.xl, gap: space.m, alignItems: 'center' }}>
       {state.status === 'loading' ? <Spinner /> : null}
@@ -936,11 +940,7 @@ export function HostNotice({ host, name, children }: { host: Host; name?: string
           ? name
             ? say('Loading settings from {0}…', { 0: name })
             : say('Loading settings from this computer…')
-          : state.status === 'offline'
-            ? name
-              ? say("{0} is not reachable, so its settings can't be shown. Phone settings still work.", { 0: name })
-              : say("This computer is not reachable, so its settings can't be shown. Phone settings still work.")
-            : state.message}
+          : state.message}
       </T>
       {state.status === 'error' ? <Button title={say('Try again')} onPress={host.reload} /> : null}
     </View>
