@@ -32,6 +32,7 @@ vi.mock('../src/workspace/workspace', () => {
   const on = () => () => {}
   return { useHostRuntime: () => ({ on }), useWorkspace: () => ({}) }
 })
+vi.mock('../src/settings/DevicePermissions', () => ({ useMayUse: () => true, PermissionNeeded: () => null }))
 vi.mock('../src/settings/AppSettings', () => ({
   useAppSettings: () => ({ preferences: {} }),
   useOptionalAppSettings: () => ({ preferences: {} }),
@@ -121,4 +122,16 @@ it('drops a request still waiting on its list when the person leaves', async () 
   view.rerender(place(queries, true))
   await act(async () => {})
   expect(dialog()).toBeNull()
+})
+
+it('says why connectors, servers and plugins cannot be changed from an unencrypted connection', async () => {
+  const answer = state.invoke.getMockImplementation()!
+  state.invoke.mockImplementation(async (method: string) =>
+    method === 'mcpConnectors.status'
+      ? { connections: [], canAdminister: false, administerBlock: 'unencrypted' }
+      : answer(method),
+  )
+  render(place(client(), true))
+  const note = await screen.findByTestId('change-notice')
+  expect(note.textContent).toContain('not encrypted')
 })

@@ -1,5 +1,5 @@
+import { administerBlockField, assertAdminister } from '../administer'
 import { z } from 'zod'
-import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 import { defaultToolChoice, type McpConnectorToolChoice } from '@ramu/shared/mcp'
 import type { AgentProvider } from '@ramu/shared/types'
 import type {
@@ -62,7 +62,7 @@ export const registerMcpConnectorHandlers: RegisterHandlers = (ctx) => {
     return ctx.getMcpConnector()
   }
   const admin = () => {
-    if (ctx.host.canAdministerIntegrations?.() !== true) throw new Error(ADMINISTER_REFUSAL)
+    assertAdminister(ctx.host)
     return service()
   }
   return {
@@ -87,6 +87,7 @@ export const registerMcpConnectorHandlers: RegisterHandlers = (ctx) => {
           }),
           ...(providerManaged.length ? { providerManaged } : {}),
           canAdminister: ctx.host.canAdministerIntegrations?.() === true,
+          ...administerBlockField(ctx.host),
         }
       },
     },

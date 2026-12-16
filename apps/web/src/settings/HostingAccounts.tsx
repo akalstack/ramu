@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { administerRefusal } from '@ramu/shared/devicePermissions'
 import { InlineAction } from '../components/inline-action'
 import { ExternalLink } from '@/icons'
 import { missingScopes } from '@ramu/shared/forgeScopes'
@@ -407,7 +408,7 @@ export function HostingAccounts() {
       )}
       {!canAdminister && (
         <p className="m-0 mb-3 px-4 text-caption text-muted-foreground">
-          {t('Add, replace or remove GitHub tokens on the machine running this host.')}
+          {t(administerRefusal(summary?.administerBlock))}
         </p>
       )}
       {actionError && (

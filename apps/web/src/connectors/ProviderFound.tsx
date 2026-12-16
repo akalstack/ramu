@@ -19,6 +19,7 @@ import { Switch } from '@/components/ui/switch'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Dialog, Dropdown } from '../Menu'
+import { administerRefusal } from '@ramu/shared/devicePermissions'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { ramu } from '../ipc'
@@ -319,6 +320,7 @@ export function ProviderFound({ kind }: { kind: 'mcp' | 'skills' }) {
   const refetch = setup.refetch
   useEffect(() => onHostEvent(host, 'mcp:changed', () => void refetch()), [host, refetch])
   const canAdminister = status.data?.canAdminister === true && !viewOnly
+  const refusal = administerRefusal(status.data?.administerBlock)
   const share = async (id: string, work: () => Promise<unknown>) => {
     const current = epoch.current
     setPending(id)
@@ -429,6 +431,12 @@ export function ProviderFound({ kind }: { kind: 'mcp' | 'skills' }) {
         <Alert variant="destructive">
           <AlertDescription>{error || errorText(setup.error ?? projects.error)}</AlertDescription>
         </Alert>
+      )}
+      {/* On the MCP page the notice above already says this; Skills changes need no more, but sharing them does. */}
+      {kind === 'skills' && data && status.data?.canAdminister === false && !viewOnly && (
+        <p role="note" className={CAPTION}>
+          {t(refusal)}
+        </p>
       )}
       {!data && !setup.error && (
         <p role="status" className={CAPTION}>

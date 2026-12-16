@@ -1,3 +1,4 @@
+import type { AdministerBlock } from '../devicePermissions'
 /** Chat apps a host can link as a channel to its Ramu chat. */
 export const CHANNEL_KINDS = ['telegram', 'discord', 'slack', 'whatsapp'] as const
 export type ChannelKind = (typeof CHANNEL_KINDS)[number]
@@ -178,6 +179,8 @@ export interface ChannelsSummary {
   channels: ChannelInfo[]
   /** False on a paired device that is not the host: channels and their tokens change only on the host itself. */
   canAdminister: boolean
+  /** Why not, when not: older hosts leave it out. */
+  administerBlock?: AdministerBlock
   /** Whether the host keeps chats inside the app (Chat in Ramu); absent on a host too old to have them. */
   inAppChat?: boolean
 }

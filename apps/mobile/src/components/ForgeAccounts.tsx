@@ -1,3 +1,4 @@
+import { administerRefusal } from '@ramu/shared/devicePermissions'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, View } from 'react-native'
 import type { BrandId } from '@ramu/shared/brands'
@@ -341,7 +342,9 @@ export function ForgeAccounts({ hostId, locked }: { hostId: string; locked: bool
   return (
     <>
       <SectionLabel>{say('Hosting accounts')}</SectionLabel>
-      {!locked && github && !canAdminister ? <Hint>{say(ADMINISTER_HINT)}</Hint> : null}
+      {!locked && github && !canAdminister ? (
+        <Hint>{say(github.administerBlock ? administerRefusal(github.administerBlock) : ADMINISTER_HINT)}</Hint>
+      ) : null}
       <Card style={{ marginHorizontal: space.l }}>
         {[
           ...saved.map((connection) => (
