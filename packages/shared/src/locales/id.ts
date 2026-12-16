@@ -11766,8 +11766,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Rerun checks and reviews': 'Jalankan ulang check dan review',
   'Runs a pull request’s failed checks again, or a read-only review of a branch before its pull request.':
     'Menjalankan ulang check pull request yang gagal, atau review read-only sebuah branch sebelum pull request-nya dibuat.',
-  'Only when the person asked for a pull request or approved one.':
-    'Hanya jika orangnya meminta atau menyetujui pull request.',
+  'Only when the person asked for or approved a pull request, or the project’s finished work setting opens one.':
+    'Hanya jika Anda meminta atau menyetujui pull request, atau pengaturan pekerjaan selesai proyek membukanya.',
   Merges: 'Merge',
   'Merging a pull request.': 'Me-merge pull request.',
   Reviewing: 'Meninjau',
@@ -12143,4 +12143,14 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Not started yet': 'Belum dimulai',
   'Working toward its goal': 'Sedang mengerjakan goal-nya',
   'Undo all': 'Urungkan semua',
+  'Finished work': 'Pekerjaan selesai',
+  'Finished work in {0}': 'Pekerjaan selesai di {0}',
+  'Open a pull request': 'Buka pull request',
+  'Keep on its branch': 'Biarkan di branch-nya',
+  'Threads push their branch and open a pull request. Merging stays with you.': 'Thread mem-push branch-nya dan membuka pull request. Merge tetap Anda yang tentukan.',
+  'Threads commit and leave the branch for you to push.': 'Thread membuat commit dan membiarkan branch-nya untuk Anda push.',
+  'Merge #{0}': 'Merge #{0}',
+  'Merge #{0}…': 'Merge #{0}…',
+  'Merge pull request #{0}': 'Merge pull request #{0}',
+  'A pull request is ready to merge.': 'Sebuah pull request siap di-merge.',
 }

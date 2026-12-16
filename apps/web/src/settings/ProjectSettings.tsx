@@ -14,6 +14,7 @@ import { ownHostId } from '../hosts'
 import { errorText } from '../lib/errors'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
+import { FinishedWorkChoice } from './FinishedWorkChoice'
 import { newProjectRequest } from '../composer/newProjectDraft'
 import { showThreads } from '../sidebar/threadFilters'
 import { ManageActionsDialog } from '../WindowActions'
@@ -242,6 +243,7 @@ function ProjectCard({ row, order, onLeave }: { row: ProjectRow; order: string[]
     <>
       <ProjectCardView
         row={row}
+        finishedWork={row.repos.length > 0 && <FinishedWorkChoice projectId={project.id} name={project.name} />}
         actions={
           <Menu
             label={t('Actions for {0}', { 0: project.name })}
@@ -258,7 +260,17 @@ function ProjectCard({ row, order, onLeave }: { row: ProjectRow; order: string[]
 }
 
 /** How a project's row reads: its name, a missing folder, its path, repositories, open threads and how agents know it. */
-function ProjectCardView({ row, actions, className }: { row: ProjectRow; actions?: ReactNode; className?: string }) {
+function ProjectCardView({
+  row,
+  finishedWork,
+  actions,
+  className,
+}: {
+  row: ProjectRow
+  finishedWork?: ReactNode
+  actions?: ReactNode
+  className?: string
+}) {
   const { project } = row
   const repos = row.repos.length > 1 ? row.repos.join(', ') : row.repos.length === 1 ? t('1 repository') : null
   const threads =
@@ -287,6 +299,7 @@ function ProjectCardView({ row, actions, className }: { row: ProjectRow; actions
       <p className="m-0 truncate text-caption text-muted-foreground">
         {[repos, threads, ...known].filter(Boolean).join(' · ')}
       </p>
+      {finishedWork}
     </SettingsCard>
   )
 }

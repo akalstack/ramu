@@ -51,6 +51,7 @@ export interface SessionStarterHost
       | 'launch'
       | 'refreshProviderTools'
       | 'restoredGuidance'
+      | 'finishedWorkUpdate'
       | 'rulesUpdate'
     >,
     Pick<ProviderWaits, 'providerWait' | 'scheduleProvider'>,
@@ -76,6 +77,7 @@ export interface SessionStarterHost
   /** Moves a main thread that has compacted many times to a fresh provider session before its next turn. */
   continueFreshIfDue(id: string): Promise<void>
   rulesInstructions(): AgentService['rulesInstructions']
+  finishedWorkInstructions(): AgentService['finishedWorkInstructions']
   turnNote(): AgentService['turnNote']
   preferences(): import('@ramu/shared/types').AppPreferences | undefined
 }
@@ -321,7 +323,8 @@ export class SessionStarter {
     const restored = running ? this.host.restoredGuidance(id, text, rulesText) : null
     // A chat's standing instructions changed under its running session: the new set, once.
     const refreshed = running ? this.host.guidanceUpdate(id) : ''
-    const actualText = `${restored ?? `${refreshed}${rulesUpdate}`}${withNote}`
+    const finished = running ? this.host.finishedWorkUpdate(id, this.host.finishedWorkInstructions()?.(s)) : ''
+    const actualText = `${finished}${restored ?? `${refreshed}${rulesUpdate}`}${withNote}`
     this.host.attempted.set(id, new Set([stepKey(s.settings)]))
     this.host.attemptedAccounts.delete(id)
     this.host.lowConfidenceRetried.delete(id)

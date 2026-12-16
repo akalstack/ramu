@@ -1643,6 +1643,11 @@ export interface RamuMethods extends ArtifactMethods {
   /** With `deleteThreads`, deletes the project's threads too, archived ones included; folders on disk always stay. */
   'projects.remove'(projectId: string, options?: { deleteThreads: true }): void
   'projects.reveal'(projectId: string): void
+  'projects.finishedWork'(projectId: string): import('./types').ProjectFinishedWork
+  'projects.setFinishedWork'(
+    projectId: string,
+    choice: import('./types').FinishedWork,
+  ): import('./types').ProjectFinishedWork
   'projects.actions'(projectId: string): ProjectAction[]
   'projects.setActions'(projectId: string, actions: ProjectAction[]): ProjectAction[]
   'projects.actionSettings'(projectId: string): ProjectActionSettings
