@@ -707,6 +707,8 @@ interface RoomStart {
    * that left the line without this, as a Stop on earlier releases did, is queued again at the next service start.
    */
   stoppedAt?: number
+  /** Why its agent could not start, when it could not: kept with its brief, for Start now to try again. */
+  failed?: string
   /** The person picked its model, effort or login while it waited, so no agent changes them. */
   chosen?: true
 }
@@ -1029,8 +1031,20 @@ export class ThreadService {
       .then(() => {
         if (how === 'room') this.tellStarted(taskId)
       })
-      .catch((error: unknown) => console.error(`A thread waiting for room did not start: ${messageOf(error)}`))
+      .catch((error: unknown) => {
+        this.keepFailed(taskId, waiting, error)
+        console.error(`A thread waiting for room did not start: ${messageOf(error)}`)
+      })
       .finally(() => this.changed())
+  }
+
+  /**
+   * A start that failed keeps its brief and messages, out of the line with why: the thread can still be messaged, and
+   * Start now tries again.
+   */
+  private keepFailed(taskId: string, start: RoomStart, error: unknown): void {
+    if (!this.wantsRoom(taskId)) return
+    this.workspace.setAppState(`${ROOM_START}${taskId}`, { ...start, stoppedAt: Date.now(), failed: messageOf(error) })
   }
 
   /**
@@ -1075,6 +1089,8 @@ export class ThreadService {
 
   /** Removes a thread's clean worktree, keeping any branch that holds commits of its own; false when it stays. */
   releaseWorktree?: (taskId: string) => Promise<boolean>
+  /** Supplied by the host: whether this session follows a pull request that is still open. */
+  followsPullRequest?: (sessionId: string) => boolean
 
   /** What the host knows about a thread's work; set once the host has it. */
   deliveries?: {
@@ -1167,6 +1183,8 @@ export class ThreadService {
 
   /** What a thread waiting on `taskId` builds on once it is delivered: its branch. */
   private deliveredRef(taskId: string): string | null {
+    // A deleted thread has nothing to read: the branch it was started after is used, when it is still there.
+    if (!this.workspace.hasTask(taskId)) return null
     const binding = this.workspace.listBindings(taskId).find((entry) => entry.taskBranch)
     return binding?.taskBranch ? `refs/heads/${binding.taskBranch}` : null
   }
@@ -1372,7 +1390,7 @@ export class ThreadService {
         }
       }),
       waiting: start.stoppedAt
-        ? { kind: 'stopped' }
+        ? { kind: 'stopped', ...(start.failed ? { reason: start.failed } : {}) }
         : start.after
           ? { kind: 'thread', taskId: start.after.taskId, title: this.lookupTitle(start.after.taskId) }
           : { kind: 'room', ...(position ? { position } : {}) },
@@ -1495,7 +1513,7 @@ export class ThreadService {
   requeue(taskId: string): boolean {
     const start = this.parkedStart(taskId)
     if (!start?.stoppedAt || !this.wantsRoom(taskId)) return false
-    const { stoppedAt: _stopped, ...waiting } = start
+    const { stoppedAt: _stopped, failed: _failed, ...waiting } = start
     this.workspace.setAppState(`${ROOM_START}${taskId}`, waiting)
     this.launchWaiting(taskId)
     this.changed()
@@ -1524,7 +1542,13 @@ export class ThreadService {
     this.db.prepare('DELETE FROM app_state WHERE key = ?').run(`${ROOM_START}${taskId}`)
     this.admission?.leave(taskId)
     const messages = text.trim() ? [...(start.messages ?? []), { text, at: Date.now() }] : start.messages
-    return this.launch(taskId, { ...start, ...(messages ? { messages } : {}) }).finally(() => this.changed())
+    const asked = { ...start, ...(messages ? { messages } : {}) }
+    return this.launch(taskId, asked)
+      .catch((error: unknown) => {
+        this.keepFailed(taskId, asked, error)
+        throw error
+      })
+      .finally(() => this.changed())
   }
 
   /** Splits requests across projects and holds work a running thread already does on this host. */
@@ -6307,8 +6331,9 @@ With continue (the default), a thread with no project moves into this project wh
     if (parked?.stoppedAt)
       return {
         reason: 'stopped',
-        detail:
-          'Stopped before it started, so it is out of the line and will not start by itself. thread_update state queue puts it back when the person asks; they can also choose Start now.',
+        detail: parked.failed
+          ? `It could not start: ${parked.failed}. Its brief is kept; thread_update state queue or Start now tries again.`
+          : 'Stopped before it started, so it is out of the line and will not start by itself. thread_update state queue puts it back when the person asks; they can also choose Start now.',
       }
     if (parked?.after) {
       const title = this.lookupTitle(parked.after.taskId)
@@ -7059,6 +7084,8 @@ With continue (the default), a thread with no project moves into this project wh
     // Reopened and given nothing new since: whoever reopened it wants it open.
     if (this.lastUserSeq(session.id) <= this.workspace.getAppState<number>(`${STAYS_OPEN}${task.id}`, -1)) return false
     if (this.agents.list(task.id).some((entry) => entry.inputSummary?.count)) return false
+    // Done would pause its queue, so failing checks and review comments on its open pull request would sit unread.
+    if (this.followsPullRequest?.(session.id)) return false
     // It waits on threads of its own: one it started that is still open, or a reply to a message it sent.
     return !this.db
       .prepare(

@@ -126,10 +126,8 @@ it('offers Always allow for an MCP tool that asks, which switches the tool to Al
   expect(await remembered).toBe(true)
   expect(always).toHaveBeenCalledOnce()
 })
-it('asks before a production deploy until the thread allows them, migrating first, and never offers a lasting allow', async () => {
+it('asks before a production deploy until the thread allows them, and never offers a lasting allow', async () => {
   const s = setup()
-  const migrate = vi.fn(async () => 'Ran npm run migrate against production first.')
-  s.requests.beforeProduction = migrate
   const first = s.requests.approveProductionDeploy('session', 'vercel: deploy_to_vercel', 'Arguments: {}')
   expect(s.events.at(-1)).toMatchObject({ productionDeploy: true, approvalOnceOnly: true })
   expect(s.events.at(-1)).not.toHaveProperty('approvalAlways')
@@ -137,15 +135,10 @@ it('asks before a production deploy until the thread allows them, migrating firs
     'only be approved once',
   )
   s.requests.replyPermission('session', s.requestId(), true, undefined, 'thread')
-  expect(await first).toBe('Ran npm run migrate against production first.')
+  expect(await first).toBe(true)
   const asked = s.events.length
-  expect(await s.requests.approveProductionDeploy('session', 'Platform CLI', 'Run fly deploy')).toContain('Ran')
+  expect(await s.requests.approveProductionDeploy('session', 'Platform CLI', 'Run fly deploy')).toBe(true)
   expect(s.events.length).toBe(asked)
-  expect(migrate).toHaveBeenCalledTimes(2)
-  migrate.mockRejectedValueOnce(new Error('The migration (npm run migrate) failed.'))
-  await expect(s.requests.approveProductionDeploy('session', 'Platform CLI', 'Run fly deploy')).rejects.toThrow(
-    'Nothing was deployed',
-  )
   // Without a production deploy, a thread scope is refused like any once-only request.
   void s.requests.requestPermission('session', 'Browser', 'Read a page')
   expect(() => s.requests.replyPermission('session', s.requestId(), true, undefined, 'thread')).toThrow(

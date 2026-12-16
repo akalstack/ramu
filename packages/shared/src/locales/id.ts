@@ -1628,6 +1628,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Goals use each provider’s own /goal when it has one': 'Goal memakai /goal milik tiap penyedia bila ada',
   'Codex, Claude Code and OpenCode then continue the work in their own loop. Ramu keeps the goal, its limits and its checks, and completes it only when they pass.':
     'Codex, Claude Code, dan OpenCode lalu melanjutkan pekerjaan dalam loop mereka sendiri. Ramu tetap menyimpan goal, batas, dan pemeriksaannya, dan hanya menyelesaikannya bila pemeriksaan lolos.',
+  'Could not start: {0}': 'Tidak bisa dimulai: {0}',
   '{0}’s own /goal': '/goal milik {0}',
   'Codex’s own /goal': '/goal milik Codex',
   'Claude Code’s own /goal': '/goal milik Claude Code',
@@ -6938,14 +6939,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Deploying to production': 'Men-deploy ke produksi',
   'Rolled back production': 'Mengembalikan produksi',
   'Rolling back production': 'Mengembalikan produksi',
-  'Set up CI…': 'Siapkan CI…',
-  'Set up CI': 'Siapkan CI',
-  'Set up CI for {0}': 'Siapkan CI untuk {0}',
-  'Set up with AI': 'Siapkan dengan AI',
-  'An agent will inspect the repository, write {0}, open a pull request into {1}, and fix the workflow until CI passes.':
-    'Agen akan memeriksa repositori, menulis {0}, membuka pull request ke {1}, lalu memperbaiki workflow sampai CI lolos.',
-  '{0} already has {1}. An agent can inspect it, update the workflow in a pull request, and make sure CI passes.':
-    '{0} sudah punya {1}. Agen bisa memeriksanya, memperbarui workflow lewat pull request, dan memastikan CI lolos.',
   'A pull request adds {0}. CI runs on it before you merge.':
     'Pull request menambahkan {0}. CI berjalan di pull request itu sebelum kamu merge.',
   '{0} already has {1}.': '{0} sudah punya {1}.',
@@ -6953,10 +6946,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Menambahkan {0} lewat pull request. Pada setiap pull request dan push ke {1}, CI memasang dependensi dengan {2}, lalu menjalankan {3}.',
   'Adds {0} in a pull request. On every pull request and push to {1} it installs with {2}; the project has no lint, test or build script yet.':
     'Menambahkan {0} lewat pull request. Pada setiap pull request dan push ke {1}, CI memasang dependensi dengan {2}; proyek ini belum punya skrip lint, test, atau build.',
-  'Connect a repository to this project first.': 'Hubungkan repositori ke proyek ini dulu.',
   test: 'test',
   build: 'build',
-  'Wrote the CI workflow': 'Menulis workflow CI',
   'Review drafted': 'Review sudah didraf',
   '1 reply drafted': '1 balasan sudah didraf',
   '{0} replies drafted': '{0} balasan sudah didraf',
@@ -6965,8 +6956,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'What Ship did without asking in the last week, which you can undo while nothing came after it.':
     'Yang dilakukan Ship tanpa bertanya dalam seminggu terakhir, yang bisa kamu batalkan selama belum ada perubahan sesudahnya.',
   'Without asking': 'Tanpa bertanya',
-  'Read the CI workflow': 'Membaca workflow CI',
-  'Writing the CI workflow': 'Menulis workflow CI',
   '{0} now needs CI to pass before a pull request merges.':
     '{0} kini mewajibkan CI lulus sebelum pull request digabungkan.',
   '{0} already needs CI to pass before merging.': '{0} sudah mewajibkan CI lulus sebelum penggabungan.',
@@ -6974,7 +6963,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     '{0} punya aturan proteksi tanpa pemeriksaan wajib, jadi Ramu tidak mengubahnya. Tambahkan CI sebagai pemeriksaan wajib di pengaturan branch repositori.',
   'Require the pipeline to succeed in the project’s merge request settings on GitLab.':
     'Wajibkan pipeline berhasil di pengaturan merge request proyek di GitLab.',
-  'Require CI to pass before merging into {0}': 'Wajibkan CI lulus sebelum digabungkan ke {0}',
   CI: 'CI',
   Set: 'Sudah diatur',
   'The app reads no environment variables in .env.example or its code.':
@@ -8107,19 +8095,9 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Izinkan di thread ini berlaku sampai thread selesai atau Ramu dimulai ulang; thread lain tetap bertanya.',
   'In progress': 'Sedang berjalan',
   Skipped: 'Dilewati',
-  'Add a migrate command to ramu.json, and Ramu runs it against this database before each production deploy.':
-    'Tambahkan perintah migrate ke ramu.json, lalu Ramu menjalankannya pada database ini sebelum setiap deploy production.',
-  'Add address': 'Tambah alamat',
-  'An address is saved on this computer.': 'Sebuah alamat tersimpan di komputer ini.',
-  'Before each production deploy, Ramu runs {0} against this database.':
-    'Sebelum setiap deploy production, Ramu menjalankan {0} pada database ini.',
-  'No address is saved yet.': 'Belum ada alamat yang tersimpan.',
   'No checks on this commit yet.': 'Belum ada pemeriksaan pada commit ini.',
-  'Production database': 'Database production',
-  'Production database address': 'Alamat database production',
   'Ramu reads each deploy from the checks the Git host lists on the default branch. Connect the platform to the repository, and its deploys show here.':
     'Ramu membaca setiap deploy dari pemeriksaan yang dicantumkan Git host pada branch default. Hubungkan platform ke repositori, dan deploy-nya muncul di sini.',
-  'Replace address': 'Ganti alamat',
   'This repository is not on a Git host yet. Publish it, then connect the platform to it.':
     'Repositori ini belum ada di Git host. Publikasikan dulu, lalu hubungkan platform ke repositori itu.',
   '{0} · {1} at {2}': '{0} · {1} di {2}',
@@ -10286,8 +10264,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Installs from Ramu’s catalog; anything else asks.': 'Memasang dari katalog Ramu; selain itu tetap bertanya.',
   'A new folder with the framework’s own generator, or an existing folder added as a project.':
     'Folder baru dengan generator framework itu sendiri, atau folder yang sudah ada ditambahkan sebagai proyek.',
-  'Adds a CI workflow to the project, listed under Done by agents lately.':
-    'Menambahkan alur kerja CI ke proyek, tercantum di Dikerjakan agent baru-baru ini.',
   'Reaches someone other than the person: replies, reviews and comments on others’ pull requests, and deleting a comment.':
     'Menjangkau orang lain selain kamu: balasan, review, dan komentar di pull request milik orang lain, serta menghapus komentar.',
   'Anything anyone with the link can see.': 'Apa pun yang bisa dilihat siapa saja yang punya tautannya.',
@@ -11762,12 +11738,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'New pull request opened': 'Pull request baru dibuka',
   'Create routine': 'Buat rutinitas',
   'Every step needs its text.': 'Setiap langkah perlu teks.',
-  'Production database…': 'Database production…',
   'Rerun checks and reviews': 'Jalankan ulang check dan review',
   'Runs a pull request’s failed checks again, or a read-only review of a branch before its pull request.':
     'Menjalankan ulang check pull request yang gagal, atau review read-only sebuah branch sebelum pull request-nya dibuat.',
-  'Only when the person asked for a pull request or approved one.':
-    'Hanya jika orangnya meminta atau menyetujui pull request.',
+  'Only when the person asked for or approved a pull request, or the project’s finished work setting opens one.':
+    'Hanya jika Anda meminta atau menyetujui pull request, atau pengaturan pekerjaan selesai proyek membukanya.',
   Merges: 'Merge',
   'Merging a pull request.': 'Me-merge pull request.',
   Reviewing: 'Meninjau',
@@ -12146,4 +12121,14 @@ export const indonesian: Readonly<Record<string, string>> = {
   Rotate: 'Putar',
   'Only a test device can be turned.': 'Hanya perangkat uji yang bisa diputar.',
   'Type on the page': 'Ketik di halaman',
+  'Finished work': 'Pekerjaan selesai',
+  'Finished work in {0}': 'Pekerjaan selesai di {0}',
+  'Open a pull request': 'Buka pull request',
+  'Keep on its branch': 'Biarkan di branch-nya',
+  'Threads push their branch and open a pull request. Merging stays with you.': 'Thread mem-push branch-nya dan membuka pull request. Merge tetap Anda yang tentukan.',
+  'Threads commit and leave the branch for you to push.': 'Thread membuat commit dan membiarkan branch-nya untuk Anda push.',
+  'Merge #{0}': 'Merge #{0}',
+  'Merge #{0}…': 'Merge #{0}…',
+  'Merge pull request #{0}': 'Merge pull request #{0}',
+  'A pull request is ready to merge.': 'Sebuah pull request siap di-merge.',
 }

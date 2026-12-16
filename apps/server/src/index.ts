@@ -19,6 +19,7 @@ import {
   ciRunLogs,
   listPullRequests as listForgePullRequests,
 } from './workspace/forge'
+import { finishedWorkInstruction } from './workspace/finishedWork'
 import { NO_PROJECT_GUIDE, projectFactsText } from './workspace/projectCreate'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import { TEST_DEVICE_GUIDE, TestDevices, testDeviceList } from './testDevice/testDevices'
@@ -138,12 +139,9 @@ import { CommandWakes } from './agent/commandWakes'
 import { adoptWorktreeDefault } from './workspace/checkoutDefault'
 import { registerBackgroundWaitTools } from './agent/backgroundWaitTools'
 import { registerUserTerminalTools } from './agent/userTerminalTools'
-import { applyPendingCiProtection } from './workspace/ci/setup'
-import { ProductionMigrations } from './workspace/deploy/migrations'
 import { acceptOffer } from './toolSync'
 import { startToolDelivery } from './toolDelivery'
 import { toolOfferSchema } from '@ramu/shared/toolSync'
-import { registerCiTools } from './workspace/ci/tools'
 import { setAcpTerminalService } from './providers/acpTerminals'
 import { SqliteBackgroundTerminalHistory } from './workspace/backgroundTerminalHistory'
 import { ToolRegistry, type ToolCallHooks } from './agent/toolRegistry'
@@ -1182,9 +1180,6 @@ const shellPushes = new ShellPushes((sessionId, change) => {
             pullRequestWatches.watchCreated(session.taskId, binding.cwd, binding.repoId, pullRequest),
           )
           .catch((error: unknown) => console.error('Could not follow the opened pull request:', error))
-        void applyPendingCiProtection(workspace, session.taskId, binding.repoId, binding.cwd).catch((error: unknown) =>
-          console.error('Could not apply queued CI branch protection:', error),
-        )
       }
     }
 })
@@ -2317,6 +2312,24 @@ forgeTriggers.liveRoot = (root) => livePullRequests.isLive(root)
 pullRequestWatches.liveRoot = (root) => livePullRequests.isLive(root)
 pullRequestWatches.drafts = pullRequestDrafts
 pullRequestWatches.index = pullRequestIndex
+pullRequestWatches.ready = {
+  tell: (pr, sessionId) => {
+    const id = `ready:${pr.url}`
+    // A review notice: apps already shipped open its pull request.
+    notices.raise({
+      id,
+      kind: 'review',
+      taskId: agents.get(sessionId).taskId,
+      sessionId,
+      title: `#${pr.number} ${pr.title}`,
+      body: 'Ready to merge',
+      url: pr.url,
+      at: Date.now(),
+    })
+    void mobilePush.deliverAlert({ id, kind: 'review', body: 'A pull request is ready to merge.' }).catch(() => {})
+  },
+  settle: (url) => notices.dismiss(`ready:${url}`),
+}
 pullRequestWrites.linked = (taskId) =>
   pullRequestIndex
     .linksOf(workspace.getTask(taskId))
@@ -2510,6 +2523,10 @@ agents.rulesInstructions = (session) => {
         ? NO_PROJECT_GUIDE
         : projectFactsText(workspace.projectConfiguration(project).config)
   return [rules.instructions(project, session.provider), facts].filter(Boolean).join('\n\n') || undefined
+}
+agents.finishedWorkInstructions = (session) => {
+  const project = projectOf(session)
+  return project && project !== NO_PROJECT ? finishedWorkInstruction(workspace, project) : undefined
 }
 agents.mcpDestination = (session, settings) => {
   const project = projectOf(session)
@@ -2833,17 +2850,6 @@ ramuLink = new LinkClient({
 })
 ramuLink.onLease = (lease) => tunnels.relinked(lease)
 workspace.settingsStore?.subscribe(() => account.settingsChanged())
-/** Migrations every production deploy runs first, against the database address saved for the project. */
-const productionMigrations = new ProductionMigrations({
-  getState: (key, fallback) => workspace.getAppState(key, fallback),
-  setState: (key, value) => workspace.setAppState(key, value),
-  migrate: (projectId) => workspace.projectConfiguration(projectId).config.stack?.migrate ?? null,
-})
-agents.beforeProduction = async (session) => {
-  const project = projectOf(session)
-  const id = project && project !== NO_PROJECT ? project : null
-  return productionMigrations.beforeProduction(id, session.cwd)
-}
 const externalTools = new ExternalSessionTools(
   getMcpConnector,
   (sessionId, title, detail, signal, options) => agents.requestPermission(sessionId, title, detail, signal, options),
@@ -2957,6 +2963,7 @@ threads.quiet.waits = {
   runningHeavy: (taskId) => commandQueue.runningTasks().has(taskId),
   commands: (taskId) => terminals.listBackground(taskId),
 }
+threads.followsPullRequest = (sessionId) => pullRequestWatches.follows(sessionId)
 threads.releaseWorktree = (taskId) => releaseThreadWorktrees(taskId, false)
 threads.deliveries = {
   delivered: (taskId) => {
@@ -3354,7 +3361,6 @@ const dispatcher = createDispatcher(
     connectorTriggers,
     pullRequestWatches,
     livePullRequests,
-    migrations: productionMigrations,
     pullRequestIndex,
     lifecycleFacts,
     issues,
@@ -4092,12 +4098,16 @@ const mcpHttp = createServer(async (req, res) => {
         origin.run({ network: false }, () =>
           dispatcher.invoke('forge.pullRequestDraft', [taskId, repoId]),
         ) as Promise<PullRequestDraft>,
+      availability: async (taskId, repoId) =>
+        (
+          (await origin.run({ network: false }, () =>
+            dispatcher.invoke('forge.pullRequest', [taskId, repoId]),
+          )) as ForgeStatus
+        ).availability,
       create: (taskId, repoId, input) =>
         origin.run({ network: false }, () =>
           dispatcher.invoke('forge.createPullRequest', [taskId, repoId, input]),
-        ) as Promise<
-          ForgeStatus & { setupError?: string; ciProtection?: import('@ramu/shared/ciWorkflow').CiProtection }
-        >,
+        ) as Promise<ForgeStatus & { setupError?: string }>,
       revert: (taskId, repoId, url, projectId, settings) =>
         dispatcher.invoke('thread.beginRevert', [taskId, repoId, url, projectId, settings]) as Promise<
           import('@ramu/shared/types').PullRequestRevert
@@ -4165,7 +4175,6 @@ const mcpHttp = createServer(async (req, res) => {
         agents.requestPermission(source.id, 'Plugin', detail, signal),
       )
   }
-  registerCiTools(server, source, () => agents.get(source.id))
   if (!source.parentId) registerSecretTools(server, agents, source.id)
   if (!isReadOnlyThread(db, source.taskId)) registerScratchpadTools(server, workspace.scratchpads, source.taskId)
   // Cards belong to the thread the person reads, not to a helper's own transcript.

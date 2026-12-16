@@ -123,6 +123,7 @@ export function ParkedConversation({
   const sender = messageSender(parked.from)
   const after = parked.waiting.kind === 'thread' ? parked.waiting : null
   const stopped = parked.waiting.kind === 'stopped'
+  const failure = parked.waiting.kind === 'stopped' ? parked.waiting.reason : undefined
   const firstText = sender.kind === 'person' && sender.text ? sender.text : parked.prompt
   return (
     <View style={{ gap: space.xs, paddingTop: space.m }}>
@@ -163,11 +164,13 @@ export function ParkedConversation({
       >
         <Clock size={12} color={c.text2} />
         <T size={font.caption} tone="text2" style={{ flexShrink: 1 }}>
-          {stopped
-            ? say('Stopped before it started · not in the waiting line')
-            : after
-              ? say('Sends when it starts · after {0}', { 0: after.title })
-              : say('Sends when it starts · waiting for room')}
+          {failure
+            ? say('Could not start: {0}', { 0: failure })
+            : stopped
+              ? say('Stopped before it started · not in the waiting line')
+              : after
+                ? say('Sends when it starts · after {0}', { 0: after.title })
+                : say('Sends when it starts · waiting for room')}
         </T>
         {editing === null && !readOnly ? (
           <IconButton icon={Pencil} size={16} label={say('Edit message')} onPress={() => setEditing(parked.prompt)} />

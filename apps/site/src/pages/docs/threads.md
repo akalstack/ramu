@@ -26,6 +26,6 @@ Longer work gets a **goal**: the agent keeps going across turns, and the goal co
 
 ## Reviewing
 
-Every turn's changes are recorded. Open **Changes** to read the diff file by file and tick **Viewed**, comment inline to steer the agent, or undo the files you don't want. When the work is ready, ask the agent to push it or open a pull request. The thread then watches the pull request: **Fix checks until green** and **Address review comments** each have their own switch. A thread with several pull requests shows a **+N** count.
+Every turn's changes are recorded. Open **Changes** to read the diff file by file and tick **Viewed**, comment inline to steer the agent, or undo the files you don't want. When the work is ready, the thread opens a pull request where its project's **Finished work** setting says so (the default with a signed-in remote), or you ask for one; it merges only when you say, in chat or with **Merge** on its report card. The thread then watches the pull request: **Fix checks until green** and **Address review comments** each have their own switch. A thread with several pull requests shows a **+N** count.
 
 Full guides: [Agents](https://github.com/akalstack/ramu/blob/main/docs/guide/working-with-agents.md), [Needs you](https://github.com/akalstack/ramu/blob/main/docs/guide/needs-you.md), [Goals](https://github.com/akalstack/ramu/blob/main/docs/guide/goals.md), [Pull requests](https://github.com/akalstack/ramu/blob/main/docs/guide/git-hosting.md).

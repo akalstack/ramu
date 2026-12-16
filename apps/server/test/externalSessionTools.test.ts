@@ -65,7 +65,7 @@ function fixture() {
   const tools = new ExternalSessionTools(
     () => service,
     async () => true,
-    async () => 'Ran npm run migrate against production first.',
+    async () => true,
   )
   cleanup.push(() => tools.close())
   return { service, connection, source, tools }
@@ -202,7 +202,7 @@ it('runs a script’s calls through the same gateway, asking for each call and r
   const tools = new ExternalSessionTools(
     () => service,
     async (_session, title) => (asked.push(title), asked.length === 1),
-    async () => null,
+    async () => false,
   )
   cleanup.push(() => tools.close())
   const registry = new ToolRegistry(new McpServer({ name: 'test', version: '1' }), false)
@@ -248,7 +248,7 @@ it('lets the agent go on while the card waits, then hands it the outcome once th
         answers.push(resolve)
         options.onShown?.('request-1')
       }),
-    async () => null,
+    async () => false,
     {
       allowed: () => true,
       deliver: (_session, text, from) => {

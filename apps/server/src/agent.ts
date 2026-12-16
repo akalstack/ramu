@@ -146,6 +146,8 @@ export class AgentService {
   memoryInstructions: ((session: AgentSessionInfo) => MemoryGuidance) | undefined
   /** The user's always-on rules for a session's project and provider, labelled as the user's own. */
   rulesInstructions: ((session: AgentSessionInfo) => string | undefined) | undefined
+  /** The project's finished work setting as an instruction, supplied by the host. */
+  finishedWorkInstructions: ((session: AgentSessionInfo) => string | undefined) | undefined
   /** MCP connector connections a login cannot use yet for a chat's project, checked when a chat moves onto it. */
   mcpDestination:
     | ((
@@ -311,6 +313,7 @@ export class AgentService {
       },
       memoryInstructions: () => this.memoryInstructions,
       rulesInstructions: () => this.rulesInstructions,
+      finishedWorkInstructions: () => this.finishedWorkInstructions,
       mcpDestination: () => this.mcpDestination,
       setupOmissions: () => this.setupOmissions,
       noteRoute: (...a) => parts.router.noteRoute(...a),
@@ -360,6 +363,7 @@ export class AgentService {
       rememberSession: (...a) => parts.process.rememberSession(...a),
       refreshProviderTools: (...a) => parts.process.refreshProviderTools(...a),
       restoredGuidance: (...a) => parts.process.restoredGuidance(...a),
+      finishedWorkUpdate: (...a) => parts.process.finishedWorkUpdate(...a),
       guidanceUpdate: (...a) => parts.process.guidanceUpdate(...a),
       rulesUpdate: (...a) => parts.process.rulesUpdate(...a),
       retryQuietly: (...a) => parts.router.retryQuietly(...a),
@@ -881,11 +885,6 @@ export class AgentService {
   /** Where answered secrets are written for the agents' commands. */
   set secretFiles(files: import('./agent/secretFiles').SecretFiles) {
     this.parts.requests.secretFiles = files
-  }
-
-  /** Runs a thread's project's migrations against production before any production deploy goes out. */
-  set beforeProduction(run: UserRequests['beforeProduction']) {
-    this.parts.requests.beforeProduction = run
   }
 
   approveProductionDeploy(...args: Parameters<UserRequests['approveProductionDeploy']>) {

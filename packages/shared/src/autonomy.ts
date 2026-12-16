@@ -31,7 +31,6 @@ export type AutonomyGroupId =
   | 'settings'
   | 'installs'
   | 'projects'
-  | 'ci'
   | 'pull-requests'
   | 'archive'
   | 'people'
@@ -298,17 +297,11 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
     tools: ['project_create', 'project_add'],
   },
   {
-    id: 'ci',
-    tier: 'undo',
-    label: 'Set up CI',
-    detail: 'Adds a CI workflow to the project, listed under Done by agents lately.',
-    tools: ['ci_setup'],
-  },
-  {
     id: 'pull-requests',
     tier: 'undo',
     label: 'Open pull requests',
-    detail: 'Only when the person asked for a pull request or approved one.',
+    detail:
+      'Only when the person asked for or approved a pull request, or the project’s finished work setting opens one.',
     tools: ['pull_request_open', 'pull_request_update', 'pull_request_revert', 'pull_request_stack_rebase'],
   },
   {

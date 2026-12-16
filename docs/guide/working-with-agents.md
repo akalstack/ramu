@@ -116,6 +116,17 @@ An agent splits its own work inside its thread with `delegate`, not with new thr
 - **Limits:** at most five helpers run at once. A helper never has more access than its thread, starts no threads, helpers or sub-agents of its own, and stops when you stop the thread's turn or the thread. The agent stops one it no longer needs with `delegate_cancel`.
 - **How agents use it:** one helper by default, three to five at once only for wide read-only research, one helper changing files per area of the code, and a new helper for each review round.
 
+## Finished work
+
+Each project says what happens to a thread's finished code change, under **Settings → Projects → Finished work**:
+
+- **Open a pull request:** the thread pushes its branch and opens a pull request, one for each repository it changed. This is the default where the project has a remote you are signed in to on its hosting service.
+- **Keep on its branch:** the thread commits and leaves the branch for you. This is the default otherwise.
+
+Choosing to open pull requests approves that push and that pull request, nothing more: your access mode still asks where it would for any push, and a thread merges only when you say so, by writing "merge it" or with **Merge** on its report card. The card lists the thread's open pull requests with their checks; **Merge** (**Merge…** on the phone) shows the merge methods and what still blocks them. A thread opens nothing when it committed nothing, when its repository has no remote or you are not signed in, or when you or its brief said not to push.
+
+Once a pull request is open, the thread [watches it](git-hosting.md): **Fix checks until green** and **Address review comments** work as they do for any pull request, and you are told once when it is ready to merge. A thread started by another thread stays open while its pull request is.
+
 ## Review before pull requests
 
 Turn on **Settings → Review before pull requests** to have another model check every branch before its pull request opens. The agent commits its change and asks for the review; a read-only thread reads the same checkout in place, cannot change it, and reports back into the thread as one short message of `path:line` findings, problems first. The agent fixes what it agrees with and then opens the pull request.
@@ -307,7 +318,7 @@ Each host has **Add project…** (an existing folder, as from the project switch
 - **Manage actions…** shows, hides, orders and edits the project's window bar actions.
 - **Move up** and **Move down** change the host's project order, which the project switcher and the phone follow.
 
-**Rename**, **Names for Auto…** (other names and a description), **Production database…**, **Set up CI…**, the identity, **Connect a repository…**, **Reveal in Finder** (this computer's projects) and **Archive threads** work as they do from the project's menu. Defaults for checkouts, branch names and commits are in **Settings → Git**, and a project's `ramu.json` can set its own along with its test and build commands ([Repository settings](configuration.md#repository-settings)). Project rules are in **Settings → Permissions**.
+**Rename**, **Names for Auto…** (other names and a description), the identity, **Connect a repository…**, **Reveal in Finder** (this computer's projects) and **Archive threads** work as they do from the project's menu. Defaults for checkouts, branch names and commits are in **Settings → Git**, and a project's `ramu.json` can set its own along with its test and build commands ([Repository settings](configuration.md#repository-settings)). Project rules are in **Settings → Permissions**.
 
 ### Project icons
 
@@ -423,9 +434,7 @@ Agents draw cards with `show_ui`, which takes [A2UI](https://a2ui.org) v1.0 mess
 
 ## Deploys
 
-Threads deploy with the platform's own tools: its MCP server or its CLI in their shell. Ramu recognises a production deploy from the action itself on every path. Outside Full access it asks you, with **Allow production deploys in this thread** as the widest choice, and runs the project's migrations first. A preview follows the thread's access mode. After a push, the thread is woken once when the commit's checks (the platform's deploy included) finish. See [Deploying an app](deploy.md#deploying).
-
-`ci_setup` reads or writes the repository's CI workflow file (`.github/workflows/ci.yml` or `.gitlab-ci.yml`) in the thread's checkout — with no hardcoded stack template — before the agent commits on a branch and opens a pull request. See [Set up CI](git-hosting.md#set-up-ci).
+Threads deploy with the platform's own tools: its MCP server or its CLI in their shell. Ramu recognises a production deploy from the action itself on every path. Outside Full access it asks you, with **Allow production deploys in this thread** as the widest choice. A preview follows the thread's access mode. After a push, the thread is woken once when the commit's checks (the platform's deploy included) finish. See [Deploying an app](deploy.md#deploying).
 
 ## Rules and MCP
 

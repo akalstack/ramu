@@ -18,7 +18,6 @@ import {
   threadStarter,
   withReplySuggestion,
 } from '@ramu/shared/pullRequestRoles'
-import type { CiProtection } from '@ramu/shared/ciWorkflow'
 import type {
   AgentSettings,
   ForgeStatus,
@@ -39,7 +38,6 @@ import * as forge from '../workspace/forge'
 import type { PullRequestWrites } from './pullRequestWrites'
 import type { PullRequestIndex } from './pullRequestIndex'
 import type { PullRequestWatchService } from './pullRequestWatches'
-import { applyPendingCiProtection } from '../workspace/ci/setup'
 import { git } from '../workspace/git'
 
 const GUIDE =
@@ -89,11 +87,7 @@ const placement = {
  */
 export interface PullRequestOpener {
   draft(taskId: string, repoId: string): Promise<PullRequestDraft>
-  create(
-    taskId: string,
-    repoId: string,
-    input: PullRequestInput,
-  ): Promise<ForgeStatus & { setupError?: string; ciProtection?: CiProtection }>
+  create(taskId: string, repoId: string, input: PullRequestInput): Promise<ForgeStatus & { setupError?: string }>
   /** Reverts a merged pull request, handing a conflicted revert to a new thread (`thread.beginRevert`). */
   revert?(
     taskId: string,
@@ -102,6 +96,8 @@ export interface PullRequestOpener {
     projectId: string,
     settings: AgentSettings,
   ): Promise<PullRequestRevert>
+  /** Whether the repository's service can be used: a remote and a sign-in (`forge.pullRequest`). */
+  availability?(taskId: string, repoId: string): Promise<ForgeStatus['availability']>
   /** The stack a pull request belongs to (`forge.pullRequestStack`). */
   stack?(taskId: string, repoId: string, url: string): Promise<PullRequestStackView>
   /** Rebases a stack, handing a conflicted layer to a new thread (`thread.beginStackRebase`). */
@@ -303,6 +299,13 @@ export function registerPullRequestTools(
                 ? `Pass repository, one of: ${bindings.map((entry) => entry.repoName).join(', ')}.`
                 : 'This thread has no Git repository to open a pull request from.',
             )
+          // Said before asking the person or pushing: without a sign-in the work stays on its branch.
+          const availability = (await opener.availability?.(session.taskId, binding.repoId)) ?? 'ready'
+          if (availability !== 'ready')
+            return {
+              opened: false,
+              message: `Ramu cannot open pull requests for ${binding.repoName} (${availability}). Nothing was pushed: leave the work committed on its branch and tell the person in one line.`,
+            }
           const suggested = await opener.draft(session.taskId, binding.repoId)
           const target = base ?? suggested.base
           const newBranch = suggested.branch && target === suggested.base ? (branch ?? suggested.branch) : undefined
@@ -343,7 +346,6 @@ export function registerPullRequestTools(
             number: pr.number,
             ...(newBranch ? { branch: newBranch } : {}),
             ...(status.setupError ? { notSet: status.setupError } : {}),
-            ...(status.ciProtection ? { branchProtection: status.ciProtection } : {}),
             note: 'Linked to this thread; failing checks and review comments arrive here. Do not open it again.',
           }
         }),
@@ -557,15 +559,7 @@ export function registerPullRequestTools(
         // A pull request another thread follows stays with that thread; one not checked out here cannot be followed.
         if (watches.status(place.cwd, place.url).sessionId === null)
           await watches.watch(place.cwd, place.repoId, place.url, sessionId).catch(() => {})
-        const branchProtection =
-          typeof workspace.getAppState === 'function'
-            ? await applyPendingCiProtection(workspace, taskId, place.repoId, place.cwd)
-            : null
-        return {
-          linked: linked(),
-          following: watches.status(place.cwd, place.url).sessionId === sessionId,
-          ...(branchProtection ? { branchProtection } : {}),
-        }
+        return { linked: linked(), following: watches.status(place.cwd, place.url).sessionId === sessionId }
       }),
   )
   server.registerTool(

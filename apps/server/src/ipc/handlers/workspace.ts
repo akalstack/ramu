@@ -14,6 +14,8 @@ import { projectAgentDefaults } from '../../workspace/projectAgentDefaults'
 import { createProjectFolder } from '../../workspace/projectCreate'
 import { PROJECT_NAME, STACK_IDS, type StackId } from '@ramu/shared/stacks'
 import { z } from 'zod'
+import { projectFinishedWork, setProjectFinishedWork } from '../../workspace/finishedWork'
+import type { FinishedWork } from '@ramu/shared/types'
 import type { TouchedProjects } from '@ramu/shared/chat/touchedProjects'
 import {
   doneOrder,
@@ -745,6 +747,17 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
     'projects.reorder': {
       args: z.tuple([z.array(id).max(500)]),
       run: (ids: string[]) => workspace.reorderProjects(ids),
+    },
+    'projects.finishedWork': {
+      args: z.tuple([id]),
+      run: (p: string) => projectFinishedWork(workspace, knownProject(p)),
+    },
+    'projects.setFinishedWork': {
+      args: z.tuple([id, z.enum(['pull-request', 'branch'])]),
+      run: (p: string, choice: FinishedWork) => {
+        setProjectFinishedWork(workspace, knownProject(p), choice)
+        return projectFinishedWork(workspace, p)
+      },
     },
     'projects.setRouting': {
       args: z.tuple([id, z.array(z.string().max(80)).max(16), z.string().max(1000)]),

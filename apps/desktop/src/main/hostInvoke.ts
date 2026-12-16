@@ -48,7 +48,6 @@ const DOMAINS = new Set([
   'advisor',
   'threads',
   'deploy',
-  'ci',
   'toolSuggestions',
   'testDevices',
   'recordings',

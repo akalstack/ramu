@@ -2221,6 +2221,20 @@ describe('related threads', () => {
     expect(doneCards).toEqual([])
   })
 
+  it('keeps a thread open while it follows an open pull request', async () => {
+    await callerIn(api)
+    service.followsPullRequest = () => true
+    const out = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Explain the schema', checkout: 'worktree' }],
+    })
+    await service.tick()
+    finish('started-1', 'Opened the pull request.')
+    await service.tick()
+    await service.tick()
+    expect(submitted).toHaveLength(1)
+    expect(ws.getTask(out.started[0].threadId as string).doneAt ?? null).toBeNull()
+  })
+
   it('marks a read-only review done and archives it once its report reaches the starting thread', async () => {
     await callerIn(api)
     const out = await tools('caller').call('thread_start', {
@@ -4231,6 +4245,44 @@ describe('orchestrating threads', () => {
     expect(
       await tools('caller').call('thread_message', { threadId: second, text: 'Also update the docs.' }),
     ).toMatchObject({ sent: true, queued: true })
+  })
+
+  it('starts a waiting thread once the thread it starts after is deleted', async () => {
+    checkoutDefault = 'worktree'
+    await callerIn(api)
+    const first = (await tools('caller').call('thread_start', { threads: [{ prompt: 'Rename the field' }] })).started[0]
+      .threadId as string
+    await tools('caller').call('thread_start', { threads: [{ prompt: 'Use the renamed field', after: first }] })
+    expect(sessions.has('started-2')).toBe(false)
+    await ws.deleteTask(first, false)
+    await service.tick()
+    await vi.waitFor(() => expect(sessions.has('started-2')).toBe(true))
+  })
+
+  it('keeps the brief of a start that fails, says why, and tries again with Start now', async () => {
+    checkoutDefault = 'worktree'
+    await callerIn(api)
+    const first = (await tools('caller').call('thread_start', { threads: [{ prompt: 'Rename the field' }] })).started[0]
+      .threadId as string
+    const second = (
+      await tools('caller').call('thread_start', { threads: [{ prompt: 'Use the renamed field', after: first }] })
+    ).started[0].threadId as string
+    const listBindings = ws.listBindings.bind(ws)
+    const broken = vi.spyOn(ws, 'listBindings').mockImplementation((id) => {
+      if (id === second) throw new Error('worktree is not ready')
+      return listBindings(id)
+    })
+    await ws.deleteTask(first, false)
+    await service.tick()
+    await vi.waitFor(() =>
+      expect(service.parked(second)?.waiting).toEqual({ kind: 'stopped', reason: 'worktree is not ready' }),
+    )
+    expect(
+      await tools('caller').call('thread_message', { threadId: second, text: 'Also update the docs.' }),
+    ).toMatchObject({ sent: true })
+    broken.mockRestore()
+    expect(service.requeue(second)).toBe(true)
+    await vi.waitFor(() => expect(sessions.has('started-2')).toBe(true))
   })
 
   it('starts after a thread that works in the project’s own checkout, on the branch that checkout has out', async () => {

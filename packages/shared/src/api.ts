@@ -38,7 +38,6 @@ import type {
 } from './types/channels'
 import type { LimitRetryResult } from './chat/providerWait'
 import type { ModelViewerLabels } from './interactive'
-import type { CiPreview, CiProtection } from './ciWorkflow'
 import type { VoiceBridge } from './voice/bridge'
 import type {
   McpConnectorConnection,
@@ -1651,6 +1650,11 @@ export interface RamuMethods extends ArtifactMethods {
   /** With `deleteThreads`, deletes the project's threads too, archived ones included; folders on disk always stay. */
   'projects.remove'(projectId: string, options?: { deleteThreads: true }): void
   'projects.reveal'(projectId: string): void
+  'projects.finishedWork'(projectId: string): import('./types').ProjectFinishedWork
+  'projects.setFinishedWork'(
+    projectId: string,
+    choice: import('./types').FinishedWork,
+  ): import('./types').ProjectFinishedWork
   'projects.actions'(projectId: string): ProjectAction[]
   'projects.setActions'(projectId: string, actions: ProjectAction[]): ProjectAction[]
   'projects.actionSettings'(projectId: string): ProjectActionSettings
@@ -2068,13 +2072,6 @@ export interface RamuMethods extends ArtifactMethods {
    * was nothing to clear.
    */
   'chats.clear'(taskId: string): { cleared: boolean }
-  /** What Set up CI checks on a repository of the project, from its last fetched default branch. */
-  'ci.preview'(projectId: string, repoId: string): CiPreview
-  /**
-   * Queues "Require CI to pass before merging" for the pull request that `taskId` opens in `repoId`.
-   * Agents cannot change branch protection; the server applies it when the thread's pull request opens.
-   */
-  'ci.requireOnPullRequest'(taskId: string, projectId: string, repoId: string): void
   'forge.bitbucket'(check: boolean): BitbucketSummary
   /**
    * Checks and saves a Bitbucket API token (with its account email) or access token as the first saved Bitbucket
@@ -2129,7 +2126,7 @@ export interface RamuMethods extends ArtifactMethods {
     taskId: string,
     repoId: string,
     input: PullRequestInput,
-  ): ForgeStatus & { setupError?: string; ciProtection?: CiProtection }
+  ): ForgeStatus & { setupError?: string }
   /** An opening message that hands failing checks or open review comments to an agent. */
   'forge.pullRequestFeedback'(taskId: string, repoId: string, kind: PullRequestFeedbackKind): string
   /** The repository's pull requests in groups for the account in use; `force` skips the host's short cache. */
@@ -2699,10 +2696,6 @@ export interface RamuMethods extends ArtifactMethods {
   'agent.forgetPermission'(sessionId: string, requestId: string, scope: 'project' | 'user' | 'destination'): void
   /** Approves a new project's card, putting its folder in `parent`; that folder is where the next project goes too. */
   'agent.createProjectIn'(sessionId: string, requestId: string, parent: string): void
-  /** The migrate command a production deploy runs first, and whether the production database address is saved. */
-  'deploy.migrations'(projectId: string): { command: string | null; addressSaved: boolean }
-  /** Saves the production database address for migrations, or forgets it with null. */
-  'deploy.setProductionDatabase'(projectId: string, address: string | null): void
   'agent.replyQuestion'(sessionId: string, requestId: string, answers: Record<string, string>): void
   'agent.replyElicitation'(
     sessionId: string,
