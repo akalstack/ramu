@@ -12,6 +12,7 @@ import { SkillsSection } from './SkillsSection'
 import { ProviderFound } from './ProviderFound'
 import { BrowseSection } from '../plugins/BrowseSection'
 import { toolTabCounts } from './toolCounts'
+import { ChangeNotice } from './ChangeNotice'
 import { useToolSettingsTarget, type ToolSettingsSection } from './openToolSettings'
 
 /**
@@ -128,6 +129,7 @@ export function CustomizePage() {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="min-h-0 flex-1 overflow-y-auto scroll-fade-y">
           <div className="@container mx-auto flex w-full max-w-[920px] min-w-0 flex-col px-8 pt-6 pb-10">
+            <ChangeNotice page={page} />
             {page === 'browse' && <BrowseSection plugin={asked?.plugin ?? null} onTaken={taken} onOpen={setPage} />}
             {page === 'connectors' && <BuiltInConnectors open={item} add={add} onTaken={taken} />}
             {page === 'mcp' && <McpSection open={item} add={addServer} onTaken={taken} />}

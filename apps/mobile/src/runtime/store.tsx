@@ -174,6 +174,8 @@ import type { Attachment } from '@ramu/shared/types'
 import { settleLater } from './laterStart'
 import { DONE_PAGE, doneCursor, isDoneThread, threadListOptions } from '@ramu/shared/doneThreads'
 import { heldThreads } from './archivedThreads'
+import { chatSettings } from './chatSettings'
+import { threadSettings } from '@ramu/shared/chat/threadSettings'
 
 // A request that carries a sealed host's token travels sealed; everything else goes as it is.
 const expoFetch = phoneSealed.fetch(nativeFetch as unknown as typeof globalThis.fetch)
@@ -1185,10 +1187,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           sessionId: session?.id ?? null,
           projectId: task.projectId === STANDALONE ? STANDALONE : scoped(id, task.projectId),
           computerId: id,
-          provider: session?.provider ?? 'claude-code',
-          model: session?.settings.model ?? '',
-          effort: session?.settings.effort ?? '',
-          settings: session?.settings,
+          ...chatSettings(threadSettings({ session: session?.settings, listed: task.startSettings })),
           preview: text && 'text' in text ? visibleText(text.text).slice(-140) : '',
           lastReply: reply?.kind === 'text' ? replyPreview(reply.text) : '',
           status: task.status,

@@ -41,6 +41,7 @@ export function AgentControls({
   running = false,
   showAccess = true,
   trailing,
+  loginPending = false,
 }: {
   settings: AgentSettings
   current?: AgentSettings
@@ -49,6 +50,8 @@ export function AgentControls({
   running?: boolean
   showAccess?: boolean
   trailing?: React.ReactNode
+  /** The thread has not started yet; see `ModelBar`. */
+  loginPending?: boolean
 }) {
   useLanguage()
   // A login belongs to one provider: another provider starts on its own first login.
@@ -59,7 +62,14 @@ export function AgentControls({
   }
   return (
     <div className="agent-controls flex items-center flex-wrap gap-[4px_8px] w-full min-w-0">
-      <ModelBar settings={settings} current={current} onChange={changeModel} disabled={disabled} running={running} />
+      <ModelBar
+        settings={settings}
+        current={current}
+        onChange={changeModel}
+        disabled={disabled}
+        running={running}
+        loginPending={loginPending}
+      />
       <ReportShownModel settings={settings} />
       <div className="agent-control-options [&_.control-btn]:min-h-7 [&_.control-btn]:text-control flex items-center flex-wrap gap-[4px_8px]">
         {showAccess && <AccessMenu settings={settings} onChange={onChange} disabled={disabled} />}

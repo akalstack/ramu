@@ -1,5 +1,5 @@
+import { assertAdminister } from '../administer'
 import { z } from 'zod'
-import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 import { id } from '../schemas'
 import type { RegisterHandlers } from '../types'
 
@@ -13,7 +13,7 @@ export const registerDeployHandlers: RegisterHandlers = (ctx) => {
     return service
   }
   const administrate = () => {
-    if (ctx.host.canAdministerIntegrations?.() !== true) throw new Error(ADMINISTER_REFUSAL)
+    assertAdminister(ctx.host)
   }
   const project = (projectId: string) => {
     const found = ctx.workspace.listProjects().find((entry) => entry.id === projectId)

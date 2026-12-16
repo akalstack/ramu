@@ -109,8 +109,11 @@ export function RepositoryPicker({
                   disabled={syncing}
                   onClick={() => onChange(binding.repoId)}
                 >
-                  <Check className={binding.repoId === value ? 'shrink-0' : 'invisible shrink-0'} aria-hidden="true" />
                   <span className="truncate">{binding.repoName}</span>
+                  <Check
+                    className={binding.repoId === value ? 'ml-auto shrink-0' : 'invisible ml-auto shrink-0'}
+                    aria-hidden="true"
+                  />
                 </Button>
                 <div className="min-w-0 flex-[2]">
                   {result.data ? (

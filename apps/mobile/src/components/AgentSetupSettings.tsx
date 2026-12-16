@@ -8,7 +8,7 @@ import { setupFromText, setupReachText, type ProjectSetup, type McpConnectorMana
 import type { Memory } from '@ramu/shared/types'
 import { isPersonal, personalMemoryPlan, type HostMemories } from '@ramu/shared/personalMemory'
 import { matchesWords, searchWords } from '@ramu/shared/listView'
-import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
+import { administerRefusal, type AdministerBlock } from '@ramu/shared/devicePermissions'
 import { messageOf, optimistic } from '../runtime/customize'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
@@ -35,7 +35,9 @@ export function AgentSetupSettings({ hostId, kind }: { hostId: string; kind: 'mc
   // Every project unless one is picked, as on the desktop: a project is where its own servers and exceptions show.
   const [projectId, setProjectId] = useState<string | null>(null)
   const [setup, setSetup] = useState<ProjectSetup | null>(null)
-  const [mcp, setMcp] = useState<(McpConnectorManagement & { canAdminister: boolean }) | null>(null)
+  const [mcp, setMcp] = useState<
+    (McpConnectorManagement & { canAdminister: boolean; administerBlock?: AdministerBlock }) | null
+  >(null)
   const [error, setError] = useState('')
   const [flips, setFlips] = useState<Record<string, boolean>>({})
   const runtime = useRef(store)
@@ -143,7 +145,7 @@ export function AgentSetupSettings({ hostId, kind }: { hostId: string; kind: 'mc
       {/* Sharing a skill takes more than changing one; for servers, Customize says so above its list. */}
       {kind === 'skills' && mcp && !canAdminister && store.mayUse(hostId, 'settings') ? (
         <T size={font.control} tone="text2" style={{ paddingHorizontal: space.l }}>
-          {t(ADMINISTER_REFUSAL)}
+          {t(administerRefusal(mcp.administerBlock))}
         </T>
       ) : null}
       {error ? <ActionError style={{ paddingHorizontal: space.l }}>{error}</ActionError> : null}

@@ -1,3 +1,4 @@
+import { assertAdminister } from '../administer'
 import { z } from 'zod'
 import { BROWSER_INPUT_KEY, BROWSER_ZOOM_LEVELS } from '@ramu/shared/browserBridge'
 import type { RegisterHandlers } from '../types'
@@ -6,7 +7,6 @@ import { saveBrowserDownload } from '../../browser/download'
 import { readBrowserUpload } from '../../browser/upload'
 import { DesktopBrowserViewer, type BrowserViewerBackend } from '../../browser/desktopViewer'
 import { IMPORT_SOURCE_IDS } from '../../browser/chromiumBrowsers'
-import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 
 const NO_TRANSFERS =
   'The desktop browser cannot send or receive files from a phone yet. Use the browser on the computer for file transfers.'
@@ -69,7 +69,7 @@ export const registerHostBrowserHandlers: RegisterHandlers = ({
     return ready()
   }
   const admin = () => {
-    if (!host.canAdministerIntegrations?.()) throw new Error(ADMINISTER_REFUSAL)
+    assertAdminister(host)
     return ready()
   }
   // Importing reads another browser's saved sign-ins, which the OS guards with a keychain prompt on this host.

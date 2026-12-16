@@ -9,7 +9,7 @@ import {
   type ConnectorListing,
   type InstalledConnector,
 } from '@ramu/shared/builtInConnectors'
-import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
+import { administerRefusal, type AdministerBlock } from '@ramu/shared/devicePermissions'
 import { mcpLogins, type WaitingTool } from '@ramu/shared/toolSync'
 import { useSay } from '../i18n'
 import { optimistic, messageOf } from '../runtime/customize'
@@ -39,6 +39,7 @@ export function ConnectorSettings({ hostId, ask, onTaken }: { hostId: string } &
   const [listings, setListings] = useState<ConnectorListing[]>([])
   const [waiting, setWaiting] = useState<WaitingTool[]>([])
   const [canAdminister, setCanAdminister] = useState(false)
+  const [block, setBlock] = useState<AdministerBlock | undefined>()
   const [error, setError] = useState('')
   const [flips, setFlips] = useState<Record<string, boolean>>({})
   const [openId, setOpenId] = useState<string | null>(null)
@@ -59,7 +60,10 @@ export function ConnectorSettings({ hostId, ask, onTaken }: { hostId: string } &
     )
     void runtime.current.invoke(hostId, 'connectors.available').then(setListings, () => {})
     void runtime.current.invoke(hostId, 'mcpConnectors.status').then(
-      (status) => setCanAdminister(status.canAdminister),
+      (status) => {
+        setCanAdminister(status.canAdminister)
+        setBlock(status.administerBlock)
+      },
       () => {},
     )
   }, [hostId])
@@ -286,6 +290,7 @@ export function ConnectorSettings({ hostId, ask, onTaken }: { hostId: string } &
             enabled={flips[open.id] ?? open.enabled}
             partOn={(server, on) => flips[`${open.id}:${server}`] ?? on}
             canAdminister={canAdminister}
+            refusal={administerRefusal(block)}
             busy={busy !== null}
             signInFailed={signInFailed?.connectorId === open.id ? signInFailed : null}
             onEnabled={(value) => toggle(open, value)}
@@ -309,6 +314,7 @@ function ConnectorDetail({
   enabled,
   partOn,
   canAdminister,
+  refusal,
   busy,
   signInFailed,
   onEnabled,
@@ -321,6 +327,8 @@ function ConnectorDetail({
   enabled: boolean
   partOn: (server: string, on: boolean) => boolean
   canAdminister: boolean
+  /** Why changes are off here, in the host's words. */
+  refusal: string
   busy: boolean
   signInFailed: { slot: string; message: string } | null
   onEnabled: (enabled: boolean) => void
@@ -341,7 +349,7 @@ function ConnectorDetail({
       <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l }}>
         {connector.description}
       </T>
-      <SheetGroup footer={canAdminister ? undefined : say(ADMINISTER_REFUSAL)}>
+      <SheetGroup footer={canAdminister ? undefined : say(refusal)}>
         <SheetOption
           title={!enabled ? say('Off') : waitingForKey ? say('Waiting for its key') : say('On')}
           help={

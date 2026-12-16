@@ -11,7 +11,12 @@ import {
 } from '@ramu/contracts'
 import { PROOF_HEADER } from '@ramu/shared/deviceProof'
 import { viewerMayInvoke } from '@ramu/shared/viewerAccess'
-import { permissionFor, permissionRefusal, type DevicePermission } from '@ramu/shared/devicePermissions'
+import {
+  permissionFor,
+  permissionRefusal,
+  type AdministerBlock,
+  type DevicePermission,
+} from '@ramu/shared/devicePermissions'
 import { hostProof } from '@ramu/shared/hostProof'
 import type { DeviceInfo, DeviceStore } from './devices'
 import { PAIR_REQUEST_PATH, PAIR_REVEAL_PATH, PAIR_WAIT_PATH } from '@ramu/shared/pairRequest'
@@ -110,32 +115,63 @@ const SEALED_ONLY_MESSAGE =
 const carriesToken = (path: string | undefined) =>
   path === PAIR_PATH || path === RENEW_PATH || path === SOCKET_PATH || path === '/session'
 
-export function encryptedConnection(socket: { encrypted?: boolean; remoteAddress?: string } | undefined): boolean {
+/** An address without an IPv4-in-IPv6 prefix or an interface zone, so the two ends of a connection compare. */
+const bare = (address: string) =>
+  address
+    .replace(/^::ffff:/i, '')
+    .replace(/%.*$/, '')
+    .toLowerCase()
+
+export function encryptedConnection(
+  socket: { encrypted?: boolean; remoteAddress?: string; localAddress?: string } | undefined,
+): boolean {
   if (!socket) return false
   if (socket.encrypted) return true
   const address = socket.remoteAddress ?? ''
-  return LOOPBACK.test(address) || TAILSCALE.test(address)
+  if (LOOPBACK.test(address) || TAILSCALE.test(address)) return true
+  // A page opened on this computer through its own network address (its LAN IP or `name.local`) is still this
+  // computer: the connection ends where it began and never crosses the network, so nobody else can read it.
+  const local = socket.localAddress ? bare(socket.localAddress) : ''
+  return !!address && !!local && bare(address) === local
+}
+
+/** This network's own addresses: RFC 1918, link-local, and IPv6 unique-local and link-local. */
+const PRIVATE_NETWORK = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|f[cd][0-9a-f]{2}:|fe[89ab][0-9a-f]:)/i
+
+/**
+ * Whether an unencrypted connection may still set up this host, because its owner chose to trust this network: they
+ * let devices on it connect and accepted that Ramu does not encrypt that. Only a device on the network itself counts,
+ * never one arriving from outside it (a tunnel reaches this host from loopback, not from one of these addresses).
+ */
+export function trustedNetworkConnection(
+  socket: { remoteAddress?: string } | undefined,
+  setting: { enabled: boolean; acceptUnencrypted: boolean },
+): boolean {
+  if (!setting.enabled || !setting.acceptUnencrypted) return false
+  return PRIVATE_NETWORK.test(bare(socket?.remoteAddress ?? ''))
 }
 
 /**
- * Whether a caller may set up this host's providers, accounts, keys and connections. The person here always may. From
- * another device it takes full access, that device's Change settings permission, and an encrypted connection, since
- * these calls carry sign-ins and keys; a key sent is stored here and never shown again.
+ * Why a caller may not set up this host's providers, accounts, keys and connections, or null when it may. The person
+ * here always may. From another device it takes full access, that device's Change settings permission, and an
+ * encrypted connection or a network its owner trusts, since these calls carry sign-ins and keys; a key sent is stored here and never shown again.
+ * Anything that is not a paired owner device counts as view-only here.
  */
-export function mayAdministerIntegrations(
-  caller: { network: boolean; device?: DeviceInfo; encrypted?: boolean },
+export function administerBlock(
+  caller: { network: boolean; device?: DeviceInfo; encrypted?: boolean; trustedNetwork?: boolean },
   allows: (deviceId: string, permission: DevicePermission) => boolean,
-): boolean {
-  if (!caller.network) return true
+): AdministerBlock | null {
+  if (!caller.network) return null
   const device = caller.device
-  return (
-    !!device &&
-    device.kind !== 'host' &&
-    device.role !== 'viewer' &&
-    caller.encrypted === true &&
-    allows(device.id, 'settings')
-  )
+  if (!device || device.kind === 'host' || device.role === 'viewer') return 'viewer'
+  if (caller.encrypted !== true && caller.trustedNetwork !== true) return 'unencrypted'
+  return allows(device.id, 'settings') ? null : 'permission'
 }
+
+export const mayAdministerIntegrations = (
+  caller: { network: boolean; device?: DeviceInfo; encrypted?: boolean; trustedNetwork?: boolean },
+  allows: (deviceId: string, permission: DevicePermission) => boolean,
+): boolean => administerBlock(caller, allows) === null
 
 /** What this device is told about its own access so clients can hide actions the server would refuse. Advisory only. */
 export const accessOf = (device: DeviceInfo | undefined): 'owner' | 'viewer' =>

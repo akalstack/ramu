@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { useLocalSearchParams } from 'expo-router'
-import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
+import { ADMINISTER_BLOCK_NOTE, ADMINISTER_REFUSAL, type AdministerBlock } from '@ramu/shared/devicePermissions'
 import { Lock } from '../icons'
 import { useSay } from '../i18n'
 import { canWriteHost } from '../runtime/viewerAccess'
@@ -20,21 +20,21 @@ import { AgentSetupSettings } from '../components/AgentSetupSettings'
 type Part = 'browse' | 'connectors' | 'mcp' | 'skills'
 const PARTS: readonly Part[] = ['browse', 'connectors', 'mcp', 'skills']
 
-/** Whether the host lets this device change connections and plugins; null until it has answered. */
+/** Whether the host lets this device change connections and plugins, and why not; null until it has answered. */
 function useMayAdminister(hostId: string, permitted: boolean) {
   const store = useStore()
   const online = store.isOnline(hostId)
-  const [answer, setAnswer] = useState<{ hostId: string; may: boolean } | null>(null)
+  const [answer, setAnswer] = useState<{ hostId: string; may: boolean; block?: AdministerBlock } | null>(null)
   const latest = useRef(store)
   latest.current = store
   useEffect(() => {
     if (!online) return
     void latest.current.invoke(hostId, 'mcpConnectors.status').then(
-      (status) => setAnswer({ hostId, may: status.canAdminister }),
+      (status) => setAnswer({ hostId, may: status.canAdminister, block: status.administerBlock }),
       () => {},
     )
   }, [hostId, online, permitted])
-  return online && answer?.hostId === hostId ? answer.may : null
+  return online && answer?.hostId === hostId ? answer : null
 }
 
 /**
@@ -53,7 +53,8 @@ export default function CustomizeScreen() {
   const computer = computers.find((entry) => entry.id === selected)
   // Without the host's Change settings permission the skills read only, with a request instead of saves it would refuse.
   const locked = !mayUse(selected, 'settings')
-  const canAdminister = useMayAdminister(selected, !locked)
+  const administer = useMayAdminister(selected, !locked)
+  const canAdminister = administer?.may ?? null
   // Said once, above the lists it applies to: every part but Skills, whose own changes need only the permission.
   const refused = isOnline(selected) && computer?.access !== 'viewer' && locked
   const asked = ask?.section === part ? ask : null
@@ -92,7 +93,9 @@ export default function CustomizeScreen() {
           </View>
         ) : canAdminister === false && part !== 'skills' ? (
           <View style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
-            <Notice icon={Lock}>{say(ADMINISTER_REFUSAL)}</Notice>
+            <Notice icon={Lock}>
+              {say(administer?.block ? ADMINISTER_BLOCK_NOTE[administer.block] : ADMINISTER_REFUSAL)}
+            </Notice>
           </View>
         ) : null}
         {part === 'browse' ? (

@@ -45,7 +45,7 @@ import {
 } from '@ramu/shared/chat/threadReport'
 import { pullRequestRepo, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { holdWaitText } from '@ramu/shared/chat/threadStatus'
-import { leadProvider, startedState, threadModelWords } from '@ramu/shared/chat/threadCard'
+import { cardAgent, leadProvider, startedState, threadModelWords } from '@ramu/shared/chat/threadCard'
 import { providerName } from '@ramu/shared/providers/providers'
 import { ProviderIcon } from '../../../models/ProviderIcon'
 import type {
@@ -269,8 +269,9 @@ export function ThreadsStartedCard({ threads, request }: { threads: StartedThrea
                 .join(' · ')
             : ''
           const name = task?.title || thread.title
-          const provider = leadProvider(task, thread.provider)
-          const model = threadModelWords({ name, model: thread.model, effort: thread.effort, provider }, t)
+          const agent = cardAgent(task, thread)
+          const provider = agent.provider
+          const model = threadModelWords({ name, model: agent.model, effort: agent.effort, provider }, t)
           // One line: where it runs and on what, then what is left to say; the state word stands at the end.
           const details: ReactNode[] = [
             thread.projectName,

@@ -1668,7 +1668,11 @@ export interface RamuMethods extends ArtifactMethods {
   'providers.accountEmails'(): Promise<Record<string, Record<string, string>>>
   /** Each login's sign-in email and whether it uses an API key, by provider and account, for naming logins. */
   'providers.accountLogins'(): Promise<Record<string, Record<string, AccountLogin>>>
-  'mcpConnectors.status'(): McpConnectorManagement & { canAdminister: boolean }
+  'mcpConnectors.status'(): McpConnectorManagement & {
+    canAdminister: boolean
+    /** Why not, when not: older hosts leave it out. */
+    administerBlock?: import('./devicePermissions').AdministerBlock
+  }
   'mcpConnectors.save'(
     input: Omit<McpConnectorConnection, 'id' | 'hostId' | 'revision'>,
     connectionId?: string,
