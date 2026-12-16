@@ -440,13 +440,35 @@ export class ComputerSession {
    * picture: a person acts on what they see, and a slow app snapshot is no reason to swallow their click.
    */
   async humanInput(deviceId: string, generation: number, action: ComputerAction) {
+    await this.admitPerson(deviceId, generation, action.kind !== 'move')
+    validateAction(action, Infinity, Infinity)
+    this.claims?.take(claimKey(this.runtime.id, this.grant.target), this)
+    try {
+      this.publish(await this.backend.perform(this.grant.target, action, { byPerson: true }), this.lease.generation)
+    } catch (error) {
+      throw this.personFailure(error)
+    }
+  }
+
+  /** Other things the person does to the screen itself, such as turning a device, under the same control rules. */
+  async humanDoes(deviceId: string, generation: number, work: () => Promise<unknown>) {
+    await this.admitPerson(deviceId, generation, true)
+    this.claims?.take(claimKey(this.runtime.id, this.grant.target), this)
+    try {
+      await work()
+    } catch (error) {
+      throw this.personFailure(error)
+    }
+  }
+
+  private async admitPerson(deviceId: string, generation: number, takes: boolean) {
     this.alive()
     if (!this.grant.input) refuse('Input is not granted for this computer.')
     // A session nobody drives, or one this device held before it went away, is the person's at their first input: no
     // Take control step. A pointer passing over the screen is not one, and a screen they handed back waits for Take over.
     // It carries the generation that taking it started.
     const owner = this.lease.controller
-    const free = takenByUse(this.lease) && action.kind !== 'move'
+    const free = takenByUse(this.lease) && takes
     if (free || (owner.kind === 'human' && owner.deviceId === deviceId && this.lease.paused)) {
       this.takeControl(deviceId)
       generation = this.lease.generation
@@ -455,20 +477,17 @@ export class ComputerSession {
     if (!admitted.ok) return refuse(COMPUTER_REFUSALS[admitted.refused])
     if (!humanInputReady(this.lease)) refuse(COMPUTER_INPUT_BUSY)
     this.humanAt = this.now()
-    validateAction(action, Infinity, Infinity)
     // The person at the computer outranks a remote controller.
     await this.yieldToLocalInput(deviceId)
-    this.claims?.take(claimKey(this.runtime.id, this.grant.target), this)
-    try {
-      this.publish(await this.backend.perform(this.grant.target, action, { byPerson: true }), this.lease.generation)
-    } catch (error) {
-      if (error instanceof ComputerNotRun) throw new ComputerRefusal(error.message)
-      const message = error instanceof Error ? error.message : String(error)
-      // A missing grant is something the person can fix; any other failure's detail is a tool's, kept in the log.
-      if (message === SCREEN_ERRORS.accessibility) throw new ComputerRefusal(message)
-      console.warn(`[computer] input: ${message}`)
-      throw new ComputerRefusal(SCREEN_ERRORS.input)
-    }
+  }
+
+  private personFailure(error: unknown) {
+    if (error instanceof ComputerNotRun) return new ComputerRefusal(error.message)
+    const message = error instanceof Error ? error.message : String(error)
+    // A missing grant is something the person can fix; any other failure's detail is a tool's, kept in the log.
+    if (message === SCREEN_ERRORS.accessibility) return new ComputerRefusal(message)
+    console.warn(`[computer] input: ${message}`)
+    return new ComputerRefusal(SCREEN_ERRORS.input)
   }
 
   /** Only the device in control learns whether a text field has focus, and only its kind. */

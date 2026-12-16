@@ -1,3 +1,4 @@
+import { noGoalMode } from '../agent/goals'
 import { PROJECT_CONFIG_SCHEMA_URL } from '@ramu/shared/projectConfig'
 import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
 import { reportKind } from '@ramu/shared/chat/threadReports'
@@ -684,7 +685,7 @@ const DELIVERY_NOTES: Record<MessageDelivery, string> = {
   started: 'It started a new turn.',
 }
 
-const UPDATE_DESCRIPTION = `Change a thread this one may change (itself, the threads it started, or any thread here when the person asks): its state, title, place in the line for room, and, while it still waits to start, its brief, model and effort. One call may change several. state done and open act as thread_done and thread_reopen (open also brings back an archived thread); cancel takes a thread still waiting to start out of the line, marked done, and the person sees it with Undo; queue puts a start that a Stop took out of the line back in it, only when the person asks after that Stop. Only the person starts a waiting thread ahead of the host's pressure (Start now) and archives threads. Changing a running thread's work is a message (thread_message), not an update. goal resume resumes the paused goals of threads you started (threadIds takes several; a message alone does not resume one): only the thread that started them, on this host, and never past a turn or usage limit. One the person paused or stopped resumes only when they ask you in this conversation, never on your own or on another agent's request; its history says you resumed it. reportTo moves a thread's reports to another thread: the thread then shows under it and its next report goes there. The thread that started it, or another thread when the person asks, may move it. reportBack false lets a thread this one started or follows go as the person's own, exactly as their Stop reporting back does: it stops reporting here. follow sends every later report to a chat or another thread too, as the person's Follow in chat does; only when the person asked to keep hearing from that thread.`
+const UPDATE_DESCRIPTION = `Change a thread this one may change (itself, the threads it started, or any thread here when the person asks): its state, title, place in the line for room, and, while it still waits to start, its brief, model and effort. One call may change several. state done and open act as thread_done and thread_reopen (open also brings back an archived thread); cancel takes a thread still waiting to start out of the line, marked done, and the person sees it with Undo; queue puts a start that a Stop took out of the line back in it, only when the person asks after that Stop. Only the person starts a waiting thread ahead of the host's pressure (Start now) and archives threads. Changing a running thread's work is a message (thread_message), not an update. goal resume resumes the paused goals of threads you started (threadIds takes several; a message alone does not resume one): only the thread that started them, on this host, and never past a usage limit. One the person paused or stopped resumes only when they ask you in this conversation, never on your own or on another agent's request; its history says you resumed it. reportTo moves a thread's reports to another thread: the thread then shows under it and its next report goes there. The thread that started it, or another thread when the person asks, may move it. reportBack false lets a thread this one started or follows go as the person's own, exactly as their Stop reporting back does: it stops reporting here. follow sends every later report to a chat or another thread too, as the person's Follow in chat does; only when the person asked to keep hearing from that thread.`
 
 /** What a waiting start needs once there is room: the agent's start and the finish line it was given. */
 interface RoomStart {
@@ -707,6 +708,8 @@ interface RoomStart {
    * that left the line without this, as a Stop on earlier releases did, is queued again at the next service start.
    */
   stoppedAt?: number
+  /** Why its agent could not start, when it could not: kept with its brief, for Start now to try again. */
+  failed?: string
   /** The person picked its model, effort or login while it waited, so no agent changes them. */
   chosen?: true
 }
@@ -1029,8 +1032,20 @@ export class ThreadService {
       .then(() => {
         if (how === 'room') this.tellStarted(taskId)
       })
-      .catch((error: unknown) => console.error(`A thread waiting for room did not start: ${messageOf(error)}`))
+      .catch((error: unknown) => {
+        this.keepFailed(taskId, waiting, error)
+        console.error(`A thread waiting for room did not start: ${messageOf(error)}`)
+      })
       .finally(() => this.changed())
+  }
+
+  /**
+   * A start that failed keeps its brief and messages, out of the line with why: the thread can still be messaged, and
+   * Start now tries again.
+   */
+  private keepFailed(taskId: string, start: RoomStart, error: unknown): void {
+    if (!this.wantsRoom(taskId)) return
+    this.workspace.setAppState(`${ROOM_START}${taskId}`, { ...start, stoppedAt: Date.now(), failed: messageOf(error) })
   }
 
   /**
@@ -1075,6 +1090,8 @@ export class ThreadService {
 
   /** Removes a thread's clean worktree, keeping any branch that holds commits of its own; false when it stays. */
   releaseWorktree?: (taskId: string) => Promise<boolean>
+  /** Supplied by the host: whether this session follows a pull request that is still open. */
+  followsPullRequest?: (sessionId: string) => boolean
 
   /** What the host knows about a thread's work; set once the host has it. */
   deliveries?: {
@@ -1167,6 +1184,8 @@ export class ThreadService {
 
   /** What a thread waiting on `taskId` builds on once it is delivered: its branch. */
   private deliveredRef(taskId: string): string | null {
+    // A deleted thread has nothing to read: the branch it was started after is used, when it is still there.
+    if (!this.workspace.hasTask(taskId)) return null
     const binding = this.workspace.listBindings(taskId).find((entry) => entry.taskBranch)
     return binding?.taskBranch ? `refs/heads/${binding.taskBranch}` : null
   }
@@ -1372,7 +1391,7 @@ export class ThreadService {
         }
       }),
       waiting: start.stoppedAt
-        ? { kind: 'stopped' }
+        ? { kind: 'stopped', ...(start.failed ? { reason: start.failed } : {}) }
         : start.after
           ? { kind: 'thread', taskId: start.after.taskId, title: this.lookupTitle(start.after.taskId) }
           : { kind: 'room', ...(position ? { position } : {}) },
@@ -1495,7 +1514,7 @@ export class ThreadService {
   requeue(taskId: string): boolean {
     const start = this.parkedStart(taskId)
     if (!start?.stoppedAt || !this.wantsRoom(taskId)) return false
-    const { stoppedAt: _stopped, ...waiting } = start
+    const { stoppedAt: _stopped, failed: _failed, ...waiting } = start
     this.workspace.setAppState(`${ROOM_START}${taskId}`, waiting)
     this.launchWaiting(taskId)
     this.changed()
@@ -1524,7 +1543,13 @@ export class ThreadService {
     this.db.prepare('DELETE FROM app_state WHERE key = ?').run(`${ROOM_START}${taskId}`)
     this.admission?.leave(taskId)
     const messages = text.trim() ? [...(start.messages ?? []), { text, at: Date.now() }] : start.messages
-    return this.launch(taskId, { ...start, ...(messages ? { messages } : {}) }).finally(() => this.changed())
+    const asked = { ...start, ...(messages ? { messages } : {}) }
+    return this.launch(taskId, asked)
+      .catch((error: unknown) => {
+        this.keepFailed(taskId, asked, error)
+        throw error
+      })
+      .finally(() => this.changed())
   }
 
   /** Splits requests across projects and holds work a running thread already does on this host. */
@@ -2888,7 +2913,7 @@ With continue (the default), a thread with no project moves into this project wh
     if (goal.status === 'blocked')
       throw new Error('Its goal is blocked, not paused: send it what it needs with thread_message, which resumes it.')
     if (goal.status === 'turn-limit')
-      throw new Error('Its goal is at its turn limit; only the person allows more turns.')
+      throw new Error('Its goal stopped at the turn limit an earlier release set; only the person resumes it.')
     if (isLimitHold(goal))
       throw new Error('Its goal waits on a provider usage limit and continues at the reset by itself.')
     if (!this.answersPerson(sessionId, caller.taskId, goal.pausedAt ?? goal.updatedAt))
@@ -5556,6 +5581,8 @@ With continue (the default), a thread with no project moves into this project wh
     const groupId = options.groupId ?? randomUUID()
     const titles = planned.map((entry) => entry.title?.trim() || titleOf(entry.prompt))
     const started: StartedThread[] = []
+    // Why a thread asked for with a goal has none, by its place in the list.
+    const goalNotes = new Map<number, string>()
     for (const [index, planEntry] of planned.entries()) {
       const title = titles[index]!
       const requestId = `thread-start:${groupId}:${index}`
@@ -5626,10 +5653,18 @@ With continue (the default), a thread with no project moves into this project wh
         const carried =
           entry.bringChanges && options.source ? await this.carryChanges(options.source.taskId, task.id) : ''
         // A thread given a goal is told so, or it reads its brief as open-ended work and sets a second goal of its own.
-        const givenGoal =
-          entry.goal?.trim() && !entry.readOnly && this.agents.goalPreferences().mode !== 'manual'
-            ? `\n\n${GIVEN_GOAL}`
-            : ''
+        const goal = entry.readOnly ? undefined : entry.goal?.trim()
+        const provider = (entry.settings ?? options.settings).provider
+        const noGoal = !!goal && !this.agents.supportsGoals(provider)
+        if (noGoal) goalNotes.set(index, noGoalMode(providerName(provider)))
+        const givenGoal = !goal
+          ? ''
+          : noGoal
+            ? // The finish line still belongs to the work, though nothing keeps the thread going until it is met.
+              `\n\nDone means: ${goal}`
+            : this.agents.goalPreferences().mode !== 'manual'
+              ? `\n\n${GIVEN_GOAL}`
+              : ''
         const brief = briefOf(entry.prompt, options.context, carried) + givenGoal
         const from = this.startedBy(options, entry.prompt)
         const start: RoomStart = {
@@ -5707,8 +5742,9 @@ With continue (the default), a thread with no project moves into this project wh
     // How its checkout was chosen, when it was not what was asked: the agent says so rather than finding out later.
     for (const [index, entry] of planned.entries()) {
       const row = started[index]
-      if (row && !row.error && entry.checkoutNote)
-        row.note = row.note ? `${entry.checkoutNote} ${row.note}` : entry.checkoutNote
+      if (!row || row.error) continue
+      const notes = [entry.checkoutNote, row.note, goalNotes.get(index)].filter(Boolean)
+      if (notes.length) row.note = notes.join(' ')
     }
     this.changed()
     return started
@@ -6307,8 +6343,9 @@ With continue (the default), a thread with no project moves into this project wh
     if (parked?.stoppedAt)
       return {
         reason: 'stopped',
-        detail:
-          'Stopped before it started, so it is out of the line and will not start by itself. thread_update state queue puts it back when the person asks; they can also choose Start now.',
+        detail: parked.failed
+          ? `It could not start: ${parked.failed}. Its brief is kept; thread_update state queue or Start now tries again.`
+          : 'Stopped before it started, so it is out of the line and will not start by itself. thread_update state queue puts it back when the person asks; they can also choose Start now.',
       }
     if (parked?.after) {
       const title = this.lookupTitle(parked.after.taskId)
@@ -7059,6 +7096,8 @@ With continue (the default), a thread with no project moves into this project wh
     // Reopened and given nothing new since: whoever reopened it wants it open.
     if (this.lastUserSeq(session.id) <= this.workspace.getAppState<number>(`${STAYS_OPEN}${task.id}`, -1)) return false
     if (this.agents.list(task.id).some((entry) => entry.inputSummary?.count)) return false
+    // Done would pause its queue, so failing checks and review comments on its open pull request would sit unread.
+    if (this.followsPullRequest?.(session.id)) return false
     // It waits on threads of its own: one it started that is still open, or a reply to a message it sent.
     return !this.db
       .prepare(

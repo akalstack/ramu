@@ -122,6 +122,7 @@ function harness(tab) {
     '../runtime/store': { useStore: () => store },
     '../runtime/browserViewerState': viewerState,
     '../theme': { font: numbers, space: numbers, radius: numbers, useTheme: () => ({ c: numbers }) },
+    './TapMarks': { useTapMarks: () => ({ mark() {}, marks: null }) },
     './ViewerChrome': named({ useViewerMenu: () => ({ anchor: null, open() {} }) }),
   })
   let tree

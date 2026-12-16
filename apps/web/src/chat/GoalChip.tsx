@@ -7,13 +7,12 @@ import {
   type GoalRowView,
   type GoalState,
 } from '@ramu/shared/chat/goalHold'
-import { goalTurnsCopy, type ChatGoal } from '@ramu/shared/types'
+import { type ChatGoal } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ChevronDown, Target } from '@/icons'
 import { cn } from 'cn'
 import { t, useLanguage } from '../i18n'
-import { useAppSettings } from '../settings/AppSettings'
 import { GoalPanel } from './GoalBar'
 
 const TONE: Record<GoalRowView['tone'], string> = {
@@ -75,7 +74,6 @@ export function GoalChip({
   waitingOnThreads = false,
   readOnly = false,
   onControl,
-  onLimit,
 }: {
   goal: ChatGoal
   open: boolean
@@ -84,14 +82,11 @@ export function GoalChip({
   waitingOnThreads?: boolean
   readOnly?: boolean
   onControl: (action: 'pause' | 'resume' | 'clear') => void
-  onLimit: (limit: number | null | 'default') => void
 }) {
   useLanguage()
   const row = waitingOnThreads ? ({ tone: 'idle', label: 'Waiting on threads' } as const) : goalRowStatus(goal)
   const state = waitingOnThreads ? t('Waiting on threads') : goalIdle(goal) ? t('Waiting') : t(STATE[goalState(goal)])
   const reason = row.tone === 'need' ? goalChipReason(goal) : ''
-  const { preferences } = useAppSettings()
-  const turns = goalTurnsCopy(goal, preferences.goals).short
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger
@@ -113,7 +108,6 @@ export function GoalChip({
         <Target size={14} className={cn('flex-none', TONE[row.tone])} aria-hidden="true" />
         <span className="header-label font-medium text-foreground">{t('Goal')}</span>
         <span className={TONE[row.tone]}>{state}</span>
-        {turns && <span className="header-label text-caption text-muted-foreground tabular-nums">{t(...turns)}</span>}
         <ChevronDown size={13} className="flex-none text-muted-foreground" aria-hidden="true" />
       </PopoverTrigger>
       <PopoverContent
@@ -122,13 +116,7 @@ export function GoalChip({
         aria-label={t('Thread goal')}
         className="max-h-[60vh] w-[min(520px,calc(100vw-16px))] overflow-y-auto p-3 text-control"
       >
-        <GoalPanel
-          goal={goal}
-          waitingOnThreads={waitingOnThreads}
-          readOnly={readOnly}
-          onControl={onControl}
-          onLimit={onLimit}
-        />
+        <GoalPanel goal={goal} waitingOnThreads={waitingOnThreads} readOnly={readOnly} onControl={onControl} />
       </PopoverContent>
     </Popover>
   )

@@ -318,6 +318,7 @@ beforeEach(async () => {
     }),
     setGoal: vi.fn((id: string, objective: string) => goals.push({ id, objective })),
     goalPreferences: () => ({ mode: goalMode }),
+    supportsGoals: (provider: string) => provider !== 'cursor',
     holdGoalForDelivery: vi.fn((id: string) => {
       heldGoals.push(id)
       const goal = sessionGoals.get(id) as { status: string } | undefined
@@ -958,6 +959,20 @@ describe('thread_start', () => {
       threads: [{ prompt: 'Fix the login tests', goal: 'The login tests pass' }],
     })
     expect(brief(manual.started[0].threadId)).not.toContain(GIVEN_GOAL)
+  })
+
+  it('says so when the thread’s provider has no goal mode, and keeps the finish line in its brief', async () => {
+    await callerIn(api)
+    const agents = (service as unknown as { agents: AgentService }).agents
+    vi.spyOn(agents, 'supportsGoals').mockReturnValue(false)
+    const out = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Fix the billing tests', goal: 'The billing tests pass' }],
+    })
+    expect(out.started[0].note).toContain('has no goal mode of its own')
+    const session = [...sessions.values()].find((s) => s.taskId === out.started[0].threadId)!
+    const brief = JSON.stringify(events.get(session.id))
+    expect(brief).toContain('Done means: The billing tests pass')
+    expect(brief).not.toContain(GIVEN_GOAL)
   })
 
   it('starts the thread without a goal when goals are left to the person', async () => {
@@ -2219,6 +2234,20 @@ describe('related threads', () => {
     expect(submitted).toHaveLength(1)
     expect(ws.getTask(threadId).doneAt ?? null).toBeNull()
     expect(doneCards).toEqual([])
+  })
+
+  it('keeps a thread open while it follows an open pull request', async () => {
+    await callerIn(api)
+    service.followsPullRequest = () => true
+    const out = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Explain the schema', checkout: 'worktree' }],
+    })
+    await service.tick()
+    finish('started-1', 'Opened the pull request.')
+    await service.tick()
+    await service.tick()
+    expect(submitted).toHaveLength(1)
+    expect(ws.getTask(out.started[0].threadId as string).doneAt ?? null).toBeNull()
   })
 
   it('marks a read-only review done and archives it once its report reaches the starting thread', async () => {
@@ -4231,6 +4260,44 @@ describe('orchestrating threads', () => {
     expect(
       await tools('caller').call('thread_message', { threadId: second, text: 'Also update the docs.' }),
     ).toMatchObject({ sent: true, queued: true })
+  })
+
+  it('starts a waiting thread once the thread it starts after is deleted', async () => {
+    checkoutDefault = 'worktree'
+    await callerIn(api)
+    const first = (await tools('caller').call('thread_start', { threads: [{ prompt: 'Rename the field' }] })).started[0]
+      .threadId as string
+    await tools('caller').call('thread_start', { threads: [{ prompt: 'Use the renamed field', after: first }] })
+    expect(sessions.has('started-2')).toBe(false)
+    await ws.deleteTask(first, false)
+    await service.tick()
+    await vi.waitFor(() => expect(sessions.has('started-2')).toBe(true))
+  })
+
+  it('keeps the brief of a start that fails, says why, and tries again with Start now', async () => {
+    checkoutDefault = 'worktree'
+    await callerIn(api)
+    const first = (await tools('caller').call('thread_start', { threads: [{ prompt: 'Rename the field' }] })).started[0]
+      .threadId as string
+    const second = (
+      await tools('caller').call('thread_start', { threads: [{ prompt: 'Use the renamed field', after: first }] })
+    ).started[0].threadId as string
+    const listBindings = ws.listBindings.bind(ws)
+    const broken = vi.spyOn(ws, 'listBindings').mockImplementation((id) => {
+      if (id === second) throw new Error('worktree is not ready')
+      return listBindings(id)
+    })
+    await ws.deleteTask(first, false)
+    await service.tick()
+    await vi.waitFor(() =>
+      expect(service.parked(second)?.waiting).toEqual({ kind: 'stopped', reason: 'worktree is not ready' }),
+    )
+    expect(
+      await tools('caller').call('thread_message', { threadId: second, text: 'Also update the docs.' }),
+    ).toMatchObject({ sent: true })
+    broken.mockRestore()
+    expect(service.requeue(second)).toBe(true)
+    await vi.waitFor(() => expect(sessions.has('started-2')).toBe(true))
   })
 
   it('starts after a thread that works in the project’s own checkout, on the branch that checkout has out', async () => {

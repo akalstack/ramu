@@ -872,6 +872,7 @@ function NewChat({ taskId, onStarted }: { taskId: string; onStarted: (s: AgentSe
         <HostNotes task={task} readOnly={false} />
         <Composer
           attachments={attachments}
+          provider={settings.provider}
           onAttachmentsChange={setAttachments}
           autoFocus
           controls={<AgentControls settings={settings} onChange={setSettings} disabled={busy} />}

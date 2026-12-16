@@ -320,3 +320,56 @@ it('closes the only host browser page from the toolbar, and leaves closing to th
   expect(nodes(RenderBrowser()).some((node) => node.props.role === 'tablist')).toBe(true)
   expect(toolbar().some((node) => node.props['aria-label'] === 'Close tab')).toBe(false)
 })
+
+it('sends a press that moves as a drag, the other buttons as their clicks, and where the pointer scrolls', async () => {
+  const tab = {
+    id: 'tab',
+    generation: 1,
+    controller: 'human',
+    url: 'https://site.example',
+    inputReady: true,
+    canDrag: true,
+  }
+  state.invoke.mockImplementation(async (method: string) => {
+    if (method === 'hostBrowser.list') return [tab]
+    if (method === 'hostBrowser.take') return tab
+    if (method === 'hostBrowser.nextFrame')
+      return { mimeType: 'image/jpeg', data: 'image', width: 100, height: 100, sequence: 1 }
+    return null
+  })
+  RenderBrowser()
+  await flush()
+  RenderBrowser()
+  await flush()
+  let tree = nodes(RenderBrowser())
+  tree.find((node) => [node.props.children].flat().includes('Take control'))!.props.onClick()
+  await flush()
+  RenderBrowser()
+  await flush()
+  tree = nodes(RenderBrowser())
+  const picture = tree.find((node) => node.type === 'img')!
+  ;(picture.props.ref as { current: unknown }).current = {
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 200, height: 100 }),
+  }
+  const at = (x: number, y: number, button = 0) => ({
+    clientX: x,
+    clientY: y,
+    button,
+    detail: 1,
+    pointerId: 1,
+    preventDefault() {},
+    currentTarget: {},
+  })
+  picture.props.onPointerDown(at(20, 50))
+  picture.props.onPointerUp(at(120, 50))
+  picture.props.onClick(at(120, 50))
+  await flush()
+  picture.props.onContextMenu(at(100, 25, 2))
+  await flush()
+  expect(
+    state.invoke.mock.calls.filter(([method]) => method === 'hostBrowser.input').map((call) => call.at(-1)),
+  ).toEqual([
+    { kind: 'drag', x: 0.1, y: 0.5, toX: 0.6, toY: 0.5 },
+    { kind: 'click', x: 0.5, y: 0.25, button: 'right', clickCount: 1 },
+  ])
+})

@@ -6,6 +6,7 @@ import {
   reportDelivery,
   reportNeedsYou,
   reportPictures,
+  reportPullRequests,
   reportShow,
   reportState,
   reportWords,
@@ -236,5 +237,42 @@ describe('a report sent while nothing was committed', () => {
       reportAsk(base, { lifecycle: { state: 'waiting', waiting: { on: 'person', why: 'goal-blocked' } } }),
     ).toBeNull()
     expect(reportAsk(base)).toBeNull()
+  })
+})
+
+describe('reportPullRequests', () => {
+  const pr = (number: number, extra: object = {}) => ({
+    repoId: `repo-${number}`,
+    number,
+    title: 'Change',
+    url: `https://github.com/o/r${number}/pull/${number}`,
+    state: 'open' as const,
+    draft: false,
+    stage: 'review-required' as const,
+    ...extra,
+  })
+
+  it('offers Merge for each open pull request of its own, with its checks', () => {
+    const rows = reportPullRequests({
+      pullRequest: {
+        ...pr(1, { checks: 'success' }),
+        others: [
+          pr(2, { stage: 'checks-pending', checks: 'pending' }),
+          pr(3, { role: 'reviewer' }),
+          pr(4, { state: 'merged', stage: 'merged' }),
+          pr(5, { draft: true, stage: 'draft' }),
+        ],
+      },
+    })
+    expect(rows.map((row) => [row.number, row.status, row.merge, row.whenReady])).toEqual([
+      [1, ['Checks passed', 'Waiting on review'], true, false],
+      [2, ['Checks running'], true, true],
+      [5, ['Draft'], false, false],
+    ])
+  })
+
+  it('shows none for a thread without one', () => {
+    expect(reportPullRequests(undefined)).toEqual([])
+    expect(reportPullRequests({ pullRequest: null })).toEqual([])
   })
 })

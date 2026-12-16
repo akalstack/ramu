@@ -10,7 +10,6 @@ import { providerAccountOrder } from '@ramu/shared/providers/providers'
 import { effectiveAutoResume, type LimitRetryResult } from '@ramu/shared/chat/providerWait'
 import { goalContinues, isLimitHold, isUserPaused } from '@ramu/shared/chat/goalHold'
 import { resolveStep, isOver, peakFor } from '@ramu/shared/providers/routing'
-import { goalContinuation } from './goals'
 import { WRITING_STATES } from './constants'
 import type { MessageDispatcher } from './messageDispatcher'
 import type { GoalManager, GoalManagerHost } from './goalManager'
@@ -361,16 +360,7 @@ export class ProviderWaits {
         })
       // A goal the user paused while the thread was at the limit stays paused: only their queued messages go out.
       if (this.host.queued(id).length) await this.host.dispatchQueued(id, true)
-      else if (!isUserPaused(goal))
-        await this.host.send(
-          id,
-          goal ? goalContinuation(goal) : LIMIT_CONTINUATION,
-          [],
-          undefined,
-          false,
-          undefined,
-          true,
-        )
+      else if (!isUserPaused(goal)) await this.host.send(id, LIMIT_CONTINUATION, [], undefined, false, undefined, true)
       return true
     } finally {
       this.providerDispatching.delete(id)

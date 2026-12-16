@@ -300,7 +300,8 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
     id: 'pull-requests',
     tier: 'undo',
     label: 'Open pull requests',
-    detail: 'Only when the person asked for a pull request or approved one.',
+    detail:
+      'Only when the person asked for or approved a pull request, or the project’s finished work setting opens one.',
     tools: ['pull_request_open', 'pull_request_update', 'pull_request_revert', 'pull_request_stack_rebase'],
   },
   {

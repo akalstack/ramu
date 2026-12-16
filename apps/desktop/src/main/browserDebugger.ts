@@ -291,6 +291,14 @@ export class BrowserDebugger {
       })
       return
     }
+    if (input.kind === 'drag')
+      return this.mouse(
+        [
+          { x: input.x * width, y: input.y * height },
+          { x: input.toX * width, y: input.toY * height },
+        ],
+        { kind: 'drag' },
+      )
     await this.mouse([{ x: input.x * width, y: input.y * height }], {
       kind: 'click',
       button: input.button,

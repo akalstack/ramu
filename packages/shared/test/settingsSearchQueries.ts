@@ -129,7 +129,6 @@ export const SEARCH_CASES: SearchCase[] = [
   q('pr review', 'Review before pull requests', 'Review model'),
   q('recovery code', 'Ramu account'),
   q('vpn', 'Reachable from', 'Network'),
-  q('goal limit', 'Steps a goal can take on its own'),
   q('worktre cleanup', 'Remove finished worktrees after'),
   q('jam tenang', ...QUIET),
   q('ukuran teks', ...FONT_SIZES),

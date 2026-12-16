@@ -27,6 +27,8 @@ export function registerBackgroundTerminalTools(
   heavy?: { queue: CommandQueue; projectCommands: () => string[] },
   /** The project's own dev, build and test commands, which Auto access runs without asking. */
   ownCommands: () => string[] = () => [],
+  /** Told when a wait call starts on commands and, through the result, which of them it saw end. */
+  watch: (ids: readonly string[]) => (ended: readonly string[]) => void = () => () => {},
 ) {
   const unchanged = (session: AgentSessionInfo) =>
     session.id === source.id && session.taskId === source.taskId && session.cwd === source.cwd
@@ -112,17 +114,24 @@ export function registerBackgroundTerminalTools(
         timeoutSeconds: z.number().int().min(1).max(1800).default(300),
       },
     },
-    async ({ ids, outputIncludes, mode, newOutputOnly, quietSeconds, timeoutSeconds }, extra) =>
-      result(
-        await terminals.waitBackground(scope().taskId, ids, {
+    async ({ ids, outputIncludes, mode, newOutputOnly, quietSeconds, timeoutSeconds }, extra) => {
+      const seen = watch(ids)
+      let ended: string[] = []
+      try {
+        const waited = await terminals.waitBackground(scope().taskId, ids, {
           mode,
           includes: outputIncludes,
           newOutputOnly,
           ...(quietSeconds === undefined ? {} : { quietMs: quietSeconds * 1000 }),
           timeoutMs: timeoutSeconds * 1000,
           signal: extra.signal,
-        }),
-      ),
+        })
+        ended = waited.commands.filter((command) => command.state !== 'running').map((command) => command.id)
+        return result(waited)
+      } finally {
+        seen(ended)
+      }
+    },
   )
   server.registerTool(
     'background_terminal_stop',

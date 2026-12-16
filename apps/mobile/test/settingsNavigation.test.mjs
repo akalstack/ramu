@@ -88,13 +88,11 @@ test('the desktop’s thread and goal settings the phone gained show only when t
     visibleGroups(section, settings).flatMap((group) => group.rows.map((row) => row.path))
   assert.deepEqual(paths('threads', [setting('threadsPerRequest', 8)]), ['threadsPerRequest'])
   assert.deepEqual(paths('threads', []), [])
-  const goals = paths('goals', [setting('goals.native', true), setting('goals.providerOverrides.cursor', 'default')])
-  assert.deepEqual(goals, ['goals.native', 'goals.providerOverrides.cursor'])
+  const goals = paths('goals', [setting('goals.mode', 'auto'), setting('goals.providerOverrides.cursor', 'default')])
+  assert.deepEqual(goals, ['goals.mode', 'goals.providerOverrides.cursor'])
   const cursor = SETTINGS_ROWS.goals.flatMap((group) => group.rows).find((row) => row.path.endsWith('.cursor'))
   assert.equal(cursor.whenUnset, 'default')
   assert.equal(cursor.options[0].value, 'default')
-  const turns = SETTINGS_ROWS.goals.flatMap((group) => group.rows).find((row) => row.path === 'goals.maxTurns')
-  assert.deepEqual(turns.custom, { min: 1, max: 1000 })
 })
 
 test('a change shows at once, and a refused change rolls back only its own setting with an error', async () => {
@@ -199,7 +197,6 @@ test('rows take the shared catalog’s wording, Automatic goals is a switch and 
   const mode = row('goals.mode')
   assert.equal(mode.kind, 'toggle')
   assert.deepEqual(mode.values, { on: 'auto', off: 'manual' })
-  assert.equal(row('goals.maxTurns').title, 'Steps a goal can take on its own')
   assert.equal(row('busyMessageAction'), undefined, 'its own scoped row draws it')
   for (const gone of ['warmHelpers', 'modelCatalogLookups', 'titleModel']) assert.equal(row(gone), undefined, gone)
   assert.ok(row('intelligence.maintenanceModel').alsoSets.includes('titleModel'))

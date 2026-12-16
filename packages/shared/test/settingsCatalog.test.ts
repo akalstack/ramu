@@ -60,8 +60,7 @@ it('opens a link at the section that now holds its row, keeping old ids and rows
 it('finds renamed rows by their new titles and their old words', () => {
   expect(findSettingsEntries('model picker style', label)[0]).toMatchObject({ path: '$models.defaultBarMode' })
   expect(findSettingsEntries('default bar mode', label)[0]).toMatchObject({ title: 'Model picker style' })
-  expect(findSettingsEntries('continuation turns', label)[0]).toMatchObject({ path: 'goals.maxTurns' })
-  expect(findSettingsEntries('built-in goal', label)[0]).toMatchObject({ path: 'goals.native' })
+  expect(findSettingsEntries('cursor goal', label)[0]).toMatchObject({ path: 'goals.providerOverrides.cursor' })
   // Quiet hours are one row, and searching for the morning no longer turns them up.
   expect(findSettingsEntries('quiet hours', label)[0]).toMatchObject({ path: 'notifications.quietHours.enabled' })
   expect(findSettingsEntries('morning', label)).toEqual([])
@@ -83,7 +82,6 @@ it('gives the phone each fixed choice, marked New threads as Settings draws them
     { value: 'queue', label: 'Send when done' },
   ])
   expect(entry('defaultAccess').options?.map((option) => option.value)).toEqual(['edits', 'auto', 'full'])
-  expect(entry('goals.maxTurns').options?.at(-1)).toEqual({ value: null, label: 'Unlimited' })
   // The cleanup limits are all on the Threads page, in view.
   for (const path of [
     'doneArchiveDays',

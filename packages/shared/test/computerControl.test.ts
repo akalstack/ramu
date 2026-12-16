@@ -4,6 +4,8 @@ import {
   COMPUTER_LOCAL_INPUT,
   COMPUTER_REFUSALS,
   computerControllerLabel,
+  longPress,
+  turnedOrientation,
   computerInputRefusal,
   computerKeyAction,
   computerShortcuts,
@@ -281,5 +283,19 @@ describe('test device keys', () => {
     // No Command or Control chords: a phone has no windows to close or apps to tab between.
     expect([...keys, ...shortcuts].some((entry) => entry.action.kind === 'key' && entry.action.modifiers)).toBe(false)
     for (const entry of shortcuts) expect(indonesian[entry.label], entry.label).toBeTruthy()
+  })
+})
+
+describe('a touch screen', () => {
+  it('takes a held press as a long press, and only where there is touch', () => {
+    expect(longPress(true, 120)).toEqual({})
+    expect(longPress(true, 700.4)).toEqual({ longPressMs: 700 })
+    expect(longPress(true, 60_000)).toEqual({ longPressMs: 5000 })
+    expect(longPress(undefined, 900)).toEqual({})
+  })
+
+  it('turns to the other shape', () => {
+    expect(turnedOrientation({ width: 400, height: 900 })).toBe('landscape-left')
+    expect(turnedOrientation({ width: 900, height: 400 })).toBe('portrait')
   })
 })

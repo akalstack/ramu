@@ -113,6 +113,18 @@ export function frameOffset(
 
 export type ComputerOs = 'macos' | 'linux' | 'windows'
 
+/** How long a finger or button rests before it is a long press on a touch screen. */
+export const LONG_PRESS_MS = 500
+
+/** A press on the person's viewer as the long press it was, when the screen takes one. */
+export function longPress(touch: boolean | undefined, heldMs: number): { longPressMs?: number } {
+  return touch && heldMs >= LONG_PRESS_MS ? { longPressMs: Math.min(5000, Math.round(heldMs)) } : {}
+}
+
+/** The way to turn a device next, from the shape of the picture it shows now. */
+export const turnedOrientation = (screen: { width: number; height: number }) =>
+  screen.width > screen.height ? ('portrait' as const) : ('landscape-left' as const)
+
 /** Keys every computer runtime presses by name; printable characters are typed instead. */
 const NAMED_KEYS = new Set([
   'Enter',

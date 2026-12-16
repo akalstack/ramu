@@ -2,7 +2,18 @@ import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { isDeviceTool } from '@ramu/shared/chat/deviceTools'
 import { useHostRuntime, useWorkspaceActions } from '../workspace/workspace'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronLeft, Ellipsis, House, Keyboard, Layers, Lock, Monitor, PictureInPicture2, Smartphone } from '@/icons'
+import {
+  ChevronLeft,
+  Ellipsis,
+  House,
+  Keyboard,
+  Layers,
+  Lock,
+  Monitor,
+  PictureInPicture2,
+  RotateCw,
+  Smartphone,
+} from '@/icons'
 import { floatLiveView } from '../liveView/liveViewStore'
 import { OPEN_COMPUTER_EVENT, openComputer } from './openComputer'
 import { takeWaitingScreen } from './openActionPlace'
@@ -15,7 +26,9 @@ import {
   computerKeyAction,
   computerShortcuts,
   frameOffset,
+  longPress,
   needsHandoff,
+  turnedOrientation,
   sendComputerInput,
   testDeviceShortcuts,
   TEST_DEVICE_NAVIGATION,
@@ -32,6 +45,7 @@ import { cn } from 'cn'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { controllerLabel } from './computerLabels'
 import { useComputerVideo } from './useComputerVideo'
+import { useScreenZoom, useTapMarks } from './screenZoom'
 import { ComposerTraySection } from '../composer/ComposerTraySection'
 import { PermissionNeeded } from '../settings/DevicePermissions'
 import { refusedPermission } from '@ramu/shared/devicePermissions'
@@ -346,19 +360,25 @@ function Viewer({
     if (videoElement.current) videoElement.current.srcObject = live ? video.stream : null
   }, [live, video.stream])
   const screen = useRef<HTMLDivElement>(null)
+  // The picture as drawn, zoomed or not: points are read from it, so a click lands where it is seen.
+  const layer = useRef<HTMLDivElement>(null)
+  const zoom = useScreenZoom(!human)
+  const taps = useTapMarks()
   /** The computer pixel under the pointer; the picture is letterboxed inside the screen area. */
   const point = (event: { clientX: number; clientY: number }) => {
-    const box = screen.current?.getBoundingClientRect()
+    const box = (layer.current ?? screen.current)?.getBoundingClientRect()
     if (!box || !surface) return null
     return frameOffset({ x: event.clientX - box.left, y: event.clientY - box.top }, box, surface)
   }
-  const press = useRef<{ x: number; y: number; clientX: number; clientY: number; button: number } | null>(null)
+  const press = useRef<{ x: number; y: number; clientX: number; clientY: number; button: number; at: number } | null>(
+    null,
+  )
   const wheel = useRef({ dx: 0, dy: 0, at: { x: 0, y: 0 }, timer: 0 as ReturnType<typeof setTimeout> | 0 })
   const flushWheel = () => {
     const pending = wheel.current
     pending.timer = 0
     if (!surface || !screen.current) return
-    const box = screen.current.getBoundingClientRect()
+    const box = (layer.current ?? screen.current).getBoundingClientRect()
     const scale = surface.width / Math.max(1, Math.min(box.width, (box.height * surface.width) / surface.height))
     const dx = Math.round(pending.dx * scale)
     const dy = Math.round(pending.dy * scale)
@@ -460,7 +480,13 @@ function Viewer({
           const at = point(event)
           if (!at) return
           event.preventDefault()
-          press.current = { ...at, clientX: event.clientX, clientY: event.clientY, button: event.button }
+          press.current = {
+            ...at,
+            clientX: event.clientX,
+            clientY: event.clientY,
+            button: event.button,
+            at: event.timeStamp,
+          }
         }}
         onPointerUp={(event) => {
           const start = press.current
@@ -472,6 +498,7 @@ function Viewer({
             send({ kind: 'drag', fromX: start.x, fromY: start.y, toX: end.x, toY: end.y })
             return
           }
+          taps.mark(event, screen.current)
           const button = start.button === 2 ? 'right' : start.button === 1 ? 'middle' : 'left'
           // The second press of a double-click completes it; the first was already sent as a click.
           const clickCount = button === 'left' && event.detail >= 2 ? 2 : 1
@@ -481,6 +508,7 @@ function Viewer({
             y: start.y,
             ...(button === 'left' ? {} : { button }),
             ...(clickCount > 1 ? { clickCount } : {}),
+            ...(button === 'left' ? longPress(current.touch, event.timeStamp - start.at) : {}),
           })
         }}
         onWheel={(event) => {
@@ -510,42 +538,59 @@ function Viewer({
           if (text) send({ kind: 'type', text })
         }}
       >
-        {live ? (
-          <video
-            ref={videoElement}
-            autoPlay
-            muted
-            playsInline
-            aria-hidden
-            onLoadedMetadata={measureVideo}
-            onResize={measureVideo}
-            className="pointer-events-none h-full w-full object-contain"
-          />
-        ) : frame ? (
-          <img
-            alt=""
-            draggable={false}
-            className={cn('pointer-events-none h-full w-full object-contain', view.problem && 'opacity-50')}
-            src={`data:${frame.mimeType};base64,${frame.data}`}
-          />
-        ) : (
-          <div className="flex h-full items-center justify-center p-6">
-            {/* A card of its own, so the words read on the dark screen in either theme. */}
-            <div
-              className="flex max-w-sm flex-col items-center gap-3 rounded-lg bg-popover px-5 py-4 text-center text-control text-popover-foreground shadow-sm ring-1 ring-border"
-              onPointerDown={(event) => event.stopPropagation()}
+        <div ref={zoom.attach} data-zoomed={zoom.zoomed || undefined} className="h-full w-full">
+          <div ref={layer} className="h-full w-full" style={zoom.style}>
+            {live ? (
+              <video
+                ref={videoElement}
+                autoPlay
+                muted
+                playsInline
+                aria-hidden
+                onLoadedMetadata={measureVideo}
+                onResize={measureVideo}
+                className="pointer-events-none h-full w-full object-contain"
+              />
+            ) : frame ? (
+              <img
+                alt=""
+                draggable={false}
+                className={cn('pointer-events-none h-full w-full object-contain', view.problem && 'opacity-50')}
+                src={`data:${frame.mimeType};base64,${frame.data}`}
+              />
+            ) : (
+              <div className="flex h-full items-center justify-center p-6">
+                {/* A card of its own, so the words read on the dark screen in either theme. */}
+                <div
+                  className="flex max-w-sm flex-col items-center gap-3 rounded-lg bg-popover px-5 py-4 text-center text-control text-popover-foreground shadow-sm ring-1 ring-border"
+                  onPointerDown={(event) => event.stopPropagation()}
+                >
+                  {device ? (
+                    <Smartphone aria-hidden className="size-6 text-muted-foreground" />
+                  ) : (
+                    <Monitor aria-hidden className="size-6 text-muted-foreground" />
+                  )}
+                  {view.problem ? (
+                    <ScreenProblem layout="center" problem={view.problem} onNext={nextStep} />
+                  ) : (
+                    <span role="status">{status}</span>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+        {taps.marks}
+        {zoom.zoomed && (
+          <div className="absolute right-3 bottom-3" onPointerDown={(event) => event.stopPropagation()}>
+            <Button
+              size="sm"
+              variant="secondary"
+              className="bg-popover text-popover-foreground shadow-sm ring-1 ring-border"
+              onClick={zoom.reset}
             >
-              {device ? (
-                <Smartphone aria-hidden className="size-6 text-muted-foreground" />
-              ) : (
-                <Monitor aria-hidden className="size-6 text-muted-foreground" />
-              )}
-              {view.problem ? (
-                <ScreenProblem layout="center" problem={view.problem} onNext={nextStep} />
-              ) : (
-                <span role="status">{status}</span>
-              )}
-            </div>
+              {t('Fit screen')}
+            </Button>
           </div>
         )}
         {(frame || live) && view.problem && (
@@ -594,6 +639,11 @@ function Viewer({
             !surface ? t('The device’s screen is not showing yet.') : !human ? t(words.agentBusy) : undefined
           }
           onKey={(action) => send(action)}
+          onRotate={
+            current.touch && surface
+              ? () => void run(() => invoke('computer.rotate', taskId, current.generation, turnedOrientation(surface)))
+              : undefined
+          }
         />
       )}
       {viewOnly && (
@@ -619,9 +669,12 @@ const DEVICE_KEY_ICONS = { back: ChevronLeft, home: House, appSwitcher: Layers, 
 function DeviceKeys({
   disabledReason,
   onKey,
+  onRotate,
 }: {
   disabledReason: string | undefined
   onKey(action: ComputerAction): void
+  /** Absent on a host that cannot turn a device for the person. */
+  onRotate?(): void
 }) {
   return (
     <div
@@ -646,6 +699,19 @@ function DeviceKeys({
           </Button>
         )
       })}
+      {onRotate && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="text-foreground"
+          aria-label={t('Rotate')}
+          title={disabledReason ?? t('Rotate')}
+          disabled={!!disabledReason}
+          onClick={onRotate}
+        >
+          <RotateCw />
+        </Button>
+      )}
     </div>
   )
 }

@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { ArrowUp, CornerDownRight, ListEnd, Paperclip, Play, SkipForward, Square, X } from '@/icons'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
-import type { Attachment, FileContext } from '@ramu/shared/types'
+import type { AgentProvider, Attachment, FileContext } from '@ramu/shared/types'
 import { invoke as ownInvoke, ramu } from '../ipc'
 import {
   ComposerSuggestions,
@@ -93,6 +93,7 @@ export function Composer({
   helpers,
   onShowQuote,
   goals = true,
+  provider,
 }: {
   value: string
   scopeId?: string
@@ -137,6 +138,8 @@ export function Composer({
   onShowQuote?: (quote: string) => void
   /** Offers /goal; a parked thread's brief has no goal to set. */
   goals?: boolean
+  /** The provider this message goes to, where known. */
+  provider?: AgentProvider
 }) {
   useLanguage()
   const ws = useWorkspace()
@@ -158,6 +161,7 @@ export function Composer({
     helpers,
     viewOnly ? undefined : openSecretEntry,
     goals,
+    provider,
   )
   // A prediction shows only in an empty box; Escape hides this turn's until the next one arrives.
   const [dismissed, setDismissed] = useState<string[] | null>(null)

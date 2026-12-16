@@ -1,3 +1,5 @@
+import { isTestDevice } from '@ramu/shared/computerStatus'
+import { TEST_DEVICE_ORIENTATIONS, type TestDeviceOrientation } from '@ramu/shared/testDevices'
 import { assertAdminister } from '../administer'
 import { z } from 'zod'
 import type { AppPreferences } from '@ramu/shared/types'
@@ -23,6 +25,7 @@ const action = z.discriminatedUnion('kind', [
     y: coord,
     button: z.enum(['left', 'right', 'middle']).optional(),
     clickCount: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
+    longPressMs: z.number().int().min(200).max(5000).optional(),
   }),
   z.object({ kind: z.literal('type'), text: z.string().min(1).max(MAX_COMPUTER_TEXT) }),
   z.object({
@@ -126,6 +129,7 @@ export const registerComputerHandlers: RegisterHandlers = ({
       detectsLocalInput: session.detectsLocalInput,
       controlledHere: controller.kind === 'human' && controller.deviceId === device(),
       ...(session.state.released && controller.kind === 'none' ? { released: true } : {}),
+      ...(isTestDevice(session.runtime.id) ? { touch: true as const } : {}),
     }
   }
   return {
@@ -455,6 +459,14 @@ export const registerComputerHandlers: RegisterHandlers = ({
       // The frame time stays in the call for clients that send it; input is no longer refused for an old picture.
       run: (threadId: string, generation: number, _capturedAt: number, input: ComputerAction) =>
         viewer(threadId).humanInput(device(), generation, input),
+    },
+    'computer.rotate': {
+      args: z.tuple([id, z.number().int().min(0), z.enum(TEST_DEVICE_ORIENTATIONS)]),
+      run: async (threadId: string, generation: number, orientation: TestDeviceOrientation) => {
+        const session = viewer(threadId)
+        if (!testDevices || !isTestDevice(session.runtime.id)) throw new Error('Only a test device can be turned.')
+        await session.humanDoes(device(), generation, () => testDevices.rotate(threadOfScreen(threadId), orientation))
+      },
     },
     'computer.focus': {
       args: z.tuple([id]),

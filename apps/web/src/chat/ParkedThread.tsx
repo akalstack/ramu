@@ -223,6 +223,7 @@ function SendsWhenStarted({
   const { waiting } = parked
   const after = waiting.kind === 'thread' ? waiting : null
   const stopped = waiting.kind === 'stopped'
+  const failure = waiting.kind === 'stopped' ? waiting.reason : undefined
   const openable = !!after && ws.tasks.some((entry) => entry.id === after.taskId)
   return (
     <p
@@ -245,7 +246,13 @@ function SendsWhenStarted({
           )}
         </span>
       ) : (
-        <span>{stopped ? t('not in the waiting line') : t('waiting for room')}</span>
+        <span>
+          {failure
+            ? t('Could not start: {0}', { '0': failure })
+            : stopped
+              ? t('not in the waiting line')
+              : t('waiting for room')}
+        </span>
       )}
       {onEdit && (
         <Button

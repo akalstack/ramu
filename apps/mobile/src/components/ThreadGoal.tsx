@@ -1,7 +1,6 @@
 import { View } from 'react-native'
 import { goalRowStatus } from '@ramu/shared/chat/goalHold'
 import { WORK_GOAL_LABELS } from '@ramu/shared/workCards'
-import { DEFAULT_GOAL_PREFERENCES } from '@ramu/shared/types'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
@@ -28,8 +27,6 @@ export function ThreadGoal({ chat, open, onClose }: { chat: Chat; open: boolean;
               goal={goal}
               onToggle={() => store.toggleGoal(chat.id)}
               onClear={() => confirmClearGoal(say, () => store.clearGoal(chat.id))}
-              defaultLimit={store.appPreferences[chat.computerId]?.goals?.maxTurns ?? DEFAULT_GOAL_PREFERENCES.maxTurns}
-              onLimit={(limit) => store.setGoalLimit(chat.id, limit)}
             />
           </View>
         ) : goal ? (

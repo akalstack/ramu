@@ -27,11 +27,14 @@ There is no switch to let agents use the browser: the thread's access mode decid
 - **Pick element** (the pointer button in the toolbar) shows the box model of whatever is under the pointer; click to pick it, or press Esc to cancel. The element joins the thread's message box as a chip such as `<button.primary> · Header.tsx`, and goes out with its markup, a stable selector, key computed styles, its size and position, a cropped picture, and its React or Vue component and source file when a development build exposes them. Picking from a tab the agent is using takes it over. Picking works in the desktop app's browser; the phone shows picked elements under sent messages.
 - An agent can ask you to pick an element. The tab's pane then shows what it asks for, with **Pick element** and **Not now**, and the element goes straight to the agent, which gets the tab back.
 - Right-click a tab for **Reopen closed tab**.
+- An agent reads a page as text and numbered controls, cut to a fixed size on a large page, and can click a point on a screenshot for what has no control, such as a map or a canvas.
 - **Downloads** need your approval and never open automatically. **Uploads** take files from the workspace.
 
 On the phone, the Browser pill opens a full-screen viewer. **Open on this phone** loads the page in a private browser on the phone. A dev server listening only on the host's `localhost` works too: the host opens a port for that phone alone and closes it when you leave the page or after 30 minutes ([Security](../security-model.md#remote-access)).
 
 While the phone controls a page, the page is laid out at the phone's width, on a host Chromium and in the desktop app's browser alike (the desktop shows that layout too until control ends). **Display → Layout → Desktop** keeps the wide layout.
+
+When you use a page from another device's viewer, drag on it to move sliders and maps or select text (on the phone, hold first, then drag), right-click and the mouse's back and forward buttons work, and scrolling moves what is under the pointer.
 
 In the viewer, pinch to zoom the page, up to five times; this needs no control and sends nothing to the website. While zoomed, drag to move around (at the picture's edge the drag scrolls the page), tap to click where you see it, and use **Fit screen** to see the whole page again. Tapping a text field on a small desktop-width page zooms in on it and keeps it above the keyboard.
 
@@ -70,7 +73,7 @@ When the host is full, a thread waits in line instead of failing. Opening a devi
 
 **What agents do:** install a `.app` or `.apk` from the workspace, launch it, open links, read logs and rotate an iPhone, with no shell. `test_device_observe` returns a screenshot and the screen's elements, each with a ref, so the agent taps by ref instead of guessing. Taps, typing, keys, scrolls and drags go to the device, never the computer.
 
-When you watch a device, its screen plays as live video, and your touches and keys go straight to it.
+When you watch a device, its screen plays as live video, and your touches and keys go straight to it. Hold a tap or the mouse button for half a second or more for a long press, and use **Rotate** beside the device's buttons to turn it.
 
 ## Recordings
 
@@ -81,5 +84,7 @@ A recording never includes the computer's own screen. It stops after one minute 
 ## Float
 
 **Float** on the desktop's Browser, Computer and test device chips keeps a small live view of the thread while you work elsewhere in Ramu. Only you open it. Drag it by its title anywhere in the window; it remembers its place. **Keep on top of other apps** moves it into a small window above every app, hidden from screen sharing. Turn the button off in **Settings → Chats & threads → Float on desktop**.
+
+In the desktop's browser and screen viewers, pinch on the trackpad (or hold Control and scroll) to zoom into the picture, up to four times, and press **Fit screen** to see it whole; nothing is sent to the host. Each click or tap you send leaves a brief ring where it went.
 
 The phone has no Float: Browser, Computer and test devices show as pills that open a full-screen viewer.

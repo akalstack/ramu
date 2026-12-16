@@ -135,6 +135,11 @@ export class MergeWaits {
     return found ? publicWait(found) : null
   }
 
+  /** Whether a merge this thread asked for is still waiting on the pull request's checks. */
+  holdsFor(taskId: string): boolean {
+    return this.list().some((entry) => entry.taskId === taskId && entry.state === 'waiting')
+  }
+
   /** Stops holding a pull request's merge, or clears why it stopped. */
   cancel(url: string): void {
     const found = this.find(url)

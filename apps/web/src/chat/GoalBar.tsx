@@ -3,16 +3,15 @@ import { StatusGlyph } from '@/components/status-glyph'
 import type { StatusKind } from '@ramu/shared/tokens'
 import { GoalLoopLine } from './GoalLoopLine'
 import { useState } from 'react'
-import { ChevronDown, ChevronRight, CircleAlert, CirclePause, Clock3, Pause, Play, Target, X } from '@/icons'
+import { ChevronRight, CircleAlert, CirclePause, Clock3, Pause, Play, Target, X } from '@/icons'
 import { ChatActivityButton } from './ChatActivity'
 import { Button } from '@/components/desktop-button'
 import { ClampedText } from '@/components/clamped-text'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { GOAL_LIMIT_CHOICES, goalLimitNotice, goalTurnsCopy, type ChatGoal } from '@ramu/shared/types'
+import type { ChatGoal } from '@ramu/shared/types'
 import { goalNoteCopy, type GoalChange, type GoalChangeType } from '@ramu/shared/chat/goalHistory'
 import { t, useLanguage } from '../i18n'
-import { Dialog, Dropdown, Menu } from '../Menu'
-import { useAppSettings } from '../settings/AppSettings'
+import { Dialog } from '../Menu'
 import { resumeTime } from '../models/limitCopy'
 import { goalContinues, goalIdle, goalReason, goalState, isLimitHold } from '@ramu/shared/chat/goalHold'
 import { goalLabel } from './goalLabels'
@@ -30,12 +29,8 @@ const goalGlyph = (goal: ChatGoal, waitingOnThreads: boolean): StatusKind => {
         : 'running'
 }
 
-function GoalDetails({ goal, onLimit }: { goal: ChatGoal; onLimit?: (limit: number | null | 'default') => void }) {
-  const { preferences } = useAppSettings()
-  const fallback = preferences.goals.maxTurns
-  const value = goal.maxTurns === undefined ? 'default' : goal.maxTurns === null ? 'none' : String(goal.maxTurns)
+function GoalDetails({ goal }: { goal: ChatGoal }) {
   const reason = goalReason(goal.reason)
-  const turns = goalTurnsCopy(goal, preferences.goals).long
   return (
     <div className="goal-details flex flex-col gap-1.5 pl-[22px]">
       {/* An objective runs to thousands of characters: six lines keep the state and limit below in view. */}
@@ -47,33 +42,7 @@ function GoalDetails({ goal, onLimit }: { goal: ChatGoal; onLimit?: (limit: numb
         </span>
       )}
       {goal.status !== 'completed' && <GoalLoopLine goal={goal} />}
-      {turns && <span className="goal-turns text-caption text-muted-foreground tabular-nums">{t(...turns)}</span>}
       <span className="goal-meta flex flex-wrap items-center gap-x-1.5 text-muted-foreground text-caption">
-        {onLimit && (
-          <>
-            {t('Turn limit')}
-            {/* This goal only: Settings keep the limit every other goal starts with. */}
-            <Dropdown
-              label={t('Turn limit for this goal')}
-              value={value}
-              options={[
-                {
-                  value: 'default',
-                  label:
-                    fallback === null
-                      ? t('Settings default (no limit)')
-                      : t('Settings default ({0})', { '0': fallback }),
-                },
-                ...[...new Set([...GOAL_LIMIT_CHOICES, ...(goal.maxTurns ? [goal.maxTurns] : [])])]
-                  .sort((a, b) => a - b)
-                  .map((n) => ({ value: String(n), label: t('Limit {0}', { '0': n }) })),
-                { value: 'none', label: t('No limit') },
-              ]}
-              onChange={(next) => onLimit(next === 'default' ? 'default' : next === 'none' ? null : Number(next))}
-              className="h-6! min-h-6! w-auto! min-w-0! text-caption"
-            />
-          </>
-        )}
         {isLimitHold(goal) && goal.retryAt ? ` · ${t('Resumes around {0}', { '0': resumeTime(goal.retryAt) })}` : ''}
       </span>
     </div>
@@ -81,70 +50,12 @@ function GoalDetails({ goal, onLimit }: { goal: ChatGoal; onLimit?: (limit: numb
 }
 
 /**
- * Above the message box while a goal is stopped at its turn limit, as a usage limit is: the thread looks finished
- * otherwise, and only the Goal chip's icon said it was not.
- */
-export function GoalLimitNote({
-  goal,
-  onResume,
-  onLimit,
-  readOnly = false,
-}: {
-  goal: ChatGoal
-  onResume: () => void
-  onLimit: (limit: number | null) => void
-  readOnly?: boolean
-}) {
-  useLanguage()
-  const { preferences } = useAppSettings()
-  const notice = goalLimitNotice(goal, preferences.goals)
-  if (!notice) return null
-  return (
-    <div
-      role="status"
-      title={goal.objective}
-      className="provider-wait flex flex-wrap items-center gap-2 min-h-7 px-1 text-caption"
-    >
-      <CircleAlert size={14} className="flex-none text-need" aria-hidden="true" />
-      <strong className="flex-none font-medium text-need">{t('Goal needs you')}</strong>
-      <span className="min-w-48 flex-1 break-words text-muted-foreground">
-        {t('It stopped at its turn limit before it was finished')}
-      </span>
-      <Button size="xs" className="h-6 min-h-6 flex-none px-2 py-0 text-caption" disabled={readOnly} onClick={onResume}>
-        {t('Resume')}
-      </Button>
-      <Menu
-        disabled={readOnly}
-        label={t('Raise limit')}
-        className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover flex-none h-6 gap-1 px-1.5 text-caption font-normal"
-        align="end"
-        icon={
-          <>
-            <span>{t('Raise limit')}</span>
-            <ChevronDown size={12} aria-hidden="true" />
-          </>
-        }
-        items={[
-          ...notice.raise.map((limit) => ({
-            key: String(limit),
-            label: t('Limit {0}', { '0': limit }),
-            onSelect: () => onLimit(limit),
-          })),
-          { key: 'none', label: t('No limit'), onSelect: () => onLimit(null) },
-        ]}
-      />
-    </div>
-  )
-}
-
-/**
  * The thread's goal in full, under the goal strip (⌘\\): its state, the objective, why it stands where it does, its
- * turns and turn limit, and Pause or Resume and Clear.
+ * and Pause or Resume and Clear.
  */
 export function GoalPanel({
   goal,
   onControl,
-  onLimit,
   readOnly = false,
   waitingOnThreads = false,
 }: {
@@ -154,7 +65,6 @@ export function GoalPanel({
   waitingOnThreads?: boolean
   onControl: (action: 'pause' | 'resume' | 'clear') => void
   /** Sets how many automatic turns this goal may take: a number, null for none, or `default` for Settings'. */
-  onLimit?: (limit: number | null | 'default') => void
 }) {
   useLanguage()
   // Clearing ends what may be hours of automatic work and cannot be undone, so it is confirmed.
@@ -214,7 +124,7 @@ export function GoalPanel({
           </p>
         </Dialog>
       )}
-      <GoalDetails goal={goal} onLimit={readOnly ? undefined : onLimit} />
+      <GoalDetails goal={goal} />
     </div>
   )
 }

@@ -28,6 +28,13 @@ const input = z.discriminatedUnion('kind', [
     y: z.number().min(-2000).max(2000),
     at: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional(),
   }),
+  z.object({
+    kind: z.literal('drag'),
+    x: z.number().min(0).max(1),
+    y: z.number().min(0).max(1),
+    toX: z.number().min(0).max(1),
+    toY: z.number().min(0).max(1),
+  }),
   z.object({ kind: z.literal('text'), text: z.string().min(1).max(2000) }),
   z
     .object({
