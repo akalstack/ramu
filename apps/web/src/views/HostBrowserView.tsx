@@ -841,7 +841,12 @@ export function HostBrowserView({
               {taps.marks}
               {zoom.zoomed && (
                 <div className="absolute right-3 bottom-3">
-                  <Button size="sm" variant="secondary" onClick={zoom.reset}>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="bg-popover text-popover-foreground shadow-sm ring-1 ring-border"
+                    onClick={zoom.reset}
+                  >
                     {t('Fit screen')}
                   </Button>
                 </div>
