@@ -111,6 +111,8 @@ export interface ChannelHost {
   ): {
     delivered: boolean
     status: ThreadOutcome
+    /** An agent is at work on a turn now, so a reply is coming: what "typing…" in a chat app shows. */
+    working?: boolean
     reply: string | null
     /** The turn ended with only `(quiet)`: a report that needs nothing from the person, so nothing is sent. */
     quiet?: boolean
@@ -361,6 +363,9 @@ export class ChatBridge implements ChannelHost {
     return {
       delivered,
       status: threadOutcome(this.db, this.agents, sessionId).status,
+      // Narrower than a running status, which covers hours at a usage limit: an agent is at work on a turn now.
+      working:
+        ['starting', 'running'].includes(this.agents.get(sessionId).state) && !this.agents.providerWait(sessionId),
       reply: row?.text?.trim() || null,
       ...(quiet ? { quiet: true } : {}),
       ...(surfaces.length ? { surfaces } : {}),

@@ -118,6 +118,8 @@ export interface ChannelTransport {
    * work runs.
    */
   typing?(conversationId: string, thread?: string): Promise<void>
+  /** Ends "typing…", for apps with a way to say so; in the others it lapses within seconds or with the next message. */
+  stopTyping?(conversationId: string): Promise<void>
   /** Sets or clears (null) Ramu's mark on a message. */
   mark(conversationId: string, messageId: string, mark: ChannelMark | null): Promise<void>
   /** Signs this host out of the app and deletes what the app keeps on the host, for apps that keep more than a token. */

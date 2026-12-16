@@ -174,4 +174,18 @@ describe('chat turns', () => {
     expect(bridge.conversationThreads()[0]!.revision).toBeGreaterThanOrEqual(woken.at(-1)!.seq)
     svc.stopAll()
   })
+
+  it('does not count a turn held at a usage limit as work going on, so no chat app shows typing for it', () => {
+    const svc = service()
+    const unused = null as never
+    const bridge = new ChatBridge(db, unused, svc, unused, unused, unused, unused)
+    const session = svc.start('t', { cwd, additionalDirs: [], covers: [cwd] }, 'hello', settings)
+    vi.spyOn(svc, 'get').mockReturnValue({ ...svc.get(session.id), state: 'running' })
+    expect(bridge.progress(session.id, 0).working).toBe(true)
+
+    vi.spyOn(svc, 'providerWait').mockReturnValue({ kind: 'provider-wait', retryAt: Date.now() + 3_600_000 } as never)
+    vi.spyOn(svc, 'autoResumeOf').mockReturnValue(true)
+    expect(bridge.progress(session.id, 0)).toMatchObject({ status: 'running', working: false })
+    svc.stopAll()
+  })
 })

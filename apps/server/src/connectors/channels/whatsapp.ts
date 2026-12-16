@@ -99,6 +99,8 @@ export interface WhatsAppLink {
   react(jid: string, key: WhatsAppMessage['key'], emoji: string): Promise<void>
   /** Shows "typing…" in the chat. */
   typing?(jid: string): Promise<void>
+  /** Takes "typing…" away again. */
+  stopTyping?(jid: string): Promise<void>
   groupName(jid: string): Promise<string>
   /** Every group the number is in. */
   groups(): Promise<WhatsAppGroup[]>
@@ -173,6 +175,7 @@ export const openWhatsApp: WhatsAppOpener = async (authDir) => {
       await socket.sendMessage(jid, { react: { text: emoji, key } })
     },
     typing: (jid) => socket.sendPresenceUpdate('composing', jid),
+    stopTyping: (jid) => socket.sendPresenceUpdate('paused', jid),
     groupName: async (jid) => (await socket.groupMetadata(jid)).subject,
     groups: async () => Object.values(await socket.groupFetchAllParticipating()),
     logout: () => socket.logout(),
@@ -470,6 +473,10 @@ export class WhatsAppTransport implements ChannelTransport {
 
   async typing(conversationId: string): Promise<void> {
     await this.linked().typing?.(conversationId)
+  }
+
+  async stopTyping(conversationId: string): Promise<void> {
+    await this.linked().stopTyping?.(conversationId)
   }
 
   async mark(conversationId: string, messageId: string, mark: ChannelMark | null): Promise<void> {

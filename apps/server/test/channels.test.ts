@@ -48,6 +48,14 @@ class FakeTransport implements ChannelTransport {
   async mark(_conversationId: string, messageId: string, mark: ChannelMark | null) {
     this.marks.push({ messageId, mark })
   }
+  /** "typing…" shown and taken away, in the order it happened among the messages sent. */
+  typed: string[] = []
+  async typing(conversationId: string) {
+    this.typed.push(`typing ${conversationId} after ${this.sent.length}`)
+  }
+  async stopTyping(conversationId: string) {
+    this.typed.push(`paused ${conversationId} after ${this.sent.length}`)
+  }
   images: { conversationId: string; name: string; caption?: string; thread?: string }[] = []
   async sendImage(conversationId: string, image: ChannelImage, options: { caption?: string; thread?: string } = {}) {
     this.images.push({ conversationId, name: image.name, ...options })
@@ -146,7 +154,7 @@ class FakeHost implements ChannelHost {
     ]
   }
   progress(sessionId: string) {
-    return this.outcome[sessionId] ?? { delivered: false, status: 'running' as const, reply: null }
+    return this.outcome[sessionId] ?? { delivered: false, status: 'running' as const, working: true, reply: null }
   }
   action: ChannelActionRequest | null = null
   actionAnswers: { sessionId: string; requestId: string; answers: Record<string, string> }[] = []
@@ -312,6 +320,70 @@ describe('posting to a chat', () => {
   it('fails without a linked account', async () => {
     const { service } = makeService(() => new FakeTransport())
     await expect(service.post(group, 'x')).rejects.toThrow(/No WhatsApp account/)
+  })
+})
+
+describe('typing', () => {
+  async function asked() {
+    const made = await setup()
+    await linkOwner(made.service, made.channel.id, made.channel.linkCode!)
+    made.transport.sent = []
+    await made.service.receive(made.channel.id, { kind: 'message', message: message({ id: '2' }) }, NOW)
+    return made
+  }
+
+  it.each([
+    ['answers', 'completed' as const, 'Done, 3 files.'],
+    ['fails', 'failed' as const, null],
+    ['is stopped', 'interrupted' as const, null],
+  ])('stops right after the message once the work %s', async (_name, status, reply) => {
+    const { service, host, transport } = await asked()
+    await service.tick(NOW + 5_000)
+    expect(transport.typed).toEqual(['typing 500 after 0', 'typing 500 after 0'])
+    transport.typed = []
+    host.outcome['chat-session'] = { delivered: true, status, reply }
+    await service.tick(NOW + 10_000)
+    await service.tick(NOW + 15_000)
+    expect(transport.typed).toEqual(['paused 500 after 1'])
+  })
+
+  it('stops while the work waits, such as for a usage limit, and comes back when it goes on', async () => {
+    const { service, host, transport } = await asked()
+    transport.typed = []
+    host.outcome['chat-session'] = { delivered: true, status: 'running', working: false, reply: null }
+    await service.tick(NOW + 5_000)
+    await service.tick(NOW + 10_000)
+    expect(transport.typed).toEqual(['paused 500 after 0'])
+    host.outcome['chat-session'] = { delivered: true, status: 'running', working: true, reply: null }
+    await service.tick(NOW + 15_000)
+    expect(transport.typed).toEqual(['paused 500 after 0', 'typing 500 after 0'])
+  })
+
+  // What Run now and a routine's own time both do with a message for a chat.
+  it('leaves typing off after a routine’s message while an earlier request there waits', async () => {
+    const { service, host, transport } = await asked()
+    host.outcome['chat-session'] = { delivered: true, status: 'running', working: false, reply: null }
+    await service.tick(NOW + 5_000)
+    transport.typed = []
+    await service.post({ channel: 'telegram', chatId: '500', kind: 'direct', name: 'Ana' }, 'Take the bins out')
+    await service.tick(NOW + 10_000)
+    await service.tick(NOW + 15_000)
+    expect(transport.typed).toEqual([])
+  })
+
+  it('stops when the person stops the work from the chat', async () => {
+    const { service, transport, channel } = await asked()
+    transport.typed = []
+    await service.receive(channel.id, { kind: 'message', message: message({ id: '3', text: 'stop' }) }, NOW)
+    await service.tick(NOW + 5_000)
+    expect(transport.typed).toEqual(['paused 500 after 1'])
+  })
+
+  it('stops when the host shuts down', async () => {
+    const { service, transport } = await asked()
+    transport.typed = []
+    await service.stop()
+    expect(transport.typed).toEqual(['paused 500 after 0'])
   })
 })
 
