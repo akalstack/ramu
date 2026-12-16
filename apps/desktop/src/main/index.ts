@@ -357,6 +357,12 @@ async function main() {
         cancelId: 1,
       })
     ).response === 0
+  // A development run has no supervisor: a login agent left from an older run would respawn the service after it is
+  // killed and hold the dev data folder again, so it is removed before the service starts, which then runs unmanaged.
+  if (!app.isPackaged && loginEnabled(userData)) {
+    loginService(userData, daemonPath, false)
+    unloadLoginService(userData)
+  }
   const runtime =
     e2eHeadless || launchedForPairing
       ? await ensureRuntime(userData, daemonPath)
@@ -401,7 +407,7 @@ async function main() {
       }
       const before = await stopAnyRuntime(userData, runtime)
       await startRuntime()
-      if (startup) loginService(userData, daemonPath, true)
+      if (startup && app.isPackaged) loginService(userData, daemonPath, true)
       const after = await runtimeInvoke(runtime, 'background.status').catch(() => null)
       const moved = { from: before?.version ?? null, to: after?.version ?? null }
       console.info(`[ramu] background service restarted: ${moved.from ?? 'not running'} -> ${moved.to ?? 'unknown'}`)
