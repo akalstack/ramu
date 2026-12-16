@@ -330,8 +330,8 @@ export class ChannelService {
   private readonly recent = new Map<string, IncomingMessage[]>()
   private readonly said = new Map<string, Said>()
   private ownerReactions: OwnerReaction[] = []
-  /** When "typing…" was last shown in each conversation. */
-  private readonly typed = new Map<string, number>()
+  /** The conversations showing "typing…", and when it was last sent to each. */
+  private readonly typed = new Map<string, { channelId: string; conversationId: string; at: number }>()
   private readonly people: ChannelPeopleStore
   private stopped = false
   private ticking: Promise<void> | null = null
@@ -694,6 +694,8 @@ export class ChannelService {
 
   async stop(): Promise<void> {
     this.stopped = true
+    // Sent while the apps are still connected.
+    for (const key of [...this.typed.keys()]) void this.stopTyping(key)
     for (const live of this.live.values()) live.controller.abort()
     this.live.clear()
     await this.ticking
@@ -858,7 +860,6 @@ export class ChannelService {
     }
     if (marksStatus(channel, message.conversation.id))
       await transport.mark(message.conversation.id, message.id, 'working').catch(logFailure)
-    await this.showTyping(channelId, message.conversation.id, message.conversation.thread, now)
     const context = this.promptContext(channel, message, now, first)
     const app = APP_NAMES[channel.kind]
     if (role === 'owner') {
@@ -879,6 +880,7 @@ export class ChannelService {
         },
         now,
       )
+      await this.typingFor(sent, message, channelId, now)
       return
     }
     const thread = await this.host.readOnlyThread(
@@ -907,6 +909,7 @@ export class ChannelService {
       },
       now,
     )
+    await this.typingFor({ sessionId: thread.sessionId, after: 0 }, message, channelId, now)
   }
 
   /** A short answer to the person's own tap, which they are there to see. */
@@ -919,10 +922,29 @@ export class ChannelService {
 
   /** Shows "typing…" where the app allows it, at most every few seconds per conversation. */
   private async showTyping(channelId: string, conversationId: string, thread: string | undefined, now: number) {
-    const key = `${channelId}:${conversationId}`
-    if (now - (this.typed.get(key) ?? 0) < TYPING_EVERY) return
-    this.typed.set(key, now)
+    const key = typingKey(channelId, conversationId)
+    if (now - (this.typed.get(key)?.at ?? 0) < TYPING_EVERY) return
+    this.typed.set(key, { channelId, conversationId, at: now })
     await this.live.get(channelId)?.transport?.typing?.(conversationId, thread).catch(logFailure)
+  }
+
+  /** Ends "typing…" in a conversation that was shown it, for apps that would otherwise leave it up. */
+  private async stopTyping(key: string) {
+    const shown = this.typed.get(key)
+    if (!shown) return
+    this.typed.delete(key)
+    await this.live.get(shown.channelId)?.transport?.stopTyping?.(shown.conversationId).catch(logFailure)
+  }
+
+  /** Shows "typing…" for a message just handed over, unless its work waits, such as for a usage limit to reset. */
+  private async typingFor(
+    entry: { sessionId: string; after: number },
+    message: IncomingMessage,
+    channelId: string,
+    now: number,
+  ) {
+    if (!this.host.progress(entry.sessionId, entry.after).working) return
+    await this.showTyping(channelId, message.conversation.id, message.conversation.thread, now)
   }
 
   /**
@@ -1342,6 +1364,9 @@ export class ChannelService {
   }
 
   private async answer(now: number): Promise<void> {
+    // Only what was typing before this pass can be found finished by it: a message arriving meanwhile is not looked at.
+    const shown = [...this.typed.keys()]
+    const typing = new Set<string>()
     const threads = this.host.conversationThreads()
     for (const thread of threads) {
       if (this.stopped) return
@@ -1354,13 +1379,15 @@ export class ChannelService {
         conversationId: entry.conversationId,
         taskId: entry.askedBy?.taskId ?? threads.find((thread) => thread.sessionId === entry.sessionId)?.taskId ?? '',
       }
-      const done = await this.attempt(entry.id, target, now, () => this.answerOne(entry, target, now))
+      const done = await this.attempt(entry.id, target, now, () => this.answerOne(entry, target, typing, now))
       if (done)
         this.setState(
           PENDING,
           this.pending().filter((item) => item.id !== entry.id),
         )
     }
+    // Whatever ended it: the reply went, the work was stopped or failed, or it now waits on the person or a limit.
+    for (const key of shown) if (!typing.has(key)) await this.stopTyping(key)
   }
 
   /**
@@ -1543,7 +1570,7 @@ export class ChannelService {
    * True once the entry needs no more watching. A Can ask sender's request is answered here; the owner's messages are
    * answered by their conversation's thread as its turns finish, and only watched here until then.
    */
-  private async answerOne(entry: Pending, target: Target, now: number): Promise<boolean> {
+  private async answerOne(entry: Pending, target: Target, typing: Set<string>, now: number): Promise<boolean> {
     let channel: SavedChannel
     try {
       channel = this.channel(entry.channelId)
@@ -1560,7 +1587,10 @@ export class ChannelService {
       return true
     }
     if (!progress.delivered || progress.status === 'running') {
-      if (!entry.byReaction) await this.showTyping(entry.channelId, entry.conversationId, entry.chatThread, now)
+      if (progress.working && !entry.byReaction) {
+        typing.add(typingKey(entry.channelId, entry.conversationId))
+        await this.showTyping(entry.channelId, entry.conversationId, entry.chatThread, now)
+      }
       return false
     }
     if (progress.status === 'needs-input' && !entry.askedBy) {
@@ -2199,6 +2229,8 @@ function covers(entry: Pending, turn: FinishedTurn): boolean {
     )
   )
 }
+
+const typingKey = (channelId: string, conversationId: string) => `${channelId}:${conversationId}`
 
 const cursorKey = (place: ConversationPlace) => `${place.channelId}:${place.conversationId}:${place.thread}`
 
