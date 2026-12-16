@@ -50,8 +50,6 @@ export interface Services {
   pages?: import('../interactive/pages').PageStore
   /** PDF and Word files made from a version and kept with it. */
   artifactExports?: import('../interactive/exports').ArtifactExports
-  /** Each project's production database address, which a production deploy's migrations run against. */
-  migrations?: import('../workspace/deploy/migrations').ProductionMigrations
   pageAi?: import('../interactive/pageAi').PageAi
   /** Sends a page's notification to paired phones and this host's desktop. */
   notifyPage?: (page: import('@ramu/shared/artifacts').ArtifactInfo, title: string, body: string) => void

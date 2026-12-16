@@ -35,7 +35,6 @@ const KNOWN = new Set([
   'skill_install',
   'skill_create',
   'skill_remove',
-  'ci_setup',
   'skill_update',
   'session_recall',
   'session_search',
@@ -666,13 +665,6 @@ export function describeRamuTool(call: RamuToolCall, result?: RamuToolResult): R
       return reply('Freed up space', 'Freeing up space', 'wrench', undefined, [
         { label: 'Why', value: text(args.why) ?? '' },
       ])
-    case 'ci_setup':
-      return reply(
-        data.written === false ? 'Read the CI workflow' : 'Wrote the CI workflow',
-        'Writing the CI workflow',
-        'wrench',
-        text(data.path),
-      )
     case 'skill_install':
       return reply(
         data.cancelled ? 'Cancelled skill installation' : 'Installed skill',

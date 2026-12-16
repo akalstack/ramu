@@ -782,8 +782,7 @@ type AgentEventBody =
       /** An MCP tool set to Ask: Always allow switches it to Allow in its server's settings, where it can be changed back. */
       approvalAlways?: string
       /**
-       * A production deploy: the card offers Allow once and Allow production deploys in this thread, never a saved rule,
-       * and the project's migrations run before the deploy goes out.
+       * A production deploy: the card offers Allow once and Allow production deploys in this thread, never a saved rule.
        */
       productionDeploy?: true
       approvalOnceOnly?: boolean

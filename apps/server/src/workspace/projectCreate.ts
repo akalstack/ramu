@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { PROJECT_NAME, STACKS, commandLine, type StackId } from '@ramu/shared/stacks'
+import { PROJECT_NAME, STACKS, type StackId } from '@ramu/shared/stacks'
 import { git } from './git'
 import { PROJECT_CONFIG_SCHEMA_URL, type ProjectConfig } from '@ramu/shared/projectConfig'
 
@@ -60,11 +60,10 @@ export function projectFactsText(config: ProjectConfig): string | undefined {
     stack.test ? `Test: ${stack.test}` : '',
     stack.quickCheck ? `Quick check: ${stack.quickCheck}` : '',
     stack.id && !STACKS[stack.id].installed
-      ? "Deploys: with the hosting platform's MCP server or its CLI. A preview deploy runs without asking; a production deploy, however you make it, asks the person and runs the migrations first."
+      ? "Deploys: with the hosting platform's MCP server or its CLI. A preview deploy runs without asking; a production deploy, however you make it, asks the person."
       : '',
     stack.id && STACKS[stack.id].prerequisites ? `Needs: ${STACKS[stack.id].prerequisites}` : '',
     stack.database ? 'Stores data in Postgres: read DATABASE_URL (DATABASE_URL_UNPOOLED for migrations).' : '',
-    stack.migrate ? `Migrate (runs before each production deploy): ${commandLine(stack.migrate)}` : '',
   ].filter(Boolean)
   return lines.length ? `Project facts from ramu.json (use these commands):\n${lines.join('\n')}` : undefined
 }

@@ -12,8 +12,6 @@ import { registerFileHandlers } from './handlers/files'
 import { registerScratchpadHandlers } from './handlers/scratchpad'
 import { registerForgeHandlers } from './handlers/forge'
 import { registerIssueHandlers } from './handlers/issues'
-import { registerDeployHandlers } from './handlers/deploy'
-import { registerCiHandlers } from './handlers/ci'
 import { registerGitHandlers } from './handlers/git'
 import { registerMemoryHandlers } from './handlers/memory'
 import { registerConnectorHandlers } from './handlers/connectors'
@@ -103,8 +101,6 @@ export const registerHandlers = (ctx: HandlerContext): MethodTable => {
     registerGitHandlers(ctx),
     registerForgeHandlers(ctx),
     registerIssueHandlers(ctx),
-    registerDeployHandlers(ctx),
-    registerCiHandlers(ctx),
     registerThreadCardHandlers(ctx),
     registerThreadForkHandlers(ctx),
     registerChannelHandlers(ctx),
