@@ -11699,8 +11699,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Rerun checks and reviews': 'Jalankan ulang check dan review',
   'Runs a pull request’s failed checks again, or a read-only review of a branch before its pull request.':
     'Menjalankan ulang check pull request yang gagal, atau review read-only sebuah branch sebelum pull request-nya dibuat.',
-  'Only when the person asked for a pull request or approved one.':
-    'Hanya jika orangnya meminta atau menyetujui pull request.',
+  'Only when the person asked for or approved a pull request, or the project’s finished work setting opens one.':
+    'Hanya jika Anda meminta atau menyetujui pull request, atau pengaturan pekerjaan selesai proyek membukanya.',
   Merges: 'Merge',
   'Merging a pull request.': 'Me-merge pull request.',
   Reviewing: 'Meninjau',
@@ -12080,4 +12080,14 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Mode tujuan bawaan Cursor belum andal, jadi nonaktif kecuali Anda menyalakannya di sini.',
   'A goal runs on the provider’s own goal mode. Codex, Claude Code, OpenCode and Antigravity have one; Cursor’s is optional.':
     'Goal berjalan di mode goal bawaan provider. Codex, Claude Code, OpenCode, dan Antigravity memilikinya; milik Cursor opsional.',
+  'Finished work': 'Pekerjaan selesai',
+  'Finished work in {0}': 'Pekerjaan selesai di {0}',
+  'Open a pull request': 'Buka pull request',
+  'Keep on its branch': 'Biarkan di branch-nya',
+  'Threads push their branch and open a pull request. Merging stays with you.': 'Thread mem-push branch-nya dan membuka pull request. Merge tetap Anda yang tentukan.',
+  'Threads commit and leave the branch for you to push.': 'Thread membuat commit dan membiarkan branch-nya untuk Anda push.',
+  'Merge #{0}': 'Merge #{0}',
+  'Merge #{0}…': 'Merge #{0}…',
+  'Merge pull request #{0}': 'Merge pull request #{0}',
+  'A pull request is ready to merge.': 'Sebuah pull request siap di-merge.',
 }

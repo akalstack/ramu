@@ -138,6 +138,7 @@ export interface SessionProcessHost
   learningInstructions(): AgentService['learningInstructions']
   memoryInstructions(): AgentService['memoryInstructions']
   rulesInstructions(): AgentService['rulesInstructions']
+  finishedWorkInstructions(): AgentService['finishedWorkInstructions']
   turnNote(): AgentService['turnNote']
   scratchpad(): AgentService['scratchpad']
   scratchpadFull(): AgentService['scratchpadFull']
@@ -185,6 +186,16 @@ export class SessionProcess {
     return serversDigest(
       sessionMcpServers(s, connection, s.provider, s.settings.accountId, connection?.sharingProjectId),
     )
+  }
+
+  /** The finished work instruction each session was last told, so a change to the setting reaches a running one. */
+  private readonly finishedWorkTold = new Map<string, string>()
+
+  finishedWorkUpdate(id: string, text: string | undefined): string {
+    const told = this.finishedWorkTold.get(id)
+    if (told === undefined || !text || told === text) return ''
+    this.finishedWorkTold.set(id, text)
+    return `This project's finished work setting changed. Follow this from now on instead of the earlier one:\n\n${text}\n\n`
   }
 
   /**
@@ -587,6 +598,8 @@ export class SessionProcess {
         // A chat has no work of its own to mark done.
         done: !s.parentId && !isConversationThread(this.db, s.taskId),
         goal,
+        finishedWork:
+          s.parentId || isReadOnlyThread(this.db, s.taskId) ? undefined : this.host.finishedWorkInstructions()?.(s),
         memory: this.host.memoryInstructions()?.(s),
         toolSearch: usesRamuToolSearch(this.host.preferences()?.intelligence?.toolSearch !== false, s),
         nativeToolSearch: nativeToolSearch(s),
@@ -602,6 +615,8 @@ export class SessionProcess {
           !s.parentId && !isReadOnlyThread(this.db, s.taskId) && this.host.preferences()?.threadsStartThreads !== false,
       })
       const sections = sectionsNow(pins, goalPolicy, rulesText)
+      if (sections.finishedWork) this.finishedWorkTold.set(id, sections.finishedWork)
+      else this.finishedWorkTold.delete(id)
       connection.instructions = sessionGuidance(sections)
       // A chat lives for weeks in one session: what it was told to do is compared at each message (see guidanceUpdate).
       if (!s.parentId && isConversationThread(this.db, s.taskId)) {

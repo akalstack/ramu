@@ -2236,6 +2236,20 @@ describe('related threads', () => {
     expect(doneCards).toEqual([])
   })
 
+  it('keeps a thread open while it follows an open pull request', async () => {
+    await callerIn(api)
+    service.followsPullRequest = () => true
+    const out = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Explain the schema', checkout: 'worktree' }],
+    })
+    await service.tick()
+    finish('started-1', 'Opened the pull request.')
+    await service.tick()
+    await service.tick()
+    expect(submitted).toHaveLength(1)
+    expect(ws.getTask(out.started[0].threadId as string).doneAt ?? null).toBeNull()
+  })
+
   it('marks a read-only review done and archives it once its report reaches the starting thread', async () => {
     await callerIn(api)
     const out = await tools('caller').call('thread_start', {

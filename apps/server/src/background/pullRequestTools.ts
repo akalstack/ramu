@@ -96,6 +96,8 @@ export interface PullRequestOpener {
     projectId: string,
     settings: AgentSettings,
   ): Promise<PullRequestRevert>
+  /** Whether the repository's service can be used: a remote and a sign-in (`forge.pullRequest`). */
+  availability?(taskId: string, repoId: string): Promise<ForgeStatus['availability']>
   /** The stack a pull request belongs to (`forge.pullRequestStack`). */
   stack?(taskId: string, repoId: string, url: string): Promise<PullRequestStackView>
   /** Rebases a stack, handing a conflicted layer to a new thread (`thread.beginStackRebase`). */
@@ -297,6 +299,13 @@ export function registerPullRequestTools(
                 ? `Pass repository, one of: ${bindings.map((entry) => entry.repoName).join(', ')}.`
                 : 'This thread has no Git repository to open a pull request from.',
             )
+          // Said before asking the person or pushing: without a sign-in the work stays on its branch.
+          const availability = (await opener.availability?.(session.taskId, binding.repoId)) ?? 'ready'
+          if (availability !== 'ready')
+            return {
+              opened: false,
+              message: `Ramu cannot open pull requests for ${binding.repoName} (${availability}). Nothing was pushed: leave the work committed on its branch and tell the person in one line.`,
+            }
           const suggested = await opener.draft(session.taskId, binding.repoId)
           const target = base ?? suggested.base
           const newBranch = suggested.branch && target === suggested.base ? (branch ?? suggested.branch) : undefined

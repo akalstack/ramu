@@ -97,6 +97,8 @@ export interface GuidanceSections {
   pullRequests?: boolean
   /** Main threads commit finished work and end delivered work with thread_done; helpers have no thread to mark. */
   done?: boolean
+  /** What the project's setting does with finished code changes; main threads of a project only. */
+  finishedWork?: string | undefined
   /** Goal instructions; main threads only. */
   goal: string | null
   memory: MemoryGuidance | undefined
@@ -169,6 +171,7 @@ export function sessionGuidance(sections: GuidanceSections): string {
     sections.memory?.protocol,
     // From here on the text varies by project or thread.
     sections.scratchpad && scratchpadGuidance(sections.scratchpad),
+    sections.finishedWork,
     sections.chores && CHORE_THREAD_GUIDANCE,
     sections.inAppChat && IN_APP_CHAT_GUIDANCE,
     sections.chatApp && CHAT_APP_GUIDANCE,

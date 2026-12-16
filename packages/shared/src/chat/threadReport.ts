@@ -1,4 +1,5 @@
-import type { ReportDelivery, ThreadReportOrigin, ThreadReportOutcome } from '../types'
+import type { ReportDelivery, TaskPullRequest, ThreadReportOrigin, ThreadReportOutcome } from '../types'
+import { PULL_REQUEST_STAGE_LABEL } from '../pullRequests'
 import type { TranslationValues } from '../i18n'
 import type { StatusKind } from '../tokens'
 import { asksPerson, lifecycleChip, type ThreadLifecycle } from './threadLifecycle'
@@ -289,4 +290,41 @@ export function reportWords(report: Report): { reason?: string; message?: string
     ...(reason?.trim() && !repeated ? { reason: reason.trim() } : {}),
     ...(message ? { message } : {}),
   }
+}
+
+/** One pull request a report card shows for its thread: where it stands, and whether Merge is offered. */
+export interface ReportPullRequest {
+  repoId: string
+  number: number
+  url: string
+  /** Its checks and stage, as English translation keys. */
+  status: string[]
+  tone: ReportTone
+  /** Whether the card offers Merge; the merge form itself says what still blocks it. */
+  merge: boolean
+  /** It cannot merge yet, so the form starts on leaving it to merge once it can. */
+  whenReady: boolean
+}
+
+const REPORT_CHECKS = { success: 'Checks passed', failure: 'Checks failed', pending: 'Checks running' } as const
+
+/** The thread's own open pull requests, one per repository it changed; one it only reviews is not its work. */
+export function reportPullRequests(thread: { pullRequest?: TaskPullRequest | null } | undefined): ReportPullRequest[] {
+  const first = thread?.pullRequest
+  if (!first) return []
+  return [first, ...(first.others ?? [])]
+    .filter((pr) => pr.state === 'open' && pr.role !== 'reviewer')
+    .map((pr) => {
+      const checks = pr.checks ? REPORT_CHECKS[pr.checks] : null
+      const stage = PULL_REQUEST_STAGE_LABEL[pr.stage]
+      return {
+        repoId: pr.repoId,
+        number: pr.number,
+        url: pr.url,
+        status: checks && checks !== stage ? [checks, stage] : [stage],
+        tone: pr.stage === 'ready' ? 'good' : pr.stage === 'conflicts' || pr.checks === 'failure' ? 'bad' : 'muted',
+        merge: !pr.draft && pr.stage !== 'conflicts',
+        whenReady: pr.stage === 'checks-pending' || pr.stage === 'checks-failing',
+      }
+    })
 }

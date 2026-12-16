@@ -195,6 +195,7 @@ export class PullRequestIndex {
       state: entry.snapshot.state,
       draft: entry.snapshot.draft,
       stage: pullRequestStage(entry.snapshot, { draftsReady, agentWorking }),
+      ...(entry.snapshot.checks ? { checks: entry.snapshot.checks } : {}),
       ...(role ? { role } : {}),
       ...(reviewStage ? { reviewStage } : {}),
       ...(draftsReady && prepared ? { prepared } : {}),
