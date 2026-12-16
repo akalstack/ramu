@@ -1,3 +1,4 @@
+import { chatRuns } from '../runtime/chatSettings'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import {
@@ -38,11 +39,11 @@ export type BulkModelSheetTarget = { kind: 'chat'; chat: Chat } | { kind: 'selec
 
 /** What a thread runs now as the composer's model choice: its live settings, else its parked start's, else its row. */
 function currentModelChoice(chat: Chat | undefined, parked?: ParkedThread): ModelChoice {
-  const settings = chat?.settings ?? parked?.settings
+  const settings = chatRuns(chat, parked)
   return {
-    provider: settings?.provider ?? chat?.provider ?? DEFAULT_AGENT_SETTINGS.provider,
-    model: settings?.model ?? chat?.model ?? DEFAULT_AGENT_SETTINGS.model,
-    effort: settings?.effort ?? chat?.effort ?? DEFAULT_AGENT_SETTINGS.effort ?? '',
+    provider: settings?.provider ?? DEFAULT_AGENT_SETTINGS.provider,
+    model: settings?.model ?? DEFAULT_AGENT_SETTINGS.model,
+    effort: settings?.effort ?? DEFAULT_AGENT_SETTINGS.effort ?? '',
     settings: {
       access: settings?.access ?? DEFAULT_AGENT_SETTINGS.access,
       autoFallback: settings?.autoFallback ?? DEFAULT_AGENT_SETTINGS.autoFallback,
@@ -338,8 +339,7 @@ export function BulkModelSheet({
       })
       const chat = row?.chat
       const base =
-        chat?.settings ??
-        row?.parked?.settings ??
+        chatRuns(chat, row?.parked) ??
         (chat?.sessionId
           ? {
               ...DEFAULT_AGENT_SETTINGS,

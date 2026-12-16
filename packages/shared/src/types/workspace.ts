@@ -255,6 +255,12 @@ export interface Task {
    * the task list sets it.
    */
   providers?: AgentProvider[]
+  /**
+   * What its agent starts on while it has none yet (it waits for room, for another thread or for the person's
+   * approval), as `threads.parked` reads it. Absent once its agent runs, and from older hosts. Read it with
+   * `threadSettings`, never next to a default.
+   */
+  startSettings?: AgentSettings
   /** Unresolved requests from main sessions, including forwarded helper input. */
   inputSummary?: ThreadInputSummary | null
   /** Independent helper work after the parent goes idle. Null means none. */
