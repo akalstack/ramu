@@ -2,7 +2,7 @@ import { t as translate, useLanguage, currentLanguage, formatLocale } from '../.
 import { type ChatBlock as Block } from '@ramu/shared/chat/chatFolding'
 import { formatChatDate } from '@ramu/shared/chat/chatDates'
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
-import { outcomeHeadline, turnOutcome, workingHeadline } from '@ramu/shared/chat/turnHeadline'
+import { outcomeHeadline, toolCountsLine, turnOutcome, workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import type { ChatGoal } from '@ramu/shared/types'
 import { GoalDone, GoalNote } from '../../../chat/GoalBar'
 import { TurnChanges } from '../../../Changes'
@@ -14,6 +14,7 @@ import { AgentGroup } from './AgentGroup'
 import { AgentTaskRow } from './AgentTaskRow'
 import { EventRow } from './EventRow'
 import { ToolGroup } from './ToolGroup'
+import { toolKind } from '@ramu/shared/chat/agentTools'
 import { Marker, MarkerContent } from '@/components/ui/marker'
 import { TurnRunning, TurnSummary } from './TurnSummary'
 import { turnThinking } from '../lib/turnThinking'
@@ -409,6 +410,14 @@ export const TranscriptTurn = memo(function TranscriptTurn({
               {!workHidden && part.folded.length > 0 && (
                 <TurnSummary
                   label={label}
+                  detail={
+                    settled
+                      ? toolCountsLine(
+                          part.folded.flatMap((b) => (b.kind === 'tools' ? b.tools.map(toolKind) : [])),
+                          translate,
+                        )
+                      : undefined
+                  }
                   memoryKey={summaryKey(part.folded[0]!, ctx.eventSequences)}
                   inside={part.folded.flatMap((block) => blockOpenKeys(block, ctx.eventSequences))}
                   sourceIndex={ctx.hasSourceSeq ? blockIndex(part.folded[0]!, blocks) : undefined}

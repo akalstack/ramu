@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { formatDuration, isTurnThinking } from '../src/chat/agentActivity'
-import { outcomeHeadline, turnOutcome, workingHeadline } from '../src/chat/turnHeadline'
+import { toolCountsLine, outcomeHeadline, turnOutcome, workingHeadline } from '../src/chat/turnHeadline'
 import { translate } from '../src/i18n'
 
 const say = (text: string, values?: Record<string, string>) => translate('en', text, values)
@@ -122,5 +122,18 @@ describe('isTurnThinking', () => {
         { kind: 'result', isError: false, text: 'Done.', costUsd: null },
       ]),
     ).toBe(false)
+  })
+})
+
+describe('toolCountsLine', () => {
+  it('says what the calls did, commands first', () => {
+    expect(toolCountsLine(['execute', 'edit', 'read', 'execute', 'edit', 'edit', 'search'], say)).toBe(
+      'Ran 2 commands, changed 3 files, read a file',
+    )
+    expect(toolCountsLine(['read', 'read'], say)).toBe('Read 2 files')
+    expect(toolCountsLine(['search', 'think'], say)).toBe('')
+  })
+  it('has Indonesian words', () => {
+    expect(toolCountsLine(['execute'], id)).toBe('1 perintah dijalankan')
   })
 })

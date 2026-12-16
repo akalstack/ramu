@@ -12,11 +12,14 @@ const NOTHING: readonly string[] = []
 /** "Worked for 35s": the run's steps fold into one line once it is done; the answer stays visible. */
 export function TurnSummary({
   label,
+  detail,
   memoryKey,
   inside = NOTHING,
   children,
 }: {
   label: string
+  /** What the steps did, in a few words ("Ran 6 commands, changed 3 files"), quieter beside the label. */
+  detail?: string
   /** Names it for the conversation, so it stays open or shut as the reader left it when its row is drawn again. */
   memoryKey?: string
   /** The disclosures of its steps: one the person opened keeps the steps in view when the turn ends. */
@@ -35,6 +38,11 @@ export function TurnSummary({
     >
       <CollapsibleTrigger render={<Marker render={<SummaryDisclosureButton />} />}>
         <MarkerContent className="flex-none text-muted-foreground">{label}</MarkerContent>
+        {detail ? (
+          <MarkerContent className="min-w-0 truncate text-muted-foreground/70 before:mr-1.5 before:content-['·']">
+            {detail}
+          </MarkerContent>
+        ) : null}
         <MarkerIcon>
           {open ? (
             <ChevronDown size={14} className={CARET_CLASS} />
