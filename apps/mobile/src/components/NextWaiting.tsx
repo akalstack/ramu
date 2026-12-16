@@ -9,12 +9,12 @@ import { waitingOrder } from '../runtime/nextWaiting'
 import { useTriageItems } from '../runtime/needsYouWaiting'
 import { threadRoute } from '../runtime/splitLayout'
 import { useLatestStore, useStore } from '../runtime/store'
-import { control, font, radius, slopFor, space, useTheme } from '../theme'
-import { Glass } from './Glass'
+import { font, slopFor, useTheme } from '../theme'
+import { FLOATING_PILL_HEIGHT, FloatingPill } from './FloatingPill'
 import { PressGrow } from './Motion'
 import { T, tap } from './ui'
 
-const HEIGHT = control.floating
+const HEIGHT = FLOATING_PILL_HEIGHT
 
 /**
  * Over the transcript, once the thread on screen no longer waits on the person and others do: opens the next thread
@@ -67,22 +67,12 @@ export function NextWaitingPill({
       >
         {({ pressed }) => (
           <PressGrow pressed={pressed}>
-            <Glass floating radius={radius.full}>
-              <View
-                style={{
-                  height: HEIGHT,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: space.xs,
-                  paddingHorizontal: space.m,
-                }}
-              >
-                <T size={font.control} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
-                  {label}
-                </T>
-                <ArrowRight size={14} color={c.text2} />
-              </View>
-            </Glass>
+            <FloatingPill>
+              <T size={font.control} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
+                {label}
+              </T>
+              <ArrowRight size={14} color={c.text2} />
+            </FloatingPill>
           </PressGrow>
         )}
       </NativePressable>

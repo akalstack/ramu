@@ -2319,16 +2319,6 @@ function ChatView({
                       />
                     </RevealOpened.Provider>
                   </ImageGalleryProvider>
-                  {/* A quiet line under the header while the thread catches up, over the list rather than in it, so the
-                    conversation does not move when it goes. */}
-                  {(jump?.chat === id && jump.reading) || syncShown || reconnectShown ? (
-                    <View pointerEvents="none" style={{ position: 'absolute', top: space.xs, left: 0, right: 0 }}>
-                      <SyncLine
-                        label={jump?.chat === id && jump.reading ? jumpLoadingText(tr) : undefined}
-                        reconnecting={reconnectShown ? (computer?.name ?? '') : undefined}
-                      />
-                    </View>
-                  ) : null}
                   {/* Covers the transcript while it settles at its end, then fades away; the composer stays above it. */}
                   <OpeningCover
                     visible={!revealed}
@@ -2712,6 +2702,13 @@ function ChatView({
                         gap: space.s,
                       }}
                     >
+                      {/* Catching up: a quiet pill first in the row, so it never overlaps Next or Scroll to latest. */}
+                      {(jump?.chat === id && jump.reading) || syncShown || reconnectShown ? (
+                        <SyncLine
+                          label={jump?.chat === id && jump.reading ? jumpLoadingText(tr) : undefined}
+                          reconnecting={reconnectShown ? (computer?.name ?? '') : undefined}
+                        />
+                      ) : null}
                       {chat.taskId && !chat.pending ? (
                         <NextWaitingPill host={chat.computerId} taskId={chat.taskId} goRef={nextWaitingGo} />
                       ) : null}
