@@ -22,7 +22,9 @@ export function AgentStack({ task, leadOnly = false }: { task: Task; leadOnly?: 
   const agents = leadOnly ? all.slice(-1) : providerStack(all)
   if (!agents.length) return null
   const names = all.map((provider) => providerName(provider)).join(', ')
-  const hidden = all.length - agents.length
+  // The lead alone stands for the thread on a narrow row; its name still lists every agent, and a "+N" there would
+  // read as a count of threads.
+  const hidden = leadOnly ? 0 : all.length - agents.length
   return (
     <span className="agent-stack inline-flex flex-none items-center" role="img" aria-label={names} title={names}>
       {hidden > 0 && <span className="mr-0.5 text-[10px] leading-3 text-muted-foreground tabular-nums">+{hidden}</span>}
