@@ -5202,6 +5202,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} commands running': '{0} perintah berjalan',
   'Change this on the host, or from a device with full access and Change settings over an encrypted connection (HTTPS, Ramu Link or Tailscale).':
     'Ubah ini di host, atau dari perangkat dengan akses penuh dan izin Ubah pengaturan melalui koneksi terenkripsi (HTTPS, Ramu Link, atau Tailscale).',
+  'This device can only view this host. Changing accounts, keys, connectors, MCP servers and plugins needs full access.':
+    'Perangkat ini hanya dapat melihat host ini. Mengubah akun, kunci, konektor, server MCP, dan plugin memerlukan akses penuh.',
+  'This connection is not encrypted, so accounts, keys, connectors, MCP servers and plugins can’t be changed from here: they carry sign-ins and keys. Use the Ramu app, an HTTPS link, Ramu Link or Tailscale, or change them on the host.':
+    'Koneksi ini tidak terenkripsi, jadi akun, kunci, konektor, server MCP, dan plugin tidak dapat diubah dari sini: semuanya membawa data masuk dan kunci. Gunakan aplikasi Ramu, tautan HTTPS, Ramu Link, atau Tailscale, atau ubah di host.',
+  'This device needs the Change settings permission on this host to change accounts, keys, connectors, MCP servers and plugins.':
+    'Perangkat ini memerlukan izin Ubah pengaturan di host ini untuk mengubah akun, kunci, konektor, server MCP, dan plugin.',
+  'Only the names are shown here.': 'Hanya nama yang ditampilkan di sini.',
   Connecting: 'Menyambungkan',
   'Needs authentication': 'Perlu autentikasi',
   Disabled: 'Dinonaktifkan',

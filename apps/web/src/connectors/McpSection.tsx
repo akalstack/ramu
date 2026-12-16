@@ -35,6 +35,7 @@ import { errorText } from '../lib/errors'
 import { openToolSettings } from './openToolSettings'
 import { AvailableOn, mcpLogins, RemoveElsewhere, useRemoveElsewhere, useToolSync, WaitingTools } from './toolSync'
 import { t, useLanguage } from '../i18n'
+import { useAdminister } from '../settings/administerNote'
 import { SafetyCheck } from './SafetyCheck'
 import { EVERY_USE, UseFor, useChatApps, type ChatAppChoice, type UseChoice } from './UseFor'
 import { placeOfScope, scopeForPlace } from '@ramu/shared/chatAppTools'
@@ -43,7 +44,7 @@ import { displayName } from '@ramu/shared/browseCatalog'
 import { ToolSettingsHeader, ExtensionGrid, ExtensionIcon, ExtensionItem, Quiet, SectionTitle } from './parts'
 import { ProviderFound } from './ProviderFound'
 import { cn } from 'cn'
-import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
+import type { AdministerBlock } from '@ramu/shared/devicePermissions'
 import { onHostChanges } from '../workspace/hostChanges'
 
 type Entry = McpConnectorManagement['connections'][number]
@@ -77,7 +78,9 @@ export function McpSection({
   const { invoke, isLocal } = useHost()
   const { on } = useHostRuntime()
   const ws = useWorkspace()
-  const [status, setStatus] = useState<(McpConnectorManagement & { canAdminister: boolean }) | null>(null)
+  const [status, setStatus] = useState<
+    (McpConnectorManagement & { canAdminister: boolean; administerBlock?: AdministerBlock }) | null
+  >(null)
   const [projects, setProjects] = useState<Project[]>([])
   const [query, setQuery] = useState('')
   const [error, setError] = useState<{ id: string; text: string } | null>(null)
@@ -495,6 +498,7 @@ function AddRecommended({
   onAdd: (use: UseChoice) => void
 }) {
   useLanguage()
+  const refusal = useAdminister().note
   const [use, setUse] = useState<UseChoice>(EVERY_USE)
   return (
     <Dialog
@@ -502,7 +506,7 @@ function AddRecommended({
       confirmLabel={server.signIn ? t('Add and sign in') : t('Add')}
       confirmDisabled={!canAdminister}
       busy={busy}
-      error={error ?? (canAdminister ? null : t(ADMINISTER_REFUSAL))}
+      error={error ?? (canAdminister ? null : t(refusal))}
       onConfirm={() => onAdd(use)}
       onCancel={onCancel}
     >
@@ -546,6 +550,7 @@ function ReceivedServer({
   onAdd: () => void
 }) {
   useLanguage()
+  const refusal = useAdminister().note
   const { transport } = server
   const secrets = transport.type === 'http' ? transport.headers : transport.env
   const on = Object.entries(server.tools).filter(([, choice]) => choice !== 'off')
@@ -555,7 +560,7 @@ function ReceivedServer({
       confirmLabel={t('Add')}
       confirmDisabled={!canAdminister}
       busy={busy}
-      error={error ?? (canAdminister ? null : t(ADMINISTER_REFUSAL))}
+      error={error ?? (canAdminister ? null : t(refusal))}
       onConfirm={onAdd}
       onCancel={onCancel}
     >

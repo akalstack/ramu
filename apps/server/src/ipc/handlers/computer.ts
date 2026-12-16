@@ -1,3 +1,4 @@
+import { assertAdminister } from '../administer'
 import { z } from 'zod'
 import type { AppPreferences } from '@ramu/shared/types'
 import { MAX_COMPUTER_TEXT, type ComputerAction } from '@ramu/shared/computerBridge'
@@ -10,7 +11,6 @@ import { LockedUse } from '../../computer/lockedUse'
 import { forViewer } from '../../computer/screenErrors'
 import { id } from '../schemas'
 import type { RegisterHandlers } from '../types'
-import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 
 /** How long a viewer's request waits for a changed screen. */
 const FRAME_WAIT_MS = 1500
@@ -75,7 +75,7 @@ export const registerComputerHandlers: RegisterHandlers = ({
     return computer
   }
   const admin = () => {
-    if (!host.canAdministerIntegrations?.()) throw new Error(ADMINISTER_REFUSAL)
+    assertAdminister(host)
     return ready()
   }
   // Installing, and working through a locked screen, add macOS sign-in components: macOS asks for the administrator

@@ -222,6 +222,7 @@ import { DeviceStore, isHostAccess, validLifetime, type DeviceInfo } from './rem
 import {
   RemoteAccess,
   accessOf,
+  administerBlock,
   encryptedConnection,
   mayAdministerIntegrations,
   remoteRefusal,
@@ -3229,6 +3230,13 @@ const dispatcher = createDispatcher(
         (id, permission) => devices.allows(id, permission),
       )
     },
+    administerBlock: () => {
+      const caller = origin.getStore()
+      return administerBlock(
+        { network: caller?.network === true, device: caller?.device, encrypted: caller?.encrypted },
+        (id, permission) => devices.allows(id, permission),
+      )
+    },
     callerIsLocal: () => origin.getStore()?.network !== true,
     // Only a caller on this computer can reach the loopback server.
     loopbackPort: () => {
@@ -3791,7 +3799,11 @@ async function performInvoke(
     const reason = `background.restart from ${deviceId ?? 'a paired device'}`
     return { value: undefined, after: () => void stop(reason, false, restart.exitCode, restart) }
   } else {
-    const encrypted = remote ? encryptedConnection(req?.socket as { encrypted?: boolean } | undefined) : true
+    const encrypted = remote
+      ? encryptedConnection(
+          req?.socket as { encrypted?: boolean; remoteAddress?: string; localAddress?: string } | undefined,
+        )
+      : true
     const dispatch = async () =>
       await origin.run({ network: remote, deviceId, device, encrypted }, () => dispatcher.invoke(method, args))
     value = operationKey

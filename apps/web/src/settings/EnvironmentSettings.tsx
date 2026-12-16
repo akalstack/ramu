@@ -1,4 +1,5 @@
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
+import { administerRefusal } from '@ramu/shared/devicePermissions'
 import { useEffect, useRef, useState, type ClipboardEvent } from 'react'
 import { Check, ClipboardCopy, Eye, EyeOff, Globe, Plus, RefreshCw, X } from '@/icons'
 import { Button } from '@/components/desktop-button'
@@ -204,7 +205,7 @@ export function EnvironmentSettings({
       )}
       {status && !status.canAdminister && (
         <p className="muted text-muted-foreground small text-caption">
-          {t('Values can only be viewed and changed on the host running Ramu. Names are shown here.')}
+          {t(administerRefusal(status.administerBlock))} {t('Only the names are shown here.')}
         </p>
       )}
       <ChoiceChips
