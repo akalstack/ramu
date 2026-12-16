@@ -44,6 +44,7 @@ export function useMergeForm({
   url,
   service,
   offer,
+  holds,
   threadTaskId,
   enabled,
   onMerged,
@@ -54,6 +55,8 @@ export function useMergeForm({
   service: ForgeService
   /** The service will not take a merge yet when `when-ready`, so the form starts on leaving it to merge on its own. */
   offer: PullRequestMergeOffer
+  /** The host holds a merge itself where the service will not. */
+  holds: boolean
   threadTaskId: string | null
   enabled: boolean
   onMerged: () => void
@@ -77,7 +80,7 @@ export function useMergeForm({
   const blockers = options.data?.blockers ?? []
   // A merge queue picks the method, merges in its turn and takes a pull request whose checks have not finished.
   const queue = !!options.data?.queue
-  const autoMerge = supportsPullRequest(service, 'auto-merge') && !queue
+  const autoMerge = (holds || supportsPullRequest(service, 'auto-merge')) && !queue
   const whenChecksPass = autoMerge && (checksPass ?? offer === 'when-ready')
   const later = whenChecksPass || queue
   const ready = (!!chosen || queue) && (!blockers.length || later) && options.isSuccess && !busy
@@ -105,7 +108,7 @@ export function useMergeForm({
         )
       onMerged()
     } catch (e) {
-      setError(errorText(e))
+      setError(t(errorText(e)))
     } finally {
       setBusy(false)
     }

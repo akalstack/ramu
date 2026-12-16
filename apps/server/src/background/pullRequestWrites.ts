@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type {
   ForgeService,
+  MergeWait,
   PullRequestCapability,
   PullRequestRole,
   PullRequestThread,
@@ -16,12 +17,14 @@ import {
   unsupportedPullRequestText,
   VERDICT_CAPABILITY,
 } from '@ramu/shared/pullRequestSupport'
+import { mergeNoteText } from '@ramu/shared/mergeWait'
 import { parseForgeRemote } from '@ramu/shared/forgeRemote'
 import { pullRequestRole, roleRefusal } from '@ramu/shared/pullRequestRoles'
 import type { Workspace } from '../workspace/workspace'
 import type { AgentService } from '../agent'
 import { coversPath } from '../agent/covers'
 import * as forge from '../workspace/forge'
+import { MergeRefused, type MergeWaits } from './mergeWaits'
 import { git } from '../workspace/git'
 
 const KEY = 'pull-request-writes'
@@ -85,7 +88,8 @@ export function capabilityOf(write: PullRequestWrite): PullRequestCapability[] {
         ...(write.update.milestone !== undefined ? (['milestone'] as const) : []),
       ]
     case 'action':
-      return write.action.kind === 'draft' ? ['draft'] : write.action.kind === 'auto-merge' ? ['auto-merge'] : []
+      // Merge when checks pass works everywhere: Ramu holds the merge where the service will not.
+      return write.action.kind === 'draft' ? ['draft'] : []
     case 'rerun-checks':
       return ['rerun-checks']
   }
@@ -240,6 +244,10 @@ export function describeWrite(write: PullRequestWrite): string {
   }
 }
 
+/** So an agent never reports a merge Ramu still holds as made. */
+const heldNote = (wait: MergeWait) =>
+  `Not merged yet. Ramu merges it once the checks pass and the person can cancel. ${mergeNoteText(wait.note)}`
+
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 /**
@@ -255,6 +263,15 @@ export class PullRequestWrites {
     /** The identity check before Ramu acts as an account; throws when the account belongs to another identity. */
     private readonly guard: (taskId: string, cwd: string, action: string) => Promise<void>,
   ) {}
+
+  /** Set by the server: merges go through it, so a merge the service will not hold is held by Ramu. */
+  merges: MergeWaits | null = null
+
+  /** A held merge changed: the card items that asked for it say so. */
+  held(wait: MergeWait): void {
+    for (const card of this.list())
+      for (const item of card.items) if (item.merge?.id === wait.id) this.update(card.id, item.id, itemFor(wait))
+  }
 
   /** Set by the server: a review went out from a thread, which then follows the author's answers. */
   reviewed: (sessionId: string, cwd: string, repoId: string, url: string, verdict?: ReviewVerdict) => void = () => {}
@@ -334,7 +351,8 @@ export class PullRequestWrites {
     if (!pr) throw new Error('That pull request could not be read with this repository’s account.')
     const summary = list.pullRequests.find((entry) => entry.url === pr.url || entry.number === pr.number)
     const account = list.viewer ?? (await forge.repositoryAccount(cwd).catch(() => null))?.login ?? null
-    const author = summary?.author ?? null
+    // GitHub's list is a search, which can lag a just-opened pull request; the direct read names its author too.
+    const author = summary?.author ?? pr.author ?? null
     return {
       cwd,
       repoId,
@@ -518,6 +536,8 @@ export class PullRequestWrites {
     state: PullRequestWriteItem['state']
     what: string
     error?: string
+    /** Set while Ramu holds the merge: what to say instead of "posted". */
+    held?: string
     cardId: string
     role: PullRequestRole
     duplicate?: boolean
@@ -533,6 +553,7 @@ export class PullRequestWrites {
         cardId: retry.card.id,
         role: place.role,
         duplicate: true,
+        ...(retry.item.merge?.state === 'waiting' ? { held: heldNote(retry.item.merge) } : {}),
       }
     let card: PullRequestWriteCard
     let item: PullRequestWriteItem
@@ -585,6 +606,7 @@ export class PullRequestWrites {
       return {
         state: after.state,
         what: describeWrite(write),
+        ...(after.merge?.state === 'waiting' ? { held: heldNote(after.merge) } : {}),
         ...(after.error ? { error: after.error } : {}),
         cardId: card.id,
         role: place.role,
@@ -636,11 +658,20 @@ export class PullRequestWrites {
       const write = edit ? withBody(item.write, edit.body) : item.write
       if (edit) this.update(cardId, item.id, { write })
       try {
-        const result = await performWrite(cwd, card.url, write)
+        let result: string | string[] | undefined
+        if (write.kind === 'action' && this.merges) {
+          const wait = await this.merges.act({ taskId, repoId: card.repoId, cwd }, card.url, write.action)
+          if (wait) {
+            latest = this.update(cardId, item.id, { ...itemFor(wait), undoable: false })
+            continue
+          }
+        } else result = await performWrite(cwd, card.url, write)
         const postedId = typeof result === 'string' ? result : undefined
         latest = this.update(cardId, item.id, {
           state: 'posted',
           error: undefined,
+          retry: undefined,
+          merge: undefined,
           ...(postedId ? { postedId } : {}),
           ...(Array.isArray(result) ? { postedIds: result } : {}),
           undoable:
@@ -650,7 +681,12 @@ export class PullRequestWrites {
         if (write.kind === 'review' && card.role === 'reviewer')
           this.reviewed(card.sessionId, cwd, card.repoId, card.url, write.verdict)
       } catch (error) {
-        latest = this.update(cardId, item.id, { state: 'failed', error: errorText(error) })
+        latest = this.update(cardId, item.id, {
+          state: 'failed',
+          error: errorText(error),
+          retry: error instanceof MergeRefused ? error.retry : undefined,
+          merge: undefined,
+        })
       }
     }
     return latest
@@ -671,6 +707,11 @@ export class PullRequestWrites {
 
   /** Drops waiting writes without posting them; the agent sees they were dismissed. */
   dismiss(cardId: string, itemIds?: string[]): PullRequestWriteCard {
+    // Dismissing a merge stops Ramu holding it, and clears why it stopped on the pull request's page.
+    for (const { id, merge, state } of this.get(cardId)?.items ?? []) {
+      const chosen = itemIds ? itemIds.includes(id) : state === 'failed'
+      if (chosen && merge && this.merges?.current(merge.url)?.id === merge.id) this.merges.cancel(merge.url)
+    }
     const card = this.get(cardId)
     if (!card) throw new Error('This card is gone. Ask the agent again.')
     const next = {
@@ -683,6 +724,17 @@ export class PullRequestWrites {
     }
     this.save(next)
     return next
+  }
+}
+
+/** How a card item shows a merge Ramu holds. Older apps read only the state and the error. */
+function itemFor(wait: MergeWait): Partial<PullRequestWriteItem> {
+  const stopped = wait.state === 'failed'
+  return {
+    state: stopped ? 'failed' : wait.state === 'cancelled' ? 'dismissed' : 'posted',
+    error: stopped ? mergeNoteText(wait.note) : undefined,
+    retry: stopped ? wait.retry : undefined,
+    merge: wait,
   }
 }
 

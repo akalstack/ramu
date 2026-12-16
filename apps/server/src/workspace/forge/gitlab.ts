@@ -534,6 +534,7 @@ export async function setGitlabVariables(
 }
 
 interface RawMergeRequest {
+  author?: { username?: string } | null
   iid: number
   title: string
   web_url: string
@@ -641,6 +642,7 @@ export function parseMergeRequest(raw: RawMergeRequest, approved: boolean, check
     baseBranch: raw.target_branch,
     headBranch: raw.source_branch,
     ...(raw.sha ? { headCommit: raw.sha } : {}),
+    ...(raw.author?.username ? { author: raw.author.username } : {}),
     mergeable: gitlabMergeability(raw),
     reviewDecision: reviewDecision(raw.detailed_merge_status, approved),
     checks,
@@ -1709,7 +1711,7 @@ export async function pullRequestAction(cwd: string, url: string, action: PullRe
             squash: action.method === 'squash',
             should_remove_source_branch: action.deleteBranch && !isFork(mr),
             merge_when_pipeline_succeeds: false,
-            ...(mr.sha ? { sha: mr.sha } : {}),
+            ...((action.head ?? mr.sha) ? { sha: action.head ?? mr.sha } : {}),
           },
         })
       } catch (error) {

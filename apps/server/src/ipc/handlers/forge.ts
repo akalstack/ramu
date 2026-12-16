@@ -892,7 +892,11 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
                 await ctx.pullRequestIndex.list(cwd, repoId, { includeClosed: false, force: false }).catch(() => null)
               )?.pullRequests.find((pr) => pr.url === url)?.baseBranch
             : undefined
-        await redacted(() => forge.pullRequestAction(cwd, url, action))
+        const held = await redacted(async () => {
+          if (ctx.mergeWaits) return ctx.mergeWaits.act({ taskId, repoId, cwd }, url, action)
+          await forge.pullRequestAction(cwd, url, action)
+          return null
+        })
         ctx.pullRequestIndex?.invalidate(repoId)
         void ctx.pullRequestIndex?.tick()
         // CI and the platform's production deploy run on the merge commit: the thread working on the pull request
@@ -910,6 +914,21 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
               ?.watchMerge(thread, checkout, repoId, base)
               .catch((error: unknown) => console.error('Could not follow CI on the merge:', error))
         }
+        return held
+      },
+    },
+    'forge.mergeWait': {
+      args: z.tuple([id, pullRequestRepo, prUrl]),
+      run: async (taskId: string, repoId: string, url: string) => {
+        await pullRequestCwd(taskId, repoId, url)
+        return ctx.mergeWaits?.current(url) ?? null
+      },
+    },
+    'forge.cancelMergeWait': {
+      args: z.tuple([id, pullRequestRepo, prUrl]),
+      run: async (taskId: string, repoId: string, url: string) => {
+        await pullRequestCwd(taskId, repoId, url)
+        ctx.mergeWaits?.cancel(url)
       },
     },
     'forge.revertPullRequest': {

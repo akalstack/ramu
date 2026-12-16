@@ -22,6 +22,8 @@ export interface PullRequestInfo {
   baseBranch: string
   headBranch: string
   headCommit?: string
+  /** Who opened it, as the service's own login, where it says. */
+  author?: string | null
   /** Whether it merges cleanly, where the status read says; absent where the service reports it elsewhere. */
   mergeable?: PullRequestMergeability
   reviewDecision: PullRequestReviewDecision
@@ -386,14 +388,36 @@ export interface MergeOptions {
   blockers: string[]
   /** The service can delete the head branch after merging. */
   canDeleteBranch: boolean
+  /** The service has not worked out yet whether it merges, so empty blockers say nothing. */
+  undecided?: boolean
   /** The branch merges through a queue: merging adds the pull request to it and the service merges it in turn. */
   queue?: boolean
   /** Reads the service refused or failed, so the methods or blockers may be incomplete. */
   problems?: ForgeProblem[]
 }
 
+/** A catalog sentence and the values it names. */
+export interface MergeWaitNote {
+  text: string
+  values?: Record<string, string>
+}
+
+/** A merge Ramu itself holds until the checks pass, because the hosting service will not. */
+export interface MergeWait {
+  id: string
+  url: string
+  state: 'waiting' | 'merged' | 'failed' | 'cancelled'
+  method: MergeMethod
+  deleteBranch: boolean
+  /** What it waits for, or why it stopped. */
+  note: MergeWaitNote
+  /** False when it stopped for something trying again cannot change. */
+  retry?: boolean
+}
+
 export type PullRequestAction =
-  | { kind: 'merge'; method: MergeMethod; deleteBranch: boolean }
+  /** `head`: merge only if this is still the newest commit, where the service can check it. */
+  | { kind: 'merge'; method: MergeMethod; deleteBranch: boolean; head?: string }
   | { kind: 'close' }
   | { kind: 'reopen' }
   | { kind: 'ready' }
@@ -812,6 +836,10 @@ export interface PullRequestWriteItem {
   /** Posted, and the service can take it back. */
   undoable?: boolean
   error?: string
+  /** False when the failure cannot change on another try. */
+  retry?: boolean
+  /** Where Ramu holds this item's merge until the checks pass. */
+  merge?: MergeWait
   at: number
 }
 

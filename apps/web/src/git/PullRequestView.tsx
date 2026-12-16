@@ -82,6 +82,7 @@ import { pullRequestStateOf } from '@ramu/shared/pullRequestState'
 import { StateBadges } from './PullRequestIcon'
 import { PullRequestOwners } from './PullRequestOwners'
 import { MergeBlock, mergeLabel, useMergeForm } from './PullRequestMerge'
+import { MergeWaitNotice, useMergeWait } from './PullRequestMergeWait'
 import { ReviewDraftsCard } from './ReviewDraftsCard'
 import { openPullRequestThread } from './pullRequestThreads'
 import { ReviewThread } from './ReviewThread'
@@ -384,7 +385,8 @@ export function PullRequestView({
       'threads',
     )
 
-  const mergeOffer = pr ? pullRequestMergeOffer(pr, supportsPullRequest(service, 'auto-merge')) : 'none'
+  const held = useMergeWait(taskId, view.repoId, view.url)
+  const mergeOffer = pr ? pullRequestMergeOffer(pr, held.holds || supportsPullRequest(service, 'auto-merge')) : 'none'
   const thread = linked.at(-1)
   const mergeForm = useMergeForm({
     taskId,
@@ -392,6 +394,7 @@ export function PullRequestView({
     url: view.url,
     service,
     offer: mergeOffer,
+    holds: held.holds,
     threadTaskId: thread?.taskId ?? null,
     enabled: !!pr && pr.state === 'open' && !pr.draft && mergeOffer !== 'none',
     onMerged: () => void refresh(),
@@ -441,7 +444,10 @@ export function PullRequestView({
       suggested === 'address-comments' ||
       suggested === 'resolve-conflicts')
       ? 'none'
-      : suggested
+      : // Ramu already holds the merge; its notice offers Cancel.
+        suggested === 'merge' && held.wait?.state === 'waiting'
+        ? 'none'
+        : suggested
   // Open review threads go to an agent wherever the pull request is checked out, on this host or another.
   const canAddress = open && !outside && openThreads.length > 0 && !(pr.fork && !mine)
   const takeStep = (next: PullRequestNextStep) => {
@@ -951,7 +957,10 @@ export function PullRequestView({
               ))}
             </section>
 
-            {open && (pr.draft || mergeOffer !== 'none') && <MergeBlock form={mergeForm} draft={pr.draft} />}
+            {open && held.wait && <MergeWaitNotice wait={held.wait} onCancel={held.cancel} onRetry={held.retry} />}
+            {open && held.wait?.state !== 'waiting' && (pr.draft || mergeOffer !== 'none') && (
+              <MergeBlock form={mergeForm} draft={pr.draft} />
+            )}
 
             {!!description.data?.trim() && (
               <section className="flex flex-col gap-1">

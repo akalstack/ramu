@@ -288,6 +288,7 @@ const repoApi = <T>(a: Access, path = '', init?: { method?: string; body?: unkno
   bitbucketApi<T>(a.credential, `/repositories/${q(a.repo.workspace)}/${q(a.repo.slug)}${path}`, init)
 
 interface RawPullRequest {
+  author?: RawUser | null
   id: number
   title: string
   state: 'OPEN' | 'MERGED' | 'DECLINED' | 'SUPERSEDED'
@@ -335,6 +336,7 @@ export function parsePullRequest(raw: RawPullRequest, checks: ForgeCheck[]): Pul
     baseBranch: raw.destination.branch.name,
     headBranch: raw.source.branch.name,
     ...(raw.source.commit?.hash ? { headCommit: raw.source.commit.hash } : {}),
+    ...(userName(raw.author) ? { author: userName(raw.author) } : {}),
     reviewDecision: reviewDecision(raw.participants),
     checks,
   }

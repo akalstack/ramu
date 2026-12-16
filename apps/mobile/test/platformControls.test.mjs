@@ -15968,6 +15968,10 @@ test('phone pull request screen exposes a one-tap Finish review shortcut from Ov
       LineCommentComposer: 'LineCommentComposer',
     },
     '../../../runtime/viewedFiles': { useViewedFiles: () => ({ viewedMarks: new Set(), markViewed: () => {} }) },
+    '../../../components/MergeWaitNotice': {
+      useMergeWait: () => ({ holds: false, wait: null }),
+      MergeWaitNotice: 'MergeWaitNotice',
+    },
     '@ramu/shared/review/viewed': { viewedKey: (file) => file.path },
   }).default
   const render = () => hooks.render(() => PullRequestScreen())

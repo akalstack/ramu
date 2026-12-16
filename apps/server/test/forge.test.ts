@@ -118,6 +118,7 @@ describe('pull request parsing', () => {
     expect(
       forge.parsePullRequest({
         ...parsed,
+        author: null,
         state: 'OPEN',
         isDraft: false,
         baseRefName: 'main',

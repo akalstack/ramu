@@ -331,6 +331,7 @@ import { IssueIndex, hostIssueSources, trackerIssueOf } from './background/issue
 import { IssueWriteBack, writeChoice } from './background/issueWriteBack'
 import { PullRequestDrafts } from './background/pullRequestDrafts'
 import { PullRequestWrites } from './background/pullRequestWrites'
+import { MergeWaits } from './background/mergeWaits'
 import { registerPullRequestTools } from './background/pullRequestTools'
 import { guardForge } from './ipc/identityGuard'
 import { ThreadService, hostThreadRequest } from './background/threads'
@@ -2271,6 +2272,28 @@ const pullRequestWrites = new PullRequestWrites(
   () => send('workspace:changed', {}),
   (taskId, cwd, action) => guardForge({ identities, workspace, agents }, taskId, cwd, action),
 )
+const mergeWaits = new MergeWaits(
+  workspace,
+  () => send('workspace:changed', {}),
+  (taskId, cwd, action) => guardForge({ identities, workspace, agents }, taskId, cwd, action),
+)
+pullRequestWrites.merges = mergeWaits
+mergeWaits.updated = (wait) => pullRequestWrites.held(wait)
+mergeWaits.merged = (place, url, base) => {
+  pullRequestIndex.invalidate(place.repoId)
+  void pullRequestIndex.tick()
+  // As a merge by hand does: the thread working on the pull request hears how the merge commit's CI went.
+  const thread = pullRequestIndex.threadsFor(url).at(-1)
+  if (!thread) return
+  try {
+    const checkout = workspace.getBinding(thread, place.repoId).cwd
+    void pullRequestWatches
+      .watchMerge(thread, checkout, place.repoId, base)
+      .catch((error: unknown) => console.error('Could not follow CI on the merge:', error))
+  } catch {
+    // The linked thread no longer has this repository; nothing to wake.
+  }
+}
 const settingsChanges = new SettingsChanges(
   workspace,
   agents,
@@ -3316,6 +3339,7 @@ const dispatcher = createDispatcher(
     issues,
     pullRequestDrafts,
     pullRequestWrites,
+    mergeWaits,
     settingsChanges,
     toolSuggestions: suggestions.service,
     reviews,
@@ -4987,6 +5011,7 @@ const tick = setInterval(() => {
   void connectorTriggers.tick().catch(console.error)
   void checkTriggers.tick().catch(console.error)
   void pullRequestWatches.tick().catch(console.error)
+  void mergeWaits.tick().catch(console.error)
   void pullRequestIndex.tick().catch(console.error)
   threads.tickRemote()
   void channels.tick().catch(console.error)
