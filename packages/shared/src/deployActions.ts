@@ -1,6 +1,6 @@
 // Recognises a deploy from the action itself, however an agent performs it: a command line in its shell, the argument
 // list of a CLI Ramu runs, or an MCP tool call. Ramu applies one rule to every path: a preview runs like any other
-// command, while production asks each time (or once per thread) and the project's migrations run first. The parse is
+// command, while production asks each time (or once per thread). The parse is
 // loose on purpose; a false alarm costs one approval, a miss lets production change without one.
 
 export type DeployKind = 'preview' | 'production'

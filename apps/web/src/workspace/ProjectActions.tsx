@@ -2,7 +2,6 @@ import { useState } from 'react'
 import {
   AppWindow,
   Archive,
-  CircleCheck,
   Ellipsis,
   FolderOpen,
   FolderSearch,
@@ -13,7 +12,6 @@ import {
   Pencil,
   Route,
   SquarePen,
-  Database,
   UsersRound,
   X,
 } from '@/icons'
@@ -32,8 +30,6 @@ import { errorText } from './TaskPane'
 import { notifyError } from '../chat/Notifications'
 import { useWorkspace } from './workspace'
 import { ProjectRoutingDialog } from '../sidebar/projects/ProjectRoutingDialog'
-import { CiSetupDialog } from '../sidebar/projects/CiSetup'
-import { ProductionDatabaseSection } from '../live/ProductionDatabase'
 import { useHost } from './HostProvider'
 import { refreshIdentities, useIdentities, useProjectIdentity } from './identities'
 import { Input } from '../components/desktop-input'
@@ -94,8 +90,6 @@ export function useProjectMenu(
   const [routing, setRouting] = useState(false)
   const [changingIcon, setChangingIcon] = useState(false)
   const icon = useProjectIcons()?.[project.id]
-  const [settingUpCi, setSettingUpCi] = useState(false)
-  const [settingDatabase, setSettingDatabase] = useState(false)
   const [removing, setRemoving] = useState(false)
 
   const connect = async () => {
@@ -267,24 +261,6 @@ export function useProjectMenu(
           } as MenuEntry,
         ]
       : []),
-    {
-      key: 'ci',
-      label: (
-        <>
-          <CircleCheck size={14} /> {t(' Set up CI…')}
-        </>
-      ),
-      onSelect: later(() => setSettingUpCi(true)),
-    },
-    {
-      key: 'database',
-      label: (
-        <>
-          <Database size={14} /> {t(' Production database…')}
-        </>
-      ),
-      onSelect: later(() => setSettingDatabase(true)),
-    },
     { key: 'sep1', separator: true },
     {
       key: 'connect',
@@ -401,30 +377,6 @@ export function useProjectMenu(
       )}
       {changingIcon && (
         <ProjectIconDialog project={project} readOnly={viewOnly} onClose={() => setChangingIcon(false)} />
-      )}
-      {settingUpCi && (
-        <CiSetupDialog
-          project={project}
-          repos={repos}
-          onClose={() => setSettingUpCi(false)}
-          onOpened={(taskId, sessionId) =>
-            leave(() => {
-              ws.openTask(taskId)
-              ws.openView(taskId, { kind: 'agent', sessionId })
-            })
-          }
-        />
-      )}
-      {settingDatabase && (
-        <Dialog
-          title={t('Production database')}
-          confirmLabel={t('Done')}
-          cancellable={false}
-          onConfirm={() => setSettingDatabase(false)}
-          onCancel={() => setSettingDatabase(false)}
-        >
-          <ProductionDatabaseSection projectId={project.id} />
-        </Dialog>
       )}
       {removing && <RemoveProjectDialog project={project} onClose={() => setRemoving(false)} />}
     </>

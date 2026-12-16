@@ -282,7 +282,7 @@ export class SessionRecorder {
           ? pending.input.command
           : undefined)
       // A production deploy asks however the provider would have answered: never through a saved rule, at most once
-      // per thread, and the reply runs the project's migrations first.
+      // per thread.
       if (!recorded.productionDeploy && command && commandDeploy(command) === 'production')
         recorded = {
           ...recorded,

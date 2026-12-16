@@ -13,7 +13,7 @@ it('lists what the Undo tier did, newest first, and undoes it once', async () =>
   const deleted: string[] = []
   const activity = new AutonomyActivity(store() as never)
   activity.undoable('routine_create', ({ id }) => void deleted.push(String(id)))
-  activity.record({ tool: 'ci_setup', taskId: 't', projectId: 'p', summary: '' })
+  activity.record({ tool: 'project_create', taskId: 't', projectId: 'p', summary: '' })
   const made = activity.record({
     tool: 'routine_create',
     taskId: 't',
@@ -23,7 +23,7 @@ it('lists what the Undo tier did, newest first, and undoes it once', async () =>
   })
   expect(activity.list().map((entry) => [entry.tool, entry.group, entry.undoable])).toEqual([
     ['routine_create', 'routines', true],
-    ['ci_setup', 'ci', false],
+    ['project_create', 'projects', false],
   ])
   const undone = await activity.undo(made.id)
   expect(undone.undoneAt).toBeTypeOf('number')

@@ -63,7 +63,6 @@ Pick a thread's mode beside the message box. It applies from the next step. New 
 - **Allow edits:** the agent edits project files and asks before other actions.
 - **Auto:** Ramu's own tools run without asking; everything else follows the provider's automatic review, so risky commands still ask.
 - **Full access:** commands, edits, deploys, pull request writes and starts on other hosts run without asking; Ramu shows no approval cards except for a connector tool you set to **Ask**. The agent still asks you its own questions and plans. Use it only for work you trust.
-  - A production deploy through a connector or Ramu's own tools still runs the project's migrations first; one the agent runs with a CLI in its shell doesn't.
 
 In every mode and on every provider, a command that only reads inside the thread's folder or one of your projects (such as `rg`, `ls`, `cat`, or `git status`, `diff` and `log`) runs without a card, unless you saved an **Always ask** rule for it.
 

@@ -6,7 +6,6 @@ import type {
   ActionPlace,
   AgentEvent,
   AgentQuestion,
-  AgentSessionInfo,
   PermissionScope,
   AppPreferences,
   ApprovalBrief,
@@ -96,8 +95,8 @@ export interface PermissionOptions {
   onShown?: (requestId: string) => void
 }
 
-/** The line a production deploy's card adds to say what happens when it is allowed. */
-export const PRODUCTION_DEPLOY_NOTE = "This deploys to production; the project's migrations run first."
+/** The line a production deploy's card adds. */
+export const PRODUCTION_DEPLOY_NOTE = 'This deploys to production.'
 
 /** Requests that wait for the user: questions, permission prompts and elicitations, including those a sub-agent raises in its parent's chat. */
 export class UserRequests {
@@ -157,16 +156,6 @@ export class UserRequests {
   private deploysFreely(id: string): boolean {
     return this.productionAllowed.has(id)
   }
-  /** Provider requests whose migrations are running, so a second click does not run them twice. */
-  private migrating = new Set<string>()
-  /**
-   * Runs the thread's project's migrations against production before a deploy goes out, and says what it did; throws
-   * when they fail. Set by the server; a host without it deploys nothing to production.
-   */
-  beforeProduction: (session: AgentSessionInfo) => Promise<string> = async () => {
-    throw new Error('This host cannot run the migrations a production deploy needs first.')
-  }
-
   /** App-owned capabilities use the same durable approval UI for every provider, without borrowing its runner. */
   requestPermission(
     id: string,
@@ -279,31 +268,13 @@ export class UserRequests {
 
   /**
    * A production deploy Ramu itself performs (an MCP tool, a platform CLI): asks unless the thread has Full access or
-   * allowed production deploys, then runs the migrations. Resolves with what the migrations did, or null when refused;
-   * throws when the migrations fail, and then nothing may be deployed.
+   * allowed production deploys. Resolves false when refused, and then nothing may be deployed.
    */
-  async approveProductionDeploy(
-    id: string,
-    toolName: string,
-    detail: string,
-    signal?: AbortSignal,
-  ): Promise<string | null> {
-    if (this.host.get(id).settings.access === 'full') return this.migrateFirst(id)
-    const allowed = await this.requestPermission(id, toolName, `${detail}\n${PRODUCTION_DEPLOY_NOTE}`, signal, {
+  async approveProductionDeploy(id: string, toolName: string, detail: string, signal?: AbortSignal): Promise<boolean> {
+    if (this.host.get(id).settings.access === 'full') return true
+    return this.requestPermission(id, toolName, `${detail}\n${PRODUCTION_DEPLOY_NOTE}`, signal, {
       productionDeploy: true,
     })
-    return allowed ? this.migrateFirst(id) : null
-  }
-
-  private async migrateFirst(id: string): Promise<string> {
-    try {
-      return await this.beforeProduction(this.host.get(id))
-    } catch (error) {
-      throw new Error(
-        `${error instanceof Error ? error.message : String(error)}\nNothing was deployed. Fix the cause, then deploy again.`,
-        { cause: error },
-      )
-    }
   }
 
   /** Shows a secret card in the thread and waits for the person, the timeout, or the run to end. */
@@ -839,7 +810,7 @@ export class UserRequests {
     }
     if (request.productionDeploy && allow) {
       if (scope === 'thread') this.productionAllowed.add(id)
-      this.deployAfterMigrations(id, requestId)
+      this.answerProvider(id, requestId, true)
       return
     }
     const session = this.host.get(id)
@@ -924,27 +895,6 @@ export class UserRequests {
       if (error instanceof Error && /no longer pending/i.test(error.message)) return false
       throw error
     }
-  }
-
-  /**
-   * Lets an allowed production deploy go once the project's migrations ran against production. A failure refuses the
-   * command instead, so nothing is deployed, and the thread shows why.
-   */
-  private deployAfterMigrations(id: string, requestId: string): void {
-    if (this.migrating.has(requestId))
-      throw new Error('The migrations are running; the deploy goes out when they finish.')
-    this.migrating.add(requestId)
-    void (async () => {
-      const failure = await this.migrateFirst(id).then(
-        () => null,
-        (error: Error) => error.message,
-      )
-      if (failure) this.host.record(id, { kind: 'error', message: failure })
-      this.answerProvider(id, requestId, !failure, failure ?? undefined)
-    })()
-      // The request may have ended with the run while the migrations ran; there is nobody left to answer.
-      .catch(() => {})
-      .finally(() => this.migrating.delete(requestId))
   }
 
   forgetPermission(id: string, requestId: string, scope: 'project' | 'user' | 'destination'): void {
