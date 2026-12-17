@@ -53,7 +53,7 @@ export function StatusMark({ task, status, held }: { task: Task; status: ThreadS
 
 /**
  * The end of a row's first line, the same in every list and on the phone: the thread's mark beside its age, in one
- * colour, or a check once it is marked done. A finished result not yet viewed draws no mark: the row's unread dot says
+ * colour, or a check once it is marked done. A finished result not yet viewed draws no mark: the row's heavier title says
  * it. On hover the row's actions (`children`) take the age's place and the mark stays.
  */
 export function TaskEnd({

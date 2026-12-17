@@ -8085,7 +8085,7 @@ for (const os of ['ios', 'android']) {
     assert.equal(titleOf({ status: 'failed' }).tone, undefined)
     assert.equal(titleOf({ hold: { kind: 'room', host: 'mac', position: 2 } }).tone, undefined)
     assert.deepEqual([titleOf({}).tone, titleOf({}).weight], ['text2', '600'])
-    // Finished and not viewed: the unread dot says it, with no check beside it.
+    // Finished and not viewed: its heavier title says it, with no check beside it.
     assert.ok(!nodes(ChatRow({ chat: placed })).some((node) => node.type === 'StatusGlyph'))
     // Nothing leads a title: it starts at the list's edge, also under a project, and the time has the mark's colour.
     const inset = () => [find(tree, 'Row').props.style].flat(Infinity).find((style) => style?.paddingLeft)?.paddingLeft

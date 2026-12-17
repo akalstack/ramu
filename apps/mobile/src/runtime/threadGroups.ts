@@ -126,15 +126,25 @@ export function identityChoices(
   return byId.size >= 2 ? [...byId.values()] : null
 }
 
-/** The identity a phone project (`<host>:<project>`) uses on its own host, once that host's identities are read. */
+/**
+ * The identity a phone project (`<host>:<project>`) uses on its own host, once that host's identities are read. Work in
+ * no project (chats) acts as the host's default identity, as on the host and on the desktop.
+ */
 export function identityOfProject(
   snapshots: ReadonlyMap<string, IdentitySnapshot | null>,
   computerId: string,
   projectId: string | null | undefined,
 ): string | undefined {
-  if (!projectId) return undefined
+  const snapshot = snapshots.get(computerId)
+  if (!projectId || projectId === 'no-project')
+    return snapshot?.settings.identities.find((identity) => identity.isDefault)?.id
   const raw = projectId.slice(projectId.indexOf(':') + 1)
-  return snapshots.get(computerId)?.projects.find((entry) => entry.projectId === raw)?.identityId
+  return snapshot?.projects.find((entry) => entry.projectId === raw)?.identityId
+}
+
+/** Whether a thread shows when the list is narrowed to one identity; a thread whose identity is unknown always shows. */
+export function inIdentityView(identity: string | undefined, only: string | null): boolean {
+  return !only || !identity || identity === only
 }
 
 /** What a chat's row says of the threads under it: how many, whether they show and how they stand. */
