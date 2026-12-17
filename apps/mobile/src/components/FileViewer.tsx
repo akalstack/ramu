@@ -29,6 +29,8 @@ import {
   FolderOpen,
   FolderSearch,
   Pencil,
+  Plus,
+  SquarePen,
   WifiOff,
   X,
 } from '../icons'
@@ -59,6 +61,7 @@ import { useOpenLink } from '../runtime/openFile'
 import { diffMethod, type Revision } from '../runtime/gitRevision'
 import { Button, Segmented, T } from '../components/ui'
 import { SmoothImage } from './SmoothImage'
+import { FLOATING_ACTION_CLEARANCE, FloatingActionButton } from './FloatingActionButton'
 
 type Mode = 'file' | 'changes' | 'staged' | 'revision'
 const PROBLEM_ICONS: Record<FileProblemKind, typeof File> = {
@@ -278,6 +281,8 @@ export function FileViewer({
     insetTop: initialInsetTop,
     insetBottom: 0,
   })
+  // The floating action drops its label once the page has moved off the top.
+  const [scrolled, setScrolled] = useState(false)
   const scrollRef = useRef(scroll)
   scrollRef.current = scroll
   const [diffBox, setDiffBox] = useState<{ y: number; height: number } | null>(null)
@@ -677,15 +682,6 @@ export function FileViewer({
       <T size={font.caption} mono tone="text2" numberOfLines={2}>
         {[repoName, dir].filter(Boolean).join('/') || path}
       </T>
-      {revision ? null : (
-        <Button
-          title={
-            state.kind === 'image' ? t.addImageReference : thread || composer ? t.addToMessage : t.newThreadWithFile
-          }
-          disabled={!canAdd || adding}
-          onPress={addFile}
-        />
-      )}
       {!online ? <T tone="text2">{t.explorerOffline}</T> : null}
       {scope.owner === identity && scope.error ? <T tone="bad">{scope.error}</T> : null}
       {taskId.startsWith('worktree:') && catalog.loading ? <T tone="text2">{t.loadingWorkspaces}</T> : null}
@@ -713,19 +709,15 @@ export function FileViewer({
         />
       ) : null}
       <View style={{ flexDirection: 'row', gap: space.s, alignItems: 'center' }}>
-        {revision ? null : (
+        {revision || !gitAvailable ? null : (
           <Segmented<Mode>
             value={mode}
             onChange={setMode}
-            options={
-              (gitAvailable
-                ? [
-                    { key: 'file', label: t.fileLabel },
-                    { key: 'changes', label: t.changes },
-                    { key: 'staged', label: t.stagedChanges },
-                  ]
-                : [{ key: 'file', label: t.fileLabel }]) as { key: Mode; label: string }[]
-            }
+            options={[
+              { key: 'file', label: t.fileLabel },
+              { key: 'changes', label: t.changes },
+              { key: 'staged', label: t.stagedChanges },
+            ]}
             style={{ flex: 1 }}
           />
         )}
@@ -846,11 +838,12 @@ export function FileViewer({
           data={rows}
           keyExtractor={(_, index) => String(index)}
           contentInsetAdjustmentBehavior="automatic"
-          contentContainerStyle={{ padding: space.l, paddingBottom: space.xl * 2 }}
+          contentContainerStyle={{ padding: space.l, paddingBottom: FLOATING_ACTION_CLEARANCE }}
           ListHeaderComponent={head}
           estimatedItemSize={18}
           onScroll={(event) => {
             const { contentOffset, layoutMeasurement, contentSize, contentInset } = event.nativeEvent
+            setScrolled(contentOffset.y > 24)
             listScroll.current = {
               offset: contentOffset.y,
               viewport: layoutMeasurement.height,
@@ -883,10 +876,11 @@ export function FileViewer({
             ref={scroller}
             style={{ flex: 1 }}
             contentInsetAdjustmentBehavior="automatic"
-            contentContainerStyle={{ padding: space.l, paddingBottom: space.xl * 2, flexGrow: 1 }}
+            contentContainerStyle={{ padding: space.l, paddingBottom: FLOATING_ACTION_CLEARANCE, flexGrow: 1 }}
             scrollEventThrottle={32}
             onScroll={(event) => {
               const { contentOffset, layoutMeasurement, contentSize, contentInset } = event.nativeEvent
+              setScrolled(contentOffset.y > 24)
               setScroll((current) => ({
                 offset: contentOffset.y,
                 viewport: layoutMeasurement.height,
@@ -1045,6 +1039,20 @@ export function FileViewer({
           ) : null}
         </View>
       )}
+      {canAdd && draft === null ? (
+        <FloatingActionButton
+          everywhere
+          overSystemBar
+          extended
+          collapsed={scrolled}
+          icon={thread || composer || state.kind === 'image' ? Plus : SquarePen}
+          label={
+            state.kind === 'image' ? t.addImageReference : thread || composer ? t.addToMessage : t.newThreadWithFile
+          }
+          disabled={adding}
+          onPress={addFile}
+        />
+      ) : null}
     </Screen>
   )
 }
