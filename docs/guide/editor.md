@@ -2,7 +2,7 @@
 
 Ramu's editor is Monaco: syntax highlighting, find and replace, multiple cursors, folding and diffs. It has no language server or inline AI completion.
 
-- **The panel beside a thread** has **Files** (the Explorer, with **Search in files** above the tree) and **Changes** (Source Control, with branches, commits and stashes folded under **Git**), then your open tabs. **Changes** in the toolbar is the way in: it shows what is uncommitted, and offers **This thread** and **Branch** when there is a review or an upstream. The terminal opens under the thread and the panel.
+- **The panel beside a thread** has **Explorer** (the file tree, with **Search in files** as a mode of the same tab) and **Source control** (the changed files, then commit, stage and branches, as two sections of one tab), then your other open tabs. Both are tabs like the rest: they stay on the strip beside a terminal, keep their order, and come back with the window. **+** opens the New tab page without leaving the tab you are on, and **Explorer** or **Source control** there shows the one you have. **Changes** in a thread's summary shows what is uncommitted, and offers **This thread** and **Branch** when there is a review or an upstream. The terminal opens under the thread and the panel.
 - **Preview tabs:** a single click opens a tab the next click replaces. Double-click or edit to keep it.
 - **Saving** checks for changes on disk first.
 - **Markdown** opens in a rich editor. **Source** shows it in Monaco and **Preview** read-only.

@@ -71,6 +71,10 @@ export type ViewDescriptor =
    * thread sees its own screen in it, and a tab whose screen has ended says so until the thread has one again.
    */
   | { kind: 'screen'; id: string; screen: 'computer' | 'device' }
+  /** The workspace's file tree, with search in files as a mode. One per workspace; opening it again shows this one. */
+  | { kind: 'explorer'; id: string }
+  /** The workspace's changed files with commit, stage and branches, as sections of one tab. One per workspace. */
+  | { kind: 'scm'; id: string }
   /** Without a repoId the terminal starts where the task's agent runs (the workspace). */
   /** A project action's terminal carries its name and command; the command runs once, right after `runAt`, and not again when the view is restored. */
   | {

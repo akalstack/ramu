@@ -67,6 +67,8 @@ const viewSchema = z.discriminatedUnion('kind', [
     requestId: id.optional(),
   }),
   z.object({ kind: z.literal('checkout'), id, taskId: id }),
+  z.object({ kind: z.literal('explorer'), id }),
+  z.object({ kind: z.literal('scm'), id }),
   z.object({
     kind: z.literal('browser'),
     id,

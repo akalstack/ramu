@@ -22,7 +22,7 @@ import { reviewStartedThread, showsStartedReview } from './views/agent/reviewCha
 import type { PaletteMode } from './palette/sources'
 import { isPreviewable, tabOrder, type WorkspaceApi } from './workspace/workspace'
 import { panelTabs } from './workspace/workspaceModel'
-import { openChanges, openFiles } from './workspace/panelOpen'
+import { openFiles, openSourceControl } from './workspace/panelOpen'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
 import { sidebarThreads } from './sidebar/projects/threadLists'
 import { listedThreadIds } from './sidebar/projects/ThreadList'
@@ -611,7 +611,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
     },
     {
       id: 'view.explorer',
-      title: t('Show files'),
+      title: t('Show Explorer'),
       category: t('View'),
       keys: 'mod+shift+e',
       run: () => (taskId ? openFiles(ws, taskId) : shell.showSidebar ? shell.showSidebar('explorer') : undefined),
@@ -693,10 +693,10 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
     },
     {
       id: 'view.scm',
-      title: t('Show changes'),
+      title: t('Show source control'),
       category: t('View'),
       keys: 'ctrl+shift+g',
-      run: () => (taskId ? openChanges(ws, taskId) : shell.showSidebar ? shell.showSidebar('scm') : undefined),
+      run: () => (taskId ? openSourceControl(ws, taskId) : shell.showSidebar ? shell.showSidebar('scm') : undefined),
     },
   ]
   return cmds
