@@ -1,5 +1,5 @@
 import { CHAT_MOTION, SENT_MOTION, TOOL_MOTION } from '@ramu/shared/chat/presentation'
-import { MOTION } from '@ramu/shared/tokens'
+import { MOTION, PULSE } from '@ramu/shared/tokens'
 import {
   createContext,
   useContext,
@@ -92,12 +92,12 @@ export function sharedLoop(start: (value: SharedValue<number>) => void) {
 }
 
 /**
- * The working label's pulse phase, 0 to 1 once every `TOOL_MOTION.sweepMs`, read off the wall clock as the desktop's
+ * The working label's pulse phase, 0 to 1 once every `PULSE.periodMs`, read off the wall clock as the desktop's
  * labels are. Started from 0 instead, it restarted from dark whenever one tool's label gave way to the next, so the
  * glow flashed at the pace tools changed rather than breathing at its own.
  */
 const glow = sharedLoop((value) => {
-  const period = TOOL_MOTION.sweepMs
+  const period = PULSE.periodMs
   const linear = ReEasing.linear
   const from = pulsePhase(Date.now(), period)
   value.value = from

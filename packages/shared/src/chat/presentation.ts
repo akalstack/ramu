@@ -34,8 +34,6 @@ export const REFERENCE_APPEARANCE = {
 
 /** How a running tool label moves: one pulse every label shares, after a short wait. */
 export const TOOL_MOTION = {
-  /** One pulse of a working label, in and out. */
-  sweepMs: 2200,
   /** A call that ends sooner than this never starts its working shimmer, so a quick command does not flash. */
   shimmerDelayMs: 600,
 } as const

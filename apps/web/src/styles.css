@@ -379,9 +379,21 @@ kbd,
     @apply [corner-shape:superellipse(1.1)];
   }
 }
+:root {
+  --pulse-period: 2s;
+  --pulse-min: 0.45;
+}
+@theme {
+  --animate-pulse: pulse var(--pulse-period) ease-in-out infinite;
+}
 @keyframes pulse {
   50% {
-    opacity: 0.35;
+    opacity: var(--pulse-min);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse {
+    animation: none;
   }
 }
 /* Menus */
@@ -1418,16 +1430,6 @@ body {
   @apply [color:var(--surface)];
 }
 /* A small, slow bounce keeps loading visible without distracting from the conversation. */
-@keyframes loading-dot {
-  0%,
-  60%,
-  100% {
-    transform: translateY(0);
-  }
-  30% {
-    transform: translateY(-1.5px);
-  }
-}
 /* The chat title is left-aligned inside its switcher, with the chevron right after the text. */
 
 .provider-binary-input {

@@ -149,7 +149,7 @@
 }
 /* A list of things at work must not move all at once: in a tray each item's running mark is a still dot beside its
    state word. */
-.composer-tray-details .status-glyph-pulse {
+.composer-tray-details .status-glyph {
   animation: none;
 }
 @media (prefers-reduced-motion: reduce) {

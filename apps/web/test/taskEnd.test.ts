@@ -2,7 +2,7 @@ import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import type { Task } from '@ramu/shared/types'
-import { TaskEnd } from '../src/sidebar/projects/TaskStateIcon'
+import { RowStateSlot, TaskEnd } from '../src/sidebar/projects/TaskStateIcon'
 
 vi.mock('../src/i18n', () => ({ t: (text: string) => text, useLanguage: () => 'en' }))
 
@@ -11,31 +11,49 @@ const task = (extra: Partial<Task> = {}) =>
 const end = (thread: Task, { unread = false, done = false } = {}) =>
   renderToStaticMarkup(createElement(TaskEnd, { task: thread, unread, done }, 'actions'))
 
-it('puts a working thread’s glyph before its actions and age, and colours the age with it', () => {
+const lead = (thread: Task, { unread = false, done = false, narrow = false } = {}) =>
+  renderToStaticMarkup(createElement(RowStateSlot, { task: thread, unread, done, narrow }))
+const stateOf = (html: string) => /data-(?:status|state)="([^"]+)"/.exec(html)?.[1]
+
+it('colours a thread’s age by how it reads, and a quiet one in grey, without drawing a mark of its own', () => {
   const html = end(task({ status: 'running' }))
-  // On hover the actions take the age's place, so the glyph before them stays.
-  expect(html).toMatch(/task-mark.*data-status="running".*actions.*task-trailing.*task-time[^"]*--run/)
+  expect(html).toMatch(/task-trailing.*task-time[^"]*--run/)
+  expect(html).not.toContain('task-mark')
   expect(end(task({ status: 'failed' }))).toMatch(/task-time[^"]*text-bad/)
-})
-
-it('leaves a quiet thread its age alone and checks a done one', () => {
-  expect(end(task())).not.toContain('task-mark')
   expect(end(task())).toMatch(/task-time[^"]*text-muted-foreground/)
-  expect(end(task(), { done: true })).toMatch(/data-status="done"[^>]*aria-label="Done"/)
 })
 
-it('draws each state with its own glyph', () => {
-  const glyph = (extra: Partial<Task>) => /data-status="([^"]+)"/.exec(end(task(extra)))?.[1]
-  expect(glyph({ status: 'failed' })).toBe('failed')
-  expect(glyph({ status: 'needs-input' })).toBe('needs-you')
-  expect(glyph({ status: 'running' })).toBe('running')
+it('keeps the leading slot’s width for every state, so titles line up', () => {
+  for (const thread of [task(), task({ status: 'running' }), task({ status: 'failed' })])
+    expect(lead(thread)).toMatch(/^<span class="task-lead[^"]* w-5"/)
+  expect(lead(task(), { narrow: true })).toMatch(/w-3\.5"/)
+  expect(lead(task())).not.toContain('<svg')
 })
 
-it('leaves the check off a thread with something new, whose row carries a heavier title', () => {
-  expect(end(task(), { unread: true, done: true })).not.toContain('data-status')
-  expect(end(task(), { unread: true })).not.toContain('data-status')
-  // Marked done with nothing unread: the check.
-  expect(end(task(), { done: true })).toContain('data-status="done"')
+it('draws each state in the leading slot with its own icon and name', () => {
+  expect(stateOf(lead(task({ status: 'running' })))).toBe('running')
+  expect(stateOf(lead(task({ status: 'failed' })))).toBe('failed')
+  const asks = lead(task({ status: 'needs-input' }))
+  expect(stateOf(asks)).toBe('needs-you')
+  expect(asks).toMatch(/text-need/)
+  const done = lead(task(), { done: true })
+  expect(stateOf(done)).toBe('done')
+  expect(done).toMatch(/aria-label="Done"/)
+  expect(done).toMatch(/opacity-60/)
+})
+
+it('shows an open pull request while its checks run or fail, coloured by state', () => {
+  const pr = (checks: 'pending' | 'failure' | 'success') =>
+    task({ pullRequest: { state: 'open', stage: 'ready', checks, draft: false, number: 1 } as Task['pullRequest'] })
+  const running = lead(pr('pending'))
+  expect(stateOf(running)).toBe('checks-running')
+  expect(running).toMatch(/aria-label="Checks running"/)
+  expect(lead(pr('failure'))).toMatch(/text-bad[^>]*aria-label="Checks failed"/)
+  expect(stateOf(lead(pr('success')))).toBeUndefined()
+})
+
+it('leaves unread to the title: a finished result not yet viewed draws no icon', () => {
+  expect(stateOf(lead(task(), { unread: true }))).toBeUndefined()
 })
 
 it('draws a thread waiting its turn in the running colour, softened, and one that ended in grey', () => {
@@ -46,19 +64,6 @@ it('draws a thread waiting its turn in the running colour, softened, and one tha
   expect(stopped).not.toContain('--run')
 })
 
-it('gives a thread working toward a goal the same glyph and colour as other work', () => {
-  const goal = { goalState: { status: 'active', objective: 'Ship' } } as Partial<Task>
-  for (const [extra, status, tone] of [
-    [{ status: 'running' }, 'running', '--run'],
-    [{ status: 'needs-input' }, 'needs-you', 'text-need'],
-    [{ status: 'failed' }, 'failed', 'text-bad'],
-  ] as const) {
-    const html = end(task({ ...extra, ...goal }))
-    expect(html).toContain(`data-status="${status}"`)
-    expect(html).toContain(tone)
-  }
-})
-
 it('says how long a working turn has run instead of a "now" that never moves, and a quiet thread its age', () => {
   const started = Date.now() - 4 * 60_000 - 5_000
   expect(end(task({ status: 'running', turnStartedAt: started }))).toMatch(/task-time[^>]*>4m</)
@@ -66,45 +71,30 @@ it('says how long a working turn has run instead of a "now" that never moves, an
   expect(end(task({ lastActiveAt: Date.now() - 2 * 3600_000 }))).toMatch(/task-time[^>]*>\{count\}h</)
 })
 
-it('shows a done thread checked, with no goal mark or Needs-you dot, even when its host still reports the goal', () => {
+it('shows a done thread checked, with no Needs-you icon, even when its host still reports the goal', () => {
   for (const status of ['paused', 'blocked', 'turn-limit', 'active'] as const) {
-    const html = end(task({ doneAt: 1, goalState: { status, objective: 'Ship' } }), { done: true })
-    expect(html).toContain('data-status="done"')
-    expect(html).not.toContain('needs-you')
+    const html = lead(task({ doneAt: 1, goalState: { status, objective: 'Ship' } }), { done: true })
+    expect(stateOf(html)).toBe('done')
     expect(html).not.toContain('text-need')
   }
 })
 
-const firstLine = (thread: Task, { unread = false, done = false } = {}) =>
-  renderToStaticMarkup(
+it('does not read a blocked goal as Needs you', () => {
+  const html = lead(task({ goalState: { status: 'blocked', objective: 'Ship' } }))
+  expect(stateOf(html)).not.toBe('needs-you')
+})
+
+it('lets a chat’s row, which has no leading slot, end its first line with its state before the age', () => {
+  const html = renderToStaticMarkup(
     createElement(TaskEnd, {
-      task: thread,
-      unread,
-      done,
+      task: task({ status: 'running' }),
+      unread: false,
+      done: false,
+      chatRow: true,
       children: (end: ReactNode) => createElement('span', { className: 'first-line' }, 'title', end, 'actions'),
     }),
   )
-
-it('hands a row its glyph and age together, so its first line ends in them after the title', () => {
-  const html = firstLine(task({ status: 'running' }))
-  // Nothing leads the title; the glyph sits right before the age, and the actions that replace the age come after.
   expect(html).toMatch(
-    /^<span class="first-line">title<span class="task-mark[^"]*">.*data-status="running".*<span class="task-trailing.*<\/span>actions<\/span>$/,
+    /^<span class="first-line">title<span class="task-mark[^"]*">.*data-status="running".*task-trailing/,
   )
-  expect(html.match(/task-trailing/g)).toHaveLength(1)
-  expect(html.match(/task-mark/g)).toHaveLength(1)
-})
-
-it('ends each state’s first line with its own glyph before the age, and an idle thread with the age alone', () => {
-  const glyph = (thread: Task, flags?: { unread?: boolean; done?: boolean }) =>
-    /title<span class="task-mark[^"]*">.*?data-status="([^"]+)".*task-trailing/.exec(firstLine(thread, flags))?.[1]
-  expect(glyph(task({ status: 'needs-input' }))).toBe('needs-you')
-  expect(glyph(task({ status: 'failed' }))).toBe('failed')
-  expect(glyph(task({ status: 'running' }))).toBe('running')
-  expect(glyph(task(), { done: true })).toBe('done')
-  expect(glyph(task(), { unread: true })).toBeUndefined()
-  const idle = firstLine(task())
-  expect(idle).not.toContain('task-mark')
-  expect(idle).not.toContain('data-status')
-  expect(idle).toMatch(/^<span class="first-line">title<span class="task-trailing.*task-time[^"]*text-muted-foreground/)
 })

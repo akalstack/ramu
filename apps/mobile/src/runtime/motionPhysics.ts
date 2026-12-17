@@ -1,3 +1,4 @@
+import { PULSE } from '@ramu/shared/tokens'
 import { MOTION } from '@ramu/shared/tokens'
 
 /**
@@ -53,4 +54,10 @@ export function pulsePhase(nowMs: number, periodMs: number): number {
 export function pulseLevel(phase: number): number {
   'worklet'
   return 0.5 - 0.5 * Math.cos(2 * Math.PI * phase)
+}
+
+/** The shared pulse's opacity at `phase` of its cycle: full at the loop point, `minOpacity` halfway. */
+export function pulseOpacity(phase: number): number {
+  'worklet'
+  return 1 - (1 - PULSE.minOpacity) * pulseLevel(phase)
 }

@@ -55,7 +55,7 @@ import { FadeText } from '../../FadeText'
 import { WorkspaceNameDialog } from '../../workspace/WorkspaceNameDialog'
 import { CHAT_THREAD_PADDING, ICON_BUTTON_CLASS, ROW_ACTIONS_CLASS, ROW_ERROR_CLASS } from './constants'
 import { InlineEdit } from './InlineEdit'
-import { TaskEnd } from './TaskStateIcon'
+import { RowStateSlot, TaskEnd } from './TaskStateIcon'
 import { rowWaits } from './WaitedThreads'
 import type { WaitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
 import type { StartedCountPart } from '@ramu/shared/chat/startedThreads'
@@ -595,6 +595,7 @@ export function TaskRow({
       task={task}
       unread={unread}
       done={done}
+      chatRow={inChats}
       timeOnly
       word={
         endWord?.word ? (
@@ -610,7 +611,7 @@ export function TaskRow({
       {(_, { mark, time }) => (
         <span className="flex h-5 min-w-0 flex-1 items-baseline gap-1.5">
           {/* The state leads, in a column of its own, so a run of rows is read down one edge. */}
-          <span className="flex w-3.5 flex-none justify-center self-center">{mark}</span>
+          {inChats ? mark : <RowStateSlot task={task} unread={unread} done={done} narrow />}
           {title(
             cn(
               // The title takes the room the project beside it leaves; a long project name is cut short.
@@ -635,11 +636,11 @@ export function TaskRow({
     </TaskEnd>
   )
   const wideContent = (
-    <TaskEnd task={task} unread={unread} done={done} timeOnly>
+    <TaskEnd task={task} unread={unread} done={done} chatRow={inChats} timeOnly>
       {/* Two lines on every row, as the phone's list reads, so the list keeps one rhythm. The first: the title, then the
           glyph and time (TaskEnd's), whose time the actions replace on hover and focus. The second: its project, then
           one fact (its pull request, else its branch), with its state word and small marks at the end; a chat, which
-          has no project, names its host there. Nothing inside leads the row, so the title has its whole width. */}
+          has no project, names its host there. */}
       {(end) => (
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex h-5 min-w-0 items-baseline gap-1.5">
@@ -761,6 +762,7 @@ export function TaskRow({
               <MessagesSquare size={12} aria-hidden="true" />
             </span>
           )}
+          {!inChats && !compact && <RowStateSlot task={task} unread={unread} done={done} />}
           {compact ? (
             compactContent
           ) : wide ? (
@@ -772,7 +774,13 @@ export function TaskRow({
               <span className={`flex min-w-0 flex-1 flex-col text-left${context ? ' py-1' : ''}`}>
                 <span className="task-head flex h-5 min-w-0 items-center gap-1.5">
                   {title('task-title min-w-0 flex-1 overflow-hidden whitespace-nowrap')}
-                  <TaskEnd task={task} unread={unread} done={done} timeOnly={line !== undefined || !!chat}>
+                  <TaskEnd
+                    task={task}
+                    unread={unread}
+                    done={done}
+                    chatRow={inChats}
+                    timeOnly={line !== undefined || !!chat}
+                  >
                     <span className={`${ROW_ACTIONS_CLASS} task-actions`} hidden={viewOnly}>
                       {actionButtons}
                     </span>

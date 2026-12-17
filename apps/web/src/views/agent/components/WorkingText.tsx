@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { TOOL_MOTION } from '@ramu/shared/chat/presentation'
+import { PULSE } from '@ramu/shared/tokens'
 
 /**
  * A label still at work, as on the phone: the label in its own (muted) color crossfades with a copy in the text color
@@ -9,10 +9,10 @@ import { TOOL_MOTION } from '@ramu/shared/chat/presentation'
  * label (the next command) or a re-render continues the pulse instead of restarting it.
  */
 export function WorkingText({ children }: { children: React.ReactNode }) {
-  const [phase] = useState(() => -(performance.now() % TOOL_MOTION.sweepMs))
+  const [phase] = useState(() => -(performance.now() % PULSE.periodMs))
   // Never wider than its row: a long command's label is cut with an ellipsis here.
   const line = 'block max-w-full overflow-hidden text-ellipsis whitespace-nowrap'
-  const timing = `${TOOL_MOTION.sweepMs}ms ease-in-out ${phase}ms infinite`
+  const timing = `${PULSE.periodMs}ms ease-in-out ${phase}ms infinite`
   return (
     <span className="relative inline-block max-w-full align-bottom">
       <span className={`${line} motion-reduce:!animate-none`} style={{ animation: `working-fade ${timing}` }}>

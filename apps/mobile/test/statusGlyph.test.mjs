@@ -16,6 +16,11 @@ function load({ reduced = false } = {}) {
     ts.transpileModule(readFileSync(new URL(file, import.meta.url), 'utf8'), {
       compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
     }).outputText
+  const physics = { exports: {} }
+  runInNewContext(transpile('../src/runtime/motionPhysics.ts'), {
+    exports: physics.exports,
+    require: (id) => ({ '@ramu/shared/tokens': tokens })[id] ?? {},
+  })
   const module = { exports: {} }
   runInNewContext(transpile('../src/components/StatusGlyph.tsx'), {
     exports: module.exports,
@@ -33,6 +38,7 @@ function load({ reduced = false } = {}) {
         },
         'react-native-svg': { __esModule: true, default: 'Svg', Circle: 'Circle', Path: 'Path' },
         '../i18n': { useSay: () => (text) => `id:${text}` },
+        '../runtime/motionPhysics': physics.exports,
         '../theme': { useTheme: () => ({ c: palette }) },
         './Motion': {
           useReducedMotion: () => reduced,
@@ -91,17 +97,16 @@ test('each state has its own shape and colour', () => {
   )
 })
 
-test('the running halo breathes around a steady dot, and holds still under Reduce Motion', () => {
+test('the running mark breathes on the shared pulse, and holds still under Reduce Motion', () => {
   const moving = load()
-  const halo = (h) => flat(expand(h.StatusGlyph({ status: 'running' }))).find((n) => n.type === 'ReanimatedView')
-  // A quarter of the way through its breath: between 0.08 and 0.26 opacity, between 0.62 and 1 scale.
-  const [ring, breathing] = halo(moving).props.style
-  assert.equal(Math.round(breathing.opacity * 1000), 125)
-  assert.equal(Math.round(breathing.transform[0].scale * 1000), 715)
-  assert.equal(ring.backgroundColor, 'run')
+  const glyph = (h) => flat(expand(h.StatusGlyph({ status: 'running' }))).find((n) => n.type === 'ReanimatedView')
+  const [, breathing] = glyph(moving).props.style
+  // A quarter in it sits halfway down the shared range, opacity alone: no scale, and full strength at the loop point.
+  assert.equal(Math.round(breathing.opacity * 1000), Math.round((1 - 0.55 * 0.5) * 1000))
+  assert.equal(breathing.transform, undefined)
   assert.equal(moving.loops.length, 1)
   const still = load({ reduced: true })
-  assert.equal(JSON.stringify(halo(still).props.style[1]), JSON.stringify({ opacity: 0.16, transform: [{ scale: 1 }] }))
+  assert.equal(glyph(still).props.style[1].opacity, 1)
   assert.equal(still.loops.length, 0)
 })
 
