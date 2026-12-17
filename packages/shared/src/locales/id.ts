@@ -12126,6 +12126,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Earlier turn': 'Giliran sebelumnya',
   'Last turn': 'Giliran terakhir',
   'Matching files': 'File yang cocok',
+  'No connectors or skills used yet': 'Belum ada konektor atau skill yang dipakai',
   'Add a source': 'Tambah sumber',
   'View all': 'Lihat semua',
   'No sources used yet': 'Belum ada sumber yang dipakai',
