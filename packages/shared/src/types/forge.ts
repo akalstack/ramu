@@ -869,12 +869,24 @@ export interface SendRepliesInput {
   requestReview: boolean
   /** Edited replies and outcomes by thread id; a thread left out keeps the agent's draft. */
   edits: { threadId: string; outcome: ReviewReplyOutcome; reply: string }[]
+  /** When the push is rejected because the remote branch has new commits: merge them in, then push once more. */
+  updateFirst?: boolean
+}
+
+/** Why a push stopped before anything was posted, for the card to offer a way on. */
+export interface PushRejection {
+  /** `behind`: the remote branch has commits this one lacks. `conflicts`: merging them in conflicts; nothing changed. */
+  reason: 'behind' | 'conflicts'
+  /** What Git said, for a Details expander. */
+  details: string
 }
 
 export interface SendRepliesResult {
   pushed: boolean
   posted: number
   failed: { threadId: string; error: string }[]
+  /** Set when the push was rejected; `failed` then carries a plain sentence for apps that do not know this field. */
+  pushRejected?: PushRejection
 }
 
 /** What to hand back to an agent from a pull request. */

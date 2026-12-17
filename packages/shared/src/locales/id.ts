@@ -4879,6 +4879,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Shown on the row': 'Tampil di baris',
   'Push and reply': 'Push dan balas',
   'Push first': 'Push dulu',
+  'The branch on the remote has new commits, so your push was not accepted. Nothing was pushed and no replies were sent.':
+    'Branch di remote punya commit baru, jadi push kamu tidak diterima. Tidak ada yang di-push dan tidak ada balasan yang terkirim.',
+  'The remote branch has new commits that conflict with yours. Nothing was changed, pushed or replied. Resolve it in the thread or Changes, or reply without pushing.':
+    'Branch di remote punya commit baru yang berbenturan dengan commit kamu. Tidak ada yang diubah, di-push, atau dibalas. Selesaikan di thread atau Changes, atau balas tanpa push.',
+  'Update branch and push': 'Perbarui branch dan push',
+  'Reply without pushing': 'Balas tanpa push',
+  'The commit is not on the remote yet.': 'Commit belum ada di remote.',
   'Refresh pull requests': 'Muat ulang pull request',
   'Replies ready · open pull request': 'Balasan siap · buka pull request',
   'Resolve fixed threads': 'Selesaikan thread yang sudah diperbaiki',

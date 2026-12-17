@@ -4,7 +4,7 @@ import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import type { AgentService } from '../src/agent'
 import { PullRequestDrafts } from '../src/background/pullRequestDrafts'
-import { currentBranch, push } from '../src/workspace/git'
+import { currentBranch, mergeUpstream, push } from '../src/workspace/git'
 import {
   pullRequestStatus,
   replyBatch,
@@ -18,7 +18,7 @@ import {
 } from '../src/workspace/forge'
 import type { PullRequestPlace } from '../src/background/pullRequestWrites'
 
-vi.mock('../src/workspace/git', () => ({ currentBranch: vi.fn(), push: vi.fn() }))
+vi.mock('../src/workspace/git', () => ({ currentBranch: vi.fn(), push: vi.fn(), mergeUpstream: vi.fn() }))
 vi.mock('../src/workspace/forge', () => ({
   pullRequestStatus: vi.fn(),
   replyToThread: vi.fn(),
@@ -144,6 +144,73 @@ describe('drafted review replies', () => {
     ).rejects.toThrow('rejected')
     expect(replyToThread).not.toHaveBeenCalled()
     expect(drafts.get(URL)?.id).toBe(batch.id)
+  })
+
+  const REJECTED = new Error(
+    'git push failed: ! [rejected] fix -> fix (non-fast-forward)\nhint: Updates were rejected because the tip of your current branch is behind',
+  )
+  const send = (batchId: string, extra: { push?: boolean; updateFirst?: boolean } = {}) =>
+    drafts.sendReplies(batchId, {
+      push: true,
+      resolveFixed: false,
+      requestReview: false,
+      edits: [],
+      ...extra,
+    })
+
+  it('reports a rejected push as an explanation, posts nothing and keeps the round', async () => {
+    const batch = round()
+    ws.setAppState('pull-request-drafts', [batch])
+    vi.mocked(push).mockRejectedValue(REJECTED)
+    const result = await send(batch.id)
+    expect(result.pushRejected?.reason).toBe('behind')
+    expect(result.pushRejected?.details).toContain('non-fast-forward')
+    expect(result.failed[0]!.error).not.toContain('git push')
+    expect(result).toMatchObject({ pushed: false, posted: 0 })
+    expect(replyToThread).not.toHaveBeenCalled()
+    expect(mergeUpstream).not.toHaveBeenCalled()
+    expect(drafts.get(URL)?.id).toBe(batch.id)
+  })
+
+  it('updates the branch and pushes again, then posts once', async () => {
+    const batch = round()
+    ws.setAppState('pull-request-drafts', [batch])
+    vi.mocked(push).mockRejectedValueOnce(REJECTED).mockResolvedValue(undefined)
+    vi.mocked(mergeUpstream).mockResolvedValue({ conflicts: false })
+    const result = await send(batch.id, { updateFirst: true })
+    expect(push).toHaveBeenCalledTimes(2)
+    expect(result).toMatchObject({ pushed: true, posted: 1, failed: [] })
+    expect(result.pushRejected).toBeUndefined()
+    expect(vi.mocked(replyToThread)).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops on a conflicting update without a second push or any reply', async () => {
+    const batch = round()
+    ws.setAppState('pull-request-drafts', [batch])
+    vi.mocked(push).mockRejectedValue(REJECTED)
+    vi.mocked(mergeUpstream).mockResolvedValue({ conflicts: true })
+    const result = await send(batch.id, { updateFirst: true })
+    expect(result.pushRejected?.reason).toBe('conflicts')
+    expect(push).toHaveBeenCalledTimes(1)
+    expect(replyToThread).not.toHaveBeenCalled()
+  })
+
+  it('replies without pushing after a rejection, and a further retry does not post again', async () => {
+    const batch = round()
+    ws.setAppState('pull-request-drafts', [batch])
+    vi.mocked(push).mockRejectedValue(REJECTED)
+    expect((await send(batch.id)).pushRejected).toBeTruthy()
+    const result = await send(batch.id, { push: false })
+    expect(result).toMatchObject({ pushed: false, posted: 1, failed: [] })
+    expect(replyToThread).toHaveBeenCalledTimes(1)
+    expect(push).toHaveBeenCalledTimes(1)
+  })
+
+  it('still throws other push failures', async () => {
+    const batch = round()
+    ws.setAppState('pull-request-drafts', [batch])
+    vi.mocked(push).mockRejectedValue(new Error('Permission denied'))
+    await expect(send(batch.id, { updateFirst: true })).rejects.toThrow('Permission denied')
   })
 
   it('never posts a reply twice: a retry skips what reached the thread before a lost answer', async () => {

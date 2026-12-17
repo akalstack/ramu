@@ -217,6 +217,7 @@ const sendRepliesInput = z.object({
   edits: z
     .array(z.object({ threadId: z.string().min(1).max(300), outcome: replyOutcome, reply: z.string().max(8_000) }))
     .max(200),
+  updateFirst: z.boolean().optional(),
 })
 /** The Pull requests list's saved views, kept on the host for every device signed in to it. */
 const VIEWS_KEY = 'pull-request-views'

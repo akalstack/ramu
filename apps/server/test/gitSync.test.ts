@@ -452,3 +452,32 @@ describe('the Changes tab', () => {
     await expect(git.compareUpstream(mine, '--output=x')).rejects.toThrow()
   })
 })
+
+describe('mergeUpstream', () => {
+  it('merges the remote branch in, keeps local commit hashes, and lets the push through', async () => {
+    commit(theirs, 'theirs.txt', 'theirs\n', 'Theirs')
+    sh(theirs, 'push', '-q')
+    commit(mine, 'mine.txt', 'mine\n', 'Mine')
+    const mineHash = sh(mine, 'rev-parse', 'HEAD')
+    await expect(git.push(mine, 'main')).rejects.toThrow(/non-fast-forward|fetch first/)
+    expect(await git.mergeUpstream(mine)).toEqual({ conflicts: false })
+    expect(sh(mine, 'merge-base', '--is-ancestor', mineHash, 'HEAD')).toBe('')
+    await git.push(mine, 'main')
+    expect(sh(remote, 'log', '--format=%s', 'main')).toContain('Theirs')
+  })
+  it('aborts a conflicting merge, leaving the checkout as it was, and never pushes', async () => {
+    commit(theirs, 'shared.txt', 'theirs\n', 'Theirs edit')
+    sh(theirs, 'push', '-q')
+    commit(mine, 'shared.txt', 'mine\n', 'Mine edit')
+    const before = sh(mine, 'rev-parse', 'HEAD')
+    expect(await git.mergeUpstream(mine)).toEqual({ conflicts: true })
+    expect(sh(mine, 'rev-parse', 'HEAD')).toBe(before)
+    expect((await git.status(mine)).operation).toBeNull()
+    expect(readFileSync(join(mine, 'shared.txt'), 'utf8')).toBe('mine\n')
+    expect(sh(remote, 'log', '-1', '--format=%s', 'main')).toBe('Theirs edit')
+  })
+  it('refuses to merge over uncommitted changes', async () => {
+    writeFileSync(join(mine, 'shared.txt'), 'dirty\n')
+    await expect(git.mergeUpstream(mine)).rejects.toThrow(/Commit or stash/)
+  })
+})

@@ -998,6 +998,22 @@ export async function pull(cwd: string, mode: PullMode = 'rebase'): Promise<void
     )
   }
 }
+/**
+ * Brings the remote's new commits on this branch in by merging, which keeps the local commits (and the hashes that
+ * replies cite) as they are. A conflict is aborted so the checkout is left exactly as it was; it never pushes.
+ */
+export async function mergeUpstream(cwd: string): Promise<{ conflicts: boolean }> {
+  await requireClean(cwd)
+  await fetchCurrent(cwd)
+  try {
+    await git(cwd, ['merge', '--ff', '--no-edit', '--no-autostash', '@{upstream}'])
+  } catch (error) {
+    if (!(await operation(cwd))) throw error
+    await git(cwd, ['merge', '--abort'])
+    return { conflicts: true }
+  }
+  return { conflicts: false }
+}
 /** VS Code's Sync: publish a branch without an upstream; otherwise pull, then push only if still ahead. A failed pull never pushes. */
 export async function sync(cwd: string, mode: PullMode = 'rebase', approval?: SyncApproval): Promise<void> {
   const before = await status(cwd)
