@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { LATEST_BUTTON_BAND_CLASS, ScrollToLatestButton } from '../src/views/agent/components/ScrollToLatestButton'
+import { ScrollToLatestButton, TRANSCRIPT_END_SPACE_CLASS } from '../src/views/agent/components/ScrollToLatestButton'
 const state = vi.hoisted(() => ({ props: {} as Record<string, unknown> }))
 vi.mock('../src/i18n', () => ({ useLanguage: () => {}, t: (text: string) => text }))
 vi.mock('@/components/desktop-button', () => ({
@@ -42,16 +42,21 @@ it('lets go of focus and scrolls when pressed', () => {
   expect(blur).toHaveBeenCalled()
   expect(onClick).toHaveBeenCalled()
 })
-it('rests in a strip the transcript ends above, so it never covers a line', () => {
+it('floats over the transcript, see-through, just above the message box', () => {
   render({ working: false, active: true })
   const classes = String(state.props.className).split(/\s+/)
-  const px = (pattern: RegExp) => Number(classes.find((name) => pattern.test(name))?.match(pattern)?.[1])
-  const band = Number(LATEST_BUTTON_BAND_CLASS.match(/^mb-(\d+)$/)?.[1]) * 4
-  const bottom = px(/^bottom-\[(\d+)px\]$/)
-  const size = px(/^size-\[(\d+)px\]$/)
-  expect(bottom + size).toBeLessThan(band)
-  // The list takes the space above the strip rather than the whole frame.
-  const list = readFileSync(new URL('../src/views/agent/components/TranscriptList.tsx', import.meta.url), 'utf8')
-  expect(list).toMatch(/className=\{`w-full flex-1 [^`]*\$\{LATEST_BUTTON_BAND_CLASS\}/)
-  expect(list).not.toMatch(/className=\{`size-full[^`]*\$\{place\.viewport\}/)
+  expect(classes).toContain('bottom-2')
+  expect(classes).toContain('[backdrop-filter:var(--float-blur)]')
+  expect(classes).toContain('border')
+  expect(classes).not.toContain('bg-raised')
+})
+it('takes no strip from the transcript, whose short fade stays within the space after the last row', () => {
+  const read = (path: string) => readFileSync(new URL(`../src/views/agent/${path}`, import.meta.url), 'utf8')
+  const list = read('components/TranscriptList.tsx')
+  expect(list).not.toMatch(/className=\{`w-full flex-1 [^`]*\bmb-/)
+  expect(list).toContain('ListFooterComponent={<div className={TRANSCRIPT_END_SPACE_CLASS} />}')
+  const space = Number(TRANSCRIPT_END_SPACE_CLASS.match(/^h-(\d+)$/)?.[1]) * 4
+  const fades = [...read('styles.ts').matchAll(/\[--scroll-fade-b-size:(\d+)px\]/g)].map((match) => Number(match[1]))
+  expect(fades).toHaveLength(2)
+  for (const fade of fades) expect(fade).toBeLessThanOrEqual(space)
 })
