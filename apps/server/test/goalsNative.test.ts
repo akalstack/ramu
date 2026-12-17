@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentEvent, AppPreferences, GoalEvidence, ProviderCatalog } from '@ramu/shared/types'
-import { DEFAULT_AGENT_SETTINGS, DEFAULT_APP_PREFERENCES, wantsNativeGoal } from '@ramu/shared/types'
+import { DEFAULT_AGENT_SETTINGS, DEFAULT_APP_PREFERENCES } from '@ramu/shared/types'
 import { AgentService, type QueryFn } from '../src/agent'
 import type { AgentRunnerFactory, NativeGoalReport } from '../src/agent/agentRunner'
 import { openDb, type Db } from '../src/db'
@@ -242,16 +242,6 @@ describe("goals driven by the provider's own /goal", () => {
     expect(prompts).toHaveLength(1)
     expect(goal()).toMatchObject({ status: 'blocked' })
     expect(goal().reason).toContain('would not take this goal')
-  })
-})
-
-describe('native goal settings', () => {
-  it('offers goals where the provider has its own goal mode, Cursor only when turned on', () => {
-    const goals = { providerOverrides: {} }
-    for (const provider of ['codex', 'claude-code', 'opencode', 'antigravity'] as const)
-      expect(wantsNativeGoal(goals, provider)).toBe(true)
-    expect(wantsNativeGoal(goals, 'cursor')).toBe(false)
-    expect(wantsNativeGoal({ providerOverrides: { cursor: 'on' } }, 'cursor')).toBe(true)
   })
 })
 

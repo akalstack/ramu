@@ -1,12 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BackgroundTerminalInfo } from '@ramu/shared/api'
 import type { AgentEvent, AppPreferences, GoalEvidence, ProviderCatalog, UsageReading } from '@ramu/shared/types'
-import {
-  DEFAULT_AGENT_SETTINGS,
-  DEFAULT_APP_PREFERENCES,
-  DEFAULT_GOAL_PREFERENCES,
-  wantsNativeGoal,
-} from '@ramu/shared/types'
+import { DEFAULT_AGENT_SETTINGS, DEFAULT_APP_PREFERENCES, DEFAULT_GOAL_PREFERENCES } from '@ramu/shared/types'
 import { AgentService, type QueryFn } from '../src/agent'
 import { CommandWakes } from '../src/agent/commandWakes'
 import { AdmissionQueue } from '../src/background/admission'
@@ -122,13 +117,10 @@ describe('Ramu goals', () => {
     expect(goalPreferencesSchema.parse({})).toEqual(DEFAULT_GOAL_PREFERENCES)
     expect(goalPreferencesSchema.parse({ maxTurns: null }).maxTurns).toBeNull()
     expect(goalPreferencesSchema.parse({ mode: 'off', maxTurns: 25 })).toMatchObject({ mode: 'manual', maxTurns: 25 })
-    // Settings saved before native goals load with them on, and Cursor's stays opt-in.
-    expect(goalPreferencesSchema.parse({ providerOverrides: { codex: 'off' } }).providerOverrides).toEqual({
-      codex: 'off',
-      'claude-code': 'default',
-      opencode: 'default',
-      cursor: 'default',
-    })
+    // Settings saved with the removed per-provider choices load, and those are ignored.
+    expect(goalPreferencesSchema.parse({ native: false, providerOverrides: { cursor: 'off' } })).toEqual(
+      DEFAULT_GOAL_PREFERENCES,
+    )
     for (const maxTurns of [0, -1, 1.5, 1001, Infinity])
       expect(() => goalPreferencesSchema.parse({ maxTurns })).toThrow()
   })
@@ -320,17 +312,8 @@ describe('Ramu goals', () => {
     expect(clears).toBeGreaterThan(0)
   })
 
-  it('offers no goal on a provider without its own goal mode', async () => {
-    prefs.goals.providerOverrides.cursor = 'default'
-    expect(goalInstructions(prefs.goals, null, null)).toContain('no goal mode')
-    expect(wantsNativeGoal(prefs.goals, 'cursor')).toBe(false)
-    expect(wantsNativeGoal({ providerOverrides: { cursor: 'on' } }, 'cursor')).toBe(true)
-    for (const provider of ['codex', 'claude-code', 'opencode', 'antigravity'] as const)
-      expect(wantsNativeGoal({ providerOverrides: {} }, provider)).toBe(true)
-  })
-
-  it('refuses /goal plainly on a provider without a goal mode, sending nothing to the agent', async () => {
-    prefs.goals.providerOverrides.cursor = 'default'
+  it('takes /goal on Cursor, even with its removed switch saved as off', async () => {
+    ;(prefs.goals as unknown as Record<string, unknown>).providerOverrides = { cursor: 'off' }
     const session = service.start('t', { cwd: '/tmp', covers: [], additionalDirs: [] }, 'Hello', {
       ...DEFAULT_AGENT_SETTINGS,
       provider: 'cursor',
@@ -339,13 +322,8 @@ describe('Ramu goals', () => {
     await tick(0)
     done()
     await tick()
-    const before = prompts.length
-    await expect((async () => service.send(session, '/goal Fix the login'))()).rejects.toThrow(
-      'Goals are off for Cursor',
-    )
-    await tick()
-    expect(prompts).toHaveLength(before)
-    expect(service.getGoal(session)).toBeNull()
+    await service.send(session, '/goal Fix the login')
+    expect(service.getGoal(session)).toMatchObject({ status: 'active', objective: 'Fix the login' })
   })
 
   it('gives lists the latest goal and keeps it current as the goal changes', async () => {

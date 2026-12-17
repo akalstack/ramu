@@ -4,8 +4,6 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/desktop-button'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
-  wantsNativeGoal,
-  type AgentProvider,
   NO_PROJECT,
   type FileContext,
   type ProviderCatalog,
@@ -63,8 +61,6 @@ export function useComposerSuggestions(
   onSecret?: () => void,
   /** Offers /goal and its controls; off where there is no goal to set, such as a parked thread's brief. */
   goals = true,
-  /** The provider the message goes to; /goal is offered only where it has a goal mode. */
-  provider?: AgentProvider,
 ) {
   const language = useLanguage()
 
@@ -72,7 +68,6 @@ export function useComposerSuggestions(
   const ws = useWorkspace(),
     scope = scopeId ?? ws.ui.activeTaskId
   const { preferences } = useAppSettings()
-  const offersGoal = goals && (!provider || wantsNativeGoal(preferences.goals, provider))
   const { invoke } = useHost()
   const [files, setFiles] = useState<{ repoId: string; path: string }[]>([]),
     [skills, setSkills] = useState<SkillInfo[]>([]),
@@ -175,7 +170,7 @@ export function useComposerSuggestions(
         kind: 'Command',
         action: () => (noun === 'chat' ? ws.newTask(NEW_CHAT) : ws.newTask()),
       },
-      ...(offersGoal
+      ...(goals
         ? [
             {
               id: 'goal',
@@ -186,7 +181,7 @@ export function useComposerSuggestions(
             },
           ]
         : []),
-      ...(chat && offersGoal
+      ...(chat && goals
         ? [
             {
               id: 'goal-pause',
@@ -413,7 +408,7 @@ export function useComposerSuggestions(
     invoke,
     language,
     chat,
-    offersGoal,
+    goals,
     preferences.memory.enabled,
     preferences.intelligence.learning,
     helpers,

@@ -32,12 +32,8 @@ it('opens every catalog row on a page the menu has', () => {
 })
 
 it('draws every catalog title on the desktop, so a search result lands on its row', () => {
-  // Titles built from a template ("{0}’s own /goal") or drawn by a part of the page that names itself differently.
+  // Titles built from a template or drawn by a part of the page that names itself differently.
   const built = new Set([
-    'Codex’s own /goal',
-    'Claude Code’s own /goal',
-    'OpenCode’s own /goal',
-    'Cursor’s own /goal',
     'About Ramu',
     'Provider binaries',
     // Each provider's card lists its logins as "{0} logins".

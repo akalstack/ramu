@@ -4,41 +4,10 @@ export interface GoalPreferences {
   mode: 'auto' | 'manual'
   /** Automatic follow-up turns per goal; null means unlimited. Initial and user turns do not count. */
   maxTurns: number | null
-  /** Goals use each provider's own /goal loop when it has one. A host from before the setting sends none: read it as on. */
-  native: boolean
-  /** Per provider, whether its own /goal loop drives goals: `default` follows `native` (Cursor's stays off). */
-  providerOverrides: Record<NativeGoalProvider, NativeGoalChoice>
 }
-export type NativeGoalChoice = 'default' | 'on' | 'off'
-type NativeGoalProvider = 'codex' | 'claude-code' | 'opencode' | 'cursor'
-type GoalProvider = NativeGoalProvider | 'antigravity'
 export const DEFAULT_GOAL_PREFERENCES: GoalPreferences = {
   mode: 'auto',
   maxTurns: 10,
-  native: true,
-  providerOverrides: { codex: 'default', 'claude-code': 'default', opencode: 'default', cursor: 'default' },
-}
-
-/**
- * Which providers have their own goal loop, the only thing that runs a goal. `opt-in`: offered only when the person turns
- * it on for that provider (its loop is known to misbehave). Absent: the provider takes no goal.
- */
-export const NATIVE_GOAL_SUPPORT: Record<GoalProvider, 'on' | 'opt-in'> = {
-  codex: 'on',
-  'claude-code': 'on',
-  opencode: 'on',
-  antigravity: 'on',
-  cursor: 'opt-in',
-}
-
-/** Whether a thread on `provider` takes goals: its provider has a goal loop, and an opt-in one is turned on. */
-export function wantsNativeGoal(
-  preferences: { providerOverrides?: Partial<GoalPreferences['providerOverrides']> } | undefined,
-  provider: AgentProvider,
-) {
-  const support = NATIVE_GOAL_SUPPORT[provider as GoalProvider] as 'on' | 'opt-in' | undefined
-  if (support !== 'opt-in') return support === 'on'
-  return preferences?.providerOverrides?.[provider as NativeGoalProvider] === 'on'
 }
 /** What the agent reports when it declares a goal complete: each check it ran and the files it changed. */
 export interface GoalEvidence {

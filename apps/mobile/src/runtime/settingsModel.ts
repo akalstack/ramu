@@ -204,20 +204,6 @@ const TASK_SIZE_HELP: Readonly<Record<TaskSize, string>> = {
   small: 'The model and effort for small tasks. Automatic picks a small model on a provider with room.',
 }
 const PROVIDER_SWITCHES: ProviderSwitch[] = ['room', 'limit', 'never']
-/** Cursor's goal mode is opt-in, as `NATIVE_GOAL_SUPPORT` (`@ramu/shared/types`) lists it. */
-const CURSOR_GOAL_ROW: SettingRow = {
-  kind: 'choice',
-  path: 'goals.providerOverrides.cursor',
-  title: 'Cursor’s own /goal',
-  help: 'Cursor’s own goal mode is still unreliable, so it is off unless you turn it on here.',
-  words: 'goal native provider own loop override cursor',
-  whenUnset: 'default',
-  options: [
-    { value: 'default', label: 'Default (off)' },
-    { value: 'on', label: 'On' },
-    { value: 'off', label: 'Off' },
-  ],
-}
 /** The rows as the phone draws them; `SETTINGS_ROWS` takes the shared catalog's wording for the rows it lists. */
 const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
   git: [
@@ -852,7 +838,6 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           help: 'Let the agent set a goal for longer tasks. When off, start one with /goal.',
           words: 'goal auto manual off automatic completion continue unfinished',
         },
-        CURSOR_GOAL_ROW,
       ],
     },
     {
@@ -1110,7 +1095,6 @@ const FROM_CATALOG = new Set([
   'intelligence.archiveSkillDays',
   '$models.defaultBarMode',
   'goals.mode',
-  'goals.providerOverrides.cursor',
 ])
 
 /** A row with the catalog's title, help and choices where the catalog has them. */

@@ -5,8 +5,6 @@ import type { AgentProvider, GoalPreferences, ChatGoal } from '@ramu/shared/type
 import { providerName } from '@ramu/shared/providers/providers'
 import { goalEvidenceSchema } from './goalEvidence'
 
-const nativeGoalChoice = z.enum(['default', 'on', 'off']).default('default')
-
 export const goalPreferencesSchema = z.object({
   mode: z
     .enum(['auto', 'manual', 'off'])
@@ -15,16 +13,6 @@ export const goalPreferencesSchema = z.object({
     // The transform hides the default from the advertised schema; Settings reads it there to offer Reset.
     .meta({ default: 'auto' }),
   maxTurns: z.number().int().min(1).max(1000).nullable().default(10),
-  native: z.boolean().default(true),
-  // Only providers that have a /goal loop Ramu can drive; `default` follows `native`.
-  providerOverrides: z
-    .object({
-      codex: nativeGoalChoice,
-      'claude-code': nativeGoalChoice,
-      opencode: nativeGoalChoice,
-      cursor: nativeGoalChoice,
-    })
-    .default({ codex: 'default', 'claude-code': 'default', opencode: 'default', cursor: 'default' }),
 })
 
 const AUTO_GOAL_POLICY = `A goal keeps the agent starting another turn by itself after your response ends, through the provider’s own goal mode, until it is met; it is not a plan or a progress tracker. Decide in your first response, in this order:
@@ -61,28 +49,16 @@ export function goalState(goal: ChatGoal | null): string {
   return `${CURRENT_GOAL}${open ? JSON.stringify(promptGoal(open)) : 'none'}`
 }
 
-/** `native`: the provider whose own /goal loop drives this thread's goals; null when it has none. */
-export function goalInstructions(
-  preferences: GoalPreferences,
-  goal: ChatGoal | null,
-  native: AgentProvider | null,
-): string {
-  if (!native)
-    return `This thread's provider has no goal mode, so it takes no goal: do the work directly.\n${goalState(goal)}`
-  return `Ramu sets this thread's goals and hands an active one to ${providerName(native)}'s own /goal loop, which starts your follow-up turns and says when the goal is met. Do not start, change or clear that /goal yourself, and do not call set_goal again for a goal the thread already has.
+/** `provider`'s own /goal loop drives this thread's goals. */
+export function goalInstructions(preferences: GoalPreferences, goal: ChatGoal | null, provider: AgentProvider): string {
+  return `Ramu sets this thread's goals and hands an active one to ${providerName(provider)}'s own /goal loop, which starts your follow-up turns and says when the goal is met. Do not start, change or clear that /goal yourself, and do not call set_goal again for a goal the thread already has.
 Use Ramu's MCP tools set_goal, get_goal and update_goal. When a goal is warranted, use set_goal rather than merely describing a goal in your response.
 ${preferences.mode === 'auto' ? AUTO_GOAL_POLICY : 'Only create a goal when the user explicitly requests one.'}
 Keep the goal within the user-authorized scope. Later instructions refine that scope; questions do not cancel unfinished work. The objective states the whole requested outcome: call set_goal again only when the user adds, removes or changes a requirement, and keep progress out of it.
-Before ending each turn that worked on an active goal, audit ALL requirements against files, tests, tool results or produced artifacts, and call update_goal: active with what is done and the next step, completed with the checks you ran and the files you changed, or blocked with the missing input or obstacle when no useful independent work remains. Say in your reply what you verified, since ${providerName(native)}'s loop decides from the conversation. A turn that only answered an unrelated side request leaves the goal as it was.
+Before ending each turn that worked on an active goal, audit ALL requirements against files, tests, tool results or produced artifacts, and call update_goal: active with what is done and the next step, completed with the checks you ran and the files you changed, or blocked with the missing input or obstacle when no useful independent work remains. Say in your reply what you verified, since ${providerName(provider)}'s loop decides from the conversation. A turn that only answered an unrelated side request leaves the goal as it was.
 The user controls pause, resume and clear. Do not keep working on a paused goal unless the user requests it.
 ${goalState(goal)}`
 }
-
-/** What a person or an agent is told when the provider has no goal mode. */
-export const noGoalMode = (provider: string) =>
-  provider === 'Cursor'
-    ? 'Goals are off for Cursor. Turn its goal mode on in Settings → Goals.'
-    : `${provider} has no goal mode of its own, so this thread takes no goal.`
 
 /** The one message that starts a thread's process for a goal its provider's loop takes over when that turn ends. */
 export function goalStart(goal: ChatGoal): string {

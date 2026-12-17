@@ -79,7 +79,6 @@ import {
 } from '../icons'
 import {
   DEFAULT_AGENT_SETTINGS,
-  wantsNativeGoal,
   type AgentProvider,
   type AgentSettings,
   type ChatGoal,
@@ -1146,7 +1145,6 @@ export function Composer({
     chatId,
     onMcp,
     compact: limitChat?.provider === 'claude-code',
-    goals: !limitChat || wantsNativeGoal(store.appPreferences?.[pc]?.goals, limitChat.provider),
     text: field.text,
     caret,
     onSecret: viewOnly ? undefined : () => setSecretSheet(true),

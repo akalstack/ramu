@@ -1,4 +1,3 @@
-import { noGoalMode } from '../agent/goals'
 import { PROJECT_CONFIG_SCHEMA_URL } from '@ramu/shared/projectConfig'
 import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
 import { reportKind } from '@ramu/shared/chat/threadReports'
@@ -5583,7 +5582,6 @@ With continue (the default), a thread with no project moves into this project wh
     const titles = planned.map((entry) => entry.title?.trim() || titleOf(entry.prompt))
     const started: StartedThread[] = []
     // Why a thread asked for with a goal has none, by its place in the list.
-    const goalNotes = new Map<number, string>()
     for (const [index, planEntry] of planned.entries()) {
       const title = titles[index]!
       const requestId = `thread-start:${groupId}:${index}`
@@ -5655,17 +5653,7 @@ With continue (the default), a thread with no project moves into this project wh
           entry.bringChanges && options.source ? await this.carryChanges(options.source.taskId, task.id) : ''
         // A thread given a goal is told so, or it reads its brief as open-ended work and sets a second goal of its own.
         const goal = entry.readOnly ? undefined : entry.goal?.trim()
-        const provider = (entry.settings ?? options.settings).provider
-        const noGoal = !!goal && !this.agents.supportsGoals(provider)
-        if (noGoal) goalNotes.set(index, noGoalMode(providerName(provider)))
-        const givenGoal = !goal
-          ? ''
-          : noGoal
-            ? // The finish line still belongs to the work, though nothing keeps the thread going until it is met.
-              `\n\nDone means: ${goal}`
-            : this.agents.goalPreferences().mode !== 'manual'
-              ? `\n\n${GIVEN_GOAL}`
-              : ''
+        const givenGoal = goal && this.agents.goalPreferences().mode !== 'manual' ? `\n\n${GIVEN_GOAL}` : ''
         const brief = briefOf(entry.prompt, options.context, carried) + givenGoal
         const from = this.startedBy(options, entry.prompt)
         const start: RoomStart = {
@@ -5744,7 +5732,7 @@ With continue (the default), a thread with no project moves into this project wh
     for (const [index, entry] of planned.entries()) {
       const row = started[index]
       if (!row || row.error) continue
-      const notes = [entry.checkoutNote, row.note, goalNotes.get(index)].filter(Boolean)
+      const notes = [entry.checkoutNote, row.note].filter(Boolean)
       if (notes.length) row.note = notes.join(' ')
     }
     this.changed()

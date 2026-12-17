@@ -2,7 +2,6 @@ import { SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/set
 import { Switch } from '@/components/ui/switch'
 import { t } from '../i18n'
 import type { GoalPreferences } from '@ramu/shared/types'
-import { providerName } from '@ramu/shared/providers/providers'
 
 /** Settings → Goals and advisor: how goals start. */
 export function GoalSettings({
@@ -26,23 +25,8 @@ export function GoalSettings({
           onCheckedChange={(checked) => onChange({ ...value, mode: checked ? 'auto' : 'manual' })}
         />
       </SettingsRow>
-      <SettingsRow setting="goals.providerOverrides.cursor">
-        <SettingsLabel
-          title={t('{0}’s own /goal', { '0': providerName('cursor') })}
-          help={t('Off unless you turn it on here: its own goal loop is still unreliable.')}
-        />
-        <Switch
-          aria-label={t('{0}’s own /goal', { '0': providerName('cursor') })}
-          checked={value.providerOverrides?.cursor === 'on'}
-          onCheckedChange={(checked) =>
-            onChange({ ...value, providerOverrides: { ...value.providerOverrides, cursor: checked ? 'on' : 'off' } })
-          }
-        />
-      </SettingsRow>
       <p className="muted text-muted-foreground small text-caption">
-        {t(
-          'A goal runs on the provider’s own goal mode. Codex, Claude Code, OpenCode and Antigravity have one; Cursor’s is optional.',
-        )}
+        {t('A goal runs on the provider’s own goal mode.')}
       </p>
     </div>
   )

@@ -208,8 +208,8 @@ export class CursorSession implements AgentRunner {
   /** The objective of a run Cursor's own `/goal` loop drives; it reports nothing else, so the run's end is the verdict. */
   private goalRun?: string
   /**
-   * Cursor's own `/goal`, sent as a slash command. Its loop has known faults (no end, cleared goals returning, runs
-   * ending early through the SDK), so Ramu uses it only when the person turns it on, and judges the result itself.
+   * Cursor's own `/goal`, sent as a slash command. The SDK reports no goal state, so a run that ends without failing
+   * or being cancelled counts as met.
    */
   readonly goal: NativeGoalControl = {
     set: async ({ objective, active }) => {

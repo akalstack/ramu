@@ -49,13 +49,7 @@ import {
   subagentCheckHooks,
   type GuidanceSections,
 } from './guidance'
-import {
-  nativeGoalProvider,
-  nativeToolSearch,
-  tracksBackgroundCommands,
-  usesRamuQuestionTools,
-  usesRamuToolSearch,
-} from './nativeFeatures'
+import { nativeToolSearch, tracksBackgroundCommands, usesRamuQuestionTools, usesRamuToolSearch } from './nativeFeatures'
 import { buildHandoff, handoffBudgetBytes, DEFAULT_CONTEXT_TOKENS, type BuiltHandoff } from './handoff'
 import { CONTINUATION_SUMMARY_CHARS } from './freshContinuation'
 import { ProviderSessions, pendingHandoff, planHandoff } from './providerSessions'
@@ -266,7 +260,7 @@ export class SessionProcess {
         ? goalInstructions(
             { ...this.host.goalPreferences(), mode: this.launchSettings(id).goalMode },
             goal,
-            nativeGoalProvider(this.host.preferences(), this.host.get(id)),
+            this.host.get(id).provider,
           )
         : null
     if (policy) this.goalPolicySent.add(id)
@@ -568,11 +562,7 @@ export class SessionProcess {
     if (connection) this.launchPins.set(id, pins)
     const goalPolicy =
       this.host.offersGoals(id) && (pins.goalMode !== 'manual' || this.host.getGoal(id))
-        ? goalInstructions(
-            { ...this.host.goalPreferences(), mode: pins.goalMode },
-            this.host.getGoal(id),
-            nativeGoalProvider(this.host.preferences(), s),
-          )
+        ? goalInstructions({ ...this.host.goalPreferences(), mode: pins.goalMode }, this.host.getGoal(id), s.provider)
         : null
     if (connection && goalPolicy) this.goalPolicySent.add(id)
     else this.goalPolicySent.delete(id)

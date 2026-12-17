@@ -264,9 +264,7 @@ export class AgentService {
       admitStart: (taskId, wake, valid, kind) =>
         isConversationThread(this.db, taskId) || (this.admission?.enter(taskId, wake, valid, kind) ?? true),
       goalDriver: (id) =>
-        nativeGoalDriver(this.preferences?.(), this.get(id), parts.registry.runners.get(id), () =>
-          parts.pump.goalDriver(id),
-        ),
+        nativeGoalDriver(this.get(id), parts.registry.runners.get(id), () => parts.pump.goalDriver(id)),
       nativeReport: (...a) => parts.goals.nativeReport(...a),
       nativeUnavailable: (...a) => parts.goals.nativeUnavailable(...a),
       processEnding: (...a) => parts.goals.processEnding(...a),
@@ -408,7 +406,6 @@ export class AgentService {
       noteRequest: (...a) => parts.contexts.noteRequest(...a),
       setContext: (...a) => parts.contexts.setContext(...a),
       offersGoals: (...a) => parts.goals.offersGoals(...a),
-      goalRefusal: (id) => parts.goals.goalRefusal(id),
       setGoal: (...a) => parts.goals.setGoal(...a),
       setState: (...a) => parts.recorder.setState(...a),
       requestStop: (...a) => parts.recorder.requestStop(...a),
@@ -780,9 +777,6 @@ export class AgentService {
     return this.parts.goals.goalOf(...args)
   }
 
-  supportsGoals(...args: Parameters<GoalManager['supportsGoals']>) {
-    return this.parts.goals.supportsGoals(...args)
-  }
   offersGoals(...args: Parameters<GoalManager['offersGoals']>) {
     return this.parts.goals.offersGoals(...args)
   }

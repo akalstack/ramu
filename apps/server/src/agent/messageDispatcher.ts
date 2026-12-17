@@ -46,7 +46,7 @@ const takesUpdates = (message: { text: string }) => !message.text.trimStart().st
 /** What MessageDispatcher needs from the rest of the service. */
 export interface MessageDispatcherHost
   extends
-    Pick<GoalManager, 'controlGoal' | 'getGoal' | 'goalRefusal' | 'offersGoals' | 'setGoal'>,
+    Pick<GoalManager, 'controlGoal' | 'getGoal' | 'offersGoals' | 'setGoal'>,
     Pick<ProviderWaits, 'providerWait' | 'scheduleProvider'>,
     Pick<SessionRecorder, 'activeTools' | 'record' | 'requestStop'>,
     Pick<SessionRegistry, 'live' | 'runners' | 'transitioning'>,
@@ -918,12 +918,7 @@ export class MessageDispatcher {
     if (!match) return false
     const arg = match[1]?.trim()
     // A chat takes no goal: its agent reads the words as a message, and starts a thread with that goal.
-    if (!this.host.get(id).parentId && !this.host.offersGoals(id)) {
-      // Said plainly to whoever asked, rather than sent on as text that sets nothing.
-      const refusal = arg && !['pause', 'resume', 'clear'].includes(arg) ? this.host.goalRefusal(id) : null
-      if (refusal) throw new Error(refusal)
-      return false
-    }
+    if (!this.host.get(id).parentId && !this.host.offersGoals(id)) return false
     if (attachments.length && (!arg || ['pause', 'resume', 'clear'].includes(arg)))
       throw new Error('Goal controls cannot include attachments.')
     if (!arg) {
