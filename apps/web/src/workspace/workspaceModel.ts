@@ -74,6 +74,10 @@ export function viewKey(v: ViewInput | ViewDescriptor): string {
     case 'browser':
       // Several tabs are allowed, like terminals.
       return `browser:${crypto.randomUUID()}`
+    case 'explorer':
+    case 'scm':
+      // One of each per workspace.
+      return v.kind
     case 'screen':
       // One computer tab and one test device tab, which show the thread on screen's own.
       return `screen:${v.screen}`
@@ -186,12 +190,11 @@ export function panelTabs(state: TaskUiState): ViewDescriptor[] {
 }
 
 /**
- * Which tree sits beside a tab: Files beside a file, Changes beside a change, none beside a terminal, browser or
- * screen. With no tab open, the tool the panel was opened on (Files, Changes or search) decides.
+ * Which tree sits beside a tab: Explorer's beside a file, Source control's changed files beside a change, none beside a
+ * terminal, browser or screen, nor beside the Explorer and Source control tabs, which are those trees themselves.
  */
-export function treeFor(view: ViewDescriptor | null, tool: WorkspaceTool | null): WorkspaceTool | null {
-  if (tool === 'search') return 'search'
-  if (!view) return tool
+export function treeFor(view: ViewDescriptor | null): Exclude<WorkspaceTool, 'search'> | null {
+  if (!view) return null
   if (isChangesView(view)) return 'scm'
   return view.kind === 'file' ? 'explorer' : null
 }
@@ -311,5 +314,23 @@ export function launcherPins(saved: string | null): LauncherItem[] {
     return LAUNCHER_ITEMS.filter((item) => value.includes(item))
   } catch {
     return [...DEFAULT_PINS]
+  }
+}
+
+/**
+ * A layout saved before Explorer and Source control were tabs remembered them as the window's open tool. The tool
+ * becomes its tab in the context it was open on, shown when no other tab was; a context that has one already is kept.
+ * Search was Explorer's mode, so it opens Explorer.
+ */
+export function withToolView(state: TaskUiState | undefined, tool: WorkspaceTool, id: string): TaskUiState {
+  const current = state ?? EMPTY_TASK_UI
+  const kind = tool === 'scm' ? 'scm' : 'explorer'
+  const existing = current.views.find((view) => view.kind === kind)
+  if (existing) return current
+  const idle = !current.views.some((view) => view.id === current.activeViewId && view.kind !== 'agent')
+  return {
+    ...current,
+    views: [...current.views, { kind, id }],
+    ...(idle ? { activeViewId: id } : {}),
   }
 }

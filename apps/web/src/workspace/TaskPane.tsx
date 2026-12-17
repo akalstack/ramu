@@ -72,12 +72,11 @@ import { FILE_DRAG_TYPE } from '../composer/ComposerSuggestions'
 import { TAB_DRAG_TYPE } from '../lib/dragState'
 import { useChatHidden, useTreeHidden } from './layoutPrefs'
 import { isPreviewable, isWorkspaceCtx, tabOrder, useHostRuntime, useWorkspace } from './workspace'
-import { ChangesScope, WorkspaceColumn } from './WorkspaceTools'
-import { isChangesView, panelTabs, treeFor, workspaceToolOf } from './workspaceModel'
-import { useGitChanges } from '../git/useGitChangeCount'
+import { ChangesScope, ExplorerTab, SourceControlTab, WorkspaceColumn } from './WorkspaceTools'
+import { isChangesView, panelTabs, treeFor } from './workspaceModel'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
 import { PanelLauncher } from './PanelLauncher'
-import { openChanges, openFiles } from './panelOpen'
+import { openFiles, openSourceControl } from './panelOpen'
 import { openScreen } from '../chat/screenTabs'
 import { openComputer } from '../chat/openComputer'
 import { HideWorkspaceButton } from './HideWorkspaceButton'
@@ -236,17 +235,8 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
     tabs.find((v) => v.id === state.activeViewId) ?? tabs.find((v) => v.id === state.activeAgentViewId) ?? null
   const focusedChat = agentViews.find((v) => v.id === state.activeAgentViewId) ?? agentViews.at(-1) ?? null
   // The conversation always stays in the main chat pane beside the active workspace view.
-  // Files and Changes are columns of this pane, so opening one opens the pane too, also beside New chat.
-  const workspaceTool = !visible ? null : workspaceToolOf(ws.ui.sidebar)
-  // With Files or Changes open and no tab picked, the pane shows the last tab of that kind, or the tree on its own.
-  const editorView =
-    active && active.kind !== 'agent'
-      ? active
-      : workspaceTool === 'explorer' || workspaceTool === 'search'
-        ? (tabs.findLast((v) => v.kind === 'file') ?? null)
-        : workspaceTool === 'scm'
-          ? (tabs.findLast(isChangesView) ?? null)
-          : null
+  // Explorer and Source control are tabs like the others, so they are on the strip whichever tab is shown.
+  const editorView = active && active.kind !== 'agent' ? active : null
   const launcher = visible && !!ws.ui.launcher
   // What the pane draws: the New tab page sits in front of every other tab while it is open.
   const shown = launcher ? null : editorView
@@ -263,12 +253,12 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
       : shown
   const terminalShown = visible && shown?.kind === 'terminal'
   terminalShownRef.current = terminalShown
-  const tree = launcher || treeHidden ? null : treeFor(shown, workspaceTool)
+  const tree = launcher || treeHidden ? null : treeFor(shown)
   // New chat only replaces the conversation: open files, terminals and the rail stay as they were.
   const tabScroll = useTabScroll(launcher ? 'launcher' : shownTab?.id, true, visible && (!!shown || launcher))
   const chatView = composing ? null : active?.kind === 'agent' ? active : editorView ? focusedChat : null
   const showLauncherMain = !editorView && !chatView
-  const editorOpen = !!editorView || !!workspaceTool || launcher
+  const editorOpen = !!editorView || launcher
   // Beside a chat that has the window to itself the summary floats over its right edge, so the transcript's scrollbar
   // stays at the window's edge; next to the workspace panel it keeps its own column.
   const overlaySummary = summaryOpen && !editorOpen
@@ -303,8 +293,6 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [visible, taskId, chatView?.id, showLauncherMain, composing] by design; the values it reads beyond these are current as of that run
   }, [visible, taskId, chatView?.id, showLauncherMain, composing])
 
-  const gitBindings = bindings.filter((b) => b.setupState === 'ready' && !b.folderOnly)
-  const { statuses: gitStatuses } = useGitChanges(taskId, gitBindings)
   const repoName = (repoId?: string) => (repoId ? (ws.binding(taskId, repoId)?.repoName ?? '?') : 'workspace')
   const openSession = (s: AgentSessionInfo) => {
     ws.openView(taskId, { kind: 'agent', sessionId: s.id })
@@ -559,27 +547,11 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                       repoName={repoName}
                     />
                   ))}
-                  {(launcher || (!editorView && workspaceTool)) && (
+                  {launcher && (
                     <PlaceTab
-                      label={
-                        launcher
-                          ? t('New tab')
-                          : workspaceTool === 'scm'
-                            ? t('Changes')
-                            : workspaceTool === 'search'
-                              ? t('Search')
-                              : t('Files')
-                      }
-                      icon={
-                        launcher ? (
-                          <Plus size={13} className="kind" />
-                        ) : workspaceTool === 'scm' ? (
-                          <FileDiff size={13} className="kind" />
-                        ) : (
-                          <Files size={13} className="kind" />
-                        )
-                      }
-                      onClose={() => (launcher ? ws.setLauncher(false) : ws.setSidebar('projects'))}
+                      label={t('New tab')}
+                      icon={<Plus size={13} className="kind" />}
+                      onClose={() => ws.setLauncher(false)}
                     />
                   )}
                 </OverlayScrollArea>
@@ -595,7 +567,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                   <Plus />
                 </Button>
                 <div className="flex-1 min-w-0" />
-                {treeFor(shown, workspaceTool) && !launcher && (
+                {treeFor(shown) && !launcher && (
                   <Button
                     variant="ghost"
                     size="icon-sm"
@@ -644,7 +616,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                       visible={launcher}
                       open={(item, url) => {
                         if (item === 'files') openFiles(ws, taskId)
-                        else if (item === 'changes') openChanges(ws, taskId, gitStatuses)
+                        else if (item === 'changes') openSourceControl(ws, taskId)
                         else if (item === 'terminal') showTerminal()
                         else if (item === 'browser')
                           if (url) ws.openView(taskId, { kind: 'browser', url })
@@ -678,6 +650,8 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                           v.kind === 'checkout' ||
                           v.kind === 'browser' ||
                           v.kind === 'screen' ||
+                          v.kind === 'explorer' ||
+                          v.kind === 'scm' ||
                           binding?.setupState === 'ready'
                         return (
                           <div
@@ -698,6 +672,8 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                                   {v.kind === 'diff' && binding && (
                                     <DiffView taskId={workspaceId} view={v} binding={binding} />
                                   )}
+                                  {v.kind === 'explorer' && <ExplorerTab />}
+                                  {v.kind === 'scm' && <SourceControlTab />}
                                   {v.kind === 'review' && <ChangeReviewTab view={v} visible={shown} />}
                                   {v.kind === 'checkout' && <CheckoutChangesTab taskId={v.taskId} />}
                                   {v.kind === 'browser' && <BrowserView taskId={taskId} view={v} visible={shown} />}
@@ -730,11 +706,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                         <EmptyMedia variant="icon">
                           <FileText />
                         </EmptyMedia>
-                        <EmptyTitle>
-                          {workspaceTool === 'scm'
-                            ? t('Select a change to review it here.')
-                            : t('Select a file to open it here.')}
-                        </EmptyTitle>
+                        <EmptyTitle>{t('Select a file to open it here.')}</EmptyTitle>
                       </EmptyHeader>
                     </Empty>
                   )}
@@ -1079,6 +1051,8 @@ function ViewIcon({ kind, path }: { kind: ViewDescriptor['kind']; path?: string 
   if (kind === 'diff') return <FileDiff size={13} className={path ? `kind file-kind ${fileToneClass(path)}` : 'kind'} />
   if (kind === 'terminal') return <SquareTerminal size={13} className="kind" />
   if (kind === 'browser') return <Globe size={13} className="kind" />
+  if (kind === 'explorer') return <Files size={13} className="kind" />
+  if (kind === 'scm') return <GitBranch size={13} className="kind" />
   return path ? <FileIcon path={path} size={13} className="kind file-kind" /> : <FileText size={13} className="kind" />
 }
 
@@ -1125,6 +1099,8 @@ function ViewLabel({
   if (v.kind === 'artifact') return <>{v.title}</>
   if (v.kind === 'terminal') return <>{v.title ?? repoName(v.repoId)}</>
   if (v.kind === 'browser') return <>{t('Browser')}</>
+  if (v.kind === 'explorer') return <>{t('Explorer')}</>
+  if (v.kind === 'scm') return <>{t('Source control')}</>
   if (v.kind === 'screen') return v.screen === 'device' ? <DeviceLabel taskId={taskId} /> : <>{t('Computer')}</>
   if (v.kind === 'review' || v.kind === 'checkout')
     return (

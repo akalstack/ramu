@@ -18,12 +18,13 @@ describe('the panel tab strip', () => {
     expect(panelTabs(state).map((view) => view.id)).toEqual(['one', 'other', 'a'])
   })
 
-  it('puts the matching tree beside a file or a change and none beside a terminal', () => {
-    expect(treeFor({ id: 'a', kind: 'file', repoId: 'repo', path: 'a' }, 'scm')).toBe('explorer')
-    expect(treeFor({ id: 'd', kind: 'diff', repoId: 'repo', path: 'a', staged: false }, 'explorer')).toBe('scm')
-    expect(treeFor({ id: 't', kind: 'terminal' }, 'explorer')).toBeNull()
-    expect(treeFor(null, 'explorer')).toBe('explorer')
-    expect(treeFor({ id: 't', kind: 'terminal' }, 'search')).toBe('search')
+  it('puts the matching tree beside a file or a change and none beside a terminal or the tree tabs', () => {
+    expect(treeFor({ id: 'a', kind: 'file', repoId: 'repo', path: 'a' })).toBe('explorer')
+    expect(treeFor({ id: 'd', kind: 'diff', repoId: 'repo', path: 'a', staged: false })).toBe('scm')
+    expect(treeFor({ id: 't', kind: 'terminal' })).toBeNull()
+    expect(treeFor({ id: 'e', kind: 'explorer' })).toBeNull()
+    expect(treeFor({ id: 's', kind: 'scm' })).toBeNull()
+    expect(treeFor(null)).toBeNull()
   })
 })
 

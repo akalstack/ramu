@@ -98,6 +98,7 @@ import {
   withoutDuplicateChats,
   keepNewerTasks,
   workspaceToolOf,
+  withToolView,
 } from './workspaceModel'
 import { stableContext } from '../lib/stableContext'
 import { deletedOpenThreads, sayThreadDeleted } from '../navigation/findThread'
@@ -751,6 +752,9 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         const start = resume ? 'last' : openOn()
         const sidebar =
           start === 'last' ? savedSidebar(saved.workspace.sidebar) : startsInThreads(saved.workspace.sidebar)
+        // An open tool of an earlier layout (Explorer, Source control, search) becomes its tab, once: the section goes
+        // back to Threads, so the next restore finds the tab and no tool.
+        const savedTool = workspaceToolOf(sidebar)
         setUi({
           ...saved.workspace,
           openTaskIds,
@@ -758,7 +762,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
             saved.workspace.activeTaskId && known.has(saved.workspace.activeTaskId)
               ? saved.workspace.activeTaskId
               : null,
-          sidebar,
+          sidebar: savedTool ? 'projects' : sidebar,
         })
         const contextsToRestore = new Set(openTaskIds.filter(isWorkspaceCtx))
         for (const task of restoredTasks) {
@@ -785,6 +789,18 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
           if (single === state) continue
           saved.tasks[id] = single
           persistence.touch(id)
+        }
+        const toolTask = savedTool ? restoredTasks.find((task) => task.id === saved.workspace.activeTaskId) : undefined
+        const toolCtx = !savedTool
+          ? null
+          : saved.workspace.activeTaskId && isWorkspaceCtx(saved.workspace.activeTaskId)
+            ? saved.workspace.activeTaskId
+            : toolTask
+              ? workspaceOfTask(toolTask)
+              : null
+        if (savedTool && toolCtx && openTaskIds.includes(saved.workspace.activeTaskId!)) {
+          saved.tasks[toolCtx] = withToolView(saved.tasks[toolCtx], savedTool, crypto.randomUUID())
+          persistence.touch(toolCtx)
         }
         setTaskUi(saved.tasks)
         if (resume) for (const id of Object.keys(saved.tasks)) persistence.touch(id)
@@ -1156,9 +1172,15 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
             : [task, ...current],
         ),
       refreshBindings,
-      // Files, Changes or search take the New tab page's place, as picking anything on it does.
-      setSidebar: (sidebar) =>
-        setUi((u) => ({ ...u, sidebar, launcher: workspaceToolOf(sidebar) ? false : u.launcher })),
+      // Explorer, Source control and search are tabs of the workspace panel: they are opened or shown again there. The
+      // window's section stays Threads; search is Explorer's mode, remembered by the section for as long as it shows.
+      setSidebar: (sidebar) => {
+        const tool = workspaceToolOf(sidebar)
+        const taskId = ui.activeTaskId
+        if (!tool || !taskId) return setUi((u) => ({ ...u, sidebar }))
+        api.openView(taskId, { kind: tool === 'scm' ? 'scm' : 'explorer' })
+        setUi((u) => ({ ...u, sidebar: tool === 'search' ? 'search' : 'projects', launcher: false }))
+      },
       showSection: (sidebar, activeTaskId) => {
         if (activeTaskId !== undefined) setComposing(null)
         setUi((u) => ({ ...u, sidebar, ...(activeTaskId !== undefined ? { activeTaskId } : {}) }))
@@ -1354,11 +1376,10 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         setUi((u) => (u.launcher ? { ...u, launcher: false } : u))
       },
       toggleRightPanel(taskId) {
-        const tool = ui.sidebar === 'explorer' || ui.sidebar === 'search' || ui.sidebar === 'scm' ? ui.sidebar : null,
-          workspace = api.workspaceVisible(taskId)
-        if (tool || workspace || ui.launcher) {
+        const workspace = api.workspaceVisible(taskId)
+        if (workspace || ui.launcher) {
           if (workspace) api.hideWorkspace(taskId)
-          setUi((u) => ({ ...u, sidebar: 'projects', launcher: false, hiddenRight: { tool, workspace } }))
+          setUi((u) => ({ ...u, launcher: false, hiddenRight: { tool: null, workspace } }))
           return
         }
         // Nothing was recorded (each part was closed on its own): open the workspace.
@@ -1367,11 +1388,12 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         // With nothing to bring back, the panel opens on its New tab page, so the toggle always shows something.
         setUi((u) => ({
           ...u,
-          sidebar: hidden.tool ?? u.sidebar,
           launcher: !hidden.tool && !(hidden.workspace && canRestore),
           hiddenRight: undefined,
         }))
-        if (hidden.workspace) api.showWorkspace(taskId)
+        // A tool hidden by an earlier version comes back as its tab.
+        if (hidden.tool) api.setSidebar(hidden.tool)
+        else if (hidden.workspace) api.showWorkspace(taskId)
       },
       showWorkspace(taskId) {
         const editors = viewsOf(taskId).filter((view) => view.kind !== 'agent')
@@ -1483,17 +1505,14 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       captureIncoming = false,
     ) => animatePanelChange(() => update(latestPanelApi.current), scope, entering, captureIncoming)
     const active = (taskId: string) => taskId === api.ui.activeTaskId
-    // The right pane is already on screen while a tool rail is open, so a file opening or closing in it is not a pane change.
-    const toolOpen = () => ['explorer', 'search', 'scm'].includes(api.ui.sidebar)
     const editorShown = (taskId: string) =>
-      toolOpen() ||
       !!api.taskUi[taskId]?.views.some((v) => v.id === api.taskUi[taskId]?.activeViewId && v.kind !== 'agent')
     return {
       ...api,
       setSidebar: (sidebar) => {
-        const tool = (tab: WorkspaceUiState['sidebar']) => tab === 'explorer' || tab === 'search' || tab === 'scm'
-        if (sidebar !== api.ui.sidebar && (tool(sidebar) || tool(api.ui.sidebar)))
-          change((current) => current.setSidebar(sidebar), 'tools', tool(sidebar))
+        const taskId = api.ui.activeTaskId
+        if (workspaceToolOf(sidebar) && taskId && !editorShown(taskId))
+          change((current) => current.setSidebar(sidebar), 'editor', true)
         else api.setSidebar(sidebar)
       },
       openView: (taskId, view) => {
@@ -1520,25 +1539,21 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
               'right',
               () => {
                 const current = latestPanelApi.current
-                return (
-                  !current.workspaceVisible(taskId) &&
-                  !current.ui.launcher &&
-                  !['explorer', 'scm', 'search'].includes(current.ui.sidebar)
-                )
+                return !current.workspaceVisible(taskId) && !current.ui.launcher
               },
             )
           : api.toggleRightPanel(taskId),
       closeView: (taskId, viewId) =>
         runtime.terminals.closeAfterTerminalCheck([viewId], () => {
           const scope = closingPanel(api.taskUi[taskId], [viewId])
-          if (active(taskId) && scope && !(scope === 'editor' && toolOpen()) && !api.dirty[viewId])
+          if (active(taskId) && scope && !(scope === 'editor') && !api.dirty[viewId])
             change((current) => current.closeView(taskId, viewId), scope)
           else api.closeView(taskId, viewId)
         }),
       closeViews: (taskId, viewIds) =>
         runtime.terminals.closeAfterTerminalCheck(viewIds, () => {
           const scope = closingPanel(api.taskUi[taskId], viewIds)
-          if (active(taskId) && scope && !(scope === 'editor' && toolOpen()) && !viewIds.some((id) => api.dirty[id]))
+          if (active(taskId) && scope && !viewIds.some((id) => api.dirty[id]))
             change((current) => current.closeViews(taskId, viewIds), scope)
           else api.closeViews(taskId, viewIds)
         }),
