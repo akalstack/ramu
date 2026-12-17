@@ -1,7 +1,7 @@
 import { Button } from '@/components/desktop-button'
 import { SearchField } from '@/components/search-field'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
-import { ArrowLeft, ChevronDown, GitBranch } from '@/icons'
+import { ArrowLeft, ChevronDown } from '@/icons'
 import { fuzzy } from '@ramu/shared/fuzzy'
 import type { ViewDescriptor } from '@ramu/shared/types'
 import { latestReview } from '@ramu/shared/review/reviewGroups'
@@ -21,64 +21,87 @@ import { LETTER } from '../sidebar/scm/constants'
 import { SearchPanel } from '../sidebar/SearchPanel'
 import { useHost } from './HostProvider'
 import { useWorkspace } from './workspace'
-import { openUncommitted, type WorkspaceTool } from './workspaceModel'
+import { openUncommitted } from './workspaceModel'
 import { deviceStorage } from '../deviceStorage'
 
-const SOURCE_CONTROL_KEY = 'ramu.panel.source-control'
-
 /**
- * The column beside the panel's content. Files and Changes share one tree: a filter, the changed files, and all files;
- * Files opens with all files, Changes with what changed. Changes can show Source Control instead (commit, stage,
- * branches), and search in files takes the column while it is asked for.
+ * The column beside a file or a change: one tree, a filter, the changed files and all files; beside a file it opens
+ * on all files, beside a change on what changed.
  */
-function WorkspaceTools({ tool, shown }: { tool: WorkspaceTool; shown: ViewDescriptor | null }) {
+function WorkspaceTools({ tool, shown }: { tool: 'explorer' | 'scm'; shown: ViewDescriptor | null }) {
   useLanguage()
   const ws = useWorkspace()
   const taskId = ws.ui.activeTaskId
-  const [sourceControl, setSourceControl] = useState(() => deviceStorage.getItem(SOURCE_CONTROL_KEY) === '1')
-  const showSourceControl = tool === 'scm' && sourceControl
-  const toggleSourceControl = () => {
-    deviceStorage.setItem(SOURCE_CONTROL_KEY, sourceControl ? '0' : '1')
-    setSourceControl(!sourceControl)
-  }
   return (
     <aside
-      className="workspace-tools [&_.sidebar-body]:flex-1 [&_.sidebar-body]:min-h-0 [&_.explorer-title]:m-[0_0_4px] [&_.explorer-title]:min-h-7 [&_.search-title]:m-[0_0_4px] [&_.search-title]:min-h-7 flex flex-col h-full min-w-0 min-h-0 overflow-hidden"
-      aria-label={tool === 'scm' ? t('Changes') : t('Files')}
+      className="workspace-tools [&_.sidebar-body]:flex-1 [&_.sidebar-body]:min-h-0 [&_.explorer-title]:m-[0_0_4px] [&_.explorer-title]:min-h-7 flex flex-col h-full min-w-0 min-h-0 overflow-hidden"
+      aria-label={tool === 'scm' ? t('Source control') : t('Explorer')}
     >
-      {tool === 'search' && (
+      <CachedTool active>
+        {taskId && <FileTree key={taskId} taskId={taskId} changes={tool === 'scm'} shown={shown} />}
+      </CachedTool>
+    </aside>
+  )
+}
+
+/** The Explorer tab: the file tree, with search in files as a mode of the same tab. */
+export function ExplorerTab() {
+  useLanguage()
+  const ws = useWorkspace()
+  const taskId = ws.ui.activeTaskId
+  const searching = ws.ui.sidebar === 'search'
+  return (
+    <div className="workspace-tools [&_.sidebar-body]:flex-1 [&_.sidebar-body]:min-h-0 [&_.explorer-title]:m-[0_0_4px] [&_.explorer-title]:min-h-7 [&_.search-title]:m-[0_0_4px] [&_.search-title]:min-h-7 flex flex-col flex-1 h-full min-w-0 min-h-0 overflow-hidden">
+      {searching && (
         <header className="flex flex-none px-2 pt-2">
           <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => ws.setSidebar('explorer')}>
             <ArrowLeft data-icon="inline-start" />
-            {t('Files')}
+            {t('Explorer')}
           </Button>
         </header>
       )}
-      {tool === 'scm' && (
-        <header className="flex flex-none items-center px-2 pt-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="min-w-0 flex-1 justify-start gap-1.5 text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground"
-            aria-pressed={showSourceControl}
-            title={t('Commit, stage and branches')}
-            onClick={toggleSourceControl}
-          >
-            <GitBranch data-icon="inline-start" />
-            <span className="truncate">{t('Source control')}</span>
-          </Button>
-        </header>
-      )}
-      <CachedTool active={(tool === 'explorer' || tool === 'scm') && !showSourceControl}>
-        {taskId && <FileTree key={taskId} taskId={taskId} changes={tool === 'scm'} shown={shown} />}
+      <CachedTool active={!searching}>
+        {taskId && <FileTree key={taskId} taskId={taskId} changes={false} shown={null} />}
       </CachedTool>
-      <CachedTool active={showSourceControl}>
-        <ScmPanel />
-      </CachedTool>
-      <CachedTool active={tool === 'search'}>
+      <CachedTool active={searching}>
         <SearchPanel key={taskId ? ws.workspaceOf(taskId) : 'empty'} />
       </CachedTool>
-    </aside>
+    </div>
+  )
+}
+
+/** The Source control tab: what changed, and commit, stage and branches, as two sections of one tab. */
+export function SourceControlTab() {
+  useLanguage()
+  const ws = useWorkspace()
+  const taskId = ws.ui.activeTaskId
+  if (!taskId) return null
+  return (
+    <div className="workspace-tools flex flex-col flex-1 h-full min-w-0 min-h-0 overflow-hidden">
+      <StackedSections
+        id="source-control"
+        sections={[
+          {
+            id: 'changed',
+            size: 40,
+            node: (
+              <SectionFrame label={t('Changed files')}>
+                <ChangedFiles taskId={taskId} shown={null} />
+              </SectionFrame>
+            ),
+          },
+          {
+            id: 'source-control',
+            size: 60,
+            node: (
+              <SectionFrame label={t('Source control')}>
+                <ScmPanel />
+              </SectionFrame>
+            ),
+          },
+        ]}
+      />
+    </div>
   )
 }
 
@@ -384,7 +407,7 @@ const savedRailWidth = () =>
   )
 
 /** The panel's tree or Source Control column, with a draggable inner edge. The width is written straight to the element while dragging and saved on release. */
-export function WorkspaceColumn({ tool, shown }: { tool: WorkspaceTool; shown: ViewDescriptor | null }) {
+export function WorkspaceColumn({ tool, shown }: { tool: 'explorer' | 'scm'; shown: ViewDescriptor | null }) {
   const rail = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(savedRailWidth)
   // Another host's window dragged the rail: this one follows.

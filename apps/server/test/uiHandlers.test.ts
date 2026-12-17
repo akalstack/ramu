@@ -18,3 +18,15 @@ it("saves a tab with another thread's uncommitted changes, so it comes back with
   const ui = { views: [{ kind: 'checkout', id: 'v', taskId: 'thread' }], activeViewId: 'v' }
   expect(methods['ui.setTask']!.args.safeParse(['chat', ui]).success).toBe(true)
 })
+
+it('saves the Explorer and Source control tabs beside the other tabs', () => {
+  const ui = {
+    views: [
+      { kind: 'explorer', id: 'e' },
+      { kind: 'scm', id: 's' },
+      { kind: 'terminal', id: 't' },
+    ],
+    activeViewId: 's',
+  }
+  expect(methods['ui.setTask']!.args.safeParse(['chat', ui]).success).toBe(true)
+})

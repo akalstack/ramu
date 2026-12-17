@@ -81,7 +81,7 @@ export function ProjectActions({ project }: { project: Project }) {
 /**
  * A project's menu entries and the dialogs they open, on the host of the nearest store: the title bar's project menu
  * and each row of Settings → Projects. `leave` runs an entry that shows the project or one of its threads, so Settings
- * can close first. `show` entries follow Open project, New thread and Show in Files, and like them stay for a view-only
+ * can close first. `show` entries follow Open project, New thread and Show in Explorer, and like them stay for a view-only
  * device; `manage` entries go before Remove project. `act` runs a change on the host and refreshes the store.
  */
 export function useProjectMenu(
@@ -166,7 +166,7 @@ export function useProjectMenu(
       key: 'files',
       label: (
         <>
-          <FolderTree size={14} /> {t(' Show in Files')}
+          <FolderTree size={14} /> {t('Show in Explorer')}
         </>
       ),
       onSelect: () =>
@@ -289,7 +289,7 @@ export function useProjectMenu(
       ),
       onSelect: () => void connect(),
     },
-    // Finder shows only this computer's disk; Show in Files shows the project's folder on any host.
+    // Finder shows only this computer's disk; Show in Explorer shows the project's folder on any host.
     ...(host.isLocal
       ? [
           {

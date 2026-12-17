@@ -108,7 +108,6 @@ import { OpenProjectActions } from './workspace/ProjectActions'
 import { ThreadSummary } from './workspace/ThreadSummary'
 import { runProjectAction, useProjectActions, WindowActions } from './WindowActions'
 import { SearchChats } from './chat/SearchChats'
-import { workspaceToolOf } from './workspace/workspaceModel'
 import { CommitPushButton } from './git/CommitPushButton'
 import { CreateEntryDialog } from './workspace/CreateEntryDialog'
 import { AddProjectDialog } from './workspace/AddProjectDialog'
@@ -657,7 +656,6 @@ function Shell() {
     window.addEventListener('ramu:open-page', show)
     return () => window.removeEventListener('ramu:open-page', show)
   }, [ws])
-  const workspaceTool = workspaceToolOf(ui.sidebar)
   // Auto exists only on the start screen; a project pane never opens for it.
   const composingProject = ws.composing === AUTO_PROJECT ? NO_PROJECT : ws.composing
   // A new chat has no project or pane: it draws on the start screen until its first message makes it.
@@ -722,8 +720,7 @@ function Shell() {
       </span>
     )
 
-  const rightShown =
-    paneShown && (!!workspaceTool || !!ui.launcher || (!!ui.activeTaskId && ws.workspaceVisible(ui.activeTaskId)))
+  const rightShown = paneShown && (!!ui.launcher || (!!ui.activeTaskId && ws.workspaceVisible(ui.activeTaskId)))
   const toolButtons = (
     <nav
       key={shownHost}
