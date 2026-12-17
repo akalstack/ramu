@@ -13,7 +13,7 @@ import { rankHosts } from '@ramu/shared/continuation'
 import { ThreadInfoSheet } from '../../../components/ThreadInfo'
 import { ConversationLoading, ConversationState } from '../../../components/ConversationState'
 import { ChatStartView } from '../../../components/ChatStartView'
-import { missingThread, openThreadLoad } from '../../../runtime/conversationOpen'
+import { coverMarkBox, missingThread, openThreadLoad } from '../../../runtime/conversationOpen'
 import { useThreadLookup } from '../../../runtime/useThreadLookup'
 import { archivedByText } from '../../../runtime/archivedThreads'
 import { shareRows } from '../../../runtime/shareRows'
@@ -2949,7 +2949,8 @@ function OpeningCover({
 }) {
   const window = useWindowDimensions()
   const cover = useRef<ComponentRef<typeof View>>(null)
-  // The cover's own top in the window: it is not the screen's, and the cover runs past the bottom edge.
+  // The cover's own top in the window: it is not the screen's, and the cover runs past the bottom edge. The mark does
+  // not wait for it (null until measured), so a measurement that never comes cannot leave the mark undrawn.
   const [offset, setOffset] = useState<number | null>(null)
   const reduced = useReducedMotion()
   const opacity = useSharedValue(visible ? 1 : 0)
@@ -2986,15 +2987,14 @@ function OpeningCover({
       onLayout={() => cover.current?.measureInWindow((_, y) => setOffset(y))}
       style={[StyleSheet.absoluteFill, { backgroundColor: color }, fade]}
     >
-      {offset === null || !slow ? null : (
+      {!slow ? null : (
         // Centered in what is visible between the floating header and the composer.
         <View
           style={{
             position: 'absolute',
             left: 0,
             right: 0,
-            top: Math.max(top, offset) - offset,
-            height: Math.max(0, window.height - bottom - Math.max(top, offset)),
+            ...coverMarkBox(top, offset, window.height, bottom),
             alignItems: 'center',
             justifyContent: 'center',
           }}

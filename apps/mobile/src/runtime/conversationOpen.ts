@@ -52,3 +52,13 @@ export function missingThread(
 /** Whether the host should be asked for a thread the phone does not hold: it is reachable and its list was read. */
 export const shouldLookUpThread = (status: ComputerStatus | undefined, read: string | undefined) =>
   status === 'online' && !!read
+
+/**
+ * Where the opening cover centres its loading mark, between `top` and the message box (`bottom`), from the cover's own
+ * top in the window. Before that is measured (or if it never is) the cover counts as starting at the window's top, so
+ * the mark is drawn at once and only moves if the measurement differs.
+ */
+export function coverMarkBox(top: number, offset: number | null, windowHeight: number, bottom: number) {
+  const from = Math.max(top, offset ?? 0)
+  return { top: from - (offset ?? 0), height: Math.max(0, windowHeight - bottom - from) }
+}
