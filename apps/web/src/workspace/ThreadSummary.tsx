@@ -96,8 +96,8 @@ export function SummaryPane({ taskId, overlay = false }: { taskId: string; overl
     // The chat gives it a column; the card itself floats in it at the top, as the popover did, and is only as tall as it needs.
     <aside
       className={cn(
-        'summary-pane flex h-full w-[332px] flex-none flex-col items-stretch min-h-0 py-2 pr-2',
-        overlay && 'pointer-events-none absolute inset-y-0 right-0 z-10',
+        'summary-pane flex h-full w-[332px] flex-none flex-col items-stretch min-h-0 pb-2 pt-1 pr-2',
+        overlay && 'pointer-events-none absolute inset-y-0 top-(--pane-bar-h,0px) right-0 z-10',
       )}
       aria-label={t('Thread summary')}
     >
