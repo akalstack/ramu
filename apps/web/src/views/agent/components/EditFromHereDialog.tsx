@@ -79,7 +79,7 @@ export function EditFromHereDialog({
       if (revert && skipped > 0)
         notify.add({
           title: skipped === 1 ? t('1 file was left as it is') : t('{0} files were left as they are', { '0': skipped }),
-          description: t('They changed again after the agent edited them. Review them in Source Control.'),
+          description: t('They changed again after the agent edited them. Review them in Changes.'),
           type: 'warning',
         })
       onRewound(edit.text, edit.files)

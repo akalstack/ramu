@@ -182,7 +182,7 @@ export function ConflictView({ taskId, view, binding }: { taskId: string; view: 
                   ? t('{0} conflicts left. Changes Git merged cleanly are kept.', { '0': String(data.hunks.length) })
                   : data.reason
                     ? t(REASON[data.reason])
-                    : t('No conflict markers are left. Mark it resolved in Source Control when it looks right.')}
+                    : t('No conflict markers are left. Mark it resolved in Changes when it looks right.')}
             </p>
           )}
           {data && (
@@ -238,8 +238,8 @@ export function ConflictView({ taskId, view, binding }: { taskId: string; view: 
             ) : (
               <p className="m-0 text-caption text-muted-foreground">
                 {status.data?.operation
-                  ? t('Every conflict is resolved. Continue the {0} in Source Control.', { '0': status.data.operation })
-                  : t('Every conflict is resolved. Commit the result in Source Control.')}
+                  ? t('Every conflict is resolved. Continue the {0} in Changes.', { '0': status.data.operation })
+                  : t('Every conflict is resolved. Commit the result in Changes.')}
               </p>
             )}
           </div>

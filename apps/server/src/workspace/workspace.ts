@@ -394,7 +394,7 @@ export class Workspace {
     if (chosen && !chosen.length) throw new Error('Choose at least one repository.')
     const existing = this.listProjects().find((p) => p.root === found.root)
     if (existing) return { project: existing, repositories: this.listRepositories(existing.id) }
-    // Not a Git repository: the folder itself becomes the project, and Source Control offers to initialize it.
+    // Not a Git repository: the folder itself becomes the project, and Changes offers to initialize it.
     const project = this.createProject(found.kind === 'none' ? basename(found.root) : found.name, found.root)
     if (found.kind === 'none') return { project, repositories: [this.addFolderRepository(project.id, found.root)] }
     const paths = found.kind === 'repo' ? [found.root] : (chosen ?? found.repos)
@@ -1124,9 +1124,7 @@ export class Workspace {
       const repo = this.getRepository(repoId)
       if (repo.projectId !== projectId) throw new Error(`Repository ${repo.name} is not in this project`)
       if (!(await pathExists(join(repo.root, '.git'))))
-        throw new Error(
-          `${repo.name} is not a Git repository. Initialize it in Source Control to use isolated worktrees.`,
-        )
+        throw new Error(`${repo.name} is not a Git repository. Initialize it in Changes to use isolated worktrees.`)
       if (checkout?.repoId === repoId) {
         plan[index] = await this.checkoutPlan(repo, checkout, join(taskDir, repo.name))
         return
@@ -1663,7 +1661,7 @@ export class Workspace {
    * A thread's scratchpad as a folder its file views read and change, or null when `repoId` names none in `ctx`. A bare
    * {@link SCRATCHPAD_REPO} is the context's own thread; a {@link scratchpadRepoId} names a thread working in `ctx`,
    * whose checkout's file tabs other threads share. It is not one of `fileBindings`, so the Explorer's tree, search and
-   * Source Control never include it.
+   * Changes never include it.
    */
   scratchpadBinding(ctx: string, repoId: string = SCRATCHPAD_REPO): RepositoryBinding | null {
     const thread = scratchpadThreadOf(repoId, ctx)

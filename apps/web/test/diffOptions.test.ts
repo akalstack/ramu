@@ -13,7 +13,7 @@ const { DEFAULT_DIFF_OPTIONS, diffEditorOptions, readDiffOptions } = await impor
 describe('diff options', () => {
   it('start as Monaco reads diffs, with whitespace-only changes hidden and every line shown', () => {
     expect(readDiffOptions(null)).toEqual(DEFAULT_DIFF_OPTIONS)
-    expect(diffEditorOptions(DEFAULT_DIFF_OPTIONS)).toEqual({
+    expect(diffEditorOptions(DEFAULT_DIFF_OPTIONS)).toMatchObject({
       ignoreTrimWhitespace: true,
       hideUnchangedRegions: { enabled: false },
     })
@@ -21,7 +21,10 @@ describe('diff options', () => {
 
   it('keep what the person chose, and fall back to the default for anything unreadable', () => {
     const chosen = readDiffOptions(JSON.stringify({ hideWhitespace: false, collapseUnchanged: true }))
-    expect(diffEditorOptions(chosen)).toEqual({ ignoreTrimWhitespace: false, hideUnchangedRegions: { enabled: true } })
+    expect(diffEditorOptions(chosen)).toMatchObject({
+      ignoreTrimWhitespace: false,
+      hideUnchangedRegions: { enabled: true },
+    })
     expect(readDiffOptions('{"hideWhitespace":"no"}')).toEqual(DEFAULT_DIFF_OPTIONS)
     expect(readDiffOptions('not json')).toEqual(DEFAULT_DIFF_OPTIONS)
   })

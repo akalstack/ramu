@@ -7,6 +7,7 @@ import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { cn } from 'cn'
+import { useDiffOptions } from '../git/diffLayout'
 import { FileIcon } from '../editor/FileIcon'
 import { FileDiff, FilePath, NearFileDiff, STATUS_LABEL } from '../git/PullRequestFiles'
 import { viewedKey } from '@ramu/shared/review/viewed'
@@ -33,13 +34,17 @@ export function GitDetailsView({
   taskId,
   view,
   binding,
+  base,
 }: {
   taskId: string
   view: Extract<ViewDescriptor, { kind: 'git' }>
   binding: RepositoryBinding
+  /** A comparison's other side; the branch's upstream when absent. */
+  base?: string
 }) {
   useLanguage()
   const { invoke } = useHost()
+  const [options] = useDiffOptions()
   // The same ticks the Changes tab keeps, per review.
   const { viewedMarks, markViewed } = useViewedFiles(view.oid ? `commit:${view.oid}` : `compare:${binding.repoId}`)
   const isViewed = (file: (typeof files)[number]) => viewedMarks.has(viewedKey(file))
@@ -59,7 +64,7 @@ export function GitDetailsView({
       try {
         const text = view.oid
           ? await invoke('git.commitDetails', taskId, binding.repoId, view.oid)
-          : await invoke('git.compareUpstream', taskId, binding.repoId)
+          : await invoke('git.compareUpstream', taskId, binding.repoId, base)
         if (disposed || current !== request) return
         setPatch(parseGitPatch(text))
         setError(null)
@@ -81,7 +86,7 @@ export function GitDetailsView({
       disposed = true
       off()
     }
-  }, [taskId, binding.repoId, binding.cwd, view.oid, invoke, on])
+  }, [taskId, binding.repoId, binding.cwd, view.oid, base, invoke, on])
 
   const files = useMemo(() => patch?.files ?? [], [patch])
   const totals = useMemo(
@@ -197,7 +202,11 @@ export function GitDetailsView({
                 </div>
               ) : (
                 <p className="m-0 text-control text-muted-foreground">
-                  {view.oid ? t('This commit changes no files.') : t('No differences with upstream.')}
+                  {view.oid
+                    ? t('This commit changes no files.')
+                    : base
+                      ? t('No differences with {0}.', { '0': base })
+                      : t('No differences with upstream.')}
                 </p>
               )}
               {files.map((file) => {
@@ -249,7 +258,7 @@ export function GitDetailsView({
                             threads={[]}
                             pending={[]}
                             canComment={false}
-                            wrap={false}
+                            wrap={options.wordWrap}
                             highlight=""
                             onAdd={() => {}}
                             onRemove={() => {}}

@@ -611,7 +611,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
     },
     {
       id: 'view.explorer',
-      title: t('Show Explorer'),
+      title: t('Show Files'),
       category: t('View'),
       keys: 'mod+shift+e',
       run: () => (taskId ? openFiles(ws, taskId) : shell.showSidebar ? shell.showSidebar('explorer') : undefined),
@@ -636,7 +636,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
     {
       id: 'git.commit-push',
       title: t('Commit & Push'),
-      category: t('Source Control'),
+      category: t('Git'),
       keys: 'mod+alt+p',
       run: () => taskId && commitAndPush(ws, taskId),
       when: hasTask,

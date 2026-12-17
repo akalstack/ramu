@@ -16,6 +16,7 @@ export function ReviewToolbar({
   showTree,
   split,
   narrow,
+  embedded = false,
   onToggleTree,
   onOpenRevision,
   onChangeLayout,
@@ -28,6 +29,8 @@ export function ReviewToolbar({
   showTree: boolean
   split: boolean
   narrow: boolean
+  /** Inside the Changes tab, which has the file list, layout and option controls itself. */
+  embedded?: boolean
   onToggleTree: () => void
   onOpenRevision: (id: string) => void
   onChangeLayout: (split: boolean) => void
@@ -36,17 +39,19 @@ export function ReviewToolbar({
   const [diffOptions, setDiffOptions] = useDiffOptions()
   return (
     <div className="review-toolbar flex h-10 min-w-0 flex-none items-center gap-2 overflow-hidden whitespace-nowrap p-[0_12px_0_8px] [border-bottom:1px_solid_var(--line)] [&_>_*]:flex-none">
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        className={ICON_BUTTON_CLASS}
-        aria-pressed={showTree}
-        aria-label={showTree ? t('Hide file tree') : t('Show file tree')}
-        title={showTree ? t('Hide file tree') : t('Show file tree')}
-        onClick={onToggleTree}
-      >
-        <PanelLeft size={14} />
-      </Button>
+      {!embedded && (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className={ICON_BUTTON_CLASS}
+          aria-pressed={showTree}
+          aria-label={showTree ? t('Hide file tree') : t('Show file tree')}
+          title={showTree ? t('Hide file tree') : t('Show file tree')}
+          onClick={onToggleTree}
+        >
+          <PanelLeft size={14} />
+        </Button>
+      )}
       <span className="review-bar-summary inline-flex items-center gap-2 text-control [&_.line-stats]:font-mono">
         <strong className="font-semibold">
           {review.files.length === 1 ? t('1 file') : t('{0} files', { '0': review.files.length })}
@@ -85,14 +90,16 @@ export function ReviewToolbar({
           '1': review.files.length,
         })}
       </span>
-      <DiffOptionToggles options={diffOptions} onChange={setDiffOptions} />
-      <DiffLayoutToggle
-        split={split}
-        narrow={narrow}
-        labelled
-        label={t('Layout for all file diffs')}
-        onChange={onChangeLayout}
-      />
+      {!embedded && <DiffOptionToggles options={diffOptions} onChange={setDiffOptions} />}
+      {!embedded && (
+        <DiffLayoutToggle
+          split={split}
+          narrow={narrow}
+          labelled
+          label={t('Layout for all file diffs')}
+          onChange={onChangeLayout}
+        />
+      )}
       {review.sessionId && (
         <Button
           variant="ghost"

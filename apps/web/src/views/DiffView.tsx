@@ -30,10 +30,13 @@ export function DiffView({
   taskId,
   view,
   binding,
+  embedded = false,
 }: {
   taskId: string
   view: DiffViewDesc
   binding: RepositoryBinding
+  /** Inside the Changes tab, whose header has the layout and option controls. */
+  embedded?: boolean
 }) {
   useLanguage()
   const ws = useWorkspace()
@@ -191,8 +194,8 @@ export function DiffView({
             {direction === 'next' ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
           </Button>
         ))}
-        <DiffOptionToggles options={options} onChange={setOptions} />
-        <DiffLayoutToggle split={split} onChange={setSplit} />
+        {!embedded && <DiffOptionToggles options={options} onChange={setOptions} />}
+        {!embedded && <DiffLayoutToggle split={split} onChange={setSplit} />}
         <Button
           variant="secondary"
           onClick={() => ws.openView(taskId, { kind: 'file', repoId: binding.repoId, path: view.path })}

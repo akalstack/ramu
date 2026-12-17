@@ -114,8 +114,8 @@ export function HostFolderTree({
       return next
     })
   const copy = (path: string) =>
-    void copyText(absolute(path)).catch((reason) => notifyError(errorText(reason), 'Explorer'))
-  const context = useContextMenu('Explorer actions', [
+    void copyText(absolute(path)).catch((reason) => notifyError(errorText(reason), 'Files'))
+  const context = useContextMenu('File actions', [
     // Finder shows only this computer's disk; another host's entry is already shown here, in its files.
     ...(host.isLocal
       ? [
@@ -132,7 +132,7 @@ export function HostFolderTree({
               if (target)
                 void host
                   .invoke('files.reveal', taskId, HOST_FILES_REPO, target.path)
-                  .catch((reason: unknown) => notifyError(errorText(reason), 'Explorer'))
+                  .catch((reason: unknown) => notifyError(errorText(reason), 'Files'))
             },
           },
         ]

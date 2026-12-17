@@ -86,7 +86,7 @@ export function ConflictList({
             size="icon-xs"
             className={ICON_BUTTON}
             disabled={busy || resolving}
-            aria-label={resolving ? t('Starting…') : t('Resolve with AI')}
+            aria-label={resolving ? t('Starting…') : t('Ask the agent to resolve')}
             onClick={() => onResolveWithAi()}
           >
             <Sparkles size={13} />

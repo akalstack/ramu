@@ -2,7 +2,7 @@ import { useDesktopPresence } from './views/agent/lib/threadViewing'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { ProjectIcon } from './components/project-icon'
 import { closeResources, ResourcesPage, ResourcesStatus } from './chat/ResourcesStatus'
-import { SwitchBranchDialog, switchBranch } from './git/SwitchBranchDialog'
+import { SwitchBranchDialog } from './git/SwitchBranchDialog'
 import { FinishThreadDialog } from './chat/FinishThreadDialog'
 import { PendingThreadDelivery } from './composer/WaitingThreads'
 import { ToolSyncDelivery } from './connectors/toolSync'
@@ -14,7 +14,7 @@ import { offerPairLink } from './pairLink'
 import { BackgroundActivity } from './chat/BackgroundActivity'
 import { AppUpdateButton } from './settings/AppUpdates'
 import { animatePanelChange, cancelPanelMotion } from './workspace/panelMotion'
-import { errorText, isCancelled } from './lib/errors'
+import { errorText } from './lib/errors'
 import { useSidebarWidth } from './workspace/panelLayout'
 import { createPortal } from 'react-dom'
 import { useChatHeaderSlot } from './workspace/chatHeaderSlot'
@@ -50,19 +50,12 @@ import type { PaletteMode } from './palette/sources'
 import { invoke, invokerFor, ramu } from './ipc'
 import { useHeldShells, useUnseenTerminalOutput } from './workspace/terminalActivity'
 import { useContextMenu } from './Menu'
-import { RepositoryPicker } from './git/RepositoryPicker'
-import { syncRepositories } from './git/syncRepositories'
 import { ProtectedSyncDialog } from './git/ProtectedSyncDialog'
-import { useQuery } from '@tanstack/react-query'
-import { repositoryQueryKey } from './git/repositoryQueryKey'
-import { queryInvokerFor } from './git/hostQuery'
-import { BranchPicker, SyncButton, useAutoFetch } from './git/GitControls'
-import { isGitBusy, useGitBusy, withGitBackground, withGitBusy } from './git/gitBusy'
-import { followGitState } from './git/gitStateEvents'
-import { CommitBranchDialog } from './git/CommitBranchDialog'
+import { useAutoFetch } from './git/GitControls'
+import { isGitBusy, useGitBusy, withGitBackground } from './git/gitBusy'
 import { CommitDialog } from './git/CommitDialog'
 import { CreatePullRequestHost } from './git/CreatePullRequestHost'
-import { openPublishRepository, PublishRepositoryHost } from './git/PublishRepositoryHost'
+import { PublishRepositoryHost } from './git/PublishRepositoryHost'
 import { PairingRequestDialog } from './settings/PairingRequestDialog'
 import { PermissionRequestDialog } from './settings/PermissionRequestDialog'
 import { PairBackDialog } from './settings/PairBackDialog'
@@ -1013,7 +1006,6 @@ function Shell() {
           <TitleTooltips />
           <Fragment key={`dialogs:${shownHost}`}>
             <ProviderSetupTerminal />
-            <CommitBranchDialog />
             <ProtectedSyncDialog />
             <SwitchBranchDialog />
             <FinishThreadDialog />
@@ -1191,46 +1183,18 @@ function StatusBar({ appOnly }: { appOnly: boolean }) {
   useLanguage()
 
   const ws = useWorkspace()
-  const { id: host, invoke } = useHost()
-  const { on } = useHostRuntime()
+  const { invoke } = useHost()
   const taskId = appOnly ? undefined : ws.ui.activeTaskId
   const state = taskId ? ws.taskUi[taskId] : undefined
   const view = state?.views.find((v) => v.id === state.activeViewId)
-  const repos = taskId ? (ws.bindings[taskId] ?? []).filter((b) => b.setupState === 'ready' && !b.folderOnly) : []
-  // Following the open tab by default; picking a repository here overrides it until the tab changes.
-  const [picked, setPicked] = useState<string | null>(null)
-  useEffect(() => {
-    setPicked(null)
-  }, [taskId, view?.id])
   // A project folder that is not a repository (one holding several) has no branch, so the bar follows a repository:
-  // the one picked or open, else the first, never the folder before it.
+  // the open tab's, else the first, never the folder before it.
   const gitBindings = taskId ? (ws.bindings[taskId] ?? []).filter((b) => !b.folderOnly) : []
-  const repoId =
-    [picked, view && 'repoId' in view ? view.repoId : undefined].find(
-      (id) => id && gitBindings.some((b) => b.repoId === id),
-    ) ?? gitBindings[0]?.repoId
+  const openRepo = view && 'repoId' in view ? view.repoId : undefined
+  const repoId = gitBindings.find((b) => b.repoId === openRepo)?.repoId ?? gitBindings[0]?.repoId
   const binding = taskId && repoId ? ws.binding(taskId, repoId) : undefined
-  const call = queryInvokerFor(host)
-  const statusQuery = useQuery({
-    queryKey: repositoryQueryKey(host, 'git.status', binding),
-    queryFn: () => call('git.status', taskId!, binding!.repoId),
-    enabled: !!taskId && binding?.setupState === 'ready',
-  })
-  const branchesQuery = useQuery({
-    queryKey: repositoryQueryKey(host, 'git.branches', binding),
-    queryFn: () => call('git.branches', taskId!, binding!.repoId),
-    enabled: !!taskId && binding?.setupState === 'ready',
-  })
-  const { refetch: refreshStatus } = statusQuery
-  const { refetch: refreshBranches } = branchesQuery
-  const checkoutCwd = binding?.cwd
-  const checkoutRepo = binding?.repoId
-  const checkoutReady = binding?.setupState === 'ready'
-  const status = binding?.setupState === 'ready' ? (statusQuery.data ?? null) : null
-  const branches = binding?.setupState === 'ready' ? (branchesQuery.data ?? []) : []
   const busy = useGitBusy(taskId, binding?.repoId)
   const { preferences } = useAppSettings()
-  const [syncAll, setSyncAll] = useState(false)
   const autoPullContext = useRef({ taskId, repoId, allowed: false })
   autoPullContext.current = {
     taskId,
@@ -1258,33 +1222,9 @@ function StatusBar({ appOnly }: { appOnly: boolean }) {
   )
   useAutoFetch(binding?.setupState === 'ready' ? autoFetch : null)
 
-  useEffect(() => {
-    if (!taskId || !checkoutRepo || !checkoutReady) return
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const refresh = () => {
-      clearTimeout(timer)
-      timer = setTimeout(() => {
-        void refreshStatus({ cancelRefetch: false })
-        void refreshBranches({ cancelRefetch: false })
-      }, 150)
-    }
-    const off = followGitState(
-      on,
-      (cwd) => cwd === checkoutCwd && !isGitBusy(taskId, checkoutRepo),
-      ['status', 'branches'],
-      refresh,
-    )
-    window.addEventListener('ramu:git-updated', refresh)
-    return () => {
-      off()
-      clearTimeout(timer)
-      window.removeEventListener('ramu:git-updated', refresh)
-    }
-  }, [taskId, checkoutRepo, checkoutCwd, checkoutReady, on, refreshStatus, refreshBranches])
-
   if (!binding || !taskId)
     return (
-      <footer className="status-bar [&_.strong]:text-muted-foreground [&_>_.strong]:flex-none [&_.status-branch]:max-w-[220px] [&_.status-branch]:[border:0] [&_.status-branch]:rounded-(--radius-s) [&_.status-branch]:bg-transparent [&_.status-branch]:text-caption [&_.status-branch]:leading-[18px] [&_.status-branch]:text-muted-foreground [&_.status-branch]:w-auto [&_.status-branch]:flex-initial [&_.status-branch]:gap-[5px] [&_.status-branch]:h-[22px] [&_.status-branch]:min-h-[22px] [&_.status-branch]:p-[0_6px] [&_.path]:min-w-0 [&_.path]:overflow-hidden [&_.path]:text-ellipsis [&_.path]:whitespace-nowrap [&_>_.status-project]:max-w-[220px] [&_>_.status-project]:min-w-0 [&_>_.status-project]:overflow-hidden [&_>_.status-project]:text-ellipsis [&_>_.status-project]:whitespace-nowrap [&_>_.status-project]:flex-none [&_>_.status-project]:inline-flex [&_>_.status-project]:items-center [&_>_.status-project]:h-[22px] [&_>_.status-project]:p-[0_6px] [&_>_.status-project]:leading-[18px] [&_[data-slot='select-trigger'].status-branch]:w-auto [&_[data-slot='select-trigger'].status-branch]:flex-initial [&_[data-slot='select-trigger'].status-branch]:gap-[5px] [&_[data-slot='select-trigger'].status-branch]:h-[22px] [&_[data-slot='select-trigger'].status-branch]:min-h-[22px] [&_[data-slot='select-trigger'].status-branch]:p-[0_6px] [&_.status-branch_[data-slot=select-value]]:flex-initial [&_.status-branch_>_svg:last-child]:ml-0 [&_.sync-button]:h-[22px] [&_.sync-button]:min-h-[22px] [&_.sync-button]:p-[0_6px] [&_.sync-button]:gap-[5px] [&_.sync-button]:rounded-(--radius-s) [&_.sync-button]:text-caption [&_.sync-button]:text-muted-foreground [&_.sync-button]:tabular-nums [&_.sync-button]:flex-none [&_.sync-button:hover:not(:disabled)]:text-foreground [&_.status-repo]:w-auto [&_.status-repo]:flex-initial [&_.status-repo]:h-[22px] [&_.status-repo]:min-h-[22px] [&_.status-repo]:p-[0_6px] [&_.status-repo]:gap-[5px] [&_.status-repo]:max-w-[240px] [&_.status-repo]:[border:0] [&_.status-repo]:rounded-(--radius-s) [&_.status-repo]:bg-transparent [&_.status-repo]:text-caption [&_.status-repo]:font-semibold [&_[data-slot='select-trigger'].status-repo]:w-auto [&_[data-slot='select-trigger'].status-repo]:flex-initial [&_[data-slot='select-trigger'].status-repo]:h-[22px] [&_[data-slot='select-trigger'].status-repo]:min-h-[22px] [&_[data-slot='select-trigger'].status-repo]:p-[0_6px] [&_[data-slot='select-trigger'].status-repo]:gap-[5px] [&_[data-slot='select-trigger'].status-repo]:max-w-[240px] [&_[data-slot='select-trigger'].status-repo]:[border:0] [&_[data-slot='select-trigger'].status-repo]:rounded-(--radius-s) [&_[data-slot='select-trigger'].status-repo]:bg-transparent [&_[data-slot='select-trigger'].status-repo]:text-caption [&_[data-slot='select-trigger'].status-repo]:font-semibold [&_.status-repo:hover]:bg-hover [&_.status-checkout]:inline-flex [&_.status-checkout]:items-center [&_.status-checkout]:h-[22px] [&_.status-checkout]:p-[0_6px] [&_.status-checkout]:leading-[18px] tabular-nums flex items-center text-caption flex-none text-muted-foreground min-w-0 h-7 bg-transparent gap-0.5 p-[0_6px] [border-top:1px_solid_var(--line)]">
+      <footer className="status-bar [&_.strong]:text-muted-foreground [&_>_.strong]:flex-none [&_.path]:min-w-0 [&_.path]:overflow-hidden [&_.path]:text-ellipsis [&_.path]:whitespace-nowrap [&_>_.status-project]:max-w-[220px] [&_>_.status-project]:min-w-0 [&_>_.status-project]:overflow-hidden [&_>_.status-project]:text-ellipsis [&_>_.status-project]:whitespace-nowrap [&_>_.status-project]:flex-none [&_>_.status-project]:inline-flex [&_>_.status-project]:items-center [&_>_.status-project]:h-[22px] [&_>_.status-project]:p-[0_6px] [&_>_.status-project]:leading-[18px] [&_.status-checkout]:inline-flex [&_.status-checkout]:items-center [&_.status-checkout]:h-[22px] [&_.status-checkout]:p-[0_6px] [&_.status-checkout]:leading-[18px] tabular-nums flex items-center text-caption flex-none text-muted-foreground min-w-0 h-7 bg-transparent gap-0.5 p-[0_6px] [border-top:1px_solid_var(--line)]">
         <UsageMeter />
         <span className="grow flex-1 min-w-0 text-left" />
         {/* What comes and goes (the update, the running label) sits left of the fixed icons, so they never move. */}
@@ -1292,68 +1232,14 @@ function StatusBar({ appOnly }: { appOnly: boolean }) {
         <BackgroundActivity pinned={<ResourcesStatus />} />
       </footer>
     )
-  const run = async (action: () => Promise<unknown>, needsSaved = false, repository = binding) => {
-    try {
-      if (needsSaved && Object.values(ws.dirty).some(Boolean))
-        throw new Error(t('Save or close unsaved editor buffers before switching branches or pulling.'))
-      await withGitBusy(taskId, repository.repoId, action)
-    } catch (e) {
-      if (!isCancelled(e)) notifyError(errorText(e), `Git · ${repository.repoName}`)
-    } finally {
-      window.dispatchEvent(new Event('ramu:git-updated'))
-    }
-  }
-  const ready = binding.setupState === 'ready'
   const project = ws.projectOf(taskId)
   return (
-    <footer className="status-bar [&_.strong]:text-muted-foreground [&_>_.strong]:flex-none [&_.status-branch]:max-w-[220px] [&_.status-branch]:[border:0] [&_.status-branch]:rounded-(--radius-s) [&_.status-branch]:bg-transparent [&_.status-branch]:text-caption [&_.status-branch]:leading-[18px] [&_.status-branch]:text-muted-foreground [&_.status-branch]:w-auto [&_.status-branch]:flex-initial [&_.status-branch]:gap-[5px] [&_.status-branch]:h-[22px] [&_.status-branch]:min-h-[22px] [&_.status-branch]:p-[0_6px] [&_.path]:min-w-0 [&_.path]:overflow-hidden [&_.path]:text-ellipsis [&_.path]:whitespace-nowrap [&_>_.status-project]:max-w-[220px] [&_>_.status-project]:min-w-0 [&_>_.status-project]:overflow-hidden [&_>_.status-project]:text-ellipsis [&_>_.status-project]:whitespace-nowrap [&_>_.status-project]:flex-none [&_>_.status-project]:inline-flex [&_>_.status-project]:items-center [&_>_.status-project]:h-[22px] [&_>_.status-project]:p-[0_6px] [&_>_.status-project]:leading-[18px] [&_[data-slot='select-trigger'].status-branch]:w-auto [&_[data-slot='select-trigger'].status-branch]:flex-initial [&_[data-slot='select-trigger'].status-branch]:gap-[5px] [&_[data-slot='select-trigger'].status-branch]:h-[22px] [&_[data-slot='select-trigger'].status-branch]:min-h-[22px] [&_[data-slot='select-trigger'].status-branch]:p-[0_6px] [&_.status-branch_[data-slot=select-value]]:flex-initial [&_.status-branch_>_svg:last-child]:ml-0 [&_.sync-button]:h-[22px] [&_.sync-button]:min-h-[22px] [&_.sync-button]:p-[0_6px] [&_.sync-button]:gap-[5px] [&_.sync-button]:rounded-(--radius-s) [&_.sync-button]:text-caption [&_.sync-button]:text-muted-foreground [&_.sync-button]:tabular-nums [&_.sync-button]:flex-none [&_.sync-button:hover:not(:disabled)]:text-foreground [&_.status-repo]:w-auto [&_.status-repo]:flex-initial [&_.status-repo]:h-[22px] [&_.status-repo]:min-h-[22px] [&_.status-repo]:p-[0_6px] [&_.status-repo]:gap-[5px] [&_.status-repo]:max-w-[240px] [&_.status-repo]:[border:0] [&_.status-repo]:rounded-(--radius-s) [&_.status-repo]:bg-transparent [&_.status-repo]:text-caption [&_.status-repo]:font-semibold [&_[data-slot='select-trigger'].status-repo]:w-auto [&_[data-slot='select-trigger'].status-repo]:flex-initial [&_[data-slot='select-trigger'].status-repo]:h-[22px] [&_[data-slot='select-trigger'].status-repo]:min-h-[22px] [&_[data-slot='select-trigger'].status-repo]:p-[0_6px] [&_[data-slot='select-trigger'].status-repo]:gap-[5px] [&_[data-slot='select-trigger'].status-repo]:max-w-[240px] [&_[data-slot='select-trigger'].status-repo]:[border:0] [&_[data-slot='select-trigger'].status-repo]:rounded-(--radius-s) [&_[data-slot='select-trigger'].status-repo]:bg-transparent [&_[data-slot='select-trigger'].status-repo]:text-caption [&_[data-slot='select-trigger'].status-repo]:font-semibold [&_.status-repo:hover]:bg-hover [&_.status-checkout]:inline-flex [&_.status-checkout]:items-center [&_.status-checkout]:h-[22px] [&_.status-checkout]:p-[0_6px] [&_.status-checkout]:leading-[18px] tabular-nums flex items-center text-caption flex-none text-muted-foreground min-w-0 h-7 bg-transparent gap-0.5 p-[0_6px] [border-top:1px_solid_var(--line)]">
+    <footer className="status-bar [&_.strong]:text-muted-foreground [&_>_.strong]:flex-none [&_.path]:min-w-0 [&_.path]:overflow-hidden [&_.path]:text-ellipsis [&_.path]:whitespace-nowrap [&_>_.status-project]:max-w-[220px] [&_>_.status-project]:min-w-0 [&_>_.status-project]:overflow-hidden [&_>_.status-project]:text-ellipsis [&_>_.status-project]:whitespace-nowrap [&_>_.status-project]:flex-none [&_>_.status-project]:inline-flex [&_>_.status-project]:items-center [&_>_.status-project]:h-[22px] [&_>_.status-project]:p-[0_6px] [&_>_.status-project]:leading-[18px] [&_.status-checkout]:inline-flex [&_.status-checkout]:items-center [&_.status-checkout]:h-[22px] [&_.status-checkout]:p-[0_6px] [&_.status-checkout]:leading-[18px] tabular-nums flex items-center text-caption flex-none text-muted-foreground min-w-0 h-7 bg-transparent gap-0.5 p-[0_6px] [border-top:1px_solid_var(--line)]">
       <UsageMeter />
-      {repos.length > 1 ? (
-        <RepositoryPicker
-          taskId={taskId}
-          bindings={repos}
-          value={binding.repoId}
-          onChange={setPicked}
-          pullMode={preferences.pullMode}
-          syncing={syncAll}
-          onSyncAll={(repositories) => {
-            setSyncAll(true)
-            void run(() => syncRepositories(invoke, taskId, repositories), true).finally(() => setSyncAll(false))
-          }}
-          onSync={(repository) => void run(() => syncRepositories(invoke, taskId, [repository]), true, repository)}
-          onPublishRepository={(repository) =>
-            void openPublishRepository(taskId, repository.repoId, repository.repoName)
-          }
-          onBranchChange={(repository, branch) =>
-            void run(() => switchBranch(invoke, taskId, repository.repoId, branch), true, repository)
-          }
-        />
-      ) : (
-        <span className="strong inline-flex items-center gap-1.5 font-semibold status-project" title={project?.name}>
-          {project && <ProjectIcon project={project} size={14} />}
-          {project && project.name !== binding.repoName ? `${project.name} / ${binding.repoName}` : binding.repoName}
-        </span>
-      )}
-      {repos.length <= 1 && (
-        <>
-          <BranchPicker
-            binding={binding}
-            status={status}
-            branches={branches}
-            busy={busy || !ready}
-            className="status-branch"
-            onChange={(branch) => void run(() => switchBranch(invoke, taskId, binding.repoId, branch), true)}
-          />
-          <SyncButton
-            status={status}
-            busy={busy || !ready}
-            pullMode={preferences.pullMode}
-            className="status-sync"
-            onSync={() => void run(() => syncRepositories(invoke, taskId, [binding]), true)}
-            onPublishRepository={() => void openPublishRepository(taskId, binding.repoId, binding.repoName)}
-          />
-        </>
-      )}
+      <span className="strong inline-flex items-center gap-1.5 font-semibold status-project" title={project?.name}>
+        {project && <ProjectIcon project={project} size={14} />}
+        {project && project.name !== binding.repoName ? `${project.name} / ${binding.repoName}` : binding.repoName}
+      </span>
       <CheckoutSwitcher taskId={taskId} isolated={binding.mode !== 'current'} path={binding.cwd} />
       <span className="grow flex-1 min-w-0 text-left" />
       {/* What comes and goes (the update, the running label) sits left of the fixed icons, so they never move. */}

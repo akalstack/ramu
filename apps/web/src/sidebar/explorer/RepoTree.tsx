@@ -118,7 +118,7 @@ export function RepoTree({
             : []
     if (entries.length) begin({ type: 'delete', entries })
   }
-  const fail = (reason: unknown) => notifyError(errorText(reason), 'Explorer')
+  const fail = (reason: unknown) => notifyError(errorText(reason), 'Files')
   const hostName = (id: string) =>
     computers?.computers.find((computer) => computer.id === id)?.name ?? (id === LOCAL_HOST ? t('this computer') : id)
   /** Open views of these items with unsaved changes, in the checkout of `owner` (this tree's by default). */
@@ -467,7 +467,7 @@ export function RepoTree({
     try {
       await copyText(path)
     } catch (reason) {
-      notifyError(errorText(reason), 'Explorer')
+      notifyError(errorText(reason), 'Files')
     }
   }
   const begin = (next: NonNullable<typeof action>) => {
@@ -481,7 +481,7 @@ export function RepoTree({
   const targets = multi ? pickedEntries : [target]
   const pasteDir = dirOfTarget(target)
   const context = useContextMenu(
-    'Explorer actions',
+    'File actions',
     explorerMenuEntries({
       hostId: host.id,
       isLocal: host.isLocal,

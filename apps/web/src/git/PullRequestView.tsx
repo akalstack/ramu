@@ -272,7 +272,7 @@ export function PullRequestView({
           ws.openTask(result.taskId)
           setNotice({
             text: t(
-              '{0} files have conflicts. Choose a side for each in Source Control → Merge changes, then continue the merge.',
+              '{0} files have conflicts. Choose a side for each in Changes → Conflicts, then continue the merge.',
               {
                 '0': String(result.conflicts),
               },

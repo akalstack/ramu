@@ -590,7 +590,7 @@ function SkillDetail({
               {t('Open')}
             </Button>
             <Button size="sm" variant="secondary" onClick={() => onOpen(`${folder}/`)}>
-              {t('Show in Explorer')}
+              {t('Show in Files')}
             </Button>
           </>
         ) : (

@@ -82,7 +82,7 @@ export function ScratchpadSection({
 
   const folders = bindings.filter((binding) => binding.setupState === 'ready')
   const absolute = (file: ScratchpadFile | null) => (file ? `${listing.path}/${file.path}` : listing.path)
-  const fail = (reason: unknown) => notifyError(errorText(reason), 'Explorer')
+  const fail = (reason: unknown) => notifyError(errorText(reason), 'Files')
   const openFile = (file: ScratchpadFile, preview: boolean) =>
     // The thread's checkout may share its file tabs with other threads, so the tab names whose scratchpad it shows.
     ws.openView(taskId, { kind: 'file', repoId: scratchpadRepoId(taskId), path: file.path, preview })

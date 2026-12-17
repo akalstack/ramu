@@ -796,7 +796,7 @@ export async function requireClean(
 ): Promise<void> {
   const current = await status(cwd)
   if (current.operation)
-    throw new Error(`A ${current.operation} is in progress. Continue or abort it in Source Control first.`)
+    throw new Error(`A ${current.operation} is in progress. Continue or abort it in Changes first.`)
   if (current.entries.length && (!autostash || current.entries.some((entry) => entry.staged === 'unmerged')))
     throw new Error(`Commit or stash your working changes before ${action}. Ramu does not stash them automatically.`)
 }
@@ -820,7 +820,7 @@ export async function renameBranch(cwd: string, name: string): Promise<void> {
   if (await branchExists(cwd, name)) throw new Error(`A branch named ${name} already exists`)
   await git(cwd, ['branch', '-m', '--', current, name])
 }
-/** Merges a local branch into the checked-out one. A conflict leaves the merge in progress to resolve in Source Control. */
+/** Merges a local branch into the checked-out one. A conflict leaves the merge in progress to resolve in Changes. */
 export async function mergeBranch(cwd: string, name: string): Promise<void> {
   await requireClean(cwd)
   await git(cwd, ['check-ref-format', '--branch', name])
@@ -831,14 +831,14 @@ export async function mergeBranch(cwd: string, name: string): Promise<void> {
   } catch (error) {
     if (!(await operation(cwd))) throw error
     throw new Error(
-      'Merge stopped on conflicts. Resolve and stage them in Source Control, then Continue, or Abort the merge.',
+      'Merge stopped on conflicts. Resolve and stage them in Changes, then Continue, or Abort the merge.',
       { cause: error },
     )
   }
 }
 /**
  * Brings a branch up to date with its base from the remote by merging it in, as a hosting service's "Update branch"
- * does. Conflicts leave the merge in progress for Source Control and are counted, not thrown.
+ * does. Conflicts leave the merge in progress for Changes and are counted, not thrown.
  */
 export async function mergeRemoteBase(cwd: string, base: string): Promise<{ conflicts: number }> {
   await requireClean(cwd, false, 'updating the branch')
@@ -895,7 +895,7 @@ export async function stashFileDiff(cwd: string, oid: string, path: string, imag
   if (untracked) return commitFileDiff(cwd, untracked, path, images)
   throw new Error('This file is not part of the selected stash')
 }
-export async function stash(cwd: string, name: string, stagedOnly = false): Promise<void> {
+export async function stash(cwd: string, name: string, stagedOnly = false, paths?: string[]): Promise<void> {
   const current = await status(cwd)
   if (!current.oid || !current.entries.length || current.entries.some((entry) => entry.staged === 'unmerged'))
     throw new Error('Stash requires an existing commit and changes without merge conflicts.')
@@ -903,11 +903,14 @@ export async function stash(cwd: string, name: string, stagedOnly = false): Prom
     throw new Error('There are no staged changes to stash.')
   // --staged needs Git 2.35+; older versions report their own error.
   await git(cwd, [
+    // Only for named files: with it, a stash of everything leaves untracked files behind.
+    ...(paths?.length ? ['--literal-pathspecs'] : []),
     'stash',
     'push',
     ...(stagedOnly ? ['--staged'] : ['--include-untracked']),
     '--message',
     name || 'Ramu workspace changes',
+    ...(paths?.length ? ['--', ...paths] : []),
   ])
 }
 /** Applies a stash and removes it. pop and drop take a stash@{n} reference, not an oid. */
@@ -984,22 +987,21 @@ export async function pull(cwd: string, mode: PullMode = 'rebase'): Promise<void
     if (!op) throw error
     const conflicted = (await status(cwd)).entries.filter((entry) => entry.staged === 'unmerged').length
     throw new Error(
-      `Pull stopped on ${conflicted === 1 ? 'a conflict in 1 file' : `conflicts in ${conflicted} files`}. Resolve and stage ${conflicted === 1 ? 'it' : 'them'} in Source Control, then Continue, or Abort the ${op}. Nothing was pushed.`,
+      `Pull stopped on ${conflicted === 1 ? 'a conflict in 1 file' : `conflicts in ${conflicted} files`}. Resolve and stage ${conflicted === 1 ? 'it' : 'them'} in Changes, then Continue, or Abort the ${op}. Nothing was pushed.`,
       { cause: error },
     )
   }
   // Git can exit successfully when restoring the autostash leaves conflicts.
   if ((await status(cwd)).entries.some((entry) => entry.staged === 'unmerged')) {
     throw new Error(
-      'Remote commits were pulled, but restoring your autostashed changes caused conflicts. Resolve them in Source Control. Git kept the autostash in Stashes. Nothing was pushed.',
+      'Remote commits were pulled, but restoring your autostashed changes caused conflicts. Resolve them in Changes. Git kept the autostash in Stashes. Nothing was pushed.',
     )
   }
 }
 /** VS Code's Sync: publish a branch without an upstream; otherwise pull, then push only if still ahead. A failed pull never pushes. */
 export async function sync(cwd: string, mode: PullMode = 'rebase', approval?: SyncApproval): Promise<void> {
   const before = await status(cwd)
-  if (before.operation)
-    throw new Error(`A ${before.operation} is in progress. Continue or abort it in Source Control first.`)
+  if (before.operation) throw new Error(`A ${before.operation} is in progress. Continue or abort it in Changes first.`)
   if (!before.branch) throw new Error('Switch to a branch before syncing')
   // Refresh tracking refs before deciding whether this operation would push.
   if (before.upstream) await git(cwd, ['fetch'])
@@ -1078,7 +1080,12 @@ export async function commitDetails(cwd: string, oid: string): Promise<string> {
   if (!/^[a-f0-9]{40,64}$/.test(oid)) throw new Error('Invalid commit identifier')
   return git(cwd, ['show', '--no-ext-diff', '--no-textconv', '--format=fuller', '--stat', '--patch', oid, '--'])
 }
-export async function compareUpstream(cwd: string): Promise<string> {
+/** What the branch adds to `base`, another branch or remote branch; its upstream by default. */
+export async function compareUpstream(cwd: string, base?: string): Promise<string> {
+  if (base) {
+    await git(cwd, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${base}^{commit}`])
+    return git(cwd, ['diff', '--no-ext-diff', '--no-textconv', '--stat', '--patch', `${base}...HEAD`, '--'])
+  }
   const s = await status(cwd)
   if (!s.upstream) throw new Error('This branch has no upstream. Set one in your terminal before comparing.')
   // From where the two parted: what this branch adds, not the upstream's own new commits undone. A branch that is

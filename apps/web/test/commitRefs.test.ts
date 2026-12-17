@@ -5,7 +5,7 @@ vi.mock('../src/workspace/workspace', () => ({ useWorkspace: () => null }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => null }))
 vi.mock('../src/workspace/TaskPane', () => ({ errorText: String }))
 
-const { commitRefs, refLabel } = await import('../src/sidebar/CommitHistoryRow')
+const { commitRefs, refLabel } = await import('../src/changes/commitRefs')
 
 it("badges other refs, and names the remote's copy of the branch checked out by the remote alone", () => {
   expect(commitRefs('HEAD -> main, origin/main, tag: v1.0', 'main')).toEqual(['origin/main', 'v1.0'])

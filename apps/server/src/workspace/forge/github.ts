@@ -1136,7 +1136,7 @@ async function failedChecksFeedback(cwd: string, pr: PullRequestInfo): Promise<s
     ...(await failedCheckSections(cwd, failed)),
     '',
     'Work out the cause from the logs and the code, fix it, and run the same check locally when you can.',
-    'Commit the fix on this branch. Do not push; I will review and push from Source Control.',
+    'Commit the fix on this branch. Do not push; I will review and push from Changes.',
     'Reply briefly: what failed, why, and what you changed. If a failure is flaky or unrelated to this branch, say so instead of changing code.',
     'Say which checks you ran locally and their result. Remote CI cannot pass until the fix is pushed, so report it as pending rather than fixed.',
     '</ramu-context>',

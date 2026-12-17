@@ -1,0 +1,372 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { RepositoryBinding } from '@ramu/shared/types'
+import { latestReview } from '@ramu/shared/review/reviewGroups'
+import { Button } from '@/components/desktop-button'
+import { LoadingLine } from '@/components/loading-line'
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
+import { ArrowLeft, FileDiff } from '@/icons'
+import { notifyError } from '../chat/Notifications'
+import { WorkspaceAccessBoundary } from '../components/workspace-access-boundary'
+import { deviceStorage } from '../deviceStorage'
+import { useReviews } from '../git/reviews'
+import { useGitChanges } from '../git/useGitChangeCount'
+import { t, useLanguage } from '../i18n'
+import { Dropdown } from '../Menu'
+import { NoTask } from '../sidebar/ExplorerPanel'
+import { InitializeRepository } from '../sidebar/scm/InitializeRepository'
+import { PullRequestSection } from '../sidebar/scm/PullRequestSection'
+import { useAgentSettings } from '../sidebar/scm/useAgentSettings'
+import { useRepositoryData } from '../sidebar/scm/useRepositoryData'
+import { DiffView } from '../views/DiffView'
+import { GitDetailsView } from '../views/GitDetailsView'
+import { ColumnRail, FileTree, ReviewFiles } from '../workspace/WorkspaceTools'
+import { useWorkspace } from '../workspace/workspace'
+import { ChangedFilesList } from './ChangedFilesList'
+import { changeRows } from './changeRows'
+import { ChangeReviewTab } from './ChangeReviewTab'
+import { ChangesHeader, type ChangesScope, type ScopeChoice } from './ChangesHeader'
+import { CommitList } from './CommitList'
+import { ConflictSection } from './ConflictSection'
+import { useChangesGit } from './useChangesGit'
+
+/** Below this width the file list and the diff take turns instead of sharing the tab. */
+const NARROW_PX = 560
+const FILES_KEY = 'ramu.changes.files'
+
+/** The Changes tab: a thread's changes in one repository at a time, and all of Git for it. */
+export function ChangesTab() {
+  useLanguage()
+  const ws = useWorkspace()
+  const taskId = ws.ui.activeTaskId
+  const all = taskId ? (ws.bindings[taskId] ?? []).filter((b) => b.setupState === 'ready') : []
+  const bindings = all.filter((b) => !b.folderOnly)
+  const plain = all.filter((b) => b.notGit)
+  const [picked, setPicked] = useState<string | null>(null)
+  if (!taskId) return <NoTask />
+  const binding = bindings.find((b) => b.repoId === picked) ?? bindings[0]
+  return (
+    <WorkspaceAccessBoundary>
+      {binding ? (
+        <RepositoryChanges
+          key={`${taskId}:${binding.repoId}`}
+          taskId={taskId}
+          binding={binding}
+          bindings={bindings}
+          onRepo={setPicked}
+        />
+      ) : plain.length ? (
+        <div className="p-2">
+          {plain.map((b) => (
+            <InitializeRepository key={b.repoId} taskId={taskId} binding={b} />
+          ))}
+        </div>
+      ) : (
+        <p className="m-0 p-4 text-control text-muted-foreground">{t('No repository available.')}</p>
+      )}
+    </WorkspaceAccessBoundary>
+  )
+}
+
+function useNarrow() {
+  const [narrow, setNarrow] = useState(false)
+  const observer = useRef<ResizeObserver | null>(null)
+  const ref = useCallback((element: HTMLDivElement | null) => {
+    observer.current?.disconnect()
+    if (!element || typeof ResizeObserver === 'undefined') return
+    observer.current = new ResizeObserver(([entry]) => {
+      const width = entry?.contentRect.width ?? 0
+      // A hidden tab measures nothing; it keeps what it had.
+      if (width) setNarrow(width < NARROW_PX)
+    })
+    observer.current.observe(element)
+  }, [])
+  return [narrow, ref] as const
+}
+
+function RepositoryChanges({
+  taskId,
+  binding,
+  bindings,
+  onRepo,
+}: {
+  taskId: string
+  binding: RepositoryBinding
+  bindings: RepositoryBinding[]
+  onRepo: (repoId: string) => void
+}) {
+  const ws = useWorkspace()
+  const reportError = useCallback(
+    (message: string) => notifyError(message, `Git · ${binding.repoName}`),
+    [binding.repoName],
+  )
+  const data = useRepositoryData(taskId, binding, reportError)
+  const { status, loading, commits, branches, refresh } = data
+  const git = useChangesGit({ taskId, binding, data, reportError })
+  const [settings] = useAgentSettings(taskId)
+  const { reviews } = useReviews()
+  const review = latestReview(reviews, taskId)
+  const totals = useGitChanges(taskId, bindings, true)
+  const [narrow, measure] = useNarrow()
+  const [filesShown, setFilesShown] = useState(() => deviceStorage.getItem(FILES_KEY) !== 'hidden')
+  // Null until picked: what is uncommitted, or the last turn's changes when the checkout is clean.
+  const [scope, setScope] = useState<ChangesScope | null>(null)
+  const [base, setBase] = useState<string | null>(null)
+  const [defaultBase, setDefaultBase] = useState<string | null>(null)
+  const [shown, setShown] = useState<string | null>(null)
+  const [commit, setCommit] = useState<{ oid: string; title: string } | null>(null)
+  const [reviewFile, setReviewFile] = useState<{ id: string; request: string } | null>(null)
+  const root = useRef<HTMLDivElement | null>(null)
+
+  const { invoke, root: shortcutRoot } = git
+  useEffect(() => {
+    if (!status?.branch) return
+    let disposed = false
+    void invoke('git.commitBranchInfo', taskId, binding.repoId).then(
+      (info) => {
+        if (!disposed && info.defaultBranch && info.defaultBranch !== info.branch) setDefaultBase(info.defaultBranch)
+      },
+      () => {},
+    )
+    return () => {
+      disposed = true
+    }
+  }, [invoke, taskId, binding.repoId, status?.branch])
+
+  const rows = changeRows(status?.entries ?? [])
+  const shownRow = rows.find((row) => row.key === shown) ?? rows[0]
+  const current: ChangesScope = scope ?? (status && !status.entries.length && review ? 'turn' : 'uncommitted')
+  const bases = [
+    ...new Set(
+      [status?.upstream, defaultBase, ...branches.map((branch) => branch.name)].filter(
+        (name): name is string => !!name && name !== status?.branch,
+      ),
+    ),
+  ]
+  const comparedWith = base ?? status?.upstream ?? bases[0] ?? null
+  const scopes: ScopeChoice[] = [
+    { id: 'uncommitted', label: t('Uncommitted'), counts: { added: totals.added, removed: totals.removed } },
+    ...(comparedWith && status?.branch ? [{ id: 'branch' as const, label: t('Branch') }] : []),
+    ...(review
+      ? [
+          {
+            id: 'turn' as const,
+            label: t('Last turn'),
+            counts: {
+              added: review.files.reduce((sum, file) => sum + (file.addedLines ?? 0), 0),
+              removed: review.files.reduce((sum, file) => sum + (file.removedLines ?? 0), 0),
+            },
+          },
+        ]
+      : []),
+    { id: 'commits', label: t('Commits') },
+  ]
+  const showFiles = (value: boolean) => {
+    setFilesShown(value)
+    deviceStorage.setItem(FILES_KEY, value ? 'shown' : 'hidden')
+  }
+  const search = () => {
+    showFiles(true)
+    requestAnimationFrame(() => root.current?.querySelector<HTMLInputElement>('.changes-files input')?.focus())
+  }
+  // In a narrow tab, picking a file gives the diff the whole width.
+  const picked = () => {
+    if (narrow) setFilesShown(false)
+  }
+
+  const main = () => {
+    if (current === 'turn' && review)
+      return (
+        <ChangeReviewTab
+          embedded
+          view={{
+            kind: 'review',
+            id: 'changes-turn',
+            taskId,
+            reviewId: review.id,
+            fileId: reviewFile?.id,
+            requestId: reviewFile?.request,
+          }}
+        />
+      )
+    if (current === 'branch' && comparedWith)
+      return (
+        <GitDetailsView
+          key={comparedWith}
+          taskId={taskId}
+          binding={binding}
+          base={comparedWith}
+          view={{
+            kind: 'git',
+            id: 'changes-branch',
+            repoId: binding.repoId,
+            title: `${status?.branch ?? ''} → ${comparedWith}`,
+          }}
+        />
+      )
+    if (current === 'commits')
+      return commit ? (
+        <>
+          <div className="flex flex-none px-2 pt-1">
+            <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => setCommit(null)}>
+              <ArrowLeft data-icon="inline-start" />
+              {t('Commits')}
+            </Button>
+          </div>
+          <GitDetailsView
+            key={commit.oid}
+            taskId={taskId}
+            binding={binding}
+            view={{ kind: 'git', id: 'changes-commit', repoId: binding.repoId, oid: commit.oid, title: commit.title }}
+          />
+        </>
+      ) : (
+        <CommitList
+          commits={commits}
+          branch={status?.branch ?? null}
+          loading={loading}
+          onPick={(entry) => setCommit({ oid: entry.oid, title: `${entry.shortOid} · ${entry.subject}` })}
+        />
+      )
+    if (!status) return <LoadingLine className="flex-1" />
+    if (!shownRow)
+      return (
+        <Empty className="flex-1">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <FileDiff />
+            </EmptyMedia>
+            <EmptyTitle>{t('No changes in this checkout.')}</EmptyTitle>
+          </EmptyHeader>
+        </Empty>
+      )
+    return (
+      <DiffView
+        embedded
+        key={shownRow.key}
+        taskId={taskId}
+        binding={binding}
+        view={{
+          kind: 'diff',
+          id: `changes:${shownRow.key}`,
+          repoId: binding.repoId,
+          path: shownRow.entry.path,
+          staged: shownRow.staged,
+        }}
+      />
+    )
+  }
+
+  const files = (
+    <FileTree
+      taskId={taskId}
+      mode="changes-tab"
+      changed={
+        current === 'turn' && review ? (
+          <ReviewFiles
+            taskId={taskId}
+            review={review}
+            active={reviewFile?.id}
+            onPick={(id) => {
+              setReviewFile({ id, request: crypto.randomUUID() })
+              picked()
+            }}
+          />
+        ) : (
+          <ChangedFilesList
+            taskId={taskId}
+            binding={binding}
+            entries={status?.entries ?? []}
+            shown={current === 'uncommitted' ? (shownRow?.key ?? null) : null}
+            busy={git.busy}
+            stashBlocked={git.stashBlocked}
+            onShow={(key) => {
+              setScope('uncommitted')
+              setShown(key)
+              picked()
+            }}
+            onStage={git.actions.stagePaths}
+            onDiscard={git.discard}
+            onStash={git.stash}
+            reportError={reportError}
+          />
+        )
+      }
+    />
+  )
+
+  return (
+    <div
+      ref={(element) => {
+        root.current = element
+        shortcutRoot.current = element
+        measure(element)
+      }}
+      className="changes-tab-pane flex h-full min-h-0 w-full min-w-0 flex-1 flex-col"
+    >
+      {git.dialogs}
+      <ChangesHeader
+        repoPicker={
+          bindings.length > 1 ? (
+            <Dropdown
+              label={t('Switch repository')}
+              value={binding.repoId}
+              onChange={onRepo}
+              options={bindings.map((b) => ({ value: b.repoId, label: b.repoName }))}
+            />
+          ) : undefined
+        }
+        scope={current}
+        scopes={scopes}
+        onScope={(next) => {
+          setScope(next)
+          setCommit(null)
+        }}
+        branch={status?.branch ?? null}
+        base={comparedWith}
+        bases={bases}
+        onBase={setBase}
+        more={git.more}
+        git={git.git}
+        filesShown={filesShown}
+        onToggleFiles={() => showFiles(!filesShown)}
+        onSearch={search}
+        onRefresh={() => {
+          void refresh()
+          if (status?.remote) git.actions.fetchRepo()
+          if (ws.bindings[taskId]) void ws.refreshBindings(taskId).catch(() => {})
+        }}
+      />
+      <ConflictSection
+        taskId={taskId}
+        binding={binding}
+        status={status}
+        busy={git.busy}
+        actions={git.actions}
+        reportError={reportError}
+      />
+      {status && !status.operation && (
+        <div className="flex-none px-2 pt-2 empty:hidden [&_>_.scm-pull-request]:mb-0">
+          <PullRequestSection
+            taskId={taskId}
+            binding={binding}
+            status={status}
+            busy={git.busy}
+            settings={settings}
+            reportError={reportError}
+          />
+        </div>
+      )}
+      <div className="flex min-h-0 min-w-0 flex-1">
+        {(!narrow || !filesShown) && <main className="flex min-h-0 min-w-0 flex-1 flex-col">{main()}</main>}
+        {filesShown &&
+          (narrow ? (
+            <div className="changes-files flex min-h-0 min-w-0 flex-1 flex-col">{files}</div>
+          ) : (
+            <ColumnRail>
+              <div className="changes-files flex h-full min-h-0 flex-col">{files}</div>
+            </ColumnRail>
+          ))}
+      </div>
+    </div>
+  )
+}

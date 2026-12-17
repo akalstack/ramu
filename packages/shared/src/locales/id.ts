@@ -2202,7 +2202,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Open file': 'Buka file',
   'Go to file…': 'Buka file…',
   'Reveal in Finder': 'Tampilkan di Finder',
-  'Reveal in Explorer': 'Tampilkan di Explorer',
+  'Reveal in Files': 'Tampilkan di File',
   Copy: 'Salin',
   'Copy as Markdown': 'Salin sebagai Markdown',
   Cut: 'Potong',
@@ -2326,8 +2326,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Send every answer filled in so far as one message': 'Kirim semua jawaban yang sudah diisi sebagai satu pesan',
   'Reply to the agent': 'Balas agent',
   'Initialize Repository': 'Inisialisasi repositori',
-  "The folder “{0}” isn't a Git repository. Initialize one to track changes in Source Control.":
-    'Folder “{0}” bukan repositori Git. Inisialisasi repositori untuk melacak perubahan di Source Control.',
+  "The folder “{0}” isn't a Git repository. Initialize one to track changes in Changes.":
+    'Folder “{0}” bukan repositori Git. Inisialisasi repositori untuk melacak perubahan di Changes.',
   'Message the agent': 'Kirim pesan ke agent',
   'Ask Ramu': 'Tanya Ramu',
   'Open Ramu on': 'Buka Ramu di',
@@ -2692,7 +2692,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Agent image': 'Gambar agent',
   'Agents you give this profile to can use these website sessions. Nothing is shared with other computers.':
     'Agent yang kamu beri profil ini bisa memakai sesi situs web ini. Tidak ada yang dibagikan ke komputer lain.',
-  'All changes in Source Control ({0})': 'Semua perubahan di Source Control ({0})',
+  'All changes in Changes ({0})': 'Semua perubahan di Changes ({0})',
   'All · {0}': 'Semua · {0}',
   'Allow main display': 'Izinkan layar utama',
   'Allow this app': 'Izinkan aplikasi ini',
@@ -2826,7 +2826,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'On. The agent can keep working while this Mac is locked.': 'Aktif. Agent bisa terus bekerja saat Mac ini terkunci.',
   Online: 'Online',
   'Open Computer Use update available': 'Pembaruan Open Computer Use tersedia',
-  'Open Source Control': 'Buka Source Control',
+  'Open Changes': 'Buka Changes',
   'Open a project to search inside its files': 'Buka proyek untuk mencari di file-nya',
   'Open file in editor': 'Buka file di editor',
   'Open link': 'Buka tautan',
@@ -2915,8 +2915,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   Sending: 'Mengirim',
   'Set up permissions': 'Siapkan izin',
   'Setting up…': 'Menyiapkan…',
-  'Several repositories have changes. Click one in Source Control, then press the shortcut again.':
-    'Beberapa repositori punya perubahan. Klik salah satu di Source Control, lalu tekan pintasan lagi.',
+  'Several repositories have changes. Click one in Changes, then press the shortcut again.':
+    'Beberapa repositori punya perubahan. Klik salah satu di Changes, lalu tekan pintasan lagi.',
   'Shortcut: {0}': 'Pintasan: {0}',
   'Show {0} more': 'Tampilkan {0} lagi',
   '{0} done': '{0} selesai',
@@ -2943,8 +2943,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'There is nothing to commit.': 'Tidak ada yang perlu di-commit.',
   'These repositories are on a default or protected branch and have commits to push:':
     'Repositori ini ada di branch default atau yang dilindungi dan punya commit untuk di-push:',
-  'They changed again after the agent edited them. Review them in Source Control.':
-    'File ini berubah lagi setelah diedit agent. Tinjau di Source Control.',
+  'They changed again after the agent edited them. Review them in Changes.':
+    'File ini berubah lagi setelah diedit agent. Tinjau di Changes.',
   'This Mac may sleep when idle and stop the agent. Turn on Keep working while I’m away in Settings → Running in background.':
     'Mac ini bisa tidur saat tidak dipakai dan menghentikan agent. Aktifkan Tetap bekerja saat aku pergi di Pengaturan → Berjalan di latar belakang.',
   'This computer': 'Komputer ini',
@@ -3365,8 +3365,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Conventional commits': 'Conventional Commits',
   'Choose Conventional Commits, the repository’s recent style, or your own instructions for generated messages.':
     'Pilih Conventional Commits, gaya commit terbaru repository, atau instruksimu untuk pesan otomatis.',
-  'How Pull and Sync bring in remote commits. Rebase replays your local commits on top for a linear history. If a rebase or merge stops on a conflict, Source Control offers Continue and Abort.':
-    'Atur cara Pull dan Sinkronkan mengambil commit remote. Rebase menempatkan ulang commit lokal di atas agar riwayat berurutan. Jika ada konflik, Source Control menyediakan Lanjut dan Batalkan.',
+  'How Pull and Sync bring in remote commits. Rebase replays your local commits on top for a linear history. If a rebase or merge stops on a conflict, Changes offers Continue and Abort.':
+    'Atur cara Pull dan Sinkronkan mengambil commit remote. Rebase menempatkan ulang commit lokal di atas agar riwayat berurutan. Jika ada konflik, Changes menyediakan Lanjut dan Batalkan.',
   'App shortcuts. Editor shortcuts follow VS Code.': 'Pintasan aplikasi. Pintasan editor mengikuti VS Code.',
   'Actual size (1)': 'Ukuran asli (1)',
   'Expand preview': 'Perbesar preview',
@@ -3447,8 +3447,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Change model': 'Ganti model',
   'Show Staged only when the index contains changes.': 'Tampilkan Staged hanya saat indeks berisi perubahan.',
   '+{0} more': '+{0} lainnya',
-  'A {0} is in progress. Continue or abort it in Source Control.':
-    '{0} sedang berjalan. Lanjutkan atau batalkan di Source Control.',
+  'A {0} is in progress. Continue or abort it in Changes.':
+    '{0} sedang berjalan. Lanjutkan atau batalkan di Changes.',
   'AI commit message for {0}': 'Pesan commit AI untuk {0}',
   'Add {0} to favorites': 'Tambahkan {0} ke favorit',
   'Agent {0}': 'Agent {0}',
@@ -3758,7 +3758,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Open {0} usage': 'Buka pemakaian {0}',
   'Google may limit personal plans used outside its own apps. A Gemini API key avoids that.':
     'Google bisa membatasi paket pribadi yang dipakai di luar aplikasinya sendiri. Gemini API key menghindari itu.',
-  'Show {0} in Explorer': 'Tampilkan {0} di Explorer',
+  'Show {0} in Files': 'Tampilkan {0} di File',
   '{0} completed this week': '{0} selesai minggu ini',
   'Threads finished in the last 7 days. Older ones stay in the sidebar, and Search finds them all.':
     'Thread yang selesai dalam 7 hari terakhir. Yang lebih lama tetap di sidebar, dan Cari bisa menemukan semuanya.',
@@ -4810,8 +4810,12 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Setiap konflik di {0} file diganti dengan sisi itu, lalu tiap file di-stage. Perubahan yang di-merge Git dengan bersih tetap ada.',
   'Every conflict is resolved. Commit the result in Source Control.':
     'Semua konflik selesai. Commit hasilnya di Source Control.',
+  'Every conflict is resolved. Commit the result in Changes.':
+    'Semua konflik selesai. Commit hasilnya di Changes.',
   'Every conflict is resolved. Continue the {0} in Source Control.':
     'Semua konflik selesai. Lanjutkan {0} di Source Control.',
+  'Every conflict is resolved. Continue the {0} in Changes.':
+    'Semua konflik selesai. Lanjutkan {0} di Changes.',
   Incoming: 'Masuk',
   'Incoming · {0}': 'Masuk · {0}',
   'Keep both sides in every conflicted file?': 'Pertahankan kedua sisi di semua file yang konflik?',
@@ -4825,6 +4829,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Next conflicted file': 'File konflik berikutnya',
   'No conflict markers are left. Mark it resolved in Source Control when it looks right.':
     'Tidak ada penanda konflik lagi. Tandai selesai di Source Control kalau sudah benar.',
+  'No conflict markers are left. Mark it resolved in Changes when it looks right.':
+    'Tidak ada penanda konflik lagi. Tandai selesai di Changes kalau sudah benar.',
   'One side deleted this file and the other changed it. Keep the change or the deletion.':
     'Satu sisi menghapus file ini dan sisi lain mengubahnya. Pertahankan perubahan atau penghapusannya.',
   'Resolve conflicts': 'Selesaikan konflik',
@@ -4841,6 +4847,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     '{0} konflik tersisa. Perubahan yang di-merge Git dengan bersih tetap ada.',
   '{0} files have conflicts. Choose a side for each in Source Control → Merge changes, then continue the merge.':
     '{0} file punya konflik. Pilih sisi untuk tiap konflik di Source Control → Merge changes, lalu lanjutkan merge.',
+  '{0} files have conflicts. Choose a side for each in Changes → Conflicts, then continue the merge.':
+    '{0} file punya konflik. Pilih sisi untuk tiap konflik di Changes → Merge changes, lalu lanjutkan merge.',
   'Ask reviewers to review again': 'Minta reviewer meninjau lagi',
   'Ask {0} to review again': 'Minta {0} meninjau lagi',
   'Checks failing': 'Check gagal',
@@ -8962,6 +8970,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'The rows on screen now': 'Baris yang ada di layar sekarang',
   'Pick part of the recent output': 'Pilih sebagian output terbaru',
   'Show in Explorer': 'Tampilkan di Explorer',
+  'Show in Files': 'Tampilkan di File',
   '{0} via {1}': '{0} lewat {1}',
   '{0} more. Type to narrow the list.': '{0} lagi. Ketik untuk mempersempit daftarnya.',
   'New code in {0}': 'Kode baru dalam {0}',
@@ -9462,6 +9471,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This build of Ramu doesn’t send usage data.': 'Build Ramu ini tidak mengirim data penggunaan.',
   Privacy: 'Privasi',
   'Several repositories: choose one in Source Control': 'Beberapa repositori: pilih satu di Source Control',
+  'Several repositories: choose one in Changes': 'Beberapa repositori: pilih satu di Changes',
   'Commit 1 file with an AI message, then push': 'Commit 1 file dengan pesan dari AI, lalu push',
   'Commit {count} files with an AI message, then push': 'Commit {count} file dengan pesan dari AI, lalu push',
   'Commit, switch branches, stash and see history': 'Commit, pindah branch, stash, dan lihat riwayat',
@@ -9993,7 +10003,11 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Rebase berjalan. Semua konflik sudah selesai; stage berkasnya untuk melanjutkan.',
   '1 file still has conflicts. Open it to choose a side, or let AI resolve it.':
     '1 berkas masih berkonflik. Buka untuk memilih sisi, atau biarkan AI menyelesaikannya.',
+  '1 file still has conflicts. Open it to choose a side, or ask the agent to resolve it.':
+    '1 berkas masih berkonflik. Buka untuk memilih sisi, atau biarkan AI menyelesaikannya.',
   '{0} files still have conflicts. Open each to choose a side, or let AI resolve them.':
+    '{0} berkas masih berkonflik. Buka masing-masing untuk memilih sisi, atau biarkan AI menyelesaikannya.',
+  '{0} files still have conflicts. Open each to choose a side, or ask the agent to resolve them.':
     '{0} berkas masih berkonflik. Buka masing-masing untuk memilih sisi, atau biarkan AI menyelesaikannya.',
   'Continue rebase': 'Lanjutkan rebase',
   'Finish merge': 'Selesaikan merge',
@@ -12225,4 +12239,26 @@ export const indonesian: Readonly<Record<string, string>> = {
   "{0} is not reachable, so Customize can't be shown.": '{0} tidak bisa dijangkau, jadi Sesuaikan tidak bisa ditampilkan.',
   "{0} is not reachable, so its devices can't be shown.": '{0} tidak bisa dijangkau, jadi perangkatnya tidak bisa ditampilkan.',
   'Choosing another host discards the unsaved change.': 'Memilih host lain akan membuang perubahan yang belum tersimpan.',
+  'All pull requests': 'Semua pull request',
+  'Commit…': 'Commit…',
+  'Create branch “{0}”': 'Buat branch “{0}”',
+  'Create pull request…': 'Buat pull request…',
+  'Current branch': 'Branch saat ini',
+  'Hide file list': 'Sembunyikan daftar file',
+  'More Git actions': 'Aksi Git lainnya',
+  'No differences with {0}.': 'Tidak ada perbedaan dengan {0}.',
+  'Push ({0})': 'Push ({0})',
+  'Saves the changes to these files and removes them from the checkout.': 'Menyimpan perubahan file ini dan mengeluarkannya dari checkout.',
+  'Search or create a branch…': 'Cari atau buat branch…',
+  'Show file list': 'Tampilkan daftar file',
+  'Stage {0}': 'Stage {0}',
+  'Stash selected files': 'Stash file terpilih',
+  'Stash selected…': 'Stash yang dipilih…',
+  'Stashes ({0})…': 'Stash ({0})…',
+  'Switch branch…': 'Ganti branch…',
+  'Unstage {0}': 'Unstage {0}',
+  'Unstaged': 'Belum di-stage',
+  'View options': 'Opsi tampilan',
+  'Show Files': 'Tampilkan File',
+  'Ask the agent to resolve': 'Minta agen menyelesaikan',
 }
