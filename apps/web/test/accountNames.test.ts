@@ -48,7 +48,9 @@ it('draws every place’s eye toggle as the same icon button, offering to hide n
     expect(html).toContain('aria-label="Hide account names"')
     // The control corner and icon-only, with the eye drawn open while names show.
     expect(html).toContain('rounded-(--radius-control)')
-    expect(html).toContain('size-6')
+    expect(html).toContain('min-h-6')
+    expect(html).toContain('>Hide account</span>')
+    expect(html).toContain('title="Hide account names"')
     expect(html).toContain('lucide-eye"')
   }
 })
@@ -57,6 +59,7 @@ it('remembers each place’s toggle on its own, starting from the global setting
   names.setAccountNamesShownIn('usage', false)
   expect(toggle('usage')).toContain('aria-label="Show account names"')
   expect(toggle('usage')).toContain('lucide-eye-off')
+  expect(toggle('usage')).toContain('>Show account</span>')
   expect(toggle('picker')).toContain('aria-label="Hide account names"')
   expect(names.accountNamesShownIn('mention')).toBe(true)
 })

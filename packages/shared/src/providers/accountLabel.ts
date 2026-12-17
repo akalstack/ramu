@@ -29,6 +29,15 @@ export const SHOW_ACCOUNT_NAMES_HELP =
 export const ACCOUNT_TOGGLE_PLACES = ['usage', 'picker', 'accounts'] as const satisfies readonly AccountPlace[]
 export type AccountTogglePlace = (typeof ACCOUNT_TOGGLE_PLACES)[number]
 
+/**
+ * The words on a place's toggle: `text` is the short visible label (the action it will take), `full` the longer
+ * aria-label and tooltip. Both are keys of the language tables.
+ */
+export const accountNamesToggleText = (shown: boolean) =>
+  shown
+    ? ({ text: 'Hide account', full: 'Hide account names' } as const)
+    : ({ text: 'Show account', full: 'Show account names' } as const)
+
 /** Whether a place shows names: its own remembered choice, else the global setting. */
 export const accountPlaceShown = (global: boolean, remembered: boolean | undefined) => remembered ?? global
 

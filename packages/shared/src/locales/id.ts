@@ -6071,6 +6071,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Manage logins…': 'Kelola login…',
   'Show account names': 'Tampilkan nama akun',
   'Hide account names': 'Sembunyikan nama akun',
+  'Show account': 'Tampilkan akun',
+  'Hide account': 'Sembunyikan akun',
   'Names provider logins by their email wherever a provider has more than one. Turn off before sharing your screen: emails are hidden, and a name you gave a login still shows. Usage, Accounts and the model picker each have an eye button to change just that place.':
     'Menamai login penyedia dengan emailnya di mana pun satu penyedia punya lebih dari satu login. Matikan sebelum berbagi layar: email disembunyikan, dan nama yang Anda berikan ke login tetap tampil. Pemakaian, Akun, dan pemilih model masing-masing punya tombol mata untuk mengubah tempat itu saja.',
   'the earlier login': 'login sebelumnya',
