@@ -10143,7 +10143,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} was declined': '{0} ditolak',
   '{0} did not run': '{0} tidak dijalankan',
   'Quiet until needed': 'Senyap sampai diperlukan',
-  'Only urgent notices reach you: a question, an approval or a failure. Everything else waits in Needs you.':
+  'Only urgent notices reach you: a question, an approval or a failure. Everything else waits in the app.':
     'Hanya pemberitahuan mendesak yang dikirim: pertanyaan, persetujuan, atau kegagalan. Sisanya menunggu di Butuh kamu.',
   'Every {0} hours': 'Setiap {0} jam',
   'Every 4 hours': 'Setiap 4 jam',

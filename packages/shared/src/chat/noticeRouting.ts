@@ -69,7 +69,7 @@ export interface NotificationPreferences {
 }
 
 /**
- * Quiet until needed: whether only urgent notices (a question, an approval, a failure) reach the person at all. What is held back still shows in Needs you.
+ * Quiet until needed: whether only urgent notices (a question, an approval, a failure) reach the person at all. What is held back still shows in the app.
  */
 export interface QuietUntilNeeded {
   onlyUrgent: boolean

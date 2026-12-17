@@ -114,7 +114,7 @@ export function NotificationSettings({ draft, onChange, busy }: DraftProps) {
         <SettingsLabel
           title={t('Quiet until needed')}
           help={t(
-            'Only urgent notices reach you: a question, an approval or a failure. Everything else waits in Needs you.',
+            'Only urgent notices reach you: a question, an approval or a failure. Everything else waits in the app.',
           )}
         />
         <Switch

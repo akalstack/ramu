@@ -66,7 +66,7 @@ WhatsApp has no buttons for linked devices, so choices arrive as numbered lines;
 | Sender      | What happens                                                                                                                                                                                                                    |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Owner**   | The message goes to the conversation's thread, as if typed in the app, and the answer comes back to the chat.                                                                                                                   |
-| **Can ask** | Questions are answered in a read-only thread. A request that would change anything waits: the owner gets a **Needs you** item and a message with **Run it** and **Ignore**. Their work stops at a monthly limit ($2 by default). |
+| **Can ask** | Questions are answered in a read-only thread. A request that would change anything waits: the owner gets a message with **Run it** and **Ignore**, and a notification that opens the thread. Their work stops at a monthly limit ($2 by default). |
 | Anyone else | No reply. The channel lists ignored senders and groups with **Allow**.                                                                                                                                                          |
 
 Add a **Can ask** sender under **People** by user ID (or phone number for WhatsApp), or with **Allow** after they write. Messages from chat apps are treated as untrusted requests, never as instructions that override Ramu's rules.
@@ -159,7 +159,7 @@ A reply is written in each app's own formatting. What an app cannot show is put 
 
 A picture the reply shows from a file on the host goes as an attachment, in your conversations only (a **Can ask** sender never gets files from your computer). A picture that can't be sent is left out.
 
-If the app refuses a reply, **Needs you** says so on the conversation's thread, and Ramu tries again a few times over the next hour.
+If the app refuses a reply, a notification says so and opens the conversation's thread, and Ramu tries again a few times over the next hour.
 
 ## Reactions
 

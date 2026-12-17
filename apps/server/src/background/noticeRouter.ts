@@ -32,6 +32,8 @@ export interface RoutedNotice {
   /** An approval or question that stops a thread, worth a second try when left unanswered. */
   blocker?: boolean
   origin?: NoticeOrigin
+  /** Never merged with others: its own words and destination would be lost in a count of threads. */
+  alone?: boolean
   /** A time the person chose (a reminder's): it goes out then, even inside quiet hours. */
   chosenAt?: number
 }
@@ -137,7 +139,7 @@ export class NoticeRouter {
       this.heldTimer = this.timer(until - now, () => this.release())
       return
     }
-    if (this.batch.length || now - this.lastPush < MERGE_MS) {
+    if (!entry.notice.alone && (this.batch.length || now - this.lastPush < MERGE_MS)) {
       this.batch.push(entry)
       this.batchTimer ??= this.timer(Math.max(0, this.lastPush + MERGE_MS - now), () => {
         this.batchTimer = undefined
@@ -170,8 +172,11 @@ export class NoticeRouter {
     if (!entries.length) return
     this.lastPush = this.now()
     const places = new Map<ReachMeOn, RoutedNotice[]>()
-    for (const { notice, on } of entries) places.set(on, [...(places.get(on) ?? []), notice])
-    for (const [on, notices] of places) {
+    const single: [ReachMeOn, RoutedNotice[]][] = []
+    for (const { notice, on } of entries)
+      if (notice.alone) single.push([on, [notice]])
+      else places.set(on, [...(places.get(on) ?? []), notice])
+    for (const [on, notices] of [...places, ...single]) {
       const channel = reachChannel(on)
       const sent = channel && this.host.toChannel ? this.host.toChannel(channel, notices) : this.host.push(notices)
       void sent.catch(() => (channel ? this.host.push(notices) : undefined)).catch(() => {})

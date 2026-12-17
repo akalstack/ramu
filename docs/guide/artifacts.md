@@ -47,7 +47,7 @@ On the phone, **Add to Home Screen or share** shares a `ramu://artifact/…` lin
 
 Pin a page you want at hand (a dashboard, a budget, your inbox and day) with **Pin to top** in its menu, up to six per host. Pinned pages list first in **Docs** on the desktop, and show as small cards in a **Pinned** row at the top of the phone's **Work**. Each card shows the page's own summary: the stat tiles it names in its `summary` declaration, or its first three, as the page last showed them on any device, with when that was. Tap a card to open the page full screen. **Move earlier in Pinned** and **Move later in Pinned** in a pinned page's menu on the desktop set the row's order. **Unpin** in the menu takes it off.
 
-Pinned pages don't go into **Needs you** by themselves. A pinned page that uses **Notifications** (a budget passed, say) adds one row to Needs you's **Pinned pages**, linking to the page; a newer notification replaces it, and opening the page or **Done** puts it away on every device.
+Pinned pages don't go into **Needs you**. A pinned page that uses **Notifications** (a budget passed, say) adds one notification linking to the page; a newer one replaces it, and opening the page or dismissing it puts it away on every device.
 
 ## Live data
 

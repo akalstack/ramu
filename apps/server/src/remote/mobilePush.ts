@@ -371,6 +371,7 @@ export class MobilePush {
       body,
       data: { kind: 'input', target: 'devices' satisfies PushTarget },
       present: false,
+      alone: true,
     })
   }
   private wants(registration: Registration, category: PushCategory) {
