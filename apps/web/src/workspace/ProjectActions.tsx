@@ -166,7 +166,7 @@ export function useProjectMenu(
       key: 'files',
       label: (
         <>
-          <FolderTree size={14} /> {t('Show in Explorer')}
+          <FolderTree size={14} /> {t('Show in Files')}
         </>
       ),
       onSelect: () =>

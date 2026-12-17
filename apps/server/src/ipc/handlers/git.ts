@@ -253,9 +253,12 @@ export const registerGitHandlers: RegisterHandlers = (ctx) => {
         git.stashFileDiff(gitCwdOf(t, r), oid, path, options?.images),
     },
     'git.stash': {
-      args: z.tuple([id, id, z.string().max(500), z.boolean().optional()]),
-      run: (t: string, r: string, name: string, stagedOnly?: boolean) =>
-        gitExclusive(ctx, t, r, (cwd) => git.stash(cwd, name, stagedOnly)),
+      args: z.tuple([id, id, z.string().max(500), z.boolean().optional(), stagedPaths.optional()]),
+      run: (t: string, r: string, name: string, stagedOnly?: boolean, paths?: string[]) =>
+        gitExclusive(ctx, t, r, async (cwd) => {
+          for (const p of paths ?? []) await files.resolveInRoot(cwd, p)
+          await git.stash(cwd, name, stagedOnly, paths)
+        }),
     },
     'git.popStash': {
       args: z.tuple([id, id, gitOid]),
@@ -307,8 +310,8 @@ export const registerGitHandlers: RegisterHandlers = (ctx) => {
       run: (t: string, r: string, oid: string) => git.commitDetails(gitCwdOf(t, r), oid),
     },
     'git.compareUpstream': {
-      args: z.tuple([id, id]),
-      run: (t: string, r: string) => git.compareUpstream(gitCwdOf(t, r)),
+      args: z.tuple([id, id, branchName.optional()]),
+      run: (t: string, r: string, base?: string) => git.compareUpstream(gitCwdOf(t, r), base),
     },
     'git.generateCommit': {
       args: z.tuple([id, id, agentSettings, z.boolean().optional()]),

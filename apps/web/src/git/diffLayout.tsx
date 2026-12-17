@@ -103,9 +103,11 @@ export interface DiffOptions {
   hideWhitespace: boolean
   /** Long runs of unchanged lines fold away, leaving a few around each change, until unfolded. */
   collapseUnchanged: boolean
+  /** Long lines wrap instead of scrolling sideways. */
+  wordWrap: boolean
 }
 
-export const DEFAULT_DIFF_OPTIONS: DiffOptions = { hideWhitespace: true, collapseUnchanged: false }
+export const DEFAULT_DIFF_OPTIONS: DiffOptions = { hideWhitespace: true, collapseUnchanged: false, wordWrap: false }
 
 /** The saved options, with anything missing or unreadable at its default. */
 export function readDiffOptions(raw: string | null): DiffOptions {
@@ -116,6 +118,7 @@ export function readDiffOptions(raw: string | null): DiffOptions {
         typeof saved.hideWhitespace === 'boolean' ? saved.hideWhitespace : DEFAULT_DIFF_OPTIONS.hideWhitespace,
       collapseUnchanged:
         typeof saved.collapseUnchanged === 'boolean' ? saved.collapseUnchanged : DEFAULT_DIFF_OPTIONS.collapseUnchanged,
+      wordWrap: typeof saved.wordWrap === 'boolean' ? saved.wordWrap : DEFAULT_DIFF_OPTIONS.wordWrap,
     }
   } catch {
     return DEFAULT_DIFF_OPTIONS
@@ -127,6 +130,8 @@ export function diffEditorOptions(options: DiffOptions) {
   return {
     ignoreTrimWhitespace: options.hideWhitespace,
     hideUnchangedRegions: { enabled: options.collapseUnchanged },
+    diffWordWrap: options.wordWrap ? ('on' as const) : ('off' as const),
+    wordWrap: options.wordWrap ? ('on' as const) : ('off' as const),
   }
 }
 

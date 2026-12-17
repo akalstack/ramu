@@ -82,7 +82,7 @@ export async function startConflictChat(
     '',
     'For each file: read it, work out what each side intended (git log/diff if unclear), edit it into one correct result with no conflict markers, and git add it.',
     'Run cheap quick checks (typecheck or nearby tests) if available.',
-    `Do not commit, continue, abort or skip the ${kind}, and do not push. I will review and continue from Source Control.`,
+    `Do not commit, continue, abort or skip the ${kind}, and do not push. I will review and continue from Changes.`,
     'Reply briefly: one line per file on how it was resolved, plus anything you were unsure about. No preamble.',
     '</ramu-context>',
   ].join('\n')

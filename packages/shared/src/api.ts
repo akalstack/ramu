@@ -1907,7 +1907,7 @@ export interface RamuMethods extends ArtifactMethods {
   'git.stashes'(taskId: string, repoId: string): GitStash[]
   'git.stashFiles'(taskId: string, repoId: string, oid: string): GitCommitFile[]
   'git.stashFileDiff'(taskId: string, repoId: string, oid: string, path: string, options?: DiffOptions): DiffContents
-  'git.stash'(taskId: string, repoId: string, name: string, stagedOnly?: boolean): void
+  'git.stash'(taskId: string, repoId: string, name: string, stagedOnly?: boolean, paths?: string[]): void
   'git.popStash'(taskId: string, repoId: string, oid: string): void
   'git.applyStash'(taskId: string, repoId: string, oid: string): void
   'git.dropStash'(taskId: string, repoId: string, oid: string): void
@@ -1958,7 +1958,7 @@ export interface RamuMethods extends ArtifactMethods {
   'git.commitFiles'(taskId: string, repoId: string, oid: string): GitCommitFile[]
   'git.commitFileDiff'(taskId: string, repoId: string, oid: string, path: string, options?: DiffOptions): DiffContents
   'git.commitDetails'(taskId: string, repoId: string, oid: string): string
-  'git.compareUpstream'(taskId: string, repoId: string): string
+  'git.compareUpstream'(taskId: string, repoId: string, base?: string): string
   'git.generateCommit'(taskId: string, repoId: string, settings: AgentSettings, includeBranch?: boolean): CommitDraft
   /** Live pull request updates: on or off, whether GitHub can reach this host, and each repository's webhook. */
   'forge.livePullRequests'(): LivePullRequestStatus

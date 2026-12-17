@@ -32,8 +32,8 @@ import { DEFAULT_PINS, LAUNCHER_ITEMS, launcherPins, launcherUrl, type LauncherI
 const PINS_KEY = 'ramu.panel.launcher-pins'
 
 const ITEMS: Record<LauncherItem, { label: string; icon: ReactNode; keys?: string }> = {
-  changes: { label: 'Source control', icon: <FileDiff />, keys: 'ctrl+shift+g' },
-  files: { label: 'Explorer', icon: <Files />, keys: 'mod+shift+e' },
+  changes: { label: 'Changes', icon: <FileDiff />, keys: 'ctrl+shift+g' },
+  files: { label: 'Files', icon: <Files />, keys: 'mod+shift+e' },
   terminal: { label: 'Terminal', icon: <SquareTerminal />, keys: 'ctrl+`' },
   browser: { label: 'Browser', icon: <Globe />, keys: 'mod+shift+l' },
   computer: { label: 'Computer', icon: <Monitor />, keys: 'mod+alt+m' },

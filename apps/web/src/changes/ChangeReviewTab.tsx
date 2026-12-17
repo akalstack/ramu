@@ -33,9 +33,12 @@ import { scrollMotion } from '../workspace/panelMotion'
 export function ChangeReviewTab({
   view,
   visible = true,
+  embedded = false,
 }: {
   view: Extract<ViewDescriptor, { kind: 'review' }>
   visible?: boolean
+  /** The Changes tab's Last turn: its file column and Git menu stand in for the tree and the commit dock. */
+  embedded?: boolean
 }) {
   useLanguage()
   const ws = useWorkspace(),
@@ -52,7 +55,9 @@ export function ChangeReviewTab({
   // The page holds the bars, the tree and the dock; the root is the scrolling column of file cards inside it.
   const page = useRef<HTMLDivElement>(null),
     root = useRef<HTMLDivElement>(null)
-  const { narrow, split, showTree, toggleTree, changeLayout, closeNarrowTree } = useReviewLayout(page, review?.id)
+  const layout = useReviewLayout(page, review?.id)
+  const { narrow, split, toggleTree, changeLayout, closeNarrowTree } = layout
+  const showTree = !embedded && layout.showTree
   const currentId = useRef(id)
   currentId.current = id
   useEffect(() => {
@@ -301,6 +306,7 @@ export function ChangeReviewTab({
             revisions={revisions}
             viewedCount={files.filter((file) => viewedFiles.has(file.id)).length}
             busy={busy}
+            embedded={embedded}
             showTree={showTree}
             split={split}
             narrow={narrow}
@@ -416,7 +422,7 @@ export function ChangeReviewTab({
               </>
             )}
           </OverlayScrollArea>
-          {review && <ReviewCommitDock taskId={review.taskId} repoIds={repoIds} />}
+          {review && !embedded && <ReviewCommitDock taskId={review.taskId} repoIds={repoIds} />}
         </div>
       </div>
     </div>

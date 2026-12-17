@@ -48,6 +48,7 @@ import {
 } from '@/icons'
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { ChangeReviewTab } from '../Changes'
+import { ChangesTab } from '../changes/ChangesTab'
 import { CheckoutChangesTab } from '../changes/CheckoutChangesTab'
 import { PageView } from '../pages/PageView'
 import { type AgentSettings, type AgentSessionInfo, type ViewDescriptor } from '@ramu/shared/types'
@@ -74,8 +75,8 @@ import { FILE_DRAG_TYPE } from '../composer/ComposerSuggestions'
 import { TAB_DRAG_TYPE } from '../lib/dragState'
 import { useChatHidden, useTreeHidden } from './layoutPrefs'
 import { isPreviewable, isWorkspaceCtx, tabOrder, useHostRuntime, useWorkspace } from './workspace'
-import { ChangesScope, ExplorerTab, SourceControlTab, WorkspaceColumn } from './WorkspaceTools'
-import { isChangesView, panelTabs, treeFor } from './workspaceModel'
+import { ColumnRail, ExplorerTab, WorkspaceColumn } from './WorkspaceTools'
+import { panelTabs, treeFor } from './workspaceModel'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
 import { PanelLauncher } from './PanelLauncher'
 import { openFiles, openSourceControl, openSources } from './panelOpen'
@@ -626,7 +627,6 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
               </div>
               <div className="flex flex-1 min-h-0 min-w-0">
                 <div className="flex flex-1 flex-col min-w-0 min-h-0 overflow-clip">
-                  {isChangesView(shown) && <ChangesScope taskId={taskId} shown={shown} />}
                   {launcher && (
                     <PanelLauncher
                       taskId={taskId}
@@ -691,8 +691,16 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                                   {v.kind === 'diff' && binding && (
                                     <DiffView taskId={workspaceId} view={v} binding={binding} />
                                   )}
-                                  {v.kind === 'explorer' && <ExplorerTab />}
-                                  {v.kind === 'scm' && <SourceControlTab />}
+                                  {v.kind === 'explorer' && (
+                                    // The list stays at the side here too: the middle is a file or the placeholder.
+                                    <div className="flex min-h-0 min-w-0 flex-1">
+                                      <NoFileOpen />
+                                      <ColumnRail>
+                                        <ExplorerTab />
+                                      </ColumnRail>
+                                    </div>
+                                  )}
+                                  {v.kind === 'scm' && <ChangesTab />}
                                   {v.kind === 'sources' && <SourcesTab taskId={taskId} />}
                                   {v.kind === 'review' && <ChangeReviewTab view={v} visible={shown} />}
                                   {v.kind === 'checkout' && <CheckoutChangesTab taskId={v.taskId} />}
@@ -720,16 +728,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                         )
                       })}
                   </div>
-                  {!editorView && !launcher && (
-                    <Empty className="flex-1">
-                      <EmptyHeader>
-                        <EmptyMedia variant="icon">
-                          <FileText />
-                        </EmptyMedia>
-                        <EmptyTitle>{t('Select a file to open it here.')}</EmptyTitle>
-                      </EmptyHeader>
-                    </Empty>
-                  )}
+                  {!editorView && !launcher && <NoFileOpen />}
                 </div>
                 {tree && <WorkspaceColumn tool={tree} shown={shown} />}
               </div>
@@ -958,7 +957,7 @@ function FileTab({
       : []),
     {
       key: 'reveal',
-      label: t('Reveal in Explorer'),
+      label: t('Reveal in Files'),
       disabled: view.kind !== 'file' && view.kind !== 'diff',
       onSelect: () => {
         ws.activateView(taskId, view.id)
@@ -1072,7 +1071,7 @@ function ViewIcon({ kind, path }: { kind: ViewDescriptor['kind']; path?: string 
   if (kind === 'terminal') return <SquareTerminal size={13} className="kind" />
   if (kind === 'browser') return <Globe size={13} className="kind" />
   if (kind === 'explorer') return <Files size={13} className="kind" />
-  if (kind === 'scm') return <GitBranch size={13} className="kind" />
+  if (kind === 'scm') return <FileDiff size={13} className="kind" />
   if (kind === 'sources') return <Plug size={13} className="kind" />
   return path ? <FileIcon path={path} size={13} className="kind file-kind" /> : <FileText size={13} className="kind" />
 }
@@ -1120,8 +1119,8 @@ function ViewLabel({
   if (v.kind === 'artifact') return <>{v.title}</>
   if (v.kind === 'terminal') return <>{v.title ?? repoName(v.repoId)}</>
   if (v.kind === 'browser') return <>{t('Browser')}</>
-  if (v.kind === 'explorer') return <>{t('Explorer')}</>
-  if (v.kind === 'scm') return <>{t('Source control')}</>
+  if (v.kind === 'explorer') return <>{t('Files')}</>
+  if (v.kind === 'scm') return <>{t('Changes')}</>
   if (v.kind === 'sources') return <>{t('Sources')}</>
   if (v.kind === 'screen') return v.screen === 'device' ? <DeviceLabel taskId={taskId} /> : <>{t('Computer')}</>
   if (v.kind === 'review' || v.kind === 'checkout')
@@ -1210,5 +1209,19 @@ function ThreadUnavailable({
         </>
       )}
     </ConversationState>
+  )
+}
+
+function NoFileOpen() {
+  useLanguage()
+  return (
+    <Empty className="flex-1">
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <FileText />
+        </EmptyMedia>
+        <EmptyTitle>{t('Select a file to open it here.')}</EmptyTitle>
+      </EmptyHeader>
+    </Empty>
   )
 }

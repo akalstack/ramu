@@ -18,7 +18,7 @@ When it needs something only you know, such as an API key, it asks with a masked
 
 ## 3. Put it on GitHub
 
-**Publish to GitHub** in Source Control creates a private repository on your account and pushes. Asked to put the project live, the agent does this itself (asking first outside Full access).
+**Publish to GitHub** in the **Git** menu of **Changes** creates a private repository on your account and pushes. Asked to put the project live, the agent does this itself (asking first outside Full access).
 
 ## 4. Deploy
 

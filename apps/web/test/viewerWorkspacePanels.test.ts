@@ -97,13 +97,13 @@ it('keeps a new file name read-only in place and refuses Enter once access becom
   state.inputs.at(-1)!.onKeyDown({ key: 'Escape', preventDefault() {}, stopPropagation() {} })
   expect(cancel).toHaveBeenCalled()
 })
-it('refuses retained Git branch and remote-choice confirmations after viewer access', () => {
+it('refuses retained Git stash and remote-choice confirmations after viewer access', () => {
   const confirm = vi.fn(),
     choose = vi.fn()
   const branch = {
-    confirmation: { kind: 'branch' } as const,
+    confirmation: { kind: 'stash' } as const,
     busy: false,
-    operationName: 'kept-branch',
+    operationName: 'kept-message',
     onOperationName: vi.fn(),
     onCancel: vi.fn(),
     onConfirm: confirm,

@@ -13,11 +13,14 @@ export function StashRow({
   taskId,
   binding,
   stash,
+  onOpen,
   children,
 }: {
   taskId: string
   binding: RepositoryBinding
   stash: GitStash
+  /** Called as one of its files opens, so whatever lists the stash can get out of the way. */
+  onOpen?: () => void
   children: ReactNode
 }) {
   useLanguage()
@@ -43,7 +46,7 @@ export function StashRow({
       disposed = true
     }
   }, [expanded, files, taskId, binding.repoId, stash.oid, attempt, invoke])
-  const openDiff = (file: GitCommitFile, preview?: false) =>
+  const openDiff = (file: GitCommitFile, preview?: false) => {
     ws.openView(taskId, {
       kind: 'diff',
       repoId: binding.repoId,
@@ -53,12 +56,14 @@ export function StashRow({
       staged: false,
       preview,
     })
+    onOpen?.()
+  }
   return (
     <div>
       <div className="stash-row">
         <Button
           variant="tree"
-          className="stash-name h-7 px-0 justify-start [&:hover:not(:disabled)]:bg-transparent"
+          className="stash-name h-7 px-0 justify-start! [&:hover:not(:disabled)]:bg-transparent"
           aria-expanded={expanded}
           title={`${stash.ref} · ${stash.subject}`}
           onClick={() => setExpanded(!expanded)}

@@ -428,3 +428,27 @@ describe('protected branch sync', () => {
     expect(sh(remote, 'rev-parse', 'feature')).toBe(sh(mine, 'rev-parse', 'HEAD'))
   })
 })
+
+describe('the Changes tab', () => {
+  it('stashes only the chosen files, new ones included, and leaves the rest', async () => {
+    commit(mine, 'other.txt', 'other\n', 'Other')
+    writeFileSync(join(mine, 'shared.txt'), 'edited\n')
+    writeFileSync(join(mine, 'other.txt'), 'edited too\n')
+    writeFileSync(join(mine, 'new[1].txt'), 'new\n')
+    await git.stash(mine, 'Some', false, ['shared.txt', 'new[1].txt'])
+    expect((await git.status(mine)).entries.map((entry) => entry.path)).toEqual(['other.txt'])
+    const [entry] = await git.stashes(mine)
+    expect((await git.stashFiles(mine, entry!.oid)).map((file) => file.path).sort()).toEqual([
+      'new[1].txt',
+      'shared.txt',
+    ])
+  })
+
+  it('compares what the branch adds with a chosen base and refuses one that does not exist', async () => {
+    sh(mine, 'switch', '-c', 'topic')
+    commit(mine, 'topic.txt', 'topic\n', 'Topic')
+    expect(await git.compareUpstream(mine, 'main')).toContain('topic.txt')
+    await expect(git.compareUpstream(mine, 'nowhere')).rejects.toThrow()
+    await expect(git.compareUpstream(mine, '--output=x')).rejects.toThrow()
+  })
+})

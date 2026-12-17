@@ -45,17 +45,17 @@ it('draws Conflicts as a foldable group heading with one count and icon-only act
   // The amber badge carries the count alone; the resolved count lives only in the stage action's label.
   expect(html.match(/scm-count[^>]*>(\d+)</g)).toEqual([expect.stringContaining('>2<')])
   expect(html).toContain('text-need!')
-  expect(html).toContain('aria-label="Resolve with AI"')
+  expect(html).toContain('aria-label="Ask the agent to resolve"')
   expect(html).toContain('data-menu="Accept a side in every conflicted file"')
   expect(html).toContain('aria-label="Stage resolved (1)"')
   // No text labels in the heading: every action is an icon with its name as its label and tooltip.
-  expect(html).not.toMatch(/>(Resolve with AI|Stage resolved[^<]*)</)
+  expect(html).not.toMatch(/>(Ask the agent to resolve|Stage resolved[^<]*)</)
 })
 
 it('offers only staging once every file is free of markers, without the amber badge', () => {
   const html = header(render([entry('a.ts', true), entry('b.ts', true)]))
   expect(html).toContain('aria-label="Stage resolved (2)"')
-  expect(html).not.toContain('Resolve with AI')
+  expect(html).not.toContain('Ask the agent to resolve')
   expect(html).not.toContain('data-menu')
   expect(html).not.toContain('text-need!')
 })
@@ -63,7 +63,7 @@ it('offers only staging once every file is free of markers, without the amber ba
 it('hides staging while no file is resolved and leaves AI to the banner during a merge', () => {
   const html = header(render([entry('a.ts', false)], { canResolveWithAi: false }))
   expect(html).not.toContain('Stage resolved')
-  expect(html).not.toContain('Resolve with AI')
+  expect(html).not.toContain('Ask the agent to resolve')
   expect(html).toContain('data-menu="Accept a side in every conflicted file"')
 })
 

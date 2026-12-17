@@ -28,7 +28,7 @@ export function brokenBranchPrompt(sha: string, branch: string, sections: string
     ...sections,
     '',
     'Work out the cause from the logs and the code, and run the same check locally when you can.',
-    `Commit the fix: on a new branch from ${branch} when it is the default branch, otherwise on ${branch}. Do not push; I will review it from Source Control.`,
+    `Commit the fix: on a new branch from ${branch} when it is the default branch, otherwise on ${branch}. Do not push; I will review it from Changes.`,
     'Reply briefly: what failed, why, and what you changed. If a failure is flaky or unrelated to the push, say so instead of changing code.',
     '</ramu-context>',
   ].join('\n')

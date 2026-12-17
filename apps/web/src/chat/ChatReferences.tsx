@@ -108,7 +108,7 @@ function FileLink({
           look === 'choose'
             ? t('{0} is in more than one place. Choose which to open.', { '0': href })
             : chip.kind === 'folder'
-              ? t('Show {0} in Explorer', { '0': href })
+              ? t('Show {0} in Files', { '0': href })
               : t('Open {0} in editor', { '0': href })
         }
         onOpen={(event) => {

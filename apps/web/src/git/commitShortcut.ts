@@ -13,7 +13,7 @@ import type { WorkspaceApi } from '../workspace/workspace'
 import type { RamuBridge } from '@ramu/shared/api'
 import type { GitStatus, RepositoryBinding } from '@ramu/shared/types'
 
-/** A Source Control repository section that can run its own Commit & Push (with whatever message is typed there). */
+/** A Changes repository section that can run its own Commit & Push (with whatever message is typed there). */
 export interface CommitTarget {
   taskId: string
   repoId: string
@@ -24,8 +24,7 @@ export interface CommitTarget {
   commitAndPush: (pullRequest?: boolean) => Promise<void>
 }
 
-const SEVERAL = () =>
-  t('Several repositories have changes. Click one in Source Control, then press the shortcut again.')
+const SEVERAL = () => t('Several repositories have changes. Click one in Changes, then press the shortcut again.')
 const NOTHING = () => t('There is nothing to commit.')
 
 /** Staged changes win; with nothing staged anywhere, any repository with changes counts. Focus picks between several. */
@@ -49,9 +48,9 @@ export function registerCommitTarget(target: CommitTarget) {
 
 /**
  * The Commit & Push shortcut, with VS Code's smart-commit rule: what is staged gets committed; with nothing staged,
- * every change is staged first. It runs through the open Source Control panel when
+ * every change is staged first. It runs through the open Changes panel when
  * there is one (using any message typed there), otherwise directly with an AI-drafted message.
- * When several repositories qualify and none is focused, it opens Source Control instead of guessing.
+ * When several repositories qualify and none is focused, it opens Changes instead of guessing.
  */
 export async function commitAndPush(
   ws: WorkspaceApi,
@@ -73,7 +72,8 @@ export async function commitAndPush(
       (entry) => entry.focused(),
     )
     if (target && target !== 'several') return target.commitAndPush(pullRequest)
-    return showScm(target ? SEVERAL() : NOTHING())
+    if (target) return showScm(SEVERAL())
+    // The repository on screen has nothing to commit; another one of this thread may.
   }
   const bindings = (ws.bindings[ctx] ?? []).filter((binding) => binding.setupState === 'ready' && !binding.folderOnly)
   const read = await Promise.allSettled(

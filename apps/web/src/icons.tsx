@@ -11,7 +11,6 @@ import {
   ArchiveRestore as BaseArchiveRestore,
   ArrowDown as BaseArrowDown,
   ArrowLeft as BaseArrowLeft,
-  ArrowLeftRight as BaseArrowLeftRight,
   ArrowRight as BaseArrowRight,
   ArrowRightLeft as BaseArrowRightLeft,
   ArrowUp as BaseArrowUp,
@@ -64,7 +63,6 @@ import {
   Clock as BaseClock,
   Clock3 as BaseClock3,
   Cloud as BaseCloud,
-  CloudDownload as BaseCloudDownload,
   CloudOff as BaseCloudOff,
   CloudUpload as BaseCloudUpload,
   Code as BaseCode,
@@ -114,7 +112,6 @@ import {
   Gauge as BaseGauge,
   GitBranch as BaseGitBranch,
   GitCommitHorizontal as BaseGitCommitHorizontal,
-  GitCompareArrows as BaseGitCompareArrows,
   GitFork as BaseGitFork,
   GitMerge as BaseGitMerge,
   GitPullRequest as BaseGitPullRequest,
@@ -206,7 +203,6 @@ import {
   Radar as BaseRadar,
   Receipt as BaseReceipt,
   Redo2 as BaseRedo2,
-  RefreshCcw as BaseRefreshCcw,
   RefreshCw as BaseRefreshCw,
   Reply as BaseReply,
   Rewind as BaseRewind,
@@ -286,7 +282,6 @@ export const Archive = themed('Archive', BaseArchive)
 export const ArchiveRestore = themed('ArchiveRestore', BaseArchiveRestore)
 export const ArrowDown = themed('ArrowDown', BaseArrowDown)
 export const ArrowLeft = themed('ArrowLeft', BaseArrowLeft)
-export const ArrowLeftRight = themed('ArrowLeftRight', BaseArrowLeftRight)
 export const ArrowRight = themed('ArrowRight', BaseArrowRight)
 export const ArrowRightLeft = themed('ArrowRightLeft', BaseArrowRightLeft)
 export const ArrowUp = themed('ArrowUp', BaseArrowUp)
@@ -339,7 +334,6 @@ export const ClipboardPaste = themed('ClipboardPaste', BaseClipboardPaste)
 export const Clock = themed('Clock', BaseClock)
 export const Clock3 = themed('Clock3', BaseClock3)
 export const Cloud = themed('Cloud', BaseCloud)
-export const CloudDownload = themed('CloudDownload', BaseCloudDownload)
 export const CloudOff = themed('CloudOff', BaseCloudOff)
 export const CloudUpload = themed('CloudUpload', BaseCloudUpload)
 export const Code = themed('Code', BaseCode)
@@ -389,7 +383,6 @@ export const FolderTree = themed('FolderTree', BaseFolderTree)
 export const Gauge = themed('Gauge', BaseGauge)
 export const GitBranch = themed('GitBranch', BaseGitBranch)
 export const GitCommitHorizontal = themed('GitCommitHorizontal', BaseGitCommitHorizontal)
-export const GitCompareArrows = themed('GitCompareArrows', BaseGitCompareArrows)
 export const GitFork = themed('GitFork', BaseGitFork)
 export const GitMerge = themed('GitMerge', BaseGitMerge)
 export const GitPullRequest = themed('GitPullRequest', BaseGitPullRequest)
@@ -481,7 +474,6 @@ export const Quote = themed('Quote', BaseQuote)
 export const Radar = themed('Radar', BaseRadar)
 export const Receipt = themed('Receipt', BaseReceipt)
 export const Redo2 = themed('Redo2', BaseRedo2)
-export const RefreshCcw = themed('RefreshCcw', BaseRefreshCcw)
 export const RefreshCw = themed('RefreshCw', BaseRefreshCw)
 export const Reply = themed('Reply', BaseReply)
 export const Rewind = themed('Rewind', BaseRewind)
