@@ -19,7 +19,6 @@ import {
   MoreHorizontal,
   Search,
   ShieldQuestion,
-  SlidersHorizontal,
 } from '@/icons'
 import type { Task } from '@ramu/shared/types'
 import { formatKeys } from '../../../commands'
@@ -167,7 +166,6 @@ export function AgentHeader({
   forking = false,
   latestRequest,
   chat = false,
-  onChangeModel,
   summary = false,
 }: {
   history?: React.ReactNode
@@ -207,8 +205,6 @@ export function AgentHeader({
   latestRequest?: string
   /** One of the person's chats: it has no project, so changes, commits and checkpoints are left out. */
   chat?: boolean
-  /** Opens bulk model/login change for this chat and its nested threads. */
-  onChangeModel?: () => void
   /** Whether this thread is the one on screen, so its controls go into the summary card while it is open. */
   summary?: boolean
 }) {
@@ -416,19 +412,6 @@ export function AgentHeader({
             onSelect: () => setToolCallDisplay(chat ? 'chats' : 'threads', toolCalls === 'shown' ? 'hidden' : 'shown'),
           },
           ...moved,
-          ...(chat && onChangeModel && !readOnly
-            ? [
-                {
-                  key: 'change-model',
-                  label: (
-                    <>
-                      <SlidersHorizontal size={13} /> {translate('Change model for this chat and its threads…')}
-                    </>
-                  ),
-                  onSelect: onChangeModel,
-                },
-              ]
-            : []),
           ...thread,
           ...(mergeTarget !== undefined && onMergeBack && !readOnly
             ? [
