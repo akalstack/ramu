@@ -266,6 +266,10 @@ const DEMO_TOOLS: [string, Record<string, string>, string][] = [
   ['Grep', { pattern: 'resetToken' }, 'No matches'],
   ['Edit', { file_path: 'src/auth/reset.ts' }, 'Updated src/auth/reset.ts'],
   ['Bash', { command: 'pnpm test auth' }, '✓ 12 tests passed'],
+  ['mcp__atlassian__searchJiraIssuesUsingJql', { jql: 'project = AUTH AND text ~ "reset"' }, 'AUTH-212 Password reset emails are delayed\nAUTH-230 Reset token expiry is too long'],
+  ['mcp__atlassian__getJiraIssue', { issueIdOrKey: 'AUTH-212' }, 'AUTH-212: Password reset emails are delayed by up to ten minutes when the queue is busy.'],
+  ['mcp__github__get_pull_request', { number: 41 }, 'Add rate limit to /auth/reset'],
+  ['Skill', { skill: 'security-review' }, 'Launching skill: security-review'],
 ]
 const DEMO_REPLY = `I added a password reset flow to the api.
 
