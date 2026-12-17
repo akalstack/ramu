@@ -10,6 +10,7 @@ import {
   Globe,
   Monitor,
   MoreHorizontal,
+  Plug,
   Pin,
   RotateCcw,
   Search,
@@ -37,6 +38,7 @@ const ITEMS: Record<LauncherItem, { label: string; icon: ReactNode; keys?: strin
   browser: { label: 'Browser', icon: <Globe />, keys: 'mod+shift+l' },
   computer: { label: 'Computer', icon: <Monitor />, keys: 'mod+alt+m' },
   device: { label: 'Test device', icon: <Smartphone /> },
+  sources: { label: 'Sources', icon: <Plug /> },
 }
 
 /**

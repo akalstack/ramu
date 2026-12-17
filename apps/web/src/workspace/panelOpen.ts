@@ -15,6 +15,11 @@ export function openSourceControl(ws: Pick<PanelApi, 'openView'>, taskId: string
   ws.openView(taskId, { kind: 'scm' })
 }
 
+/** Sources: its tab, which is added once per workspace and shown again when it is already there. */
+export function openSources(ws: Pick<PanelApi, 'openView'>, taskId: string) {
+  ws.openView(taskId, { kind: 'sources' })
+}
+
 /** The thread's changes: the change shown last, else the first uncommitted file; Source control when nothing changed. */
 export function openChanges(
   ws: PanelApi,

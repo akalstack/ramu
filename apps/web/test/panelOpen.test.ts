@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { TaskUiState } from '@ramu/shared/types'
-import { openFiles, openSourceControl } from '../src/workspace/panelOpen'
-import { focus, panelTabs, viewKey, withToolView, type ViewInput } from '../src/workspace/workspaceModel'
+import { openFiles, openSourceControl, openSources } from '../src/workspace/panelOpen'
+import {
+  focus,
+  panelTabs,
+  viewKey,
+  withToolView,
+  withoutUnknownViews,
+  type ViewInput,
+} from '../src/workspace/workspaceModel'
 
 /** The workspace store's tab rules as the panel sees them: one state, `openView` and `activateView` over it. */
 function store(initial: TaskUiState = { views: [], activeViewId: null }) {
@@ -69,5 +76,38 @@ describe('a layout saved with a tool open', () => {
     expect(next.activeViewId).toBe('t')
     expect(next.views.map((v) => v.kind)).toEqual(['terminal', 'explorer'])
     expect(withToolView(next, 'explorer', 'again')).toBe(next)
+  })
+})
+
+describe('the Sources tab', () => {
+  it('opens once per workspace and shows the same tab when opened again', () => {
+    const ws = store()
+    openSources(ws, 't')
+    ws.openView('t', { kind: 'terminal' })
+    openSources(ws, 't')
+    expect(kinds(ws)).toEqual(['sources', 'terminal'])
+    expect(ws.taskUi.t!.views.find((v) => v.id === ws.taskUi.t!.activeViewId)?.kind).toBe('sources')
+  })
+})
+
+describe('a layout saved by a newer build', () => {
+  it('leaves out the tabs of a kind it does not know and falls back to the thread', () => {
+    const saved = {
+      views: [
+        { kind: 'agent', id: 'chat', sessionId: 's' },
+        { kind: 'hologram', id: 'h' },
+        { kind: 'sources', id: 'src' },
+      ],
+      activeViewId: 'h',
+    } as unknown as TaskUiState
+    expect(withoutUnknownViews(saved)).toEqual({
+      views: [
+        { kind: 'agent', id: 'chat', sessionId: 's' },
+        { kind: 'sources', id: 'src' },
+      ],
+      activeViewId: 'chat',
+    })
+    const known = { views: [{ kind: 'sources', id: 'src' }], activeViewId: 'src' } as TaskUiState
+    expect(withoutUnknownViews(known)).toBe(known)
   })
 })
