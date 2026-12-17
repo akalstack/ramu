@@ -4,6 +4,7 @@ import { GrantSettings } from '../../components/GrantSettings'
 import { AccountSettings } from '../../components/AccountSettings'
 import { IdentitySettings } from '../../components/IdentitySettings'
 import { HostAddressSheet } from '../../components/HostAddressSheet'
+import { HostUnreachable } from '../../components/HostUnreachable'
 import { HostNames } from '../../components/HostNames'
 import { HostUpdates } from '../../components/HostUpdates'
 import { PairedDevices } from '../../components/PairedDevices'
@@ -20,7 +21,7 @@ import { font, space, useTheme, type Appearance, type TextSize } from '../../the
 import { counts, useStore, type Language } from '../../runtime/store'
 import { sectionById, settingsHref, settingsRouteFor, type SettingsSection } from '../../runtime/settingsModel'
 import { useHostSettings } from '../../runtime/useHostSettings'
-import { usePageHost } from '../../runtime/settingsPageHost'
+import { sectionScope, usePageHost } from '../../runtime/settingsPageHost'
 import { formatWhen } from '../../runtime/routineModel'
 import { translate } from '@ramu/shared/i18n'
 import { catalogEntryFor } from '@ramu/shared/settingsCatalog'
@@ -617,6 +618,9 @@ export default function SettingsSectionPage() {
     return <Redirect href={settingsHref(param, target ? String(target) : undefined)} />
   const id = section.id
   const note = desktopOnly[id]
+  const down = host.state.status === 'offline'
+  // Hosts and About list or name the host themselves, and a page about this phone needs none.
+  const blocked = down && section.scope === 'host' && sectionScope(id) !== 'device' && id !== 'remote' && id !== 'about'
   return (
     <Screen bg="window">
       <SettingsHeader
@@ -651,6 +655,26 @@ export default function SettingsSectionPage() {
             </Hint>
           </View>
         ) : null}
+        {blocked ? (
+          <HostUnreachable
+            hostId={shown}
+            onChoose={pageHost ? setPageHost : undefined}
+            message={
+              name
+                ? translate(
+                    language,
+                    "{0} is not reachable, so its settings can't be shown. Phone settings still work.",
+                    {
+                      0: name,
+                    },
+                  )
+                : translate(
+                    language,
+                    "This computer is not reachable, so its settings can't be shown. Phone settings still work.",
+                  )
+            }
+          />
+        ) : null}
         {id === 'appearance' ? <AppearancePage /> : null}
         {id === 'notifications' ? <Notifications host={host} name={name} locked={locked} /> : null}
         {id === 'remote' ? <Computers /> : null}
@@ -672,7 +696,7 @@ export default function SettingsSectionPage() {
         {id === 'devices' ? <TestDeviceSettings key={`TestDeviceSettings:${selected}`} hostId={selected} /> : null}
         {id === 'git' ? <HostingStatus key={`HostingStatus:${selected}`} hostId={selected} /> : null}
         {id === 'git' ? <ForgeAccounts key={`ForgeAccounts:${selected}`} hostId={selected} locked={locked} /> : null}
-        {id === 'agent-setup' ? <RulesSettings key={`RulesSettings:${selected}`} hostId={selected} /> : null}
+        {id === 'agent-setup' && !down ? <RulesSettings key={`RulesSettings:${selected}`} hostId={selected} /> : null}
         {id === 'agent-setup' ? (
           <EnvironmentSettings key={`EnvironmentSettings:${selected}`} hostId={selected} locked={locked} />
         ) : null}
@@ -697,7 +721,7 @@ export default function SettingsSectionPage() {
                 <ChevronRight size={16} color={c.text2} />
               </Row>
             </Card>
-            <MemoryList key={`MemoryList:${selected}`} hostId={selected} />
+            {down ? null : <MemoryList key={`MemoryList:${selected}`} hostId={selected} />}
           </>
         ) : null}
         {id === 'browser' ? <PullRequestLinks /> : null}

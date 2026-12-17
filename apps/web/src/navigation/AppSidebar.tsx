@@ -6,6 +6,7 @@ import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import {
   Blocks,
   CalendarClock,
+  Ellipsis,
   CircleDot,
   FileText,
   GitPullRequest,
@@ -17,7 +18,7 @@ import {
 import { RamuLogo, RamuMark } from '../Brand'
 import { formatKeys, NEW_CHAT_KEYS } from '../commands'
 import { t, useLanguage } from '../i18n'
-import { Menu } from '../Menu'
+import { Menu, type MenuEntry } from '../Menu'
 
 /** Customize sits at the rail's foot, above Usage and the hosts, since it sets up the work rather than holding it. */
 const FOOT_PLACES = ['customize'] as const
@@ -35,6 +36,10 @@ const PLACES: Partial<Record<Place, { label: string; Icon: ComponentType<{ size?
     artifacts: { label: 'Artifacts', Icon: FileText },
     customize: { label: 'Customize', Icon: Blocks },
   }
+
+/** The places the rail keeps in view; the rest wait behind its More button, still one keystroke (⌘ and their number) away. */
+const PRIMARY_PLACES: readonly Place[] = ['threads', 'needs-you', 'pulls']
+const MORE_PLACES: readonly Place[] = RAIL_SECTIONS.filter((place) => !PRIMARY_PLACES.includes(place))
 
 /** What the places say beside their names: threads at work, what waits on the person, pull requests waiting. */
 export interface PlaceCounts {
@@ -80,7 +85,8 @@ export function AppSidebar({
     <nav className="app-sidebar flex h-full min-h-0 min-w-0" aria-label={t('Sidebar')}>
       <div className="flex w-[52px] flex-none flex-col items-center gap-1 pt-0.5 pb-2">
         {collapsed && <RailTop onNewThread={onNewThread} onNewChat={onNewChat} onSearch={onSearch} />}
-        <PlaceIcons places={RAIL_SECTIONS} label={t('Places')} current={current} counts={counts} onPlace={onPlace} />
+        <PlaceIcons places={PRIMARY_PLACES} label={t('Places')} current={current} counts={counts} onPlace={onPlace} />
+        <MorePlaces current={current} onPlace={onPlace} />
         <span className="flex-1" />
         <PlaceIcons places={FOOT_PLACES} label={t('Setup')} current={current} counts={counts} onPlace={onPlace} />
         {footer}
@@ -294,6 +300,47 @@ function PlaceIcons({
         )
       })}
     </div>
+  )
+}
+
+/**
+ * The rail's More button: a small menu of the places used less often (Issues, Routines, Artifacts), each with its icon
+ * and shortcut. While one of them is on screen the button is filled, since no icon of its own shows it.
+ */
+function MorePlaces({ current, onPlace }: { current: Section | null; onPlace: (place: Place) => void }) {
+  useLanguage()
+  const items: MenuEntry[] = MORE_PLACES.flatMap((place) => {
+    const shown = PLACES[place]
+    if (!shown) return []
+    const { label, Icon } = shown
+    return [
+      {
+        key: place,
+        label: (
+          <span className="flex items-center gap-2">
+            <Icon size={15} strokeWidth={1.6} />
+            {t(label)}
+          </span>
+        ),
+        keys: formatKeys(`mod+${SECTIONS.indexOf(place) + 1}`),
+        selected: current === place,
+        onSelect: () => onPlace(place),
+      },
+    ]
+  })
+  const active = MORE_PLACES.includes(current as Place)
+  return (
+    <Menu
+      standard
+      label={t('More')}
+      icon={<Ellipsis size={16} strokeWidth={1.6} />}
+      items={items}
+      className={cn(
+        RAIL_BUTTON_CLASS,
+        'inline-flex items-center',
+        active && 'bg-(--selected) text-foreground hover:bg-(--selected)',
+      )}
+    />
   )
 }
 

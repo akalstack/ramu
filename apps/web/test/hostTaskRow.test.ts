@@ -469,12 +469,10 @@ it('ends a wide row’s second line with its state word in its colour, after its
   expect(row.props.className).not.toContain('task-state-word]:hidden')
 })
 
-it('marks an unread wide row with a dot, and leaves a read one without it', () => {
+it('marks an unread wide row with a heavier title only, with no dot', () => {
   const unread = renderToStaticMarkup(TaskRow({ task, projectName: 'ramu', wide: true }))
-  expect(unread).toMatch(/task-unread[^>]*aria-label="Unread"/)
-  state.store = { ...remoteStore(), unread: new Set() }
-  const read = renderToStaticMarkup(TaskRow({ task, projectName: 'ramu', wide: true }))
-  expect(read).not.toContain('task-unread')
+  expect(unread).not.toContain('task-unread')
+  expect(unread).toMatch(/task-title[^"]*font-medium/)
 })
 
 /** A part of a row's second line as an element's class, apart from the selectors that name it. */

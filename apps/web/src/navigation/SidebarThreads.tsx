@@ -9,7 +9,7 @@ import { Row } from '@/components/list-row'
 import { LoadingLine } from '@/components/loading-line'
 import { useLoadState } from '../lib/useLoadState'
 import { SearchField } from '@/components/search-field'
-import { ChevronRight, ListFilter } from '@/icons'
+import { ChevronRight, Folder, FolderOpen, ListFilter } from '@/icons'
 import { formatKeys } from '../commands'
 import { t, useLanguage } from '../i18n'
 import { Menu, type MenuEntry } from '../Menu'
@@ -45,7 +45,7 @@ import { errorText, isOlderServiceError } from '../lib/errors'
 import { invokerFor } from '../ipc'
 import { startedSplit, type StartedCountPart } from '@ramu/shared/chat/startedThreads'
 import { useFinishedUnopened } from './finishedThreads'
-import { SidebarThreadsSection } from './SidebarThreadsSection'
+import { SidebarThreadsSection, useSectionFolded } from './SidebarThreadsSection'
 import { setThreadFilters, useThreadFilters, type ThreadShow } from '../sidebar/threadFilters'
 import { PendingThreadsSection, SendingThreadRow } from '../composer/WaitingThreads'
 import { identityChoices, threadIdentity } from '@ramu/shared/identities'
@@ -422,7 +422,7 @@ function ThreadList({
         onNewThread={onNewThread}
       >
         {waiting}
-        <ThreadRows tasks={rest} {...props} />
+        <ProjectThreads tasks={rest} {...props} />
       </SidebarThreadsSection>
     </>
   )
@@ -501,8 +501,76 @@ function ThreadRow({
   )
 }
 
+/** How many threads a project lists before Show more. */
+const PROJECT_THREADS_SHOWN = 5
+
+/**
+ * The Threads section as Codex-style groups: pinned threads first as plain rows, then each project as a folder row with
+ * its threads one level in, capped, the rest behind Show more. A hand-sorted list stays one flat list, since a drag
+ * places every thread against all the others.
+ */
+function ProjectThreads({ tasks, ...props }: ListProps & { tasks: Task[] }) {
+  useLanguage()
+  const { sourceOf, many, selected, open, onReorder } = props
+  if (onReorder) return <ThreadRows tasks={tasks} {...props} />
+  const live = tasks.filter((task) => task.status !== 'archived')
+  const pinned = live.filter((task) => task.pinnedAt).sort((a, b) => b.pinnedAt! - a.pinnedAt!)
+  const groups = new Map<string, Task[]>()
+  for (const task of live) {
+    if (task.pinnedAt) continue
+    const key = `${sourceOf.get(task.id)?.host ?? ''}\n${task.projectId}`
+    groups.set(key, [...(groups.get(key) ?? []), task])
+  }
+  // The project holding the most recent work leads.
+  const ordered = [...groups.entries()].sort(
+    (a, b) => Math.max(...b[1].map((task) => task.lastActiveAt)) - Math.max(...a[1].map((task) => task.lastActiveAt)),
+  )
+  return (
+    <>
+      {pinned.length > 0 && (
+        <div role="group" aria-label={t('Pinned')} className="flex flex-col gap-0.5 pb-1">
+          <p className="m-0 px-2 pt-1 pb-0.5 text-caption text-muted-foreground">{t('Pinned')}</p>
+          {pinned.map((task) => (
+            <ThreadRow key={task.id} task={task} sourceOf={sourceOf} many={many} selected={selected} open={open} />
+          ))}
+        </div>
+      )}
+      {ordered.map(([key, group]) => (
+        <ProjectFolder key={key} folderKey={key} tasks={group} {...props} />
+      ))}
+    </>
+  )
+}
+
+/** One project: its folder row, which folds its threads away, and the threads under it. */
+function ProjectFolder({ folderKey, tasks, ...props }: ListProps & { folderKey: string; tasks: Task[] }) {
+  useLanguage()
+  const [folded, setFolded] = useSectionFolded(`ramu.project-folded:${folderKey}`)
+  const first = tasks[0]!
+  const source = props.sourceOf.get(first.id)
+  const name = (source && threadProjectName(source.projects, first.projectId)) ?? t('No project')
+  // The thread on screen keeps its project open, as a folded chat does.
+  const holdsSelected = tasks.some((task) => task.id === props.selected)
+  const shown = !folded || holdsSelected || !!props.query.trim()
+  return (
+    <div role="group" aria-label={name} className="flex flex-col gap-0.5">
+      <Row
+        height="nav"
+        lead={shown ? <FolderOpen size={15} aria-hidden /> : <Folder size={15} aria-hidden />}
+        title={name}
+        aria-expanded={shown}
+        className="hover:bg-(--row-hover) [&_.row-title]:text-muted-foreground"
+        onClick={() => setFolded(shown)}
+      />
+      {shown && <ThreadRows tasks={tasks} shown={PROJECT_THREADS_SHOWN} depth={1} {...props} />}
+    </div>
+  )
+}
+
 function ThreadRows({
   tasks,
+  shown = THREADS_SHOWN,
+  depth = 0,
   sourceOf,
   many,
   query,
@@ -511,7 +579,7 @@ function ThreadRows({
   sort,
   onReorder,
   fresh,
-}: ListProps & { tasks: Task[] }) {
+}: ListProps & { tasks: Task[]; shown?: number; depth?: number }) {
   useLanguage()
   const [more, setMore] = useState(false)
   const [doneOpen, setDoneOpen] = useState(false)
@@ -524,12 +592,23 @@ function ThreadRows({
     doneOpen,
     moreDone,
     sort,
-    shown: THREADS_SHOWN,
+    shown,
+    doneShown: shown < THREADS_SHOWN ? shown : undefined,
     fresh,
   })
   // Every row of a hand-sorted list is wrapped, so one that finishes keeps its place in the tree; done rows stay put.
   const thread = (task: Task, fixed = false) => {
-    const row = <ThreadRow key={task.id} task={task} sourceOf={sourceOf} many={many} selected={selected} open={open} />
+    const row = (
+      <ThreadRow
+        key={task.id}
+        task={task}
+        depth={depth}
+        sourceOf={sourceOf}
+        many={many}
+        selected={selected}
+        open={open}
+      />
+    )
     return onReorder ? (
       <SortableItem key={task.id} id={task.id} title={task.title} disabled={fixed}>
         {row}
@@ -540,7 +619,7 @@ function ThreadRows({
   }
   // A busy list shows its first few threads and the rest wait behind one row.
   const quiet = (key: string, title: string, onClick: () => void, opens?: boolean) => (
-    <QuietRow key={key} title={title} onClick={onClick} opens={opens} />
+    <QuietRow key={key} title={title} onClick={onClick} opens={opens} underChat={depth > 0} />
   )
   // One keyed list rather than one per section: a thread that finishes or starts again moves within it, so its row,
   // and a rename or delete dialog open from it, stay mounted instead of closing and reopening.

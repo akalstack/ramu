@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Blocks, BookOpen, Globe, Plug, type LucideIcon } from '@/icons'
 import { t, useLanguage } from '../i18n'
-import { useHost } from '../workspace/HostProvider'
+import { useHost, useHostConnection } from '../workspace/HostProvider'
+import { useHostSelection } from '../workspace/HostSelection'
+import { HostUnreachable } from '../workspace/HostUnreachable'
 import { invokeUncachedOn } from '../ipc'
 import { useHostRuntime } from '../workspace/workspace'
 import { ListRow, SectionList, useSectionActive } from '../navigation/SectionLayout'
@@ -95,6 +97,11 @@ export function CustomizePage() {
     if (target) setPage(target.section)
   }, [target])
   const counts = useTabCounts(page)
+  // Everything here is the host's own, so a host that is down leaves one notice and the other hosts to choose.
+  const { id: hostId } = useHost()
+  const connection = useHostConnection()
+  const down = connection.offline && !connection.connecting
+  const { select } = useHostSelection()
   // A link still waiting on its lists is dropped on leaving, so it never opens over another place later.
   const active = useSectionActive()
   useEffect(() => {
@@ -129,11 +136,20 @@ export function CustomizePage() {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="min-h-0 flex-1 overflow-y-auto scroll-fade-y">
           <div className="@container mx-auto flex w-full max-w-[920px] min-w-0 flex-col px-8 pt-6 pb-10">
-            <ChangeNotice page={page} />
-            {page === 'browse' && <BrowseSection plugin={asked?.plugin ?? null} onTaken={taken} onOpen={setPage} />}
-            {page === 'connectors' && <BuiltInConnectors open={item} add={add} onTaken={taken} />}
-            {page === 'mcp' && <McpSection open={item} add={addServer} onTaken={taken} />}
-            {page === 'skills' && (
+            {down && (
+              <HostUnreachable
+                hostId={hostId}
+                message={t("{0} is not reachable, so Customize can't be shown.", { 0: connection.name })}
+                onChoose={(host) => select(host, { kind: 'host' })}
+              />
+            )}
+            {!down && <ChangeNotice page={page} />}
+            {!down && page === 'browse' && (
+              <BrowseSection plugin={asked?.plugin ?? null} onTaken={taken} onOpen={setPage} />
+            )}
+            {!down && page === 'connectors' && <BuiltInConnectors open={item} add={add} onTaken={taken} />}
+            {!down && page === 'mcp' && <McpSection open={item} add={addServer} onTaken={taken} />}
+            {!down && page === 'skills' && (
               <>
                 <SkillsSection
                   onOpenConnectors={() => setPage('connectors')}

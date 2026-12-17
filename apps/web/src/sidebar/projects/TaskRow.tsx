@@ -601,13 +601,6 @@ export function TaskRow({
               (unread || emphasis === 'needs-you' || emphasis === 'failed') && 'font-medium',
             ),
           )}
-          {unread && (
-            <span
-              className="task-unread size-1.5 flex-none self-center rounded-full bg-foreground"
-              role="img"
-              aria-label={t('Unread')}
-            />
-          )}
           {beside && (
             <span className="task-place max-w-16 flex-none truncate text-caption text-(--text-3)">{beside}</span>
           )}
@@ -633,16 +626,9 @@ export function TaskRow({
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex h-5 min-w-0 items-baseline gap-1.5">
             {/* Bright while it is not done (at work, waiting its turn, asking or failed) and dim once it ended, except on
-                the row that is open; unread is the small dot, never brightness. */}
+                the row that is open; unread is a heavier title, never brightness. */}
             {title(
               cn('task-title min-w-0 flex-1 overflow-hidden whitespace-nowrap', titleTone, unread && 'font-medium'),
-            )}
-            {unread && (
-              <span
-                className="task-unread size-1.5 flex-none self-center rounded-full bg-foreground"
-                role="img"
-                aria-label={t('Unread')}
-              />
             )}
             {end}
             <span className={`${ROW_ACTIONS_CLASS} task-actions self-center`} hidden={viewOnly}>
@@ -914,7 +900,7 @@ function SubthreadsToggle({
 
 /**
  * The state word at the end of a thread row's second line, coloured when the thread needs the person, failed or works,
- * with what it is about (the request, the step) in its tooltip. A finished thread's unread dot says it all, and an idle
+ * with what it is about (the request, the step) in its tooltip. A finished thread's heavier title says it all, and an idle
  * one says nothing, as on the phone. A thread waiting its turn, or on threads it started that are still at work, says it
  * with its mark alone, whose tooltip gives its place in line or what it waits on, so a list of waiting threads does not
  * repeat one word; one of those threads asking the person or failing is said in words.

@@ -35,6 +35,7 @@ import { LoginBadge, useThreadLoginBadge } from '../../../models/LoginBadge'
 import { useOpenThreadMenu } from '../../../workspace/threadMenu'
 import { useReportBackMenu } from '../../../workspace/stopReporting'
 import { AGENT_HEADER_CLASS, AGENT_HEADER_COMPACT_CLASS, GHOST_TEXT_BUTTON_CLASS, ICON_BUTTON_CLASS } from '../styles'
+import { InSummary } from '../../../workspace/summarySlot'
 import { newHeaderFit, nextHeaderFit, rowContentWidth } from '../lib/headerFit'
 
 /**
@@ -167,6 +168,7 @@ export function AgentHeader({
   latestRequest,
   chat = false,
   onChangeModel,
+  summary = false,
 }: {
   history?: React.ReactNode
   /** The thread's goal chip, while it has one to show. */
@@ -207,6 +209,8 @@ export function AgentHeader({
   chat?: boolean
   /** Opens bulk model/login change for this chat and its nested threads. */
   onChangeModel?: () => void
+  /** Whether this thread is the one on screen, so its controls go into the summary card while it is open. */
+  summary?: boolean
 }) {
   useLanguage()
   const [row, compact] = useCompactHeader()
@@ -318,15 +322,18 @@ export function AgentHeader({
       data-compact={compact || undefined}
     >
       {history}
-      {goal}
-      {!chat && taskId && !readOnly && <CommitPushButton taskId={taskId} />}
-      {!chat && <SessionCheckpointButton sessionId={sessionId} />}
-      <ThreadOriginChip taskId={taskId} />
-      <ThreadFollowersChip taskId={taskId} />
-      <StartedThreadCounts taskId={taskId} />
+      {/* The thread's own controls live in the summary card, so this row stays calm. */}
+      <InSummary shown={summary}>
+        {goal}
+        {!chat && taskId && !readOnly && <CommitPushButton taskId={taskId} />}
+        {!chat && <SessionCheckpointButton sessionId={sessionId} />}
+        <ThreadOriginChip taskId={taskId} />
+        <ThreadFollowersChip taskId={taskId} />
+        <StartedThreadCounts taskId={taskId} />
+        <ThreadCostLine cost={cost} />
+        {login && <LoginBadge badge={login.badge} name={login.name} size={16} />}
+      </InSummary>
       <span className="grow flex-1 min-w-0 text-left" />
-      {!compact && <ThreadCostLine cost={cost} />}
-      {login && <LoginBadge badge={login.badge} name={login.name} size={16} className="mx-1" />}
       {pendingQuestionCount > 0 && (
         <Button
           variant="ghost"

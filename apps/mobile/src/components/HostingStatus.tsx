@@ -98,6 +98,8 @@ export function HostingStatus({ hostId }: { hostId: string }) {
             'Connect GitHub in Ramu on the host computer (Settings → Git → Hosting accounts). The phone never stores a GitHub token.',
           )
         : null
+  // Nothing was ever read from a host that is down: the page says so once.
+  if (!online && !summary) return null
   return (
     <>
       <SectionLabel>{t('GitHub on this host')}</SectionLabel>
@@ -111,7 +113,7 @@ export function HostingStatus({ hostId }: { hostId: string }) {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
               <BrandIcon brand="github" size={16} />
               <T style={{ flex: 1 }} accessibilityLiveRegion="polite" accessibilityRole={failed ? 'alert' : undefined}>
-                {!summary && !online ? t('Reconnect to check GitHub.') : words.connectionHeadline(summary, failed)}
+                {words.connectionHeadline(summary, failed)}
               </T>
             </View>
             {stale && summary ? (

@@ -8085,7 +8085,7 @@ for (const os of ['ios', 'android']) {
     assert.equal(titleOf({ status: 'failed' }).tone, undefined)
     assert.equal(titleOf({ hold: { kind: 'room', host: 'mac', position: 2 } }).tone, undefined)
     assert.deepEqual([titleOf({}).tone, titleOf({}).weight], ['text2', '600'])
-    // Finished and not viewed: the unread dot says it, with no check beside it.
+    // Finished and not viewed: its heavier title says it, with no check beside it.
     assert.ok(!nodes(ChatRow({ chat: placed })).some((node) => node.type === 'StatusGlyph'))
     // Nothing leads a title: it starts at the list's edge, also under a project, and the time has the mark's colour.
     const inset = () => [find(tree, 'Row').props.style].flat(Infinity).find((style) => style?.paddingLeft)?.paddingLeft
@@ -11705,7 +11705,7 @@ for (const os of ['ios', 'android']) {
         useStore: () => ({ language: 'en', selected: null, computers: [], mayUse: () => true }),
       },
       '../../runtime/useHostSettings': { useHostSettings: () => ({ state: { status: 'offline' } }) },
-      '../../runtime/settingsPageHost': { usePageHost: () => [undefined, () => {}] },
+      '../../runtime/settingsPageHost': { usePageHost: () => [undefined, () => {}], sectionScope: () => 'everywhere' },
     })
     const header = find(Section(), 'SettingsHeader')
     assert.equal(header.props.align, 'center')
@@ -11821,7 +11821,7 @@ for (const os of ['ios', 'android']) {
       '../../runtime/store': { useStore: () => store },
       '../../runtime/useHostSettings': { useHostSettings: () => host },
       // Every host, as the page opens.
-      '../../runtime/settingsPageHost': { usePageHost: () => [undefined, () => {}] },
+      '../../runtime/settingsPageHost': { usePageHost: () => [undefined, () => {}], sectionScope: () => 'everywhere' },
       '../../runtime/busyMode': phoneBehavior,
       '../../runtime/useScopedChoice': load('runtime/useScopedChoice.ts', os, {
         react: hooks.react,

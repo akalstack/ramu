@@ -83,14 +83,8 @@ export function IdentitySettings({ hostId, locked }: { hostId: string; locked: b
   const invoke = runtime.current.invoke
   // The identity being removed, while the person chooses where its projects go.
   const [removing, setRemoving] = useState<Identity | null>(null)
-  if (!snapshot)
-    return online ? (
-      <LoadingLine />
-    ) : (
-      <T tone="text2" style={{ padding: space.l }}>
-        {t('Reconnect this host to see its identities.')}
-      </T>
-    )
+  // A host that is down is said once, by the page.
+  if (!snapshot) return online ? <LoadingLine /> : null
   const { identities } = snapshot.settings
   const usedBy = (id: string) =>
     snapshot.projects.filter((entry) => entry.identityId === id).map((entry) => projectName(entry.projectId))

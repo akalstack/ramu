@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { pullRequestStage, threadSummary } from '@ramu/shared/chat/threadSummary'
 import { capSources } from '@ramu/shared/chat/threadSources'
+import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { GitBranch, GitPullRequest, ListChecks, Plug, Plus, Sparkles, Workflow } from '@/icons'
 import { showPullRequest } from '../git/PullRequestsPage'
-import { useGitChanges } from '../git/useGitChangeCount'
+import { useGitChangeCount, useGitChanges } from '../git/useGitChangeCount'
 import { formatLocale, t, useLanguage } from '../i18n'
 import { openChanges, openSources } from './panelOpen'
+import { setSummarySlot } from './summarySlot'
 import { useSourceGroups } from './useSourceCalls'
 import { setSummaryPane, useSummaryPane } from './summaryPane'
 import { useWorkspace } from './workspace'
@@ -24,6 +26,11 @@ export function ThreadSummary({ taskId, panelOpen }: { taskId: string; panelOpen
     () => threadSummary(taskId, ws.tasks, (entry) => entry.goalState).needsYou,
     [taskId, ws.tasks],
   )
+  const task = ws.task(taskId)
+  // Quiet marks for what the closed card holds: a running goal, changes not yet committed.
+  const bindings = (ws.bindings[taskId] ?? []).filter((binding) => !binding.folderOnly)
+  const uncommitted = useGitChangeCount(taskId, bindings) > 0
+  const goalRunning = task?.goalState?.status === 'active'
   const wasOpen = useRef(panelOpen)
   useEffect(() => {
     if (panelOpen && !wasOpen.current) setSummaryPane(false)
@@ -40,19 +47,28 @@ export function ThreadSummary({ taskId, panelOpen }: { taskId: string; panelOpen
       onClick={() => setSummaryPane(!open)}
     >
       <ListChecks data-icon="inline-start" />
-      {needsYou && (
+      {needsYou ? (
         <span
           role="status"
           aria-label={t('A started thread needs you')}
           className="absolute right-[3px] bottom-[3px] size-1.5 rounded-full bg-need pointer-events-none"
         />
-      )}
+      ) : goalRunning || uncommitted ? (
+        <span
+          role="status"
+          aria-label={goalRunning ? t('The goal is running') : t('Changes not committed')}
+          className={cn(
+            'absolute right-[3px] bottom-[3px] size-1.5 rounded-full pointer-events-none',
+            goalRunning ? '[background:var(--run)]' : 'bg-muted-foreground',
+          )}
+        />
+      ) : null}
     </Button>
   )
 }
 
 /** The summary beside the chat: what the thread changed, the threads it started and what it drew on. */
-export function SummaryPane({ taskId }: { taskId: string }) {
+export function SummaryPane({ taskId, overlay = false }: { taskId: string; overlay?: boolean }) {
   useLanguage()
   const ws = useWorkspace()
   const groups = useSourceGroups(taskId)
@@ -73,14 +89,19 @@ export function SummaryPane({ taskId }: { taskId: string }) {
   return (
     // The chat gives it a column; the card itself floats in it at the top, as the popover did, and is only as tall as it needs.
     <aside
-      className="summary-pane flex h-full w-[332px] flex-none flex-col items-stretch min-h-0 py-2 pr-2"
+      className={cn(
+        'summary-pane flex h-full w-[332px] flex-none flex-col items-stretch min-h-0 py-2 pr-2',
+        overlay && 'pointer-events-none absolute inset-y-0 right-0 z-10',
+      )}
       aria-label={t('Thread summary')}
     >
-      <div className="flex min-h-0 max-h-full flex-col rounded-(--radius-m) bg-popover text-popover-foreground ring-1 ring-foreground/10 shadow-md">
-        <header className="flex h-10 flex-none items-center px-3">
-          <h2 className="m-0 text-control font-medium">{t('Thread summary')}</h2>
-        </header>
-        <OverlayScrollArea className="min-h-0" contentClassName="px-1.5 pb-2">
+      <div className="pointer-events-auto flex min-h-0 max-h-full flex-col rounded-(--radius-m) bg-popover text-popover-foreground ring-1 ring-foreground/10 shadow-md">
+        <OverlayScrollArea className="min-h-0" contentClassName="px-2 py-2">
+          {/* The thread's goal, origin, commit and push and the like, drawn here by the chat (see summarySlot). */}
+          <div
+            ref={setSummarySlot}
+            className="summary-controls flex flex-col items-start gap-1 px-1 py-1 empty:hidden [&:not(:empty)]:mb-1 [&:not(:empty)]:border-b [&:not(:empty)]:border-(--line) [&_>_*]:max-w-full"
+          />
           {(bindings.length > 0 || pullRequest) && (
             <Section label={t('Changes')}>
               <Row
@@ -123,7 +144,7 @@ export function SummaryPane({ taskId }: { taskId: string }) {
           )}
           {summary.total > 0 && (
             <Section label={t('Started threads')}>
-              <p className="m-0 flex items-center gap-2 px-2 py-1.5 text-control">
+              <p className="m-0 flex items-center gap-2.5 px-2 py-2 text-[length:var(--font-chat)]">
                 <Workflow size={14} className="flex-none text-muted-foreground" aria-hidden="true" />
                 <span className="min-w-0 truncate tabular-nums">{threadLine}</span>
               </p>
@@ -165,7 +186,7 @@ export function SummaryPane({ taskId }: { taskId: string }) {
                   </Row>
                 ))}
                 {capped.hidden > 0 && (
-                  <Row icon={<span className="size-3.5" aria-hidden="true" />} onClick={openAll}>
+                  <Row icon={<span className="size-4" aria-hidden="true" />} onClick={openAll}>
                     <span className="text-muted-foreground">{t('View all')}</span>
                   </Row>
                 )}
@@ -180,9 +201,9 @@ export function SummaryPane({ taskId }: { taskId: string }) {
 
 function Section({ label, action, children }: { label: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <section aria-label={label} className="flex flex-col py-1 [&+&]:border-t [&+&]:border-(--line)">
+    <section aria-label={label} className="flex flex-col py-1.5 [&+&]:border-t [&+&]:border-(--line)">
       <div className="flex items-center justify-between pr-1">
-        <h3 className="m-0 px-2 pt-1 pb-0.5 text-caption font-normal text-muted-foreground">{label}</h3>
+        <h3 className="m-0 px-2 pt-2 pb-1 text-control font-medium text-muted-foreground">{label}</h3>
         {action}
       </div>
       {children}
@@ -194,8 +215,7 @@ function Row({ icon, onClick, children }: { icon: ReactNode; onClick: () => void
   return (
     <Button
       variant="ghost"
-      size="sm"
-      className="w-full justify-start gap-2 px-2 font-normal [&_svg]:text-muted-foreground"
+      className="h-9 w-full justify-start gap-2.5 px-2 text-[length:var(--font-chat)] font-normal [&_svg]:size-4 [&_svg]:text-muted-foreground"
       onClick={onClick}
     >
       {icon}
