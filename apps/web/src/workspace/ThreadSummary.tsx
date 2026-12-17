@@ -97,11 +97,8 @@ export function SummaryPane({ taskId, overlay = false }: { taskId: string; overl
     >
       <div className="pointer-events-auto flex min-h-0 max-h-full flex-col rounded-(--radius-m) bg-popover text-popover-foreground ring-1 ring-foreground/10 shadow-md">
         <OverlayScrollArea className="min-h-0" contentClassName="px-2 py-2">
-          {/* The thread's goal, origin, commit and push and the like, drawn here by the chat (see summarySlot). */}
-          <div
-            ref={setSummarySlot}
-            className="summary-controls flex flex-col items-start gap-1 px-1 py-1 empty:hidden [&:not(:empty)]:mb-1 [&:not(:empty)]:border-b [&:not(:empty)]:border-(--line) [&_>_*]:max-w-full"
-          />
+          {/* The thread's agent, usage, goal, origin, commit and push and the like, drawn here by the chat (see summarySlot). */}
+          <div ref={setSummarySlot} className="summary-controls flex flex-col empty:hidden" />
           {(bindings.length > 0 || pullRequest) && (
             <Section label={t('Changes')}>
               <Row
@@ -199,22 +196,37 @@ export function SummaryPane({ taskId, overlay = false }: { taskId: string; overl
   )
 }
 
-function Section({ label, action, children }: { label: string; action?: ReactNode; children: ReactNode }) {
+/** A titled group in the card. One whose content is empty (a goal this thread does not have) is not drawn. */
+export function Section({ label, action, children }: { label: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <section aria-label={label} className="flex flex-col py-1.5 [&+&]:border-t [&+&]:border-(--line)">
+    <section aria-label={label} className="flex flex-col py-1 [&:not(:has(.section-body_>_*))]:hidden">
       <div className="flex items-center justify-between pr-1">
-        <h3 className="m-0 px-2 pt-2 pb-1 text-control font-medium text-muted-foreground">{label}</h3>
+        <h3 className="m-0 px-2 pt-2 pb-1 text-caption font-medium text-muted-foreground">{label}</h3>
         {action}
       </div>
-      {children}
+      <div className="section-body flex flex-col items-stretch gap-0.5 [&_>_.header-fit]:self-start [&_>_*]:max-w-full">
+        {children}
+      </div>
     </section>
   )
 }
 
-function Row({ icon, onClick, children }: { icon: ReactNode; onClick: () => void; children: ReactNode }) {
+export function Row({
+  icon,
+  onClick,
+  pressed,
+  children,
+}: {
+  icon: ReactNode
+  onClick: () => void
+  /** Set for a row that toggles something open beside the chat. */
+  pressed?: boolean
+  children: ReactNode
+}) {
   return (
     <Button
       variant="ghost"
+      aria-pressed={pressed}
       className="h-9 w-full justify-start gap-2.5 px-2 text-[length:var(--font-chat)] font-normal [&_svg]:size-4 [&_svg]:text-muted-foreground"
       onClick={onClick}
     >

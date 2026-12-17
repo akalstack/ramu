@@ -12266,4 +12266,5 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Back to threads': 'Kembali ke thread',
   'Move {0} to More': 'Pindahkan {0} ke Lainnya',
   'Show {0} in sidebar': 'Tampilkan {0} di bilah samping',
+  Origin: 'Asal',
 }

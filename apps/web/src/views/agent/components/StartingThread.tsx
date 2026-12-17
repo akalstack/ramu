@@ -17,7 +17,6 @@ import { t as translate, useLanguage } from '../../../i18n'
 import type { StartingThread } from '../../../workspace/startingThreads'
 import { nextTurnDate } from '../lib/derive'
 import { COMPOSER_DOCK_CLASS, LIVE_ITEM_CLASS, TRANSCRIPT_COLUMN_CLASS, TRANSCRIPT_VIEWPORT_CLASS } from '../styles'
-import { StartingAgentHeader } from './AgentHeader'
 import { SentMessage } from './PendingSubmission'
 import { TurnDate } from './TranscriptTurn'
 
@@ -94,7 +93,6 @@ export function StartingThreadView({
   useLanguage()
   return (
     <div className="flex flex-col flex-1 min-h-0 min-w-0">
-      <StartingAgentHeader />
       <StartingTranscript thread={thread} />
       {failure && (
         <div role="alert" className={`${TRANSCRIPT_COLUMN_CLASS} flex items-start gap-2 pb-3 text-control`}>

@@ -102,12 +102,6 @@ export const AGENT_HEADER_CLASS =
   'agent-header [&_.path]:flex-1 [&:not(:has(>_:not(.grow)))]:hidden [&_.grow]:hidden [&_.state]:mr-auto [&_.small]:gap-1.5 [&_.small]:text-muted-foreground [&_>_*]:flex-none [&_>_*]:whitespace-nowrap flex items-center flex-none text-control min-w-0 justify-end h-auto min-h-[36px] p-[4px_10px_0] gap-1.5 flex-nowrap overflow-hidden pb-1'
 
 /**
- * The header row while the thread is too narrow for it in full: chips show their icon and counts, with their words kept
- * for screen readers and the tooltip, and items marked `header-fit` truncate to make room.
- */
-export const AGENT_HEADER_COMPACT_CLASS = '[&_.header-label]:sr-only [&_>_.header-fit]:min-w-0 [&_>_.header-fit]:shrink'
-
-/**
  * The transcript's scrolling area and its reading column. The column is padded 12px above, rows 14px apart; below it is
  * the strip the scroll-to-latest button rests in.
  */

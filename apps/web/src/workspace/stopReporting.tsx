@@ -9,8 +9,7 @@ import { t } from '../i18n'
 import { notifyError } from '../chat/Notifications'
 import { errorText } from '../lib/errors'
 import type { ramu } from '../ipc'
-import { useWorkspace, type WorkspaceApi } from './workspace'
-import { useHost } from './HostProvider'
+import type { WorkspaceApi } from './workspace'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 
 /**
@@ -44,16 +43,6 @@ export function reportBackEntries(task: Task, invoke: typeof ramu.invoke, canWri
       },
     },
   ]
-}
-
-/**
- * The thread menu's report-back part: who the thread reports to with **Stop reporting back**, and **Follow in chat…**,
- * which sends its reports to one of the person's chats or, through a searchable dialog, to another thread.
- */
-export function useReportBackMenu(taskId: string | undefined): { entries: MenuEntry[]; dialog: ReactNode } {
-  const ws = useWorkspace()
-  const { invoke } = useHost()
-  return useFollowMenu(taskId ? ws.task(taskId) : undefined, ws, invoke)
 }
 
 /**
