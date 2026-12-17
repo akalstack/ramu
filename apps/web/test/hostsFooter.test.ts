@@ -62,8 +62,7 @@ const computer = (id: string, name: string, status: Computer['status'], running 
   local: id === 'local',
   url: null,
 })
-const render = () =>
-  renderToStaticMarkup(createElement(HostsFooter, { collapsed: false, onUsage() {}, onSettings() {} }))
+const render = () => renderToStaticMarkup(createElement(HostsFooter, { onUsage() {}, onSettings() {} }))
 
 beforeEach(() => {
   state.account = null
@@ -110,7 +109,7 @@ it('lists paired phones, not paired computers or hosts', () => {
   expect(html).not.toContain('Cloud box')
 })
 
-it('holds phone pairing, managing hosts and Settings with who is signed in, leaving Usage and limits to the rail', () => {
+it('holds phone pairing, managing hosts and Settings with who is signed in, showing Usage and limits only near a limit', () => {
   state.computers = [computer('local', 'MacBook', 'connected')]
   state.account = {
     signedIn: true,
@@ -123,7 +122,7 @@ it('holds phone pairing, managing hosts and Settings with who is signed in, leav
 })
 
 const renderRail = (usageOpen = false) =>
-  renderToStaticMarkup(createElement(HostsFooter, { collapsed: true, usageOpen, onUsage() {}, onSettings() {} }))
+  renderToStaticMarkup(createElement(HostsFooter, { usageOpen, onUsage() {}, onSettings() {} }))
 const reading = (usedPercent: number, status: UsageReading['status'] = 'ok'): UsageReading => ({
   provider: 'claude-code',
   window: 'weekly',
@@ -132,23 +131,15 @@ const reading = (usedPercent: number, status: UsageReading['status'] = 'ok'): Us
   updatedAt: 0,
 })
 
-it('puts a Usage and limits shortcut in the rail, filled while that view is open', () => {
-  state.computers = [computer('local', 'MacBook', 'connected')]
-  expect(render()).not.toContain('hosts-usage')
-  const html = renderRail()
-  expect(html).toMatch(/aria-label="Usage and limits" aria-pressed="false" title="Usage and limits"/)
-  expect(html.indexOf('hosts-usage')).toBeLessThan(html.indexOf('hosts-pill'))
-  expect(renderRail(true)).toContain('aria-pressed="true"')
-})
-
-it('marks the rail shortcut while a provider is close to or at its limit', () => {
+it('shows the Usage and limits gauge only while a provider is close to or at its limit', () => {
   state.computers = [computer('local', 'MacBook', 'connected')]
   state.usage = [reading(40)]
-  expect(renderRail()).not.toContain('usage-warning')
+  expect(renderRail()).not.toContain('hosts-usage')
   for (const usage of [[reading(40), reading(75)], [reading(10, 'limited')]]) {
     state.usage = usage
     const html = renderRail()
     expect(html).toContain('usage-warning')
     expect(html).toContain('aria-description="A provider is close to or at its limit"')
+    expect(renderRail(true)).toContain('aria-pressed="true"')
   }
 })

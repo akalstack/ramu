@@ -1,5 +1,5 @@
 // Back and Forward through what this window showed: the mouse's side buttons, ⌘[ and ⌘], and a three-finger swipe.
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { HostDestination } from '@ramu/shared/hostOverview'
 import { ramu } from '../ipc'
 import { publishedStore, type WorkspaceApi } from '../workspace/workspace'
@@ -23,9 +23,9 @@ export function useNavHistory({
   ws: WorkspaceApi
   location: NavLocation
   select: (host: string, destination: HostDestination) => void
-}): { back(): void; forward(): void; backOr(fallback: () => void): void } {
+}): { back(): void; forward(): void; backOr(fallback: () => void): void; canBack: boolean; canForward: boolean } {
   const { host, sidebar, taskId } = location
-  useEffect(() => history.record({ host, sidebar, taskId }), [host, sidebar, taskId])
+  const [can, setCan] = useState({ back: false, forward: false })
 
   const latest = useRef({ ws, host, select })
   latest.current = { ws, host, select }
@@ -38,6 +38,10 @@ export function useNavHistory({
     },
     go: (entry: NavLocation | null) => {
       if (!entry) return
+      setCan({
+        back: history.can(-1, travel.current.usable),
+        forward: history.can(1, travel.current.usable),
+      })
       const { ws: store, host: shown, select: open } = latest.current
       if (entry.host === shown) return store.showSection(entry.sidebar, entry.taskId)
       open(entry.host, destinationOf(entry))
@@ -46,6 +50,11 @@ export function useNavHistory({
     back: () => travel.current.go(history.back(travel.current.usable)),
     forward: () => travel.current.go(history.forward(travel.current.usable)),
   })
+
+  useEffect(() => {
+    history.record({ host, sidebar, taskId })
+    setCan({ back: history.can(-1, travel.current.usable), forward: history.can(1, travel.current.usable) })
+  }, [host, sidebar, taskId])
 
   useEffect(() => {
     const { back, forward } = travel.current
@@ -62,6 +71,8 @@ export function useNavHistory({
     }
   }, [])
   return {
+    canBack: can.back,
+    canForward: can.forward,
     back: () => travel.current.back(),
     forward: () => travel.current.forward(),
     // Back, or `fallback` when this window has nothing to go back to.

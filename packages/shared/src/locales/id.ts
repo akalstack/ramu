@@ -12132,7 +12132,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Add a source': 'Tambah sumber',
   'View all': 'Lihat semua',
   'No sources used yet': 'Belum ada sumber yang dipakai',
-  'Connectors, MCP servers and skills this thread calls will be listed here.': 'Konektor, server MCP, dan skill yang dipanggil thread ini akan tercantum di sini.',
+  'Connectors, MCP servers and skills this thread calls will be listed here.':
+    'Konektor, server MCP, dan skill yang dipanggil thread ini akan tercantum di sini.',
   '{0} calls': '{0} panggilan',
   'Call {0}': 'Panggilan {0}',
   'No result was kept for this call.': 'Tidak ada hasil yang disimpan untuk panggilan ini.',
@@ -12221,8 +12222,16 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No other linked host is reachable right now.': 'Tidak ada host tertaut lain yang bisa dijangkau saat ini.',
   'No other host is linked.': 'Tidak ada host lain yang tertaut.',
   'Choose another host': 'Pilih host lain',
-  "{0} is not reachable, so its settings can't be shown.": '{0} tidak bisa dijangkau, jadi pengaturannya tidak bisa ditampilkan.',
-  "{0} is not reachable, so Customize can't be shown.": '{0} tidak bisa dijangkau, jadi Sesuaikan tidak bisa ditampilkan.',
-  "{0} is not reachable, so its devices can't be shown.": '{0} tidak bisa dijangkau, jadi perangkatnya tidak bisa ditampilkan.',
-  'Choosing another host discards the unsaved change.': 'Memilih host lain akan membuang perubahan yang belum tersimpan.',
+  "{0} is not reachable, so its settings can't be shown.":
+    '{0} tidak bisa dijangkau, jadi pengaturannya tidak bisa ditampilkan.',
+  "{0} is not reachable, so Customize can't be shown.":
+    '{0} tidak bisa dijangkau, jadi Sesuaikan tidak bisa ditampilkan.',
+  "{0} is not reachable, so its devices can't be shown.":
+    '{0} tidak bisa dijangkau, jadi perangkatnya tidak bisa ditampilkan.',
+  'Choosing another host discards the unsaved change.':
+    'Memilih host lain akan membuang perubahan yang belum tersimpan.',
+  'Customize sidebar': 'Atur bilah samping',
+  'Back to threads': 'Kembali ke thread',
+  'Move {0} to More': 'Pindahkan {0} ke Lainnya',
+  'Show {0} in sidebar': 'Tampilkan {0} di bilah samping',
 }

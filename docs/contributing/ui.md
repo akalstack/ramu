@@ -137,7 +137,7 @@ Every visible string goes through `t()` with an Indonesian translation ([Localiz
 
 ## Navigation
 
-Every desktop section has the same three columns: the icon rail of places (`navigation/AppSidebar.tsx`, with the hosts footer from `navigation/HostsFooter.tsx` at its foot), then the section's list column (`navigation/SectionLayout.tsx`), then its content in the center. A place's own list and filters go in the list column, never in the rail, so a person always finds them in the same spot. A thread opens only in Threads, beside the thread list, wherever it is opened from (`navigation/openThread.ts`); no other section shows a thread in its center or a second list beside one.
+The desktop has one sidebar (`navigation/AppSidebar.tsx`: places as rows above the threads, the hosts footer from `navigation/HostsFooter.tsx` at its foot) and the section's content beside it. A place with a list of its own (`navigation/SectionLayout.tsx`) draws it where the threads are, under **Back to threads**, never as another column. A thread opens only in Threads, wherever it is opened from (`navigation/openThread.ts`); no other section shows a thread in its center or a second list beside one.
 
 ## Command palette
 

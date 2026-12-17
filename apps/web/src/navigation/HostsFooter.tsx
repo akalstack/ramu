@@ -20,19 +20,16 @@ const openSettings = (section: string) =>
   window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section } }))
 
 /**
- * The sidebar's foot: where the work runs. Its pill says how many hosts are online and opens one popover with each
- * host's status, the paired phones and Connect a phone, managing hosts, and Settings (with the account
- * signed in). Settings also keeps its own gear beside the pill, since it is opened often. Usage and limits is the rail's
- * gauge above the pill, so a limit coming up is one click and one glance away.
+ * The sidebar's foot: who is signed in and where the work runs. The row opens one popover with each host's status, the
+ * paired phones and Connect a phone, managing hosts, and Settings. Settings also keeps its own gear beside it, since it is
+ * opened often, and Usage and limits shows its gauge there while a provider is close to or at its limit.
  */
 export function HostsFooter({
-  collapsed,
   usageOpen = false,
   onUsage,
   onSettings,
 }: {
-  collapsed: boolean
-  /** Usage and limits is on screen, so its rail icon is filled like the rail's places. */
+  /** Usage and limits is on screen, so its gauge is filled. */
   usageOpen?: boolean
   onUsage: () => void
   onSettings: () => void
@@ -40,6 +37,8 @@ export function HostsFooter({
   useLanguage()
   const [open, setOpen] = useState(false)
   const computers = useComputers()?.computers ?? []
+  const account = useOwnAccount()
+  const user = account?.signedIn ? account.user : null
   const hosts = computers.length ? computers : null
   const online = hosts ? hosts.filter((computer) => computer.status === 'connected').length : 1
   const total = hosts?.length ?? 1
@@ -51,63 +50,35 @@ export function HostsFooter({
     setOpen(false)
     then()
   }
-  const dot = (
-    <span
-      className={cn(
-        'size-2 flex-none rounded-full',
-        allOnline ? 'bg-(--ok)' : online ? 'bg-need' : 'bg-muted-foreground',
-      )}
-      aria-hidden="true"
-    />
-  )
   return (
-    <div
-      className={cn(
-        'hosts-footer flex items-center gap-1 border-t border-line pt-2',
-        collapsed && 'flex-col border-t-0',
-      )}
-    >
-      {collapsed && <UsageShortcut open={usageOpen} onClick={onUsage} />}
+    <div className="hosts-footer flex items-center gap-1 border-t border-line pt-2">
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           render={
             <Button
               variant="ghost"
-              className={cn(
-                'hosts-pill h-8 min-w-0 justify-start gap-2 rounded-(--radius-row) border-transparent bg-transparent px-2 text-control font-normal text-foreground hover:bg-(--row-hover) aria-expanded:bg-(--selected)',
-                collapsed ? 'size-9 justify-center p-0 text-muted-foreground hover:text-foreground' : 'flex-1',
-              )}
+              className="hosts-pill h-9 min-w-0 flex-1 justify-start gap-2 rounded-(--radius-row) border-transparent bg-transparent px-2 text-control font-normal text-foreground hover:bg-(--row-hover) aria-expanded:bg-(--selected)"
               aria-label={t('Hosts: {0}, {1}', { 0: summary, 1: state })}
               title={t('Hosts, usage and phones')}
             />
           }
         >
-          {collapsed ? (
-            // In the rail: the computer, as the rail's other places show their icon, with whether the hosts are online
-            // as a small dot on its corner, the way the rail marks what waits.
-            <span className="relative flex">
+          <span className="relative flex flex-none text-muted-foreground">
+            {user ? (
+              <AccountAvatar user={user} size={22} />
+            ) : (
               <DeviceIcon name={total === 1 ? summary : ''} size={16} />
-              <span
-                className={cn(
-                  'absolute -right-1 -bottom-0.5 size-2 rounded-full [box-shadow:0_0_0_2px_var(--window)]',
-                  allOnline ? 'bg-(--ok)' : online ? 'bg-need' : 'bg-muted-foreground',
-                )}
-                aria-hidden="true"
-              />
-            </span>
-          ) : (
-            dot
-          )}
-          {!collapsed && (
-            <>
-              <span className="min-w-0 truncate">{summary}</span>
-              <span
-                className={cn('flex-none text-caption tabular-nums', allOnline ? 'text-muted-foreground' : 'text-need')}
-              >
-                {state}
-              </span>
-            </>
-          )}
+            )}
+            <span
+              className={cn(
+                'absolute -right-1 -bottom-0.5 size-2 rounded-full [box-shadow:0_0_0_2px_var(--window)]',
+                allOnline ? 'bg-(--ok)' : online ? 'bg-need' : 'bg-muted-foreground',
+              )}
+              aria-hidden="true"
+            />
+          </span>
+          <span className="min-w-0 truncate">{user ? user.name || user.email : summary}</span>
+          {!allOnline && <span className="flex-none text-caption text-need tabular-nums">{state}</span>}
         </PopoverTrigger>
         <PopoverContent
           side="top"
@@ -141,6 +112,7 @@ export function HostsFooter({
           <SettingsButton onClick={close(onSettings)} />
         </PopoverContent>
       </Popover>
+      <UsageShortcut open={usageOpen} onClick={onUsage} />
       <Button
         variant="ghost"
         size="icon-sm"
@@ -155,30 +127,29 @@ export function HostsFooter({
   )
 }
 
-/** The rail's gauge for Usage and limits, with a warning dot while any provider is close to or at its limit. */
+/** The gauge for Usage and limits, shown only while a provider is close to or at its limit. */
 function UsageShortcut({ open, onClick }: { open: boolean; onClick: () => void }) {
   const nearLimit = useProviderPeaks(useVisibleUsage()).some(({ peak }) => usageTone(peak) !== 'ok')
+  if (!nearLimit) return null
   const label = t('Usage and limits')
   return (
     <Button
       variant="ghost"
       size="icon-sm"
       className={cn(
-        'hosts-usage relative size-9 flex-none justify-center overflow-visible rounded-(--radius-row) border-transparent bg-transparent p-0 text-muted-foreground hover:bg-(--row-hover) hover:text-foreground',
+        'hosts-usage relative size-8 flex-none justify-center overflow-visible rounded-(--radius-row) border-transparent bg-transparent p-0 text-muted-foreground hover:bg-(--row-hover) hover:text-foreground',
         open && 'bg-(--selected) text-foreground hover:bg-(--selected)',
       )}
       aria-label={label}
       aria-pressed={open}
-      aria-description={nearLimit ? t('A provider is close to or at its limit') : undefined}
+      aria-description={t('A provider is close to or at its limit')}
       onClick={onClick}
     >
       <Gauge size={16} strokeWidth={1.6} />
-      {nearLimit && (
-        <span
-          className="usage-warning pointer-events-none absolute top-1.5 right-1.5 size-1.5 rounded-full bg-need [box-shadow:0_0_0_2px_var(--window)]"
-          aria-hidden="true"
-        />
-      )}
+      <span
+        className="usage-warning pointer-events-none absolute top-1.5 right-1.5 size-1.5 rounded-full bg-need [box-shadow:0_0_0_2px_var(--window)]"
+        aria-hidden="true"
+      />
     </Button>
   )
 }

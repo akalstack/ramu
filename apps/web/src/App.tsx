@@ -39,7 +39,7 @@ import {
 import { buildCommands, formatKeys, useKeybindings } from './commands'
 import { applyShortcutOverrides, useShortcutOverrides } from './shortcutOverrides'
 import { useOpenThreadMenu } from './workspace/threadMenu'
-import { AppSidebar, SidebarTitle } from './navigation/AppSidebar'
+import { AppSidebar, TitleNav } from './navigation/AppSidebar'
 import { useChatHost } from './navigation/SidebarChats'
 import { ramuHosts } from './navigation/hostGroups'
 import { ownHostId } from './hosts'
@@ -228,14 +228,17 @@ function Shell() {
   const [createRoutineRequested, setCreateRoutineRequested] = useState(false)
   const [palette, setPalette] = useState<PaletteMode | null>(null)
   const [sidebarHidden, setSidebarHidden] = useState(false)
-  const [listColumn, setListColumn] = useState<HTMLElement | null>(null)
-  // Every section is the rail, its list and its content. A thread shows in the center only in Threads, wherever it was
+  // A place's own list draws in the sidebar, or beside the page while the sidebar is hidden.
+  const [sidebarColumn, setSidebarColumn] = useState<HTMLElement | null>(null)
+  const [pageColumn, setPageColumn] = useState<HTMLElement | null>(null)
+  // The notification bell draws in the sidebar's header, or in the window bar while the sidebar is hidden.
+  const [bellSlot, setBellSlot] = useState<HTMLElement | null>(null)
+  // Every section is the sidebar and its content. A thread shows in the center only in Threads, wherever it was
   // opened from; every other section draws its own center.
   const section = sectionOf(ui.sidebar)
   const landing = ui.sidebar === 'projects' && !ui.activeTaskId
   const threadShown = showsThread(ui, !!ws.composing)
-  // An open thread takes the whole pane, as in the thread mockup: Work's list column steps aside and stays mounted, so
-  // going back finds its filters and scroll where they were.
+  // An open thread takes the whole pane, so Esc leaves it.
   const threadFillsPane = section === 'threads' && threadShown && !ws.composing && !!ui.activeTaskId
   const pageShown = !threadShown
   // A shown thread's chat column holds its title bar, so the workspace panel beside it runs from the window's top.
@@ -252,7 +255,7 @@ function Shell() {
   })
   // Esc, like ⌘[, goes back from a thread that fills the pane; with nothing to go back to it opens Work's list.
   useEscapeLeavesThread(threadFillsPane, () => navHistory.backOr(() => ws.showSection('projects', null)))
-  // In a narrow window the list column folds away and the sidebar toggle brings it back over the same space.
+  // In a narrow window the sidebar folds away and its toggle brings it back over the same space.
   const narrow = useNarrowWindow()
   const [narrowOpen, setNarrowOpen] = useState(false)
   const sidebarCollapsed = narrow ? !narrowOpen : sidebarHidden
@@ -771,10 +774,6 @@ function Shell() {
       </Button>
     </nav>
   )
-  // Threads at work on every connected host, for Work's line in the sidebar.
-  const runningEverywhere = computers?.computers.length
-    ? computers.computers.reduce((sum, computer) => sum + (computer.status === 'connected' ? computer.running : 0), 0)
-    : ws.tasks.filter((task) => task.status === 'running').length
   const openSettings = () => {
     setSettingsSection('appearance')
     // What an earlier link asked for is not asked for again.
@@ -789,9 +788,8 @@ function Shell() {
   const searchEverywhere = () => setPalette('all')
   const sidebar = (
     <AppSidebar
-      collapsed={sidebarCollapsed}
       current={section}
-      counts={{ running: runningEverywhere, needsYou: badges['needs-you'], pullRequests: badges.pulls }}
+      counts={{ needsYou: badges['needs-you'], pullRequests: badges.pulls }}
       onPlace={(place) => {
         closeResources()
         showSection(place)
@@ -799,10 +797,11 @@ function Shell() {
       onNewThread={newThread}
       onNewChat={startChat}
       onSearch={searchEverywhere}
+      bellSlot={setBellSlot}
+      listSlot={setSidebarColumn}
       threads={<SidebarThreads onNewThread={newThread} />}
       footer={
         <HostsFooter
-          collapsed
           usageOpen={usageOpen}
           onUsage={() => {
             closeResources()
@@ -832,7 +831,7 @@ function Shell() {
       ) : (
         <PanelLeftClose size={16} strokeWidth={1.6} />
       )}
-      {sidebarCollapsed && section === 'threads' && badge(attentionChats)}
+      {sidebarCollapsed && badge(badges['needs-you'] || attentionChats)}
     </Button>
   )
 
@@ -846,13 +845,13 @@ function Shell() {
   )
 
   return (
-    <ListColumnProvider column={listColumn}>
+    <ListColumnProvider column={sidebarCollapsed ? pageColumn : sidebarColumn}>
       <WaitingThreadsProvider items={needsYouItems}>
         <div
           onPointerDownCapture={(event) => {
             if ((event.target as HTMLElement).closest('[role="separator"]')) cancelPanelMotion()
           }}
-          className={`shell relative h-full bg-window [--titlebar-h:44px] [--nav-width:var(--sidebar-w,_340px)] ${sidebarCollapsed ? ' no-sidebar' : ''}`}
+          className={`shell relative h-full bg-window [--titlebar-h:44px] [--collapsed-lead:calc(var(--window-controls-inset,_0px)_+_232px)] [--nav-width:var(--sidebar-w,_340px)] ${sidebarCollapsed ? ' no-sidebar' : ''}`}
           style={{ '--sidebar-w': `${expandedWidth}px`, '--nav-width': `${navWidth}px` } as React.CSSProperties}
         >
           <div
@@ -861,14 +860,22 @@ function Shell() {
             <div
               className="sidebar-titlebar @container flex flex-none items-center gap-1 min-w-0 h-full pr-2 pl-[max(16px,_calc(var(--window-controls-inset,_0px)_+_8px))]"
               style={{
-                // Folded to its rail, the slot still fits the window's controls and the sidebar toggle beside them.
-                width: sidebarCollapsed ? 'calc(var(--window-controls-inset, 0px) + 52px)' : 'var(--nav-width)',
+                // With the sidebar hidden, the slot still fits the window's controls and the buttons beside them.
+                width: sidebarCollapsed ? 'var(--collapsed-lead)' : 'var(--nav-width)',
               }}
             >
-              {!sidebarCollapsed && (
-                <SidebarTitle onNewThread={newThread} onNewChat={startChat} onSearch={searchEverywhere} />
-              )}
-              <div className="ml-auto flex items-center">{sidebarToggle}</div>
+              <TitleNav
+                toggle={sidebarToggle}
+                collapsed={sidebarCollapsed}
+                canBack={navHistory.canBack}
+                canForward={navHistory.canForward}
+                onBack={navHistory.back}
+                onForward={navHistory.forward}
+                onNewThread={newThread}
+                onNewChat={startChat}
+                onSearch={searchEverywhere}
+                bellSlot={setBellSlot}
+              />
             </div>
             {inChatHeader ? null : pageShown ? (
               <header className="task-header [&_button]:[-webkit-app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_.chat-switch-btn:hover_.header-secondary]:text-muted-foreground [&_.header-center]:flex [&_.header-center]:items-center [&_.header-center]:gap-2 [&_.header-center]:flex-1 [&_.header-center]:min-w-0 [&_.header-center]:overflow-hidden [&::after]:[content:''] [&::after]:flex-1 [&_.header-title]:relative [&_.header-title]:top-[-1px] [&_.header-title]:leading-[20px] [&_.header-secondary]:relative [&_.header-secondary]:top-[-1px] [&_.header-secondary]:leading-[20px] [&_.header-meta]:relative [&_.header-meta]:top-[-1px] [&_.header-meta]:leading-[20px] [&_.header-meta]:shrink-0 [&_.header-meta]:max-w-[25%] [&_.header-meta]:overflow-hidden [&_.header-meta]:text-ellipsis [&_.chat-switch-btn]:justify-start [&_.chat-switch-btn]:w-[fit-content] [&_.chat-switch-btn]:max-w-[none] [&_.chat-switch-btn]:flex-initial [&_.chat-switch-btn_.header-title]:flex-initial [&_.chat-switch-btn_.header-title]:min-w-0 [&_.chat-switch-btn_.header-title]:max-w-[none] [&_.chat-switch-btn_.header-title]:text-left [&_.chat-switch-btn_.header-secondary]:flex-initial [&_.chat-switch-btn_.header-secondary]:min-w-0 [&_.chat-switch-btn_.header-secondary]:max-w-[none] [&_.chat-switch-btn_.header-secondary]:text-left [&:has(.workspace-tool-buttons)::after]:hidden [&_.workspace-tool-buttons]:ml-auto [&_.header-center_>_svg]:flex-none [&_.header-center_.chat-switch-btn]:max-w-full [&_.header-center_.chat-switch-btn]:min-w-0 flex-none flex items-center gap-2.5 p-[0_12px_0_16px] [-webkit-app-region:drag] min-w-0 h-[46px] [border-bottom-color:var(--line)] [border-bottom:0]"></header>
@@ -892,7 +899,7 @@ function Shell() {
                 panelRef={sidebarPanel}
                 groupResizeBehavior="preserve-pixel-size"
                 collapsible
-                collapsedSize={52}
+                collapsedSize={0}
                 minSize={SIDEBAR_WIDTH_RANGE[0]}
                 maxSize={SIDEBAR_WIDTH_RANGE[1]}
                 defaultSize={sidebarWidth}
@@ -902,7 +909,7 @@ function Shell() {
                   id="workspace-sidebar"
                   className="sidebar flex flex-col min-w-0 min-h-0 overflow-hidden mt-[var(--titlebar-h)] h-[calc(100%_-_var(--titlebar-h))] bg-transparent"
                 >
-                  {sidebar}
+                  {!sidebarCollapsed && sidebar}
                 </aside>
               </ResizablePanel>
               {!sidebarCollapsed && (
@@ -918,17 +925,17 @@ function Shell() {
               <ResizablePanel id="main" minSize={360}>
                 {/* One pixel in from the panel's edge, so the outline drawn around it isn't cut off down its left side. */}
                 <main
-                  className={`main flex flex-col min-w-0 min-h-0 overflow-hidden ml-px mr-[var(--island-gap)] bg-surface rounded-(--radius-m) [box-shadow:var(--shadow-1)] ${inChatHeader ? 'mt-[var(--island-gap)] h-[calc(100%_-_2_*_var(--island-gap))]' : 'mt-[var(--titlebar-h)] h-[calc(100%_-_var(--titlebar-h)_-_var(--island-gap))]'}`}
+                  className={`main flex flex-col min-w-0 min-h-0 overflow-hidden ${sidebarCollapsed ? 'ml-(--island-gap)' : 'ml-px'} mr-[var(--island-gap)] bg-surface rounded-(--radius-m) [box-shadow:var(--shadow-1)] ${inChatHeader ? 'mt-[var(--island-gap)] h-[calc(100%_-_2_*_var(--island-gap))]' : 'mt-[var(--titlebar-h)] h-[calc(100%_-_var(--titlebar-h)_-_var(--island-gap))]'}`}
                   // The bar of the chat and of the workspace panel beside it: the window's title bar less the gap above the island.
                   style={
                     { '--pane-bar-h': inChatHeader ? 'calc(var(--titlebar-h) - 10px)' : '40px' } as React.CSSProperties
                   }
                 >
                   <div key={`task-area:${shownHost}`} className="task-area relative flex-1 min-h-0 flex">
-                    {/* Each place's own list (Work's threads, pull requests, routines…) draws into this column at the
-                    page's start; it shows only while the place on screen has one, so the sidebar never changes. */}
+                    {/* With the sidebar hidden, a place's own list (Customize's) draws into this column at the page's
+                    start; it shows only while the place on screen has one. */}
                     <div
-                      ref={setListColumn}
+                      ref={setPageColumn}
                       className="section-column hidden w-[320px] flex-none flex-col border-r border-line pt-2 has-[>section:not([hidden])]:flex"
                     />
                     <SectionMount section="threads" active={section === 'threads'}>
@@ -973,7 +980,7 @@ function Shell() {
                       ))}
                     <ResourcesPage />
                   </div>
-                  <StatusBar key={`status:${shownHost}`} appOnly={pageShown} />
+                  <StatusBar key={`status:${shownHost}`} appOnly={pageShown} bellSlot={bellSlot} />
                 </main>
               </ResizablePanel>
             </ResizablePanelGroup>
@@ -1109,7 +1116,7 @@ function TaskHeader({
     <ThreadMenuArea task={task}>
       {(onContextMenu) => (
         <header
-          className={`task-header [&_button]:[-webkit-app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_.chat-switch-btn:hover_.header-secondary]:text-muted-foreground [&_.header-center]:flex [&_.header-center]:items-center [&_.header-center]:gap-2 [&_.header-center]:flex-1 [&_.header-center]:min-w-0 [&_.header-center]:overflow-hidden [&::after]:[content:''] [&::after]:flex-1 [&_.header-title]:relative [&_.header-title]:top-[-1px] [&_.header-title]:leading-[20px] [&_.header-secondary]:relative [&_.header-secondary]:top-[-1px] [&_.header-secondary]:leading-[20px] [&_.header-meta]:relative [&_.header-meta]:top-[-1px] [&_.header-meta]:leading-[20px] [&_.header-meta]:shrink-0 [&_.header-meta]:max-w-[25%] [&_.header-meta]:overflow-hidden [&_.header-meta]:text-ellipsis [&_.chat-switch-btn]:justify-start [&_.chat-switch-btn]:w-[fit-content] [&_.chat-switch-btn]:max-w-[none] [&_.chat-switch-btn]:flex-initial [&_.chat-switch-btn_.header-title]:flex-initial [&_.chat-switch-btn_.header-title]:min-w-0 [&_.chat-switch-btn_.header-title]:max-w-[none] [&_.chat-switch-btn_.header-title]:text-left [&_.chat-switch-btn_.header-secondary]:flex-initial [&_.chat-switch-btn_.header-secondary]:min-w-0 [&_.chat-switch-btn_.header-secondary]:max-w-[none] [&_.chat-switch-btn_.header-secondary]:text-left [&:has(.workspace-tool-buttons)::after]:hidden [&_.workspace-tool-buttons]:ml-auto [&_.header-center_>_svg]:flex-none [&_.header-center_.chat-switch-btn]:max-w-full [&_.header-center_.chat-switch-btn]:min-w-0 flex-none flex items-center gap-2.5 p-[0_12px_0_16px] [-webkit-app-region:drag] min-w-0 [border-bottom-color:var(--line)] [border-bottom:0] ${floating ? 'relative h-(--pane-bar-h) bg-transparent [padding-inline:12px] in-[.no-sidebar]:pl-[calc(var(--window-controls-inset,_0px)_+_7px)]' : 'h-[46px]'}`}
+          className={`task-header [&_button]:[-webkit-app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_.chat-switch-btn:hover_.header-secondary]:text-muted-foreground [&_.header-center]:flex [&_.header-center]:items-center [&_.header-center]:gap-2 [&_.header-center]:flex-1 [&_.header-center]:min-w-0 [&_.header-center]:overflow-hidden [&::after]:[content:''] [&::after]:flex-1 [&_.header-title]:relative [&_.header-title]:top-[-1px] [&_.header-title]:leading-[20px] [&_.header-secondary]:relative [&_.header-secondary]:top-[-1px] [&_.header-secondary]:leading-[20px] [&_.header-meta]:relative [&_.header-meta]:top-[-1px] [&_.header-meta]:leading-[20px] [&_.header-meta]:shrink-0 [&_.header-meta]:max-w-[25%] [&_.header-meta]:overflow-hidden [&_.header-meta]:text-ellipsis [&_.chat-switch-btn]:justify-start [&_.chat-switch-btn]:w-[fit-content] [&_.chat-switch-btn]:max-w-[none] [&_.chat-switch-btn]:flex-initial [&_.chat-switch-btn_.header-title]:flex-initial [&_.chat-switch-btn_.header-title]:min-w-0 [&_.chat-switch-btn_.header-title]:max-w-[none] [&_.chat-switch-btn_.header-title]:text-left [&_.chat-switch-btn_.header-secondary]:flex-initial [&_.chat-switch-btn_.header-secondary]:min-w-0 [&_.chat-switch-btn_.header-secondary]:max-w-[none] [&_.chat-switch-btn_.header-secondary]:text-left [&:has(.workspace-tool-buttons)::after]:hidden [&_.workspace-tool-buttons]:ml-auto [&_.header-center_>_svg]:flex-none [&_.header-center_.chat-switch-btn]:max-w-full [&_.header-center_.chat-switch-btn]:min-w-0 flex-none flex items-center gap-2.5 p-[0_12px_0_16px] [-webkit-app-region:drag] min-w-0 [border-bottom-color:var(--line)] [border-bottom:0] ${floating ? 'relative h-(--pane-bar-h) bg-transparent [padding-inline:12px] in-[.no-sidebar]:pl-[calc(var(--collapsed-lead)_-_var(--island-gap))]' : 'h-[46px]'}`}
           onContextMenu={onContextMenu}
         >
           <div className="header-center">
@@ -1187,7 +1194,7 @@ function TaskHeader({
 }
 
 /** `appOnly` on Work and Needs you: those pages belong to no thread, so the last thread's checkout stays off. */
-function StatusBar({ appOnly }: { appOnly: boolean }) {
+function StatusBar({ appOnly, bellSlot }: { appOnly: boolean; bellSlot: HTMLElement | null }) {
   useLanguage()
 
   const ws = useWorkspace()
@@ -1289,7 +1296,7 @@ function StatusBar({ appOnly }: { appOnly: boolean }) {
         <span className="grow flex-1 min-w-0 text-left" />
         {/* What comes and goes (the update, the running label) sits left of the fixed icons, so they never move. */}
         <AppUpdateButton />
-        <BackgroundActivity pinned={<ResourcesStatus />} />
+        <BackgroundActivity pinned={<ResourcesStatus />} bellSlot={bellSlot} />
       </footer>
     )
   const run = async (action: () => Promise<unknown>, needsSaved = false, repository = binding) => {
@@ -1358,7 +1365,7 @@ function StatusBar({ appOnly }: { appOnly: boolean }) {
       <span className="grow flex-1 min-w-0 text-left" />
       {/* What comes and goes (the update, the running label) sits left of the fixed icons, so they never move. */}
       <AppUpdateButton />
-      <BackgroundActivity pinned={<ResourcesStatus />} />
+      <BackgroundActivity pinned={<ResourcesStatus />} bellSlot={bellSlot} />
     </footer>
   )
 }

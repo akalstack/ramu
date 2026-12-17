@@ -72,7 +72,7 @@ An approval for something that leaves your computer (a message, mail, comment, p
 
 ## Usage
 
-Open **Usage** from **Usage and limits** in the [hosts footer](needs-you.md#hosts-footer) (⌘8), the command palette, or the usage meter in the status bar. On the phone, it is **Settings → Usage and limits**. Narrow it by period, host, provider or login.
+Open **Usage** from **Usage and limits** under **More** in the sidebar (⌘8), the command palette, or the usage meter in the status bar. On the phone, it is **Settings → Usage and limits**. Narrow it by period, host, provider or login.
 
 - **Plan limits:** one row per login across your hosts, with each limit window and its reset time. Account names and emails stay masked until you choose **Show accounts**. Claude, Codex and Antigravity report their own usage. OpenCode and Cursor show a limit only once it is reached.
 - **Cost & tokens:** what agents and Ramu's own model calls would cost at public API prices, beside what API keys were really billed, with tokens and cost by model. Models with no published price count in tokens only.

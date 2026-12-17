@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { DEFAULT_SIDEBAR_WIDTH, SIDEBAR_WIDTH_RANGE } from '@ramu/shared/types'
 import { useDefaultLayout, useGroupRef, type Layout, type LayoutStorage } from 'react-resizable-panels'
 import { ownHostId } from '../hosts'
@@ -25,11 +25,28 @@ export function parseSidebarWidth(raw: string | null): number | null {
   return Number.isInteger(value) && value >= SIDEBAR_WIDTH_RANGE[0] && value <= SIDEBAR_WIDTH_RANGE[1] ? value : null
 }
 
+const ONE_COLUMN_KEY = 'ramu.sidebar-one-column'
+/** The icon rail a stored width used to include beside the list. */
+const FORMER_RAIL_WIDTH = 52
+
+/**
+ * A width saved while the sidebar had an icon rail loses the rail's share once, so the list keeps the width the person
+ * gave it and the workspace gets the rest.
+ */
+export function dropRailFromSidebarWidth() {
+  if (deviceStorage.getItem(ONE_COLUMN_KEY)) return
+  deviceStorage.setItem(ONE_COLUMN_KEY, '1')
+  const stored = parseSidebarWidth(deviceStorage.getItem(SIDEBAR_WIDTH_KEY))
+  if (stored !== null)
+    deviceStorage.setItem(SIDEBAR_WIDTH_KEY, String(Math.max(SIDEBAR_WIDTH_RANGE[0], stored - FORMER_RAIL_WIDTH)))
+}
+
 /**
  * The shared sidebar width, live across windows. Until a width has been stored the host's saved preference applies,
  * and is then stored once so every host's window starts from the same value.
  */
 export function useSidebarWidth(preferred: number): [number, (width: number) => void] {
+  useState(dropRailFromSidebarWidth)
   const raw = useSyncExternalStore(
     (listener) => deviceStorage.subscribe((key) => key === SIDEBAR_WIDTH_KEY && listener()),
     () => deviceStorage.getItem(SIDEBAR_WIDTH_KEY),
