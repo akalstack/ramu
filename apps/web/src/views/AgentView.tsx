@@ -1962,7 +1962,6 @@ export const AgentView = memo(function AgentView({
                           history={viewOnly ? undefined : sentPrompts}
                           chat
                           helpers={composerHelpers}
-                          provider={session?.provider}
                           onSubmit={(context) => (queuedEdit.save() ? undefined : send(action, context))}
                           onAlternateSubmit={
                             queuedEdit.edit

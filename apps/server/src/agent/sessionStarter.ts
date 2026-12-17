@@ -11,7 +11,6 @@ import {
 } from '@ramu/shared/types'
 import { stepKey } from '@ramu/shared/providers/routing'
 import { goalInstructions, goalState, openGoal } from './goals'
-import { nativeGoalProvider } from './nativeFeatures'
 import { WRITING_STATES } from './constants'
 import { RECORDED_ACCOUNT_PROVIDERS } from './settings'
 import type { MessageDispatcher } from './messageDispatcher'
@@ -302,10 +301,7 @@ export class SessionStarter {
     const sendPolicy = !!goal && !this.host.goalPolicySent.has(id)
     if (sendPolicy) this.host.goalPolicySent.add(id)
     const goalText =
-      goal &&
-      (sendPolicy
-        ? goalInstructions(this.host.goalPreferences(), goal, nativeGoalProvider(this.host.preferences(), s))
-        : goalState(goal))
+      goal && (sendPolicy ? goalInstructions(this.host.goalPreferences(), goal, s.provider) : goalState(goal))
     const withGoal = goalText ? `${text}\n\n<ramu-goals>\n${goalText}\n</ramu-goals>` : text
     // A slash command keeps its message to itself, so the note waits for the next one.
     const note = !s.parentId && !text.trimStart().startsWith('/') ? this.host.turnNote()?.(s) : null

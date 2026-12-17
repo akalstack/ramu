@@ -35,12 +35,6 @@ const counts = (values: readonly number[]) => values.map((value) => ({ value, la
 const dayChoices = (values: readonly number[]) =>
   values.map((value) => ({ value, label: value === 0 ? 'Never' : value === 365 ? '1 year' : `${value} days` }))
 
-const GOAL_OVERRIDE_OPTIONS = [
-  { value: 'default', label: 'Default' },
-  { value: 'on', label: 'On' },
-  { value: 'off', label: 'Off' },
-]
-
 /** Every individual setting, so search finds "Primary color" and jumps to it, not just the page it lives on. */
 export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   {
@@ -311,14 +305,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     help: 'Let the agent set a goal for longer tasks. When off, start one with /goal.',
     words: 'goal auto manual off automatic completion continue unfinished',
     newThreads: true,
-  },
-  {
-    section: 'goals',
-    title: 'Cursor’s own /goal',
-    path: 'goals.providerOverrides.cursor',
-    help: 'Cursor’s own goal mode is still unreliable, so it is off unless you turn it on here.',
-    words: 'goal native provider own loop override cursor',
-    options: GOAL_OVERRIDE_OPTIONS,
   },
   {
     section: 'threads',
@@ -1163,6 +1149,12 @@ export const AGENT_SETTINGS: SettingsCatalogEntry[] = [
  * belonged with.
  */
 const RETIRED_SETTINGS: readonly { path?: string; title: string; section: SettingsMenuId; note: string }[] = [
+  {
+    path: 'goals.providerOverrides.cursor',
+    title: 'Cursor’s own /goal',
+    section: 'goals',
+    note: 'Cursor’s goal mode is always used, like every provider’s, so there is no setting.',
+  },
   {
     path: 'browserControl',
     title: 'Browser control',

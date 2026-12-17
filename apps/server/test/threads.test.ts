@@ -318,7 +318,6 @@ beforeEach(async () => {
     }),
     setGoal: vi.fn((id: string, objective: string) => goals.push({ id, objective })),
     goalPreferences: () => ({ mode: goalMode }),
-    supportsGoals: (provider: string) => provider !== 'cursor',
     holdGoalForDelivery: vi.fn((id: string) => {
       heldGoals.push(id)
       const goal = sessionGoals.get(id) as { status: string } | undefined
@@ -959,20 +958,6 @@ describe('thread_start', () => {
       threads: [{ prompt: 'Fix the login tests', goal: 'The login tests pass' }],
     })
     expect(brief(manual.started[0].threadId)).not.toContain(GIVEN_GOAL)
-  })
-
-  it('says so when the thread’s provider has no goal mode, and keeps the finish line in its brief', async () => {
-    await callerIn(api)
-    const agents = (service as unknown as { agents: AgentService }).agents
-    vi.spyOn(agents, 'supportsGoals').mockReturnValue(false)
-    const out = await tools('caller').call('thread_start', {
-      threads: [{ prompt: 'Fix the billing tests', goal: 'The billing tests pass' }],
-    })
-    expect(out.started[0].note).toContain('has no goal mode of its own')
-    const session = [...sessions.values()].find((s) => s.taskId === out.started[0].threadId)!
-    const brief = JSON.stringify(events.get(session.id))
-    expect(brief).toContain('Done means: The billing tests pass')
-    expect(brief).not.toContain(GIVEN_GOAL)
   })
 
   it('starts the thread without a goal when goals are left to the person', async () => {

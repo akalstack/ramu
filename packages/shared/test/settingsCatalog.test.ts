@@ -60,7 +60,6 @@ it('opens a link at the section that now holds its row, keeping old ids and rows
 it('finds renamed rows by their new titles and their old words', () => {
   expect(findSettingsEntries('model picker style', label)[0]).toMatchObject({ path: '$models.defaultBarMode' })
   expect(findSettingsEntries('default bar mode', label)[0]).toMatchObject({ title: 'Model picker style' })
-  expect(findSettingsEntries('cursor goal', label)[0]).toMatchObject({ path: 'goals.providerOverrides.cursor' })
   // Quiet hours are one row, and searching for the morning no longer turns them up.
   expect(findSettingsEntries('quiet hours', label)[0]).toMatchObject({ path: 'notifications.quietHours.enabled' })
   expect(findSettingsEntries('morning', label)).toEqual([])
@@ -101,6 +100,7 @@ it('gives the phone each fixed choice, marked New threads as Settings draws them
 it('no longer offers the browser and computer switches, and says so to an agent looking for them', () => {
   expect(catalogEntryFor('browserControl')).toBeUndefined()
   expect(findSettingsEntries('browser control', label).map((entry) => entry.path)).not.toContain('browserControl')
+  expect(retiredSetting('goals.providerOverrides.cursor')?.note).toMatch(/always used/)
   expect(retiredSetting('browserControl')?.note).toMatch(/no longer a setting.*access mode/)
   expect(findRetiredSettings('browser control').map((entry) => entry.title)).toEqual(['Browser control'])
   expect(findRetiredSettings('agents use this computer').map((entry) => entry.section)).toEqual(['computer'])

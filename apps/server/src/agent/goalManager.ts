@@ -6,13 +6,12 @@ import {
   type AgentProvider,
   type ProviderCatalog,
   DEFAULT_GOAL_PREFERENCES,
-  wantsNativeGoal,
   type ChatGoal,
   type GoalEvidence,
 } from '@ramu/shared/types'
 import { isOver, peakFor } from '@ramu/shared/providers/routing'
 import { goalContinues, goalReason, isLimitHold, isUserPaused } from '@ramu/shared/chat/goalHold'
-import { goalStart, nativeObjective, noGoalMode, openGoal } from './goals'
+import { goalStart, nativeObjective, openGoal } from './goals'
 import type { AdmissionClass } from '../background/admission'
 import { isConversationThread } from '../workspace/channelThreads'
 import type { NativeGoalControl, NativeGoalReport } from './agentRunner'
@@ -159,7 +158,7 @@ export class GoalManager {
   }
 
   /**
-   * Whether the session is offered goals: main threads on a provider with its own goal mode are, and a chat (in the app
+   * Whether the session is offered goals: main threads are, and a chat (in the app
    * or a chat app's conversation) is not, since it hands work to threads and their goals. A goal the thread already has
    * stays in reach until it is completed or cleared.
    */
@@ -167,18 +166,7 @@ export class GoalManager {
     const session = this.host.get(id)
     if (!takesGoals(session)) return false
     if (openGoal(this.getGoal(id))) return true
-    return !isConversationThread(this.db, session.taskId) && this.supportsGoals(session.provider)
-  }
-
-  supportsGoals(provider: AgentProvider): boolean {
-    return wantsNativeGoal(this.goalPreferences(), provider)
-  }
-
-  /** Why `/goal` cannot be taken here; null where it can, or where a chat hands the words to its agent. */
-  goalRefusal(id: string): string | null {
-    const session = this.host.get(id)
-    if (this.offersGoals(id) || !takesGoals(session) || isConversationThread(this.db, session.taskId)) return null
-    return noGoalMode(providerName(session.provider))
+    return !isConversationThread(this.db, session.taskId)
   }
 
   getGoal(id: string): ChatGoal | null {
@@ -218,7 +206,6 @@ export class GoalManager {
       prefs = this.goalPreferences()
     if (!takesGoals(session)) throw new Error('Goals belong to main threads.')
     if (isConversationThread(this.db, session.taskId) && !openGoal(current)) throw new Error(CHAT_GOAL_REFUSAL)
-    if (!this.supportsGoals(session.provider)) throw new Error(noGoalMode(providerName(session.provider)))
     if (!fromUser && prefs.mode === 'manual' && !current)
       throw new Error('Manual mode requires the user to start a goal with /goal.')
     if (!fromUser && current && ['paused', 'turn-limit'].includes(current.status))
@@ -615,10 +602,6 @@ export class GoalManager {
       if (this.nativeDriving(id, goal)) return
       // It was handed to a process that has since ended: it is handed over again below.
       goal = this.saveGoal(id, { ...goal, native: { ...goal.native, armed: false } })!
-    }
-    if (!this.supportsGoals(session.provider)) {
-      if (goal.status === 'active') this.block(id, goal, noGoalMode(providerName(session.provider)))
-      return
     }
     const readings = this.host.usage()?.list({ [session.provider]: session.settings.accountId ?? 'default' }) ?? []
     let freshAvailability =

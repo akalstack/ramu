@@ -201,7 +201,6 @@ beforeEach(async () => {
     requestPermission: async () => true,
     catalog: async () => (models.length ? [{ provider: models[0]!.provider, models }] : []),
     goalPreferences: () => ({ mode: 'auto' }),
-    supportsGoals: () => true,
     setGoal: (id: string, goal: string) => goals.push({ id, goal }),
     threadsStarted: () => {},
     workSplitShown: (id: string, splitId: string) => shown.push({ id, splitId }),

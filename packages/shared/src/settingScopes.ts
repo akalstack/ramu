@@ -45,7 +45,6 @@ export const SETTING_SCOPES = {
   defaultAccess: 'everywhere',
   autonomy: 'everywhere',
   'goals.mode': 'everywhere',
-  'goals.providerOverrides.cursor': 'everywhere',
   'advisor.enabled': 'everywhere',
   'advisor.step': 'everywhere',
   'pullRequestReview.enabled': 'everywhere',

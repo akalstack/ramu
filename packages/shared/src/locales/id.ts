@@ -1609,11 +1609,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Codex, Claude Code and OpenCode then continue the work in their own loop. Ramu keeps the goal, its limits and its checks, and completes it only when they pass.':
     'Codex, Claude Code, dan OpenCode lalu melanjutkan pekerjaan dalam loop mereka sendiri. Ramu tetap menyimpan goal, batas, dan pemeriksaannya, dan hanya menyelesaikannya bila pemeriksaan lolos.',
   'Could not start: {0}': 'Tidak bisa dimulai: {0}',
-  '{0}’s own /goal': '/goal milik {0}',
-  'Cursor’s own /goal': '/goal milik Cursor',
-  'Off unless you turn it on here: its own goal loop is still unreliable.':
-    'Mati kecuali kamu menyalakannya di sini: loop goal miliknya belum andal.',
-  'Default (off)': 'Bawaan (mati)',
   'Resume goal': 'Lanjutkan goal',
   'Reply to continue the goal': 'Balas untuk melanjutkan goal',
   'Clear goal': 'Hapus goal',
@@ -12173,10 +12168,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   Rotate: 'Putar',
   'Only a test device can be turned.': 'Hanya perangkat uji yang bisa diputar.',
   'Type on the page': 'Ketik di halaman',
-  'Cursor’s own goal mode is still unreliable, so it is off unless you turn it on here.':
-    'Mode tujuan bawaan Cursor belum andal, jadi nonaktif kecuali Anda menyalakannya di sini.',
-  'A goal runs on the provider’s own goal mode. Codex, Claude Code, OpenCode and Antigravity have one; Cursor’s is optional.':
-    'Goal berjalan di mode goal bawaan provider. Codex, Claude Code, OpenCode, dan Antigravity memilikinya; milik Cursor opsional.',
+  'A goal runs on the provider’s own goal mode.': 'Goal berjalan memakai mode goal milik penyedia.',
   'Finished work': 'Pekerjaan selesai',
   'Finished work in {0}': 'Pekerjaan selesai di {0}',
   'Open a pull request': 'Buka pull request',
