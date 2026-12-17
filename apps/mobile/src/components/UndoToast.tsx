@@ -12,7 +12,7 @@ import Reanimated, {
 import { scheduleOnRN } from 'react-native-worklets'
 import { MOTION } from '@ramu/shared/tokens'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { font, radius, space, useTheme } from '../theme'
+import { font, radius, space, useTheme, surfaceRadius } from '../theme'
 import { useSay, useT, type Strings } from '../i18n'
 import { plainErrorText } from '../runtime/plainError'
 import { ERROR_TOAST_MS, TOAST_MS, currentToast, dismissToast, subscribeToast } from '../runtime/toast'
@@ -134,7 +134,7 @@ export function UndoToast() {
       <GestureDetector gesture={swipeAway}>
         {/* Leaving, it no longer takes touches: a tap meant for what is under it goes through. */}
         <Reanimated.View pointerEvents={toast ? 'auto' : 'none'} style={motion}>
-          <Glass floating radius={radius.m}>
+          <Glass floating radius={surfaceRadius.card}>
             <View
               accessibilityLiveRegion="polite"
               style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: space.l, paddingRight: space.s }}

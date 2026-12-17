@@ -3,7 +3,16 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { TYPE_SCALE } from '../../../packages/shared/src/tokens.ts'
-import { TOUCH_TARGET, control, radius, sheetLayout, slopFor, space, typeScale } from '../src/theme/scale.ts'
+import {
+  TOUCH_TARGET,
+  control,
+  radius,
+  sheetLayout,
+  slopFor,
+  space,
+  surfaceRadius,
+  typeScale,
+} from '../src/theme/scale.ts'
 
 test('the phone type ladder keeps the desktop hierarchy within readable platform minimums', () => {
   const ladder = ['micro', 'caption', 'control', 'body', 'heading', 'title', 'hero'].map((step) => typeScale[step])
@@ -46,6 +55,15 @@ test('controls share the desktop corner and cards stay below a bubble', () => {
   assert.equal(radius.s, 8, 'buttons, fields, chips and menu rows')
   assert.ok(radius.card <= 12, 'cards and grouped lists')
   assert.equal(radius.full, 999)
+})
+
+test('sheets and dialogs share the composer corner family, without making buttons capsules', () => {
+  assert.ok(radius.sheet >= 28 && radius.sheet <= 32 && radius.sheet >= radius.xl)
+  assert.ok(surfaceRadius.card >= 20 && surfaceRadius.card <= radius.xl, 'inner cards')
+  assert.ok(surfaceRadius.button >= 16 && surfaceRadius.button <= 20 && surfaceRadius.button < control.height.lg / 2)
+  // Android's confirm dialog is native, so its theme carries the same number.
+  const plugin = readFileSync(new URL('../plugins/withRoundedDialogs.cjs', import.meta.url), 'utf8')
+  assert.match(plugin, new RegExp(`const RADIUS = ${radius.sheet}\\b`))
 })
 
 test('no screen hard-codes text below the minimum', () => {
