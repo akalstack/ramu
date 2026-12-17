@@ -23,7 +23,6 @@ import {
   PULL_REQUEST_GROUPING_LABEL,
   PULL_REQUEST_SORTS,
   PULL_REQUEST_SORT_LABEL,
-  groupPullRequestRows,
   inPullRequestFilter,
   isCustomizedPullRequestListPrefs,
   matchesPullRequestRow,
@@ -34,9 +33,9 @@ import {
   sortPullRequestRows,
   type MergedPullRequestRow,
   type PullRequestFilter,
-  type PullRequestListGroup,
   type PullRequestListPrefs,
 } from '@ramu/shared/pullRequests'
+import { groupPullRequestRows, type PullRequestCategory } from '@ramu/shared/pullRequestCategories'
 import { needsAccess } from '@ramu/shared/pullRequestAccess'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { copyText } from '../runtime/feedback'
@@ -96,7 +95,7 @@ let lastScope: Scope = { kind: 'all' }
 /** A list item: a pull request, or a section heading with its count. */
 type ListItem =
   | { kind: 'row'; row: MergedPullRequestRow; first: boolean }
-  | { kind: 'section'; key: string; section: PullRequestListGroup | 'repo'; label: string; count: number }
+  | { kind: 'section'; key: string; section: PullRequestCategory | 'repo'; label: string; count: number }
 
 /** Where a pull request opens: its host, project and repository there, and its address. */
 export type PullRequestTarget = { computer: string; project: string; repoId: string; url: string }
@@ -482,7 +481,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
   // Group rows the same way as desktop: by what it needs (on Open and Needs you), by repository on any tab, or flat.
   const effectiveGrouping =
     prefs.grouping === 'repo' ? 'repo' : filter === 'open' || filter === 'needs-you' ? prefs.grouping : 'none'
-  const grouped = groupPullRequestRows(rows, effectiveGrouping, closed)
+  const grouped = groupPullRequestRows(rows, effectiveGrouping)
   const items: ListItem[] = grouped.flatMap((group) =>
     group.kind === 'all'
       ? group.rows.map((row, index) => ({ kind: 'row' as const, row, first: index === 0 }))
@@ -505,7 +504,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
     renderItem: ({ item }: { item: ListItem }) => {
       if (item.kind === 'section')
         return (
-          <GroupLabel need={item.section === 'review'} count={item.count}>
+          <GroupLabel need={item.section === 'review' || item.section === 'attention'} count={item.count}>
             {item.label}
           </GroupLabel>
         )

@@ -231,7 +231,7 @@ export function pullRequestReviewStage(
 /**
  * Where a reviewed pull request stands for its reviewer, once they have already reviewed it:
  * - `unknown`: the hosting service could not check post-review activity (fall back to keeping it in Needs your review).
- * - `waiting`: nothing happened since their latest review ("Waiting on author", in Waiting on others).
+ * - `waiting`: nothing happened since their latest review ("Waiting on author", in Waiting on review).
  * - `re-requested`: review was re-requested after their latest review ("Re-review requested").
  * - `commits`: the author pushed new commits after their latest review ("New commits since your review").
  * - `replies`: someone else replied to or commented on their threads after their latest review ("1 new reply" / "{0} new replies").
@@ -614,32 +614,6 @@ export function pullRequestNeedsYou(row: Pick<PullRequestRow, 'pr' | 'stage'>): 
   )
 }
 
-/**
- * The groups of the Pull requests list: reviews asked of the person, their own pull requests whose next step is theirs,
- * then every other open one, which waits on someone else (checks, reviewers, its author).
- */
-export const PULL_REQUEST_GROUPS = ['review', 'yours', 'waiting'] as const
-export type PullRequestListGroup = (typeof PULL_REQUEST_GROUPS)[number]
-
-/** English source strings for `t()`. */
-export const PULL_REQUEST_GROUP_LABEL: Record<PullRequestListGroup, string> = {
-  review: 'Needs your review',
-  yours: 'Yours',
-  waiting: 'Waiting on others',
-}
-
-/**
- * Which group an open pull request lists under. Reviews needing attention come first (unreviewed, with activity after
- * the person's latest review, or unknown); reviewed pull requests with no new activity move to Waiting on others.
- * Their own blocked or ready pull requests are Yours. The first two groups are exactly what `pullRequestNeedsYou`
- * counts. Null for merged and closed ones.
- */
-export function pullRequestGroupOf(row: Pick<PullRequestRow, 'pr' | 'stage'>): PullRequestListGroup | null {
-  if (row.pr.state !== 'open') return null
-  if (!pullRequestNeedsYou(row)) return 'waiting'
-  return row.pr.group === 'review' ? 'review' : 'yours'
-}
-
 export function inPullRequestFilter(row: Pick<PullRequestRow, 'pr' | 'stage'>, filter: PullRequestFilter): boolean {
   if (filter === 'closed') return row.pr.state !== 'open'
   if (row.pr.state !== 'open') return false
@@ -746,46 +720,6 @@ export function isCustomizedPullRequestListPrefs(prefs: PullRequestListPrefs): b
     prefs.showDiffSize !== DEFAULT_PULL_REQUEST_LIST_PREFS.showDiffSize ||
     prefs.showAuthor !== DEFAULT_PULL_REQUEST_LIST_PREFS.showAuthor
   )
-}
-
-/** One section of a grouped Pull requests list. */
-export interface PullRequestRowGroup<T> {
-  key: string
-  kind: PullRequestListGroup | 'repo' | 'all'
-  /** English copy key for `needs` groups, repository display name for `repo`, empty for ungrouped. */
-  label: string
-  rows: T[]
-}
-
-/**
- * Splits already-sorted pull request rows according to the chosen grouping: by whose move it is (matching
- * `pullRequestGroupOf`), by repository alphabetically, or ungrouped. Merged and closed lists stay flat under `needs`.
- */
-export function groupPullRequestRows<
-  T extends Pick<PullRequestRow, 'pr' | 'stage' | 'projectName' | 'repoName' | 'service'>,
->(rows: readonly T[], grouping: PullRequestGrouping, closed = false): PullRequestRowGroup<T>[] {
-  if (!rows.length) return []
-  if (grouping === 'none' || (closed && grouping === 'needs')) {
-    return [{ key: 'all', kind: 'all', label: '', rows: [...rows] }]
-  }
-  if (grouping === 'repo') {
-    const byRepo = new Map<string, { label: string; rows: T[] }>()
-    for (const row of rows) {
-      const key = pullRequestRepoKey(row)
-      const entry = byRepo.get(key)
-      if (entry) entry.rows.push(row)
-      else byRepo.set(key, { label: pullRequestRepoDisplay(row), rows: [row] })
-    }
-    return [...byRepo.entries()]
-      .sort((a, b) => a[1].label.localeCompare(b[1].label))
-      .map(([key, entry]) => ({ key, kind: 'repo' as const, label: entry.label, rows: entry.rows }))
-  }
-  return PULL_REQUEST_GROUPS.map((group) => ({
-    key: group,
-    kind: group,
-    label: PULL_REQUEST_GROUP_LABEL[group],
-    rows: rows.filter((row) => pullRequestGroupOf(row) === group),
-  })).filter((entry) => entry.rows.length > 0)
 }
 
 /** Closest to merging first: ready, then waiting on checks or review, then blocked, drafts last. */

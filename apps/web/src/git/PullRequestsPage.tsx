@@ -11,17 +11,23 @@ import { useQueries } from '@tanstack/react-query'
 import { stackPlaces } from '@ramu/shared/pullRequestStacks'
 import {
   Check,
+  CheckCircle2,
   Clock,
   Eye,
   FolderGit2,
+  GitMerge,
   GitPullRequest,
+  GitPullRequestClosed,
+  GitPullRequestDraft,
   Layers,
+  Loader2,
   MessageSquare,
   MessagesSquare,
   RefreshCw,
   SlidersHorizontal,
   User,
   X,
+  XCircle,
   type LucideIcon,
 } from '@/icons'
 import { Button } from '@/components/desktop-button'
@@ -47,7 +53,6 @@ import {
   PULL_REQUEST_OPEN_FILTERS,
   PULL_REQUEST_SORTS,
   PULL_REQUEST_SORT_LABEL,
-  groupPullRequestRows,
   inPullRequestFilter,
   isCustomizedPullRequestListPrefs,
   matchesPullRequestRow,
@@ -62,11 +67,11 @@ import {
   sortPullRequestRows,
   type MergedPullRequestRow,
   type PullRequestGrouping,
-  type PullRequestListGroup,
   type PullRequestListPrefs,
   type PullRequestOpenFilter,
   type PullRequestSort,
 } from '@ramu/shared/pullRequests'
+import { groupPullRequestRows, type PullRequestCategory } from '@ramu/shared/pullRequestCategories'
 import { cn } from 'cn'
 import { t, useLanguage } from '../i18n'
 import { Dropdown, timeAgo, useContextMenu, type MenuEntry } from '../Menu'
@@ -96,10 +101,17 @@ const SERVICE = 'service:'
 const SORT_KEY = 'ramu.pull-requests-sort'
 const PREFS_KEY = 'ramu.pull-requests-prefs'
 const CHOSEN = 'bg-(--selected) text-foreground hover:bg-(--selected)'
-const GROUP_ICONS: Record<PullRequestListGroup, LucideIcon> = {
+const GROUP_ICONS: Record<PullRequestCategory, LucideIcon> = {
   review: Eye,
-  yours: User,
+  attention: User,
+  failing: XCircle,
+  ready: CheckCircle2,
+  running: Loader2,
   waiting: Clock,
+  draft: GitPullRequestDraft,
+  merged: GitMerge,
+  closed: GitPullRequestClosed,
+  others: Layers,
 }
 
 /** The list customization last chosen on this device, migrating the earlier sort-only key when present. */
@@ -201,7 +213,7 @@ const typing = (target: EventTarget | null) =>
 /**
  * Every pull request across the listed hosts' projects in one list, as GitHub's own page shows them across
  * repositories, with what only Ramu knows: the thread working on each one, replies an agent drafted, and the next step
- * that is yours. Open ones are grouped Needs your review, Yours and Waiting on others by default, one row each ending
+ * that is yours. Open ones are sectioned by what they need (Needs your review, Needs your attention, Failing checks, Ready to merge, Checks running, Waiting on review, Draft) by default, one row each ending
  * on its stage in a word. A pull request whose repository several hosts have shows once. Choosing one shows it in full
  * beside the list, read from and acted on at the host it is on.
  */
@@ -352,7 +364,7 @@ export function PullRequestsPage() {
       : row.pr.state === 'open' && inPullRequestFilter(row, openFilter) && (!prefs.hideDrafts || !row.pr.draft),
   )
   const sorted = sortPullRequestRows(stateRows, prefs.sort)
-  const groups = groupPullRequestRows(sorted, prefs.grouping, state === 'closed')
+  const groups = groupPullRequestRows(sorted, prefs.grouping)
   // Visible rows in the order drawn, which the arrow keys follow (collapsed groups are skipped).
   const rows = groups.flatMap((entry) => (entry.kind !== 'all' && collapsed.has(entry.key) ? [] : entry.rows))
   const attention = repositories.filter((repo) => inScope(repo) && needsAccess(repo))
