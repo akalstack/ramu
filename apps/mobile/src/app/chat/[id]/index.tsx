@@ -51,7 +51,6 @@ import {
 } from '../../../icons'
 import { control, font, radius, slopFor, space, useTheme } from '../../../theme'
 import { ThreadSplit } from '../../../components/SplitPane'
-import { useInDetailPane } from '../../../components/paneContext'
 import { ChatFindBar, FIND_BAR_HEIGHT } from '../../../components/ChatFindBar'
 import { quoteNeedles } from '../../../runtime/textMark'
 import { useBackgroundWork } from '../../../runtime/backgroundWork'
@@ -81,7 +80,14 @@ import { handOverAside } from '../../../runtime/asideQuestion'
 import { commitAndPush, pushBranch } from '../../../runtime/gitQuick'
 import { chooseCommitBranch } from '../../../runtime/commitBranchPrompt'
 import { STANDALONE, providerNames } from '../../../runtime/types'
-import { Header, HeaderButton, HeaderMenu, Screen, PageKeyboardLegendList } from '../../../components/Screen'
+import {
+  Header,
+  HeaderButton,
+  HeaderMenu,
+  Screen,
+  PageKeyboardLegendList,
+  useFloatingHeaderInset,
+} from '../../../components/Screen'
 import type { LegendListRef } from '@legendapp/list/react-native'
 import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
@@ -158,7 +164,7 @@ import { rowEmphasis, rowStateWord } from '@ramu/shared/chat/threadRowFact'
 import { ImageGalleryProvider } from '../../../components/ImageGallery'
 import { RunCommandProvider } from '../../../runtime/runCommand'
 import { Button, ConnectionDot, SHEET_SETTLE_MS, Sheet, T, tap } from '../../../components/ui'
-import { BottomFade, Glass, TopFade } from '../../../components/Glass'
+import { BottomFade, Glass } from '../../../components/Glass'
 import { ComposerDock, KeyboardLift, useKeyboardHeight } from '../../../components/Keyboard'
 import { useSendScroll } from '../../../components/sendScroll'
 import { OutboxFooter, outboxDelivering } from '../../../components/Outbox'
@@ -437,6 +443,8 @@ function ChatView({
   const reducedMotion = useReducedMotion()
   const [away, setAway] = useState(false)
   const [scrolled, setScrolled] = useState(false)
+  // The header floats over the transcript, which starts below it and scrolls under it.
+  const headerInset = useFloatingHeaderInset()
   const [composerHeight, setComposerHeight] = useState(120)
   const ios = Platform.OS === 'ios'
   // Pulling down at the top reads this thread again from the host, the whole of it, as opening it fresh would.
@@ -470,7 +478,6 @@ function ChatView({
   // (KeyboardLift lifts the box by the same amount). Android reports the keys without the navigation bar.
   const keyboardSlack = ios ? Math.max(0, insets.bottom - space.s) : -space.s
   const keyboard = useKeyboardHeight()
-  const inPane = useInDetailPane()
   // A thread left mid-scroll must not leave updates held for the next one.
   useEffect(() => () => scrollBusy.set(false), [])
   const toEnd = (animated: boolean) => scroll.current?.scrollToEnd({ animated: animated && !reducedMotion })
@@ -1877,6 +1884,8 @@ function ChatView({
       <ApprovalsAboveComposer.Provider value>
         <Screen covered={!contentScreenFocused}>
           <Header
+            floating
+            scrolled={scrolled}
             align="left"
             back
             title={chat.title}
@@ -2266,7 +2275,7 @@ function ChatView({
                           ) : undefined
                         }
                         style={{ flex: 1 }}
-                        contentContainerStyle={{ padding: space.l }}
+                        contentContainerStyle={{ padding: space.l, paddingTop: space.l + headerInset }}
                         onScroll={(event) => {
                           const { contentOffset, contentSize, layoutMeasurement, contentInset } = event.nativeEvent
                           settleReveal()
@@ -2327,12 +2336,10 @@ function ChatView({
                     top={0}
                     bottom={composerHeight}
                   />
-                  {/* Beside the thread list the header is part of the page, and a fade from the top would wash it out. */}
-                  {ios || inPane ? null : <TopFade belowBar visible={scrolled} color={c.page} />}
                   {finding ? (
                     <ChatFindBar
                       rows={pageRows}
-                      top={space.s}
+                      top={headerInset}
                       onJump={jumpToMatch}
                       onClose={() => {
                         setFinding(false)

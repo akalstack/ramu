@@ -42,7 +42,7 @@ import { Stack, useFocusEffect, useNavigation, useRoute, useRouter } from 'expo-
 import { ScrollViewMarker } from 'react-native-screens/experimental'
 import { ArrowLeft, ChevronLeft, MoreHorizontal, X } from '../icons'
 import { control, font, radius, space, useTheme } from '../theme'
-import { Glass, floatingChrome } from './Glass'
+import { Glass, TopFade, floatingChrome } from './Glass'
 import { Button, IconButton, T, tap, type Icon } from './ui'
 import { useReadableColumn } from './ReadableColumn'
 import { useSay } from '../i18n'
@@ -427,6 +427,113 @@ function AndroidBack() {
   )
 }
 
+/** How far down a screen with a floating header starts its content: the status bar, the buttons and a little air. */
+export function useFloatingHeaderInset() {
+  const insets = useSafeAreaInsets()
+  return insets.top + BAR + space.s
+}
+
+/**
+ * Round Back, the title and the actions floating over the screen, like the controls of a phone camera. Each is its own
+ * glass shape with full rounding, and the header takes no room: the page scrolls beneath it, softened by a fade that
+ * only shows once something has moved under it. Only the fade's opacity changes, so nothing moves.
+ */
+function FloatingHeader({
+  title,
+  subtitle,
+  left,
+  right,
+  back,
+  scrolled,
+  onTitlePress,
+}: {
+  title?: ReactNode
+  subtitle?: ReactNode
+  left?: ReactNode
+  right?: ReactNode
+  back: boolean
+  scrolled: boolean
+  onTitlePress?: () => void
+}) {
+  const say = useSay()
+  const router = useRouter()
+  const insets = useSafeAreaInsets()
+  const { c } = useTheme()
+  const leading =
+    left ??
+    (back ? (
+      Platform.OS === 'android' ? (
+        <AndroidBack />
+      ) : (
+        <HeaderButton icon={ChevronLeft} label={say('Back')} onPress={() => goBackOrHome(router)} />
+      )
+    ) : null)
+  const named = typeof title === 'string' || !!title || !!subtitle
+  return (
+    // No height of its own, and above the content that follows it.
+    <View pointerEvents="box-none" style={{ height: 0, zIndex: 10, elevation: 10 }}>
+      <Stack.Screen options={{ headerShown: false }} />
+      <TopFade visible={scrolled} color={c.page} />
+      <View
+        pointerEvents="box-none"
+        style={{
+          position: 'absolute',
+          top: insets.top,
+          left: 0,
+          right: 0,
+          height: BAR + space.s,
+          paddingHorizontal: space.l,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.s,
+        }}
+      >
+        {leading ? (
+          <Glass floating interactive radius={radius.full} style={{ width: BAR, height: BAR }}>
+            {leading}
+          </Glass>
+        ) : null}
+        <View pointerEvents="box-none" style={{ flex: 1, alignItems: 'center', minWidth: 0 }}>
+          {named ? (
+            <Pressable
+              accessibilityRole={onTitlePress ? 'button' : undefined}
+              disabled={!onTitlePress}
+              onPress={onTitlePress}
+              style={{ maxWidth: '100%' }}
+            >
+              <Glass floating radius={radius.full}>
+                <View
+                  style={{ minHeight: BAR, justifyContent: 'center', paddingHorizontal: space.l, maxWidth: '100%' }}
+                >
+                  {typeof title === 'string' ? (
+                    <T size={font.control} weight="600" numberOfLines={1}>
+                      {title}
+                    </T>
+                  ) : (
+                    title
+                  )}
+                  {typeof subtitle === 'string' ? (
+                    <T size={font.caption} tone="text2" numberOfLines={1}>
+                      {subtitle}
+                    </T>
+                  ) : (
+                    subtitle
+                  )}
+                </View>
+              </Glass>
+            </Pressable>
+          ) : null}
+        </View>
+        {right && Children.count(right) ? (
+          <Glass floating interactive radius={radius.full} style={{ height: BAR }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', height: BAR }}>{right}</View>
+          </Glass>
+        ) : null}
+      </View>
+    </View>
+  )
+}
+
 /**
  * Compact native bars reserve an opaque surface so scrolling content stays below their controls.
  * Native large-title screens retain UIKit's scroll-edge transition.
@@ -446,6 +553,7 @@ export function Header({
   scrolled,
   search = false,
   onTitlePress,
+  floating = false,
 }: {
   title?: ReactNode
   subtitle?: ReactNode
@@ -465,6 +573,11 @@ export function Header({
   search?: boolean
   /** What tapping the title opens, such as a thread's details; otherwise a long title is shown whole. */
   onTitlePress?: () => void
+  /**
+   * No bar: a round Back, the title and the actions float over the screen, which scrolls under them. The screen starts
+   * its content `useFloatingHeaderInset()` down; the header itself takes no room.
+   */
+  floating?: boolean
 }) {
   const say = useSay()
   const router = useRouter()
@@ -569,6 +682,19 @@ export function Header({
         </Stack.Toolbar.Button>,
       ]
     })
+  if (floating) {
+    return (
+      <FloatingHeader
+        title={title}
+        subtitle={subtitle}
+        left={left}
+        right={right}
+        back={back}
+        scrolled={scrolled ?? true}
+        onTitlePress={onTitlePress}
+      />
+    )
+  }
   // Keep the native bar and native back button. The title is a leading toolbar item, not UIKit's centered titleView.
   if (!inPane && Platform.OS === 'ios' && align !== 'center' && (!large || subtitle)) {
     const count = (children: ReactNode): number =>
