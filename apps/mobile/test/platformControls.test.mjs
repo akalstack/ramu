@@ -3022,7 +3022,7 @@ for (const os of ['ios', 'android']) {
       [
         'Rename…',
         'Pin',
-        'Copy link',
+        'Copy thread',
         'Pull requests…',
         'Schedule a message…',
         'Follow in chat…',
@@ -9878,7 +9878,7 @@ for (const os of ['ios', 'android']) {
     calls.length = 0
     store = { ...store, computers: [{ id: 'host', status: 'online', access: 'viewer' }] }
     tree = render()
-    assert.ok(row(tree, 'Copy link'))
+    assert.ok(row(tree, 'Copy thread'))
     for (const label of ['Pin', 'Rename…', 'Archive', 'Delete…']) assert.equal(row(tree, label), undefined)
     pin.props.onPress()
     rename.props.onPress()
