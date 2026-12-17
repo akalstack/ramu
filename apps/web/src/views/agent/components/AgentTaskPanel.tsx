@@ -334,7 +334,7 @@ export function AgentTaskPanel({
       className={SIDE_PANEL_CLASS}
       aria-label={task ? translate('Agent {0}', { '0': task.name }) : translate('Agents')}
     >
-      <header className={cn(PANEL_HEADER_CLASS, task && 'min-h-14 gap-2.5 py-2 [border-bottom:1px_solid_var(--line)]')}>
+      <header className={cn(PANEL_HEADER_CLASS, task && 'min-h-14 gap-2.5 py-2')}>
         {task && tasks.length > 1 && (
           <Button
             variant="ghost"
@@ -387,7 +387,7 @@ export function AgentTaskPanel({
           variant="ghost"
           size="icon-xs"
           className={ICON_BUTTON_CLASS}
-          aria-label={translate('Close agent panel')}
+          aria-label={translate('Close')}
           title={translate('Close (Esc)')}
           onClick={onClose}
         >

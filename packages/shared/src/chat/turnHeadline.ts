@@ -1,4 +1,4 @@
-import type { AgentSessionState } from '../types'
+import type { AgentSessionState, AgentToolKind } from '../types'
 
 /** A sub-agent or awaited background command holding the turn after the main reply. */
 export interface WorkingWait {
@@ -100,4 +100,24 @@ export function outcomeHeadline(outcome: TurnOutcome, say: Say, elapsed?: string
   if (outcome === 'failed') return elapsed === undefined ? say('Failed') : say('Failed after {0}', { 0: elapsed })
   if (outcome === 'stopped') return elapsed === undefined ? say('Stopped') : say('Stopped after {0}', { 0: elapsed })
   return elapsed === undefined ? say('Worked') : say('Worked for {0}', { 0: elapsed })
+}
+
+const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1)
+
+/**
+ * What a finished turn's calls did, in a few words: "Ran 6 commands, changed 3 files, read 12 files". Only commands,
+ * file changes and reads count; the first words of each part after the first are lowercase so the line reads as one.
+ * Empty when the turn made none of them.
+ */
+export function toolCountsLine(kinds: readonly AgentToolKind[], say: Say): string {
+  const count = (...of: AgentToolKind[]) => kinds.filter((kind) => of.includes(kind)).length
+  const part = (n: number, one: string, many: string) =>
+    n === 0 ? [] : [n === 1 ? say(one) : say(many, { 0: String(n) })]
+  return [
+    ...part(count('execute'), 'Ran a command', 'Ran {0} commands'),
+    ...part(count('edit', 'delete', 'move'), 'Changed a file', 'Changed {0} files'),
+    ...part(count('read'), 'Read a file', 'Read {0} files'),
+  ]
+    .map((text, index) => (index === 0 ? text : lower(text)))
+    .join(', ')
 }

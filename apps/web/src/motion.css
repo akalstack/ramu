@@ -217,3 +217,16 @@
     transition-duration: var(--exit-duration);
   }
 }
+
+/* A side panel (the aside, a command, a sub-agent) fades and settles 8px in from the right when it opens, and again when
+   another takes its place. Only opacity and transform move, so a transcript inside is never laid out again. The dock's
+   own width lands at once. */
+@keyframes side-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+}
+.agent-dock.open > .agent-panel {
+  animation: side-panel-in var(--enter-duration) var(--ease);
+}

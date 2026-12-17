@@ -2303,7 +2303,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Drag or use arrow keys to resize · double-click to reset':
     'Geser atau pakai tombol panah untuk ubah ukuran · klik dua kali untuk atur ulang',
   'Resize thread pane': 'Ubah ukuran panel thread',
-  'Close agent panel': 'Tutup panel agent',
   'Show conversation': 'Tampilkan percakapan',
   'Hide conversation': 'Sembunyikan percakapan',
   'Toggle conversation beside files': 'Tampilkan atau sembunyikan percakapan di samping file',
@@ -2435,7 +2434,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Asides ·': 'Pertanyaan sampingan ·',
   'Ask aside': 'Tanya sampingan',
   'What is in the attached files?': 'Apa isi file yang dilampirkan?',
-  'Close aside': 'Tutup pertanyaan sampingan',
   'Delete aside': 'Hapus pertanyaan sampingan',
   'Thinking aside': 'Lagi mikir jawaban sampingan',
   'Aside · new': 'Pertanyaan sampingan · baru',

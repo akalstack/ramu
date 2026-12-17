@@ -1,8 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { AgentTask, Aside } from '@ramu/shared/types'
 import { useHost } from '../../../workspace/HostProvider'
 import { useHostRuntime } from '../../../workspace/workspace'
-import { paneFadeIn } from '../../../workspace/paneMotion'
 import { animatePanelChange } from '../../../workspace/panelMotion'
 import { useHandler } from '../../../lib/steadyProps'
 import type { AsideTarget } from '../types'
@@ -26,16 +25,9 @@ export function useSidePanels({
   const [openAgent, setOpenAgentState] = useState<string | null>(null)
   // The aside panel: the thread's one side chat, opened with the passage the next question is about.
   const [openAside, setOpenAsideState] = useState<AsideTarget | null>(null)
-  // The aside and sub-agent dock land in one step and fade in, like the terminal: they hold whole transcripts that would otherwise
-  // reflow on every frame of a width animation.
+  // The dock lands in one step; the panel inside fades and slides in (motion.css), so switching panels animates too.
+  // They hold whole transcripts that would otherwise reflow on every frame of a width animation.
   const dock = useRef<HTMLDivElement>(null)
-  const dockOpen = !!(openAside || openAgent)
-  const dockWasOpen = useRef(dockOpen)
-  useLayoutEffect(() => {
-    if (dockWasOpen.current === dockOpen) return
-    dockWasOpen.current = dockOpen
-    return dockOpen ? paneFadeIn(dock.current) : undefined
-  }, [dockOpen])
   // One side panel at a time. Every turn is given this, so it stays the same function.
   const setOpenAgent = useHandler((value: string | null | ((current: string | null) => string | null)) =>
     animatePanelChange(
