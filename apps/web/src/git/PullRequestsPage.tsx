@@ -11,10 +11,12 @@ import { useQueries } from '@tanstack/react-query'
 import { stackPlaces } from '@ramu/shared/pullRequestStacks'
 import {
   Check,
+  CheckCircle2,
   Clock,
   Eye,
   FolderGit2,
   GitPullRequest,
+  GitPullRequestDraft,
   Layers,
   MessageSquare,
   MessagesSquare,
@@ -47,7 +49,6 @@ import {
   PULL_REQUEST_OPEN_FILTERS,
   PULL_REQUEST_SORTS,
   PULL_REQUEST_SORT_LABEL,
-  groupPullRequestRows,
   inPullRequestFilter,
   isCustomizedPullRequestListPrefs,
   matchesPullRequestRow,
@@ -62,11 +63,11 @@ import {
   sortPullRequestRows,
   type MergedPullRequestRow,
   type PullRequestGrouping,
-  type PullRequestListGroup,
   type PullRequestListPrefs,
   type PullRequestOpenFilter,
   type PullRequestSort,
 } from '@ramu/shared/pullRequests'
+import { groupPullRequestRows, type PullRequestCategory } from '@ramu/shared/pullRequestCategories'
 import { cn } from 'cn'
 import { t, useLanguage } from '../i18n'
 import { Dropdown, timeAgo, useContextMenu, type MenuEntry } from '../Menu'
@@ -96,10 +97,12 @@ const SERVICE = 'service:'
 const SORT_KEY = 'ramu.pull-requests-sort'
 const PREFS_KEY = 'ramu.pull-requests-prefs'
 const CHOSEN = 'bg-(--selected) text-foreground hover:bg-(--selected)'
-const GROUP_ICONS: Record<PullRequestListGroup, LucideIcon> = {
+const GROUP_ICONS: Record<PullRequestCategory, LucideIcon> = {
   review: Eye,
   yours: User,
+  ready: CheckCircle2,
   waiting: Clock,
+  draft: GitPullRequestDraft,
 }
 
 /** The list customization last chosen on this device, migrating the earlier sort-only key when present. */
@@ -201,7 +204,7 @@ const typing = (target: EventTarget | null) =>
 /**
  * Every pull request across the listed hosts' projects in one list, as GitHub's own page shows them across
  * repositories, with what only Ramu knows: the thread working on each one, replies an agent drafted, and the next step
- * that is yours. Open ones are grouped Needs your review, Yours and Waiting on others by default, one row each ending
+ * that is yours. Open ones are grouped by whose move it is and what is ready by default, one row each ending
  * on its stage in a word. A pull request whose repository several hosts have shows once. Choosing one shows it in full
  * beside the list, read from and acted on at the host it is on.
  */

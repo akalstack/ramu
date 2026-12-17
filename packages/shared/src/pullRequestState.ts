@@ -8,7 +8,7 @@ import type {
 import {
   PULL_REQUEST_REVIEW_STAGE_LABEL,
   PULL_REQUEST_REVIEW_STAGE_TONE,
-  pullRequestGroupOf,
+  pullRequestNeedsYou,
   pullRequestReviewFollowUp,
   pullRequestStage,
   reviewedByYou,
@@ -326,11 +326,10 @@ export interface PullRequestState extends PullRequestBadgeSummary {
 
 /** Whose pull request it is and what the person did on it, from the same helpers the list groups by. */
 function viewOf(pr: PullRequestSummary, stage: PullRequestStage): PullRequestStateView {
-  const group = pullRequestGroupOf({ pr, stage })
   return {
     reviewed: reviewedByYou(pr, stage),
     asked: pr.group === 'review',
-    yours: group === 'review' || group === 'yours',
+    yours: pullRequestNeedsYou({ pr, stage }),
     followUp: pullRequestReviewFollowUp(pr),
   }
 }
