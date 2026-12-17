@@ -1,4 +1,8 @@
-import { SHOW_ACCOUNT_NAMES_HELP, type AccountTogglePlace } from '@ramu/shared/providers/accountLabel'
+import {
+  SHOW_ACCOUNT_NAMES_HELP,
+  accountNamesToggleText,
+  type AccountTogglePlace,
+} from '@ramu/shared/providers/accountLabel'
 import { Eye, EyeOff } from '../icons'
 import { useSay } from '../i18n'
 import {
@@ -8,17 +12,19 @@ import {
   useShowAccountNames,
 } from '../runtime/accountNames'
 import { ToggleRow } from './SettingRows'
-import { IconButton } from './ui'
+import { Chip } from './ui'
 
-/** The eye toggle of a place whose content is the logins: the same round icon button wherever it is, as on the desktop. */
+/** The toggle of a place whose content is the logins: the same small chip with the eye and words, as on the desktop. */
 export function AccountNamesToggle({ place }: { place: AccountTogglePlace }) {
   const say = useSay()
   const shown = useAccountNamesShown(place)
+  const words = accountNamesToggleText(shown)
   return (
-    <IconButton
+    <Chip
+      small
       icon={shown ? Eye : EyeOff}
-      size={32}
-      label={shown ? say('Hide account names') : say('Show account names')}
+      label={say(words.text)}
+      accessibilityLabel={say(words.full)}
       onPress={() => setAccountNamesShownIn(place, !shown)}
     />
   )

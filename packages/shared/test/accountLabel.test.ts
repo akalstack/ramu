@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { accountLabel, accountPlaceShown, maskEmailsIn, type AccountPlace } from '../src/providers/accountLabel'
+import {
+  accountLabel,
+  accountNamesToggleText,
+  accountPlaceShown,
+  maskEmailsIn,
+  type AccountPlace,
+} from '../src/providers/accountLabel'
 import type { ProviderConfiguration } from '../src/providers/providers'
 
 const say = (text: string, values?: Record<string, string | number>) => text.replace('{0}', String(values?.['0'] ?? ''))
@@ -133,5 +139,12 @@ describe('custom account names', () => {
         say,
       }),
     ).toBe('Personal')
+  })
+})
+
+describe('accountNamesToggleText', () => {
+  it('words the action the toggle will take, with a longer label for the tooltip', () => {
+    expect(accountNamesToggleText(true)).toEqual({ text: 'Hide account', full: 'Hide account names' })
+    expect(accountNamesToggleText(false)).toEqual({ text: 'Show account', full: 'Show account names' })
   })
 })

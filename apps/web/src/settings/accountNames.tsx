@@ -4,6 +4,7 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import {
   ACCOUNT_TOGGLE_PLACES,
+  accountNamesToggleText,
   SHOW_ACCOUNT_NAMES_HELP,
   accountLabel,
   accountPlaceShown,
@@ -75,20 +76,23 @@ export function useAccountLabel(place: AccountPlace) {
   )
 }
 
-/** The eye toggle of a place whose content is the logins: the same round icon button wherever it is. */
+/** The toggle of a place whose content is the logins: the same ghost button, eye and words, wherever it is. */
 export function AccountNamesToggle({ place }: { place: AccountTogglePlace }) {
   useLanguage()
   const shown = useAccountNamesShown(place)
-  const label = shown ? t('Hide account names') : t('Show account names')
+  const words = accountNamesToggleText(shown)
+  const label = t(words.full)
   return (
     <Button
       variant="ghost"
-      size="icon-xs"
-      className="flex-none"
+      size="sm"
+      className="min-w-0 max-w-40 flex-none"
       aria-label={label}
+      title={label}
       onClick={() => setAccountNamesShownIn(place, !shown)}
     >
       {shown ? <Eye /> : <EyeOff />}
+      <span className="min-w-0 truncate">{t(words.text)}</span>
     </Button>
   )
 }
