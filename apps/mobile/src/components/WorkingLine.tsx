@@ -12,6 +12,7 @@ import { TouchRow } from './TouchRow'
 import { Shimmer } from './Motion'
 import { mobileThreadActivity } from '../runtime/threadActivity'
 import { StatusGlyph } from './StatusGlyph'
+import { FloatingPill } from './FloatingPill'
 
 /**
  * The turn's live status. As a pill in the composer's activity row it says what the agent is doing (the running
@@ -175,9 +176,10 @@ export function WorkingLine({
 }
 
 /**
- * A line saying the host is catching up the thread this phone holds, or that its connection is being reopened, under the header. Its screen floats it over the
- * content, so nothing moves when it comes and goes. Quieter than the turn's status: nothing is wrong and nothing needs
- * the person, so it neither shimmers, spins nor takes the accent: the messages already shown are refreshed in place.
+ * A quiet pill saying the host is catching up the thread this phone holds, or that its connection is being reopened.
+ * It floats in the row above the message box beside Next, so it takes no room in the transcript and the messages
+ * already shown are refreshed in place. Nothing is wrong and nothing needs the person, so it neither shimmers, spins
+ * nor takes the accent. One pill whose words change in place.
  */
 export function SyncLine({ reconnecting, label: given }: { reconnecting?: string; label?: string }) {
   const language = useAppLanguage()
@@ -193,11 +195,13 @@ export function SyncLine({ reconnecting, label: given }: { reconnecting?: string
       accessibilityRole="text"
       accessibilityLabel={label}
       accessibilityLiveRegion="polite"
-      style={{ alignSelf: 'center' }}
+      style={{ flexShrink: 1 }}
     >
-      <T size={font.caption} tone="text3" numberOfLines={1}>
-        {label}
-      </T>
+      <FloatingPill>
+        <T size={font.control} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
+          {label}
+        </T>
+      </FloatingPill>
     </View>
   )
 }

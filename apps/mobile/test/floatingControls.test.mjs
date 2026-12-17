@@ -17,12 +17,17 @@ test('the controls above the message box float in one centered row, never stacke
   assert.match(row.slice(0, end), /<NextWaitingPill /)
   // Scroll to latest sits to the right of Next.
   assert.ok(row.indexOf('<NextWaitingPill ') < row.indexOf('<Presence visible={away}'))
-  assert.doesNotMatch(row.slice(0, end), /<SyncLine/)
+  // Catching up is a pill in the same row, before Next.
+  assert.ok(row.indexOf('<SyncLine') >= 0 && row.indexOf('<SyncLine') < row.indexOf('<NextWaitingPill '))
   assert.match(scale, /floating: 34/)
 })
 
-test('catching up is a quiet line under the header, over the list, so nothing moves when it goes', () => {
-  assert.match(screen, /position: 'absolute', top: space\.xs[^}]*\}\}>\s*<SyncLine[^>]*\/>/)
+test('catching up is a floating pill in that row, not a text strip over the list', () => {
+  assert.doesNotMatch(screen, /position: 'absolute', top: space\.xs[^}]*\}\}>\s*<SyncLine/)
+  const line = readFileSync(new URL('../src/components/WorkingLine.tsx', import.meta.url), 'utf8')
+  const sync = line.slice(line.indexOf('export function SyncLine'))
+  assert.match(sync, /<FloatingPill>/)
+  assert.match(sync, /accessibilityLiveRegion="polite"/)
 })
 
 test('the header never shows a status mark without its word', () => {
