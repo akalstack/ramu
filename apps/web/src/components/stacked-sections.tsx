@@ -142,7 +142,7 @@ export function SectionFrame({
         <Button
           variant="ghost"
           size="sm"
-          className="min-w-0 flex-1 justify-start gap-1.5 px-1.5 font-medium text-muted-foreground hover:text-foreground"
+          className="min-w-0 flex-1 justify-start gap-1.5 px-1.5 font-medium text-muted-foreground hover:text-foreground aria-expanded:bg-transparent"
           aria-expanded={!folded}
           title={title}
           onClick={toggle}
