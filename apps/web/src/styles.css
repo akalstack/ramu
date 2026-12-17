@@ -1282,13 +1282,6 @@ body {
 .fade-scroll[data-fade-bottom] {
   --fade-bottom: 32px;
 }
-.scm-repo-body:not(.compact) {
-  @apply contents;
-}
-.scm-repo-body.compact {
-  @apply [border-bottom:0];
-}
-
 /* Messages and the composer share the reading size; work summaries use the control scale. */
 .msg-wrap.user {
   @apply max-w-[82%];
@@ -1876,23 +1869,6 @@ button.ghost.danger-text {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* Staged / Changes headers stay pinned while their rows scroll, so each group keeps its title and actions in reach. */
-.scm-repo {
-  --scm-surface: var(--sidebar);
-}
-.workspace-tools .scm-repo {
-  --scm-surface: var(--surface);
-}
-.scm-repo .sub-title {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  background: var(--scm-surface);
-  padding-top: 2px;
-  padding-bottom: 2px;
-}
-/* Compact repositories share the outer list viewport so section headings stick within it. */
-
 /* Panel geometry changes immediately: animated tracks repeatedly reflow the transcript,
    Monaco and xterm, and send a terminal resize for each intermediate frame. */
 [data-workspace-split],

@@ -31,6 +31,8 @@ import { useChangesGit } from './useChangesGit'
 
 /** Below this width the file list and the diff take turns instead of sharing the tab. */
 const NARROW_PX = 560
+/** Below this width the diff beside the file list is inline: two columns of it would be unreadable. */
+const SPLIT_PX = 900
 const FILES_KEY = 'ramu.changes.files'
 
 /** The Changes tab: a thread's changes in one repository at a time, and all of Git for it. */
@@ -67,8 +69,8 @@ export function ChangesTab() {
   )
 }
 
-function useNarrow() {
-  const [narrow, setNarrow] = useState(false)
+function useWidth() {
+  const [size, setSize] = useState(SPLIT_PX)
   const observer = useRef<ResizeObserver | null>(null)
   const ref = useCallback((element: HTMLDivElement | null) => {
     observer.current?.disconnect()
@@ -76,11 +78,11 @@ function useNarrow() {
     observer.current = new ResizeObserver(([entry]) => {
       const width = entry?.contentRect.width ?? 0
       // A hidden tab measures nothing; it keeps what it had.
-      if (width) setNarrow(width < NARROW_PX)
+      if (width) setSize(width)
     })
     observer.current.observe(element)
   }, [])
-  return [narrow, ref] as const
+  return [size, ref] as const
 }
 
 function RepositoryChanges({
@@ -106,7 +108,8 @@ function RepositoryChanges({
   const { reviews } = useReviews()
   const review = latestReview(reviews, taskId)
   const totals = useGitChanges(taskId, bindings, true)
-  const [narrow, measure] = useNarrow()
+  const [width, measure] = useWidth()
+  const narrow = width < NARROW_PX
   const [filesShown, setFilesShown] = useState(() => deviceStorage.getItem(FILES_KEY) !== 'hidden')
   // Null until picked: what is uncommitted, or the last turn's changes when the checkout is clean.
   const [scope, setScope] = useState<ChangesScope | null>(null)
@@ -123,7 +126,7 @@ function RepositoryChanges({
     let disposed = false
     void invoke('git.commitBranchInfo', taskId, binding.repoId).then(
       (info) => {
-        if (!disposed && info.defaultBranch && info.defaultBranch !== info.branch) setDefaultBase(info.defaultBranch)
+        if (!disposed) setDefaultBase(info.defaultBranch !== info.branch ? info.defaultBranch : null)
       },
       () => {},
     )
@@ -135,14 +138,20 @@ function RepositoryChanges({
   const rows = changeRows(status?.entries ?? [])
   const shownRow = rows.find((row) => row.key === shown) ?? rows[0]
   const current: ChangesScope = scope ?? (status && !status.entries.length && review ? 'turn' : 'uncommitted')
+  // On another branch, the default branch as the remote has it: that is what a pull request would be compared with.
+  const remote = status?.upstream?.split('/')[0]
+  const defaultRef =
+    defaultBase &&
+    (branches.find((branch) => branch.name === defaultBase)?.upstream ||
+      (remote ? `${remote}/${defaultBase}` : defaultBase))
   const bases = [
     ...new Set(
-      [status?.upstream, defaultBase, ...branches.map((branch) => branch.name)].filter(
+      [defaultRef, status?.upstream, defaultBase, ...branches.map((branch) => branch.name)].filter(
         (name): name is string => !!name && name !== status?.branch,
       ),
     ),
   ]
-  const comparedWith = base ?? status?.upstream ?? bases[0] ?? null
+  const comparedWith = base ?? bases[0] ?? null
   const scopes: ScopeChoice[] = [
     { id: 'uncommitted', label: t('Uncommitted'), counts: { added: totals.added, removed: totals.removed } },
     ...(comparedWith && status?.branch ? [{ id: 'branch' as const, label: t('Branch') }] : []),
@@ -242,6 +251,7 @@ function RepositoryChanges({
     return (
       <DiffView
         embedded
+        inline={width < (filesShown && !narrow ? SPLIT_PX : NARROW_PX)}
         key={shownRow.key}
         taskId={taskId}
         binding={binding}
@@ -330,6 +340,7 @@ function RepositoryChanges({
         filesShown={filesShown}
         onToggleFiles={() => showFiles(!filesShown)}
         onSearch={search}
+        inlineOnly={current === 'uncommitted' && width < (filesShown && !narrow ? SPLIT_PX : NARROW_PX)}
         onRefresh={() => {
           void refresh()
           if (status?.remote) git.actions.fetchRepo()

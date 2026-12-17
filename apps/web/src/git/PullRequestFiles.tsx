@@ -157,10 +157,10 @@ export function FilePath({ file }: { file: PullRequestFile }) {
         <span className="mr-1.5 min-w-0 shrink truncate text-muted-foreground line-through">{file.previousPath}</span>
       )}
       {/* Cut from the start, so the folders nearest the file stay readable. */}
-      <span className="min-w-0 shrink truncate text-muted-foreground [direction:rtl]">
+      <span className="min-w-0 shrink-[1000] truncate text-muted-foreground [direction:rtl]">
         <bdi>{folder}</bdi>
       </span>
-      <span className="flex-none text-foreground">{name}</span>
+      <span className="min-w-0 truncate text-foreground">{name}</span>
     </span>
   )
 }

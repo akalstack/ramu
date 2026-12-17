@@ -20,7 +20,7 @@ import { codeFontFamily, effectiveTheme, useEffectiveTheme } from '../theme/them
 import { editorThemeName } from '../editor/editorTheme'
 import { PaneBanner } from '../components/pane-banner'
 import { DiffBinaryView } from '../git/DiffBinary'
-import { ChevronDown, ChevronUp } from '@/icons'
+import { ChevronDown, ChevronUp, FileText } from '@/icons'
 import { DIFF_STEP_KEYS, useDiffSteps, type DiffStep } from '../git/diffSteps'
 import { formatKeys } from '../commands'
 
@@ -31,12 +31,15 @@ export function DiffView({
   view,
   binding,
   embedded = false,
+  inline = false,
 }: {
   taskId: string
   view: DiffViewDesc
   binding: RepositoryBinding
   /** Inside the Changes tab, whose header has the layout and option controls. */
   embedded?: boolean
+  /** Too little room for two columns: shown inline whatever the saved choice. */
+  inline?: boolean
 }) {
   useLanguage()
   const ws = useWorkspace()
@@ -47,7 +50,8 @@ export function DiffView({
   const host = useRef<HTMLDivElement>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [split, setSplit] = useDiffLayout()
+  const [saved, setSplit] = useDiffLayout()
+  const split = saved && !inline
   const [options, setOptions] = useDiffOptions()
   const [binary, setBinary] = useState<DiffContents['binary']>()
   const [changeCount, setChangeCount] = useState(0)
@@ -163,11 +167,12 @@ export function DiffView({
   return (
     <div ref={root} data-diff-steps className="file-view flex flex-col flex-1 min-h-0 min-w-0">
       <div className="view-header [&_.path]:flex-1 [&_button]:text-control [&_button]:p-[2px_8px] [&_[aria-pressed='true']]:bg-hover [&_[aria-pressed='true']]:text-foreground flex flex-wrap gap-x-2.5 items-center min-h-8 p-[2px_12px] flex-none min-w-0 text-control text-muted-foreground">
-        <span className="strong font-semibold">{binding.repoName}</span>
+        {!embedded && <span className="strong font-semibold">{binding.repoName}</span>}
         <span className="path text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap min-w-0">
           {view.path}
         </span>
-        <span className="muted text-muted-foreground small text-caption">
+        {/* In the Changes tab the list's Staged and Unstaged groups say which this is, and the path needs the room. */}
+        <span className={cn('muted text-muted-foreground small text-caption', embedded && !view.oid && 'sr-only')}>
           {view.oid
             ? t(view.stash ? '{0} · Base → stash' : '{0} · Parent → commit', { '0': view.oid.slice(0, 7) })
             : view.staged === 'all'
@@ -197,10 +202,13 @@ export function DiffView({
         {!embedded && <DiffOptionToggles options={options} onChange={setOptions} />}
         {!embedded && <DiffLayoutToggle split={split} onChange={setSplit} />}
         <Button
-          variant="secondary"
+          variant={embedded ? 'ghost' : 'secondary'}
+          size={embedded ? 'icon-xs' : undefined}
+          aria-label={t('Open file')}
+          title={t('Open file')}
           onClick={() => ws.openView(taskId, { kind: 'file', repoId: binding.repoId, path: view.path })}
         >
-          {t('Open file')}
+          {embedded ? <FileText size={14} /> : t('Open file')}
         </Button>
       </div>
       {error && <PaneBanner tone="bad">{error}</PaneBanner>}

@@ -6,13 +6,13 @@ Ramu uses your existing [GitHub CLI](https://cli.github.com) sign-in (`gh auth l
 
 - **Start a thread from an issue:** **New thread** on an issue in [Issues](needs-you.md#issues), or pick one on the new-thread screen. A pull request from that checkout closes it.
 - **Commit on the default branch:** **Commit & Push** or **Commit & Sync** there asks first, offering **Create feature branch**. **Settings → Git → Commit from default branch** sets which comes first.
-- **Open a pull request:** **Create pull request** drafts the title and description from the branch's commits, and pushes the branch first. A thread whose branch has commits its base lacks offers it beside its title, at the end of its conversation, on its report card and in the command palette, on desktop and phone; Source Control has it too. Once the branch has an open pull request, **Open PR** takes its place.
-- **Follow it:** Source Control shows the pull request's checks, draft state and review decision. **Fix failing checks** and **Address review comments** send the details to a thread. A watched pull request's thread follows [the watch's switches](#the-pull-request-watch); a thread that isn't watching commits fixes but doesn't push.
+- **Open a pull request:** **Create pull request** drafts the title and description from the branch's commits, and pushes the branch first. A thread whose branch has commits its base lacks offers it beside its title, at the end of its conversation, on its report card and in the command palette, on desktop and phone; **Changes** has it too. Once the branch has an open pull request, **Open PR** takes its place.
+- **Follow it:** **Changes** shows the pull request's checks, draft state and review decision. **Fix failing checks** and **Address review comments** send the details to a thread. A watched pull request's thread follows [the watch's switches](#the-pull-request-watch); a thread that isn't watching commits fixes but doesn't push.
 - **Watch in a thread:** a thread watches every pull request it opens until it is merged or closed. See [The pull request watch](#the-pull-request-watch).
 
 ### The pull request watch
 
-The watch is what notices failing checks, new review comments, conflicts and merges. Start, move or stop it with **Watch in thread** on the pull request in Source Control (on the phone, on the thread's pull request card). Two switches decide what the thread does with what the watch sees. Both are on by default, in **Settings → Git → Pull request watch** for every pull request and under **Watch in thread** for one.
+The watch is what notices failing checks, new review comments, conflicts and merges. Start, move or stop it with **Watch in thread** on the pull request in **Changes** (on the phone, on the thread's pull request card). Two switches decide what the thread does with what the watch sees. Both are on by default, in **Settings → Git → Pull request watch** for every pull request and under **Watch in thread** for one.
 
 - **Fix checks until green:** on your own pull request, the thread fixes the failing checks, commits and pushes to the pull request's branch, never force-pushing or pushing to the base. It gets two fixes for the same check and five in all; then it stops and tells you what still fails. Checks that all finish green start the count again, and so does **Fix failing checks**. Your thread's access mode still applies to the push. While replies to reviewers wait for you to send, the fix is committed but not pushed.
 - **Address review comments:** the thread gets new comments as one round once the reviewer has been quiet for five minutes, changes and commits code, and drafts replies for you to send ([Review replies](#review-replies)). It is told not to push or post them. Ten rounds a day is the limit per pull request; **Address review comments** continues past it.
@@ -145,17 +145,17 @@ When several accounts could serve a repository and none is chosen, Ramu stops an
 
 ## Conflicts
 
-When a merge, rebase or pull stops on conflicts, Source Control lists the files under **Conflicts**. Opening one shows **Current**, **Incoming** and the common ancestor side by side, each with **Accept**.
+When a merge, rebase or pull stops on conflicts, **Changes** lists the files under **Conflicts**. Opening one shows **Current**, **Incoming** and the common ancestor side by side, each with **Accept**.
 
 - **Accept current**, **Accept incoming** or **Accept both** on one conflict, a file, or every file.
-- **Resolve with AI** hands the files to a thread that edits and stages them without committing.
+- **Ask the agent to resolve** hands the files to a thread that edits and stages them without committing.
 - **Edit in the editor** for anything else, then **Stage resolved**.
 
-The card at the top holds the next step (**Resolve with AI**, **Stage resolved**, then **Finish merge** or **Continue rebase**) beside **Abort**.
+The card at the top holds the next step (**Ask the agent to resolve**, **Stage resolved**, then **Finish merge** or **Continue rebase**) beside **Abort**.
 
 ## Commits
 
-Source Control's **Commits** lists the branch's history: unpushed commits have an up arrow, commits to pull a down arrow. **View full commit** opens its changed files, and **Compare with** the upstream shows what the branch adds. Tick **Viewed** on a file to fold it and go to the next one.
+**Changes → Commits** lists the branch's history: unpushed commits have an up arrow, commits to pull a down arrow. Picking a commit shows its changed files, and the **Branch** scope shows what the branch adds to a base you choose. Tick **Viewed** on a file to fold it and go to the next one.
 
 ## Branches and worktrees
 

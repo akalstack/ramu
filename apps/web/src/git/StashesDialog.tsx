@@ -46,24 +46,26 @@ export function StashesDialog({
   return (
     <Dialog title={t('Stashes')} confirmLabel={t('Close')} cancellable={false} onConfirm={onClose} onCancel={onClose}>
       {stashes.length ? (
-        stashes.map((stash) => (
-          <StashRow key={stash.oid} taskId={taskId} binding={binding} stash={stash} onOpen={onClose}>
-            <span className="stash-actions">
-              {action(t('Apply {0}', { '0': stash.subject }), t('Apply (keep the stash)'), <Copy size={13} />, () =>
-                onApply(stash),
-              )}
-              {action(
-                t('Pop {0}', { '0': stash.subject }),
-                t('Pop (apply and remove)'),
-                <ArchiveRestore size={13} />,
-                () => onPop(stash),
-              )}
-              {action(t('Delete {0}', { '0': stash.subject }), t('Delete stash'), <Trash2 size={13} />, () =>
-                onDrop(stash),
-              )}
-            </span>
-          </StashRow>
-        ))
+        <div className="git-stashes text-left">
+          {stashes.map((stash) => (
+            <StashRow key={stash.oid} taskId={taskId} binding={binding} stash={stash} onOpen={onClose}>
+              <span className="stash-actions">
+                {action(t('Apply {0}', { '0': stash.subject }), t('Apply (keep the stash)'), <Copy size={13} />, () =>
+                  onApply(stash),
+                )}
+                {action(
+                  t('Pop {0}', { '0': stash.subject }),
+                  t('Pop (apply and remove)'),
+                  <ArchiveRestore size={13} />,
+                  () => onPop(stash),
+                )}
+                {action(t('Delete {0}', { '0': stash.subject }), t('Delete stash'), <Trash2 size={13} />, () =>
+                  onDrop(stash),
+                )}
+              </span>
+            </StashRow>
+          ))}
+        </div>
       ) : (
         <p>{t('No saved stashes.')}</p>
       )}

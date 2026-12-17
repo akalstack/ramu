@@ -58,6 +58,7 @@ export function ChangesHeader({
   onToggleFiles,
   onSearch,
   onRefresh,
+  inlineOnly,
 }: {
   repoPicker?: ReactNode
   scope: ChangesScope
@@ -75,6 +76,8 @@ export function ChangesHeader({
   onToggleFiles: () => void
   onSearch: () => void
   onRefresh: () => void
+  /** The diff has no room for two columns. */
+  inlineOnly: boolean
 }) {
   useLanguage()
   const [split, setSplit] = useDiffLayout()
@@ -170,9 +173,18 @@ export function ChangesHeader({
         {toggle(t('Collapse unchanged lines'), options.collapseUnchanged, <ChevronsDownUp size={14} />, () =>
           setOptions({ ...options, collapseUnchanged: !options.collapseUnchanged }),
         )}
-        {toggle(split ? t('Split') : t('Inline'), split, split ? <Columns2 size={14} /> : <Rows2 size={14} />, () =>
-          setSplit(!split),
-        )}
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className={ICON}
+          aria-pressed={split && !inlineOnly}
+          disabled={inlineOnly}
+          aria-label={t('Split')}
+          title={inlineOnly ? t('Split needs a wider pane') : t('Split')}
+          onClick={() => setSplit(!split)}
+        >
+          {split && !inlineOnly ? <Columns2 size={14} /> : <Rows2 size={14} />}
+        </Button>
         <Menu
           label={t('More Git actions')}
           icon={<MoreHorizontal size={14} />}

@@ -63,7 +63,7 @@ export function StashRow({
       <div className="stash-row">
         <Button
           variant="tree"
-          className="stash-name h-7 px-0 justify-start [&:hover:not(:disabled)]:bg-transparent"
+          className="stash-name h-7 px-0 justify-start! [&:hover:not(:disabled)]:bg-transparent"
           aria-expanded={expanded}
           title={`${stash.ref} · ${stash.subject}`}
           onClick={() => setExpanded(!expanded)}
