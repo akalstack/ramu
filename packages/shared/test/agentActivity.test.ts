@@ -287,7 +287,43 @@ describe('latestCall', () => {
     const text = 'Steps to reproduce the login bug'
     expect(
       call([tool({ name: 'mcp__jira__create_issue', title: text, input: JSON.stringify({ description: text }) })]),
-    ).toEqual({ label: 'Using a tool' })
+    ).toEqual({ label: 'Using {name}', values: { name: 'jira: create issue' } })
+  })
+
+  it('says what is happening for a call nothing describes, never a bare verb', () => {
+    const tool = (name: string, fields: Partial<Extract<AgentEvent, { kind: 'tool-use' }>> = {}): AgentEvent => ({
+      kind: 'tool-use',
+      toolUseId: 't',
+      name,
+      summary: '',
+      ...fields,
+    })
+    const named = (name: string) => ({ label: 'Using {name}', values: { name } })
+    // Ramu's own tools: each has its words, and one newer than the list is named.
+    expect(call([tool('mcp__ramu__thread_message')])).toEqual({ label: 'Messaging a thread' })
+    expect(call([tool('ramu_settings_change')])).toEqual({ label: 'Changing settings' })
+    expect(call([tool('project_list', { summary: 'ramu' })])).toEqual({ label: 'Listing projects' })
+    expect(call([tool('tool_invoke', { summary: 'ramu', input: '{"name":"gmail_search"}' })])).toEqual(
+      named('gmail search'),
+    )
+    // Each provider's way of naming a tool.
+    expect(call([tool('mcp__shared_mcp__linear-1a2b3c__get_issue')])).toEqual(named('linear: get issue'))
+    expect(call([tool('jira_create_issue', { toolKind: 'other' })])).toEqual(named('jira create issue'))
+    expect(call([tool('mcp', { input: '{"providerIdentifier":"jira","toolName":"get_issue"}' })])).toEqual(
+      named('jira: get issue'),
+    )
+    expect(call([tool('todowrite', { toolKind: 'other' })])).toEqual({ label: 'Updating the to-do list' })
+    expect(call([tool('ToolSearch')])).toEqual({ label: 'Looking for a tool' })
+    expect(call([tool('other', { toolKind: 'other' })])).toEqual({ label: 'Using a tool' })
+    expect(call([tool('think', { toolKind: 'think' })])).toEqual({ label: 'Thinking' })
+  })
+
+  it('gives the working step something after its verb', () => {
+    const step = (name: string) => currentStep('running', [{ kind: 'tool-use', toolUseId: 't', name, summary: '' }])
+    expect(step('mcp__jira__get_issue')).toEqual({ label: 'Using', detail: 'jira: get issue' })
+    expect(step('Tool')).toEqual({ label: 'Using a tool' })
+    expect(step('Bash')).toEqual({ label: 'Running a command' })
+    expect(step('mcp__ramu__thread_status')).toEqual({ label: 'Checking on a thread' })
   })
 
   it('takes a provider’s plain title, and puts Ramu’s own tools in their words', () => {

@@ -1,6 +1,6 @@
 import { KIND_VERB, toolKind } from '@ramu/shared/chat/agentTools'
 import { cleanTitle } from '@ramu/shared/chat/toolSummary'
-import { describeRamuTool, ramuTool } from '@ramu/shared/chat/ramuTools'
+import { describeRamuTool, normalizeToolUse, ramuTool } from '@ramu/shared/chat/ramuTools'
 import { toolVerb } from '@ramu/shared/chat/toolStatus'
 import { remoteWait, type RemoteKind } from '@ramu/shared/heavyCommands'
 import type { AgentEvent, AgentSessionState, AgentToolKind } from '../types'
@@ -90,6 +90,8 @@ function lateSteerAt(events: readonly AgentEvent[], result: number): number | nu
   return null
 }
 
+type ToolUse = Extract<AgentEvent, { kind: 'tool-use' }>
+
 const COMMAND_KEYS = [
   'command',
   'cmd',
@@ -164,11 +166,10 @@ export function toolStepDetail(event: { summary: string; input?: string; locatio
   return path ? (path.split(/[\\/]/).filter(Boolean).at(-1) ?? '').slice(0, 80) : ''
 }
 
-function stepLabel(
-  event: Extract<AgentEvent, { kind: 'tool-use' }>,
-  running: boolean,
-): { label: string; detail: string } {
-  const call = ramuTool(event)
+function stepLabel(stored: ToolUse, running: boolean): { label: string; detail: string } {
+  // Asked before unwrapping, which forgets that a call came from Ramu's own catalog.
+  const call = ramuTool(stored)
+  const event = normalizeToolUse(stored)
   if (call) {
     const row = describeRamuTool(call)
     return { label: running ? row.running : row.done, detail: row.subject ?? '' }
@@ -181,7 +182,13 @@ function stepLabel(
       : /^(glob|list|ls|listfiles|listdir|findbyname)$/.test(normalized)
         ? 'Listed'
         : KIND_VERB[toolKind(event)]
-  return { label: toolVerb(baseVerb, running), detail: toolStepDetail(event) }
+  const detail = toolKind(event) === 'other' ? (toolName(event) ?? '') : toolStepDetail(event)
+  if (running && !detail) {
+    // A step carries no placeholders, so a tool with no name to show is just "a tool".
+    const { label, values } = undescribed(event)
+    return { label: values ? 'Using a tool' : label, detail }
+  }
+  return { label: toolVerb(baseVerb, running), detail }
 }
 
 /** One action of the running turn, for the working sheet: what it did and whether it has finished. */
@@ -308,8 +315,8 @@ export function isTurnThinking(events: readonly AgentEvent[]): boolean {
 export type LatestCall =
   /** The agent's or provider's own words for the call, shown as they are. */
   | { words: string }
-  /** Ramu's own label, to translate. */
-  | { label: string }
+  /** Ramu's own label, to translate, with what fills its placeholders. */
+  | { label: string; values?: Record<string, string> }
 
 const UNDESCRIBED: Record<AgentToolKind, string> = {
   read: 'Reading a file',
@@ -319,9 +326,69 @@ const UNDESCRIBED: Record<AgentToolKind, string> = {
   search: 'Searching',
   execute: 'Running a command',
   fetch: 'Reading a web page',
-  think: 'Using a tool',
-  switch_mode: 'Using a tool',
+  think: 'Thinking',
+  switch_mode: 'Changing mode',
   other: 'Using a tool',
+}
+
+/** Providers' own tools whose name alone would not say what is happening, by name without case or punctuation. */
+const BUILT_IN: Record<string, string> = {
+  websearch: 'Searching the web',
+  searchweb: 'Searching the web',
+  todowrite: 'Updating the to-do list',
+  updatetodos: 'Updating the to-do list',
+  todoread: 'Reading the to-do list',
+  toolsearch: 'Looking for a tool',
+  task: 'Running a sub-agent',
+  agent: 'Running a sub-agent',
+  sendmessage: 'Messaging a sub-agent',
+  skill: 'Reading a skill',
+  question: 'Asking you a question',
+  askuserquestion: 'Asking you a question',
+  enterplanmode: 'Changing mode',
+  exitplanmode: 'Changing mode',
+  bashoutput: 'Reading command output',
+  taskoutput: 'Reading command output',
+  killshell: 'Stopping a command',
+  taskstop: 'Stopping a command',
+  schedulewakeup: 'Scheduling a check back',
+  generateimage: 'Making an image',
+  imagegeneration: 'Making an image',
+  listmcpresourcestool: 'Reading connected app data',
+  readmcpresourcetool: 'Reading connected app data',
+}
+
+/** Names that only say a tool was called. */
+const NAMELESS =
+  /^(?:tool|other|mcp|mcp_tool|use_mcp_tool|call_mcp_tool|mcp_call|invoke_mcp_tool|call_tool|tool_call)$/i
+
+/** A tool's name as words ("jira: create issue"), or nothing when it names no tool. */
+function toolName(event: ToolUse): string | undefined {
+  const input = inputFields(event.input)
+  let name = event.name.trim()
+  if (NAMELESS.test(name)) {
+    const inner = input.toolName ?? /^(?:Running|Run)\s+([\w.-]+)\??$/i.exec(event.title?.trim() ?? '')?.[1]
+    if (typeof inner !== 'string' || NAMELESS.test(inner)) return undefined
+    const server = input.providerIdentifier
+    name = typeof server === 'string' ? `mcp__${server}__${inner}` : inner
+  }
+  if (!/^[\w.:/-]{2,80}$/.test(name)) return undefined
+  return name
+    .replace(/^(?:mcp__)?shared_mcp(?:__|\.|_)/, '')
+    .replace(/^mcp__(?:ramu__)?/, '')
+    .replace(/^(.+?)(?:-[0-9a-f]{6})?__/, '$1: ')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/_+/g, ' ')
+    .toLowerCase()
+}
+
+/** A call nothing describes, by what its tool does or else by the tool's name. */
+function undescribed(event: ToolUse): { label: string; values?: Record<string, string> } {
+  const builtIn = BUILT_IN[event.name.toLowerCase().replace(/[^a-z]/g, '')]
+  if (builtIn) return { label: builtIn }
+  const kind = toolKind(event)
+  const name = kind === 'other' ? toolName(event) : undefined
+  return name ? { label: 'Using {name}', values: { name } } : { label: UNDESCRIBED[kind] }
 }
 
 /** The input values a title must not repeat: what the call was given is never shown on the line. */
@@ -336,9 +403,17 @@ function inputFields(input: string | undefined): Record<string, unknown> {
   }
 }
 
-function callWords(event: Extract<AgentEvent, { kind: 'tool-use' }>): LatestCall {
-  const call = ramuTool(event)
-  if (call) return { label: describeRamuTool(call).running }
+function callWords(stored: ToolUse): LatestCall {
+  // Asked before unwrapping, which forgets that a call came from Ramu's own catalog.
+  const call = ramuTool(stored)
+  const event = normalizeToolUse(stored)
+  if (call) {
+    const { running } = describeRamuTool(call)
+    // A tool newer than this list reads as "Using" beside its name in a row; the one line has to carry the name itself.
+    return running === 'Using'
+      ? { label: 'Using {name}', values: { name: call.name.replace(/_/g, ' ') } }
+      : { label: running }
+  }
   const kind = toolKind(event)
   const input = inputFields(event.input)
   const described = typeof input.description === 'string' ? input.description.trim() : ''
@@ -357,7 +432,7 @@ function callWords(event: Extract<AgentEvent, { kind: 'tool-use' }>): LatestCall
   const raw =
     title === described || /^[`$]/.test(title) || given.some((value) => title.includes(value) || value.includes(title))
   const words = raw ? undefined : cleanTitle(title, event.name)
-  return words ? { words } : { label: UNDESCRIBED[kind] }
+  return words ? { words } : undescribed(event)
 }
 
 /**

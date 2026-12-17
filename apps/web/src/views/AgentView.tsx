@@ -1280,7 +1280,7 @@ export const AgentView = memo(function AgentView({
     const liveLabel = call
       ? 'words' in call
         ? call.words
-        : translate(call.label)
+        : translate(call.label, call.values)
       : liveWorking
         ? workingHeadline(translate, {
             goal: liveGoal?.status === 'active',
