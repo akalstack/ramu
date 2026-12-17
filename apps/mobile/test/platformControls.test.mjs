@@ -7891,11 +7891,11 @@ for (const os of ['ios', 'android']) {
     let tree = ChatRow({ chat })
     // Read in the order it is drawn: what it is, what it needs, then where it runs.
     assert.equal(find(tree, 'Row').props.accessibilityLabel, 'Build, Approval needed, No project')
-    // The mark beside its time, as in the desktop sidebar, named in full; the detail line says what the approval is for.
+    // The thread leads with a question mark named in full, in a column that is there for every thread; the detail line
+    // says what the approval is for.
     assert.ok(
       nodes(tree).some(
-        (node) =>
-          node.type === 'StatusGlyph' && node.props.label === 'Approval needed' && node.props.status === 'needs-you',
+        (node) => node.props?.accessibilityRole === 'image' && node.props.accessibilityLabel === 'Approval needed',
       ),
     )
     assert.ok(nodes(tree).some((node) => node.props?.tone === 'need' && node.props.children === 'Approval'))
@@ -7980,7 +7980,7 @@ for (const os of ['ios', 'android']) {
       assert.ok(!nodes(reviewRow).some((node) => node.props?.children === 'Waiting on review'))
     }
     assert.ok(nodes(tree).some((node) => node.props?.label === '2 agents at work' && node.props.children === '2'))
-    // At work, the work is the mark beside its time, where every other state shows.
+    // At work, the work is the mark that leads the row, in the column every thread keeps for its state.
     tree = ChatRow({
       chat: { ...chat, inputSummary: undefined, status: 'running', lastReply: reply, providers: ['codex'] },
     })
@@ -7988,7 +7988,7 @@ for (const os of ['ios', 'android']) {
     const marks = nodes(tree).filter((node) => node.type === 'StatusGlyph' && node.props.status === 'running')
     assert.equal(marks.length, 1)
     const order = nodes(tree)
-    assert.ok(order.indexOf(marks[0]) > order.findIndex((node) => node.props?.children === 'Build'))
+    assert.ok(order.indexOf(marks[0]) < order.findIndex((node) => node.props?.children === 'Build'))
     assert.ok(!order.some((node) => node.props?.agents))
     // The second line says where it runs, the project, then its branch, then its host.
     const placed = { ...chat, inputSummary: undefined, projectId: 'p', branch: 'main' }
@@ -8175,7 +8175,12 @@ for (const os of ['ios', 'android']) {
       inChats: true,
     })
     assert.equal(waitWords('Plugins index needs you')?.props.tone, 'need')
-    assert.equal(glyph().status, 'needs-you')
+    assert.equal(
+      nodes(tree).filter(
+        (node) => node.props?.accessibilityRole === 'image' && /needs you/.test(node.props.accessibilityLabel),
+      ).length,
+      1,
+    )
     tree = ChatRow({ chat: { ...waiting, waitingOn: [{ threadId: 'x', title: 'Tests', state: 'failed' }] } })
     assert.equal(waitWords('Tests failed')?.props.tone, 'bad')
     assert.equal(glyph().status, 'failed')

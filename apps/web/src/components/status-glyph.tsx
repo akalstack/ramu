@@ -50,7 +50,7 @@ export function StatusGlyph({
     >
       {/* The halo is an HTML element under the drawing, not an SVG circle: Chromium runs its transform and opacity on
           the compositor, where an SVG child's animation repaints the window every frame while any thread works. */}
-      {status === 'running' ? <span className="status-glyph-pulse" data-goal={goal ? '' : undefined} /> : null}
+      {status === 'running' ? <span className="status-glyph-halo" data-goal={goal ? '' : undefined} /> : null}
       {/* Its size inline: rows' and buttons' icon rules would otherwise size every svg to 16px, which overflows the box and
           draws the glyph below the centre of its row. */}
       <svg

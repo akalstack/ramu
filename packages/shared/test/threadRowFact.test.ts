@@ -5,9 +5,8 @@ import {
   rowEmphasis,
   rowStateWord,
   rowTitleBright,
-  showsDoneCheck,
   showsStateWord,
-  showsStatusMark,
+  threadRowState,
   threadRowFact,
   threadRowPlace,
 } from '../src/chat/threadRowFact'
@@ -64,18 +63,34 @@ it('names a row’s project, or its chat app outside any project, and neither on
   expect(threadRowPlace({})).toBeUndefined()
 })
 
-it('a row never draws a check beside its unread dot', () => {
-  // Finished and not viewed: the unread dot says it, so no glyph.
-  expect(showsStatusMark({ kind: 'finished' })).toBe(false)
-  expect(showsStatusMark(null)).toBe(false)
-  for (const kind of ['working', 'goal', 'approval', 'input', 'limit', 'failed', 'stopped', 'waiting', 'checks'])
-    expect(showsStatusMark({ kind })).toBe(true)
-  // Marked done: the check shows only with nothing unread and no live status.
-  expect(showsDoneCheck(null, true, false)).toBe(true)
-  expect(showsDoneCheck(null, true, true)).toBe(false)
-  expect(showsDoneCheck({ kind: 'finished' }, true, true)).toBe(false)
-  expect(showsDoneCheck({ kind: 'working' }, true, false)).toBe(false)
-  expect(showsDoneCheck(null, false, false)).toBe(false)
+it('a row’s icon says state only: unread never draws one, and a blocked or waiting goal is not Needs you', () => {
+  const state = (status: { kind: string } | null, extra: Partial<Parameters<typeof threadRowState>[0]> = {}) =>
+    threadRowState({ status, done: false, ...extra })
+  expect(state({ kind: 'finished' })).toBeNull()
+  expect(state(null)).toBeNull()
+  for (const kind of ['working', 'goal', 'checks']) expect(state({ kind })).toBe('running')
+  for (const kind of ['approval', 'input', 'turn-limit']) expect(state({ kind })).toBe('needs-you')
+  for (const kind of ['blocked', 'paused', 'stopped']) expect(state({ kind })).toBeNull()
+  expect(state({ kind: 'failed' })).toBe('failed')
+  expect(state({ kind: 'waiting' })).toBe('held')
+  expect(state(null, { waits: { tone: 'need' } })).toBe('needs-you')
+  expect(state(null, { waits: { tone: 'quiet' } })).toBe('waiting-threads')
+  // Marked done, or its pull request merged.
+  expect(state(null, { done: true })).toBe('done')
+  expect(state({ kind: 'working' }, { done: true })).toBe('running')
+  expect(state(null, { pullRequest: { state: 'merged', stage: 'merged' } })).toBe('done')
+})
+
+it('an open pull request with checks running or failed takes the row’s icon, and a passing one leaves it empty', () => {
+  const pr = (checks: string, stage = 'ready') => ({ state: 'open', stage, checks })
+  expect(threadRowState({ status: null, done: false, pullRequest: pr('pending') })).toBe('checks-running')
+  expect(threadRowState({ status: null, done: false, pullRequest: pr('failure') })).toBe('checks-failed')
+  expect(threadRowState({ status: null, done: false, pullRequest: pr('success') })).toBeNull()
+  expect(threadRowState({ status: null, done: false, pullRequest: { state: 'open', stage: 'checks-failing' } })).toBe(
+    'checks-failed',
+  )
+  // Work in progress reads before the pull request.
+  expect(threadRowState({ status: { kind: 'working' }, done: false, pullRequest: pr('failure') })).toBe('running')
 })
 
 it('rows tell work under way from work that ended', () => {

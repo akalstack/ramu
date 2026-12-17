@@ -14,13 +14,7 @@
 
 /* A slow start: the startup mark's dot breathes after it has woken, as the first-frame mark in index.html does. */
 .startup-waiting {
-  animation: startup-breathe 1.4s ease-in-out infinite;
-}
-@keyframes startup-breathe {
-  50% {
-    transform: scale(0.72);
-    opacity: 0.55;
-  }
+  animation: pulse var(--pulse-period) ease-in-out infinite;
 }
 @media (prefers-reduced-motion: reduce) {
   .startup-waiting {
@@ -28,45 +22,32 @@
   }
 }
 
-/* The running ring: the app's one looping animation. Reduce Motion (system or in-app) leaves it a still ring. */
+/* A running mark breathes: the app's shared pulse. Reduce Motion (system or in-app) leaves it still. The whole glyph
+   fades, opacity only, so the compositor runs it without repainting the window. */
 /* The halo and the drawing share the glyph's one grid cell. The halo spans the drawing's 12 of 14 units (8 inside a
-   goal's ring) and animates only transform and opacity, so the compositor runs it without repainting the window. It
-   moves in 12 steps a breath: a faint, slow halo reads the same, and the window makes about 7 frames a second instead of
-   60 while any thread works (measured on macOS: 28% CPU as an SVG circle, 10% smooth, 4% stepped). */
+   goal's ring). */
 .status-glyph > * {
   grid-area: 1 / 1;
 }
-.status-glyph-pulse {
+.status-glyph[data-status='running'] {
+  will-change: opacity;
+  animation: pulse var(--pulse-period) ease-in-out infinite;
+}
+.status-glyph-halo {
   width: calc(100% * 12 / 14);
   height: calc(100% * 12 / 14);
   border-radius: 50%;
   background: var(--run);
   opacity: 0.18;
-  will-change: transform, opacity;
-  animation: status-breathe 1800ms steps(12) infinite;
 }
-.status-glyph-pulse[data-goal] {
+.status-glyph-halo[data-goal] {
   width: calc(100% * 8 / 14);
   height: calc(100% * 8 / 14);
 }
-@keyframes status-breathe {
-  0%,
-  100% {
-    opacity: 0.08;
-    transform: scale(0.62);
-  }
-  50% {
-    opacity: 0.26;
-    transform: scale(1);
-  }
-}
 @media (prefers-reduced-motion: reduce) {
-  .status-glyph-pulse {
+  .status-glyph[data-status='running'] {
     animation: none;
   }
-}
-:root[data-reduce-motion] .status-glyph-pulse {
-  animation: none;
 }
 
 /* Menus, pickers and popovers grow out of their trigger (Base UI sets --transform-origin on the trigger's side) and

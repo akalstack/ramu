@@ -53,7 +53,10 @@ vi.mock('../src/Menu', () => ({
 vi.mock('../src/components/desktop-button', () => ({ Button: () => null }))
 vi.mock('../src/components/ui/checkbox', () => ({ Checkbox: () => null }))
 vi.mock('../src/sidebar/projects/InlineEdit', () => ({ InlineEdit: () => null }))
-vi.mock('../src/sidebar/projects/TaskStateIcon', () => ({ TaskEnd: ({ children }: { children: unknown }) => children }))
+vi.mock('../src/sidebar/projects/TaskStateIcon', () => ({
+  RowStateSlot: () => null,
+  TaskEnd: ({ children }: { children: unknown }) => children,
+}))
 vi.mock('../src/FadeText', () => ({ FadeText: ({ text }: { text: string }) => text }))
 vi.mock('../src/workspace/TaskPane', () => ({ errorText: String }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError() {} }))

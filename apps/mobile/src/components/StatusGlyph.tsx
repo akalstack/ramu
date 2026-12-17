@@ -4,8 +4,7 @@
  *   <StatusGlyph status="running" />  // status: 'running' | 'needs-you' | 'failed' | 'done' | 'idle'
  *   <StatusGlyph status={statusKind(thread)} size={12} label={say('Waiting on you')} />
  *
- * - running: a steady violet dot in a soft halo that breathes, the app's only looping mark; Reduce Motion holds the
- *   halo still. No spinner: a thread at work is not loading.
+ * - running: a violet dot in a soft halo that breathes on the shared pulse; Reduce Motion holds it still. No spinner: a thread at work is not loading.
  * - needs-you: an amber dot with a still halo.
  * - failed: a red dot. done: a green check. idle: a hollow grey circle.
  * - `waiting` on idle: three small dots, for a thread whose agent waits on threads at work, as on the desktop.
@@ -14,11 +13,12 @@
  * a shape, so the states read without colour too. `label` replaces the state's spoken name; pass `label={null}` when
  * the words beside the glyph already say it.
  */
-import { statusColor, type StatusKind } from '@ramu/shared/tokens'
+import { PULSE, statusColor, type StatusKind } from '@ramu/shared/tokens'
 import { View } from 'react-native'
 import Reanimated, { Easing, useAnimatedStyle, withRepeat, withTiming } from 'react-native-reanimated'
 import Svg, { Circle, Path } from 'react-native-svg'
 import { useSay } from '../i18n'
+import { pulseOpacity } from '../runtime/motionPhysics'
 import { useTheme } from '../theme'
 import { sharedLoop, useReducedMotion } from './Motion'
 import { useScreenCovered } from './screenCovered'
@@ -31,31 +31,29 @@ const NAMES: Record<StatusKind, string> = {
   idle: 'Idle',
 }
 
-/** One breath of the running halo, out and back, as the desktop's. */
-const BREATH_MS = 1800
-
-/** The running halo's breath, 0 to 1 and back, on one clock for every running mark on screen. */
+/** The shared pulse's clock, one for every running mark on screen. */
 const breath = sharedLoop((value) => {
-  value.value = withRepeat(withTiming(1, { duration: BREATH_MS, easing: Easing.inOut(Easing.ease) }), -1, true)
+  value.value = withRepeat(withTiming(1, { duration: PULSE.periodMs, easing: Easing.linear }), -1)
 })
 
-/** A steady dot (r 3.6 of 14) in a halo (r 6) whose opacity and scale breathe, on the UI thread. */
+/** A dot (r 3.6 of 14) in a faint halo (r 6); the two breathe together, opacity only, on the UI thread. */
 function RunningDot({ size, color, goal, still }: { size: number; color: string; goal?: boolean; still?: boolean }) {
   const reduced = useReducedMotion() || !!still
   const covered = useScreenCovered()
   breath.useRunning(!reduced && !covered)
   const halo = (size * (goal ? 8 : 12)) / 14
-  const breathing = useAnimatedStyle(() => {
-    const t = reduced ? 1 : breath.value.value
-    return { opacity: reduced ? 0.16 : 0.08 + 0.18 * t, transform: [{ scale: reduced ? 1 : 0.62 + 0.38 * t }] }
-  })
+  const breathing = useAnimatedStyle(() => ({ opacity: reduced ? 1 : pulseOpacity(breath.value.value) }))
   return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <Reanimated.View
-        style={[
-          { position: 'absolute', width: halo, height: halo, borderRadius: halo / 2, backgroundColor: color },
-          breathing,
-        ]}
+    <Reanimated.View style={[{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }, breathing]}>
+      <View
+        style={{
+          position: 'absolute',
+          width: halo,
+          height: halo,
+          borderRadius: halo / 2,
+          backgroundColor: color,
+          opacity: 0.18,
+        }}
       />
       <Svg width={size} height={size} viewBox="0 0 14 14">
         {goal ? (
@@ -67,7 +65,7 @@ function RunningDot({ size, color, goal, still }: { size: number; color: string;
           <Circle cx={7} cy={7} r={3.6} fill={color} />
         )}
       </Svg>
-    </View>
+    </Reanimated.View>
   )
 }
 

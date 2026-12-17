@@ -46,20 +46,6 @@ export function showsStateWord<Status extends { kind: string }>(status: Status |
 }
 
 /**
- * Whether a thread row draws its status glyph before its time, the same on the desktop and the phone. A thread that
- * finished with a result not yet viewed draws none: its row already carries the unread dot, and a check beside the dot
- * would say the same thing twice. The check is left for a row marked done with nothing new to read.
- */
-export function showsStatusMark<Status extends { kind: string }>(status: Status | null | undefined): status is Status {
-  return !!status && status.kind !== 'finished'
-}
-
-/** Whether a row marked done draws its check: only with nothing unread on it, so the dot and the check never meet. */
-export function showsDoneCheck(status: { kind: string } | null | undefined, done: boolean, unread: boolean): boolean {
-  return done && !status && !unread
-}
-
-/**
  * How a thread row reads at a glance, the same on the desktop and the phone, so work still under way never looks like
  * work that ended:
  * - `ongoing`: its agent works, runs its checks or follows a goal, or the threads it started work. Bright title, the
@@ -119,4 +105,39 @@ export function threadRowPlace(row: {
   inChats?: boolean
 }): string | undefined {
   return row.project ?? (row.inChats ? undefined : row.channel)
+}
+
+/**
+ * The state a row's icon draws, the same on the desktop and the phone; null draws nothing. The icon only ever says
+ * state: unread is the title's weight.
+ */
+export type RowState =
+  'running' | 'held' | 'waiting-threads' | 'needs-you' | 'failed' | 'checks-running' | 'checks-failed' | 'done'
+
+export function threadRowState({
+  status,
+  waits,
+  pullRequest,
+  done,
+}: {
+  status: { kind: string } | null | undefined
+  waits?: { tone: 'quiet' | 'need' | 'bad' } | null
+  pullRequest?: { state: string; stage: string; checks?: string } | null
+  /** The thread is marked done. */
+  done: boolean
+}): RowState | null {
+  if (waits) return waits.tone === 'need' ? 'needs-you' : waits.tone === 'bad' ? 'failed' : 'waiting-threads'
+  if (status) {
+    if (ASKS.has(status.kind)) return 'needs-you'
+    if (status.kind === 'failed') return 'failed'
+    if (status.kind === 'working' || status.kind === 'goal') return 'running'
+    if (status.kind === 'waiting' || status.kind === 'limit') return 'held'
+  }
+  if (!done && pullRequest?.state === 'open') {
+    // Older hosts send no `checks`, only the stage.
+    if (pullRequest.checks === 'failure' || pullRequest.stage === 'checks-failing') return 'checks-failed'
+    if (pullRequest.checks === 'pending' || pullRequest.stage === 'checks-pending') return 'checks-running'
+  }
+  if (status?.kind === 'checks') return 'running'
+  return done || pullRequest?.state === 'merged' ? 'done' : null
 }

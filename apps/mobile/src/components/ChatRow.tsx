@@ -6,10 +6,12 @@ import {
   ArchiveRestore,
   Bot,
   Check,
+  CircleHelp,
   Clock,
   CloudOff,
   GitBranch,
   GitFork,
+  GitPullRequest,
   Pin,
   RotateCcw,
   Sparkles,
@@ -23,7 +25,7 @@ import { TEXT_SCALE, font, space, useRowHeight, useTheme } from '../theme'
 import { providerNames, type Chat } from '../runtime/types'
 import { ago, useT, type Strings, useSay } from '../i18n'
 import { isTestDevice, screenWords } from '@ramu/shared/computerStatus'
-import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
+import { threadStatus } from '@ramu/shared/chat/threadStatus'
 import { rowGoal } from '../runtime/rowGoal'
 import { StatusGlyph } from './StatusGlyph'
 import { ProviderIcon } from './Logos'
@@ -46,7 +48,7 @@ import {
   rowTitleBright,
   showsHost,
   showsStateWord,
-  showsStatusMark,
+  threadRowState,
   threadRowFact,
   threadRowPlace,
 } from '@ramu/shared/chat/threadRowFact'
@@ -363,21 +365,55 @@ export const ChatRow = memo(function ChatRow({
       <ScreenIcon key={runtime.id} size={13} color={c.need} accessibilityLabel={say(screenWords(runtime.id).access)} />
     )
   })
-  // The thread's mark, as in the desktop sidebar, just before its time. Finished and not viewed draws none: its heavier
-  // title says it.
+  // What the row's state icon says, as on the desktop (`threadRowState`). A thread leads with it in a column that
+  // keeps its width when empty; unread is the title's weight, never this icon.
+  const rowState = chat.pending
+    ? null
+    : threadRowState({ status, waits, pullRequest: chat.pullRequest, done: commands.done })
+  const pullState = rowState === 'checks-failed' || rowState === 'checks-running'
+  const GlyphIcon = rowState === 'needs-you' ? CircleHelp : pullState ? GitPullRequest : Check
   const statusMark = chat.pending ? (
     <Clock size={13} color={c.text2} />
-  ) : showsStatusMark(status) ? (
+  ) : rowState === 'running' || rowState === 'failed' || rowState === 'held' || rowState === 'waiting-threads' ? (
     <StatusGlyph
-      status={
-        waits ? (waits.tone === 'need' ? 'needs-you' : waits.tone === 'bad' ? 'failed' : 'idle') : statusKind(status)
-      }
-      waiting={waits?.tone === 'quiet'}
-      held={emphasis === 'held' || waits?.tone === 'quiet'}
-      goal={status.kind === 'goal'}
-      label={fullText!}
+      status={rowState === 'held' || rowState === 'waiting-threads' ? 'idle' : rowState}
+      waiting={rowState === 'waiting-threads'}
+      held={rowState === 'held' || rowState === 'waiting-threads'}
+      goal={status?.kind === 'goal'}
+      label={fullText ?? say('Agent working')}
     />
+  ) : rowState ? (
+    <View
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={
+        rowState === 'needs-you'
+          ? (fullText ?? say('Needs you'))
+          : rowState === 'checks-failed'
+            ? say('Checks failed')
+            : rowState === 'checks-running'
+              ? say('Checks running')
+              : say('Done')
+      }
+      style={rowState === 'done' ? { opacity: 0.55 } : null}
+    >
+      <GlyphIcon
+        size={14}
+        color={
+          rowState === 'needs-you'
+            ? c.need
+            : rowState === 'checks-failed'
+              ? c.bad
+              : rowState === 'checks-running'
+                ? c.need
+                : c.text2
+        }
+        strokeWidth={rowState === 'done' ? 1.8 : 2}
+      />
+    </View>
   ) : null
+  // A thread leads with its state; a chat, led by its mark, ends its first line with it.
+  const leadsState = !conversation && !selecting && !underChat
   // A thread at work says how long its turn has run; every other row says when it last moved.
   const time = chat.pending ? null : working && online ? (
     chat.turnStartedAt ? (
@@ -558,6 +594,11 @@ export const ChatRow = memo(function ChatRow({
               )}
             </View>
           ) : null}
+          {leadsState ? (
+            <View style={{ width: 20, minHeight: 20, alignItems: 'center', justifyContent: 'center' }}>
+              {statusMark}
+            </View>
+          ) : null}
           {underChat ? (
             <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               {/* The state leads, in a column of its own, so a run of rows is read down one edge. */}
@@ -628,7 +669,7 @@ export const ChatRow = memo(function ChatRow({
                   />
                 ) : null}
                 {chat.pinnedAt !== null ? <Pin size={11} color={c.text2} /> : null}
-                {statusMark}
+                {leadsState ? null : statusMark}
                 {time}
               </View>
               {/* One line under the title on every row, so the list keeps one rhythm: its project and host, then one fact
