@@ -120,7 +120,9 @@ it('names the first few of a dozen reviewers and counts the rest, never hiding w
   expect(html).toContain('dana')
   expect(html).toContain('aleksandra-wisniewska-kowalczyk')
   expect(html).not.toContain('>priya<')
-  // The chip's tooltip still names all twelve.
+  // The chip's tooltip still names all twelve, each with where they stand.
   const chip = state.buttons.find((button) => button['aria-label'] === 'Change reviewers')
-  expect(String(chip?.title).split(', ')).toHaveLength(12)
+  expect(String(chip?.title).split('\n')).toHaveLength(12)
+  expect(String(chip?.title)).toContain('nour: Changes requested')
+  expect(String(chip?.title)).toContain('priya: Review requested')
 })
