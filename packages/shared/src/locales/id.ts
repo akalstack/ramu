@@ -12171,7 +12171,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Merge #{0}': 'Merge #{0}',
   'Merge #{0}…': 'Merge #{0}…',
   'Merge pull request #{0}': 'Merge pull request #{0}',
-  'A pull request is ready to merge.': 'Sebuah pull request siap di-merge.',
   'Nothing was pushed. The pre-push hook needs {tool}, and the dependencies in {folder} are not installed. Run {command} there, then try again.':
     'Tidak ada yang di-push. Hook pre-push memerlukan {tool}, dan dependensi di {folder} belum dipasang. Jalankan {command} di sana, lalu coba lagi.',
   'Nothing was pushed. The pre-push hook needs {tool}, which was not found. Install it where {folder} can use it, then try again.':

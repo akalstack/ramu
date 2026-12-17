@@ -108,10 +108,6 @@ interface Watch {
   /** The newest head a reviewer's watch has seen but not followed up yet, and since when, to wait for pushes to stop. */
   pushedHead?: string
   pushedAt?: number
-  /** The head commit last seen ready to merge; the person is told when a second read agrees. */
-  readyHead?: string
-  /** The person was told it is ready to merge; said once. */
-  readyTold?: true
   /** The fix rounds of the current run of red checks; cleared once every check finishes green. */
   fix?: FixRun
   /** When the automatic review rounds of the last day were handed over. */
@@ -260,8 +256,6 @@ const recentRounds = (watch: Watch) => (watch.rounds ?? []).filter((at) => Date.
 export class PullRequestWatchService {
   /** Set at startup: where replies are drafted and which pull request each thread works on. */
   drafts: PullRequestDrafts | null = null
-  /** Set at startup: tells the person a pull request is ready for them to merge, and takes that back once it is not open. */
-  ready: { tell(pr: PullRequestInfo, sessionId: string): void; settle(url: string): void } | null = null
   index: PullRequestIndex | null = null
 
   register(server: McpServer, sessionId: string): void {
@@ -995,7 +989,6 @@ export class PullRequestWatchService {
         if (!pending) statuses.set(statusKey(watch), (pending = pullRequestStatus(watch.cwd, watch.url)))
         const { pullRequest: pr, availability } = await pending
         if (availability !== 'ready') continue
-        if (pr && pr.state !== 'open') this.ready?.settle(watch.url)
         if (pr?.state === 'merged') {
           this.endMerged(watch, pr)
           continue
@@ -1076,7 +1069,6 @@ export class PullRequestWatchService {
   private async pollMergeState(watch: Watch, pr: PullRequestInfo): Promise<void> {
     const conflicts = await pullRequestConflicts(watch.cwd, pr).catch(() => null)
     if (conflicts === false) this.forget(watch.id, 'conflicts')
-    this.tellWhenReady(watch, pr, conflicts)
     if (conflicts) {
       const signature = fingerprint({ head: pr.headCommit ?? '', base: pr.baseBranch })
       if (this.list().find((entry) => entry.id === watch.id)?.delivered.conflicts !== signature)
@@ -1098,32 +1090,6 @@ export class PullRequestWatchService {
       false,
       'Removed from the merge queue: {0}',
     )
-  }
-
-  /**
-   * Tells the person, once, that their pull request is theirs to merge: nothing failing or running, no conflict, no
-   * review owed and no reply waiting to be sent. Two reads must agree, since right after a push no check has started.
-   */
-  private tellWhenReady(watch: Watch, pr: PullRequestInfo, conflicts: boolean | null): void {
-    const current = this.find(watch.id)
-    if (!current || current.readyTold) return
-    // Where the status read does not say it merges, the conflict read and passing checks stand in for it.
-    const merges = pr.mergeable ? pr.mergeable === 'clean' : conflicts === false && pr.checks.length > 0
-    const ready =
-      merges &&
-      !pr.draft &&
-      (pr.reviewDecision === null || pr.reviewDecision === 'approved') &&
-      pr.checks.every((check) => check.state === 'success' || check.state === 'skipped') &&
-      !this.holdPush(watch.url) &&
-      !['starting', 'running'].includes(this.stateOf(watch.sessionId) ?? '')
-    const head = pr.headCommit ?? ''
-    if (!ready) {
-      if (current.readyHead !== undefined) this.update(watch.id, { readyHead: undefined })
-      return
-    }
-    if (current.readyHead !== head) return this.update(watch.id, { readyHead: head })
-    this.update(watch.id, { readyTold: true })
-    this.ready?.tell(pr, watch.sessionId)
   }
 
   private forget(watchId: string, kind: WatchSignal): void {

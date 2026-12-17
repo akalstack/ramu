@@ -107,7 +107,7 @@ Each thread takes one row for its most urgent reason, with **+N more**. **Open t
 
 ### Phone notifications and Live Activity
 
-A paired phone gets a push when a thread finishes, fails or needs you, unless you are looking at that thread. While you use the desktop app, or the phone app is open, the app shows its own banner instead. Notifications clear on every device once dealt with.
+A paired phone gets a push when a thread finishes, fails or needs you, unless you are looking at that thread. While you use the desktop app, or the phone app is open, the app shows its own banner instead. Notifications clear on every device once dealt with. A push about one thread opens that thread. One that isn't about a thread opens the place that lists it: a review asked of you opens **Pull requests**, a plan near its limit opens **Usage**, a device asking to pair opens **Devices**, and several together open **Needs you** when one is a question, approval or failure, otherwise **Work**. A pull request being ready to merge sends nothing: **Pull requests** and the **Merge** button show it.
 
 On an iPhone, a **Live Activity** follows the work on the host you follow: how long it has run, how many threads need you, failed or finished, and up to three threads with their state. Tapping it opens the first. A chat, in Ramu or a chat app, shows there only while it waits on you; the threads it starts show as their own. It leaves the Lock Screen a few minutes after the work ends. While Ramu is closed it updates through [Ramu Link](remote-hosts.md#ramu-link) when the host is signed in to your Ramu account, with counts only. Turn it off in **Settings → Notifications → Live Activities**.
 
