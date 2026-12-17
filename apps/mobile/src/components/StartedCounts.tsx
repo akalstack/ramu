@@ -3,23 +3,17 @@ import {
   startedCounts,
   startedSplit,
   startedThreads,
-  type StartedCountPart,
   type StartedCounts,
 } from '@ramu/shared/chat/startedThreads'
 import { useMemo } from 'react'
 import { Pressable, View } from 'react-native'
 import { useSay } from '../i18n'
+import { startedSummary } from '../runtime/startedSummary'
 import { useStore, useStoreFields } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { font, ROW_FONT_LIMIT } from '../theme'
 import { StatusGlyph } from './StatusGlyph'
 import { T } from './ui'
-
-const TONE: Record<StartedCountPart['kind'], 'need' | 'text' | 'text2'> = {
-  'needs-you': 'need',
-  working: 'text',
-  waiting: 'text2',
-}
 
 /** The threads `chat` started on its host, still open, read from the live list the phone keeps. */
 export function useStartedThreads(chat: Chat | undefined) {
@@ -62,12 +56,12 @@ export function useStartedCounts(chat: Chat | undefined, enabled = true): Starte
 /** The full split, "2 working · 6 waiting · 1 needs you", with needs you in its colour. Nothing when none is open. */
 export function StartedSplit({ counts, size = font.caption }: { counts: StartedCounts; size?: number }) {
   const say = useSay()
-  const parts = startedSplit(counts)
+  const parts = startedSummary(counts)
   if (!parts.length) return null
   return (
     <T size={size} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }} maxFontSizeMultiplier={ROW_FONT_LIMIT}>
       {parts.map((part, index) => (
-        <T key={part.kind} size={size} tone={TONE[part.kind]} weight={part.kind === 'needs-you' ? '600' : undefined}>
+        <T key={part.kind} size={size} tone={part.tone} weight={part.strong ? '600' : undefined}>
           {`${index ? ' · ' : ''}${say(part.text, part.values)}`}
         </T>
       ))}

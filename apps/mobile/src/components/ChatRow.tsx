@@ -19,7 +19,7 @@ import { isConversation } from '@ramu/shared/chat/conversations'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import { workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import { shortHostName } from '@ramu/shared/hostLabel'
-import { ROW_FONT_LIMIT, TEXT_SCALE, font, space, useRowHeight, useTheme } from '../theme'
+import { TEXT_SCALE, font, space, useRowHeight, useTheme } from '../theme'
 import { providerNames, type Chat } from '../runtime/types'
 import { ago, useT, type Strings, useSay } from '../i18n'
 import { isTestDevice, screenWords } from '@ramu/shared/computerStatus'
@@ -452,21 +452,22 @@ export const ChatRow = memo(function ChatRow({
           style={({ pressed }) => ({
             flexDirection: 'row',
             alignItems: 'center',
-            gap: 3,
             flexShrink: 0,
             opacity: pressed ? 0.6 : 1,
           })}
         >
-          <Disclosure open={threads.open} size={12} color={threads.attention ? c.need : c.text2} />
-          <T
-            size={font.caption}
-            tone={threads.attention ? 'need' : 'text2'}
-            style={{ fontVariant: ['tabular-nums'] }}
-            maxFontSizeMultiplier={ROW_FONT_LIMIT}
+          <View
+            style={{
+              width: 24,
+              height: 24,
+              borderRadius: 12,
+              backgroundColor: c.fill,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
           >
-            {String(threads.count)}
-          </T>
-          {threads.attention ? <StatusGlyph status="needs-you" size={8} label={null} /> : null}
+            <Disclosure open={threads.open} size={13} color={threads.attention ? c.need : c.text2} />
+          </View>
         </Pressable>
       ) : null}
     </>
