@@ -297,9 +297,6 @@ export function ChatAppHead({
       <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
         {name}
       </T>
-      <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
-        {`· ${count}`}
-      </T>
       <Disclosure open={!folded} size={12} color={c.text2} />
       {folded && attention ? (
         <StatusGlyph
