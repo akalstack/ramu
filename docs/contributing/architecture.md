@@ -140,7 +140,7 @@ Plugins are data, never code inside Ramu (`apps/server/src/plugins/`, model in `
 | `git/` | Git controls, review chips and diffs, commit dialogs. |
 | `changes/` | The review tab for a thread's recorded changes. |
 | `workspace/` | Layout, panes, terminals, project switching, paired hosts. |
-| `navigation/` | The one sidebar (`AppSidebar.tsx`: the Ramu logo with New thread and Search, then the places) with the hosts footer (`HostsFooter.tsx`), the list column each place draws its list into (`SectionLayout.tsx`), and back and forward. |
+| `navigation/` | The one sidebar (`AppSidebar.tsx`: the header, the place rows and More, then the threads) with the hosts footer (`HostsFooter.tsx`), the list a place draws in place of the threads (`SectionLayout.tsx`), and back and forward. |
 | `sidebar/` | **Threads**' thread list (the host's threads by state) with its filter bar, and the file tree and Search panels of the thread panel's Files tab, the Changes tab's Git parts and the tree column beside a file or change, each in its own subfolder. |
 | `needs-you/` | The Needs you page (Needs you and Learned), across every connected host. |
 | `liveView/` | Float: the live view card and the window above other apps. |

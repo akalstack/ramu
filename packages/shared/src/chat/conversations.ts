@@ -106,7 +106,10 @@ export function chatsSection<T extends ListedTask>(
         task.reportsTo && chats.has(`${host}:${task.reportsTo}`)
           ? `${host}:${task.reportsTo}`
           : parent
-            ? under.get(`${host}:${parent}`)
+            ? // The chat that started it keeps it once `reportsTo` lapses (the chat stopped, or the app restarted).
+              chats.has(`${host}:${parent}`)
+              ? `${host}:${parent}`
+              : under.get(`${host}:${parent}`)
             : starter && chats.has(starter)
               ? starter
               : starter && under.get(starter)
@@ -231,6 +234,12 @@ export function withTheirChats<T extends ListedTask>(tasks: readonly T[], matche
         break
       }
       const parent = parentThreadId({ startedFrom: current.startedFrom })
+      const started: T | undefined = parent ? byId.get(parent) : undefined
+      if (started && isConversation(started)) {
+        for (const entry of above) kept.add(entry)
+        kept.add(started)
+        break
+      }
       const starter: T | undefined = startedOn.get(current.id)
       if (starter && isConversation(starter)) {
         for (const entry of above) kept.add(entry)

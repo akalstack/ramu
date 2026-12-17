@@ -1,4 +1,4 @@
-// Pressing the rail icon of the section already on screen, like tapping a phone's active tab.
+// Choosing the section already on screen again (⌘1 on a thread), like tapping a phone's active tab.
 import type { WorkspaceUiState } from '@ramu/shared/types'
 
 /**

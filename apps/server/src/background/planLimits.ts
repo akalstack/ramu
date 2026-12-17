@@ -10,7 +10,7 @@ export const NEAR_LIMIT_PERCENT = 80
 export interface PlanLimitHost {
   getState<T>(key: string, fallback: T): T
   setState(key: string, value: unknown): void
-  /** Lists the notice in Needs you; this alone tells nobody. */
+  /** Lists the notice in the app; this alone tells nobody. */
   raise(notice: NeedsYouNotice): void
   /** Tells the person, wherever they are, once. */
   notify(alert: { id: string; kind: 'usage'; body: string }): void

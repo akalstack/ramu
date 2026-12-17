@@ -10157,7 +10157,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} was declined': '{0} ditolak',
   '{0} did not run': '{0} tidak dijalankan',
   'Quiet until needed': 'Senyap sampai diperlukan',
-  'Only urgent notices reach you: a question, an approval or a failure. Everything else waits in Needs you.':
+  'Only urgent notices reach you: a question, an approval or a failure. Everything else waits in the app.':
     'Hanya pemberitahuan mendesak yang dikirim: pertanyaan, persetujuan, atau kegagalan. Sisanya menunggu di Butuh kamu.',
   'Every {0} hours': 'Setiap {0} jam',
   'Every 4 hours': 'Setiap 4 jam',
@@ -12146,7 +12146,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Add a source': 'Tambah sumber',
   'View all': 'Lihat semua',
   'No sources used yet': 'Belum ada sumber yang dipakai',
-  'Connectors, MCP servers and skills this thread calls will be listed here.': 'Konektor, server MCP, dan skill yang dipanggil thread ini akan tercantum di sini.',
+  'Connectors, MCP servers and skills this thread calls will be listed here.':
+    'Konektor, server MCP, dan skill yang dipanggil thread ini akan tercantum di sini.',
   '{0} calls': '{0} panggilan',
   'Call {0}': 'Panggilan {0}',
   'No result was kept for this call.': 'Tidak ada hasil yang disimpan untuk panggilan ini.',
@@ -12261,4 +12262,16 @@ export const indonesian: Readonly<Record<string, string>> = {
   'View options': 'Opsi tampilan',
   'Show Files': 'Tampilkan File',
   'Ask the agent to resolve': 'Minta agen menyelesaikan',
+  "{0} is not reachable, so its settings can't be shown.":
+    '{0} tidak bisa dijangkau, jadi pengaturannya tidak bisa ditampilkan.',
+  "{0} is not reachable, so Customize can't be shown.":
+    '{0} tidak bisa dijangkau, jadi Sesuaikan tidak bisa ditampilkan.',
+  "{0} is not reachable, so its devices can't be shown.":
+    '{0} tidak bisa dijangkau, jadi perangkatnya tidak bisa ditampilkan.',
+  'Choosing another host discards the unsaved change.':
+    'Memilih host lain akan membuang perubahan yang belum tersimpan.',
+  'Customize sidebar': 'Atur bilah samping',
+  'Back to threads': 'Kembali ke thread',
+  'Move {0} to More': 'Pindahkan {0} ke Lainnya',
+  'Show {0} in sidebar': 'Tampilkan {0} di bilah samping',
 }

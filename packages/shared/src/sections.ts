@@ -1,9 +1,8 @@
 import type { WorkspaceUiState } from './types/ui'
 
 /**
- * The app's sections, each a list beside its content: the rail's top group is work, in this order. Customize (what
- * agents can use) and Usage sit at its foot with the account controls, since they set up and watch the work rather
- * than hold it.
+ * The app's sections. The first six hold work, in this order; Customize (what agents can use) and Usage follow, since
+ * they set up and watch the work rather than hold it.
  */
 export const RAIL_SECTIONS = ['threads', 'needs-you', 'pulls', 'issues', 'routines', 'artifacts'] as const
 export const SECTIONS = [...RAIL_SECTIONS, 'customize', 'usage'] as const
@@ -38,7 +37,7 @@ export function showsThread(ui: Pick<WorkspaceUiState, 'sidebar' | 'activeTaskId
   return sectionOf(ui.sidebar) === 'threads' && ui.sidebar !== 'work' && (!!ui.activeTaskId || composing)
 }
 
-/** ⌘1…⌘8 follow the rail from the top: the six work sections, then Customize and Usage. */
+/** ⌘1…⌘8 follow the sections' order: the six work sections, then Customize and Usage. */
 export function sectionForDigit(digit: number): Section | null {
   return SECTIONS[digit - 1] ?? null
 }
@@ -49,7 +48,7 @@ export function newActionOf(section: Section): 'routine' | 'thread' {
 }
 
 /**
- * The rail's red counts. Only what waits on the person counts, and each thing once (see countBadges): Needs you counts
+ * The sidebar's counts. Only what waits on the person counts, and each thing once (see countBadges): Needs you counts
  * its threads and hosts, and Pull requests the ones waiting on the person that no thread on Needs you holds. Every other
  * section has no badge; its list's group headers carry plain numbers instead.
  */
