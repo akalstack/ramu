@@ -1220,9 +1220,10 @@ function LazyNativeSheet(props: SheetProps & { onDismiss(): void }) {
 
 /** A task surface rather than a bottom drawer: the keyboard resizes its scrollable content. */
 function ScreenSheet({ open, onClose, ...props }: SheetProps) {
+  const { c } = useTheme()
   return (
     <Modal visible={open} presentationStyle="fullScreen" animationType="slide" onRequestClose={onClose}>
-      <SafeAreaProvider>
+      <SafeAreaProvider style={{ backgroundColor: c.window }}>
         <ScreenSheetBody {...props} onClose={onClose} />
       </SafeAreaProvider>
     </Modal>

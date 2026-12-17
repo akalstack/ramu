@@ -11771,6 +11771,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Top level': 'Folder utama',
   '{0} viewed': '{0} sudah dilihat',
   'Mark viewed': 'Tandai dilihat',
+  'All files viewed': 'Semua file sudah dilihat',
   'Mark as viewed and go to the next file': 'Tandai sudah dilihat dan lanjut ke file berikutnya',
   'Mark file as viewed': 'Tandai file sudah dilihat',
   'Fix checks until green': 'Perbaiki pemeriksaan sampai lolos',
