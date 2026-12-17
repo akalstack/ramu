@@ -384,3 +384,28 @@ test('older idle chats wait behind one Show more row while busy ones always show
   assert.equal(open.includes('own show less'), true)
   assert.equal(shape(rowsFor(threads, { quiet: true }).rows).includes('c10'), true)
 })
+
+test('threads a chat started stay in its group without a report link, counted once', () => {
+  // A split-work part and a thread of a stopped chat carry the start link and no `reportsTo`.
+  const started = { startedFrom: { groupId: 'g', taskId: 'plan', title: null } }
+  const { rows, rest } = rowsFor(
+    [
+      inApp('plan', 'a'),
+      thread('running', 'a', { ...started, status: 'running', need: 'running' }),
+      thread('done', 'a', { ...started, doneAt: 1 }),
+      thread('done-elsewhere-project', 'a', { ...started, doneAt: 2, projectId: 'q' }),
+      thread('archived', 'a', { ...started, status: 'archived' }),
+      thread('own', 'a'),
+    ],
+    { doneOpen: () => true },
+  )
+  assert.deepEqual(
+    rest.map((entry) => entry.taskId),
+    ['own'],
+  )
+  assert.equal(rows.find((row) => row.kind === 'chat-done').count, 2)
+  assert.deepEqual(
+    rows.filter((row) => row.kind === 'conversation' && row.depth > 0).map((row) => row.chat.taskId),
+    ['running', 'done', 'done-elsewhere-project'],
+  )
+})
