@@ -233,6 +233,33 @@ describe('finished threads already opened', () => {
     expect(ids(chatThreadList(threads, { ...rest, doneOpen: true, fresh: () => false }).done)).toEqual(['new', 'seen'])
   })
 
+  it('keep the thread on screen with the live work, so the done count counts only done threads', () => {
+    const threads = [finished('seen', 50), finished('open', 60), done('d1', 10), done('d2', 20)]
+    const list = chatThreadList(threads, { ...rest, selected: 'open', fresh: () => false })
+    expect(ids(list.live)).toEqual(['open'])
+    expect(list.doneCount).toBe(3)
+    expect(ids(list.done)).toEqual([])
+    const opened = chatThreadList(threads, { ...rest, selected: 'open', doneOpen: true, fresh: () => false })
+    expect(ids(opened.done)).toEqual(['seen', 'd2', 'd1'])
+  })
+
+  it('count a selected done thread once and show it while the fold is closed', () => {
+    const threads = [task('r', { status: 'running' }), done('d1', 10), done('d2', 20)]
+    const list = chatThreadList(threads, { ...rest, selected: 'd1' })
+    expect(ids(list.live)).toEqual(['r'])
+    expect(list.doneCount).toBe(2)
+    expect(ids(list.done)).toEqual(['d2', 'd1'])
+  })
+
+  it('keep a selected finished thread out of Show more and the cap of five', () => {
+    const running = Array.from({ length: 6 }, (_, index) => task(`r${index}`, { status: 'running' }))
+    const threads = [...running, finished('open', 5)]
+    const list = chatThreadList(threads, { ...rest, selected: 'open', fresh: () => false })
+    expect(ids(list.live)).toContain('open')
+    expect(list.liveHidden).toBe(0)
+    expect(chatThreadList(threads, { ...rest, fresh: () => false }).doneCount).toBe(1)
+  })
+
   it('stay with the live work when nothing says whether they were opened', () => {
     expect(ids(chatThreadList([finished('a', 1)], rest).live)).toEqual(['a'])
   })

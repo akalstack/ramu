@@ -193,31 +193,6 @@
   animation-duration: 160ms;
 }
 
-/* The message box rests while the reader is up in history (AgentView sets data-resting on the dock): its controls row
-   folds away and the box shrinks to its input, then returns at the end, on focus or with anything in it. Height eases
-   where the browser can animate to auto; elsewhere it just switches. It never rests with words typed, focus inside, or
-   a running turn (those are left out in AgentView), and the transcript's reading anchor keeps the lines in place. */
-@supports (interpolate-size: allow-keywords) {
-  :root {
-    interpolate-size: allow-keywords;
-  }
-  .composer-bar {
-    height: auto;
-    overflow: clip;
-    transition:
-      height var(--enter-duration) var(--ease),
-      opacity var(--enter-duration) var(--ease),
-      margin var(--enter-duration) var(--ease);
-  }
-  [data-resting] .composer:not(:focus-within):has([data-composer-input][data-empty]) .composer-bar {
-    height: 0;
-    margin-top: 0;
-    opacity: 0;
-    pointer-events: none;
-    transition-duration: var(--exit-duration);
-  }
-}
-
 /* A side panel (the aside, a command, a sub-agent) fades and settles 8px in from the right when it opens, and again when
    another takes its place. Only opacity and transform move, so a transcript inside is never laid out again. The dock's
    own width lands at once. */
