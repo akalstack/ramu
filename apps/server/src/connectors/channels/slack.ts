@@ -1,5 +1,6 @@
 import type { SocketFactory } from './discord'
 import { chatMessage, chatMessages } from './format'
+import { MediaError, mediaName, readBody, type IncomingMedia } from './media'
 import type {
   ChannelImage,
   ChannelMark,
@@ -47,6 +48,34 @@ const EMOJI: Record<string, string> = {
 /** Answers that mean the reaction is already as Ramu wants it. */
 const SETTLED = ['already_reacted', 'no_reaction', 'message_not_found']
 
+interface SlackFile {
+  id?: string
+  name?: string
+  title?: string
+  mimetype?: string
+  size?: number
+  mode?: string
+  /** `check_file_info` means the event holds no address; `files.info` gives it. */
+  file_access?: string
+  url_private?: string
+  url_private_download?: string
+  /** Set on a voice clip or video message Slack recorded. */
+  subtype?: string
+  duration_ms?: number
+}
+/** What Slack shows for a forwarded or shared message, or a link it unfurled. */
+interface SlackAttachment {
+  text?: string
+  fallback?: string
+  author_name?: string
+  is_share?: boolean
+  is_msg_unfurl?: boolean
+  from_url?: string
+}
+/** Hosts that hold a workspace's files; the bot token is sent only to these. */
+const FILE_HOSTS = /(^|\.)(slack\.com|slack-files\.com)$/
+const FILES_SCOPE_FIX =
+  'Add the files:read permission under OAuth & Permissions in the Slack app, then reinstall the app to the workspace.'
 interface SlackEvent {
   type: string
   subtype?: string
@@ -55,6 +84,8 @@ interface SlackEvent {
   user?: string
   bot_id?: string
   text?: string
+  files?: SlackFile[]
+  attachments?: SlackAttachment[]
   ts?: string
   thread_ts?: string
   parent_user_id?: string
@@ -283,7 +314,7 @@ export class SlackTransport implements ChannelTransport {
       const now = event.message
       if (!now || !event.channel) return
       const message = await this.incoming({ ...now, type: 'message', channel: event.channel, ...channelType(event) })
-      if (message) on({ kind: 'edited', message })
+      if (message?.text) on({ kind: 'edited', message })
       return
     }
     // Joins and other bots' posts are not requests; a message with a file still is.
@@ -300,8 +331,9 @@ export class SlackTransport implements ChannelTransport {
   private async incoming(event: SlackEvent): Promise<IncomingMessage | null> {
     const bot = this.bot
     if (!bot || event.bot_id || !event.user || event.user === bot.id || !event.channel || !event.ts) return null
-    const raw = event.text?.trim()
-    if (!raw) return null
+    const raw = event.text?.trim() ?? ''
+    const { media, notes } = this.described(event)
+    if (!raw && !media.length && !notes.length) return null
     const key = `${event.channel}:${event.ts}`
     const direct = event.channel_type === 'im' || event.channel.startsWith('D')
     remember(this.threads, key, event.thread_ts ?? (direct ? null : event.ts))
@@ -320,6 +352,8 @@ export class SlackTransport implements ChannelTransport {
       text: unescape(raw.replaceAll(mention, `@${bot.name}`)),
       at: Math.round(Number(event.ts) * 1000) || Date.now(),
       mentionsBot: event.type === 'app_mention' || raw.includes(mention),
+      ...(media.length ? { media } : {}),
+      ...(notes.length ? { notes } : {}),
       ...(inThread
         ? {
             replyTo: {
@@ -332,6 +366,91 @@ export class SlackTransport implements ChannelTransport {
           }
         : {}),
     }
+  }
+
+  /** The files a message holds, and what a forwarded message or a file Slack could not share says. */
+  private described(event: SlackEvent): { media: IncomingMedia[]; notes: string[] } {
+    const media: IncomingMedia[] = []
+    const notes: string[] = []
+    for (const file of event.files ?? []) {
+      if (file.mode === 'tombstone') {
+        notes.push('A file was shared here and has been deleted')
+        continue
+      }
+      const mime = file.mimetype?.split(';')[0]
+      media.push({
+        kind:
+          file.subtype === 'slack_audio'
+            ? 'voice'
+            : mime?.startsWith('image/')
+              ? 'image'
+              : mime?.startsWith('video/')
+                ? 'video'
+                : mime?.startsWith('audio/')
+                  ? 'audio'
+                  : 'file',
+        name: mediaName(file.name ?? file.title, 'file', mime),
+        ...(mime ? { mime } : {}),
+        ...(file.size ? { size: file.size } : {}),
+        ...(file.duration_ms ? { seconds: Math.round(file.duration_ms / 1000) } : {}),
+        download: (limit) => this.fetchFile(file, limit),
+      })
+    }
+    for (const shared of event.attachments ?? []) {
+      // A link preview is not something the person forwarded; a shared message is.
+      if (!shared.is_share && !shared.is_msg_unfurl) continue
+      const text = (shared.text || shared.fallback || '').trim()
+      notes.push(
+        `Forwarded message${shared.author_name ? ` from ${shared.author_name}` : ''}${text ? `: ${text.slice(0, 1500)}` : ''}`,
+      )
+    }
+    return { media, notes }
+  }
+
+  /** Reads a file with the bot token. Without `files:read` Slack answers with a sign-in page instead of the file. */
+  private async fetchFile(file: SlackFile, limit: number): Promise<Buffer> {
+    if (file.size && file.size > limit) throw new MediaError(`it is larger than ${Math.round(limit / 1048576)} MB`)
+    let known = file
+    if (file.file_access === 'check_file_info' || !file.url_private_download) {
+      try {
+        known = (await this.call<{ file?: SlackFile }>('files.info', { file: file.id })).file ?? file
+      } catch (error) {
+        if (error instanceof SlackError && error.code === 'missing_scope')
+          throw new MediaError('the Slack app lacks the files:read permission', FILES_SCOPE_FIX)
+        throw new MediaError('Slack would not share the file')
+      }
+    }
+    const url = known.url_private_download ?? known.url_private
+    let host = ''
+    try {
+      const parsed = new URL(url ?? '')
+      if (parsed.protocol === 'https:') host = parsed.hostname
+    } catch {
+      // Left empty: refused below.
+    }
+    if (!url || !FILE_HOSTS.test(host)) throw new MediaError('Slack gave no address Ramu may fetch the file from')
+    let response: Response
+    try {
+      response = await this.request(url, {
+        headers: { authorization: `Bearer ${this.botToken}` },
+        // A redirect to another host must not carry the token along.
+        redirect: 'manual',
+        signal: AbortSignal.timeout(60_000),
+      })
+    } catch {
+      throw new MediaError('Slack could not be reached while fetching the file')
+    }
+    if (response.status >= 300 && response.status < 400)
+      throw new MediaError('Slack sent the file somewhere Ramu does not fetch from')
+    const type = response.headers.get('content-type') ?? ''
+    if (
+      response.status === 401 ||
+      response.status === 403 ||
+      (response.ok && type.startsWith('text/html') && !known.mimetype?.startsWith('text/'))
+    )
+      throw new MediaError('the Slack app lacks the files:read permission', FILES_SCOPE_FIX)
+    if (!response.ok) throw new MediaError(`Slack refused the file (status ${response.status})`)
+    return readBody(response, limit)
   }
 
   private async userName(id: string): Promise<string> {

@@ -8,6 +8,7 @@ import {
   type OutgoingOptions,
 } from './transport'
 import { chatMessage, chatMessages, type ChatMessage } from './format'
+import { MediaError, mediaName, mergeAlbum, readBody, type IncomingMedia } from './media'
 
 const API = 'https://api.telegram.org'
 /** Telegram's longest message; a longer reply goes out in parts. */
@@ -39,6 +40,13 @@ interface Entity {
   length: number
   user?: User
 }
+interface FileRef {
+  file_id: string
+  file_size?: number
+  file_name?: string
+  mime_type?: string
+  duration?: number
+}
 interface Message {
   message_id: number
   from?: User
@@ -50,6 +58,29 @@ interface Message {
   caption_entities?: Entity[]
   reply_to_message?: Message
   quote?: { text?: string }
+  /** Pictures come in several sizes, smallest first. */
+  photo?: FileRef[]
+  document?: FileRef
+  video?: FileRef
+  /** A GIF, which Telegram keeps as a silent video. */
+  animation?: FileRef
+  audio?: FileRef
+  voice?: FileRef
+  video_note?: FileRef
+  sticker?: FileRef & { is_animated?: boolean; is_video?: boolean; emoji?: string }
+  location?: { latitude: number; longitude: number }
+  venue?: { location?: { latitude: number; longitude: number }; title?: string; address?: string }
+  contact?: { first_name?: string; last_name?: string; phone_number?: string }
+  poll?: { question?: string; options?: { text?: string }[] }
+  /** The pictures of one album share this; each arrives as its own message. */
+  media_group_id?: string
+  forward_origin?: {
+    type: string
+    sender_user?: User
+    sender_user_name?: string
+    chat?: { title?: string }
+    sender_chat?: { title?: string }
+  }
   /** The forum topic it was written in, with `is_topic_message`. */
   message_thread_id?: number
   is_topic_message?: boolean
@@ -94,7 +125,12 @@ export class TelegramTransport implements ChannelTransport {
   constructor(
     private readonly token: string,
     private readonly request: typeof fetch = fetch,
+    /** How long the messages of one album are waited for before they go on as one. */
+    private readonly albumMs = 1200,
   ) {}
+
+  /** Albums being gathered, by chat and group id. */
+  private readonly albums = new Map<string, { message: IncomingMessage; timer: ReturnType<typeof setTimeout> }>()
 
   private async call<T>(method: string, body: Record<string, unknown> | FormData, signal?: AbortSignal): Promise<T> {
     let response: Response
@@ -146,7 +182,11 @@ export class TelegramTransport implements ChannelTransport {
       for (const update of updates) {
         this.offset = Math.max(this.offset, update.update_id + 1)
         const event = this.read(update)
-        if (event) on(event)
+        if (!event) continue
+        const album = event.kind === 'message' ? update.message?.media_group_id : undefined
+        if (event.kind === 'message' && album)
+          this.gather(`${event.message.conversation.id}:${album}`, event.message, on)
+        else on(event)
       }
     }
   }
@@ -195,8 +235,9 @@ export class TelegramTransport implements ChannelTransport {
   }
 
   private incoming(message: Message): IncomingMessage | null {
-    const text = message.text ?? message.caption
-    if (!message.from || message.from.is_bot || !text?.trim()) return null
+    const text = message.text ?? message.caption ?? ''
+    const { media, notes } = this.described(message)
+    if (!message.from || message.from.is_bot || (!text.trim() && !media.length && !notes.length)) return null
     const group = message.chat.type === 'group' || message.chat.type === 'supergroup'
     const entities = message.entities ?? message.caption_entities ?? []
     const username = this.bot?.username.toLowerCase()
@@ -207,6 +248,7 @@ export class TelegramTransport implements ChannelTransport {
         (entity.type === 'text_mention' && entity.user?.id === this.bot?.id),
     )
     const replied = message.reply_to_message
+    const quotedBy = replied && replied.from?.id !== this.bot?.id ? this.described(replied, true) : null
     const incoming: IncomingMessage = {
       id: String(message.message_id),
       conversation: {
@@ -227,12 +269,110 @@ export class TelegramTransport implements ChannelTransport {
               id: String(replied.message_id),
               fromBot: replied.from?.id === this.bot?.id,
               sender: nameOf(replied.from),
-              text: (message.quote?.text ?? replied.text ?? replied.caption ?? '').trim(),
+              text: (
+                message.quote?.text ??
+                replied.text ??
+                replied.caption ??
+                (quotedBy ? [...quotedBy.media.map((entry) => `[${entry.kind}]`), ...quotedBy.notes].join(' ') : '')
+              ).trim(),
             },
           }
         : {}),
+      ...(media.length || quotedBy?.media.length ? { media: [...media, ...(quotedBy?.media ?? [])] } : {}),
+      ...(notes.length || quotedBy?.notes.length
+        ? { notes: [...notes, ...(quotedBy?.notes.map((note) => `In the message it replies to: ${note}`) ?? [])] }
+        : {}),
     }
     return incoming
+  }
+
+  /** The files and one-line descriptions a message carries, of its own or (`quoted`) of the one it replies to. */
+  private described(message: Message, quoted = false): { media: IncomingMedia[]; notes: string[] } {
+    const media: IncomingMedia[] = []
+    const notes: string[] = []
+    const add = (kind: IncomingMedia['kind'], file: FileRef | undefined, fallback: string, mime?: string) => {
+      if (!file) return
+      media.push({
+        kind,
+        name: mediaName(file.file_name, fallback, file.mime_type ?? mime),
+        ...((file.mime_type ?? mime) ? { mime: file.mime_type ?? mime } : {}),
+        ...(file.file_size ? { size: file.file_size } : {}),
+        ...(file.duration ? { seconds: file.duration } : {}),
+        ...(quoted ? { quoted: true } : {}),
+        download: (limit) => this.fetchFile(file, limit),
+      })
+    }
+    // The largest size Telegram made of the picture is the last.
+    add('image', message.photo?.at(-1), 'photo', 'image/jpeg')
+    add('file', message.document, 'document')
+    add('video', message.video, 'video', 'video/mp4')
+    add('video', message.animation, 'animation', 'video/mp4')
+    add('audio', message.audio, 'audio')
+    add('voice', message.voice, 'voice', 'audio/ogg')
+    add('video', message.video_note, 'video-note', 'video/mp4')
+    const sticker = message.sticker
+    if (sticker && !sticker.is_animated && !sticker.is_video) add('sticker', sticker, 'sticker', 'image/webp')
+    else if (sticker)
+      notes.push(`Sticker ${sticker.emoji ?? ''} (animated, so it has no picture to read)`.replace('  ', ' '))
+    if (message.location) notes.push(`Shared location: ${message.location.latitude}, ${message.location.longitude}`)
+    if (message.venue)
+      notes.push(
+        `Shared place: ${[message.venue.title, message.venue.address].filter(Boolean).join(', ')}${message.venue.location ? ` (${message.venue.location.latitude}, ${message.venue.location.longitude})` : ''}`,
+      )
+    if (message.contact)
+      notes.push(
+        `Shared contact: ${[message.contact.first_name, message.contact.last_name].filter(Boolean).join(' ')} ${message.contact.phone_number ?? ''}`.trim(),
+      )
+    if (message.poll)
+      notes.push(
+        `Poll: ${message.poll.question ?? ''} (${(message.poll.options ?? []).map((option) => option.text).join(' / ')})`,
+      )
+    const origin = message.forward_origin
+    if (origin && !quoted) {
+      const from = origin.sender_user
+        ? nameOf(origin.sender_user)
+        : (origin.sender_user_name ?? origin.chat?.title ?? origin.sender_chat?.title)
+      notes.push(from ? `Forwarded from ${from}` : 'Forwarded message')
+    }
+    return { media, notes }
+  }
+
+  /** Telegram gives a file in two steps: where it is kept, then the bytes. A bot may fetch files up to 20 MB. */
+  private async fetchFile(file: FileRef, limit: number): Promise<Buffer> {
+    if (file.file_size && file.file_size > limit)
+      throw new MediaError(`it is larger than ${Math.round(limit / 1048576)} MB`)
+    let found: { file_path?: string }
+    try {
+      found = await this.call<{ file_path?: string }>('getFile', { file_id: file.file_id })
+    } catch (error) {
+      const text = error instanceof Error ? error.message : ''
+      if (/too big/i.test(text)) throw new MediaError('Telegram only lets a bot download files up to 20 MB')
+      throw new MediaError('Telegram would not give Ramu the file')
+    }
+    if (!found.file_path) throw new MediaError('Telegram gave no address for the file')
+    let response: Response
+    try {
+      response = await this.request(`${API}/file/bot${this.token}/${found.file_path}`, {
+        signal: AbortSignal.timeout(60_000),
+      })
+    } catch {
+      // The request URL holds the token, so its error is never passed on.
+      throw new MediaError('Telegram could not be reached while fetching the file')
+    }
+    if (!response.ok) throw new MediaError(`Telegram refused the file (status ${response.status})`)
+    return readBody(response, limit)
+  }
+
+  /** Holds the messages of one album, then sends them on as one: all the files, the first caption, the first id. */
+  private gather(key: string, message: IncomingMessage, on: (event: IncomingEvent) => void) {
+    const held = this.albums.get(key)
+    if (held) clearTimeout(held.timer)
+    const merged = held ? mergeAlbum(held.message, message) : message
+    const timer = setTimeout(() => {
+      this.albums.delete(key)
+      on({ kind: 'message', message: merged })
+    }, this.albumMs)
+    this.albums.set(key, { message: merged, timer })
   }
 
   async send(conversationId: string, text: string, options: OutgoingOptions = {}): Promise<string | void> {

@@ -1,4 +1,5 @@
 import type { ChannelEntry } from '@ramu/shared/types'
+import type { IncomingMedia } from './media'
 
 /** One message someone wrote in a linked chat app, as the app's transport reads it. */
 export interface IncomingMessage {
@@ -12,6 +13,10 @@ export interface IncomingMessage {
   replyTo?: { id: string; fromBot: boolean; sender: string; text: string }
   /** Whether it names the bot the app's own way (an @mention). */
   mentionsBot: boolean
+  /** Pictures, files, voice notes and videos that came with it (an album is one message), and the quoted message's. */
+  media?: IncomingMedia[]
+  /** One-line descriptions of what has no file to read: a shared location or contact, a forward, a type Ramu can't read. */
+  notes?: string[]
 }
 
 /** A tap on a button Ramu sent with a message. */
