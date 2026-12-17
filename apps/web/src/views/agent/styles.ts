@@ -84,7 +84,7 @@ export const PANEL_BODY_CLASS =
 
 /** A sub-agent's conversation in the panel, drawn as a transcript list: the panel body's text rules and padding. */
 export const PANEL_TRANSCRIPT_CLASS =
-  'agent-panel-body [&_.msg-wrap.user]:self-end [&_.msg-wrap.user]:max-w-[90%] [&_.msg-wrap.user_.msg.user]:mt-0 [&_[data-transcript-row]]:[overflow-wrap:anywhere] flex-1 min-h-0 scroll-fade-y px-3.5 outline-none focus-visible:shadow-[inset_0_0_0_1px_var(--line)]'
+  'agent-panel-body [&_.msg-wrap.user]:self-end [&_.msg-wrap.user]:max-w-[90%] [&_.msg-wrap.user_.msg.user]:mt-0 [&_[data-transcript-row]]:[overflow-wrap:anywhere] flex-1 min-h-0 scroll-fade-y [--scroll-fade-b-size:16px] px-3.5 outline-none focus-visible:shadow-[inset_0_0_0_1px_var(--line)]'
 
 /** A half of the selection split button. */
 export const SELECTION_ACTION_CLASS =
@@ -102,11 +102,11 @@ export const AGENT_HEADER_CLASS =
   'agent-header [&_.path]:flex-1 [&:not(:has(>_:not(.grow)))]:hidden [&_.grow]:hidden [&_.state]:mr-auto [&_.small]:gap-1.5 [&_.small]:text-muted-foreground [&_>_*]:flex-none [&_>_*]:whitespace-nowrap flex items-center flex-none text-control min-w-0 justify-end h-auto min-h-[36px] p-[4px_10px_0] gap-1.5 flex-nowrap overflow-hidden pb-1'
 
 /**
- * The transcript's scrolling area and its reading column. The column is padded 12px above, rows 14px apart; below it is
- * the strip the scroll-to-latest button rests in.
+ * The transcript's scrolling area and its reading column. The column is padded 12px above, rows 14px apart. The
+ * fade at its foot is short, only softening the edge above the message box.
  */
 export const TRANSCRIPT_VIEWPORT_CLASS =
-  'scroll-fade-y pl-6 pr-[calc(24px_+_var(--summary-inset,_0px))] outline-none focus-visible:shadow-[inset_0_0_0_1px_var(--line)]'
+  'scroll-fade-y [--scroll-fade-b-size:16px] pl-6 pr-[calc(24px_+_var(--summary-inset,_0px))] outline-none focus-visible:shadow-[inset_0_0_0_1px_var(--line)]'
 export const TRANSCRIPT_COLUMN_CLASS = 'transcript-col mx-auto max-w-[var(--chat-column-width)]'
 
 /** The strip under the transcript that holds a chat's message box. */

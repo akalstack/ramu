@@ -32,7 +32,7 @@ import {
 import { anchorShift, readingNode } from '../lib/readingAnchor'
 import { rowType, transcriptOpening, type TranscriptAnchor, type TranscriptRow } from '../lib/transcriptRows'
 import { PANEL_TRANSCRIPT_CLASS, TRANSCRIPT_COLUMN_CLASS, TRANSCRIPT_VIEWPORT_CLASS } from '../styles'
-import { LATEST_BUTTON_BAND_CLASS, ScrollToLatestButton } from './ScrollToLatestButton'
+import { ScrollToLatestButton, TRANSCRIPT_END_SPACE_CLASS } from './ScrollToLatestButton'
 import { OpenRows, rememberedRows } from '../lib/openRows'
 
 /**
@@ -462,12 +462,13 @@ export function TranscriptList({
         }
         onStartReachedThreshold={EARLIER_WITHIN}
         ListHeaderComponent={<div className="pt-[calc(var(--pane-bar-h,0px)+12px)]">{header}</div>}
+        ListFooterComponent={<div className={TRANSCRIPT_END_SPACE_CLASS} />}
         contentContainerClassName={place.column}
         role="region"
         tabIndex={0}
         aria-label={translate('Conversation')}
         // Hidden until it has landed where it opens, so the jump there is never seen.
-        className={`w-full flex-1 min-h-0 min-w-0 overscroll-contain contain-content ${LATEST_BUTTON_BAND_CLASS} ${place.viewport} transition-opacity duration-(--enter-duration) ease-(--ease) ${ready ? '' : 'invisible opacity-0'}`}
+        className={`w-full flex-1 min-h-0 min-w-0 overscroll-contain contain-content ${place.viewport} transition-opacity duration-(--enter-duration) ease-(--ease) ${ready ? '' : 'invisible opacity-0'}`}
       />
       <ScrollToLatestButton working={working} active={away} onClick={() => toEnd(scrollMotion())} />
     </OpenRows.Provider>

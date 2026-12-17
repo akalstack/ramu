@@ -57,7 +57,7 @@ export function StartingTranscript({ thread, start = false }: { thread: Starting
         <MessageScroller className="transcript min-h-0 min-w-0 flex-1">
           <MessageScrollerViewport
             aria-label={translate('Conversation')}
-            className={`${TRANSCRIPT_VIEWPORT_CLASS} pt-3 pb-7`}
+            className={`${TRANSCRIPT_VIEWPORT_CLASS} pt-3 pb-4`}
           >
             <MessageScrollerContent className={`${TRANSCRIPT_COLUMN_CLASS} gap-3.5`}>
               <MessageScrollerItem messageId="opening" className={LIVE_ITEM_CLASS}>
