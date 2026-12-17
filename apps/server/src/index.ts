@@ -1871,19 +1871,6 @@ const pauser: PressurePauser | null =
           }
         },
         changed: () => send('workspace:changed', {}),
-        notify: (paused) => {
-          const first = paused[0]!
-          void mobilePush
-            .deliverAlert({
-              id: `paused:${first.taskId}:${first.since}:${hostId}`,
-              kind: 'quiet',
-              body:
-                paused.length === 1
-                  ? 'Paused a heavy command because this host is busy. It resumes by itself.'
-                  : `Paused ${paused.length} heavy commands because this host is busy. They resume by themselves.`,
-            })
-            .catch(() => {})
-        },
       })
 admissionReady = true
 computer.waitingChanged = () => send('workspace:changed', {})
@@ -2314,24 +2301,6 @@ forgeTriggers.liveRoot = (root) => livePullRequests.isLive(root)
 pullRequestWatches.liveRoot = (root) => livePullRequests.isLive(root)
 pullRequestWatches.drafts = pullRequestDrafts
 pullRequestWatches.index = pullRequestIndex
-pullRequestWatches.ready = {
-  tell: (pr, sessionId) => {
-    const id = `ready:${pr.url}`
-    // A review notice: apps already shipped open its pull request.
-    notices.raise({
-      id,
-      kind: 'review',
-      taskId: agents.get(sessionId).taskId,
-      sessionId,
-      title: `#${pr.number} ${pr.title}`,
-      body: 'Ready to merge',
-      url: pr.url,
-      at: Date.now(),
-    })
-    void mobilePush.deliverAlert({ id, kind: 'review', body: 'A pull request is ready to merge.' }).catch(() => {})
-  },
-  settle: (url) => notices.dismiss(`ready:${url}`),
-}
 pullRequestWrites.linked = (taskId) =>
   pullRequestIndex
     .linksOf(workspace.getTask(taskId))

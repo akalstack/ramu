@@ -125,7 +125,7 @@ Each project says what happens to a thread's finished code change, under **Setti
 
 Choosing to open pull requests approves that push and that pull request, nothing more: your access mode still asks where it would for any push, and a thread merges only when you say so, by writing "merge it" or with **Merge** on its report card. The card lists the thread's open pull requests with their checks; **Merge** (**Merge…** on the phone) shows the merge methods and what still blocks them. A thread opens nothing when it committed nothing, when its repository has no remote or you are not signed in, or when you or its brief said not to push.
 
-Once a pull request is open, the thread [watches it](git-hosting.md): **Fix checks until green** and **Address review comments** work as they do for any pull request, and you are told once when it is ready to merge. A thread started by another thread stays open while its pull request is.
+Once a pull request is open, the thread [watches it](git-hosting.md): **Fix checks until green** and **Address review comments** work as they do for any pull request. The pull request's stage and **Merge** button say when it is ready to merge; nothing is sent for that. A thread started by another thread stays open while its pull request is.
 
 ## Review before pull requests
 

@@ -5,6 +5,13 @@ export type PushRoute =
   | { kind: 'routines'; computerId: string }
   | { kind: 'artifact'; computerId: string; artifactId: string }
   | { kind: 'needs-you'; computerId: string }
+  | { kind: 'pull-requests'; computerId: string }
+  | { kind: 'usage'; computerId: string }
+  | { kind: 'devices'; computerId: string }
+  | { kind: 'work'; computerId: string }
+
+/** The lists a push that is not about one thread can open; each one lists what the push is about. */
+const LISTS = ['needs-you', 'pull-requests', 'usage', 'devices', 'work'] as const
 
 /**
  * The screen a notification opens, from the data the host sent. A push about one thread carries its `taskId`; one that is
@@ -17,7 +24,8 @@ export function pushTarget(data: unknown, knownComputers: readonly string[]): Pu
   const { computerId, taskId, target, artifactId } = data as Record<string, unknown>
   if (typeof computerId !== 'string' || !knownComputers.includes(computerId)) return null
   if (target === 'routines') return { kind: 'routines', computerId }
-  if (target === 'needs-you') return { kind: 'needs-you', computerId }
+  if (typeof target === 'string' && (LISTS as readonly string[]).includes(target))
+    return { kind: target as (typeof LISTS)[number], computerId }
   if (target === 'artifact' && typeof artifactId === 'string' && /^[\w-]{1,80}$/.test(artifactId))
     return { kind: 'artifact', computerId, artifactId }
   if (typeof taskId === 'string') return { kind: 'thread', computerId, taskId }
@@ -26,7 +34,7 @@ export function pushTarget(data: unknown, knownComputers: readonly string[]): Pu
 
 /**
  * The place a push that is not about one thread opens: a routine's run in More → Routines, merged notices and pull
- * request alerts in Needs you, an artifact's own notice on its screen.
+ * request alert in Pull requests, merged notices in Needs you or Work, an artifact's own notice on its screen.
  */
 export function pushHref(route: Exclude<PushRoute, { kind: 'thread' }>) {
   switch (route.kind) {
@@ -35,6 +43,14 @@ export function pushHref(route: Exclude<PushRoute, { kind: 'thread' }>) {
     case 'needs-you':
       // Whatever the chip was left on, a push is about what waits on the person.
       return { pathname: '/needs-you' as const, params: { tab: 'brief' } }
+    case 'pull-requests':
+      return { pathname: '/pulls' as const, params: {} }
+    case 'usage':
+      return { pathname: '/usage' as const, params: {} }
+    case 'devices':
+      return { pathname: '/devices' as const, params: {} }
+    case 'work':
+      return { pathname: '/work' as const, params: {} }
     case 'artifact':
       return {
         pathname: '/artifact/[computer]/[id]' as const,

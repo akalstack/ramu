@@ -1,6 +1,10 @@
 import { expect, it } from 'vitest'
 import {
+  kindDestination,
+  mergedDestination,
   mergedNoticeText,
+  NOTICE_KINDS,
+  PUSH_DESTINATIONS,
   noticePlace,
   quietUntil,
   reachChannel,
@@ -76,4 +80,28 @@ it('turns a thread’s own notices on or off together, leaving other muted kinds
   // One of them still on means setup shows them as on, and turning them on unmutes all three.
   expect(threadNoticesOn(['done', 'failed'])).toBe(true)
   expect(withThreadNotices(['done', 'failed', 'review'], true)).toEqual(['review'])
+})
+
+it('sends each kind of notice to the place that lists it, never to an empty Needs you', () => {
+  expect(Object.fromEntries(NOTICE_KINDS.map((kind) => [kind, kindDestination(kind)]))).toEqual({
+    input: 'needs-you',
+    failed: 'needs-you',
+    done: 'work',
+    scheduled: 'routines',
+    review: 'pull-requests',
+    usage: 'usage',
+    artifacts: 'work',
+    quiet: 'work',
+  })
+  for (const kind of NOTICE_KINDS) expect(PUSH_DESTINATIONS).toContain(kindDestination(kind))
+  // Only a decision or a failure is in Needs you.
+  expect(NOTICE_KINDS.filter((kind) => kindDestination(kind) === 'needs-you')).toEqual(['input', 'failed'])
+})
+
+it('opens Needs you for notices sent together only when one of them waits on the person', () => {
+  expect(mergedDestination(['done', 'done', 'input'])).toBe('needs-you')
+  expect(mergedDestination(['done', 'failed'])).toBe('needs-you')
+  expect(mergedDestination(['done', 'done'])).toBe('work')
+  expect(mergedDestination(['review', 'review'])).toBe('pull-requests')
+  expect(mergedDestination(['review', 'usage'])).toBe('work')
 })

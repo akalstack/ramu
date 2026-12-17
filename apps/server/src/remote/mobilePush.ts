@@ -2,7 +2,14 @@ import { readFileSync, writeFileSync, renameSync } from 'node:fs'
 import type { AgentEvent, AgentSessionInfo, ChatGoal } from '@ramu/shared/types'
 import { createFinishedGate } from '@ramu/shared/chat/finishedGate'
 import { automaticMessage } from '@ramu/shared/chat/turnResult'
-import { mergedNoticeText, type NoticeKind, type NoticeOrigin } from '@ramu/shared/chat/noticeRouting'
+import {
+  kindDestination,
+  mergedDestination,
+  mergedNoticeText,
+  type NoticeKind,
+  type NoticeOrigin,
+  type PushDestination,
+} from '@ramu/shared/chat/noticeRouting'
 import type { RoutedNotice } from '../background/noticeRouter'
 /**
  * What a phone can switch on or off. `done` and `failed` cover ordinary threads; a thread started by a schedule that finishes
@@ -12,7 +19,7 @@ import type { RoutedNotice } from '../background/noticeRouter'
 export const PUSH_CATEGORIES = ['input', 'failed', 'done', 'scheduled', 'artifacts'] as const
 export type PushCategory = (typeof PUSH_CATEGORIES)[number]
 /** Where a tap on a push that is not about one thread goes; see `pushTarget` in the mobile app. */
-export type PushTarget = 'routines' | 'artifact' | 'needs-you'
+export type PushTarget = PushDestination | 'artifact'
 /** The phone's switch that covers each kind of notice; the newer kinds ride on the switch closest to them. */
 const CATEGORY: Record<NoticeKind, PushCategory> = {
   input: 'input',
@@ -326,7 +333,7 @@ export class MobilePush {
   }
   /**
    * Something the host saw for itself, such as a review waiting on the person. Its notice in the app has
-   * the same id, and clearing that ends the push. Generic text: the tap opens Needs you, where the notice says which.
+   * the same id, and clearing that ends the push. Generic text: the tap opens the place that lists it (`kindDestination`).
    */
   async deliverAlert(alert: { id: string; kind: NoticeKind; body: string }) {
     await this.route({
@@ -334,7 +341,7 @@ export class MobilePush {
       kind: alert.kind,
       key: alert.id,
       body: alert.body,
-      data: { kind: CATEGORY[alert.kind], target: 'needs-you' satisfies PushTarget },
+      data: { kind: CATEGORY[alert.kind], target: kindDestination(alert.kind) satisfies PushTarget },
       present: this.present(),
     })
   }
@@ -362,7 +369,7 @@ export class MobilePush {
       kind: 'input',
       key: id,
       body,
-      data: { kind: 'input', target: 'needs-you' satisfies PushTarget },
+      data: { kind: 'input', target: 'devices' satisfies PushTarget },
       present: false,
     })
   }
@@ -390,7 +397,7 @@ export class MobilePush {
         body: mergedNoticeText(wanted),
         data: {
           kind: CATEGORY[only.kind],
-          target: 'needs-you' satisfies PushTarget,
+          target: mergedDestination(wanted.map((notice) => notice.kind)) satisfies PushTarget,
           keys: wanted.flatMap((notice) => (notice.key ? [notice.key] : [])),
           sentAt,
         },
