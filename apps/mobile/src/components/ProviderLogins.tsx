@@ -104,14 +104,6 @@ export function ProviderLogins({
       defaultAccountName: (settings.read(`${base}.defaultAccountName`) as string | undefined) || undefined,
     },
   }
-  /** What a login is called without a name of the person's own, shown as the rename field's placeholder. */
-  const unnamed: ProviderConfiguration = {
-    [provider]: {
-      ...config[provider]!,
-      defaultAccountName: undefined,
-      accounts: accounts.map(({ name: _name, ...account }) => account),
-    },
-  }
   const ids = providerAccountRows(config, provider)
   const loginLabel = useAccountLabel(undefined, 'accounts')
   const namesShown = useAccountNamesShown('accounts')
@@ -407,15 +399,8 @@ export function ProviderLogins({
           <NameForm
             key={renaming}
             current={name}
-            label={say('Account name')}
-            placeholder={
-              loginLabel(
-                provider,
-                renaming,
-                { email: status.signIn?.[renaming]?.email, apiKey: status.signIn?.[renaming]?.apiKey },
-                unnamed,
-              ) ?? say('Account name')
-            }
+            label={say('Account name (shown when account is hidden)')}
+            placeholder={say('Name shown when account is hidden')}
             maxLength={ACCOUNT_NAME_MAX}
             allowEmpty
             note={say(

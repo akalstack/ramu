@@ -93,7 +93,7 @@ it('shows a login signed in on two hosts once, with where it is used, and every 
   expect(html).toContain('Limit reached')
   // Names show by default: the label given, else the email.
   expect(html).toContain('>me@x.io<')
-  expect(html).toContain('>Team<')
+  expect(html).toContain('>Team · team@x.io<')
 })
 
 it('keeps each login’s place or the name the person gave it once its eye toggle hides names, never an email', () => {
@@ -109,7 +109,7 @@ it('keeps each login’s place or the name the person gave it once its eye toggl
 it('lists every login with the one chosen in Usage first and marked, rather than only that one', () => {
   const draw = (chosen: { provider: 'claude-code' | 'codex'; accountId: string | null } | null) =>
     renderToStaticMarkup(createElement(() => createElement(PlanLimitList, { limits: usePlanLimits(true), chosen })))
-  const order = (html: string) => [html.indexOf('>Team<'), html.indexOf('>me@x.io<')]
+  const order = (html: string) => [html.indexOf('>Team · team@x.io<'), html.indexOf('>me@x.io<')]
   // Nothing chosen: the login in use leads, nothing says Selected.
   let html = draw(null)
   expect(order(html)[1]).toBeLessThan(order(html)[0]!)
@@ -125,6 +125,6 @@ it('lists every login with the one chosen in Usage first and marked, rather than
   expect(order(html)[1]).toBeLessThan(order(html)[0]!)
   // Another provider with no plan here leaves every plan listed, unmarked.
   html = draw({ provider: 'codex', accountId: null })
-  expect(html).toContain('>Team<')
+  expect(html).toContain('>Team · team@x.io<')
   expect(html).not.toContain('Selected')
 })

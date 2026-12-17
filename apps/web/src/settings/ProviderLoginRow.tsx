@@ -30,11 +30,8 @@ import { timeAgo } from '../Menu'
 import { readinessLine, readinessTone } from './mcpReadinessView'
 import { AccountIdentityPicker } from './AccountIdentity'
 
-/**
- * `name` is what is shown (a label, the sign-in email, or a generic name); `label` is only a label the person gave, and
- * `unnamed` what the login is called without one.
- */
-export type LoginRow = { id: string; name: string; label?: string; unnamed?: string; enabled?: boolean }
+/** `name` is what is shown (the label with the sign-in email, or just one of them); `label` is only a label the person gave. */
+export type LoginRow = { id: string; name: string; label?: string; enabled?: boolean }
 
 export function ProviderLoginRow({
   provider,
@@ -129,8 +126,8 @@ export function ProviderLoginRow({
         {renaming ? (
           <Input
             autoFocus
-            aria-label={t('Account name')}
-            placeholder={row.unnamed ?? row.name}
+            aria-label={t('Account name (shown when account is hidden)')}
+            placeholder={t('Name shown when account is hidden')}
             title={t(
               'Only how Ramu shows this account; its sign-in stays the same. Leave it empty to use the default name.',
             )}

@@ -14,10 +14,13 @@ import {
  *
  * - `mention`: a small inline mention (a transcript notice, the thread's details, a notification). It follows only the
  *   global "Show account names" setting and has no toggle of its own; hidden, it says nothing beyond the provider.
- *   A name the person gave a login is the exception everywhere: they chose it, so it shows hidden or not.
+ *   A name the person gave a login shows hidden or not: it is what the login is called when emails are hidden.
  * - `usage`, `picker`: the Usage panel and the model & account picker, where the logins are the content. Each has its
  *   own eye toggle; hidden, a login keeps only its place ("Main login", "Login 2") so the rows still tell apart.
- * - `accounts`: Settings › Providers, where logins are managed. Always named; hidden, emails are masked.
+ * - `accounts`: Settings › Providers, where logins are managed. Always listed; hidden, a login keeps only its name or place.
+ *
+ * A name the person gave a login is the label for while names are hidden. While they show, the email is always shown
+ * too ("Work · me@home.com"), and a login with no name of its own shows just its email.
  */
 export type AccountPlace = 'mention' | 'usage' | 'picker' | 'accounts'
 
@@ -69,11 +72,16 @@ export function accountLabel({
   say: (text: string, values?: Record<string, string | number>) => string
 }): string | null {
   const id = accountId || 'default'
-  if (place === 'accounts') return accountName(config, provider, id, login, say, shown)
-  if (!severalLogins(config, provider)) return null
-  if (shown || accountCustomName(config, provider, id)) return accountName(config, provider, id, login, say, shown)
+  if (place !== 'accounts' && !severalLogins(config, provider)) return null
+  const custom = accountCustomName(config, provider, id)
+  if (shown) {
+    // The name is how the login reads while hidden; with names showing, the email is always there too.
+    if (!custom || !login?.email) return accountName(config, provider, id, login, say)
+    return `${custom} · ${login.email}${login.apiKey ? ` · ${say('API key')}` : ''}`
+  }
+  // Hidden: only a name the person gave, else the login's place; never its email.
+  if (custom) return accountName(config, provider, id, login, say, false)
   if (place === 'mention') return null
-  // Only the login's place in the list: the email would say whose it is.
   const number = (config?.[provider]?.accounts ?? []).findIndex((account) => account.id === id) + 2
   return unnamedLogin(id === 'default' ? { fallback: 'default' } : { fallback: 'numbered', number }, say, login?.apiKey)
 }

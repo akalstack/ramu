@@ -124,14 +124,6 @@ export function ProviderCard({
   const [confirmNow, setConfirmNow] = useState(false)
   const accounts = supportsProviderAccounts(provider),
     config = { [provider]: preferences ?? { binary: '' } },
-    // The same logins without the names the person gave them, for what a rename field falls back to.
-    unnamed = {
-      [provider]: {
-        ...(preferences ?? { binary: '' }),
-        defaultAccountName: undefined,
-        accounts: preferences?.accounts?.map(({ name: _name, ...account }) => account),
-      },
-    },
     order = accounts ? providerAccountRows(config, provider) : ['default'],
     subscriptionLogins = order.filter((id) => status?.signIn?.[id]?.signedIn && !status.signIn[id]?.apiKey).length,
     sensors = useSensors(
@@ -216,7 +208,7 @@ export function ProviderCard({
                   {order.map((id, index) => {
                     const account = preferences?.accounts?.find((entry) => entry.id === id)
                     const login = { email: status.signIn?.[id]?.email, apiKey: status.signIn?.[id]?.apiKey }
-                    // Settings always names each login; hidden, by its masked email or its place.
+                    // Settings always lists each login; hidden, by the name given to it or its place.
                     const name = loginLabel(provider, id, login, config)!
                     return (
                       <ProviderLoginRow
@@ -226,7 +218,6 @@ export function ProviderCard({
                           id,
                           name,
                           label: accountCustomName(config, provider, id),
-                          unnamed: loginLabel(provider, id, login, unnamed)!,
                           enabled: account ? account.enabled : preferences?.defaultAccountEnabled,
                         }}
                         position={index + 1}

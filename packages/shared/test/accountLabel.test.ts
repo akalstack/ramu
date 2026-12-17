@@ -36,7 +36,7 @@ describe('accountLabel', () => {
 
   it('names every login the same way in every place while shown', () => {
     for (const place of ['mention', 'usage', 'picker', 'accounts'] as const) {
-      expect(label(two, 'a1', place, true)).toBe('Work')
+      expect(label(two, 'a1', place, true)).toBe('Work · me@home.com')
       expect(label(two, 'default', place, true)).toBe('me@home.com')
       expect(label(two, undefined, place, true)).toBe('me@home.com')
     }
@@ -67,10 +67,10 @@ describe('accountLabel', () => {
     ).toBe('API key 2')
   })
 
-  it('masks emails in Settings › Accounts when hidden, even with a single login', () => {
-    expect(label(one, 'default', 'accounts', false)).toBe('m•••@h•••.com')
+  it('never shows an email in Settings › Accounts when hidden, even with a single login', () => {
+    expect(label(one, 'default', 'accounts', false)).toBe('Main login')
     expect(label(one, 'default', 'accounts', true)).toBe('me@home.com')
-    expect(label(unnamedTwo, 'a1', 'accounts', false)).toBe('m•••@h•••.com')
+    expect(label(unnamedTwo, 'a1', 'accounts', false)).toBe('Login 2')
   })
 })
 
@@ -97,9 +97,18 @@ describe('custom account names', () => {
   const of = (accountId: string, place: AccountPlace, shown: boolean, login: { email?: string } | undefined = email) =>
     accountLabel({ config: named, provider: 'claude-code', accountId, login, shown, place, say })
 
-  it('names the default login by the name it was given, in every place', () => {
-    for (const place of ['mention', 'usage', 'picker', 'accounts'] as const)
-      expect(of('default', place, true)).toBe('Personal')
+  it('shows the name together with the email while names are shown, in every place', () => {
+    for (const place of ['mention', 'usage', 'picker', 'accounts'] as const) {
+      expect(of('default', place, true)).toBe('Personal · me@home.com')
+      expect(of('a1', place, true)).toBe('Work · me@home.com')
+    }
+  })
+
+  it('shows the name alone when its email is unknown, and keeps the API key mark', () => {
+    expect(of('a1', 'picker', true, {})).toBe('Work')
+    expect(of('a1', 'picker', true, { email: 'me@home.com', apiKey: true } as never)).toBe(
+      'Work · me@home.com · API key',
+    )
   })
 
   it('keeps showing a custom name while names are hidden, without the email', () => {
@@ -113,7 +122,8 @@ describe('custom account names', () => {
     expect(of('b2', 'picker', true)).toBe('me@home.com')
     expect(of('b2', 'picker', true, {})).toBe('Login 3')
     expect(of('b2', 'picker', false)).toBe('Login 3')
-    expect(of('b2', 'accounts', false)).toBe('m•••@h•••.com')
+    expect(of('b2', 'accounts', false)).toBe('Login 3')
+    expect(of('b2', 'accounts', true)).toBe('me@home.com')
     expect(of('b2', 'mention', false)).toBeNull()
   })
 
