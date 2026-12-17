@@ -14,11 +14,11 @@ test('the controls above the message box float in one centered row, never stacke
   assert.match(row.slice(0, end), /flexDirection: 'row'/)
   assert.match(row.slice(0, end), /justifyContent: 'center'/)
   assert.match(row.slice(0, end), /<Presence visible=\{away\}/)
-  assert.match(row.slice(0, end), /<NextWaitingPill /)
+  assert.match(row.slice(0, end), /<NextWaitingPill\s/)
   // Scroll to latest sits to the right of Next.
-  assert.ok(row.indexOf('<NextWaitingPill ') < row.indexOf('<Presence visible={away}'))
+  assert.ok(row.indexOf('<NextWaitingPill') < row.indexOf('<Presence visible={away}'))
   // Catching up is a pill in the same row, before Next.
-  assert.ok(row.indexOf('<SyncLine') >= 0 && row.indexOf('<SyncLine') < row.indexOf('<NextWaitingPill '))
+  assert.ok(row.indexOf('<SyncLine') >= 0 && row.indexOf('<SyncLine') < row.indexOf('<NextWaitingPill'))
   assert.match(scale, /floating: 34/)
 })
 
