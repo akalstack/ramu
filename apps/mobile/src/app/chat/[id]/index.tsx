@@ -149,6 +149,8 @@ import { foldAll, turnFoldStep, type TurnMark } from '@ramu/shared/chat/openFold
 import { newestTurn, openKeysOf, turnRows } from '../../../runtime/openFolds'
 import { AsideNotice } from '../../../components/AsideNotice'
 import { NextWaitingPill } from '../../../components/NextWaiting'
+import { FLOATING_PILL_HEIGHT } from '../../../components/FloatingPill'
+import { feedEndInset, pillRowHeight } from '../../../runtime/feedEnd'
 import { ApprovalSheet } from '../../../components/ApprovalSheet'
 import { pendingApproval } from '../../../runtime/approvals'
 import { ThreadGoal } from '../../../components/ThreadGoal'
@@ -463,10 +465,12 @@ function ChatView({
    * screen works out no offsets of its own.
    */
   const endInset = useSharedValue(120 + FEED_END_GAP)
+  const [nextShown, setNextShown] = useState(false)
   const onComposerLayout = (height: number) => {
     setComposerHeight(height)
-    endInset.set(height + FEED_END_GAP)
+    endInset.set(feedEndInset({ composerHeight: height, pillRow, endGap: FEED_END_GAP }))
   }
+
   // The step to the next thread waiting, kept by its pill, for a hardware keyboard's Command-Enter.
   const nextWaitingGo = useRef<(() => void) | null>(null)
   // Send empties a box of several lines: the end moves down with it at once, not a few frames later when the box has
@@ -1240,6 +1244,16 @@ function ChatView({
       chat?.id ?? '',
       chat?.items?.length && computer?.status === 'connecting' ? 'reconnecting' : null,
     ) !== null
+  // Next or Catching up takes a row over the box; the list's end includes it so the last line is never covered.
+  const pillRow = pillRowHeight(
+    FLOATING_PILL_HEIGHT,
+    space.s,
+    nextShown || syncShown || reconnectShown || (jump?.chat === id && !!jump.reading),
+  )
+  useEffect(() => {
+    endInset.set(feedEndInset({ composerHeight, pillRow, endGap: FEED_END_GAP }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only the pill row changing moves the end here
+  }, [pillRow])
   if (!chat) {
     const missing = missingThread(listedOn.status, listedOn.read, lookup)
     return (
@@ -2696,7 +2710,7 @@ function ChatView({
                       )}
                     </ComposerDock>
                     {/* One centered row floating just above the message box: Next, then Scroll to latest on its right, one
-                      height, so neither stacks over the other and the transcript never moves for them. */}
+                      height, so neither stacks over the other; the list's end clears the pills (feedEndInset). */}
                     <View
                       pointerEvents="box-none"
                       style={{
@@ -2718,7 +2732,12 @@ function ChatView({
                         />
                       ) : null}
                       {chat.taskId && !chat.pending ? (
-                        <NextWaitingPill host={chat.computerId} taskId={chat.taskId} goRef={nextWaitingGo} />
+                        <NextWaitingPill
+                          host={chat.computerId}
+                          taskId={chat.taskId}
+                          goRef={nextWaitingGo}
+                          onShown={setNextShown}
+                        />
                       ) : null}
                       <Presence visible={away} fade={false}>
                         <NativePressable
