@@ -22,7 +22,8 @@ const owner = { viewOnly: false }
 describe('the one chat and thread menu', () => {
   it('gives a chat what a conversation needs, with Clear chat… and Delete… set apart', () => {
     expect(labels(threadMenuFacts(chat, owner))).toEqual([
-      ['Rename…', 'Pin', 'Schedule a message…', 'Change model for this chat and its threads…', 'Copy chat'],
+      ['Change model for this chat and its threads…'],
+      ['Rename…', 'Pin', 'Schedule a message…', 'Copy chat'],
       ['Clear chat…', 'Archive'],
       ['Delete…'],
     ])
@@ -34,6 +35,24 @@ describe('the one chat and thread menu', () => {
       .filter((item) => item.danger)
       .map((item) => item.action)
     expect(destructive).toEqual(['clear-chat', 'delete'])
+  })
+
+  it('never lists an action or a label twice, whatever the facts', () => {
+    for (const subject of [chat, telegram, task({}), task({ projectId: NO_PROJECT })])
+      for (const archived of [false, true])
+        for (const viewOnly of [false, true]) {
+          const menu = threadMenu({
+            ...threadMenuFacts({ ...subject, status: archived ? 'archived' : 'idle' }, { viewOnly }),
+            list: true,
+            workspace: true,
+            tabOpen: true,
+            stoppable: true,
+            startedRunning: 2,
+            changeModel: true,
+          }).flat()
+          expect(new Set(menu.map((item) => item.action)).size).toBe(menu.length)
+          expect(new Set(menu.map((item) => item.label)).size).toBe(menu.length)
+        }
   })
 
   it('gives a thread its work actions, Pull requests… only with a repository', () => {
@@ -81,7 +100,8 @@ describe('the one chat and thread menu', () => {
 
   it('keeps a chat app’s linked conversation: cleared, never archived or deleted', () => {
     expect(labels(threadMenuFacts(telegram, owner))).toEqual([
-      ['Rename…', 'Pin', 'Schedule a message…', 'Change model for this chat and its threads…', 'Copy chat'],
+      ['Change model for this chat and its threads…'],
+      ['Rename…', 'Pin', 'Schedule a message…', 'Copy chat'],
       ['Clear chat…'],
     ])
     // Once its app is unlinked it is an ordinary conversation that can go.
