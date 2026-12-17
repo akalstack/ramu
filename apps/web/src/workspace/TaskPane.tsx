@@ -269,6 +269,9 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   const chatView = composing ? null : active?.kind === 'agent' ? active : editorView ? focusedChat : null
   const showLauncherMain = !editorView && !chatView
   const editorOpen = !!editorView || !!workspaceTool || launcher
+  // Beside a chat that has the window to itself the summary floats over its right edge, so the transcript's scrollbar
+  // stays at the window's edge; next to the workspace panel it keeps its own column.
+  const overlaySummary = summaryOpen && !editorOpen
   // Which workspace's terminals someone is looking at, so output elsewhere marks the panel toggle.
   useLayoutEffect(() => {
     if (!visible) return
@@ -325,6 +328,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
       className="task-pane flex-1 flex-col min-w-0 min-h-0"
       data-panel-visible={visible || undefined}
       style={{ display: visible ? 'flex' : 'none' }}
+      data-summary-overlay={overlaySummary || undefined}
     >
       {ws.task(taskId)?.branchNamingFallback && (
         <p role="status" className="m-0 px-3 py-1 text-caption text-muted-foreground">
@@ -346,7 +350,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
           </Button>
         </PaneBanner>
       )}
-      <div className="task-body flex-1 min-h-0 min-w-0 flex" ref={body}>
+      <div className="task-body relative flex-1 min-h-0 min-w-0 flex" ref={body}>
         <div className="task-main relative flex-1 min-h-0 min-w-0">
           <WorkspaceSplit
             id={`${workspaceId}.editor`}
@@ -358,7 +362,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
             secondary={<PaneSlot host={editorHost} />}
           />
         </div>
-        {summaryOpen && visible && <SummaryPane taskId={taskId} />}
+        {summaryOpen && visible && <SummaryPane taskId={taskId} overlay={overlaySummary} />}
         {createPortal(
           <div
             className="main-chat h-full w-full [&_>_.start-page]:flex-1 [&_>_.start-page]:min-h-0 flex-1 min-w-0 flex-col bg-surface"

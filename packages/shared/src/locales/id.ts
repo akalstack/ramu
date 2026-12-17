@@ -2031,6 +2031,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   Show: 'Tampilkan',
   Hide: 'Sembunyikan',
   More: 'Lainnya',
+  'The goal is running': 'Tujuan sedang berjalan',
+  'Changes not committed': 'Perubahan belum di-commit',
   'Show sidebar': 'Tampilkan sidebar',
   'Hide sidebar': 'Sembunyikan sidebar',
   'Resize sidebar': 'Ubah ukuran sidebar',

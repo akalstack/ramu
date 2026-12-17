@@ -127,6 +127,7 @@ import {
   type TerminalAttachment,
 } from '@ramu/shared/chat/terminalContext'
 import type { AgentViewDesc, MessageEdit, TranscriptContext } from './agent/types'
+import { setSummaryPane } from '../workspace/summaryPane'
 import { AgentHeader } from './agent/components/AgentHeader'
 import { ContinueChatDialog } from './agent/components/ContinueChatDialog'
 import { NEW_CHAT } from '../workspace/workspaceModel'
@@ -423,7 +424,15 @@ export const AgentView = memo(function AgentView({
   // The header's goal chip: an open goal, or one that just completed, for a moment.
   const shownGoal = useShownGoal(goal, !!threadDoneAt)
   const [goalOpen, setGoalOpen] = useState(false)
-  const toggleGoal = useCallback(() => setGoalOpen((current) => !current), [])
+  // The goal chip lives in the summary card, so opening the goal opens the card that holds it.
+  const toggleGoal = useCallback(
+    () =>
+      setGoalOpen((current) => {
+        if (!current) setSummaryPane(true)
+        return !current
+      }),
+    [],
+  )
   useEffect(() => {
     if (!visible) return
     window.addEventListener('ramu:toggle-inspector', toggleGoal)
@@ -1463,6 +1472,7 @@ export const AgentView = memo(function AgentView({
             {dropping && <DropOverlay label={translate('Drop to add to the message')} />}
             {session?.parentId && <HelperBreadcrumb parentId={session.parentId} />}
             <AgentHeader
+              summary={visible}
               history={history}
               goal={
                 shownGoal && (

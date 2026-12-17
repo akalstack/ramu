@@ -55,6 +55,8 @@ export function chatThreadList<T extends ChatThreadTask & Partial<Pick<Task, 'pi
     moreDone: boolean
     /** How many of each part show at rest. */
     shown?: number
+    /** How many done threads show once the done row is open; defaults to `DONE_SHOWN`. */
+    doneShown?: number
     sort?: ThreadSort
     /**
      * Whether a finished thread has not been opened since it finished, so it stays with the live work; once opened it
@@ -86,18 +88,19 @@ export function chatThreadList<T extends ChatThreadTask & Partial<Pick<Task, 'pi
     more || filtering || list.slice(first).some((task) => task.id === state.selected)
   const allLive = shows(live, state.moreLive, liveShown)
   const doneOpen = done.length > 0 && (state.doneOpen || filtering || done.some((task) => task.id === state.selected))
-  const allDone = shows(done, state.moreDone, DONE_SHOWN)
+  const doneLimit = state.doneShown ?? DONE_SHOWN
+  const allDone = shows(done, state.moreDone, doneLimit)
   const liveHidden = allLive ? 0 : Math.max(0, live.length - liveShown)
-  const doneHidden = !doneOpen || allDone ? 0 : Math.max(0, done.length - DONE_SHOWN)
+  const doneHidden = !doneOpen || allDone ? 0 : Math.max(0, done.length - doneLimit)
   return {
     live: liveHidden ? live.slice(0, liveShown) : live,
     liveHidden,
     liveFolds: state.moreLive && !filtering && live.length > limit,
     doneCount: done.length,
     doneOpen,
-    done: !doneOpen ? [] : doneHidden ? done.slice(0, DONE_SHOWN) : done,
+    done: !doneOpen ? [] : doneHidden ? done.slice(0, doneLimit) : done,
     doneHidden,
-    doneFolds: doneOpen && state.moreDone && !filtering && done.length > DONE_SHOWN,
+    doneFolds: doneOpen && state.moreDone && !filtering && done.length > doneLimit,
   }
 }
 

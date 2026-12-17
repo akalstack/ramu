@@ -112,7 +112,7 @@ export const AGENT_HEADER_COMPACT_CLASS = '[&_.header-label]:sr-only [&_>_.heade
  * the strip the scroll-to-latest button rests in.
  */
 export const TRANSCRIPT_VIEWPORT_CLASS =
-  'scroll-fade-y px-6 outline-none focus-visible:shadow-[inset_0_0_0_1px_var(--line)]'
+  'scroll-fade-y pl-6 pr-[calc(24px_+_var(--summary-inset,_0px))] outline-none focus-visible:shadow-[inset_0_0_0_1px_var(--line)]'
 export const TRANSCRIPT_COLUMN_CLASS = 'transcript-col mx-auto max-w-[var(--chat-column-width)]'
 
 /** The strip under the transcript that holds a chat's message box. */

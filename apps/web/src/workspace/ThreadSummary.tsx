@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { pullRequestStage, threadSummary } from '@ramu/shared/chat/threadSummary'
 import type { ThreadSources } from '@ramu/shared/chat/threadSources'
+import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { Blocks, GitBranch, GitPullRequest, ListChecks, Plug, Sparkles, Workflow } from '@/icons'
 import { showPullRequest } from '../git/PullRequestsPage'
-import { useGitChanges } from '../git/useGitChangeCount'
+import { useGitChangeCount, useGitChanges } from '../git/useGitChangeCount'
 import { formatLocale, t, useLanguage } from '../i18n'
 import { useHost } from './HostProvider'
 import { openChanges } from './panelOpen'
+import { setSummarySlot } from './summarySlot'
 import { setSummaryPane, useSummaryPane } from './summaryPane'
 import { useWorkspace } from './workspace'
 
@@ -24,6 +26,11 @@ export function ThreadSummary({ taskId, panelOpen }: { taskId: string; panelOpen
     () => threadSummary(taskId, ws.tasks, (entry) => entry.goalState).needsYou,
     [taskId, ws.tasks],
   )
+  const task = ws.task(taskId)
+  // Quiet marks for what the closed card holds: a running goal, changes not yet committed.
+  const bindings = (ws.bindings[taskId] ?? []).filter((binding) => !binding.folderOnly)
+  const uncommitted = useGitChangeCount(taskId, bindings) > 0
+  const goalRunning = task?.goalState?.status === 'active'
   const wasOpen = useRef(panelOpen)
   useEffect(() => {
     if (panelOpen && !wasOpen.current) setSummaryPane(false)
@@ -40,19 +47,28 @@ export function ThreadSummary({ taskId, panelOpen }: { taskId: string; panelOpen
       onClick={() => setSummaryPane(!open)}
     >
       <ListChecks data-icon="inline-start" />
-      {needsYou && (
+      {needsYou ? (
         <span
           role="status"
           aria-label={t('A started thread needs you')}
           className="absolute right-[3px] bottom-[3px] size-1.5 rounded-full bg-need pointer-events-none"
         />
-      )}
+      ) : goalRunning || uncommitted ? (
+        <span
+          role="status"
+          aria-label={goalRunning ? t('The goal is running') : t('Changes not committed')}
+          className={cn(
+            'absolute right-[3px] bottom-[3px] size-1.5 rounded-full pointer-events-none',
+            goalRunning ? '[background:var(--run)]' : 'bg-muted-foreground',
+          )}
+        />
+      ) : null}
     </Button>
   )
 }
 
 /** The summary beside the chat: what the thread changed, the threads it started and what it drew on. */
-export function SummaryPane({ taskId }: { taskId: string }) {
+export function SummaryPane({ taskId, overlay = false }: { taskId: string; overlay?: boolean }) {
   useLanguage()
   const ws = useWorkspace()
   const { invoke } = useHost()
@@ -79,14 +95,22 @@ export function SummaryPane({ taskId }: { taskId: string }) {
   return (
     // The chat gives it a column; the card itself floats in it at the top, as the popover did, and is only as tall as it needs.
     <aside
-      className="summary-pane flex h-full w-[332px] flex-none flex-col items-stretch min-h-0 py-2 pr-2"
+      className={cn(
+        'summary-pane flex h-full w-[332px] flex-none flex-col items-stretch min-h-0 py-2 pr-2',
+        overlay && 'pointer-events-none absolute inset-y-0 right-0 z-10',
+      )}
       aria-label={t('Thread summary')}
     >
-      <div className="flex min-h-0 max-h-full flex-col rounded-(--radius-m) bg-popover text-popover-foreground ring-1 ring-foreground/10 shadow-md">
+      <div className="pointer-events-auto flex min-h-0 max-h-full flex-col rounded-(--radius-m) bg-popover text-popover-foreground ring-1 ring-foreground/10 shadow-md">
         <header className="flex h-10 flex-none items-center px-3">
           <h2 className="m-0 text-control font-medium">{t('Thread summary')}</h2>
         </header>
         <OverlayScrollArea className="min-h-0" contentClassName="px-1.5 pb-2">
+          {/* The thread's goal, origin, commit and push and the like, drawn here by the chat (see summarySlot). */}
+          <div
+            ref={setSummarySlot}
+            className="summary-controls flex flex-col items-start gap-1 px-1 py-1 empty:hidden [&:not(:empty)]:mb-1 [&:not(:empty)]:border-b [&:not(:empty)]:border-(--line) [&_>_*]:max-w-full"
+          />
           {(bindings.length > 0 || pullRequest) && (
             <Section label={t('Changes')}>
               <Row
