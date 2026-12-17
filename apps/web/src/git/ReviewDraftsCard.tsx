@@ -3,9 +3,11 @@ import { Send, Trash2, Upload } from '@/icons'
 import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
+import { pushRejectionOf } from '@ramu/shared/pushRejection'
 import { reviewVerdicts } from '@ramu/shared/pullRequestReadiness'
 import { reviewVerdictCopy } from '@ramu/shared/pullRequestSupport'
 import type {
+  PushRejection,
   ForgeService,
   PullRequestDraftBatch,
   PullRequestRole,
@@ -69,6 +71,7 @@ function RepliesCard({ batch, onDone }: { batch: ReviewReplyBatch; onDone: () =>
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [rejection, setRejection] = useState<PushRejection | null>(null)
   const drafts = batch.drafts.filter((draft) => draft.postedId == null)
   /** Saves one thread's edit on the host, then shows the host's copy again so the agent's later revisions appear. */
   const persist = (threadId: string, edit: { outcome: ReviewReplyOutcome; reply: string }) =>
@@ -90,23 +93,32 @@ function RepliesCard({ batch, onDone }: { batch: ReviewReplyBatch; onDone: () =>
   })
   const waiting = batch.threads.filter((thread) => !batch.drafts.some((draft) => draft.threadId === thread.id)).length
 
-  const send = async (withPush: boolean) => {
+  const send = async (withPush: boolean, updateFirst = false) => {
     setBusy(true)
     setError(null)
+    setRejection(null)
     try {
       const result = await invoke('forge.sendReplies', batch.id, {
         push: withPush,
         resolveFixed,
         requestReview,
         edits: Object.entries(edits).map(([threadId, edit]) => ({ threadId, ...edit })),
+        ...(updateFirst ? { updateFirst } : {}),
       })
-      if (result.failed.length) setError(result.failed.map((entry) => entry.error).join('\n'))
+      if (result.pushRejected) setRejection(result.pushRejected)
+      else if (result.failed.length) setError(result.failed.map((entry) => entry.error).join('\n'))
       else {
-        setNotice(t('{0} replies posted.', { '0': String(result.posted) }))
+        setNotice(
+          t('{0} replies posted.', { '0': String(result.posted) }) +
+            (push && !withPush && !reviewer ? ` ${t('The commit is not on the remote yet.')}` : ''),
+        )
         onDone()
       }
     } catch (e) {
-      setError(errorText(e))
+      // An older host throws Git's own words for a rejected push; it reads the same as a newer host's answer.
+      const rejected = pushRejectionOf(e instanceof Error ? e : String(e))
+      if (rejected) setRejection(rejected)
+      else setError(errorText(e))
     } finally {
       setBusy(false)
     }
@@ -162,6 +174,33 @@ function RepliesCard({ batch, onDone }: { batch: ReviewReplyBatch; onDone: () =>
         </label>
       </div>
       {error && <p className="m-0 whitespace-pre-wrap text-caption text-bad">{error}</p>}
+      {rejection && (
+        <div className="flex flex-col gap-1.5" role="alert">
+          <p className="m-0 text-caption text-bad">
+            {rejection.reason === 'behind'
+              ? t(
+                  'The branch on the remote has new commits, so your push was not accepted. Nothing was pushed and no replies were sent.',
+                )
+              : t(
+                  'The remote branch has new commits that conflict with yours. Nothing was changed, pushed or replied. Resolve it in the thread or Changes, or reply without pushing.',
+                )}
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {rejection.reason === 'behind' && (
+              <Button size="sm" disabled={busy} onClick={() => void send(true, true)}>
+                {t('Update branch and push')}
+              </Button>
+            )}
+            <Button variant="ghost" size="sm" disabled={busy} onClick={() => void send(false)}>
+              {t('Reply without pushing')}
+            </Button>
+          </div>
+          <details className="text-caption text-muted-foreground">
+            <summary>{t('Details')}</summary>
+            <pre className="m-0 whitespace-pre-wrap">{rejection.details}</pre>
+          </details>
+        </div>
+      )}
       {notice && <p className="m-0 text-caption text-ok">{notice}</p>}
       <div className="flex flex-wrap gap-1.5">
         <Button size="sm" disabled={busy || !sending.length} onClick={() => void send(push && !reviewer)}>

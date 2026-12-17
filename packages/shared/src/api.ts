@@ -2273,7 +2273,7 @@ export interface RamuMethods extends ArtifactMethods {
   'forge.detachPullRequest'(taskId: string, url: string): import('./types').TaskPullRequest[]
   /** Drafted replies or review waiting for `url`, or null. */
   'forge.drafts'(url: string): import('./types').PullRequestDraftBatch | null
-  /** Pushes when asked, then posts the checked replies; a failed push posts nothing. */
+  /** Pushes when asked, then posts the checked replies; a failed push posts nothing; one rejected because the remote branch moved is reported in `pushRejected`. */
   'forge.sendReplies'(batchId: string, input: import('./types').SendRepliesInput): import('./types').SendRepliesResult
   'forge.sendReview'(
     batchId: string,

@@ -3,9 +3,11 @@ import { PullRequestMarkdown } from './PullRequestMarkdown'
 import { useState } from 'react'
 import { Alert, View } from 'react-native'
 import { Send, Trash2, Upload } from '../icons'
+import { pushRejectionOf } from '@ramu/shared/pushRejection'
 import { reviewVerdicts } from '@ramu/shared/pullRequestReadiness'
 import { reviewVerdictCopy } from '@ramu/shared/pullRequestSupport'
 import type {
+  PushRejection,
   ForgeService,
   PullRequestDraftBatch,
   PullRequestRole,
@@ -105,6 +107,8 @@ function Replies({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [rejection, setRejection] = useState<PushRejection | null>(null)
+  const [showDetails, setShowDetails] = useState(false)
   const drafts = batch.drafts.filter((draft) => !draft.postedId)
   const value = (threadId: string) => {
     const draft = batch.drafts.find((entry) => entry.threadId === threadId)!
@@ -120,23 +124,32 @@ function Replies({
       void store.invoke(computerId, 'forge.editDrafts', batch.id, change).catch((e: unknown) => showError(message(e)))
   }
 
-  const send = async () => {
+  const send = async (withPush = push, updateFirst = false) => {
     setBusy(true)
     setError(null)
+    setRejection(null)
     try {
       const result = await store.invoke(computerId, 'forge.sendReplies', batch.id, {
-        push,
+        push: withPush,
         resolveFixed,
         requestReview,
         edits: Object.entries(edits).map(([threadId, edit]) => ({ threadId, ...edit })),
+        ...(updateFirst ? { updateFirst } : {}),
       })
-      if (result.failed.length) setError(result.failed.map((entry) => entry.error).join('\n'))
+      if (result.pushRejected) setRejection(result.pushRejected)
+      else if (result.failed.length) setError(result.failed.map((entry) => entry.error).join('\n'))
       else {
-        setNotice(say('{0} replies posted.', { 0: result.posted }))
+        setNotice(
+          say('{0} replies posted.', { 0: result.posted }) +
+            (push && !withPush && !reviewer ? ` ${say('The commit is not on the remote yet.')}` : ''),
+        )
         onDone()
       }
     } catch (e) {
-      setError(plainErrorText(message(e), say))
+      // An older host throws Git's own words for a rejected push; it reads the same as a newer host's answer.
+      const rejected = pushRejectionOf(message(e))
+      if (rejected) setRejection(rejected)
+      else setError(plainErrorText(message(e), say))
     } finally {
       setBusy(false)
     }
@@ -206,6 +219,34 @@ function Replies({
         </>
       )}
       {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
+      {rejection ? (
+        <View style={{ gap: space.s }} accessibilityRole="alert">
+          <T size={font.caption} tone="bad">
+            {rejection.reason === 'behind'
+              ? say(
+                  'The branch on the remote has new commits, so your push was not accepted. Nothing was pushed and no replies were sent.',
+                )
+              : say(
+                  'The remote branch has new commits that conflict with yours. Nothing was changed, pushed or replied. Resolve it in the thread or Changes, or reply without pushing.',
+                )}
+          </T>
+          {rejection.reason === 'behind' ? (
+            <Button title={say('Update branch and push')} busy={busy} onPress={() => void send(true, true)} />
+          ) : null}
+          <Button kind="secondary" title={say('Reply without pushing')} busy={busy} onPress={() => void send(false)} />
+          <Button
+            kind="ghost"
+            size="sm"
+            title={showDetails ? say('Hide details') : say('Details')}
+            onPress={() => setShowDetails(!showDetails)}
+          />
+          {showDetails ? (
+            <T size={font.caption} tone="text2">
+              {rejection.details}
+            </T>
+          ) : null}
+        </View>
+      ) : null}
       {notice ? (
         <T size={font.caption} tone="ok" accessibilityLiveRegion="polite">
           {notice}

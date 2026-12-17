@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type {
   PullRequestRole,
+  PushRejection,
   ReviewCommentDraft,
   PullRequestDraftBatch,
   ReviewDraftBatch,
@@ -28,7 +29,8 @@ import {
   setThreadStatus,
   submitReview,
 } from '../workspace/forge'
-import { currentBranch, push } from '../workspace/git'
+import { currentBranch, mergeUpstream, push } from '../workspace/git'
+import { isNonFastForwardPush, PUSH_REJECTED_TEXT } from '@ramu/shared/pushRejection'
 import type { PullRequestPlace } from './pullRequestWrites'
 
 const KEY = 'pull-request-drafts'
@@ -559,7 +561,15 @@ export class PullRequestDrafts {
       throw new Error('This pull request is no longer open. Nothing was posted.')
     let pushed = false
     if (input.push && role === 'author') {
-      await push(cwd, batch.branch)
+      const rejected = await this.pushOrExplain(cwd, batch.branch, input.updateFirst === true)
+      if (rejected)
+        return {
+          pushed: false,
+          posted: 0,
+          failed: [{ threadId: '', error: rejected.text }],
+          pushRejected: rejected.rejection,
+          postedIds: [],
+        }
       pushed = true
     }
     const record = (threadId: string, change: Partial<ReviewReplyDraft>) => {
@@ -588,6 +598,40 @@ export class PullRequestDrafts {
       )
     if (!failed.length && !waiting) this.discard(batch.id)
     return { pushed, posted, failed, postedIds }
+  }
+
+  /**
+   * Pushes; a rejection because the remote branch moved comes back as an explanation instead of an error, so the card
+   * can offer a way on. With `updateFirst` the remote's commits are merged in and the push is tried once more; a
+   * conflicting merge is aborted, leaving the checkout as it was. Nothing is ever forced.
+   */
+  private async pushOrExplain(
+    cwd: string,
+    branch: string,
+    updateFirst: boolean,
+  ): Promise<{ text: string; rejection: PushRejection } | null> {
+    const explain = (reason: PushRejection['reason'], details: string) => ({
+      text: PUSH_REJECTED_TEXT[reason],
+      rejection: { reason, details },
+    })
+    try {
+      await push(cwd, branch)
+      return null
+    } catch (error) {
+      const details = error instanceof Error ? error.message : String(error)
+      if (!isNonFastForwardPush(details)) throw error
+      if (!updateFirst) return explain('behind', details)
+    }
+    const { conflicts } = await mergeUpstream(cwd)
+    if (conflicts) return explain('conflicts', 'The merge of the remote branch conflicted and was aborted.')
+    try {
+      await push(cwd, branch)
+      return null
+    } catch (error) {
+      const details = error instanceof Error ? error.message : String(error)
+      if (!isNonFastForwardPush(details)) throw error
+      return explain('behind', details)
+    }
   }
 
   /**
