@@ -102,10 +102,7 @@ export function SummaryPane({ taskId, overlay = false }: { taskId: string; overl
       aria-label={t('Thread summary')}
     >
       <div className="pointer-events-auto flex min-h-0 max-h-full flex-col rounded-(--radius-m) bg-popover text-popover-foreground ring-1 ring-foreground/10 shadow-md">
-        <header className="flex h-10 flex-none items-center px-3">
-          <h2 className="m-0 text-control font-medium">{t('Thread summary')}</h2>
-        </header>
-        <OverlayScrollArea className="min-h-0" contentClassName="px-1.5 pb-2">
+        <OverlayScrollArea className="min-h-0" contentClassName="px-2 py-2">
           {/* The thread's goal, origin, commit and push and the like, drawn here by the chat (see summarySlot). */}
           <div
             ref={setSummarySlot}
@@ -153,7 +150,7 @@ export function SummaryPane({ taskId, overlay = false }: { taskId: string; overl
           )}
           {summary.total > 0 && (
             <Section label={t('Started threads')}>
-              <p className="m-0 flex items-center gap-2 px-2 py-1.5 text-control">
+              <p className="m-0 flex items-center gap-2.5 px-2 py-2 text-[length:var(--font-chat)]">
                 <Workflow size={14} className="flex-none text-muted-foreground" aria-hidden="true" />
                 <span className="min-w-0 truncate tabular-nums">{threadLine}</span>
               </p>
@@ -200,8 +197,8 @@ export function SummaryPane({ taskId, overlay = false }: { taskId: string; overl
 
 function Section({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <section aria-label={label} className="flex flex-col py-1 [&+&]:border-t [&+&]:border-(--line)">
-      <h3 className="m-0 px-2 pt-1 pb-0.5 text-caption font-normal text-muted-foreground">{label}</h3>
+    <section aria-label={label} className="flex flex-col py-1.5 [&+&]:border-t [&+&]:border-(--line)">
+      <h3 className="m-0 px-2 pt-2 pb-1 text-control font-medium text-muted-foreground">{label}</h3>
       {children}
     </section>
   )
@@ -211,8 +208,7 @@ function Row({ icon, onClick, children }: { icon: ReactNode; onClick: () => void
   return (
     <Button
       variant="ghost"
-      size="sm"
-      className="w-full justify-start gap-2 px-2 font-normal [&_svg]:text-muted-foreground"
+      className="h-9 w-full justify-start gap-2.5 px-2 text-[length:var(--font-chat)] font-normal [&_svg]:size-4 [&_svg]:text-muted-foreground"
       onClick={onClick}
     >
       {icon}
