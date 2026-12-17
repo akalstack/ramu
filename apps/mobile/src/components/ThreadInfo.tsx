@@ -136,7 +136,6 @@ export function ThreadInfoSheet({
   const notes = [hint, goalLine].filter((line): line is string => !!line)
   const NEXT_ICONS: Record<NextAction, LucideIcon> = {
     answer: MessageCircle,
-    reply: MessageCircle,
     continue: Play,
     resume: Play,
     review: FileDiff,

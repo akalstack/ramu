@@ -71,7 +71,7 @@ export function showsDoneCheck(status: { kind: string } | null | undefined, done
  */
 export type RowEmphasis = 'ongoing' | 'held' | 'needs-you' | 'failed' | 'quiet'
 
-const ASKS = new Set(['approval', 'input', 'blocked', 'turn-limit', 'limit'])
+const ASKS = new Set(['approval', 'input', 'turn-limit'])
 const WORKS = new Set(['working', 'goal', 'checks'])
 
 export function rowEmphasis(
@@ -83,7 +83,7 @@ export function rowEmphasis(
   if (status.kind === 'failed') return 'failed'
   if (ASKS.has(status.kind)) return 'needs-you'
   if (WORKS.has(status.kind)) return 'ongoing'
-  return status.kind === 'waiting' ? 'held' : 'quiet'
+  return status.kind === 'waiting' || status.kind === 'limit' ? 'held' : 'quiet'
 }
 
 /** Whether the row's title is drawn bright: everything not done yet, and what asks the person or failed. */

@@ -31,7 +31,7 @@ import { ActionPlaceButton, actionAnswerLabel } from './ActionPlaceButton'
 import { runChatAction } from '../runtime/threadActions'
 import { ActionCancelled, type ThreadPatch } from '@ramu/shared/chat/pendingChanges'
 import { useOpenThread } from './paneContext'
-import { Button, T, TextField } from './ui'
+import { Button, T } from './ui'
 import { showError } from '../runtime/toast'
 import { afterDismissals } from '../runtime/presentation'
 
@@ -198,7 +198,7 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
       {markDone}
     </>
   )
-  // A goal at its turn limit continues with a fresh count or finishes with the thread; a blocked one waits for a reply.
+  // A goal at its turn limit continues with a fresh count or finishes with the thread.
   const goalKind = row.kind === 'blocker' ? row.blocker.kind : null
   const turnLimitActions = (
     <>
@@ -294,54 +294,13 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
 }
 
 /**
- * The reply a blocked goal waits for, sent to its thread as the person's message, which resumes the goal there. The
- * agent's reason is the line above it, so the box asks nothing of its own.
- */
-function GoalReply({ disabled, send }: { disabled: boolean; send: (text: string) => void }) {
-  const say = useSay()
-  const [text, setText] = useState('')
-  const message = text.trim()
-  return (
-    <View style={{ gap: space.s }}>
-      <TextField
-        value={text}
-        onChangeText={setText}
-        multiline
-        maxLength={100_000}
-        disabled={disabled}
-        placeholder={say('Reply to continue the goal')}
-        accessibilityLabel={say('Reply to continue the goal')}
-      />
-      <Button title={say('Send')} disabled={disabled || !message} onPress={() => send(message)} />
-    </View>
-  )
-}
-
-/**
  * Needs you's sheet for a thread's row: what it asks in full and its steps. An approval shows its command and why with
  * **Allow once**, **Always in thread** and **Deny**; a question its answer form; the rest their usual steps and the
  * way into the thread. `acted` closes the sheet once a step starts.
  */
 export function BriefRowSheet({ row, acted }: { row: BriefRow; acted: () => void }) {
-  const {
-    say,
-    c,
-    store,
-    chat,
-    request,
-    title,
-    detail,
-    Mark,
-    toneColor,
-    actions,
-    go,
-    off,
-    viewOnly,
-    allow,
-    deny,
-    goalKind,
-    run,
-  } = useBriefRow(row, acted)
+  const { say, c, store, chat, request, title, detail, Mark, toneColor, actions, go, off, viewOnly, allow, deny } =
+    useBriefRow(row, acted)
   const permission =
     request?.kind === 'approval'
       ? chat?.items.find(
@@ -424,8 +383,6 @@ export function BriefRowSheet({ row, acted }: { row: BriefRow; acted: () => void
         </View>
       ) : request && chat ? (
         <InputRequests chat={chat} />
-      ) : goalKind === 'goal-blocked' && chat && !viewOnly ? (
-        <GoalReply disabled={off} send={(text) => run(() => store.send(chat.id, text, 'queue'))} />
       ) : actions ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>{actions}</View>
       ) : null}

@@ -921,7 +921,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         chat &&
         ((e.kind === 'state' && ['idle', 'failed', 'needs-input'].includes(e.state)) ||
           e.kind === 'question' ||
-          (e.kind === 'goal' && e.goal?.status === 'blocked'))
+          (e.kind === 'goal' && e.goal?.status === 'turn-limit'))
       if (notify)
         setNotifications((n) =>
           [

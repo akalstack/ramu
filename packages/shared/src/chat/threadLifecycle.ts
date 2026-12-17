@@ -16,19 +16,57 @@ export type LifecycleWait =
   | { on: 'person'; why: 'approval' | 'input' | 'goal-paused' | 'goal-blocked' | 'turn-limit'; requests?: number }
   /** Another thread, by its id here. */
   | { on: 'thread'; threadId: string; title?: string }
-  /** Commands the agent said it waits on (tests, a build); it continues by itself when they end. */
-  | { on: 'checks'; commands: number; names?: string[] }
+  /**
+   * Commands the agent said it waits on (tests, a build); it continues by itself when they end. With no commands, the
+   * checks of its pull request (`pullRequest`, its number) still run.
+   */
+  | { on: 'checks'; commands: number; names?: string[]; pullRequest?: number }
   /** Its turn on the host: room to run, the screen, or an app, with its place in line. */
   | { on: 'room'; hold: ThreadHold }
   /** Every provider is at its usage limit; Ramu continues by itself at `until` when known. */
   | { on: 'limit'; until?: number }
 
 /**
- * Whether a wait asks something of the person. A goal they paused waits for them too, but on their own choice: it
- * shows as paused with Resume, and nothing counts it as needing them.
+ * Whether a wait asks something of the person: a question, an approval or the turn limit's decision. A goal that is
+ * paused or blocked with no open question has nothing to answer: it offers Resume, and nothing counts it as needing
+ * them.
  */
 export const asksPerson = (wait: LifecycleWait | undefined | null): boolean =>
-  wait?.on === 'person' && wait.why !== 'goal-paused'
+  wait?.on === 'person' && wait.why !== 'goal-paused' && wait.why !== 'goal-blocked'
+
+/** What a thread's state looks like on every surface of the desktop and the phone. */
+export type ThreadUiState =
+  | 'queued'
+  | 'running'
+  | 'waiting-checks'
+  | 'waiting-limit'
+  | 'waiting'
+  | 'needs-you'
+  | 'blocked'
+  | 'paused'
+  | 'done'
+  | 'failed'
+
+/**
+ * The one reading of a lifecycle that rows, chips, groups, cards and Needs you are drawn from. Only `needs-you` counts
+ * as needing the person.
+ */
+export function threadUiState(lifecycle: ThreadLifecycle): ThreadUiState {
+  const wait = lifecycle.waiting
+  if (lifecycle.state === 'queued') return 'queued'
+  if (lifecycle.state === 'waiting' && wait) {
+    if (asksPerson(wait)) return 'needs-you'
+    if (wait.on === 'person') return wait.why === 'goal-blocked' ? 'blocked' : 'paused'
+    if (wait.on === 'checks') return 'waiting-checks'
+    if (wait.on === 'limit') return 'waiting-limit'
+    return 'waiting'
+  }
+  if (lifecycle.state === 'running') {
+    if (!lifecycle.outcome) return 'running'
+    return lifecycle.outcome === 'failed' ? 'failed' : 'done'
+  }
+  return 'done'
+}
 
 /** How a run that no longer works ended. */
 export type LifecycleOutcome = 'finished' | 'failed' | 'stopped'
@@ -86,8 +124,8 @@ export type LifecycleTask = Pick<
   | 'doneAt'
 >
 
-/** The part of a goal that decides the state; a `ChatGoal` and a list summary both fit. */
-export type LifecycleGoal = Pick<ChatGoal, 'status' | 'pausedBy'> & Partial<Pick<ChatGoal, 'closed'>>
+/** The part of a goal that decides the state and says why; a `ChatGoal` and a list summary both fit. */
+export type LifecycleGoal = Pick<ChatGoal, 'status' | 'pausedBy'> & Partial<Pick<ChatGoal, 'closed' | 'reason'>>
 
 /** What only the host can observe: the checks it saw pass after the last change, and work pushed to the remote. */
 export type LifecycleFacts = Pick<ThreadLifecycle, 'verified' | 'delivered' | 'ahead'>
@@ -103,6 +141,14 @@ export const waitsForNoThread = (task: { doneAt?: number | null }, delivered: un
 function pullRequestDelivery(pr: LifecycleTask['pullRequest']): LifecycleDelivery | undefined {
   if (!pr || pr.state === 'closed') return undefined
   return { via: pr.state === 'merged' ? 'merged' : 'pull-request', url: pr.url, number: pr.number }
+}
+
+/** The number of an open pull request of the thread's own whose checks still run. */
+function pendingPullRequest(pr: LifecycleTask['pullRequest']): number | undefined {
+  if (!pr) return undefined
+  return [pr, ...(pr.others ?? [])].find(
+    (one) => one.state === 'open' && one.role !== 'reviewer' && one.checks === 'pending',
+  )?.number
 }
 
 /**
@@ -173,6 +219,12 @@ export function threadLifecycle(
     })
   if (task.waitingUntil || limitHold) return limit()
   if (task.status === 'failed') return with_('running', { outcome: 'failed' })
+  // A goal at rest while its pull request's checks run has nothing for the person to do, whatever it recorded.
+  const checking =
+    (unfinished?.status === 'active' || unfinished?.status === 'blocked') && task.executionState !== 'stopped'
+      ? pendingPullRequest(task.pullRequest)
+      : undefined
+  if (checking !== undefined) return waiting({ on: 'checks', commands: 0, pullRequest: checking })
   if (unfinished?.status === 'active') return with_('running', { goal: 'active' })
   if (unfinished?.status === 'paused') return waiting({ on: 'person', why: 'goal-paused' })
   if (unfinished?.status === 'blocked') return waiting({ on: 'person', why: 'goal-blocked' })
@@ -204,7 +256,7 @@ const PERSON_LABELS: Record<Extract<LifecycleWait, { on: 'person' }>['why'], str
   approval: 'Approval needed',
   input: 'Waiting on you',
   'goal-paused': 'Goal paused',
-  'goal-blocked': 'Goal needs input',
+  'goal-blocked': 'Goal blocked',
   'turn-limit': 'Goal turn limit reached',
 }
 
@@ -255,7 +307,10 @@ export function lifecycleChip(lifecycle: ThreadLifecycle): LifecycleChip {
         return wait.title
           ? { label: 'Waiting on "{0}"', values: { 0: wait.title }, tone: 'quiet' }
           : { label: 'Waiting on another thread', tone: 'quiet' }
-      if (wait.on === 'checks') return { label: 'Checks running · {0}', values: { 0: wait.commands }, tone: 'running' }
+      if (wait.on === 'checks')
+        return wait.commands
+          ? { label: 'Checks running · {0}', values: { 0: wait.commands }, tone: 'running' }
+          : { label: 'Waiting for checks', tone: 'running' }
       if (wait.on === 'limit') return { label: 'Limit reached', tone: 'person' }
       return holdChip(wait.hold)
     case 'running':
@@ -280,20 +335,20 @@ export function progressStep(lifecycle: ThreadLifecycle): ProgressStep | null {
 }
 
 /** The one next action a thread's header offers, the same on the desktop and the phone. */
-export type NextAction = 'answer' | 'reply' | 'continue' | 'resume' | 'review' | 'create-pr' | 'open-pr' | 'archive'
+export type NextAction = 'answer' | 'continue' | 'resume' | 'review' | 'create-pr' | 'open-pr' | 'archive'
 
 const PERSON_NEXT: Record<Extract<LifecycleWait, { on: 'person' }>['why'], NextAction> = {
   approval: 'answer',
   input: 'answer',
-  // A blocked goal waits on an answer or an outside change: a message to the thread says it and resumes the goal.
-  'goal-blocked': 'reply',
+  // A blocked goal has nothing to answer: Resume tries again, and a message can say what changed.
+  'goal-blocked': 'resume',
   'turn-limit': 'continue',
   'goal-paused': 'resume',
 }
 
 /**
- * What the person does next: answer an approval or question the thread asks, reply to a blocked goal, continue a goal
- * at its turn limit, resume one they paused, open a pull request for committed work that has none, review a finished
+ * What the person does next: answer an approval or question the thread asks, continue a goal at its turn limit,
+ * resume one that is paused or blocked, open a pull request for committed work that has none, review a finished
  * change, open the pull request it delivered to, or archive work that was delivered. Null while it works or waits on something else. `hasChanges` says whether the
  * thread has work of its own to review.
  */
@@ -320,11 +375,16 @@ export function pullRequestRepo(lifecycle: ThreadLifecycle): string | null {
 
 export const NEXT_ACTION_LABELS: Record<NextAction, string> = {
   answer: 'Answer',
-  reply: 'Reply',
   continue: 'Continue',
   resume: 'Resume goal',
   review: 'Review changes',
   'create-pr': 'Create pull request',
   'open-pr': 'Open PR',
   archive: 'Archive',
+}
+
+/** Whether the thread's goal stands paused or blocked with nothing to answer, so its row offers Resume. */
+export const goalResumable = (lifecycle: ThreadLifecycle): boolean => {
+  const state = threadUiState(lifecycle)
+  return state === 'blocked' || state === 'paused'
 }

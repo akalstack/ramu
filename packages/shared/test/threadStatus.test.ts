@@ -263,9 +263,9 @@ it('says where a title came from and whether Ramu may still change it', () => {
 describe('statusTone', () => {
   it('tints what waits on the person or a limit amber, a failure red, and the rest quiet', () => {
     const tones = (kinds: ThreadStatus['kind'][]) => kinds.map((kind) => statusTone({ kind, short: '', full: '' }))
-    expect(tones(['limit', 'approval', 'input', 'blocked', 'turn-limit'])).toEqual(Array(5).fill('warn'))
+    expect(tones(['limit', 'approval', 'input', 'turn-limit'])).toEqual(Array(4).fill('warn'))
     expect(tones(['failed'])).toEqual(['bad'])
-    expect(tones(['working', 'goal', 'paused', 'stopped', 'finished'])).toEqual(Array(5).fill('neutral'))
+    expect(tones(['working', 'goal', 'paused', 'stopped', 'finished', 'blocked'])).toEqual(Array(6).fill('neutral'))
   })
 })
 
@@ -273,10 +273,10 @@ it('draws each status with one of the five glyphs', () => {
   const status = (kind: ThreadStatus['kind']) => ({ kind, short: '', full: '' })
   const kinds = (list: ThreadStatus['kind'][]) => list.map((kind) => statusKind(status(kind)))
   expect(kinds(['working', 'goal', 'checks'])).toEqual(Array(3).fill('running'))
-  expect(kinds(['approval', 'input', 'blocked', 'turn-limit', 'limit'])).toEqual(Array(5).fill('needs-you'))
+  expect(kinds(['approval', 'input', 'turn-limit'])).toEqual(Array(3).fill('needs-you'))
   expect(kinds(['failed'])).toEqual(['failed'])
   expect(kinds(['finished'])).toEqual(['done'])
-  expect(kinds(['stopped', 'paused', 'waiting'])).toEqual(Array(3).fill('idle'))
+  expect(kinds(['stopped', 'paused', 'waiting', 'blocked', 'limit'])).toEqual(Array(5).fill('idle'))
 })
 
 describe('roomAction', () => {

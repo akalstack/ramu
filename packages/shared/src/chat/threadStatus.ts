@@ -346,9 +346,9 @@ const PERSON_STATUS: Record<Extract<LifecycleWait, { on: 'person' }>['why'], Thr
   'goal-paused': { kind: 'paused', short: 'Paused', full: 'Goal paused', next: 'Resume the goal to continue.' },
   'goal-blocked': {
     kind: 'blocked',
-    short: 'Needs input',
-    full: 'Goal needs input',
-    next: 'Reply with what the goal needs, then resume it.',
+    short: 'Blocked',
+    full: 'Goal blocked',
+    next: 'Resume the goal, or send a message with what it needs.',
   },
   'turn-limit': {
     kind: 'turn-limit',
@@ -359,10 +359,12 @@ const PERSON_STATUS: Record<Extract<LifecycleWait, { on: 'person' }>['why'], Thr
 }
 
 /** What a lifecycle wait reads as in a list; null for a wait the list says nothing about. */
-function waitStatus(wait: LifecycleWait): ThreadStatus | null {
+function waitStatus(wait: LifecycleWait, reason?: string): ThreadStatus | null {
   switch (wait.on) {
     case 'person':
-      return PERSON_STATUS[wait.why]
+      return wait.why === 'goal-blocked' && reason
+        ? { ...PERSON_STATUS[wait.why], full: 'Blocked: {0}', values: { 0: reason } }
+        : PERSON_STATUS[wait.why]
     case 'room':
       return holdStatus(wait.hold)
     case 'limit':
@@ -370,6 +372,7 @@ function waitStatus(wait: LifecycleWait): ThreadStatus | null {
     case 'checks': {
       // A turn that ended while the commands it said it waits on still run is not finished: it reads as running its
       // checks, by name, and continues by itself when they end.
+      if (!wait.commands) return { kind: 'checks', short: 'Waiting for checks', full: 'Waiting for checks' }
       const names = wait.names?.join(', ')
       return {
         kind: 'checks',
@@ -453,7 +456,7 @@ export function threadStatus(
       if (lifecycle.waiting?.on === 'thread' && threadWaitOver(task.waitingOn)) return rested
       // Reports from the threads it waits on would only join the paused queue.
       if (lifecycle.waiting?.on === 'thread' && rested?.kind === 'paused') return rested
-      return lifecycle.waiting ? waitStatus(lifecycle.waiting) : rested
+      return lifecycle.waiting ? waitStatus(lifecycle.waiting, goal?.reason) : rested
     case 'running':
       if (lifecycle.outcome === 'failed')
         return { kind: 'failed', short: 'Failed', full: 'Agent failed', next: 'Retry, or send a message to continue.' }
@@ -479,13 +482,7 @@ export function threadStatus(
  */
 export function statusTone(status: ThreadStatus): 'warn' | 'bad' | 'neutral' {
   if (status.kind === 'failed') return 'bad'
-  if (
-    status.kind === 'approval' ||
-    status.kind === 'input' ||
-    status.kind === 'blocked' ||
-    status.kind === 'turn-limit' ||
-    status.kind === 'limit'
-  )
+  if (status.kind === 'approval' || status.kind === 'input' || status.kind === 'turn-limit' || status.kind === 'limit')
     return 'warn'
   return 'neutral'
 }
@@ -496,7 +493,8 @@ export function statusTone(status: ThreadStatus): 'warn' | 'bad' | 'neutral' {
  */
 export function statusKind(status: ThreadStatus): StatusKind {
   if (status.kind === 'failed') return 'failed'
-  if (statusTone(status) === 'warn') return 'needs-you'
+  // A usage limit is waited out: amber where it is described, never the mark of something that needs the person.
+  if (status.kind !== 'limit' && statusTone(status) === 'warn') return 'needs-you'
   if (status.kind === 'working' || status.kind === 'goal' || status.kind === 'checks') return 'running'
   return status.kind === 'finished' ? 'done' : 'idle'
 }

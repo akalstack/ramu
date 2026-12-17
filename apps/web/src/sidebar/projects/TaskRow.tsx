@@ -76,6 +76,7 @@ import {
   threadStatus,
   type ThreadStatus,
 } from '@ramu/shared/chat/threadStatus'
+import { goalResumable, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { threadSelection, useThreadSelection } from './threadSelection'
 import { useBulkActionsContext } from './ThreadSelectionBar'
 import { hasOfflineCopy } from '../../workspace/offlineCopy'
@@ -426,6 +427,7 @@ export function TaskRow({
   // The preview stays away while the row is being renamed or its menu is open.
   const hover = useHoverIntent(renaming || !!contextMenu.menu)
   const status = threadStatus(task, unread, task.goalState)
+  const goalSession = task.goalState?.sessionId
   const actionButtons = (
     <>
       {roomAction(task) && (
@@ -439,6 +441,22 @@ export function TaskRow({
           onClick={(e) => {
             e.stopPropagation()
             void run(() => host.invoke('threads.startNow', task.id))
+          }}
+        >
+          <Play size={14} />
+        </Button>
+      )}
+      {!viewOnly && goalSession && goalResumable(threadLifecycle(task, task.goalState)) && (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className={ICON_BUTTON_CLASS}
+          disabled={unavailable}
+          aria-label={t('Resume goal')}
+          title={t('Resume goal')}
+          onClick={(e) => {
+            e.stopPropagation()
+            void run(() => host.invoke('agent.goal.control', goalSession, 'resume'))
           }}
         >
           <Play size={14} />
@@ -928,7 +946,9 @@ function wideState(
     : step
       ? [t(step.label), step.detail].filter(Boolean).join(' · ')
       : null
-  return { word, tone, title: [word, detail].filter(Boolean).join(' · ') || undefined }
+  // A blocked goal's row keeps its one word; why it is blocked is in the summary.
+  const summary = status?.kind === 'blocked' ? t(status.full, status.values) : word
+  return { word, tone, title: [summary, detail].filter(Boolean).join(' · ') || undefined }
 }
 
 /** Each count's colour on a chat's status line: the running colour, softened for waiting, amber for needs you. */

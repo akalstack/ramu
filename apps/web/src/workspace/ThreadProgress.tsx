@@ -54,8 +54,7 @@ export function ThreadProgress({ task, readOnly }: { task: Task; readOnly: boole
   }
   const act = (next: NextAction) => {
     const label = t(NEXT_ACTION_LABELS[next])
-    // A blocked goal resumes when the person's message reaches the thread, so Reply starts at the message box.
-    if (next === 'answer' || next === 'reply') return focusAnswer()
+    if (next === 'answer') return focusAnswer()
     if (next === 'resume' || next === 'continue') {
       const state = ws.taskUi[task.id]
       const view =

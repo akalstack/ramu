@@ -71,7 +71,6 @@ const HOST_SHAPES = { computer: Monitor, laptop: Laptop, server: Server }
 const SHORT = {
   working: ['threadWorking', 'threadWorkingFull'],
   goal: ['threadGoal', 'threadGoalFull'],
-  blocked: ['threadInput', 'threadBlockedFull'],
   'turn-limit': ['threadTurnLimit', 'threadTurnLimitFull'],
   approval: ['threadApproval', 'threadApprovalFull'],
   input: ['threadInput', 'threadInputFull'],
@@ -240,7 +239,7 @@ export const ChatRow = memo(function ChatRow({
     ? []
     : waits
       ? [say(waits.text, waits.values), say(waits.text, waits.values)]
-      : status.kind === 'waiting' || status.kind === 'checks' || status.kind === 'paused'
+      : status.kind === 'waiting' || status.kind === 'checks' || status.kind === 'paused' || status.kind === 'blocked'
         ? [say(rowStateWord(status), status.values), say(status.full, status.values)]
         : [strings[SHORT[status.kind][0]], strings[SHORT[status.kind][1]]]
   const working = status?.kind === 'working' || status?.kind === 'goal'

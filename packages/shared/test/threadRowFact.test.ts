@@ -82,8 +82,10 @@ it('rows tell work under way from work that ended', () => {
   for (const kind of ['working', 'goal', 'checks']) expect(rowEmphasis({ kind })).toBe('ongoing')
   // Waiting its turn is not done: the softer running colour, never the grey of a finished row.
   expect(rowEmphasis({ kind: 'waiting' })).toBe('held')
-  for (const kind of ['approval', 'input', 'blocked', 'turn-limit', 'limit'])
-    expect(rowEmphasis({ kind })).toBe('needs-you')
+  // A usage limit is waited out, and a blocked goal asks nothing.
+  expect(rowEmphasis({ kind: 'limit' })).toBe('held')
+  expect(rowEmphasis({ kind: 'blocked' })).toBe('quiet')
+  for (const kind of ['approval', 'input', 'turn-limit']) expect(rowEmphasis({ kind })).toBe('needs-you')
   expect(rowEmphasis({ kind: 'failed' })).toBe('failed')
   for (const kind of ['finished', 'stopped', 'paused']) expect(rowEmphasis({ kind })).toBe('quiet')
   expect(rowEmphasis(null)).toBe('quiet')

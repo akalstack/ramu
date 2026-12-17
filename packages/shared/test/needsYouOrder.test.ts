@@ -42,7 +42,7 @@ describe('Needs you order', () => {
     const rows: BriefRow[] = [
       { kind: 'failure', chat: chat('f', { status: 'failed' }) },
       { kind: 'low-memory', memory: { computerId: 'mac', low: {} as never } },
-      { kind: 'blocker', chat: chat('stuck'), blocker: { kind: 'goal-blocked' } },
+      { kind: 'blocker', chat: chat('stuck'), blocker: { kind: 'turn-limit' } },
       { kind: 'blocker', chat: chat('spent'), blocker: { kind: 'turn-limit' } },
     ]
     const groups = rowsByPlace(rows)

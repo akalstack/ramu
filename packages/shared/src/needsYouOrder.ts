@@ -50,7 +50,7 @@ export const TRIAGE_TITLES: Record<TriageGroup, string> = {
 
 /**
  * Where each place goes. Questions, approvals and sign-ins, threads cleanup held (keep, push or discard),
- * learning reviews waiting for Apply, stopped goals, host resource actions and due reminders ask for a decision.
+ * learning reviews waiting for Apply, goals at their turn limit, host resource actions and due reminders ask for a decision.
  * Failures and threads stuck on an offline host are broken. Pull requests waiting on the person
  * are ready for review.
  */
@@ -81,7 +81,6 @@ export function placeOfRow(row: BriefRow): NeedsYouPlace {
     case 'approval':
     case 'connector':
       return 'approvals'
-    case 'goal-blocked':
     case 'turn-limit':
       return 'goals'
   }

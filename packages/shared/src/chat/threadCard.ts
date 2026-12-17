@@ -14,7 +14,7 @@ import type {
 import type { TranslationValues } from '../i18n'
 import { helperModelLabel } from './helperPresentation'
 import { shownDone } from './threadDone'
-import { lifecycleChip, threadLifecycle, type LifecycleGoal, type LifecycleTask } from './threadLifecycle'
+import { lifecycleChip, asksPerson, threadLifecycle, type LifecycleGoal, type LifecycleTask } from './threadLifecycle'
 import type { ReportTone } from './threadReport'
 import { holdWaitText, statusKind, threadStatus } from './threadStatus'
 
@@ -107,7 +107,7 @@ export function startedState(
 
 /** A started thread's plain status, as its card says it. */
 export type StartedPhase =
-  'starting' | 'working' | 'waiting' | 'needs-you' | 'finished' | 'failed' | 'stopped' | 'archived'
+  'starting' | 'working' | 'waiting' | 'needs-you' | 'blocked' | 'finished' | 'failed' | 'stopped' | 'archived'
 
 /** What a started thread's row on a card shows, on the desktop and the phone, already in the reader's words. */
 export interface StartedView {
@@ -134,6 +134,7 @@ const PHASES: Record<StartedPhase, { glyph: StatusKind; tone: ReportTone; status
   finished: { glyph: 'done', tone: 'good', status: 'Finished' },
   failed: { glyph: 'failed', tone: 'bad', status: 'Failed' },
   stopped: { glyph: 'idle', tone: 'muted', status: 'Stopped' },
+  blocked: { glyph: 'idle', tone: 'muted', status: 'Blocked' },
   archived: { glyph: 'idle', tone: 'muted', status: 'Archived' },
 }
 
@@ -143,7 +144,7 @@ const PERSON_REASONS = {
   approval: 'It needs your approval',
   input: 'It has a question for you',
   'goal-paused': 'Its goal is paused',
-  'goal-blocked': 'Its goal needs your input',
+  'goal-blocked': 'Its goal is blocked',
   'turn-limit': 'Its goal reached the turn limit',
 }
 
@@ -189,8 +190,9 @@ export function startedView(
   const wait = lifecycle.waiting
   if (lifecycle.state === 'archived') return view('archived')
   if (wait?.on === 'person') {
-    const asks = wait.why !== 'goal-paused'
-    return view(asks ? 'needs-you' : 'stopped', say(PERSON_REASONS[wait.why]))
+    if (wait.why === 'goal-blocked')
+      return view('blocked', goal?.reason ? say('Blocked: {0}', { 0: goal.reason }) : say(PERSON_REASONS[wait.why]))
+    return view(asksPerson(wait) ? 'needs-you' : 'stopped', say(PERSON_REASONS[wait.why]))
   }
   if (wait?.on === 'room') return view('waiting', holdReason(wait.hold, say), holdWaitText(wait.hold, say, now).line)
   if (wait?.on === 'thread')

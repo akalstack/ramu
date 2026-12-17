@@ -1,23 +1,24 @@
 // What Work's open threads need. Apart from workThreads, which the phone's tests load in Node, because the lifecycle it
 // reads brings in modules Node cannot resolve without a bundler.
-import { threadLifecycle, type LifecycleGoal, type LifecycleTask } from './chat/threadLifecycle'
+import { threadLifecycle, threadUiState, type LifecycleGoal, type LifecycleTask } from './chat/threadLifecycle'
 
 /** What an open thread needs, most urgent first. */
 export type WorkGroupKey = 'needs-you' | 'running' | 'waiting' | 'landing' | 'idle'
 
 /**
- * What an open thread needs, read from its lifecycle so it agrees with the row's glyph: Needs you while it waits on the
- * person or a usage limit, or failed; Running while its agent, or the checks it waits on, work; Waiting for room while
- * it waits its turn on its host; Ready to land once it is ready for review or has an open pull request; otherwise
- * Idle.
+ * What an open thread needs, read from its shared UI state so it agrees with the row's glyph: Needs you while it asks
+ * the person something, or failed; Running while its agent, or the checks it waits on, work; Waiting while it waits its
+ * turn, a usage limit, or its goal is paused or blocked; Ready to land once it is ready for review or has an open pull
+ * request; otherwise Idle.
  */
 export function workGroup(task: LifecycleTask, goal?: LifecycleGoal | null): WorkGroupKey {
   if (task.status === 'needs-input' || task.status === 'failed') return 'needs-you'
   const life = threadLifecycle(task, goal)
-  const wait = life.waiting?.on
-  if (wait === 'person' || wait === 'limit' || life.outcome === 'failed') return 'needs-you'
-  if (wait === 'room') return 'waiting'
-  if ((life.state === 'running' && !life.outcome) || wait === 'checks') return 'running'
+  const state = threadUiState(life)
+  if (state === 'needs-you' || state === 'failed') return 'needs-you'
+  if (state === 'running' || state === 'waiting-checks') return 'running'
+  const held = state === 'waiting-limit' || state === 'blocked' || state === 'paused'
+  if (held || life.waiting?.on === 'room') return 'waiting'
   if (task.status === 'ready-for-review' || life.delivered?.via === 'pull-request') return 'landing'
   return 'idle'
 }

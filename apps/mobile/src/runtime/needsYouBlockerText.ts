@@ -4,7 +4,6 @@ import type { NeedsYouBlocker } from '@ramu/shared/needsYou'
 export function needsYouBlockerText(blocker: NeedsYouBlocker, language: 'en' | 'id'): string {
   const id = language === 'id'
   const count = blocker.count ?? 1
-  const reason = blocker.reason ? `: ${blocker.reason}` : ''
   switch (blocker.kind) {
     case 'approval':
       return id ? `${count} persetujuan diperlukan` : count === 1 ? '1 approval needed' : `${count} approvals needed`
@@ -20,8 +19,6 @@ export function needsYouBlockerText(blocker: NeedsYouBlocker, language: 'en' | '
         : count === 1
           ? '1 question to answer'
           : `${count} questions to answer`
-    case 'goal-blocked':
-      return (id ? 'Tujuan terhambat' : 'Goal blocked') + reason
     case 'turn-limit':
       return id ? 'Tujuan mencapai batas giliran' : 'Goal reached its turn limit'
   }

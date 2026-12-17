@@ -7,7 +7,7 @@ test('the goal chip says only its state: running, paused, or waiting on the pers
   assert.deepEqual(goalChipView('paused'), { status: 'idle', word: 'Paused' })
   // A usage limit holds it; it continues by itself.
   assert.deepEqual(goalChipView('provider'), { status: 'idle', word: 'Waiting' })
-  // Stopped at its turn limit, it waits on the person, as a blocked goal does.
+  // Stopped at its turn limit, it waits on the person to decide; a blocked goal asks nothing.
   assert.deepEqual(goalChipView('turn-limit'), { status: 'needs-you', word: 'Needs you' })
-  assert.deepEqual(goalChipView('blocked'), { status: 'needs-you', word: 'Needs you' })
+  assert.deepEqual(goalChipView('blocked'), { status: 'idle', word: 'Blocked' })
 })
