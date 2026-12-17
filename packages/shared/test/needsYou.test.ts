@@ -11,6 +11,7 @@ import {
   type NeedsYouChat,
   isHostRow,
 } from '../src/needsYou'
+import { kindDestination, mergedDestination, NOTICE_KINDS, type NoticeKind } from '../src/chat/noticeRouting'
 import { needsYouInput, isHostDestination, type HostOverview } from '../src/hostOverview'
 
 const now = Date.now()
@@ -508,4 +509,26 @@ it('says which thread keeps an overloaded host busy, and omits unreachable hosts
   expect(briefRowHost(row!)).toBe('a')
   // An unreachable host's reading is not current.
   expect(buildNeedsYou({ chats: [], overloaded, online: () => false, now: 0 }).overloaded).toEqual([])
+})
+
+it('lists in Needs you whatever a notification sends there, with a badge equal to its rows', () => {
+  // The thread state each notice kind comes from; a kind with no entry has no thread to list.
+  const states: Partial<Record<NoticeKind, NeedsYouChat>> = {
+    input: { ...chat('host', 'asks'), status: 'needs-input', inputSummary: approvalAsked },
+    failed: { ...chat('host', 'broke'), status: 'failed' },
+  }
+  const toNeedsYou = NOTICE_KINDS.filter((kind) => kindDestination(kind) === 'needs-you')
+  expect(toNeedsYou.length).toBeGreaterThan(0)
+  for (const kind of toNeedsYou) {
+    const thread = states[kind]
+    expect(thread, `${kind} needs a thread state that Needs you lists`).toBeDefined()
+    const model = buildNeedsYou({ chats: [thread!], now })
+    expect(briefRows(model), kind).toHaveLength(1)
+    expect(model.needsYou, kind).toBe(briefRows(model).length)
+  }
+  // Pushes sent together open Needs you only when it holds one of them.
+  expect(mergedDestination(['done', 'input'])).toBe('needs-you')
+  expect(mergedDestination(['done', 'done'])).not.toBe('needs-you')
+  // Finished, reviewed and plan notices are never in Needs you, so none sends there.
+  expect(NOTICE_KINDS.filter((kind) => kindDestination(kind) === 'needs-you')).toEqual(['input', 'failed'])
 })
