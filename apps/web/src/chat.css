@@ -493,7 +493,8 @@
   padding: 4px 8px;
   gap: 5px;
   border: 0;
-  border-radius: var(--radius-control);
+  /* Composer controls are floating: full rounding at rest, hovered, pressed and focused. */
+  border-radius: var(--radius-full);
   background: transparent;
   box-shadow: none;
   color: var(--text-2);
