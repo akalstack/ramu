@@ -192,7 +192,7 @@ export function panelTabs(state: TaskUiState): ViewDescriptor[] {
 
 /**
  * Which tree sits beside a tab: Explorer's beside a file, Source control's changed files beside a change, none beside a
- * terminal, browser or screen, nor beside the Explorer and Source control tabs, which are those trees themselves.
+ * terminal, browser or screen, nor beside the Files and Changes tabs, which lay out their own.
  */
 export function treeFor(view: ViewDescriptor | null): Exclude<WorkspaceTool, 'search'> | null {
   if (!view) return null

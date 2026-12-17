@@ -29,7 +29,7 @@ import { CommitList } from './CommitList'
 import { ConflictSection } from './ConflictSection'
 import { useChangesGit } from './useChangesGit'
 
-/** Below this width the file list and the diff take turns instead of sharing the tab. */
+/** Below this width the file list opens over the diff instead of sharing the tab with it. */
 const NARROW_PX = 560
 /** Below this width the diff beside the file list is inline: two columns of it would be unreadable. */
 const SPLIT_PX = 900
@@ -111,6 +111,9 @@ function RepositoryChanges({
   const [width, measure] = useWidth()
   const narrow = width < NARROW_PX
   const [filesShown, setFilesShown] = useState(() => deviceStorage.getItem(FILES_KEY) !== 'hidden')
+  // In a narrow tab the list starts closed every time: the diff is what the tab is for.
+  const [drawer, setDrawer] = useState(false)
+  const listOpen = narrow ? drawer : filesShown
   // Null until picked: what is uncommitted, or the last turn's changes when the checkout is clean.
   const [scope, setScope] = useState<ChangesScope | null>(null)
   const [base, setBase] = useState<string | null>(null)
@@ -170,6 +173,7 @@ function RepositoryChanges({
     { id: 'commits', label: t('Commits') },
   ]
   const showFiles = (value: boolean) => {
+    if (narrow) return setDrawer(value)
     setFilesShown(value)
     deviceStorage.setItem(FILES_KEY, value ? 'shown' : 'hidden')
   }
@@ -177,10 +181,8 @@ function RepositoryChanges({
     showFiles(true)
     requestAnimationFrame(() => root.current?.querySelector<HTMLInputElement>('.changes-files input')?.focus())
   }
-  // In a narrow tab, picking a file gives the diff the whole width.
-  const picked = () => {
-    if (narrow) setFilesShown(false)
-  }
+  // Picking a file closes the list opened over it.
+  const picked = () => setDrawer(false)
 
   const main = () => {
     if (current === 'turn' && review)
@@ -337,8 +339,8 @@ function RepositoryChanges({
         onBase={setBase}
         more={git.more}
         git={git.git}
-        filesShown={filesShown}
-        onToggleFiles={() => showFiles(!filesShown)}
+        filesShown={listOpen}
+        onToggleFiles={() => showFiles(!listOpen)}
         onSearch={search}
         inlineOnly={current === 'uncommitted' && width < (filesShown && !narrow ? SPLIT_PX : NARROW_PX)}
         onRefresh={() => {
@@ -367,11 +369,21 @@ function RepositoryChanges({
           />
         </div>
       )}
-      <div className="flex min-h-0 min-w-0 flex-1">
-        {(!narrow || !filesShown) && <main className="flex min-h-0 min-w-0 flex-1 flex-col">{main()}</main>}
-        {filesShown &&
+      <div className="relative flex min-h-0 min-w-0 flex-1">
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col">{main()}</main>
+        {listOpen &&
           (narrow ? (
-            <div className="changes-files flex min-h-0 min-w-0 flex-1 flex-col">{files}</div>
+            <>
+              <div className="absolute inset-0 z-20" aria-hidden onClick={() => setDrawer(false)} />
+              <div
+                className="changes-files absolute inset-y-0 right-0 z-20 flex w-[min(280px,85%)] min-h-0 flex-col border-l border-line bg-background shadow-(--shadow-float)"
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape' && !event.defaultPrevented) setDrawer(false)
+                }}
+              >
+                {files}
+              </div>
+            </>
           ) : (
             <ColumnRail>
               <div className="changes-files flex h-full min-h-0 flex-col">{files}</div>

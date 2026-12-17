@@ -75,7 +75,7 @@ import { FILE_DRAG_TYPE } from '../composer/ComposerSuggestions'
 import { TAB_DRAG_TYPE } from '../lib/dragState'
 import { useChatHidden, useTreeHidden } from './layoutPrefs'
 import { isPreviewable, isWorkspaceCtx, tabOrder, useHostRuntime, useWorkspace } from './workspace'
-import { ExplorerTab, WorkspaceColumn } from './WorkspaceTools'
+import { ColumnRail, ExplorerTab, WorkspaceColumn } from './WorkspaceTools'
 import { panelTabs, treeFor } from './workspaceModel'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
 import { PanelLauncher } from './PanelLauncher'
@@ -691,7 +691,15 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                                   {v.kind === 'diff' && binding && (
                                     <DiffView taskId={workspaceId} view={v} binding={binding} />
                                   )}
-                                  {v.kind === 'explorer' && <ExplorerTab />}
+                                  {v.kind === 'explorer' && (
+                                    // The list stays at the side here too: the middle is a file or the placeholder.
+                                    <div className="flex min-h-0 min-w-0 flex-1">
+                                      <NoFileOpen />
+                                      <ColumnRail>
+                                        <ExplorerTab />
+                                      </ColumnRail>
+                                    </div>
+                                  )}
                                   {v.kind === 'scm' && <ChangesTab />}
                                   {v.kind === 'sources' && <SourcesTab taskId={taskId} />}
                                   {v.kind === 'review' && <ChangeReviewTab view={v} visible={shown} />}
@@ -720,16 +728,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                         )
                       })}
                   </div>
-                  {!editorView && !launcher && (
-                    <Empty className="flex-1">
-                      <EmptyHeader>
-                        <EmptyMedia variant="icon">
-                          <FileText />
-                        </EmptyMedia>
-                        <EmptyTitle>{t('Select a file to open it here.')}</EmptyTitle>
-                      </EmptyHeader>
-                    </Empty>
-                  )}
+                  {!editorView && !launcher && <NoFileOpen />}
                 </div>
                 {tree && <WorkspaceColumn tool={tree} shown={shown} />}
               </div>
@@ -1210,5 +1209,19 @@ function ThreadUnavailable({
         </>
       )}
     </ConversationState>
+  )
+}
+
+function NoFileOpen() {
+  useLanguage()
+  return (
+    <Empty className="flex-1">
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <FileText />
+        </EmptyMedia>
+        <EmptyTitle>{t('Select a file to open it here.')}</EmptyTitle>
+      </EmptyHeader>
+    </Empty>
   )
 }
