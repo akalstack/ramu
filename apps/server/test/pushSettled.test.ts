@@ -138,3 +138,25 @@ it('sends several notices as one push that ends once every notice in it is dealt
   push.settleNotices(['agent:c'])
   expect(ended()).toBe(true)
 })
+
+it('opens the list that holds what a push is about', async () => {
+  const push = registered()
+  const thread = (id: string, kind: 'done' | 'input') => ({
+    id: `agent:${id}:${kind}:1`,
+    kind,
+    key: `agent:${id}`,
+    taskId: `task-${id}`,
+    body: 'Agent work finished.',
+    data: { taskId: `task-${id}`, sessionId: id, kind },
+    present: false,
+  })
+  // Finished threads are not in Needs you, so several of them open Work.
+  await push.push([thread('a', 'done'), thread('b', 'done')])
+  expect(await sent(1)).toMatchObject({ target: 'work' })
+  await push.deliverAlert({ id: 'review:u:1', kind: 'review', body: 'A review is waiting on you.' })
+  expect(await sent(2)).toMatchObject({ target: 'pull-requests' })
+  await push.deliverAlert({ id: 'usage:1', kind: 'usage', body: 'Near its limit.' })
+  expect(await sent(3)).toMatchObject({ target: 'usage' })
+  await push.deliverDevice('pairing:1', 'A device is asking to pair.')
+  expect(await sent(4)).toMatchObject({ target: 'devices' })
+})

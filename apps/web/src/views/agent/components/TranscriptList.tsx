@@ -96,7 +96,6 @@ export function TranscriptList({
   layout = 'thread',
   conversation,
   onEarlier,
-  onAway,
 }: {
   rows: TranscriptRow[]
   header: ReactNode
@@ -119,8 +118,6 @@ export function TranscriptList({
    * end asks, so a thread opened at its end stays on its last page.
    */
   onEarlier?: () => void
-  /** Told whether the reader has scrolled away from the end, so the message box can rest while they read history. */
-  onAway?: (away: boolean) => void
 }) {
   useLanguage()
   const list = useRef<LegendListRef | null>(null)
@@ -129,10 +126,6 @@ export function TranscriptList({
   const [following, setFollowing] = useState(opening.end)
   const [away, setAway] = useState(false)
   const [ready, setReady] = useState(false)
-  useEffect(() => {
-    onAway?.(away)
-    return () => onAway?.(false)
-  }, [away, onAway])
   const landed = useRef(false)
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
   const [touched, setTouched] = useState<string[]>([])
@@ -468,7 +461,7 @@ export function TranscriptList({
           })
         }
         onStartReachedThreshold={EARLIER_WITHIN}
-        ListHeaderComponent={<div className="pt-3">{header}</div>}
+        ListHeaderComponent={<div className="pt-[calc(var(--pane-bar-h,0px)+12px)]">{header}</div>}
         contentContainerClassName={place.column}
         role="region"
         tabIndex={0}

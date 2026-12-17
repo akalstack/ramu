@@ -26,7 +26,8 @@ import {
   type PullRequestStateIcon,
 } from '@ramu/shared/pullRequestState'
 import { cn } from 'cn'
-import { Pill, TONE_TEXT as APP_TONE_TEXT, type Tone } from '@/components/tone'
+import { TONE_TEXT as APP_TONE_TEXT, TONE_WASH, type Tone } from '@/components/tone'
+import { listChips } from './pullRequestChips'
 import { t } from '../i18n'
 
 /** Pull request tones are app tones; `muted` is the app's neutral. */
@@ -137,8 +138,8 @@ export function PullRequestIcon({
 const label = (badge: PullRequestBadge) => t(badge.label, badge.values)
 
 /**
- * One side of a pull request's state as a small tinted badge with its mark. A list row and its detail header draw the
- * same badges from the same shared state, so they always read alike.
+ * One side of a pull request's state as a calm tinted chip: a 14px mark, then the words at caption size, medium weight.
+ * A list row, its detail header and the thread cards draw the same chip from the same shared state, so they read alike.
  */
 export function StateBadge({
   state,
@@ -151,22 +152,30 @@ export function StateBadge({
 }) {
   const Icon = STATE_ICON[state.icon]
   return (
-    <Pill
-      tone={APP_TONE[state.tone]}
-      icon={<Icon strokeWidth={2.2} className={cn(state.running && 'animate-pulse motion-reduce:animate-none')} />}
+    <span
       title={title}
       data-pr-state={state.key}
-      className={className}
+      className={cn(
+        'inline-flex h-[22px] max-w-full min-w-0 flex-none items-center gap-1 rounded-full pr-2.5 pl-1.5 text-[length:var(--font-caption)] leading-none font-medium whitespace-nowrap tabular-nums',
+        TONE_WASH[APP_TONE[state.tone]],
+        className,
+      )}
     >
-      {label(state)}
-    </Pill>
+      <Icon
+        size={14}
+        strokeWidth={2}
+        aria-hidden="true"
+        className={cn('flex-none', state.running && 'animate-pulse motion-reduce:animate-none')}
+      />
+      <span className="min-w-0 truncate">{label(state)}</span>
+    </span>
   )
 }
 
 /** Every badge a pull request has, in the shared order, wrapping where the header is narrow: a detail header's state. */
 export function StateBadges({ state, className }: { state: PullRequestState; className?: string }) {
   return (
-    <span className={cn('inline-flex flex-wrap items-center gap-1', className)}>
+    <span className={cn('inline-flex flex-wrap items-center gap-1.5', className)}>
       {state.badges.map((badge) => (
         <StateBadge key={badge.key} state={badge} />
       ))}
@@ -175,8 +184,8 @@ export function StateBadges({ state, className }: { state: PullRequestState; cla
 }
 
 /**
- * A list row's state: the lifecycle badge, the most urgent other one and "+N" for the rest, which its tooltip names.
- * The detail shows every badge.
+ * A list row's state: the lifecycle chip, one headline chip and checks as a lone mark. Its tooltip names every badge,
+ * as the detail shows them all.
  */
 export function ListStateBadges({
   state,
@@ -188,16 +197,27 @@ export function ListStateBadges({
   title?: string
   className?: string
 }) {
-  const rest = state.more.length
+  const { lifecycle, headline, checks } = listChips(state)
   const tip = [title, ...state.badges.map(label)].filter(Boolean).join(' · ')
+  const ChecksIcon = checks ? STATE_ICON[checks.icon] : null
   return (
     <span className={cn('inline-flex min-w-0 items-center gap-1', className)} title={tip}>
-      <StateBadge state={state.lifecycle} />
-      {state.urgent && <StateBadge state={state.urgent} className="min-w-0 flex-shrink" />}
-      {rest > 0 && (
-        <Pill tone="neutral" aria-label={t('Also: {0}', { 0: state.more.map(label).join(', ') })}>
-          {t('+{0}', { 0: rest })}
-        </Pill>
+      <StateBadge state={lifecycle} />
+      {headline && <StateBadge state={headline} className="min-w-0 flex-shrink" />}
+      {checks && ChecksIcon && (
+        <span
+          role="img"
+          aria-label={label(checks)}
+          data-pr-state={checks.key}
+          className={cn('inline-flex size-[22px] flex-none items-center justify-center', TONE_TEXT[checks.tone])}
+        >
+          <ChecksIcon
+            size={14}
+            strokeWidth={2}
+            aria-hidden="true"
+            className={cn(checks.running && 'animate-pulse motion-reduce:animate-none')}
+          />
+        </span>
       )}
     </span>
   )

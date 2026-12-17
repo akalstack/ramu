@@ -17,6 +17,7 @@ import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { useTabScroll } from '../lib/useTabScroll'
 import { WorkspaceSplit } from './WorkspaceSplit'
 import { SummaryPane } from './ThreadSummary'
+import { setChatHeaderSlot } from './chatHeaderSlot'
 import { useSummaryPane } from './summaryPane'
 import { Button } from '@/components/desktop-button'
 import { ConversationState } from '../chat/ConversationState'
@@ -35,6 +36,7 @@ import {
   Globe,
   History,
   Files,
+  Plug,
   Plus,
   ListTree,
   Maximize2,
@@ -76,7 +78,8 @@ import { ChangesScope, ExplorerTab, SourceControlTab, WorkspaceColumn } from './
 import { isChangesView, panelTabs, treeFor } from './workspaceModel'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
 import { PanelLauncher } from './PanelLauncher'
-import { openFiles, openSourceControl } from './panelOpen'
+import { openFiles, openSourceControl, openSources } from './panelOpen'
+import { SourcesTab } from './SourcesTab'
 import { openScreen } from '../chat/screenTabs'
 import { openComputer } from '../chat/openComputer'
 import { HideWorkspaceButton } from './HideWorkspaceButton'
@@ -262,6 +265,14 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   // Beside a chat that has the window to itself the summary floats over its right edge, so the transcript's scrollbar
   // stays at the window's edge; next to the workspace panel it keeps its own column.
   const overlaySummary = summaryOpen && !editorOpen
+  // The shown thread's title bar draws into the top of this chat column while the chat is on screen.
+  const headerSlot = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const element = headerSlot.current
+    if (!visible || chatHidden || !element) return
+    setChatHeaderSlot(element)
+    return () => setChatHeaderSlot(null)
+  }, [visible, chatHidden])
   // Which workspace's terminals someone is looking at, so output elsewhere marks the panel toggle.
   useLayoutEffect(() => {
     if (!visible) return
@@ -350,12 +361,18 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
             secondary={<PaneSlot host={editorHost} />}
           />
         </div>
-        {summaryOpen && visible && <SummaryPane taskId={taskId} overlay={overlaySummary} />}
         {createPortal(
           <div
-            className="main-chat h-full w-full [&_>_.start-page]:flex-1 [&_>_.start-page]:min-h-0 flex-1 min-w-0 flex-col bg-surface"
+            className="main-chat relative h-full w-full [&_>_.start-page]:flex-1 [&_>_.start-page]:min-h-0 flex-1 min-w-0 flex-col bg-surface"
             style={{ display: 'flex' }}
+            data-under-header={chatView ? '' : undefined}
           >
+            {/* The title bar floats over the transcript, which scrolls beneath it and its soft fade. */}
+            <div
+              ref={headerSlot}
+              className="chat-header-slot pointer-events-none absolute inset-x-0 top-0 z-10 empty:hidden before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-[calc(var(--pane-bar-h,0px)+16px)] before:bg-linear-to-b before:from-surface before:from-60% before:to-transparent before:content-[''] [&_>_*]:pointer-events-auto"
+            />
+            {summaryOpen && visible && <SummaryPane taskId={taskId} overlay />}
             {(showLauncherMain || (editorView && !chatView)) && isWorkspaceCtx(taskId) && (
               <NewThread projectId={project?.id ?? ''} onProjectChange={(id) => ws.newTask(id)} feed={!editorView} />
             )}
@@ -480,7 +497,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
           >
             <div className="workspace-main flex flex-1 flex-col min-w-0 min-h-0 overflow-clip">
               <div
-                className="workspace-tab-toolbar flex items-center flex-none min-w-0 min-h-[40px] gap-1 px-2 py-1.5"
+                className="workspace-tab-toolbar flex items-center flex-none min-w-0 min-h-(--pane-bar-h,40px) gap-1 px-2 py-[calc((var(--pane-bar-h,40px)_-_27px)_/_2)]"
                 style={{ display: editorOpen ? 'flex' : 'none' }}
               >
                 <OverlayScrollArea
@@ -617,6 +634,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                       open={(item, url) => {
                         if (item === 'files') openFiles(ws, taskId)
                         else if (item === 'changes') openSourceControl(ws, taskId)
+                        else if (item === 'sources') openSources(ws, taskId)
                         else if (item === 'terminal') showTerminal()
                         else if (item === 'browser')
                           if (url) ws.openView(taskId, { kind: 'browser', url })
@@ -652,6 +670,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                           v.kind === 'screen' ||
                           v.kind === 'explorer' ||
                           v.kind === 'scm' ||
+                          v.kind === 'sources' ||
                           binding?.setupState === 'ready'
                         return (
                           <div
@@ -674,6 +693,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                                   )}
                                   {v.kind === 'explorer' && <ExplorerTab />}
                                   {v.kind === 'scm' && <SourceControlTab />}
+                                  {v.kind === 'sources' && <SourcesTab taskId={taskId} />}
                                   {v.kind === 'review' && <ChangeReviewTab view={v} visible={shown} />}
                                   {v.kind === 'checkout' && <CheckoutChangesTab taskId={v.taskId} />}
                                   {v.kind === 'browser' && <BrowserView taskId={taskId} view={v} visible={shown} />}
@@ -1053,6 +1073,7 @@ function ViewIcon({ kind, path }: { kind: ViewDescriptor['kind']; path?: string 
   if (kind === 'browser') return <Globe size={13} className="kind" />
   if (kind === 'explorer') return <Files size={13} className="kind" />
   if (kind === 'scm') return <GitBranch size={13} className="kind" />
+  if (kind === 'sources') return <Plug size={13} className="kind" />
   return path ? <FileIcon path={path} size={13} className="kind file-kind" /> : <FileText size={13} className="kind" />
 }
 
@@ -1101,6 +1122,7 @@ function ViewLabel({
   if (v.kind === 'browser') return <>{t('Browser')}</>
   if (v.kind === 'explorer') return <>{t('Explorer')}</>
   if (v.kind === 'scm') return <>{t('Source control')}</>
+  if (v.kind === 'sources') return <>{t('Sources')}</>
   if (v.kind === 'screen') return v.screen === 'device' ? <DeviceLabel taskId={taskId} /> : <>{t('Computer')}</>
   if (v.kind === 'review' || v.kind === 'checkout')
     return (

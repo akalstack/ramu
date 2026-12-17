@@ -2407,6 +2407,10 @@ export interface RamuMethods extends ArtifactMethods {
   'agent.list'(taskId: string): AgentSessionInfo[]
   /** The MCP servers (connectors) and skills a thread's agents used, each once, Ramu's own tools left out. */
   'agent.sources'(taskId: string): import('./chat/threadSources').ThreadSources
+  /** Each call a thread's agents made to a connector's tool or a skill, oldest first; its result is read by `agent.sourceDetail`. */
+  'agent.sourceCalls'(taskId: string): import('./chat/threadSources').SourceCall[]
+  /** What one of those calls was given and returned, each capped; null when the call is gone. */
+  'agent.sourceDetail'(sessionId: string, toolUseId: string): import('./chat/threadSources').SourceCallDetail | null
   'agent.get'(sessionId: string): AgentSessionInfo
   'agent.goal'(sessionId: string): ChatGoal | null
   'agent.goal.control'(sessionId: string, action: 'pause' | 'resume' | 'clear'): ChatGoal | null

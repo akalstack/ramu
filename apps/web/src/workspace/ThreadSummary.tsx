@@ -1,16 +1,16 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { pullRequestStage, threadSummary } from '@ramu/shared/chat/threadSummary'
-import type { ThreadSources } from '@ramu/shared/chat/threadSources'
+import { capSources } from '@ramu/shared/chat/threadSources'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
-import { Blocks, GitBranch, GitPullRequest, ListChecks, Plug, Sparkles, Workflow } from '@/icons'
+import { GitBranch, GitPullRequest, ListChecks, Plug, Plus, Sparkles, Workflow } from '@/icons'
 import { showPullRequest } from '../git/PullRequestsPage'
 import { useGitChangeCount, useGitChanges } from '../git/useGitChangeCount'
 import { formatLocale, t, useLanguage } from '../i18n'
-import { useHost } from './HostProvider'
-import { openChanges } from './panelOpen'
+import { openChanges, openSources } from './panelOpen'
 import { setSummarySlot } from './summarySlot'
+import { useSourceGroups } from './useSourceCalls'
 import { setSummaryPane, useSummaryPane } from './summaryPane'
 import { useWorkspace } from './workspace'
 
@@ -71,23 +71,17 @@ export function ThreadSummary({ taskId, panelOpen }: { taskId: string; panelOpen
 export function SummaryPane({ taskId, overlay = false }: { taskId: string; overlay?: boolean }) {
   useLanguage()
   const ws = useWorkspace()
-  const { invoke } = useHost()
-  const [sources, setSources] = useState<ThreadSources | null>(null)
+  const groups = useSourceGroups(taskId)
+  const capped = useMemo(() => capSources(groups ?? []), [groups])
   const task = ws.task(taskId)
   const bindings = (ws.bindings[taskId] ?? []).filter((b) => b.setupState === 'ready' && !b.folderOnly)
   const changes = useGitChanges(taskId, bindings, true)
   const summary = useMemo(() => threadSummary(taskId, ws.tasks, (entry) => entry.goalState), [taskId, ws.tasks])
   const threadLine = summary.parts.map((part) => t(part.text, part.values)).join(' · ')
-  useEffect(() => {
-    let disposed = false
-    void invoke('agent.sources', taskId).then(
-      (value) => !disposed && setSources(value),
-      () => !disposed && setSources({ connectors: [], skills: [] }),
-    )
-    return () => {
-      disposed = true
-    }
-  }, [invoke, taskId])
+  const openAll = () => {
+    setSummaryPane(false)
+    openSources(ws, taskId)
+  }
   const pullRequest = task?.pullRequest
   const project = ws.projectOf(taskId)
   const branch = changes.branch ?? task?.branch
@@ -96,8 +90,8 @@ export function SummaryPane({ taskId, overlay = false }: { taskId: string; overl
     // The chat gives it a column; the card itself floats in it at the top, as the popover did, and is only as tall as it needs.
     <aside
       className={cn(
-        'summary-pane flex h-full w-[332px] flex-none flex-col items-stretch min-h-0 py-2 pr-2',
-        overlay && 'pointer-events-none absolute inset-y-0 right-0 z-10',
+        'summary-pane flex h-full w-[332px] flex-none flex-col items-stretch min-h-0 pb-2 pt-1 pr-2',
+        overlay && 'pointer-events-none absolute inset-y-0 top-(--pane-bar-h,0px) right-0 z-10',
       )}
       aria-label={t('Thread summary')}
     >
@@ -156,38 +150,48 @@ export function SummaryPane({ taskId, overlay = false }: { taskId: string; overl
               </p>
             </Section>
           )}
-          <Section label={t('Sources')}>
-            {!sources ? (
+          <Section
+            label={t('Sources')}
+            action={
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="size-5 text-muted-foreground"
+                aria-label={t('Add a source')}
+                title={t('Add a source')}
+                onClick={() => {
+                  setSummaryPane(false)
+                  window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'connectors' } }))
+                }}
+              >
+                <Plus />
+              </Button>
+            }
+          >
+            {!groups ? (
               <p className="m-0 px-2 py-1.5 text-caption text-muted-foreground">{t('Loading…')}</p>
-            ) : sources.connectors.length + sources.skills.length === 0 ? (
-              <p className="m-0 px-2 py-1.5 text-caption text-muted-foreground">
-                {t('No connectors or skills used yet')}
-              </p>
+            ) : groups.length === 0 ? (
+              <p className="m-0 px-2 py-1.5 text-caption text-muted-foreground">{t('No sources used yet')}</p>
             ) : (
-              <ul className="m-0 list-none p-0">
-                {sources.connectors.map((name) => (
-                  <li key={`connector:${name}`} className="flex items-center gap-2 px-2 py-1.5 text-control">
-                    <Plug size={14} className="flex-none text-muted-foreground" aria-label={t('Connector')} />
-                    <span className="min-w-0 truncate">{name}</span>
-                  </li>
+              <>
+                {capped.shown.map((group) => (
+                  <Row key={group.key} icon={group.kind === 'skill' ? <Sparkles /> : <Plug />} onClick={openAll}>
+                    <span className="min-w-0 truncate">{group.kind === 'skill' ? t('Skills') : group.label}</span>
+                    <span
+                      className="ml-auto flex-none tabular-nums text-muted-foreground"
+                      aria-label={t('{0} calls', { '0': group.count })}
+                    >
+                      {group.count}
+                    </span>
+                  </Row>
                 ))}
-                {sources.skills.map((name) => (
-                  <li key={`skill:${name}`} className="flex items-center gap-2 px-2 py-1.5 text-control">
-                    <Sparkles size={14} className="flex-none text-muted-foreground" aria-label={t('Skill')} />
-                    <span className="min-w-0 truncate">{name}</span>
-                  </li>
-                ))}
-              </ul>
+                {capped.hidden > 0 && (
+                  <Row icon={<span className="size-4" aria-hidden="true" />} onClick={openAll}>
+                    <span className="text-muted-foreground">{t('View all')}</span>
+                  </Row>
+                )}
+              </>
             )}
-            <Row
-              icon={<Blocks />}
-              onClick={() => {
-                setSummaryPane(false)
-                window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'connectors' } }))
-              }}
-            >
-              <span className="text-muted-foreground">{t('All connectors and skills')}</span>
-            </Row>
           </Section>
         </OverlayScrollArea>
       </div>
@@ -195,10 +199,13 @@ export function SummaryPane({ taskId, overlay = false }: { taskId: string; overl
   )
 }
 
-function Section({ label, children }: { label: string; children: ReactNode }) {
+function Section({ label, action, children }: { label: string; action?: ReactNode; children: ReactNode }) {
   return (
     <section aria-label={label} className="flex flex-col py-1.5 [&+&]:border-t [&+&]:border-(--line)">
-      <h3 className="m-0 px-2 pt-2 pb-1 text-control font-medium text-muted-foreground">{label}</h3>
+      <div className="flex items-center justify-between pr-1">
+        <h3 className="m-0 px-2 pt-2 pb-1 text-control font-medium text-muted-foreground">{label}</h3>
+        {action}
+      </div>
       {children}
     </section>
   )

@@ -166,7 +166,6 @@ import { QueuedEditChip } from './agent/components/QueuedEditChip'
 import { useQueuedEdit } from './agent/hooks/useQueuedEdit'
 import { MESSAGE_ACTION_EVENT, type MessageActionDetail } from './agent/components/MessageQuoteActions'
 import { PendingSettingsChange } from './agent/components/PendingSettingsChange'
-import { BulkModelDialog } from '../chat/LazyBulkModelDialog'
 import { PendingSubmission } from './agent/components/PendingSubmission'
 import { sendThenNext, useNextWaiting } from '../needs-you/NextWaiting'
 import {
@@ -274,7 +273,6 @@ export const AgentView = memo(function AgentView({
     (files) => files.length === 0,
   )
   const [mcpOpen, setMcpOpen] = useState(false)
-  const [changingModel, setChangingModel] = useState(false)
   useEffect(() => {
     const open = () => {
       if (root.current?.checkVisibility()) setMcpOpen(true)
@@ -514,8 +512,6 @@ export const AgentView = memo(function AgentView({
   // Background commands are processes, so ending one is confirmed; sub-agents stop at once.
   const stopCommand = (command: BackgroundCommand, force: boolean) => setStopping({ command, force })
   const working = session?.state === 'running' || session?.state === 'starting'
-  // The reader has scrolled up into history: an idle, empty message box rests as a compact bar (see motion.css).
-  const [readingHistory, setReadingHistory] = useState(false)
   // A predicted next message, asked for only while this thread is on screen and its last turn ended cleanly: a view kept
   // for a quick switch back, or a window in the background, asks nothing. The host makes one per turn for every device.
   const pageShown = useSyncExternalStore(subscribePageVisibility, pageVisible, () => true)
@@ -1510,11 +1506,6 @@ export const AgentView = memo(function AgentView({
               onMergeBack={threadFork.openMerge}
               forking={threadFork.forking}
               chat={inChat}
-              onChangeModel={
-                inChat && !viewOnly && !hostOffline && session?.taskId && ws.task(session.taskId)
-                  ? () => setChangingModel(true)
-                  : undefined
-              }
               latestRequest={
                 events.findLast(
                   (event): event is Extract<typeof event, { kind: 'user' }> =>
@@ -1529,12 +1520,6 @@ export const AgentView = memo(function AgentView({
                     key={`${host.id}:${view.sessionId}:${session?.provider}`}
                     sessionId={view.sessionId}
                     onClose={() => setMcpOpen(false)}
-                  />
-                )}
-                {changingModel && session?.taskId && ws.task(session.taskId) && (
-                  <BulkModelDialog
-                    target={{ kind: 'chat', hostId: host.id, task: ws.task(session.taskId)! }}
-                    onClose={() => setChangingModel(false)}
                   />
                 )}
                 {editing && (
@@ -1648,7 +1633,6 @@ export const AgentView = memo(function AgentView({
                                 onViewport={attach}
                                 conversation={chatKey}
                                 onEarlier={hiddenTurns > 0 ? showEarlierTurns : undefined}
-                                onAway={setReadingHistory}
                               />
                             </EventSequences.Provider>
                           </FindingText.Provider>
@@ -1680,19 +1664,7 @@ export const AgentView = memo(function AgentView({
                     </div>
                   </ThreadAgents.Provider>
                 </ShowQuote.Provider>
-                <div
-                  className={COMPOSER_DOCK_CLASS}
-                  data-resting={
-                    readingHistory &&
-                    !working &&
-                    attachments.length === 0 &&
-                    pendingApprovals.length === 0 &&
-                    pendingQuestions.length === 0 &&
-                    !queuedEdit.edit
-                      ? ''
-                      : undefined
-                  }
-                >
+                <div className={COMPOSER_DOCK_CLASS}>
                   <ComposerStack>
                     <ComputerGrantDialog state={computerActivity} />
                     <ConfirmStopDialog

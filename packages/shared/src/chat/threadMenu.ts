@@ -169,10 +169,12 @@ function groups(facts: ThreadMenuFacts): ThreadMenuAction[][] {
   if (facts.kind !== 'thread') {
     // A conversation is kept and talked to, never finished: no Mark done, pull requests or reports to another chat.
     const leave: ThreadMenuAction[] = facts.kept ? [] : ['archive']
-    const model: ThreadMenuAction[] = facts.changeModel === false ? [] : ['change-model']
+    // The chat's own settings come first, right after the header's view actions, and organising it follows.
+    const settings: ThreadMenuAction[][] = facts.changeModel === false ? [] : [['change-model']]
     return [
       ...select,
-      ['rename', 'pin', 'schedule', ...model, 'copy'],
+      ...settings,
+      ['rename', 'pin', 'schedule', 'copy'],
       ...stop,
       ['clear-chat', ...leave, ...close],
       ...(facts.kept ? [] : [['delete' as const]]),

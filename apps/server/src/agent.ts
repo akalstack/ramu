@@ -1164,6 +1164,14 @@ export class AgentService {
     return this.parts.store.rowsOfKinds(...args)
   }
 
+  sourceCalls(taskId: string) {
+    return this.parts.store.sourceCalls(taskId)
+  }
+
+  sourceDetail(sessionId: string, toolUseId: string) {
+    return this.parts.store.sourceDetail(sessionId, toolUseId)
+  }
+
   toolsUsed(taskId: string) {
     return this.parts.store.toolsUsed(taskId)
   }

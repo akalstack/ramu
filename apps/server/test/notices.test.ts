@@ -136,3 +136,25 @@ it('syncs model notices without marking hidden ones dismissed, and reports dismi
   notices.clear()
   expect(read.at(-1)).toEqual([modelA.id, 'usage:x'])
 })
+
+it('lists one event once, however many times it is raised, and clearing it clears it everywhere', () => {
+  const { notices, seen } = make()
+  const raised: string[] = []
+  notices.raised = (notice) => raised.push(notice.id)
+  const review = {
+    id: 'review:u:abc',
+    taskId: '',
+    sessionId: '',
+    kind: 'review' as const,
+    title: '#1 Fix',
+    body: 'Review requested from you',
+    at: 1,
+  }
+  notices.raise(review)
+  notices.raise({ ...review, at: 2 })
+  expect(notices.list()).toHaveLength(1)
+  expect(raised).toEqual(['review:u:abc'])
+  notices.dismiss(review.id)
+  expect(notices.list()).toHaveLength(0)
+  expect(seen.at(-1)).toBe(0)
+})

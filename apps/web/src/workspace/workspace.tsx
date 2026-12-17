@@ -99,6 +99,7 @@ import {
   keepNewerTasks,
   workspaceToolOf,
   withToolView,
+  withoutUnknownViews,
 } from './workspaceModel'
 import { stableContext } from '../lib/stableContext'
 import { deletedOpenThreads, sayThreadDeleted } from '../navigation/findThread'
@@ -802,6 +803,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
           saved.tasks[toolCtx] = withToolView(saved.tasks[toolCtx], savedTool, crypto.randomUUID())
           persistence.touch(toolCtx)
         }
+        for (const [id, state] of Object.entries(saved.tasks)) saved.tasks[id] = withoutUnknownViews(state)
         setTaskUi(saved.tasks)
         if (resume) for (const id of Object.keys(saved.tasks)) persistence.touch(id)
         const contexts = Object.keys(saved.tasks).filter((ctx) => contextsToRestore.has(ctx))

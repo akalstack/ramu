@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { pushTarget, readPushes } from '../src/runtime/pushTarget.ts'
+import { pushHref, pushTarget, readPushes } from '../src/runtime/pushTarget.ts'
 
 const hosts = ['host-a', 'host-b']
 
@@ -84,4 +84,13 @@ test('several notices sent as one open Needs you and leave once every one of the
   assert.deepEqual(readPushes(presented, new Map(), { 'host-a': [] }, partly), [])
   const all = { 'host-a': { 'agent:a': 150, 'agent:b': 150, 'check:x': 100 } }
   assert.deepEqual(readPushes(presented, new Map(), { 'host-a': [] }, all), ['merged', 'alert'])
+})
+
+test('a push that is not about a thread opens the list that holds what it is about', () => {
+  const route = (target) => pushTarget({ computerId: 'host-a', target }, hosts)
+  assert.deepEqual(route('needs-you'), { kind: 'needs-you', computerId: 'host-a' })
+  assert.deepEqual(pushHref(route('pull-requests')), { pathname: '/pulls', params: {} })
+  assert.deepEqual(pushHref(route('usage')), { pathname: '/usage', params: {} })
+  assert.deepEqual(pushHref(route('devices')), { pathname: '/devices', params: {} })
+  assert.deepEqual(pushHref(route('work')), { pathname: '/work', params: {} })
 })

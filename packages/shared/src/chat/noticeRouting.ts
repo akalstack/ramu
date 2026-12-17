@@ -199,3 +199,36 @@ export function mergedNoticeText(notices: readonly { kind: NoticeKind; chat?: bo
     return [`${count} ${noun} ${verb[many]}`]
   }).join(', ')
 }
+
+/**
+ * Where a tap on a push that is not about one thread lands. Each is a place that lists what the push is about, so a
+ * tap never opens an empty list: `needs-you` holds only decisions and failures, `pull-requests` the reviews asked of the
+ * person, `work` the threads that finished.
+ */
+export const PUSH_DESTINATIONS = ['needs-you', 'pull-requests', 'usage', 'devices', 'work', 'routines'] as const
+export type PushDestination = (typeof PUSH_DESTINATIONS)[number]
+
+/** The place that lists what one kind of notice is about. */
+const DESTINATION_OF_KIND: Record<NoticeKind, PushDestination> = {
+  input: 'needs-you',
+  failed: 'needs-you',
+  done: 'work',
+  scheduled: 'routines',
+  review: 'pull-requests',
+  usage: 'usage',
+  artifacts: 'work',
+  quiet: 'work',
+}
+
+/** Where a push about one notice of this kind goes when it is not about a thread. */
+export const kindDestination = (kind: NoticeKind): PushDestination => DESTINATION_OF_KIND[kind]
+
+/**
+ * Where notices sent as one push go: Needs you whenever one of them is a decision or a failure, otherwise the one place
+ * all of them share, otherwise Work.
+ */
+export function mergedDestination(kinds: readonly NoticeKind[]): PushDestination {
+  const places = new Set(kinds.map(kindDestination))
+  if (places.has('needs-you')) return 'needs-you'
+  return places.size === 1 ? [...places][0]! : 'work'
+}
