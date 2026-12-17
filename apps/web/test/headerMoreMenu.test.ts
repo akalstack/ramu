@@ -4,15 +4,15 @@ import { threadMenu, threadMenuFacts } from '@ramu/shared/chat/threadMenu'
 
 const source = (path: string) => readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8')
 
-describe('the thread header’s More actions menu', () => {
-  it('offers the thread menu’s own actions, the ones the phone’s thread menu has, from the same hook as the list row', () => {
-    const header = source('views/agent/components/AgentHeader.tsx')
-    expect(header).toContain('useOpenThreadMenu(task)')
-    expect(header).toMatch(/\.\.\.thread,/)
+describe('the menu on the thread’s title', () => {
+  it('offers the thread menu’s own actions from the same hook as the list row, drawn with its dialogs', () => {
+    const app = source('App.tsx')
+    expect(app).toContain('useOpenThreadMenu(task)')
+    expect(app).toContain('titleMenu(menu.entries')
     // Its dialogs (rename, delete, pull requests…) are drawn with it.
-    expect(header).toContain('{menu.dialogs}')
-    // The right-click menu of the header uses the same hook, so the two cannot drift apart.
-    expect(source('App.tsx')).toContain('useOpenThreadMenu(task)')
+    expect(app).toContain('{menu.dialogs}')
+    // The conversation adds find, tool calls and continue through the title menu's slot, not a menu of its own.
+    expect(source('views/agent/components/AgentHeader.tsx')).toContain('publishTitleMenu(')
   })
 
   it('draws every action the shared menu names for a thread on a desktop', () => {
