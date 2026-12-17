@@ -82,6 +82,9 @@ export function viewKey(v: ViewInput | ViewDescriptor): string {
     case 'screen':
       // One computer tab and one test device tab, which show the thread on screen's own.
       return `screen:${v.screen}`
+    case 'aside':
+      // One per conversation.
+      return `aside:${v.sessionId}`
     case 'terminal':
       // Several terminals per repository are allowed.
       return `terminal:${crypto.randomUUID()}`
@@ -302,9 +305,18 @@ export function launcherUrl(text: string): string | null {
 }
 
 /** What the New tab page can open. Pinned ones are its tiles; all are in its list, with their shortcuts. */
-export const LAUNCHER_ITEMS = ['changes', 'files', 'terminal', 'browser', 'computer', 'device', 'sources'] as const
+export const LAUNCHER_ITEMS = [
+  'changes',
+  'files',
+  'terminal',
+  'browser',
+  'aside',
+  'computer',
+  'device',
+  'sources',
+] as const
 export type LauncherItem = (typeof LAUNCHER_ITEMS)[number]
-export const DEFAULT_PINS: readonly LauncherItem[] = ['changes', 'files', 'terminal', 'browser']
+export const DEFAULT_PINS: readonly LauncherItem[] = ['changes', 'files', 'terminal', 'browser', 'aside']
 
 /** The tiles a saved choice pins, in the list's order; anything unknown or unreadable falls back to the default. */
 export function launcherPins(saved: string | null): LauncherItem[] {
@@ -334,6 +346,7 @@ const VIEW_KINDS: ReadonlySet<string> = new Set<ViewDescriptor['kind']>([
   'explorer',
   'scm',
   'sources',
+  'aside',
 ])
 
 /**
