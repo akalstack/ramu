@@ -31,9 +31,9 @@ describe('login usage', () => {
     expect(loginUsage(readings, 'claude-code', 'unknown', 'opus', now)).toBeNull()
   })
 
-  it('says how much is used, or that the login is at its limit and when it resets', () => {
+  it('says how much room is left, or that the login is at its limit and when it resets', () => {
     expect(loginUsageLine(loginUsage(readings, 'claude-code', 'work', 'opus', now), 'en', now)).toBe(
-      '58% of the weekly limit used',
+      '42% of the weekly limit left',
     )
     expect(loginUsageLine(loginUsage(readings, 'claude-code', 'default', 'opus', now), 'en', now)).toMatch(
       /^5-hour limit reached · resets \d/,

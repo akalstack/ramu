@@ -55,6 +55,7 @@ import { missingModelOption, modelOption } from '../models/modelOptions'
 import { Combobox } from '@/components/combobox'
 import { useModelLimits } from './modelLimits'
 import { limitLines, usageTone, useAccountLogins, useAccountUsage, useUsage } from './Usage'
+import { usageLeftPercent } from '@ramu/shared/usage/presentation'
 import { defaultOrder } from '@ramu/shared/providers/routing'
 
 const newId = () => crypto.randomUUID()
@@ -81,7 +82,7 @@ function UsageHint({ provider, model, usage }: { provider: AgentProvider; model:
       className={`fallback-usage [&.warn]:text-need [&.bad]:text-bad w-16 flex-none truncate text-right text-caption tabular-nums text-muted-foreground ${peak ? usageTone(peak) : ''}`}
       title={peak ? limitLines(own) : undefined}
     >
-      {peak ? (peak.status === 'limited' ? t('Limited') : `${peak.usedPercent}%`) : ''}
+      {peak ? (peak.status === 'limited' ? t('Limited') : `${usageLeftPercent(peak) ?? 0}%`) : ''}
     </span>
   )
 }

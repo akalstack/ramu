@@ -6,6 +6,7 @@ import { ChartColumn, RefreshCw, Settings } from '../icons'
 import { useRouter } from 'expo-router'
 import type { UsageReading } from '@ramu/shared/types'
 import { AGENT_PROVIDERS, planName, providerEnabled, type AccountLogin } from '@ramu/shared/providers/providers'
+import { nearLimit, ownPeak } from '@ramu/shared/providers/routing'
 import {
   chosenFirst,
   hostLine,
@@ -17,14 +18,15 @@ import {
 } from '@ramu/shared/usageAcrossHosts'
 import {
   groupReadingsByPlan,
+  usageLeftPercent,
   usagePace,
-  usagePercent,
   usageStale,
   usageTone,
   usageWindow,
 } from '@ramu/shared/usage/presentation'
 import { useStore } from '../runtime/store'
 import { useAccountLogins } from '../runtime/useAccountLogins'
+import { useAccountUsage } from '../runtime/useAccountUsage'
 import { useAccountLabel } from '../runtime/accountNames'
 import { AccountNamesToggle } from './AccountNamesToggle'
 import { useSay } from '../i18n'
@@ -34,6 +36,26 @@ import { Card, Chip, MarkedBar, Pill, SectionLabel, Sheet, T } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { afterDismissals } from '../runtime/presentation'
 import { saysChanged } from '../runtime/hostSubscription'
+import type { ModelChoice } from './Composer'
+
+/**
+ * The limit the next message's login and model are near, or null when none is or the host is unreachable. Threads held
+ * at a limit use it to say whether the limit was already reached.
+ */
+export function useNearLimit(computerId: string, choice: ModelChoice, enabled: boolean): UsageReading | null {
+  const store = useStore()
+  const preferences = store.appPreferences[computerId]
+  const on = enabled && !!preferences && store.isOnline(computerId)
+  const usage = useAccountUsage(computerId, on)
+  if (!on) return null
+  const peak = ownPeak(
+    usage,
+    { provider: choice.provider, model: choice.model, accountId: choice.settings?.accountId },
+    preferences.providerBinaries,
+    store.catalogs[computerId] ?? [],
+  )
+  return peak && nearLimit(peak) ? peak : null
+}
 
 /** One limit window inside a login's card, which names the plan and how fresh its readings are once for all of them. */
 function PlanUsageReading({ reading: r, hideScope = false }: { reading: UsageReading; hideScope?: boolean }) {
@@ -41,20 +63,20 @@ function PlanUsageReading({ reading: r, hideScope = false }: { reading: UsageRea
   const { language } = useStore()
   const say = useSay()
   const now = Date.now()
-  const percent = usagePercent(r)
+  const left = usageLeftPercent(r)
   const tone = usageTone(r)
   const pace = usagePace(r, now)
   const barLabel = pace
-    ? say('{0}% of the window passed, {1}% used', { 0: pace.elapsedPercent, 1: pace.usedPercent })
+    ? say('{0}% of the window passed, {1}% left', { 0: pace.elapsedPercent, 1: pace.leftPercent })
     : undefined
   const value =
-    percent === null
+    left === null
       ? r.source === 'notice'
         ? say('Limit reported, usage unavailable')
         : say('Not reported')
-      : say('{0}% used', { 0: Math.round(percent) })
+      : say('{0}% left', { 0: left })
   const id = language === 'id'
-  const color = percent === null ? c.text2 : tone === 'bad' ? c.bad : tone === 'warn' ? c.need : c.primary
+  const color = left === null ? c.text2 : tone === 'bad' ? c.bad : tone === 'warn' ? c.need : c.primary
   // How long until it resets reads at a glance; the exact time stays for when it is far off.
   const until = r.resetsAt ? r.resetsAt - now : null
   const reset =
@@ -77,19 +99,19 @@ function PlanUsageReading({ reading: r, hideScope = false }: { reading: UsageRea
         <T size={font.cardTitle} weight="500" style={{ flex: 1 }} numberOfLines={1}>
           {usageWindow(hideScope ? { ...r, scope: undefined } : r, false, language)}
         </T>
-        {percent === null ? (
+        {left === null ? (
           <T tone="text2" size={font.caption}>
             {value}
           </T>
         ) : (
           <T weight="700" size={font.body} style={{ color, fontVariant: ['tabular-nums'] }}>
-            {Math.round(percent)}%
+            {left}%
           </T>
         )}
       </View>
-      {percent !== null ? (
+      {left !== null ? (
         <MarkedBar
-          value={percent > 0 ? Math.max(2, percent) : 0}
+          value={left > 0 ? Math.max(2, left) : 0}
           mark={pace ? pace.elapsed * 100 : null}
           color={color}
           height={6}
@@ -363,7 +385,7 @@ export function PlanLimits({
   )
 }
 
-/** Plan limits in a sheet, opened from a usage chip, with links to cost and to the provider settings. */
+/** Plan limits in a sheet, with links to cost and to the provider settings. */
 export function PlanUsageSheet({
   hosts,
   open,

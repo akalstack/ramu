@@ -40,7 +40,7 @@ it('tells the person once per window when a plan nears its limit, with where thr
   expect(host.raised).toHaveLength(1)
   expect(host.notified).toEqual([host.raised[0]!.id])
   expect(host.raised[0]).toMatchObject({ kind: 'usage', title: 'Claude plan near its limit' })
-  expect(host.raised[0]!.body).toMatch(/^85% of the weekly limit used\. .*Threads move on to Codex when it runs out\.$/)
+  expect(host.raised[0]!.body).toMatch(/^15% of the weekly limit left\. .*Threads move on to Codex when it runs out\.$/)
 })
 
 it('says to add a fallback when there is none, and clears the notice when the window resets', () => {

@@ -10,6 +10,7 @@ import type {
 } from '../types'
 import { providerName, providerAccountOrder, usableAccountId, type ProviderConfiguration } from './providers'
 import { usageAppliesTo } from '@ramu/shared/providers/usageScope'
+import { usageLeftPercent } from '@ramu/shared/usage/presentation'
 
 // One place decides where a chat or sub-agent continues when a provider's plan is nearly used up.
 // The main process uses it to switch before sending; the composer chip uses it to show where the next message will go.
@@ -279,7 +280,8 @@ export function limitReason(provider: AgentProvider, peak: UsageReading): string
   const reset = peak.resetsAt
     ? ` (resets ${new Date(peak.resetsAt).toLocaleString(undefined, peak.resetsAt - Date.now() > 20 * 3600_000 ? { weekday: 'short', hour: '2-digit', minute: '2-digit' } : { hour: '2-digit', minute: '2-digit' })})`
     : ''
-  return `${providerName(provider)}'s ${windowName(peak)} limit ${peak.status === 'limited' ? 'was reached' : `was at ${peak.usedPercent}%`}${reset}`
+  const left = usageLeftPercent(peak) ?? Math.round(100 - peak.usedPercent)
+  return `${providerName(provider)}'s ${windowName(peak)} limit ${peak.status === 'limited' ? 'was reached' : `had ${left}% left`}${reset}`
 }
 
 /** Switch only when the current model reaches the usage threshold and another entry has room. */

@@ -14,6 +14,7 @@ import {
 import { useComputers } from '../workspace/computers'
 import {
   groupReadingsByPlan,
+  usageLeftPercent,
   usageTone,
   usagePercent,
   usageOnlyAtLimit,
@@ -225,7 +226,7 @@ const toneBar: Record<UsageTone, string> = { ok: 'bg-brand', warn: 'bg-need', ba
 const toneStroke: Record<UsageTone, string> = { ok: 'stroke-brand', warn: 'stroke-need', bad: 'stroke-bad' }
 
 function paceSummary(pace: UsagePace): string {
-  return t('{0}% of the window passed, {1}% used', { 0: pace.elapsedPercent, 1: pace.usedPercent })
+  return t('{0}% of the window passed, {1}% left', { 0: pace.elapsedPercent, 1: pace.leftPercent })
 }
 
 /** A 14px ring for status-bar meters: a faint track and a filled arc. */
@@ -254,7 +255,7 @@ export function usageStatusText(reading: UsageReading): string {
       ? t('Not reported')
       : reading.status === 'limited'
         ? t('Limit reached')
-        : t('{0}% used', { '0': usagePercent(reading)! })
+        : t('{0}% left', { '0': usageLeftPercent(reading)! })
 }
 
 function UsageBar({ reading, tone, pace }: { reading: UsageReading; tone: UsageTone; pace: UsagePace | null }) {
@@ -262,7 +263,7 @@ function UsageBar({ reading, tone, pace }: { reading: UsageReading; tone: UsageT
   const label = detail ? `${windowLabel(reading)}: ${detail}` : windowLabel(reading)
   return (
     <MarkedBar
-      value={usagePercent(reading)!}
+      value={usageLeftPercent(reading)!}
       mark={pace ? pace.elapsed * 100 : null}
       fillClassName={toneBar[tone]}
       label={label}
@@ -639,7 +640,7 @@ export function UsageMeter() {
       >
         {peaks.map(({ provider, peak, readings }) => {
           const tone = usageTone(peak)
-          const used = peak.status === 'limited' ? 100 : usagePercent(peak)
+          const left = usageLeftPercent(peak)
           const pace = usagePace(peak)
           const back = peak.status === 'limited' ? backIn(peak.resetsAt) : null
           return (
@@ -651,18 +652,13 @@ export function UsageMeter() {
               <ProviderIcon provider={provider} size="calc(var(--font-caption) + 1px)" />
               <MarkedBar
                 inline
-                value={used ?? 0}
+                value={left ?? 0}
                 mark={pace ? pace.elapsed * 100 : null}
                 fillClassName={toneBar[tone]}
                 className="w-12 bg-foreground/10"
               />
               <span className={cn('tabular-nums', toneText[tone])}>
-                {back ??
-                  (peak.status === 'limited'
-                    ? t('Limited')
-                    : used === null
-                      ? '–'
-                      : t('{0}% used', { 0: Math.round(used) }))}
+                {back ?? (peak.status === 'limited' ? t('Limited') : left === null ? '–' : t('{0}% left', { 0: left }))}
               </span>
             </span>
           )

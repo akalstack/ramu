@@ -254,8 +254,12 @@ it('stays on the starter’s provider, even at its limit, when switching is off'
 })
 
 it('reads rules saved before they existed, and narrows them to a project’s provider', () => {
-  expect(startedThreadRules({}).switchProviders).toBe('room')
+  expect(startedThreadRules({}).switchProviders).toBe('limit')
   expect(startedThreadRules({ balanceProviders: false }).switchProviders).toBe('limit')
+  expect(startedThreadRules({ balanceProviders: true }).switchProviders).toBe('limit')
+  expect(
+    startedThreadRules({ startedThreads: { ...startedThreadRules({}), switchProviders: 'room' } }).switchProviders,
+  ).toBe('room')
   const rules = { ...startedThreadRules({}), providers: ['claude-code' as const], switchProviders: 'never' as const }
   expect(startedThreadRules({ balanceProviders: false, startedThreads: rules }).switchProviders).toBe('never')
   expect(allowedProviders({})).toBeNull()

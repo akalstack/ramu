@@ -60,7 +60,7 @@ export class SettingsStore {
     const preferences = appPreferences.parse({
       ...DEFAULT_APP_PREFERENCES,
       ...raw,
-      // Settings saved before Models for started threads keep their Balance across providers choice.
+      // Settings saved before Models for started threads default to moving only at a limit.
       startedThreads: startedThreadRules(raw as Partial<AppPreferences>),
     })
     const models = raw.models == null ? null : modelPreferences.parse(raw.models)

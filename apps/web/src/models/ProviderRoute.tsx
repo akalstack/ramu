@@ -13,8 +13,9 @@ import { notifyError } from '../chat/Notifications'
 import { errorText } from '../workspace/TaskPane'
 import { modelDisplayName, useModelSets } from './ModelSets'
 import { ProviderIcon } from './ProviderIcon'
-import { resetText, usageTone, useUsage, useAccountUsage, windowLabel } from '../settings/Usage'
-import { defaultOrder, nearLimit, ownPeak, ownReadings, planRoute } from '@ramu/shared/providers/routing'
+import { usageTone, useUsage, useAccountUsage, windowLabel } from '../settings/Usage'
+import { usageLeftPercent } from '@ramu/shared/usage/presentation'
+import { defaultOrder, ownPeak, ownReadings, planRoute } from '@ramu/shared/providers/routing'
 
 /** Shows usage-limit fallback for the next message. */
 /** The composer's filled chip: only the fill changes on hover, and there is no border, so nothing shifts. */
@@ -82,7 +83,6 @@ export function ProviderRouteChip({
   // Readings count only until their window resets, exactly as the main process sees them.
   const ownUsage = ownReadings(usage, settings, preferences.providerBinaries)
   const peak = ownPeak(usage, settings, preferences.providerBinaries, catalogs, now)
-  const warn = !!peak && nearLimit(peak)
   const order = preferences.fallback.order ?? defaultOrder(catalogs)
   // The chat's own flag decides: the global default only seeds it when a chat starts.
   const estimate = planRoute(settings, order, {
@@ -98,13 +98,13 @@ export function ProviderRouteChip({
       : null
     : estimate
   const resumeItems = autoResumeItems(autoResume)
-  // Nothing to warn about: the chip row stays empty, and Auto-resume waits in the composer bar (AutoResumeMenu).
-  if (!warn && !limited) return null
   const next = route?.step
   const held = hold === 'message' || hold === 'chat' || (hosted?.state === 'switch' && !!hosted.held)
   const switching = !!route && !held
+  // Only a limit, a kept route or a switch has a chip above the composer; near-limit usage alone stays in the meters.
+  if (!limited && !switching && !held) return null
   const reason = peak
-    ? `${providerName(settings.provider)} ${windowLabel(peak, true)} ${peak.status === 'limited' ? t('limited') : `${peak.usedPercent}%`}`
+    ? `${providerName(settings.provider)} ${windowLabel(peak, true)} ${peak.status === 'limited' ? t('limited') : t('{0}% left', { '0': usageLeftPercent(peak) ?? 0 })}`
     : t('Plan usage')
   const tone = peak ? usageTone(peak) : ''
   const keep = (scope: 'message' | 'chat' | null) => {
@@ -174,7 +174,7 @@ export function ProviderRouteChip({
       : held
         ? [{ key: 'release', label: t('Use the fallback again'), onSelect: () => keep(null) }]
         : []
-  if (!switching && (!peak || !warn))
+  if (!switching)
     return (
       <Menu
         disabled={readOnly}
@@ -187,26 +187,6 @@ export function ProviderRouteChip({
           </>
         }
         items={[...release, ...resumeItems, settingsItem()]}
-      />
-    )
-  if (!switching)
-    return (
-      <Menu
-        disabled={readOnly}
-        label={`${reason}${resetText(peak!.resetsAt) ? `, ${resetText(peak!.resetsAt)}` : ''}`}
-        className={`route-chip ${tone} ${CHIP}`}
-        icon={
-          <>
-            <Gauge size={13} />
-            <span>{reason}</span>
-          </>
-        }
-        items={[
-          { key: 'about', heading: resetText(peak!.resetsAt) ?? t('Plan usage') },
-          ...release,
-          ...resumeItems,
-          settingsItem(),
-        ]}
       />
     )
   return (

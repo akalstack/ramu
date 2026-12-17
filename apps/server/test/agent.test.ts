@@ -2889,7 +2889,7 @@ describe('switching before a limit', () => {
       expect.objectContaining({
         kind: 'settings',
         handoff: true,
-        reason: expect.stringContaining('5-hour limit was at 93%'),
+        reason: expect.stringContaining('5-hour limit had 7% left'),
       }),
     )
     expect(svc.events(s.id).filter((e) => e.kind === 'error')).toHaveLength(0)

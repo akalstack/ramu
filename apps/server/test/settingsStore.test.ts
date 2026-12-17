@@ -61,8 +61,9 @@ it('loads a settings file saved with abilities, leaving them out of the preferen
   expect(warn).not.toHaveBeenCalled()
 })
 
-it('keeps Balance across providers off as the switch rule of Models for started threads, and validates the rules', () => {
+it('defaults Switch providers to only at a limit, keeps saved rules, and validates them', () => {
   expect(fixture({ balanceProviders: false }).store.preferences().startedThreads.switchProviders).toBe('limit')
+  expect(fixture({ balanceProviders: true }).store.preferences().startedThreads.switchProviders).toBe('limit')
   expect(fixture().store.preferences().startedThreads).toEqual(DEFAULT_APP_PREFERENCES.startedThreads)
   const saved = fixture({
     balanceProviders: false,

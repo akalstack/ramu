@@ -8,7 +8,6 @@ import { isModelListed } from '@ramu/shared/providers/modelVisibility'
 import { choosesSpeed, isOver, loginReadings, peakFor } from '@ramu/shared/providers/routing'
 import { effortName } from '@ramu/shared/providers/providers'
 import { ProviderRouteChip, useNextRoute } from './ProviderRouteChip'
-import { UsageLimitChip, useNearLimit } from './UsageLimitChip'
 import { useAccountUsage } from '../runtime/useAccountUsage'
 import { REFERENCE_APPEARANCE } from '@ramu/shared/chat/presentation'
 import { isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -1448,8 +1447,6 @@ export function Composer({
   // Where the next message goes when a usage limit would move it to the fallback, as the desktop's route chip says.
   const routeChat = store.chat
   const nextRoute = useNextRoute(routeChat)
-  // The route chip already says why the next message moves; the notice below covers a limit that was reached.
-  const near = useNearLimit(routeChat?.computerId ?? '', model, !!routeChat && !nextRoute.chip && !limited)
   const has = text.trim().length > 0 || attachments.length > 0 || context.length > 0 || !!extraContent
   // The predicted next message is the empty box's placeholder: Send sends it as it is, as Enter does on the desktop, and
   // the pencil beside it puts it in the box to change, as Tab does.
@@ -1703,7 +1700,7 @@ export function Composer({
   })
   return (
     <ComposerSurface>
-      {header || (routeChat && !limited && (nextRoute.chip || near)) ? (
+      {header || (routeChat && !limited && nextRoute.chip) ? (
         <View
           style={{
             flexDirection: 'row',
@@ -1716,9 +1713,6 @@ export function Composer({
         >
           {routeChat && !limited ? (
             <ProviderRouteChip chat={routeChat} chip={nextRoute.chip} onChange={nextRoute.reload} />
-          ) : null}
-          {routeChat && near ? (
-            <UsageLimitChip computerId={routeChat.computerId} choice={model} reading={near} />
           ) : null}
           {header}
         </View>
