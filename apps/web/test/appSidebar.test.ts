@@ -1,0 +1,108 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { beforeEach, expect, it, vi } from 'vitest'
+import type { Section } from '@ramu/shared/sections'
+import { AppSidebar, TitleNav } from '../src/navigation/AppSidebar'
+import { parseSidebarRows } from '../src/navigation/sidebarRows'
+
+const saved = vi.hoisted(() => ({ rows: null as string | null }))
+vi.mock('../src/deviceStorage', () => ({
+  deviceStorage: { getItem: () => saved.rows, setItem() {}, removeItem() {}, subscribe: () => () => {} },
+}))
+vi.mock('../src/commands', () => ({ formatKeys: (keys: string) => keys, NEW_CHAT_KEYS: 'mod+shift+n' }))
+vi.mock('../src/i18n', () => ({
+  t: (text: string, values: Record<string, unknown> = {}) =>
+    text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key])),
+  useLanguage: () => 'en',
+  formatLocale: () => 'en',
+  formatCount: (count: number) => String(count),
+}))
+
+beforeEach(() => {
+  saved.rows = null
+})
+
+const render = (current: Section = 'threads', onNewChat?: () => void, counts = { needsYou: 0, pullRequests: 0 }) =>
+  renderToStaticMarkup(
+    createElement(AppSidebar, {
+      current,
+      counts,
+      onPlace() {},
+      onNewThread() {},
+      onNewChat,
+      onSearch() {},
+      threads: createElement('div', { 'data-threads': true }),
+      footer: createElement('div', { 'data-footer': true }),
+    }),
+  )
+
+it('is one column: name and Search, New, the places, More, the threads, then the account', () => {
+  const html = render()
+  const order = [
+    'aria-label="Ramu"',
+    'aria-label="Search (mod+k)"',
+    '>New thread<',
+    'data-place="needs-you"',
+    'data-place="pulls"',
+    'data-place="artifacts"',
+    'data-place="customize"',
+    'aria-label="More"',
+    'data-threads',
+    'data-footer',
+  ].map((part) => html.indexOf(part))
+  expect(order.every((at, index) => at > (order[index - 1] ?? -1))).toBe(true)
+  expect(html).not.toContain('data-place="issues"')
+  expect(html).not.toContain('Back to threads')
+})
+
+it('starts a chat from the New row while chats are on', () => {
+  expect(render('threads', () => {})).toContain('>New chat<')
+  expect(render()).not.toContain('New chat')
+})
+
+it('counts what waits on the person on its rows, and marks the place on screen', () => {
+  const html = render('needs-you', undefined, { needsYou: 3, pullRequests: 2 })
+  expect(html).toContain('aria-description="3 need you"')
+  expect(html).toContain('aria-description="2 pull requests"')
+  expect(html).toMatch(/aria-current="true"[^>]*data-place="needs-you"|data-place="needs-you"[^>]*aria-current="true"/)
+})
+
+it('puts Customize’s own list where the threads are, under a way back', () => {
+  const html = render('customize')
+  expect(html.indexOf('Back to threads')).toBeGreaterThan(html.indexOf('aria-label="More"'))
+  // The threads stay mounted, hidden, so their filter and scroll survive.
+  expect(html).toContain('data-threads')
+})
+
+it('shows the rows the person chose, skipping what it cannot read', () => {
+  saved.rows = '["issues","someday"]'
+  const html = render()
+  expect(html).toContain('data-place="issues"')
+  expect(html).not.toContain('data-place="pulls"')
+  expect(html).toContain('data-place="needs-you"')
+  expect(parseSidebarRows('nonsense')).toEqual(parseSidebarRows(null))
+})
+
+const titleNav = (collapsed: boolean) =>
+  renderToStaticMarkup(
+    createElement(TitleNav, {
+      toggle: createElement('i', { 'data-toggle': true }),
+      collapsed,
+      canBack: true,
+      canForward: false,
+      onBack() {},
+      onForward() {},
+      onNewThread() {},
+      onSearch() {},
+    }),
+  )
+
+it('has Back and Forward in the window bar, and New and Search there while the sidebar is hidden', () => {
+  const open = titleNav(false)
+  expect(open).toContain('aria-label="Go back (mod+[)"')
+  expect(open).toMatch(/disabled=""[^>]*aria-label="Go forward|aria-label="Go forward[^>]*disabled=""/)
+  expect(open).not.toContain('aria-label="Search')
+  const hidden = titleNav(true)
+  expect(hidden).toContain('aria-label="New thread (mod+n)"')
+  expect(hidden).toContain('aria-label="Search (mod+k)"')
+})
