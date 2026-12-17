@@ -23,11 +23,29 @@ test('showing tool calls leaves the folded turns as they are', () => {
   assert.deepEqual(conversationRows(rows, 'shown'), rows)
 })
 
-test('a finished turn keeps its summary line with nothing to open, and the replies it folded', () => {
+test('a finished turn folds its earlier notes under the summary line; only the answer shows after it', () => {
   const rows = conversationRows(foldTurns(transcript(finished), false, false), 'hidden')
-  assert.deepEqual(kinds(rows), ['user', 'summary', 'text:looking', 'text:done!'])
+  assert.deepEqual(kinds(rows), ['user', 'summary', 'text:done!'])
   assert.equal(rows[1].label, 'Worked for 1m 5s')
+  assert.deepEqual(kinds(rows[1].items), ['text:looking'])
+})
+
+test('a note that asks the person something stays visible outside the fold', () => {
+  const events = finished.flatMap((event) =>
+    event.text === 'looking' ? [{ ...event, text: 'Which branch should I use?' }] : [event],
+  )
+  const rows = conversationRows(foldTurns(transcript(events), false, false), 'hidden')
+  assert.deepEqual(kinds(rows), ['user', 'summary', 'text:Which branch should I use?', 'text:done!'])
   assert.deepEqual(rows[1].items, [])
+})
+
+test('a turn with no calls has nothing to fold', () => {
+  const events = [
+    { kind: 'user', text: 'hi', at: 1_000 },
+    { kind: 'text', text: 'one', at: 2_000 },
+    { kind: 'result', isError: false, text: '', costUsd: null, at: 3_000 },
+  ]
+  assert.deepEqual(kinds(conversationRows(foldTurns(transcript(events), false, false), 'hidden')), ['user', 'text:one'])
 })
 
 test('a running turn shows only its replies; the status line under the transcript says it is at work', () => {
