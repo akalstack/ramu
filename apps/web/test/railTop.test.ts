@@ -37,7 +37,7 @@ it('tops the folded rail with Ramu’s mark, then New thread and Search with the
 
 it('keeps Customize at the rail’s foot, after the work places, with its ⌘7', () => {
   const html = render()
-  const artifacts = html.search(/aria-label="Artifacts \(mod\+6\)"/)
+  const artifacts = html.search(/aria-label="More"/)
   const customize = html.search(/aria-label="Customize \(mod\+7\)"/)
   expect(artifacts).toBeGreaterThan(-1)
   expect(customize).toBeGreaterThan(artifacts)
@@ -95,6 +95,7 @@ it('with chats off, New starts a thread at once, with no menu', () => {
   for (const html of [title, render()]) {
     expect(html).toMatch(/aria-label="New thread \(mod\+n\)"/)
     expect(html).not.toContain('New chat')
-    expect(html).not.toContain('aria-haspopup')
+    // The only menu on the rail is More's.
+    expect(html.match(/aria-haspopup/g)?.length ?? 0).toBe(html === title ? 0 : 1)
   }
 })
