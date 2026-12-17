@@ -18,7 +18,7 @@ Settings has five groups, the same on the desktop and the phone (the phone leave
 | **Hosts and devices** | Hosts and phones, Running in background, Chat apps (linking chat apps on the desktop only) |
 | **App** | Appearance, Editor and terminal, Keyboard shortcuts, About |
 
-On the desktop, connectors, MCP servers and skills have their own place, **Customize** at the foot of the sidebar ([Connectors](connectors.md)).
+On the desktop, connectors, MCP servers and skills have their own place, **Customize** in the sidebar ([Connectors](connectors.md)).
 
 Search at the top of Settings finds any row by its title or related words and opens its section; a connector, MCP server or skill result opens **Customize** instead. A link to a section's old name, such as `ramu://settings/providers`, opens the section it moved to.
 

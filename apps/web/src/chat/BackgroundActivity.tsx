@@ -1,5 +1,6 @@
 import { readBackgroundActivity } from './backgroundActivityState'
 import { useEffect, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Bell, CircleCheck, Info, LoaderCircle, OctagonX, WifiOff, X } from '@/icons'
 import { notices, useNotices, useStatusPanel } from './notificationCenter'
 import type { BackgroundActivity as Activity } from '@ramu/shared/chat/activity'
@@ -11,15 +12,16 @@ import { invoke as ownInvoke, ramu } from '../ipc'
 import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime } from '../workspace/workspace'
 import { t, useLanguage } from '../i18n'
+import { cn } from 'cn'
 import { workspaceVisible, onWorkspaceVisibility } from '../workspace/workspaceLifetime'
 import { errorText } from '../lib/errors'
 import { useComputers } from '../workspace/computers'
 
 /**
  * Global activity stays visible in the status bar on every page. `pinned` holds the status bar's other fixed
- * icons: they sit between the running label and the bell, so a label that comes and goes never moves them.
+ * icons, which a label that comes and goes never moves. The bell draws in `bellSlot`, the sidebar's header, when given.
  */
-export function BackgroundActivity({ pinned }: { pinned?: ReactNode }) {
+export function BackgroundActivity({ pinned, bellSlot }: { pinned?: ReactNode; bellSlot?: HTMLElement | null }) {
   useLanguage()
   // Activity and notices are the host's; the background service status is this window's own (main handles it).
   const { invoke } = useHost()
@@ -93,7 +95,15 @@ export function BackgroundActivity({ pinned }: { pinned?: ReactNode }) {
     setActivities(state.activities)
     setConnected(state.connected)
   }
-  return <BackgroundActivityIndicator items={activities} connected={connected} onStop={stop} pinned={pinned} />
+  return (
+    <BackgroundActivityIndicator
+      items={activities}
+      connected={connected}
+      onStop={stop}
+      pinned={pinned}
+      bellSlot={bellSlot}
+    />
+  )
 }
 
 /** The id the host gives an app update being checked or downloaded. */
@@ -114,11 +124,13 @@ export function BackgroundActivityIndicator({
   connected = true,
   onStop,
   pinned,
+  bellSlot,
 }: {
   items: Activity[]
   connected?: boolean
   onStop?: (id: string) => Promise<void>
   pinned?: ReactNode
+  bellSlot?: HTMLElement | null
 }) {
   useLanguage()
   const [open, setOpen] = useState(false)
@@ -159,6 +171,27 @@ export function BackgroundActivityIndicator({
   const inlineSummary = t('{0} running', { 0: inline.length })
   const activityLabel = !connected ? disconnected : inline.length === 1 ? t(inline[0]!.label) : inlineSummary
   const notificationSummary = missed.length === 1 ? t('1 notification') : t('{0} notifications', { 0: missed.length })
+  const bell = (
+    <PopoverTrigger
+      render={
+        <Button
+          variant="ghost"
+          className={cn(
+            'status-activity flex-none border-0 bg-transparent gap-1 hover:bg-hover aria-expanded:text-foreground aria-expanded:bg-hover',
+            bellSlot
+              ? 'h-(--action-size) min-h-(--action-size) min-w-(--action-size) justify-center px-1 text-caption! text-muted-foreground [-webkit-app-region:no-drag] [&_svg]:size-[15px]'
+              : 'min-w-7 h-[22px] min-h-[22px] px-1.5 text-caption! leading-[18px] [&_svg]:size-3.5',
+          )}
+        />
+      }
+      aria-label={t('Notifications')}
+      aria-description={notificationSummary}
+      title={`${t('Notifications')} · ${notificationSummary}`}
+    >
+      <Bell data-icon="inline-start" />
+      {missed.length > 0 && <span className="tabular-nums">{missed.length}</span>}
+    </PopoverTrigger>
+  )
   return (
     <Popover
       open={open}
@@ -193,25 +226,12 @@ export function BackgroundActivityIndicator({
           </>
         )}
         {pinned}
-        <PopoverTrigger
-          render={
-            <Button
-              variant="ghost"
-              className="status-activity min-w-7 flex-none h-[22px] min-h-[22px] border-0 bg-transparent px-1.5 gap-1 text-caption! leading-[18px] hover:bg-hover aria-expanded:text-foreground aria-expanded:bg-hover [&_svg]:size-3.5"
-            />
-          }
-          aria-label={t('Notifications')}
-          aria-description={notificationSummary}
-          title={`${t('Notifications')} · ${notificationSummary}`}
-        >
-          <Bell data-icon="inline-start" />
-          {missed.length > 0 && <span className="tabular-nums">{missed.length}</span>}
-        </PopoverTrigger>
+        {bellSlot ? createPortal(bell, bellSlot) : bell}
       </div>
       <PopoverContent
         ref={panelRef}
-        side="top"
-        align="end"
+        side={bellSlot ? 'bottom' : 'top'}
+        align={bellSlot ? 'start' : 'end'}
         sideOffset={8}
         className="activity-popover w-[360px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-48px)] overflow-hidden gap-0 p-0 rounded-(--radius-m) bg-card text-foreground text-body ring-0 shadow-(--shadow-float)"
       >

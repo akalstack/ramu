@@ -2,15 +2,16 @@
 
 On the desktop, one sidebar runs down the left edge:
 
-- At the top: **New thread** (⌘N) and **Search** (⌘K, [below](#search)).
-- The places, each with its own shortcut: **Work**, **Needs you**, **Pull requests**, **Issues**, **Routines** and **Artifacts**.
-- At the foot: **Customize** (⌘7: [Connectors](connectors.md), MCP servers and [Skills](memory-and-learning.md#skills)) and the [hosts footer](#hosts-footer).
+- At the top: the **notification bell** and **Search** (⌘K, [below](#search)).
+- Rows: **New chat** (**New thread** while chats are off), **Needs you**, **Pull requests**, **Artifacts**, **Customize** (⌘7: [Connectors](connectors.md), MCP servers and [Skills](memory-and-learning.md#skills)) and **More**, which holds **Issues**, **Routines**, [Usage and limits](providers.md#usage) and **Customize sidebar**, where you choose which places are rows. Each place keeps its shortcut.
+- Your chats and threads, with pinned threads and projects.
+- At the foot: the [hosts footer](#hosts-footer).
 
-A place's own list is a column at the start of its page, and what you pick fills the rest. Each place remembers what you picked and its scroll position. **⌘N** starts what the place holds: a routine in **Routines**, a thread everywhere else. **⌘B** folds the sidebar to a rail of icons; narrow windows start folded. Back and Forward (⌘[ and ⌘], or the mouse's side buttons) move through what you opened, across places and hosts.
+**Customize** shows its own list in place of the threads; **Back to threads** (⌘1) returns. Each place remembers what you picked and its scroll position. **⌘N** starts what the place holds: a routine in **Routines**, a thread everywhere else. **⌘B** hides the sidebar, leaving New, Search and the bell in the window's title bar; narrow windows start hidden. Back and Forward (the arrows in the title bar, ⌘[ and ⌘], or the mouse's side buttons) move through what you opened, across places and hosts.
 
 A thread opens in **Work**, beside the thread list, wherever you open it from: **Needs you**, a notification, a link, search or the command palette. **Next thread** (⌥⌘↓) and **Previous thread** (⌥⌘↑) move through the thread list. ⌘1 to ⌘8 (Alt+1 to Alt+8 on Windows and Linux) open the thread at that place in the thread list, and ⌘9 the last one. Once the thread on screen no longer waits on you and others do, a button such as **Next: 2 threads need you** (it says chats, or chats and threads, when that is what waits) opens the next one, across hosts, in the order **Needs you** lists them: in the thread's header on the desktop, floating over the conversation on the phone. In its message box, ⌘Enter sends your reply and then opens the next waiting thread; while the agent is working, ⌘Enter steers or queues instead ([Messages while an agent works](background-work.md#messages-while-an-agent-works)). A tablet or phone with a hardware keyboard works the same way: **Enter** sends, **Shift+Enter** starts a new line, and ⌘Enter (Ctrl+Enter on Android) sends and moves on, or steers or queues while the agent works.
 
-Beside the places, **Work** counts running threads on every host, **Needs you** counts what waits on you, and **Pull requests** counts those waiting on you that **Needs you** doesn't already hold ([below](#needs-you)).
+**Needs you** counts what waits on you, and **Pull requests** counts those waiting on you that **Needs you** doesn't already hold ([below](#needs-you)).
 
 **Work** lists your chats and every host's threads, with or without a project:
 
@@ -28,7 +29,7 @@ The phone has five tabs: **Work**, **Needs you**, **Pull requests**, **Issues** 
 
 ## Hosts footer
 
-The foot of the sidebar shows how many hosts are online. It opens a list of each host with its status and plan usage, then **Usage and limits** ([Usage](providers.md#usage), ⌘8), **Connect a phone** ([Remote hosts](remote-hosts.md)), **Manage hosts…** and **Settings** (⌘,).
+The foot of the sidebar shows who is signed in, or the host, with a dot for whether your hosts are online. It opens a list of each host with its status, then **Connect a phone** ([Remote hosts](remote-hosts.md)), **Manage hosts…** and **Settings** (⌘,). A gauge beside it appears while a provider is close to or at its limit and opens [Usage and limits](providers.md#usage) (⌘8).
 
 ## Starting a thread yourself
 

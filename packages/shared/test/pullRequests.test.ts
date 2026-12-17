@@ -17,7 +17,6 @@ import {
   DEFAULT_PULL_REQUEST_LIST_PREFS,
   diffLineMatches,
   dismissedApprovals,
-  groupPullRequestRows,
   pullRequestNeedsReviewer,
   pullRequestReviewStage,
   pullRequestRowDetail,
@@ -29,7 +28,6 @@ import {
   inPullRequestFilter,
   isCustomizedPullRequestListPrefs,
   parsePullRequestListPrefs,
-  pullRequestGroupOf,
   pullRequestNeedsYou,
   pullRequestRepoDisplay,
   pullRequestReviewFollowUp,
@@ -188,16 +186,9 @@ describe('the Pull requests page', () => {
     expect(numbers('open')).toHaveLength(4)
   })
 
-  it('groups reviews asked of you, then yours that wait on you, then the rest as waiting on others', () => {
-    const group = (url: string) => pullRequestGroupOf(rows.find((row) => row.pr.url === url)!)
-    expect(group('u/3')).toBe('review')
-    expect(group('u/2')).toBe('yours')
-    expect(group('u/1')).toBe('yours')
-    expect(group('u/5')).toBe('waiting')
-    expect(group('u/4')).toBeNull()
-    expect(rows.filter((row) => pullRequestGroupOf(row) && pullRequestGroupOf(row) !== 'waiting')).toEqual(
-      rows.filter((row) => inPullRequestFilter(row, 'needs-you')),
-    )
+  it('keeps Needs you to the reviews asked of you and your own pull requests that wait on you', () => {
+    const needing = rows.filter((row) => inPullRequestFilter(row, 'needs-you')).map((row) => row.pr.url)
+    expect(needing).toEqual(['u/2', 'u/3', 'u/1'])
   })
 
   it('colours a stage word only while the next step is yours, and names a review asked of you', () => {
@@ -777,38 +768,6 @@ describe('pull request list customization', () => {
     expect(sortPullRequestRows(rows, 'updated').map((entry) => entry.pr.number)).toEqual([3, 2, 1])
   })
 
-  it('groups by what it needs, by repository alphabetically, or ungrouped', () => {
-    const rows = [
-      row(1, { group: 'mine', checks: 'failure', projectName: 'zeta', repoName: 'zeta' }),
-      row(2, { group: 'review', projectName: 'alpha', repoName: 'api' }),
-      row(3, { group: 'mine', projectName: 'alpha', repoName: 'api' }),
-    ]
-    expect(
-      groupPullRequestRows(rows, 'needs').map((group) => [group.kind, group.rows.map((r) => r.pr.number)]),
-    ).toEqual([
-      ['review', [2]],
-      ['yours', [1]],
-      ['waiting', [3]],
-    ])
-    expect(
-      groupPullRequestRows(rows, 'repo').map((group) => [group.label, group.rows.map((r) => r.pr.number)]),
-    ).toEqual([
-      ['alpha / api', [2, 3]],
-      ['zeta', [1]],
-    ])
-    expect(groupPullRequestRows(rows, 'none').map((group) => [group.kind, group.rows.map((r) => r.pr.number)])).toEqual(
-      [['all', [1, 2, 3]]],
-    )
-    // Closed lists stay flat under "needs", but still honor grouping by repository.
-    const closedRows = [
-      row(4, { state: 'merged', projectName: 'b', repoName: 'b' }),
-      row(5, { state: 'closed', projectName: 'a', repoName: 'a' }),
-    ]
-    expect(groupPullRequestRows(closedRows, 'needs', true).map((group) => group.kind)).toEqual(['all'])
-    expect(groupPullRequestRows(closedRows, 'repo', true).map((group) => group.label)).toEqual(['a', 'b'])
-    expect(groupPullRequestRows([], 'needs')).toEqual([])
-  })
-
   it('parses saved preferences safely, migrates fallbacks, and detects customization', () => {
     expect(parsePullRequestListPrefs(null)).toEqual(DEFAULT_PULL_REQUEST_LIST_PREFS)
     expect(parsePullRequestListPrefs('{bad', { sort: 'readiness' })).toEqual({
@@ -865,7 +824,6 @@ describe('reviewed pull request follow-up activity', () => {
       )
       expect(pullRequestReviewFollowUp(row.pr)).toEqual({ kind: 'waiting' })
       expect(pullRequestNeedsYou(row)).toBe(false)
-      expect(pullRequestGroupOf(row)).toBe('waiting')
       expect(inPullRequestFilter(row, 'needs-you')).toBe(false)
       // Its review side says it waits on its author, quietly; failing checks, when it has them, read first.
       const review = pullRequestBadges(
@@ -885,7 +843,6 @@ describe('reviewed pull request follow-up activity', () => {
       stage: 'replies-ready' as const,
     }
     expect(pullRequestNeedsYou(drafted)).toBe(true)
-    expect(pullRequestGroupOf(drafted)).toBe('review')
     expect(
       pullRequestStageWord(drafted.stage, {
         asked: true,
@@ -898,7 +855,6 @@ describe('reviewed pull request follow-up activity', () => {
   it('returns to Needs your review on new commits, replies or re-request with the right label and activity time', () => {
     const commits = reviewed({ verdict: 'request-changes', current: false, reviewedAt: 2_000, latestCommitAt: 3_500 })
     expect(pullRequestNeedsYou(commits)).toBe(true)
-    expect(pullRequestGroupOf(commits)).toBe('review')
     expect(pullRequestRowTime(commits.pr)).toBe(3_500)
     expect(
       pullRequestStageWord(commits.stage, {
@@ -916,7 +872,6 @@ describe('reviewed pull request follow-up activity', () => {
       replyCount: 1,
     })
     expect(pullRequestNeedsYou(oneReply)).toBe(true)
-    expect(pullRequestGroupOf(oneReply)).toBe('review')
     expect(pullRequestRowTime(oneReply.pr)).toBe(4_000)
     expect(
       pullRequestStageWord(oneReply.stage, {
@@ -943,7 +898,6 @@ describe('reviewed pull request follow-up activity', () => {
 
     const reRequested = reviewed({ verdict: 'approve', current: true, reviewedAt: 2_000, reRequestedAt: 5_000 })
     expect(pullRequestNeedsYou(reRequested)).toBe(true)
-    expect(pullRequestGroupOf(reRequested)).toBe('review')
     expect(pullRequestRowTime(reRequested.pr)).toBe(5_000)
     expect(
       pullRequestStageWord(reRequested.stage, {
@@ -983,7 +937,6 @@ describe('reviewed pull request follow-up activity', () => {
     const unknown = reviewed({ verdict: 'approve', current: true })
     expect(pullRequestReviewFollowUp(unknown.pr)).toEqual({ kind: 'unknown' })
     expect(pullRequestNeedsYou(unknown)).toBe(true)
-    expect(pullRequestGroupOf(unknown)).toBe('review')
     expect(pullRequestRowTime(unknown.pr)).toBe(1_000)
     expect(
       pullRequestStageWord('review-required', {

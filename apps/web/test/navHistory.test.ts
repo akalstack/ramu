@@ -32,3 +32,13 @@ it("counts a workspace tool as Threads' own place, and the overview or another h
   expect(sameLocation(threads, { ...threads, sidebar: 'work' })).toBe(false)
   expect(sameLocation(threads, { ...threads, host: 'other' })).toBe(false)
 })
+
+it('says whether Back and Forward have somewhere to go', () => {
+  const history = createNavHistory()
+  history.record({ host: 'a', sidebar: 'projects', taskId: null })
+  expect(history.can(-1)).toBe(false)
+  history.record({ host: 'a', sidebar: 'pulls', taskId: null })
+  expect([history.can(-1), history.can(1)]).toEqual([true, false])
+  history.back()
+  expect([history.can(-1), history.can(1)]).toEqual([false, true])
+})

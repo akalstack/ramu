@@ -271,3 +271,13 @@ it('with Quiet until needed’s Only urgent, sends only what stops or breaks wor
   vi.advanceTimersByTime(MERGE_MS)
   expect(pushes.flat()).toEqual(['ask', 'reminder'])
 })
+
+it('never merges a notice that goes alone, so it keeps its own words and destination', () => {
+  const routes = router()
+  routes.notify(notice('a'))
+  routes.notify(notice('b'))
+  routes.notify(notice('pairing', { kind: 'input', alone: true }))
+  expect(pushes).toEqual([['a'], ['pairing']])
+  vi.advanceTimersByTime(MERGE_MS)
+  expect(pushes.at(-1)).toEqual(['b'])
+})

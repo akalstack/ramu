@@ -104,6 +104,34 @@ describe('the threads a chat’s threads started', () => {
   })
 })
 
+describe('threads a chat started once reportsTo has lapsed', () => {
+  // The host drops `reportsTo` when the chat stopped or the app restarted; the start link stays.
+  const from = (taskId: string) => ({ startedFrom: { groupId: 'g', taskId, title: null } })
+  const tasks = [
+    chat('plan'),
+    thread('running', { ...from('plan'), reportsTo: 'plan' }),
+    thread('lapsed', from('plan')),
+    thread('lapsed-child', from('lapsed')),
+    thread('other-project', { ...from('plan'), projectId: 'q' }),
+    thread('own'),
+    thread('detached', { startedFrom: { groupId: 'g', taskId: 'unrelated', title: null } }),
+    thread('moved', { ...from('plan'), reportsTo: 'dm' }),
+    telegram('dm'),
+  ]
+
+  it('stay under their chat, and only unrelated threads list below', () => {
+    const { groups, rest } = chatsSection(tasks, (task) => task.host)
+    const plan = groups.find((group) => group.key === 'a:ramu-chat')!
+    expect(ids(plan.work.plan!).sort()).toEqual(['lapsed', 'lapsed-child', 'other-project', 'running'])
+    expect(ids(groups.find((group) => group.key === 'a:tg')!.work.dm!)).toEqual(['moved'])
+    expect(ids(rest).sort()).toEqual(['detached', 'own'])
+  })
+
+  it('stay with the chat in a narrowed list', () => {
+    expect(ids(withTheirChats(tasks, (task) => task.id === 'lapsed'))).toEqual(['plan', 'lapsed'])
+  })
+})
+
 describe('a thread started on another host', () => {
   const from = (taskId: string, host: string) => ({
     groupId: 'g',

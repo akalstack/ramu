@@ -38,6 +38,9 @@ export function createNavHistory() {
       index = entries.length - 1
     },
     /** The place before this one that can still be opened, which becomes the current one; null at the start. */
+    /** Whether Back (-1) or Forward (1) has somewhere to go, without going there. */
+    can: (delta: 1 | -1, usable: (location: NavLocation) => boolean = () => true) =>
+      entries.some((entry, at) => (at - index) * delta > 0 && usable(entry)),
     back: (usable: (location: NavLocation) => boolean = () => true) => step(-1, usable),
     forward: (usable: (location: NavLocation) => boolean = () => true) => step(1, usable),
   }
