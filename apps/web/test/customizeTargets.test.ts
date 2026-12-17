@@ -27,7 +27,11 @@ vi.mock('../src/i18n', () => ({
     text.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? key),
 }))
 vi.mock('../src/ipc', () => ({ invokeUncachedOn: (_: string, method: string) => state.invoke(method), ramu: {} }))
-vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'local', invoke: state.invoke }) }))
+vi.mock('../src/workspace/HostProvider', () => ({
+  useHost: () => ({ id: 'local', invoke: state.invoke }),
+  useHostConnection: () => ({ offline: false, connecting: false, name: 'This computer' }),
+}))
+vi.mock('../src/workspace/HostSelection', () => ({ useHostSelection: () => ({ select: () => {} }) }))
 vi.mock('../src/workspace/workspace', () => {
   const on = () => () => {}
   return { useHostRuntime: () => ({ on }), useWorkspace: () => ({}) }

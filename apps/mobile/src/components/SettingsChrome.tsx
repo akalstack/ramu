@@ -139,9 +139,12 @@ function PageScope({
       : scope === 'everywhere' && pageHost
         ? name(pageHost)
         : scopeLabel(scope, name(selected), say)
+  // Another host is worth choosing when one answers beside this one, and always once this one is down.
+  const online = computers.filter((computer) => computer.status === 'online')
+  const otherLinked = computers.some((computer) => computer.id !== selected && computer.status !== 'revoked')
   const switchable =
     scope === 'host'
-      ? computers.filter((computer) => computer.status === 'online').length > 1
+      ? online.length > 1 || (otherLinked && !online.some((computer) => computer.id === selected))
       : scope === 'everywhere' && chooser && computers.length > 1
   return switchable ? (
     <ChooserLine label={label} onPress={onChoose} />

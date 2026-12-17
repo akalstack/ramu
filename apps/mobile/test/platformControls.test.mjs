@@ -11705,7 +11705,7 @@ for (const os of ['ios', 'android']) {
         useStore: () => ({ language: 'en', selected: null, computers: [], mayUse: () => true }),
       },
       '../../runtime/useHostSettings': { useHostSettings: () => ({ state: { status: 'offline' } }) },
-      '../../runtime/settingsPageHost': { usePageHost: () => [undefined, () => {}] },
+      '../../runtime/settingsPageHost': { usePageHost: () => [undefined, () => {}], sectionScope: () => 'everywhere' },
     })
     const header = find(Section(), 'SettingsHeader')
     assert.equal(header.props.align, 'center')
@@ -11821,7 +11821,7 @@ for (const os of ['ios', 'android']) {
       '../../runtime/store': { useStore: () => store },
       '../../runtime/useHostSettings': { useHostSettings: () => host },
       // Every host, as the page opens.
-      '../../runtime/settingsPageHost': { usePageHost: () => [undefined, () => {}] },
+      '../../runtime/settingsPageHost': { usePageHost: () => [undefined, () => {}], sectionScope: () => 'everywhere' },
       '../../runtime/busyMode': phoneBehavior,
       '../../runtime/useScopedChoice': load('runtime/useScopedChoice.ts', os, {
         react: hooks.react,

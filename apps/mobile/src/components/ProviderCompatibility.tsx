@@ -120,6 +120,8 @@ export function ProviderCompatibility({ hostId, locked }: { hostId: string; lock
   const all = providerRows(settings, statuses)
   const known = all.known
   const rows = all.rows
+  // Nothing was ever read from a host that is down: the page says so once.
+  if (!online && !rows.length && !statuses && !error) return null
   return (
     <>
       <SectionLabel right={<AccountNamesToggle place="accounts" />}>{t('Providers')}</SectionLabel>
@@ -130,9 +132,7 @@ export function ProviderCompatibility({ hostId, locked }: { hostId: string; lock
               <Spinner />
             ) : (
               <T size={font.control} tone="text2">
-                {statuses
-                  ? t('No providers are installed on this computer.')
-                  : error || t('Reconnect to check provider compatibility.')}
+                {statuses ? t('No providers are installed on this computer.') : error}
               </T>
             )}
           </View>

@@ -76,12 +76,8 @@ export function ComputerUseSettings({ hostId }: { hostId: string }) {
       if (live.current) setBusy(false)
     }
   }
-  if (!online)
-    return (
-      <T tone="text2" style={{ padding: space.xl, textAlign: 'center' }}>
-        {say('This computer is not reachable, so Computer use cannot be shown.')}
-      </T>
-    )
+  // A host that is down is said once, by the page.
+  if (!online) return null
   if (!status && !error) return <LoadingLine style={{ margin: space.xl }} />
   if (!status)
     return (
@@ -310,7 +306,7 @@ export function TestDeviceSettings({ hostId }: { hostId: string }) {
     await load()
     if (live.current) setBusy(false)
   }
-  if (!online) return <Hint>{say('Connect to this host to see its test devices.')}</Hint>
+  if (!online) return null
   if (!status) return error ? <Hint>{error}</Hint> : null
   const platforms = (['ios', 'android'] as const).filter(
     (platform) => status[platform].ready && status.models[platform].length,
