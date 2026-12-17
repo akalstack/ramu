@@ -1,7 +1,7 @@
 import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
 import type { AgentProvider, UsageReading } from '@ramu/shared/types'
 import { providerName } from '@ramu/shared/providers/providers'
-import { usageWindow } from '@ramu/shared/usage/presentation'
+import { usageLeftPercent, usageWindow } from '@ramu/shared/usage/presentation'
 
 const KEY = 'plan-limit-notices'
 /** The share of a plan's window used when the person is told. */
@@ -45,6 +45,7 @@ export class PlanLimitNotices {
       next[key] = id
       if (open[key] === id) continue
       const name = providerName(reading.provider)
+      const left = usageLeftPercent(reading) ?? Math.max(0, Math.round(100 - reading.usedPercent))
       const fallback = this.host.fallback(reading.provider)
       const resets = reading.resetsAt
         ? ` It resets ${new Date(reading.resetsAt).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.`
@@ -55,7 +56,7 @@ export class PlanLimitNotices {
         sessionId: '',
         kind: 'usage',
         title: `${name} plan near its limit`,
-        body: `${Math.round(reading.usedPercent)}% of the ${usageWindow(reading).toLowerCase()} limit used.${resets} ${
+        body: `${left}% of the ${usageWindow(reading).toLowerCase()} limit left.${resets} ${
           fallback
             ? `Threads move on to ${fallback} when it runs out.`
             : 'Add a fallback model in Usage so threads go on.'

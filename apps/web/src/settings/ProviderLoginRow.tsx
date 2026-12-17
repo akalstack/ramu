@@ -26,6 +26,7 @@ import { ramu } from '../ipc'
 import { SettingsField } from './SettingsScope'
 import { useModelLimits } from './modelLimits'
 import { limitLines, usageTone, type useAccountUsage } from './Usage'
+import { usageLeftPercent } from '@ramu/shared/usage/presentation'
 import { timeAgo } from '../Menu'
 import { readinessLine, readinessTone } from './mcpReadinessView'
 import { AccountIdentityPicker } from './AccountIdentity'
@@ -207,7 +208,7 @@ export function ProviderLoginRow({
             className={`min-w-9 flex-none whitespace-nowrap text-right tabular-nums text-caption ${usageTone(peak) === 'bad' ? 'text-bad' : usageTone(peak) === 'warn' ? 'text-need' : 'text-muted-foreground'}`}
             title={limitLines(own)}
           >
-            {peak.status === 'limited' ? t('Limited') : `${peak.usedPercent}%`}
+            {peak.status === 'limited' ? t('Limited') : `${usageLeftPercent(peak) ?? 0}%`}
           </span>
         )}
         <AccountIdentityPicker accountKey={accountKey('provider', provider, row.id)} name={row.name} />

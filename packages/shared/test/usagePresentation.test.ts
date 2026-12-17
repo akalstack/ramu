@@ -3,6 +3,7 @@ import type { UsageReading } from '../src/types'
 import {
   groupReadingsByPlan,
   headlineWindows,
+  usageLeftPercent,
   usageOnlyAtLimit,
   usagePace,
   relevantUsage,
@@ -27,6 +28,16 @@ it('keeps notice holds, invalid data and measured percentages distinct', () => {
   expect(usagePercent(reading({ usedPercent: -10 }))).toBe(0)
   expect(usageTone(reading({ usedPercent: 70 }))).toBe('warn')
   expect(usageTone(reading({ usedPercent: 90 }))).toBe('bad')
+})
+
+it('shows the share left as the complement of what was used, and none at a limit', () => {
+  expect(usageLeftPercent(reading({ usedPercent: 99 }))).toBe(1)
+  expect(usageLeftPercent(reading({ usedPercent: 0 }))).toBe(100)
+  expect(usageLeftPercent(reading({ usedPercent: 41.6 }))).toBe(58)
+  expect(usageLeftPercent(reading({ usedPercent: 100, status: 'limited' }))).toBe(0)
+  expect(usageLeftPercent(reading({ source: 'notice', usedPercent: 100 }))).toBeNull()
+  expect(usageLeftPercent(reading({ usedPercent: NaN }))).toBeNull()
+  expect(usagePace(reading({ usedPercent: 99, resetsAt: Date.now() + 3_600_000 }), Date.now())?.leftPercent).toBe(1)
 })
 it('never substitutes another account and leaves ambiguous accounts unselected', () => {
   const rows = [reading({ accountId: 'a', usedPercent: 10 }), reading({ accountId: 'b', usedPercent: 99 })]

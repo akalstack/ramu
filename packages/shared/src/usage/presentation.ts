@@ -8,10 +8,16 @@ export const USAGE_STALE_MS = 10 * 60_000
  * so it learns a limit from what the runtime says when one is reached.
  */
 export const usageOnlyAtLimit = (provider: AgentProvider): boolean => provider === 'opencode' || provider === 'cursor'
-export const usagePercent = (reading: UsageReading): number | null =>
+export const usagePercent = (reading: Pick<UsageReading, 'usedPercent' | 'source'>): number | null =>
   reading.source === 'notice' || !Number.isFinite(reading.usedPercent)
     ? null
     : Math.max(0, Math.min(100, reading.usedPercent))
+/** How much room a window has left: the complement of `usagePercent`, rounded to a whole percent. */
+export const usageLeftPercent = (reading: Pick<UsageReading, 'usedPercent' | 'status' | 'source'>): number | null => {
+  if (reading.status === 'limited') return 0
+  const used = usagePercent(reading)
+  return used === null ? null : Math.max(0, Math.min(100, Math.round(100 - used)))
+}
 type UsagePaceState = 'under' | 'on' | 'ahead'
 
 export interface UsagePace {
@@ -21,6 +27,8 @@ export interface UsagePace {
   elapsedPercent: number
   /** Whole percentage of the window used, 0 to 100. */
   usedPercent: number
+  /** Whole percentage of the window left, 0 to 100. */
+  leftPercent: number
   /** Whether current usage is behind, matching, or ahead of the elapsed share of the window. */
   state: UsagePaceState
 }
@@ -38,7 +46,7 @@ export function usagePace(
 ): UsagePace | null {
   const length = usageWindowMs(reading.window)
   if (!length || !reading.resetsAt || !Number.isFinite(reading.resetsAt) || reading.resetsAt <= now) return null
-  const used = usagePercent(reading as UsageReading)
+  const used = usagePercent(reading)
   if (used === null) return null
   const remaining = reading.resetsAt - now
   const elapsed = Math.max(0, Math.min(1, (length - remaining) / length))
@@ -49,6 +57,7 @@ export function usagePace(
     elapsed,
     elapsedPercent: Math.round(elapsed * 100),
     usedPercent: Math.round(used),
+    leftPercent: reading.status === 'limited' ? 0 : Math.max(0, Math.min(100, Math.round(100 - used))),
     state,
   }
 }

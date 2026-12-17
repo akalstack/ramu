@@ -52,6 +52,7 @@ import { matchesWords } from '@ramu/shared/search/matchWords'
 import { ProviderIcon } from './ProviderIcon'
 import { useModelLimits } from '../settings/modelLimits'
 import { usageTone, useUsage, limitLines, useAccountUsage } from '../settings/Usage'
+import { usageLeftPercent } from '@ramu/shared/usage/presentation'
 import { isOver, loginReadings, peakFor } from '@ramu/shared/providers/routing'
 import { Pill } from '@/components/tone'
 
@@ -132,7 +133,7 @@ export function ModelPicker({
       ),
     [usage, settings.provider, settings.accountId, app.preferences.providerBinaries],
   )
-  // How much of each provider's plan is used, so a near-limit provider is easy to avoid.
+  // How much room each provider's plan has left, so a near-limit provider is easy to avoid.
   const providerUsageHint = (provider: AgentProvider) => {
     const own = ownLimits.get(provider) ?? []
     // The selected model's room, unless it is out: then whether the provider still has a model with room.
@@ -145,7 +146,7 @@ export function ModelPicker({
         title={limitLines(own)}
       >
         {' '}
-        · {isOver(peak, null) ? t('limited') : t('{0}% used', { '0': Math.round(peak.usedPercent) })}
+        · {isOver(peak, null) ? t('limited') : t('{0}% left', { '0': usageLeftPercent(peak) ?? 0 })}
       </span>
     )
   }

@@ -121,13 +121,12 @@ it('leaves the chip row empty when there is nothing to warn about, with or witho
   expect(render({ withControl: false })).toBe('')
 })
 
-it('keeps the three Auto-resume items in the chip near a limit and at one', () => {
+it('shows no chip above the composer near a limit, and keeps the three Auto-resume items at one', () => {
   state.usage = [
     { provider: 'claude-code', window: 'five_hour', usedPercent: 92, status: 'warning', updatedAt: Date.now() },
   ]
-  render({})
-  expect(labels(state.menus[0]!.items)).toEqual(expect.arrayContaining(['Use default (on)', 'On', 'Off']))
-  state.menus = []
+  expect(render({})).toBe('')
+  expect(state.menus).toEqual([])
   render({ limited: true })
   expect(labels(state.menus[0]!.items)).toEqual(expect.arrayContaining(['Use default (on)', 'On', 'Off']))
 })
@@ -195,9 +194,8 @@ it('previews the next provider rather than another Claude subscription, and read
   render({})
   expect(state.menus[0]!.label).toContain('Sending with Codex:')
   state.menus = []
-  render({ accountId: 'second' })
-  expect(state.menus[0]!.label).not.toContain('Sending with')
-  expect(state.menus[0]!.label).not.toContain('limited')
+  expect(render({ accountId: 'second' })).toBe('')
+  expect(state.menus).toEqual([])
 })
 
 it('keeps provider status visible while disabling routing controls for a viewer', () => {

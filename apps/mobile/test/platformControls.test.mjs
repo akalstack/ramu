@@ -535,7 +535,6 @@ function load(file, os, given = {}, globals = {}) {
       // The next-message route asks the host; the composer tests run without one.
       if (id.endsWith('/ProviderRouteChip'))
         return { ProviderRouteChip: 'ProviderRouteChip', useNextRoute: () => ({ chip: null, reload() {} }) }
-      if (id.endsWith('/UsageLimitChip')) return { UsageLimitChip: 'UsageLimitChip', useNearLimit: () => null }
       if (id.endsWith('/Screen'))
         return new Proxy(
           { useScrolledUnderBar: () => ({ scrolled: false, onScroll() {} }) },
@@ -16267,11 +16266,11 @@ test('the image viewer says an image was saved or copied, or why not, above the 
   ])
 })
 
-test('a thread near its usage limit warns above the message box only while the host answers', () => {
+test("useNearLimit reads the next message's limit only while the host answers", () => {
   const reading = { provider: 'claude-code', window: 'five_hour', usedPercent: 91, status: 'ok' }
   const asked = []
   const near = ({ preferences = {}, online = true, enabled = true, peak = reading } = {}) => {
-    const { useNearLimit } = load('components/UsageLimitChip.tsx', 'ios', {
+    const { useNearLimit } = load('components/PlanUsage.tsx', 'ios', {
       '../runtime/store': {
         useStore: () => ({ appPreferences: { a: preferences }, catalogs: {}, isOnline: () => online }),
       },

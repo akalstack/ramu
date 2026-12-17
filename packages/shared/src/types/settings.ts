@@ -169,7 +169,7 @@ export interface AppPreferences extends WorkspaceDefaults {
   modelPerTask: boolean
   /**
    * That model may come from another signed-in provider with more room before its window resets. Superseded by
-   * `startedThreads.switchProviders`; still read when that is unset, and kept for older clients.
+   * `startedThreads.switchProviders`, which decides switching now; kept for older clients.
    */
   balanceProviders: boolean
   /** Models for started threads: the person's rules for the provider, model and effort of threads agents start. */

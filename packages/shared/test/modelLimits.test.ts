@@ -47,8 +47,8 @@ describe('limits matched to model groups', () => {
   it('names the limit the account line quotes, for the chosen model', () => {
     const line = (model: string, language: 'en' | 'id' = 'en') =>
       loginUsageLine(loginUsage([gemini, others], 'antigravity', 'default', model, now), language, now)
-    expect(line('gemini-4-neon')).toBe('40% of the Gemini weekly limit used')
+    expect(line('gemini-4-neon')).toBe('60% of the Gemini weekly limit left')
     expect(line('claude-opus-5-5')).toMatch(/^Claude and GPT weekly limit reached · resets /)
-    expect(line('gemini-4-neon', 'id')).toBe('40% batas mingguan Gemini terpakai')
+    expect(line('gemini-4-neon', 'id')).toBe('60% batas mingguan Gemini tersisa')
   })
 })

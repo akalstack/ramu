@@ -1,6 +1,7 @@
 import { translate, type Language } from '../i18n'
 import type { AgentProvider, UsageReading } from '../types'
 import { isOver, peakFor } from './routing'
+import { usageLeftPercent } from '@ramu/shared/usage/presentation'
 
 /** How much room one login has for a model, from its own readings: the window closest to its limit. */
 export type LoginUsage = { limited: boolean; reading: UsageReading }
@@ -27,7 +28,7 @@ const WINDOW = {
 
 /**
  * One line under a login in an account list, so a person sees before choosing it whether it can run now. It names the
- * limit it quotes: "Gemini weekly limit reached · resets Thu 12:59" or "58% of the weekly limit used".
+ * limit it quotes: "Gemini weekly limit reached · resets Thu 12:59" or "42% of the weekly limit left".
  */
 export function loginUsageLine(usage: LoginUsage | null, language: Language, now = Date.now()): string | undefined {
   if (!usage) return undefined
@@ -35,7 +36,10 @@ export function loginUsageLine(usage: LoginUsage | null, language: Language, now
   const window = translate(language, WINDOW[reading.window])
   const name = reading.scope ? translate(language, '{0} {1}', { 0: reading.scope, 1: window }) : window
   if (!usage.limited)
-    return translate(language, '{0}% of the {1} limit used', { 0: Math.round(reading.usedPercent), 1: name })
+    return translate(language, '{0}% of the {1} limit left', {
+      0: usageLeftPercent(reading) ?? Math.round(100 - reading.usedPercent),
+      1: name,
+    })
   const reached = translate(language, '{0} limit reached', { 0: name })
   const line = reached.charAt(0).toUpperCase() + reached.slice(1)
   if (!reading.resetsAt || reading.resetsAt <= now) return line

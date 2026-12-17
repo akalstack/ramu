@@ -2,13 +2,13 @@
 // may run on, a model for each task size, and when to switch providers. Free of runtime imports, so the phone loads it.
 import type { AgentModel, AgentProvider, AppPreferences, ProviderSwitch, StartedThreadRules, TaskSize } from './types'
 
-/** No rules yet: any provider, Automatic for every size, and switching when another has more room left. */
+/** No rules yet: any provider, Automatic for every size, and switching only when one is at its limit. */
 export const DEFAULT_STARTED_THREAD_RULES: StartedThreadRules = {
   providers: [],
   strong: null,
   mid: null,
   small: null,
-  switchProviders: 'room',
+  switchProviders: 'limit',
   excludedModels: [],
 }
 
@@ -29,16 +29,13 @@ export const PROVIDER_SWITCH_LABELS: Readonly<Record<ProviderSwitch, string>> = 
 type RulePreferences = Partial<Pick<AppPreferences, 'startedThreads' | 'balanceProviders' | 'visibleModels'>>
 
 /**
- * The person's rules for started threads, from stored preferences of any age: before the rules existed, Balance across
- * providers off meant moving only at a limit, which the switch rule keeps.
+ * The person's rules for started threads, from stored preferences of any age. Before the rules existed, Balance across
+ * providers off meant moving only at a limit; with no saved switch rule, threads now move only at a limit.
  */
 export function startedThreadRules(preferences: RulePreferences): StartedThreadRules {
   const saved = preferences.startedThreads
   if (saved) return { ...DEFAULT_STARTED_THREAD_RULES, ...saved }
-  return {
-    ...DEFAULT_STARTED_THREAD_RULES,
-    switchProviders: preferences.balanceProviders === false ? 'limit' : 'room',
-  }
+  return { ...DEFAULT_STARTED_THREAD_RULES }
 }
 
 /** The providers started threads may run on, or null for any. */

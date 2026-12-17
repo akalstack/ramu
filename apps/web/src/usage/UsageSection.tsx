@@ -1,7 +1,7 @@
 import type { AgentProvider, UsageReading } from '@ramu/shared/types'
 import { planName, providerName, unnamedLogin } from '@ramu/shared/providers/providers'
 import { ALL_COSTS, type CostFilter } from '@ramu/shared/usageCost'
-import { usagePercent, usageTone } from '@ramu/shared/usage/presentation'
+import { usageLeftPercent, usageTone } from '@ramu/shared/usage/presentation'
 import { ChartColumn } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import { ListRow, SectionList } from '../navigation/SectionLayout'
@@ -22,8 +22,8 @@ export function useProviderPeaks(all: UsageReading[]) {
   })
 }
 
-/** How full a window is for the ring: a limited one with no percent counts as full. */
-const fullness = (reading: UsageReading) => usagePercent(reading) ?? (reading.status === 'limited' ? 100 : 0)
+/** How much room a window has left for the ring: a limited one or one with no percent is empty. */
+const roomLeft = (reading: UsageReading) => usageLeftPercent(reading) ?? 0
 
 const sameFilter = (a: CostFilter, b: CostFilter) => a.provider === b.provider && a.accountId === b.accountId
 
@@ -69,7 +69,7 @@ export function UsageSection({ onClose }: { onClose?: () => void } = {}) {
                 icon={<ProviderIcon provider={provider} size={14} />}
                 title={providerName(provider)}
                 status={peak ? `${windowLabel(peak)} · ${usageStatusText(peak)}` : costLine(whole)}
-                trailing={peak && <UsageRing percent={fullness(peak)} tone={usageTone(peak)} size={14} />}
+                trailing={peak && <UsageRing percent={roomLeft(peak)} tone={usageTone(peak)} size={14} />}
                 selected={sameFilter(filter, whole)}
                 onClick={() => choose(whole)}
               />

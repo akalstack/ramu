@@ -634,7 +634,6 @@ export function Chip({
   onLongPress,
   accessibilityHint,
   status,
-  tone: mark,
   badge,
   countTone,
 }: {
@@ -643,8 +642,6 @@ export function Chip({
   countTone?: 'need'
   /** How many of the chip's items wait on the person, as an amber badge shown instead of `count`. */
   badge?: number
-  /** Colors the icon and words of a chip that warns. */
-  tone?: 'need' | 'bad'
   /** A host's connection, drawn as the app's status dot before the label instead of a word. */
   status?: ComputerStatus
   count?: number
@@ -661,7 +658,7 @@ export function Chip({
   accessibilityLabel?: string
 }) {
   const { c } = useTheme()
-  const tone = selected ? 'accent' : (mark ?? 'text2')
+  const tone = selected ? 'accent' : 'text2'
   const markSize = small ? 12 : control.icon.sm
   const height = small ? 28 : control.height.sm
   return (
@@ -699,7 +696,7 @@ export function Chip({
         flexShrink: 1,
       })}
     >
-      {I ? <I size={markSize} color={selected ? c.accent : mark ? c[mark] : c.text2} strokeWidth={1.9} /> : null}
+      {I ? <I size={markSize} color={selected ? c.accent : c.text2} strokeWidth={1.9} /> : null}
       {lead}
       {status ? <ConnectionDot status={status} size={7} /> : null}
       <T

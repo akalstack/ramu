@@ -192,7 +192,7 @@ export const appPreferences = z.object({
       strong: startedThreadModel,
       mid: startedThreadModel,
       small: startedThreadModel,
-      switchProviders: z.enum(['room', 'limit', 'never']).default('room'),
+      switchProviders: z.enum(['room', 'limit', 'never']).default(DEFAULT_STARTED_THREAD_RULES.switchProviders),
       excludedModels: z.array(z.string().max(250)).max(2000).default([]),
     })
     .default(() => ({ ...DEFAULT_STARTED_THREAD_RULES })),

@@ -88,8 +88,8 @@ it('shows a login signed in on two hosts once, with where it is used, and every 
   expect(html).toContain('>This host<')
   expect(html).toContain('>vps<')
   expect(html).not.toMatch(/in use/i)
-  expect(html).toContain('74% used')
-  expect(html).toContain('66% used')
+  expect(html).toContain('26% left')
+  expect(html).toContain('34% left')
   expect(html).toContain('Limit reached')
   // Names show by default: the label given, else the email.
   expect(html).toContain('>me@x.io<')

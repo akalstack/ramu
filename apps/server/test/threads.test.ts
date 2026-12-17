@@ -1022,12 +1022,13 @@ describe('thread_start', () => {
       { provider: 'claude-code', window: 'five_hour', usedPercent: 90, resetsAt, status: 'warning', updatedAt: 1 },
       { provider: 'codex', window: 'five_hour', usedPercent: 5, resetsAt, status: 'ok', updatedAt: 1 },
     ]
+    ws.setAppState('app-preferences', { startedThreads: { switchProviders: 'room' } })
     const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Add the dueDate column' }] })
     expect(sessions.get('started-1')!.settings).toMatchObject({ provider: 'codex', model: 'gpt-5.5', effort: 'high' })
     expect(out.started[0].routing).toMatchObject({ model: 'GPT-5.5', why: 'room' })
     // The card names the model and effort it starts on.
     expect(out.started[0]).toMatchObject({ model: 'gpt-5.5', effort: 'high' })
-    ws.setAppState('app-preferences', { balanceProviders: false })
+    ws.setAppState('app-preferences', { startedThreads: { switchProviders: 'limit' } })
     await tools('caller').call('thread_start', { threads: [{ prompt: 'Add the dueDate index' }] })
     expect(sessions.get('started-2')!.settings.provider).toBe('claude-code')
   })

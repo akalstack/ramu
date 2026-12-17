@@ -42,13 +42,14 @@ vi.mock('../src/models/ModelSets', () => ({
 }))
 import { PlanLimitList, UsageMeter } from '../src/settings/Usage'
 
-it('shows each signed-in provider in the status bar in the app order, filled with what its fullest window used', () => {
+it('shows each signed-in provider in the status bar in the app order, filled with what its fullest window has left', () => {
   const html = renderToStaticMarkup(createElement(UsageMeter))
-  // The bar fills as the plan is used, as on the Usage page; a plan at its limit is full and says so.
-  expect(html).toContain('22% used')
-  expect(html).toContain('width:22%')
+  // The bar fills with the room left, as on the Usage page; a plan at its limit is empty and says so.
+  expect(html).toContain('78% left')
+  expect(html).toContain('width:78%')
   expect(html).toContain('Limited')
-  expect(html).toContain('width:100%')
+  expect(html).toContain('width:0%')
+  expect(html).not.toContain('width:100%')
   expect(html.indexOf('Claude')).toBeLessThan(html.indexOf('Codex'))
 })
 
@@ -68,12 +69,12 @@ it('shows the limit of the model on show, lists the rest on hover, and is limite
   )
   const render = () => renderToStaticMarkup(createElement(UsageMeter))
   // No model on show: the provider still has a model with room.
-  expect(render()).toContain('>40% used<')
+  expect(render()).toContain('>60% left<')
   shown.model = { hostId: 'local', provider: 'antigravity', model: 'claude-opus-5-5' }
   expect(render()).toContain('>Limited<')
   shown.model = { hostId: 'local', provider: 'antigravity', model: 'gemini-4-neon' }
   const html = render()
-  expect(html).toContain('>40% used<')
+  expect(html).toContain('>60% left<')
   expect(html).toContain('Claude and GPT weekly · Limit reached')
   shown.model = null
   readings.splice(0, readings.length, ...saved)
@@ -137,14 +138,14 @@ it('draws a pace tick, label and accessible summary on plan usage windows with a
       },
     }),
   )
-  expect(html).toContain('62% of the window passed, 40% used')
+  expect(html).toContain('62% of the window passed, 60% left')
   expect(html).not.toContain('Under pace')
   expect(html).not.toContain('Ahead of pace')
   expect(html).not.toContain('On pace')
   expect(html).toMatch(/clamp\(0px, calc\(62(?:\.\d+)?% - 1px\), calc\(100% - 2px\)\)/)
-  // Quota window has unknown length: bar renders, but no pace tick or label for 30% used.
-  expect(html).toContain('30% used')
-  expect(html).not.toContain('30% used"')
+  // Quota window has unknown length: bar renders, but no pace tick or label for 70% left.
+  expect(html).toContain('70% left')
+  expect(html).not.toContain('70% left"')
 })
 
 it('groups scoped plan bars by plan with 5-hour before weekly and keeps each plan together', () => {
@@ -237,18 +238,18 @@ it('groups scoped plan bars by plan with 5-hour before weekly and keeps each pla
   )
   const claudePos = html.indexOf('>Claude and GPT<')
   const limitPos = html.indexOf('Limit reached')
-  const fiftyPos = html.indexOf('50% used')
+  const fiftyPos = html.indexOf('50% left')
   const geminiPos = html.indexOf('>Gemini<')
-  const ninePos = html.indexOf('9% used')
-  const sixtyEightPos = html.indexOf('68% used')
+  const ninePos = html.indexOf('91% left')
+  const thirtyTwoPos = html.indexOf('32% left')
   const longPos = html.indexOf(`>${longName}<`)
-  const twentyTwoPos = html.indexOf('22% used')
+  const seventyEightPos = html.indexOf('78% left')
   expect(claudePos).toBeGreaterThan(-1)
   expect(claudePos).toBeLessThan(limitPos)
   expect(limitPos).toBeLessThan(fiftyPos)
   expect(fiftyPos).toBeLessThan(geminiPos)
   expect(geminiPos).toBeLessThan(ninePos)
-  expect(ninePos).toBeLessThan(sixtyEightPos)
-  expect(sixtyEightPos).toBeLessThan(longPos)
-  expect(longPos).toBeLessThan(twentyTwoPos)
+  expect(ninePos).toBeLessThan(thirtyTwoPos)
+  expect(thirtyTwoPos).toBeLessThan(longPos)
+  expect(longPos).toBeLessThan(seventyEightPos)
 })
