@@ -35,6 +35,7 @@ import {
   Globe,
   History,
   Files,
+  Plug,
   Plus,
   ListTree,
   Maximize2,
@@ -76,7 +77,8 @@ import { ChangesScope, ExplorerTab, SourceControlTab, WorkspaceColumn } from './
 import { isChangesView, panelTabs, treeFor } from './workspaceModel'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
 import { PanelLauncher } from './PanelLauncher'
-import { openFiles, openSourceControl } from './panelOpen'
+import { openFiles, openSourceControl, openSources } from './panelOpen'
+import { SourcesTab } from './SourcesTab'
 import { openScreen } from '../chat/screenTabs'
 import { openComputer } from '../chat/openComputer'
 import { HideWorkspaceButton } from './HideWorkspaceButton'
@@ -617,6 +619,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                       open={(item, url) => {
                         if (item === 'files') openFiles(ws, taskId)
                         else if (item === 'changes') openSourceControl(ws, taskId)
+                        else if (item === 'sources') openSources(ws, taskId)
                         else if (item === 'terminal') showTerminal()
                         else if (item === 'browser')
                           if (url) ws.openView(taskId, { kind: 'browser', url })
@@ -652,6 +655,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                           v.kind === 'screen' ||
                           v.kind === 'explorer' ||
                           v.kind === 'scm' ||
+                          v.kind === 'sources' ||
                           binding?.setupState === 'ready'
                         return (
                           <div
@@ -674,6 +678,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                                   )}
                                   {v.kind === 'explorer' && <ExplorerTab />}
                                   {v.kind === 'scm' && <SourceControlTab />}
+                                  {v.kind === 'sources' && <SourcesTab taskId={taskId} />}
                                   {v.kind === 'review' && <ChangeReviewTab view={v} visible={shown} />}
                                   {v.kind === 'checkout' && <CheckoutChangesTab taskId={v.taskId} />}
                                   {v.kind === 'browser' && <BrowserView taskId={taskId} view={v} visible={shown} />}
@@ -1053,6 +1058,7 @@ function ViewIcon({ kind, path }: { kind: ViewDescriptor['kind']; path?: string 
   if (kind === 'browser') return <Globe size={13} className="kind" />
   if (kind === 'explorer') return <Files size={13} className="kind" />
   if (kind === 'scm') return <GitBranch size={13} className="kind" />
+  if (kind === 'sources') return <Plug size={13} className="kind" />
   return path ? <FileIcon path={path} size={13} className="kind file-kind" /> : <FileText size={13} className="kind" />
 }
 
@@ -1101,6 +1107,7 @@ function ViewLabel({
   if (v.kind === 'browser') return <>{t('Browser')}</>
   if (v.kind === 'explorer') return <>{t('Explorer')}</>
   if (v.kind === 'scm') return <>{t('Source control')}</>
+  if (v.kind === 'sources') return <>{t('Sources')}</>
   if (v.kind === 'screen') return v.screen === 'device' ? <DeviceLabel taskId={taskId} /> : <>{t('Computer')}</>
   if (v.kind === 'review' || v.kind === 'checkout')
     return (
