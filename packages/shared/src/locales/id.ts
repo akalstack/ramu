@@ -12262,14 +12262,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'View options': 'Opsi tampilan',
   'Show Files': 'Tampilkan File',
   'Ask the agent to resolve': 'Minta agen menyelesaikan',
-  "{0} is not reachable, so its settings can't be shown.":
-    '{0} tidak bisa dijangkau, jadi pengaturannya tidak bisa ditampilkan.',
-  "{0} is not reachable, so Customize can't be shown.":
-    '{0} tidak bisa dijangkau, jadi Sesuaikan tidak bisa ditampilkan.',
-  "{0} is not reachable, so its devices can't be shown.":
-    '{0} tidak bisa dijangkau, jadi perangkatnya tidak bisa ditampilkan.',
-  'Choosing another host discards the unsaved change.':
-    'Memilih host lain akan membuang perubahan yang belum tersimpan.',
   'Customize sidebar': 'Atur bilah samping',
   'Back to threads': 'Kembali ke thread',
   'Move {0} to More': 'Pindahkan {0} ke Lainnya',
