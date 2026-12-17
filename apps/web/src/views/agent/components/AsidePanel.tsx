@@ -56,7 +56,10 @@ export function AsidePanel({
   onPromote,
   readOnly = false,
   chat = false,
+  tab = false,
 }: {
+  /** Fills a tab of the workspace panel, which has its own close button and keys. */
+  tab?: boolean
   readOnly?: boolean
   /** Beside one of the person's chats, which it carries on into a new chat. */
   chat?: boolean
@@ -104,12 +107,13 @@ export function AsidePanel({
     // Each Ask aside is a new target, even on the same passage.
   }, [open])
   useEffect(() => {
+    if (tab) return
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !event.defaultPrevented) onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [onClose, tab])
   useEffect(() => {
     const el = body.current
     if (el) el.scrollTop = el.scrollHeight
@@ -194,7 +198,11 @@ export function AsidePanel({
   const carried = asideDraft(messages)
   return (
     <aside
-      className="agent-panel absolute inset-[0_0_0_auto] z-6 w-[min(440px,_100%)] flex flex-col bg-surface [box-shadow:var(--shadow-float)] [animation:fade_0.12s_var(--ease)] [box-sizing:border-box] min-w-0 max-w-full overflow-hidden [border-left:var(--pane-border-width)_solid_var(--pane-border-color)] aside-panel"
+      className={
+        tab
+          ? 'aside-panel flex flex-1 min-h-0 min-w-0 flex-col overflow-hidden'
+          : 'agent-panel absolute inset-[0_0_0_auto] z-6 w-[min(440px,_100%)] flex flex-col bg-surface [box-shadow:var(--shadow-float)] [animation:fade_0.12s_var(--ease)] [box-sizing:border-box] min-w-0 max-w-full overflow-hidden [border-left:var(--pane-border-width)_solid_var(--pane-border-color)] aside-panel'
+      }
       aria-label={translate('Aside')}
     >
       <header className={PANEL_HEADER_CLASS}>
@@ -231,16 +239,18 @@ export function AsidePanel({
             <Trash2 size={13} />
           </Button>
         )}
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className={ICON_BUTTON_CLASS}
-          aria-label={translate('Close')}
-          title={translate('Close (Esc)')}
-          onClick={onClose}
-        >
-          <X size={14} />
-        </Button>
+        {!tab && (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className={ICON_BUTTON_CLASS}
+            aria-label={translate('Close')}
+            title={translate('Close (Esc)')}
+            onClick={onClose}
+          >
+            <X size={14} />
+          </Button>
+        )}
       </header>
       <div ref={body} className={PANEL_BODY_CLASS}>
         {messages.map((message, index) =>

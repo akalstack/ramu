@@ -36,6 +36,6 @@ it('keeps an object of fields until one of them changes', () => {
 
 it('gives every turn the same way to open a sub-agent, so a key typed draws none of them again', () => {
   const root = { current: null }
-  const given = renders(() => useSidePanels({ sessionId: 'session', root, tasks: [] }).setOpenAgent)
+  const given = renders(() => useSidePanels({ root, tasks: [] }).setOpenAgent)
   expect(new Set(given).size).toBe(1)
 })

@@ -2432,6 +2432,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'What should change, or what would you like to ask?': 'Mau ubah apa, atau ada yang mau ditanyakan?',
   Asides: 'Pertanyaan sampingan',
   Aside: 'Pertanyaan sampingan',
+  'Ask without interrupting': 'Tanya tanpa mengganggu',
   'Asides ·': 'Pertanyaan sampingan ·',
   'Ask aside': 'Tanya sampingan',
   'What is in the attached files?': 'Apa isi file yang dilampirkan?',

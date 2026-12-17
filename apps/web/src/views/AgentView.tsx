@@ -89,6 +89,9 @@ import { useTranscriptReach } from './agent/hooks/useTranscriptReach'
 import { useChatFind } from './agent/hooks/useChatFind'
 import { useTurnFolds } from './agent/hooks/useTurnFolds'
 import { useSidePanels } from './agent/hooks/useSidePanels'
+import { registerAsideHost, type AsideHost } from '../chat/asideTabs'
+import { useAsides } from './agent/hooks/useAsides'
+import { useAsideTab } from './agent/hooks/useAsideTab'
 import { useTurnPaging } from './agent/hooks/useTurnPaging'
 import { useContinueInNewChat } from './agent/hooks/useContinueInNewChat'
 import { useThreadFork } from './agent/hooks/useThreadFork'
@@ -126,7 +129,7 @@ import {
   terminalAttachmentBlock,
   type TerminalAttachment,
 } from '@ramu/shared/chat/terminalContext'
-import type { AgentViewDesc, MessageEdit, TranscriptContext } from './agent/types'
+import type { AgentViewDesc, AsideTarget, MessageEdit, TranscriptContext } from './agent/types'
 import { setSummaryPane } from '../workspace/summaryPane'
 import { AgentHeader } from './agent/components/AgentHeader'
 import { ContinueChatDialog } from './agent/components/ContinueChatDialog'
@@ -157,7 +160,6 @@ import { holdStatus, holdWaitText } from '@ramu/shared/chat/threadStatus'
 import { useDelayedStatus } from '../lib/useDelayedStatus'
 import { conversationLoad } from '@ramu/shared/chat/conversationLoad'
 import { ConversationState } from '../chat/ConversationState'
-import { AsidePanel } from './agent/components/AsidePanel'
 import { CommandPanel } from './agent/components/CommandPanel'
 import { AgentTaskPanel } from './agent/components/AgentTaskPanel'
 import { SelectionActions } from './agent/components/SelectionActions'
@@ -384,13 +386,12 @@ export const AgentView = memo(function AgentView({
   const tasks = useMemo(() => allTasks.filter((task) => task.taskType !== 'local_bash'), [allTasks])
   const compacts = session?.provider === 'claude-code'
   const composerHelpers = useMemo(() => ({ compact: compacts }), [compacts])
-  const { dock, openAgent, openAside, asides, panelOpen, setOpenAgent, setOpenAside, toggleAside } = useSidePanels({
-    sessionId: view.sessionId,
-    root,
-    tasks,
-  })
+  const { dock, openAgent, panelOpen, setOpenAgent } = useSidePanels({ root, tasks })
+  const asides = useAsides(view.sessionId)
+  const aside = useAsideTab({ taskId: session?.taskId ?? '', sessionId: view.sessionId, root })
+  const setOpenAside = (target: AsideTarget) => aside.open(target)
   const closePanel = useCallback(() => setOpenAgent(null), [setOpenAgent])
-  const asideMarkNow = useAsideMark(host.id, view.sessionId, asides, openAside !== null)
+  const asideMarkNow = useAsideMark(host.id, view.sessionId, asides, aside.showing)
   useEffect(() => {
     const openHelper = () => {
       try {
@@ -813,6 +814,19 @@ export const AgentView = memo(function AgentView({
     ws.newTask(project)
   }
   const quoteIntoNewChat = (text: string) => draftIntoNewChat(withQuote('', text))
+  // The Aside tab beside this chat adds to its message, starts a thread from it, and answers with its model choice.
+  const asideHost = useRef<Pick<AsideHost, 'onQuote' | 'onPromote'>>({ onQuote: () => {}, onPromote: () => {} })
+  asideHost.current = { onQuote: quoteIntoDraft, onPromote: draftIntoNewChat }
+  const asideSettings = pendingSettings ?? session?.settings
+  useEffect(
+    () =>
+      registerAsideHost(view.sessionId, {
+        settings: asideSettings,
+        onQuote: (text) => asideHost.current.onQuote(text),
+        onPromote: (draft) => asideHost.current.onPromote(draft),
+      }),
+    [view.sessionId, asideSettings],
+  )
   // Quote, Ask aside and Quote in new chat from a message's action row (MessageQuoteActions).
   const messageAction = useRef<(detail: MessageActionDetail) => void>(() => {})
   messageAction.current = ({ action, text, from, seq }) => {
@@ -1488,9 +1502,9 @@ export const AgentView = memo(function AgentView({
               pendingQuestionCount={pendingQuestions.length}
               showQuestions={showQuestions}
               onToggleQuestions={() => setShowQuestions((open) => !open)}
-              asideOpen={openAside !== null}
+              asideOpen={aside.showing}
               asideMark={asideMarkNow}
-              onToggleAside={toggleAside}
+              onToggleAside={aside.toggle}
               readOnly={viewOnly}
               agentCount={tasks.length}
               agentsRunning={runningTasks.length}
@@ -2013,20 +2027,6 @@ export const AgentView = memo(function AgentView({
                 inert={!panelOpen}
                 aria-hidden={!panelOpen}
               >
-                {openAside && (
-                  <AsidePanel
-                    sessionId={view.sessionId}
-                    asides={asides}
-                    readOnly={viewOnly}
-                    open={openAside}
-                    chat={inChat}
-                    taskId={session?.taskId}
-                    settings={pendingSettings ?? session?.settings}
-                    onClose={() => setOpenAside(null)}
-                    onQuote={quoteIntoDraft}
-                    onPromote={draftIntoNewChat}
-                  />
-                )}
                 {openCommand && (
                   <CommandPanel
                     key={openAgent}
