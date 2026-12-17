@@ -10214,6 +10214,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Rename account': 'Ganti nama akun',
   'Only how Ramu shows this account; its sign-in stays the same. Leave it empty to use the default name.':
     'Hanya cara Ramu menampilkan akun ini; login-nya tetap sama. Kosongkan untuk memakai nama bawaan.',
+  'Name shown when account is hidden': 'Nama yang tampil saat akun disembunyikan',
+  'Account name (shown when account is hidden)': 'Nama akun (tampil saat akun disembunyikan)',
   'It is removed from the list and no longer used. Threads on it need another account. The CLI stays signed in on the computer, and you can add it back here.':
     'Akun ini dihapus dari daftar dan tidak dipakai lagi. Thread yang memakainya perlu akun lain. CLI tetap login di komputer, dan kamu bisa menambahkannya lagi di sini.',
   'It is removed from the list and no longer used. Threads on it need another account. Its sign-in stays on the computer.':
