@@ -27,7 +27,7 @@ export const TYPE_SCALE = {
   heading: 20,
   hero: 28,
 } as const
-export const PHONE_TYPE = { micro: 11, caption: 13, control: 15, body: 17, title: 17, secondary: 15 } as const
+export const PHONE_TYPE = { micro: 11, caption: 13, control: 15, body: 17, title: 15, secondary: 13 } as const
 /** Line height of interface text, as iOS leads its own text styles (17 on 22, 15 on 20, 13 on 17). */
 export const lineHeightFor = (size: number) => Math.round(size * (size >= TYPE_SCALE.hero ? 1.2 : 1.3))
 export const FONT_WEIGHTS = { regular: '400', medium: '500', semibold: '600' } as const

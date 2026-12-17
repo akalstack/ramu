@@ -27,7 +27,10 @@ test('the phone type ladder keeps the desktop hierarchy within readable platform
   )
   assert.ok(typeScale.caption >= 13)
   assert.ok(typeScale.body >= 15 && typeScale.body <= 17, 'reading text sits at 15–17pt')
-  assert.ok(typeScale.rowTitle >= typeScale.body && typeScale.rowSecondary >= typeScale.control)
+  assert.ok(
+    typeScale.rowTitle <= typeScale.body && typeScale.rowSecondary >= typeScale.caption,
+    'list rows sit at or under reading text',
+  )
   // A title sits one step above the line under it: a card's over a caption, a list row's over its secondary line.
   const steps = [...new Set(Object.values(typeScale))].sort((a, b) => a - b)
   const above = (size) => steps[steps.indexOf(size) + 1]
