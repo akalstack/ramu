@@ -57,6 +57,7 @@ import {
   space,
   TEXT_SCALE,
   useTheme,
+  surfaceRadius,
 } from '../theme'
 import { lineHeightFor } from '@ramu/shared/tokens'
 import type { ComputerStatus } from '../runtime/types'
@@ -308,6 +309,7 @@ export function Button({
   decision?: 'allow' | 'deny'
 }) {
   const { c, textSize } = useTheme()
+  const inside = useContext(InSheet)
   const link = kind === 'link'
   const height = control.height[size]
   const held = Boolean(disabled || busy)
@@ -347,7 +349,7 @@ export function Button({
               minHeight: height,
               paddingHorizontal: control.padding[size],
               paddingVertical: space.xs,
-              borderRadius: radius.control,
+              borderRadius: inside ? surfaceRadius.button : radius.control,
               flexDirection: 'row',
               alignItems: 'center',
               justifyContent: 'center',
@@ -494,10 +496,11 @@ export function useFieldStyle({
   invalid,
 }: { multiline?: boolean; focused?: boolean; invalid?: boolean } = {}) {
   const { c, textSize } = useTheme()
+  const inside = useContext(InSheet)
   return {
     color: c.text,
     backgroundColor: c.fill,
-    borderRadius: multiline ? radius.s : radius.control,
+    borderRadius: inside ? surfaceRadius.field : multiline ? radius.s : radius.control,
     borderWidth: 1,
     borderColor: invalid ? c.bad : focused ? c.line2 : 'transparent',
     paddingHorizontal: space.m,
@@ -830,10 +833,9 @@ export function GroupLabel({ children, count, need }: { children: ReactNode; cou
 /** A rounded group on the raised surface, separated from the canvas by shade only. */
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const { c } = useTheme()
+  const corner = useContext(InSheet) ? surfaceRadius.card : radius.card
   return (
-    <View style={[{ backgroundColor: c.raised2, borderRadius: radius.card, overflow: 'hidden' }, style]}>
-      {children}
-    </View>
+    <View style={[{ backgroundColor: c.raised2, borderRadius: corner, overflow: 'hidden' }, style]}>{children}</View>
   )
 }
 
@@ -846,6 +848,7 @@ export const GROUP_ROW_DIVIDER = { inset: 14 + 32 + space.m, end: 14 }
  */
 export function InsetGroup({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const { c } = useTheme()
+  const corner = useContext(InSheet) ? surfaceRadius.card : radius.card
   const rows = Children.toArray(children)
   return (
     <View
@@ -853,7 +856,7 @@ export function InsetGroup({ children, style }: { children: ReactNode; style?: S
         {
           marginHorizontal: space.l,
           backgroundColor: c.raised2,
-          borderRadius: radius.card,
+          borderRadius: corner,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: c.line,
           overflow: 'hidden',
@@ -1171,7 +1174,12 @@ function SheetBody({
 /** How long a closing sheet takes to leave the screen before a picker or another sheet can open. */
 export const SHEET_SETTLE_MS = 400
 
-export function Sheet(props: SheetProps) {
+/** True inside a sheet or dialog, so its cards, buttons and fields take `surfaceRadius`. */
+const InSheet = createContext(false)
+const inSheet = (content: ReactNode) => content && <InSheet.Provider value>{content}</InSheet.Provider>
+
+export function Sheet(given: SheetProps) {
+  const props = { ...given, children: inSheet(given.children), footer: inSheet(given.footer) }
   const dismissed = usePresentation('sheet', props.open, props.onClose)
   if (Platform.OS === 'ios') return <LazyNativeSheet {...props} onDismiss={dismissed} />
   if (props.presentation === 'screen') return <ScreenSheet {...props} />
@@ -1307,7 +1315,7 @@ function SheetPanel({ children }: { children: ReactNode }) {
     <View
       style={{
         backgroundColor: c.window,
-        borderRadius: radius.card,
+        borderRadius: radius.sheet,
         overflow: 'hidden',
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: c.line2,

@@ -25,7 +25,17 @@ export const radius = {
   /** The composer. */
   xl: RADIUS.composer,
   full: RADIUS.full,
+  /**
+   * The large surfaces that rise over the page: sheets and dialogs. A step over the composer's `xl`, so they read as one
+   * family with it, and what Material 3 gives its own bottom sheet. See `surfaceRadius` for what sits inside them.
+   */
+  sheet: 28,
 } as const
+/**
+ * The corners of what sits inside a sheet or dialog, rounder than on a page so they follow the surface's own corner:
+ * cards and grouped lists, buttons, and fields. `Sheet` (ui.tsx) applies them, so new sheet content inherits them.
+ */
+export const surfaceRadius = { card: RADIUS.card, button: 16, field: RADIUS.pane } as const
 /**
  * The one layout of a bottom sheet: how far the primary action sits below the group above it, how far from the sheet's
  * bottom edge, and how much of the screen a sheet may cover so the page behind stays readable.

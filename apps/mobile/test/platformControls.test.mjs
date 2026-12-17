@@ -11597,8 +11597,20 @@ for (const os of ['ios', 'android']) {
 
   test(`${os} shared action labels scale and their controls can grow with large text`, () => {
     const scaledTheme = { ...theme, TEXT_SCALE: { large: 1.3 }, useTheme: () => ({ c: palette, textSize: 'large' }) }
-    const ui = load('components/ui.tsx', os, { '../theme': scaledTheme })
+    let inSheet = false
+    const ui = load('components/ui.tsx', os, {
+      '../theme': scaledTheme,
+      react: { ...require('react'), useContext: () => inSheet },
+    })
     const button = ui.Button({ title: 'A long translated action' })
+    inSheet = true
+    const sheetButton = ui.Button({ title: 'Merge' }).props.style({ pressed: false })
+    assert.equal(
+      Object.assign({}, ...sheetButton.flat(Infinity).filter(Boolean)).borderRadius,
+      theme.surfaceRadius.button,
+      'a button in a sheet or dialog follows its rounder corner',
+    )
+    inSheet = false
     const label = find(button, 'Text')
     assert.equal(label.props.style.fontSize, theme.font.control * 1.3)
     const style = Object.assign({}, ...button.props.style({ pressed: false }).flat(Infinity).filter(Boolean))

@@ -100,6 +100,7 @@
         }
       ],
       "./plugins/withWidgetMark.cjs",
+      "./plugins/withRoundedDialogs.cjs",
       [
         "expo-widgets",
         {

@@ -1,4 +1,4 @@
-import { View } from 'react-native'
+import { Platform, View } from 'react-native'
 import {
   BottomSheet,
   Button,
@@ -16,11 +16,12 @@ import {
   navigationBarTitleDisplayMode,
   navigationTitle,
   presentationBackground,
+  presentationCornerRadius,
   presentationDetents,
   presentationDragIndicator,
   scrollEdgeEffectStyle,
 } from '@expo/ui/swift-ui/modifiers'
-import { space, useTheme } from '../theme'
+import { radius, space, useTheme } from '../theme'
 import type { NativeSheetProps } from './NativeSheet'
 import { BottomSearch } from './BottomSearch'
 import { SheetFooter } from './SheetFooter'
@@ -86,6 +87,8 @@ export function NativeSheet({
             presentationBackground(c.window),
             presentationDetents(presentation === 'screen' || search ? ['large'] : ['medium', 'large']),
             presentationDragIndicator('visible'),
+            // iOS 26 rounds its sheets to follow the display, further than ours; older ones barely round them at all.
+            ...(Number.parseInt(String(Platform.Version), 10) < 26 ? [presentationCornerRadius(radius.sheet)] : []),
           ]}
         >
           <Toolbar

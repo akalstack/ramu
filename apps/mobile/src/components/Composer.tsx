@@ -2819,8 +2819,8 @@ function ChoiceBar({
         paddingTop: space.m,
         paddingBottom: space.m,
         backgroundColor: c.raised2,
-        borderTopLeftRadius: radius.l,
-        borderTopRightRadius: radius.l,
+        borderTopLeftRadius: radius.sheet,
+        borderTopRightRadius: radius.sheet,
       }}
     >
       <View
