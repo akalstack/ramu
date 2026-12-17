@@ -76,6 +76,7 @@ export function viewKey(v: ViewInput | ViewDescriptor): string {
       return `browser:${crypto.randomUUID()}`
     case 'explorer':
     case 'scm':
+    case 'sources':
       // One of each per workspace.
       return v.kind
     case 'screen':
@@ -301,7 +302,7 @@ export function launcherUrl(text: string): string | null {
 }
 
 /** What the New tab page can open. Pinned ones are its tiles; all are in its list, with their shortcuts. */
-export const LAUNCHER_ITEMS = ['changes', 'files', 'terminal', 'browser', 'computer', 'device'] as const
+export const LAUNCHER_ITEMS = ['changes', 'files', 'terminal', 'browser', 'computer', 'device', 'sources'] as const
 export type LauncherItem = (typeof LAUNCHER_ITEMS)[number]
 export const DEFAULT_PINS: readonly LauncherItem[] = ['changes', 'files', 'terminal', 'browser']
 
@@ -314,6 +315,42 @@ export function launcherPins(saved: string | null): LauncherItem[] {
     return LAUNCHER_ITEMS.filter((item) => value.includes(item))
   } catch {
     return [...DEFAULT_PINS]
+  }
+}
+
+const VIEW_KINDS: ReadonlySet<string> = new Set<ViewDescriptor['kind']>([
+  'agent',
+  'file',
+  'diff',
+  'git',
+  'review',
+  'checkout',
+  'conflict',
+  'pull-request',
+  'artifact',
+  'browser',
+  'screen',
+  'terminal',
+  'explorer',
+  'scm',
+  'sources',
+])
+
+/**
+ * A saved layout without the tabs of a kind this build does not know, which a newer build added: the layout still
+ * opens, the tab is left out, and an active tab that was one of them gives way to the thread.
+ */
+export function withoutUnknownViews(state: TaskUiState): TaskUiState {
+  if (state.views.every((view) => VIEW_KINDS.has(view.kind))) return state
+  const views = state.views.filter((view) => VIEW_KINDS.has(view.kind))
+  const has = (id: string | null | undefined) => !id || views.some((view) => view.id === id)
+  return {
+    ...state,
+    views,
+    activeViewId: has(state.activeViewId)
+      ? state.activeViewId
+      : (views.find((view) => view.kind === 'agent')?.id ?? null),
+    ...(has(state.terminalReturnViewId) ? {} : { terminalReturnViewId: null }),
   }
 }
 

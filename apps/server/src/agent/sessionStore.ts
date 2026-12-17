@@ -1,4 +1,5 @@
 import { TURN_OUTPUT_KINDS, currentStep, type AgentStep } from '@ramu/shared/chat/agentActivity'
+import type { SourceCall, SourceCallDetail } from '@ramu/shared/chat/threadSources'
 import { CONTEXT_MARKER, splitHiddenContext } from '@ramu/shared/chat/visibleMessage'
 import { PREVIEW_EVENT_KINDS, newestPreview, type LastMessagePreview } from '@ramu/shared/chat/lastMessagePreview'
 import { CONTINUE_GAP_MS } from '@ramu/shared/chat/turnResult'
@@ -433,6 +434,61 @@ export class SessionStore {
     }
   }
 
+  /**
+   * The calls a thread's agents made to connectors' tools and to skills, oldest first and the newest `limit` of them,
+   * read by the kind index. What each returned is left in the transcript until `sourceDetail` is asked for it.
+   */
+  sourceCalls(taskId: string, limit = 1000): SourceCall[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM (
+           SELECT s.id AS sessionId, e.seq AS seq, json_extract(e.event, '$.toolUseId') AS id,
+             json_extract(e.event, '$.name') AS name,
+             CASE WHEN json_extract(e.event, '$.name') = 'Skill' THEN json_extract(e.event, '$.input') END AS input
+           FROM agent_sessions s
+           JOIN agent_events e ON e.session_id = s.id AND json_extract(e.event, '$.kind') = 'tool-use'
+           WHERE s.task_id = ? AND (json_extract(e.event, '$.name') LIKE 'mcp\\_%' ESCAPE '\\'
+             OR json_extract(e.event, '$.name') = 'Skill')
+           ORDER BY e.seq DESC LIMIT ?)
+         ORDER BY seq`,
+      )
+      .all(taskId, limit) as { sessionId: string; id: string | null; name: string | null; input: string | null }[]
+    return rows.flatMap((row) =>
+      row.id && row.name
+        ? [
+            {
+              id: row.id,
+              sessionId: row.sessionId,
+              name: row.name,
+              ...(row.input ? { input: row.input.slice(0, 2000) } : {}),
+            },
+          ]
+        : [],
+    )
+  }
+
+  /** What one call was given and returned, each capped, for a reader that opens it. */
+  sourceDetail(sessionId: string, toolUseId: string): SourceCallDetail | null {
+    const row = this.db.prepare(
+      `SELECT event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.toolUseId') = ?
+         AND json_extract(event, '$.kind') = ? ORDER BY seq LIMIT 1`,
+    )
+    const use = row.get(sessionId, toolUseId, 'tool-use') as { event: string } | undefined
+    if (!use) return null
+    const call = JSON.parse(use.event) as Extract<AgentEvent, { kind: 'tool-use' }>
+    const done = row.get(sessionId, toolUseId, 'tool-result') as { event: string } | undefined
+    const result = done ? (JSON.parse(done.event) as Extract<AgentEvent, { kind: 'tool-result' }>) : undefined
+    const text = result ? resultText(result) : undefined
+    return {
+      ...(call.input ? { input: call.input.slice(0, SOURCE_TEXT_LIMIT) } : {}),
+      ...(text ? { result: text.slice(0, SOURCE_TEXT_LIMIT) } : {}),
+      truncated:
+        !!text &&
+        (text.length > SOURCE_TEXT_LIMIT || !!result?.content?.some((item) => item.type === 'text' && item.more)),
+      isError: !!result?.isError,
+    }
+  }
+
   /** Every event of one kind, oldest first, read without parsing the rest of the transcript. */
   eventsOfKind<K extends AgentEvent['kind']>(id: string, kind: K): Extract<AgentEvent, { kind: K }>[] {
     const rows = this.db
@@ -793,4 +849,13 @@ export class SessionStore {
       )
     return this.get(row.id)
   }
+}
+
+/** The most of a call's input or result a Sources row carries to the screen. */
+const SOURCE_TEXT_LIMIT = 40_000
+
+/** A tool result's text: its text parts, else the summary the provider gave it. */
+function resultText(result: Extract<AgentEvent, { kind: 'tool-result' }>): string {
+  const text = (result.content ?? []).flatMap((item) => (item.type === 'text' ? [item.text] : [])).join('\n')
+  return text.trim() ? text : result.summary
 }

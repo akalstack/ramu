@@ -199,6 +199,12 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
         return threadSources(used.names, used.skillInputs)
       },
     },
+    // The calls behind them, for the Sources tab; what one returned is read when it is opened.
+    'agent.sourceCalls': { args: z.tuple([id]), run: (taskId: string) => agents.sourceCalls(taskId) },
+    'agent.sourceDetail': {
+      args: z.tuple([id, z.string().min(1).max(500)]),
+      run: (sessionId: string, toolUseId: string) => agents.sourceDetail(sessionId, toolUseId),
+    },
     'agent.counts': { args: z.tuple([]), run: () => agents.counts() },
     'agent.get': { args: z.tuple([id]), run: (sessionId: string) => agents.get(sessionId) },
     'agent.goal': { args: z.tuple([id]), run: (s: string) => agents.getGoal(s) },
