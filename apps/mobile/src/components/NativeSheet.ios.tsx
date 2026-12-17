@@ -8,6 +8,7 @@ import {
   ScrollView,
   Toolbar,
   ToolbarItem,
+  VStack,
 } from '@expo/ui/swift-ui'
 import {
   background,
@@ -57,10 +58,20 @@ export function NativeSheet({
             that floated over the list. */}
         {search ? <BottomSearch {...search} inputOnly /> : null}
         {children}
-        {footer ? <SheetFooter>{footer}</SheetFooter> : null}
+        {footer && !scroll ? <SheetFooter>{footer}</SheetFooter> : null}
       </View>
     </RNHostView>
   )
+  // A scrolling body's footer sits outside the scroll view: inside it, the footer scrolled with the content and was cut
+  // off at the bottom of the medium detent. Outside, the stack keeps it above the home indicator and the list scrolls.
+  const pinned =
+    footer && scroll ? (
+      <RNHostView matchContents={{ vertical: true }}>
+        <View style={{ width: hosted.width, backgroundColor: c.window }}>
+          <SheetFooter>{footer}</SheetFooter>
+        </View>
+      </RNHostView>
+    ) : null
   return (
     <Host colorScheme={scheme} seedColor={c.text} style={{ position: 'absolute', width: 0, height: 0 }}>
       <BottomSheet
@@ -80,7 +91,14 @@ export function NativeSheet({
           <Toolbar
             modifiers={[navigationTitle(title ?? ''), navigationBarTitleDisplayMode('inline'), background(c.window)]}
           >
-            {scroll ? <ScrollView modifiers={[scrollEdgeEffectStyle('soft', 'top')]}>{content}</ScrollView> : content}
+            {scroll ? (
+              <VStack spacing={0}>
+                <ScrollView modifiers={[scrollEdgeEffectStyle('soft', 'top')]}>{content}</ScrollView>
+                {pinned}
+              </VStack>
+            ) : (
+              content
+            )}
             <Toolbar.Content>
               {/* At the sheet's first level Close leads, as iOS sheets have it. A level down, the back arrow takes that
                   place and Close moves to the trailing side, so one sheet goes deep instead of stacking another. */}

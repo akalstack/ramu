@@ -1150,7 +1150,7 @@ function SheetBody({
           scrollEventThrottle={16}
           keyboardShouldPersistTaps="handled"
           bounces={false}
-          style={{ flexGrow: 0 }}
+          style={{ flexGrow: 0, flexShrink: 1 }}
           contentContainerStyle={{ paddingBottom: footer ? 0 : space.m }}
         >
           {children}
