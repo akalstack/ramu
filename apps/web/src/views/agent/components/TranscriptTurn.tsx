@@ -1,5 +1,6 @@
 import { t as translate, useLanguage, currentLanguage, formatLocale } from '../../../i18n'
 import { type ChatBlock as Block } from '@ramu/shared/chat/chatFolding'
+import { foldedNotes } from '@ramu/shared/chat/hiddenTurnFold'
 import { formatChatDate } from '@ramu/shared/chat/chatDates'
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
 import { outcomeHeadline, toolCountsLine, turnOutcome, workingHeadline } from '@ramu/shared/chat/turnHeadline'
@@ -304,6 +305,19 @@ export const TranscriptTurn = memo(function TranscriptTurn({
   // Distinguish an error failure from a user stop using explicit evidence only; a missing result never implies a stop.
   const failed = finished && outcome === 'failed'
   const stopped = finished && outcome === 'stopped'
+  // With the work hidden, the notes the agent wrote between its calls fold under the "Worked for" row, like its work.
+  const notes = workHidden
+    ? foldedNotes(
+        parts.flatMap((part) => part.items),
+        {
+          reply: (b) => b.kind === 'event' && (b.event.kind === 'text' || b.event.kind === 'content'),
+          text: (b) =>
+            b.kind === 'event' && 'text' in b.event && typeof b.event.text === 'string' ? b.event.text : '',
+          calls: (b) => b.kind === 'tools' || (b.kind === 'event' && ['agent', 'earlier-work'].includes(b.event.kind)),
+        },
+        finished && outcome === 'worked' && !resumed,
+      )
+    : new Set<Block>()
   const workingOpts = {
     goal: ctx.goalActive,
     starting: isLast && !!ctx.starting,
@@ -402,10 +416,15 @@ export const TranscriptTurn = memo(function TranscriptTurn({
               {partChanges(index)}
               {part.steer && renderBlock(part.steer)}
               {/* With the work hidden a finished turn keeps only its summary line, with nothing to open. */}
-              {workHidden && first && (settled || stopped || failed) && (
+              {workHidden && first && (settled || stopped || failed) && !notes.size && (
                 <div className="turn-working text-muted-foreground tabular-nums">
                   <span>{label}</span>
                 </div>
+              )}
+              {workHidden && first && notes.size > 0 && (
+                <TurnSummary label={label} memoryKey={summaryKey([...notes][0]!, ctx.eventSequences)}>
+                  {renderList([...notes])}
+                </TurnSummary>
               )}
               {!workHidden && part.folded.length > 0 && (
                 <TurnSummary
@@ -428,7 +447,10 @@ export const TranscriptTurn = memo(function TranscriptTurn({
               {/* One list, so a reply keeps its place as it becomes the answer when the turn ends. In a list of its own it
                 was mounted again, and its whole Markdown parsed and painted over. */}
               {workHidden
-                ? renderList(conversationBlocks(part.items, 'hidden'), true)
+                ? renderList(
+                    conversationBlocks(part.items, 'hidden').filter((b) => !notes.has(b)),
+                    true,
+                  )
                 : [
                     ...renderList(part.kept),
                     ...part.answer.map((b) => renderBlock(b, b === ctx.latestAssistant)),

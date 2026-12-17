@@ -143,9 +143,9 @@ it('folds a finished turn under its summary while tool calls show', () => {
   expect(html).toContain('Tools: git status, pnpm test')
 })
 
-it('reads a finished turn as the conversation: replies, what needed the person and a summary with nothing to open', () => {
+it('reads a finished turn as the conversation: earlier notes fold under the summary, the answer and what needed the person stay', () => {
   const html = render()
-  expect(html).not.toContain('<details>')
+  expect(html).toContain('<details>')
   expect(html).not.toContain('Tools:')
   expect(html).not.toContain('Thought')
   expect(html).toContain('Worked for 30s')
@@ -153,6 +153,9 @@ it('reads a finished turn as the conversation: replies, what needed the person a
   expect(html).toContain('question')
   expect(html).toContain('The files are fixed.')
   expect(html.indexOf('Worked for 30s')).toBeLessThan(html.indexOf('I will check the files.'))
+  expect(html.indexOf('I will check the files.')).toBeLessThan(html.indexOf('</details>'))
+  expect(html.indexOf('</details>')).toBeLessThan(html.indexOf('question'))
+  expect(html.indexOf('</details>')).toBeLessThan(html.indexOf('The files are fixed.'))
 })
 
 it('hides a failed call with the rest of the work, in a finished and a running turn', () => {
@@ -171,6 +174,7 @@ it('leaves a running turn without its working line, for the status line under th
   expect(hidden).not.toContain('Running:')
   expect(hidden).not.toContain('Tools:')
   expect(hidden).toContain('I will check the files.')
+  expect(hidden).not.toContain('<details>')
 })
 
 it('draws a waiting steer as the last thing in the running turn, below its tools', () => {
