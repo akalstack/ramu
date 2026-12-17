@@ -100,7 +100,7 @@ export function requestProgress(lifecycles: readonly ThreadLifecycle[]): {
   const working = (lifecycle: ThreadLifecycle) =>
     lifecycle.state === 'queued' ||
     (lifecycle.state === 'running' && !lifecycle.outcome) ||
-    (lifecycle.state === 'waiting' && !asksPerson(lifecycle.waiting))
+    (lifecycle.state === 'waiting' && lifecycle.waiting?.on !== 'person')
   const settled = lifecycles.filter((lifecycle) => !working(lifecycle)).length
   if (!settled) return null
   const needsYou = lifecycles.filter(

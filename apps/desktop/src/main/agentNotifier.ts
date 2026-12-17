@@ -169,12 +169,9 @@ export function createAgentNotifier(options: {
           void deliver(sessionId, 'input', 'Limit has reset. Nothing ran on its own. Resume to continue.')
         }
       }
-      if (event.kind === 'goal' && event.goal && ['blocked', 'turn-limit'].includes(event.goal.status))
-        void deliver(
-          sessionId,
-          'input',
-          event.goal.status === 'blocked' ? 'Goal needs input' : 'Goal turn limit reached',
-        )
+      // A blocked goal that asks something raises a question or approval of its own, which notifies.
+      if (event.kind === 'goal' && event.goal?.status === 'turn-limit')
+        void deliver(sessionId, 'input', 'Goal turn limit reached')
       if (
         event.kind === 'question' &&
         event.responseMode === 'message' &&

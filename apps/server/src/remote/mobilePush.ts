@@ -205,8 +205,7 @@ export class MobilePush {
       kind = 'input'
       about = questionKey(session.id, event.requestId)
       if (this.questions.size > 500) this.questions.delete(this.questions.values().next().value!)
-    } else if (event.kind === 'goal' && event.goal && ['blocked', 'turn-limit'].includes(event.goal.status))
-      kind = 'input'
+    } else if (event.kind === 'goal' && event.goal?.status === 'turn-limit') kind = 'input'
     // A usage limit reset while auto-resume is off: nothing continues the thread, so the user is told once to resume it.
     else if (event.kind === 'provider-wait' && event.retryAt !== null && event.resetNotifiedAt !== undefined)
       kind = 'input'

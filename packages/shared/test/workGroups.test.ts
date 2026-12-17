@@ -21,7 +21,7 @@ describe('What Work’s open threads need', () => {
     task('idle3', { executionState: 'idle' }),
     task('gone', { status: 'archived' }),
   ]
-  it('reads what a thread needs from its lifecycle: an open pull request lands, a paused goal needs the person', () => {
+  it('reads what a thread needs from its lifecycle: an open pull request lands, a paused goal and a usage limit wait', () => {
     expect(threads.map((entry) => workGroup(entry))).toEqual([
       'idle',
       'needs-you',
@@ -36,8 +36,8 @@ describe('What Work’s open threads need', () => {
     ])
     const pr = { state: 'open', url: 'u', number: 1 } as Task['pullRequest']
     expect(workGroup(task('pr', { executionState: 'idle', pullRequest: pr }))).toBe('landing')
-    expect(workGroup(task('goal', { executionState: 'idle' }), { status: 'paused' })).toBe('needs-you')
-    expect(workGroup(task('limit', { waitingUntil: 9 }))).toBe('needs-you')
+    expect(workGroup(task('goal', { executionState: 'idle' }), { status: 'paused' })).toBe('waiting')
+    expect(workGroup(task('limit', { waitingUntil: 9 }))).toBe('waiting')
   })
 
   it('keeps in view what needs the person, runs or waits for room, and lets landing and idle threads fold', () => {

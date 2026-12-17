@@ -33,22 +33,20 @@ export interface NeedsYouChat {
 export const repoOfUrl = (url: string) => /^[^/]+:\/\/[^/]+\/([^/]+\/[^/]+)/.exec(url)?.[1]
 
 /** Why a thread is waiting on the person, in the order a person would act on it. */
-export type NeedsYouBlockerKind = 'approval' | 'connector' | 'question' | 'goal-blocked' | 'turn-limit'
+export type NeedsYouBlockerKind = 'approval' | 'connector' | 'question' | 'turn-limit'
 
 export interface NeedsYouBlocker {
   kind: NeedsYouBlockerKind
   /** How many requests when it is an input request. */
   count?: number
-  /** The host's own explanation, for a blocked goal. */
-  reason?: string
   /** The connector a sign-in is for, when the host reported it. */
   connector?: string
 }
 
 /**
  * What a waiting thread needs from the person: the first of an open request (approval before connector sign-in before a
- * question), a blocked goal or the turn limit. Null when nothing is asked of them; a goal the
- * person paused waits on their own choice, so it is not asked of them either.
+ * question) or the turn limit. Null when nothing is asked of them; a goal that is paused or blocked with no
+ * open question asks nothing either.
  * Derived from the same fields `buildNeedsYou` uses to decide a thread is waiting, so a row never says "waiting" without a reason.
  */
 export function needsYouBlocker(chat: NeedsYouChat): NeedsYouBlocker | null {
@@ -64,13 +62,11 @@ export function needsYouBlocker(chat: NeedsYouChat): NeedsYouBlocker | null {
   const shown = chat.goal === undefined ? chat.goalState : chat.goal
   // A goal closed with its done thread asks nothing of the person.
   const goal = goalClosed(shown) ? null : shown
-  const detail = chat.goalState?.reason ? { reason: chat.goalState.reason } : {}
-  if (goal?.status === 'blocked') return { kind: 'goal-blocked', ...detail }
   if (goal?.status === 'turn-limit') return { kind: 'turn-limit' }
   return chat.status === 'needs-input' ? { kind: 'question', count: 1 } : null
 }
 
-const BLOCKER_ORDER: NeedsYouBlockerKind[] = ['approval', 'connector', 'question', 'goal-blocked', 'turn-limit']
+const BLOCKER_ORDER: NeedsYouBlockerKind[] = ['approval', 'connector', 'question', 'turn-limit']
 
 /**
  * How many waiting threads need each kind of action, in the order a person would act on them. A long Waiting list
@@ -100,7 +96,6 @@ const TALLY_PHRASES: Record<NeedsYouBlockerKind, string> = {
   approval: '{0} need approval',
   connector: '{0} need sign-in',
   question: '{0} have a question',
-  'goal-blocked': '{0} are blocked',
   'turn-limit': '{0} reached the turn limit',
 }
 
@@ -180,12 +175,7 @@ export function buildNeedsYou(input: {
   }
   const needsInput = (chat: NeedsYouChat) => {
     const goal = goalOf(chat)
-    return (
-      chat.status === 'needs-input' ||
-      !!chat.inputSummary?.count ||
-      goal?.status === 'blocked' ||
-      goal?.status === 'turn-limit'
-    )
+    return chat.status === 'needs-input' || !!chat.inputSummary?.count || goal?.status === 'turn-limit'
   }
   const newestFirst = (a: NeedsYouChat, b: NeedsYouChat) => b.lastActiveAt - a.lastActiveAt
   const waitingOf = (chats: NeedsYouChat[]) => chats.filter((chat) => needsInput(chat)).sort(newestFirst)

@@ -16,15 +16,15 @@ import { resumeTime } from '../models/limitCopy'
 import { goalContinues, goalIdle, goalReason, goalState, isLimitHold } from '@ramu/shared/chat/goalHold'
 import { goalLabel } from './goalLabels'
 
-/** A goal's state as the one status glyph: done, waiting on you (blocked, a limit), paused or waiting its turn, or running. */
+/** A goal's state as the one status glyph: done, waiting on you (a turn limit), paused, blocked or waiting, or running. */
 const goalGlyph = (goal: ChatGoal, waitingOnThreads: boolean): StatusKind => {
   const state = goalState(goal)
   if ((waitingOnThreads && state !== 'completed') || goalIdle(goal)) return 'idle'
   return state === 'completed'
     ? 'done'
-    : state === 'blocked' || state === 'turn-limit' || state === 'limit'
+    : state === 'turn-limit'
       ? 'needs-you'
-      : state === 'paused'
+      : state === 'paused' || state === 'blocked' || state === 'limit'
         ? 'idle'
         : 'running'
 }

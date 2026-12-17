@@ -170,14 +170,14 @@ describe('progress line and next action', () => {
         true,
       ),
     ).toBe('answer')
-    // A blocked goal waits on a reply, which resumes it; one at its turn limit continues; a paused one resumes.
-    expect(nextAction(threadLifecycle(idle, { status: 'blocked' }), true)).toBe('reply')
+    // A blocked or paused goal resumes; one at its turn limit continues.
+    expect(nextAction(threadLifecycle(idle, { status: 'blocked' }), true)).toBe('resume')
     expect(nextAction(threadLifecycle(idle, { status: 'turn-limit' }), true)).toBe('continue')
     expect(nextAction(threadLifecycle(idle, { status: 'paused', pausedBy: 'user' }), true)).toBe('resume')
-    // The person's own pause is not asked of them: its chip is quiet, a blocked goal's is not.
+    // Neither a pause nor a blocked goal is asked of the person: their chips are quiet.
     expect(asksPerson(threadLifecycle(idle, { status: 'paused', pausedBy: 'user' }).waiting)).toBe(false)
     expect(lifecycleChip(threadLifecycle(idle, { status: 'paused', pausedBy: 'user' })).tone).toBe('quiet')
-    expect(asksPerson(threadLifecycle(idle, { status: 'blocked' }).waiting)).toBe(true)
+    expect(asksPerson(threadLifecycle(idle, { status: 'blocked' }).waiting)).toBe(false)
     expect(nextAction(finished, true)).toBe('review')
     expect(nextAction(finished, false)).toBeNull()
     expect(nextAction(threadLifecycle(idle, null, verified), true)).toBe('review')
@@ -193,7 +193,7 @@ describe('progress line and next action', () => {
     expect(nextAction(threadLifecycle(idle, null, { ...ahead, ...verified }), true)).toBe('create-pr')
     // A turn still at work, and a question the person owes, come first.
     expect(nextAction(threadLifecycle({ status: 'running', executionState: 'running' }, null, ahead), true)).toBeNull()
-    expect(nextAction(threadLifecycle(idle, { status: 'blocked' }, ahead), true)).toBe('reply')
+    expect(nextAction(threadLifecycle(idle, { status: 'blocked' }, ahead), true)).toBe('resume')
     expect(nextAction(threadLifecycle({ ...idle, pullRequest: pr('open') }, null, ahead), true)).toBe('open-pr')
     expect(nextAction(threadLifecycle({ ...idle, pullRequest: pr('closed') }, null, ahead), true)).toBe('create-pr')
     // Counted before the merge was known: the merged pull request took them.

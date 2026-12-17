@@ -36,7 +36,7 @@ const openPr = (stage: 'ready' | 'conflicts') => ({
 const approvalAsked = { count: 1, approvals: 1, connectors: 0, requests: [] }
 const low = { availableBytes: 1, idleThreads: [], idleBytes: 0 }
 
-it('keeps unfinished goals out of Completed between turns and offers held goals in Needs you', () => {
+it('keeps unfinished goals out of Completed between turns and lists only a turn limit in Needs you', () => {
   const states = ['active', 'paused', 'blocked', 'turn-limit', 'completed'] as const
   const chats: NeedsYouChat[] = states.map((status) => ({
     ...chat('host', status),
@@ -50,8 +50,8 @@ it('keeps unfinished goals out of Completed between turns and offers held goals 
   })
   const result = buildNeedsYou({ chats, now })
   expect(result.running.map((item) => item.taskId)).toEqual(['active', 'limit'])
-  // A goal the person paused waits on their own choice, so it is neither waiting on them nor completed.
-  expect(result.waiting.map((item) => item.taskId)).toEqual(['blocked', 'turn-limit'])
+  // A paused or blocked goal asks nothing, so it is neither waiting on the person nor completed.
+  expect(result.waiting.map((item) => item.taskId)).toEqual(['turn-limit'])
   expect(result.completed.map((item) => item.taskId)).toEqual(['completed'])
 })
 
@@ -300,10 +300,8 @@ it('says what a waiting thread needs: requests first (approval, connector, quest
   expect(needsYouBlocker({ ...base, inputSummary: summary(2, 1, 4) })).toEqual({ kind: 'approval', count: 2 })
   expect(needsYouBlocker({ ...base, inputSummary: summary(0, 1, 3) })).toEqual({ kind: 'connector', count: 1 })
   expect(needsYouBlocker({ ...base, inputSummary: summary(0, 0, 3) })).toEqual({ kind: 'question', count: 3 })
-  expect(needsYouBlocker({ ...base, goalState: { status: 'blocked', reason: 'Needs a test database' } })).toEqual({
-    kind: 'goal-blocked',
-    reason: 'Needs a test database',
-  })
+  // A blocked goal that asked no question has nothing for the person to answer.
+  expect(needsYouBlocker({ ...base, goalState: { status: 'blocked', reason: 'Needs a test database' } })).toBeNull()
   expect(needsYouBlocker({ ...base, goalState: { status: 'turn-limit' } })).toEqual({ kind: 'turn-limit' })
   // A goal the person paused waits on their own choice, not on them.
   expect(needsYouBlocker({ ...base, goalState: { status: 'paused', pausedBy: 'user' } })).toBeNull()

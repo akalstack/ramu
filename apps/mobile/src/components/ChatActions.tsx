@@ -18,6 +18,7 @@ import { SheetGroup, SheetOption } from './SheetOptions'
 import { LinkedPullRequests } from './PullRequestParts'
 import { projectIdentity, useHostIdentities } from '../runtime/identities'
 import { roomAction, roomActionLabel, threadStatus, titleSourceNote } from '@ramu/shared/chat/threadStatus'
+import { goalResumable, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import { runsBy } from '../runtime/groupRuns'
 import { translate, type TranslationValues } from '@ramu/shared/i18n'
@@ -651,6 +652,10 @@ export function ChatActionsSheet({
           }
         : undefined,
     })),
+    // A paused or blocked goal asks nothing, so it is taken up again from the thread's own row.
+    ...(!viewOnly && goalResumable(threadLifecycle(chat, chat.goal ?? chat.goalState))
+      ? [{ icon: Play, label: say('Resume goal'), group: 'hold', onPress: () => latest().toggleGoal(chat.id) }]
+      : []),
     // A start, a next turn or heavy commands waiting for room on its host go ahead at once, whatever its pressure.
     ...(!viewOnly && (chat.hold?.kind === 'room' || chat.hold?.kind === 'command')
       ? [

@@ -39,7 +39,7 @@ export const GOAL_NOTE_LABELS: Record<GoalChangeType, string> = {
   edited: 'Goal updated',
   paused: 'Goal paused',
   resumed: 'Goal resumed',
-  blocked: 'Goal needs input',
+  blocked: 'Goal blocked',
   waiting: 'Waiting on threads',
   stalled: 'No progress',
   'turn-limit': 'Goal turn limit reached',

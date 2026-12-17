@@ -8,7 +8,7 @@ import { goalState, type GoalState } from '@ramu/shared/chat/goalHold'
 export const GOAL_LABELS: Record<GoalState, string> = {
   active: 'Working toward goal',
   completed: 'Goal completed',
-  blocked: 'Goal needs input',
+  blocked: 'Goal blocked',
   paused: 'Goal paused',
   'turn-limit': 'Goal turn limit reached',
   limit: 'Limit reached',
