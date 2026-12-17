@@ -505,6 +505,8 @@ export const AgentView = memo(function AgentView({
   // Background commands are processes, so ending one is confirmed; sub-agents stop at once.
   const stopCommand = (command: BackgroundCommand, force: boolean) => setStopping({ command, force })
   const working = session?.state === 'running' || session?.state === 'starting'
+  // The reader has scrolled up into history: an idle, empty message box rests as a compact bar (see motion.css).
+  const [readingHistory, setReadingHistory] = useState(false)
   // A predicted next message, asked for only while this thread is on screen and its last turn ended cleanly: a view kept
   // for a quick switch back, or a window in the background, asks nothing. The host makes one per turn for every device.
   const pageShown = useSyncExternalStore(subscribePageVisibility, pageVisible, () => true)
@@ -1510,7 +1512,7 @@ export const AgentView = memo(function AgentView({
                 )?.text
               }
             />
-            <div className="agent-split [&_>_.agent-panel]:relative [&_>_.agent-panel]:inset-auto [&_>_.agent-panel]:flex-none [&_>_.agent-panel]:w-[min(440px,_45%)] [&_>_.agent-panel]:h-auto [&_>_.agent-panel]:[box-shadow:none] [&_>_.agent-panel]:[animation:none] [&_>_.agent-panel]:[border-left:var(--pane-border-width)_solid_var(--pane-border-color)] relative flex flex-1 min-h-0 min-w-0 [container:agent-split_/_inline-size]">
+            <div className="agent-split [&_>_.agent-panel]:relative [&_>_.agent-panel]:inset-auto [&_>_.agent-panel]:flex-none [&_>_.agent-panel]:w-[min(440px,_45%)] [&_>_.agent-panel]:h-auto [&_>_.agent-panel]:[box-shadow:none] [&_>_.agent-panel]:[border-left:var(--pane-border-width)_solid_var(--pane-border-color)] relative flex flex-1 min-h-0 min-w-0 [container:agent-split_/_inline-size]">
               <div className="agent-main relative flex flex-col [flex:1_1_0] min-w-0 min-h-0">
                 {mcpOpen && (
                   <McpStatusDialog
@@ -1636,6 +1638,7 @@ export const AgentView = memo(function AgentView({
                                 onViewport={attach}
                                 conversation={chatKey}
                                 onEarlier={hiddenTurns > 0 ? showEarlierTurns : undefined}
+                                onAway={setReadingHistory}
                               />
                             </EventSequences.Provider>
                           </FindingText.Provider>
@@ -1667,7 +1670,19 @@ export const AgentView = memo(function AgentView({
                     </div>
                   </ThreadAgents.Provider>
                 </ShowQuote.Provider>
-                <div className={COMPOSER_DOCK_CLASS}>
+                <div
+                  className={COMPOSER_DOCK_CLASS}
+                  data-resting={
+                    readingHistory &&
+                    !working &&
+                    attachments.length === 0 &&
+                    pendingApprovals.length === 0 &&
+                    pendingQuestions.length === 0 &&
+                    !queuedEdit.edit
+                      ? ''
+                      : undefined
+                  }
+                >
                   <ComposerStack>
                     <ComputerGrantDialog state={computerActivity} />
                     <ConfirmStopDialog

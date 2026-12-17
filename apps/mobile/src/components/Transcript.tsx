@@ -209,6 +209,7 @@ import {
 import { useAppLanguage, useLatestStore, useStore, useStoreValue } from '../runtime/store'
 import { Markdown, MarkdownThumbnail, ReferenceBadge, ReferenceContext } from './Markdown'
 import { draftChip } from '@ramu/shared/chat/referenceChip'
+import { formatChatDate } from '@ramu/shared/chat/chatDates'
 import { hasSentContext, sentContext, type SentReviewComment } from '@ramu/shared/chat/sentContext'
 import { terminalAttachmentLabel } from '@ramu/shared/chat/terminalContext'
 import { elementAttachmentLabel } from '@ramu/shared/chat/elementContext'
@@ -453,6 +454,8 @@ export function ChatReferences({ chat, children }: { chat: Chat; children: React
 }
 
 interface MessageSheetTarget {
+  /** When it was sent. The turn's group time sits above the messages; this one's own time is told here. */
+  at?: number
   text: string
   from: 'user' | 'assistant'
   seq?: number
@@ -544,6 +547,7 @@ function MessageActionSheet({
   return (
     <Sheet open={!!target} onClose={onClose} title={say('Message actions')}>
       <SheetScrollView>
+        {target?.at ? <MessageSentAt at={target.at} /> : null}
         <SheetGroup>
           {entries.map((entry) => (
             <SheetOption
@@ -600,12 +604,27 @@ export function MessageMenuProvider({ actions, children }: { actions: MessageMen
   )
 }
 
+/** When a message was sent, at the top of its menu: the one place a single message's time is shown. */
+function MessageSentAt({ at }: { at: number }) {
+  const language = useAppLanguage()
+  return (
+    <T
+      size={font.caption}
+      tone="text2"
+      style={{ textAlign: 'center', paddingBottom: space.s, fontVariant: ['tabular-nums'] }}
+    >
+      {formatChatDate(at, Date.now(), language)}
+    </T>
+  )
+}
+
 /**
  * Selecting a message's text uses the system's own selection in the native Markdown view, with Quote, New thread, Ask
  * aside and More beside Copy, as on the desktop. "More" offers the whole message's actions. Where there is no native view
  * (the web build), a long press opens those actions instead.
  */
 export function MessageActions({
+  at,
   text,
   from,
   seq,
@@ -613,6 +632,7 @@ export function MessageActions({
   via,
   children,
 }: {
+  at?: number
   text: string
   from: 'user' | 'assistant'
   seq?: number
@@ -639,7 +659,7 @@ export function MessageActions({
   const open = () => {
     if (!text.trim()) return
     if (latestMenu.current?.openActions) {
-      latestMenu.current.openActions({ text, from, seq, files, via })
+      latestMenu.current.openActions({ at, text, from, seq, files, via })
       return
     }
     const actions: [string, () => void][] = [[say('Copy'), () => void copyText(text)]]
@@ -894,9 +914,8 @@ export function TranscriptItemView({ item, chat, meta }: { item: TranscriptItem;
   )
 }
 
-/** The row under a message: its time, Copy and More (⋯) (or Edit for outbox); one height in every state. */
+/** The row under a message: Copy and More (⋯) (or Edit for outbox); one height in every state. Its time is told by the message's menu, under the turn's group time. */
 export const MessageFooter = memo(function MessageFooter({
-  at,
   text,
   copyLabel,
   end = false,
@@ -904,7 +923,6 @@ export const MessageFooter = memo(function MessageFooter({
   onEdit,
   onMore,
 }: {
-  at?: number
   text: string
   copyLabel: string
   /** Lined up at the right, under the person's own bubble. */
@@ -918,20 +936,12 @@ export const MessageFooter = memo(function MessageFooter({
   onMore?: () => void
 }) {
   const say = useSay()
-  const language = useAppLanguage()
   const [copied, setCopied] = useState(false)
   useEffect(() => {
     if (!copied) return
     const timer = setTimeout(() => setCopied(false), 2000)
     return () => clearTimeout(timer)
   }, [copied])
-  const time = at
-    ? new Date(at).toLocaleTimeString(language === 'id' ? 'id-ID' : 'en-US', {
-        hour: 'numeric',
-        minute: '2-digit',
-        hour12: language === 'en',
-      })
-    : ''
   return (
     <View
       style={{
@@ -951,11 +961,6 @@ export const MessageFooter = memo(function MessageFooter({
         status
       ) : (
         <>
-          {time ? (
-            <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
-              {time}
-            </T>
-          ) : null}
           <IconButton
             icon={copied ? Check : Copy}
             tone={copied ? 'ok' : 'text2'}
@@ -984,22 +989,21 @@ export const MessageFooter = memo(function MessageFooter({
   )
 })
 
-/** Under a turn's last answer: its time, Copy and More (⋯). */
+/** Under a turn's last answer: Copy and More (⋯). */
 function ReplyFooter({ at, text, seq }: { at?: number; text: string; seq?: number }) {
   const say = useSay()
   const menu = useContext(MessageMenu)
   const showMore = !!menu && hasMoreMessageActions({ text, from: 'assistant', seq }, menuActionContext(menu))
   return (
     <MessageFooter
-      at={at}
       text={text}
       copyLabel={say('Copy reply')}
-      onMore={showMore ? () => menu.openActions?.({ text, from: 'assistant', seq }) : undefined}
+      onMore={showMore ? () => menu.openActions?.({ at, text, from: 'assistant', seq }) : undefined}
     />
   )
 }
 
-/** The person's own message: its time, Copy and More (⋯) with Change message and the rest. */
+/** The person's own message: Copy and More (⋯) with Change message and the rest. */
 function UserFooter({
   at,
   text,
@@ -1019,10 +1023,9 @@ function UserFooter({
   return (
     <MessageFooter
       end
-      at={at}
       text={text}
       copyLabel={say('Copy message')}
-      onMore={showMore ? () => menu.openActions?.({ text, from: 'user', seq, files, via }) : undefined}
+      onMore={showMore ? () => menu.openActions?.({ at, text, from: 'user', seq, files, via }) : undefined}
     />
   )
 }
@@ -1166,6 +1169,7 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
         if (via && sender.kind === 'person')
           return (
             <MessageActions
+              at={item.at || undefined}
               text={sender.text ?? item.text}
               from="user"
               seq={item.seq}
@@ -1187,7 +1191,7 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
           )
       }
       return (
-        <MessageActions text={item.text} from="user" seq={item.seq} files={item.attachments}>
+        <MessageActions at={item.at || undefined} text={item.text} from="user" seq={item.seq} files={item.attachments}>
           <UserBubble text={item.text} attachments={item.attachments} chat={chat} waiting={meta?.waiting} />
           {item.raw ? <SentContextChips raw={item.raw} computer={chat.computerId} /> : null}
           {meta?.userFooter ?? <UserFooter at={item.at} text={item.text} seq={item.seq} files={item.attachments} />}
@@ -1199,7 +1203,12 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       )
     case 'text':
       return (
-        <MessageActions text={item.text} from="assistant" seq={meta?.streaming ? undefined : item.seq}>
+        <MessageActions
+          at={item.at || undefined}
+          text={item.text}
+          from="assistant"
+          seq={meta?.streaming ? undefined : item.seq}
+        >
           <Markdown text={item.text} streaming={meta?.streaming} fresh={meta?.fresh} />
           {meta?.footer && !meta.streaming ? <ReplyFooter at={item.at} text={item.text} seq={item.seq} /> : null}
         </MessageActions>
@@ -3623,7 +3632,7 @@ function QuestionPrompt({ item, chatId }: { item: QuestionItem; chatId: string }
             {many ? say('{0} questions for you', { 0: item.questions.length }) : say('Question for you')}
           </T>
         </View>
-        <T size={font.body} numberOfLines={3} style={{ lineHeight: 21 }}>
+        <T size={font.body} numberOfLines={3}>
           {asked}
         </T>
         {rest.length ? (

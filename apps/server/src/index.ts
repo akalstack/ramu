@@ -2277,6 +2277,7 @@ const mergeWaits = new MergeWaits(
 pullRequestWrites.merges = mergeWaits
 mergeWaits.updated = (wait) => pullRequestWrites.held(wait)
 agents.awaitsMerge = (taskId) => mergeWaits.holdsFor(taskId)
+agents.awaitsWatchedChecks = (id) => pullRequestWatches.awaitsChecks(id)
 mergeWaits.merged = (place, url, base) => {
   pullRequestIndex.invalidate(place.repoId)
   void pullRequestIndex.tick()
@@ -3112,6 +3113,9 @@ const channels = new ChannelService(
   },
   () => send('channels:changed', null),
   channelLanguage,
+  undefined,
+  undefined,
+  (name, bytes) => attachmentStore.save(name, bytes),
 )
 // Work asked in a channel conversation gets its answer there, which is its notice.
 mobilePush.originOf = (sessionId) => channels.originOf(sessionId)

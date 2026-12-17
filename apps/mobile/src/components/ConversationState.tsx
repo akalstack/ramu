@@ -60,7 +60,7 @@ export function ConversationState({
         {offline ? say('{0} is not reachable', { 0: hostName }) : say('This conversation could not load')}
       </T>
       {offline || error ? (
-        <T tone="text2" size={font.control} style={{ textAlign: 'center', lineHeight: 19 }}>
+        <T tone="text2" size={font.control} style={{ textAlign: 'center' }}>
           {offline ? say('This conversation opens by itself once the host is back.') : error}
         </T>
       ) : null}

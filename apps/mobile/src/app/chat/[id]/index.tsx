@@ -51,7 +51,6 @@ import {
 } from '../../../icons'
 import { control, font, radius, slopFor, space, useTheme } from '../../../theme'
 import { ThreadSplit } from '../../../components/SplitPane'
-import { useInDetailPane } from '../../../components/paneContext'
 import { ChatFindBar, FIND_BAR_HEIGHT } from '../../../components/ChatFindBar'
 import { quoteNeedles } from '../../../runtime/textMark'
 import { useBackgroundWork } from '../../../runtime/backgroundWork'
@@ -81,7 +80,14 @@ import { handOverAside } from '../../../runtime/asideQuestion'
 import { commitAndPush, pushBranch } from '../../../runtime/gitQuick'
 import { chooseCommitBranch } from '../../../runtime/commitBranchPrompt'
 import { STANDALONE, providerNames } from '../../../runtime/types'
-import { Header, HeaderButton, HeaderMenu, Screen, PageKeyboardLegendList } from '../../../components/Screen'
+import {
+  Header,
+  HeaderButton,
+  HeaderMenu,
+  Screen,
+  PageKeyboardLegendList,
+  useFloatingHeaderInset,
+} from '../../../components/Screen'
 import type { LegendListRef } from '@legendapp/list/react-native'
 import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
@@ -143,6 +149,8 @@ import { foldAll, turnFoldStep, type TurnMark } from '@ramu/shared/chat/openFold
 import { newestTurn, openKeysOf, turnRows } from '../../../runtime/openFolds'
 import { AsideNotice } from '../../../components/AsideNotice'
 import { NextWaitingPill } from '../../../components/NextWaiting'
+import { FLOATING_PILL_HEIGHT } from '../../../components/FloatingPill'
+import { feedEndInset, pillRowHeight } from '../../../runtime/feedEnd'
 import { ApprovalSheet } from '../../../components/ApprovalSheet'
 import { pendingApproval } from '../../../runtime/approvals'
 import { ThreadGoal } from '../../../components/ThreadGoal'
@@ -158,7 +166,7 @@ import { rowEmphasis, rowStateWord } from '@ramu/shared/chat/threadRowFact'
 import { ImageGalleryProvider } from '../../../components/ImageGallery'
 import { RunCommandProvider } from '../../../runtime/runCommand'
 import { Button, ConnectionDot, SHEET_SETTLE_MS, Sheet, T, tap } from '../../../components/ui'
-import { BottomFade, Glass, TopFade } from '../../../components/Glass'
+import { BottomFade, Glass } from '../../../components/Glass'
 import { ComposerDock, KeyboardLift, useKeyboardHeight } from '../../../components/Keyboard'
 import { useSendScroll } from '../../../components/sendScroll'
 import { OutboxFooter, outboxDelivering } from '../../../components/Outbox'
@@ -437,6 +445,8 @@ function ChatView({
   const reducedMotion = useReducedMotion()
   const [away, setAway] = useState(false)
   const [scrolled, setScrolled] = useState(false)
+  // The header floats over the transcript, which starts below it and scrolls under it.
+  const headerInset = useFloatingHeaderInset()
   const [composerHeight, setComposerHeight] = useState(120)
   const ios = Platform.OS === 'ios'
   // Pulling down at the top reads this thread again from the host, the whole of it, as opening it fresh would.
@@ -455,10 +465,12 @@ function ChatView({
    * screen works out no offsets of its own.
    */
   const endInset = useSharedValue(120 + FEED_END_GAP)
+  const [nextShown, setNextShown] = useState(false)
   const onComposerLayout = (height: number) => {
     setComposerHeight(height)
-    endInset.set(height + FEED_END_GAP)
+    endInset.set(feedEndInset({ composerHeight: height, pillRow, endGap: FEED_END_GAP }))
   }
+
   // The step to the next thread waiting, kept by its pill, for a hardware keyboard's Command-Enter.
   const nextWaitingGo = useRef<(() => void) | null>(null)
   // Send empties a box of several lines: the end moves down with it at once, not a few frames later when the box has
@@ -470,7 +482,6 @@ function ChatView({
   // (KeyboardLift lifts the box by the same amount). Android reports the keys without the navigation bar.
   const keyboardSlack = ios ? Math.max(0, insets.bottom - space.s) : -space.s
   const keyboard = useKeyboardHeight()
-  const inPane = useInDetailPane()
   // A thread left mid-scroll must not leave updates held for the next one.
   useEffect(() => () => scrollBusy.set(false), [])
   const toEnd = (animated: boolean) => scroll.current?.scrollToEnd({ animated: animated && !reducedMotion })
@@ -1233,6 +1244,16 @@ function ChatView({
       chat?.id ?? '',
       chat?.items?.length && computer?.status === 'connecting' ? 'reconnecting' : null,
     ) !== null
+  // Next or Catching up takes a row over the box; the list's end includes it so the last line is never covered.
+  const pillRow = pillRowHeight(
+    FLOATING_PILL_HEIGHT,
+    space.s,
+    nextShown || syncShown || reconnectShown || (jump?.chat === id && !!jump.reading),
+  )
+  useEffect(() => {
+    endInset.set(feedEndInset({ composerHeight, pillRow, endGap: FEED_END_GAP }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only the pill row changing moves the end here
+  }, [pillRow])
   if (!chat) {
     const missing = missingThread(listedOn.status, listedOn.read, lookup)
     return (
@@ -1877,6 +1898,8 @@ function ChatView({
       <ApprovalsAboveComposer.Provider value>
         <Screen covered={!contentScreenFocused}>
           <Header
+            floating
+            scrolled={scrolled}
             align="left"
             back
             title={chat.title}
@@ -2266,7 +2289,7 @@ function ChatView({
                           ) : undefined
                         }
                         style={{ flex: 1 }}
-                        contentContainerStyle={{ padding: space.l }}
+                        contentContainerStyle={{ padding: space.l, paddingTop: space.l + headerInset }}
                         onScroll={(event) => {
                           const { contentOffset, contentSize, layoutMeasurement, contentInset } = event.nativeEvent
                           settleReveal()
@@ -2319,16 +2342,6 @@ function ChatView({
                       />
                     </RevealOpened.Provider>
                   </ImageGalleryProvider>
-                  {/* A quiet line under the header while the thread catches up, over the list rather than in it, so the
-                    conversation does not move when it goes. */}
-                  {(jump?.chat === id && jump.reading) || syncShown || reconnectShown ? (
-                    <View pointerEvents="none" style={{ position: 'absolute', top: space.xs, left: 0, right: 0 }}>
-                      <SyncLine
-                        label={jump?.chat === id && jump.reading ? jumpLoadingText(tr) : undefined}
-                        reconnecting={reconnectShown ? (computer?.name ?? '') : undefined}
-                      />
-                    </View>
-                  ) : null}
                   {/* Covers the transcript while it settles at its end, then fades away; the composer stays above it. */}
                   <OpeningCover
                     visible={!revealed}
@@ -2337,12 +2350,10 @@ function ChatView({
                     top={0}
                     bottom={composerHeight}
                   />
-                  {/* Beside the thread list the header is part of the page, and a fade from the top would wash it out. */}
-                  {ios || inPane ? null : <TopFade belowBar visible={scrolled} color={c.page} />}
                   {finding ? (
                     <ChatFindBar
                       rows={pageRows}
-                      top={space.s}
+                      top={headerInset}
                       onJump={jumpToMatch}
                       onClose={() => {
                         setFinding(false)
@@ -2388,6 +2399,7 @@ function ChatView({
                         </Glass>
                       ) : (
                         <Composer
+                          resting={away}
                           onClearing={onComposerClearing}
                           onSendNext={() => nextWaitingGo.current?.()}
                           activity={
@@ -2698,7 +2710,7 @@ function ChatView({
                       )}
                     </ComposerDock>
                     {/* One centered row floating just above the message box: Next, then Scroll to latest on its right, one
-                      height, so neither stacks over the other and the transcript never moves for them. */}
+                      height, so neither stacks over the other; the list's end clears the pills (feedEndInset). */}
                     <View
                       pointerEvents="box-none"
                       style={{
@@ -2712,8 +2724,20 @@ function ChatView({
                         gap: space.s,
                       }}
                     >
+                      {/* Catching up: a quiet pill first in the row, so it never overlaps Next or Scroll to latest. */}
+                      {(jump?.chat === id && jump.reading) || syncShown || reconnectShown ? (
+                        <SyncLine
+                          label={jump?.chat === id && jump.reading ? jumpLoadingText(tr) : undefined}
+                          reconnecting={reconnectShown ? (computer?.name ?? '') : undefined}
+                        />
+                      ) : null}
                       {chat.taskId && !chat.pending ? (
-                        <NextWaitingPill host={chat.computerId} taskId={chat.taskId} goRef={nextWaitingGo} />
+                        <NextWaitingPill
+                          host={chat.computerId}
+                          taskId={chat.taskId}
+                          goRef={nextWaitingGo}
+                          onShown={setNextShown}
+                        />
                       ) : null}
                       <Presence visible={away} fade={false}>
                         <NativePressable

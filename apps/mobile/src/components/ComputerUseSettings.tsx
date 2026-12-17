@@ -76,12 +76,8 @@ export function ComputerUseSettings({ hostId }: { hostId: string }) {
       if (live.current) setBusy(false)
     }
   }
-  if (!online)
-    return (
-      <T tone="text2" style={{ padding: space.xl, textAlign: 'center' }}>
-        {say('This computer is not reachable, so Computer use cannot be shown.')}
-      </T>
-    )
+  // A host that is down is said once, by the page.
+  if (!online) return null
   if (!status && !error) return <LoadingLine style={{ margin: space.xl }} />
   if (!status)
     return (
@@ -94,7 +90,7 @@ export function ComputerUseSettings({ hostId }: { hostId: string }) {
       <SectionLabel>{say('Computer use')}</SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
         <View style={{ padding: space.l }}>
-          <T size={font.caption} tone="text2" style={{ lineHeight: 18 }}>
+          <T size={font.caption} tone="text2">
             {say(runtimeHelp(status))}
           </T>
         </View>
@@ -103,7 +99,7 @@ export function ComputerUseSettings({ hostId }: { hostId: string }) {
             <Divider inset={space.l} />
             <View style={{ padding: space.l }}>
               <T weight="500">{say('App control')}</T>
-              <T size={font.caption} tone="text2" style={{ marginTop: 4, lineHeight: 18 }}>
+              <T size={font.caption} tone="text2" style={{ marginTop: 4 }}>
                 {say(appControlHelp(status))}
               </T>
             </View>
@@ -193,7 +189,7 @@ function Readiness({ title, value }: { title: string; value: PlatformReadiness }
     <View style={{ padding: space.l, gap: 4 }}>
       <T weight="500">{value.unsupported ? title : `${title} · ${say(value.ready ? 'Ready' : 'Needs setup')}`}</T>
       {value.unsupported ? (
-        <T size={font.caption} tone="text2" style={{ lineHeight: 18 }}>
+        <T size={font.caption} tone="text2">
           {say(value.unsupported)}
         </T>
       ) : null}
@@ -201,7 +197,7 @@ function Readiness({ title, value }: { title: string; value: PlatformReadiness }
         const fix = testDeviceFix(entry.item)
         return (
           <View key={entry.item} style={{ gap: 4 }}>
-            <T size={font.caption} tone="text2" style={{ lineHeight: 18 }}>
+            <T size={font.caption} tone="text2">
               {say(entry.name)}: {entry.fix}
             </T>
             {fix?.kind === 'link' ? (
@@ -310,7 +306,7 @@ export function TestDeviceSettings({ hostId }: { hostId: string }) {
     await load()
     if (live.current) setBusy(false)
   }
-  if (!online) return <Hint>{say('Connect to this host to see its test devices.')}</Hint>
+  if (!online) return null
   if (!status) return error ? <Hint>{error}</Hint> : null
   const platforms = (['ios', 'android'] as const).filter(
     (platform) => status[platform].ready && status.models[platform].length,
@@ -361,7 +357,7 @@ export function TestDeviceSettings({ hostId }: { hostId: string }) {
           <>
             <Divider inset={space.l} />
             <View style={{ padding: space.l, gap: space.s }}>
-              <T size={font.caption} tone="text2" style={{ lineHeight: 18 }}>
+              <T size={font.caption} tone="text2">
                 {say('Installs Simlock and agent-device in Ramu’s tools folder. No Homebrew, nothing system-wide.')}
               </T>
               <Button
@@ -435,7 +431,7 @@ export function TestDeviceSettings({ hostId }: { hostId: string }) {
                       {point.name}
                     </T>
                     {point.stale ? (
-                      <T size={font.caption} tone="text2" style={{ lineHeight: 18 }}>
+                      <T size={font.caption} tone="text2">
                         {say('Cannot be used now: {0}. Threads get a new device instead.', { 0: point.stale })}
                       </T>
                     ) : null}

@@ -21,7 +21,7 @@ export function ScopeList({ host }: { host: ForgeService }) {
         {say('Permissions Ramu uses')}
       </T>
       {FORGE_SCOPES[host].map((entry) => (
-        <T key={entry.scope} size={font.caption} tone="text2" style={{ lineHeight: 18 }}>
+        <T key={entry.scope} size={font.caption} tone="text2">
           <T size={font.caption} weight="600">
             {entry.scope}
           </T>

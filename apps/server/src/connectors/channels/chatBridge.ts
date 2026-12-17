@@ -3,6 +3,7 @@ import {
   type ActionPlace,
   type AgentEvent,
   type AgentSessionInfo,
+  type Attachment,
   type MessageOrigin,
 } from '@ramu/shared/types'
 import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
@@ -76,6 +77,8 @@ export interface ChannelHost {
     text: string,
     origin: MessageOrigin,
     conversation: Conversation,
+    /** Files the message came with, already kept as attachments. */
+    attachments?: Attachment[],
   ): Promise<{ sessionId: string; after: number }>
   /** The conversation's own thread, made with no project the first time. */
   conversationThread(conversation: Conversation): Promise<string>
@@ -90,6 +93,7 @@ export interface ChannelHost {
     channel: { id: string; name: string },
     /** The sender, so the request shows as theirs and not as the person's. */
     origin: MessageOrigin,
+    attachments?: Attachment[],
   ): Promise<{ taskId: string; sessionId: string }>
   /** Sends a message on to a thread already working, such as an edit of its request; its answer comes after `after`. */
   toThread(sessionId: string, text: string, origin: MessageOrigin): Promise<{ after: number }>
@@ -168,7 +172,12 @@ export class ChatBridge implements ChannelHost {
     releaseConversationThreads(this.db, channelId)
   }
 
-  async toConversation(text: string, origin: MessageOrigin, conversation: Conversation) {
+  async toConversation(
+    text: string,
+    origin: MessageOrigin,
+    conversation: Conversation,
+    attachments: Attachment[] = [],
+  ) {
     const taskId = await this.conversationThread(conversation)
     this.workspace.setDone(taskId, false)
     const session = this.agents
@@ -181,7 +190,7 @@ export class ChatBridge implements ChannelHost {
         taskId,
         text,
         undefined,
-        undefined,
+        attachments.map((file) => file.id),
         undefined,
         origin,
       ])) as AgentSessionInfo
@@ -190,7 +199,7 @@ export class ChatBridge implements ChannelHost {
     await this.rollIfDue(session.id)
     const after = this.revision(session.id)
     // The owner's own request: it may start a turn like a message typed in the app, but keeps where it came from.
-    await this.agents.submit(session.id, text, 'queue', [], undefined, true, origin)
+    await this.agents.submit(session.id, text, 'queue', attachments, undefined, true, origin)
     return { sessionId: session.id, after }
   }
 
@@ -240,7 +249,13 @@ export class ChatBridge implements ChannelHost {
     if (earlierDay || full) await this.agents.startFresh(sessionId)
   }
 
-  async readOnlyThread(title: string, brief: string, channel: { id: string; name: string }, origin: MessageOrigin) {
+  async readOnlyThread(
+    title: string,
+    brief: string,
+    channel: { id: string; name: string },
+    origin: MessageOrigin,
+    attachments: Attachment[] = [],
+  ) {
     const task = await this.workspace.createTask({ projectId: NO_PROJECT, title, mode: 'current' })
     markReadOnly(this.db, task.id)
     markChannelThread(this.db, task.id, channel)
@@ -248,7 +263,7 @@ export class ChatBridge implements ChannelHost {
       task.id,
       brief,
       undefined,
-      undefined,
+      attachments.map((file) => file.id),
       undefined,
       origin,
     ])) as AgentSessionInfo

@@ -14,7 +14,7 @@ export function PullRequestReady({ task, repoId }: { task: Task; repoId: string 
   const verified = !!task.lifecycle?.verified
   return (
     <section
-      className="my-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-(--radius-s) border border-line px-3 py-2 text-control"
+      className="my-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-(--radius-m) bg-fill px-3 py-2 text-control"
       aria-label={t('Ready for a pull request')}
       data-pull-request-ready
     >

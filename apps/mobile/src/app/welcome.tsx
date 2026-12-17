@@ -190,7 +190,7 @@ function Heading({ title, body }: { title: string; body?: string }) {
         {title}
       </T>
       {body ? (
-        <T tone="text2" style={{ textAlign: 'center', lineHeight: 22, maxWidth: 360 }}>
+        <T tone="text2" style={{ textAlign: 'center', maxWidth: 360 }}>
           {body}
         </T>
       ) : null}
@@ -277,7 +277,7 @@ function Note({ icon: Icon, children }: { icon: typeof Monitor; children: ReactN
       }}
     >
       <Icon size={16} color={c.text2} style={{ marginTop: 2 }} />
-      <T size={font.control} tone="text2" style={{ flex: 1, lineHeight: 19 }}>
+      <T size={font.control} tone="text2" style={{ flex: 1 }}>
         {children}
       </T>
     </View>

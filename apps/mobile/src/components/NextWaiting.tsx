@@ -1,4 +1,4 @@
-import { useRef, type RefObject } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 import { View, type StyleProp, type ViewStyle } from 'react-native'
 import { Pressable as NativePressable } from 'react-native-gesture-handler'
 import { useLocalSearchParams, useRouter } from 'expo-router'
@@ -9,28 +9,31 @@ import { waitingOrder } from '../runtime/nextWaiting'
 import { useTriageItems } from '../runtime/needsYouWaiting'
 import { threadRoute } from '../runtime/splitLayout'
 import { useLatestStore, useStore } from '../runtime/store'
-import { control, font, radius, slopFor, space, useTheme } from '../theme'
-import { Glass } from './Glass'
+import { font, slopFor, useTheme } from '../theme'
+import { FLOATING_PILL_HEIGHT, FloatingPill } from './FloatingPill'
 import { PressGrow } from './Motion'
 import { T, tap } from './ui'
 
-const HEIGHT = control.floating
+const HEIGHT = FLOATING_PILL_HEIGHT
 
 /**
  * Over the transcript, once the thread on screen no longer waits on the person and others do: opens the next thread
- * that needs them, across hosts, in Needs you's order, with how many wait. It floats, so the transcript never moves
- * for it. `goRef` holds the step to the next one, so a hardware keyboard's Command-Enter can send and move on.
+ * that needs them, across hosts, in Needs you's order, with how many wait. It floats over the box and the
+ * transcript's end makes room for it (`onShown`). `goRef` holds the step to the next one, so a hardware keyboard's Command-Enter can send and move on.
  */
 export function NextWaitingPill({
   host,
   taskId,
   style,
   goRef,
+  onShown,
 }: {
   host: string
   taskId: string
   style?: StyleProp<ViewStyle>
   goRef?: RefObject<(() => void) | null>
+  /** Whether the pill is on screen, so the transcript's end can make room for it. */
+  onShown?: (shown: boolean) => void
 }) {
   const say = useSay()
   const { c } = useTheme()
@@ -51,7 +54,12 @@ export function NextWaitingPill({
         )
     : null
   if (goRef) goRef.current = go
-  if (waits || !go) return null
+  const shown = !waits && !!go
+  useEffect(() => {
+    onShown?.(shown)
+    return () => onShown?.(false)
+  }, [shown, onShown])
+  if (!shown) return null
   const phrase = nextWaitingPhrase(others, chats)
   const label = say(phrase.text, phrase.values)
   return (
@@ -67,22 +75,12 @@ export function NextWaitingPill({
       >
         {({ pressed }) => (
           <PressGrow pressed={pressed}>
-            <Glass floating radius={radius.full}>
-              <View
-                style={{
-                  height: HEIGHT,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: space.xs,
-                  paddingHorizontal: space.m,
-                }}
-              >
-                <T size={font.control} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
-                  {label}
-                </T>
-                <ArrowRight size={14} color={c.text2} />
-              </View>
-            </Glass>
+            <FloatingPill>
+              <T size={font.control} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
+                {label}
+              </T>
+              <ArrowRight size={14} color={c.text2} />
+            </FloatingPill>
           </PressGrow>
         )}
       </NativePressable>

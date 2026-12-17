@@ -96,6 +96,7 @@ export function TranscriptList({
   layout = 'thread',
   conversation,
   onEarlier,
+  onAway,
 }: {
   rows: TranscriptRow[]
   header: ReactNode
@@ -118,6 +119,8 @@ export function TranscriptList({
    * end asks, so a thread opened at its end stays on its last page.
    */
   onEarlier?: () => void
+  /** Told whether the reader has scrolled away from the end, so the message box can rest while they read history. */
+  onAway?: (away: boolean) => void
 }) {
   useLanguage()
   const list = useRef<LegendListRef | null>(null)
@@ -126,6 +129,10 @@ export function TranscriptList({
   const [following, setFollowing] = useState(opening.end)
   const [away, setAway] = useState(false)
   const [ready, setReady] = useState(false)
+  useEffect(() => {
+    onAway?.(away)
+    return () => onAway?.(false)
+  }, [away, onAway])
   const landed = useRef(false)
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
   const [touched, setTouched] = useState<string[]>([])
@@ -467,7 +474,7 @@ export function TranscriptList({
         tabIndex={0}
         aria-label={translate('Conversation')}
         // Hidden until it has landed where it opens, so the jump there is never seen.
-        className={`w-full flex-1 min-h-0 min-w-0 overscroll-contain contain-content ${LATEST_BUTTON_BAND_CLASS} ${place.viewport} ${ready ? '' : 'invisible'}`}
+        className={`w-full flex-1 min-h-0 min-w-0 overscroll-contain contain-content ${LATEST_BUTTON_BAND_CLASS} ${place.viewport} transition-opacity duration-(--enter-duration) ease-(--ease) ${ready ? '' : 'invisible opacity-0'}`}
       />
       <ScrollToLatestButton working={working} active={away} onClick={() => toEnd(scrollMotion())} />
     </OpenRows.Provider>

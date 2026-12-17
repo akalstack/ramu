@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { FlatList, KeyboardAvoidingView, Modal, Pressable, ScrollView, View } from 'react-native'
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { folderOfPath, folderRows } from '@ramu/shared/review/folderList'
@@ -8,6 +8,7 @@ import { TOUCH_TARGET, font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { Button, IconButton, T, TextField, tap } from './ui'
 import { ReadableColumn } from './ReadableColumn'
+import { showToast } from '../runtime/toast'
 
 export interface ReviewFile {
   /** Unique in the review. */
@@ -230,6 +231,11 @@ interface Props {
  * and next, a Viewed tick that moves on, and the list of files to jump through.
  */
 export function FileReview(props: Props) {
+  const { c } = useTheme()
+  // The last file stays drawn while the modal slides away: unmounting it first left the native modal empty, white, for
+  // the length of the dismissal.
+  const last = useRef<string | null>(null)
+  if (props.current !== null) last.current = props.current
   return (
     <Modal
       visible={props.current !== null}
@@ -237,7 +243,9 @@ export function FileReview(props: Props) {
       presentationStyle="fullScreen"
       onRequestClose={() => props.onCurrent(null)}
     >
-      <SafeAreaProvider>{props.current !== null ? <FileReviewBody {...props} /> : null}</SafeAreaProvider>
+      <SafeAreaProvider style={{ backgroundColor: c.surface }}>
+        {last.current !== null ? <FileReviewBody {...props} current={last.current} /> : null}
+      </SafeAreaProvider>
     </Modal>
   )
 }
@@ -269,6 +277,11 @@ export function FileReviewBody({ files, current, onCurrent, onViewed, renderFile
       key,
     )
     if (next !== null) onCurrent(next)
+    else {
+      // The last file to check: the review is done, so it closes on the pull request.
+      showToast(say('All files viewed'), undefined, { success: true })
+      onCurrent(null)
+    }
   }
   const step = (delta: -1 | 1) => {
     const target = ordered[index + delta]

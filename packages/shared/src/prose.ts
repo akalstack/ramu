@@ -31,7 +31,7 @@ interface ProseScale {
 export const PROSE: Readonly<Record<ProseDensity, ProseScale>> = {
   reply: {
     size: 'body',
-    leading: 1.62,
+    leading: 1.4,
     blockGap: 0.75,
     itemGap: 0.3,
     headingGap: 1.45,
@@ -42,7 +42,7 @@ export const PROSE: Readonly<Record<ProseDensity, ProseScale>> = {
   },
   compact: {
     size: 'control',
-    leading: 1.5,
+    leading: 1.4,
     blockGap: 0.6,
     itemGap: 0.2,
     headingGap: 1,
@@ -53,7 +53,7 @@ export const PROSE: Readonly<Record<ProseDensity, ProseScale>> = {
   },
   document: {
     size: 'body',
-    leading: 1.65,
+    leading: 1.5,
     blockGap: 0.86,
     itemGap: 0.25,
     headingGap: 1.45,

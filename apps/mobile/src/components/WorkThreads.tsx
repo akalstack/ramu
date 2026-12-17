@@ -8,6 +8,7 @@ import {
   chatsRows,
   identityChoices,
   identityOfProject,
+  inIdentityView,
   splitDone,
   type ChatRowThreads,
   pinnedSplit,
@@ -45,7 +46,6 @@ import type { Chat } from '../runtime/types'
 import { useT } from '../i18n'
 import { Header, HeaderButton, LargeTitle, Screen, useScrolledUnderBar, PageLegendList } from './Screen'
 
-import { HostActivity } from './HostActivity'
 import { WorkPinned } from './WorkPinned'
 import { FloatingActionButton } from './FloatingActionButton'
 import { CHAT_THREAD_INDENT, ChatRow, ChatThreadGuide } from './ChatRow'
@@ -254,10 +254,27 @@ export function WorkThreads() {
   // A project by name, as on the desktop, so the same project on several hosts is one choice.
   const [project, setProject] = useState<string | null>(null)
   const [pickingProject, setPickingProject] = useState(false)
+  // Narrowing by identity, once the shown hosts have two or more. It narrows the whole list (chats, helpers, done and
+  // the status counts), not only the open threads; search still finds every thread.
+  const shownHosts = useMemo(
+    () => (merged ? computers.map((computer) => computer.id) : [selected]),
+    [merged, computers, selected],
+  )
+  const newWork = useNewWork(shownHosts, selected)
+  const identities = useHostsIdentities(shownHosts)
+  const identityList = identityChoices(identities, shownHosts)
+  const identityView = identityList ? (store.drafts?.[IDENTITY_VIEW_KEY] ?? 'all') : 'all'
+  const only = identityView.startsWith('only:') ? identityView.slice(5) : null
   // Archived threads are never listed here: the Archived page has them.
   const onHosts = useMemo(
-    () => chats.filter((x) => !isArchivedThread(x) && (merged || x.computerId === selected)),
-    [chats, selected, merged],
+    () =>
+      chats.filter(
+        (x) =>
+          !isArchivedThread(x) &&
+          (merged || x.computerId === selected) &&
+          inIdentityView(identityOfProject(identities, x.computerId, x.projectId), only),
+      ),
+    [chats, selected, merged, identities, only],
   )
   const projectList = useMemo(() => projectChoices(onHosts, projects), [onHosts, projects])
   // A project no longer listed (its threads gone, or another host picked) stops narrowing the list.
@@ -279,18 +296,6 @@ export function WorkThreads() {
   // A re-read that finishes at once stays silent, so returning to the app does not flash a line above the list.
   const refreshing = useDelayedStatus('threads', sync === 'refreshing' ? sync : null)
 
-  // Grouping and narrowing by identity, once the shown hosts have two or more; search still finds every thread.
-  const shownHosts = useMemo(
-    () => (merged ? computers.map((computer) => computer.id) : [selected]),
-    [merged, computers, selected],
-  )
-  const newWork = useNewWork(shownHosts, selected)
-  const identities = useHostsIdentities(shownHosts)
-  const identityList = identityChoices(identities, shownHosts)
-  const identityView = identityList ? (store.drafts?.[IDENTITY_VIEW_KEY] ?? 'all') : 'all'
-  const only = identityView.startsWith('only:') ? identityView.slice(5) : null
-  const identityOf = (computerId: string, projectId: string | null | undefined) =>
-    identityOfProject(identities, computerId, projectId)
   // Conversations lead the list under Chats whatever they are doing, so the sections below never list them again.
   const inAppOn = useInAppChat()
   const sort = threadSortOf(store.drafts)
@@ -430,11 +435,7 @@ export function WorkThreads() {
                   : { ...row, gap, key: row.kind },
       )
     }
-    // Narrowed to one identity, threads of another identity's projects leave the list, pinned ones too.
-    const { pinned, unpinned } = pinnedSplit(open, sort, (chat) => {
-      const identity = identityOf(chat.computerId, chat.projectId)
-      return !only || !identity || identity === only
-    })
+    const { pinned, unpinned } = pinnedSplit(open, sort, () => true)
     if (pinned.length) {
       out.push({ key: 'label:pinned', kind: 'label', text: 'Pinned' })
       group(
@@ -869,7 +870,7 @@ export function WorkThreads() {
                 }}
               >
                 <Hourglass size={16} color={c.text2} />
-                <T size={font.control} tone="text2" style={{ flex: 1, lineHeight: 19 }}>
+                <T size={font.control} tone="text2" style={{ flex: 1 }}>
                   {say('Host busy · catching up. This is what it last sent; it answers again by itself.')}
                 </T>
               </View>
@@ -887,7 +888,7 @@ export function WorkThreads() {
                 }}
               >
                 <WifiOff size={16} color={c.text2} />
-                <T size={font.control} tone="text2" style={{ flex: 1, lineHeight: 19 }}>
+                <T size={font.control} tone="text2" style={{ flex: 1 }}>
                   {t.offlineHint}
                 </T>
               </View>
@@ -914,7 +915,7 @@ export function WorkThreads() {
                   <T size={font.control} weight="600">
                     {t.revokedTitle}
                   </T>
-                  <T size={font.control} tone="text2" style={{ lineHeight: 19 }}>
+                  <T size={font.control} tone="text2">
                     {t.revokedHint}
                   </T>
                   <T size={font.control} tone="accent" weight="600">
@@ -975,7 +976,6 @@ export function WorkThreads() {
                   ))}
                 </HScroll>
               ) : null}
-              <HostActivity host={merged ? null : selected} />
             </>
           </>
         }

@@ -49,7 +49,7 @@ Slack uses Socket Mode, so the host needs no public address.
 3. Paste the **Bot User OAuth Token** (`xoxb-…`) and an app-level token with `connections:write` (`xapp-…`) into Ramu.
 4. Send the code to the app in a direct message. That account becomes the **Owner**.
 
-Ramu answers in the Slack thread of the message it was asked about. Sending pictures needs the `files:write` permission: for an app linked before it was in the manifest, add it under **OAuth & Permissions** and reinstall the app.
+Ramu answers in the Slack thread of the message it was asked about. Sending pictures needs the `files:write` permission and reading files people send needs `files:read`: for an app linked before they were in the manifest, add them under **OAuth & Permissions** and reinstall the app. Until `files:read` is added, Ramu tells you in Slack that it could not read a file, and the agent is told a file arrived that it could not open.
 
 ## Linking WhatsApp
 
@@ -100,6 +100,15 @@ Each chat app's card has **Tools**: the MCP servers and skills its threads use, 
 - When adding a server or skill in **Customize**, **Where it works** offers **Everywhere**, a project, or **Only in chat apps**. Everywhere is the default.
 
 A server runs only for the owner's own messages. A **Can ask** sender's thread gets a server only when its **Others can use this too** is on for that chat app, which it is not by default, even for a server available everywhere. The host checks this on every call, whatever the message says. Skills only add instructions, so everyone a chat app answers gets its skills. On the phone, a server's or skill's sheet in **More → Customize** has the same **Where it works** choices.
+
+## Pictures, files and other things people send
+
+Anything you send with a message reaches the agent in the same turn: a picture or file is kept like a file attached in the app (pictures are seen by models that read images, other files are read from their saved path), with its caption as the message. Pictures sent together as an album are one message. A message that replies to another also brings that message's text and files, and a forwarded message says who it came from. A shared location, contact or poll arrives as a line of text. Voice notes and audio are kept as files, but Ramu cannot transcribe them yet, so the agent is told a voice note of so many seconds arrived and asks for it in text. A file that is too large (10 MB, or 100 MB for a video), expired or refused is named to the agent in one line instead of being dropped. Only senders the channel answers cause any download.
+
+- **Telegram:** a bot can fetch files up to 20 MB. In a group the bot sees only messages that mention it or reply to it unless privacy is off (`/setprivacy` in @BotFather).
+- **Slack:** needs the `files:read` bot permission (see above).
+- **Discord:** needs nothing more; Message Content must be on for the caption.
+- **WhatsApp:** files are downloaded through the linked device; WhatsApp removes old media from its servers, so a file opened long after it was sent may not download.
 
 ## Conversation threads
 

@@ -37,6 +37,18 @@ describe('identities on a host', () => {
     })
   })
 
+  it('a chat, which is in no project, acts as the default identity: its logins, notes and author', () => {
+    const { identities, personal, work } = service()
+    expect(identities.forProject(null)?.id).toBe(personal.id)
+    // The host's marker for work in no project resolves the same way, never to a rule's identity.
+    expect(identities.forProject('no-project')?.id).toBe(personal.id)
+    const own = accountKey('provider', 'claude-code', 'work')
+    const shared = accountKey('provider', 'claude-code', 'default')
+    identities.assign(own, [work.id])
+    expect(identities.choose(null, [own, shared], (key) => key)).toEqual([shared])
+    expect(identities.choose('api', [own, shared], (key) => key)).toEqual([own])
+  })
+
   it('a pin moves a project to another identity at once', () => {
     const { identities, personal } = service()
     identities.pin('api', personal.id)

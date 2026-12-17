@@ -58,6 +58,7 @@ import {
   TEXT_SCALE,
   useTheme,
 } from '../theme'
+import { lineHeightFor } from '@ramu/shared/tokens'
 import type { ComputerStatus } from '../runtime/types'
 import { MaterialSheet } from './MaterialSheet'
 import { usePresentation } from '../runtime/usePresentation'
@@ -130,6 +131,7 @@ export function T({
           tap()
           void copyText(value)
         }
+  // The line grows with the size drawn, so both text sizes (the app's and the system's) keep the same leading.
   // `color: undefined` in a passed style would otherwise replace the tone with the platform default (black); drop it.
   const flat = StyleSheet.flatten(style)
   const own =
@@ -146,6 +148,7 @@ export function T({
         {
           color: c[tone],
           fontSize: size * TEXT_SCALE[textSize],
+          lineHeight: lineHeightFor(flat?.fontSize ?? size * TEXT_SCALE[textSize]),
           fontWeight: weight,
           fontFamily: mono ? font.mono : undefined,
         },
@@ -1147,7 +1150,7 @@ function SheetBody({
           scrollEventThrottle={16}
           keyboardShouldPersistTaps="handled"
           bounces={false}
-          style={{ flexGrow: 0 }}
+          style={{ flexGrow: 0, flexShrink: 1 }}
           contentContainerStyle={{ paddingBottom: footer ? 0 : space.m }}
         >
           {children}
@@ -1217,9 +1220,10 @@ function LazyNativeSheet(props: SheetProps & { onDismiss(): void }) {
 
 /** A task surface rather than a bottom drawer: the keyboard resizes its scrollable content. */
 function ScreenSheet({ open, onClose, ...props }: SheetProps) {
+  const { c } = useTheme()
   return (
     <Modal visible={open} presentationStyle="fullScreen" animationType="slide" onRequestClose={onClose}>
-      <SafeAreaProvider>
+      <SafeAreaProvider style={{ backgroundColor: c.window }}>
         <ScreenSheetBody {...props} onClose={onClose} />
       </SafeAreaProvider>
     </Modal>

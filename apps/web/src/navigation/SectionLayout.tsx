@@ -5,7 +5,6 @@ import type { Section } from '@ramu/shared/sections'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { RowButton } from '@/components/row-button'
 import { cn } from 'cn'
-import { t } from '../i18n'
 
 /** The shell's list column, which every section's list is drawn into. */
 const ColumnCtx = createContext<HTMLElement | null>(null)
@@ -139,15 +138,7 @@ export function ListRow({
             {title}
           </span>
           {trailing}
-          {attention ? (
-            <StatusGlyph status="needs-you" size={12} label={null} />
-          ) : (
-            unread && (
-              <span className="size-1.5 flex-none rounded-full bg-muted-foreground">
-                <span className="sr-only">{t('Unread')}</span>
-              </span>
-            )
-          )}
+          {attention && <StatusGlyph status="needs-you" size={12} label={null} />}
         </span>
         {status && <span className="truncate text-caption text-muted-foreground">{status}</span>}
       </span>

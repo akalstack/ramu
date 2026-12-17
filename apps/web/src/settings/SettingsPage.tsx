@@ -47,6 +47,7 @@ import { SearchInput } from '../SearchInput'
 import { pageLabel, searchSettings, type SettingsSearchResult } from '@ramu/shared/settingsSearch'
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useComputers } from '../workspace/computers'
+import { HostUnreachable } from '../workspace/HostUnreachable'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { PermissionNeeded } from './DevicePermissions'
 import { revealFound } from '../lib/revealFound'
@@ -269,6 +270,11 @@ export function SettingsPage({
           : scope.readOnlyHosts.length || scope.permissionHosts.length
             ? 'bg-(--need)'
             : 'bg-ok'
+  // A page whose host is down and has nothing kept to show says so once, in place of the status line and the settings.
+  const down =
+    scope && !scope.loading && !scope.editable
+      ? scope.available.find((computer) => computer.id === scope.target && computer.status !== 'connected')
+      : undefined
   const title = (text: string, hits: number[]) =>
     hits.length ? [...text].map((char, i) => (hits.includes(i) ? <mark key={i}>{char}</mark> : char)) : text
   return (
@@ -386,7 +392,7 @@ export function SettingsPage({
             )}
           </nav>
           <div className="settings-page-main flex min-w-0 flex-1 flex-col">
-            {scope && (statusText || picking || choosingHost) && (
+            {scope && !down && (statusText || picking || choosingHost) && (
               <div
                 className="settings-status flex min-h-8 flex-none flex-nowrap items-center gap-2 border-b border-line px-10 py-1 text-caption text-(--text-3)"
                 role="status"
@@ -476,7 +482,7 @@ export function SettingsPage({
                       onCommit()
                   }}
                 >
-                  {!scope || scope.editable ? (
+                  {down ? null : !scope || scope.editable ? (
                     <div key={scope?.loadKey}>{children}</div>
                   ) : scope.loading ? (
                     <LoadingLine label={t('Loading settings…')} className="p-0" />
@@ -486,6 +492,15 @@ export function SettingsPage({
                     </p>
                   )}
                 </fieldset>
+                {/* Outside the fieldset, which is disabled while the page cannot be edited. */}
+                {down && (
+                  <HostUnreachable
+                    hostId={down.id}
+                    message={t("{0} is not reachable, so its settings can't be shown.", { 0: down.name })}
+                    note={changes > 0 ? t('Choosing another host discards the unsaved change.') : undefined}
+                    onChoose={(id) => (scope!.single ? onPageHost?.(id) : onHost?.(id))}
+                  />
+                )}
               </div>
             </div>
             {error && (

@@ -150,7 +150,6 @@ export function OutboxFooter({
     return (
       <MessageFooter
         end
-        at={item.createdAt}
         text={text}
         copyLabel={say('Copy message')}
         onEdit={!viewOnly && item.state !== 'sending' && item.state !== 'accepted' ? act : undefined}

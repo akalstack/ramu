@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Platform, View } from 'react-native'
+import { View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { PROBLEM_CATEGORY_LABEL, problemBrief, type ProblemSummary } from '@ramu/shared/problems'
 import { ago, useSay } from '../i18n'
@@ -12,7 +12,8 @@ import { LoadingLine } from '../components/LoadingLine'
 import { StatusGlyph } from '../components/StatusGlyph'
 import { Button, InsetGroup, T, TextField } from '../components/ui'
 import { GroupRow } from '../components/ListRow'
-import { CircleAlert } from '../icons'
+import { CircleAlert, Plus } from '../icons'
+import { FLOATING_ACTION_CLEARANCE, FloatingActionButton } from '../components/FloatingActionButton'
 import { useHostChoice } from '../components/SettingsChrome'
 import { PullRefresh } from '../components/PullRefresh'
 import { useHostChanges } from '../runtime/useHostChanges'
@@ -84,19 +85,12 @@ function ProblemLog({ host: chosen, subtitle, sheet }: ReturnType<typeof useHost
       <PageScrollView
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingBottom: Platform.OS === 'android' ? 96 : space.xl * 2, gap: space.m }}
+        contentContainerStyle={{ paddingBottom: FLOATING_ACTION_CLEARANCE, gap: space.m }}
         refreshControl={<PullRefresh refreshing={refreshing} onRefresh={read} />}
         onScroll={edge.onScroll}
         scrollEventThrottle={16}
       >
         <LargeTitle>{say('Problems')}</LargeTitle>
-        <View style={{ paddingHorizontal: space.l }}>
-          <Button
-            kind="secondary"
-            title={say('Report a problem')}
-            onPress={() => router.push({ pathname: '/report', params: host ? { host } : {} })}
-          />
-        </View>
         {state === 'first-load' ? (
           slow ? (
             <LoadingLine label={say('Loading problems…')} />
@@ -183,6 +177,15 @@ function ProblemLog({ host: chosen, subtitle, sheet }: ReturnType<typeof useHost
         )}
       </PageScrollView>
       {sheet}
+      <FloatingActionButton
+        everywhere
+        overSystemBar
+        extended
+        collapsed={edge.scrolled}
+        icon={Plus}
+        label={say('Report a problem')}
+        onPress={() => router.push({ pathname: '/report', params: host ? { host } : {} })}
+      />
     </Screen>
   )
 }

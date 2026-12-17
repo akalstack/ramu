@@ -1,10 +1,11 @@
 import { ChannelNotReady, type ListedChat } from '../src/connectors/channels/transport'
+import { MediaError, type IncomingMedia } from '../src/connectors/channels/media'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { applyInlineUi, type InlineUiActionEvent } from '@ramu/shared/chat/inlineUi'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { ChannelKind, ChatTarget, MessageOrigin } from '@ramu/shared/types'
+import type { Attachment, ChannelKind, ChatTarget, MessageOrigin } from '@ramu/shared/types'
 import { HostCredentialStore } from '../src/credentials/store'
 import { ChannelService, type TransportFactory } from '../src/connectors/channels/service'
 import type {
@@ -63,7 +64,7 @@ class FakeTransport implements ChannelTransport {
 }
 
 class FakeHost implements ChannelHost {
-  chat: { text: string; origin: MessageOrigin; conversation: Conversation }[] = []
+  chat: { text: string; origin: MessageOrigin; conversation: Conversation; attachments?: Attachment[] }[] = []
   threads: { title: string; brief: string; channel: { id: string; name: string } }[] = []
   /** Messages sent on to running threads. */
   followUps: { sessionId: string; text: string }[] = []
@@ -74,8 +75,8 @@ class FakeHost implements ChannelHost {
   resolvedIds: string[] = []
   outcome: Record<string, ReturnType<ChannelHost['progress']>> = {}
   spent = 0
-  async toConversation(text: string, origin: MessageOrigin, conversation: Conversation) {
-    this.chat.push({ text, origin, conversation })
+  async toConversation(text: string, origin: MessageOrigin, conversation: Conversation, attachments?: Attachment[]) {
+    this.chat.push({ text, origin, conversation, ...(attachments?.length ? { attachments } : {}) })
     if (origin.kind === 'channel-message') this.queued.add(origin.detail)
     return { sessionId: 'chat-session', after: 10 + this.chat.length - 1 }
   }
@@ -199,7 +200,7 @@ afterEach(async () => {
   await Promise.all(services.splice(0).map((service) => service.stop()))
 })
 
-function makeService(transports: TransportFactory) {
+function makeService(transports: TransportFactory, saveFile?: (name: string, bytes: Buffer) => Promise<Attachment>) {
   const state = new Map<string, unknown>()
   const secrets = new Map<string, string>()
   const credentials = new HostCredentialStore(async (_service, key) => ({
@@ -216,6 +217,8 @@ function makeService(transports: TransportFactory) {
     () => {},
     () => 'en',
     credentials,
+    undefined,
+    saveFile,
   )
   services.push(service)
   return { service, host, state, secrets }
@@ -384,6 +387,132 @@ describe('typing', () => {
     transport.typed = []
     await service.stop()
     expect(transport.typed).toEqual(['paused 500 after 0'])
+  })
+})
+
+describe('files and media people send', () => {
+  const kept: { name: string; bytes: string }[] = []
+  const save = async (name: string, bytes: Buffer): Promise<Attachment> => {
+    kept.push({ name, bytes: bytes.toString() })
+    return { id: `att-${kept.length}`, name, size: bytes.length, mimeType: 'image/jpeg', path: `/tmp/${name}` }
+  }
+  const media = (over: Partial<IncomingMedia> = {}): IncomingMedia => ({
+    kind: 'image',
+    name: 'photo.jpg',
+    download: async () => Buffer.from('pixels'),
+    ...over,
+  })
+
+  async function owner() {
+    kept.length = 0
+    const transport = new FakeTransport()
+    const made = makeService(() => transport, save)
+    const channel = await made.service.add('telegram', '123456:token-value')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await linkOwner(made.service, channel.id, channel.linkCode!)
+    return { ...made, transport, channel }
+  }
+
+  it('hands a picture with its caption to the thread as an attachment', async () => {
+    const { service, host, channel } = await owner()
+    await service.receive(
+      channel.id,
+      { kind: 'message', message: message({ id: '2', text: 'work on lmesh based on this', media: [media()] }) },
+      NOW,
+    )
+    expect(kept).toEqual([{ name: 'photo.jpg', bytes: 'pixels' }])
+    expect(host.chat[0]!.attachments?.map((file) => file.id)).toEqual(['att-1'])
+    expect(host.chat[0]!.text).toContain('work on lmesh based on this')
+    expect(host.chat[0]!.text).toContain('Attached image "photo.jpg"')
+  })
+
+  it('answers a picture with no caption, and says a voice note could not be transcribed', async () => {
+    const { service, host, channel } = await owner()
+    await service.receive(
+      channel.id,
+      {
+        kind: 'message',
+        message: message({
+          id: '2',
+          text: '',
+          media: [media({ kind: 'voice', name: 'voice.ogg', seconds: 7 }), media({ name: 'a.png' })],
+        }),
+      },
+      NOW,
+    )
+    expect(host.chat).toHaveLength(1)
+    expect(host.chat[0]!.attachments).toHaveLength(2)
+    expect(host.chat[0]!.text).toContain('voice note "voice.ogg" (7 s)')
+    expect(host.chat[0]!.text).toContain('cannot transcribe audio')
+  })
+
+  it('names a file that is too big or refused instead of dropping it, and tells the owner a fix once', async () => {
+    const { service, host, transport, channel } = await owner()
+    const refused = media({
+      kind: 'file',
+      name: 'big.pdf',
+      download: async () => {
+        throw new MediaError('the Slack app lacks the files:read permission', 'Add files:read and reinstall.')
+      },
+    })
+    for (const id of ['2', '3'])
+      await service.receive(
+        channel.id,
+        { kind: 'message', message: message({ id, text: 'see', media: [refused] }) },
+        NOW,
+      )
+    expect(host.chat).toHaveLength(2)
+    expect(host.chat[0]!.attachments).toBeUndefined()
+    expect(host.chat[0]!.text).toContain('The file "big.pdf" arrived but could not be read: the Slack app lacks')
+    expect(transport.sent.filter((entry) => entry.text.includes('Add files:read and reinstall.'))).toHaveLength(1)
+  })
+
+  it('passes shared locations, contacts and forwards on as notes, and keeps quoted pictures apart', async () => {
+    const { service, host, channel } = await owner()
+    await service.receive(
+      channel.id,
+      {
+        kind: 'message',
+        message: message({
+          id: '2',
+          text: '',
+          notes: ['Shared location: 1.5, 2.5', 'Forwarded from Budi'],
+          media: [media({ quoted: true })],
+        }),
+      },
+      NOW,
+    )
+    expect(host.chat[0]!.text).toContain('Shared location: 1.5, 2.5')
+    expect(host.chat[0]!.text).toContain('Forwarded from Budi')
+    expect(host.chat[0]!.text).toContain('from the message it replies to')
+  })
+
+  it('fetches nothing for a sender the channel does not answer', async () => {
+    const { service, host, channel } = await owner()
+    let fetched = false
+    await service.receive(
+      channel.id,
+      {
+        kind: 'message',
+        message: message({
+          id: '2',
+          sender: { id: '777', name: 'Stranger' },
+          conversation: { id: '777', kind: 'direct', name: 'Stranger' },
+          text: 'hi',
+          media: [
+            media({
+              download: async () => {
+                fetched = true
+                return Buffer.from('x')
+              },
+            }),
+          ],
+        }),
+      },
+      NOW,
+    )
+    expect(fetched).toBe(false)
+    expect(host.chat).toHaveLength(0)
   })
 })
 

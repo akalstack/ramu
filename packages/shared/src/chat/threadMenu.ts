@@ -64,7 +64,7 @@ export type ThreadMenuIcon =
   | 'workspace'
   | 'pin'
   | 'unpin'
-  | 'link'
+  | 'copy'
   | 'pull-request'
   | 'schedule'
   | 'model'
@@ -124,7 +124,7 @@ function item(action: ThreadMenuAction, facts: ThreadMenuFacts): ThreadMenuItem 
     case 'pin':
       return facts.pinned ? { action, label: 'Unpin', icon: 'unpin' } : { action, label: 'Pin', icon: 'pin' }
     case 'copy':
-      return { action, label: 'Copy link', icon: 'link' }
+      return { action, label: facts.kind === 'thread' ? 'Copy thread' : 'Copy chat', icon: 'copy' }
     case 'pull-requests':
       return { action, label: 'Pull requests…', icon: 'pull-request' }
     case 'schedule':

@@ -12,6 +12,7 @@ import { SettingsHeader } from '../components/SettingsChrome'
 import { Notice, Segmented } from '../components/ui'
 import { PermissionNeeded } from '../components/DevicePermissions'
 import { PluginBrowse, type CustomizeAsk } from '../components/PluginBrowse'
+import { HostUnreachable } from '../components/HostUnreachable'
 import { ConnectorSettings } from '../components/ConnectorSettings'
 import { McpServers } from '../components/McpServers'
 import { ManagedSkills } from '../components/ManagedSkills'
@@ -57,6 +58,8 @@ export default function CustomizeScreen() {
   const canAdminister = administer?.may ?? null
   // Said once, above the lists it applies to: every part but Skills, whose own changes need only the permission.
   const refused = isOnline(selected) && computer?.access !== 'viewer' && locked
+  // Every part is the host's own, so a host that is down leaves one notice and the other hosts to choose.
+  const down = !!computer && !isOnline(selected) && computer.status !== 'connecting'
   const asked = ask?.section === part ? ask : null
   const taken = () => setAsk(null)
   return (
@@ -87,6 +90,12 @@ export default function CustomizeScreen() {
             ]}
           />
         </View>
+        {down ? (
+          <HostUnreachable
+            hostId={selected}
+            message={say("{0} is not reachable, so Customize can't be shown.", { 0: computer.name })}
+          />
+        ) : null}
         {refused ? (
           <View style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
             <PermissionNeeded computerId={selected} permission="settings" />
@@ -98,7 +107,7 @@ export default function CustomizeScreen() {
             </Notice>
           </View>
         ) : null}
-        {part === 'browse' ? (
+        {!down && part === 'browse' ? (
           <PluginBrowse
             key={`Browse:${selected}`}
             hostId={selected}
@@ -112,16 +121,16 @@ export default function CustomizeScreen() {
             }}
           />
         ) : null}
-        {part === 'connectors' ? (
+        {!down && part === 'connectors' ? (
           <ConnectorSettings key={`ConnectorSettings:${selected}`} hostId={selected} ask={asked} onTaken={taken} />
         ) : null}
-        {part === 'mcp' ? (
+        {!down && part === 'mcp' ? (
           <>
             <McpServers key={`McpServers:${selected}`} hostId={selected} ask={asked} onTaken={taken} />
             <AgentSetupSettings key={`AgentSetup:mcp:${selected}`} hostId={selected} kind="mcp" />
           </>
         ) : null}
-        {part === 'skills' ? (
+        {!down && part === 'skills' ? (
           <>
             <ManagedSkills
               key={`ManagedSkills:${selected}`}

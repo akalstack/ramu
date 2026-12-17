@@ -57,7 +57,7 @@ export function CommandPanel({
   const elapsed = useElapsed(command.startedAt, running && !offline)
   return (
     <aside className={SIDE_PANEL_CLASS} aria-label={t('Command')}>
-      <header className={cn(PANEL_HEADER_CLASS, 'min-h-14 gap-2.5 py-2 [border-bottom:1px_solid_var(--line)]')}>
+      <header className={cn(PANEL_HEADER_CLASS, 'min-h-14 gap-2.5 py-2')}>
         <span
           className="grid size-7 flex-none place-items-center rounded-(--radius-s) bg-accent text-muted-foreground"
           aria-hidden="true"

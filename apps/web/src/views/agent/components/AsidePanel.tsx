@@ -235,7 +235,7 @@ export function AsidePanel({
           variant="ghost"
           size="icon-xs"
           className={ICON_BUTTON_CLASS}
-          aria-label={translate('Close aside')}
+          aria-label={translate('Close')}
           title={translate('Close (Esc)')}
           onClick={onClose}
         >

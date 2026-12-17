@@ -10,6 +10,7 @@ import { countdown, defaultPairUrl, pairQrText } from '@ramu/shared/pairingOffer
 import type { NetworkStatus, PairingOffer } from '@ramu/shared/types'
 import { shareContent } from '../runtime/feedback'
 import { DeviceIcon } from '../components/DeviceIcon'
+import { HostUnreachable } from '../components/HostUnreachable'
 import { PermissionNeeded } from '../components/DevicePermissions'
 import { Header, PageScrollView as ScrollView, Screen } from '../components/Screen'
 import { Hint, RowLabel, TextRow } from '../components/SettingRows'
@@ -121,7 +122,12 @@ export default function Devices() {
     <Screen bg="window">
       <Header modal title={say('Devices')} subtitle={host.name} />
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ paddingBottom: space.xl * 2 }}>
-        {access === 'viewer' ? (
+        {!online && !status ? (
+          <HostUnreachable
+            hostId={host.id}
+            message={say("{0} is not reachable, so its devices can't be shown.", { 0: host.name })}
+          />
+        ) : access === 'viewer' ? (
           <Hint>
             {say('This phone has view-only access to {0}, so its devices are managed elsewhere.', { 0: host.name })}
           </Hint>

@@ -1561,8 +1561,9 @@ test('Android top bars lay leading items in a row, and the main create action fl
       default: { View: 'AnimatedView' },
       useSharedValue: (value) => ({ value }),
       useAnimatedStyle: (style) => style(),
-      withSpring: (value) => value,
+      withTiming: (value) => value,
     },
+    react: { useState: (value) => [value, () => {}], useEffect() {} },
   }
   const android = load('components/FloatingActionButton.tsx', 'android', ui)
   const ios = load('components/FloatingActionButton.tsx', 'ios', ui)
@@ -1575,6 +1576,10 @@ test('Android top bars lay leading items in a row, and the main create action fl
   assert.equal(pressed, 1)
   // Icon only, as Material's FAB; the label is its accessible name.
   assert.ok(!nodes(button).some((node) => node.props?.children === 'New thread'))
+  // A screen's own main action asks for it on iOS too, and can show the label beside the icon.
+  const floating = ios.FloatingActionButton({ ...action, everywhere: true, extended: true })
+  assert.ok(find(floating, 'Pressable'))
+  assert.ok(nodes(floating).some((node) => node.props?.children === 'New thread'))
 })
 
 test('iOS composite titles use a bounded leading item in the native bar', () => {
@@ -1585,7 +1590,7 @@ test('iOS composite titles use a bounded leading item in the native bar', () => 
   assert.equal(options.header, undefined)
   const title = nodes(tree).find((node) => node.props?.children === 'A long thread title')
   const subtitle = nodes(tree).find((node) => node.props?.children === 'host · project')
-  assert.equal(title.props.size, 13)
+  assert.equal(title.props.size, 15)
   assert.equal(title.props.numberOfLines, 2)
   assert.equal(subtitle.props.numberOfLines, 1)
   assert.equal(title.props.style.textAlign, 'left')
@@ -3017,7 +3022,7 @@ for (const os of ['ios', 'android']) {
       [
         'Rename…',
         'Pin',
-        'Copy link',
+        'Copy thread',
         'Pull requests…',
         'Schedule a message…',
         'Follow in chat…',
@@ -3071,6 +3076,7 @@ for (const os of ['ios', 'android']) {
     }
     const labels = { addToMessage: 'Add to message', showInExplorer: 'Show in Explorer' }
     const { FileViewer } = load('components/FileViewer.tsx', os, {
+      './FloatingActionButton': { FloatingActionButton: 'FloatingActionButton', FLOATING_ACTION_CLEARANCE: 0 },
       react: hooks.react,
       'expo-router': {
         useRouter: () => ({ dismissTo: (to) => destinations.push(to), push: (to) => destinations.push(to) }),
@@ -3086,7 +3092,9 @@ for (const os of ['ios', 'android']) {
     await settle()
     render()
     await settle()
-    const button = nodes(render()).find((node) => node.type === 'Button' && node.props.title === labels.addToMessage)
+    const button = nodes(render()).find(
+      (node) => node.type === 'FloatingActionButton' && node.props.label === labels.addToMessage,
+    )
     assert.equal(button.props.disabled, false)
     const adding = button.props.onPress()
     button.props.onPress()
@@ -3134,6 +3142,7 @@ for (const os of ['ios', 'android']) {
       showInExplorer: 'Show in Explorer',
     }
     const { FileViewer } = load('components/FileViewer.tsx', os, {
+      './FloatingActionButton': { FloatingActionButton: 'FloatingActionButton', FLOATING_ACTION_CLEARANCE: 0 },
       react: hooks.react,
       'expo-router': {
         useRouter: () => ({
@@ -3155,7 +3164,9 @@ for (const os of ['ios', 'android']) {
     render()
     await settle()
     const action = () =>
-      nodes(render()).find((node) => node.type === 'Button' && node.props.title === labels.newThreadWithFile)
+      nodes(render()).find(
+        (node) => node.type === 'FloatingActionButton' && node.props.label === labels.newThreadWithFile,
+      )
     await action().props.onPress()
     assert.equal(destinations.length, 0)
     assert.equal(store.drafts['host:new:host:p'], 'Urgent unrelated draft')
@@ -3194,6 +3205,7 @@ test('file previews discard late host reads and an absent standalone binding nev
     },
   }
   const { FileViewer } = load('components/FileViewer.tsx', 'ios', {
+    './FloatingActionButton': { FloatingActionButton: 'FloatingActionButton', FLOATING_ACTION_CLEARANCE: 0 },
     react: hooks.react,
     '../runtime/store': { useStore: () => store },
     '../i18n': { useT: () => ({ fileScopeUnavailable: 'Scope unavailable' }) },
@@ -3214,7 +3226,7 @@ test('file previews discard late host reads and an absent standalone binding nev
     ['b', 'files.explorerBindings'],
   ])
   assert.ok(nodes(tree).some((node) => node.props?.children === 'Scope unavailable'))
-  assert.equal(nodes(tree).find((node) => node.type === 'Button').props.disabled, true)
+  assert.ok(!nodes(tree).some((node) => node.type === 'FloatingActionButton'))
   hooks.dispose()
 })
 
@@ -4598,6 +4610,7 @@ for (const [initial, path] of [
       },
     }
     const { FileViewer } = load('components/FileViewer.tsx', 'ios', {
+      './FloatingActionButton': { FloatingActionButton: 'FloatingActionButton', FLOATING_ACTION_CLEARANCE: 0 },
       react: hooks.react,
       'expo-router': { useRouter: () => ({ dismissTo() {} }) },
       '../runtime/store': { useStore: () => store },
@@ -4612,7 +4625,7 @@ for (const [initial, path] of [
     await settle()
     render()
     await settle()
-    const action = nodes(render()).find((node) => node.type === 'Button')
+    const action = nodes(render()).find((node) => node.type === 'FloatingActionButton')
     assert.equal(action.props.disabled, false)
     action.props.onPress()
     const context = JSON.parse(store.drafts['a:chat:task:context'])[0]
@@ -4647,6 +4660,7 @@ test('a file browsed from New returns to its original composer and keeps its wor
     },
   }
   const { FileViewer } = load('components/FileViewer.tsx', 'android', {
+    './FloatingActionButton': { FloatingActionButton: 'FloatingActionButton', FLOATING_ACTION_CLEARANCE: 0 },
     react: hooks.react,
     'expo-router': {
       useRouter: () => ({
@@ -4676,7 +4690,7 @@ test('a file browsed from New returns to its original composer and keeps its wor
   render()
   await settle()
   await nodes(render())
-    .find((node) => node.type === 'Button')
+    .find((node) => node.type === 'FloatingActionButton')
     .props.onPress()
   assert.deepEqual(JSON.parse(JSON.stringify(destinations)), [
     { pathname: '/new', params: { computer: 'a', project: 'a:p' } },
@@ -4804,7 +4818,8 @@ for (const scenario of ['unsupported', 'folder', 'line']) {
       assert.ok(calls.every((call) => call[1] !== 'git.diff'))
       // Shown as the page's empty state.
       assert.ok(nodes(tree).some((node) => node.type === 'Nothing' && node.props.title === 'No Git in this folder'))
-      assert.equal(find(tree, 'Segmented').props.options.length, 1)
+      // A single tab is not a choice, so a folder without Git has none.
+      assert.ok(!find(tree, 'Segmented'))
     } else {
       const list = find(tree, 'PageLegendList')
       assert.ok(list, 'a Markdown line link opens source so the requested line is visible')
@@ -8070,7 +8085,7 @@ for (const os of ['ios', 'android']) {
     assert.equal(titleOf({ status: 'failed' }).tone, undefined)
     assert.equal(titleOf({ hold: { kind: 'room', host: 'mac', position: 2 } }).tone, undefined)
     assert.deepEqual([titleOf({}).tone, titleOf({}).weight], ['text2', '600'])
-    // Finished and not viewed: the unread dot says it, with no check beside it.
+    // Finished and not viewed: its heavier title says it, with no check beside it.
     assert.ok(!nodes(ChatRow({ chat: placed })).some((node) => node.type === 'StatusGlyph'))
     // Nothing leads a title: it starts at the list's edge, also under a project, and the time has the mark's colour.
     const inset = () => [find(tree, 'Row').props.style].flat(Infinity).find((style) => style?.paddingLeft)?.paddingLeft
@@ -9863,7 +9878,7 @@ for (const os of ['ios', 'android']) {
     calls.length = 0
     store = { ...store, computers: [{ id: 'host', status: 'online', access: 'viewer' }] }
     tree = render()
-    assert.ok(row(tree, 'Copy link'))
+    assert.ok(row(tree, 'Copy thread'))
     for (const label of ['Pin', 'Rename…', 'Archive', 'Delete…']) assert.equal(row(tree, label), undefined)
     pin.props.onPress()
     rename.props.onPress()
@@ -11585,7 +11600,7 @@ for (const os of ['ios', 'android']) {
     const ui = load('components/ui.tsx', os, { '../theme': scaledTheme })
     const button = ui.Button({ title: 'A long translated action' })
     const label = find(button, 'Text')
-    assert.equal(label.props.style.fontSize, theme.font.body * 1.3)
+    assert.equal(label.props.style.fontSize, theme.font.control * 1.3)
     const style = Object.assign({}, ...button.props.style({ pressed: false }).flat(Infinity).filter(Boolean))
     assert.equal(style.height, undefined, 'fixed heights clip wrapped or enlarged labels')
     assert.ok(style.minHeight + 2 * button.props.hitSlop >= 44, 'the button reaches the touch target with its slop')
@@ -11690,7 +11705,7 @@ for (const os of ['ios', 'android']) {
         useStore: () => ({ language: 'en', selected: null, computers: [], mayUse: () => true }),
       },
       '../../runtime/useHostSettings': { useHostSettings: () => ({ state: { status: 'offline' } }) },
-      '../../runtime/settingsPageHost': { usePageHost: () => [undefined, () => {}] },
+      '../../runtime/settingsPageHost': { usePageHost: () => [undefined, () => {}], sectionScope: () => 'everywhere' },
     })
     const header = find(Section(), 'SettingsHeader')
     assert.equal(header.props.align, 'center')
@@ -11806,7 +11821,7 @@ for (const os of ['ios', 'android']) {
       '../../runtime/store': { useStore: () => store },
       '../../runtime/useHostSettings': { useHostSettings: () => host },
       // Every host, as the page opens.
-      '../../runtime/settingsPageHost': { usePageHost: () => [undefined, () => {}] },
+      '../../runtime/settingsPageHost': { usePageHost: () => [undefined, () => {}], sectionScope: () => 'everywhere' },
       '../../runtime/busyMode': phoneBehavior,
       '../../runtime/useScopedChoice': load('runtime/useScopedChoice.ts', os, {
         react: hooks.react,
@@ -12001,6 +12016,7 @@ test('combined file changes have no All tab and an empty diff explains that ther
     },
   }
   const { FileViewer } = load('components/FileViewer.tsx', 'ios', {
+    './FloatingActionButton': { FloatingActionButton: 'FloatingActionButton', FLOATING_ACTION_CLEARANCE: 0 },
     react: hooks.react,
     '../runtime/store': { useStore: () => store },
     '../runtime/useWorkspaces': { useWorkspaces: () => ({ host: 'host', rows: [] }) },

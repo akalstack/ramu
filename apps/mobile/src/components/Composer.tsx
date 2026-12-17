@@ -1,3 +1,4 @@
+import { Collapsing } from './Motion'
 import { Spinner } from './Spinner'
 import type { Attachment } from '@ramu/shared/types'
 import { Glass } from './Glass'
@@ -924,6 +925,7 @@ export function queuedTitle(text: string): string {
 }
 
 export function Composer({
+  resting = false,
   running,
   model,
   onModel,
@@ -981,6 +983,8 @@ export function Composer({
   chatId?: string
   /** Opens this thread's MCP servers, where a server is signed in; `/mcp` falls back to Agent setup without it. */
   onMcp?: () => void
+  /** The reader is up in history: an idle, empty box folds its controls away until they return, tap it or type. */
+  resting?: boolean
   running: boolean
   model: ModelChoice
   onModel: (m: ModelChoice) => void
@@ -1078,6 +1082,7 @@ export function Composer({
   const say = (text: string, values?: TranslationValues) => translate(store.language, text, values)
   const [text, setText] = useState(() => (draftKey ? (store.drafts[draftKey] ?? '') : ''))
   const [busy, setBusy] = useState(false)
+  const [focused, setFocused] = useState(false)
   const sending = useRef(false)
   const decodeDraft = <T,>(suffix: string, fallback: T): T => {
     try {
@@ -1456,6 +1461,20 @@ export function Composer({
   // the pencil beside it puts it in the box to change, as Tab does.
   const predicted = (!has && !viewOnly && nextMessages?.[0]) || null
   const ready = has || !!predicted
+  // Resting while the reader is in history: only when nothing in the box, nor the turn, needs its controls.
+  const compact =
+    resting &&
+    !has &&
+    !focused &&
+    !running &&
+    !dictating &&
+    !viewOnly &&
+    !offline &&
+    !limited &&
+    !onResume &&
+    !editing &&
+    !header &&
+    !predicted
   // Send on the prediction puts it in the draft first; it goes once the draft holds it, as a typed message does.
   const [sendingPrediction, setSendingPrediction] = useState<string | null>(null)
   useEffect(() => {
@@ -1888,6 +1907,8 @@ export function Composer({
               setOverflowing(event.nativeEvent.contentSize.height + FIELD_PADDING > FIELD_MAX_HEIGHT)
             }
             scrollEnabled={overflowing}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
             multiline
             editable={!busy && !viewOnly && !dictating && !guardBusy}
             ref={textInput}
@@ -1901,7 +1922,7 @@ export function Composer({
               flex: 1,
               color: c.text,
               fontSize: font.body,
-              lineHeight: 21,
+              lineHeight: Math.round(font.body * 1.3),
               maxHeight: FIELD_MAX_HEIGHT,
               minHeight: 36,
               // With the field's own 6pt and the 6pt above it, the words sit 12pt from the top and 14pt from the side.
@@ -1942,159 +1963,161 @@ export function Composer({
             </Text>
           </TextInput>
         </View>
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            // Attach's mark lines up with the words above it; the circle around it reaches past them, as on the desktop.
-            paddingLeft: 6,
-            paddingRight: 10,
-            paddingBottom: 8,
-            gap: 2,
-          }}
-        >
-          {textOnly ? null : (
-            <>
+        <Collapsing hidden={compact}>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              // Attach's mark lines up with the words above it; the circle around it reaches past them, as on the desktop.
+              paddingLeft: 6,
+              paddingRight: 10,
+              paddingBottom: 8,
+              gap: 2,
+            }}
+          >
+            {textOnly ? null : (
+              <>
+                <IconButton
+                  native
+                  icon={Plus}
+                  label={say('Attach')}
+                  size={COMPOSER_CHIP}
+                  tone="text2"
+                  onPress={() => setMenu('actions')}
+                />
+                <ModelChip
+                  value={model}
+                  onChange={onModel}
+                  computerId={computerId}
+                  limited={limited}
+                  loginPending={loginPending}
+                  access
+                />
+              </>
+            )}
+            <View style={{ flex: 1, minWidth: 0 }} />
+            {/* The phone's Tab: the suggestion goes into the box to change before sending. */}
+            {predicted ? (
               <IconButton
                 native
-                icon={Plus}
-                label={say('Attach')}
+                icon={Pencil}
+                label={say('Edit suggested message')}
+                hint={say('Puts it in the message box to change before sending.')}
                 size={COMPOSER_CHIP}
                 tone="text2"
-                onPress={() => setMenu('actions')}
+                onPress={() => {
+                  edit(predicted)
+                  textInput.current?.focus()
+                }}
               />
-              <ModelChip
-                value={model}
-                onChange={onModel}
-                computerId={computerId}
-                limited={limited}
-                loginPending={loginPending}
-                access
+            ) : null}
+            {/* Dictation sits beside sending, where the words it writes go next. */}
+            {mic.kind !== 'hidden' ? (
+              <MicButton
+                active={dictating}
+                disabled={viewOnly || (dictating && dictation.snapshot.state.phase !== 'recording')}
+                onPress={() =>
+                  dictation.snapshot.state.phase === 'recording' ? dictation.session.stop() : startDictation()
+                }
               />
-            </>
-          )}
-          <View style={{ flex: 1, minWidth: 0 }} />
-          {/* The phone's Tab: the suggestion goes into the box to change before sending. */}
-          {predicted ? (
-            <IconButton
-              native
-              icon={Pencil}
-              label={say('Edit suggested message')}
-              hint={say('Puts it in the message box to change before sending.')}
-              size={COMPOSER_CHIP}
-              tone="text2"
-              onPress={() => {
-                edit(predicted)
-                textInput.current?.focus()
-              }}
-            />
-          ) : null}
-          {/* Dictation sits beside sending, where the words it writes go next. */}
-          {mic.kind !== 'hidden' ? (
-            <MicButton
-              active={dictating}
-              disabled={viewOnly || (dictating && dictation.snapshot.state.phase !== 'recording')}
-              onPress={() =>
-                dictation.snapshot.state.phase === 'recording' ? dictation.session.stop() : startDictation()
-              }
-            />
-          ) : null}
-          {/* Stop and Resume take Send's place and are tapped while a thread streams, so they share its native tap. */}
-          {running && !has && !offline ? (
-            <NativePressable
-              accessibilityRole="button"
-              accessibilityLabel={t.stop}
-              hitSlop={slopFor(COMPOSER_CHIP)}
-              onPress={() => {
-                tap()
-                onStop?.()
-              }}
-              style={{
-                width: COMPOSER_CHIP,
-                height: COMPOSER_CHIP,
-                borderRadius: radius.full,
-                backgroundColor: c.text,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Square size={13} color={c.surface} fill={c.surface} />
-            </NativePressable>
-          ) : onResume && !has && !running && !offline ? (
-            <NativePressable
-              accessibilityRole="button"
-              accessibilityLabel={resumeLabel ?? say('Continue where the agent left off')}
-              hitSlop={slopFor(COMPOSER_CHIP)}
-              onPress={() => {
-                tap()
-                onResume()
-              }}
-              style={{
-                width: COMPOSER_CHIP,
-                height: COMPOSER_CHIP,
-                borderRadius: radius.full,
-                backgroundColor: c.fill,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Play size={15} color={c.text} fill={c.text} />
-            </NativePressable>
-          ) : (
-            // Recognised by the system's own tap gesture, not measured in JavaScript: a press that React Native works
-            // out itself is dropped when the app is busy with a streaming thread or the composer has just moved with
-            // the keyboard, and Send then needed a second tap.
-            <NativePressable
-              accessibilityRole="button"
-              accessibilityHint={holdToChoose ? say('Hold to choose how to send') : undefined}
-              accessibilityLabel={
-                offline
-                  ? say('Add to outbox')
-                  : limited
-                    ? t.queue
-                    : running
-                      ? mode === 'queue'
-                        ? t.queue
-                        : t.steer
-                      : has
-                        ? say('Send')
-                        : say('Send suggested message')
-              }
-              disabled={!ready || viewOnly || busy || uploading || dictating}
-              // A 32-point button beside the keyboard is easy to miss; the touch area reaches past it.
-              hitSlop={10}
-              onPress={() => {
-                tap()
-                if (has || !predicted) return void submit()
-                setSendingPrediction(predicted)
-                edit(predicted)
-              }}
-              onLongPress={holdToChoose}
-              style={{
-                width: COMPOSER_CHIP,
-                height: COMPOSER_CHIP,
-                borderRadius: radius.full,
-                backgroundColor: ready ? c.primary : c.idle,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              {offline ? (
-                <Clock size={15} color={ready ? c.primaryInk : c.text3} strokeWidth={2.4} />
-              ) : running && has && !limited ? (
-                // While the agent works, Send says what it will do, as the desktop's does: steer into this turn, or
-                // wait in the queue for the next. Holding it offers the other.
-                mode === 'queue' ? (
-                  <ListEnd size={16} color={ready ? c.primaryInk : c.text3} strokeWidth={2.4} />
+            ) : null}
+            {/* Stop and Resume take Send's place and are tapped while a thread streams, so they share its native tap. */}
+            {running && !has && !offline ? (
+              <NativePressable
+                accessibilityRole="button"
+                accessibilityLabel={t.stop}
+                hitSlop={slopFor(COMPOSER_CHIP)}
+                onPress={() => {
+                  tap()
+                  onStop?.()
+                }}
+                style={{
+                  width: COMPOSER_CHIP,
+                  height: COMPOSER_CHIP,
+                  borderRadius: radius.full,
+                  backgroundColor: c.text,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Square size={13} color={c.surface} fill={c.surface} />
+              </NativePressable>
+            ) : onResume && !has && !running && !offline ? (
+              <NativePressable
+                accessibilityRole="button"
+                accessibilityLabel={resumeLabel ?? say('Continue where the agent left off')}
+                hitSlop={slopFor(COMPOSER_CHIP)}
+                onPress={() => {
+                  tap()
+                  onResume()
+                }}
+                style={{
+                  width: COMPOSER_CHIP,
+                  height: COMPOSER_CHIP,
+                  borderRadius: radius.full,
+                  backgroundColor: c.fill,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Play size={15} color={c.text} fill={c.text} />
+              </NativePressable>
+            ) : (
+              // Recognised by the system's own tap gesture, not measured in JavaScript: a press that React Native works
+              // out itself is dropped when the app is busy with a streaming thread or the composer has just moved with
+              // the keyboard, and Send then needed a second tap.
+              <NativePressable
+                accessibilityRole="button"
+                accessibilityHint={holdToChoose ? say('Hold to choose how to send') : undefined}
+                accessibilityLabel={
+                  offline
+                    ? say('Add to outbox')
+                    : limited
+                      ? t.queue
+                      : running
+                        ? mode === 'queue'
+                          ? t.queue
+                          : t.steer
+                        : has
+                          ? say('Send')
+                          : say('Send suggested message')
+                }
+                disabled={!ready || viewOnly || busy || uploading || dictating}
+                // A 32-point button beside the keyboard is easy to miss; the touch area reaches past it.
+                hitSlop={10}
+                onPress={() => {
+                  tap()
+                  if (has || !predicted) return void submit()
+                  setSendingPrediction(predicted)
+                  edit(predicted)
+                }}
+                onLongPress={holdToChoose}
+                style={{
+                  width: COMPOSER_CHIP,
+                  height: COMPOSER_CHIP,
+                  borderRadius: radius.full,
+                  backgroundColor: ready ? c.primary : c.idle,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                {offline ? (
+                  <Clock size={15} color={ready ? c.primaryInk : c.text3} strokeWidth={2.4} />
+                ) : running && has && !limited ? (
+                  // While the agent works, Send says what it will do, as the desktop's does: steer into this turn, or
+                  // wait in the queue for the next. Holding it offers the other.
+                  mode === 'queue' ? (
+                    <ListEnd size={16} color={ready ? c.primaryInk : c.text3} strokeWidth={2.4} />
+                  ) : (
+                    <CornerDownRight size={16} color={ready ? c.primaryInk : c.text3} strokeWidth={2.4} />
+                  )
                 ) : (
-                  <CornerDownRight size={16} color={ready ? c.primaryInk : c.text3} strokeWidth={2.4} />
-                )
-              ) : (
-                <ArrowUp size={17} color={ready ? c.primaryInk : c.text3} strokeWidth={2.4} />
-              )}
-            </NativePressable>
-          )}
-        </View>
+                  <ArrowUp size={17} color={ready ? c.primaryInk : c.text3} strokeWidth={2.4} />
+                )}
+              </NativePressable>
+            )}
+          </View>
+        </Collapsing>
       </View>
       <Sheet open={menu === 'actions'} onClose={() => setMenu(null)} title={say('Add to message')}>
         <SheetGroup>

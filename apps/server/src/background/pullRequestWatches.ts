@@ -277,6 +277,8 @@ export class PullRequestWatchService {
   private readonly urgent = new Set<string>()
   /** Set when a service rate limits the reads beyond status and checks, so those keep going meanwhile. */
   private extrasPausedUntil = 0
+  /** Watches whose pull request still had checks running when last read; a thread following one waits for them. */
+  private readonly checksRunning = new Set<string>()
   /** Supplied by the host: whether a repository root's pull request changes arrive as live updates. */
   liveRoot: (root: string) => boolean = () => false
 
@@ -436,6 +438,17 @@ export class PullRequestWatchService {
     return this.list().some((watch) => watch.sessionId === sessionId && (watch.role ?? 'author') === 'author')
   }
 
+  /**
+   * Whether a session's pull request still has checks running. The watch wakes the thread with their result, so a
+   * goal has nothing to do meanwhile.
+   */
+  awaitsChecks(sessionId: string): boolean {
+    return this.list().some(
+      (watch) =>
+        watch.sessionId === sessionId && (watch.role ?? 'author') === 'author' && this.checksRunning.has(watch.id),
+    )
+  }
+
   /** Which watch, if any, follows a pull request in a checkout; for the reviewer's side after a review goes out. */
   following(cwd: string, url: string): string | null {
     return this.list().find((watch) => watch.cwd === cwd && watch.url === url)?.sessionId ?? null
@@ -445,6 +458,7 @@ export class PullRequestWatchService {
     const all = this.list(),
       remaining = all.filter((watch) => !predicate(watch))
     if (all.length === remaining.length) return
+    for (const watch of all) if (!remaining.includes(watch)) this.checksRunning.delete(watch.id)
     this.save(remaining)
     this.changed()
   }
@@ -990,6 +1004,8 @@ export class PullRequestWatchService {
           this.remove((entry) => entry.id === watch.id)
           continue
         }
+        if (pr.checks.some((check) => check.state === 'pending')) this.checksRunning.add(watch.id)
+        else this.checksRunning.delete(watch.id)
         // Switching branches suspends delivery. A stopped thread or pending request stays under user control.
         if (this.suspended(watch) || (await currentBranch(watch.cwd)) !== watch.branch) continue
         this.agents.wakeBackground(watch.sessionId)

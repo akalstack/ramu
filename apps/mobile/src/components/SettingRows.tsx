@@ -602,7 +602,8 @@ function ProvidersRow({
       <View style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
         <RowLabel title={say(row.title)} help={row.help && say(row.help)} />
       </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s, padding: space.l, paddingTop: space.m }}>
+      {/* One full-width row each: two to a line left no room for a name beside its mark and switch. */}
+      <View style={{ gap: space.s, padding: space.l, paddingTop: space.m }}>
         {AGENT_PROVIDERS.map((provider) => {
           const on = !list.length || list.includes(provider)
           const change = (next: boolean) =>
@@ -615,8 +616,6 @@ function ProvidersRow({
               disabled={disabled}
               onPress={() => change(!on)}
               style={{
-                flexGrow: 1,
-                flexBasis: '45%',
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: space.s,
@@ -923,24 +922,24 @@ function ReachMeOnRow({
   )
 }
 
-/** Explains why a computer's settings aren't on screen, with the one action that can help. */
+/**
+ * A computer's settings loading or failing to load, with the one action that can help. A computer that is down is said
+ * once for the whole page, with the other hosts to choose.
+ */
 export function HostNotice({ host, name, children }: { host: Host; name?: string; children?: ReactNode }) {
   const say = useSay()
   const { state } = host
   if (state.status === 'ready') return <>{children}</>
+  if (state.status === 'offline') return null
   return (
     <View style={{ padding: space.xl, gap: space.m, alignItems: 'center' }}>
       {state.status === 'loading' ? <Spinner /> : null}
-      <T tone="text2" style={{ textAlign: 'center', lineHeight: 21 }}>
+      <T tone="text2" style={{ textAlign: 'center' }}>
         {state.status === 'loading'
           ? name
             ? say('Loading settings from {0}…', { 0: name })
             : say('Loading settings from this computer…')
-          : state.status === 'offline'
-            ? name
-              ? say("{0} is not reachable, so its settings can't be shown. Phone settings still work.", { 0: name })
-              : say("This computer is not reachable, so its settings can't be shown. Phone settings still work.")
-            : state.message}
+          : state.message}
       </T>
       {state.status === 'error' ? <Button title={say('Try again')} onPress={host.reload} /> : null}
     </View>

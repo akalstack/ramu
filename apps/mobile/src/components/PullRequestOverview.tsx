@@ -93,7 +93,7 @@ export function PullRequestHeadline({
           {waiting}
         </T>
       ) : null}
-      <T size={font.heading} weight="600" selectable style={{ lineHeight: 24 }}>
+      <T size={font.heading} weight="600" selectable>
         {pr.title}{' '}
         <T size={font.heading} weight="400" tone="text3">
           {pullRequestRef(service, pr.number)}
@@ -317,7 +317,7 @@ export function PullRequestNote({ icon: Icon = WifiOff, children }: { icon?: Luc
       }}
     >
       <Icon size={15} color={c.text2} style={{ marginTop: 2 }} />
-      <T size={font.caption} tone="text2" style={{ flex: 1, lineHeight: 18 }}>
+      <T size={font.caption} tone="text2" style={{ flex: 1 }}>
         {children}
       </T>
     </View>
