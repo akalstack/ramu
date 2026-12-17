@@ -23,8 +23,7 @@ import { ProviderSetupTerminal } from './models/ProviderSetupTerminal'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { SeparatorOverlay, usePanelRef, type Layout, type PanelSize } from 'react-resizable-panels'
 import { Button } from '@/components/desktop-button'
-import { Input } from '@/components/ui/input'
-import { PanelLeftClose, PanelLeftOpen, PanelRight } from '@/icons'
+import { ChevronDown, PanelLeftClose, PanelLeftOpen, PanelRight } from '@/icons'
 import {
   Fragment,
   useCallback,
@@ -49,7 +48,9 @@ import { Palette } from './palette/Palette'
 import type { PaletteMode } from './palette/sources'
 import { invoke, invokerFor, ramu } from './ipc'
 import { useHeldShells, useUnseenTerminalOutput } from './workspace/terminalActivity'
-import { useContextMenu } from './Menu'
+import { Menu, useContextMenu, type MenuEntry } from './Menu'
+import { titleMenu } from './workspace/titleMenu'
+import { useTitleMenuParts } from './workspace/titleMenuSlot'
 import { ProtectedSyncDialog } from './git/ProtectedSyncDialog'
 import { useAutoFetch } from './git/GitControls'
 import { isGitBusy, useGitBusy, withGitBackground } from './git/gitBusy'
@@ -1037,7 +1038,7 @@ function ThreadMenuArea({
   children,
 }: {
   task: Task | undefined
-  children: (onContextMenu?: (event: MouseEvent<HTMLElement>) => void) => ReactNode
+  children: (onContextMenu?: (event: MouseEvent<HTMLElement>) => void, menu?: MenuEntry[]) => ReactNode
 }) {
   if (!task) return children()
   return <OpenThreadMenu task={task} render={children} />
@@ -1048,13 +1049,16 @@ function OpenThreadMenu({
   render,
 }: {
   task: Task
-  render: (onContextMenu: (event: MouseEvent<HTMLElement>) => void) => ReactNode
+  render: (onContextMenu: (event: MouseEvent<HTMLElement>) => void, menu: MenuEntry[]) => ReactNode
 }) {
   const menu = useOpenThreadMenu(task)
-  const contextMenu = useContextMenu(isConversation(task) ? t('Chat actions') : t('Thread actions'), menu.entries)
+  // The thread's actions with the conversation's (find, continue…), the same on the title and under a right-click.
+  const parts = useTitleMenuParts(task.id)
+  const entries = titleMenu(menu.entries, parts?.view ?? [], parts?.tail ?? [])
+  const contextMenu = useContextMenu(isConversation(task) ? t('Chat actions') : t('Thread actions'), entries)
   return (
     <>
-      {render(contextMenu.onContextMenu)}
+      {render(contextMenu.onContextMenu, entries)}
       {contextMenu.menu}
       {menu.dialogs}
     </>
@@ -1071,12 +1075,12 @@ function TaskHeader({
   starting: boolean | 'chat'
   tools?: ReactNode
 }) {
-  const { viewOnly, canWrite } = useHostWriteAccess()
+  const { viewOnly } = useHostWriteAccess()
   useLanguage()
   const computers = useComputers()
   // The host on screen, not the one just picked: until the picked host's store loads, this header still shows the
   // previous host's thread, so naming the new host would pair one host's name and identity with the other's thread.
-  const { id: shownHost, invoke } = useHost()
+  const { id: shownHost } = useHost()
   const host = computers?.computers.find((c) => c.id === shownHost)
 
   const ws = useWorkspace()
@@ -1086,27 +1090,9 @@ function TaskHeader({
   const isProject = !!ctx && isWorkspaceCtx(ctx)
   const task = !starting && ctx && !isProject ? ws.task(ctx) : undefined
   const project = ctx ? ws.projectOf(ctx) : undefined
-  const [renaming, setRenaming] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const input = useRef<HTMLInputElement>(null)
-
-  useEffect(() => setRenaming(false), [ctx])
-  useEffect(() => input.current?.select(), [renaming])
-
-  const rename = async (title: string) => {
-    if (!canWrite()) return
-    setRenaming(false)
-    if (!canWrite() || !task || !title.trim() || title.trim() === task.title) return
-    try {
-      await ws.changeThread(task.id, { title }, () => invoke('tasks.rename', task.id, title), `${task.id}:rename`)
-    } catch (e) {
-      setError(errorText(e))
-    }
-  }
-
   return (
     <ThreadMenuArea task={task}>
-      {(onContextMenu) => (
+      {(onContextMenu, menu) => (
         <header
           className={`task-header [&_button]:[-webkit-app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_.chat-switch-btn:hover_.header-secondary]:text-muted-foreground [&_.header-center]:flex [&_.header-center]:items-center [&_.header-center]:gap-2 [&_.header-center]:flex-1 [&_.header-center]:min-w-0 [&_.header-center]:overflow-hidden [&::after]:[content:''] [&::after]:flex-1 [&_.header-title]:relative [&_.header-title]:top-[-1px] [&_.header-title]:leading-[20px] [&_.header-secondary]:relative [&_.header-secondary]:top-[-1px] [&_.header-secondary]:leading-[20px] [&_.header-meta]:relative [&_.header-meta]:top-[-1px] [&_.header-meta]:leading-[20px] [&_.header-meta]:shrink-0 [&_.header-meta]:max-w-[25%] [&_.header-meta]:overflow-hidden [&_.header-meta]:text-ellipsis [&_.chat-switch-btn]:justify-start [&_.chat-switch-btn]:w-[fit-content] [&_.chat-switch-btn]:max-w-[none] [&_.chat-switch-btn]:flex-initial [&_.chat-switch-btn_.header-title]:flex-initial [&_.chat-switch-btn_.header-title]:min-w-0 [&_.chat-switch-btn_.header-title]:max-w-[none] [&_.chat-switch-btn_.header-title]:text-left [&_.chat-switch-btn_.header-secondary]:flex-initial [&_.chat-switch-btn_.header-secondary]:min-w-0 [&_.chat-switch-btn_.header-secondary]:max-w-[none] [&_.chat-switch-btn_.header-secondary]:text-left [&:has(.workspace-tool-buttons)::after]:hidden [&_.workspace-tool-buttons]:ml-auto [&_.header-center_>_svg]:flex-none [&_.header-center_.chat-switch-btn]:max-w-full [&_.header-center_.chat-switch-btn]:min-w-0 flex-none flex items-center gap-2.5 p-[0_12px_0_16px] [-webkit-app-region:drag] min-w-0 [border-bottom-color:var(--line)] [border-bottom:0] ${floating ? 'relative h-(--pane-bar-h) bg-transparent [padding-inline:12px] in-[.no-sidebar]:pl-[calc(var(--collapsed-lead)_-_var(--island-gap))]' : 'h-[46px]'}`}
           onContextMenu={onContextMenu}
@@ -1132,44 +1118,31 @@ function TaskHeader({
                 {ws.titleOf(ctx)}
               </span>
             )}
-            {task &&
-              (renaming ? (
-                <Input
-                  ref={input}
-                  className="inline-edit flex-1 min-w-0 p-[2px_6px] text-body font-medium text-muted-foreground bg-surface [border-color:var(--line-2)] header-edit max-w-[420px] no-drag [-webkit-app-region:no-drag]"
-                  readOnly={viewOnly}
-                  aria-label={isConversation(task) ? t('Chat title') : t('Thread title')}
-                  maxLength={200}
-                  defaultValue={task.title}
-                  onBlur={(e) => void rename(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') void rename(e.currentTarget.value)
-                    if (e.key === 'Escape') setRenaming(false)
-                  }}
-                />
-              ) : (
-                <span
-                  className="header-title [.chat-switch-btn_&]:min-w-0 [.chat-switch-btn_&]:max-w-[none] font-medium text-body text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap min-w-0 max-w-full cursor-default no-drag [-webkit-app-region:no-drag]"
-                  title={`${task.title} (${t('Double-click to rename')})`}
-                  onDoubleClick={() => {
-                    if (canWrite()) setRenaming(true)
-                  }}
-                >
-                  {task.title}
-                </span>
-              ))}
+            {task && (
+              <Menu
+                label={task.title}
+                align="start"
+                items={menu ?? []}
+                className="header-title ghost no-drag h-(--action-size) min-w-0 max-w-full flex-initial justify-start gap-1 rounded-(--radius-s) border-transparent bg-transparent px-2 text-body font-medium text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover [-webkit-app-region:no-drag]"
+                icon={
+                  <>
+                    <span className="min-w-0 truncate">{task.title}</span>
+                    <ChevronDown size={14} className="flex-none" aria-hidden="true" />
+                  </>
+                }
+              />
+            )}
             {/* No branch here: the message box under the thread shows it, with its switcher. */}
             {/* No state word here: the thread's row, its transcript's end and the composer already say where it stands, so the
               title and branch keep the room. */}
-            {task && !renaming && <ThreadProgress task={task} readOnly={viewOnly} />}
-            {task && !renaming && <NextWaitingButton taskId={task.id} />}
+            {task && <ThreadProgress task={task} readOnly={viewOnly} />}
+            {task && <NextWaitingButton taskId={task.id} />}
             {task && identity && <IdentityChip identity={identity} className="no-drag [-webkit-app-region:no-drag]" />}
             {computers && computers.computers.length > 1 && host && (
               <span className="max-w-40 truncate text-caption text-muted-foreground" title={host.name}>
                 {host.name}
               </span>
             )}
-            {error && <span className="error text-bad small text-caption">{error}</span>}
           </div>
           {ctx && isProject && !starting && (
             // No chat header here; Source Control's badge already counts the changes, so only Commit & Push is added.

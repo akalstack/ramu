@@ -1,142 +1,46 @@
 import { rankHosts } from '@ramu/shared/continuation'
+import { effortName, providerName } from '@ramu/shared/providers/providers'
 import { useComputers } from '../../../workspace/computers'
 import { useHostOverviews } from '../../../workspace/hostOverview'
-import { useWorkspace } from '../../../workspace/workspace'
 import { useHost } from '../../../workspace/HostProvider'
 import { t as translate, useLanguage } from '../../../i18n'
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { cn } from 'cn'
+import { useEffect, useSyncExternalStore } from 'react'
 import { Button } from '@/components/desktop-button'
-import {
-  Bot,
-  ArrowUpRight,
-  Eye,
-  EyeOff,
-  GitFork,
-  GitMerge,
-  LoaderCircle,
-  MessageCircleDashed,
-  MoreHorizontal,
-  Search,
-  ShieldQuestion,
-} from '@/icons'
-import type { Task } from '@ramu/shared/types'
+import { Bot, ArrowUpRight, Eye, EyeOff, GitFork, GitMerge, MessageCircleDashed, Search, ShieldQuestion } from '@/icons'
 import { formatKeys } from '../../../commands'
 import { CommitPushButton } from '../../../git/CommitPushButton'
-import { Menu, type MenuEntry } from '../../../Menu'
+import type { MenuEntry } from '../../../Menu'
 import { SessionCheckpointButton } from '../../../chat/SessionCheckpoint'
 import { setToolCallDisplay, useToolCallDisplay } from '../../../chat/toolCallDisplay'
-import { StartedThreadCounts, ThreadFollowersChip, ThreadOriginChip } from './StartedThreads'
-import { ThreadCostLine } from '../../../settings/Usage'
+import { ThreadFollowersChip, ThreadOriginChip } from './StartedThreads'
+import { ThreadCostLine, useThreadCostLine } from '../../../settings/Usage'
+import { useModelChoiceName } from '../../../settings/ModelChoice'
 import type { ThreadCost } from '@ramu/shared/usageCost'
 import type { AgentSettings } from '@ramu/shared/types'
 import { LoginBadge, useThreadLoginBadge } from '../../../models/LoginBadge'
-import { useOpenThreadMenu } from '../../../workspace/threadMenu'
-import { useReportBackMenu } from '../../../workspace/stopReporting'
-import { AGENT_HEADER_CLASS, AGENT_HEADER_COMPACT_CLASS, GHOST_TEXT_BUTTON_CLASS, ICON_BUTTON_CLASS } from '../styles'
+import { AGENT_HEADER_CLASS, GHOST_TEXT_BUTTON_CLASS } from '../styles'
 import { InSummary } from '../../../workspace/summarySlot'
-import { newHeaderFit, nextHeaderFit, rowContentWidth } from '../lib/headerFit'
+import { Row, Section } from '../../../workspace/ThreadSummary'
+import { clearTitleMenu, publishTitleMenu } from '../../../workspace/titleMenuSlot'
 
-/**
- * Whether the header row needs its compact form to stay one line. Its own width and every item's are watched, since a
- * chip appearing or its counts growing changes what fits as much as the thread narrowing does.
- */
-function useCompactHeader() {
-  const ref = useRef<HTMLDivElement>(null)
-  const [compact, setCompact] = useState(false)
-  useLayoutEffect(() => {
-    const row = ref.current
-    if (!row) return
-    let fit = newHeaderFit()
-    const measure = () => {
-      fit = nextHeaderFit(fit, { content: rowContentWidth(row), width: row.clientWidth })
-      setCompact(fit.compact)
-    }
-    const sizes = new ResizeObserver(measure)
-    const watch = () => {
-      sizes.disconnect()
-      sizes.observe(row)
-      for (const item of Array.from(row.children)) sizes.observe(item)
-      measure()
-    }
-    const items = new MutationObserver(watch)
-    items.observe(row, { childList: true })
-    watch()
-    return () => {
-      items.disconnect()
-      sizes.disconnect()
-    }
-  }, [])
-  return [ref, compact] as const
-}
+/** Below this width the summary card steps aside (see chat.css), so what it holds moves into the title menu. */
+const NARROW = '(max-width: 900px)'
 
-/**
- * **More actions**: the header's own entries with the same thread actions the thread's row offers (rename, pin, pull
- * requests, mark done, archive, stop reporting back…), set apart from them by a divider. Those come from the thread's
- * menu, so the phone's and the list's stay in step.
- */
-function MoreMenu({
-  task,
-  reportBack,
-  busy,
-  build,
-}: {
-  task: Task | undefined
-  /** What the thread reports to, for a thread whose menu is not available yet. */
-  reportBack: MenuEntry[]
-  busy: boolean
-  build: (thread: MenuEntry[]) => MenuEntry[]
-}) {
-  return task ? (
-    <ThreadMoreMenu task={task} busy={busy} build={build} />
-  ) : (
-    <MoreButton busy={busy} items={build(reportBack)} />
-  )
-}
-
-function ThreadMoreMenu({
-  task,
-  busy,
-  build,
-}: {
-  task: Task
-  busy: boolean
-  build: (thread: MenuEntry[]) => MenuEntry[]
-}) {
-  const menu = useOpenThreadMenu(task)
-  return (
-    <>
-      <MoreButton
-        busy={busy}
-        items={build(menu.entries.length ? [{ key: 'sep-thread', separator: true }, ...menu.entries] : [])}
-      />
-      {menu.dialogs}
-    </>
-  )
-}
-
-function MoreButton({ busy, items }: { busy: boolean; items: MenuEntry[] }): ReactNode {
-  return (
-    <Menu
-      label={translate('More actions')}
-      icon={
-        busy ? (
-          <LoaderCircle size={14} className="spin [animation:spin_0.9s_linear_infinite]" />
-        ) : (
-          <MoreHorizontal size={14} />
-        )
-      }
-      className={ICON_BUTTON_CLASS}
-      align="end"
-      items={items}
-    />
+function useNarrow() {
+  return useSyncExternalStore(
+    (listener) => {
+      const query = window.matchMedia(NARROW)
+      query.addEventListener('change', listener)
+      return () => query.removeEventListener('change', listener)
+    },
+    () => window.matchMedia(NARROW).matches,
   )
 }
 
 /**
- * The toolbar above a chat: thread-level actions only (changes, checkpoint, Questions while any wait, Aside,
- * the agents panel with how many are at work, find and more). Live helpers and background work are also in the
- * composer tray, beside the message box.
+ * What sits above a chat. The row itself holds only what waits on the person (Questions) and the prompt history; the
+ * thread's own controls (agent, usage, goal, origin, commit) are drawn into the summary card, and its menu actions
+ * (find, tool calls, continue, merge back) go into the menu on the thread's title, which the title bar draws.
  */
 export function AgentHeader({
   history,
@@ -175,7 +79,7 @@ export function AgentHeader({
   /** What the thread used so far, shown quietly while the row has room. */
   cost?: ThreadCost | null
   /** What the thread runs on now, for the badge of its login while its provider has several. */
-  settings?: Pick<AgentSettings, 'provider' | 'accountId'>
+  settings?: Pick<AgentSettings, 'provider' | 'accountId' | 'model' | 'effort'>
   pendingQuestionCount: number
   showQuestions: boolean
   onToggleQuestions: () => void
@@ -209,12 +113,12 @@ export function AgentHeader({
   summary?: boolean
 }) {
   useLanguage()
-  const [row, compact] = useCompactHeader()
+  const narrow = useNarrow()
   const toolCalls = useToolCallDisplay(chat ? 'chats' : 'threads')
   const host = useHost()
-  const reportBack = useReportBackMenu(taskId)
   const login = useThreadLoginBadge(settings)
-  const task = useWorkspace().task(taskId ?? '')
+  const modelName = useModelChoiceName(settings ?? null)
+  const costLine = useThreadCostLine(cost)
   const computers = useComputers()
   const connected = (computers?.computers ?? []).filter(
     (computer) => computer.id !== host.id && computer.status === 'connected',
@@ -276,25 +180,20 @@ export function AgentHeader({
     : chat
       ? translate('Agents, {0} in this chat', { 0: agentCount })
       : translate('Agents, {0} in this thread', { 0: agentCount })
-  // Narrow, Aside and the agents panel move into More; what waits on the person stays in the row: the
-  // questions, and an aside with an answer not yet read. The composer tray still shows agents at work.
-  const asideInRow = !compact || asideMark === 'unread'
-  const moved = compact
+  const agentLine = settings
     ? [
-        ...(asideInRow
-          ? []
-          : [
-              {
-                key: 'aside',
-                label: (
-                  <>
-                    <MessageCircleDashed size={13} /> {asideLabel}
-                  </>
-                ),
-                keys: formatKeys('mod+shift+a'),
-                onSelect: onToggleAside,
-              },
-            ]),
+        providerName(settings.provider),
+        settings.model ? modelName : translate('Default model'),
+        effortName(settings.effort),
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : ''
+  // Past the card's reach (see NARROW), its agent, usage, agents and aside entries wait in the title menu instead.
+  const narrowEntries: MenuEntry[] = narrow
+    ? [
+        ...(agentLine ? [{ key: 'agent-line', heading: agentLine }] : []),
+        ...(costLine ? [{ key: 'cost-line', heading: costLine.line }] : []),
         ...(agentCount > 0
           ? [
               {
@@ -309,25 +208,127 @@ export function AgentHeader({
               },
             ]
           : []),
+        {
+          key: 'aside',
+          label: (
+            <>
+              <MessageCircleDashed size={13} /> {asideLabel}
+            </>
+          ),
+          keys: formatKeys('mod+shift+a'),
+          onSelect: onToggleAside,
+        },
       ]
     : []
+  const view: MenuEntry[] = [
+    // The window's own search finds across Ramu; this one finds in this conversation, so it waits here with ⌘F.
+    {
+      key: 'find',
+      label: (
+        <>
+          <Search size={13} /> {translate('Find in conversation')}
+        </>
+      ),
+      keys: formatKeys('mod+f'),
+      onSelect: onFind,
+    },
+    // The same device choice as Settings › Appearance, here where the person reads, for every chat or every thread at once, as this one is.
+    {
+      key: 'tool-calls',
+      label:
+        toolCalls === 'shown' ? (
+          <>
+            <EyeOff size={13} /> {translate('Hide tool calls')}
+          </>
+        ) : (
+          <>
+            <Eye size={13} /> {translate('Show tool calls')}
+          </>
+        ),
+      onSelect: () => setToolCallDisplay(chat ? 'chats' : 'threads', toolCalls === 'shown' ? 'hidden' : 'shown'),
+    },
+    ...narrowEntries,
+  ]
+  const tail: MenuEntry[] = [
+    ...(mergeTarget !== undefined && onMergeBack && !readOnly
+      ? [
+          {
+            key: 'merge-back',
+            label: (
+              <>
+                <GitMerge size={13} /> {translate('Merge back into {0}', { 0: mergeTarget })}
+              </>
+            ),
+            onSelect: onMergeBack,
+          },
+        ]
+      : []),
+    ...(canContinue ? continueItems : []),
+  ]
+  // What the entries show; the title bar redraws when it changes and not on every token the conversation renders.
+  const signature = JSON.stringify([
+    toolCalls,
+    chat,
+    narrow,
+    agentLine,
+    costLine?.line,
+    agentCount,
+    agentsRunning,
+    asideLabel,
+    mergeTarget,
+    !!onMergeBack,
+    readOnly,
+    canContinue,
+    continuing,
+    forking,
+    otherHosts.map(({ host: computer, suggested, low }) => [computer.id, computer.name, suggested, low]),
+  ])
+  useEffect(() => {
+    if (!summary || !taskId) return
+    publishTitleMenu(taskId, signature, { view, tail })
+  })
+  useEffect(() => {
+    if (!summary || !taskId) return
+    return () => clearTitleMenu(taskId)
+  }, [summary, taskId])
   return (
-    <div
-      ref={row}
-      className={cn(AGENT_HEADER_CLASS, compact && AGENT_HEADER_COMPACT_CLASS)}
-      data-compact={compact || undefined}
-    >
+    <div className={AGENT_HEADER_CLASS}>
       {history}
       {/* The thread's own controls live in the summary card, so this row stays calm. */}
       <InSummary shown={summary}>
-        {goal}
-        {!chat && taskId && !readOnly && <CommitPushButton taskId={taskId} />}
-        {!chat && <SessionCheckpointButton sessionId={sessionId} />}
-        <ThreadOriginChip taskId={taskId} />
-        <ThreadFollowersChip taskId={taskId} />
-        <StartedThreadCounts taskId={taskId} />
-        <ThreadCostLine cost={cost} />
-        {login && <LoginBadge badge={login.badge} name={login.name} size={16} />}
+        {settings && (
+          <Section label={translate('Agent')}>
+            <p className="m-0 flex items-center gap-2.5 px-2 py-1.5 text-[length:var(--font-chat)]">
+              {login && <LoginBadge badge={login.badge} name={login.name} size={16} />}
+              <span className="min-w-0 truncate" title={agentLine}>
+                {agentLine}
+              </span>
+            </p>
+            {agentCount > 0 && (
+              <Row icon={<Bot />} pressed={agentsOpen} onClick={onToggleAgents}>
+                <span className="min-w-0 truncate">{agentsLabel}</span>
+              </Row>
+            )}
+            <Row icon={<MessageCircleDashed />} pressed={asideOpen} onClick={onToggleAside}>
+              <span className="min-w-0 truncate">{asideLabel}</span>
+              {asideMark === 'unread' && (
+                <span aria-hidden="true" className="ml-auto size-1.5 flex-none rounded-full bg-(--primary)" />
+              )}
+            </Row>
+          </Section>
+        )}
+        <Section label={translate('Usage')}>
+          <ThreadCostLine cost={cost} />
+        </Section>
+        <Section label={translate('Goal')}>{goal}</Section>
+        <Section label={translate('Origin')}>
+          <ThreadOriginChip taskId={taskId} />
+          <ThreadFollowersChip taskId={taskId} />
+        </Section>
+        <Section label={translate('Actions')}>
+          {!chat && taskId && !readOnly && <CommitPushButton taskId={taskId} />}
+          {!chat && <SessionCheckpointButton sessionId={sessionId} />}
+        </Section>
       </InSummary>
       <span className="grow flex-1 min-w-0 text-left" />
       {pendingQuestionCount > 0 && (
@@ -343,119 +344,6 @@ export function AgentHeader({
           {pendingQuestionCount}
         </Button>
       )}
-      {asideInRow && (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className={cn(
-            ICON_BUTTON_CLASS,
-            'asides-chip relative aria-pressed:bg-hover aria-pressed:text-foreground',
-            asideMark && 'text-foreground',
-          )}
-          aria-pressed={asideOpen}
-          aria-label={asideLabel}
-          title={`${chat ? translate('Side questions about this chat') : translate('Side questions about this thread')} (${formatKeys('mod+shift+a')})`}
-          onClick={onToggleAside}
-        >
-          <MessageCircleDashed size={14} />
-          {/* A thread with an aside shows the icon at full strength; an unread answer adds an accent badge in the
-            button's corner, clear of the bubble's stroke. */}
-          {asideMark === 'unread' && (
-            <span aria-hidden="true" className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-(--primary)" />
-          )}
-        </Button>
-      )}
-      {!compact && agentCount > 0 && (
-        <Button
-          variant="ghost"
-          size={agentsRunning ? 'sm' : 'icon-xs'}
-          className={`${agentsRunning ? GHOST_TEXT_BUTTON_CLASS : ICON_BUTTON_CLASS} agents-chip tabular-nums aria-pressed:bg-hover aria-pressed:text-foreground`}
-          aria-pressed={agentsOpen}
-          aria-label={agentsLabel}
-          title={`${chat ? translate('All agents in this chat') : translate('All agents in this thread')} (${formatKeys('mod+alt+a')})`}
-          onClick={onToggleAgents}
-        >
-          <Bot size={14} />
-          {agentsRunning > 0 && <span className="text-caption text-brand">{agentsRunning}</span>}
-        </Button>
-      )}
-      {/* Always in its place, waiting while the thread loads: appearing later moved every button beside it. */}
-      <MoreMenu
-        task={task}
-        reportBack={reportBack.entries}
-        busy={continuing || forking}
-        build={(thread) => [
-          // The window's own search finds across Ramu; this one finds in this conversation, so it waits here with ⌘F.
-          {
-            key: 'find',
-            label: (
-              <>
-                <Search size={13} /> {translate('Find in conversation')}
-              </>
-            ),
-            keys: formatKeys('mod+f'),
-            onSelect: onFind,
-          },
-          // The same device choice as Settings › Appearance, here where the person reads, for every chat or every thread at once, as this one is.
-          {
-            key: 'tool-calls',
-            label:
-              toolCalls === 'shown' ? (
-                <>
-                  <EyeOff size={13} /> {translate('Hide tool calls')}
-                </>
-              ) : (
-                <>
-                  <Eye size={13} /> {translate('Show tool calls')}
-                </>
-              ),
-            onSelect: () => setToolCallDisplay(chat ? 'chats' : 'threads', toolCalls === 'shown' ? 'hidden' : 'shown'),
-          },
-          ...moved,
-          ...thread,
-          ...(mergeTarget !== undefined && onMergeBack && !readOnly
-            ? [
-                { key: 'sep-merge', separator: true as const },
-                {
-                  key: 'merge-back',
-                  label: (
-                    <>
-                      <GitMerge size={13} /> {translate('Merge back into {0}', { 0: mergeTarget })}
-                    </>
-                  ),
-                  onSelect: onMergeBack,
-                },
-              ]
-            : []),
-          ...(canContinue ? [{ key: 'sep-continue', separator: true as const }, ...continueItems] : []),
-        ]}
-      />
-      {reportBack.dialog}
-    </div>
-  )
-}
-
-/**
- * The toolbar of a thread that is still being started: the same row, with Aside and More waiting for the thread, so the
- * conversation under it is already where the thread will show it.
- */
-export function StartingAgentHeader() {
-  useLanguage()
-  return (
-    <div className={AGENT_HEADER_CLASS}>
-      <span className="grow flex-1 min-w-0 text-left" />
-      <Button variant="ghost" size="icon-xs" className={ICON_BUTTON_CLASS} aria-label={translate('Aside')} disabled>
-        <MessageCircleDashed size={14} />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        className={ICON_BUTTON_CLASS}
-        aria-label={translate('More actions')}
-        disabled
-      >
-        <MoreHorizontal size={14} />
-      </Button>
     </div>
   )
 }

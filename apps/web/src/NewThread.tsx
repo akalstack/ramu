@@ -3,7 +3,6 @@ import { routeStale } from '@ramu/shared/chat/routeStale'
 import { ProjectIcon } from './components/project-icon'
 import { QueuedThreads } from './composer/WaitingThreads'
 import { sendingThreads, startingThreads, useSendingThread, type SendingThread } from './workspace/startingThreads'
-import { StartingAgentHeader } from './views/agent/components/AgentHeader'
 import { StartingTranscript } from './views/agent/components/StartingThread'
 import { COMPOSER_DOCK_CLASS } from './views/agent/styles'
 import { CHAT_MOTION, SENT_MOTION } from '@ramu/shared/chat/presentation'
@@ -1142,7 +1141,6 @@ export function NewThread({
     <div
       className={pending ? 'flex flex-col flex-1 min-h-0 min-w-0' : 'start-view flex-1 flex flex-col min-h-0 min-w-0'}
     >
-      {pending && <StartingAgentHeader />}
       <div
         className={
           pending

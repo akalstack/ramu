@@ -728,22 +728,27 @@ export function useThreadCost(sessionId: string, lastTurn: unknown): ThreadCost 
   return cost
 }
 
-/** The thread's cost and tokens as one quiet line in its header, in the device's currency: "Rp 6.900 est. · 1.2M tokens". */
-export function ThreadCostLine({ cost }: { cost: ThreadCost | null }) {
-  useLanguage()
+/** The thread's cost and tokens as one quiet line, in the device's currency: "Rp 6.900 est. · 1.2M tokens". */
+export function useThreadCostLine(cost: ThreadCost | null) {
   const currency = useCurrency(useHost().id)
   const shown = useThreadCostShown()
   if (!cost || !shown) return null
   const words = threadCostWords(cost, currency.local)
-  const line = t(words.line.key, words.line.values)
+  return { line: t(words.line.key, words.line.values), hint: t(words.hint) }
+}
+
+export function ThreadCostLine({ cost }: { cost: ThreadCost | null }) {
+  useLanguage()
+  const words = useThreadCostLine(cost)
+  if (!words) return null
   return (
     <span
       className="thread-cost shrink-0 cursor-default px-1 text-caption whitespace-nowrap text-muted-foreground tabular-nums"
-      title={t(words.hint)}
-      aria-label={t('This thread used {0}. {1}', { 0: line, 1: t(words.hint) })}
+      title={words.hint}
+      aria-label={t('This thread used {0}. {1}', { 0: words.line, 1: words.hint })}
       role="note"
     >
-      {line}
+      {words.line}
     </span>
   )
 }
