@@ -6,7 +6,6 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Button } from '@/components/desktop-button'
 import { CHIP_CLASS } from '@/components/button-classes'
-import { StatusGlyph } from '@/components/status-glyph'
 import { MiddleCut } from '@/components/middle-cut'
 import type { PullRequestCandidates, PullRequestWrite } from '@ramu/shared/types'
 import {
@@ -32,6 +31,8 @@ import { errorText } from '../workspace/TaskPane'
 import { useHost } from '../workspace/HostProvider'
 import { queryInvokerFor } from './hostQuery'
 import { CommentAvatar } from './CommentAvatar'
+import { capReviewers, reviewerRows, type ReviewerStatus } from './pullRequestChips'
+import { REVIEWER_STATUS_TEXT, ReviewerAvatar } from './ReviewerAvatar'
 import { ForgeProblemNote } from './ForgeProblemNote'
 
 const TEXT: Record<PullRequestPickerKind, { title: string; search: string; none: string }> = {
@@ -136,6 +137,7 @@ function PickerPopover({
   onChange,
   trigger,
   align = 'end',
+  statusOf,
 }: {
   source: PickerSource
   kind: PullRequestPickerKind
@@ -147,6 +149,8 @@ function PickerPopover({
   onChange: (next: string[]) => void
   trigger: ReactElement
   align?: 'start' | 'end'
+  /** How a reviewer stands, drawn on their picture in the list. */
+  statusOf?: (value: string) => ReviewerStatus
 }) {
   const [query, setQuery] = useState('')
   const text = TEXT[kind]
@@ -208,7 +212,13 @@ function PickerPopover({
                         style={{ backgroundColor: color }}
                       />
                     ) : kind === 'reviewers' || kind === 'assignees' ? (
-                      <CommentAvatar name={option.label} url={option.avatarUrl} size={18} />
+                      <ReviewerAvatar
+                        name={option.label}
+                        url={option.avatarUrl}
+                        team={option.team}
+                        status={kind === 'reviewers' && on ? statusOf?.(option.value) : undefined}
+                        size={18}
+                      />
                     ) : null}
                     <span className="flex min-w-0 flex-1 flex-col">
                       <MiddleCut text={option.custom ? t('Add “{0}”', { '0': option.label }) : option.label} />
@@ -315,8 +325,6 @@ interface ReviewerVerdicts {
 /** How many reviewers, assignees or labels a chip names before it counts the rest. */
 const SHOWN_PICKS = 3
 
-const has = (list: string[], name: string) => list.some((entry) => entry.toLowerCase() === name.toLowerCase())
-
 /**
  * One field as a chip (reviewers, assignee, labels and milestone are chips): what is chosen, each
  * reviewer with a glyph for how they answered, opening the same list as the field to change it.
@@ -345,60 +353,77 @@ function PickerChip({
   const text = TEXT[kind]
   const byValue = pickedOption(kind, candidates, chosen)
   const name = (value: string) => <b className="min-w-0 truncate font-medium text-foreground">{byValue(value).label}</b>
-  // A dozen names in one chip would each shrink to an ellipsis: the first few show, the rest are counted and named in
-  // the chip's tooltip. Whoever asked for changes, then whoever approved, comes first so no verdict is hidden.
-  const rank = (value: string) =>
-    verdicts && has(verdicts.changes, value) ? 0 : verdicts && has(verdicts.approved, value) ? 1 : 2
-  const shown = (kind === 'reviewers' ? [...chosen].sort((a, b) => rank(a) - rank(b)) : chosen).slice(0, SHOWN_PICKS)
+  // A dozen names would each shrink to an ellipsis: reviewers show three, the rest are counted, and the tooltip names
+  // everyone with where they stand. Whoever asked for changes, then whoever approved, comes first so no verdict hides.
+  const allReviewers =
+    kind === 'reviewers' ? reviewerRows(chosen, verdicts?.approved ?? [], verdicts?.changes ?? []) : []
+  const reviewers = capReviewers(allReviewers)
+  const statusOf = (value: string): ReviewerStatus =>
+    allReviewers.find((row) => row.value.toLowerCase() === value.toLowerCase())?.status ?? 'pending'
+  const shown = chosen.slice(0, SHOWN_PICKS)
   const more = chosen.length - shown.length > 0 && (
     <span className="flex-none text-(--text-3) tabular-nums">+{formatCount(chosen.length - shown.length)}</span>
   )
-  const body = !chosen.length ? (
-    <>
-      <Plus size={12} aria-hidden="true" />
-      {t(text.title)}
-    </>
-  ) : kind === 'reviewers' ? (
-    <>
-      <span className="flex-none text-(--text-3)">{t(text.title)}</span>
-      {shown.map((value) => (
-        <span key={value} className="inline-flex min-w-0 items-center gap-1">
-          <CommentAvatar name={byValue(value).label} url={byValue(value).avatarUrl} size={16} />
-          {name(value)}
-          {verdicts && has(verdicts.approved, value) && <StatusGlyph status="done" size={12} label={t('Approved')} />}
-          {verdicts && has(verdicts.changes, value) && (
-            <StatusGlyph status="needs-you" size={12} label={t('Changes requested')} />
+  const body =
+    !allReviewers.length && !chosen.length ? (
+      <>
+        <Plus size={12} aria-hidden="true" />
+        {t(text.title)}
+      </>
+    ) : kind === 'reviewers' ? (
+      <>
+        <span className="w-[72px] flex-none pt-0.5 text-caption font-medium text-muted-foreground">
+          {t(text.title)}
+        </span>
+        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3.5 gap-y-1.5">
+          {reviewers.shown.map(({ value, status }) => (
+            <span
+              key={value}
+              className="inline-flex max-w-48 min-w-0 items-center gap-2"
+              title={`${byValue(value).label}: ${t(REVIEWER_STATUS_TEXT[status])}`}
+            >
+              <ReviewerAvatar
+                name={byValue(value).label}
+                url={byValue(value).avatarUrl}
+                team={byValue(value).team}
+                status={status}
+              />
+              <span className="min-w-0 truncate text-control text-foreground">{byValue(value).label}</span>
+            </span>
+          ))}
+          {reviewers.hidden.length > 0 && (
+            <span className="rounded-full bg-fill px-2 py-0.5 text-caption font-medium text-muted-foreground tabular-nums">
+              {t('+{0}', { 0: formatCount(reviewers.hidden.length) })}
+            </span>
           )}
         </span>
-      ))}
-      {more}
-    </>
-  ) : kind === 'labels' ? (
-    <>
-      {shown.map((value) => {
-        const color = labelColor(byValue(value).color)
-        return (
-          <span key={value} className="inline-flex min-w-0 items-center gap-1">
-            {color && (
-              <span aria-hidden="true" className="size-2 flex-none rounded-full" style={{ backgroundColor: color }} />
-            )}
-            <span className="min-w-0 truncate">{byValue(value).label}</span>
+      </>
+    ) : kind === 'labels' ? (
+      <>
+        {shown.map((value) => {
+          const color = labelColor(byValue(value).color)
+          return (
+            <span key={value} className="inline-flex min-w-0 items-center gap-1">
+              {color && (
+                <span aria-hidden="true" className="size-2 flex-none rounded-full" style={{ backgroundColor: color }} />
+              )}
+              <span className="min-w-0 truncate">{byValue(value).label}</span>
+            </span>
+          )
+        })}
+        {more}
+      </>
+    ) : (
+      <>
+        {kind === 'assignees' ? <User size={12} aria-hidden="true" /> : <Target size={12} aria-hidden="true" />}
+        {shown.map((value) => (
+          <span key={value} className="inline-flex min-w-0">
+            {name(value)}
           </span>
-        )
-      })}
-      {more}
-    </>
-  ) : (
-    <>
-      {kind === 'assignees' ? <User size={12} aria-hidden="true" /> : <Target size={12} aria-hidden="true" />}
-      {shown.map((value) => (
-        <span key={value} className="inline-flex min-w-0">
-          {name(value)}
-        </span>
-      ))}
-      {more}
-    </>
-  )
+        ))}
+        {more}
+      </>
+    )
   return (
     <PickerPopover
       source={source}
@@ -410,13 +435,24 @@ function PickerChip({
       onOpenChange={onOpenChange}
       onChange={onChange}
       align="start"
+      statusOf={kind === 'reviewers' ? statusOf : undefined}
       trigger={
         <Button
           variant="ghost"
-          className={cn(CHIP_CLASS, 'max-w-full gap-1.5')}
+          className={
+            kind === 'reviewers' && allReviewers.length
+              ? 'h-auto min-h-8 w-full justify-start gap-2 rounded-(--radius-s) border-transparent px-2 py-1.5 text-left font-normal whitespace-normal shadow-none hover:bg-hover'
+              : cn(CHIP_CLASS, 'max-w-full gap-1.5')
+          }
           aria-label={t('Change {0}', { '0': t(text.title).toLowerCase() })}
           title={
-            chosen.length ? `${t(text.title)}: ${chosen.map((value) => byValue(value).label).join(', ')}` : undefined
+            kind === 'reviewers' && allReviewers.length
+              ? allReviewers
+                  .map((row) => `${byValue(row.value).label}: ${t(REVIEWER_STATUS_TEXT[row.status])}`)
+                  .join('\n')
+              : chosen.length
+                ? `${t(text.title)}: ${chosen.map((value) => byValue(value).label).join(', ')}`
+                : undefined
           }
         >
           {body}
