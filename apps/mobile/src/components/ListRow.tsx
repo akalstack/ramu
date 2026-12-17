@@ -233,7 +233,7 @@ export function GroupRow({
             width: TILE,
             height: TILE,
             borderRadius: radius.s,
-            backgroundColor: tone === 'need' ? c.needWash : c.hover,
+            backgroundColor: c.hover,
             alignItems: 'center',
             justifyContent: 'center',
           }}

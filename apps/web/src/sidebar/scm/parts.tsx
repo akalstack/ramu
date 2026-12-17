@@ -10,7 +10,7 @@ export function Caret({ open }: { open: boolean }) {
 /** A group's count; `need` draws it as the amber needs-you badge, which then stands alone with no other count. */
 export function ScmCount({ tone = 'plain', children }: { tone?: 'plain' | 'need'; children: ReactNode }) {
   // The section's own count colours are more specific, so the amber ones must win outright.
-  return <span className={tone === 'need' ? `${SCM_COUNT} bg-(--need-wash)! text-need!` : SCM_COUNT}>{children}</span>
+  return <span className={tone === 'need' ? `${SCM_COUNT} bg-fill! text-need!` : SCM_COUNT}>{children}</span>
 }
 
 /**

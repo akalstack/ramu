@@ -159,7 +159,8 @@ export function ViewerBanner({
         alignItems: 'flex-start',
         gap: space.s,
         borderRadius: radius.m,
-        backgroundColor: tone === 'bad' ? c.badWash : tone === 'need' ? c.needWash : c.fill,
+        backgroundColor: tone === 'bad' ? c.badWash : c.fill,
+        ...(tone === 'need' ? { borderLeftWidth: 2, borderLeftColor: c.need } : null),
       }}
     >
       <View style={{ flex: 1, gap: space.s }}>{children}</View>
