@@ -4,7 +4,6 @@ import {
   PULL_REQUEST_CATEGORY_LABEL,
   groupPullRequestRows,
   pullRequestCategoryOf,
-  type PullRequestCategory,
 } from '../src/pullRequestCategories'
 import { pullRequestStage, type PullRequestLocalState } from '../src/pullRequests'
 import type { PullRequestSummary } from '../src/types'
@@ -49,45 +48,31 @@ describe('pull request categories', () => {
       viewerReview: { verdict: 'approve' as const, current: true, reviewedAt: 2_000, latestCommitAt: 1_000 },
     }
     expect(category({ ...reviewed })).toBe('ready')
-    expect(category({ ...reviewed, checks: 'failure' })).toBe('failing')
+    expect(category({ ...reviewed, checks: 'failure' })).toBe('waiting')
     expect(category({ ...reviewed, reviewDecision: 'review-required' })).toBe('waiting')
   })
 
-  it('files your own pull requests that need you under Needs your attention', () => {
-    expect(category({}, { draftsReady: true })).toBe('attention')
-    expect(category({ mergeable: 'conflicts' })).toBe('attention')
-    expect(category({ reviewDecision: 'changes-requested' })).toBe('attention')
-    expect(category({ reviewDecision: 'changes-requested', checks: 'failure' })).toBe('attention')
-    expect(category({ mergeable: 'conflicts', checks: 'success', reviewDecision: 'approved' })).toBe('attention')
+  it('files your own pull requests whose next step is yours under Needs your attention', () => {
+    expect(category({}, { draftsReady: true })).toBe('yours')
+    expect(category({ mergeable: 'conflicts' })).toBe('yours')
+    expect(category({ checks: 'failure' })).toBe('yours')
+    expect(category({ checks: 'failure', draft: true })).toBe('yours')
+    expect(category({ reviewDecision: 'changes-requested' })).toBe('yours')
+    expect(category({ mergeable: 'conflicts', reviewDecision: 'approved' })).toBe('yours')
   })
 
-  it('does not call someone else’s conflicts or requested changes yours', () => {
+  it('does not call someone else’s trouble yours', () => {
     expect(category({ group: 'other', mergeable: 'conflicts' })).toBe('waiting')
+    expect(category({ group: 'other', checks: 'failure' })).toBe('waiting')
     expect(category({ group: 'other', reviewDecision: 'changes-requested' })).toBe('waiting')
   })
 
-  it('files failing checks, on yours or anyone’s', () => {
-    expect(category({ checks: 'failure' })).toBe('failing')
-    expect(category({ group: 'other', checks: 'failure' })).toBe('failing')
-    expect(category({ checks: 'failure', draft: true })).toBe('failing')
-    expect(category({ checks: 'failure', reviewDecision: 'approved' })).toBe('failing')
-  })
-
-  it('files running checks, unless a draft', () => {
-    expect(category({ checks: 'pending' })).toBe('running')
-    expect(category({ checks: 'pending', reviewDecision: 'approved' })).toBe('running')
-    expect(category({ checks: 'pending', draft: true })).toBe('draft')
-  })
-
-  it('files an approved pull request with passed checks under Ready to merge', () => {
+  it('files passed checks under Ready to merge when approved or no review is needed', () => {
     expect(category({ reviewDecision: 'approved' })).toBe('ready')
+    expect(category({ reviewDecision: null })).toBe('ready')
     expect(category({ group: 'other', reviewDecision: 'approved' })).toBe('ready')
     expect(category({ reviewDecision: 'approved', mergeable: 'behind' })).toBe('ready')
-  })
-
-  it('files passed checks where no review is required under Ready to merge, not Waiting', () => {
-    expect(category({ reviewDecision: null, checks: 'success' })).toBe('ready')
-    expect(category({ reviewDecision: null, checks: 'success', mergeable: 'unknown' })).toBe('ready')
+    expect(category({ reviewDecision: null, mergeable: 'unknown' })).toBe('ready')
   })
 
   it('treats a pull request with no checks configured by its reviews alone', () => {
@@ -96,59 +81,36 @@ describe('pull request categories', () => {
     expect(category({ checks: null, reviewDecision: 'review-required' })).toBe('waiting')
   })
 
-  it('keeps a pull request that still needs review, a resolution or a blocker in Waiting on review', () => {
+  it('keeps running checks, a pending review, a resolution or a blocker in Waiting on others', () => {
+    expect(category({ checks: 'pending', reviewDecision: 'approved' })).toBe('waiting')
     expect(category({ reviewDecision: 'review-required' })).toBe('waiting')
     expect(category({ reviewDecision: 'approved', openThreads: 2 })).toBe('waiting')
     expect(category({ reviewDecision: 'approved', mergeable: 'blocked' })).toBe('waiting')
-    expect(category({ group: 'other', reviewDecision: 'review-required' })).toBe('waiting')
     const waiting = { approvals: 1, from: ['bo'], codeOwner: false, conversations: 0, changesBy: [], queue: false }
-    expect(category({ reviewDecision: null, waiting })).toBe('waiting')
+    expect(category({ waiting })).toBe('waiting')
   })
 
   it('files a draft under Draft even when its checks passed', () => {
     expect(category({ draft: true })).toBe('draft')
-    expect(category({ draft: true, checks: 'success', reviewDecision: 'approved' })).toBe('draft')
-    expect(category({ draft: true, checks: null })).toBe('draft')
+    expect(category({ draft: true, reviewDecision: 'approved' })).toBe('draft')
+    expect(category({ draft: true, checks: 'pending' })).toBe('draft')
     expect(category({ group: 'other', draft: true })).toBe('draft')
   })
 
   it('leaves your own pull request in Waiting while an agent works on it', () => {
     expect(category({ reviewDecision: 'approved' }, { agentWorking: true })).toBe('waiting')
-  })
-
-  it('files merged and closed pull requests under their own sections', () => {
-    expect(category({ state: 'merged' })).toBe('merged')
-    expect(category({ state: 'closed', draft: true })).toBe('closed')
-    expect(category({ state: 'merged', group: 'review' })).toBe('merged')
+    expect(category({ checks: 'failure' }, { agentWorking: true })).toBe('waiting')
   })
 
   it('holds a stacked pull request back until its parent merges', () => {
     expect(category({ reviewDecision: 'approved' }, {}, true)).toBe('waiting')
     // Its own trouble still shows first.
-    expect(category({ checks: 'failure' }, {}, true)).toBe('failing')
+    expect(category({ checks: 'failure' }, {}, true)).toBe('yours')
     expect(category({ draft: true }, {}, true)).toBe('draft')
   })
 
-  it('never files a pull request whose checks passed under Others', () => {
-    const decisions = [null, 'approved', 'review-required', 'changes-requested'] as const
-    const mergeables = ['clean', 'conflicts', 'behind', 'blocked', 'unknown'] as const
-    for (const group of ['mine', 'review', 'other'] as const)
-      for (const state of ['open', 'merged', 'closed'] as const)
-        for (const reviewDecision of decisions)
-          for (const mergeable of mergeables)
-            for (const draft of [false, true])
-              for (const checks of ['success', null] as const)
-                expect(category({ group, state, reviewDecision, mergeable, draft, checks })).not.toBe('others')
-  })
-
-  it('only falls back to Others for a state it does not know', () => {
-    expect(category({ state: 'archived' as PullRequestSummary['state'] })).toBe('others')
-  })
-
-  it('labels every section and lists each once, Others last', () => {
-    expect(new Set(PULL_REQUEST_CATEGORIES).size).toBe(PULL_REQUEST_CATEGORIES.length)
+  it('labels every section', () => {
     for (const key of PULL_REQUEST_CATEGORIES) expect(PULL_REQUEST_CATEGORY_LABEL[key]).toBeTruthy()
-    expect(PULL_REQUEST_CATEGORIES.at(-1)).toBe('others')
   })
 })
 
@@ -174,32 +136,25 @@ describe('grouping rows into sections', () => {
 
   it('draws sections in one fixed order whatever the row order, leaving empty ones out', () => {
     const rows = [
-      row(1, { group: 'mine', draft: true }),
-      row(2, { group: 'mine', checks: 'pending' }),
-      row(3, { group: 'mine', reviewDecision: 'approved' }),
-      row(4, { group: 'mine', checks: 'failure' }),
+      row(1, { draft: true }),
+      row(2, { checks: 'pending' }),
+      row(3, { reviewDecision: 'approved' }),
+      row(4, { checks: 'failure' }),
       row(5, { group: 'review', author: 'bo' }),
-      row(6, { group: 'mine', mergeable: 'conflicts' }),
-      row(7, { group: 'other', reviewDecision: 'review-required' }),
-      row(8, { state: 'merged' }),
-      row(9, { state: 'closed' }),
     ]
     const expected = [
       ['review', [5]],
-      ['attention', [6]],
-      ['failing', [4]],
+      ['yours', [4]],
       ['ready', [3]],
-      ['running', [2]],
-      ['waiting', [7]],
+      ['waiting', [2]],
       ['draft', [1]],
-      ['merged', [8]],
-      ['closed', [9]],
     ]
     expect(sections(rows)).toEqual(expected)
-    expect(sections([...rows].reverse())).toEqual(expected.map(([kind, numbers]) => [kind, numbers]))
+    expect(sections([...rows].reverse())).toEqual(expected)
     expect(groupPullRequestRows(rows, 'needs').map((group) => group.label)).toEqual(
-      expected.map(([kind]) => PULL_REQUEST_CATEGORY_LABEL[kind as PullRequestCategory]),
+      PULL_REQUEST_CATEGORIES.map((category) => PULL_REQUEST_CATEGORY_LABEL[category]),
     )
+    expect(sections(rows.slice(0, 1))).toEqual([['draft', [1]]])
   })
 
   it('keeps the incoming order inside a section and counts each one', () => {
@@ -214,7 +169,7 @@ describe('grouping rows into sections', () => {
   it('keeps yours and review requested apart', () => {
     expect(sections([row(1, { group: 'review' }), row(2, { group: 'mine', mergeable: 'conflicts' })])).toEqual([
       ['review', [1]],
-      ['attention', [2]],
+      ['yours', [2]],
     ])
   })
 
@@ -234,10 +189,13 @@ describe('grouping rows into sections', () => {
       row(1, { state: 'merged', headBranch: 'layer-1' }),
       row(2, { reviewDecision: 'approved', baseBranch: 'layer-1', headBranch: 'layer-2' }),
     ]
-    expect(sections(rows)).toEqual([
-      ['ready', [2]],
-      ['merged', [1]],
-    ])
+    expect(sections([rows[1]!])).toEqual([['ready', [2]]])
+  })
+
+  it('keeps merged and closed lists flat under needs, but still groups them by repository', () => {
+    const rows = [row(1, { state: 'merged' }, 'b'), row(2, { state: 'closed' }, 'a')]
+    expect(groupPullRequestRows(rows, 'needs', true).map((group) => group.kind)).toEqual(['all'])
+    expect(groupPullRequestRows(rows, 'repo', true).map((group) => group.label)).toEqual(['a', 'b'])
   })
 
   it('does not stack across repositories', () => {

@@ -481,7 +481,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
   // Group rows the same way as desktop: by what it needs (on Open and Needs you), by repository on any tab, or flat.
   const effectiveGrouping =
     prefs.grouping === 'repo' ? 'repo' : filter === 'open' || filter === 'needs-you' ? prefs.grouping : 'none'
-  const grouped = groupPullRequestRows(rows, effectiveGrouping)
+  const grouped = groupPullRequestRows(rows, effectiveGrouping, closed)
   const items: ListItem[] = grouped.flatMap((group) =>
     group.kind === 'all'
       ? group.rows.map((row, index) => ({ kind: 'row' as const, row, first: index === 0 }))
@@ -504,7 +504,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
     renderItem: ({ item }: { item: ListItem }) => {
       if (item.kind === 'section')
         return (
-          <GroupLabel need={item.section === 'review' || item.section === 'attention'} count={item.count}>
+          <GroupLabel need={item.section === 'review' || item.section === 'yours'} count={item.count}>
             {item.label}
           </GroupLabel>
         )

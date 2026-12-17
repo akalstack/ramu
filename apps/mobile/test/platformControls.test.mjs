@@ -15763,6 +15763,7 @@ test('every pull request row opens in full on the phone, a repository in no proj
   const { PullRequestList: Pulls } = load('components/PullRequestList.tsx', 'ios', {
     react: hooks.react,
     '@ramu/shared/pullRequests': pullRequests,
+    '@ramu/shared/pullRequestCategories': sharedModule('pullRequestCategories'),
     '@ramu/shared/pullRequestAccess': access,
     '@ramu/shared/pullRequestViews': sharedModule('pullRequestViews'),
     '@ramu/shared/pullRequestStacks': sharedModule('pullRequestStacks'),

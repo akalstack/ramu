@@ -231,7 +231,7 @@ export function pullRequestReviewStage(
 /**
  * Where a reviewed pull request stands for its reviewer, once they have already reviewed it:
  * - `unknown`: the hosting service could not check post-review activity (fall back to keeping it in Needs your review).
- * - `waiting`: nothing happened since their latest review ("Waiting on author", in Waiting on review).
+ * - `waiting`: nothing happened since their latest review ("Waiting on author", in Waiting on others).
  * - `re-requested`: review was re-requested after their latest review ("Re-review requested").
  * - `commits`: the author pushed new commits after their latest review ("New commits since your review").
  * - `replies`: someone else replied to or commented on their threads after their latest review ("1 new reply" / "{0} new replies").

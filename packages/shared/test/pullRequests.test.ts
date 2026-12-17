@@ -804,7 +804,7 @@ describe('reviewed pull request follow-up activity', () => {
     return { pr: item, stage: pullRequestStage(item) }
   }
 
-  it('moves a reviewed PR with no post-review activity to Waiting on review and excludes it from Needs you', () => {
+  it('moves a reviewed PR with no post-review activity to Waiting on others and excludes it from Needs you', () => {
     for (const extra of [
       {},
       { reviewDecision: 'changes-requested' as const },
