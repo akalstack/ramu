@@ -1477,7 +1477,7 @@ export class ChannelService {
   }
 
   /**
-   * Runs a send, again later when the app refuses it. The person sees what did not reach the app in Needs you. True once
+   * Runs a send, again later when the app refuses it. A notice says what did not reach the app. True once
    * there is nothing left to try.
    */
   private async attempt(key: string, target: Target, now: number, work: () => Promise<boolean>): Promise<boolean> {
@@ -2014,7 +2014,7 @@ ${where}`,
     )
   }
 
-  /** A change a Can ask sender asked for waits for the owner in Needs you and in their direct messages. */
+  /** A change a Can ask sender asked for is put to the owner in their direct messages, with a notice. */
   private async askOwner(channel: SavedChannel, asker: NonNullable<Pending['askedBy']>, change: string) {
     const request: OwnerRequest = {
       id: randomUUID(),
@@ -2122,7 +2122,7 @@ ${where}`,
   }
 
   /**
-   * A notice for the owner in their direct messages and in Needs you, on the thread of those direct messages. Without a
+   * A notice for the owner in their direct messages and in the app, on the thread of those direct messages. Without a
    * linked owner there is no such thread, and the channel's card in Settings shows what happened.
    */
   private async tellOwner(channel: SavedChannel, id: string, title: string, body: string) {

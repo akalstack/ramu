@@ -236,7 +236,7 @@ function runFrameCall(ctx: HandlerContext, artifactId: string, call: FrameCall):
     case 'notify': {
       const page = pages.requireGrant(artifactId, 'notify')
       pages.spend(artifactId, 'notify')
-      // A pinned page's notice also waits in Needs you as one row, until the page is opened or it is put away.
+      // A pinned page's notice also waits in the app as one notice, until the page is opened or it is put away.
       if (page.pinned)
         ctx.notices?.raise({
           id: `artifact:${artifactId}`,
@@ -457,7 +457,7 @@ export const registerArtifactHandlers: RegisterHandlers = (ctx) => {
         return null
       },
     },
-    /** Puts away the notification a page raised in Needs you. */
+    /** Puts away the notification a page raised. */
     'artifacts.dismissNotice': {
       args: z.tuple([id]),
       run: (artifactId: string) => {
