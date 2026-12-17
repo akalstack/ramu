@@ -109,7 +109,7 @@ export function ApprovalSheet({
               </View>
             ) : null}
             {why ? (
-              <T tone="text2" numberOfLines={4} style={{ lineHeight: 21 }}>
+              <T tone="text2" numberOfLines={4}>
                 {why}
               </T>
             ) : null}

@@ -115,7 +115,7 @@ export function SettingsLabel({ title, help, icon }: { title: string; help?: str
       ) : (
         <SettingsTitle>{title}</SettingsTitle>
       )}
-      {help && <span className="muted text-muted-foreground block small text-caption">{help}</span>}
+      {help && <span className="muted text-muted-foreground block small text-control">{help}</span>}
     </span>
   )
 }

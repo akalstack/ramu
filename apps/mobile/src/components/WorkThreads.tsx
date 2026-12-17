@@ -869,7 +869,7 @@ export function WorkThreads() {
                 }}
               >
                 <Hourglass size={16} color={c.text2} />
-                <T size={font.control} tone="text2" style={{ flex: 1, lineHeight: 19 }}>
+                <T size={font.control} tone="text2" style={{ flex: 1 }}>
                   {say('Host busy · catching up. This is what it last sent; it answers again by itself.')}
                 </T>
               </View>
@@ -887,7 +887,7 @@ export function WorkThreads() {
                 }}
               >
                 <WifiOff size={16} color={c.text2} />
-                <T size={font.control} tone="text2" style={{ flex: 1, lineHeight: 19 }}>
+                <T size={font.control} tone="text2" style={{ flex: 1 }}>
                   {t.offlineHint}
                 </T>
               </View>
@@ -914,7 +914,7 @@ export function WorkThreads() {
                   <T size={font.control} weight="600">
                     {t.revokedTitle}
                   </T>
-                  <T size={font.control} tone="text2" style={{ lineHeight: 19 }}>
+                  <T size={font.control} tone="text2">
                     {t.revokedHint}
                   </T>
                   <T size={font.control} tone="accent" weight="600">

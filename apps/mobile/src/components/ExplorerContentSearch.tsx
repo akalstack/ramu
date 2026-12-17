@@ -182,12 +182,12 @@ export function ExplorerContentSearch({
               backgroundColor: pressed ? c.pressed : undefined,
             })}
           >
-            <T mono size={font.caption} tone="text2" style={{ minWidth: 32, textAlign: 'right', lineHeight: 18 }}>
+            <T mono size={font.caption} tone="text2" style={{ minWidth: 32, textAlign: 'right' }}>
               {String(match.line)}
             </T>
-            <T mono size={font.caption} numberOfLines={2} style={{ flex: 1, lineHeight: 18 }}>
+            <T mono size={font.caption} numberOfLines={2} style={{ flex: 1 }}>
               {before}
-              <T mono size={font.caption} weight="600" style={{ backgroundColor: c.accentWash, lineHeight: 18 }}>
+              <T mono size={font.caption} weight="600" style={{ backgroundColor: c.accentWash }}>
                 {match.text.slice(match.start, match.end)}
               </T>
               {match.text.slice(match.end)}

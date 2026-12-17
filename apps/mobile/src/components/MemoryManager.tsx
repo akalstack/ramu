@@ -249,9 +249,7 @@ export function MemoryManager({ initialHost, initialNote }: { initialHost?: stri
       <Sheet open={!!current} onClose={() => setOpen(null)} title={current?.title}>
         {current ? (
           <View style={{ paddingHorizontal: space.l, paddingBottom: space.l, gap: space.m }}>
-            <T selectable style={{ lineHeight: 22 }}>
-              {current.content}
-            </T>
+            <T selectable>{current.content}</T>
             <T size={font.caption} tone="text2">
               {[
                 say(MEMORY_KIND_LABELS[current.kind]),

@@ -341,11 +341,7 @@ export function WorkIssues() {
         ) : null}
         {menu?.issue.excerpt ? (
           // The start of its description, as the desktop's issue pane opens with, so the sheet says what it is about.
-          <T
-            size={font.control}
-            numberOfLines={6}
-            style={{ paddingHorizontal: space.l, paddingBottom: space.s, lineHeight: font.control * 1.45 }}
-          >
+          <T size={font.control} numberOfLines={6} style={{ paddingHorizontal: space.l, paddingBottom: space.s }}>
             {menu.issue.excerpt}
           </T>
         ) : null}

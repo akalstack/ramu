@@ -67,7 +67,7 @@ export function Option({
           ) : null}
         </T>
         {typeof description === 'string' && description ? (
-          <T size={font.control} tone="text2" style={{ lineHeight: 18 }}>
+          <T size={font.control} tone="text2">
             {description}
           </T>
         ) : (

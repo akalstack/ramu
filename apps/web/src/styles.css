@@ -56,7 +56,7 @@
   --font-caption: calc(var(--ui-font-size) - 2px);
   --font-control: calc(var(--ui-font-size) - 1px);
   --font-body: var(--ui-font-size);
-  --font-chat: var(--ui-font-size);
+  --font-chat: calc(var(--ui-font-size) + 1px);
   --font-large: calc(var(--ui-font-size) + 2px);
   --font-heading: calc(var(--ui-font-size) + 6px);
   --font-hero: calc(var(--ui-font-size) + 14px);
@@ -214,7 +214,6 @@ label input {
     @apply [background:var(--surface)];
     @apply text-foreground;
     @apply [font:var(--ui-font-size)/1.5_var(--sans)];
-    @apply tracking-[-0.003em];
     @apply [text-rendering:optimizeLegibility];
     @apply [font-optical-sizing:auto];
     @apply [font-kerning:normal];

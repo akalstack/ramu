@@ -24,7 +24,6 @@
     color: var(--text);
     font-size: var(--prose-size);
     line-height: var(--prose-leading);
-    letter-spacing: -0.008em;
     overflow-wrap: break-word;
     user-select: text;
   }
@@ -43,7 +42,6 @@
     --prose-h4: var(--prose-compact-h4);
     --prose-h5: var(--prose-compact-h5);
     --prose-h6: var(--prose-compact-h6);
-    letter-spacing: -0.003em;
   }
   .ramu-prose[data-density='document'] {
     --prose-leading: var(--prose-document-leading);

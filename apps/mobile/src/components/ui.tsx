@@ -58,6 +58,7 @@ import {
   TEXT_SCALE,
   useTheme,
 } from '../theme'
+import { lineHeightFor } from '@ramu/shared/tokens'
 import type { ComputerStatus } from '../runtime/types'
 import { MaterialSheet } from './MaterialSheet'
 import { usePresentation } from '../runtime/usePresentation'
@@ -130,6 +131,7 @@ export function T({
           tap()
           void copyText(value)
         }
+  // The line grows with the size drawn, so both text sizes (the app's and the system's) keep the same leading.
   // `color: undefined` in a passed style would otherwise replace the tone with the platform default (black); drop it.
   const flat = StyleSheet.flatten(style)
   const own =
@@ -146,6 +148,7 @@ export function T({
         {
           color: c[tone],
           fontSize: size * TEXT_SCALE[textSize],
+          lineHeight: lineHeightFor(flat?.fontSize ?? size * TEXT_SCALE[textSize]),
           fontWeight: weight,
           fontFamily: mono ? font.mono : undefined,
         },
