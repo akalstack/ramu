@@ -337,7 +337,7 @@ export const ChatRow = memo(function ChatRow({
           },
         ]
   // Bright while it is not done (at work, waiting its turn, asking or failed) and dim once it ended, as on the desktop;
-  // unread is the small dot and a heavier title, never brightness.
+  // unread is a heavier title, never brightness.
   const titleLine = (
     <>
       <T
@@ -355,13 +355,6 @@ export const ChatRow = memo(function ChatRow({
           <ProviderIcon provider={provider} size={12} />
         </View>
       ) : null}
-      {unread ? (
-        <View
-          accessible
-          accessibilityLabel={say('Unread')}
-          style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.text }}
-        />
-      ) : null}
     </>
   )
   // The mark alone: the thread opens on its notice, with Stop and the screen, when it matters.
@@ -371,8 +364,8 @@ export const ChatRow = memo(function ChatRow({
       <ScreenIcon key={runtime.id} size={13} color={c.need} accessibilityLabel={say(screenWords(runtime.id).access)} />
     )
   })
-  // The thread's mark, as in the desktop sidebar, just before its time. Finished and not viewed draws none: the unread
-  // dot beside the title says it.
+  // The thread's mark, as in the desktop sidebar, just before its time. Finished and not viewed draws none: its heavier
+  // title says it.
   const statusMark = chat.pending ? (
     <Clock size={13} color={c.text2} />
   ) : showsStatusMark(status) ? (

@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { appModule } from './tsModule.mjs'
 
-const { identityChoices, identityOfProject, pinnedSplit, splitDone } = appModule('runtime/threadGroups')
+const { identityChoices, identityOfProject, inIdentityView, pinnedSplit, splitDone } = appModule('runtime/threadGroups')
 
 test('threads marked done leave their states for one Done list, most recently finished first', () => {
   const { open, done } = splitDone([
@@ -23,7 +23,7 @@ test('threads marked done leave their states for one Done list, most recently fi
 
 test('identities to filter by span the shown hosts by id, from two of them, and each project reads its own host', () => {
   const snapshot = (identities, projects) => ({
-    settings: { identities: identities.map(([id, name]) => ({ id, name })) },
+    settings: { identities: identities.map(([id, name], index) => ({ id, name, isDefault: index === 0 })) },
     projects: projects.map(([projectId, identityId]) => ({ projectId, identityId })),
   })
   const snapshots = new Map([
@@ -48,7 +48,13 @@ test('identities to filter by span the shown hosts by id, from two of them, and 
   assert.equal(identityOfProject(snapshots, 'a', 'a:p'), 'work')
   assert.equal(identityOfProject(snapshots, 'b', 'b:p'), 'home')
   assert.equal(identityOfProject(snapshots, 'c', 'c:p'), undefined)
-  assert.equal(identityOfProject(snapshots, 'a', 'no-project'), undefined)
+  // Chats are in no project, so they act as the host's default identity (Work on a).
+  assert.equal(identityOfProject(snapshots, 'a', 'no-project'), 'work')
+  assert.equal(identityOfProject(snapshots, 'c', 'no-project'), undefined)
+  assert.equal(inIdentityView('work', 'home'), false)
+  assert.equal(inIdentityView('home', 'home'), true)
+  assert.equal(inIdentityView(undefined, 'home'), true)
+  assert.equal(inIdentityView('home', null), true)
 })
 
 test('a finished thread whose work landed lists under Done, as the desktop’s “done” row counts it', () => {

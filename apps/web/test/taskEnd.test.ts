@@ -31,7 +31,7 @@ it('draws each state with its own glyph', () => {
   expect(glyph({ status: 'running' })).toBe('running')
 })
 
-it('leaves the check off a thread with something new, whose row carries the unread dot', () => {
+it('leaves the check off a thread with something new, whose row carries a heavier title', () => {
   expect(end(task(), { unread: true, done: true })).not.toContain('data-status')
   expect(end(task(), { unread: true })).not.toContain('data-status')
   // Marked done with nothing unread: the check.
