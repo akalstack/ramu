@@ -1600,7 +1600,7 @@ function StartedThreadRow({
   ]
     .filter(Boolean)
     .join(' · ')
-  const wash = !view.ongoing ? undefined : view.phase === 'needs-you' ? c.needWash : c.accentWash
+  const wash = !view.ongoing ? undefined : view.phase === 'needs-you' ? c.fill : c.accentWash
   const reasonTone = view.phase === 'failed' ? 'bad' : view.phase === 'needs-you' ? 'need' : 'text2'
   const expandable = !!view.detail || (view.reason?.length ?? 0) > LONG_STARTED_REASON
   return (
@@ -1613,6 +1613,7 @@ function StartedThreadRow({
         paddingVertical: space.s,
         borderRadius: radius.control,
         backgroundColor: wash,
+        ...(view.ongoing && view.phase === 'needs-you' ? { borderLeftWidth: 2, borderLeftColor: c.need } : null),
       }}
     >
       <View style={{ width: 16, height: 20, alignItems: 'center', justifyContent: 'center' }}>

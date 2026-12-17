@@ -34,7 +34,8 @@ export function TranscriptCard({
         <View
           style={{
             paddingBottom: space.xs,
-            backgroundColor: wash === 'need' ? c.needWash : wash === 'accent' ? c.accentWash : undefined,
+            backgroundColor: wash === 'accent' ? c.accentWash : undefined,
+            ...(wash === 'need' ? { borderLeftWidth: 2, borderLeftColor: c.need } : null),
           }}
         >
           {children}

@@ -136,7 +136,7 @@ export function PluginReviewDialog({
                         key={`+${value}`}
                         className={cn(
                           'rounded-(--radius-xs) px-1.5 py-0.5 font-mono text-caption',
-                          update ? 'bg-(--need-wash) text-foreground' : 'bg-(--code-bg) text-foreground',
+                          update ? 'bg-fill text-foreground' : 'bg-(--code-bg) text-foreground',
                         )}
                       >
                         {update ? `+ ${value}` : value}

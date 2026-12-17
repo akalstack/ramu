@@ -2002,7 +2002,9 @@ function MergeSheet({
             padding: space.m,
             gap: space.xs,
             borderRadius: radius.m,
-            backgroundColor: c.needWash,
+            backgroundColor: c.fill,
+            borderLeftWidth: 2,
+            borderLeftColor: c.need,
           }}
         >
           {blockers.map((blocker) => (
