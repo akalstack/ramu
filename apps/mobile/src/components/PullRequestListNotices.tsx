@@ -49,7 +49,7 @@ function NoticeLine({
   onPress?: () => void
 }) {
   const { c } = useTheme()
-  const wash = { text2: c.hover, need: c.needWash, text: c.hover }[tone]
+  const wash = { text2: c.hover, need: c.hover, text: c.hover }[tone]
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', paddingRight: space.m }}>
       <Pressable

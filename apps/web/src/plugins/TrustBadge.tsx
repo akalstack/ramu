@@ -7,7 +7,7 @@ const ICON = { official: Sparkle, verified: ShieldCheck, community: TriangleAler
 const TONE: Record<PluginTrust, string> = {
   official: 'text-(--accent) bg-(--accent-wash)',
   verified: 'text-ok bg-(--ok-wash)',
-  community: 'text-need bg-(--need-wash)',
+  community: 'text-need bg-fill',
   development: 'text-muted-foreground bg-fill',
 }
 

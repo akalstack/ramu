@@ -410,11 +410,7 @@ export function ModelChip({
             <T weight={selected ? '600' : '400'} numberOfLines={1} style={{ flexShrink: 1 }}>
               {m.label}
             </T>
-            {atLimit(m) ? (
-              <Pill tone="need" wash={c.needWash}>
-                {say('Limit reached')}
-              </Pill>
-            ) : null}
+            {atLimit(m) ? <Pill tone="need">{say('Limit reached')}</Pill> : null}
             {m.tags.legacy ? <Pill>{say('Legacy')}</Pill> : null}
             {m.tags.isNew ? (
               <Pill tone="accent" wash={c.accentWash}>
@@ -422,7 +418,7 @@ export function ModelChip({
               </Pill>
             ) : null}
             {m.tags.retires ? (
-              <Pill tone="need" wash={c.needWash}>
+              <Pill tone="need">
                 {say('Retires {0}', {
                   0: new Date(m.tags.retires).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
                 })}

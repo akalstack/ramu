@@ -136,7 +136,7 @@ export function StateBadge({
     state.tone === 'ok'
       ? c.okWash
       : state.tone === 'warn'
-        ? c.needWash
+        ? c.fill
         : state.tone === 'bad'
           ? c.badWash
           : state.tone === 'accent'

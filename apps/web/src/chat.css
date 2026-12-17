@@ -392,7 +392,8 @@
 }
 .question-dock-card .option:hover,
 .question-dock-card .option.selected {
-  background: var(--fill-hover);
+  background: var(--accent-wash);
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
 }
 .question-dock-card .option.selected {
   background: var(--fill-hover);

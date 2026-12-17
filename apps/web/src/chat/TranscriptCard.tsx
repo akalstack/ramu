@@ -13,10 +13,10 @@ import { timeFormat } from '../views/agent/lib/format'
  */
 export const CARD_CLASS = 'my-2 flex min-w-0 flex-col rounded-(--radius-m) bg-fill text-body'
 
-/** A card whose thread still goes or owes an answer, so it never reads like a finished one. */
+/** A card whose thread still goes or owes an answer, so it never reads like a finished one. A thread that owes the person gets a thin amber line on its edge, never an amber fill. */
 const WASH = {
   accent: '[background-image:linear-gradient(var(--accent-wash),var(--accent-wash))]',
-  need: '[background-image:linear-gradient(var(--need-wash),var(--need-wash))]',
+  need: 'shadow-[inset_2px_0_0_var(--need)]',
 } as const
 
 /** Inner padding, the same for the header, the lines and the folded words, so everything lines up under the title. */

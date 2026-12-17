@@ -917,17 +917,16 @@ export function Divider({ inset = 0, end = inset }: { inset?: number; end?: numb
 }
 
 type Palette = ReturnType<typeof useTheme>['c']
-/** The wash behind a tone's pill, mark or notice: the state colors have their own, everything else sits on the fill. */
+/**
+ * The wash behind a tone's pill, mark or notice: ok, bad and accent have their own, everything else sits on the fill.
+ * Amber never fills a surface: what needs the person sits on the fill and marks itself with its icon, its words and a
+ * thin amber line on the edge (`needLine`).
+ */
 export const toneWash = (c: Palette, tone: Tone): string =>
-  tone === 'ok'
-    ? c.okWash
-    : tone === 'need'
-      ? c.needWash
-      : tone === 'bad'
-        ? c.badWash
-        : tone === 'accent'
-          ? c.accentWash
-          : c.fill
+  tone === 'ok' ? c.okWash : tone === 'bad' ? c.badWash : tone === 'accent' ? c.accentWash : c.fill
+/** The thin amber line on the edge of a card that waits on the person; nothing for any other tone. */
+export const needLine = (c: Palette, on: boolean) =>
+  on ? ({ borderLeftWidth: 2, borderLeftColor: c.need } as const) : null
 export const toneColor = (c: Palette, tone: Tone): string => c[tone]
 
 /** A short state as a rounded pill, washed in its tone's color. */
@@ -995,6 +994,7 @@ export function Notice({
         padding: space.m,
         borderRadius: radius.m,
         backgroundColor: toneWash(c, tone),
+        ...needLine(c, tone === 'need'),
       }}
     >
       <Glyph size={15} color={toneColor(c, tone)} style={{ marginTop: 2 }} />
