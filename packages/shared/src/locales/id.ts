@@ -1566,8 +1566,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Now Ramu {0}': 'Sekarang Ramu {0}',
   'Restart now': 'Restart sekarang',
   'Restart Ramu to finish updating?': 'Restart Ramu untuk menyelesaikan pembaruan?',
-  'Running threads will resume after the restart.':
-    'Thread yang sedang berjalan akan dilanjutkan setelah mulai ulang.',
+  'Running threads will resume after the restart.': 'Thread yang sedang berjalan akan dilanjutkan setelah mulai ulang.',
   'Running agents stop, because Continue threads after restart is off.':
     'Agent yang sedang berjalan akan berhenti, karena Lanjutkan thread setelah mulai ulang dimatikan.',
   'Updating Ramu…': 'Memperbarui Ramu…',
@@ -9771,6 +9770,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'A reply did not reach {0}': 'Balasan tidak sampai ke {0}',
   '{0} Open this thread to read it.': '{0} Buka thread ini untuk membacanya.',
   'Open Ramu to see the image.': 'Buka Ramu untuk melihat gambarnya.',
+  'Ramu could not read a file sent on {0}. {1}': 'Ramu tidak dapat membaca file yang dikirim di {0}. {1}',
   'Two parts conflict in {0}': 'Dua bagian bentrok di {0}',
   'Rebase on the other': 'Rebase ke yang lain',
   'Keep both as separate pull requests': 'Simpan keduanya sebagai pull request terpisah',
@@ -11885,13 +11885,17 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Optional: named from the message if empty': 'Opsional: jika kosong, dinamai dari pesannya',
   'Write the message to send.': 'Tulis pesan yang akan dikirim.',
   'Say what the agent should do.': 'Tulis apa yang harus dikerjakan agen.',
-  'Sent to you, as a notification and in Needs you. Link a chat app to post into a group.': 'Dikirim kepadamu, sebagai notifikasi dan di Perlu tindakanmu. Hubungkan aplikasi chat untuk mengirim ke grup.',
+  'Sent to you, as a notification and in Needs you. Link a chat app to post into a group.':
+    'Dikirim kepadamu, sebagai notifikasi dan di Perlu tindakanmu. Hubungkan aplikasi chat untuk mengirim ke grup.',
   'Projects in this chat': 'Proyek di chat ini',
-  'Threads this chat starts will show their project here.': 'Thread yang dimulai chat ini akan menampilkan proyeknya di sini.',
+  'Threads this chat starts will show their project here.':
+    'Thread yang dimulai chat ini akan menampilkan proyeknya di sini.',
   'Did not start on {0}': 'Tidak berhasil dimulai di {0}',
   'On {0}. Open it there to browse its files.': 'Ada di {0}. Buka di sana untuk melihat filenya.',
-  '1 thread no longer has a checkout, so it is not listed.': '1 thread tidak lagi punya checkout, jadi tidak ditampilkan.',
-  '{0} threads no longer have a checkout, so they are not listed.': '{0} thread tidak lagi punya checkout, jadi tidak ditampilkan.',
+  '1 thread no longer has a checkout, so it is not listed.':
+    '1 thread tidak lagi punya checkout, jadi tidak ditampilkan.',
+  '{0} threads no longer have a checkout, so they are not listed.':
+    '{0} thread tidak lagi punya checkout, jadi tidak ditampilkan.',
   'Hide finished': 'Sembunyikan yang selesai',
   'Show {0} finished': 'Tampilkan {0} yang selesai',
   'Browse the files of {0} here, read only': 'Telusuri file {0} di sini, hanya baca',
@@ -11902,16 +11906,19 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Resume the queue to continue.': 'Lanjutkan antrean untuk meneruskan.',
   'Sort automatically': 'Urutkan otomatis',
   'Sort by dragging': 'Urutkan dengan menyeret',
-  'Update Ramu on that computer to sort by dragging.': 'Perbarui Ramu di komputer itu untuk mengurutkan dengan menyeret.',
+  'Update Ramu on that computer to sort by dragging.':
+    'Perbarui Ramu di komputer itu untuk mengurutkan dengan menyeret.',
   'Move {0}': 'Pindahkan {0}',
   'Pin chat': 'Sematkan chat',
   'Unpin chat': 'Lepas sematan chat',
   'Archive chat': 'Arsipkan chat',
-  'Arrange': 'Susun',
+  Arrange: 'Susun',
   'Arrange…': 'Susun…',
   'Under {0}': 'Di bawah {0}',
-  'Drag to set your order. New chats and threads appear at the top.': 'Seret untuk mengatur urutanmu. Chat dan thread baru muncul di atas.',
-  'Dragged order is the same on every device that sorts by dragging.': 'Urutan hasil seret sama di setiap perangkat yang mengurutkan dengan menyeret.',
+  'Drag to set your order. New chats and threads appear at the top.':
+    'Seret untuk mengatur urutanmu. Chat dan thread baru muncul di atas.',
+  'Dragged order is the same on every device that sorts by dragging.':
+    'Urutan hasil seret sama di setiap perangkat yang mengurutkan dengan menyeret.',
   'Search issues': 'Cari issue',
   'Search title, description or number': 'Cari judul, deskripsi, atau nomor',
   '{0} is offline.': '{0} sedang offline.',
@@ -11921,14 +11928,21 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No issues match “{0}”': 'Tidak ada issue yang cocok dengan “{0}”',
   'Showing only the first matches from {0}': 'Hanya menampilkan hasil pertama dari {0}',
   'Try other words, or another state.': 'Coba kata lain, atau status lain.',
-  '{0}’s package manager installs Ramu updates. Update Ramu there with your other updates.': 'Pengelola paket {0} memasang pembaruan Ramu. Perbarui Ramu di sana bersama pembaruan lainnya.',
-  'The Ramu app on {0} cannot install updates itself. Install the release from GitHub there.': 'Aplikasi Ramu di {0} tidak bisa memasang pembaruan sendiri. Pasang rilisnya dari GitHub di sana.',
-  '{0} runs Ramu from npm. Run npm install --global {1} there and restart it.': '{0} menjalankan Ramu dari npm. Jalankan npm install --global {1} di sana lalu mulai ulang.',
-  'Ramu on {0} cannot install updates while its desktop app is closed. Open Ramu there, then try again.': 'Ramu di {0} tidak bisa memasang pembaruan selama aplikasi desktopnya tertutup. Buka Ramu di sana, lalu coba lagi.',
+  '{0}’s package manager installs Ramu updates. Update Ramu there with your other updates.':
+    'Pengelola paket {0} memasang pembaruan Ramu. Perbarui Ramu di sana bersama pembaruan lainnya.',
+  'The Ramu app on {0} cannot install updates itself. Install the release from GitHub there.':
+    'Aplikasi Ramu di {0} tidak bisa memasang pembaruan sendiri. Pasang rilisnya dari GitHub di sana.',
+  '{0} runs Ramu from npm. Run npm install --global {1} there and restart it.':
+    '{0} menjalankan Ramu dari npm. Jalankan npm install --global {1} di sana lalu mulai ulang.',
+  'Ramu on {0} cannot install updates while its desktop app is closed. Open Ramu there, then try again.':
+    'Ramu di {0} tidak bisa memasang pembaruan selama aplikasi desktopnya tertutup. Buka Ramu di sana, lalu coba lagi.',
   '{0} has Ramu {1}.': '{0} memakai Ramu {1}.',
-  '{0} is offline. Connect it to see its version and update it.': '{0} sedang offline. Sambungkan untuk melihat versinya dan memperbaruinya.',
-  'This device may only view {0}. Update Ramu on that host, in Settings → About.': 'Perangkat ini hanya boleh melihat {0}. Perbarui Ramu di host itu, di Pengaturan → Tentang.',
-  'Updating Ramu on {0} from here needs Change settings there.': 'Memperbarui Ramu di {0} dari sini perlu izin Ubah pengaturan di sana.',
+  '{0} is offline. Connect it to see its version and update it.':
+    '{0} sedang offline. Sambungkan untuk melihat versinya dan memperbaruinya.',
+  'This device may only view {0}. Update Ramu on that host, in Settings → About.':
+    'Perangkat ini hanya boleh melihat {0}. Perbarui Ramu di host itu, di Pengaturan → Tentang.',
+  'Updating Ramu on {0} from here needs Change settings there.':
+    'Memperbarui Ramu di {0} dari sini perlu izin Ubah pengaturan di sana.',
   'Version {0} on {1} · Alpha': 'Versi {0} di {1} · Alpha',
   'Updates on {0}': 'Pembaruan di {0}',
   '{0} didn’t accept a change to {1}, so it was dropped: {2}':
@@ -11939,23 +11953,29 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Encrypted end to end': 'Terenkripsi ujung ke ujung',
   'Connect once on your network, or pair again, to encrypt this connection end to end.':
     'Sambungkan sekali lewat jaringanmu, atau pasangkan lagi, agar sambungan ini terenkripsi ujung ke ujung.',
-  'Scratchpad': 'Scratchpad',
-  'Scratchpads': 'Scratchpad',
+  Scratchpad: 'Scratchpad',
+  Scratchpads: 'Scratchpad',
   'Scratchpad actions': 'Tindakan scratchpad',
-  'Scripts, logs and drafts the agent keeps outside the project': 'Skrip, log, dan draf yang disimpan agen di luar proyek',
+  'Scripts, logs and drafts the agent keeps outside the project':
+    'Skrip, log, dan draf yang disimpan agen di luar proyek',
   'Move to project…': 'Pindahkan ke proyek…',
   'Move to project': 'Pindahkan ke proyek',
   'Delete file': 'Hapus file',
   'Clear scratchpad': 'Kosongkan scratchpad',
   'Clear scratchpad?': 'Kosongkan scratchpad?',
-  'The scratchpad is full ({0}). Its agent is told to clear room; delete files here to make some.': 'Scratchpad penuh ({0}). Agennya diminta mengosongkan ruang; hapus file di sini agar ada ruang.',
-  'Empty. The agent puts helper scripts, logs, downloads and drafts here instead of the project.': 'Kosong. Agen menaruh skrip bantu, log, unduhan, dan draf di sini, bukan di proyek.',
+  'The scratchpad is full ({0}). Its agent is told to clear room; delete files here to make some.':
+    'Scratchpad penuh ({0}). Agennya diminta mengosongkan ruang; hapus file di sini agar ada ruang.',
+  'Empty. The agent puts helper scripts, logs, downloads and drafts here instead of the project.':
+    'Kosong. Agen menaruh skrip bantu, log, unduhan, dan draf di sini, bukan di proyek.',
   'Showing the newest {0} of {1} files.': 'Menampilkan {0} file terbaru dari {1}.',
-  'All {0} files in the scratchpad will be deleted permanently. Its folder stays for the agent.': 'Semua {0} file di scratchpad akan dihapus permanen. Foldernya tetap ada untuk agen.',
-  'Moves it out of the scratchpad into the thread’s working folder.': 'Memindahkannya dari scratchpad ke folder kerja thread.',
+  'All {0} files in the scratchpad will be deleted permanently. Its folder stays for the agent.':
+    'Semua {0} file di scratchpad akan dihapus permanen. Foldernya tetap ada untuk agen.',
+  'Moves it out of the scratchpad into the thread’s working folder.':
+    'Memindahkannya dari scratchpad ke folder kerja thread.',
   'Path in the working folder': 'Path di folder kerja',
   'Scratchpad size per thread': 'Ukuran scratchpad per thread',
-  'How much a thread’s scratchpad may hold. At the cap, its agent is told to clear room.': 'Seberapa banyak isi scratchpad satu thread. Saat batasnya tercapai, agennya diminta mengosongkan ruang.',
+  'How much a thread’s scratchpad may hold. At the cap, its agent is told to clear room.':
+    'Seberapa banyak isi scratchpad satu thread. Saat batasnya tercapai, agennya diminta mengosongkan ruang.',
   'Runs from the scratchpad': 'Berjalan dari scratchpad',
   'Scratchpad of a deleted thread': 'Scratchpad thread yang sudah dihapus',
   'Read the scratchpad': 'Membaca scratchpad',
@@ -12037,8 +12057,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This model is already listed with every login.': 'Model ini sudah ada di daftar untuk setiap login.',
   'Unavailable login': 'Login tidak tersedia',
   'Model {0} account': 'Akun model {0}',
-  'This login is off or removed, so the row is skipped.': 'Login ini dimatikan atau sudah dihapus, jadi baris ini dilewati.',
-  'Skipped at a limit: Ramu never switches to another subscription on its own.': 'Dilewati saat batas tercapai: Ramu tidak pernah pindah sendiri ke langganan lain.',
+  'This login is off or removed, so the row is skipped.':
+    'Login ini dimatikan atau sudah dihapus, jadi baris ini dilewati.',
+  'Skipped at a limit: Ramu never switches to another subscription on its own.':
+    'Dilewati saat batas tercapai: Ramu tidak pernah pindah sendiri ke langganan lain.',
   'Best first. A row may name a login with accountId, so one model can be listed once per login. At a limit Ramu takes another login of a provider only when it runs on an API key.':
     'Terbaik lebih dulu. Satu baris bisa menyebut login dengan accountId, jadi satu model bisa didaftarkan sekali per login. Saat batas tercapai, Ramu hanya memakai login lain dari suatu penyedia jika login itu memakai kunci API.',
   'Login off, skipped': 'Login mati, dilewati',
@@ -12050,21 +12072,32 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Waiting until the service says it can merge.': 'Menunggu sampai layanan menyatakan bisa di-merge.',
   'Merged once the checks passed.': 'Di-merge setelah pemeriksaan lolos.',
   'Stopped waiting. Nothing was merged.': 'Berhenti menunggu. Tidak ada yang di-merge.',
-  'Checks failed: {0}. Fix or re-run them, then try again.': 'Pemeriksaan gagal: {0}. Perbaiki atau jalankan ulang, lalu coba lagi.',
-  'It has conflicts with its base branch. Resolve them, then try again.': 'Ada konflik dengan branch dasar. Selesaikan, lalu coba lagi.',
-  'It is behind its base branch. Update the branch, then try again.': 'Tertinggal dari branch dasar. Perbarui branch, lalu coba lagi.',
+  'Checks failed: {0}. Fix or re-run them, then try again.':
+    'Pemeriksaan gagal: {0}. Perbaiki atau jalankan ulang, lalu coba lagi.',
+  'It has conflicts with its base branch. Resolve them, then try again.':
+    'Ada konflik dengan branch dasar. Selesaikan, lalu coba lagi.',
+  'It is behind its base branch. Update the branch, then try again.':
+    'Tertinggal dari branch dasar. Perbarui branch, lalu coba lagi.',
   'It is a draft. Mark it ready for review, then try again.': 'Masih draf. Tandai siap direview, lalu coba lagi.',
   'It was closed without merging.': 'Ditutup tanpa di-merge.',
-  'New commits arrived since you asked. Look them over, then merge again.': 'Ada commit baru sejak Anda meminta. Periksa dulu, lalu merge lagi.',
-  'Ramu stopped waiting after 7 days. Try again to keep waiting.': 'Ramu berhenti menunggu setelah 7 hari. Coba lagi untuk terus menunggu.',
-  'The account for this repository changed. Check it, then try again.': 'Akun untuk repositori ini berubah. Periksa, lalu coba lagi.',
-  'This thread’s checkout is gone. Merge from the pull request’s page.': 'Checkout utas ini sudah tidak ada. Merge dari halaman pull request.',
+  'New commits arrived since you asked. Look them over, then merge again.':
+    'Ada commit baru sejak Anda meminta. Periksa dulu, lalu merge lagi.',
+  'Ramu stopped waiting after 7 days. Try again to keep waiting.':
+    'Ramu berhenti menunggu setelah 7 hari. Coba lagi untuk terus menunggu.',
+  'The account for this repository changed. Check it, then try again.':
+    'Akun untuk repositori ini berubah. Periksa, lalu coba lagi.',
+  'This thread’s checkout is gone. Merge from the pull request’s page.':
+    'Checkout utas ini sudah tidak ada. Merge dari halaman pull request.',
   'This account is not allowed to merge here.': 'Akun ini tidak diizinkan me-merge di sini.',
-  'This repository does not allow that merge method. Merge again and pick another.': 'Repositori ini tidak mengizinkan metode merge itu. Merge lagi dan pilih yang lain.',
-  'Branch protection is blocking it: required reviews or checks are missing.': 'Diblokir proteksi branch: review atau pemeriksaan wajib belum ada.',
-  'This branch merges through a queue. Add it to the queue on the service.': 'Branch ini di-merge lewat antrean. Tambahkan ke antrean di layanannya.',
+  'This repository does not allow that merge method. Merge again and pick another.':
+    'Repositori ini tidak mengizinkan metode merge itu. Merge lagi dan pilih yang lain.',
+  'Branch protection is blocking it: required reviews or checks are missing.':
+    'Diblokir proteksi branch: review atau pemeriksaan wajib belum ada.',
+  'This branch merges through a queue. Add it to the queue on the service.':
+    'Branch ini di-merge lewat antrean. Tambahkan ke antrean di layanannya.',
   'The service could not be reached. Try again in a moment.': 'Layanan tidak bisa dihubungi. Coba lagi sebentar lagi.',
-  'The service refused the merge. Open the pull request to see why.': 'Layanan menolak merge. Buka pull request untuk melihat alasannya.',
+  'The service refused the merge. Open the pull request to see why.':
+    'Layanan menolak merge. Buka pull request untuk melihat alasannya.',
   'Ramu merges when the checks pass': 'Ramu me-merge saat pemeriksaan lolos',
   'Keep this computer on until then.': 'Biarkan komputer ini menyala sampai saat itu.',
   'Not merged': 'Belum di-merge',
@@ -12121,8 +12154,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Finished work in {0}': 'Pekerjaan selesai di {0}',
   'Open a pull request': 'Buka pull request',
   'Keep on its branch': 'Biarkan di branch-nya',
-  'Threads push their branch and open a pull request. Merging stays with you.': 'Thread mem-push branch-nya dan membuka pull request. Merge tetap Anda yang tentukan.',
-  'Threads commit and leave the branch for you to push.': 'Thread membuat commit dan membiarkan branch-nya untuk Anda push.',
+  'Threads push their branch and open a pull request. Merging stays with you.':
+    'Thread mem-push branch-nya dan membuka pull request. Merge tetap Anda yang tentukan.',
+  'Threads commit and leave the branch for you to push.':
+    'Thread membuat commit dan membiarkan branch-nya untuk Anda push.',
   'Merge #{0}': 'Merge #{0}',
   'Merge #{0}…': 'Merge #{0}…',
   'Merge pull request #{0}': 'Merge pull request #{0}',

@@ -1,4 +1,5 @@
 import { chatMessage, chatMessages } from './format'
+import { MediaError, mediaName, readBody, type IncomingMedia } from './media'
 import {
   isSilent,
   type ChannelImage,
@@ -43,6 +44,20 @@ interface User {
   global_name?: string | null
   bot?: boolean
 }
+interface Upload {
+  id: string
+  filename: string
+  content_type?: string
+  size?: number
+  url: string
+  /** Set on a voice message. */
+  duration_secs?: number
+  flags?: number
+}
+/** Discord's flag on an attachment that is a recorded voice message. */
+const VOICE_MESSAGE = 1 << 13
+/** Where Discord keeps uploaded files; the bot token is never sent there, but nothing else is fetched either. */
+const CDN_HOSTS = ['cdn.discordapp.com', 'media.discordapp.net']
 interface Message {
   id: string
   channel_id: string
@@ -52,6 +67,11 @@ interface Message {
   timestamp: string
   mentions?: User[]
   referenced_message?: Message | null
+  attachments?: Upload[]
+  sticker_items?: { id: string; name: string; format_type: number }[]
+  /** For a forwarded message: the message as it was when forwarded. */
+  message_snapshots?: { message?: Partial<Message> }[]
+  message_reference?: { type?: number }
 }
 interface ReactionAdd {
   user_id: string
@@ -249,13 +269,18 @@ export class DiscordTransport implements ChannelTransport {
     const raw = frame.d as Partial<Message>
     if (!raw.author || typeof raw.content !== 'string' || !raw.id || !raw.channel_id) return
     const message = await this.incoming(raw as Message)
-    if (message) on(frame.t === 'MESSAGE_CREATE' ? { kind: 'message', message } : { kind: 'edited', message })
+    if (!message) return
+    if (frame.t === 'MESSAGE_CREATE') on({ kind: 'message', message })
+    // A file added to a message is not an edit of its words.
+    else if (message.text) on({ kind: 'edited', message })
   }
 
   private async incoming(message: Message): Promise<IncomingMessage | null> {
-    if (message.author.bot || !message.content.trim()) return null
-    const group = Boolean(message.guild_id)
+    const { media, notes } = this.described(message)
     const replied = message.referenced_message
+    const quotedBy = replied && replied.author.id !== this.bot?.id ? this.described(replied, true) : null
+    if (message.author.bot || (!message.content.trim() && !media.length && !notes.length)) return null
+    const group = Boolean(message.guild_id)
     return {
       id: message.id,
       conversation: {
@@ -273,11 +298,77 @@ export class DiscordTransport implements ChannelTransport {
               id: replied.id,
               fromBot: replied.author.id === this.bot?.id,
               sender: nameOf(replied.author),
-              text: replied.content.trim(),
+              text: (
+                replied.content ||
+                (quotedBy ? [...quotedBy.media.map((entry) => `[${entry.kind}]`), ...quotedBy.notes].join(' ') : '')
+              ).trim(),
             },
           }
         : {}),
+      ...(media.length || quotedBy?.media.length ? { media: [...media, ...(quotedBy?.media ?? [])] } : {}),
+      ...(notes.length || quotedBy?.notes.length
+        ? { notes: [...notes, ...(quotedBy?.notes.map((note) => `In the message it replies to: ${note}`) ?? [])] }
+        : {}),
     }
+  }
+
+  /** The files and one-line descriptions a message carries, including a forwarded message's. */
+  private described(message: Partial<Message>, quoted = false): { media: IncomingMedia[]; notes: string[] } {
+    const media: IncomingMedia[] = []
+    const notes: string[] = []
+    const forwarded = message.message_reference?.type === 1 ? (message.message_snapshots ?? []) : []
+    for (const upload of [
+      ...(message.attachments ?? []),
+      ...forwarded.flatMap((entry) => entry.message?.attachments ?? []),
+    ]) {
+      const mime = upload.content_type?.split(';')[0]
+      const voice = ((upload.flags ?? 0) & VOICE_MESSAGE) !== 0
+      media.push({
+        kind: voice
+          ? 'voice'
+          : mime?.startsWith('image/')
+            ? 'image'
+            : mime?.startsWith('video/')
+              ? 'video'
+              : mime?.startsWith('audio/')
+                ? 'audio'
+                : 'file',
+        name: mediaName(upload.filename, 'file', mime),
+        ...(mime ? { mime } : {}),
+        ...(upload.size ? { size: upload.size } : {}),
+        ...(upload.duration_secs ? { seconds: Math.round(upload.duration_secs) } : {}),
+        ...(quoted ? { quoted: true } : {}),
+        download: (limit) => this.fetchUpload(upload, limit),
+      })
+    }
+    for (const sticker of message.sticker_items ?? []) notes.push(`Sticker: ${sticker.name}`)
+    if (forwarded.length) {
+      const text = forwarded
+        .map((entry) => entry.message?.content?.trim())
+        .filter(Boolean)
+        .join('\n')
+      notes.push(text ? `Forwarded message: ${text}` : 'Forwarded message')
+    }
+    return { media, notes }
+  }
+
+  private async fetchUpload(upload: Upload, limit: number): Promise<Buffer> {
+    if (upload.size && upload.size > limit) throw new MediaError(`it is larger than ${Math.round(limit / 1048576)} MB`)
+    let host = ''
+    try {
+      host = new URL(upload.url).hostname
+    } catch {
+      // Left empty: refused below.
+    }
+    if (!CDN_HOSTS.includes(host)) throw new MediaError('Discord gave an address Ramu does not fetch files from')
+    let response: Response
+    try {
+      response = await this.request(upload.url, { signal: AbortSignal.timeout(60_000) })
+    } catch {
+      throw new MediaError('Discord could not be reached while fetching the file')
+    }
+    if (!response.ok) throw new MediaError(`Discord refused the file (status ${response.status})`)
+    return readBody(response, limit)
   }
 
   private async channelName(id: string): Promise<string> {

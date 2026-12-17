@@ -26,6 +26,7 @@ import {
   type ChannelUpdate,
   type MessageOrigin,
 } from '@ramu/shared/types'
+import type { Attachment } from '@ramu/shared/types'
 import { HostCredentialStore } from '../../credentials/store'
 import { SavedCredential } from '../../workspace/forge/savedCredential'
 import type { ChannelActionRequest, ChannelHost, Conversation, ConversationThread, FinishedTurn } from './chatBridge'
@@ -41,6 +42,8 @@ import {
   type SavedPerson,
 } from './people'
 import { readImage, splitImages, type LocalImage } from './replyImages'
+import { MediaError, kindLabel, mediaLabel } from './media'
+import { MAX_ATTACHMENTS, attachmentLimit } from '../../attachments'
 import {
   ANSWER_REACTIONS,
   ChannelNotReady,
@@ -348,6 +351,8 @@ export class ChannelService {
     private readonly credentials = new HostCredentialStore(),
     /** How long to wait before reading an app again after it failed; tests shorten it. */
     private readonly retryMs = 30_000,
+    /** Keeps a file someone sent as an attachment, as the composer's are kept; without it files are only described. */
+    private readonly saveFile?: (name: string, bytes: Buffer) => Promise<Attachment>,
   ) {
     this.people = new ChannelPeopleStore(getState, setState)
   }
@@ -776,17 +781,19 @@ export class ChannelService {
     if (event.kind === 'reaction') return this.reacted(channelId, event.reaction, now)
     if (event.kind === 'edited') return this.edited(channelId, event.message, now)
     if (event.kind === 'deleted') return this.deleted(channelId, event.conversationId, event.messageId)
-    const message = event.message
+    let message = event.message
     let channel = this.channel(channelId)
     this.seeChat(channelId, message.conversation)
-    if (message.conversation.kind === 'group') this.remember(channelId, message, now)
+    // A message with only a picture or a file still reads as something in what the group said and what a reply quotes.
+    const shown = message.text || mediaLabel(message)
+    if (message.conversation.kind === 'group') this.remember(channelId, { ...message, text: shown }, now)
     this.note({
       channelId,
       id: message.id,
       conversationId: message.conversation.id,
       sender: message.sender.name,
       fromBot: false,
-      text: message.text,
+      text: shown,
       ...(message.replyTo ? { replyTo: message.replyTo.id } : {}),
       at: message.at,
     })
@@ -860,12 +867,20 @@ export class ChannelService {
     }
     if (marksStatus(channel, message.conversation.id))
       await transport.mark(message.conversation.id, message.id, 'working').catch(logFailure)
+    // Files are fetched only now: nobody the channel ignores or refuses can make this host download anything.
+    const taken = await this.intake(channel, message)
+    message = taken.message
     const context = this.promptContext(channel, message, now, first)
     const app = APP_NAMES[channel.kind]
     if (role === 'owner') {
       const origin = { ...channelOrigin(app, message, context.person.person.id), owner: true as const }
       const conversation = this.conversation(channel, message)
-      const sent = await this.host.toConversation(ownerPrompt(app, message, context), origin, conversation)
+      const sent = await this.host.toConversation(
+        ownerPrompt(app, message, context),
+        origin,
+        conversation,
+        taken.attachments,
+      )
       this.track(
         {
           channelId,
@@ -888,6 +903,7 @@ export class ChannelService {
       askerPrompt(app, message, context),
       this.channelLabel(channel),
       channelOrigin(app, message, context.person.person.id),
+      taken.attachments,
     )
     this.patch(channelId, (saved) => ({
       ...saved,
@@ -910,6 +926,76 @@ export class ChannelService {
       now,
     )
     await this.typingFor({ sessionId: thread.sessionId, after: 0 }, message, channelId, now)
+  }
+
+  /**
+   * Fetches the files a message came with and says in its text what arrived, so nothing is dropped silently: a file
+   * that is too large, expired or refused, a voice note that cannot be transcribed, a shared location, a forward.
+   */
+  private async intake(
+    channel: SavedChannel,
+    message: IncomingMessage,
+  ): Promise<{ message: IncomingMessage; attachments: Attachment[] }> {
+    const media = message.media ?? []
+    if (!media.length && !message.notes?.length) return { message, attachments: [] }
+    const attachments: Attachment[] = []
+    const lines: string[] = []
+    for (const file of media) {
+      const from = file.quoted ? ' from the message it replies to' : ''
+      const what = `${kindLabel(file.kind)} "${file.name}"${file.seconds ? ` (${file.seconds} s)` : ''}${from}`
+      if (attachments.length >= MAX_ATTACHMENTS) {
+        lines.push(`The ${what} was not opened: a message can carry only ${MAX_ATTACHMENTS} files.`)
+        continue
+      }
+      let bytes: Buffer
+      try {
+        if (!this.saveFile) throw new MediaError('this host cannot keep files')
+        bytes = await file.download(attachmentLimit(file.name))
+      } catch (error) {
+        const reason = error instanceof MediaError ? error.message : 'it could not be downloaded'
+        lines.push(`The ${what} arrived but could not be read: ${reason}.`)
+        if (error instanceof MediaError && error.fix) await this.warnMedia(channel, error.fix)
+        continue
+      }
+      try {
+        attachments.push(await this.saveFile(file.name, bytes))
+      } catch (error) {
+        lines.push(
+          `The ${what} arrived but could not be kept: ${error instanceof Error ? error.message : 'unknown error'}`,
+        )
+        continue
+      }
+      lines.push(
+        file.kind === 'voice' || file.kind === 'audio'
+          ? `Attached ${what}. Ramu cannot transcribe audio, so what was said is unknown: tell them so, and ask for it in text if it matters.`
+          : `Attached ${what}.`,
+      )
+    }
+    lines.push(...(message.notes ?? []))
+    return {
+      message: {
+        ...message,
+        text: [message.text, `It came with:\n${lines.map((line) => `- ${line}`).join('\n')}`]
+          .filter(Boolean)
+          .join('\n\n'),
+      },
+      attachments,
+    }
+  }
+
+  /** Tells the owner once per app and fix what to change so files can be read, in the app itself. */
+  private readonly warnedMedia = new Set<string>()
+  private async warnMedia(channel: SavedChannel, fix: string) {
+    const key = `${channel.id}:${fix}`
+    if (this.warnedMedia.has(key) || !channel.ownerChat) return
+    this.warnedMedia.add(key)
+    await this.transport(channel.id)
+      .send(
+        channel.ownerChat,
+        this.say('Ramu could not read a file sent on {0}. {1}', { 0: APP_NAMES[channel.kind], 1: fix }),
+        loudness(channel, channel.ownerChat, 'once'),
+      )
+      .catch(logFailure)
   }
 
   /** A short answer to the person's own tap, which they are there to see. */

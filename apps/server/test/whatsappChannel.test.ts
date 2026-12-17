@@ -36,6 +36,9 @@ class FakeLink implements WhatsAppLink {
   async sendImage(jid: string, image: ChannelImage, caption?: string) {
     this.images.push({ jid, image, ...(caption ? { caption } : {}) })
   }
+  async download(): Promise<Buffer> {
+    return Buffer.from('bytes')
+  }
   async sendText(jid: string, text: string, quoted?: WhatsAppMessage) {
     this.sent.push({ jid, text, ...(quoted?.key.id ? { quoted: quoted.key.id } : {}) })
     return `S${this.sent.length}`

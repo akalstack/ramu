@@ -3113,6 +3113,9 @@ const channels = new ChannelService(
   },
   () => send('channels:changed', null),
   channelLanguage,
+  undefined,
+  undefined,
+  (name, bytes) => attachmentStore.save(name, bytes),
 )
 // Work asked in a channel conversation gets its answer there, which is its notice.
 mobilePush.originOf = (sessionId) => channels.originOf(sessionId)
