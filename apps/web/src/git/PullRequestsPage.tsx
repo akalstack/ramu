@@ -535,7 +535,7 @@ export function PullRequestsPage() {
             {prefs.showDiffSize && (
               /* Its size, in a column of its own so a list of them scans down one column. */
               <span
-                className="min-w-16 flex-none whitespace-nowrap text-right font-mono text-[length:11.5px] tabular-nums"
+                className="min-w-16 flex-none whitespace-nowrap text-right font-mono text-caption tabular-nums"
                 title={
                   pr.additions !== undefined && pr.deletions !== undefined
                     ? t('{0} lines added, {1} removed', { '0': pr.additions, '1': pr.deletions })
@@ -565,9 +565,9 @@ export function PullRequestsPage() {
         // Where it stands just before its time: its lifecycle, its most urgent other badge and "+N", the same badges its
         // detail header shows in full, so a list scans down one column of states.
         meta={
-          <span className="inline-flex items-baseline gap-2">
+          <span className="inline-flex items-center gap-2">
             <ListStateBadges state={state} title={waiting ?? undefined} />
-            <span className="inline-block min-w-7 text-right">{timeAgo(pullRequestRowTime(pr))}</span>
+            <span className="inline-block min-w-7 text-right tabular-nums">{timeAgo(pullRequestRowTime(pr))}</span>
           </span>
         }
         selected={selected?.pr.url === pr.url}
