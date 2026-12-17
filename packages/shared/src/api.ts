@@ -306,7 +306,7 @@ interface ArtifactMethods {
   'artifacts.reorderPinned'(ids: string[]): import('./artifacts').ArtifactInfo[]
   /** The stat tiles a page shows, kept for its pinned card when it is pinned. */
   'artifacts.saveSummary'(artifactId: string, stats: import('./artifacts').ArtifactStat[]): null
-  /** Puts away the notification a pinned page raised in Needs you. */
+  /** Puts away the notification a pinned page raised. */
   'artifacts.dismissNotice'(artifactId: string): null
   /** The Google and Microsoft accounts a page may be allowed to read mail or calendar from. */
   'artifacts.accounts'(): import('./artifacts').ArtifactAccount[]

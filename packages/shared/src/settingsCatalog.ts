@@ -464,7 +464,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'notifications',
     title: 'Quiet until needed',
     path: 'notifications.quietUntilNeeded.onlyUrgent',
-    help: 'Only urgent notices reach you: a question, an approval or a failure. Everything else waits in Needs you.',
+    help: 'Only urgent notices reach you: a question, an approval or a failure. Everything else waits in the app.',
     words: 'notify notification quiet until needed urgent only important interrupt focus calm',
   },
   {
