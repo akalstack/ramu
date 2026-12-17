@@ -60,7 +60,8 @@ export function chatThreadList<T extends ChatThreadTask & Partial<Pick<Task, 'pi
     sort?: ThreadSort
     /**
      * Whether a finished thread has not been opened since it finished, so it stays with the live work; once opened it
-     * folds in with the done ones. Without it every finished thread stays.
+     * folds in with the done ones. Without it every finished thread stays. The thread on screen stays with the live
+     * work either way, since opening it is what made it stale; only a thread really done folds away under it.
      */
     fresh?: (task: T) => boolean
   },
@@ -73,7 +74,7 @@ export function chatThreadList<T extends ChatThreadTask & Partial<Pick<Task, 'pi
     listOrder(
       chatThreadGroups(own)
         .flatMap((group) => group.threads)
-        .filter((task) => !fresh || buckets.get(task) !== 'finished' || fresh(task)),
+        .filter((task) => !fresh || buckets.get(task) !== 'finished' || task.id === state.selected || fresh(task)),
       state.sort,
     ),
     buckets,

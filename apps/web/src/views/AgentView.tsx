@@ -512,8 +512,6 @@ export const AgentView = memo(function AgentView({
   // Background commands are processes, so ending one is confirmed; sub-agents stop at once.
   const stopCommand = (command: BackgroundCommand, force: boolean) => setStopping({ command, force })
   const working = session?.state === 'running' || session?.state === 'starting'
-  // The reader has scrolled up into history: an idle, empty message box rests as a compact bar (see motion.css).
-  const [readingHistory, setReadingHistory] = useState(false)
   // A predicted next message, asked for only while this thread is on screen and its last turn ended cleanly: a view kept
   // for a quick switch back, or a window in the background, asks nothing. The host makes one per turn for every device.
   const pageShown = useSyncExternalStore(subscribePageVisibility, pageVisible, () => true)
@@ -1635,7 +1633,6 @@ export const AgentView = memo(function AgentView({
                                 onViewport={attach}
                                 conversation={chatKey}
                                 onEarlier={hiddenTurns > 0 ? showEarlierTurns : undefined}
-                                onAway={setReadingHistory}
                               />
                             </EventSequences.Provider>
                           </FindingText.Provider>
@@ -1667,19 +1664,7 @@ export const AgentView = memo(function AgentView({
                     </div>
                   </ThreadAgents.Provider>
                 </ShowQuote.Provider>
-                <div
-                  className={COMPOSER_DOCK_CLASS}
-                  data-resting={
-                    readingHistory &&
-                    !working &&
-                    attachments.length === 0 &&
-                    pendingApprovals.length === 0 &&
-                    pendingQuestions.length === 0 &&
-                    !queuedEdit.edit
-                      ? ''
-                      : undefined
-                  }
-                >
+                <div className={COMPOSER_DOCK_CLASS}>
                   <ComposerStack>
                     <ComputerGrantDialog state={computerActivity} />
                     <ConfirmStopDialog
