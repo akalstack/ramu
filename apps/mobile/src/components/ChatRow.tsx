@@ -297,9 +297,8 @@ export const ChatRow = memo(function ChatRow({
     channel: chat.channel?.name,
     inChats,
   })
-  // A chat leading threads gives the room to its status line, so with one host it leaves the host out.
-  const severalHosts = useStoreValue(({ computers }) => showsHost(computers.length))
-  const placeHost = !split.length || severalHosts ? hostName : undefined
+  // A chat always names its host, also while it leads threads, as the desktop's rows do.
+  const placeHost = hostName
   const hostPart = [placeHost ? shortHostName(placeHost) : '', online ? '' : strings.offline]
     .filter(Boolean)
     .join(' · ')

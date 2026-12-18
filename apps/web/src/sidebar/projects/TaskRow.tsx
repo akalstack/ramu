@@ -10,6 +10,7 @@ import {
   threadRowPlace,
   showsStateWord,
   threadRowFact,
+  chatRowHost,
 } from '@ramu/shared/chat/threadRowFact'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { hostShape } from '@ramu/shared/deviceOs'
@@ -174,9 +175,26 @@ export function TaskRow({
   const computer = computers?.computers.find((c) => c.id === host.id)
   const hostName =
     computers && (inChats || (!hideHost && showsHost(computers.computers.length))) ? computer?.name : undefined
-  // A thread's place leaves out this computer: only a thread running elsewhere names where. So does a chat leading
-  // threads, whose status line needs the room.
-  const placeHost = computer?.local && (!inChats || !!summary) ? undefined : hostName
+  // A thread's place leaves out this computer: only a thread running elsewhere names where. A chat always names its
+  // host, also while it leads threads (the phone's rows do the same), and says Offline when it cannot be reached.
+  const offlineHost = !onScreen && host.status !== 'connected'
+  const placeHost = inChats
+    ? [
+        chatRowHost(
+          {
+            name: hostName && shortHostName(hostName),
+            local: computer?.local,
+            hostCount: computers?.computers.length ?? 0,
+          },
+          t('This host'),
+        ),
+        offlineHost ? t('Offline') : '',
+      ]
+        .filter(Boolean)
+        .join(' · ') || undefined
+    : computer?.local
+      ? undefined
+      : hostName
   // A chat app conversation's thread has no project; the chat app it lives in takes the project's place.
   const placeName = task.projectId === NO_PROJECT && task.channel ? task.channel.name : projectName
   const place = [placeHost, placeName].filter(Boolean).join(' · ')
@@ -567,7 +585,7 @@ export function TaskRow({
     inChats,
   })
   const fact = threadRowFact({ pullRequest: task.pullRequest, branch, title: task.title })
-  const placeText = [chip, placeHost && inChats ? shortHostName(placeHost) : placeHost].filter(Boolean).join(' · ')
+  const placeText = [chip, placeHost].filter(Boolean).join(' · ')
   // A chat's place is its host: its mark sits where a thread's project icon does.
   const HostIcon = HOST_SHAPES[hostShape(undefined, hostName ?? '')]
   const emphasis = rowEmphasis(status, waits)

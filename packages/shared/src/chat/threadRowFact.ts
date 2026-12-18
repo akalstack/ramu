@@ -92,6 +92,21 @@ export function rowStateWord<Status extends { short: string }>(status: Status): 
 export const showsHost = (hostCount: number): boolean => hostCount > 1
 
 /**
+ * What a chat row says about the host it runs on, the same on the desktop and the phone. A chat has no project, so its
+ * host is its place and the row always names it, even when the chat leads threads and its status line needs room.
+ * With one host that is this computer, the row says "This host" (`here`); otherwise it names the host. Null when
+ * the host is unknown.
+ */
+export function chatRowHost(
+  host: { name?: string | null; local?: boolean; hostCount: number },
+  here: string,
+): string | null {
+  const name = host.name?.trim()
+  if (!name) return null
+  return host.local && host.hostCount <= 1 ? here : name
+}
+
+/**
  * The place a thread row names before its fact, the same on the desktop and the phone: its project, or for a
  * conversation outside any project its chat app's name. A conversation listed under Chats names none: the section
  * says it is a chat and a chat app's group names the app, so its second line previews the latest message instead.
