@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import {
+  chatRowHost,
   derivedBranch,
   showsHost,
   rowEmphasis,
@@ -118,4 +119,13 @@ it('a wait for room is said in short on a row', () => {
   expect(rowStateWord({ short: 'Waiting for room' })).toBe('Waiting')
   expect(rowStateWord({ short: 'Paused · host busy' })).toBe('Paused · host busy')
   expect(rowStateWord({ short: 'Stopped' })).toBe('Stopped')
+})
+
+it('names the host on every chat row, as This host only for the lone local one', () => {
+  expect(chatRowHost({ name: 'mini', local: true, hostCount: 1 }, 'This host')).toBe('This host')
+  expect(chatRowHost({ name: 'mini', local: true, hostCount: 2 }, 'This host')).toBe('mini')
+  expect(chatRowHost({ name: 'nas', local: false, hostCount: 1 }, 'This host')).toBe('nas')
+  expect(chatRowHost({ name: 'nas', hostCount: 3 }, 'This host')).toBe('nas')
+  expect(chatRowHost({ name: ' ', local: true, hostCount: 1 }, 'This host')).toBeNull()
+  expect(chatRowHost({ hostCount: 1 }, 'This host')).toBeNull()
 })
