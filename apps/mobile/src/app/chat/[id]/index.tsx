@@ -151,6 +151,7 @@ import { AsideNotice } from '../../../components/AsideNotice'
 import { NextWaitingPill } from '../../../components/NextWaiting'
 import { FLOATING_PILL_HEIGHT } from '../../../components/FloatingPill'
 import { feedEndInset, pillRowHeight } from '../../../runtime/feedEnd'
+import { nativeThreadHeader, threadHeaderInset } from '../../../runtime/threadHeader'
 import { ApprovalSheet } from '../../../components/ApprovalSheet'
 import { pendingApproval } from '../../../runtime/approvals'
 import { ThreadGoal } from '../../../components/ThreadGoal'
@@ -166,7 +167,7 @@ import { rowEmphasis, rowStateWord } from '@ramu/shared/chat/threadRowFact'
 import { ImageGalleryProvider } from '../../../components/ImageGallery'
 import { RunCommandProvider } from '../../../runtime/runCommand'
 import { Button, ConnectionDot, SHEET_SETTLE_MS, Sheet, T, tap } from '../../../components/ui'
-import { BottomFade, Glass } from '../../../components/Glass'
+import { BottomFade, Glass, TopFade } from '../../../components/Glass'
 import { ComposerDock, KeyboardLift, useKeyboardHeight } from '../../../components/Keyboard'
 import { useSendScroll } from '../../../components/sendScroll'
 import { OutboxFooter, outboxDelivering } from '../../../components/Outbox'
@@ -446,7 +447,13 @@ function ChatView({
   const [away, setAway] = useState(false)
   const [scrolled, setScrolled] = useState(false)
   // The header floats over the transcript, which starts below it and scrolls under it.
-  const headerInset = useFloatingHeaderInset()
+  // (iOS: the native bar, transparent, so the transcript scrolls under it like Home's; elsewhere the floating header.)
+  const nativeBar = nativeThreadHeader(Platform.OS)
+  const headerInset = threadHeaderInset({
+    native: nativeBar,
+    safeTop: insets.top,
+    floatingInset: useFloatingHeaderInset(),
+  })
   const [composerHeight, setComposerHeight] = useState(120)
   const ios = Platform.OS === 'ios'
   // Pulling down at the top reads this thread again from the host, the whole of it, as opening it fresh would.
@@ -1897,8 +1904,15 @@ function ChatView({
     <RunCommandProvider chat={chat} enabled={computer?.access !== 'viewer' && shown.terminal}>
       <ApprovalsAboveComposer.Provider value>
         <Screen covered={!contentScreenFocused}>
+          {/* The native bar is transparent over the transcript; this fade keeps its title legible once rows move under it. */}
+          {nativeBar ? (
+            <View pointerEvents="none" style={{ height: 0, zIndex: 10, elevation: 10 }}>
+              <TopFade visible={scrolled} color={c.page} />
+            </View>
+          ) : null}
           <Header
-            floating
+            floating={!nativeBar}
+            underlap={nativeBar}
             scrolled={scrolled}
             align="left"
             back
