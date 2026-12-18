@@ -147,6 +147,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
     setScopeState(next)
   }
   const [picking, setPicking] = useState(false)
+  const [pickingFilter, setPickingFilter] = useState(false)
   const [repoQuery, setRepoQuery] = useState('')
   const [menu, setMenu] = useState<MergedPullRequestRow | null>(null)
   // Each host's lists as this phone last read them, so the page opens on them (an offline host's too) and reads again.
@@ -266,6 +267,10 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
     const found = (lists[repo.computer]?.open ?? []).find((entry) => entry.repoId === repo.repoId)
     return found ? repoLabel(found) : say('This repository')
   }, [repo, lists, say])
+  // Only what waits on the person is counted; the other filters say enough by name.
+  const needsYouCount = openRows.filter(
+    (row) => inPullRequestFilter(row, 'needs-you') && (!prefs.hideDrafts || !row.pr.draft),
+  ).length
   const scopeLabel =
     scope.kind === 'all'
       ? say('All repositories')
@@ -400,23 +405,15 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
             }}
           />
         ) : null}
-        {PHONE_PULL_REQUEST_FILTERS.map((entry) => {
-          // Only what waits on the person is counted; the other filters say enough by name.
-          const count =
-            entry === 'needs-you'
-              ? openRows.filter((row) => inPullRequestFilter(row, entry) && (!prefs.hideDrafts || !row.pr.draft)).length
-              : 0
-          return (
-            <Chip
-              key={entry}
-              label={say(PULL_REQUEST_FILTER_LABEL[entry])}
-              count={count || undefined}
-              countTone={count ? 'need' : undefined}
-              selected={filter === entry}
-              onPress={() => setFilter(entry)}
-            />
-          )
-        })}
+        <Chip
+          label={say(PULL_REQUEST_FILTER_LABEL[filter])}
+          count={needsYouCount || undefined}
+          countTone={needsYouCount ? 'need' : undefined}
+          selected={filter !== 'open'}
+          chevron
+          accessibilityLabel={say('Filter')}
+          onPress={() => setPickingFilter(true)}
+        />
         {pickRepos ? (
           <Chip
             label={scopeLabel}
@@ -656,6 +653,28 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
             <Button kind="ghost" title={say('Reset')} onPress={() => updatePrefs(DEFAULT_PULL_REQUEST_LIST_PREFS)} />
           </View>
         ) : null}
+      </Sheet>
+      <Sheet open={pickingFilter} onClose={() => setPickingFilter(false)} title={say('Filter')}>
+        <SheetGroup>
+          {PHONE_PULL_REQUEST_FILTERS.map((entry) => (
+            <SheetOption
+              key={entry}
+              title={say(PULL_REQUEST_FILTER_LABEL[entry])}
+              selected={filter === entry}
+              trailing={
+                entry === 'needs-you' && needsYouCount ? (
+                  <T size={font.control} tone="need" weight="600">
+                    {needsYouCount}
+                  </T>
+                ) : undefined
+              }
+              onPress={() => {
+                setPickingFilter(false)
+                setFilter(entry)
+              }}
+            />
+          ))}
+        </SheetGroup>
       </Sheet>
       <Sheet
         open={picking}
