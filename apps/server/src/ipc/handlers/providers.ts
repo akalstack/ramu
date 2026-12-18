@@ -1,6 +1,6 @@
 import { administerBlockField, assertAdminister } from '../administer'
 import { z } from 'zod'
-import type { ProviderConfiguration, ProviderStatus } from '@ramu/shared/providers/providers'
+import { shownPlanReadings, type ProviderConfiguration, type ProviderStatus } from '@ramu/shared/providers/providers'
 import { claudeAdvisorModel } from '../../agent/advisor'
 import { providerBinaries } from '../preferences'
 import { agentSettings, id, relPath } from '../schemas'
@@ -37,16 +37,8 @@ const antigravitySignIn = z.object({
 })
 
 /** Provider sign-in and updates, plus usage limits and provider-specific helpers. */
-export const registerProviderHandlers: RegisterHandlers = ({
-  host,
-  environment,
-  apiKeys,
-  providers,
-  usage,
-  agents,
-  accountUsage,
-  usageConfigurationChanged,
-}) => {
+export const registerProviderHandlers: RegisterHandlers = (ctx) => {
+  const { host, environment, apiKeys, providers, usage, agents, accountUsage, usageConfigurationChanged } = ctx
   const exchangeRates = new ExchangeRateSource(join(host.userData, 'exchange-rates.json'))
   // Model prices, and plans and API keys as the logins report them; without a status, every login counts as a
   // subscription.
@@ -157,7 +149,11 @@ export const registerProviderHandlers: RegisterHandlers = ({
     },
     'providers.pickBinary': { args: z.tuple([]), run: () => host.native('pickExecutable') },
     'usage.get': { args: z.tuple([]), run: () => usage.list() },
-    'usage.accounts': { args: z.tuple([]), run: () => usage.all() },
+    // Only logins that are on and signed in: the others can fetch no fresh usage, so they would show as stale.
+    'usage.accounts': {
+      args: z.tuple([]),
+      run: () => shownPlanReadings(usage.all(), ctx.loadPreferences().providerBinaries, providers.signedOutLogins()),
+    },
     'usage.activity': {
       args: z.tuple([z.number().int().min(1).max(31)]),
       run: (days: number) => {

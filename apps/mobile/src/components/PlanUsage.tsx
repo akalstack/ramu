@@ -378,7 +378,9 @@ export function PlanLimits({
         <LoadingLine label={say('Reading usage…')} />
       ) : (
         <T tone="text2" style={{ padding: space.l }}>
-          {say('No usage reported yet. It appears once a provider runs.')}
+          {say(
+            'No usage reported yet. It appears once a signed-in login runs. Logins that are off or signed out are in Providers.',
+          )}
         </T>
       )}
     </>

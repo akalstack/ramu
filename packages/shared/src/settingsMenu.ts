@@ -15,10 +15,10 @@ export type SettingsMenuGroup = (typeof SETTINGS_MENU_GROUPS)[number]
  * names the host's ones once, rather than showing a page it cannot use.
  */
 export const SETTINGS_MENU = [
-  // The person's own Ramu account: sign-in, this device, backup and copying settings.
-  { id: 'account', label: 'Ramu account', group: 'You', phone: true },
   // Agent providers, each with its logins (names, order, which one is on) and its CLI (on or off, version, updates).
   { id: 'providers', label: 'Providers', group: 'You', phone: true },
+  // The person's own Ramu account: sign-in, this device, backup and copying settings.
+  { id: 'account', label: 'Ramu account', group: 'You', phone: true },
   { id: 'identities', label: 'Identities', group: 'You', phone: true },
   { id: 'memory', label: 'Memory and learning', group: 'You', phone: true },
   { id: 'notifications', label: 'Notifications', group: 'You', phone: true },

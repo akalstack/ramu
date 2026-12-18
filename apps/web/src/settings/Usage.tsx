@@ -571,7 +571,16 @@ export function PlanLimitList({
   if (!limits.sections.length)
     return (
       <p className="m-0 text-caption text-muted-foreground">
-        {t('No usage reported yet. It appears once a provider runs.')}
+        {t('No usage reported yet. It appears once a signed-in login runs.')}{' '}
+        <InlineLink
+          href="#providers"
+          onClick={(event) => {
+            event.preventDefault()
+            window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'providers' } }))
+          }}
+        >
+          {t('Open Providers')}
+        </InlineLink>
       </p>
     )
   return (
