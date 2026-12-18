@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
 import {
   SortableContext,
@@ -8,8 +8,24 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { cn } from 'cn'
-import { DragHandle } from '../components/drag-handle'
 import { t, useLanguage } from '../i18n'
+
+const INTERACTIVE =
+  'button, a, input, textarea, select, summary, [role="button"], [role="menuitem"], [contenteditable="true"], [data-no-drag]'
+
+/** Starts a drag from anywhere on a row except its own buttons, links and fields, so they keep clicking and typing. */
+class RowPointerSensor extends PointerSensor {
+  static override activators = [
+    {
+      eventName: 'onPointerDown' as const,
+      handler: ({ nativeEvent }: ReactPointerEvent) => {
+        if (!nativeEvent.isPrimary || nativeEvent.button !== 0) return false
+        const target = nativeEvent.target
+        return !(target instanceof Element && target.closest(INTERACTIVE))
+      },
+    },
+  ]
+}
 
 /** Rows the person can drag into their own order; `onMove` names the row dragged and the one it was dropped on. */
 export function SortableList({
@@ -22,7 +38,7 @@ export function SortableList({
   children: ReactNode
 }) {
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(RowPointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
   return (
@@ -41,8 +57,9 @@ export function SortableList({
 }
 
 /**
- * One draggable row, or a chat with what lists under it. Its handle sits over the row's left edge and shows on hover
- * and focus, so rows keep their width; a click anywhere else still opens the row.
+ * One draggable row, or a chat with what lists under it. The whole block is the drag source: a click still opens the
+ * row, a drag starts after a few pixels, and its buttons stay buttons. Focus the block and press Space, then the arrow
+ * keys, to move it by keyboard.
  */
 export function SortableItem({
   id,
@@ -61,24 +78,26 @@ export function SortableItem({
     id,
     disabled,
   })
+  const setRef = (node: HTMLDivElement | null) => {
+    setNodeRef(node)
+    setActivatorNodeRef(node)
+  }
   return (
     <div
-      ref={setNodeRef}
+      ref={setRef}
+      {...(disabled ? {} : { ...attributes, ...listeners })}
+      role={disabled ? undefined : 'group'}
+      aria-label={disabled ? undefined : t('Move {0}', { 0: title })}
       // Translate only: a tall item dragged past short ones must not be stretched to their size.
       style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={cn('group/sort relative flex flex-col gap-0.5', isDragging && 'z-10 opacity-80')}
+      className={cn(
+        'group/sort relative flex flex-col gap-0.5 rounded-(--radius-xs) outline-none focus-visible:ring-1 focus-visible:ring-ring motion-reduce:transition-none',
+        !disabled && 'cursor-grab',
+        isDragging &&
+          'z-10 cursor-grabbing opacity-90 shadow-lg ring-1 ring-border/60 after:pointer-events-none after:absolute after:inset-x-1 after:-bottom-px after:h-0.5 after:rounded-full after:bg-ring',
+      )}
     >
       {children}
-      {!disabled && (
-        <DragHandle
-          ref={setActivatorNodeRef}
-          {...attributes}
-          {...listeners}
-          aria-label={t('Move {0}', { 0: title })}
-          title={t('Drag to reorder')}
-          className="absolute top-1.5 -left-1 w-3 bg-(--row-hover) opacity-0 group-hover/sort:opacity-100 focus-visible:opacity-100"
-        />
-      )}
     </div>
   )
 }

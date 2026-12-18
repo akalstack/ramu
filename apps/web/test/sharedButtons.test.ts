@@ -27,11 +27,11 @@ it('routes new buttons through the shared app control', () => {
   expect(found).toEqual(NATIVE_EXCEPTIONS)
 })
 
-it('keeps reorder gesture states in the shared activator, with image panning separate', () => {
+it('keeps reorder gesture states in the shared activator or the whole-row sortable, with image panning separate', () => {
   const handles = [...sources(SRC)]
     .filter((path) => /\bcursor-grab\b/.test(readFileSync(path, 'utf8')))
     .map((path) => relative(SRC, path))
     .filter((path) => path !== 'chat/ImageCanvas.tsx') // Panning an image is not a reorder handle.
     .filter((path) => path !== 'liveView/LiveView.tsx') // Moving the floating live view is not a reorder either.
-  expect(handles).toEqual(['components/drag-handle.tsx'])
+  expect(handles).toEqual(['components/drag-handle.tsx', 'navigation/SortableList.tsx'])
 })
