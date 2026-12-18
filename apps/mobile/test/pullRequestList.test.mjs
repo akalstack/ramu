@@ -55,26 +55,36 @@ function loadRow() {
     exports: module.exports,
     require: (id) =>
       ({
-        'react-native': { View: 'View' },
+        'react-native': { View: 'View', Pressable: 'Pressable' },
         '@ramu/shared/brands': brands,
+        '@ramu/shared/tokens': { FONT_WEIGHTS: { medium: '500' }, ROW_LINE_GAP: 4 },
         '@ramu/shared/pullRequests': pullRequests,
         '@ramu/shared/pullRequestState': pullRequestState,
-        '../icons': { MessageSquare: 'MessageSquare', MessagesSquare: 'MessagesSquare' },
+        '@ramu/shared/pullRequestRowModel': sharedModule('pullRequestRowModel'),
+        '../icons': {
+          Check: 'Check',
+          X: 'X',
+          TriangleAlert: 'TriangleAlert',
+          MessageSquare: 'MessageSquare',
+          MessagesSquare: 'MessagesSquare',
+        },
         '../theme': {
           ROW_FONT_LIMIT: 1.3,
-          font: { caption: 12, control: 13, rowSecondary: 13.5 },
-          useTheme: () => ({ c: { text3: 'text3' } }),
+          font: { caption: 12, control: 13, rowSecondary: 13.5, rowTitle: 15 },
+          radius: { s: 4, full: 99 },
+          space: { s: 8, m: 12, l: 16 },
+          useRowHeight: (base) => base,
+          useTheme: () => ({ c: { text3: 'text3', bad: 'bad' } }),
         },
         '../i18n': {
           ago: (at) => (at === 4500 ? '5m' : '2h'),
           useSay: () => (text, values) =>
             values ? text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? '')) : text,
         },
-        './ui': { T: 'T' },
-        './ListRow': { ListRow: 'ListRow' },
+        './ui': { T: 'T', paletteTone: (tone) => tone },
+        './CommentAvatar': { CommentAvatar: 'CommentAvatar' },
         './Logos': { BrandIcon: 'BrandIcon' },
-        './PullRequestParts': { PullRequestGlyph: 'PullRequestGlyph', ListStateBadges: 'ListStateBadges' },
-        './StatusGlyph': { StatusGlyph: 'StatusGlyph' },
+        './PullRequestParts': { PullRequestGlyph: 'PullRequestGlyph', StateBadge: 'StateBadge' },
         '../runtime/pullRequestList': {
           diffCount,
           pullRequestRepoLabel,
@@ -82,7 +92,7 @@ function loadRow() {
         'react/jsx-runtime': require('react/jsx-runtime'),
       })[id] ?? {},
   })
-  return module.exports.PullRequestListRow
+  return module.exports
 }
 
 const flat = (node) =>
@@ -92,105 +102,124 @@ const flat = (node) =>
       ? node.flatMap(flat)
       : [node, ...flat(node.props?.children)]
 
-test('PullRequestListRow places PR state and checks beside time on the first line, matching desktop', () => {
-  const PullRequestListRow = loadRow()
-  const entry = {
-    host: 'mac',
-    projectId: 'p1',
-    projectName: 'ramu',
-    repoId: 'r1',
-    repoName: 'ramu',
-    service: 'github',
-    outside: false,
-    threads: [{ taskId: 't1', title: 'Fix tests' }],
-    sources: [],
-    stage: 'changes-requested',
-    pr: {
-      number: 42,
-      title: 'Polish pull requests',
-      url: 'https://github.com/org/ramu/pull/42',
-      state: 'open',
-      draft: false,
-      baseBranch: 'main',
-      headBranch: 'feat/pr',
-      author: 'ana',
-      fork: false,
-      reviewDecision: 'changes-requested',
-      checks: 'failure',
-      mergeable: 'clean',
-      openThreads: 3,
-      requestedReviewers: [],
-      group: 'mine',
-      updatedAt: 1000,
-      additions: 120,
-      deletions: 45,
-    },
-  }
-  const tree = PullRequestListRow({
-    row: entry,
-    elsewhere: 0,
-    onOpen() {},
-    onMenu() {},
-  })
-  assert.equal(tree.type, 'ListRow')
-  // Lead uses state shape without stage colour override, matching desktop PullRequestIcon.
-  assert.equal(tree.props.lead.type, 'PullRequestGlyph')
-  assert.equal(tree.props.lead.props.color, undefined)
-  // Its most urgent badge with "+N" for the rest, and its time, sit together in meta on line 1.
-  const metaNodes = flat(tree.props.meta)
-  const listed = metaNodes.find((n) => n.type === 'ListStateBadges').props.state
-  assert.equal(listed.lifecycle.label, 'Open')
-  assert.equal(listed.urgent.label, 'Checks failed')
-  assert.deepEqual(
-    listed.more.map((badge) => [badge.label, badge.tone]),
-    [['Changes requested', 'warn']],
+const text = (nodes) => nodes.filter((n) => n.type === 'T').map((n) => n.props.children)
+
+const entry = {
+  host: 'mac',
+  projectId: 'p1',
+  projectName: 'ramu',
+  repoId: 'r1',
+  repoName: 'ramu',
+  service: 'github',
+  outside: false,
+  threads: [{ taskId: 't1', title: 'Fix tests' }],
+  sources: [],
+  stage: 'changes-requested',
+  pr: {
+    number: 42,
+    title: 'Polish pull requests',
+    url: 'https://github.com/org/ramu/pull/42',
+    state: 'open',
+    draft: false,
+    baseBranch: 'main',
+    headBranch: 'feat/pr',
+    author: 'ana',
+    fork: false,
+    reviewDecision: 'changes-requested',
+    checks: 'failure',
+    mergeable: 'clean',
+    openThreads: 3,
+    requestedReviewers: [],
+    approvedBy: ['bo'],
+    group: 'mine',
+    updatedAt: 1000,
+    additions: 120,
+    deletions: 45,
+  },
+}
+const draw = (extra = {}) =>
+  loadRow().PullRequestListRow({ row: entry, elsewhere: 0, onOpen() {}, onMenu() {}, ...extra })
+
+test('PullRequestListRow lays out title and age, repository line, then the facts line', () => {
+  const tree = draw({ stack: { position: 2, total: 2 } })
+  assert.equal(tree.type, 'Pressable')
+  assert.equal(typeof tree.props.onLongPress, 'function')
+  const nodes = flat(tree)
+  // Line 1: the whole title, up to two lines, and the age.
+  const title = nodes.find((n) => n.type === 'T' && n.props.children === 'Polish pull requests')
+  assert.equal(title.props.numberOfLines, 2)
+  assert.ok(text(nodes).includes('2h'))
+  // Line 2: repository and number, then author and stack place.
+  assert.ok(text(nodes).includes('ramu #42'))
+  assert.ok(text(nodes).includes('ana · Stack 2/2'))
+  assert.ok(nodes.some((n) => n.type === 'CommentAvatar' && n.props.name === 'ana'))
+  // Line 3: status pills (never the lifecycle one), reviewers, threads, linked thread and the diff.
+  const pills = nodes.filter((n) => n.type === 'StateBadge').map((n) => n.props.state.label)
+  assert.deepEqual(pills, ['Checks failed', 'Changes requested'])
+  assert.ok(
+    nodes.some((n) => n.type?.name === 'ReviewerFace' && n.props.login === 'bo' && n.props.state === 'approved'),
   )
-  assert.ok(metaNodes.some((n) => n.type === 'T' && n.props.children === '2h'))
-  // Line 2 holds forge icon, repo + ref + author, open threads count and linked thread mark.
-  const detailNodes = flat(tree.props.detailRow)
-  assert.ok(detailNodes.some((n) => n.type === 'BrandIcon'))
-  assert.ok(detailNodes.some((n) => n.type === 'T' && n.props.children === 'ramu #42 · ana'))
-  assert.ok(detailNodes.some((n) => n.type === 'MessageSquare'))
-  assert.ok(detailNodes.some((n) => n.type === 'MessagesSquare'))
-  // Diff size sits at the trailing end of line 2.
-  const endNodes = flat(tree.props.end)
-  assert.ok(endNodes.some((n) => n.type === 'T' && n.props.children === '+120'))
-  assert.ok(endNodes.some((n) => n.type === 'T' && n.props.children === '−45'))
+  assert.ok(nodes.some((n) => n.type === 'MessageSquare'))
+  assert.ok(nodes.some((n) => n.type === 'MessagesSquare'))
+  assert.ok(text(nodes).includes('+120') && text(nodes).includes('−45'))
+  // Colour sits on the lead mark and the pills, not on the title.
+  assert.equal(title.props.tone, undefined)
+  assert.ok(nodes.some((n) => n.type === 'PullRequestGlyph'))
+})
 
-  // Hiding author and diff size via Customize removes them cleanly.
-  const compact = PullRequestListRow({
-    row: entry,
-    elsewhere: 0,
-    showAuthor: false,
-    showDiffSize: false,
-    onOpen() {},
-    onMenu() {},
-  })
-  assert.ok(flat(compact.props.detailRow).some((n) => n.type === 'T' && n.props.children === 'ramu #42'))
-  assert.equal(compact.props.end, undefined)
-
-  // A reviewed PR with new replies shows the reply count label and the reply timestamp, not updatedAt.
-  const withReplies = PullRequestListRow({
-    row: {
-      ...entry,
-      stage: 'review-required',
-      pr: {
-        ...entry.pr,
-        group: 'review',
-        updatedAt: 1000,
-        viewerReview: { verdict: 'comment', current: true, reviewedAt: 2000, latestReplyAt: 4500, replyCount: 3 },
+test('PullRequestListRow hides a fact whose data is missing or switched off', () => {
+  const bare = flat(
+    draw({
+      row: {
+        ...entry,
+        threads: [],
+        stage: 'review-required',
+        pr: {
+          ...entry.pr,
+          openThreads: null,
+          additions: undefined,
+          deletions: undefined,
+          approvedBy: undefined,
+          checks: null,
+          reviewDecision: null,
+          author: null,
+        },
       },
-    },
-    elsewhere: 0,
-    onOpen() {},
-    onMenu() {},
-  })
-  const replyMeta = flat(withReplies.props.meta)
-  const replies = replyMeta
-    .find((n) => n.type === 'ListStateBadges')
-    .props.state.badges.find((badge) => badge.dimension === 'review')
-  assert.deepEqual([replies.label, replies.values, replies.tone], ['{0} new replies', { 0: 3 }, 'warn'])
-  assert.ok(replyMeta.some((n) => n.type === 'T' && n.props.children === '5m'))
+    }),
+  )
+  for (const type of ['MessageSquare', 'MessagesSquare', 'CommentAvatar'])
+    assert.ok(!bare.some((n) => n.type === type), type)
+  assert.ok(!bare.some((n) => n.type?.name === 'ReviewerFace'))
+  assert.ok(!text(bare).some((t) => /^\+\d+$/.test(t)))
+  const quiet = flat(draw({ showAuthor: false, showDiffSize: false }))
+  assert.ok(!quiet.some((n) => n.type === 'CommentAvatar' && n.props.name === 'ana'))
+  assert.ok(!text(quiet).includes('+120'))
+})
+
+test('PullRequestListRow marks a conflicting open pull request with the alert shape and the age that counts', () => {
+  const conflict = flat(draw({ row: { ...entry, pr: { ...entry.pr, mergeable: 'conflicts' } } }))
+  assert.ok(conflict.some((n) => n.type === 'TriangleAlert'))
+  assert.ok(!conflict.some((n) => n.type === 'PullRequestGlyph'))
+  const replied = flat(
+    draw({
+      row: {
+        ...entry,
+        stage: 'review-required',
+        pr: {
+          ...entry.pr,
+          group: 'review',
+          viewerReview: { verdict: 'comment', current: true, reviewedAt: 2000, latestReplyAt: 4500, replyCount: 3 },
+        },
+      },
+    }),
+  )
+  assert.ok(text(replied).includes('5m'))
+})
+
+test("the loading skeleton keeps a row's three-line height and is hidden from screen readers", () => {
+  const tree = loadRow().PullRequestRowSkeleton()
+  assert.equal(tree.props.accessibilityElementsHidden, true)
+  assert.equal(tree.props.style.minHeight, 60)
 })
 
 test('the pull request glyph draws its attention dot inside its own box, so no row can cut it', () => {
