@@ -20,7 +20,8 @@ import {
 } from '@/icons'
 import { RamuLogo } from '../Brand'
 import { formatKeys, NEW_CHAT_KEYS } from '../commands'
-import { formatCount, t, useLanguage } from '../i18n'
+import { CountBadge } from '@/components/count-badge'
+import { t, useLanguage } from '../i18n'
 import { Menu, type MenuEntry } from '../Menu'
 import { CustomizeSidebar } from './CustomizeSidebar'
 import { useSidebarLayout, type MovablePlace } from './sidebarRows'
@@ -115,13 +116,7 @@ export function AppSidebar({
           current={current}
           onPlace={onPlace}
           description={counts.needsYou > 0 ? t('{0} need you', { 0: counts.needsYou }) : undefined}
-          meta={
-            counts.needsYou > 0 && (
-              <span className="activity-badge grid h-4 min-w-4 place-items-center rounded-full px-1 text-[length:10px] leading-[1] font-semibold tabular-nums [background:var(--primary)] [color:var(--primary-ink)]">
-                {formatCount(counts.needsYou)}
-              </span>
-            )
-          }
+          meta={counts.needsYou > 0 && <CountBadge count={counts.needsYou} need cap />}
         />
         {rows.map((place) => {
           const waiting = place === 'pulls' ? counts.pullRequests : 0
@@ -132,7 +127,7 @@ export function AppSidebar({
               current={current}
               onPlace={onPlace}
               description={waiting ? t('{0} pull requests', { 0: waiting }) : undefined}
-              meta={waiting > 0 && formatCount(waiting)}
+              meta={waiting > 0 && <CountBadge count={waiting} need cap />}
             />
           )
         })}

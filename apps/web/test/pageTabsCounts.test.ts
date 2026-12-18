@@ -5,6 +5,7 @@ import { PageTabs } from '../src/components/page-tabs'
 
 vi.mock('../src/i18n', () => ({
   useLanguage() {},
+  formatCount: (count: number) => String(count),
   t: (text: string, values: Record<string, string | number> = {}) =>
     text.replace(/\{(\w+)\}/g, (_all, key) => String(values[key])),
 }))

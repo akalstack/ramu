@@ -138,36 +138,45 @@ export function PullRequestIcon({
 const label = (badge: PullRequestBadge) => t(badge.label, badge.values)
 
 /**
- * One side of a pull request's state as a calm tinted chip: a 14px mark, then the words at caption size, medium weight.
+ * One side of a pull request's state as a compact chip: 20px tall, a 12px mark, then the words at 11.5px, in a faint tint of its tone.
  * A list row, its detail header and the thread cards draw the same chip from the same shared state, so they read alike.
  */
 export function StateBadge({
   state,
   title,
   className,
+  iconOnly = false,
 }: {
   state: PullRequestBadge
   title?: string
   className?: string
+  /** Where there is no room for words: the mark alone, its words in the tooltip. */
+  iconOnly?: boolean
 }) {
   const Icon = STATE_ICON[state.icon]
   return (
     <span
-      title={title}
+      title={title ?? (iconOnly ? label(state) : undefined)}
       data-pr-state={state.key}
       className={cn(
-        'inline-flex h-[22px] max-w-full min-w-0 flex-none items-center gap-1 rounded-full pr-2.5 pl-1.5 text-[length:var(--font-caption)] leading-none font-medium whitespace-nowrap tabular-nums',
+        'inline-flex h-5 max-w-full min-w-0 flex-none items-center gap-1 rounded-[4px]',
+        iconOnly ? 'w-5 justify-center px-0' : 'px-1.5',
+        'text-[length:11.5px] leading-none font-medium whitespace-nowrap tabular-nums',
         TONE_WASH[APP_TONE[state.tone]],
         className,
       )}
     >
       <Icon
-        size={14}
+        size={12}
         strokeWidth={2}
         aria-hidden="true"
         className={cn('flex-none', state.running && 'animate-pulse motion-reduce:animate-none')}
       />
-      <span className="min-w-0 truncate">{label(state)}</span>
+      {iconOnly ? (
+        <span className="sr-only">{label(state)}</span>
+      ) : (
+        <span className="min-w-0 truncate">{label(state)}</span>
+      )}
     </span>
   )
 }
@@ -184,8 +193,9 @@ export function StateBadges({ state, className }: { state: PullRequestState; cla
 }
 
 /**
- * A list row's state: the lifecycle chip, one headline chip and checks as a lone mark. Its tooltip names every badge,
- * as the detail shows them all.
+ * A list row's state: at most two chips (conflicts or failed checks, then review, then ready to merge; Open is left
+ * out as the row's own mark says it) and the rest as a "+N" chip. Its tooltip names every badge, as the detail shows
+ * them all.
  */
 export function ListStateBadges({
   state,
@@ -197,26 +207,21 @@ export function ListStateBadges({
   title?: string
   className?: string
 }) {
-  const { lifecycle, headline, checks } = listChips(state)
+  const { shown, extra } = listChips(state)
   const tip = [title, ...state.badges.map(label)].filter(Boolean).join(' · ')
-  const ChecksIcon = checks ? STATE_ICON[checks.icon] : null
+  if (!shown.length && !extra.length) return null
   return (
     <span className={cn('inline-flex min-w-0 items-center gap-1', className)} title={tip}>
-      <StateBadge state={lifecycle} />
-      {headline && <StateBadge state={headline} className="min-w-0 flex-shrink" />}
-      {checks && ChecksIcon && (
+      {shown.map((badge, index) => (
+        <StateBadge key={badge.key} state={badge} className={index ? 'min-w-0 flex-shrink' : undefined} />
+      ))}
+      {extra.length > 0 && (
         <span
-          role="img"
-          aria-label={label(checks)}
-          data-pr-state={checks.key}
-          className={cn('inline-flex size-[22px] flex-none items-center justify-center', TONE_TEXT[checks.tone])}
+          data-pr-more=""
+          title={extra.map(label).join(' · ')}
+          className="inline-flex h-5 min-w-5 flex-none items-center justify-center rounded-[4px] bg-fill px-1 text-[length:11.5px] leading-none font-medium text-muted-foreground tabular-nums"
         >
-          <ChecksIcon
-            size={14}
-            strokeWidth={2}
-            aria-hidden="true"
-            className={cn(checks.running && 'animate-pulse motion-reduce:animate-none')}
-          />
+          +{extra.length}
         </span>
       )}
     </span>
