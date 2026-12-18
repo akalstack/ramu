@@ -1555,14 +1555,15 @@ test('Android top bars lay leading items in a row, and the main create action fl
   assert.ok(back.some((node) => node.type?.name === 'AndroidBack'))
   const ui = {
     './ui': { T: 'T', tap() {} },
+    './Glass': { Glass: 'Glass' },
     './Motion': { ENTER_EASING: 'ease', useReducedMotion: () => false },
     'react-native-reanimated': {
       default: { View: 'AnimatedView' },
+      LinearTransition: { duration: () => 'layout' },
       useSharedValue: (value) => ({ value }),
       useAnimatedStyle: (style) => style(),
       withTiming: (value) => value,
     },
-    react: { useState: (value) => [value, () => {}], useEffect() {} },
   }
   const android = load('components/FloatingActionButton.tsx', 'android', ui)
   const ios = load('components/FloatingActionButton.tsx', 'ios', ui)

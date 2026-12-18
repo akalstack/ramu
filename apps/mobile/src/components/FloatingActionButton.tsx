@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
 import { Platform, Pressable } from 'react-native'
-import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
+import Reanimated, { LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
+import { Glass } from './Glass'
 import { ENTER_EASING, useReducedMotion } from './Motion'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { font, radius, space, useTheme } from '../theme'
@@ -46,67 +46,53 @@ export function FloatingActionButton({
   const insets = useSafeAreaInsets()
   const reduced = useReducedMotion()
   const pressed = useSharedValue(0)
-  const [labelWidth, setLabelWidth] = useState(0)
-  const open = extended && !collapsed && labelWidth > 0
-  const width = useSharedValue(SIZE)
-  const target = open ? ICON_PAD * 2 + 24 + 8 + labelWidth : SIZE
-  useEffect(() => {
-    width.value = reduced ? target : withTiming(target, COLLAPSE)
-  }, [width, target, reduced])
-  const shape = useAnimatedStyle(() => ({
-    width: width.value,
-    transform: [{ scale: reduced ? 1 : 1 - 0.06 * pressed.value }],
-  }))
+  const shape = useAnimatedStyle(() => ({ transform: [{ scale: reduced ? 1 : 1 - 0.06 * pressed.value }] }))
   if (!everywhere && Platform.OS !== 'android') return null
+  // Android keeps the Material look (a primary surface); iOS draws the same glass as the header's pills.
+  const android = Platform.OS === 'android'
+  const ink = android ? c.primaryInk : c.text
   return (
     <Reanimated.View
       pointerEvents="box-none"
+      // The pill is sized to its content, so the label is never clipped; it grows and shrinks as the label comes and goes.
+      layout={reduced ? undefined : LinearTransition.duration(COLLAPSE.duration)}
       style={[
-        {
-          position: 'absolute',
-          right: space.l,
-          bottom: space.l + (overSystemBar ? insets.bottom : 0),
-          height: SIZE,
-          borderRadius: radius.full,
-          overflow: 'hidden',
-          backgroundColor: c.primary,
-          opacity: disabled ? 0.5 : 1,
-          elevation: 6,
-          shadowColor: '#000',
-          shadowOpacity: 0.22,
-          shadowRadius: 8,
-          shadowOffset: { width: 0, height: 3 },
-        },
+        { position: 'absolute', right: space.l, bottom: space.l + (overSystemBar ? insets.bottom : 0) },
+        { opacity: disabled ? 0.5 : 1 },
         shape,
       ]}
     >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        accessibilityState={{ disabled }}
-        disabled={disabled}
-        onPressIn={() => (pressed.value = withTiming(1, PRESS))}
-        onPressOut={() => (pressed.value = withTiming(0, PRESS))}
-        onPress={() => {
-          tap()
-          onPress()
-        }}
-        android_ripple={{ color: 'rgba(255,255,255,0.24)', borderless: false }}
-        style={{ flex: 1, flexDirection: 'row', alignItems: 'center', paddingLeft: ICON_PAD, gap: 8 }}
-      >
-        <I size={24} color={c.primaryInk} strokeWidth={2} />
-        {extended ? (
-          <T
-            size={font.body}
-            weight="600"
-            numberOfLines={1}
-            style={{ color: c.primaryInk, flexShrink: 0 }}
-            onLayout={(event) => setLabelWidth(Math.ceil(event.nativeEvent.layout.width))}
-          >
-            {label}
-          </T>
-        ) : null}
-      </Pressable>
+      <Glass floating interactive radius={radius.full} tint={android ? c.primary : undefined}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          accessibilityState={{ disabled }}
+          disabled={disabled}
+          onPressIn={() => (pressed.value = withTiming(1, PRESS))}
+          onPressOut={() => (pressed.value = withTiming(0, PRESS))}
+          onPress={() => {
+            tap()
+            onPress()
+          }}
+          android_ripple={{ color: 'rgba(255,255,255,0.24)', borderless: false }}
+          style={{
+            height: SIZE,
+            minWidth: SIZE,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+            paddingHorizontal: ICON_PAD,
+          }}
+        >
+          <I size={24} color={ink} strokeWidth={2} />
+          {extended && !collapsed ? (
+            <T size={font.body} weight="600" numberOfLines={1} style={{ color: ink }}>
+              {label}
+            </T>
+          ) : null}
+        </Pressable>
+      </Glass>
     </Reanimated.View>
   )
 }
