@@ -45,7 +45,9 @@ function Fact({ label, children }: { label: string; children: string }) {
   return (
     <View style={{ gap: 2 }}>
       <FactLabel>{label}</FactLabel>
-      <T tone="text2">{children}</T>
+      <T tone="text2" style={{ lineHeight: 21 }}>
+        {children}
+      </T>
     </View>
   )
 }

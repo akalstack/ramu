@@ -1910,7 +1910,7 @@ export function Composer({
               flex: 1,
               color: c.text,
               fontSize: font.body,
-              lineHeight: Math.round(font.body * 1.3),
+              lineHeight: 21,
               maxHeight: FIELD_MAX_HEIGHT,
               minHeight: 36,
               // With the field's own 6pt and the 6pt above it, the words sit 12pt from the top and 14pt from the side.

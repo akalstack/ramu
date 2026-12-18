@@ -3633,7 +3633,7 @@ function QuestionPrompt({ item, chatId }: { item: QuestionItem; chatId: string }
             {many ? say('{0} questions for you', { 0: item.questions.length }) : say('Question for you')}
           </T>
         </View>
-        <T size={font.body} numberOfLines={3}>
+        <T size={font.body} numberOfLines={3} style={{ lineHeight: 21 }}>
           {asked}
         </T>
         {rest.length ? (

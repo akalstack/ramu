@@ -30,12 +30,12 @@ import { Appearance, Platform, useColorScheme, useWindowDimensions } from 'react
 // The redesign's colour roles (packages/shared/src/tokens.ts), tuned for the phone: rows sit on the window colour,
 // cards a step above it. Violet is kept for running work and the primary action; amber only for what needs you.
 const dark = {
-  window: '#09090b',
-  surface: '#111113',
-  raised: '#1c1c20',
-  raised2: '#18181b',
-  sunken: '#0c0c0e',
-  code: '#0c0c0f',
+  window: '#141416',
+  surface: '#1b1b1e',
+  raised: '#262629',
+  raised2: '#202023',
+  sunken: '#171719',
+  code: '#222225',
   fill: 'rgba(255,255,255,0.06)',
   /** The desktop's quiet fills (styles.css --hover, --selected): a segmented track and a chosen chip. */
   hover: 'rgba(255,255,255,0.045)',
@@ -45,9 +45,9 @@ const dark = {
   idle: 'rgba(255,255,255,0.08)',
   line: 'rgba(255,255,255,0.07)',
   line2: 'rgba(255,255,255,0.12)',
-  text: '#ededf0',
-  text2: '#a5a5ae',
-  text3: '#82828c',
+  text: '#e6e6ea',
+  text2: '#a0a0a8',
+  text3: '#8e8e98',
   primary: '#6a58e8',
   primaryInk: '#ffffff',
   accent: '#9d90ff',
@@ -66,9 +66,9 @@ const dark = {
   badWash: 'rgba(255,111,102,0.10)',
   terminal: '#0e0e10',
   /** What a page paints: the window color, or the see-through layer over the theme's background. */
-  page: '#09090b',
+  page: '#141416',
   /** What navigation containers paint behind pages: the window color, or nothing so the background shows once. */
-  stage: '#09090b',
+  stage: '#141416',
 }
 
 export type Palette = typeof dark

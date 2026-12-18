@@ -327,7 +327,7 @@ export default function Pair() {
 
           {method === 'nearby' ? (
             <View style={{ width: '100%', gap: space.m }}>
-              <T size={font.control} tone="text2">
+              <T size={font.control} tone="text2" style={{ lineHeight: 19 }}>
                 {t.nearbyIntro}
               </T>
               {accountHosts.hosts.length ? (
@@ -373,7 +373,7 @@ export default function Pair() {
               <T size={font.caption} tone="text2" weight="600">
                 {say('On this network')}
               </T>
-              <T accessibilityLiveRegion="polite" size={font.control} tone="text2">
+              <T accessibilityLiveRegion="polite" size={font.control} tone="text2" style={{ lineHeight: 19 }}>
                 {nearby.state.status === 'denied'
                   ? t.nearbyDenied
                   : nearby.state.status === 'unavailable'
@@ -660,7 +660,7 @@ export default function Pair() {
                 ) : live && permission && !permission.granted ? (
                   <View style={{ alignItems: 'center', gap: space.m, padding: space.xl }}>
                     <CameraOff size={30} color={c.text2} strokeWidth={1.6} />
-                    <T size={font.control} tone="text2" style={{ textAlign: 'center' }}>
+                    <T size={font.control} tone="text2" style={{ textAlign: 'center', lineHeight: 19 }}>
                       {t.pairCameraOff}
                     </T>
                     <GlassButton
@@ -678,7 +678,7 @@ export default function Pair() {
                   <QrCode size={30} color={c.text3} strokeWidth={1.6} />
                 )}
               </View>
-              <T size={font.control} tone="text2" style={{ textAlign: 'center', maxWidth: side }}>
+              <T size={font.control} tone="text2" style={{ textAlign: 'center', lineHeight: 19, maxWidth: side }}>
                 {t.pairQrHint}
               </T>
             </>

@@ -8,10 +8,10 @@ import { timeFormat } from '../views/agent/lib/format'
 
 /**
  * The one card every block in a transcript that is not a message is drawn in: a filled surface with the medium corner,
- * no border, the interface text size. Thread cards, reports, messages from elsewhere, questions and recordings all share
+ * no border, the control text size. Thread cards, reports, messages from elsewhere, questions and recordings all share
  * it, so the chat reads as one system.
  */
-export const CARD_CLASS = 'my-2 flex min-w-0 flex-col rounded-(--radius-m) bg-fill text-body'
+export const CARD_CLASS = 'my-2 flex min-w-0 flex-col rounded-(--radius-m) bg-fill text-control'
 
 /** A card whose thread still goes or owes an answer, so it never reads like a finished one. A thread that owes the person gets a thin amber line on its edge, never an amber fill. */
 const WASH = {
@@ -94,7 +94,7 @@ export function CardHeader({
       >
         {title}
       </span>
-      {meta ? <span className="min-w-0 flex-1 truncate text-control text-muted-foreground">{meta}</span> : null}
+      {meta ? <span className="min-w-0 flex-1 truncate text-caption text-muted-foreground">{meta}</span> : null}
       {!meta && <span className="flex-1" />}
       {trailing}
       {at !== undefined && <CardTime at={at} />}
@@ -133,7 +133,7 @@ const LINE_TONE = {
 
 export type CardTone = keyof typeof LINE_TONE
 
-/** One fact on a card: a 13px mark in the header icon's column, then the words a step under the title. */
+/** One fact on a card: a 13px mark in the header icon's column, then the words in caption size. */
 export function CardLine({
   icon,
   tone = 'muted',
@@ -148,7 +148,7 @@ export function CardLine({
 } & Record<`data-${string}`, string | undefined>) {
   return (
     <div
-      className={cn('flex min-h-5 min-w-0 items-center gap-2 text-control', LINE_TONE[tone])}
+      className={cn('flex min-h-5 min-w-0 items-center gap-2 text-caption', LINE_TONE[tone])}
       title={title}
       {...data}
     >
