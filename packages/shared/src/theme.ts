@@ -74,12 +74,12 @@ export interface RamuTheme {
 export const DEFAULT_DARK: ThemeVariant = {
   overlay: 'white',
   colors: {
-    window: '#141416',
-    canvas: '#1b1b1e',
-    raised: '#242427',
-    subtle: '#242427',
-    bubble: '#2a2a2e',
-    codeBackground: '#222225',
+    window: '#09090b',
+    canvas: '#111113',
+    raised: '#18181b',
+    subtle: '#18181b',
+    bubble: '#0c0c0e',
+    codeBackground: '#0c0c0f',
     text: '#e6e6ea',
     textBody: '#e6e6ea',
     soft: '#a0a0a8',

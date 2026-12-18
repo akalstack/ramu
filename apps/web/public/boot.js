@@ -4,7 +4,7 @@
 // these colors (packages/shared/src/startupColors.ts); the desktop shell hands them over before any script runs.
 ;(function () {
   var DEFAULTS = {
-    dark: { window: '#141416', mark: '#ededf0' },
+    dark: { window: '#09090b', mark: '#ededf0' },
     light: { window: '#f3f3f5', mark: '#111118' },
   }
   var HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i
