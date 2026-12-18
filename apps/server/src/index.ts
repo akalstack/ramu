@@ -23,6 +23,7 @@ import { finishedWorkInstruction } from './workspace/finishedWork'
 import { NO_PROJECT_GUIDE, projectFactsText } from './workspace/projectCreate'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import { TEST_DEVICE_GUIDE, TestDevices, testDeviceList } from './testDevice/testDevices'
+import { mergeNoteText } from '@ramu/shared/mergeWait'
 import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
 import { commitBranchInfo, currentBranch, git } from './workspace/git'
 import { TEST_DEVICE_ORIENTATIONS } from '@ramu/shared/testDevices'
@@ -2268,6 +2269,14 @@ const mergeWaits = new MergeWaits(
 pullRequestWrites.merges = mergeWaits
 mergeWaits.updated = (wait) => pullRequestWrites.held(wait)
 agents.awaitsMerge = (taskId) => mergeWaits.holdsFor(taskId)
+pullRequestWatches.holdsMerge = (url) => mergeWaits.current(url)?.state === 'waiting'
+mergeWaits.gaveUp = (place, url, note) =>
+  pullRequestWatches.mergeGaveUp(
+    place.cwd,
+    url,
+    /(\d+)\/?$/.exec(url)?.[1] ?? '',
+    mergeNoteText(note).replace(/^./, (c) => c.toLowerCase()),
+  )
 agents.awaitsWatchedChecks = (id) => pullRequestWatches.awaitsChecks(id)
 mergeWaits.merged = (place, url, base) => {
   pullRequestIndex.invalidate(place.repoId)
