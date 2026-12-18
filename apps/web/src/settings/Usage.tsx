@@ -44,6 +44,7 @@ import { useAccountLabel, useAccountNamesShown } from './accountNames'
 import { workspaceVisible, onWorkspaceVisibility } from '../workspace/workspaceLifetime'
 import { LoadingLine } from '@/components/loading-line'
 import { onHostChanges } from '../workspace/hostChanges'
+import { Pill } from '@/components/tone'
 
 // One shared usage subscription per host; provider logins and reset times belong to that host.
 const usageStores = new Map<string, ReturnType<typeof createUsageStore>>()
@@ -434,12 +435,11 @@ function ProviderLogins({
                 <span className="truncate text-control" title={row.name}>
                   {row.name}
                 </span>
-                {/* The plan and whether it was chosen, as one quiet line rather than a pair of badges. */}
+                {/* The plan and whether it was chosen, as pills like the phone's. */}
                 {(row.chosen || row.plan) && (
-                  <span className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
-                    {row.plan && <span className="truncate">{planName(row.plan)}</span>}
-                    {row.plan && row.chosen && <span aria-hidden="true">·</span>}
-                    {row.chosen && <span className="flex-none text-brand">{t('Selected')}</span>}
+                  <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                    {row.chosen && <Pill tone="accent">{t('Selected')}</Pill>}
+                    {row.plan && <Pill>{planName(row.plan)}</Pill>}
                   </span>
                 )}
                 {multiHost && <LoginHosts where={row.where} />}

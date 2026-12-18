@@ -3,11 +3,16 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Section } from '@ramu/shared/sections'
 import { AppSidebar, TitleNav } from '../src/navigation/AppSidebar'
-import { parseSidebarRows } from '../src/navigation/sidebarRows'
+import { moveInOrder, parseSidebarOrder, parseSidebarRows } from '../src/navigation/sidebarRows'
 
-const saved = vi.hoisted(() => ({ rows: null as string | null }))
+const saved = vi.hoisted(() => ({ rows: null as string | null, order: null as string | null }))
 vi.mock('../src/deviceStorage', () => ({
-  deviceStorage: { getItem: () => saved.rows, setItem() {}, removeItem() {}, subscribe: () => () => {} },
+  deviceStorage: {
+    getItem: (key: string) => (key === 'ramu.sidebar-order' ? saved.order : saved.rows),
+    setItem() {},
+    removeItem() {},
+    subscribe: () => () => {},
+  },
 }))
 vi.mock('../src/commands', () => ({ formatKeys: (keys: string) => keys, NEW_CHAT_KEYS: 'mod+shift+n' }))
 vi.mock('../src/i18n', () => ({
@@ -20,6 +25,7 @@ vi.mock('../src/i18n', () => ({
 
 beforeEach(() => {
   saved.rows = null
+  saved.order = null
 })
 
 const render = (current: Section = 'threads', onNewChat?: () => void, counts = { needsYou: 0, pullRequests: 0 }) =>
@@ -81,6 +87,30 @@ it('shows the rows the person chose, skipping what it cannot read', () => {
   expect(html).not.toContain('data-place="pulls"')
   expect(html).toContain('data-place="needs-you"')
   expect(parseSidebarRows('nonsense')).toEqual(parseSidebarRows(null))
+})
+
+it('keeps old saved rows working and applies the saved order to shown rows and the rest', () => {
+  expect(parseSidebarRows('["customize","pulls"]')).toEqual(['pulls', 'customize'])
+  expect(parseSidebarOrder(null)).toEqual(['pulls', 'issues', 'routines', 'artifacts', 'customize'])
+  expect(parseSidebarOrder('["artifacts","x","artifacts","pulls"]')).toEqual([
+    'artifacts',
+    'pulls',
+    'issues',
+    'routines',
+    'customize',
+  ])
+  expect(parseSidebarOrder('nonsense')).toEqual(parseSidebarOrder(null))
+  expect(parseSidebarRows('["pulls","artifacts"]', '["artifacts","pulls"]')).toEqual(['artifacts', 'pulls'])
+  saved.order = '["customize","artifacts","pulls"]'
+  const html = render()
+  expect(html.indexOf('data-place="customize"')).toBeLessThan(html.indexOf('data-place="artifacts"'))
+  expect(html.indexOf('data-place="artifacts"')).toBeLessThan(html.indexOf('data-place="pulls"'))
+})
+
+it('moves an item to where another is', () => {
+  expect(moveInOrder(['a', 'b', 'c'], 'a', 'c')).toEqual(['b', 'c', 'a'])
+  expect(moveInOrder(['a', 'b', 'c'], 'c', 'a')).toEqual(['c', 'a', 'b'])
+  expect(moveInOrder(['a', 'b'], 'a', 'z')).toEqual(['a', 'b'])
 })
 
 const titleNav = (collapsed: boolean) =>
