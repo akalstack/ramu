@@ -593,6 +593,7 @@ export function Header({
   search = false,
   onTitlePress,
   floating = false,
+  underlap = false,
 }: {
   title?: ReactNode
   subtitle?: ReactNode
@@ -617,6 +618,8 @@ export function Header({
    * its content `useFloatingHeaderInset()` down; the header itself takes no room.
    */
   floating?: boolean
+  /** A compact native bar that is transparent, so the screen's content scrolls beneath it; the screen insets its own content. */
+  underlap?: boolean
 }) {
   const say = useSay()
   const router = useRouter()
@@ -753,23 +756,27 @@ export function Header({
         <Stack.Screen
           options={{
             headerShown: true,
-            headerTransparent: false,
+            headerTransparent: underlap,
             // The tab stacks start their first screen with a large title (`tabRootHeaderOptions`); a compact bar turns it off.
             headerLargeTitle: false,
             // UIKit's own Back stays, so holding it lists the earlier screens; the title it shows there is this one.
             title: label,
             headerBackVisible: back && !modal,
             headerBackButtonDisplayMode: 'minimal',
-            headerStyle: { backgroundColor: headerSurface },
+            headerStyle: { backgroundColor: underlap ? 'transparent' : headerSurface },
             scrollEdgeEffects: scrollEdges,
             headerTintColor: c.text,
             headerShadowVisible: false,
           }}
         />
         <Stack.Header
-          transparent={false}
-          style={{ backgroundColor: headerSurface, color: c.text, shadowColor: 'transparent' }}
-          largeStyle={{ backgroundColor: headerSurface, shadowColor: 'transparent' }}
+          transparent={underlap}
+          style={{
+            backgroundColor: underlap ? 'transparent' : headerSurface,
+            color: c.text,
+            shadowColor: 'transparent',
+          }}
+          largeStyle={{ backgroundColor: underlap ? 'transparent' : headerSurface, shadowColor: 'transparent' }}
         />
         {/* The title is drawn as the leading item below; an empty title view keeps UIKit from centering it again. */}
         <Stack.Title asChild>
