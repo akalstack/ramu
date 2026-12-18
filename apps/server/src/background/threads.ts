@@ -1,3 +1,4 @@
+import { pullRequestHolds, type PullRequestRead } from '@ramu/shared/threadCleanup'
 import { PROJECT_CONFIG_SCHEMA_URL } from '@ramu/shared/projectConfig'
 import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
 import { reportKind } from '@ramu/shared/chat/threadReports'
@@ -667,7 +668,7 @@ const DONE_ACTION: ThreadAction = {
 const CHAT_HAS_NO_WORK = (verb: string) =>
   `This is a chat, not a thread: it has no work of its own to ${verb}. Pass the threadId of the thread you mean.`
 
-const DONE_DESCRIPTION = `Mark a thread done, as the sidebar's Mark done does: it moves to Done, its queue pauses, its goal closes (completed only if its last checks passed; reopening brings it back paused), and what it still runs stops (background commands and their servers, helpers, browser tabs, computer use). Its checkout and transcript stay, the person can still review it in Done, and they see a card here with Undo. This is how finished work ends: call it as this thread's last step (leave threadId out) once its work is merged, pushed or otherwise delivered and nothing waits on the person; never just because a turn ended. For this thread it happens once this turn ends, so end your turn with a short final message: it still reaches whoever follows this thread. Archiving is left to the person and Ramu's cleanup, which archives done threads later. A thread may mark any thread here done when the person asks, and the threads it started once their work is delivered. Another thread that is running, or waits for the person, is marked done once its current turn ends (force stops a running one now instead; what the person was asked stays theirs to answer). One that still runs background commands, servers, helpers, browser tabs or computer use is refused unless force is true (pass it only when the person asked), except a thread you started that has finished, whose leftovers stop with it. Threads you started close themselves once they report and their work is safe.`
+const DONE_DESCRIPTION = `Mark a thread done, as the sidebar's Mark done does: it moves to Done, its queue pauses, its goal closes (completed only if its last checks passed; reopening brings it back paused), and what it still runs stops (background commands and their servers, helpers, browser tabs, computer use). Its checkout and transcript stay, the person can still review it in Done, and they see a card here with Undo. This is how finished work ends: call it as this thread's last step (leave threadId out) once its work is merged, pushed or otherwise delivered and nothing waits on the person (work in an open pull request is not finished: it moves to Done by itself when the pull request is merged or closed); never just because a turn ended. For this thread it happens once this turn ends, so end your turn with a short final message: it still reaches whoever follows this thread. Archiving is left to the person and Ramu's cleanup, which archives done threads later. A thread may mark any thread here done when the person asks, and the threads it started once their work is delivered. Another thread that is running, or waits for the person, is marked done once its current turn ends (force stops a running one now instead; what the person was asked stays theirs to answer). One that still runs background commands, servers, helpers, browser tabs or computer use is refused unless force is true (pass it only when the person asked), except a thread you started that has finished, whose leftovers stop with it. Threads you started close themselves once they report and their work is safe, except work in an open pull request (a draft too): that thread moves to Done by itself when the pull request is merged or closed, and thread_done refuses it before then unless the person asked (force).`
 
 const MESSAGE_DESCRIPTION = `Send a message to a related thread (one this thread started or the one that started it) or to any thread of this project, for instance when a shared contract changes; it reads as from this thread. after names a thread of the same project whose work the message waits for: it reaches the thread once that one is delivered (pushed or in a pull request) or marked done, and Ramu first moves the receiving branch up to that work. When the person asks about work elsewhere, message any thread here by threadId (from thread_list); its reply then comes back here once, after the work you asked for settles (including threads it starts for it), and the person can stop that from the thread. What it does after that is not reported: send another message when you need another answer, and use thread_update follow only when the person asks to keep hearing from it. Answering a thread that messaged you asks it for nothing back, and a message that would make two or more threads report to each other in a circle is sent without a report. Messages and reports passed between agents are counted until the person next writes; when Ramu refuses one as a loop, stop and tell the person. A thread you started that has moved to Done opens again and reads it. A thread you started reads it as more of the brief you wrote it; any other thread sees it as from an agent, not from the person. A message does not resume a paused goal (thread_update goal resume). threadId takes the thread's id, a unique start of it, or its exact title.
 
@@ -1092,6 +1093,8 @@ export class ThreadService {
   releaseWorktree?: (taskId: string) => Promise<boolean>
   /** Supplied by the host: whether this session follows a pull request that is still open. */
   followsPullRequest?: (sessionId: string) => boolean
+  /** Supplied by the host: what the thread's pull request is now, read from the forge when none is linked. */
+  readPullRequest?: (taskId: string) => Promise<PullRequestRead>
 
   /** What the host knows about a thread's work; set once the host has it. */
   deliveries?: {
@@ -2619,6 +2622,12 @@ With continue (the default), a thread with no project moves into this project wh
     if (task.doneAt) return { done: true, threadId: task.id, note: 'It was already done.' }
     const pending = this.workspace.getAppState<DoneAfterTurn | null>(`${DONE_AFTER_TURN}${task.id}`, null)
     if (pending) return { marking: true, threadId: task.id, note: 'It is marked done when this turn ends.' }
+    // Work in an open pull request is done when it merges or closes (Ramu then moves the thread itself), unless the
+    // person asked for it now.
+    if (!force && (await this.heldByPullRequest(task)))
+      throw new Error(
+        'Not marked done: its pull request is still open (or cannot be read yet). The thread moves to Done by itself once the pull request is merged or closed. Pass force: true only if the person asked to mark it done anyway.',
+      )
     let runningTurn: string | null = null
     let waitingTurn: string | null = null
     if (!own) {
@@ -7073,6 +7082,8 @@ With continue (the default), a thread with no project moves into this project wh
     // A read-only thread cannot have changed its checkout; a shared one's changes are someone else's.
     const work = readOnly ? 'unchanged' : await this.workKept(task)
     if (work === 'unsaved') return
+    // Work in an open pull request is not finished: the thread stays where its checks and reviews reach it.
+    if (!readOnly && (await this.heldByPullRequest(task))) return
     // Git was asked in between: a message may have started it again.
     if (!this.mayClose(this.workspace.getTask(taskId))) return
     await this.invoke('tasks.done', [taskId, true, false, true])
@@ -7089,6 +7100,13 @@ With continue (the default), a thread with no project moves into this project wh
       })
     }
     this.changed()
+  }
+
+  /** Whether the thread's pull request is open (a draft too), or cannot be read yet and the thread finished recently. */
+  private async heldByPullRequest(task: Task): Promise<boolean> {
+    if (!this.readPullRequest) return false
+    const read = await this.readPullRequest(task.id).catch((): PullRequestRead => 'unreadable')
+    return pullRequestHolds(read, Date.now() - task.lastActiveAt)
   }
 
   /** Whether nothing but the state of its work keeps a started thread open. */
@@ -7200,6 +7218,7 @@ With continue (the default), a thread with no project moves into this project wh
     if (!closed || closed.freed || now - closed.at < FREE_AFTER_MS || !this.releaseWorktree) return
     // Pushed work keeps its worktree: review comments or failed checks on it are answered there.
     if (!['unchanged', 'landed'].includes(await this.workKept(task))) return
+    if ((await this.readPullRequest?.(task.id)) === 'open') return
     if (await this.releaseWorktree(task.id))
       this.workspace.setAppState(`${CLOSED_ITSELF}${task.id}`, { ...closed, freed: true })
   }
