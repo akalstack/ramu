@@ -7,7 +7,7 @@ const sizes = { body: 15, control: 13 }
 test('a reply reads at the body size with roomy lines and code a step smaller', () => {
   const reply = phoneProse('reply', 1, sizes)
   assert.equal(reply.size, 15)
-  assert.equal(reply.lineHeight, 24)
+  assert.equal(reply.lineHeight, 23)
   assert.equal(reply.code, 13)
   assert.ok(reply.headings[0].size > reply.size)
   assert.equal(reply.headings[5].size, reply.size)

@@ -8,18 +8,18 @@
  */
 :root {
   /* Navigation recedes on the window colour; content sits on a raised pane. */
-  --window: #09090b;
-  --surface: #111113;
+  --window: #141416;
+  --surface: #1b1b1e;
   --sidebar: var(--window);
-  --sunken: #0c0c0e;
-  --raised: #18181b;
-  --raised-2: #151517;
+  --sunken: #171719;
+  --raised: #242427;
+  --raised-2: #202023;
   /* The person's own message: the phone's grey, a step up from raised so it reads without a heavy outline. Derived, so
      an installed theme's bubble follows its raised surface as it does on the phone. */
   --bubble: color-mix(in srgb, var(--raised), rgb(var(--ink)) 2%);
   /* Filled-but-quiet surfaces (secondary buttons, muted blocks): raised on dark, tinted on light. */
   --subtle: var(--raised);
-  --code-bg: #0c0c0f;
+  --code-bg: #222225;
   /* Overlay ink: white over dark surfaces, near-black over light ones. Every translucent fill and line derives from it. */
   --ink: 255 255 255;
   --fill: rgb(var(--ink) / 0.05);
@@ -41,9 +41,9 @@
   --pane-border-active: var(--accent);
   /* The faint edge floating surfaces (menus, popovers, dialogs) keep against dark content. */
   --edge: rgb(var(--ink) / 0.09);
-  --text: #ededf0;
-  --text-2: #a5a5ae;
-  --text-3: #82828c;
+  --text: #e6e6ea;
+  --text-2: #a0a0a8;
+  --text-3: #8e8e98;
   --primary: #6a58e8;
   --primary-hover: #5d4be0;
   --primary-ink: #ffffff;
@@ -56,14 +56,14 @@
   --font-caption: calc(var(--ui-font-size) - 2px);
   --font-control: calc(var(--ui-font-size) - 1px);
   --font-body: var(--ui-font-size);
-  --font-chat: var(--ui-font-size);
+  --font-chat: calc(var(--ui-font-size) + 1px);
   --font-large: calc(var(--ui-font-size) + 2px);
   --font-heading: calc(var(--ui-font-size) + 6px);
   --font-hero: calc(var(--ui-font-size) + 14px);
   /* Commands, output, paths and diffs: the caption step, about 0.86 of reading text as inline code in a reply is. */
   --font-code: var(--font-caption);
-  /* The reading column: 680-720px of text. */
-  --chat-column-width: 720px;
+  /* The reading column: 760-800px of text. */
+  --chat-column-width: 780px;
   /* Text on the darkened error fill of destructive buttons; a theme does not change it, so it always reads. */
   --bad-ink: #ffffff;
   --brand-mark: #ededf0;
