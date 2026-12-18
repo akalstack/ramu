@@ -1,6 +1,8 @@
 import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
 import type { PullRequestList, PullRequestSummary } from '@ramu/shared/types'
 import { outsideRepository } from '@ramu/shared/pullRequests'
+import { pullRequestSilencedBy } from '@ramu/shared/pullRequestAttention'
+import type { PullRequestAttentionStore } from './pullRequestAttention'
 
 const KEY = 'pull-request-alerts'
 /** Alerts remembered once raised, so one cleared is not raised again on the next look; the oldest go first. */
@@ -30,6 +32,9 @@ interface Saved {
 }
 
 export interface PullRequestAlertsHost {
+  /** What the count remembers: a pull request opened or muted, or stale, or outside, raises no alert. Optional for tests. */
+  attention?: Pick<PullRequestAttentionStore, 'read' | 'isMuted'>
+  now?: () => number
   getState<T>(key: string, fallback: T): T
   setState(key: string, value: unknown): void
   /** Lists the alert in the app; this alone tells nobody. */
@@ -51,7 +56,18 @@ export class PullRequestAlerts {
     if (list.availability !== 'ready') return
     const saved = this.host.getState<Saved>(KEY, { repos: [], raised: [], open: {} })
     const first = !saved.repos.includes(repoId)
-    const alerts = list.pullRequests.flatMap((pr) => pullRequestAlert(pr) ?? [])
+    // The alerts follow the count's own rules, so a pull request that no longer counts keeps no notice.
+    const attention = this.host.attention?.read()
+    const muted = !!this.host.attention?.isMuted(repoId)
+    const outside = !!outsideRepository(repoId)
+    const ctx = {
+      now: this.host.now?.() ?? Date.now(),
+      seen: attention?.seen,
+      viewers: list.viewer ? [list.viewer] : [],
+    }
+    const alerts = list.pullRequests.flatMap((pr) =>
+      pullRequestSilencedBy(pr, { outside, muted }, ctx) ? [] : (pullRequestAlert(pr) ?? []),
+    )
     const now = new Set(alerts.map((alert) => alert.id))
     for (const id of saved.open[repoId] ?? []) if (!now.has(id)) this.host.clear(id)
     const raised = new Set(saved.raised)

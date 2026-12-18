@@ -859,6 +859,22 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
         return ctx.pullRequestIndex.overview({ includeClosed, force })
       },
     },
+    'forge.pullRequestAttention': {
+      args: z.tuple([]),
+      run: () => ctx.pullRequestAttention?.read() ?? { seen: {}, muted: {} },
+    },
+    'forge.markPullRequestSeen': {
+      args: z.tuple([z.string().min(1).max(2000), z.string().max(500)]),
+      run: (url: string, signature: string) => {
+        ctx.pullRequestAttention?.markSeen(url, signature)
+      },
+    },
+    'forge.setRepositoryMuted': {
+      args: z.tuple([z.string().min(1).max(1000), z.array(z.string().max(1000)).max(50), z.boolean()]),
+      run: (repoKey: string, repoIds: string[], muted: boolean) => {
+        ctx.pullRequestAttention?.setMuted(repoKey, repoIds, muted)
+      },
+    },
     'forge.pullRequestPage': {
       args: z.tuple([z.array(z.strictObject({ repoId: pullRequestRepo, cursor: listCursor })).max(200)]),
       run: (requests: PullRequestPageRequest[]) => {

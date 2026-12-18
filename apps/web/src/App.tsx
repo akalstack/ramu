@@ -72,7 +72,12 @@ import type { SettingsSection } from './settings/SettingsPage'
 import { PageNotices } from './pages/PageNotices'
 import { NeedsYouPage } from './needs-you/NeedsYouPage'
 import { NextWaitingButton, WaitingThreadsProvider } from './needs-you/NextWaiting'
-import { PullRequestsPage, showPullRequest, useOpenPullRequestRows } from './git/PullRequestsPage'
+import {
+  PullRequestsPage,
+  showPullRequest,
+  useOpenPullRequestRows,
+  usePullRequestAttention,
+} from './git/PullRequestsPage'
 import { IssuesPage } from './work/IssuesPage'
 import { RoutinesPage } from './routines/RoutinesPage'
 import { PagesPage } from './pages/PagesPage'
@@ -218,6 +223,7 @@ function Shell() {
   const needsYouItems = useNeedsYouItems()
   const { model: needsYouModel, count: needsYouCount } = needsYouItems
   const openPullRequests = useOpenPullRequestRows()
+  const pullRequestAttention = usePullRequestAttention().ctx
   const addProject = useAddProject()
   const [createRoutineRequested, setCreateRoutineRequested] = useState(false)
   const [palette, setPalette] = useState<PaletteMode | null>(null)
@@ -706,7 +712,11 @@ function Shell() {
   // no thread on Needs you already holds, so the two badges never count one thing twice.
   const badges = railBadges({
     needsYou: needsYouCount,
-    pullRequestsWaiting: pullRequestsWaitingElsewhere(openPullRequests, needsYouThreadKeys(needsYouModel)),
+    pullRequestsWaiting: pullRequestsWaitingElsewhere(
+      openPullRequests,
+      needsYouThreadKeys(needsYouModel),
+      pullRequestAttention,
+    ),
   })
   // The threads the sidebar lists: every project's on this host.
   const attentionChats = ws.tasks.filter(

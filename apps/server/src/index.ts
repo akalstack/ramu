@@ -169,6 +169,7 @@ import { NoticeClaims } from './background/noticeClaims'
 import { PlanLimitNotices } from './background/planLimits'
 import { providerEnabled, providerName } from '@ramu/shared/providers/providers'
 import { PullRequestAlerts } from './background/pullRequestAlerts'
+import { PullRequestAttentionStore } from './background/pullRequestAttention'
 import { DEFAULT_NOTIFICATION_PREFERENCES } from '@ramu/shared/chat/noticeRouting'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -2198,7 +2199,12 @@ const lifecycleFacts = new LifecycleFactsService({
   pullRequest: (cwd) => pullRequestStatus(cwd),
   changed: () => send('workspace:changed', {}),
 })
+const pullRequestAttention = new PullRequestAttentionStore({
+  getState: (key, fallback) => workspace.getAppState(key, fallback),
+  setState: (key, value) => workspace.setAppState(key, value),
+})
 const pullRequestAlerts = new PullRequestAlerts({
+  attention: pullRequestAttention,
   getState: (key, fallback) => workspace.getAppState(key, fallback),
   setState: (key, value) => workspace.setAppState(key, value),
   raise: (notice) => notices.raise(notice),
@@ -3336,6 +3342,7 @@ const dispatcher = createDispatcher(
     pullRequestWatches,
     livePullRequests,
     pullRequestIndex,
+    pullRequestAttention,
     lifecycleFacts,
     issues,
     pullRequestDrafts,

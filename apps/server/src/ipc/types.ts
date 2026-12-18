@@ -103,6 +103,8 @@ export interface Services {
   historyTrim?: import('../agent/historyTrim').HistoryTrim
   livePullRequests?: import('../background/livePullRequests').LivePullRequests
   pullRequestIndex?: import('../background/pullRequestIndex').PullRequestIndex
+  /** What the Pull requests count remembers: pull requests opened, repositories muted. */
+  pullRequestAttention?: import('../background/pullRequestAttention').PullRequestAttentionStore
   /** What a thread's lifecycle state needs from Git and its transcript: checks seen passing, work on the remote. */
   lifecycleFacts?: import('../background/lifecycleFacts').LifecycleFactsService
   /** Work → Issues: every connected tracker's issues in one list. */

@@ -1,13 +1,13 @@
 import { forgeBrand } from '@ramu/shared/brands'
 import { BrandIcon } from '@/components/brand-icon'
 import { pullRequestLinkKey } from '@ramu/shared/browserLinks'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { keptPullRequestRead } from './keptPullRequests'
 import { usePullRequestPages } from './pullRequestPages'
 import { LoadMoreRow } from '@/components/load-more-row'
 import { cappedPullRequestLists, hasMorePullRequests } from '@ramu/shared/pullRequestPages'
 import { PullRequestViewsMenu } from './PullRequestViews'
-import { useQueries } from '@tanstack/react-query'
+import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { stackPlaces } from '@ramu/shared/pullRequestStacks'
 import {
   Check,
@@ -25,6 +25,8 @@ import {
   User,
   X,
   type LucideIcon,
+  Bell,
+  BellOff,
 } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
@@ -54,7 +56,6 @@ import {
   matchesPullRequestRow,
   mergedPullRequestRows,
   parsePullRequestListPrefs,
-  pullRequestNeedsYou,
   pullRequestRef,
   pullRequestRepoDisplay,
   pullRequestRepoKey,
@@ -67,6 +68,13 @@ import {
   type PullRequestOpenFilter,
   type PullRequestSort,
 } from '@ramu/shared/pullRequests'
+import {
+  EMPTY_PULL_REQUEST_ATTENTION,
+  pullRequestAttention,
+  pullRequestSignature,
+  type AttentionContext,
+  type PullRequestAttention,
+} from '@ramu/shared/pullRequestAttention'
 import { groupPullRequestRows, type PullRequestCategory } from '@ramu/shared/pullRequestCategories'
 import { cn } from 'cn'
 import { t, useLanguage } from '../i18n'
@@ -176,6 +184,67 @@ function useHostsPullRequests(includeClosed: boolean, enabled = true) {
 }
 
 /**
+ * What the Pull requests count and sections hold back: pull requests the person opened since they last changed,
+ * muted repositories, and the person's logins, from every host the window reaches. An older host that has no such
+ * store answers nothing and holds nothing back.
+ */
+export function usePullRequestAttention() {
+  const hosts = useScopedHosts()
+  const queryClient = useQueryClient()
+  const lists = useHostsPullRequests(false)
+  const results = useQueries({
+    queries: hosts.map((host) => ({
+      queryKey: ipcQueryKeyOn(host.id, 'forge.pullRequestAttention'),
+      queryFn: (): Promise<PullRequestAttention> =>
+        queryInvokerFor(host.id)('forge.pullRequestAttention').catch(() => EMPTY_PULL_REQUEST_ATTENTION),
+      enabled: host.status === 'connected',
+      staleTime: 30_000,
+    })),
+  })
+  const data = results.map((result) => result.data)
+  const viewerKey = lists.flatMap(({ query }) => (query.data ?? []).map((repo) => repo.viewer ?? '')).join('\n')
+  const ctx = useMemo<AttentionContext>(() => {
+    const seen: NonNullable<AttentionContext['seen']> = {}
+    const mutedRepos = new Set<string>()
+    for (const entry of data) {
+      for (const [url, mark] of Object.entries(entry?.seen ?? {}))
+        if (!seen[url] || seen[url].at < mark.at) seen[url] = mark
+      for (const key of Object.keys(entry?.muted ?? {})) mutedRepos.add(key)
+    }
+    return { seen, mutedRepos, viewers: [...new Set(viewerKey.split('\n').filter(Boolean))] }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `data` is rebuilt each render; its parts are in the key
+  }, [results.map((result) => result.dataUpdatedAt).join(','), viewerKey])
+  const refresh = (host: string) =>
+    void queryClient.invalidateQueries({ queryKey: ipcQueryKeyOn(host, 'forge.pullRequestAttention') })
+  return {
+    ctx,
+    /** The person opened it: it leaves the count until something new happens on it. */
+    markSeen: (row: MergedPullRequestRow) => {
+      if (row.pr.state !== 'open') return
+      const signature = pullRequestSignature(row.pr)
+      if (ctx.seen?.[row.pr.url]?.signature === signature) return
+      for (const source of row.sources)
+        void queryInvokerFor(source.host)('forge.markPullRequestSeen', row.pr.url, signature).then(
+          () => refresh(source.host),
+          () => {},
+        )
+    },
+    setMuted: (row: MergedPullRequestRow, muted: boolean) => {
+      for (const source of row.sources)
+        void queryInvokerFor(source.host)(
+          'forge.setRepositoryMuted',
+          pullRequestRepoKey(row),
+          [source.repoId],
+          muted,
+        ).then(
+          () => refresh(source.host),
+          () => {},
+        )
+    },
+  }
+}
+
+/**
  * The open pull requests on the listed hosts the window reaches, one row each, from the same reads the Pull requests
  * page makes, for the rail's count: it adds no reads of its own, and counts nothing from a host's last known list while
  * that host is offline, as Needs you's count does not.
@@ -219,6 +288,7 @@ export function PullRequestsPage() {
   const [identity, setIdentity] = useState<string>(ALL)
   const [pending, setPending] = useState<RepoTarget | null>(() => pendingRepo)
   const [search, setSearch] = useState('')
+  const attention = usePullRequestAttention()
   const [selected, setSelected] = useState<MergedPullRequestRow | null>(null)
   const [wanted, setWanted] = useState<WantedPull | null>(() => pendingPull)
   // The pull request whose view opens on its reviewers, once.
@@ -355,7 +425,7 @@ export function PullRequestsPage() {
       : row.pr.state === 'open' && inPullRequestFilter(row, openFilter) && (!prefs.hideDrafts || !row.pr.draft),
   )
   const sorted = sortPullRequestRows(stateRows, prefs.sort)
-  const groups = groupPullRequestRows(sorted, prefs.grouping, state === 'closed')
+  const groups = groupPullRequestRows(sorted, prefs.grouping, state === 'closed', attention.ctx)
   // Visible rows in the order drawn, which the arrow keys follow (collapsed groups are skipped).
   const rows = groups.flatMap((entry) => (entry.kind !== 'all' && collapsed.has(entry.key) ? [] : entry.rows))
   const attention = repositories.filter((repo) => inScope(repo) && needsAccess(repo))
@@ -378,8 +448,13 @@ export function PullRequestsPage() {
     t('Showing the first {0} pull requests of {1}', { '0': String(count), '1': repoName }),
   )
   const openCount = openMerged.length
-  const needsYouCount = openMerged.filter(pullRequestNeedsYou).length
-  const needsYouInScope = scoped.filter((row) => row.pr.state === 'open' && pullRequestNeedsYou(row)).length
+  // The repository chosen in the filter, as one of its rows, to mute it by.
+  const mutedRow = repoKey === ALL ? undefined : openMerged.find((row) => pullRequestRepoKey(row) === repoKey)
+  const repoMuted = !!attention.ctx.mutedRepos?.has(repoKey)
+  const needsYouCount = openMerged.filter((row) => pullRequestAttention(row, attention.ctx).counted).length
+  const needsYouInScope = scoped.filter(
+    (row) => row.pr.state === 'open' && pullRequestAttention(row, attention.ctx).counted,
+  ).length
   const customized = isCustomizedPullRequestListPrefs(prefs)
   const hasFilters =
     !!search.trim() || repoKey !== ALL || (state === 'open' && (openFilter !== 'open' || prefs.hideDrafts))
@@ -470,6 +545,8 @@ export function PullRequestsPage() {
         tooltip={[
           pr.title,
           pr.author,
+          // Why it is counted, or why it no longer is.
+          pr.state === 'open' ? t(pullRequestAttention(entry, attention.ctx).reason) : '',
           waiting ?? '',
           thread ? t('In {0}', { '0': thread.title }) : '',
           pr.labels?.join(', ') ?? '',
@@ -577,6 +654,7 @@ export function PullRequestsPage() {
         onClick={() => {
           setAsking(null)
           setSelected(entry)
+          attention.markSeen(entry)
         }}
         onContextMenu={(event) => {
           setContextRow(entry)
@@ -603,6 +681,7 @@ export function PullRequestsPage() {
     const index = at < 0 ? 0 : Math.min(rows.length - 1, Math.max(0, at + step))
     const next = rows[index]!
     setSelected(next)
+    attention.markSeen(next)
     listRef.current?.querySelector<HTMLElement>(`[data-pr-url="${CSS.escape(next.pr.url)}"]`)?.focus()
   }
   // `/` searches and `r` refreshes from anywhere on the page when focus is not typing.
@@ -848,6 +927,23 @@ export function PullRequestsPage() {
                         setSelected(null)
                       }}
                     />
+                    {repoKey !== ALL && !repoKey.startsWith(SERVICE) && mutedRow && (
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        className={cn('-ml-1 flex-none text-muted-foreground', repoMuted && 'text-foreground')}
+                        aria-pressed={repoMuted}
+                        aria-label={repoMuted ? t('Unmute repository') : t('Mute repository')}
+                        title={
+                          repoMuted
+                            ? t('Muted: its pull requests are not counted. Click to count them again.')
+                            : t('Mute: stop counting and alerting for this repository')
+                        }
+                        onClick={() => attention.setMuted(mutedRow, !repoMuted)}
+                      >
+                        {repoMuted ? <BellOff size={12} /> : <Bell size={12} />}
+                      </Button>
+                    )}
                     {repoKey !== ALL && (
                       <Button
                         variant="ghost"

@@ -1,5 +1,6 @@
 import type { NeedsYouModel } from './needsYou'
-import { pullRequestNeedsYou, type MergedPullRequestRow } from './pullRequests'
+import type { MergedPullRequestRow } from './pullRequests'
+import { pullRequestAttention, type AttentionContext } from './pullRequestAttention'
 
 /*
  * Who counts what, on the desktop rail and the phone's tabs, so nothing is counted twice:
@@ -21,9 +22,12 @@ export function needsYouThreadKeys(model: Pick<NeedsYouModel, 'waiting' | 'faile
 }
 
 /** Open pull requests: those whose next step is the person's, and the rest. */
-export function pullRequestCounts(rows: readonly MergedPullRequestRow[]): { waiting: number; other: number } {
+export function pullRequestCounts(
+  rows: readonly MergedPullRequestRow[],
+  ctx: AttentionContext = {},
+): { waiting: number; other: number } {
   const open = rows.filter((row) => row.pr.state === 'open')
-  const waiting = open.filter((row) => pullRequestNeedsYou(row)).length
+  const waiting = open.filter((row) => pullRequestAttention(row, ctx).counted).length
   return { waiting, other: open.length - waiting }
 }
 
@@ -31,10 +35,11 @@ export function pullRequestCounts(rows: readonly MergedPullRequestRow[]): { wait
 export function pullRequestsWaitingElsewhere(
   rows: readonly MergedPullRequestRow[],
   counted: ReadonlySet<string>,
+  ctx: AttentionContext = {},
 ): number {
   return rows.filter(
     (row) =>
-      pullRequestNeedsYou(row) &&
+      pullRequestAttention(row, ctx).counted &&
       !row.sources.some((source) => source.threads.some((thread) => counted.has(`${source.host}:${thread.taskId}`))),
   ).length
 }

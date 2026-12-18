@@ -1,3 +1,4 @@
+import { pullRequestSilencedBy, type AttentionContext } from './pullRequestAttention'
 import {
   pullRequestNeedsYou,
   pullRequestRepoDisplay,
@@ -34,11 +35,15 @@ export const PULL_REQUEST_CATEGORY_LABEL: Record<PullRequestCategory, string> = 
  * `blockedByParent` marks a pull request stacked on another open one, which cannot merge before its parent does.
  */
 export function pullRequestCategoryOf(
-  row: Pick<PullRequestRow, 'pr' | 'stage'>,
+  row: Pick<PullRequestRow, 'pr' | 'stage'> & Partial<Pick<PullRequestRow, 'repoId' | 'outside'>>,
   blockedByParent = false,
+  ctx?: AttentionContext,
 ): PullRequestCategory {
   const { pr, stage } = row
   if (pullRequestNeedsYou(row)) {
+    // A stale pull request, or a fork's on a repository that is none of the person's, waits on others.
+    const exit = pullRequestSilencedBy(pr, { outside: !!row.outside, muted: false }, ctx)
+    if (exit === 'stale' || exit === 'outside') return 'waiting'
     if (pr.group === 'review') return 'review'
     if (stage !== 'ready') return 'yours'
   }
@@ -82,8 +87,9 @@ export interface PullRequestRowGroup<T> {
  * alphabetically, or ungrouped. Merged and closed lists stay flat under `needs`.
  */
 export function groupPullRequestRows<
-  T extends Pick<PullRequestRow, 'pr' | 'stage' | 'repoId' | 'projectName' | 'repoName' | 'service'>,
->(rows: readonly T[], grouping: PullRequestGrouping, closed = false): PullRequestRowGroup<T>[] {
+  T extends Pick<PullRequestRow, 'pr' | 'stage' | 'repoId' | 'projectName' | 'repoName' | 'service'> &
+    Partial<Pick<PullRequestRow, 'outside'>>,
+>(rows: readonly T[], grouping: PullRequestGrouping, closed = false, ctx?: AttentionContext): PullRequestRowGroup<T>[] {
   if (!rows.length) return []
   if (grouping === 'none' || (closed && grouping === 'needs')) {
     return [{ key: 'all', kind: 'all', label: '', rows: [...rows] }]
@@ -101,7 +107,7 @@ export function groupPullRequestRows<
       .map(([key, entry]) => ({ key, kind: 'repo' as const, label: entry.label, rows: entry.rows }))
   }
   const stacked = stackedOnOpenParent(rows)
-  const categories = rows.map((row) => pullRequestCategoryOf(row, stacked.has(row.pr.url)))
+  const categories = rows.map((row) => pullRequestCategoryOf(row, stacked.has(row.pr.url), ctx))
   return PULL_REQUEST_CATEGORIES.map((category) => ({
     key: category,
     kind: category,

@@ -2141,6 +2141,15 @@ export interface RamuMethods extends ArtifactMethods {
    * reachable from two projects is listed once, under the first.
    */
   'forge.allPullRequests'(includeClosed: boolean, force: boolean): import('./types').RepositoryPullRequests[]
+  /**
+   * What this host remembers for the Pull requests count: pull requests the person opened (by URL, with how they
+   * looked) and repositories they muted. Hosts without it count everything not otherwise left out.
+   */
+  'forge.pullRequestAttention'(): import('./pullRequestAttention').PullRequestAttention
+  /** The person opened a pull request: it leaves the count until something new happens on it. */
+  'forge.markPullRequestSeen'(url: string, signature: string): void
+  /** Mutes or unmutes a repository for the count and the alerts; `repoIds` are this host's own ids for it. */
+  'forge.setRepositoryMuted'(repoKey: string, repoIds: string[], muted: boolean): void
   /** Load more on the Pull requests page: the next page of each repository's list after the cursor it gave. */
   'forge.pullRequestPage'(requests: import('./types').PullRequestPageRequest[]): import('./types').PullRequestPage[]
   /** The pull request's description as Markdown, for its full view. */
