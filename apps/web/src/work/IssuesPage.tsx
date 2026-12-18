@@ -19,7 +19,7 @@ import {
 import { forgeBrand } from '@ramu/shared/brands'
 import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
 import type { Computer } from '@ramu/shared/types'
-import { CircleDot, ExternalLink, RefreshCw, SquarePen, UserRound, UsersRound } from '@/icons'
+import { CircleDot, ExternalLink, RefreshCw, UserRound, UsersRound } from '@/icons'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import { BrandIcon } from '@/components/brand-icon'
@@ -31,13 +31,12 @@ import { PageTabs } from '@/components/page-tabs'
 import { PageHeader } from '@/components/page-header'
 import { SearchField } from '@/components/search-field'
 import { ChipMenu } from '@/components/chip-menu'
-import { SplitButton } from '@/components/split-button'
 import { StatusGlyph } from '@/components/status-glyph'
 import { DeviceIcon } from '@/components/device-icon'
 import { Combobox } from '@/components/combobox'
 import { CHIP_CLASS } from '@/components/button-classes'
 import { t, useLanguage } from '../i18n'
-import { timeAgo, type MenuEntry } from '../Menu'
+import { timeAgo } from '../Menu'
 import { useComputers } from '../workspace/computers'
 import { useHostSelection } from '../workspace/HostSelection'
 import { useWorkspace } from '../workspace/workspace'
@@ -48,7 +47,7 @@ import { pullRequestStageBadge, pullRequestStateOf, type PullRequestState } from
 import { PullRequestIcon, StateWord } from '../git/PullRequestIcon'
 import { keptPullRequestRead } from '../git/keptPullRequests'
 import { useHostThreads, type HostThreads } from './hostThreads'
-import { newThreadFromIssue } from '../NewThread'
+import { IssueRowStart, IssueStart } from './IssueStart'
 import { addConnector } from '../connectors/openToolSettings'
 import { ramu } from '../ipc'
 import { errorText } from '../lib/errors'
@@ -229,6 +228,7 @@ export function IssuesPage() {
       setRefreshing(false)
     }
   }
+  const isOnline = (host: string) => computers.find((computer) => computer.id === host)?.status === 'connected'
   const sourceOf = (host: string) => sources.find((source) => source.host === host)
   const open = rows.find((row) => row.issue.url === selected)
   const noTracker = !loading && !trackers.some((entry) => entry.kind === 'jira' || entry.kind === 'linear')
@@ -252,49 +252,56 @@ export function IssuesPage() {
   const row = (entry: IssueRow) => {
     const progress = issueProgress(entry.issue)
     return (
-      <Row
-        key={entry.issue.url}
-        lead={
-          <CircleDot
-            size={14}
-            className={entry.issue.state === 'open' ? 'text-ok' : 'text-(--text-3)'}
-            aria-label={entry.issue.state === 'open' ? t('Open') : t('Closed')}
-          />
-        }
-        lines={2}
-        title={entry.issue.title}
-        // The second line reads left to right, the key, where it stands and its project, with only the host mark at
-        // the end under the time, so nothing floats in columns between them.
-        reason={
-          <span className="flex min-w-0 items-center gap-1.5">
-            <TrackerMark tracker={entry.issue.tracker} />
-            <span className="flex-none text-(--text-3) tabular-nums" title={trackerName(entry.issue.tracker)}>
-              {entry.issue.key}
+      <div key={entry.issue.url} className="group/issue relative">
+        <Row
+          lead={
+            <CircleDot
+              size={14}
+              className={entry.issue.state === 'open' ? 'text-ok' : 'text-(--text-3)'}
+              aria-label={entry.issue.state === 'open' ? t('Open') : t('Closed')}
+            />
+          }
+          lines={2}
+          title={entry.issue.title}
+          // The second line reads left to right, the key, where it stands and its project, with only the host mark at
+          // the end under the time, so nothing floats in columns between them.
+          reason={
+            <span className="flex min-w-0 items-center gap-1.5">
+              <TrackerMark tracker={entry.issue.tracker} />
+              <span className="flex-none text-(--text-3) tabular-nums" title={trackerName(entry.issue.tracker)}>
+                {entry.issue.key}
+              </span>
+              <span aria-hidden="true">·</span>
+              <ProgressRing progress={progress} />
+              <span className="flex-none">{entry.issue.status}</span>
+              {entry.projectName && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="min-w-0 truncate">{entry.projectName}</span>
+                </>
+              )}
             </span>
-            <span aria-hidden="true">·</span>
-            <ProgressRing progress={progress} />
-            <span className="flex-none">{entry.issue.status}</span>
-            {entry.projectName && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="min-w-0 truncate">{entry.projectName}</span>
-              </>
-            )}
-          </span>
-        }
-        aside={
-          <span className="inline-flex w-3.5 justify-center" title={hostName(entry.host)}>
-            <DeviceIcon name={hostName(entry.host)} size={13} />
-          </span>
-        }
-        meta={
-          <span className="inline-block min-w-7 text-right">
-            {entry.issue.updatedAt ? timeAgo(entry.issue.updatedAt) : ''}
-          </span>
-        }
-        selected={entry.issue.url === selected}
-        onClick={() => setSelected(entry.issue.url)}
-      />
+          }
+          aside={
+            <span className="inline-flex w-3.5 justify-center" title={hostName(entry.host)}>
+              <DeviceIcon name={hostName(entry.host)} size={13} />
+            </span>
+          }
+          meta={
+            <span className="inline-block min-w-7 text-right">
+              {entry.issue.updatedAt ? timeAgo(entry.issue.updatedAt) : ''}
+            </span>
+          }
+          selected={entry.issue.url === selected}
+          onClick={() => setSelected(entry.issue.url)}
+        />
+        <IssueRowStart
+          row={entry}
+          source={sourceOf(entry.host)}
+          online={isOnline(entry.host)}
+          selected={entry.issue.url === selected}
+        />
+      </div>
     )
   }
 
@@ -470,6 +477,7 @@ export function IssuesPage() {
               row={open}
               trackerName={trackerName(open.issue.tracker)}
               hostName={hostName(open.host)}
+              online={isOnline(open.host)}
               source={sourceOf(open.host)}
             />
           ) : null
@@ -545,33 +553,18 @@ function TrackerMark({ tracker }: { tracker: TrackedIssue['tracker'] }) {
   return <CircleDot size={12} className="flex-none text-muted-foreground" aria-hidden />
 }
 
-/** Starts a thread from an issue in one of its host's projects, with the issue's brief. */
-function useStartFromIssue(row: IssueRow) {
-  const { select } = useHostSelection()
-  const [error, setError] = useState<string | null>(null)
-  const start = async (projectId: string) => {
-    setError(null)
-    try {
-      const brief = await queryInvokerFor(row.host)('issues.brief', row.issue.id)
-      newThreadFromIssue({ id: row.issue.id, prompt: brief.prompt, host: row.host, projectId })
-      select(row.host, { kind: 'new', projectId })
-    } catch (e) {
-      setError(errorText(e))
-    }
-  }
-  return { start, error }
-}
-
 /** The chosen issue: what it is and where it stands, the threads and pull requests on it, and Start a thread. */
 function IssueView({
   row,
   trackerName,
   hostName,
+  online,
   source,
 }: {
   row: IssueRow
   trackerName: string
   hostName: string
+  online: boolean
   source: HostThreads | undefined
 }) {
   useLanguage()
@@ -579,17 +572,6 @@ function IssueView({
   const { select } = useHostSelection()
   const pulls = useOpenPullRequestRows()
   const { issue, host } = row
-  const { start, error } = useStartFromIssue(row)
-  const projects = source?.projects ?? []
-  // The issue's own project first; without one, the host's first project, with every other in the menu.
-  const home = row.projectId ?? projects[0]?.id ?? null
-  const homeName = projects.find((entry) => entry.id === home)?.name ?? row.projectName
-  const choices: MenuEntry[] = projects.map((entry) => ({
-    key: entry.id,
-    label: entry.name,
-    selected: entry.id === home,
-    onSelect: () => void start(entry.id),
-  }))
   const openInBrowser = t('Open {0} in the browser', { '0': issue.key })
   const glyphOf = (taskId: string) => {
     const task = source?.tasks.find((entry) => entry.id === taskId)
@@ -658,23 +640,7 @@ function IssueView({
             )}
         </div>
       </header>
-      <div className="flex flex-wrap items-center gap-1.5">
-        <SplitButton
-          disabled={!home}
-          title={homeName ? t('Starts it in {0}', { '0': homeName }) : t('This host has no project to start it in')}
-          onClick={() => home && void start(home)}
-          menuLabel={t('Choose the project')}
-          items={choices}
-        >
-          <SquarePen size={14} aria-hidden />
-          {t('Start a thread')}
-        </SplitButton>
-      </div>
-      {error && (
-        <p role="alert" className="m-0 text-caption text-bad">
-          {error}
-        </p>
-      )}
+      <IssueStart row={row} source={source} online={online} hostName={hostName} />
       {issue.excerpt ? (
         <p className="m-0 text-body leading-relaxed whitespace-pre-wrap text-muted-foreground">{issue.excerpt}</p>
       ) : (
@@ -716,9 +682,6 @@ function IssueView({
           })}
         </section>
       )}
-      <p className="m-0 text-caption text-(--text-3)">
-        {t("Start a thread opens a new thread in its project with the issue's brief already written.")}
-      </p>
     </article>
   )
 }
