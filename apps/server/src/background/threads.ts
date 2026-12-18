@@ -63,7 +63,7 @@ import type { PermissionOptions } from '../agent/userRequests'
 import type { Delivery as MessageDelivery } from '../agent/messageDispatcher'
 import type { NativeFork } from '../agent/sessionStarter'
 import { messageMode } from './messageMode'
-import type { Workspace } from '../workspace/workspace'
+import { CHAT_PROJECT_REFUSAL, type Workspace } from '../workspace/workspace'
 import { lineOrder, type AdmissionQueue, type AdmissionWait, type Admitted } from './admission'
 import type { LifecycleFactsService } from './lifecycleFacts'
 import { saveScope, scopeOf } from './threadScopes'
@@ -2015,7 +2015,7 @@ export class ThreadService {
         {
           description: `Create and register a new project folder when the person asks to build something that needs its own project. It creates an empty folder and Git repository; you scaffold and configure the project from the person's brief in the thread that continues there. Ask only questions you cannot infer. Outside Full access the person approves the folder and location on a card: the call returns pending at once and their answer arrives as a message with the result; if they decline, do not retry.
 Choose a language and framework that fit the brief and are actively maintained. If the person gives no preference, look up current popularity and maintenance before choosing. Before scaffolding, look up the framework's official setup instructions and current latest stable version; use no beta, release candidate, or nightly. Run its official generator, then write ramu.json (with "$schema": "${PROJECT_CONFIG_SCHEMA_URL}") with working dev, build, test, and quickCheck commands, initialize/finish Git as needed, and verify the commands you record. Do not rely on the old stack catalog or assumed version numbers.
-With continue (the default), a thread with no project moves into this project when the turn ends; from another project, a linked thread starts there with the brief. In either case, tell the person and end your turn. If they asked to put it live, include that in the brief.`,
+With continue (the default), a thread with no project moves into this project when the turn ends, but a chat stays a chat: the project is only registered and you offer to start a thread in it; from another project, a linked thread starts there with the brief. In either case, tell the person and end your turn. If they asked to put it live, include that in the brief.`,
           inputSchema: {
             name: z.string().regex(PROJECT_NAME).describe('Folder and project name, such as barbershop-booking.'),
             brief: z
@@ -3810,6 +3810,7 @@ With continue (the default), a thread with no project moves into this project wh
     const task = this.workspace.getTask(taskId)
     if (task.projectId === projectId) throw new Error('The thread is already in that project.')
     if (task.status === 'archived') throw new Error('That thread is archived.')
+    if (isConversationThread(this.db, taskId)) throw new Error(CHAT_PROJECT_REFUSAL)
     const mains = this.agents.list(taskId).filter((session) => !session.parentId)
     const request = mains[0]
       ? this.agents.eventsOfKinds(mains[0].id, ['user']).find((event) => event.kind === 'user' && !event.agentId)
@@ -3837,6 +3838,29 @@ With continue (the default), a thread with no project moves into this project wh
     this.workspace.setAppState(movedKey(taskId), started.taskId)
     this.changed()
     return started
+  }
+
+  /**
+   * Turns a chat that was bound to a project back into a chat, for chats an older build converted. It needs the chat's
+   * own session idle, no worktree, and a clean checkout in the project, so no work is cut off from its thread.
+   */
+  async makeChat(taskId: string): Promise<void> {
+    const task = this.workspace.getTask(taskId)
+    if (!isConversationThread(this.db, taskId)) throw new Error('Only a chat can be made a chat again.')
+    if (task.projectId === NO_PROJECT) throw new Error('This is already a chat.')
+    const main = this.agents.list(taskId).find((session) => !session.parentId)
+    if (!main) throw new Error('This chat has no conversation to restore.')
+    const project = this.workspace.listProjects().find((entry) => entry.id === task.projectId)
+    const folder = project ? this.workspace.projectFolder(project) : null
+    if (folder && existsSync(folder) && (await gitStatus(folder)).entries.length)
+      throw new Error(
+        'The project has uncommitted changes, so this thread cannot become a chat again. Commit or discard them first.',
+      )
+    if (this.workspace.listBindings(taskId).some((binding) => binding.mode === 'worktree'))
+      throw new Error('This thread has a worktree, so it cannot become a chat again.')
+    await this.agents.relocate(main.id, this.workspace.agentScope(`project:${NO_PROJECT}`), 'Made a chat again')
+    this.workspace.returnTaskToChat(taskId)
+    this.changed()
   }
 
   /** The thread a card now shows: a moved thread's card follows it to where it went. */
@@ -4286,6 +4310,11 @@ With continue (the default), a thread with no project moves into this project wh
       .join('\n\n')
     const goal = clipText(input.brief.trim(), 8000)
     const callerTask = this.workspace.getTask(caller.taskId)
+    if (isConversationThread(this.db, caller.taskId))
+      return {
+        ...created,
+        next: `The project exists, and this chat stays a chat. Tell the person in one line that the project was created and offer to start a thread in it, then end your turn. Start it with thread_start and project "${project.name}" only when the person agrees, carrying the brief: ${clipText(input.brief.trim(), 1000)}`,
+      }
     if (callerTask.projectId === NO_PROJECT) {
       // The tool runs inside this thread's turn, so the thread moves once the turn has ended (see moveThreads).
       this.saveMove(sessionId, { projectId: project.id, brief, goal })
