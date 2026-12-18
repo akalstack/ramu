@@ -154,7 +154,13 @@ export function ThreadDetails({
   return (
     <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.xs }}>
       {before ? (
-        <T size={font.caption} tone={tone} numberOfLines={1} style={{ flexShrink: 1, maxWidth: '45%' }}>
+        <T
+          size={font.caption}
+          // A thread that started with no project is shown in the warning tone, so a missing project is seen at once.
+          tone={before === 'No project' ? 'need' : tone}
+          numberOfLines={1}
+          style={{ flexShrink: 1, maxWidth: '45%' }}
+        >
           {before} ·
         </T>
       ) : null}
