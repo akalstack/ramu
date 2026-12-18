@@ -254,6 +254,7 @@ export function WorkThreads() {
   // A project by name, as on the desktop, so the same project on several hosts is one choice.
   const [project, setProject] = useState<string | null>(null)
   const [pickingProject, setPickingProject] = useState(false)
+  const [pickingStatus, setPickingStatus] = useState(false)
   // Narrowing by identity, once the shown hosts have two or more. It narrows the whole list (chats, helpers, done and
   // the status counts), not only the open threads; search still finds every thread.
   const shownHosts = useMemo(
@@ -966,14 +967,15 @@ export function WorkThreads() {
                       ))}
                     </>
                   ) : null}
-                  {filterChips.map((chip) => (
+                  {filterChips.length > 1 ? (
                     <Chip
-                      key={chip.key}
-                      label={chip.label}
-                      selected={filter === chip.key}
-                      onPress={() => setFilter(chip.key)}
+                      label={chips.find((chip) => chip.key === filter)?.label ?? t.homeAll}
+                      accessibilityLabel={say('Status')}
+                      selected={filter !== 'all'}
+                      chevron
+                      onPress={() => setPickingStatus(true)}
                     />
-                  ))}
+                  ) : null}
                 </HScroll>
               ) : null}
             </>
@@ -1014,6 +1016,22 @@ export function WorkThreads() {
       />
 
       {Platform.OS === 'ios' ? null : <TopFade visible={edge.scrolled} />}
+
+      <Sheet open={pickingStatus} onClose={() => setPickingStatus(false)} title={say('Status')}>
+        <SheetGroup>
+          {filterChips.map((chip) => (
+            <SheetOption
+              key={chip.key}
+              title={chip.label}
+              selected={filter === chip.key}
+              onPress={() => {
+                setPickingStatus(false)
+                setFilter(chip.key)
+              }}
+            />
+          ))}
+        </SheetGroup>
+      </Sheet>
 
       <Sheet open={pickingProject} onClose={() => setPickingProject(false)} title={say('Project')}>
         <SheetGroup>

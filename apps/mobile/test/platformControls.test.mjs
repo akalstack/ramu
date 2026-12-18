@@ -12996,14 +12996,18 @@ test('the status filters offer only statuses with threads listed, so a failed th
       useT: () => ({ homeAll: 'All', homeRunning: 'Running', homeWaiting: 'Waiting', homeFailed: 'Failed' }),
     },
     './Overlays': { useTabActions: () => null },
+    './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
   })
+  // The status chip opens a sheet that offers one option per status worth filtering by.
   const counts = () => {
-    const list = nodes(hooks.render(() => WorkThreads({}))).find((node) => node.props?.ListHeaderComponent)
-    return Object.fromEntries(
-      nodes(list.props.ListHeaderComponent)
-        .filter((node) => node.type === 'Chip')
-        .map((node) => [node.props.label, node.props.count ?? null]),
+    const tree = hooks.render(() => WorkThreads({}))
+    const chip = nodes(nodes(tree).find((node) => node.props?.ListHeaderComponent).props.ListHeaderComponent).find(
+      (node) => node.type === 'Chip' && node.props.chevron,
     )
+    assert.ok(chip, 'the status chip drawn with a chevron')
+    const statuses = ['All', 'Running', 'Waiting', 'Failed']
+    const options = nodes(tree).filter((node) => node.type === 'SheetOption' && statuses.includes(node.props.title))
+    return Object.fromEntries(options.map((node) => [node.props.title, node.props.count ?? null]))
   }
   // Without counts: the sections under the filters already show what each holds.
   assert.deepEqual(counts(), { All: null, Running: null })
