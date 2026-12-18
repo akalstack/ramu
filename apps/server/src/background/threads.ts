@@ -405,6 +405,8 @@ export interface ThreadRequest {
   prompt: string
   title?: string
   project?: string
+  /** From a thread with no project: the person wants a scratch thread without a project, so none is chosen for it. */
+  scratch?: boolean
   checkout?: 'default' | 'current' | 'worktree'
   branch?: string
   bringChanges?: boolean
@@ -670,6 +672,32 @@ const CHAT_HAS_NO_WORK = (verb: string) =>
 
 const DONE_DESCRIPTION = `Mark a thread done, as the sidebar's Mark done does: it moves to Done, its queue pauses, its goal closes (completed only if its last checks passed; reopening brings it back paused), and what it still runs stops (background commands and their servers, helpers, browser tabs, computer use). Its checkout and transcript stay, the person can still review it in Done, and they see a card here with Undo. This is how finished work ends: call it as this thread's last step (leave threadId out) once its work is merged, pushed or otherwise delivered and nothing waits on the person (work in an open pull request is not finished: it moves to Done by itself when the pull request is merged or closed); never just because a turn ended. For this thread it happens once this turn ends, so end your turn with a short final message: it still reaches whoever follows this thread. Archiving is left to the person and Ramu's cleanup, which archives done threads later. A thread may mark any thread here done when the person asks, and the threads it started once their work is delivered. Another thread that is running, or waits for the person, is marked done once its current turn ends (force stops a running one now instead; what the person was asked stays theirs to answer). One that still runs background commands, servers, helpers, browser tabs or computer use is refused unless force is true (pass it only when the person asked), except a thread you started that has finished, whose leftovers stop with it. Threads you started close themselves once they report and their work is safe, except work in an open pull request (a draft too): that thread moves to Done by itself when the pull request is merged or closed, and thread_done refuses it before then unless the person asked (force).`
 
+const GENERIC_HANDLES = new Set([
+  'backend',
+  'frontend',
+  'web',
+  'api',
+  'app',
+  'apps',
+  'infra',
+  'server',
+  'client',
+  'docs',
+  'src',
+])
+
+/** Other names a brief may use for a project: its folder and its repositories, and the repository its remote names. */
+export function projectHandles(
+  project: { root: string | null; repository?: string },
+  repositories: readonly { name: string }[] = [],
+): string[] {
+  const folder = project.root?.split(/[\\/]/).filter(Boolean).pop()
+  const remote = project.repository?.split('/').filter(Boolean).pop()
+  return [folder, remote, ...repositories.map((repo) => repo.name)].filter(
+    (handle): handle is string => !!handle && handle.length >= 3 && !GENERIC_HANDLES.has(handle.toLowerCase()),
+  )
+}
+
 const MESSAGE_DESCRIPTION = `Send a message to a related thread (one this thread started or the one that started it) or to any thread of this project, for instance when a shared contract changes; it reads as from this thread. after names a thread of the same project whose work the message waits for: it reaches the thread once that one is delivered (pushed or in a pull request) or marked done, and Ramu first moves the receiving branch up to that work. When the person asks about work elsewhere, message any thread here by threadId (from thread_list); its reply then comes back here once, after the work you asked for settles (including threads it starts for it), and the person can stop that from the thread. What it does after that is not reported: send another message when you need another answer, and use thread_update follow only when the person asks to keep hearing from it. Answering a thread that messaged you asks it for nothing back, and a message that would make two or more threads report to each other in a circle is sent without a report. Messages and reports passed between agents are counted until the person next writes; when Ramu refuses one as a loop, stop and tell the person. A thread you started that has moved to Done opens again and reads it. A thread you started reads it as more of the brief you wrote it; any other thread sees it as from an agent, not from the person. A message does not resume a paused goal (thread_update goal resume). threadId takes the thread's id, a unique start of it, or its exact title.
 
 approval passes the person's own approval on to the thread: commit, push or both, only when the person asked for it in this thread or it was passed on to this one. The thread reads that the person approved it, so a commit gate that waits for the person's word lets it commit; never pass one the person did not give.
@@ -830,6 +858,12 @@ const thread = z.object({
   prompt: BRIEF,
   title: z.string().max(200).optional(),
   project: z.string().max(200).optional(),
+  scratch: z
+    .boolean()
+    .optional()
+    .describe(
+      'From a chat or a thread with no project: true only when the person wants a scratch thread with no project. Otherwise name the project; without one, Ramu picks it from the brief or asks you to choose.',
+    ),
   id: PART_ID.optional(),
   needs: z
     .array(PART_ID)
@@ -5127,11 +5161,16 @@ With continue (the default), a thread with no project moves into this project wh
     from: (Pick<Task, 'projectId'> & Partial<Pick<Task, 'mode' | 'workspaceId'>>) | null,
     settings: AgentSettings,
     signal?: AbortSignal,
+    /** From thread_start: a thread with no project must not silently start another without one. */
+    choose = false,
   ): Promise<Planned[]> {
     const projects = this.workspace.listProjects()
     const planned: Planned[] = []
     for (const request of requests) {
-      const projectId = await this.projectFor(request.project, from?.projectId ?? null, projects, settings, signal)
+      const projectId = await this.projectFor(request.project, from?.projectId ?? null, projects, settings, signal, {
+        ...(choose ? { text: `${request.title ?? ''}\n${request.prompt}` } : {}),
+        scratch: request.scratch === true,
+      })
       const projectName =
         projectId === NO_PROJECT ? 'No project' : (projects.find((p) => p.id === projectId)?.name ?? projectId)
       if (request.bringChanges && (!from || projectId !== from.projectId))
@@ -5295,7 +5334,7 @@ With continue (the default), a thread with no project moves into this project wh
       )
     const requests = helpers && reportBack ? await this.helperRequests(threads, callerTask, !!model) : threads
     const routed = await this.routeModels(
-      await this.briefModels(await this.plan(requests, callerTask, settings, signal), settings, !!model),
+      await this.briefModels(await this.plan(requests, callerTask, settings, signal, true), settings, !!model),
       settings,
       !!model,
       callerTask.id,
@@ -5563,14 +5602,22 @@ With continue (the default), a thread with no project moves into this project wh
     projects: ReturnType<Workspace['listProjects']>,
     settings: AgentSettings,
     signal?: AbortSignal,
+    chosen: { text?: string; scratch?: boolean } = {},
   ): Promise<string> {
+    // A thread with no project names its project by its id, so starting "in this project" from it works.
+    const bare = named?.trim().toLowerCase() ?? ''
+    const projectless = !bare || bare === NO_PROJECT || bare === 'no project'
+    // A chat has no project, so "defaults to this one" would silently start the work with none: pick one from the brief
+    // unless the person asked for a scratch thread, or ask the agent to choose.
+    if (projectless && chosen.text !== undefined && (!current || current === NO_PROJECT) && !chosen.scratch) {
+      const found = await this.projectForBrief(chosen.text, projects, settings, signal)
+      if (found) return found
+    }
     if (!named?.trim()) {
       if (current) return current
       throw new Error('Name the project for this thread.')
     }
-    // A thread with no project names its project by its id, so starting "in this project" from it works.
-    const bare = named.trim().toLowerCase()
-    if (bare === NO_PROJECT || bare === 'no project') return NO_PROJECT
+    if (projectless) return NO_PROJECT
     const exact = projects.find((p) => p.id === named || p.name.toLowerCase() === named.trim().toLowerCase())
     if (exact) return exact.id
     const candidates = projects.map((p) => ({ id: p.id, name: p.name, aliases: p.aliases, description: p.description }))
@@ -5594,6 +5641,50 @@ With continue (the default), a thread with no project moves into this project wh
       )
     throw new Error(
       `No project matches "${named}". Projects on this host: ${names(projects.map((p) => p.id)) || 'none'}.`,
+    )
+  }
+
+  /**
+   * The project a brief from a thread with no project belongs to: one that its name, aliases, folder, repository names
+   * or the routing model settle confidently. null when the person has no project for it (no projects, or work that
+   * needs none); otherwise the error lists the candidates for the agent to put to the person.
+   */
+  private async projectForBrief(
+    text: string,
+    projects: ReturnType<Workspace['listProjects']>,
+    settings: AgentSettings,
+    signal?: AbortSignal,
+  ): Promise<string | null> {
+    if (!projects.length) return null
+    const candidates = projects.map((p) => ({
+      id: p.id,
+      name: p.name,
+      aliases: [...new Set([...(p.aliases ?? []), ...projectHandles(p, this.workspace.listRepositories(p.id))])].filter(
+        (alias) => alias.toLowerCase() !== p.name.toLowerCase(),
+      ),
+      description: p.description,
+    }))
+    const outcome = await routeProject(
+      text,
+      settings,
+      candidates,
+      (prompt, routing, maxLength, options) =>
+        this.agents.analyze(prompt, routing, maxLength, { ...options, purpose: 'routing' }),
+      signal,
+    )
+    if (outcome.kind === 'resolved') return outcome.projectId
+    // New work that needs no project (a question, a one-off document) starts as a scratch thread.
+    if (outcome.kind === 'new' && !outcome.name) return null
+    const named =
+      outcome.kind === 'ambiguous'
+        ? outcome.candidates.map((c) => c.projectId)
+        : outcome.kind === 'several'
+          ? outcome.parts.map((c) => c.projectId)
+          : []
+    const shown = (named.length ? projects.filter((p) => named.includes(p.id)) : projects).slice(0, 25)
+    const more = (named.length ? named.length : projects.length) - shown.length
+    throw new Error(
+      `This chat has no project of its own, and no project matched this brief confidently. Nothing was started. ${named.length ? 'It could be' : 'Projects on this host'}: ${shown.map((p) => `${p.name}${p.description ? ` (${clipText(p.description, 60)})` : ''}`).join(', ')}${more > 0 ? `, and ${more} more (project_list)` : ''}. Call project_list, ask the person which one they mean with ask_user, then call thread_start again with project set to its name. Pass scratch true only when the person wants a thread with no project.`,
     )
   }
 
