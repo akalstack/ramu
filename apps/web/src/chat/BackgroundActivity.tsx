@@ -1,6 +1,5 @@
 import { readBackgroundActivity } from './backgroundActivityState'
 import { useEffect, useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
 import { Bell, CircleCheck, Info, LoaderCircle, OctagonX, WifiOff, X } from '@/icons'
 import { notices, useNotices, useStatusPanel } from './notificationCenter'
 import type { BackgroundActivity as Activity } from '@ramu/shared/chat/activity'
@@ -19,9 +18,9 @@ import { useComputers } from '../workspace/computers'
 
 /**
  * Global activity stays visible in the status bar on every page. `pinned` holds the status bar's other fixed
- * icons, which a label that comes and goes never moves. The bell draws in `bellSlot`, the sidebar's header, when given.
+ * icons, which a label that comes and goes never moves.
  */
-export function BackgroundActivity({ pinned, bellSlot }: { pinned?: ReactNode; bellSlot?: HTMLElement | null }) {
+export function BackgroundActivity({ pinned }: { pinned?: ReactNode }) {
   useLanguage()
   // Activity and notices are the host's; the background service status is this window's own (main handles it).
   const { invoke } = useHost()
@@ -95,15 +94,7 @@ export function BackgroundActivity({ pinned, bellSlot }: { pinned?: ReactNode; b
     setActivities(state.activities)
     setConnected(state.connected)
   }
-  return (
-    <BackgroundActivityIndicator
-      items={activities}
-      connected={connected}
-      onStop={stop}
-      pinned={pinned}
-      bellSlot={bellSlot}
-    />
-  )
+  return <BackgroundActivityIndicator items={activities} connected={connected} onStop={stop} pinned={pinned} />
 }
 
 /** The id the host gives an app update being checked or downloaded. */
@@ -124,13 +115,11 @@ export function BackgroundActivityIndicator({
   connected = true,
   onStop,
   pinned,
-  bellSlot,
 }: {
   items: Activity[]
   connected?: boolean
   onStop?: (id: string) => Promise<void>
   pinned?: ReactNode
-  bellSlot?: HTMLElement | null
 }) {
   useLanguage()
   const [open, setOpen] = useState(false)
@@ -178,9 +167,7 @@ export function BackgroundActivityIndicator({
           variant="ghost"
           className={cn(
             'status-activity flex-none border-0 bg-transparent gap-1 hover:bg-hover aria-expanded:text-foreground aria-expanded:bg-hover',
-            bellSlot
-              ? 'h-(--action-size) min-h-(--action-size) min-w-(--action-size) justify-center px-1 text-caption! text-muted-foreground [-webkit-app-region:no-drag] [&_svg]:size-[15px]'
-              : 'min-w-7 h-[22px] min-h-[22px] px-1.5 text-caption! leading-[18px] [&_svg]:size-3.5',
+            'min-w-7 h-[22px] min-h-[22px] px-1.5 text-caption! leading-[18px] [&_svg]:size-3.5',
           )}
         />
       }
@@ -226,12 +213,12 @@ export function BackgroundActivityIndicator({
           </>
         )}
         {pinned}
-        {bellSlot ? createPortal(bell, bellSlot) : bell}
+        {bell}
       </div>
       <PopoverContent
         ref={panelRef}
-        side={bellSlot ? 'bottom' : 'top'}
-        align={bellSlot ? 'start' : 'end'}
+        side="top"
+        align="end"
         sideOffset={8}
         className="activity-popover w-[360px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-48px)] overflow-hidden gap-0 p-0 rounded-(--radius-m) bg-card text-foreground text-body ring-0 shadow-(--shadow-float)"
       >

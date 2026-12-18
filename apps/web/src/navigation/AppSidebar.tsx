@@ -61,7 +61,6 @@ export function AppSidebar({
   onNewThread,
   onNewChat,
   onSearch,
-  bellSlot,
   listSlot,
   threads,
   footer,
@@ -76,8 +75,6 @@ export function AppSidebar({
   onNewChat?: () => void
   /** Opens the search across every host, as ⌘K does. */
   onSearch: () => void
-  /** Where the notification bell draws itself. */
-  bellSlot?: Ref<HTMLSpanElement>
   /** Where a place's own list is drawn. */
   listSlot?: Ref<HTMLDivElement>
   /** Every host's threads. */
@@ -96,7 +93,6 @@ export function AppSidebar({
         <span className="flex min-w-0 flex-1 items-center pl-2">
           <RamuLogo size={16} nameClassName="@max-[180px]:hidden" />
         </span>
-        <span ref={bellSlot} className="sidebar-bell flex flex-none empty:hidden" />
         <TitleButton label={`${t('Search')} (${formatKeys('mod+k')})`} onClick={onSearch}>
           <Search size={15} strokeWidth={1.6} />
         </TitleButton>
@@ -192,7 +188,6 @@ export function TitleNav({
   onNewThread,
   onNewChat,
   onSearch,
-  bellSlot,
 }: {
   toggle: ReactNode
   collapsed: boolean
@@ -203,7 +198,6 @@ export function TitleNav({
   onNewThread: () => void
   onNewChat?: () => void
   onSearch: () => void
-  bellSlot?: Ref<HTMLSpanElement>
 }) {
   useLanguage()
   return (
@@ -227,7 +221,6 @@ export function TitleNav({
           <TitleButton label={`${t('Search')} (${formatKeys('mod+k')})`} onClick={onSearch}>
             <Search size={15} strokeWidth={1.6} />
           </TitleButton>
-          <span ref={bellSlot} className="sidebar-bell flex flex-none [-webkit-app-region:no-drag] empty:hidden" />
         </>
       )}
     </div>
