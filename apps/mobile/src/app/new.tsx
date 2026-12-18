@@ -62,6 +62,7 @@ import {
   Pencil,
   RotateCcw,
   Search,
+  FolderPlus,
   Sparkles,
 } from '../icons'
 import { font, space, useTheme } from '../theme'
@@ -150,6 +151,23 @@ export default function NewChat() {
       list.map((project) => project.id),
     )
   const [projectId, setProjectId] = useState<string | null>(openedProject ?? initialSelection().projectId)
+  // A project added from the picker's folder browser arrives as a new routing selection while this screen stays mounted.
+  const appliedSelection = useRef(store.drafts[routingSelectionKey(selected)])
+  const selectionDraft = store.drafts[routingSelectionKey(selected)]
+  useEffect(() => {
+    if (selectionDraft === appliedSelection.current) return
+    const next = readRoutingSelection(
+      store.drafts,
+      selected,
+      list.map((project) => project.id),
+    )
+    if (!next.projectId || next.projectId === 'no-project') return
+    appliedSelection.current = selectionDraft
+    setProjectId(next.projectId)
+    setAuto(false)
+    setStartingNew(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the saved selection or the project list changes
+  }, [selectionDraft, list.length])
   // Auto picks the project from the first message; an explicit choice always wins for this draft.
   const [auto, setAuto] = useState(!openedProject && initialSelection().auto)
   // Start something new: the thread starts with no project and asks the agent to create one, as on the desktop.
@@ -839,11 +857,16 @@ export default function NewChat() {
         onPress={() => {
           setPicker(null)
           store.select(selected)
-          router.push('/folders')
+          router.push({ pathname: '/folders', params: { select: 'thread' } })
         }}
       >
-        <Monitor size={17} color={c.text2} />
-        <T tone="text2">{say('Add a folder on {0}…', { 0: pc?.name ?? '' })}</T>
+        <FolderPlus size={17} color={c.text2} />
+        <View style={{ flex: 1 }}>
+          <T weight="500">{say('Add project…')}</T>
+          <T size={font.caption} tone="text2">
+            {say('Use a folder on {0}', { 0: pc?.name ?? '' })}
+          </T>
+        </View>
       </Row>
       {/* Work outside every project is the rare case, so it comes last. */}
       <Row
