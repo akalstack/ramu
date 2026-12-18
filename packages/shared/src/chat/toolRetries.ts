@@ -1,5 +1,5 @@
 import type { AgentEvent } from '../types'
-import { ramuTool } from './ramuTools'
+import { ramuTool } from '@ramu/shared/chat/ramuTools'
 
 /**
  * Failed Ramu calls the agent straight away repeated, the repeat working. A tool listed by name only fails until its
