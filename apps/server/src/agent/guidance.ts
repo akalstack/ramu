@@ -82,7 +82,7 @@ ${CONVERSATION_RULES}`
  * show in Git status, risk a commit or clutter the folder the person browses.
  */
 export const scratchpadGuidance = (path: string): string =>
-  `Scratchpad: ${path} is this thread's own folder outside the project. Put helper scripts, logs, downloads, drafts and other temporary files there, not in the working folder; keep the working folder for real deliverables. You may write there in every access mode, and scripts and commands can run from it. It is cleared when the thread is cleaned up and has a size cap, so move anything worth keeping into the working folder; scratchpad_list shows what it holds and how much room is left.`
+  `Scratchpad: ${path} is this thread's own folder outside the project. Put helper scripts, logs, downloads, drafts and other temporary files there, not in the working folder; keep the working folder for real deliverables. You may write there in every access mode, and scripts and commands can run from it. It is cleared once the thread is cleaned up (at least a week after it is done, never while its pull request is open) and has a size cap, so move anything worth keeping into the working folder. A screenshot or recording the person asked for is a deliverable: keep it where they can open it (the chat's own picture tools keep theirs with the thread; otherwise copy it to ~/Ramu-screenshots/<thread id>/ and give the path), never only here; scratchpad_list shows what it holds and how much room is left.`
 
 /** Which optional sections a chat's guidance includes; the text of each section is supplied by the caller or defined here. */
 export interface GuidanceSections {

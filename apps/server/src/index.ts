@@ -1736,9 +1736,11 @@ const storage = new StorageService({
           state:
             task.status === 'archived'
               ? ('archived' as const)
-              : task.doneAt != null
-                ? ('done' as const)
-                : ('active' as const),
+              : pullRequestIndex.forTask(task)?.state === 'open'
+                ? ('active' as const)
+                : task.doneAt != null
+                  ? ('done' as const)
+                  : ('active' as const),
           busy: threadBusy(task.id),
           held: task.pinnedAt !== null || kept.has(task.id),
           lastActiveAt: task.lastActiveAt,

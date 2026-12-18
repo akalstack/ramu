@@ -264,13 +264,13 @@ const scratchpad = (over: Partial<StorageItem> = {}): StorageItem => ({
   ...over,
 })
 
-it('frees a scratchpad with its archived or deleted thread, and a done one after the worktree wait', () => {
+it('frees a scratchpad of a deleted thread, and of an archived or done one a week after it was last active', () => {
   const limits = { worktreeDays: 1, cacheHours: 1, appFilesDays: 0, mediaDays: 0 }
-  const now = 10 * 24 * 3_600_000
+  const now = 30 * 24 * 3_600_000
   const threads = new Map([
-    ['t1', { lastActiveAt: now, held: false }],
-    ['t2', { lastActiveAt: now - 2 * 24 * 3_600_000, held: false }],
-    ['t3', { lastActiveAt: now, held: false }],
+    ['t1', { lastActiveAt: now - 8 * 24 * 3_600_000, held: false }],
+    ['t2', { lastActiveAt: now - 8 * 24 * 3_600_000, held: false }],
+    ['t3', { lastActiveAt: now - 2 * 24 * 3_600_000, held: false }],
     ['t4', { lastActiveAt: 0, held: true }],
   ])
   const items = [
@@ -287,6 +287,7 @@ it('frees a scratchpad with its archived or deleted thread, and a done one after
     'scratchpad:t1',
     'scratchpad:t2',
   ])
+  // t3 finished two days ago: its screenshots wait out the week.
   expect(reclaimable(items, threads, false, now, { ...limits, worktreeDays: 0 }).sort()).toEqual([
     'scratchpad:gone',
     'scratchpad:t1',

@@ -20,6 +20,7 @@ import {
   type StorageFreeResult,
   type StorageItem,
   type StorageSnapshot,
+  SCRATCHPAD_KEEP_MS,
   type StorageThreadState,
   type StorageWork,
 } from '@ramu/shared/storage'
@@ -639,7 +640,8 @@ export class StorageService {
               projectName: thread.projectName,
               thread: thread.state,
               ...(thread.busy ? { busy: true } : {}),
-              ...(thread.held ? { held: true } : {}),
+              // Nobody wrote in it for a week yet: what an agent left there for the person stays offered to no one.
+              ...(thread.held || this.now() - thread.lastActiveAt < SCRATCHPAD_KEEP_MS ? { held: true } : {}),
             }
           : { thread: 'none' as const }),
         removable: !thread || (thread.state !== 'active' && !thread.busy),
@@ -824,6 +826,8 @@ export class StorageService {
         const thread = this.host.scratchpadThreads?.().get(taskId)
         if (thread?.busy) return 'skip:Its thread is working now.'
         if (thread?.state === 'active') return 'skip:Its thread is still open.'
+        if (thread && this.now() - thread.lastActiveAt < SCRATCHPAD_KEEP_MS && !confirmed)
+          return 'skip:Its thread finished less than a week ago; confirm to remove its scratchpad.'
         if (this.host.scratchpadInUse?.(taskId)) return 'skip:A command still runs from it.'
         if (!this.host.removeScratchpad) return 'skip:Ramu does not remove this from here.'
         await this.host.removeScratchpad(taskId)
