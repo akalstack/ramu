@@ -12,7 +12,7 @@ const pages = (group: string) => SETTINGS_MENU.filter((entry) => entry.group ===
 describe('settings menu', () => {
   it('has five groups named for what the person is doing there', () => {
     expect(SETTINGS_MENU_GROUPS).toEqual(['You', 'Agents', 'Tools', 'Hosts and devices', 'App'])
-    expect(pages('You')).toEqual(['account', 'providers', 'identities', 'memory', 'notifications'])
+    expect(pages('You')).toEqual(['providers', 'account', 'identities', 'memory', 'notifications'])
     expect(pages('Agents')).toEqual(['models', 'usage', 'threads', 'agent-setup', 'goals', 'review', 'routines'])
     expect(pages('Tools')).toEqual([
       'workflows',
@@ -28,10 +28,10 @@ describe('settings menu', () => {
     expect(pages('App')).toEqual(['appearance', 'editor', 'shortcuts', 'about'])
   })
 
-  it('lists the Ramu account first, on the desktop and the phone alike', () => {
-    expect(SETTINGS_MENU[0]).toMatchObject({ id: 'account', group: 'You', phone: true })
+  it('lists Providers first and the Ramu account right after it, on the desktop and the phone alike', () => {
     expect(SETTINGS_MENU_GROUPS[0]).toBe('You')
-    expect(SETTINGS_MENU.find((entry) => entry.group === 'You')?.id).toBe('account')
+    expect(SETTINGS_MENU.slice(0, 2).map((entry) => entry.id)).toEqual(['providers', 'account'])
+    expect(SETTINGS_MENU.slice(0, 2).every((entry) => entry.group === 'You' && entry.phone)).toBe(true)
   })
 
   it('names the sections for the work, with connectors and skills beside the other settings', () => {

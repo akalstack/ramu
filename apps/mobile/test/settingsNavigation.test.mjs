@@ -177,7 +177,7 @@ test('links follow sections folded into others and rows that moved pages', () =>
     params: { section: 'providers', target: 'Provider logins' },
   })
   const menu = SETTINGS_SECTIONS.map((entry) => entry.id)
-  assert.equal(menu.indexOf('providers'), menu.indexOf('account') + 1)
+  assert.equal(menu.indexOf('account'), menu.indexOf('providers') + 1)
   assert.deepEqual(
     SETTINGS_SECTIONS.find((entry) => entry.id === 'providers'),
     { id: 'providers', group: 'You', scope: 'host', label: 'Providers' },
