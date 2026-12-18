@@ -3143,6 +3143,35 @@ describe("providers' own sub-agents", () => {
     svc.stopAll()
   })
 
+  it('lets a model be chosen on another login while the default login is off, and says so when none is on', async () => {
+    const svc = prefs(service())
+    const parent = await parentOf(svc)
+    const claude = (patch: Partial<NonNullable<AppPreferences['providerBinaries']['claude-code']>>) => {
+      const prefs = svc.preferences!()
+      svc.preferences = () => ({
+        ...prefs,
+        providerBinaries: {
+          ...prefs.providerBinaries,
+          'claude-code': { binary: '', ...prefs.providerBinaries['claude-code'], ...patch },
+        },
+      })
+    }
+    claude({ defaultAccountEnabled: false, accounts: [{ id: 'second', enabled: true }], accountId: 'second' })
+    // Settings that name no login, or one carried over from the default login, run on the login that is on.
+    await expect(svc.validateSettings(full)).resolves.toBeUndefined()
+    // The change reaches the switch itself instead of being refused for the default login.
+    await svc.configure(parent.id, { ...full, model: 'sonnet' })
+    const refusals = svc.events(parent.id).flatMap((e) => (e.kind === 'error' ? [e.message] : []))
+    expect(refusals.join('\n')).not.toMatch(/turned off/)
+    // A login the person names that is off is refused, never swapped.
+    await expect(svc.validateSettings({ ...full, accountId: 'default' })).rejects.toThrow(
+      /default Claude login is turned off/,
+    )
+    claude({ accounts: [{ id: 'second', enabled: false }] })
+    await expect(svc.validateSettings(full)).rejects.toThrow(/default Claude login is turned off/)
+    svc.stopAll()
+  })
+
   it("leaves Claude's own Agent tool to Claude", async () => {
     const calls: Options[] = []
     const svc = prefs(service(calls))

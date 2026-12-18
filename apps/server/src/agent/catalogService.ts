@@ -4,7 +4,7 @@ import type { ModelNews } from '../providers/modelNews'
 import { providerAccountId } from '../providers/providerBinaries'
 import { acpModels } from '../providers/acp'
 import { launchCompatibility } from '../providers/launchCompatibility'
-import { providerName, providerEnabled } from '@ramu/shared/providers/providers'
+import { providerName, providerEnabled, usableAccountId } from '@ramu/shared/providers/providers'
 import type { AppPreferences, AgentSettings, AgentProvider, ProviderCatalog } from '@ramu/shared/types'
 import { codexModels } from '../providers/codex'
 import type { QueryFn } from './types'
@@ -107,7 +107,14 @@ export class CatalogService {
             ?.providerBinaries[settings.provider]?.accounts?.find((entry) => entry.id === settings.accountId)
         : undefined
     const prefs = this.host.preferences()?.providerBinaries[settings.provider]
-    if ((!settings.accountId || settings.accountId === 'default') && prefs?.defaultAccountEnabled === false)
+    // A login the settings do not name is chosen when the thread starts: the first one on. Only a thread that names the
+    // default login, or a provider with no login on, is refused.
+    if (
+      prefs?.defaultAccountEnabled === false &&
+      (settings.accountId === 'default' ||
+        (!settings.accountId &&
+          !usableAccountId(this.host.preferences()?.providerBinaries, settings.provider, undefined)))
+    )
       throw new Error(`The default ${providerName(settings.provider)} login is turned off in Settings → Providers.`)
     if (account?.enabled === false)
       throw new Error(

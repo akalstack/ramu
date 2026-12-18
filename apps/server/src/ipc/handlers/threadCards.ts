@@ -6,6 +6,7 @@ import { WorkCards } from '../../background/workCards'
 import { agentSettings, id } from '../schemas'
 import type { RegisterHandlers } from '../types'
 import { threadHolds } from '../threadOps'
+import { withUsableLogin } from '../../providers/providerBinaries'
 
 const PART = z.string().min(1).max(40)
 const splitAction = z.discriminatedUnion('kind', [
@@ -126,7 +127,17 @@ export const registerThreadCardHandlers: RegisterHandlers = (ctx) => {
           .strict(),
       ]),
       run: async (threadId: string, edit: { prompt?: string; settings?: AgentSettings }) => {
-        if (edit.settings) await ctx.agents.validateSettings(edit.settings)
+        if (edit.settings) {
+          // A login the thread already carried that is off since gives way to one that is on; a login the person picks
+          // is checked as it is.
+          const carried = ramuThreads().parked(threadId)?.settings
+          const settings =
+            carried && carried.provider === edit.settings.provider && carried.accountId === edit.settings.accountId
+              ? withUsableLogin(edit.settings, threadId)
+              : edit.settings
+          await ctx.agents.validateSettings(settings)
+          return ramuThreads().editParked(threadId, { ...edit, settings }, true)
+        }
         return ramuThreads().editParked(threadId, edit, true)
       },
     },

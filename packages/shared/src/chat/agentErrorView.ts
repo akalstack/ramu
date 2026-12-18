@@ -6,6 +6,11 @@ export interface AgentErrorView {
 }
 
 const KINDS: [RegExp, AgentErrorView][] = [
+  // Every login of the provider is off (or none is on): another model cannot fix it, turning a login on can.
+  [
+    /\b(login|account|provider) .{0,60}is turned off in Settings|\bNo enabled .{1,40} login is available\b/i,
+    { title: 'A login is turned off', action: 'providers' },
+  ],
   // Ramu's own words when a model, effort or login change was refused: the thread keeps running as it was.
   [/^The model change could not be applied\b/, { title: 'Model not changed', action: 'model' }],
   // The subscription itself is refused, as when a payment is past due: another login, or an API key, gets the thread going.
