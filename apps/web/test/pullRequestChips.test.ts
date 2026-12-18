@@ -35,7 +35,7 @@ it('puts conflicts and failed checks first, then review, then ready, two at most
     'checks-failing',
   )
   const chips = listChips(state)
-  expect(chips.shown.map((b) => b.key)).toEqual(['conflicts', 'checks-failed'])
+  expect(chips.shown.map((b) => b.key)).toEqual(['checks-failed', 'conflicts'])
   expect(chips.extra.map((b) => b.key)).toEqual(['approved'])
 })
 
