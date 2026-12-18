@@ -41,6 +41,22 @@ export interface CleanupThread {
 /** Running, pinned, waiting on the person, or kept: cleanup never touches these. */
 export const untouchable = (thread: CleanupThread) => thread.outcome === 'busy' || thread.pinned || thread.kept
 
+/** How long a pull request that cannot be read keeps its thread open before the thread is treated as having none. */
+export const PULL_REQUEST_UNREADABLE_MS = 6 * 60 * 60_000
+
+/**
+ * What the host read of the pull request a thread delivered through: its state (a draft is `open`), `unreadable` when
+ * the forge could not be asked (offline, deleted repository, no sign-in), or `none` when the work has no pull request.
+ */
+export type PullRequestRead = TaskPullRequest['state'] | 'unreadable' | 'none'
+
+/**
+ * Whether a pull request still holds its thread open: it is open or a draft, or it cannot be read and the thread
+ * finished less than `PULL_REQUEST_UNREADABLE_MS` ago. Merged, closed and no pull request never hold.
+ */
+export const pullRequestHolds = (read: PullRequestRead, sinceMs: number): boolean =>
+  read === 'open' || (read === 'unreadable' && sinceMs < PULL_REQUEST_UNREADABLE_MS)
+
 /** Why a thread was marked done without the person: `delivered` is set by the host when the thread's report arrives. */
 export type DoneReason = 'pull-request' | 'result' | 'parent' | 'delivered'
 
@@ -100,7 +116,12 @@ export function dueForArchive(
   const live = threads.filter((thread) => !thread.archived && !untouchable(thread))
   const due = new Map<string, ArchiveReason>()
   for (const thread of live)
-    if (days > 0 && thread.doneAt !== null && now - Math.max(thread.doneAt, thread.openedAt ?? 0) >= days * DAY)
+    if (
+      days > 0 &&
+      thread.doneAt !== null &&
+      !thread.pullRequests.includes('open') &&
+      now - Math.max(thread.doneAt, thread.openedAt ?? 0) >= days * DAY
+    )
       due.set(thread.id, 'done')
   const runs = new Map<string, CleanupThread[]>()
   // Counted among every unarchived run, so a pinned or busy one still takes its place among the newest.

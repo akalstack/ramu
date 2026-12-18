@@ -94,13 +94,15 @@ const SECTION_ICONS: Record<SettingsMenuId, LucideIcon> = {
 
 /**
  * The shared menu (`@ramu/shared/settingsMenu`), which the phone draws too, with the desktop's icons. Usage and limits
- * opens its own window over Settings. Connectors, MCP servers and Skills are the sidebar's Customize place, so search
+ * is left out: it is its own window, opened from the sidebar's More menu or the gauge by the account. Connectors, MCP servers and Skills are the sidebar's Customize place, so search
  * results naming them open it there.
  */
-export const SETTINGS_SECTIONS = SETTINGS_MENU.filter((entry) => !toolPageOf(entry.id)).map((entry) => ({
-  ...entry,
-  Icon: SECTION_ICONS[entry.id],
-}))
+export const SETTINGS_SECTIONS = SETTINGS_MENU.filter((entry) => entry.id !== 'usage' && !toolPageOf(entry.id)).map(
+  (entry) => ({
+    ...entry,
+    Icon: SECTION_ICONS[entry.id],
+  }),
+)
 export type SettingsSection = SettingsMenuId
 
 /** When an offline host last reported its settings: the time today, else the date and time. */

@@ -193,6 +193,9 @@ export interface ReclaimLimits {
   mediaDays: number
 }
 
+/** A scratchpad outlives its thread's finish by this long, so the person has time to look at what is in it. */
+export const SCRATCHPAD_KEEP_MS = 7 * 24 * HOUR
+
 /** What reclaim knows of a thread beyond the measurement: when someone last wrote in it, and whether it is held. */
 export interface ReclaimThread {
   lastActiveAt: number
@@ -234,6 +237,8 @@ export function reclaimable(
       if (item.thread === 'none') return true
       const owner = item.taskId ? threads.get(item.taskId) : undefined
       if (!owner || owner.held) return false
+      // Screenshots and recordings an agent left there are what the person may still want to see.
+      if (now - owner.lastActiveAt < SCRATCHPAD_KEEP_MS) return false
       if (item.thread === 'archived') return true
       return (
         item.thread === 'done' && limits.worktreeDays > 0 && now - owner.lastActiveAt >= limits.worktreeDays * 24 * HOUR

@@ -24,7 +24,7 @@ describe('theme on a phone', () => {
     expect(dark).toMatchObject({
       window: '#09090b',
       surface: DEFAULT_DARK.colors.canvas,
-      text: '#ededf0',
+      text: '#e6e6ea',
       text2: DEFAULT_DARK.colors.muted,
       text3: DEFAULT_DARK.colors.placeholder,
       run: DEFAULT_DARK.colors.accent,

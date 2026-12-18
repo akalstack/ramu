@@ -17,29 +17,41 @@ const pr = (over: Partial<PullRequestSummary>): PullRequestSummary =>
     ...over,
   }) as PullRequestSummary
 
-it('shows the lifecycle, one headline and checks as a lone mark', () => {
+it('leaves Open out and shows review then nothing else for a plain open pull request', () => {
   const state = pullRequestStateOf(
     pr({ reviewDecision: 'changes-requested', checks: 'success' }),
     {},
     'changes-requested',
   )
   const chips = listChips(state)
-  expect(chips.lifecycle.key).toBe('open')
-  expect(chips.headline?.key).toBe('changes-requested')
-  expect(chips.checks?.key).toBe('checks-passed')
+  expect(chips.shown.map((b) => b.key)).toEqual(['changes-requested'])
+  expect(chips.extra.map((b) => b.key)).toEqual(['checks-passed'])
 })
 
-it('never makes failing checks the headline chip', () => {
-  const state = pullRequestStateOf(pr({ checks: 'failure', reviewDecision: 'approved' }), {}, 'checks-failing')
+it('puts conflicts and failed checks first, then review, then ready, two at most', () => {
+  const state = pullRequestStateOf(
+    pr({ checks: 'failure', reviewDecision: 'approved', mergeable: 'conflicts' }),
+    {},
+    'checks-failing',
+  )
   const chips = listChips(state)
-  expect(chips.checks?.key).toBe('checks-failed')
-  expect(chips.headline?.key).toBe('approved')
+  expect(chips.shown.map((b) => b.key)).toEqual(['checks-failed', 'conflicts'])
+  expect(chips.extra.map((b) => b.key)).toEqual(['approved'])
 })
 
-it('has no headline or checks mark for a merged pull request', () => {
+it('shows ready to merge last', () => {
+  const state = pullRequestStateOf(
+    pr({ checks: 'success', reviewDecision: 'approved', mergeable: 'clean' }),
+    {},
+    'ready',
+  )
+  expect(listChips(state).shown.map((b) => b.key)).toEqual(['approved', 'ready'])
+})
+
+it('keeps a differing lifecycle and has nothing else for a merged pull request', () => {
   const chips = listChips(pullRequestStateOf(pr({ state: 'merged', checks: 'success' }), {}, 'merged'))
-  expect(chips.headline).toBeNull()
-  expect(chips.checks).toBeNull()
+  expect(chips.shown.map((b) => b.key)).toEqual(['merged'])
+  expect(chips.extra).toEqual([])
 })
 
 it('orders reviewers by how they stand and counts a login once', () => {

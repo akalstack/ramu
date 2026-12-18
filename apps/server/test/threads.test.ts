@@ -1358,13 +1358,40 @@ describe('thread_start', () => {
     expect(calls).not.toContain('tasks.create')
   })
 
-  it('starts a thread with no project when a project-less chat names its own project', async () => {
+  it('starts a thread with no project when a project-less chat asks for a scratch thread', async () => {
     await callerIn({ id: NO_PROJECT } as Project)
     approvals.push(true)
     const out = await tools('caller').call('thread_start', {
-      threads: [{ prompt: 'Make a theme', project: NO_PROJECT }],
+      threads: [{ prompt: 'Make a theme', project: NO_PROJECT, scratch: true }],
     })
     expect(ws.getTask(out.started[0].threadId).projectId).toBe(NO_PROJECT)
+  })
+
+  it('starts a chat’s thread in the project its brief names, even when the chat names none or its own', async () => {
+    await callerIn({ id: NO_PROJECT } as Project)
+    approvals.push(true, true)
+    for (const project of [undefined, NO_PROJECT]) {
+      const out = await tools('caller').call('thread_start', {
+        threads: [{ prompt: `Fix the dueDate bug in web ${String(project)}`, ...(project ? { project } : {}) }],
+      })
+      expect(out.started[0], JSON.stringify(out)).toBeDefined()
+      expect(ws.getTask(out.started[0].threadId).projectId).toBe(web.id)
+    }
+  })
+
+  it('refuses a chat’s project-less start when no project matches, listing the candidates, and creates nothing', async () => {
+    await callerIn({ id: NO_PROJECT } as Project)
+    await expect(
+      tools('caller').call('thread_start', { threads: [{ prompt: 'Review the COD earning fix' }] }),
+    ).rejects.toThrow(/no project matched.*ask the person.*ask_user.*scratch true/s)
+    expect(calls).not.toContain('tasks.create')
+  })
+
+  it('asks the person to choose between projects a chat’s brief names together', async () => {
+    await callerIn({ id: NO_PROJECT } as Project)
+    await expect(
+      tools('caller').call('thread_start', { threads: [{ prompt: 'api and web both need the change' }] }),
+    ).rejects.toThrow(/Projects on this host: api, web.*ask_user/s)
   })
 
   it('never gives a started thread more access than the caller', async () => {

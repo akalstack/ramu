@@ -11,16 +11,16 @@ import { T } from './ui'
 export function RowLabel({ title, help, description }: { title: string; help?: string; description?: string }) {
   return (
     <View style={{ flex: 1, gap: 4 }}>
-      <T weight="500" numberOfLines={description === undefined ? undefined : 1}>
+      <T weight="500" numberOfLines={description === undefined ? undefined : 1} style={{ lineHeight: 22 }}>
         {title}
       </T>
       {description ? (
-        <T size={font.rowSecondary} tone="text2" numberOfLines={2}>
+        <T size={font.caption} tone="text2" numberOfLines={2} style={{ lineHeight: 18 }}>
           {description}
         </T>
       ) : null}
       {help ? (
-        <T size={font.rowSecondary} tone="text2">
+        <T size={font.caption} tone="text2" style={{ lineHeight: 18 }}>
           {help}
         </T>
       ) : null}
@@ -30,7 +30,7 @@ export function RowLabel({ title, help, description }: { title: string; help?: s
 
 export function Hint({ children }: { children: ReactNode }) {
   return (
-    <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l + 4, paddingTop: space.s }}>
+    <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l + 4, paddingTop: space.s, lineHeight: 18 }}>
       {children}
     </T>
   )

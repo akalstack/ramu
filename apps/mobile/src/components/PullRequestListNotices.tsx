@@ -82,7 +82,7 @@ function NoticeLine({
           {icon}
         </View>
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <T size={font.rowTitle} weight="600" tone={tone === 'need' ? 'need' : 'text'} numberOfLines={2}>
+          <T size={font.rowTitle} weight="500" tone={tone === 'need' ? 'need' : 'text'} numberOfLines={2}>
             {title}
           </T>
           {detail ? (

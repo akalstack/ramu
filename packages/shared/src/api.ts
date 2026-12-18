@@ -1594,6 +1594,8 @@ export interface RamuMethods extends ArtifactMethods {
     input: { projectId: string; title: string; prompt: string },
     settings: AgentSettings,
   ): StartedThread
+  /** Turns a chat an older build bound to a project back into a chat; refused with a reason when it has worktree files or changes. */
+  'threads.makeChat'(taskId: string): void
   'tasks.rename'(taskId: string, title: string): Task
   /** AI-written title. An automatic call leaves a title the user typed alone; `force` replaces it. */
   'tasks.generateTitle'(taskId: string, settings: AgentSettings, force?: boolean): Task

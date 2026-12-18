@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react'
 import { cn } from 'cn'
 import { RowButton } from './row-button'
-import { formatCount } from '../i18n'
+import { CountBadge } from './count-badge'
 
 type RowProps = {
   /** The lead slot, 18px square: a `StatusGlyph`, an emoji or a 16px line icon. */
@@ -183,7 +183,7 @@ export function RowSection({
         <span className="min-w-0 truncate" title={title}>
           {title}
         </span>
-        {count !== undefined && <span className="flex-none font-normal tabular-nums">{formatCount(count)}</span>}
+        <CountBadge count={count} showZero />
       </h2>
       {children}
     </section>

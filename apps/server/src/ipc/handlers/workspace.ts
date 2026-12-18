@@ -282,6 +282,13 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
         return threads.startFromChat(chatSessionId, input, settings)
       },
     },
+    'threads.makeChat': {
+      args: z.tuple([id]),
+      run: async (taskId: string) => {
+        if (!threads) throw new Error('Changing threads is unavailable on this host.')
+        await threads.makeChat(taskId)
+      },
+    },
     'threads.continuationPackage': {
       args: z.tuple([id]),
       run: (taskId: string) => continuations().continuationPackage(taskId),

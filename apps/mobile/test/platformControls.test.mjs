@@ -1590,7 +1590,7 @@ test('iOS composite titles use a bounded leading item in the native bar', () => 
   assert.equal(options.header, undefined)
   const title = nodes(tree).find((node) => node.props?.children === 'A long thread title')
   const subtitle = nodes(tree).find((node) => node.props?.children === 'host · project')
-  assert.equal(title.props.size, 15)
+  assert.equal(title.props.size, 13)
   assert.equal(title.props.numberOfLines, 2)
   assert.equal(subtitle.props.numberOfLines, 1)
   assert.equal(title.props.style.textAlign, 'left')
@@ -11617,7 +11617,7 @@ for (const os of ['ios', 'android']) {
     )
     inSheet = false
     const label = find(button, 'Text')
-    assert.equal(label.props.style.fontSize, theme.font.control * 1.3)
+    assert.equal(label.props.style.fontSize, theme.font.body * 1.3)
     const style = Object.assign({}, ...button.props.style({ pressed: false }).flat(Infinity).filter(Boolean))
     assert.equal(style.height, undefined, 'fixed heights clip wrapped or enlarged labels')
     assert.ok(style.minHeight + 2 * button.props.hitSlop >= 44, 'the button reaches the touch target with its slop')
@@ -12996,14 +12996,18 @@ test('the status filters offer only statuses with threads listed, so a failed th
       useT: () => ({ homeAll: 'All', homeRunning: 'Running', homeWaiting: 'Waiting', homeFailed: 'Failed' }),
     },
     './Overlays': { useTabActions: () => null },
+    './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
   })
+  // The status chip opens a sheet that offers one option per status worth filtering by.
   const counts = () => {
-    const list = nodes(hooks.render(() => WorkThreads({}))).find((node) => node.props?.ListHeaderComponent)
-    return Object.fromEntries(
-      nodes(list.props.ListHeaderComponent)
-        .filter((node) => node.type === 'Chip')
-        .map((node) => [node.props.label, node.props.count ?? null]),
+    const tree = hooks.render(() => WorkThreads({}))
+    const chip = nodes(nodes(tree).find((node) => node.props?.ListHeaderComponent).props.ListHeaderComponent).find(
+      (node) => node.type === 'Chip' && node.props.chevron,
     )
+    assert.ok(chip, 'the status chip drawn with a chevron')
+    const statuses = ['All', 'Running', 'Waiting', 'Failed']
+    const options = nodes(tree).filter((node) => node.type === 'SheetOption' && statuses.includes(node.props.title))
+    return Object.fromEntries(options.map((node) => [node.props.title, node.props.count ?? null]))
   }
   // Without counts: the sections under the filters already show what each holds.
   assert.deepEqual(counts(), { All: null, Running: null })

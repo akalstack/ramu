@@ -138,3 +138,22 @@ describe('the identity’s GitHub account in a project’s processes', () => {
     expect(identities.forgeChoice('github.com', 'ada', 'blog')).toBeNull()
   })
 })
+
+describe('one set of identities per host', () => {
+  it('every project and chat reads the same host-wide set, and a copy from another host adds by id without duplicating', () => {
+    const { identities, work } = service()
+    const all = identities.settings().identities.map((identity) => identity.id)
+    expect(identities.projects().map((entry) => entry.identityId)).toEqual(expect.arrayContaining([work.id]))
+    for (const id of identities.projects().map((entry) => entry.identityId)) expect(all).toContain(id)
+    // The same identity arriving again from another host updates the one here.
+    const settings = identities.settings()
+    identities.replace({
+      ...settings,
+      identities: settings.identities.map((identity) =>
+        identity.id === work.id ? { ...identity, name: 'Work (Mac mini)' } : identity,
+      ),
+    })
+    expect(identities.settings().identities).toHaveLength(2)
+    expect(identities.forProject('api')?.name).toBe('Work (Mac mini)')
+  })
+})

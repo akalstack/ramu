@@ -25,8 +25,8 @@ test('the phone type ladder keeps the desktop hierarchy within readable platform
     Object.values(typeScale).every((size) => size >= 11),
     'nothing is smaller than 11pt',
   )
-  assert.ok(typeScale.caption >= 13)
-  assert.ok(typeScale.body >= 15 && typeScale.body <= 17, 'reading text sits at 15–17pt')
+  assert.ok(typeScale.caption >= 12)
+  assert.ok(typeScale.body >= 15 && typeScale.body <= 16, 'reading text sits at 15–16pt')
   assert.ok(typeScale.rowTitle >= typeScale.body && typeScale.rowSecondary >= typeScale.control)
   // A title sits one step above the line under it: a card's over a caption, a list row's over its secondary line.
   const steps = [...new Set(Object.values(typeScale))].sort((a, b) => a - b)
@@ -34,8 +34,10 @@ test('the phone type ladder keeps the desktop hierarchy within readable platform
   assert.equal(typeScale.cardTitle, above(typeScale.caption), 'a card title is one step above its caption line')
   assert.equal(typeScale.rowTitle, above(typeScale.rowSecondary), 'a row title is one step above its secondary line')
   assert.ok(typeScale.cardTitle <= typeScale.body, 'a card title never outgrows reading text')
-  // The micro step and the large steps are the desktop's; the middle steps are iOS's own.
+  // Chrome text matches the desktop point for point; only reading text and titles grow for the phone.
   assert.equal(typeScale.micro, TYPE_SCALE.micro)
+  assert.equal(typeScale.caption, TYPE_SCALE.caption)
+  assert.equal(typeScale.control, TYPE_SCALE.control)
   assert.equal(typeScale.title, TYPE_SCALE.heading)
   assert.equal(typeScale.hero, TYPE_SCALE.hero)
 })
@@ -44,7 +46,7 @@ test('every control reaches the 44pt touch target, with slop when it is drawn sm
   assert.equal(TOUCH_TARGET, 44)
   for (const [size, height] of Object.entries(control.height)) {
     assert.ok(height + 2 * slopFor(height) >= TOUCH_TARGET, `${size} buttons are tappable`)
-    assert.ok(control.label[size] >= typeScale.caption, `${size} button words stay readable`)
+    assert.ok(control.label[size] >= typeScale.control, `${size} button words stay readable`)
   }
   assert.ok(control.height.sm < control.height.default && control.height.default <= control.height.lg)
   assert.equal(control.field, control.height.lg, 'a field lines up with the large button beside it, as on the desktop')

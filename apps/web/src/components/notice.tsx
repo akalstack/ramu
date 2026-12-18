@@ -51,9 +51,9 @@ export function Notice({
         {icon ?? <Icon />}
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        {title && <p className="m-0 text-body font-semibold text-foreground [overflow-wrap:anywhere]">{title}</p>}
+        {title && <p className="m-0 text-control font-medium text-foreground [overflow-wrap:anywhere]">{title}</p>}
         {children && (
-          <div className="min-w-0 text-control text-muted-foreground [overflow-wrap:anywhere]">{children}</div>
+          <div className="min-w-0 text-caption text-muted-foreground [overflow-wrap:anywhere]">{children}</div>
         )}
         {actions && <div className="mt-1.5 flex flex-wrap items-center gap-1.5">{actions}</div>}
       </div>

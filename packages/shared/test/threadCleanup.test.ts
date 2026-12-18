@@ -4,6 +4,8 @@ import {
   dueForArchive,
   dueForDelete,
   heldStillDue,
+  pullRequestHolds,
+  PULL_REQUEST_UNREADABLE_MS,
   type CleanupThread,
   type HeldThread,
 } from '../src/threadCleanup'
@@ -185,5 +187,34 @@ describe('held threads', () => {
       held('back', 'delete'),
     ]
     expect(heldStillDue(entries, threads, days, NOW).map((entry) => entry.taskId)).toEqual(['still', 'old'])
+  })
+})
+
+describe('a thread delivered through a pull request', () => {
+  it('is held while the pull request is open or a draft, and not once merged, closed or absent', () => {
+    expect(pullRequestHolds('open', 0)).toBe(true)
+    expect(pullRequestHolds('open', 100 * DAY)).toBe(true)
+    expect(pullRequestHolds('merged', 0)).toBe(false)
+    expect(pullRequestHolds('closed', 0)).toBe(false)
+    expect(pullRequestHolds('none', 0)).toBe(false)
+  })
+
+  it('stays held while the pull request cannot be read, for a while only', () => {
+    expect(pullRequestHolds('unreadable', 1000)).toBe(true)
+    expect(pullRequestHolds('unreadable', PULL_REQUEST_UNREADABLE_MS)).toBe(false)
+  })
+
+  it('becomes done by itself when its pull request merges or closes, never while open', () => {
+    const ids = (pullRequests: CleanupThread['pullRequests']) =>
+      doneByItself([thread('a', { pullRequests })], NOW).map((entry) => entry.id)
+    expect(ids(['open'])).toEqual([])
+    expect(ids(['merged'])).toEqual(['a'])
+    expect(ids(['closed'])).toEqual(['a'])
+  })
+
+  it('is not archived while its pull request is open, even when it was marked done', () => {
+    const done = { doneAt: 0, pullRequests: ['open' as const] }
+    expect(dueForArchive([thread('a', done)], 7, NOW)).toEqual([])
+    expect(dueForArchive([thread('a', { ...done, pullRequests: ['merged'] })], 7, NOW)).toHaveLength(1)
   })
 })

@@ -69,7 +69,7 @@ describe('startup colors', () => {
     expect(firstFrame({ [STARTUP_COLORS_KEY]: colors })).toEqual({
       appearance: 'dark',
       window: '#1a2b3c',
-      mark: '#ededf0',
+      mark: '#e6e6ea',
     })
     expect(firstFrame({ appearance: 'light', [STARTUP_COLORS_KEY]: colors }).window).toBe('#fafaf0')
     expect(firstFrame({ appearance: 'system', [STARTUP_COLORS_KEY]: colors }, { systemDark: false }).window).toBe(
