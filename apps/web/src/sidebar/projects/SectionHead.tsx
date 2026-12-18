@@ -1,6 +1,6 @@
 import { SidebarDisclosureButton } from '@/components/sidebar-disclosure-button'
 import { ChevronDown, type LucideIcon } from '@/icons'
-import { formatCount } from '../../i18n'
+import { CountBadge } from '@/components/count-badge'
 
 /** A compact section landmark with a persistent disclosure cue and optional item count. */
 export function SectionHead({
@@ -32,7 +32,7 @@ export function SectionHead({
         <span className="truncate" title={title}>
           {title}
         </span>
-        {count !== undefined && <span className="flex-none tabular-nums font-normal">{formatCount(count)}</span>}
+        <CountBadge count={count} showZero />
         <ChevronDown
           size={12}
           aria-hidden="true"
