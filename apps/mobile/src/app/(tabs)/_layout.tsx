@@ -57,6 +57,7 @@ function Tabs({ covered }: { covered: boolean }) {
         <WebTabs needsYou={needsYouCount} pulls={pullsWaiting} waitingLabel={waitingLabel} />
       </ScreenCovered>
     )
+  // The bar stays put: UIKit's minimize-on-scroll left it collapsed with no sure way back.
   // iOS keeps UIKit's own (Liquid Glass) bar. Android gets the Material 3 navigation bar, coloured from our palette.
   const material =
     Platform.OS === 'android'
@@ -76,7 +77,7 @@ function Tabs({ covered }: { covered: boolean }) {
   return (
     // On iPad the bar can become UIKit's sidebar (iPadOS 18+), so a wide screen gets the side navigation iPad apps use.
     <ScreenCovered value={covered}>
-      <NativeTabs tintColor={c.accent} minimizeBehavior="onScrollDown" sidebarAdaptable {...material}>
+      <NativeTabs tintColor={c.accent} sidebarAdaptable {...material}>
         <NativeTabs.Trigger name="work">
           <NativeTabs.Trigger.Icon sf={{ default: 'square.stack', selected: 'square.stack.fill' }} md="stacks" />
           <NativeTabs.Trigger.Label>{say('Work')}</NativeTabs.Trigger.Label>
