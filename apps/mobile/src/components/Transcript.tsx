@@ -1563,8 +1563,8 @@ function StartedThreadsCard({
 
 /**
  * One started thread, as on the desktop: its status glyph, its title on up to two lines with the status word beside it,
- * where it runs and on what, why it stands there (a press opens the whole story), then its actions. One still going or
- * owed an answer sits on a wash and reads brighter than a finished one.
+ * where it runs and on what, why it stands there (a press opens the whole story), then its actions. The surface stays
+ * neutral; one still going or owed an answer reads brighter by its title weight and status word alone.
  */
 function StartedThreadRow({
   thread,
@@ -1600,7 +1600,6 @@ function StartedThreadRow({
   ]
     .filter(Boolean)
     .join(' · ')
-  const wash = !view.ongoing ? undefined : view.phase === 'needs-you' ? c.fill : c.accentWash
   const reasonTone = view.phase === 'failed' ? 'bad' : view.phase === 'needs-you' ? 'need' : 'text2'
   const expandable = !!view.detail || (view.reason?.length ?? 0) > LONG_STARTED_REASON
   return (
@@ -1612,8 +1611,6 @@ function StartedThreadRow({
         paddingHorizontal: space.s,
         paddingVertical: space.s,
         borderRadius: radius.control,
-        backgroundColor: wash,
-        ...(view.ongoing && view.phase === 'needs-you' ? { borderLeftWidth: 2, borderLeftColor: c.need } : null),
       }}
     >
       <View style={{ width: 16, height: 20, alignItems: 'center', justifyContent: 'center' }}>

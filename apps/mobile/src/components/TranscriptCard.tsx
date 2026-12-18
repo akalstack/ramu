@@ -21,7 +21,7 @@ export function TranscriptCard({
   style,
   wash,
 }: {
-  /** A thread still going or owed an answer, so its card never reads like a finished one. */
+  /** Only 'need' (a real question) draws, as a thin edge; 'accent' never tints the card. */
   wash?: 'accent' | 'need' | null
   label?: string
   children: ReactNode
@@ -34,7 +34,6 @@ export function TranscriptCard({
         <View
           style={{
             paddingBottom: space.xs,
-            backgroundColor: wash === 'accent' ? c.accentWash : undefined,
             ...(wash === 'need' ? { borderLeftWidth: 2, borderLeftColor: c.need } : null),
           }}
         >
