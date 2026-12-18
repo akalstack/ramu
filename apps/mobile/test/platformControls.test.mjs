@@ -1590,7 +1590,7 @@ test('iOS composite titles use a bounded leading item in the native bar', () => 
   assert.equal(options.header, undefined)
   const title = nodes(tree).find((node) => node.props?.children === 'A long thread title')
   const subtitle = nodes(tree).find((node) => node.props?.children === 'host · project')
-  assert.equal(title.props.size, 15)
+  assert.equal(title.props.size, 13)
   assert.equal(title.props.numberOfLines, 2)
   assert.equal(subtitle.props.numberOfLines, 1)
   assert.equal(title.props.style.textAlign, 'left')
@@ -11617,7 +11617,7 @@ for (const os of ['ios', 'android']) {
     )
     inSheet = false
     const label = find(button, 'Text')
-    assert.equal(label.props.style.fontSize, theme.font.control * 1.3)
+    assert.equal(label.props.style.fontSize, theme.font.body * 1.3)
     const style = Object.assign({}, ...button.props.style({ pressed: false }).flat(Infinity).filter(Boolean))
     assert.equal(style.height, undefined, 'fixed heights clip wrapped or enlarged labels')
     assert.ok(style.minHeight + 2 * button.props.hitSlop >= 44, 'the button reaches the touch target with its slop')

@@ -31,7 +31,7 @@ export function ChatStartView({ computerId, onPick }: { computerId: string; onPi
       <T size={font.hero} weight="600" style={{ letterSpacing: -0.5, textAlign: 'center' }}>
         {chatGreeting(hour, say)}
       </T>
-      <T tone="text2" size={font.control} style={{ textAlign: 'center' }}>
+      <T tone="text2" size={font.control} style={{ textAlign: 'center', lineHeight: 19 }}>
         {say('Ask a question, start work in a project, review pull requests or check on your threads.')}
       </T>
       <View
