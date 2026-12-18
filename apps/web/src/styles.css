@@ -2000,3 +2000,30 @@ html[data-icon-shape='sharp'] svg.lucide {
   stroke-linecap: square;
   stroke-linejoin: miter;
 }
+
+/* The hidden sidebar's hover peek: slides in over the page and fades; opacity and transform only. */
+.sidebar-peek {
+  animation: sidebar-peek-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.sidebar-peek[data-state='closing'] {
+  animation: sidebar-peek-out 180ms ease-in both;
+  pointer-events: none;
+}
+@keyframes sidebar-peek-in {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+}
+@keyframes sidebar-peek-out {
+  to {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-peek,
+  .sidebar-peek[data-state='closing'] {
+    animation: none;
+  }
+}

@@ -39,6 +39,7 @@ import { buildCommands, formatKeys, useKeybindings } from './commands'
 import { applyShortcutOverrides, useShortcutOverrides } from './shortcutOverrides'
 import { useOpenThreadMenu } from './workspace/threadMenu'
 import { AppSidebar, TitleNav } from './navigation/AppSidebar'
+import { SidebarPeek } from './navigation/SidebarPeek'
 import { useChatHost } from './navigation/SidebarChats'
 import { ramuHosts } from './navigation/hostGroups'
 import { ownHostId } from './hosts'
@@ -779,7 +780,7 @@ function Shell() {
     startThread()
   }
   const searchEverywhere = () => setPalette('all')
-  const sidebar = (
+  const renderSidebar = (peek: boolean) => (
     <AppSidebar
       current={section}
       counts={{ needsYou: badges['needs-you'], pullRequests: badges.pulls }}
@@ -790,7 +791,7 @@ function Shell() {
       onNewThread={newThread}
       onNewChat={startChat}
       onSearch={searchEverywhere}
-      listSlot={setSidebarColumn}
+      listSlot={peek ? undefined : setSidebarColumn}
       threads={<SidebarThreads onNewThread={newThread} />}
       footer={
         <HostsFooter
@@ -804,6 +805,8 @@ function Shell() {
       }
     />
   )
+
+  const sidebar = renderSidebar(false)
 
   // With the sidebar hidden, chats that want attention show on its toggle instead.
   const sidebarToggle = (
@@ -874,6 +877,13 @@ function Shell() {
               taskHeader
             )}
           </div>
+          <SidebarPeek
+            enabled={sidebarCollapsed && !narrow}
+            width={expandedWidth}
+            locationKey={`${ui.sidebar}:${ui.activeTaskId ?? ''}`}
+          >
+            {renderSidebar(true)}
+          </SidebarPeek>
           {inChatHeader && createPortal(taskHeader, headerSlot)}
           {inChatHeader && <div className="absolute inset-x-0 top-0 z-10 h-(--island-gap) [-webkit-app-region:drag]" />}
           <div className="flex h-full min-w-0">
