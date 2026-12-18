@@ -2538,7 +2538,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Every login on this host. At a limit, fallback moves a thread only to a login with an API key.':
     'Setiap login di host ini. Saat batas tercapai, fallback hanya memindahkan thread ke login dengan API key.',
   'Reading usage…': 'Membaca pemakaian…',
-  'No usage reported yet. It appears once a provider runs.': 'Belum ada pemakaian. Muncul setelah provider berjalan.',
+  'No usage reported yet. It appears once a signed-in login runs.': 'Belum ada pemakaian. Muncul setelah login yang sudah masuk berjalan.',
+  'No usage reported yet. It appears once a signed-in login runs. Logins that are off or signed out are in Providers.':
+    'Belum ada pemakaian. Muncul setelah login yang sudah masuk berjalan. Login yang nonaktif atau sudah keluar ada di Provider.',
+  'Open Providers': 'Buka Provider',
   '+{0} hosts': '+{0} host',
   'Fewer hosts': 'Lebih sedikit host',
   'Refreshes when this provider next runs.': 'Diperbarui saat provider ini berjalan lagi.',

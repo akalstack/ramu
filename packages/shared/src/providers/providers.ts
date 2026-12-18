@@ -149,6 +149,27 @@ export function startingAccountId(
 export const defaultAccountEnabled = (config: ProviderConfiguration | undefined, provider: AgentProvider): boolean =>
   config?.[provider]?.defaultAccountEnabled !== false
 
+/**
+ * Plan usage worth showing: readings of logins that are on and not known to be signed out. A turned-off provider or
+ * login, a removed one, or a login that is signed out can fetch no fresh usage, so its readings would only look stale.
+ * `signedOut` holds `provider:account` keys.
+ */
+export function shownPlanReadings<T extends { provider: AgentProvider; accountId?: string | undefined }>(
+  readings: readonly T[],
+  config: ProviderConfiguration | undefined,
+  signedOut: ReadonlySet<string> = new Set(),
+): T[] {
+  return readings.filter((reading) => {
+    const id = reading.accountId ?? 'default'
+    return (
+      providerEnabled(config, reading.provider) &&
+      providerAccountRows(config, reading.provider).includes(id) &&
+      isLoginEnabled(config, reading.provider, id) &&
+      !signedOut.has(`${reading.provider}:${id}`)
+    )
+  })
+}
+
 /** Every login in the order they are tried, disabled ones included, for the arrangement list. */
 export function providerAccountRows(config: ProviderConfiguration | undefined, provider: AgentProvider): string[] {
   const entry = config?.[provider]

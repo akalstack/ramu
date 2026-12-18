@@ -28,6 +28,12 @@ describe('settings menu', () => {
     expect(pages('App')).toEqual(['appearance', 'editor', 'shortcuts', 'about'])
   })
 
+  it('lists the Ramu account first, on the desktop and the phone alike', () => {
+    expect(SETTINGS_MENU[0]).toMatchObject({ id: 'account', group: 'You', phone: true })
+    expect(SETTINGS_MENU_GROUPS[0]).toBe('You')
+    expect(SETTINGS_MENU.find((entry) => entry.group === 'You')?.id).toBe('account')
+  })
+
   it('names the sections for the work, with connectors and skills beside the other settings', () => {
     const ids: string[] = SETTINGS_MENU.map((entry) => entry.id)
     expect(new Set(ids).size).toBe(ids.length)
