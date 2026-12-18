@@ -12,6 +12,14 @@ it('offers the step that fixes a known error', () => {
   expect(agentErrorView('429 Too many requests').action).toBe('retry')
 })
 
+it('sends a provider with no login on to Providers, not to the model picker', () => {
+  expect(agentErrorView('The default Claude login is turned off in Settings → Providers.')).toEqual({
+    title: 'A login is turned off',
+    action: 'providers',
+  })
+  expect(agentErrorView('No enabled Claude login is available on this host.').action).toBe('providers')
+})
+
 it('says a free Cursor account needs a paid plan instead of offering a retry', () => {
   expect(agentErrorView('[plan_required] Cloud Agent is not available for free users. Please upgrade to Pro.')).toEqual(
     {

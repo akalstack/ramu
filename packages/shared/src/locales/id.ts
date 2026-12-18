@@ -62,6 +62,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Model not changed': 'Model tidak diganti',
   'Summarize the conversation to free up context': 'Ringkas percakapan untuk mengosongkan konteks',
   'Sign-in needed': 'Perlu masuk',
+  'A login is turned off': 'Akun masuk dimatikan',
   'This account needs a paid plan': 'Akun ini butuh paket berbayar',
   'Sign-in expired': 'Login kedaluwarsa',
   'Offline · last known routines. They run on {0} once it is back.':

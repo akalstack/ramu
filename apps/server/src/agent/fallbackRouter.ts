@@ -158,9 +158,7 @@ export class FallbackRouter {
     // The per-thread auto-resume choice changes only through setAutoResume, so a settings save never drops or sets it.
     const { autoResume: _ignored, ...incoming } = settings
     settings = current.autoResume === undefined ? incoming : { ...incoming, autoResume: current.autoResume }
-    const accountId =
-      settings.accountId ??
-      (settings.provider === s.provider ? s.settings.accountId : providerAccountId(settings.provider))
+    const accountId = this.requestedLogin(s, settings)
     // A request that names the default login keeps naming it: dropped here, it would read as naming none, and the
     // thread's current login would be filled back in.
     if (accountId && accountId !== 'default') settings = { ...settings, accountId }
@@ -295,6 +293,23 @@ export class FallbackRouter {
     return true
   }
 
+  /**
+   * The login a settings change runs on. One the person picked is kept, so a login that is off is refused rather than
+   * swapped. A login carried over (the thread's own, or the provider's selected one) that is off since gives way to the
+   * first login still on, so choosing a model never fails on a default login that was turned off.
+   */
+  private requestedLogin(s: AgentSessionInfo, settings: AgentSettings): string | undefined {
+    const carried = settings.provider === s.provider ? s.settings.accountId : providerAccountId(settings.provider)
+    const picked =
+      settings.accountId !== undefined &&
+      (settings.provider !== s.provider || (settings.accountId || 'default') !== (s.settings.accountId || 'default'))
+    if (picked) return settings.accountId
+    const wanted = settings.accountId ?? carried
+    const config = this.host.preferences()?.providerBinaries
+    if (!config) return wanted
+    return usableAccountId(identityConfiguration(config, s.taskId), settings.provider, wanted) ?? wanted
+  }
+
   /** Moves a chat to other settings (any provider): ends the old process, keeps or hands over the conversation, relaunches if it was mid-request. */
   private async applySettings(
     id: string,
@@ -304,9 +319,7 @@ export class FallbackRouter {
   ): Promise<AgentSessionInfo> {
     if (this.host.transitioning.has(id)) throw new Error('Provider switch already in progress')
     const s = this.host.get(id)
-    const accountId =
-      settings.accountId ??
-      (settings.provider === s.provider ? s.settings.accountId : providerAccountId(settings.provider))
+    const accountId = this.requestedLogin(s, settings)
     if (accountId && accountId !== 'default') settings = { ...settings, accountId }
     const sameIdentity =
       settings.provider === s.provider && (settings.accountId ?? 'default') === (s.settings.accountId ?? 'default')
