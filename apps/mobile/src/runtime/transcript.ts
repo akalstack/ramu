@@ -1,6 +1,7 @@
 import { approvalInThread, approvalView } from '@ramu/shared/approvalCard'
 import { messageIds, newMessageId } from '@ramu/shared/chat/messageIds'
 import { emptyToolInput, stripToolErrorTag } from '@ramu/shared/chat/toolFailure'
+import { retriedFailures } from '@ramu/shared/chat/toolRetries'
 import { toolInputText, toolOutput } from '@ramu/shared/chat/toolLog'
 import { mcpToolWords } from '@ramu/shared/chat/mcpToolWords'
 import { commandLine } from '@ramu/shared/chat/commandLine'
