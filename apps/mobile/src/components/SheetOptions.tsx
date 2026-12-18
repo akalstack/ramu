@@ -38,7 +38,7 @@ export function SheetGroup({
         ))}
       </Card>
       {footer ? (
-        <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
+        <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.s, lineHeight: 18 }}>
           {footer}
         </T>
       ) : null}
@@ -176,7 +176,7 @@ export function SheetOption({
           {title}
         </T>
         {help ? (
-          <T size={font.rowSecondary} tone="text2" numberOfLines={3}>
+          <T size={font.caption} tone="text2" style={{ lineHeight: 17 }} numberOfLines={3}>
             {help}
           </T>
         ) : null}

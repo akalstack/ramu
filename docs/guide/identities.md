@@ -36,7 +36,7 @@ With a second identity, what agents know has three levels: **Project**, **Identi
 
 ### Between hosts
 
-Identities belong to each host and are compared across hosts by Git author email. **Continue on ‹host›** warns when the thread would run as a different author there, and asks you to confirm.
+Identities are one set per host, shared by all its projects and chats and by every phone and desktop connected to it; no app keeps its own copy. Hosts do not sync them on their own: **Copy settings from…** with the identities group adds or updates them by id after a review that shows each difference. Otherwise they are compared across hosts by Git author email. **Continue on ‹host›** warns when the thread would run as a different author there, and asks you to confirm.
 
 ## Moving settings
 

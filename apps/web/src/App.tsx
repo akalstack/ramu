@@ -227,7 +227,6 @@ function Shell() {
   const [sidebarColumn, setSidebarColumn] = useState<HTMLElement | null>(null)
   const [pageColumn, setPageColumn] = useState<HTMLElement | null>(null)
   // The notification bell draws in the sidebar's header, or in the window bar while the sidebar is hidden.
-  const [bellSlot, setBellSlot] = useState<HTMLElement | null>(null)
   // Every section is the sidebar and its content. A thread shows in the center only in Threads, wherever it was
   // opened from; every other section draws its own center.
   const section = sectionOf(ui.sidebar)
@@ -792,7 +791,6 @@ function Shell() {
       onNewThread={newThread}
       onNewChat={startChat}
       onSearch={searchEverywhere}
-      bellSlot={peek ? undefined : setBellSlot}
       listSlot={peek ? undefined : setSidebarColumn}
       threads={<SidebarThreads onNewThread={newThread} />}
       footer={
@@ -871,7 +869,6 @@ function Shell() {
                 onNewThread={newThread}
                 onNewChat={startChat}
                 onSearch={searchEverywhere}
-                bellSlot={setBellSlot}
               />
             </div>
             {inChatHeader ? null : pageShown ? (
@@ -984,7 +981,7 @@ function Shell() {
                       ))}
                     <ResourcesPage />
                   </div>
-                  <StatusBar key={`status:${shownHost}`} appOnly={pageShown} bellSlot={bellSlot} />
+                  <StatusBar key={`status:${shownHost}`} appOnly={pageShown} />
                 </main>
               </ResizablePanel>
             </ResizablePanelGroup>
@@ -1169,7 +1166,7 @@ function TaskHeader({
 }
 
 /** `appOnly` on Work and Needs you: those pages belong to no thread, so the last thread's checkout stays off. */
-function StatusBar({ appOnly, bellSlot }: { appOnly: boolean; bellSlot: HTMLElement | null }) {
+function StatusBar({ appOnly }: { appOnly: boolean }) {
   useLanguage()
 
   const ws = useWorkspace()
@@ -1219,7 +1216,7 @@ function StatusBar({ appOnly, bellSlot }: { appOnly: boolean; bellSlot: HTMLElem
         <span className="grow flex-1 min-w-0 text-left" />
         {/* What comes and goes (the update, the running label) sits left of the fixed icons, so they never move. */}
         <AppUpdateButton />
-        <BackgroundActivity pinned={<ResourcesStatus />} bellSlot={bellSlot} />
+        <BackgroundActivity pinned={<ResourcesStatus />} />
       </footer>
     )
   const project = ws.projectOf(taskId)
@@ -1234,7 +1231,7 @@ function StatusBar({ appOnly, bellSlot }: { appOnly: boolean; bellSlot: HTMLElem
       <span className="grow flex-1 min-w-0 text-left" />
       {/* What comes and goes (the update, the running label) sits left of the fixed icons, so they never move. */}
       <AppUpdateButton />
-      <BackgroundActivity pinned={<ResourcesStatus />} bellSlot={bellSlot} />
+      <BackgroundActivity pinned={<ResourcesStatus />} />
     </footer>
   )
 }

@@ -538,7 +538,7 @@ export function PullRequestsPage() {
             {prefs.showDiffSize && (
               /* Its size, in a column of its own so a list of them scans down one column. */
               <span
-                className="min-w-16 flex-none whitespace-nowrap text-right font-mono text-caption tabular-nums"
+                className="min-w-16 flex-none whitespace-nowrap text-right font-mono text-caption tabular-nums opacity-70"
                 title={
                   pr.additions !== undefined && pr.deletions !== undefined
                     ? t('{0} lines added, {1} removed', { '0': pr.additions, '1': pr.deletions })
@@ -554,7 +554,7 @@ export function PullRequestsPage() {
               </span>
             )}
             <span
-              className="inline-flex w-3.5 justify-center"
+              className="inline-flex w-3.5 justify-center text-(--text-3) opacity-70"
               title={
                 elsewhere.length
                   ? t('Opens on {0}. Also on {1}', { '0': hostName(entry.host), '1': elsewhere.join(', ') })

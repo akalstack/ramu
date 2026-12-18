@@ -55,7 +55,7 @@ function NeedComputerSheet() {
   const hint = { none: t.noComputerHint, revoked: t.revokedHint, offline: t.offlineNeeded }[shown]
   return (
     <Sheet open={reason !== null} onClose={close} title={title}>
-      <T tone="text2" style={{ paddingHorizontal: space.l + 4, paddingBottom: space.m }}>
+      <T tone="text2" style={{ paddingHorizontal: space.l + 4, paddingBottom: space.m, lineHeight: 21 }}>
         {hint}
       </T>
       {shown === 'offline' ? (

@@ -262,7 +262,13 @@ function StartedRow({ thread, review }: { thread: StartedThread; review: boolean
   const model = threadModelWords({ name, model: agent.model, effort: agent.effort, provider }, t)
   // One line: where it runs and on what.
   const meta: ReactNode[] = [
-    thread.projectName,
+    thread.projectName === 'No project' ? (
+      <span key="project" className="text-need" data-started-no-project="" title={t('Started without a project')}>
+        {t('No project')}
+      </span>
+    ) : (
+      thread.projectName
+    ),
     model && provider ? <ProviderMark key="model" provider={provider} words={model} /> : model,
     thread.host ? t('on {0}', { '0': thread.host }) : '',
     task && !parentThreadId(task) ? t("Doesn't report back") : '',

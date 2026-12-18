@@ -6,7 +6,13 @@ import { branchForTitle, validBranchName, type BranchChoice } from '@ramu/shared
 import { StaleRead } from '../background/staleRead'
 import { forgetReadOnly } from '../agent/readOnlyThreads'
 import { scopeKey } from '../background/threadScopes'
-import { channelThreadKey, conversationThreadKey, isInAppChat, keptThreadKey } from './channelThreads'
+import {
+  channelThreadKey,
+  conversationThreadKey,
+  isConversationThread,
+  isInAppChat,
+  keptThreadKey,
+} from './channelThreads'
 import { ChoreTrash } from '../background/choreTrash'
 import { Scratchpads } from './scratchpad'
 import { DEFAULT_SCRATCHPAD_CAP_MB, SCRATCHPAD_REPO, scratchpadThreadOf } from '@ramu/shared/workspace/scratchpad'
@@ -232,6 +238,10 @@ function projectOf(row: ProjectRow): Project {
   return { ...project, ...(aliases.length ? { aliases } : {}), ...(description ? { description } : {}) }
 }
 
+/** Why a chat is never given a project; older apps show it as the error of the action they tried. */
+export const CHAT_PROJECT_REFUSAL =
+  'A chat stays a chat and cannot be given a project. Start a thread in the project instead.'
+
 export class Workspace {
   settingsStore?: SettingsStore
   /** Told about each repository a project gains, so threads already working in its folder reach it too. */
@@ -355,10 +365,25 @@ export class Workspace {
    */
   moveTaskToProject(taskId: string, projectId: string): Task {
     const task = this.getTask(taskId)
+    if (isConversationThread(this.db, taskId)) throw new Error(CHAT_PROJECT_REFUSAL)
     if (task.projectId !== NO_PROJECT) throw new Error('Only a thread with no project can move into a project.')
     this.getProject(projectId)
     if (!this.listRepositories(projectId).length) throw new Error('This project has no repositories')
     this.db.prepare('UPDATE tasks SET project_id = ? WHERE id = ?').run(projectId, taskId)
+    return this.getTask(taskId)
+  }
+
+  /**
+   * Puts a chat that was bound to a project back to no project. Only a chat whose thread has no worktree binding
+   * qualifies; the caller checks that the project's checkout holds no changes and moves the agent's session.
+   */
+  returnTaskToChat(taskId: string): Task {
+    const task = this.getTask(taskId)
+    if (!isConversationThread(this.db, taskId)) throw new Error('Only a chat can be made a chat again.')
+    if (task.projectId === NO_PROJECT) throw new Error('This is already a chat.')
+    if (this.listBindings(taskId).some((binding) => binding.mode === 'worktree'))
+      throw new Error('This thread has a worktree, so it cannot become a chat again.')
+    this.db.prepare('UPDATE tasks SET project_id = ? WHERE id = ?').run(NO_PROJECT, taskId)
     return this.getTask(taskId)
   }
 

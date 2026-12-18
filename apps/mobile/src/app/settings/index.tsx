@@ -186,7 +186,11 @@ export default function SettingsMenu() {
                 onPress={() => router.push('/problems')}
               />
             </InsetGroup>
-            <T size={font.control} tone="text3" style={{ paddingHorizontal: space.xl + space.s, paddingTop: 10 }}>
+            <T
+              size={font.control}
+              tone="text3"
+              style={{ paddingHorizontal: space.xl + space.s, paddingTop: 10, lineHeight: font.control * 1.45 }}
+            >
               {say('{0} are set in Ramu on the host.', {
                 0: HOST_ONLY_LABELS.map((label) => say(label)).join(', '),
               })}

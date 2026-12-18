@@ -20,6 +20,7 @@ import {
 } from '@ramu/shared/providers/providers'
 import type { AgentProvider, AppPreferences } from '@ramu/shared/types'
 import type { ProviderStatus } from '@ramu/shared/providers/providers'
+import { followSignIn, reportsIdentity } from './followSignIn'
 import { runProviderCommand, useSignInWatch } from '../models/ProviderSetupTerminal'
 import { useAccountUsage } from './Usage'
 import { accountKey } from '@ramu/shared/identities'
@@ -288,18 +289,32 @@ export function ProviderSettings({
     changeLogin(provider, { kind: 'rename', id, name })
   // A sign-in in the setup terminal shows here once the login holds, without returning to the window or refreshing.
   const signing = useRef<{ provider: AgentProvider; accountId: string } | null>(null)
-  const watchSignIn = useSignInWatch(
-    async () => {
-      const target = signing.current
-      if (!target) return undefined
-      return (await invoke('providers.statusOf', target.provider, config)).signIn?.[target.accountId]
-    },
-    () => {
-      if (!signing.current) return
-      loginPending.current = null
-      return refresh(false, true, [signing.current.provider])
-    },
-  )
+  /** The login being signed in: 'signing' while its terminal runs, 'unsettled' when it signed in but never named itself. */
+  const [loginPhase, setLoginPhase] = useState<{
+    provider: AgentProvider
+    accountId: string
+    phase: 'signing' | 'unsettled'
+  } | null>(null)
+  const readSignIn = async () => {
+    const target = signing.current
+    if (!target) return undefined
+    return (await invoke('providers.statusOf', target.provider, config)).signIn?.[target.accountId]
+  }
+  const watchSignIn = useSignInWatch(readSignIn, async () => {
+    const target = signing.current
+    if (!target) return
+    loginPending.current = null
+    // The credentials land before the account's profile: read again a few times until it names itself.
+    const settled = await followSignIn(
+      readSignIn,
+      () => refresh(false, true, [target.provider]),
+      undefined,
+      undefined,
+      undefined,
+      reportsIdentity(target.provider),
+    )
+    if (signing.current === target) setLoginPhase(settled ? null : { ...target, phase: 'unsettled' })
+  })
   const login = async (provider: AgentProvider, accountId = config[provider]?.accountId || 'default') => {
     if (!allowed()) return
     const target =
@@ -313,7 +328,18 @@ export function ProviderSettings({
       if (command) {
         loginPending.current = provider
         signing.current = { provider, accountId }
-        runProviderCommand(`${providerName(provider)} · ${t('Login')}`, command)
+        setLoginPhase({ provider, accountId, phase: 'signing' })
+        // Closing the terminal without a sign-in leaves nothing to wait for.
+        runProviderCommand(`${providerName(provider)} · ${t('Login')}`, command, () => {
+          // Leave time for the watch to read the result before the row stops saying it is signing in.
+          setTimeout(
+            () =>
+              setLoginPhase((now) =>
+                now?.phase === 'signing' && now.accountId === accountId && now.provider === provider ? null : now,
+              ),
+            8000,
+          )
+        })
         watchSignIn()
         return
       }
@@ -435,6 +461,21 @@ export function ProviderSettings({
               lastEnabled={onCount <= 1}
               accountUsage={accountUsage}
               signingIn={signingIn === provider}
+              loginPhase={(id) =>
+                loginPhase?.provider === provider && loginPhase.accountId === id ? loginPhase.phase : undefined
+              }
+              onRetryLogin={(id) => {
+                signing.current = { provider, accountId: id }
+                setLoginPhase({ provider, accountId: id, phase: 'signing' })
+                void followSignIn(
+                  readSignIn,
+                  () => refresh(false, true, [provider]),
+                  undefined,
+                  undefined,
+                  undefined,
+                  reportsIdentity(provider),
+                ).then((settled) => setLoginPhase(settled ? null : { provider, accountId: id, phase: 'unsettled' }))
+              }}
               updating={updating}
               onChange={(patch) => change(provider, patch)}
               onLogin={(accountId) => void login(provider, accountId)}

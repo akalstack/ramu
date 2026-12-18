@@ -510,7 +510,7 @@ export function TerminalScreen({
               <T size={font.heading} weight="600" style={{ color: '#f5f5f7' }}>
                 {say('Your host’s shell')}
               </T>
-              <T size={font.control} style={{ color: '#a1a1a8', textAlign: 'center' }}>
+              <T size={font.control} style={{ color: '#a1a1a8', textAlign: 'center', lineHeight: 20 }}>
                 {computer?.access === 'viewer'
                   ? say('This phone has view-only access to this host.')
                   : connected

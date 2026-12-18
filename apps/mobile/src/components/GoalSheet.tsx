@@ -63,7 +63,7 @@ export function GoalSheet({
           </T>
         ) : null}
         {/* An objective runs to thousands of characters: six lines keep the actions below within reach. */}
-        <ClampedText text={goal.objective} />
+        <ClampedText text={goal.objective} style={{ lineHeight: 22 }} />
         {reason ? <ClampedText text={reason} size={font.control} tone="text2" /> : null}
         {goal.resumedBy && goal.status !== 'completed' ? (
           <T size={font.caption} tone="text2">

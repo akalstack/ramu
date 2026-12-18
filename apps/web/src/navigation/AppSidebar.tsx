@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode, Ref } from 'react'
+import { useRef, useState, type ComponentType, type ReactNode, type Ref } from 'react'
 import { SECTIONS, type Section } from '@ramu/shared/sections'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
@@ -20,9 +20,11 @@ import {
 } from '@/icons'
 import { RamuLogo } from '../Brand'
 import { formatKeys, NEW_CHAT_KEYS } from '../commands'
-import { formatCount, t, useLanguage } from '../i18n'
+import { CountBadge } from '@/components/count-badge'
+import { t, useLanguage } from '../i18n'
 import { Menu, type MenuEntry } from '../Menu'
-import { MOVABLE_PLACES, useSidebarRows, type MovablePlace } from './sidebarRows'
+import { CustomizeSidebar } from './CustomizeSidebar'
+import { useSidebarLayout, type MovablePlace } from './sidebarRows'
 
 type Place = 'needs-you' | 'threads' | MovablePlace | 'usage'
 
@@ -60,7 +62,6 @@ export function AppSidebar({
   onNewThread,
   onNewChat,
   onSearch,
-  bellSlot,
   listSlot,
   threads,
   footer,
@@ -75,8 +76,6 @@ export function AppSidebar({
   onNewChat?: () => void
   /** Opens the search across every host, as ⌘K does. */
   onSearch: () => void
-  /** Where the notification bell draws itself. */
-  bellSlot?: Ref<HTMLSpanElement>
   /** Where a place's own list is drawn. */
   listSlot?: Ref<HTMLDivElement>
   /** Every host's threads. */
@@ -84,15 +83,17 @@ export function AppSidebar({
   footer: ReactNode
 }) {
   useLanguage()
-  const [rows, toggleRow] = useSidebarRows()
+  const layout = useSidebarLayout()
+  const { rows, order } = layout
+  const [customizing, setCustomizing] = useState(false)
+  const header = useRef<HTMLDivElement>(null)
   const ownList = current === 'customize'
   return (
     <nav className="app-sidebar flex h-full min-h-0 min-w-0 flex-col" aria-label={t('Sidebar')}>
-      <div className="@container flex flex-none items-center gap-1 px-2 pb-1">
+      <div ref={header} className="@container flex flex-none items-center gap-1 px-2 pb-1">
         <span className="flex min-w-0 flex-1 items-center pl-2">
           <RamuLogo size={16} nameClassName="@max-[180px]:hidden" />
         </span>
-        <span ref={bellSlot} className="sidebar-bell flex flex-none empty:hidden" />
         <TitleButton label={`${t('Search')} (${formatKeys('mod+k')})`} onClick={onSearch}>
           <Search size={15} strokeWidth={1.6} />
         </TitleButton>
@@ -115,15 +116,9 @@ export function AppSidebar({
           current={current}
           onPlace={onPlace}
           description={counts.needsYou > 0 ? t('{0} need you', { 0: counts.needsYou }) : undefined}
-          meta={
-            counts.needsYou > 0 && (
-              <span className="activity-badge grid h-4 min-w-4 place-items-center rounded-full px-1 text-[length:10px] leading-[1] font-semibold tabular-nums [background:var(--primary)] [color:var(--primary-ink)]">
-                {formatCount(counts.needsYou)}
-              </span>
-            )
-          }
+          meta={counts.needsYou > 0 && <CountBadge count={counts.needsYou} need cap />}
         />
-        {MOVABLE_PLACES.filter((place) => rows.includes(place)).map((place) => {
+        {rows.map((place) => {
           const waiting = place === 'pulls' ? counts.pullRequests : 0
           return (
             <PlaceRow
@@ -132,11 +127,25 @@ export function AppSidebar({
               current={current}
               onPlace={onPlace}
               description={waiting ? t('{0} pull requests', { 0: waiting }) : undefined}
-              meta={waiting > 0 && formatCount(waiting)}
+              meta={waiting > 0 && <CountBadge count={waiting} need cap />}
             />
           )
         })}
-        <MorePlaces current={current} rows={rows} onToggleRow={toggleRow} onPlace={onPlace} />
+        <MorePlaces
+          current={current}
+          rows={rows}
+          order={order}
+          onCustomize={() => setCustomizing(true)}
+          onPlace={onPlace}
+        />
+        <CustomizeSidebar
+          open={customizing}
+          onOpenChange={setCustomizing}
+          anchor={() => header.current}
+          returnFocus={() => header.current?.parentElement?.querySelector<HTMLElement>('.sidebar-more') ?? null}
+          layout={layout}
+          items={PLACES}
+        />
       </div>
       {ownList && (
         <div className="flex-none px-2">
@@ -174,7 +183,6 @@ export function TitleNav({
   onNewThread,
   onNewChat,
   onSearch,
-  bellSlot,
 }: {
   toggle: ReactNode
   collapsed: boolean
@@ -185,7 +193,6 @@ export function TitleNav({
   onNewThread: () => void
   onNewChat?: () => void
   onSearch: () => void
-  bellSlot?: Ref<HTMLSpanElement>
 }) {
   useLanguage()
   return (
@@ -209,7 +216,6 @@ export function TitleNav({
           <TitleButton label={`${t('Search')} (${formatKeys('mod+k')})`} onClick={onSearch}>
             <Search size={15} strokeWidth={1.6} />
           </TitleButton>
-          <span ref={bellSlot} className="sidebar-bell flex flex-none [-webkit-app-region:no-drag] empty:hidden" />
         </>
       )}
     </div>
@@ -259,16 +265,18 @@ function PlaceRow({
 function MorePlaces({
   current,
   rows,
-  onToggleRow,
+  order,
+  onCustomize,
   onPlace,
 }: {
   current: Section
   rows: readonly MovablePlace[]
-  onToggleRow: (place: MovablePlace) => void
+  order: readonly MovablePlace[]
+  onCustomize: () => void
   onPlace: (place: Place) => void
 }) {
   useLanguage()
-  const hidden = [...MOVABLE_PLACES.filter((place) => !rows.includes(place)), 'usage' as const]
+  const hidden = [...order.filter((place) => !rows.includes(place)), 'usage' as const]
   const items: MenuEntry[] = [
     ...hidden.map((place) => {
       const { label, Icon } = PLACES[place]
@@ -287,14 +295,9 @@ function MorePlaces({
     { key: 'sep', separator: true },
     {
       key: 'customize-sidebar',
-      label: t('Customize sidebar'),
-      submenu: MOVABLE_PLACES.map((place) => ({
-        key: place,
-        label: rows.includes(place)
-          ? t('Move {0} to More', { 0: t(PLACES[place].label) })
-          : t('Show {0} in sidebar', { 0: t(PLACES[place].label) }),
-        onSelect: () => onToggleRow(place),
-      })),
+      label: t('Customize sidebar…'),
+      // Opened a tick later, once the menu has closed, so its closing does not count as a click outside the panel.
+      onSelect: () => setTimeout(onCustomize, 0),
     },
   ]
   const active = (hidden as string[]).includes(current)

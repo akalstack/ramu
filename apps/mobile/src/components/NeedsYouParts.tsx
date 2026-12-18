@@ -148,7 +148,7 @@ export function Nothing({
         {title}
       </T>
       {detail ? (
-        <T tone="text2" size={font.control} style={{ textAlign: 'center' }}>
+        <T tone="text2" size={font.control} style={{ textAlign: 'center', lineHeight: 19 }}>
           {detail}
         </T>
       ) : null}

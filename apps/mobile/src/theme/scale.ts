@@ -43,20 +43,21 @@ export const surfaceRadius = { card: RADIUS.card, button: 16, field: RADIUS.pane
 export const sheetLayout = { footerGap: SPACE[4], footerBottom: SPACE[4], maxHeightRatio: 0.8 } as const
 export const space = { xs: SPACE[1], s: SPACE[2], m: SPACE[3], l: SPACE[4], xl: SPACE[6] } as const
 /**
- * The phone's one type ladder, 11 · 13 · 15 · 17 · 20 · 28 · 34: iOS's own text steps, with reading text at its body
- * size. Every text takes a step from it, never a step plus or minus a point.
+ * The phone's one type ladder, 11 · 12 · 13 · 15 · 17 · 20 · 28 · 34: the desktop's 11 · 12 · 13 · 14 · 16 · 20 · 28
+ * with reading text a step up for arm's length. Every text takes a step from it, never a step plus or minus a point.
  */
 export const typeScale = {
-  micro: PHONE_TYPE.micro,
-  caption: PHONE_TYPE.caption,
-  control: PHONE_TYPE.control,
-  /** Reading text, and button and field words. */
-  body: PHONE_TYPE.body,
+  micro: TYPE_SCALE.micro,
+  caption: TYPE_SCALE.caption,
+  control: TYPE_SCALE.control,
+  /** Reading text, button and field words on the phone sit a step above the desktop's 14. */
+  body: 15,
   /**
-   * A card's title in the transcript and in activity lists (an agent, a pull request): semibold over a `caption` line. A title is never more than one step above the line under it, so a card
+   * A card's title in the transcript and in activity lists (an agent, a pull request, a notice): the desktop's row
+   * title, semibold over a `caption` line. A title is never more than one step above the line under it, so a card
    * with a `caption` second line takes this and a list row pairs `rowTitle` with `rowSecondary`.
    */
-  cardTitle: PHONE_TYPE.control,
+  cardTitle: TYPE_SCALE.control,
   rowTitle: PHONE_TYPE.title,
   rowSecondary: PHONE_TYPE.secondary,
   heading: 17,
@@ -76,8 +77,8 @@ export const TOUCH_TARGET = 44
 export const control = {
   height: { sm: 32, default: 40, lg: TOUCH_TARGET },
   field: TOUCH_TARGET,
-  /** Words on a button: a step under reading text, two on a small one. */
-  label: { sm: PHONE_TYPE.caption, default: PHONE_TYPE.control, lg: PHONE_TYPE.control },
+  /** Words on a button: body, and control on a small one (the desktop's control and caption, a step up). */
+  label: { sm: TYPE_SCALE.control, default: 15, lg: 15 },
   padding: { sm: SPACE[3], default: SPACE[4], lg: SPACE[4] },
   /** The desktop's 16pt icon and 14pt compact icon. */
   icon: { sm: 14, default: 16, lg: 16 },

@@ -1,14 +1,11 @@
 /**
  * Ramu's design tokens, shared by the desktop (styles.css reads the same numbers) and the phone.
  *
- * - Type: 11 / 12 / 13 chrome / 14 interface / 15 reading / 16 / 20 / 28 on the desktop; the phone takes iOS's own
- *   text steps, 11 / 13 / 15 / 17 / 20 / 28 / 34. Weights 400, 500 and 600 only; times use tabular numbers.
- * - Face: the system font on both (San Francisco, Roboto, Segoe UI), at its own letter spacing. Geist stays a choice
- *   on the desktop.
+ * - Type: 11 / 12 / 13 chrome / 14 reading / 16 / 20 / 28; on the phone 15 row titles and 13 secondary text. Weights
+ *   400, 500 and 600 only; times use tabular numbers.
  * - Type roles, the same on both: a page title is 20 (34 for the phone's large titles), a section title 16 (17), reading
- *   text 15 (17). A card, notice or settings row is a 14 title over a 13 line (the phone: 17 over 15), a compact card
- *   inside the phone's transcript 15 over 13, and meta 12 (13). A title is never more than one step above the line
- *   under it; weight, not size, sets it apart.
+ *   text 14 (15), a card or row title 13 over a 12 second line and meta (the phone's list rows 15 over 13). A title
+ *   inside a card is at most reading size and one step above the line under it; weight, not size, sets it apart.
  * - Spacing: a 4pt grid. Radii: 4 kbd, 6 chip, 8 row and button, 12 pane, strip and approval, 16 composer, 22 sheet.
  * - Rows have fixed heights (`ROW_HEIGHT`) and never grow; a state change swaps the status glyph in place.
  * - Colour: `colorRoles` names what each colour is for. Violet is kept for running and the primary action; amber
@@ -17,19 +14,8 @@
  *   the one looping animation (still under Reduce Motion).
  */
 
-export const TYPE_SCALE = {
-  micro: 11,
-  caption: 12,
-  control: 13,
-  body: 14,
-  reading: 15,
-  large: 16,
-  heading: 20,
-  hero: 28,
-} as const
-export const PHONE_TYPE = { micro: 11, caption: 13, control: 15, body: 17, title: 17, secondary: 15 } as const
-/** Line height of interface text, as iOS leads its own text styles (17 on 22, 15 on 20, 13 on 17). */
-export const lineHeightFor = (size: number) => Math.round(size * (size >= TYPE_SCALE.hero ? 1.2 : 1.3))
+export const TYPE_SCALE = { micro: 11, caption: 12, control: 13, body: 14, large: 16, heading: 20, hero: 28 } as const
+export const PHONE_TYPE = { title: 15, secondary: 13 } as const
 export const FONT_WEIGHTS = { regular: '400', medium: '500', semibold: '600' } as const
 
 export const SPACE = { 1: 4, 2: 8, 3: 12, 4: 16, 5: 20, 6: 24, 8: 32 } as const

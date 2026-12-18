@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
-import { badgeText } from '@ramu/shared/countBadges'
 import { cn } from 'cn'
+import { CountBadge } from '@/components/count-badge'
 import { TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { SEGMENT_ITEM_CLASS, SEGMENT_TRACK_CLASS, SegmentedControl, SegmentedItem } from './choice-group'
 import { t, useLanguage } from '../i18n'
@@ -28,19 +28,12 @@ function TabInner({ tab }: { tab: PageTab }) {
       {tab.label}
       {!!tab.badge && (
         <>
-          <span
-            className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-full bg-(--need-wash) px-[5px] text-micro font-semibold text-need tabular-nums"
-            aria-hidden="true"
-          >
-            {badgeText(tab.badge)}
-          </span>
+          <CountBadge count={tab.badge} need cap aria-hidden="true" />
           <span className="sr-only">{t('{0} need you', { 0: tab.badge })}</span>
         </>
       )}
       {/* Two numbers side by side read as one sum; what waits on the person is the one worth showing. */}
-      {!!tab.count && !tab.badge && (
-        <span className="font-normal text-(--text-3) tabular-nums">{badgeText(tab.count)}</span>
-      )}
+      {!!tab.count && !tab.badge && <CountBadge count={tab.count} cap />}
     </>
   )
 }
