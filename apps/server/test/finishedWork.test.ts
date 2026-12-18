@@ -33,6 +33,7 @@ describe('a project’s finished work', () => {
     availability()
     const unset = finishedWorkInstruction(workspace, 'p')
     expect(unset).toContain('pull_request_open')
+    expect(unset).toContain('pull_request_merge needs method')
     expect(unset).toContain('never merge')
     setProjectFinishedWork(workspace, 'p', 'branch')
     const kept = finishedWorkInstruction(workspace, 'p')

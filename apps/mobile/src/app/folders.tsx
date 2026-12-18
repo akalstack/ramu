@@ -20,6 +20,7 @@ import {
   X,
 } from '../icons'
 import type { ForgeRepositorySummary } from '@ramu/shared/types'
+import { routingSelectionKey } from '../runtime/routingDraft'
 import {
   cloneFolderName,
   cloneProgressText,
@@ -78,6 +79,8 @@ export default function HostFolders() {
     purpose?: string
     start?: string
     computer?: string
+    /** `thread`: the folder becomes the project New thread starts in, instead of only joining the list. */
+    select?: string
   }>()
   const choosingParent = params.purpose === 'parent'
   // A clone already on the host, for a pull request: the folder goes back to it, and the host checks what it is.
@@ -183,8 +186,15 @@ export default function HostFolders() {
   }, [computerId])
   const addProject = (path: string) =>
     run(async () => {
-      await store.invoke(computerId, 'folders.addProject', path)
+      const { project } = await store.invoke(computerId, 'folders.addProject', path)
       await store.refresh(computerId)
+      // Only the next thread's destination: nothing already open is converted.
+      if (params.select === 'thread') {
+        store.setDraft(
+          routingSelectionKey(computerId),
+          JSON.stringify({ version: 1, auto: false, projectId: `${computerId}:${project.id}` }),
+        )
+      }
       goBackOrHome(router)
     })
   const createFolder = () => {

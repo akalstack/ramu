@@ -90,11 +90,15 @@ function opening(access: 'full' | 'edits', allowed = true, repos = ['web'], avai
       ...(availability ? { availability: async () => availability } : {}),
     },
   )
+  const callTool = async (name: string, args: Record<string, unknown>) => {
+    const reply = await tools.get(name)!(args, { signal: new AbortController().signal })
+    return reply.isError ? { error: reply.content[0]!.text } : JSON.parse(reply.content[0]!.text)
+  }
   const call = async (args: Record<string, unknown>) => {
     const reply = await tools.get('pull_request_open')!(args, { signal: new AbortController().signal })
     return reply.isError ? { error: reply.content[0]!.text } : JSON.parse(reply.content[0]!.text)
   }
-  return { call, asked, create }
+  return { call, callTool, asked, create }
 }
 
 it('opens a pull request through Ramu’s own path, moving commits off the base branch, and asks first outside Full access', async () => {
@@ -442,4 +446,12 @@ it('asks before rebasing or merging a stack outside Full access, and names a mis
   expect(full.rebaseStack).toHaveBeenCalledWith('task', 'repo', url, 'project', { access: 'full' })
   expect(outcome).toMatchObject({ kind: 'missing-permission', problem: { scope: 'repo' } })
   expect(outcome.note).toContain('missing repo')
+})
+
+it('names the missing field when a pull request call arrives without its required input', async () => {
+  const { call, callTool, create } = opening('full')
+  expect(await call({})).toEqual({ error: expect.stringMatching(/^Missing title and body/) })
+  expect(await call({ title: 'Fix' })).toEqual({ error: expect.stringMatching(/^Missing body/) })
+  expect(create).not.toHaveBeenCalled()
+  expect(await callTool('pull_request_merge', {})).toEqual({ error: expect.stringMatching(/^Missing method/) })
 })

@@ -264,10 +264,11 @@ export function registerPullRequestTools(
       'pull_request_open',
       {
         description:
-          'Opens a pull request for this thread’s branch, the way Open pull request does in Ramu: on the base branch its commits first move to a new branch (branch, or a suggested name), the branch is pushed, and the pull request is linked to this thread, which then hears about failing checks and reviews. Use it instead of gh, glab or the website, on GitHub, GitLab, Bitbucket and Azure DevOps alike. body says what changed and how you tested it. base defaults to the repository’s default branch. repository picks one when the thread has several. Outside Full access the person approves first; if they decline, do not retry. Returns the pull request’s link.',
+          'Opens a pull request for this thread’s branch, the way Open pull request does in Ramu: on the base branch its commits first move to a new branch (branch, or a suggested name), the branch is pushed, and the pull request is linked to this thread, which then hears about failing checks and reviews. Use it instead of gh, glab or the website, on GitHub, GitLab, Bitbucket and Azure DevOps alike. body says what changed and how you tested it. base defaults to the repository’s default branch. repository picks one when the thread has several. Outside Full access the person approves first; if they decline, do not retry. Needs title and body. Returns the pull request’s link.',
         inputSchema: {
-          title: z.string().trim().min(1).max(300),
-          body: z.string().trim().min(1).max(60_000),
+          // Optional in the schema so a call without them gets a line naming what is missing, not a validation dump.
+          title: z.string().trim().min(1).max(300).optional(),
+          body: z.string().trim().min(1).max(60_000).optional(),
           base: z.string().trim().min(1).max(250).optional(),
           branch: z
             .string()
@@ -283,6 +284,7 @@ export function registerPullRequestTools(
       },
       ({ title, body, base, branch, draft, repository, reviewers }, extra) =>
         result(async () => {
+          if (!title || !body) throw new Error(missingOpenFields(title, body))
           const session = agents.get(sessionId)
           const bindings = workspace
             .listBindings(session.taskId)
@@ -922,20 +924,25 @@ export function registerPullRequestTools(
   )
   write(
     'pull_request_merge',
-    'Merges with an allowed method (see pull_request_view), optionally deleting the branch, or with whenChecksPass merges once the checks pass: the service does it where it can, else Ramu waits and merges, so never wait or poll for checks yourself. Waits for the person outside Full access.',
+    'Needs method. Merges with an allowed method (see pull_request_view), optionally deleting the branch, or with whenChecksPass merges once the checks pass: the service does it where it can, else Ramu waits and merges, so never wait or poll for checks yourself. Waits for the person outside Full access.',
     {
-      method: z.enum(['merge', 'squash', 'rebase']),
+      // Optional in the schema so a call without it reaches the handler, which names the missing field in a line an
+      // agent can act on, instead of the protocol's validation dump.
+      method: z.enum(['merge', 'squash', 'rebase']).optional(),
       deleteBranch: z.boolean().optional(),
       whenChecksPass: z.boolean().optional(),
     },
-    (args: { method: 'merge' | 'squash' | 'rebase'; deleteBranch?: boolean; whenChecksPass?: boolean }) => ({
-      kind: 'action',
-      action: {
-        kind: args.whenChecksPass ? 'auto-merge' : 'merge',
-        method: args.method,
-        deleteBranch: args.deleteBranch ?? false,
-      },
-    }),
+    (args: { method?: 'merge' | 'squash' | 'rebase'; deleteBranch?: boolean; whenChecksPass?: boolean }) => {
+      if (!args.method) throw new Error(MISSING_MERGE_METHOD)
+      return {
+        kind: 'action',
+        action: {
+          kind: args.whenChecksPass ? 'auto-merge' : 'merge',
+          method: args.method,
+          deleteBranch: args.deleteBranch ?? false,
+        },
+      }
+    },
   )
   write(
     'pull_request_state',
@@ -950,6 +957,12 @@ export function registerPullRequestTools(
     kind: 'rerun-checks',
   }))
 }
+
+const MISSING_MERGE_METHOD =
+  'Missing method: pass method "merge", "squash" or "rebase" (pull_request_view lists the allowed ones).'
+
+const missingOpenFields = (title: string | undefined, body: string | undefined) =>
+  `Missing ${[!title && 'title', !body && 'body'].filter(Boolean).join(' and ')}: pass a title and a body saying what changed and how it was tested.`
 
 /** Where a line an outdated thread was written on sits in the pull request's head; null when it cannot be found. */
 async function currentLine(cwd: string, path: string, line: number, from: string, head: string) {

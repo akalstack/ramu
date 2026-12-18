@@ -16,7 +16,19 @@ import { clipText } from '@ramu/shared/text'
 import { settingsNames, useModelSets } from './models/ModelSets'
 import { useUsage } from './settings/Usage'
 import { providerName } from '@ramu/shared/providers/providers'
-import { ChevronRight, CircleDot, FolderClosed, GitBranch, Laptop, Network, Settings, Sparkles, X } from '@/icons'
+import {
+  ChevronRight,
+  CircleDot,
+  FolderClosed,
+  FolderPlus,
+  GitBranch,
+  Laptop,
+  Network,
+  Plus,
+  Settings,
+  Sparkles,
+  X,
+} from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { START_CHIP_CLASS } from '@/components/button-classes'
 import { Spinner } from '@/components/ui/spinner'
@@ -52,6 +64,7 @@ import { ramu } from './ipc'
 import { ownHostId } from './hosts'
 import { Menu } from './Menu'
 import { RunOnMenu } from './workspace/RunOnMenu'
+import { StartBar } from './workspace/StartBar'
 import { Combobox } from '@/components/combobox'
 import { StartMark } from '@/components/start-mark'
 import { startMark } from '@ramu/shared/startMark'
@@ -158,6 +171,7 @@ function takeThreadRequest(host: string, projectId: string, composing: string | 
 
 /** A choice that starts in No project and asks the agent to create the project. */
 const NEW_PROJECT = '__new-project__'
+const ADD_PROJECT = '__add-project__'
 export function titleFrom(prompt: string): string {
   const line = prompt.trim().split('\n')[0]!.trim()
   if (line.length <= 60) return line
@@ -351,6 +365,16 @@ export function NewThread({
   const host = useHost()
   const runtime = useHostRuntime()
   const addProject = useAddProject()
+  // The picker's "Add project…": registers the folder and selects it for the thread about to start. It never opens
+  // the project or turns an existing chat into a thread.
+  const pickerAdd = useAddProject(undefined, {
+    onAdded: (id) => {
+      setStartingNew(false)
+      rememberDraftDestination(id, hostStorageFor(host.id))
+      carryMessage()
+      onProjectChange(id)
+    },
+  })
   const [folderOver, setFolderOver] = useState(false)
   const auto = projectId === AUTO_PROJECT
   // Start something new: the next message starts in No project and asks the agent to create the project.
@@ -1060,7 +1084,19 @@ export function NewThread({
   const projectOptions = [
     { value: AUTO_PROJECT, label: t('Choose for me') },
     ...ws.projects.map((p) => ({ value: p.id, label: p.name, icon: <ProjectIcon project={p} size={16} /> })),
-    { value: NEW_PROJECT, label: t('New project…') },
+    {
+      value: NEW_PROJECT,
+      label: t('New project…'),
+      icon: <FolderPlus size={16} />,
+      title: t('Create a new project from scratch'),
+    },
+    {
+      value: ADD_PROJECT,
+      label: t('Add project…'),
+      icon: <Plus size={16} />,
+      title: t('Use a folder or repository that already exists on this host'),
+      disabled: pickerAdd.busy,
+    },
     // Work outside every project is the rare case, so it comes last.
     { value: NO_PROJECT, label: t('No project') },
   ]
@@ -1381,155 +1417,159 @@ export function NewThread({
                 )}
                 {error && <StartNotice tone="bad">{error}</StartNotice>}
               </div>
-              <div className="start-chips-row flex min-w-0 items-start gap-0.5">
-                <div className="start-context flex min-w-0 flex-1 flex-wrap items-center gap-0.5">
-                  {/* Switching hosts opens New thread on that host's projects, so the thread starts there. An away
-                      host still opens: the new thread waits on this device and starts there once it is back. */}
-                  <RunOnMenu
-                    className={CHIP}
-                    onPick={(c) => void runOn(c)}
-                    unavailable={(c) =>
-                      !c.local && c.status !== 'connected' && !canOpenOffline(c.status) ? t('Offline') : null
+              <StartBar
+                trailing={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon flex-none justify-center tray-settings"
+                    aria-label={t('Thread settings')}
+                    onClick={() =>
+                      window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'git' } }))
                     }
-                    extra={sshItems}
-                  />
-                  <Combobox
-                    label={t('Project')}
-                    searchPlaceholder={t('Search projects…')}
-                    value={startingNew ? NEW_PROJECT : auto ? AUTO_PROJECT : (project?.id ?? NO_PROJECT)}
-                    // A chosen project shows its own icon; Auto, No project and a new one the folder.
-                    icon={!auto && !startingNew && project ? undefined : <FolderClosed size={13} />}
-                    bare
-                    className={`${CHIP} max-w-[220px]`}
-                    options={projectOptions}
-                    onChange={(id) => {
-                      if (id === NEW_PROJECT) return setStartingNew(true)
-                      setStartingNew(false)
-                      // The pick survives a restart with the draft, until that draft is sent.
-                      rememberDraftDestination(id, hostStorageFor(host.id))
-                      carryMessage()
-                      onProjectChange(id)
-                    }}
-                  />
-                  {!general && (
-                    <Menu
-                      label={t('Where the work happens')}
-                      className={CHIP}
-                      icon={
-                        <>
-                          <current.Icon size={13} />{' '}
-                          <span className="chip-label">{existingWorkspace ? current.label : t(current.label)}</span>
-                        </>
-                      }
-                      items={[
-                        ...MODES.map((m) => ({
-                          key: m.id,
-                          disabled: m.id === 'worktree' && Boolean(options.data?.worktreeUnavailable),
+                  >
+                    <Settings size={14} />
+                  </Button>
+                }
+              >
+                {/* Switching hosts opens New thread on that host's projects, so the thread starts there. An away
+                      host still opens: the new thread waits on this device and starts there once it is back. */}
+                <RunOnMenu
+                  className={CHIP}
+                  onPick={(c) => void runOn(c)}
+                  unavailable={(c) =>
+                    !c.local && c.status !== 'connected' && !canOpenOffline(c.status) ? t('Offline') : null
+                  }
+                  extra={sshItems}
+                />
+                <Combobox
+                  label={t('Project')}
+                  searchPlaceholder={t('Search projects…')}
+                  value={startingNew ? NEW_PROJECT : auto ? AUTO_PROJECT : (project?.id ?? NO_PROJECT)}
+                  // A chosen project shows its own icon; Auto, No project and a new one the folder.
+                  icon={!auto && !startingNew && project ? undefined : <FolderClosed size={13} />}
+                  bare
+                  className={`${CHIP} max-w-[220px]`}
+                  options={projectOptions}
+                  onChange={(id) => {
+                    if (id === NEW_PROJECT) return setStartingNew(true)
+                    if (id === ADD_PROJECT) return void pickerAdd.add()
+                    setStartingNew(false)
+                    // The pick survives a restart with the draft, until that draft is sent.
+                    rememberDraftDestination(id, hostStorageFor(host.id))
+                    carryMessage()
+                    onProjectChange(id)
+                  }}
+                />
+                {!general && (
+                  <Menu
+                    label={t('Where the work happens')}
+                    className={CHIP}
+                    icon={
+                      <>
+                        <current.Icon size={13} />{' '}
+                        <span className="chip-label">{existingWorkspace ? current.label : t(current.label)}</span>
+                      </>
+                    }
+                    items={[
+                      ...MODES.map((m) => ({
+                        key: m.id,
+                        disabled: m.id === 'worktree' && Boolean(options.data?.worktreeUnavailable),
+                        label: (
+                          <>
+                            <m.Icon size={14} />
+                            <span>
+                              {t(m.id === 'worktree' ? worktreeLabel(repos.length) : m.label)}
+                              <span className="muted text-muted-foreground block block">{t(m.hint)}</span>
+                            </span>
+                          </>
+                        ),
+                        onSelect: () => {
+                          workspaceDraft.choose({ mode: m.id, branch: workspaceDraft.choice.branch })
+                        },
+                      })),
+                      // The new worktrees' branch names, bases and paths, shown above the message box until closed.
+                      ...(mode === 'worktree' && !workspaceId
+                        ? [
+                            {
+                              key: 'worktree-details',
+                              label: (
+                                <>
+                                  <ChevronRight size={14} />
+                                  <span>{t('Worktree details…')}</span>
+                                </>
+                              ),
+                              onSelect: () => setWorktreeDetails(true),
+                            },
+                          ]
+                        : []),
+                      ...ws.workspaces
+                        .filter((w) => w.projectId === projectId)
+                        .map((w) => ({
+                          key: w.id,
                           label: (
                             <>
-                              <m.Icon size={14} />
-                              <span>
-                                {t(m.id === 'worktree' ? worktreeLabel(repos.length) : m.label)}
-                                <span className="muted text-muted-foreground block block">{t(m.hint)}</span>
+                              <GitBranch size={14} />
+                              <span className="menu-label [.chat-switch-menu_&]:flex-1 [.chat-switch-menu_&]:max-w-[none] [.chat-switch-menu_&]:leading-[18px] [.chat-switch-menu_&]:font-medium [.chat-switch-menu_&]:min-w-0 [.dropdown-menu_&]:min-w-0 [.dropdown-menu_&]:max-w-[none] [.dropdown-menu_&]:whitespace-nowrap [.project-switch-menu_&]:max-w-[none] [.project-switch-menu_&]:leading-[18px] [.project-switch-menu_&]:font-medium [.project-switch-menu_&]:min-w-0 [.project-switch-menu_&_.block]:max-w-[none] [.project-switch-menu_&_.block]:overflow-hidden [.project-switch-menu_&_.block]:text-ellipsis [.project-switch-menu_&_.block]:whitespace-nowrap [.project-switch-menu_&_.block]:m-[2px_0_0] [.project-switch-menu_&_.block]:text-caption [.project-switch-menu_&_.block]:leading-[16px] [.project-switch-menu_&_.block]:font-normal [.project-switch-menu_&_.block]:text-muted-foreground [.chat-switch-menu_&_.block]:overflow-hidden [.chat-switch-menu_&_.block]:text-ellipsis [.chat-switch-menu_&_.block]:whitespace-nowrap [.chat-switch-menu_&_.block]:m-[2px_0_0] [.chat-switch-menu_&_.block]:text-caption [.chat-switch-menu_&_.block]:leading-[16px] [.chat-switch-menu_&_.block]:font-normal [.chat-switch-menu_&_.block]:text-muted-foreground max-w-[220px] overflow-hidden text-ellipsis">
+                                {w.name}
+                                <span className="muted text-muted-foreground block block">
+                                  {w.branch ?? t('Existing isolated worktree')}
+                                </span>
                               </span>
                             </>
                           ),
                           onSelect: () => {
-                            workspaceDraft.choose({ mode: m.id, branch: workspaceDraft.choice.branch })
+                            workspaceDraft.choose({ mode: 'worktree', workspaceId: w.id, name: w.name })
                           },
                         })),
-                        // The new worktrees' branch names, bases and paths, shown above the message box until closed.
-                        ...(mode === 'worktree' && !workspaceId
-                          ? [
-                              {
-                                key: 'worktree-details',
-                                label: (
-                                  <>
-                                    <ChevronRight size={14} />
-                                    <span>{t('Worktree details…')}</span>
-                                  </>
-                                ),
-                                onSelect: () => setWorktreeDetails(true),
-                              },
-                            ]
-                          : []),
-                        ...ws.workspaces
-                          .filter((w) => w.projectId === projectId)
-                          .map((w) => ({
-                            key: w.id,
-                            label: (
-                              <>
-                                <GitBranch size={14} />
-                                <span className="menu-label [.chat-switch-menu_&]:flex-1 [.chat-switch-menu_&]:max-w-[none] [.chat-switch-menu_&]:leading-[18px] [.chat-switch-menu_&]:font-medium [.chat-switch-menu_&]:min-w-0 [.dropdown-menu_&]:min-w-0 [.dropdown-menu_&]:max-w-[none] [.dropdown-menu_&]:whitespace-nowrap [.project-switch-menu_&]:max-w-[none] [.project-switch-menu_&]:leading-[18px] [.project-switch-menu_&]:font-medium [.project-switch-menu_&]:min-w-0 [.project-switch-menu_&_.block]:max-w-[none] [.project-switch-menu_&_.block]:overflow-hidden [.project-switch-menu_&_.block]:text-ellipsis [.project-switch-menu_&_.block]:whitespace-nowrap [.project-switch-menu_&_.block]:m-[2px_0_0] [.project-switch-menu_&_.block]:text-caption [.project-switch-menu_&_.block]:leading-[16px] [.project-switch-menu_&_.block]:font-normal [.project-switch-menu_&_.block]:text-muted-foreground [.chat-switch-menu_&_.block]:overflow-hidden [.chat-switch-menu_&_.block]:text-ellipsis [.chat-switch-menu_&_.block]:whitespace-nowrap [.chat-switch-menu_&_.block]:m-[2px_0_0] [.chat-switch-menu_&_.block]:text-caption [.chat-switch-menu_&_.block]:leading-[16px] [.chat-switch-menu_&_.block]:font-normal [.chat-switch-menu_&_.block]:text-muted-foreground max-w-[220px] overflow-hidden text-ellipsis">
-                                  {w.name}
-                                  <span className="muted text-muted-foreground block block">
-                                    {w.branch ?? t('Existing isolated worktree')}
-                                  </span>
-                                </span>
-                              </>
-                            ),
-                            onSelect: () => {
-                              workspaceDraft.choose({ mode: 'worktree', workspaceId: w.id, name: w.name })
+                      ...(existingWorkspace
+                        ? [
+                            {
+                              key: 'rename-workspace',
+                              label: t('Rename workspace…'),
+                              disabled: busy || host.status !== 'connected',
+                              onSelect: () =>
+                                setRenamingWorkspace({
+                                  host: host.id,
+                                  project: projectId,
+                                  openedOn: activeHost,
+                                  workspace: existingWorkspace,
+                                }),
                             },
-                          })),
-                        ...(existingWorkspace
-                          ? [
-                              {
-                                key: 'rename-workspace',
-                                label: t('Rename workspace…'),
-                                disabled: busy || host.status !== 'connected',
-                                onSelect: () =>
-                                  setRenamingWorkspace({
-                                    host: host.id,
-                                    project: projectId,
-                                    openedOn: activeHost,
-                                    workspace: existingWorkspace,
-                                  }),
-                              },
-                            ]
-                          : []),
-                      ]}
-                    />
-                  )}
-                  {!general && issues.length > 0 && (
-                    <Combobox
-                      label={t('Start from an issue')}
-                      searchPlaceholder={t('Search issues…')}
-                      value={issue ? issueValue(issue) : ''}
-                      icon={<CircleDot size={13} />}
-                      bare
-                      className={`${CHIP} max-w-[260px]`}
-                      title={issue?.title}
-                      disabled={busy}
-                      options={[
-                        { value: '', label: t('No issue') },
-                        ...issues.map((entry) => ({
-                          value: issueValue(entry),
-                          label: `${repos.length > 1 ? `${entry.repoName} ` : ''}#${entry.number} ${entry.title}`,
-                        })),
-                      ]}
-                      onChange={(value) => void pickIssue(value)}
-                      note={
-                        truncatedIssues.length
-                          ? t('Showing the {0} most recently updated open issues of {1}', {
-                              '0': String(ISSUE_CHOICES),
-                              '1': truncatedIssues.join(', '),
-                            })
-                          : undefined
-                      }
-                    />
-                  )}
-                </div>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon flex-none justify-center tray-settings"
-                  aria-label={t('Thread settings')}
-                  onClick={() => window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'git' } }))}
-                >
-                  <Settings size={14} />
-                </Button>
-              </div>
+                          ]
+                        : []),
+                    ]}
+                  />
+                )}
+                {!general && issues.length > 0 && (
+                  <Combobox
+                    label={t('Start from an issue')}
+                    searchPlaceholder={t('Search issues…')}
+                    value={issue ? issueValue(issue) : ''}
+                    icon={<CircleDot size={13} />}
+                    bare
+                    className={`${CHIP} max-w-[260px]`}
+                    title={issue?.title}
+                    disabled={busy}
+                    options={[
+                      { value: '', label: t('No issue') },
+                      ...issues.map((entry) => ({
+                        value: issueValue(entry),
+                        label: `${repos.length > 1 ? `${entry.repoName} ` : ''}#${entry.number} ${entry.title}`,
+                      })),
+                    ]}
+                    onChange={(value) => void pickIssue(value)}
+                    note={
+                      truncatedIssues.length
+                        ? t('Showing the {0} most recently updated open issues of {1}', {
+                            '0': String(ISSUE_CHOICES),
+                            '1': truncatedIssues.join(', '),
+                          })
+                        : undefined
+                    }
+                  />
+                )}
+              </StartBar>
             </ComposerTray>
           )}
           <Composer

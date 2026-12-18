@@ -187,3 +187,23 @@ it('reads every question’s answers in one pass as it would each alone', () => 
   expect(states.get('two')).toMatchObject({ outcome: 'declined', waiting: false })
   expect(states.get('three')).not.toHaveProperty('outcome')
 })
+
+it('drops a failed Ramu call the agent repeated successfully, but keeps one that stayed failed', () => {
+  const call = (id: string, name = 'mcp__ramu__pull_request_merge') => ({
+    kind: 'tool-use',
+    toolUseId: id,
+    name,
+    summary: '',
+  })
+  const result = (id: string, isError: boolean) => ({ kind: 'tool-result', toolUseId: id, isError, summary: 'x' })
+  const ids = (events: unknown[]) =>
+    toBlocks(events as AgentEvent[]).flatMap((block) =>
+      block.kind === 'tools' ? block.tools.map((tool) => tool.toolUseId) : [],
+    )
+  expect(ids([call('a'), result('a', true), call('b'), result('b', false)])).toEqual(['b'])
+  expect(ids([call('a'), result('a', true), call('b'), result('b', true)])).toEqual(['a', 'b'])
+  // Another tool in between is not a retry.
+  expect(
+    ids([call('a'), result('a', true), call('c', 'mcp__ramu__pull_request_view'), call('b'), result('b', false)]),
+  ).toEqual(['a', 'c', 'b'])
+})
