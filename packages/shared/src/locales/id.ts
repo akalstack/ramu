@@ -1536,6 +1536,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This pull request has new commits since you loaded it. Load them, look them over, and submit again.':
     'Pull request ini punya commit baru sejak kamu memuatnya. Muat, periksa, lalu kirim lagi.',
   'Merge conflict on {0}': 'Konflik merge di {0}',
+  'Checks passed on {0}': 'Pemeriksaan lolos di {0}',
+  'Merge did not happen on {0}': 'Merge tidak terjadi di {0}',
   'Removed from the merge queue: {0}': 'Dikeluarkan dari antrean merge: {0}',
   'Pull request {0} was merged': 'Pull request {0} sudah di-merge',
   'Replies to your review on {0}': 'Balasan untuk review kamu di {0}',

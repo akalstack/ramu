@@ -114,6 +114,8 @@ export class MergeWaits {
   updated: (wait: MergeWait) => void = () => {}
   /** Set by the server: Ramu merged, so the lists are read again and the merge commit's CI is followed. */
   merged: (place: MergePlace, url: string, baseBranch: string) => void = () => {}
+  /** Set by the server: a held merge stopped for a reason other than failing checks, so the thread is told why. */
+  gaveUp: (place: MergePlace, url: string, note: MergeWaitNote) => void = () => {}
 
   private list(): Kept[] {
     return this.workspace.getAppState<Kept[]>(KEY, [])
@@ -221,7 +223,9 @@ export class MergeWaits {
     this.nextPoll = this.now() + INTERVAL
     this.running = (async () => {
       for (const kept of this.list().filter((entry) => entry.state === 'waiting'))
-        await this.check(kept).catch((error: unknown) => console.error('Merge when checks pass:', kept.url, error))
+        await this.check(kept, true).catch((error: unknown) =>
+          console.error('Merge when checks pass:', kept.url, error),
+        )
     })().finally(() => {
       this.running = null
     })
@@ -229,7 +233,7 @@ export class MergeWaits {
   }
 
   /** Reads the pull request once and merges, keeps waiting or stops. */
-  private async check(kept: Kept): Promise<MergeWait> {
+  private async check(kept: Kept, wake = false): Promise<MergeWait> {
     const cwd = this.checkout(kept)
     // A read that fails says nothing about the pull request: keep waiting.
     const read = cwd ? await forge.pullRequestStatus(cwd, kept.url, true).catch(() => null) : null
@@ -276,6 +280,9 @@ export class MergeWaits {
     if (this.find(kept.url)?.id === kept.id) {
       this.keep(kept.url, next.state === 'merged' ? null : next)
       this.updated(publicWait(next))
+      // Failing checks reach the thread through the watch; a wait that gave up when asked is told to its caller.
+      if (wake && next.state === 'failed' && next.note.text !== MERGE_WAIT.failing)
+        this.gaveUp(kept, kept.url, next.note)
     }
     return publicWait(next)
   }

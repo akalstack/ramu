@@ -42,6 +42,7 @@ vi.mock('../src/workspace/forge', () => ({
 
 let db: Db, ws: Workspace, service: PullRequestWatchService
 let session: AgentSessionInfo
+let goal: { status: string } | null
 let archived: boolean, paused: boolean, gone: boolean
 let pr: PullRequestInfo
 let enqueue: ReturnType<typeof vi.fn>
@@ -71,6 +72,7 @@ beforeEach(() => {
   db = openDb(':memory:')
   ws = new Workspace(db, '/tmp/ramu-pr-watch-test')
   archived = paused = gone = false
+  goal = null
   session = { id: 'session', taskId: 'task', state: 'idle', covers: ['/repo'], parentId: null } as AgentSessionInfo
   vi.spyOn(ws, 'listTasks').mockImplementation(
     () =>
@@ -92,6 +94,7 @@ beforeEach(() => {
     queuePaused: () => paused,
     enqueueBackground: enqueue,
     wakeBackground: vi.fn(),
+    getGoal: () => goal,
   } as unknown as AgentService
   pr = {
     number: 7,
@@ -317,7 +320,8 @@ describe('persistent PR watches', () => {
     await service.tick(60_000)
     pr.checks[0]!.state = 'failure'
     await service.tick(120_000)
-    expect(enqueue).toHaveBeenCalledTimes(2)
+    // The failure, the pass that followed it, and the failure again.
+    expect(enqueue).toHaveBeenCalledTimes(3)
   })
 
   it('rejects a foreign thread or a PR that changed since the UI loaded', async () => {
@@ -711,6 +715,86 @@ describe('merge state on a watched pull request', () => {
   })
 })
 
+describe('checks turning green', () => {
+  const green = (...states: Array<'pending' | 'failure' | 'success'>) => {
+    pr.checks = states.map((state, i) => ({ name: `c${i}`, state, url: null }))
+  }
+  const greens = () =>
+    enqueue.mock.calls.filter((call) => (call[3] as { title: string }).title === 'Checks passed on {0}')
+
+  it('wakes the thread once when running checks all pass, and not again after a restart', async () => {
+    green('pending')
+    await watch()
+    await service.pollNow()
+    expect(greens()).toHaveLength(0)
+    green('success')
+    await service.pollNow()
+    expect(greens()).toHaveLength(1)
+    expect(greens()[0]![1]).toContain('Checks passed on PR #7')
+    await service.pollNow()
+    await service.stop()
+    service = createService()
+    await service.pollNow()
+    expect(greens()).toHaveLength(1)
+  })
+
+  it('tells again only after a new cycle of running or failing checks', async () => {
+    green('pending')
+    await watch()
+    await service.pollNow()
+    green('success')
+    await service.pollNow()
+    pr.headCommit = 'sha2'
+    green('failure')
+    await service.pollNow()
+    green('success')
+    await service.pollNow()
+    expect(greens()).toHaveLength(2)
+  })
+
+  it('says nothing about checks that were green when first read', async () => {
+    green('success')
+    await watch()
+    await service.pollNow()
+    expect(greens()).toHaveLength(0)
+  })
+
+  it('leaves a pull request with a held merge to the merge, and a goal to its own resume', async () => {
+    green('pending')
+    await watch()
+    await service.pollNow()
+    service.holdsMerge = () => true
+    green('success')
+    await service.pollNow()
+    expect(greens()).toHaveLength(0)
+    service.holdsMerge = () => false
+    goal = { status: 'active' }
+    green('pending')
+    await service.pollNow()
+    green('success')
+    await service.pollNow()
+    expect(greens()).toHaveLength(0)
+  })
+
+  it('holds the wake while the thread is stopped', async () => {
+    green('pending')
+    await watch()
+    await service.pollNow()
+    green('success')
+    session.state = 'stopped'
+    await service.pollNow()
+    expect(greens()).toHaveLength(0)
+  })
+
+  it('tells the thread once why a held merge did not happen', async () => {
+    await watch()
+    service.mergeGaveUp('/repo', pr.url, '7', 'it is behind its base branch.')
+    expect(enqueue).toHaveBeenCalledTimes(1)
+    expect(enqueue.mock.calls[0]![1]).toContain('Merge of PR #7 did not happen: it is behind its base branch.')
+    expect(enqueue.mock.calls[0]![3]).toMatchObject({ title: 'Merge did not happen on {0}' })
+  })
+})
+
 describe('fixing checks until green', () => {
   const sent = () => enqueue.mock.calls.map((call) => call[1] as string)
   /** A push by the agent: a new commit with these checks failing. */
@@ -741,7 +825,8 @@ describe('fixing checks until green', () => {
     await service.tick(300_000)
     expect(state()).toMatchObject({ state: 'watching', attempts: 0 })
     await pushed('f', ['Build'], 360_000)
-    expect(enqueue).toHaveBeenCalledTimes(4)
+    // Three fix messages, the stop, and the thread is told once when the checks pass.
+    expect(enqueue).toHaveBeenCalledTimes(5)
   })
 
   it('stops after five fixes of different checks, and pending checks do not count as green', async () => {
