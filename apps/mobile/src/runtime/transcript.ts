@@ -1,5 +1,7 @@
 import { approvalInThread, approvalView } from '@ramu/shared/approvalCard'
 import { messageIds, newMessageId } from '@ramu/shared/chat/messageIds'
+import { emptyToolInput, stripToolErrorTag } from '@ramu/shared/chat/toolFailure'
+import { retriedFailures } from '@ramu/shared/chat/toolRetries'
 import { toolInputText, toolOutput } from '@ramu/shared/chat/toolLog'
 import { mcpToolWords } from '@ramu/shared/chat/mcpToolWords'
 import { commandLine } from '@ramu/shared/chat/commandLine'
@@ -195,9 +197,11 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
   const { cardCalls, pairedGoals } = ramuPairedCalls(events)
   const ownPlace = (e: Extract<AgentEvent, { kind: 'tool-use' }>) =>
     cardCalls.has(e.toolUseId) || agentCalls.has(e.toolUseId)
+  const retried = retriedFailures(events)
   const visibleTools = new Set<string>()
   for (const e of events) {
     if (e.agentId || e.kind !== 'tool-use') continue
+    if (retried.has(e.toolUseId)) continue
     const result = results.get(`:${e.toolUseId}`)
     const failedCall = result ? result.isError : e.status === 'failed'
     if (ownPlace(e) && !failedCall) continue
@@ -408,6 +412,8 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
     else if (e.kind === 'tool-use') {
       const result = results.get(`:${e.toolUseId}`)
       const failedCall = result ? result.isError : e.status === 'failed'
+      // A failed call the agent repeated successfully is the repeat's row, as on desktop.
+      if (retried.has(e.toolUseId)) return
       // As on desktop, a call represented by its own rendered card uses that card as its row; a failed call stays.
       if (ownPlace(e) && !failedCall) return
       const matched = toolApprovals.get(e.toolUseId)
@@ -454,10 +460,10 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
               index < movedOn
               ? 'completed'
               : 'in_progress',
-        detail: result?.summary,
+        detail: result?.summary && stripToolErrorTag(result.summary),
         ...(tool.cleared !== undefined ? { cleared: tool.cleared } : {}),
-        input: toolInputText(tool.input, kind === 'execute'),
-        output: toolOutput(result?.content ?? tool.content, result?.summary),
+        input: emptyToolInput(tool.input) ? undefined : toolInputText(tool.input, kind === 'execute'),
+        output: toolOutput(result?.content ?? tool.content, result?.summary && stripToolErrorTag(result.summary)),
         ...toolImages(result?.content ?? tool.content, file),
         ...(matched ? { approval: toToolApproval(matched) } : {}),
       })

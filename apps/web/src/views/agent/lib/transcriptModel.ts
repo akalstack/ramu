@@ -239,7 +239,11 @@ function extend(
   for (const event of [...removed, ...added]) {
     if (sideOutput(event)) continue
     if (!EXTENDING.has(event.kind)) return null
+    // A failure can make the call before it a false start, or a retry of its own.
+    if (event.kind === 'tool-result' && (event.isError || event.status === 'failed')) return null
+    if (event.kind === 'tool-use' && event.status === 'failed') return null
     if (event.kind === 'tool-use') {
+      if (previousCallFailed(previous.events)) return null
       // A call that may pair with a card or goal event, or one an approval names, changes rows other than its own.
       if (ramuToolMayHaveCard(event) || facts.agentCalls.has(event.toolUseId) || facts.askedCalls.has(event.toolUseId))
         return null
@@ -433,5 +437,16 @@ function sameTurn(a: Turn, b: Turn): boolean {
     a.endedAt === b.endedAt &&
     sameItems(a.items, b.items) &&
     sameItems(a.resumes, b.resumes)
+  )
+}
+
+/** Whether the last call made so far had failed, so a call joining may be its retry. */
+const previousCallFailed = (events: readonly AgentEvent[]): boolean => {
+  const last = events.findLast((event) => event.kind === 'tool-use' && !event.agentId)
+  return (
+    !!last &&
+    last.kind === 'tool-use' &&
+    (last.status === 'failed' ||
+      events.some((event) => event.kind === 'tool-result' && event.toolUseId === last.toolUseId && event.isError))
   )
 }

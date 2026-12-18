@@ -381,7 +381,7 @@ const ToolCall = memo(function ToolCall({
   const t = normalizeToolUse(rawTool)
   const r = results.get(t.toolUseId)
   const shown = toolRow(t, r, cwd, active)
-  const { toolRunning, summary, row, file, line, code } = shown
+  const { toolRunning, summary, file, line, code } = shown
   const failed = failedResult(t, r)
   const queued = toolRunning ? queuedCall(hold, t.toolUseId) : null
   const movable = !!onBackground && t.name === 'Bash' && toolRunning && !queued
@@ -440,7 +440,7 @@ const ToolCall = memo(function ToolCall({
             {translate(approvalInfo.markLabel)}
           </span>
         )}
-        {model.state === 'failed' && !toolRunning && !row && <ToolRefusal output={r?.summary} />}
+        {model.state === 'failed' && !toolRunning && <ToolRefusal output={r?.summary} />}
         {queued && (
           <span
             className="tool-state text-caption flex-none text-muted-foreground"
