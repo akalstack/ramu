@@ -11516,6 +11516,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Install a community plugin?': 'Pasang plugin komunitas?',
   'Install anyway': 'Tetap pasang',
   'Installed plugins': 'Plugin terpasang',
+  'Claude Code': 'Claude Code',
+  'Plugins Claude Code has on this host. Adding one runs the claude command shown, only when you click.':
+    'Plugin yang dimiliki Claude Code di host ini. Menambahkan plugin menjalankan perintah claude yang ditampilkan, hanya saat Anda mengklik.',
+  'Runs on this host:': 'Dijalankan di host ini:',
+  'Add marketplace': 'Tambah marketplace',
+  'Ramu plugins for Claude Code': 'Plugin Ramu untuk Claude Code',
   'Issues and projects': 'Issue dan proyek',
   'It adds nothing Ramu runs.': 'Plugin ini tidak menambahkan apa pun yang dijalankan Ramu.',
   'It asks for more than before; review what changes.':
