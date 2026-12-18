@@ -20,6 +20,8 @@ import { useComputers } from '../workspace/computers'
 import { useHost } from '../workspace/HostProvider'
 import { useHostSelection } from '../workspace/HostSelection'
 import { RunOnMenu } from '../workspace/RunOnMenu'
+import { StartBar } from '../workspace/StartBar'
+import { ComposerTray } from '../composer/ComposerTray'
 import { reducedMotion } from '../workspace/panelMotion'
 import type { StartingThread } from '../workspace/startingThreads'
 import { beginChat } from './beginChat'
@@ -143,6 +145,19 @@ export function ChatStart() {
           <div className={`m-auto flex w-full max-w-[720px] flex-col gap-4 pb-[10vh] ${START_COMPOSER_CLASS}`}>
             <ChatGreeting />
             <ComposerStack ref={box} className="chat-composer-glide">
+              <ComposerTray className="start-chips">
+                <StartBar>
+                  {/* The same bar New thread has above its box: the host the chat runs on, offline hosts and those with chats turned off greyed. A chat has no project, so no project chip. */}
+                  <RunOnMenu
+                    className={START_CHIP_CLASS}
+                    onPick={(computer) => runOn(computer.id)}
+                    unavailable={(computer) => {
+                      const block = chatHostBlock(computer.status === 'connected', inAppOn(computer.id))
+                      return block === 'offline' ? t('Offline') : block === 'chats-off' ? t('Chats off') : null
+                    }}
+                  />
+                </StartBar>
+              </ComposerTray>
               <Composer
                 autoFocus
                 value={prompt}
@@ -163,15 +178,6 @@ export function ChatStart() {
                 submitLabel="Send"
               />
             </ComposerStack>
-            {/* Like New thread's: the host the chat runs on, offline hosts and those with chats turned off greyed. */}
-            <RunOnMenu
-              className={`${START_CHIP_CLASS} -mt-2 self-start`}
-              onPick={(computer) => runOn(computer.id)}
-              unavailable={(computer) => {
-                const block = chatHostBlock(computer.status === 'connected', inAppOn(computer.id))
-                return block === 'offline' ? t('Offline') : block === 'chats-off' ? t('Chats off') : null
-              }}
-            />
             {error && (
               <p role="alert" className="m-0 text-control text-bad">
                 {error}

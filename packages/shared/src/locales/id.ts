@@ -12267,4 +12267,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Blocked: {0}': 'Terhambat: {0}',
   'Resume the goal, or send a message with what it needs.': 'Lanjutkan goal, atau kirim pesan berisi yang dibutuhkan.',
   'Its goal is blocked': 'Goal-nya terhambat',
+  'Create a new project from scratch': 'Buat proyek baru dari nol',
+  'Use a folder or repository that already exists on this host': 'Pakai folder atau repositori yang sudah ada di host ini',
+  'Use a folder on {0}': 'Pakai folder di {0}',
 }

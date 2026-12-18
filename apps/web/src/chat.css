@@ -34,6 +34,10 @@
 .composer-tray.start-chips {
   flex-direction: column;
 }
+/* New chat with a single host has no chip to show, so no empty panel sits behind its box. */
+.composer-tray.start-chips:not(:has(.chip-btn)) {
+  display: none;
+}
 /* The box's notes sit above its chips in the same tray, divided from them by its line. Closed worktree details stay
    mounted but hidden, so only a shown note counts. */
 .start-notices:not(:has(> :not([hidden]))) {
