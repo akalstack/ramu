@@ -12,7 +12,7 @@ type StartupColors = { dark: StartupColor; light: StartupColor }
 
 /** Ramu Default, as styles.css draws it. */
 export const DEFAULT_STARTUP_COLORS: StartupColors = {
-  dark: { window: '#141416', mark: '#ededf0' },
+  dark: { window: '#09090b', mark: '#ededf0' },
   light: { window: '#f3f3f5', mark: '#111118' },
 }
 

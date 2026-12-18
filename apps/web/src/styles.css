@@ -8,18 +8,18 @@
  */
 :root {
   /* Navigation recedes on the window colour; content sits on a raised pane. */
-  --window: #141416;
-  --surface: #1b1b1e;
+  --window: #09090b;
+  --surface: #111113;
   --sidebar: var(--window);
-  --sunken: #171719;
-  --raised: #242427;
-  --raised-2: #202023;
+  --sunken: #0c0c0e;
+  --raised: #18181b;
+  --raised-2: #151517;
   /* The person's own message: the phone's grey, a step up from raised so it reads without a heavy outline. Derived, so
      an installed theme's bubble follows its raised surface as it does on the phone. */
   --bubble: color-mix(in srgb, var(--raised), rgb(var(--ink)) 2%);
   /* Filled-but-quiet surfaces (secondary buttons, muted blocks): raised on dark, tinted on light. */
   --subtle: var(--raised);
-  --code-bg: #222225;
+  --code-bg: #0c0c0f;
   /* Overlay ink: white over dark surfaces, near-black over light ones. Every translucent fill and line derives from it. */
   --ink: 255 255 255;
   --fill: rgb(var(--ink) / 0.05);

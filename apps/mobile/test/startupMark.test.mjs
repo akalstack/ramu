@@ -24,7 +24,7 @@ test('the launch image, the root view and the startup mark share the window colo
   // The phone palette's window colors, dark first, as src/theme/index.tsx defines them.
   const palette = readFileSync(new URL('../src/theme/index.tsx', import.meta.url), 'utf8')
   const [dark, light] = [...palette.matchAll(/^ {2}window: '(#[0-9a-f]{6})',$/gm)].map((match) => match[1])
-  assert.deepEqual([dark, light], ['#141416', '#f3f3f5'])
+  assert.deepEqual([dark, light], ['#09090b', '#f3f3f5'])
   assert.equal(splash.dark.backgroundColor, dark)
   assert.equal(splash.backgroundColor, light)
   assert.equal(config.expo.backgroundColor, dark)

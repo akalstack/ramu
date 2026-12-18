@@ -84,7 +84,7 @@ describe('startup colors', () => {
   })
 
   it('falls back to Ramu Default when nothing usable is saved', () => {
-    expect(firstFrame({})).toEqual({ appearance: 'dark', window: '#141416', mark: '#ededf0' })
-    expect(firstFrame({ [STARTUP_COLORS_KEY]: '{"dark":{"window":"url(x)"}}' }).window).toBe('#141416')
+    expect(firstFrame({})).toEqual({ appearance: 'dark', window: '#09090b', mark: '#ededf0' })
+    expect(firstFrame({ [STARTUP_COLORS_KEY]: '{"dark":{"window":"url(x)"}}' }).window).toBe('#09090b')
   })
 })

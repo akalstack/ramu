@@ -22,7 +22,7 @@ describe('theme on a phone', () => {
   it('maps surfaces, text and status roles and derives fills from the overlay ink', () => {
     const dark = mobilePalette(DEFAULT_DARK)
     expect(dark).toMatchObject({
-      window: '#141416',
+      window: '#09090b',
       surface: DEFAULT_DARK.colors.canvas,
       text: '#e6e6ea',
       text2: DEFAULT_DARK.colors.muted,
@@ -30,7 +30,7 @@ describe('theme on a phone', () => {
       run: DEFAULT_DARK.colors.accent,
       need: DEFAULT_DARK.colors.warn,
       ok: '#4cc77a',
-      code: '#222225',
+      code: '#0c0c0f',
     })
     expect(dark.fill).toBe('rgba(255,255,255,0.06)')
     expect(dark.badWash).toBe('rgba(255,111,102,0.1)')
