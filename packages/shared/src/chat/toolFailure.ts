@@ -11,7 +11,18 @@ const KNOWN_FAILURES: readonly (readonly [RegExp, string])[] = [
   [/This goal is already complete\. Start a new goal\./, 'Goal is already complete'],
   [/A chat takes no goal: goals belong to threads\./, 'Chats take no goal; the work goes to a thread'],
   [/This is a chat, not a thread: it has no work of its own/, 'A chat has no work of its own to finish'],
+  [/No such tool available/, 'Tool not loaded yet'],
+  [/Missing method\b/, 'Missing method'],
+  [/Missing title and body/, 'Missing title and body'],
+  [/Missing (?:title|body)\b/, 'Missing title or body'],
+  [/Invalid arguments for tool/, 'Missing required input'],
 ]
+
+/** A provider wraps a refusal in `<tool_use_error>`; the person reads the words, not the tag. */
+export const stripToolErrorTag = (output: string): string => output.replace(/<\/?tool_use_error>/g, '').trim()
+
+/** A call given nothing shows no Input section. */
+export const emptyToolInput = (input: string | undefined): boolean => !input || /^\s*(\{\s*\}|null)?\s*$/.test(input)
 
 /** The friendly line for a refusal Ramu's own tools are known to give, or null for anything else. */
 export function knownToolFailure(

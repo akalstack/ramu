@@ -1,5 +1,6 @@
 import { automaticCompactionOrigin } from '@ramu/shared/chat/compaction'
 import { ramuPairedCalls } from '@ramu/shared/chat/ramuTools'
+import { retriedFailures } from '@ramu/shared/chat/toolRetries'
 import { requestOutcomes } from '@ramu/shared/chat/questions'
 import { matchResolvedApprovals, type MatchedApproval } from '@ramu/shared/chat/resolvedApprovals'
 import type { AgentEvent } from '@ramu/shared/types'
@@ -21,6 +22,7 @@ function visibleToolsOf(events: AgentEvent[]): {
   agentCalls: Set<string>
   cardCalls: Set<string>
   pairedGoals: Set<AgentEvent>
+  retried: Set<string>
   visible: Set<string>
 } {
   const failed = new Set(
@@ -33,14 +35,16 @@ function visibleToolsOf(events: AgentEvent[]): {
     ),
   )
   const { cardCalls, pairedGoals } = ramuPairedCalls(events)
+  const retried = retriedFailures(events)
   const visible = new Set<string>()
   for (const event of events) {
     if (event.agentId && event.kind !== 'agent') continue
     if (event.kind !== 'tool-use') continue
+    if (retried.has(event.toolUseId)) continue
     if ((cardCalls.has(event.toolUseId) || agentCalls.has(event.toolUseId)) && !failed.has(event.toolUseId)) continue
     visible.add(event.toolUseId)
   }
-  return { failed, agentCalls, cardCalls, pairedGoals, visible }
+  return { failed, agentCalls, cardCalls, pairedGoals, retried, visible }
 }
 
 /** Resolved approvals matched to visible tool calls in `events`, keyed by `toolUseId`. */
@@ -63,7 +67,7 @@ export function toBlocks(events: AgentEvent[]): Block[] {
   const outcomes = requestOutcomes(events)
   const echoes = failureEchoes(events)
   const threadQuestions = foldThreadQuestions(events)
-  const { failed, agentCalls, cardCalls, pairedGoals, visible } = visibleToolsOf(events)
+  const { failed, agentCalls, cardCalls, pairedGoals, retried, visible } = visibleToolsOf(events)
   const { folded: foldedApprovals } = matchResolvedApprovals(events, visible)
   for (const event of events) {
     // A sub-agent's own output lives in its panel; its card stands for it here.
@@ -89,6 +93,8 @@ export function toBlocks(events: AgentEvent[]): Block[] {
     }
     // Background commands use their Bash row.
     if (event.kind === 'agent' && event.taskType === 'local_bash') continue
+    // A failed call the agent repeated successfully is the repeat's row.
+    if (event.kind === 'tool-use' && retried.has(event.toolUseId)) continue
     // Calls that produced a visible card in the transcript (started threads, inline UI, routines, questions, sub-agents)
     // use that card as their row; failed calls and calls without a card stay as compact tool rows.
     if (

@@ -1,5 +1,6 @@
 import { t as translate, useLanguage } from '../../../i18n'
 import { describeRamuTool, normalizeToolUse } from '@ramu/shared/chat/ramuTools'
+import { emptyToolInput, knownToolFailure, stripToolErrorTag } from '@ramu/shared/chat/toolFailure'
 import { toolInputText } from '@ramu/shared/chat/toolLog'
 import { ShadowPre } from './ShadowPre'
 import { ClampedText } from '@/components/clamped-text'
@@ -20,10 +21,14 @@ export function RamuToolBody({
 }) {
   useLanguage()
   const normalized = normalizeToolUse(tool)
-  const output = result?.summary?.trim()
   const failed = !!result && (result.isError || result.status === 'failed')
+  // A failure reads as a short line of what it means, not the provider's tag or the protocol's validation dump.
+  const output = failed
+    ? (knownToolFailure(result?.summary, translate) ?? stripToolErrorTag(result?.summary ?? ''))
+    : result?.summary?.trim()
   const shell = row.icon === 'terminal'
-  const inputText = (toolInputText(normalized.input, shell) ?? normalized.input)?.trim()
+  const rawInput = (toolInputText(normalized.input, shell) ?? normalized.input)?.trim()
+  const inputText = emptyToolInput(rawInput) ? undefined : rawInput
   return (
     <div className="tool-ramu">
       {row.facts.length > 0 && (
