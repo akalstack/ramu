@@ -3,6 +3,7 @@ import { boundedRevealOffset, type ScrollMetrics } from '../runtime/revealOffset
 import { LegendList, type LegendListProps, type LegendListRef } from '@legendapp/list/react-native'
 import { KeyboardAwareLegendList } from '@legendapp/list/keyboard'
 import { backHistory, goBackOrHome, screenTitles } from '../runtime/navigation'
+import { nativeMenu } from '../runtime/headerMenu'
 import {
   Children,
   createContext,
@@ -371,6 +372,44 @@ export function HeaderMenu({ label, onPress }: { label: string; actions: HeaderM
   return <HeaderButton icon={MoreHorizontal} label={label} onPress={onPress} />
 }
 
+/**
+ * A floating header's actions menu on iOS: UIKit's own menu opens from the button, as the toolbar menu does on the screens
+ * with a native bar, instead of a sheet. The menu only anchors to the button; nothing else takes its touches.
+ */
+function FloatingMenu({ label, actions }: { label: string; actions: HeaderMenuAction[] }) {
+  const { c } = useTheme()
+  const menu = nativeMenu(actions)
+  return (
+    <MenuView
+      actions={menu.actions}
+      onPressAction={({ nativeEvent }) => menu.run(nativeEvent.event)}
+      style={{ width: BAR, height: BAR }}
+    >
+      <View
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        style={{ width: BAR, height: BAR, alignItems: 'center', justifyContent: 'center' }}
+      >
+        <MoreHorizontal size={21} color={c.text} strokeWidth={1.9} />
+      </View>
+    </MenuView>
+  )
+}
+
+/** The right-hand items of a floating header: a `HeaderMenu` opens UIKit's menu on iOS and keeps its own action elsewhere. */
+function floatingItems(children: ReactNode): ReactNode[] {
+  return Children.toArray(children).flatMap<ReactNode>((child) => {
+    if (!isValidElement(child)) return [child]
+    if (child.type === Fragment) return floatingItems((child.props as { children?: ReactNode }).children)
+    if (Platform.OS === 'ios' && child.type === HeaderMenu) {
+      const props = child.props as { label: string; actions: HeaderMenuAction[] }
+      return [<FloatingMenu key={props.label} label={props.label} actions={props.actions} />]
+    }
+    return [child]
+  })
+}
+
 /** Groups bar buttons into one glass capsule, like the trailing items of an iOS 26 navigation bar. */
 function ButtonGroup({ children }: { children: ReactNode }) {
   if (!floatingChrome) return <View style={{ flexDirection: 'row', alignItems: 'center' }}>{children}</View>
@@ -526,7 +565,7 @@ function FloatingHeader({
         </View>
         {right && Children.count(right) ? (
           <Glass floating interactive radius={radius.full} style={{ height: BAR }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', height: BAR }}>{right}</View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', height: BAR }}>{floatingItems(right)}</View>
           </Glass>
         ) : null}
       </View>
