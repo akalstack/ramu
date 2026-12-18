@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { defineAdapter, npmLatest, runCli, selfUpdate } from '../adapter'
@@ -72,7 +72,7 @@ export function claudeSessionFollow(sessionId: string, from: string, to: string,
  */
 export function claudeAccount(env: NodeJS.ProcessEnv): { accountKey?: string; email?: string; tier?: string } {
   try {
-    const file = env.CLAUDE_CONFIG_DIR ? join(env.CLAUDE_CONFIG_DIR, '.claude.json') : join(homedir(), '.claude.json')
+    const file = claudeConfigFile(env)
     const account = JSON.parse(readFileSync(file, 'utf8'))?.oauthAccount
     // `auth status` says only `max` or `team`; the account's rate limit tier (`default_claude_max_20x`) tells Max from
     // Ultra, and its seat tier (`team_standard`, `team_premium`) tells a Team or Enterprise seat's type.
@@ -94,6 +94,36 @@ export function claudeAccount(env: NodeJS.ProcessEnv): { accountKey?: string; em
   } catch {
     return {}
   }
+}
+
+const claudeConfigFile = (env: NodeJS.ProcessEnv) =>
+  env.CLAUDE_CONFIG_DIR ? join(env.CLAUDE_CONFIG_DIR, '.claude.json') : join(homedir(), '.claude.json')
+
+/** Delays before `claudeAccount` is read again while a sign-in is still saving its profile. */
+export const CLAUDE_PROFILE_RETRY_MS = [300, 700, 1500]
+
+/**
+ * `claude auth login` stores the credentials first and the account's profile (email, UUIDs) a moment later, most
+ * visibly after a pasted code. A read in between says signed in with nobody behind it. When the config file was just
+ * written, ask again a few times, briefly, instead of reporting an anonymous login that stays so until the next check.
+ */
+export async function claudeAccountSettled(
+  env: NodeJS.ProcessEnv,
+  delays: readonly number[] = CLAUDE_PROFILE_RETRY_MS,
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+) {
+  let account = claudeAccount(env)
+  for (const delay of delays) {
+    if (account.email || account.accountKey) break
+    let recent = false
+    try {
+      recent = Date.now() - statSync(claudeConfigFile(env)).mtimeMs < 2 * 60_000
+    } catch {}
+    if (!recent) break
+    await sleep(delay)
+    account = claudeAccount(env)
+  }
+  return account
 }
 
 export const claudeCodeAdapter = defineAdapter({
@@ -134,7 +164,12 @@ export const claudeCodeAdapter = defineAdapter({
     const { out } = await runCli(binary, ['auth', 'status'], env)
     try {
       const status = JSON.parse(out)
-      const { tier, ...account } = status.authMethod === 'api_key' ? {} : claudeAccount(env)
+      const { tier, ...account } =
+        status.authMethod === 'api_key' || !status.loggedIn
+          ? {}
+          : status.email
+            ? claudeAccount(env)
+            : await claudeAccountSettled(env)
       return status.loggedIn
         ? {
             // An API key login has no person behind it to match across hosts.

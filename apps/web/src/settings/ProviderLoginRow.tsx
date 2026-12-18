@@ -41,6 +41,8 @@ export function ProviderLoginRow({
   state,
   accountUsage,
   signingIn,
+  phase,
+  onRetry,
   checking = false,
   sortable,
   onlyOn,
@@ -57,6 +59,9 @@ export function ProviderLoginRow({
   state: NonNullable<ProviderStatus['signIn']>[string] | undefined
   accountUsage: ReturnType<typeof useAccountUsage>
   signingIn: boolean
+  /** 'signing': its login is running; 'unsettled': it signed in but its account details did not load. */
+  phase?: 'signing' | 'unsettled'
+  onRetry?: () => void
   /** Its provider is being checked again; a login with no result yet (just added) says so. */
   checking?: boolean
   sortable: boolean
@@ -89,16 +94,21 @@ export function ProviderLoginRow({
   // The sign-in detail may be the login's email, masked with the names while they are hidden.
   const namesShown = useAccountNamesShown('accounts')
   const detail = state?.detail && !namesShown ? maskEmailsIn(state.detail) : state?.detail
-  const statusLine = !state
-    ? checking
-      ? t('Checking…')
-      : ''
-    : state.signedIn
-      ? state.apiKey
-        ? `${t('Signed in')} · ${t('API key')}`
-        : `${t('Signed in')}${detail && detail !== row.name && provider !== 'opencode' ? ` · ${detail}` : ''}${state.plan ? ` · ${planName(state.plan)}` : ''}`
-      : // Why it is signed out, when the provider says (an expired or rejected key).
-        t(state.detail ?? 'Not signed in')
+  const statusLine =
+    phase === 'signing'
+      ? t('Signing in…')
+      : phase === 'unsettled'
+        ? t('Signed in, but the account details did not load yet.')
+        : !state
+          ? checking
+            ? t('Checking…')
+            : ''
+          : state.signedIn
+            ? state.apiKey
+              ? `${t('Signed in')} · ${t('API key')}`
+              : `${t('Signed in')}${detail && detail !== row.name && provider !== 'opencode' ? ` · ${detail}` : ''}${state.plan ? ` · ${planName(state.plan)}` : ''}`
+            : // Why it is signed out, when the provider says (an expired or rejected key).
+              t(state.detail ?? 'Not signed in')
   const finishRename = (value: string) => {
     setRenaming(false)
     if (value.trim() !== (row.label ?? '')) onRename(value.trim())
@@ -166,6 +176,11 @@ export function ProviderLoginRow({
           >
             {statusLine}
           </span>
+          {phase === 'unsettled' && onRetry && (
+            <InlineAction className="flex-none" onClick={onRetry}>
+              {t('Retry')}
+            </InlineAction>
+          )}
           {state && !state.signedIn && onApiKey && (
             // A key is the sign-in every provider's terms allow in other apps, so it is offered beside the plan login.
             <InlineAction className="flex-none" disabled={signingIn} onClick={onApiKey}>
