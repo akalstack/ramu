@@ -1933,6 +1933,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   Project: 'Proyek',
   Projects: 'Proyek',
   'No project': 'Tanpa proyek',
+  'Started without a project': 'Dimulai tanpa proyek',
   'No threads yet': 'Belum ada thread',
   'No open threads here': 'Tidak ada thread terbuka di sini',
   'Turn off': 'Matikan',
