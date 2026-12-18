@@ -640,6 +640,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} · checked {1}': '{0} · diperiksa {1}',
   'Check MCP access again for {0}': 'Periksa ulang akses MCP untuk {0}',
   'Checking…': 'Memeriksa…',
+  'Signed in, but the account details did not load yet.': 'Sudah masuk, tetapi detail akun belum termuat.',
   'Website sign-ins and local addresses belong to this host. Mobile screen viewing and control are not available yet.':
     'Login situs dan alamat lokal berada di host ini. Tampilan layar dan kontrol lewat ponsel belum tersedia.',
   'Update this host to view browser activity.': 'Perbarui host ini untuk melihat aktivitas browser.',
