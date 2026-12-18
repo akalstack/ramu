@@ -68,12 +68,11 @@ import {
 } from '../runtime/pullRequestList'
 import { pullRequestStateOf } from '@ramu/shared/pullRequestState'
 import { StateBadges } from './PullRequestParts'
-import { PullRequestListRow } from './PullRequestListRow'
+import { PullRequestListRow, PullRequestRowSkeleton } from './PullRequestListRow'
 import { stackPlaces } from '@ramu/shared/pullRequestStacks'
 import { pullRequestCopy } from '../runtime/pullRequestCopy'
 import { useIdentityView } from '../runtime/identities'
 import { translate } from '@ramu/shared/i18n'
-import { LoadingLine } from './LoadingLine'
 import { ListPane } from './ListPane'
 import { PullRequestViewsSheet, usePullRequestViews } from './PullRequestViewsSheet'
 import {
@@ -455,7 +454,11 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
     </>
   )
   const empty = waiting ? (
-    <LoadingLine style={{ marginVertical: space.xl }} />
+    <View accessibilityLabel={say('Loading pull requests')} accessibilityRole="progressbar">
+      {[0, 1, 2, 3, 4].map((key) => (
+        <PullRequestRowSkeleton key={key} />
+      ))}
+    </View>
   ) : (
     <Nothing
       icon={GitPullRequest}
