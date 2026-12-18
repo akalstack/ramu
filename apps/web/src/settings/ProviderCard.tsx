@@ -51,6 +51,8 @@ export function ProviderCard({
   lastEnabled,
   accountUsage,
   signingIn,
+  loginPhase,
+  onRetryLogin,
   updating,
   onChange,
   onLogin,
@@ -83,6 +85,9 @@ export function ProviderCard({
   lastEnabled: boolean
   accountUsage: ReturnType<typeof useAccountUsage>
   signingIn: boolean
+  /** Where a login being signed in stands: still signing, or signed in without its account details yet. */
+  loginPhase?: (id: string) => 'signing' | 'unsettled' | undefined
+  onRetryLogin?: (id: string) => void
   // Provider currently being updated; any update disables every update button.
   updating: AgentProvider | null
   onChange: (patch: Partial<ProviderPrefs>) => void
@@ -225,6 +230,8 @@ export function ProviderCard({
                         checking={checking}
                         accountUsage={accountUsage}
                         signingIn={signingIn}
+                        phase={loginPhase?.(id)}
+                        onRetry={onRetryLogin ? () => onRetryLogin(id) : undefined}
                         sortable={order.length > 1}
                         onlyOn={onCount <= 1 && on(id)}
                         onLogin={() => onLogin(id)}
