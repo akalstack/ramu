@@ -246,6 +246,19 @@ it('frees finished threads by itself: caches after an hour, saved worktrees afte
   expect(released).toEqual([{ taskId: 'landed', force: false }])
 })
 
+it('never offers or frees the worktree of a thread whose pull request is open, even one marked done', async () => {
+  const cwd = await addTree('open-pr')
+  threads = [thread('open-pr', cwd, { archived: false, done: true, pullRequestOpen: true, lastActiveAt: 0 })]
+  const storage = service(() => 30 * 24 * 3_600_000)
+  await storage.measure()
+  expect(storage.item('worktree:open-pr')?.thread).toBe('active')
+  const result = await storage.free(['worktree:open-pr'])
+  expect(result.removed).toEqual([])
+  expect(result.skipped).toHaveLength(1)
+  expect(existsSync(cwd)).toBe(true)
+  expect(released).toEqual([])
+})
+
 it('deletes old media, app files and earlier runtimes only past the age the person chose', async () => {
   const DAY = 86_400_000
   const now = Date.now() + 100 * DAY

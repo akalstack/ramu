@@ -20,6 +20,7 @@ import {
   type StorageFreeResult,
   type StorageItem,
   type StorageSnapshot,
+  SCRATCHPAD_KEEP_MS,
   type StorageThreadState,
   type StorageWork,
 } from '@ramu/shared/storage'
@@ -48,6 +49,8 @@ export interface StorageThread {
   pinned: boolean
   /** The person chose Keep for it. */
   kept: boolean
+  /** Its pull request is still open: review comments and failed checks are answered in its worktree. */
+  pullRequestOpen?: boolean
   worktrees: { cwd: string }[]
 }
 
@@ -380,11 +383,13 @@ export class StorageService {
       const allLanded = (await Promise.all(cwds.map((cwd) => landed(cwd).catch(() => false)))).every(Boolean)
       const state: StorageThreadState = thread.archived
         ? 'archived'
-        : thread.done
-          ? 'done'
-          : allLanded
-            ? 'landed'
-            : 'active'
+        : thread.pullRequestOpen
+          ? 'active'
+          : thread.done
+            ? 'done'
+            : allLanded
+              ? 'landed'
+              : 'active'
       const path = commonFolder(cwds)
       const base = {
         taskId: thread.taskId,
@@ -635,7 +640,8 @@ export class StorageService {
               projectName: thread.projectName,
               thread: thread.state,
               ...(thread.busy ? { busy: true } : {}),
-              ...(thread.held ? { held: true } : {}),
+              // Nobody wrote in it for a week yet: what an agent left there for the person stays offered to no one.
+              ...(thread.held || this.now() - thread.lastActiveAt < SCRATCHPAD_KEEP_MS ? { held: true } : {}),
             }
           : { thread: 'none' as const }),
         removable: !thread || (thread.state !== 'active' && !thread.busy),
@@ -775,6 +781,7 @@ export class StorageService {
         const thread = item.taskId ? threads.get(item.taskId) : undefined
         if (item.taskId && !thread) return 'skip:Its thread is gone; measure again.'
         if (thread?.busy) return 'skip:Its thread is working now.'
+        if (thread?.pullRequestOpen && !thread.archived) return 'skip:Its pull request is still open.'
         if (thread && !thread.archived && !thread.done && item.thread !== 'landed')
           return 'skip:Its thread is still open.'
         const cwds = thread ? thread.worktrees.map((tree) => tree.cwd).filter((cwd) => existsSync(cwd)) : [item.path]
@@ -819,6 +826,8 @@ export class StorageService {
         const thread = this.host.scratchpadThreads?.().get(taskId)
         if (thread?.busy) return 'skip:Its thread is working now.'
         if (thread?.state === 'active') return 'skip:Its thread is still open.'
+        if (thread && this.now() - thread.lastActiveAt < SCRATCHPAD_KEEP_MS && !confirmed)
+          return 'skip:Its thread finished less than a week ago; confirm to remove its scratchpad.'
         if (this.host.scratchpadInUse?.(taskId)) return 'skip:A command still runs from it.'
         if (!this.host.removeScratchpad) return 'skip:Ramu does not remove this from here.'
         await this.host.removeScratchpad(taskId)

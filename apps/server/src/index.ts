@@ -160,7 +160,8 @@ import { allowedConnections, DUPLICATE_CHOICE_KEY, type DuplicateChoices } from 
 // Independent Node process. Electron windows are clients, never owners of agent lifetimes.
 import { createServer, type ServerResponse } from 'node:http'
 import { createServer as createHttpsServer } from 'node:https'
-import { chmodSync, mkdirSync, readFileSync, unlinkSync, writeFileSync, rmSync, statSync } from 'node:fs'
+import type { PullRequestRead } from '@ramu/shared/threadCleanup'
+import { chmodSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync, rmSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { availableParallelism, homedir, totalmem, uptime as systemUptime } from 'node:os'
 import { NeedsYouNotices } from './background/notices'
@@ -1714,6 +1715,7 @@ const storage = new StorageService({
           lastActiveAt: task.lastActiveAt,
           pinned: task.pinnedAt !== null,
           kept: kept.has(task.id),
+          pullRequestOpen: pullRequestIndex.forTask(task)?.state === 'open',
           worktrees,
         },
       ]
@@ -1734,9 +1736,11 @@ const storage = new StorageService({
           state:
             task.status === 'archived'
               ? ('archived' as const)
-              : task.doneAt != null
-                ? ('done' as const)
-                : ('active' as const),
+              : pullRequestIndex.forTask(task)?.state === 'open'
+                ? ('active' as const)
+                : task.doneAt != null
+                  ? ('done' as const)
+                  : ('active' as const),
           busy: threadBusy(task.id),
           held: task.pinnedAt !== null || kept.has(task.id),
           lastActiveAt: task.lastActiveAt,
@@ -2935,6 +2939,26 @@ threads.quiet.waits = {
   commands: (taskId) => terminals.listBackground(taskId),
 }
 threads.followsPullRequest = (sessionId) => pullRequestWatches.follows(sessionId)
+threads.readPullRequest = async (taskId) => {
+  try {
+    const known = pullRequestIndex.forTask(workspace.getTask(taskId))
+    if (known?.state === 'open') return 'open'
+    if (lifecycleFacts.read(taskId)?.delivered?.via === 'pull-request') return 'open'
+    if (known) return known.state
+    // Nothing linked yet: the pushed branch may still have one the forge knows.
+    let read: PullRequestRead = 'none'
+    for (const binding of workspace.listBindings(taskId)) {
+      if (!binding.taskBranch || !existsSync(binding.cwd)) continue
+      const status = await pullRequestStatus(binding.cwd).catch(() => null)
+      if (!status || ['no-cli', 'signed-out', 'choose-account'].includes(status.availability)) return 'unreadable'
+      if (status.pullRequest?.state === 'open') return 'open'
+      if (status.pullRequest) read = status.pullRequest.state
+    }
+    return read
+  } catch {
+    return 'unreadable'
+  }
+}
 threads.releaseWorktree = (taskId) => releaseThreadWorktrees(taskId, false)
 threads.deliveries = {
   delivered: (taskId) => {

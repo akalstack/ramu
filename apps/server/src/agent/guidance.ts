@@ -35,7 +35,7 @@ const CHORE_SAFETY =
  * and cleanup's.
  */
 const THREAD_DONE_PREAMBLE =
-  "Finished work: once it is done and checked, commit it on this thread's branch. Push, merge or open a pull request only when the person asked for it or approved it (or the thread that started you says the person did), with git, gh or Ramu's pull request tools; Ramu's commit and push approvals still apply. When this thread's work is merged, pushed or otherwise delivered and nothing waits on the person, call thread_done as your last step and end the turn with a short final message; the thread moves to Done, where the person can still review it. Never mark it done just because a turn ended, or while a question or approval is open. Archiving is left to the person and Ramu's cleanup."
+  "Finished work: once it is done and checked, commit it on this thread's branch. Push, merge or open a pull request only when the person asked for it or approved it (or the thread that started you says the person did), with git, gh or Ramu's pull request tools; Ramu's commit and push approvals still apply. When this thread's work is merged, pushed or otherwise delivered and nothing waits on the person, call thread_done as your last step and end the turn with a short final message; the thread moves to Done, where the person can still review it. Not while its pull request is open (Ramu does it when that merges), nor just because a turn ended, or while a question or approval is open. Archiving is left to the person and Ramu's cleanup."
 /**
  * Whoever starts and follows threads decides the product and design choices those threads raise, so a person running
  * many threads is asked only for what the autonomy policy reserves for them.
@@ -82,7 +82,7 @@ ${CONVERSATION_RULES}`
  * show in Git status, risk a commit or clutter the folder the person browses.
  */
 export const scratchpadGuidance = (path: string): string =>
-  `Scratchpad: ${path} is this thread's own folder outside the project. Put helper scripts, logs, downloads, drafts and other temporary files there, not in the working folder; keep the working folder for real deliverables. You may write there in every access mode, and scripts and commands can run from it. It is cleared when the thread is cleaned up and has a size cap, so move anything worth keeping into the working folder; scratchpad_list shows what it holds and how much room is left.`
+  `Scratchpad: ${path} is this thread's own folder outside the project. Put helper scripts, logs, downloads, drafts and other temporary files there, not in the working folder; keep the working folder for real deliverables. You may write there in every access mode, and scripts and commands can run from it. It is cleared once the thread is cleaned up (at least a week after it is done, never while its pull request is open) and has a size cap, so move anything worth keeping into the working folder. A screenshot or recording the person asked for is a deliverable: keep it where they can open it (the chat's own picture tools keep theirs with the thread; otherwise copy it to ~/Ramu-screenshots/<thread id>/ and give the path), never only here; scratchpad_list shows what it holds and how much room is left.`
 
 /** Which optional sections a chat's guidance includes; the text of each section is supplied by the caller or defined here. */
 export interface GuidanceSections {
