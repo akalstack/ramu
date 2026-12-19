@@ -86,6 +86,7 @@ export function AppSidebar({
   const layout = useSidebarLayout()
   const { rows, order } = layout
   const [customizing, setCustomizing] = useState(false)
+  const [scrolled, setScrolled] = useState(false)
   const header = useRef<HTMLDivElement>(null)
   const ownList = current === 'customize'
   return (
@@ -161,9 +162,20 @@ export function AppSidebar({
       )}
       <div ref={listSlot} className={cn('min-h-0 flex-1 flex-col', ownList ? 'flex' : 'hidden')} />
       {/* Kept mounted while a place's list takes its spot, so the filter and the scroll are where the person left them. */}
-      <OverlayScrollArea className={cn('min-h-0 min-w-0 flex-1', ownList && 'hidden')}>
-        <div className="flex flex-col gap-0.5 px-2 pt-0.5 pb-4">{threads}</div>
-      </OverlayScrollArea>
+      <div className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col', ownList && 'hidden')}>
+        {/* The hairline under the pinned block shows only once rows have slid under it; it takes no space. */}
+        <div
+          aria-hidden
+          data-scrolled={scrolled || undefined}
+          className="sidebar-scroll-divider pointer-events-none absolute inset-x-0 top-0 z-50 h-px bg-(--line) opacity-0 transition-opacity duration-150 data-[scrolled]:opacity-100"
+        />
+        <OverlayScrollArea
+          className="min-h-0 min-w-0 flex-1"
+          viewportProps={{ onScroll: (event) => setScrolled(event.currentTarget.scrollTop > 0) }}
+        >
+          <div className="flex flex-col gap-0.5 px-2 pt-0.5 pb-4">{threads}</div>
+        </OverlayScrollArea>
+      </div>
       <div className="flex-none px-2 pb-2">{footer}</div>
     </nav>
   )

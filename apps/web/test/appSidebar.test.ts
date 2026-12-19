@@ -136,3 +136,12 @@ it('has Back and Forward in the window bar, and New and Search there while the s
   expect(hidden).toContain('aria-label="New thread (mod+n)"')
   expect(hidden).toContain('aria-label="Search (mod+k)"')
 })
+
+it('keeps the header, New and the places pinned: only the threads scroll, under a hairline that starts hidden', () => {
+  const html = render()
+  const scroll = html.indexOf('overlay-scroll-area')
+  expect(html.indexOf('data-place="needs-you"')).toBeLessThan(scroll)
+  expect(html.indexOf('data-footer')).toBeGreaterThan(scroll)
+  expect(html).toContain('sidebar-scroll-divider')
+  expect(html).not.toContain('data-scrolled')
+})
