@@ -41,7 +41,11 @@ for (const [name, value] of Object.entries({ ...chatMotionVariables, ...proseVar
 function Startup() {
   const [fontsReady, setFontsReady] = useState(false)
   const [appReady, setAppReady] = useState(false)
-  const onReady = useCallback(() => setAppReady(true), [])
+  const onReady = useCallback(() => {
+    // Read by scripts/perf/perf.mjs --startup.
+    performance.mark('ramu:ready')
+    setAppReady(true)
+  }, [])
   useEffect(() => {
     let disposed = false
     void Promise.all([

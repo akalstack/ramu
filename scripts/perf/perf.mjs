@@ -6,12 +6,14 @@
 //   pnpm build && pnpm perf:check                        short run; fails above a budget times its headroom
 //   node scripts/perf/perf.mjs --baseline --visible       full-length run with the window on screen
 //   node scripts/perf/perf.mjs --baseline --out output/perf --label before
+//   node scripts/perf/perf.mjs --startup 10              only starts the app, ten times, and reads how long each took
 //
 // It starts the app on a profile it creates and removes, never the installed one. Run it alone: other work on the
 // host is part of what it reads.
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { cpus, loadavg, tmpdir, totalmem } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -26,6 +28,7 @@ import {
   reading,
   round,
   selectPerfRunner,
+  startupReading,
   usageBetween,
 } from './lib.mjs'
 
@@ -108,8 +111,8 @@ let servicePid
 let serviceInspector
 const errors = []
 let appLog = ''
-try {
-  app = await electron.launch({
+const launch = () =>
+  electron.launch({
     ...(env.RAMU_PACKAGED_EXECUTABLE
       ? { executablePath: env.RAMU_PACKAGED_EXECUTABLE, args: [] }
       : { args: [join(root, 'apps/desktop')] }),
@@ -117,6 +120,57 @@ try {
     env,
     timeout: 30_000,
   })
+
+/**
+ * Starts the app `count` times on a service that already runs, as reopening it does, and reads each from Chromium's own
+ * startup trace. Nothing is attached to these starts: with a debugger on, V8 parses every script again whenever its code
+ * makes an error while loading, which added 110 ms no person waits for. The start that also starts the service is left out.
+ */
+async function startup(count) {
+  const executable = env.RAMU_PACKAGED_EXECUTABLE ?? createRequire(join(root, 'package.json'))('electron')
+  const starts = []
+  for (let n = 0; n <= count; n += 1) {
+    const file = join(dir, `startup-${n}.json`)
+    const child = spawn(
+      executable,
+      [
+        // As Playwright starts it: this profile never asks for the person's keychain.
+        '--use-mock-keychain',
+        ...(env.RAMU_PACKAGED_EXECUTABLE ? [] : [join(root, 'apps/desktop')]),
+        '--trace-startup=v8,loading,blink.user_timing,devtools.timeline',
+        `--trace-startup-file=${file}`,
+        '--trace-startup-duration=4',
+        '--trace-startup-format=json',
+      ],
+      { cwd: join(root, 'apps/desktop'), env, stdio: 'ignore' },
+    )
+    const exited = new Promise((done) => child.once('exit', done))
+    // The trace is written once its time is up; it is whole when it stops growing.
+    let size = 0
+    for (let waited = 0; waited < 80; waited += 1) {
+      await delay(250)
+      const now = statSync(file, { throwIfNoEntry: false })?.size ?? 0
+      if (now && now === size) break
+      size = now
+    }
+    child.kill('SIGKILL')
+    await exited
+    if (!size) throw new Error('The app wrote no startup trace')
+    const read = startupReading(JSON.parse(readFileSync(file, 'utf8')).traceEvents)
+    if (!read) throw new Error('The app was not ready within its startup trace')
+    if (n) starts.push(read)
+  }
+  return Object.fromEntries(
+    Object.keys(starts[0]).map((name) => {
+      const values = starts.map((start) => start[name]).filter((ms) => ms !== null)
+      return [name, { p50: round(percentile(values, 0.5)), p95: round(percentile(values, 0.95)) }]
+    }),
+  )
+}
+
+/** Puts the loads a person causes on the app, one after another. */
+async function loads() {
+  app = await launch()
   const electronPid = app.process().pid
   for (const stream of [app.process().stdout, app.process().stderr])
     stream?.on('data', (chunk) => (appLog = (appLog + chunk.toString()).slice(-8000)))
@@ -416,6 +470,15 @@ try {
     }
   })
   await settled()
+}
+
+try {
+  const starts = Number(value('startup', 0))
+  if (starts) {
+    result.startup = await startup(starts)
+    host = await connect(socketPath)
+    servicePid = (await host.invoke('background.status')).pid
+  } else await loads()
 } catch (error) {
   result.error = String(error?.stack ?? error)
   console.error(result.error)
@@ -451,7 +514,7 @@ const measured = {
   typingLongTaskMaxMs: p.stream3Typing?.typing?.longTaskMaxMs,
 }
 const { headroom, results: evaluated } = evaluateBudgets(measured, budgets, { baseline, runner })
-result.budgets = evaluated
+result.budgets = result.startup ? {} : evaluated
 result.rendererErrors = errors
 result.seconds = round((performance.now() - started) / 1000)
 mkdirSync(out, { recursive: true })

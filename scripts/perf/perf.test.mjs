@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
-import { evaluateBudgets, formatBudgetLines, selectPerfRunner } from './lib.mjs'
+import { evaluateBudgets, formatBudgetLines, selectPerfRunner, startupReading } from './lib.mjs'
 
 const budgets = JSON.parse(readFileSync(join(import.meta.dirname, 'budgets.json'), 'utf8'))
 
@@ -59,4 +59,20 @@ test('formatBudgetLines prints each reading next to both local and CI limits', (
   assert.match(lines[0], /runner=local/)
   assert.match(lines[1], /idleCpuPercent: 1\.5 \(local 2, ci 8, max 3\) PASS/)
   assert.match(lines[3], /threadOpenP95Ms: 80 \(local 100, ci 600, max 150\) PASS/)
+})
+
+test('startupReading times the page that got ready, from the process starting', () => {
+  const events = [
+    { name: 'process_name', pid: 2, ts: 0 },
+    { name: 'BrowserMain', pid: 1, ts: 1_000 },
+    { name: 'ParseHTML', pid: 2, ts: 151_000, dur: 4_000 },
+    { name: 'firstContentfulPaint', pid: 2, ts: 161_000 },
+    { name: 'v8.evaluateModule', pid: 2, ts: 201_000, dur: 70_000 },
+    // Another page's code, and code this page loads once it is ready, are not part of its start.
+    { name: 'v8.evaluateModule', pid: 3, ts: 201_000, dur: 90_000 },
+    { name: 'ramu:ready', pid: 2, ts: 401_000 },
+    { name: 'v8.evaluateModule', pid: 2, ts: 451_000, dur: 50_000 },
+  ]
+  assert.deepEqual(startupReading(events), { pageMs: 150, firstPaintMs: 160, codeMs: 70, readyMs: 400 })
+  assert.equal(startupReading(events.filter((event) => event.name !== 'ramu:ready')), null)
 })
