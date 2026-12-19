@@ -25,6 +25,8 @@ export interface UsagePace {
   elapsed: number
   /** Whole percentage of the window that has elapsed, 0 to 100. */
   elapsedPercent: number
+  /** Where the tick sits on a bar filled by room left, 0 to 100. */
+  expectedLeftPercent: number
   /** Whole percentage of the window used, 0 to 100. */
   usedPercent: number
   /** Whole percentage of the window left, 0 to 100. */
@@ -36,28 +38,45 @@ export interface UsagePace {
 /** Tolerance in percentage points around elapsed time that still reads as on pace. */
 const PACE_BAND = 5
 
+/** A reset further out than the window is long, by more than this, means the reading and its window disagree. */
+const PACE_SKEW_MS = 10 * 60_000
+
+/** A monthly window's real length: from the same moment a month before its reset to the reset. */
+function windowLength(window: UsageReading['window'], resetsAt: number): number | null {
+  if (window !== 'monthly') return usageWindowMs(window)
+  const start = new Date(resetsAt)
+  start.setUTCMonth(start.getUTCMonth() - 1)
+  const length = resetsAt - start.getTime()
+  return Number.isFinite(length) && length > 0 ? length : null
+}
+
 /**
- * Where current usage stands against how much of the window has elapsed.
- * Returns null when the window length, reset time or usage percentage is unknown, or once the reset time has passed.
+ * Where current usage stands against how much of the window has elapsed, on a bar that fills with room left: the tick
+ * belongs at `expectedLeftPercent`, where the left share would sit if usage were even across the window.
+ * Returns null when the window length, reset time or usage is unknown, once the reset time has passed, when the reset
+ * is further out than the window allows, and at a limit (which reads as the limit, not a pace).
  */
 export function usagePace(
   reading: Pick<UsageReading, 'window' | 'usedPercent' | 'resetsAt' | 'status' | 'source'>,
   now = Date.now(),
 ): UsagePace | null {
-  const length = usageWindowMs(reading.window)
-  if (!length || !reading.resetsAt || !Number.isFinite(reading.resetsAt) || reading.resetsAt <= now) return null
+  if (reading.status === 'limited' || !reading.resetsAt || !Number.isFinite(reading.resetsAt)) return null
+  if (reading.resetsAt <= now) return null
+  const length = windowLength(reading.window, reading.resetsAt)
+  if (!length) return null
   const used = usagePercent(reading)
-  if (used === null) return null
+  if (used === null || used >= 100) return null
   const remaining = reading.resetsAt - now
+  if (remaining > length + PACE_SKEW_MS) return null
   const elapsed = Math.max(0, Math.min(1, (length - remaining) / length))
-  const effectiveUsed = reading.status === 'limited' ? 100 : used
-  const delta = effectiveUsed - elapsed * 100
+  const delta = used - elapsed * 100
   const state: UsagePaceState = delta < -PACE_BAND ? 'under' : delta > PACE_BAND ? 'ahead' : 'on'
   return {
     elapsed,
     elapsedPercent: Math.round(elapsed * 100),
+    expectedLeftPercent: 100 - elapsed * 100,
     usedPercent: Math.round(used),
-    leftPercent: reading.status === 'limited' ? 0 : Math.max(0, Math.min(100, Math.round(100 - used))),
+    leftPercent: Math.max(0, Math.min(100, Math.round(100 - used))),
     state,
   }
 }
