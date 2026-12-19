@@ -12,9 +12,8 @@ import {
 } from '@ramu/shared/chat/noticeRouting'
 import type { RoutedNotice } from '../background/noticeRouter'
 /**
- * What a phone can switch on or off. `done` and `failed` cover ordinary threads; a thread started by a schedule that finishes
- * or fails counts as `scheduled` instead, so routine work can be muted on its own, and so does a routine run that could
- * not start a thread at all. `input` covers every thread.
+ * What a phone build before 1.1.0-rc.7 could switch on or off, which a registration may still carry. `scheduled` is a
+ * routine's reminder; a routine run's own outcome is `done` or `failed`, like any thread's.
  */
 export const PUSH_CATEGORIES = ['input', 'failed', 'done', 'scheduled', 'artifacts'] as const
 export type PushCategory = (typeof PUSH_CATEGORIES)[number]
@@ -28,8 +27,6 @@ const CATEGORY: Record<NoticeKind, PushCategory> = {
   scheduled: 'scheduled',
   artifacts: 'artifacts',
   review: 'input',
-  usage: 'input',
-  quiet: 'input',
 }
 interface Registration {
   deviceId: string
@@ -87,7 +84,6 @@ export class MobilePush {
     private path: string,
     private devices: () => { id: string }[],
     private request: typeof fetch = fetch,
-    private isRoutineRun: (sessionId: string) => boolean = () => false,
     /** Something pushed was dealt with, so phones look again at what they still show. */
     private changed: () => void = () => {},
   ) {
@@ -292,7 +288,7 @@ export class MobilePush {
     await this.route({
       // A question is one event by its own id; a thread's outcome is one per turn that ended so.
       id: key === threadKey(session.id) ? `${key}:${kind}:${event.at ?? Date.now()}` : key,
-      kind: kind !== 'input' && this.isRoutineRun(session.id) ? 'scheduled' : kind,
+      kind,
       key,
       taskId: session.taskId,
       body:
@@ -307,7 +303,6 @@ export class MobilePush {
       ...withOrigin(this.originOf(session.id)),
     })
   }
-  /** A routine run gave up before any thread existed, so there is nothing to open but the routines. Generic text only. */
   /** A routine's message for the person, as written when it was set; it keeps its time through quiet hours. */
   async deliverReminder(reminder: { id: string; title: string; body: string; at?: number }) {
     await this.route({
@@ -320,12 +315,13 @@ export class MobilePush {
       ...(reminder.at === undefined ? {} : { chosenAt: reminder.at }),
     })
   }
+  /** A routine run gave up before any thread existed, so there is nothing to open but the routines. Generic text only. */
   async deliverRoutineFailure(runId: string) {
     await this.route({
       id: `routine-run:${runId}`,
-      kind: 'scheduled',
+      kind: 'failed',
       body: 'A routine run could not start.',
-      data: { kind: 'scheduled', target: 'routines' satisfies PushTarget },
+      data: { kind: 'failed', target: 'routines' satisfies PushTarget },
       // Routines list the failed run, but nothing in the app announces it.
       present: false,
     })

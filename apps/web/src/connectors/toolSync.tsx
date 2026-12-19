@@ -14,7 +14,8 @@ import {
 import { refusedPermission } from '@ramu/shared/devicePermissions'
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
-import { notices } from '../chat/notificationCenter'
+import { notify } from '@/components/app-toaster'
+import { TOAST_MS } from '../chat/notificationCenter'
 import { t, useLanguage } from '../i18n'
 import { invokeOn } from '../ipc'
 import { errorText } from '../lib/errors'
@@ -415,7 +416,7 @@ export function ToolSyncDelivery() {
             // Background sending has no screen of its own: say once why a host gets nothing, and what to change.
             if (!warned.current.has(target.computer.id)) {
               warned.current.add(target.computer.id)
-              notices.add({
+              notify.add({
                 id: `tool-sync-refused:${target.computer.id}`,
                 type: 'error',
                 title: t('Could not send tools to {0}', { 0: target.computer.name }),
@@ -425,21 +426,22 @@ export function ToolSyncDelivery() {
                         0: target.computer.name,
                       })
                     : errorText(cause),
+                timeout: TOAST_MS.error,
               })
             }
             return { waiting: 0 }
           })
           if (waiting && target.computer.id === own) {
             const first = missing[0]!
-            notices.add({
+            notify.add({
               id: `tool-sync:${source.status.hostId}`,
               type: 'info',
               title:
                 waiting === 1
                   ? t('{0} from {1} is ready to review', { 0: first.name, 1: source.status.hostName })
                   : t('{0} tools from {1} are ready to review', { 0: waiting, 1: source.status.hostName }),
-              actionLabel: t('Review'),
-              onAction: () => openToolSettings(SECTION[first.kind]),
+              timeout: TOAST_MS.update,
+              actionProps: { children: t('Review'), onClick: () => openToolSettings(SECTION[first.kind]) },
             })
           }
         }

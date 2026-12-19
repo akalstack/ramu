@@ -1124,7 +1124,7 @@ test('What Ramu can do on the phone turns a grant on in one step, through the ho
         threadsStartThreads: true,
         keepAwake: false,
         defaultAccess: 'full',
-        notifications: { muted: [] },
+        notifications: { notifyFinished: false },
       },
     },
   })

@@ -167,10 +167,9 @@ import { availableParallelism, homedir, totalmem, uptime as systemUptime } from 
 import { NeedsYouNotices } from './background/notices'
 import { NoticeRouter } from './background/noticeRouter'
 import { NoticeClaims } from './background/noticeClaims'
-import { PlanLimitNotices } from './background/planLimits'
-import { providerEnabled, providerName } from '@ramu/shared/providers/providers'
+import { providerName } from '@ramu/shared/providers/providers'
 import { PullRequestAlerts } from './background/pullRequestAlerts'
-import { DEFAULT_NOTIFICATION_PREFERENCES } from '@ramu/shared/chat/noticeRouting'
+import { DEFAULT_NOTIFICATION_PREFERENCES, notifyFinished } from '@ramu/shared/chat/noticeRouting'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { AsyncLocalStorage } from 'node:async_hooks'
@@ -857,15 +856,14 @@ const mobilePush = new MobilePush(
   join(userData, 'mobile-push.json'),
   () => devices.list(),
   fetch,
-  (sessionId) => routines.hasSession(sessionId),
   // Phones compare their pushes again whenever the list arrives.
   () => send('notices:changed', notices.list()),
 )
 const noticeRouter = new NoticeRouter({
-  preferences: () => ({
-    ...DEFAULT_NOTIFICATION_PREFERENCES,
-    ...workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).notifications,
-  }),
+  preferences: () => {
+    const saved = workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).notifications ?? {}
+    return { ...DEFAULT_NOTIFICATION_PREFERENCES, ...saved, notifyFinished: notifyFinished(saved) }
+  },
   push: (notices) => mobilePush.push(notices),
   // Channels and linked hosts are set up further down; nothing is routed before start-up ends.
   // A push keeps its text generic for the push service; the person's own channel also names what it is about.
@@ -1906,7 +1904,6 @@ const notices = new NeedsYouNotices(
       if (id.startsWith('agent:')) routines.openedSession(id.slice('agent:'.length))
       else if (id.startsWith('reminder:')) routines.opened(id.slice('reminder:'.length))
     }
-    agents.modelNews?.dismissIds(ids)
   },
   (taskId) => mobilePush.forgetTask(taskId),
   (taskId) => reportsToChat(taskId),
@@ -2210,21 +2207,6 @@ const pullRequestAlerts = new PullRequestAlerts({
   clear: (id) => notices.dismiss(id),
 })
 pullRequestIndex.onList = (repoId, list) => pullRequestAlerts.observe(repoId, list)
-// A plan near its limit, from the Usage readings the host already keeps: a notice with where threads go next.
-const planLimits = new PlanLimitNotices({
-  getState: (key, fallback) => workspace.getAppState(key, fallback),
-  setState: (key, value) => workspace.setAppState(key, value),
-  raise: (notice) => notices.raise(notice),
-  notify: (alert) => void mobilePush.deliverAlert(alert).catch(() => {}),
-  clear: (id) => notices.dismiss(id),
-  fallback: (provider) => {
-    const preferences = workspace.getAppState<Partial<AppPreferences>>('app-preferences', {})
-    const step = (preferences.fallback?.order ?? [{ provider: 'claude-code' }, { provider: 'codex' }]).find(
-      (entry) => entry.provider !== provider && providerEnabled(preferences.providerBinaries, entry.provider),
-    )
-    return step ? providerName(step.provider) : null
-  },
-})
 // New issue and pull request routines read GitHub through the same accounts as everything else; the pull request
 // list already knows who the person is there, so asking GitHub again is only for repositories it has not read.
 const forgeTriggers = new ForgeTriggers(routines, {
@@ -3379,7 +3361,6 @@ const dispatcher = createDispatcher(
     ruleFiles,
     notices,
     pauser,
-    notifyAlert: (alert) => void mobilePush.deliverAlert({ ...alert, id: `${alert.id}:${hostId}` }).catch(() => {}),
     threads,
     threadForks,
     remoteThreads,
@@ -5051,11 +5032,6 @@ const tick = setInterval(() => {
   void pullRequestIndex.tick().catch(console.error)
   threads.tickRemote()
   void channels.tick().catch(console.error)
-  try {
-    planLimits.observe(agents.usage?.all?.() ?? [])
-  } catch (error) {
-    console.error('Plan limit notices:', error)
-  }
 }, 5000)
 /**
  * Work that follows sessions rather than the clock: work splits' parts, memory upkeep and learning, which waits for

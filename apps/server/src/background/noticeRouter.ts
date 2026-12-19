@@ -2,6 +2,7 @@ import {
   MERGE_MS,
   SECOND_TRY_MS,
   noticePlace,
+  notifies,
   quietUntil,
   reachChannel,
   secondTryPlace,
@@ -10,7 +11,6 @@ import {
   type NoticePlace,
   type NotificationPreferences,
   type ReachMeOn,
-  urgentEnough,
 } from '@ramu/shared/chat/noticeRouting'
 
 /** One event worth telling the person about, as the host hands it to the router. */
@@ -29,7 +29,7 @@ export interface RoutedNotice {
   data: Record<string, unknown>
   /** The person has the app or this thread in front of them right now, and the app shows its own banner. */
   present: boolean
-  /** An approval or question that stops a thread, worth a second try when left unanswered. */
+  /** An approval or question that stops a thread, sent once more when left unanswered for an hour. */
   blocker?: boolean
   origin?: NoticeOrigin
   /** Never merged with others: its own words and destination would be lost in a count of threads. */
@@ -70,9 +70,8 @@ interface Outgoing {
  * Sends each event once, to one place, from the first of the person's linked hosts to see it: nothing while the person
  * is in the app (it shows its own banner) or when the request came from a channel conversation (the answer there is the
  * notice), otherwise Reach me on, the phone or a linked channel. Notices within two minutes of the last one arrive
- * together, quiet hours hold them, muted kinds are dropped (and with Quiet until needed's Only urgent, every kind that
- * does not stop or break work), and a blocker left unanswered gets one second try in the
- * other place.
+ * together, quiet hours hold them, a finished thread goes out only with Also notify me when threads finish on, and a
+ * blocker left unanswered for an hour is sent once more, to the other place.
  */
 export class NoticeRouter {
   private readonly seen: Set<string>
@@ -109,10 +108,9 @@ export class NoticeRouter {
 
   private route(notice: RoutedNotice) {
     const preferences = this.host.preferences()
-    if (preferences.muted.includes(notice.kind)) return
-    if (!urgentEnough(preferences, notice.kind, notice.chosenAt !== undefined)) return
+    if (!notifies(preferences, notice.kind)) return
     const place = noticePlace({ present: notice.present, origin: notice.origin, reachMeOn: preferences.reachMeOn })
-    if (notice.blocker && preferences.secondTry) this.retryLater(notice, place)
+    if (notice.blocker) this.retryLater(notice, place)
     // The app in front, or the conversation the request came from, shows it there.
     if (place.kind !== 'reach') return
     this.toPlace({ notice, on: place.on })
@@ -188,14 +186,7 @@ export class NoticeRouter {
     clearTimeout(this.retries.get(key)?.timer)
     const timer = this.timer(SECOND_TRY_MS, () => {
       this.retries.delete(key)
-      const preferences = this.host.preferences()
-      if (
-        !preferences.secondTry ||
-        preferences.muted.includes(notice.kind) ||
-        !urgentEnough(preferences, notice.kind, notice.chosenAt !== undefined)
-      )
-        return
-      const next = secondTryPlace(first, preferences.reachMeOn, this.host.channel?.() ?? null)
+      const next = secondTryPlace(first, this.host.preferences().reachMeOn, this.host.channel?.() ?? null)
       if (next?.kind === 'reach') this.toPlace({ notice, on: next.on })
     })
     this.retries.set(key, { notice, timer })
