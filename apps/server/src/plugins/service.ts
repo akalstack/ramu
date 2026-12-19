@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, watch, type FSWatcher } from 'node:fs'
 import { cp, mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { MIRROR_PROVIDERS } from '@ramu/shared/claudeCodePlugins'
 import type { McpConnectorConnection } from '@ramu/shared/mcp'
 import {
   categoryOf,
@@ -46,6 +47,10 @@ import { contentsPermissions, readOfficialSkills, readPluginFolder, skillScripts
 import { fetchGitSource, signerName, signingKey, verifyCommit } from './source'
 
 export const PLUGINS_STATE = 'plugins:v2'
+
+/** A plugin linked from a folder someone else owns: Ramu reads it there and never deletes it. */
+const keepsFolder = (record: { source: { kind: string } }) =>
+  record.source.kind === 'development' || record.source.kind === 'claude-code'
 /** The MCP account a plugin's own servers are saved under, by the plugin's id. */
 export const PLUGIN_ACCOUNT_PREFIX = 'ramu-plugin-'
 /** Where a plugin's skills say they came from. */
@@ -65,7 +70,9 @@ interface PluginRecord {
   disabledProjects: string[]
   autoUpdate: boolean
   source: {
-    kind: 'index' | 'repository' | 'development'
+    kind: 'index' | 'repository' | 'development' | 'claude-code'
+    /** For `claude-code`: the plugin's id in Claude Code, `name@marketplace`. */
+    claudeId?: string
     location: string
     path?: string
     commit: string | null
@@ -202,6 +209,7 @@ export class PluginService {
       disabledProjects: record.disabledProjects,
       autoUpdate: record.autoUpdate,
       source: { location: record.source.location, commit: record.source.commit, signedBy: record.source.signedBy },
+      claudeCodeId: record.source.claudeId ?? null,
       installedAt: record.installedAt,
       updatedAt: record.updatedAt,
       permissions: record.permissions,
@@ -493,6 +501,9 @@ export class PluginService {
       extraConfirm: needsExtraConfirm(staged.trust) && (!installed || installed.trust !== staged.trust),
       unused: contents.unused,
       scripts: scriptsOf(contents),
+      ...(staged.source.kind === 'claude-code'
+        ? { claudeCode: { providers: [...MIRROR_PROVIDERS], claudeOnly: contents.claudeOnly } }
+        : {}),
     }
   }
 
@@ -525,6 +536,38 @@ export class PluginService {
     return this.stage(staged)
   }
 
+  /**
+   * The permission screen for a plugin Claude Code installed in `folder`, to use on Ramu's other providers. The folder
+   * is read where it is; trust is always community, since nothing here vouches for who wrote it.
+   */
+  async reviewClaudeCode(input: { id: string; name: string; folder: string }): Promise<PluginReview> {
+    const old = this.byName(input.name)
+    if (old && old.source.kind !== 'claude-code')
+      throw new Error(`${input.name} is already a Ramu plugin. Manage it from Installed plugins.`)
+    const contents = await readPluginFolder(input.folder, { name: input.name })
+    if (!contents.skills.length && !contents.mcpServers.length)
+      throw new Error(`${input.name} has no skills, commands, agents or MCP servers other providers could use.`)
+    return this.stage({
+      entry: null,
+      trust: 'community',
+      contents,
+      source: {
+        kind: 'claude-code',
+        claudeId: input.id,
+        location: input.folder,
+        commit: null,
+        signedBy: null,
+        signingKey: null,
+      },
+      cleanup: async () => {},
+    })
+  }
+
+  /** The mirrored copy of a Claude Code plugin, if the person added it for other providers. */
+  mirrorOf(claudeId: string): InstalledPlugin | null {
+    return this.list().find((entry) => entry.claudeCodeId === claudeId) ?? null
+  }
+
   /** Drops a review the person closed. */
   async cancel(reviewId: string) {
     const staged = this.staged.get(reviewId)
@@ -551,7 +594,9 @@ export class PluginService {
         review.name,
         (staged.source.tree ?? staged.source.commit ?? randomUUID()).slice(0, 12),
       )
-      if (old?.folder !== folder) {
+      // A plugin Claude Code installed is used where Claude Code keeps it, so both read the same files.
+      const inPlace = staged.source.kind === 'claude-code'
+      if (!inPlace && old?.folder !== folder) {
         await rm(folder, { recursive: true, force: true })
         await mkdir(join(folder, '..'), { recursive: true, mode: 0o700 })
         await cp(staged.contents.dir, folder, {
@@ -559,8 +604,14 @@ export class PluginService {
           filter: (path) => !/[/\\]\.git([/\\]|$)/.test(path),
         })
       }
-      const record = await this.write(old, staged.contents, folder, staged.trust, staged.source)
-      if (old && old.folder !== folder && old.source.kind !== 'development')
+      const record = await this.write(
+        old,
+        staged.contents,
+        inPlace ? staged.contents.dir : folder,
+        staged.trust,
+        staged.source,
+      )
+      if (old && old.folder !== record.folder && !keepsFolder(old))
         await rm(old.folder, { recursive: true, force: true }).catch(() => {})
       return this.list().find((entry) => entry.id === record.id)!
     } finally {
@@ -653,7 +704,8 @@ export class PluginService {
       const old = previous.get(plugin.name)
       if (!old && this.host.skills.list().some((entry) => entry.name === plugin.name && entry.projectId === null)) {
         // The person already has the vendor's skill, which is the same thing; only the plugin's own must not clash.
-        if (plugin.from) continue
+        // A plugin Claude Code installed never blocks on a name the person already uses: theirs stays.
+        if (plugin.from || record.source.kind === 'claude-code') continue
         throw new Error(`A skill named ${plugin.name} already exists. Remove or rename it first.`)
       }
       const metadata = skillMetadata(plugin.markdown)
@@ -666,6 +718,9 @@ export class PluginService {
         content: metadata.content,
         pinned: true,
         status: record.enabled ? 'active' : 'disabled',
+        // Claude Code runs a mirrored plugin's skills itself, so only the other providers get them.
+        ...(record.source.kind === 'claude-code' ? { providers: [...MIRROR_PROVIDERS] } : {}),
+        ...(plugin.readOnly ? { readOnly: true } : {}),
         revision: (old?.revision ?? 0) + 1,
         createdAt: old?.createdAt ?? now,
         updatedAt: now,
@@ -710,7 +765,7 @@ export class PluginService {
           serviceAccountId: `${PLUGIN_ACCOUNT_PREFIX}${record.id}`,
           enabled: record.enabled,
           scope: { hostWide: true, projectIds: [] },
-          providers: [...AGENT_PROVIDERS],
+          providers: record.source.kind === 'claude-code' ? [...MIRROR_PROVIDERS] : [...AGENT_PROVIDERS],
           transport:
             server.type === 'stdio'
               ? {
@@ -749,7 +804,7 @@ export class PluginService {
     await this.removeParts(record)
     this.save(this.records().filter((entry) => entry.id !== id))
     await this.host.connectors.refreshDefinitions().catch(() => {})
-    if (record.source.kind !== 'development') await rm(record.folder, { recursive: true, force: true }).catch(() => {})
+    if (!keepsFolder(record)) await rm(record.folder, { recursive: true, force: true }).catch(() => {})
   }
 
   /** Off keeps everything, but its connectors, skills and servers stop until it is on again. */
@@ -795,7 +850,7 @@ export class PluginService {
   async checkUpdates(): Promise<InstalledPlugin[]> {
     const snapshot = await this.index.read({ fresh: true })
     for (const record of this.records()) {
-      if (record.source.kind === 'development') continue
+      if (keepsFolder(record)) continue
       const entry = snapshot.entries.find((candidate) => candidate.name === record.name)
       if (!entry || entryRefusal(entry)) continue
       const location = entryLocation(entry.source)
@@ -837,6 +892,8 @@ export class PluginService {
   /** The permission screen for a waiting update: what changed in its permissions and its changelog. */
   async reviewUpdate(id: string): Promise<PluginReview> {
     const record = this.record(id)
+    if (record.source.kind === 'claude-code')
+      throw new Error('Claude Code owns this plugin. Add it again from its page.')
     if (record.source.kind === 'development') throw new Error('A development plugin reloads from its folder.')
     return this.review(record.name)
   }

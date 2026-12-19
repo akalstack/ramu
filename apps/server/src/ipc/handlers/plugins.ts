@@ -3,10 +3,15 @@ import { readdir } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import { z } from 'zod'
 import { PLUGIN_NAME } from '@ramu/shared/plugins'
-import { claudeCodeArgs, type ClaudeCodeAction, type ClaudeCodePlugins } from '@ramu/shared/claudeCodePlugins'
+import {
+  claudeCodeArgs,
+  claudeCodeName,
+  type ClaudeCodeAction,
+  type ClaudeCodePlugins,
+} from '@ramu/shared/claudeCodePlugins'
 import { claudeConfigHome } from '../../providers/adapters/claude-code'
 import { providerAccountId, providerBinary, providerEnvironment } from '../../providers/providerBinaries'
-import { readClaudeCodePlugins, runClaudeCode } from '../../plugins/claudeCode'
+import { claudeCodeFolder, readClaudeCodePlugins, runClaudeCode } from '../../plugins/claudeCode'
 import { BUILT_IN_ROUTINE_TEMPLATES, type RoutineTemplate } from '@ramu/shared/routineTemplates'
 import type { PluginService } from '../../plugins/service'
 import type { RegisterHandlers } from '../types'
@@ -28,6 +33,14 @@ export const registerPluginHandlers: RegisterHandlers = (ctx) => {
     z.object({ kind: z.literal('marketplace-add'), source: z.string().min(1).max(200) }).strict(),
     z.object({ kind: z.literal('install'), id: z.string().min(1).max(200) }).strict(),
   ])
+  const claudeId = z.string().min(3).max(200)
+  /** The folder Claude Code keeps a plugin in for this login, or why Ramu cannot use it. */
+  const claudeFolder = async (pluginId: string) => {
+    const { env } = claudeLogin()
+    const folder = await claudeCodeFolder(env.CLAUDE_CONFIG_DIR || claudeConfigHome(env), pluginId)
+    if (!folder) throw new Error('Claude Code has no such plugin installed on this host.')
+    return folder
+  }
   const service = (): PluginService => {
     if (!ctx.plugins) throw new Error('Update this host for plugins')
     return ctx.plugins
@@ -66,7 +79,11 @@ export const registerPluginHandlers: RegisterHandlers = (ctx) => {
           if (!status.installed || status.signIn?.[accountId]?.signedIn !== true) return empty
           return {
             available: true,
-            ...(await readClaudeCodePlugins(env.CLAUDE_CONFIG_DIR || claudeConfigHome(env), accountId)),
+            ...(await readClaudeCodePlugins(
+              env.CLAUDE_CONFIG_DIR || claudeConfigHome(env),
+              accountId,
+              (pluginId) => ctx.plugins?.mirrorOf(pluginId) ?? null,
+            )),
           }
         } catch {
           return empty
@@ -83,6 +100,32 @@ export const registerPluginHandlers: RegisterHandlers = (ctx) => {
         const result = await runClaudeCode(providerBinary('claude-code', config), env, action)
         ctx.host.send('connectors:changed', null)
         return result
+      },
+    },
+    // The permission screen for using a Claude Code plugin on Ramu's other providers; plugins.confirm adds it.
+    'claudePlugins.review': {
+      args: z.tuple([claudeId]),
+      run: async (pluginId: string) => {
+        const plugins = admin()
+        return plugins.reviewClaudeCode({
+          id: pluginId,
+          name: claudeCodeName(pluginId),
+          folder: await claudeFolder(pluginId),
+        })
+      },
+    },
+    // One switch for every provider: Claude Code's own setting and Ramu's copy for the others.
+    'claudePlugins.setEnabled': {
+      args: z.tuple([claudeId, z.boolean()]),
+      run: async (pluginId: string, enabled: boolean) => {
+        const plugins = admin()
+        const action: ClaudeCodeAction = { kind: enabled ? 'enable' : 'disable', id: pluginId }
+        if (!claudeCodeArgs(action)) throw new Error('That is not a plugin Claude Code can switch.')
+        const { config, env } = claudeLogin()
+        await runClaudeCode(providerBinary('claude-code', config), env, action)
+        const copy = plugins.mirrorOf(pluginId)
+        if (copy) plugins.setEnabled(copy.id, enabled)
+        changed()
       },
     },
     'plugins.review': { args: z.tuple([z.string().regex(PLUGIN_NAME)]), run: (name: string) => admin().review(name) },

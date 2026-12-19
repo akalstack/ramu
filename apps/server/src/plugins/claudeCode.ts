@@ -2,11 +2,18 @@
 // (`installed_plugins.json`, `known_marketplaces.json`, each marketplace's `marketplace.json`); the `claude plugin`
 // commands run only when the person asks, with that login's CLAUDE_CONFIG_DIR.
 import { execFile } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { existsSync } from 'node:fs'
+import { readdir, readFile, realpath } from 'node:fs/promises'
+import { isAbsolute, join, relative } from 'node:path'
 import { z } from 'zod'
+import { PLUGIN_NAME, readMcpServers, type InstalledPlugin } from '@ramu/shared/plugins'
 import {
+  MIRROR_PROVIDERS,
   RAMU_CLAUDE_MARKETPLACE,
+  claudeCodeName,
+  mappableCounts,
+  type ClaudeCodeMirror,
+  type ClaudeCodeParts,
   claudeCodeArgs,
   claudeCodeCommand,
   type ClaudeCodeAction,
@@ -50,7 +57,48 @@ const catalog = z.object({
     .array(z.object({ name: z.string(), description: z.string().optional(), category: z.string().optional() }).loose())
     .max(2000),
 })
-const manifest = z.object({ description: z.string().optional() }).loose()
+const manifest = z.object({ description: z.string().optional(), mcpServers: z.unknown().optional() }).loose()
+
+/** Names of the files in a plugin's folder that end in `suffix`, without it; empty when the folder is missing. */
+async function namesIn(folder: string, suffix: string): Promise<string[]> {
+  const entries = await readdir(folder, { withFileTypes: true }).catch(() => [])
+  return entries
+    .filter((entry) => (suffix ? entry.isFile() && entry.name.endsWith(suffix) : entry.isDirectory()))
+    .map((entry) => (suffix ? entry.name.slice(0, -suffix.length) : entry.name))
+    .sort()
+}
+
+/**
+ * What a plugin's folder holds, read from names and two small JSON files; nothing in it runs. Hooks, language servers
+ * and output styles are listed as Claude-only because no other provider has them.
+ */
+export async function readPluginParts(
+  folder: string,
+  manifestJson: z.infer<typeof manifest> | null,
+): Promise<ClaudeCodeParts> {
+  const skills = (await namesIn(join(folder, 'skills'), '')).filter((name) =>
+    existsSync(join(folder, 'skills', name, 'SKILL.md')),
+  )
+  const servers = manifestJson?.mcpServers
+  const mcp = new Set<string>()
+  for (const source of [
+    existsSync(join(folder, '.mcp.json')) ? await readJson(join(folder, '.mcp.json')) : null,
+    servers && typeof servers === 'object' ? { mcpServers: servers } : null,
+  ])
+    if (source) for (const server of readMcpServers(source).servers) mcp.add(server.name)
+  const claudeOnly = [
+    ...(existsSync(join(folder, 'hooks')) ? ['Hooks'] : []),
+    ...(existsSync(join(folder, '.lsp.json')) ? ['Language servers'] : []),
+    ...(existsSync(join(folder, 'output-styles')) ? ['Output styles'] : []),
+  ]
+  return {
+    skills,
+    commands: await namesIn(join(folder, 'commands'), '.md'),
+    agents: await namesIn(join(folder, 'agents'), '.md'),
+    mcp: [...mcp].sort(),
+    claudeOnly,
+  }
+}
 
 /** The text a marketplace was added from. */
 const sourceText = (source: z.infer<typeof marketplacesFile>[string]['source']) =>
@@ -60,6 +108,8 @@ const sourceText = (source: z.infer<typeof marketplacesFile>[string]['source']) 
 export async function readClaudeCodePlugins(
   configDir: string,
   accountId: string,
+  /** Ramu's copy of a plugin for its other providers, by the plugin's Claude Code id. */
+  mirrorOf: (claudeId: string) => InstalledPlugin | null = () => null,
 ): Promise<Omit<ClaudeCodePlugins, 'available'>> {
   const base = join(configDir, 'plugins')
   const installedRaw = installedFile.safeParse(await readJson(join(base, 'installed_plugins.json')))
@@ -83,14 +133,36 @@ export async function readClaudeCodePlugins(
           const parsed = folder
             ? manifest.safeParse(await readJson(join(folder, '.claude-plugin', 'plugin.json')))
             : null
+          const parts = folder
+            ? await readPluginParts(folder, parsed?.success ? parsed.data : null)
+            : { skills: [], commands: [], agents: [], mcp: [], claudeOnly: [] }
+          const copy = mirrorOf(id)
+          const mirror: ClaudeCodeMirror | null = copy
+            ? {
+                id: copy.id,
+                enabled: copy.enabled,
+                stale: copy.source.location !== folder,
+                providers: [...MIRROR_PROVIDERS],
+                skills: copy.parts.skills.length,
+                mcp: copy.parts.mcp.length,
+              }
+            : null
+          const counts = mappableCounts(parts)
           return {
             id,
-            name: id.slice(0, at),
+            name: claudeCodeName(id),
             marketplace: id.slice(at + 1),
             version: entry.version ?? '',
             description: parsed?.success ? (parsed.data.description ?? null) : null,
             scope: entry.scope ?? 'user',
             enabled: id in enabledPlugins ? enabledPlugins[id]! : null,
+            parts,
+            mirror,
+            unshareable: !PLUGIN_NAME.test(claudeCodeName(id))
+              ? ('name' as const)
+              : counts.skills + counts.mcp === 0
+                ? ('empty' as const)
+                : null,
           }
         })(),
       ]
@@ -148,4 +220,21 @@ export function runClaudeCode(
       else resolve({ command, output })
     })
   })
+}
+
+/**
+ * Where Claude Code keeps an installed plugin, by its id: the folder `installed_plugins.json` names, only when it is
+ * inside the login's plugins folder, so a changed file cannot point Ramu at some other part of the disk.
+ */
+export async function claudeCodeFolder(configDir: string, id: string): Promise<string | null> {
+  const installedRaw = installedFile.safeParse(await readJson(join(configDir, 'plugins', 'installed_plugins.json')))
+  const folder = installedRaw.success ? installedRaw.data.plugins[id]?.[0]?.installPath : undefined
+  if (!folder || !isAbsolute(folder)) return null
+  const [real, root] = await Promise.all([
+    realpath(folder).catch(() => null),
+    realpath(join(configDir, 'plugins')).catch(() => null),
+  ])
+  if (!real || !root) return null
+  const inside = relative(root, real)
+  return inside && !inside.startsWith('..') && !isAbsolute(inside) ? real : null
 }

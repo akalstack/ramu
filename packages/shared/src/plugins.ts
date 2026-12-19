@@ -4,6 +4,7 @@
 // This file holds what every app needs to read: the manifest's shape, how far a plugin is trusted, what it is allowed
 // to do (its permissions) and what an update changes about that.
 import { z } from 'zod'
+import type { AgentProvider } from './types'
 
 /** Ramu's index. Its commits are signed with Akalstack's key, which ships in Ramu. */
 export const RAMU_PLUGIN_INDEX = 'https://github.com/akalstack/ramu-plugins'
@@ -573,6 +574,8 @@ export interface PluginReview {
   unused: string[]
   /** Every script its skills bring, to read before installing; `text` is null for a binary or very long one. */
   scripts: { skill: string; path: string; text: string | null }[]
+  /** Set when this adds a plugin Claude Code installed to Ramu's other providers. */
+  claudeCode?: { providers: AgentProvider[]; claudeOnly: string[] }
 }
 
 /** A plugin installed on this host. */
@@ -588,6 +591,8 @@ export interface InstalledPlugin {
   disabledProjects: string[]
   autoUpdate: boolean
   source: { location: string; commit: string | null; signedBy: string | null }
+  /** The plugin's id in Claude Code when it was added from there for other providers; absent on older hosts. */
+  claudeCodeId?: string | null
   installedAt: number
   updatedAt: number
   permissions: PluginPermissions
