@@ -29,3 +29,12 @@ test('the thread screen hands its bar to the native header and keeps the title f
   assert.match(screen, /underlap=\{nativeBar\}/)
   assert.match(screen, /<TopFade visible=\{scrolled\}/)
 })
+
+test('the native thread bar centers its two-line title between Back and the trailing buttons', () => {
+  const screen = readFileSync(new URL('../src/app/chat/[id]/index.tsx', import.meta.url), 'utf8')
+  assert.match(screen, /align=\{nativeBar \? 'center' : 'left'\}/)
+  const header = readFileSync(new URL('../src/components/Screen.tsx', import.meta.url), 'utf8')
+  assert.match(header, /const barOver = !!large \|\| scrollEdge \|\| underlap/)
+  assert.match(header, /headerTransparent: barOver/)
+  assert.match(header, /maxWidth: centeredWidth/)
+})
