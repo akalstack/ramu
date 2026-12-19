@@ -112,7 +112,7 @@ function PlanUsageReading({ reading: r, hideScope = false }: { reading: UsageRea
       {left !== null ? (
         <MarkedBar
           value={left > 0 ? Math.max(2, left) : 0}
-          mark={pace ? pace.elapsed * 100 : null}
+          mark={pace ? pace.expectedLeftPercent : null}
           color={color}
           height={6}
           accessibilityLabel={barLabel ?? value}
