@@ -2,25 +2,15 @@
  * Where and when a notice reaches the person: one event, one notice, in one place. The host decides with these; the
  * phone, the desktop and settings read the same kinds and preferences.
  */
-import type { NeedsYouNotice } from './notices'
 import { CHANNEL_APP_NAMES, type ChannelInfo } from '@ramu/shared/types/channels'
 
 /**
- * What a notice is about. `done`, `failed` and `input` are a thread's own; `scheduled` is a routine's run; `review` a
- * review asked of them; `usage` a provider plan near its limit; `artifacts` an artifact's own notification; `quiet`
- * something that went quiet (a pull request, mail or thread waiting for days).
+ * What a notice is about. `done`, `failed` and `input` are a thread's own, a routine run's included; `scheduled` is a
+ * routine's reminder; `review` a review asked of them; `artifacts` an artifact's own notification, sent only with the
+ * artifact's grant.
  */
-export const NOTICE_KINDS = ['input', 'failed', 'done', 'scheduled', 'review', 'usage', 'artifacts', 'quiet'] as const
+export const NOTICE_KINDS = ['input', 'failed', 'done', 'scheduled', 'review', 'artifacts'] as const
 export type NoticeKind = (typeof NOTICE_KINDS)[number]
-
-/**
- * The kind a notice in the app's list is, for muting it from there. A reminder is something the person asked for, and
- * new-model notices have their own setting in Settings → Models.
- */
-export function needsYouNoticeKind(kind: NeedsYouNotice['kind']): NoticeKind | null {
-  const mapped = kind === 'reminder' || kind === 'model' ? null : kind === 'artifact' ? 'artifacts' : kind
-  return mapped && (NOTICE_KINDS as readonly string[]).includes(mapped) ? (mapped as NoticeKind) : null
-}
 
 /**
  * Where a notice goes when the person is not in the app: the phone, or the owner's direct messages on one linked
@@ -61,55 +51,42 @@ export interface QuietHours {
 export interface NotificationPreferences {
   reachMeOn: ReachMeOn
   quietHours: QuietHours
-  /** An approval or question left unanswered for an hour is sent once more, to the other place. */
-  secondTry: boolean
-  /** Kinds the person said not to be told about; their records still show in the app. */
-  muted: NoticeKind[]
-  quietUntilNeeded: QuietUntilNeeded
+  /**
+   * Also notify when a thread or a routine run finishes: a toast, a system notification, a push or a direct message.
+   * Off, a finished thread is only its unread dot and its row's state.
+   */
+  notifyFinished: boolean
 }
-
-/**
- * Quiet until needed: whether only urgent notices (a question, an approval, a failure) reach the person at all. What is held back still shows in the app.
- */
-export interface QuietUntilNeeded {
-  onlyUrgent: boolean
-}
-
-export const DEFAULT_QUIET_UNTIL_NEEDED: QuietUntilNeeded = { onlyUrgent: false }
 
 export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   reachMeOn: 'phone',
   quietHours: { enabled: false, start: '22:00', end: '07:00' },
-  secondTry: true,
-  muted: [],
-  quietUntilNeeded: DEFAULT_QUIET_UNTIL_NEEDED,
+  notifyFinished: false,
 }
 
-/** Kinds of notice that still reach the person with Only urgent on: what stops or breaks work. */
-export const URGENT_NOTICE_KINDS: readonly NoticeKind[] = ['input', 'failed']
-
-/** Whether a notice of this kind goes out under the person's Quiet until needed; one at a time they chose always does. */
-export const urgentEnough = (
-  preferences: Pick<NotificationPreferences, 'quietUntilNeeded'>,
-  kind: NoticeKind,
-  chosen?: boolean,
-) => !preferences.quietUntilNeeded.onlyUrgent || chosen || URGENT_NOTICE_KINDS.includes(kind)
-
-/** A thread's own notices: it finished, failed or needs input. */
-const THREAD_NOTICES: NoticeKind[] = ['done', 'failed', 'input']
-
-/** Whether any of a thread's own notices reach the person, the one choice setup offers. */
-export const threadNoticesOn = (muted: NoticeKind[]) => THREAD_NOTICES.some((kind) => !muted.includes(kind))
-
-/** The muted kinds with a thread's own notices all turned on or all off, other kinds as they were. */
-export function withThreadNotices(muted: NoticeKind[], on: boolean): NoticeKind[] {
-  const others = muted.filter((kind) => !THREAD_NOTICES.includes(kind))
-  return on ? others : [...others, ...THREAD_NOTICES]
+/** Settings saved before **Also notify me when threads finish**: the kinds turned off, and Quiet until needed. */
+interface LegacyNotificationPreferences {
+  muted?: unknown
+  quietUntilNeeded?: { onlyUrgent?: unknown } | null
 }
+
+/**
+ * Whether finished threads notify, from settings of any age. Settings saved before the switch carry the person's
+ * choice as a muted `done` kind (or Quiet until needed holding it back); settings with neither had it on.
+ */
+export function notifyFinished(saved: Partial<NotificationPreferences> & LegacyNotificationPreferences): boolean {
+  if (typeof saved.notifyFinished === 'boolean') return saved.notifyFinished
+  const muted = Array.isArray(saved.muted) ? saved.muted : []
+  return !muted.includes('done') && saved.quietUntilNeeded?.onlyUrgent !== true
+}
+
+/** Whether a notice of this kind is sent at all: a finish only when the person asked for it, everything else always. */
+export const notifies = (preferences: Pick<NotificationPreferences, 'notifyFinished'>, kind: NoticeKind) =>
+  kind !== 'done' || preferences.notifyFinished
 
 /** Notices this close to the last one sent arrive together as one. */
 export const MERGE_MS = 2 * 60_000
-/** How long an approval or question waits before its second try. */
+/** How long an approval or question waits before it is sent once more, to the other place. */
 export const SECOND_TRY_MS = 60 * 60_000
 
 /** Where the request behind a notice came from: a conversation on a linked channel, whose answer there is the notice. */
@@ -174,11 +151,9 @@ const ABOUT_THREADS: Partial<Record<NoticeKind, [one: string, many: string]>> = 
 }
 
 const PHRASES: Record<Exclude<NoticeKind, 'input' | 'failed' | 'done'>, [one: string, many: string]> = {
-  scheduled: ['routine update', 'routine updates'],
+  scheduled: ['reminder', 'reminders'],
   review: ['review is waiting on you', 'reviews are waiting on you'],
-  usage: ['plan is near its limit', 'plans are near their limits'],
   artifacts: ['artifact notification', 'artifact notifications'],
-  quiet: ['item has gone quiet', 'items have gone quiet'],
 }
 
 /**
@@ -215,9 +190,7 @@ const DESTINATION_OF_KIND: Record<NoticeKind, PushDestination> = {
   done: 'work',
   scheduled: 'routines',
   review: 'pull-requests',
-  usage: 'usage',
   artifacts: 'work',
-  quiet: 'work',
 }
 
 /** Where a push about one notice of this kind goes when it is not about a thread. */

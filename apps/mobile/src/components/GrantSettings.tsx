@@ -77,7 +77,7 @@ export function grantPreferences(host: Host): GrantPreferences {
     defaultAccess: read('defaultAccess', defaults.defaultAccess),
     notifications: {
       ...defaults.notifications,
-      muted: read('notifications.muted', defaults.notifications.muted),
+      notifyFinished: read('notifications.notifyFinished', defaults.notifications.notifyFinished),
     },
   }
 }

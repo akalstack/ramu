@@ -1,7 +1,7 @@
 import { readBackgroundActivity } from './backgroundActivityState'
 import { useEffect, useState, type ReactNode } from 'react'
-import { Bell, CircleCheck, Info, LoaderCircle, OctagonX, WifiOff, X } from '@/icons'
-import { notices, useNotices, useStatusPanel } from './notificationCenter'
+import { CircleCheck, ListTodo, LoaderCircle, WifiOff, X } from '@/icons'
+import { useStatusPanel } from './notificationCenter'
 import type { BackgroundActivity as Activity } from '@ramu/shared/chat/activity'
 import { Button } from '@/components/desktop-button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
@@ -22,7 +22,7 @@ import { useComputers } from '../workspace/computers'
  */
 export function BackgroundActivity({ pinned }: { pinned?: ReactNode }) {
   useLanguage()
-  // Activity and notices are the host's; the background service status is this window's own (main handles it).
+  // Activity is the host's; the background service status is this window's own (main handles it).
   const { invoke } = useHost()
   const { on } = useHostRuntime()
   const [activities, setActivities] = useState<Activity[]>([])
@@ -142,7 +142,6 @@ export function BackgroundActivityIndicator({
       })
     }
   }
-  const missed = useNotices()
   // A computer that rejected this device never comes back by itself, so it is not "reconnecting".
   const host = useHost()
   const computers = useComputers()
@@ -159,8 +158,7 @@ export function BackgroundActivityIndicator({
       : t('No background activity')
   const inlineSummary = t('{0} running', { 0: inline.length })
   const activityLabel = !connected ? disconnected : inline.length === 1 ? t(inline[0]!.label) : inlineSummary
-  const notificationSummary = missed.length === 1 ? t('1 notification') : t('{0} notifications', { 0: missed.length })
-  const bell = (
+  const trigger = (
     <PopoverTrigger
       render={
         <Button
@@ -171,12 +169,11 @@ export function BackgroundActivityIndicator({
           )}
         />
       }
-      aria-label={t('Notifications')}
-      aria-description={notificationSummary}
-      title={`${t('Notifications')} · ${notificationSummary}`}
+      aria-label={t('Background tasks')}
+      aria-description={summary}
+      title={`${t('Background tasks')} · ${summary}`}
     >
-      <Bell data-icon="inline-start" />
-      {missed.length > 0 && <span className="tabular-nums">{missed.length}</span>}
+      <ListTodo data-icon="inline-start" />
     </PopoverTrigger>
   )
   return (
@@ -213,7 +210,7 @@ export function BackgroundActivityIndicator({
           </>
         )}
         {pinned}
-        {bell}
+        {trigger}
       </div>
       <PopoverContent
         ref={panelRef}
@@ -224,13 +221,13 @@ export function BackgroundActivityIndicator({
       >
         <PopoverHeader className="flex-row items-center gap-3 px-3.5 py-2.5">
           <PopoverTitle className="m-0 flex-1 text-control leading-5 font-semibold">
-            {t('Notifications and activity')}
+            {t('Background tasks')}
           </PopoverTitle>
           <Button
             variant="ghost"
             size="icon-sm"
             className="size-6 min-h-6 border-0 bg-transparent hover:bg-transparent shadow-none"
-            aria-label={t('Close notifications and activity')}
+            aria-label={t('Close background tasks')}
             onClick={() => setOpen(false)}
           >
             <X data-icon="inline-start" />
@@ -238,12 +235,6 @@ export function BackgroundActivityIndicator({
         </PopoverHeader>
         <Separator />
         <div role="status" aria-live="polite" className="min-h-0 overflow-y-auto overscroll-contain max-h-72">
-          {!connected && missed.length > 0 && (
-            <div className="flex items-center gap-2 px-3.5 py-3 text-caption text-muted-foreground">
-              <WifiOff aria-hidden className="size-3.5 shrink-0" />
-              {disconnected}
-            </div>
-          )}
           {active.length > 0 && (
             <section aria-label={t('Running')}>
               <h3 className="m-0 flex items-center gap-2 px-3.5 pt-3 text-caption font-normal text-muted-foreground">
@@ -280,75 +271,7 @@ export function BackgroundActivityIndicator({
               </ul>
             </section>
           )}
-          {missed.length > 0 && active.length > 0 && <Separator />}
-          {missed.length > 0 && (
-            <section aria-label={t('Notifications')}>
-              <div className="flex items-center gap-2 px-3.5 pt-2">
-                <h3 className="m-0 flex flex-1 items-center gap-2 text-caption font-normal text-muted-foreground">
-                  {t('Notifications')} <span className="tabular-nums">{missed.length}</span>
-                </h3>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    notices.clear()
-                    void host.invoke('notices.clear').catch(() => {})
-                  }}
-                >
-                  {t('Clear all')}
-                </Button>
-              </div>
-              <ul className="m-0 flex list-none flex-col gap-1 p-2">
-                {missed.map((notice) => (
-                  <li key={notice.id} className="flex items-start gap-2.5 rounded-(--radius-s) px-1.5 py-2">
-                    <span aria-hidden className="mt-0.5 shrink-0 text-muted-foreground [&_svg]:size-3.5">
-                      {notice.icon ??
-                        (notice.type === 'error' ? (
-                          <OctagonX className="text-destructive" />
-                        ) : notice.type === 'success' ? (
-                          <CircleCheck className="text-[var(--ok)]" />
-                        ) : (
-                          <Info />
-                        ))}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-control leading-5">{notice.title}</div>
-                      {notice.description && (
-                        <div className="mt-0.5 text-caption leading-[1.5] text-muted-foreground wrap-anywhere select-text">
-                          {notice.description}
-                        </div>
-                      )}
-                      {/* Actions sit under the text, so a long label never squeezes the title into a column of words. */}
-                      {(notice.onAction || notice.onSecondary) && (
-                        <div className="mt-1.5 -ml-2 flex flex-wrap items-center gap-1">
-                          {notice.onAction && (
-                            <Button variant="ghost" size="sm" onClick={notice.onAction}>
-                              {notice.actionLabel}
-                            </Button>
-                          )}
-                          {notice.onSecondary && (
-                            <Button variant="ghost" size="sm" onClick={notice.onSecondary}>
-                              {notice.secondaryLabel}
-                            </Button>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      className="size-6 min-h-6 border-0 bg-transparent hover:bg-transparent shadow-none"
-                      aria-label={t('Dismiss notification')}
-                      onClick={() => (notice.onDismiss ?? (() => notices.remove(notice.id)))()}
-                    >
-                      <X data-icon="inline-start" />
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-          {active.length === 0 && missed.length === 0 && (
+          {active.length === 0 && (
             <Empty className="gap-2 rounded-none px-5 py-6">
               <EmptyHeader className="gap-1.5">
                 <EmptyMedia className="mb-1 text-muted-foreground [&_svg]:size-5">
@@ -359,7 +282,7 @@ export function BackgroundActivityIndicator({
                 </EmptyTitle>
                 <EmptyDescription className="text-caption">
                   {connected
-                    ? t('Notifications and background tasks will appear here.')
+                    ? t('Background tasks will appear here.')
                     : t('Activity will appear when this host reconnects.')}
                 </EmptyDescription>
               </EmptyHeader>

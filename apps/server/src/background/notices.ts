@@ -82,27 +82,6 @@ export class NeedsYouNotices {
     if (fresh) this.raised?.(notice)
   }
 
-  /**
-   * Replaces every notice of one kind with `items` (for example persisted new-model notices whose setting may toggle
-   * on or off), without treating removed ones as dismissed.
-   */
-  syncKind(kind: NeedsYouNotice['kind'], items: readonly NeedsYouNotice[]): void {
-    const others = this.items.filter((item) => item.kind !== kind)
-    const next = [...items, ...others].sort((a, b) => b.at - a.at).slice(0, 50)
-    if (
-      next.length === this.items.length &&
-      next.every(
-        (item, index) =>
-          item.id === this.items[index]!.id &&
-          item.at === this.items[index]!.at &&
-          item.title === this.items[index]!.title &&
-          item.body === this.items[index]!.body,
-      )
-    )
-      return
-    this.set(next)
-  }
-
   /** Told of each notice the host raises that was not already listed, so Fix it can start what it learned to. */
   raised?: (notice: NeedsYouNotice) => void
 

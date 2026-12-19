@@ -1517,7 +1517,7 @@ describe('muted chat apps', () => {
 
   it('sends only-to-read notices without notifying', async () => {
     const { service, transport, channel } = await linked('telegram')
-    await service.notify(channel.id, [{ kind: 'usage', body: 'Near the limit.' }])
+    await service.notify(channel.id, [{ kind: 'artifacts', body: 'Your tracker has news.' }])
     await service.notify(channel.id, [{ kind: 'input', body: 'A thread needs you.' }])
     expect(transport.sent.map((entry) => entry.options?.notify)).toEqual(['never', 'once'])
   })

@@ -1,16 +1,13 @@
 import { useRouter } from 'expo-router'
-import { AppWindow, Bell, CalendarClock, Cpu, Gauge, ListChecks, Plug, Settings } from '../../../icons'
+import { AppWindow, CalendarClock, Cpu, Gauge, ListChecks, Plug, Settings } from '../../../icons'
 import { useSay } from '../../../i18n'
 import { MORE_PAGES, MORE_SETTINGS } from '../../../runtime/places'
 import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from '../../../components/Screen'
-import { InsetGroup, T } from '../../../components/ui'
-import { notificationCount } from '../../../runtime/notificationList'
-import { useStoreFields } from '../../../runtime/store'
+import { InsetGroup } from '../../../components/ui'
 import { GroupRow } from '../../../components/ListRow'
-import { ROW_FONT_LIMIT, font, space } from '../../../theme'
+import { space } from '../../../theme'
 
 const ICONS = {
-  notifications: Bell,
   routines: CalendarClock,
   docs: AppWindow,
   usage: Gauge,
@@ -19,20 +16,13 @@ const ICONS = {
 } as const
 
 /**
- * The places that do not need a tab of their own (Notifications with its count, Routines, Artifacts, Usage and limits, Resources, Customize) as one inset group of
+ * The places that do not need a tab of their own (Routines, Artifacts, Usage and limits, Resources, Customize) as one inset group of
  * one-line rows, and Settings in its own group under them.
  */
 export default function MoreScreen() {
   const say = useSay()
   const router = useRouter()
   const edge = useScrolledUnderBar(40)
-  // As the desktop's status bar counts them: how many notices the hosts are keeping.
-  const { unread } = useStoreFields((store) => ({
-    unread: notificationCount(
-      store.notices,
-      store.computers.map((pc) => pc.id),
-    ),
-  }))
   return (
     <Screen>
       <Header back={false} large scrollEdge collapsed={edge.scrolled} title={say('More')} />
@@ -51,21 +41,7 @@ export default function MoreScreen() {
               key={page.key}
               icon={ICONS[page.key]}
               title={say(page.label)}
-              accessibilityLabel={
-                page.key === 'notifications' && unread ? `${say(page.label)}, ${unread}` : say(page.label)
-              }
-              meta={
-                page.key === 'notifications' && unread ? (
-                  <T
-                    maxFontSizeMultiplier={ROW_FONT_LIMIT}
-                    size={font.control}
-                    tone="text3"
-                    style={{ fontVariant: ['tabular-nums'] }}
-                  >
-                    {unread}
-                  </T>
-                ) : undefined
-              }
+              accessibilityLabel={say(page.label)}
               onPress={() => router.push(page.pathname)}
             />
           ))}
