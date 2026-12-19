@@ -2999,6 +2999,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Keep working while asking questions': 'Tetap bekerja sambil bertanya',
   'Keep working while commands run': 'Tetap bekerja selagi perintah berjalan',
   'Run in background': 'Jalankan di latar belakang',
+  'Moving to background…': 'Memindahkan ke latar belakang…',
   'Move long-running Claude commands to the background after this delay. Off leaves this to Run in background.':
     'Pindahkan perintah Claude yang berjalan lama ke latar belakang setelah jeda ini. Jika mati, pakai Jalankan di latar belakang.',
   'After 30 seconds': 'Setelah 30 detik',
