@@ -108,7 +108,7 @@ export interface TranscriptContext {
   claimArrival?: (event: AgentEvent) => boolean
   /** Whether a row arrived while this chat was open, so a reply writes out from its first word. */
   freshArrival?: (event: AgentEvent) => boolean
-  onBackground: ((toolUseId: string) => void) | undefined
+  onBackground: ((toolUseId: string) => void | Promise<void>) | undefined
   onForgetApproval?: (requestId: string, scope: SavedApprovalScope) => void | Promise<void>
   onOpenAgent: (agentId: string | null) => void
   onOpenGoal?: () => void

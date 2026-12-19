@@ -1,4 +1,4 @@
-import { memo, useContext, type ComponentProps, type Ref } from 'react'
+import { memo, useContext, useState, type ComponentProps, type Ref } from 'react'
 import { cn } from 'cn'
 import { toolInputText } from '@ramu/shared/chat/toolLog'
 import { toolActivity } from '@ramu/shared/chat/toolActivity'
@@ -98,6 +98,30 @@ function toolRow(rawTool: ToolUse, r: ToolResult | undefined, cwd: string, activ
 }
 
 /**
+ * "Run in background" as a quiet link. Claude can take a few seconds to hand the command over, so the link says it is
+ * moving in the same place until the call answers; a failure is reported by the view and the link returns.
+ */
+function BackgroundLink({ label, onBackground }: { label: string; onBackground: () => void | Promise<void> }) {
+  const [moving, setMoving] = useState(false)
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className={WORK_ROW_TAG_CLASS}
+      title={translate('Let the agent carry on while this keeps running')}
+      aria-busy={moving || undefined}
+      onClick={() => {
+        if (moving) return
+        setMoving(true)
+        void Promise.resolve(onBackground()).finally(() => setMoving(false))
+      }}
+    >
+      {translate(moving ? 'Moving to background…' : label)}
+    </Button>
+  )
+}
+
+/**
  * A row's words with its command or path in the code face, sized as inline code in a reply so the two read alike. The
  * row stays one line, so a long command is cut at its end like any other row and opening the row shows all of it.
  */
@@ -147,7 +171,7 @@ type ToolGroupProps = {
   active: boolean
   live?: boolean
   taskId?: string
-  onBackground?: (toolUseId: string) => void
+  onBackground?: (toolUseId: string) => void | Promise<void>
   onForgetApproval?: (requestId: string, scope: SavedApprovalScope) => void | Promise<void>
   onOpenGoal?: () => void
 }
@@ -316,7 +340,7 @@ type CallProps = {
   active: boolean
   hold: Hold
   taskId?: string
-  onBackground?: (toolUseId: string) => void
+  onBackground?: (toolUseId: string) => void | Promise<void>
   onForgetApproval?: (requestId: string, scope: SavedApprovalScope) => void | Promise<void>
   onOpenGoal?: () => void
 }
@@ -456,15 +480,7 @@ const ToolCall = memo(function ToolCall({
       </CollapsibleTrigger>
       {/* The phone's quiet tag, beside the row's line rather than inside it: pressing it must not open the row. */}
       {model.tag?.action === 'background' && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className={WORK_ROW_TAG_CLASS}
-          title={translate('Let the agent carry on while this keeps running')}
-          onClick={() => onBackground?.(t.toolUseId)}
-        >
-          {translate(model.tag.label)}
-        </Button>
+        <BackgroundLink label={model.tag.label} onBackground={() => onBackground?.(t.toolUseId)} />
       )}
       {goalTool && onOpenGoal && (
         <Button
