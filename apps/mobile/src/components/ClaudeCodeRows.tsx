@@ -104,7 +104,7 @@ export function ClaudeCodeRows({
       <CatalogRow
         key={plugin.id}
         name={plugin.name}
-        title={plugin.name}
+        title={displayName(plugin.name)}
         description={claudeCodeLine(plugin, say)}
         meta={plugin.marketplace}
         muted={plugin.enabled === false}
