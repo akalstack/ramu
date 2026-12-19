@@ -83,6 +83,26 @@ describe('merge when checks pass without the service’s auto merge', () => {
     expect(waits.current(url)).toBeNull()
   })
 
+  it('tells the thread once when the wait gives up for a reason other than failing checks', async () => {
+    const gaveUp = vi.fn<MergeWaits['gaveUp']>()
+    waits.gaveUp = gaveUp
+    await waits.act(place, url, ask)
+    pr = { ...pr, checks: [check('success')], mergeable: 'behind' }
+    await later()
+    await later()
+    expect(gaveUp).toHaveBeenCalledTimes(1)
+    expect(gaveUp).toHaveBeenCalledWith(expect.objectContaining(place), url, { text: MERGE_WAIT.behind })
+  })
+
+  it('leaves failing checks to the watch, which wakes the thread itself', async () => {
+    const gaveUp = vi.fn<MergeWaits['gaveUp']>()
+    waits.gaveUp = gaveUp
+    await waits.act(place, url, ask)
+    pr = { ...pr, checks: [check('failure')] }
+    await later()
+    expect(gaveUp).not.toHaveBeenCalled()
+  })
+
   it('stops without merging when a check fails, naming it', async () => {
     await waits.act(place, url, ask)
     pr = { ...pr, checks: [check('failure')] }

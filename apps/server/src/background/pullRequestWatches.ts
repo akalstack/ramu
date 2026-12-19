@@ -78,7 +78,7 @@ const WATCH_READS = 4
  * What a watch hands its thread: failing checks and review rounds, a conflict with the base, and a removal from the
  * merge queue. A merge is told once as the watch ends, so it needs no receipt.
  */
-type WatchSignal = PullRequestFeedbackKind | 'conflicts' | 'queue'
+type WatchSignal = PullRequestFeedbackKind | 'conflicts' | 'queue' | 'green'
 interface Watch {
   id: string
   cwd: string
@@ -108,6 +108,8 @@ interface Watch {
   /** The newest head a reviewer's watch has seen but not followed up yet, and since when, to wait for pushes to stop. */
   pushedHead?: string
   pushedAt?: number
+  /** Checks were seen running or failing since the thread was last told they passed; only then does a green read count. */
+  unfinished?: boolean
   /** The fix rounds of the current run of red checks; cleared once every check finishes green. */
   fix?: FixRun
   /** When the automatic review rounds of the last day were handed over. */
@@ -195,6 +197,13 @@ function queuePrompt(pr: PullRequestInfo, removal: MergeQueueRemoval): string {
   ].join('\n')
 }
 
+function greenPrompt(pr: PullRequestInfo): string {
+  return [
+    `Checks passed on PR #${pr.number} (${pr.url}).`,
+    'If you were waiting for them, carry on with what comes next. Otherwise reply in one short line; no other work is needed.',
+  ].join('\n')
+}
+
 function mergedPrompt(pr: PullRequestInfo): string {
   return [
     `Pull request #${pr.number} “${pr.title.replace(/\s+/g, ' ').slice(0, 200)}” (${pr.url}) was merged into ${pr.baseBranch}. Ramu has stopped watching it.`,
@@ -275,6 +284,8 @@ export class PullRequestWatchService {
   private readonly checksRunning = new Set<string>()
   /** Supplied by the host: whether a repository root's pull request changes arrive as live updates. */
   liveRoot: (root: string) => boolean = () => false
+  /** Supplied by the host: whether a merge when checks pass is held for this pull request, which merges it itself. */
+  holdsMerge: (url: string) => boolean = () => false
 
   constructor(
     private readonly db: Db,
@@ -999,6 +1010,7 @@ export class PullRequestWatchService {
         }
         if (pr.checks.some((check) => check.state === 'pending')) this.checksRunning.add(watch.id)
         else this.checksRunning.delete(watch.id)
+        this.armGreen(watch, pr)
         // Switching branches suspends delivery. A stopped thread or pending request stays under user control.
         if (this.suspended(watch) || (await currentBranch(watch.cwd)) !== watch.branch) continue
         this.agents.wakeBackground(watch.sessionId)
@@ -1010,6 +1022,7 @@ export class PullRequestWatchService {
             this.extrasPausedUntil = Date.now() + RATE_LIMIT_PAUSE
           })
         await this.pollChecks(watch, pr)
+        await this.pollGreen(watch, pr)
         if ((watch.role ?? 'author') === 'author' && Date.now() >= this.extrasPausedUntil)
           await this.pollMergeState(watch, pr)
       } catch (error) {
@@ -1020,6 +1033,30 @@ export class PullRequestWatchService {
         if (this.nextPoll > Date.now() + INTERVAL) return
       }
     }
+  }
+
+  /** Running or failing checks start a new cycle: the next all-green read is news, and may be told again. */
+  private armGreen(watch: Watch, pr: PullRequestInfo): void {
+    if (!pr.checks.some((check) => check.state === 'pending' || check.state === 'failure')) return
+    this.forget(watch.id, 'green')
+    if (this.find(watch.id)?.unfinished) return
+    this.update(watch.id, { unfinished: true })
+  }
+
+  /**
+   * Tells the thread once that its pull request's checks all passed, after they were seen running or failing. Not
+   * for a merge Ramu holds (it merges and the merge is told), nor for a goal, which resumes on the checks itself.
+   */
+  private async pollGreen(watch: Watch, pr: PullRequestInfo): Promise<void> {
+    if ((watch.role ?? 'author') !== 'author') return
+    if (!pr.checks.length || pr.checks.some((check) => check.state === 'pending' || check.state === 'failure')) return
+    if (!this.find(watch.id)?.unfinished) return
+    if (this.holdsMerge(watch.url) || this.agents.getGoal(watch.sessionId)?.status === 'active') {
+      this.update(watch.id, { unfinished: false })
+      return
+    }
+    if (await this.deliver(watch, 'green', pr.headCommit ?? '-', greenPrompt(pr), false, 'Checks passed on {0}'))
+      this.update(watch.id, { unfinished: false })
   }
 
   private async pollChecks(watch: Watch, pr: PullRequestInfo): Promise<void> {
@@ -1129,6 +1166,23 @@ export class PullRequestWatchService {
       throw error
     }
     this.changed()
+  }
+
+  /**
+   * A merge Ramu held for a pull request ended for a reason the checks watch does not tell (behind the base, review
+   * required, no permission): the thread that asked hears why, once.
+   */
+  mergeGaveUp(cwd: string, url: string, number: string, reason: string): void {
+    const watch = this.list().find((entry) => entry.url === url && entry.cwd === cwd)
+    if (!watch || this.stopping || !this.valid(watch)) return
+    this.agents.enqueueBackground(
+      watch.sessionId,
+      [`Pull request feedback for ${url}.`, `Merge of PR #${number} did not happen: ${reason}`].join('\n\n'),
+      { cwd: watch.cwd, branch: watch.branch },
+      ramuMessage('Merge did not happen on {0}', { '0': url }),
+      true,
+      `merge-gave-up:${url}`,
+    )
   }
 
   async stop(): Promise<void> {
