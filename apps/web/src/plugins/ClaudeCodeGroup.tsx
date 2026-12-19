@@ -3,9 +3,11 @@ import { RefreshCw } from '@/icons'
 import {
   claudeCodeCommand,
   claudeCodeArgs,
+  claudeCodeLine,
   type ClaudeCodeAction,
   type ClaudeCodePlugins,
 } from '@ramu/shared/claudeCodePlugins'
+import type { PluginReview } from '@ramu/shared/plugins'
 import { Button } from '@/components/desktop-button'
 import { Badge } from '@/components/ui/badge'
 import { useHost } from '../workspace/HostProvider'
@@ -13,6 +15,8 @@ import { useHostRuntime } from '../workspace/workspace'
 import { errorText } from '../lib/errors'
 import { t, useLanguage } from '../i18n'
 import { ExtensionGrid, ExtensionItem, Quiet, SectionTitle } from '../connectors/parts'
+import { ClaudeCodeDetail } from './ClaudeCodeDetail'
+import { PluginReviewDialog } from './PluginReviewDialog'
 
 /**
  * Browse's Claude Code group: the plugins Claude Code has on this host, the marketplaces it knows and what they offer.
@@ -27,6 +31,8 @@ export function ClaudeCodeGroup({ query }: { query: string }) {
   const [pending, setPending] = useState<ClaudeCodeAction | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [openId, setOpenId] = useState<string | null>(null)
+  const [review, setReview] = useState<PluginReview | null>(null)
   const load = useCallback(() => void invoke('claudePlugins.list').then(setState, () => setState(null)), [invoke])
   useEffect(() => {
     load()
@@ -41,6 +47,7 @@ export function ClaudeCodeGroup({ query }: { query: string }) {
       .filter((plugin) => !plugin.installed && matches(plugin.name, plugin.description, plugin.category))
       .map((plugin) => ({ ...plugin, marketplace: market.name })),
   )
+  const openPlugin = state.installed.find((plugin) => plugin.id === openId) ?? null
   const args = pending ? claudeCodeArgs(pending) : null
   const run = () => {
     if (!pending || busy) return
@@ -102,8 +109,10 @@ export function ClaudeCodeGroup({ query }: { query: string }) {
           <ExtensionItem
             key={plugin.id}
             name={plugin.name}
-            subtitle={plugin.description ?? plugin.marketplace}
+            subtitle={claudeCodeLine(plugin, t)}
             muted={plugin.enabled === false}
+            selected={plugin.id === openId}
+            onOpen={() => setOpenId(plugin.id)}
             badge={
               <span className="flex items-center gap-1.5">
                 {plugin.enabled === false && <Badge variant="outline">{t('Off')}</Badge>}
@@ -133,6 +142,19 @@ export function ClaudeCodeGroup({ query }: { query: string }) {
         ))}
       </ExtensionGrid>
       {installed.length === 0 && offers.length === 0 && !state.addRamu && <Quiet>{t('Nothing matches.')}</Quiet>}
+      {openPlugin && !review && (
+        <ClaudeCodeDetail plugin={openPlugin} onReview={setReview} onChanged={load} onClose={() => setOpenId(null)} />
+      )}
+      {review && (
+        <PluginReviewDialog
+          review={review}
+          onDone={() => {
+            setReview(null)
+            load()
+          }}
+          onCancel={() => setReview(null)}
+        />
+      )}
     </>
   )
 }

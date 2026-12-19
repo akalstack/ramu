@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ACTING_KINDS, displayName, reviewKinds } from '@ramu/shared/browseCatalog'
 import { PERMISSION_LABEL, TRUST_LABEL, type InstalledPlugin, type PluginReview } from '@ramu/shared/plugins'
+import { providerName } from '@ramu/shared/providers/providers'
 import { cn } from 'cn'
 import { Dialog } from '../Menu'
 import { useHost } from '../workspace/HostProvider'
@@ -50,8 +51,8 @@ export function PluginReviewDialog({
   if (asking)
     return (
       <Dialog
-        title={t('Install a community plugin?')}
-        confirmLabel={t('Install anyway')}
+        title={review.claudeCode ? t('Use a community plugin?') : t('Install a community plugin?')}
+        confirmLabel={review.claudeCode ? t('Use anyway') : t('Install anyway')}
         danger
         busy={busy}
         error={error}
@@ -59,10 +60,15 @@ export function PluginReviewDialog({
         onCancel={() => setAsking(false)}
       >
         <p className="m-0 text-control text-foreground">
-          {t(
-            'Nobody has reviewed {name}. Its author signed it, but Ramu has not checked what it does. Install it only if you trust {author}.',
-            { name: displayName(review.name), author: review.author ?? t('its author') },
-          )}
+          {review.claudeCode
+            ? t(
+                'Nobody has reviewed {name}. It comes from a Claude Code marketplace and Ramu has not checked what it does. Its servers will run on this host for every provider you add it to. Use it only if you trust {author}.',
+                { name: displayName(review.name), author: review.author ?? t('its author') },
+              )
+            : t(
+                'Nobody has reviewed {name}. Its author signed it, but Ramu has not checked what it does. Install it only if you trust {author}.',
+                { name: displayName(review.name), author: review.author ?? t('its author') },
+              )}
         </p>
       </Dialog>
     )
@@ -73,9 +79,11 @@ export function PluginReviewDialog({
       title={
         update
           ? t('Update {name}', { name: displayName(review.name) })
-          : t('Install {name}', { name: displayName(review.name) })
+          : review.claudeCode
+            ? t('Use {name} on other providers', { name: displayName(review.name) })
+            : t('Install {name}', { name: displayName(review.name) })
       }
-      confirmLabel={update ? t('Update') : t('Install')}
+      confirmLabel={update ? t('Update') : review.claudeCode ? t('Use') : t('Install')}
       busy={busy}
       error={error}
       onConfirm={confirm}
@@ -185,9 +193,20 @@ export function PluginReviewDialog({
             ))}
           </section>
         )}
+        {review.claudeCode && (
+          <p className="m-0 text-caption text-muted-foreground">
+            {t('Claude Code keeps its own copy. These providers get the skills and servers above: {0}.', {
+              0: review.claudeCode.providers.map(providerName).join(', '),
+            })}
+            {review.claudeCode.claudeOnly.length > 0 &&
+              ` ${t('Only Claude Code runs: {0}.', { 0: review.claudeCode.claudeOnly.map((part) => t(part)).join(', ') })}`}
+          </p>
+        )}
         {review.unused.length > 0 && (
           <p className="m-0 text-caption text-muted-foreground">
-            {t('Ramu does not run these parts: {0}.', { 0: review.unused.join(', ') })}
+            {review.claudeCode
+              ? t('Left out: {0}.', { 0: review.unused.join(' ') })
+              : t('Ramu does not run these parts: {0}.', { 0: review.unused.join(', ') })}
           </p>
         )}
         <p className="m-0 text-caption text-muted-foreground">

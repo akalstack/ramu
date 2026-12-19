@@ -109,6 +109,8 @@ export const isHostInvokeAllowed = (method: unknown): method is string =>
     'plugins.installed',
     'claudePlugins.list',
     'claudePlugins.run',
+    'claudePlugins.review',
+    'claudePlugins.setEnabled',
     'plugins.listings',
     'plugins.suggestions',
     'plugins.dismissSuggestion',

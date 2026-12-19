@@ -1,8 +1,38 @@
 // What Claude Code itself has on a host: the plugins installed there, the marketplaces added, and what those
 // marketplaces offer. Ramu lists it beside its own plugins and runs the `claude plugin` commands only when asked.
+// A plugin can also be used by Ramu's other providers: its skills, commands, agents and MCP servers map to Ramu's own
+// skills and MCP connections, while what only Claude Code runs (hooks, language servers, output styles) stays there.
+import { AGENT_PROVIDERS, providerName } from './providers/providers'
+import type { AgentProvider } from './types'
 
 /** Ramu's own marketplace, offered to add on a host that has Claude Code. */
 export const RAMU_CLAUDE_MARKETPLACE = 'akalstack/ramu-plugins'
+
+/** What a Claude Code plugin's folder holds, by name. Read from its files; nothing in it runs. */
+export interface ClaudeCodeParts {
+  skills: string[]
+  /** Slash commands, which other providers get as skills. */
+  commands: string[]
+  /** Subagents, which other providers get as read-only-aware helper skills. */
+  agents: string[]
+  mcp: string[]
+  /** Parts only Claude Code runs: Hooks, Language servers, Output styles. */
+  claudeOnly: string[]
+}
+
+/** The copy of a plugin Ramu keeps for its other providers. */
+export interface ClaudeCodeMirror {
+  /** The plugin's id in Ramu's plugin list. */
+  id: string
+  /** Off stops the skills and servers on every provider other than Claude Code. */
+  enabled: boolean
+  /** Claude Code has a different version than the one Ramu mapped. */
+  stale: boolean
+  /** The providers that get the mapped parts. */
+  providers: AgentProvider[]
+  skills: number
+  mcp: number
+}
 
 export interface ClaudeCodeInstalledPlugin {
   /** `name@marketplace`, as Claude Code writes it. */
@@ -14,6 +44,11 @@ export interface ClaudeCodeInstalledPlugin {
   scope: string
   /** Absent when Claude Code's settings do not say. */
   enabled: boolean | null
+  parts: ClaudeCodeParts
+  /** Set once the plugin was added for Ramu's other providers. */
+  mirror: ClaudeCodeMirror | null
+  /** Why the plugin cannot be added for other providers: its name is not one Ramu can use, or it has nothing to map. */
+  unshareable: 'name' | 'empty' | null
 }
 
 export interface ClaudeCodeOffer {
@@ -45,15 +80,83 @@ export interface ClaudeCodePlugins {
 }
 
 /** The commands the host runs, by what was asked. */
-export type ClaudeCodeAction = { kind: 'marketplace-add'; source: string } | { kind: 'install'; id: string }
+export type ClaudeCodeAction =
+  | { kind: 'marketplace-add'; source: string }
+  | { kind: 'install'; id: string }
+  | { kind: 'enable'; id: string }
+  | { kind: 'disable'; id: string }
+
+/** The providers that get a mirrored plugin's parts: Claude Code already has them itself. */
+export const MIRROR_PROVIDERS: readonly AgentProvider[] = AGENT_PROVIDERS.filter(
+  (provider) => provider !== 'claude-code',
+)
+
+/** How many skills (skills, commands and agents all become skills elsewhere) and servers a plugin's folder holds. */
+export const mappableCounts = (parts: ClaudeCodeParts) => ({
+  skills: parts.skills.length + parts.commands.length + parts.agents.length,
+  mcp: parts.mcp.length,
+})
+
+/** Where a plugin works right now, for its one-line summary and its detail view. */
+export function claudeCodeAvailability(plugin: Pick<ClaudeCodeInstalledPlugin, 'enabled' | 'parts' | 'mirror'>) {
+  const mapped = mappableCounts(plugin.parts)
+  const claude = plugin.enabled !== false
+  const others = plugin.mirror?.enabled ? plugin.mirror.providers : []
+  const providers: AgentProvider[] = [...(claude ? (['claude-code'] as const) : []), ...others]
+  const counts = plugin.mirror?.enabled ? { skills: plugin.mirror.skills, mcp: plugin.mirror.mcp } : mapped
+  return {
+    counts,
+    providers,
+    names: providers.map(providerName),
+    /** Parts that exist only on Claude Code, so a summary can say so. */
+    claudeOnly: plugin.parts.claudeOnly,
+    /** Nothing Ramu's other providers could use. */
+    nothingToShare: mapped.skills + mapped.mcp === 0,
+  }
+}
+
+/** The plugin name in an id, `name@marketplace`. */
+export const claudeCodeName = (id: string) => id.slice(0, id.lastIndexOf('@'))
 
 const PLUGIN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}@[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/
 const MARKETPLACE_SOURCE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/
 
 /** The arguments after `claude` for an action, or null when the action names something Ramu will not pass on. */
 export function claudeCodeArgs(action: ClaudeCodeAction): string[] | null {
-  if (action.kind === 'install') return PLUGIN_ID.test(action.id) ? ['plugin', 'install', action.id] : null
+  if (action.kind !== 'marketplace-add') return PLUGIN_ID.test(action.id) ? ['plugin', action.kind, action.id] : null
   return MARKETPLACE_SOURCE.test(action.source) ? ['plugin', 'marketplace', 'add', action.source] : null
 }
 
 export const claudeCodeCommand = (args: readonly string[]) => ['claude', ...args].join(' ')
+
+/** What `say` turns into the reader's language; both apps pass their own, so this stays pure. */
+export type ClaudeCodeSay = (text: string, params?: Record<string, string | number>) => string
+
+/**
+ * The one quiet line under a plugin: what its parts add where it works, then what only Claude Code has. A plugin not
+ * added for other providers says Claude only, so the person sees what Use on other providers would change.
+ */
+export function claudeCodeLine(
+  plugin: Pick<ClaudeCodeInstalledPlugin, 'enabled' | 'parts' | 'mirror'>,
+  say: ClaudeCodeSay,
+): string {
+  const { counts, providers, claudeOnly, nothingToShare } = claudeCodeAvailability(plugin)
+  const added = [
+    ...(counts.skills ? [say('Skills {count}', { count: counts.skills })] : []),
+    ...(counts.mcp ? [say('MCP {count}', { count: counts.mcp })] : []),
+  ].join(' · ')
+  const names = providers.map(providerName)
+  const where = !providers.length
+    ? say('Off')
+    : providers.length === 1
+      ? say('{provider} only', { provider: names[0]! })
+      : names.length > 3
+        ? `${names.slice(0, 2).join(', ')} ${say('+{count} more', { count: names.length - 2 })}`
+        : names.join(', ')
+  const lines = [
+    nothingToShare ? '' : added && providers.length ? `${added} — ${where}` : where,
+    claudeOnly.length ? say('{parts} — Claude only', { parts: claudeOnly.map((part) => say(part)).join(', ') }) : '',
+    plugin.mirror?.stale ? say('Update for other providers') : '',
+  ].filter(Boolean)
+  return lines.length ? lines.join(' · ') : where
+}

@@ -3,9 +3,12 @@ import { View } from 'react-native'
 import {
   claudeCodeArgs,
   claudeCodeCommand,
+  claudeCodeLine,
   type ClaudeCodeAction,
   type ClaudeCodePlugins,
 } from '@ramu/shared/claudeCodePlugins'
+import type { InstalledPlugin, PluginReview } from '@ramu/shared/plugins'
+import { displayName } from '@ramu/shared/browseCatalog'
 import { useSay } from '../i18n'
 import { messageOf } from '../runtime/customize'
 import { saysChanged } from '../runtime/hostSubscription'
@@ -13,7 +16,9 @@ import { useStore } from '../runtime/store'
 import { font, space } from '../theme'
 import { CatalogRow, Rows } from './PluginBrowse'
 import { ActionError } from './Screen'
-import { Button, Card, Row, RowAction, SectionLabel, T } from './ui'
+import { ClaudeCodeDetailBody } from './ClaudeCodeDetail'
+import { PluginReviewBody } from './PluginSheets'
+import { Button, Card, Row, RowAction, SectionLabel, Sheet, T } from './ui'
 
 /**
  * Browse's Claude Code group on the phone, as on the desktop: what Claude Code has on the host, hidden where it is
@@ -37,6 +42,8 @@ export function ClaudeCodeRows({
   const [pending, setPending] = useState<ClaudeCodeAction | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [openId, setOpenId] = useState<string | null>(null)
+  const [review, setReview] = useState<PluginReview | null>(null)
   const load = useCallback(() => {
     void runtime.current.invoke(hostId, 'claudePlugins.list').then(setState, () => setState(null))
   }, [hostId])
@@ -55,6 +62,7 @@ export function ClaudeCodeRows({
       .filter((plugin) => !plugin.installed && matches(plugin.name, plugin.description, plugin.category))
       .map((plugin) => ({ ...plugin, marketplace: market.name })),
   )
+  const openPlugin = state.installed.find((plugin) => plugin.id === openId) ?? null
   const args = pending ? claudeCodeArgs(pending) : null
   const run = () => {
     if (!pending || busy) return
@@ -97,9 +105,10 @@ export function ClaudeCodeRows({
         key={plugin.id}
         name={plugin.name}
         title={plugin.name}
-        description={plugin.description ?? ''}
-        meta={[plugin.enabled === false ? say('Off') : '', plugin.marketplace].filter(Boolean).join(' · ')}
+        description={claudeCodeLine(plugin, say)}
+        meta={plugin.marketplace}
         muted={plugin.enabled === false}
+        onPress={() => setOpenId(plugin.id)}
       />
     )),
     ...offers.map((plugin) => (
@@ -136,6 +145,32 @@ export function ClaudeCodeRows({
         </Card>
       ) : null}
       {rows.length ? <Rows>{rows}</Rows> : null}
+      <Sheet
+        open={!!review || !!openPlugin}
+        onClose={() => (review ? setReview(null) : setOpenId(null))}
+        title={displayName(review?.name ?? openPlugin?.name ?? '')}
+      >
+        {review ? (
+          <PluginReviewBody
+            key={review.id}
+            hostId={hostId}
+            review={review}
+            onDone={(_plugin: InstalledPlugin) => {
+              setReview(null)
+              load()
+            }}
+          />
+        ) : openPlugin ? (
+          <ClaudeCodeDetailBody
+            key={openPlugin.id}
+            hostId={hostId}
+            plugin={openPlugin}
+            canAdminister={canAdminister}
+            onReview={setReview}
+            onChanged={load}
+          />
+        ) : null}
+      </Sheet>
     </>
   )
 }
