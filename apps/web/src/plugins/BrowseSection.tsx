@@ -40,6 +40,7 @@ import {
 import { PluginDetail } from './PluginDetail'
 import { PluginReviewDialog } from './PluginReviewDialog'
 import { TrustBadge } from './TrustBadge'
+import { ClaudeCodeGroup } from './ClaudeCodeGroup'
 import { onHostChanges } from '../workspace/hostChanges'
 
 type Suggestion = PluginListing & { file: string; projectId: string; projectName: string }
@@ -329,6 +330,7 @@ export function BrowseSection({
           </ExtensionGrid>
         </>
       )}
+      {kind !== 'connector' && kind !== 'mcp' && kind !== 'skill' && <ClaudeCodeGroup query={query} />}
       <SectionTitle title={query ? t('Results') : t('Catalogue')} count={shown.length} />
       {listings === null ? (
         <LoadingLine label={t('Loading the catalogue…')} />
