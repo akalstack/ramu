@@ -122,7 +122,16 @@ function wakeMark(stem: SVGElement | null, dot: SVGElement | null): Promise<void
  * Keeps the mark on screen while the nested application providers load. It starts where the phone's launch image
  * leaves it, the same size in the middle, wakes once, and fades into the app when that is ready.
  */
-export function StartupScreen({ ready, children }: { ready: boolean; children: ReactNode }) {
+export function StartupScreen({
+  ready,
+  onShown,
+  children,
+}: {
+  ready: boolean
+  /** The app has taken the mark's place. */
+  onShown?: () => void
+  children: ReactNode
+}) {
   useLanguage()
   const [motionDone, setMotionDone] = useState(false)
   const [closed, setClosed] = useState(false)
@@ -144,6 +153,9 @@ export function StartupScreen({ ready, children }: { ready: boolean; children: R
     const timer = window.setTimeout(() => setClosed(true), STARTUP_FADE + 20)
     return () => window.clearTimeout(timer)
   }, [released])
+  useEffect(() => {
+    if (closed) onShown?.()
+  }, [closed, onShown])
 
   return (
     <>

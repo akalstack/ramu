@@ -1,6 +1,6 @@
 import { resolvedAppearance } from '../appearance'
 import { effectiveTheme, isCustomTheme, subscribeTheme } from '../theme/themes'
-import { monaco } from './monaco'
+import { monaco } from './monacoCore'
 import { applyEditorTheme, editorColorsFor, editorThemeName, setCustomEditorTheme } from './editorTheme'
 import { defineEditorTheme } from './shiki'
 

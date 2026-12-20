@@ -1089,33 +1089,6 @@ body {
   @apply max-w-[78%];
 }
 
-/* Editor scrollbars: thin, rounded, quiet. */
-/* "N hidden lines" in review diffs: a quiet strip in Ramu's caption type instead of Monaco's bar. */
-.monaco-editor .diff-hidden-lines .center {
-  @apply text-caption;
-  @apply font-sans;
-  @apply [border-block:1px_solid_var(--line)];
-}
-.monaco-editor .diff-hidden-lines .center .codicon {
-  @apply text-muted-foreground;
-}
-.monaco-editor .diff-hidden-lines .center a:hover {
-  @apply text-foreground;
-}
-.review-diff .monaco-editor .cursors-layer .cursor {
-  @apply hidden;
-}
-
-.monaco-editor .scrollbar > .slider {
-  @apply rounded-(--radius-xs);
-}
-.monaco-editor .scrollbar.vertical > .slider {
-  @apply ml-px;
-}
-.monaco-editor .scrollbar.horizontal > .slider {
-  @apply mt-px;
-}
-
 /* The switch's hidden checkbox must never draw anything. */
 [data-slot='switch'] ~ input[type='checkbox'],
 [data-slot='switch'] > input {
@@ -1842,14 +1815,6 @@ button.ghost.danger-text {
 }
 [data-slot='alert-dialog-content'] {
   @apply z-1181;
-}
-
-/* Monaco and diff surfaces follow the same smoothing preference as the interface. */
-.monaco-editor,
-.monaco-diff-editor,
-.monaco-component {
-  -webkit-font-smoothing: inherit;
-  -moz-osx-font-smoothing: inherit;
 }
 
 /* Keep Monaco scrollbars/widgets beneath the sticky review headers. */

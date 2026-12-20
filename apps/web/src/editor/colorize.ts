@@ -2,15 +2,15 @@
 // and theme as the editor, so code reads the same everywhere in Ramu.
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { codeLanguage } from '@ramu/shared/workspace/codeLanguage'
-import { monaco } from './monaco'
-import { loadShikiLanguage } from './shiki'
+import type { monaco as Monaco } from './monaco'
+import { loadMonaco } from './loadMonaco'
 import { editorThemeVersion, subscribeEditorTheme } from './editorTheme'
 
 /** Large sources stay plain text: coloring them would hold up the view for little gain. */
 const MAX_COLORIZED = 100_000
 
 /** The editor language for some source, from a hint (a fence's language or a file extension) or its content. */
-function grammarFor(source: string, hint?: string) {
+function grammarFor(monaco: typeof Monaco, source: string, hint?: string) {
   const language = codeLanguage(source, hint)
   // The last registration wins an extension, so .tsx and .jsx reach the React languages.
   const languages = monaco.languages.getLanguages()
@@ -25,7 +25,9 @@ function grammarFor(source: string, hint?: string) {
  * too large. Waits for Shiki's grammar so it is colored once, not first by Monarch.
  */
 export async function colorizeLines(source: string, hint?: string): Promise<string[] | null> {
-  const grammar = source.length <= MAX_COLORIZED ? grammarFor(source, hint) : undefined
+  if (source.length > MAX_COLORIZED) return null
+  const [monaco, { loadShikiLanguage }] = await Promise.all([loadMonaco(), import('./shiki')])
+  const grammar = grammarFor(monaco, source, hint)
   if (!grammar) return null
   await loadShikiLanguage(grammar.id)
   const html = await monaco.editor.colorize(source, grammar.id, { tabSize: 4 })

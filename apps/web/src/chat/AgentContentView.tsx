@@ -13,7 +13,8 @@ import { isToolPicture } from '@ramu/shared/chat/toolPictures'
 import { agentContent, inlineMedia, resourceDownload } from '@ramu/shared/chat/agentContent'
 import { ChatImage, ChatMarkdownImage, useChatImage } from './ChatImage'
 import { FullText } from './FullText'
-import { monaco } from '../editor/monaco'
+import type { monaco } from '../editor/monaco'
+import { useMonaco } from '../editor/loadMonaco'
 import { wheelLatch } from './wheelLatch'
 import { t, useLanguage } from '../i18n'
 import { editorThemeName } from '../editor/editorTheme'
@@ -96,7 +97,9 @@ function attachMonacoWheelLatch(node: HTMLElement, view: monaco.editor.ICodeEdit
 function AgentDiff({ content, taskId }: { content: Extract<AgentContent, { type: 'diff' }>; taskId?: string }) {
   const host = useRef<HTMLDivElement>(null)
   const { fontFamily, fontSize, lineHeight } = useTranscriptCode()
+  const monaco = useMonaco()
   useEffect(() => {
+    if (!monaco) return
     const original = monaco.editor.createModel(
       content.oldText ?? '',
       undefined,
@@ -125,7 +128,7 @@ function AgentDiff({ content, taskId }: { content: Extract<AgentContent, { type:
       original.dispose()
       modified.dispose()
     }
-  }, [content.path, content.oldText, content.newText, fontFamily, fontSize, lineHeight])
+  }, [monaco, content.path, content.oldText, content.newText, fontFamily, fontSize, lineHeight])
   const lines = Math.max(content.newText.split('\n').length, (content.oldText ?? '').split('\n').length)
   return (
     <div className="agent-content-diff space-y-2">
@@ -155,7 +158,9 @@ export function AgentRead({
 }) {
   const host = useRef<HTMLDivElement>(null)
   const { fontFamily, fontSize, lineHeight } = useTranscriptCode()
+  const monaco = useMonaco()
   useEffect(() => {
+    if (!monaco) return
     const model = monaco.editor.createModel(
       text,
       undefined,
@@ -181,7 +186,7 @@ export function AgentRead({
       editor.dispose()
       model.dispose()
     }
-  }, [path, text, startLine, fontFamily, fontSize, lineHeight])
+  }, [monaco, path, text, startLine, fontFamily, fontSize, lineHeight])
   const lines = text.split('\n').length
   return (
     <div className="agent-content-diff space-y-2">

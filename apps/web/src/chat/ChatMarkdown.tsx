@@ -11,7 +11,7 @@ import { copyText } from '../ipc'
 import { errorText } from '../lib/errors'
 import { notifyError } from './Notifications'
 import { t } from '../i18n'
-import { tableClipboard } from './richCopy'
+import { tableClipboard } from './tableClipboard'
 
 /** A table with its own Copy, which pastes as cells into a spreadsheet and as a table into a document. */
 function CopyableTable({ children }: { children: ReactNode }) {
