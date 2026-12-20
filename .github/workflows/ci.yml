@@ -36,6 +36,9 @@ jobs:
           echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+        env:
+          # The server typecheck sits near Node's default 2 GB heap and runs out on some macOS runners.
+          NODE_OPTIONS: --max-old-space-size=4096
       # The npm package (npx @akalstack/ramu) stages from that build; a dependency the bundle imports but no package
       # declares fails here rather than in the release.
       - run: node scripts/release/npm-package.mjs dist/npm
