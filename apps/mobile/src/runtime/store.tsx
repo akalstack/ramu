@@ -79,6 +79,7 @@ import type { PushArgs } from '@ramu/shared/pushChannels'
 import type { BackgroundActivity } from '@ramu/shared/chat/activity'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
+import { notifyFinished } from '@ramu/shared/chat/noticeRouting'
 import type { LimitRetryResult } from '@ramu/shared/chat/providerWait'
 import type {
   AgentEvent,
@@ -469,7 +470,6 @@ export interface Store extends State {
   /** The chat has been looked at (here or anywhere); its notice is cleared on every device. */
   acknowledge(chatId: string): void
   dismissNotice(computerId: string, id: string): void
-  clearNotices(computerId: string): void
   dismissNotification(index: number): void
 }
 const Context = createContext<Store | null>(null)
@@ -710,6 +710,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }
   const noticesRef = useRef(notices)
   noticesRef.current = notices
+  const appPreferencesRef = useRef(appPreferences)
+  appPreferencesRef.current = appPreferences
   // Quick thread actions show at once over what the hosts last said (see `changeChat`).
   const [pending] = useState(() => createPendingChanges<ThreadPatch>())
   const [pendingVersion, setPendingVersion] = useState(0)
@@ -917,9 +919,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       const chat = ref.current.chats.find((c) => c.computerId === id && c.sessionId === payload.sessionId)
       const e = payload.event as AgentEvent
+      // A finish is only the thread's unread dot unless the person asked to be told (Also notify me when threads finish).
+      const finishes = notifyFinished(appPreferencesRef.current[id]?.notifications ?? {})
       const notify =
         chat &&
-        ((e.kind === 'state' && ['idle', 'failed', 'needs-input'].includes(e.state)) ||
+        ((e.kind === 'state' && ['failed', 'needs-input', ...(finishes ? ['idle'] : [])].includes(e.state)) ||
           e.kind === 'question' ||
           (e.kind === 'goal' && e.goal?.status === 'turn-limit'))
       if (notify)
@@ -2376,10 +2380,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (!(noticesRef.current[computerId] ?? []).some((n) => n.id === noticeId)) return
       setNotices((i) => ({ ...i, [computerId]: (i[computerId] ?? []).filter((n) => n.id !== noticeId) }))
       void invoke(computerId, 'notices.dismiss', noticeId).catch(() => {})
-    },
-    clearNotices: (computerId) => {
-      setNotices((i) => ({ ...i, [computerId]: [] }))
-      void invoke(computerId, 'notices.clear').catch(() => {})
     },
     enablePush: async () => {
       const { registerPush } = await import('./push')

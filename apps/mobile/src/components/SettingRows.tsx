@@ -37,8 +37,6 @@ import {
   limitChoiceState,
   rowDefaultEdits,
   sectionLabel,
-  switchAllMuted,
-  switchMuted,
   visibleGroups,
   type RowGroup,
   type SettingRow,
@@ -543,45 +541,6 @@ function WorkModelRow({
   )
 }
 
-/** The kinds a list setting turns off, one switch each, on while the kind is not in the list. */
-function MutedRow({
-  row,
-  host,
-  value,
-  disabled,
-}: {
-  row: Extract<SettingRow, { kind: 'muted' }>
-  host: Host
-  value: unknown
-  disabled?: boolean
-}) {
-  const say = useSay()
-  const muted: unknown[] = Array.isArray(value) ? value : []
-  return (
-    <SettingHighlight title={row.title}>
-      <View style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
-        <RowLabel title={say(row.title)} help={row.help && say(row.help)} />
-      </View>
-      {/* One switch for every kind: off mutes them all, on brings them all back; on while any kind still reaches you. */}
-      <ToggleRow
-        title={say('All notifications')}
-        value={row.options.some((option) => !muted.includes(option.value))}
-        disabled={disabled}
-        onChange={(on) => host.set(row.path, switchAllMuted(row, value, on))}
-      />
-      {row.options.map((option) => (
-        <ToggleRow
-          key={String(option.value)}
-          title={say(option.label)}
-          value={!muted.includes(option.value)}
-          disabled={disabled}
-          onChange={(on) => host.set(row.path, switchMuted(row, value, option.value, on))}
-        />
-      ))}
-    </SettingHighlight>
-  )
-}
-
 /** The providers threads agents start may run on, one switch each; switching them all on allows any. */
 function ProvidersRow({
   row,
@@ -790,7 +749,6 @@ function HostRow({ row: source, host, disabled }: { row: SettingRow; host: Host;
       />
     )
   }
-  if (row.kind === 'muted') return <MutedRow row={row} host={host} value={value} disabled={disabled} />
   if (row.kind === 'providers') return <ProvidersRow row={row} host={host} value={value} disabled={disabled} />
   if (row.kind === 'orchestration-models')
     return <OrchestrationModelsRow row={row} host={host} value={value} disabled={disabled} />

@@ -1,6 +1,5 @@
 // Settings as the last 1.x release saved them, read once into their 2.0 shape: by the v1 profile converter on the host
 // and when a v1 settings export or backup is imported. Nothing else in 2.0 reads a 1.x name.
-import { withThreadNotices, type NoticeKind } from './chat/noticeRouting'
 
 /** Top-level settings 2.0 removed: Ramu always does what they chose between, or the screen they shaped is gone. */
 const REMOVED = [
@@ -35,8 +34,8 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value)
 
 /**
- * Saved 1.x preferences in their 2.0 shape: removed settings dropped, renamed ones moved, and the agent notices someone
- * had turned off muted. Values 2.0 already reads pass through, so converting twice changes nothing.
+ * Saved 1.x preferences in their 2.0 shape: removed settings dropped, renamed ones moved, and finished-thread notices
+ * someone had turned off kept off. Values 2.0 already reads pass through, so converting twice changes nothing.
  */
 export function preferencesFromV1(saved: Record<string, unknown>): Record<string, unknown> {
   const next: Record<string, unknown> = { ...saved }
@@ -45,11 +44,10 @@ export function preferencesFromV1(saved: Record<string, unknown>): Record<string
       if (!(to in next)) next[to] = next[from]
       delete next[from]
     }
-  // **Tell me when an agent finishes** covered a thread's own notices, so turning it off mutes the same ones in 2.0.
+  // **Tell me when an agent finishes** turned off is **Also notify me when threads finish** turned off.
   if (next.notifyAgentDone === false) {
     const notifications = isObject(next.notifications) ? next.notifications : {}
-    const muted = Array.isArray(notifications.muted) ? (notifications.muted as NoticeKind[]) : []
-    next.notifications = { ...notifications, muted: [...new Set(withThreadNotices(muted, false))] }
+    next.notifications = { ...notifications, notifyFinished: false }
   }
   for (const key of REMOVED) delete next[key]
   for (const [group, keys] of Object.entries(REMOVED_INSIDE)) {

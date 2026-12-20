@@ -8,6 +8,7 @@ import * as openFolds from '../../../packages/shared/src/chat/openFolds.ts'
 import * as questions from '../../../packages/shared/src/chat/questions.ts'
 import * as resolvedApprovals from '../../../packages/shared/src/chat/resolvedApprovals.ts'
 import * as resolvedRequests from '../../../packages/shared/src/chat/resolvedRequests.ts'
+import * as noticeRouting from '../../../packages/shared/src/chat/noticeRouting.ts'
 import * as questionOptions from '../../../packages/shared/src/questionOptions.ts'
 import * as rowSharing from '../src/runtime/shareRows.ts'
 import * as threadCopyStorage from '../src/storage/threadCopies.ts'
@@ -205,6 +206,7 @@ function load(file, os, given = {}, globals = {}) {
     '@ramu/shared/chat/questions': questions,
     '@ramu/shared/chat/resolvedApprovals': resolvedApprovals,
     '@ramu/shared/chat/resolvedRequests': resolvedRequests,
+    '@ramu/shared/chat/noticeRouting': noticeRouting,
     '@ramu/shared/questionOptions': questionOptions,
     '../runtime/shareRows': rowSharing,
     '../runtime/useMinute': { useMinute: () => 0 },
@@ -1124,7 +1126,7 @@ test('What Ramu can do on the phone turns a grant on in one step, through the ho
         threadsStartThreads: true,
         keepAwake: false,
         defaultAccess: 'full',
-        notifications: { muted: [] },
+        notifications: { notifyFinished: false },
       },
     },
   })
