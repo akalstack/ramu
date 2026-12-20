@@ -44,7 +44,25 @@ Ramu shows the permission screen before it installs a plugin, and again before a
 
 A skill a vendor publishes is listed with its repository, and every script a plugin's skills bring is shown on the screen before you install. An update that brings new or changed scripts waits for you.
 
-The tools a plugin adds still ask before they run, like any connector or server's, until you let them. Claude Code parts that Ramu doesn't run, such as hooks and agents, are named on the screen.
+The tools a plugin adds still ask before they run, like any connector or server's, until you let them. Claude Code parts that Ramu doesn't run, such as hooks, are named on the screen.
+
+## Claude Code plugins on other providers
+
+Browse's **Claude Code** group lists the plugins Claude Code has on the host, for the Claude login Ramu uses there (its `CLAUDE_CONFIG_DIR`). Each row has one quiet line, such as `Skills 3 · MCP 1 — Claude only · Hooks — Claude only`. Open a plugin to see where it works, provider by provider, and what each part becomes.
+
+**Use on other providers** adds a plugin for Codex, OpenCode, Cursor and Antigravity. It shows the same permission screen as any plugin, with each MCP server's exact command, and always asks twice, because nothing vouches for who wrote it. Nothing runs before you confirm, and Ramu reads the plugin where Claude Code keeps it, so there is no second copy.
+
+| Claude Code part | Other providers get |
+| --- | --- |
+| `skills/<name>/SKILL.md` | The skill, with its files |
+| `commands/<name>.md` | A skill of the same name (`$ARGUMENTS` becomes "what the person asked") |
+| `agents/<name>.md` | A helper skill; read-only when its `tools` list nothing that writes (`Bash`, `Write`, `Edit`) |
+| `.mcp.json` and `mcpServers` | MCP connections, with `${CLAUDE_PLUGIN_ROOT}` filled in |
+| Hooks, language servers, output styles | Nothing; only Claude Code runs them |
+
+Claude Code keeps using its own copy, so these skills and servers go only to the other providers. A skill whose name you already use is skipped, and so is an MCP server that needs values only Claude Code fills in (`${CLAUDE_PLUGIN_DATA}`, `${user_config.*}`). Variables such as `${GITHUB_TOKEN}` are not copied: no secret leaves Claude Code's configuration, so give the server its key in Customize → MCP. The manifest's Ramu fields (`extensions["dev.getramu"]`) are ignored here, so a plugin from a Claude Code marketplace cannot add connectors or command-line tools.
+
+The **On** switch in a plugin's details turns it off or on in Claude Code and for every provider it was added to. **Stop using on other providers** removes the skills and servers from the other providers and leaves Claude Code's plugin alone. When Claude Code updates the plugin, the row says so and **Review update** shows what changes. A plugin added this way is managed from this group, not from Installed plugins.
 
 ## Updates
 

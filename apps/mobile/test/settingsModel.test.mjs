@@ -305,7 +305,7 @@ test('the phone menu has every desktop section a phone can use, in the desktopâ€
   // Account (the Ramu account) and Providers (provider logins and CLIs) are two sections, as on the desktop.
   assert.deepEqual(byGroup('You'), ['providers', 'account', 'identities', 'memory', 'notifications'])
   assert.deepEqual(byGroup('Agents'), ['models', 'usage', 'threads', 'agent-setup', 'goals', 'review', 'routines'])
-  assert.deepEqual(byGroup('Tools'), ['workflows', 'browser', 'computer', 'devices', 'git'])
+  assert.deepEqual(byGroup('Tools'), ['workflows', 'browser', 'computer', 'devices', 'git', 'projects'])
   assert.deepEqual(byGroup('Hosts and devices'), ['remote', 'system', 'chat-apps'])
   assert.deepEqual(byGroup('App'), ['appearance', 'about'])
   const phonePages = SETTINGS_SECTIONS.filter((section) => section.scope === 'phone').map((section) => section.id)

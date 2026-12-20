@@ -9,6 +9,7 @@ import {
   type PluginListing,
   type PluginReview,
 } from '@ramu/shared/plugins'
+import { providerName } from '@ramu/shared/providers/providers'
 import type { Project } from '@ramu/shared/types'
 import { useSay } from '../i18n'
 import { messageOf } from '../runtime/customize'
@@ -168,9 +169,21 @@ export function PluginReviewBody({
         </View>
       ) : null}
       <View style={{ paddingHorizontal: space.l, gap: space.m }}>
+        {review.claudeCode ? (
+          <T size={font.caption} tone="text2">
+            {say('Claude Code keeps its own copy. These providers get the skills and servers above: {0}.', {
+              0: review.claudeCode.providers.map(providerName).join(', '),
+            })}
+            {review.claudeCode.claudeOnly.length
+              ? ` ${say('Only Claude Code runs: {0}.', { 0: review.claudeCode.claudeOnly.map((part) => say(part)).join(', ') })}`
+              : ''}
+          </T>
+        ) : null}
         {review.unused.length ? (
           <T size={font.caption} tone="text2">
-            {say('Ramu does not run these parts: {0}.', { 0: review.unused.join(', ') })}
+            {review.claudeCode
+              ? say('Left out: {0}.', { 0: review.unused.join(' ') })
+              : say('Ramu does not run these parts: {0}.', { 0: review.unused.join(', ') })}
           </T>
         ) : null}
         <T size={font.caption} tone="text2">
@@ -178,17 +191,32 @@ export function PluginReviewBody({
         </T>
         {asking ? (
           <T tone="need" accessibilityRole="alert">
-            {say(
-              'Nobody has reviewed {name}. Its author signed it, but Ramu has not checked what it does. Install it only if you trust {author}.',
-              { name: displayName(review.name), author: review.author ?? say('its author') },
-            )}
+            {review.claudeCode
+              ? say(
+                  'Nobody has reviewed {name}. It comes from a Claude Code marketplace and Ramu has not checked what it does. Its servers will run on this host for every provider you add it to. Use it only if you trust {author}.',
+                  { name: displayName(review.name), author: review.author ?? say('its author') },
+                )
+              : say(
+                  'Nobody has reviewed {name}. Its author signed it, but Ramu has not checked what it does. Install it only if you trust {author}.',
+                  { name: displayName(review.name), author: review.author ?? say('its author') },
+                )}
           </T>
         ) : null}
         {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
         <Button
           size="lg"
           kind={asking ? 'destructive' : 'primary'}
-          title={asking ? say('Install anyway') : update ? say('Update') : say('Install')}
+          title={
+            asking
+              ? review.claudeCode
+                ? say('Use anyway')
+                : say('Install anyway')
+              : update
+                ? say('Update')
+                : review.claudeCode
+                  ? say('Use on other providers')
+                  : say('Install')
+          }
           busy={busy}
           onPress={confirm}
         />

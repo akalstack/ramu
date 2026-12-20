@@ -827,12 +827,7 @@ function Shell() {
   )
 
   const taskHeader = (
-    <TaskHeader
-      key={shownHost}
-      floating={inChatHeader}
-      starting={chatStarting ? 'chat' : !!startProject || landing}
-      tools={toolButtons}
-    />
+    <TaskHeader key={shownHost} starting={chatStarting ? 'chat' : !!startProject || landing} tools={toolButtons} />
   )
 
   return (
@@ -846,7 +841,7 @@ function Shell() {
           style={{ '--sidebar-w': `${expandedWidth}px`, '--nav-width': `${navWidth}px` } as React.CSSProperties}
         >
           <div
-            className={`app-titlebar [&_>_.task-header]:flex-1 [&_>_.task-header]:min-w-0 [&_>_.task-header]:h-[44px] [&_>_.task-header]:p-[0_10px_0_12px] [&_>_.task-header]:bg-transparent [&_>_.task-header]:[border:0] absolute z-20 h-[var(--titlebar-h)] flex items-center [-webkit-app-region:drag] ${inChatHeader ? 'inset-[0_auto_auto_0]' : 'inset-[0_0_auto] pr-[var(--island-gap)]'}`}
+            className={`app-titlebar [&_>_.task-header]:flex-1 [&_>_.task-header]:min-w-0 [&_>_.task-header]:h-[44px] [&_>_.task-header]:p-[0_10px_0_12px] [&_>_.task-header]:bg-transparent [&_>_.task-header]:[border:0] absolute z-20 h-[var(--titlebar-h)] flex items-center [-webkit-app-region:drag] inset-[0_auto_auto_0]`}
           >
             <div
               className="sidebar-titlebar @container flex flex-none items-center gap-1 min-w-0 h-full pr-2 pl-[max(16px,_calc(var(--window-controls-inset,_0px)_+_8px))]"
@@ -867,11 +862,6 @@ function Shell() {
                 onSearch={searchEverywhere}
               />
             </div>
-            {inChatHeader ? null : pageShown ? (
-              <header className="task-header [&_button]:[-webkit-app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_.chat-switch-btn:hover_.header-secondary]:text-muted-foreground [&_.header-center]:flex [&_.header-center]:items-center [&_.header-center]:gap-2 [&_.header-center]:flex-1 [&_.header-center]:min-w-0 [&_.header-center]:overflow-hidden [&::after]:[content:''] [&::after]:flex-1 [&_.header-title]:relative [&_.header-title]:top-[-1px] [&_.header-title]:leading-[20px] [&_.header-secondary]:relative [&_.header-secondary]:top-[-1px] [&_.header-secondary]:leading-[20px] [&_.header-meta]:relative [&_.header-meta]:top-[-1px] [&_.header-meta]:leading-[20px] [&_.header-meta]:shrink-0 [&_.header-meta]:max-w-[25%] [&_.header-meta]:overflow-hidden [&_.header-meta]:text-ellipsis [&_.chat-switch-btn]:justify-start [&_.chat-switch-btn]:w-[fit-content] [&_.chat-switch-btn]:max-w-[none] [&_.chat-switch-btn]:flex-initial [&_.chat-switch-btn_.header-title]:flex-initial [&_.chat-switch-btn_.header-title]:min-w-0 [&_.chat-switch-btn_.header-title]:max-w-[none] [&_.chat-switch-btn_.header-title]:text-left [&_.chat-switch-btn_.header-secondary]:flex-initial [&_.chat-switch-btn_.header-secondary]:min-w-0 [&_.chat-switch-btn_.header-secondary]:max-w-[none] [&_.chat-switch-btn_.header-secondary]:text-left [&:has(.workspace-tool-buttons)::after]:hidden [&_.workspace-tool-buttons]:ml-auto [&_.header-center_>_svg]:flex-none [&_.header-center_.chat-switch-btn]:max-w-full [&_.header-center_.chat-switch-btn]:min-w-0 flex-none flex items-center gap-2.5 p-[0_12px_0_16px] [-webkit-app-region:drag] min-w-0 h-[46px] [border-bottom-color:var(--line)] [border-bottom:0]"></header>
-            ) : (
-              taskHeader
-            )}
           </div>
           <SidebarPeek
             enabled={sidebarCollapsed && !narrow}
@@ -881,7 +871,7 @@ function Shell() {
             {renderSidebar(true)}
           </SidebarPeek>
           {inChatHeader && createPortal(taskHeader, headerSlot)}
-          {inChatHeader && <div className="absolute inset-x-0 top-0 z-10 h-(--island-gap) [-webkit-app-region:drag]" />}
+          <div className="absolute inset-x-0 top-0 z-10 h-(--island-gap) [-webkit-app-region:drag]" />
           <div className="flex h-full min-w-0">
             <ResizablePanelGroup
               className="min-w-0 flex-1"
@@ -922,12 +912,11 @@ function Shell() {
               <ResizablePanel id="main" minSize={360}>
                 {/* One pixel in from the panel's edge, so the outline drawn around it isn't cut off down its left side. */}
                 <main
-                  className={`main flex flex-col min-w-0 min-h-0 overflow-hidden ${sidebarCollapsed ? 'ml-(--island-gap)' : 'ml-px'} mr-[var(--island-gap)] bg-surface rounded-(--radius-m) [box-shadow:var(--shadow-1)] ${inChatHeader ? 'mt-[var(--island-gap)] h-[calc(100%_-_2_*_var(--island-gap))]' : 'mt-[var(--titlebar-h)] h-[calc(100%_-_var(--titlebar-h)_-_var(--island-gap))]'}`}
+                  className={`main flex flex-col min-w-0 min-h-0 overflow-hidden ${sidebarCollapsed ? 'ml-(--island-gap)' : 'ml-px'} mr-[var(--island-gap)] bg-surface rounded-(--radius-m) [box-shadow:var(--shadow-1)] mt-[var(--island-gap)] h-[calc(100%_-_2_*_var(--island-gap))]`}
                   // The bar of the chat and of the workspace panel beside it: the window's title bar less the gap above the island.
-                  style={
-                    { '--pane-bar-h': inChatHeader ? 'calc(var(--titlebar-h) - 10px)' : '40px' } as React.CSSProperties
-                  }
+                  style={{ '--pane-bar-h': 'calc(var(--titlebar-h) - 10px)' } as React.CSSProperties}
                 >
+                  {!pageShown && !inChatHeader && taskHeader}
                   <div key={`task-area:${shownHost}`} className="task-area relative flex-1 min-h-0 flex">
                     {/* With the sidebar hidden, a place's own list (Customize's) draws into this column at the page's
                     start; it shows only while the place on screen has one. */}
@@ -1068,16 +1057,7 @@ function OpenThreadMenu({
   )
 }
 
-function TaskHeader({
-  floating,
-  starting,
-  tools,
-}: {
-  /** Drawn at the top of the chat column, over its transcript, instead of across the window. */
-  floating: boolean
-  starting: boolean | 'chat'
-  tools?: ReactNode
-}) {
+function TaskHeader({ starting, tools }: { starting: boolean | 'chat'; tools?: ReactNode }) {
   const { viewOnly } = useHostWriteAccess()
   useLanguage()
   const computers = useComputers()
@@ -1097,7 +1077,7 @@ function TaskHeader({
     <ThreadMenuArea task={task}>
       {(onContextMenu, menu) => (
         <header
-          className={`task-header [&_button]:[-webkit-app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_.chat-switch-btn:hover_.header-secondary]:text-muted-foreground [&_.header-center]:flex [&_.header-center]:items-center [&_.header-center]:gap-2 [&_.header-center]:flex-1 [&_.header-center]:min-w-0 [&_.header-center]:overflow-hidden [&::after]:[content:''] [&::after]:flex-1 [&_.header-title]:relative [&_.header-title]:top-[-1px] [&_.header-title]:leading-[20px] [&_.header-secondary]:relative [&_.header-secondary]:top-[-1px] [&_.header-secondary]:leading-[20px] [&_.header-meta]:relative [&_.header-meta]:top-[-1px] [&_.header-meta]:leading-[20px] [&_.header-meta]:shrink-0 [&_.header-meta]:max-w-[25%] [&_.header-meta]:overflow-hidden [&_.header-meta]:text-ellipsis [&_.chat-switch-btn]:justify-start [&_.chat-switch-btn]:w-[fit-content] [&_.chat-switch-btn]:max-w-[none] [&_.chat-switch-btn]:flex-initial [&_.chat-switch-btn_.header-title]:flex-initial [&_.chat-switch-btn_.header-title]:min-w-0 [&_.chat-switch-btn_.header-title]:max-w-[none] [&_.chat-switch-btn_.header-title]:text-left [&_.chat-switch-btn_.header-secondary]:flex-initial [&_.chat-switch-btn_.header-secondary]:min-w-0 [&_.chat-switch-btn_.header-secondary]:max-w-[none] [&_.chat-switch-btn_.header-secondary]:text-left [&:has(.workspace-tool-buttons)::after]:hidden [&_.workspace-tool-buttons]:ml-auto [&_.header-center_>_svg]:flex-none [&_.header-center_.chat-switch-btn]:max-w-full [&_.header-center_.chat-switch-btn]:min-w-0 flex-none flex items-center gap-2.5 p-[0_12px_0_16px] [-webkit-app-region:drag] min-w-0 [border-bottom-color:var(--line)] [border-bottom:0] ${floating ? 'relative h-(--pane-bar-h) bg-transparent [padding-inline:12px] in-[.no-sidebar]:pl-[calc(var(--collapsed-lead)_-_var(--island-gap))]' : 'h-[46px]'}`}
+          className={`task-header [&_button]:[-webkit-app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_.chat-switch-btn:hover_.header-secondary]:text-muted-foreground [&_.header-center]:flex [&_.header-center]:items-center [&_.header-center]:gap-2 [&_.header-center]:flex-1 [&_.header-center]:min-w-0 [&_.header-center]:overflow-hidden [&::after]:[content:''] [&::after]:flex-1 [&_.header-title]:relative [&_.header-title]:top-[-1px] [&_.header-title]:leading-[20px] [&_.header-secondary]:relative [&_.header-secondary]:top-[-1px] [&_.header-secondary]:leading-[20px] [&_.header-meta]:relative [&_.header-meta]:top-[-1px] [&_.header-meta]:leading-[20px] [&_.header-meta]:shrink-0 [&_.header-meta]:max-w-[25%] [&_.header-meta]:overflow-hidden [&_.header-meta]:text-ellipsis [&_.chat-switch-btn]:justify-start [&_.chat-switch-btn]:w-[fit-content] [&_.chat-switch-btn]:max-w-[none] [&_.chat-switch-btn]:flex-initial [&_.chat-switch-btn_.header-title]:flex-initial [&_.chat-switch-btn_.header-title]:min-w-0 [&_.chat-switch-btn_.header-title]:max-w-[none] [&_.chat-switch-btn_.header-title]:text-left [&_.chat-switch-btn_.header-secondary]:flex-initial [&_.chat-switch-btn_.header-secondary]:min-w-0 [&_.chat-switch-btn_.header-secondary]:max-w-[none] [&_.chat-switch-btn_.header-secondary]:text-left [&:has(.workspace-tool-buttons)::after]:hidden [&_.workspace-tool-buttons]:ml-auto [&_.header-center_>_svg]:flex-none [&_.header-center_.chat-switch-btn]:max-w-full [&_.header-center_.chat-switch-btn]:min-w-0 flex-none flex items-center gap-2.5 p-[0_12px_0_16px] [-webkit-app-region:drag] min-w-0 [border-bottom-color:var(--line)] [border-bottom:0] relative h-(--pane-bar-h) bg-transparent [padding-inline:12px] in-[.no-sidebar]:pl-[calc(var(--collapsed-lead)_-_var(--island-gap))]`}
           onContextMenu={onContextMenu}
         >
           <div className="header-center">

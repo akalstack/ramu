@@ -484,6 +484,12 @@ function load(file, os, given = {}, globals = {}) {
         return load('../../../packages/shared/src/repositoryIdentity.ts', os, {}, globals)
       if (id === '@ramu/shared/workspace/projectOrder')
         return load('../../../packages/shared/src/workspace/projectOrder.ts', os, {}, globals)
+      // The project menu's archive and remove rules and the Project settings link are plain, used as they are.
+      if (id.endsWith('/projectActionRuns')) return load('components/projectActionRuns.ts', os, overrides, globals)
+      if (id.endsWith('/runtime/projectSettingsModel'))
+        return {
+          projectSettingsHref: (project) => ({ pathname: '/project-settings', params: { project: project.id } }),
+        }
       if (id.endsWith('/runtime/recentThreads')) return recentThreads
       if (id.endsWith('/runtime/threadGroups')) return threadGroups
       if (id.endsWith('/runtime/threadSort')) return appModule('runtime/threadSort')
@@ -16506,14 +16512,16 @@ test("a running command's Run in background tag sits beside the row's button, so
   const tree = view.block(running)
   const presses = nodes(tree).filter((node) => node.type === 'Pressable' || node.type?.name === 'Pressable')
   const row = presses.find((node) => node.props.accessibilityState?.expanded !== undefined)
-  const tag = presses.find((node) => node.props.accessibilityLabel === 'Run in background')
+  // The tag is the quiet link component: a link beside the row's button that says it is moving while Claude answers.
+  const tag = nodes(tree).find((node) => node.type?.name === 'QuietLink' && node.props.label === 'Run in background')
   assert.ok(row && tag)
+  assert.equal(tag.props.busyLabel, 'Moving to background…')
+  assert.equal(typeof tag.props.onPress, 'function')
   // Not nested: the tag is nowhere inside the row's own button.
   assert.equal(
     nodes(row).some((node) => node === tag),
     false,
   )
-  assert.equal(tag.props.style({ pressed: false }).flexShrink, 0)
 })
 
 test('a list divider ends as far in as it starts, unless its row says where its content ends', () => {

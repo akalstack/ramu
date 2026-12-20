@@ -76,6 +76,8 @@ import { ProjectCommandSettings } from './ProjectCommandSettings'
 import { ProjectRoutingSettings } from './ProjectRoutingSettings'
 import { ProjectIconSheet } from './ProjectIconSheet'
 import { useBulkThreadActions } from './BulkThreadActions'
+import { projectSettingsHref } from '../runtime/projectSettingsModel'
+import { archivableChats, confirmRemoveProject } from './projectActionRuns'
 import { confirmClearChat } from './clearChatAction'
 import type { HeaderMenuAction } from './Screen'
 import { FollowThreadSheet } from './FollowThreadSheet'
@@ -807,14 +809,7 @@ export function ProjectActionsSheet({
   const [changingIcon, setChangingIcon] = useState(false)
   const bulk = useBulkThreadActions()
   // As on the desktop: the project's open threads, leaving pinned and done ones where they are. Undo is on the toast.
-  const archivable = store.chats.filter(
-    (chat) =>
-      chat.computerId === project.computerId &&
-      chat.projectId === project.id &&
-      chat.status !== 'archived' &&
-      chat.pinnedAt === null &&
-      !chat.doneAt,
-  )
+  const archivable = archivableChats(store.chats, project)
   const [renaming, setRenaming] = useState(false)
   useEffect(() => {
     if (open) {
@@ -950,6 +945,15 @@ export function ProjectActionsSheet({
         if (project.root) void copyText(project.root)
       },
     },
+    // Everything below, and the finished-work choice, on one page: the same settings as the desktop's project menu.
+    {
+      key: 'settings',
+      group: 'setup',
+      icon: SlidersHorizontal,
+      label: say('Project settings'),
+      viewer: true,
+      onPress: () => later(() => router.push(projectSettingsHref(project)), false),
+    },
     {
       key: 'routing',
       group: 'setup',
@@ -992,20 +996,10 @@ export function ProjectActionsSheet({
       onPress: () => {
         if (!writable()) return
         onClose()
-        Alert.alert(
-          say('Remove project?'),
-          `${project.name}\n\n${say(
-            'Its threads, archived ones included, are deleted with their agent transcripts, and their running agents and commands stop. Folders, worktrees and branches on the host stay.',
-          )}`,
-          [
-            { text: say('Cancel'), style: 'cancel' },
-            {
-              text: say('Remove'),
-              style: 'destructive',
-              onPress: () =>
-                void run(() => store.invoke(project.computerId, 'projects.remove', raw, { deleteThreads: true })),
-            },
-          ],
+        confirmRemoveProject(
+          say,
+          project.name,
+          () => void run(() => store.invoke(project.computerId, 'projects.remove', raw, { deleteThreads: true })),
         )
       },
     },

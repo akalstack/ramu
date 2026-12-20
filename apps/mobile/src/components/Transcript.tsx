@@ -317,7 +317,7 @@ export const CancelPendingSettings = createContext<() => void>(() => {})
  * Moves a running command to the background so the agent carries on (Claude only, while the turn is live); absent
  * where it can't, so rows don't offer it.
  */
-const BackgroundTool = createContext<((toolUseId: string) => void) | undefined>(undefined)
+const BackgroundTool = createContext<((toolUseId: string) => Promise<void>) | undefined>(undefined)
 
 /**
  * Which rows of each chat the reader opened or closed, for as long as the app runs. A row leaves the list once it
@@ -438,8 +438,9 @@ export function ChatReferences({ chat, children }: { chat: Chat; children: React
     () =>
       movable
         ? (toolUseId: string) =>
-            void latestStore()
+            latestStore()
               .invoke(computerId, 'agent.backgroundTool', sessionId!, toolUseId)
+              .then(() => {})
               .catch((error) => showError(error instanceof Error ? error.message : String(error)))
         : undefined,
     [movable, computerId, sessionId, latestStore],
@@ -3104,29 +3105,12 @@ function ToolRow({
         {/* A quiet tag beside the line, in the row's own muted tone: pressing it sends the command to the background.
             It sits beside the row's button rather than in it, so pressing it never opens the row. */}
         {model.tag?.action === 'background' && background ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={say(model.tag.label)}
-            accessibilityHint={say('Let the agent carry on while this keeps running')}
-            hitSlop={8}
-            onPress={() => {
-              tap()
-              background(item.id)
-            }}
-            style={({ pressed }) => ({
-              flexShrink: 0,
-              opacity: pressed ? 0.6 : 1,
-              paddingHorizontal: 6,
-              paddingVertical: 1,
-              borderRadius: radius.s,
-              borderWidth: StyleSheet.hairlineWidth,
-              borderColor: c.line,
-            })}
-          >
-            <T size={font.caption} tone="text2" numberOfLines={1}>
-              {say(model.tag.label)}
-            </T>
-          </Pressable>
+          <QuietLink
+            label={say(model.tag.label)}
+            busyLabel={say('Moving to background…')}
+            hint={say('Let the agent carry on while this keeps running')}
+            onPress={() => background(item.id)}
+          />
         ) : null}
         {goalTool && openGoal ? <GoalLink onPress={openGoal} /> : null}
       </View>
@@ -4538,29 +4522,57 @@ function CommandNote({
 
 /** The quiet tag on a goal row that opens the thread's goal tray. */
 function GoalLink({ onPress }: { onPress: () => void }) {
-  const { c } = useTheme()
   const say = useSay()
+  return <QuietLink label={say('Goal')} onPress={onPress} />
+}
+
+/**
+ * A quiet link beside a work row's line: muted underlined words with no fill or border, and a faint rounded fill only
+ * while pressed. The press area is padded out to 44pt without making the row taller. A press that takes a moment
+ * (`busyLabel`) says so in the same place until it answers.
+ */
+function QuietLink({
+  label,
+  busyLabel,
+  hint,
+  onPress,
+}: {
+  label: string
+  busyLabel?: string
+  hint?: string
+  onPress: () => void | Promise<void>
+}) {
+  const { c } = useTheme()
+  const [busy, setBusy] = useState(false)
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={say('Open goal')}
-      hitSlop={8}
+      accessibilityLabel={label}
+      accessibilityHint={hint}
+      accessibilityState={{ busy }}
+      disabled={busy}
+      hitSlop={{ top: 14, bottom: 14, left: 10, right: 10 }}
       onPress={() => {
         tap()
-        onPress()
+        if (!busyLabel) return void onPress()
+        setBusy(true)
+        void Promise.resolve(onPress()).finally(() => setBusy(false))
       }}
       style={({ pressed }) => ({
         flexShrink: 0,
-        opacity: pressed ? 0.6 : 1,
         paddingHorizontal: 6,
         paddingVertical: 1,
         borderRadius: radius.s,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: c.line,
+        backgroundColor: pressed ? c.pressed : undefined,
       })}
     >
-      <T size={font.caption} tone="text2" numberOfLines={1}>
-        {say('Goal')}
+      <T
+        size={font.caption}
+        tone="text2"
+        numberOfLines={1}
+        style={busy ? undefined : { textDecorationLine: 'underline' }}
+      >
+        {busy && busyLabel ? busyLabel : label}
       </T>
     </Pressable>
   )

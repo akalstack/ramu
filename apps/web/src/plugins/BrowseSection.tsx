@@ -40,6 +40,7 @@ import {
 import { PluginDetail } from './PluginDetail'
 import { PluginReviewDialog } from './PluginReviewDialog'
 import { TrustBadge } from './TrustBadge'
+import { ClaudeCodeGroup } from './ClaudeCodeGroup'
 import { onHostChanges } from '../workspace/hostChanges'
 
 type Suggestion = PluginListing & { file: string; projectId: string; projectName: string }
@@ -199,6 +200,8 @@ export function BrowseSection({
     void invoke('plugins.dismissSuggestion', entry.projectId, entry.name).catch(() => {})
   }
   const openPlugin = installed.find((entry) => entry.id === openId) ?? null
+  // A Claude Code plugin added for other providers is managed from the Claude Code group, not listed twice.
+  const mine = installed.filter((entry) => !entry.claudeCodeId)
   const kindLabel = (item: BrowseItem) =>
     item.kind === 'plugin'
       ? t('Plugin')
@@ -305,11 +308,11 @@ export function BrowseSection({
           </ExtensionGrid>
         </>
       )}
-      {installed.length > 0 && !query && kind !== 'connector' && kind !== 'mcp' && kind !== 'skill' && (
+      {mine.length > 0 && !query && kind !== 'connector' && kind !== 'mcp' && kind !== 'skill' && (
         <>
-          <SectionTitle title={t('Installed plugins')} count={installed.length} />
+          <SectionTitle title={t('Installed plugins')} count={mine.length} />
           <ExtensionGrid label={t('Installed plugins')}>
-            {installed.map((entry) => (
+            {mine.map((entry) => (
               <ExtensionItem
                 key={entry.id}
                 name={entry.name}
@@ -329,6 +332,7 @@ export function BrowseSection({
           </ExtensionGrid>
         </>
       )}
+      {kind !== 'connector' && kind !== 'mcp' && kind !== 'skill' && <ClaudeCodeGroup query={query} />}
       <SectionTitle title={query ? t('Results') : t('Catalogue')} count={shown.length} />
       {listings === null ? (
         <LoadingLine label={t('Loading the catalogue…')} />

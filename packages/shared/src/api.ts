@@ -949,6 +949,14 @@ export interface RamuMethods extends ArtifactMethods {
   'plugins.installed'(): import('./plugins').InstalledPlugin[]
   /** Every plugin Ramu's index lists, read from the network at most hourly unless `fresh`. */
   'plugins.listings'(fresh?: boolean): import('./plugins').PluginListing[]
+  /** Claude Code's own plugins and marketplaces on this host; `available` is false where it is missing or signed out. */
+  'claudePlugins.list'(): import('./claudeCodePlugins').ClaudeCodePlugins
+  /** Runs one `claude plugin` command on this host, for the click that named it. */
+  'claudePlugins.run'(action: import('./claudeCodePlugins').ClaudeCodeAction): { command: string; output: string }
+  /** The permission screen for using a Claude Code plugin on Ramu's other providers; `plugins.confirm` adds it. */
+  'claudePlugins.review'(id: string): import('./plugins').PluginReview
+  /** Turns a Claude Code plugin on or off everywhere: Claude Code's own setting and Ramu's copy for other providers. */
+  'claudePlugins.setEnabled'(id: string, enabled: boolean): void
   /** Fetches and checks a listed plugin and returns its permission screen; nothing is installed yet. */
   'plugins.review'(name: string): import('./plugins').PluginReview
   /** The permission screen for an installed plugin's waiting update: what it changes and its changelog. */
@@ -2687,7 +2695,7 @@ export interface RamuMethods extends ArtifactMethods {
    * the reason when a usage limit moves it, or null when it starts as chosen.
    */
   'agent.startRoute'(settings: AgentSettings): Promise<{ settings: AgentSettings; reason: string } | null>
-  /** Moves one running command to the background so the agent can carry on (Claude only). False when it already finished. */
+  /** Moves one running command to the background so the agent can carry on (Claude only). Waits a few seconds for a command Claude has not yet listed as movable; throws when nothing was left to move, so older clients that ignored a false answer now show the reason. */
   'agent.backgroundTool'(sessionId: string, toolUseId: string): boolean
   /** Stops one sub-agent or background task; the main agent keeps going. */
   'agent.stopTask'(sessionId: string, agentId: string): void

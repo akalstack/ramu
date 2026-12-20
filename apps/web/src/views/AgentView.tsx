@@ -460,8 +460,7 @@ export const AgentView = memo(function AgentView({
       setError(errorText(e))
     }
   }
-  const backgroundTool = (toolUseId: string) =>
-    void act(() => invoke('agent.backgroundTool', view.sessionId, toolUseId))
+  const backgroundTool = (toolUseId: string) => act(() => invoke('agent.backgroundTool', view.sessionId, toolUseId))
   const browserActivity = useBrowserActivity(session && !session.parentId ? session.taskId : undefined, visible)
   const backgroundTerminals = useBackgroundTerminals(session?.taskId)
   const providerCommands = allTasks.filter((task) => task.taskType === 'local_bash' && task.background)

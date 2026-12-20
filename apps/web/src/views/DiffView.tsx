@@ -13,6 +13,7 @@ import {
   DiffLayoutToggle,
   DiffOptionToggles,
   diffEditorOptions,
+  refreshUnchangedRegions,
   useDiffLayout,
   useDiffOptions,
 } from '../git/diffLayout'
@@ -100,6 +101,7 @@ export function DiffView({
     const updated = editor.onDidUpdateDiff(() => setChangeCount(editor.getLineChanges()?.length ?? 0))
 
     editorRef.current = editor
+    folded.current = options.collapseUnchanged
     const load = async () => {
       const current = ++request
       try {
@@ -149,8 +151,14 @@ export function DiffView({
   useEffect(() => {
     editorRef.current?.updateOptions({ renderSideBySide: split })
   }, [split])
+  const folded = useRef(options.collapseUnchanged)
   useEffect(() => {
-    editorRef.current?.updateOptions(diffEditorOptions(options))
+    const editor = editorRef.current
+    if (!editor) return
+    editor.updateOptions(diffEditorOptions(options))
+    if (folded.current === options.collapseUnchanged) return
+    folded.current = options.collapseUnchanged
+    refreshUnchangedRegions(editor)
   }, [options])
 
   const codeFont = codeFontFamily(useEffectiveTheme())

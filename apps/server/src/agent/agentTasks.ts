@@ -13,6 +13,10 @@ import type { SessionStore } from './sessionStore'
 import type { NativeSubagents } from './nativeSubagents'
 import type { Db } from '../db'
 
+/** Claude lists a command as movable about three seconds after its call starts; a press waits this long for that. */
+const BACKGROUND_PATIENCE_MS = 6000
+const BACKGROUND_RETRY_MS = 250
+
 /** What AgentTasks needs from the rest of the service. */
 export interface AgentTasksHost
   extends
@@ -216,10 +220,21 @@ export class AgentTasks {
     )
   }
 
-  /** Moves a running command to the background, as Ctrl+B does in Claude Code. The turn goes on and the result arrives as a task notification. */
-  async backgroundTool(id: string, toolUseId: string): Promise<boolean> {
+  /**
+   * Moves a running command to the background, as Ctrl+B does in Claude Code. The turn goes on and the result arrives as
+   * a task notification. Claude registers a command as movable a few seconds after its call appears, and until then
+   * answers false, so a press in that gap is retried briefly instead of being lost. Throws once it is clear nothing
+   * is left to move, so the person is told rather than left looking at a button that did nothing.
+   */
+  async backgroundTool(id: string, toolUseId: string, patienceMs = BACKGROUND_PATIENCE_MS): Promise<true> {
     const live = this.host.live.get(id)
     if (!live) throw new Error('Only a running Claude thread can move a command to the background.')
-    return live.query.backgroundTasks(toolUseId)
+    const until = Date.now() + patienceMs
+    for (;;) {
+      if (await live.query.backgroundTasks(toolUseId)) return true
+      if (Date.now() >= until || this.host.live.get(id) !== live) break
+      await new Promise((resolve) => setTimeout(resolve, BACKGROUND_RETRY_MS))
+    }
+    throw new Error('This command can’t be moved to the background. It may have just finished.')
   }
 }

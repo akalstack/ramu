@@ -39,12 +39,13 @@ let purifier: ReturnType<typeof DOMPurify> | null = null
 // anything that could navigate, run script or fetch, should a diagram type ever emit it.
 function sanitize(svg: string): Node {
   purifier ??= DOMPurify(window)
-  return purifier.sanitize(svg, {
+  const clean = purifier.sanitize(svg, {
     FORBID_ATTR: ['href', 'xlink:href', 'src', 'srcset'],
     FORBID_TAGS: ['a', 'image', 'foreignObject', 'style', 'script'],
     USE_PROFILES: { svg: true, svgFilters: true },
     RETURN_DOM_FRAGMENT: true,
   })
+  return clean ?? document.createDocumentFragment()
 }
 
 type DiagramState = { drawn: boolean; error: string | null; unavailable: boolean }

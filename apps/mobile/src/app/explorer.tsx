@@ -27,6 +27,7 @@ import {
   Plus,
   Search,
   Share2,
+  SlidersHorizontal,
   Trash2,
 } from '../icons'
 import { Nothing } from '../components/NeedsYouParts'
@@ -44,7 +45,8 @@ import {
   sortEntries,
 } from '@ramu/shared/workspace/explorer'
 import { GIT_STATE_LETTER, gitMarkOf, gitMarks, type GitMark, type GitMarks } from '@ramu/shared/workspace/gitMarks'
-import { useStore } from '../runtime/store'
+import { scoped, useStore } from '../runtime/store'
+import { projectSettingsHref } from '../runtime/projectSettingsModel'
 import { useWorkspaces } from '../runtime/useWorkspaces'
 import { fill, useSay, useT } from '../i18n'
 import { duplicateName, explorerActions, planMove, planNewEntry, planRename } from '../runtime/explorerActions'
@@ -129,6 +131,11 @@ export default function Explorer() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [revealKey] by design; the values it reads beyond these are current as of that run
   }, [revealKey])
   const [project, setProject] = useState<(typeof store.projects)[number] | null>(null)
+  // The project being browsed, by its checkout's context or the one chosen first: its name opens its settings.
+  const settingsProject =
+    (scope?.context.startsWith('project:') &&
+      store.projects.find((entry) => entry.id === scoped(scope.host, scope.context.slice('project:'.length)))) ||
+    project
   const catalog = useWorkspaces(project?.computerId ?? '', !!project && !scope)
   // Worktrees removed here, hidden at once; one the host refuses comes back with its reason.
   const [removedWorktrees, setRemovedWorktrees] = useState<ReadonlySet<string>>(new Set())
@@ -717,6 +724,14 @@ export default function Explorer() {
           scope ? (
             // Siblings in a fragment (not a View) so iOS renders each as a native toolbar button.
             <>
+              {settingsProject ? (
+                <HeaderButton
+                  icon={SlidersHorizontal}
+                  label={say('Project settings')}
+                  systemIcon="slider.horizontal.3"
+                  onPress={() => router.push(projectSettingsHref(settingsProject))}
+                />
+              ) : null}
               <HeaderButton
                 icon={Folder}
                 label={t.changeCheckout}
@@ -745,7 +760,20 @@ export default function Explorer() {
               />
             </>
           ) : project ? (
-            <HeaderButton icon={Folder} label={t.changeCheckout} systemIcon="folder" onPress={() => setProject(null)} />
+            <>
+              <HeaderButton
+                icon={SlidersHorizontal}
+                label={say('Project settings')}
+                systemIcon="slider.horizontal.3"
+                onPress={() => router.push(projectSettingsHref(project))}
+              />
+              <HeaderButton
+                icon={Folder}
+                label={t.changeCheckout}
+                systemIcon="folder"
+                onPress={() => setProject(null)}
+              />
+            </>
           ) : undefined
         }
       />

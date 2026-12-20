@@ -27,7 +27,9 @@ test('every desktop section id lands somewhere on the phone, never on a blank pa
   assert.deepEqual(routes.skills, { kind: 'customize' })
   // Chats has a phone page (Chat in Ramu); linking a chat app stays on the host, where that page points.
   assert.deepEqual(routes['chat-apps'], { kind: 'section', section: 'chat-apps' })
-  for (const hostOnly of ['projects', 'editor', 'shortcuts']) assert.deepEqual(routes[hostOnly], { kind: 'menu' })
+  // Projects lists the host's projects, each opening its own Project settings page.
+  assert.deepEqual(routes.projects, { kind: 'section', section: 'projects' })
+  for (const hostOnly of ['editor', 'shortcuts']) assert.deepEqual(routes[hostOnly], { kind: 'menu' })
   assert.deepEqual(settingsRouteFor('no-such-section'), { kind: 'menu' })
   assert.deepEqual(settingsRouteFor(undefined), { kind: 'menu' })
   // Inherited object keys are not sections.

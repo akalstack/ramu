@@ -35,6 +35,7 @@ import { RowLabel } from './SettingRows'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { SkillInstallSheet } from './SkillInstallSheet'
 import { TrustPill } from './TrustPill'
+import { ClaudeCodeRows } from './ClaudeCodeRows'
 import { Button, Card, Chip, Divider, IconButton, Pill, Row, RowAction, SectionLabel, Sheet, T } from './ui'
 import { saysChanged } from '../runtime/hostSubscription'
 
@@ -63,7 +64,7 @@ const KIND_WORD: Record<BrowseItem['kind'], string> = {
 }
 
 /** One row of the catalogue: its mark, name, description and trust, with its one action beside it. */
-function CatalogRow({
+export function CatalogRow({
   name,
   title,
   description,
@@ -110,7 +111,7 @@ function CatalogRow({
   )
 }
 
-function Rows({ children }: { children: React.ReactNode[] }) {
+export function Rows({ children }: { children: React.ReactNode[] }) {
   return (
     <Card style={{ marginHorizontal: space.l }}>
       {children.map((child, index) => (
@@ -316,6 +317,8 @@ export function PluginBrowse({
     if (open?.kind === 'review') void store.invoke(hostId, 'plugins.cancel', open.review.id).catch(() => {})
     setOpen(null)
   }
+  // A Claude Code plugin added for other providers is managed from the Claude Code rows, not listed twice.
+  const mine = installed.filter((entry) => !entry.claudeCodeId)
   const openInstalled = open?.kind === 'plugin' ? installed.find((entry) => entry.id === open.id) : undefined
   const openListing = open?.kind === 'listing' ? listings?.find((entry) => entry.name === open.name) : undefined
   const title =
@@ -395,11 +398,11 @@ export function PluginBrowse({
           </Rows>
         </>
       ) : null}
-      {installed.length && !query && (kind === 'all' || kind === 'plugin') ? (
+      {mine.length && !query && (kind === 'all' || kind === 'plugin') ? (
         <>
           <SectionLabel>{say('Installed plugins')}</SectionLabel>
           <Rows>
-            {installed.map((entry) => (
+            {mine.map((entry) => (
               <CatalogRow
                 key={entry.id}
                 name={entry.name}
@@ -413,6 +416,9 @@ export function PluginBrowse({
             ))}
           </Rows>
         </>
+      ) : null}
+      {kind === 'all' || kind === 'plugin' ? (
+        <ClaudeCodeRows hostId={hostId} canAdminister={canAdminister} query={query} />
       ) : null}
       <SectionLabel>{query ? say('Results') : say('Catalogue')}</SectionLabel>
       {listings === null ? (
