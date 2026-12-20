@@ -1,6 +1,9 @@
 import type { BrowserWindow } from 'electron'
 import { expect, it, vi } from 'vitest'
-import { DEFAULT_NOTIFICATION_PREFERENCES } from '@ramu/shared/chat/noticeRouting'
+import { DEFAULT_NOTIFICATION_PREFERENCES as DEFAULTS } from '@ramu/shared/chat/noticeRouting'
+
+// Most cases here are about a finished thread, so they ask to be told of it.
+const DEFAULT_NOTIFICATION_PREFERENCES = { ...DEFAULTS, notifyFinished: true }
 
 const system = vi.hoisted(() => ({
   supported: false,
@@ -212,7 +215,28 @@ it('keeps a question’s banner until that question is answered, and ends a thre
   }
 })
 
-it('says nothing of a muted kind, and raises no system notification in quiet hours', async () => {
+it('tells of a finished thread only when asked to, and always of a failure', async () => {
+  const run = async (notifyFinished: boolean, state: 'idle' | 'failed') => {
+    const { notifier, send } = setup(null, [], true, false, { ...DEFAULTS, notifyFinished })
+    notifier.observe('agent:event', { sessionId: 's1', event: { kind: 'state', state: 'running' } })
+    notifier.observe('agent:event', { sessionId: 's1', event: { kind: 'state', state } })
+    await flush()
+    return send
+  }
+  expect(await run(false, 'idle')).not.toHaveBeenCalled()
+  expect(await run(true, 'idle')).toHaveBeenCalledTimes(1)
+  expect(await run(false, 'failed')).toHaveBeenCalledTimes(1)
+})
+
+it('reads a host from before the switch by what it had muted', async () => {
+  const { notifier, send } = setup(null, [], true, false, { quietHours: DEFAULTS.quietHours, muted: ['done'] })
+  notifier.observe('agent:event', { sessionId: 's1', event: { kind: 'state', state: 'running' } })
+  notifier.observe('agent:event', { sessionId: 's1', event: { kind: 'state', state: 'idle' } })
+  await flush()
+  expect(send).not.toHaveBeenCalled()
+})
+
+it('raises no system notification in quiet hours, and none for a finish that was not asked for', async () => {
   system.supported = true
   system.shown.length = 0
   const finish = async (notifications: unknown, focused: boolean) => {
@@ -229,11 +253,15 @@ it('says nothing of a muted kind, and raises no system notification in quiet hou
   }
   const quiet = { enabled: true, start: clock(-3_600_000), end: clock(3_600_000) }
   try {
-    expect(await finish({ muted: ['done'], quietHours: { ...quiet, enabled: false } }, true)).not.toHaveBeenCalled()
-    await finish({ muted: [], quietHours: quiet }, false)
+    await finish({ ...DEFAULTS, notifyFinished: false, quietHours: { ...quiet, enabled: false } }, false)
+    expect(system.shown).toHaveLength(0)
+    await finish({ ...DEFAULTS, notifyFinished: true, quietHours: { ...quiet, enabled: false } }, false)
+    expect(system.shown).toHaveLength(1)
+    system.shown.length = 0
+    await finish({ ...DEFAULTS, notifyFinished: true, quietHours: quiet }, false)
     expect(system.shown).toHaveLength(0)
     // The person is in front of the app: its own banner still shows.
-    expect(await finish({ muted: [], quietHours: quiet }, true)).toHaveBeenCalledTimes(1)
+    expect(await finish({ ...DEFAULTS, notifyFinished: true, quietHours: quiet }, true)).toHaveBeenCalledTimes(1)
   } finally {
     system.supported = false
   }

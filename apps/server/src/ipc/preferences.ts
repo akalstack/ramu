@@ -27,8 +27,8 @@ import { agentSettings, id, pullMode, providerId, workModelChoice } from './sche
 import { PERSON_ONLY, type SettingSchema } from '@ramu/shared/settingsCompatibility'
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
-  NOTICE_KINDS,
   REACH_ME_ON,
+  notifyFinished,
   type ReachMeOn,
 } from '@ramu/shared/chat/noticeRouting'
 
@@ -205,7 +205,6 @@ export const appPreferences = z.object({
     .default({})
     .meta(personOnly),
   modelCatalogLookups: z.boolean().default(true),
-  newModelNotices: z.boolean().default(true),
   holidayCountry: z
     .string()
     .regex(/^[A-Z]{2}$/)
@@ -229,33 +228,32 @@ export const appPreferences = z.object({
   favoriteModels: z.array(z.string().max(200)).max(100).default([]),
   visibleModels: z.record(z.string().max(40), z.array(z.string().max(200)).max(5000)).default({}),
   notifications: z
-    .object({
-      // A channel unlinked later falls back to the phone where notices are sent.
-      reachMeOn: z
-        .string()
-        .regex(REACH_ME_ON)
-        .transform((value) => value as ReachMeOn)
-        .default('phone'),
-      quietHours: z
-        .object({
-          enabled: z.boolean().default(false),
-          start: clockTime.default(DEFAULT_NOTIFICATION_PREFERENCES.quietHours.start),
-          end: clockTime.default(DEFAULT_NOTIFICATION_PREFERENCES.quietHours.end),
-        })
-        .default(DEFAULT_NOTIFICATION_PREFERENCES.quietHours),
-      secondTry: z.boolean().default(true),
-      // A kind Ramu no longer sends, saved before or sent by an older phone, is dropped rather than refused.
-      muted: z
-        .array(z.string().max(40))
-        .max(20)
-        .transform((kinds) => NOTICE_KINDS.filter((kind) => kinds.includes(kind)))
-        .default([]),
-      quietUntilNeeded: z
-        .object({
-          onlyUrgent: z.boolean().default(false),
-        })
-        .default(DEFAULT_NOTIFICATION_PREFERENCES.quietUntilNeeded),
-    })
+    .preprocess(
+      (value) =>
+        value && typeof value === 'object' && !Array.isArray(value)
+          ? {
+              ...value,
+              notifyFinished: notifyFinished(value),
+            }
+          : value,
+      // Keys an earlier release saved (muted kinds, the second try, Quiet until needed) are read above and then dropped.
+      z.object({
+        // A channel unlinked later falls back to the phone where notices are sent.
+        reachMeOn: z
+          .string()
+          .regex(REACH_ME_ON)
+          .transform((value) => value as ReachMeOn)
+          .default('phone'),
+        quietHours: z
+          .object({
+            enabled: z.boolean().default(false),
+            start: clockTime.default(DEFAULT_NOTIFICATION_PREFERENCES.quietHours.start),
+            end: clockTime.default(DEFAULT_NOTIFICATION_PREFERENCES.quietHours.end),
+          })
+          .default(DEFAULT_NOTIFICATION_PREFERENCES.quietHours),
+        notifyFinished: z.boolean().default(DEFAULT_NOTIFICATION_PREFERENCES.notifyFinished),
+      }),
+    )
     .default(DEFAULT_NOTIFICATION_PREFERENCES),
   resumeChatsOnRestart: z.boolean().default(true),
   asyncQuestions: z.boolean().default(true),

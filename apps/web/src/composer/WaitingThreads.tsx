@@ -8,7 +8,8 @@ import { RowButton } from '@/components/row-button'
 import { StatusGlyph } from '@/components/status-glyph'
 import { Message, MessageContent } from '@/components/ui/message'
 import { UserBubble } from '../chat/UserBubble'
-import { notices } from '../chat/notificationCenter'
+import { notify, type AppToastData } from '@/components/app-toaster'
+import { TOAST_MS } from '../chat/notificationCenter'
 import { t, useLanguage } from '../i18n'
 import { invokeOn } from '../ipc'
 import { errorText } from '../lib/errors'
@@ -55,13 +56,15 @@ export function PendingThreadDelivery() {
       )
         .then(({ taskId, sessionId }) => {
           pendingThreads().remove(item.id)
-          notices.add({
+          const open = () => select(item.hostId, { kind: 'task', taskId, sessionId })
+          notify.add<AppToastData>({
             id: `pending-thread:${item.id}`,
             type: 'success',
             title: t('Started “{0}”', { '0': item.title }),
             description: host.name,
-            actionLabel: t('Open'),
-            onAction: () => select(item.hostId, { kind: 'task', taskId, sessionId }),
+            timeout: TOAST_MS.success,
+            data: { open },
+            actionProps: { children: t('Open'), onClick: open },
           })
         })
         .catch((error) => {

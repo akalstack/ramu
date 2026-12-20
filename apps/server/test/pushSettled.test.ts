@@ -15,8 +15,7 @@ const request = vi.fn(async (_url: unknown, init?: RequestInit) => {
   pushed.push((JSON.parse(String(init?.body)) as { data: { key?: string; sentAt?: number } }).data)
   return new Response(JSON.stringify({ data: { status: 'ok' } }))
 })
-const open = () =>
-  new MobilePush(join(dir, 'push.json'), () => [{ id: 'phone' }], request as typeof fetch, undefined, changed)
+const open = () => new MobilePush(join(dir, 'push.json'), () => [{ id: 'phone' }], request as typeof fetch, changed)
 const registered = () => {
   const push = open()
   push.register('phone', 'ExponentPushToken[abcdefghijklmnop]', 'host')
@@ -155,8 +154,6 @@ it('opens the list that holds what a push is about', async () => {
   expect(await sent(1)).toMatchObject({ target: 'work' })
   await push.deliverAlert({ id: 'review:u:1', kind: 'review', body: 'A review is waiting on you.' })
   expect(await sent(2)).toMatchObject({ target: 'pull-requests' })
-  await push.deliverAlert({ id: 'usage:1', kind: 'usage', body: 'Near its limit.' })
-  expect(await sent(3)).toMatchObject({ target: 'usage' })
   await push.deliverDevice('pairing:1', 'A device is asking to pair.')
-  expect(await sent(4)).toMatchObject({ target: 'devices' })
+  expect(await sent(3)).toMatchObject({ target: 'devices' })
 })

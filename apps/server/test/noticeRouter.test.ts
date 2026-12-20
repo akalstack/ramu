@@ -38,7 +38,8 @@ beforeEach(() => {
   vi.useFakeTimers()
   // 10:00 local, outside the default quiet hours.
   vi.setSystemTime(new Date(2026, 11, 5, 10, 0))
-  preferences = structuredClone(DEFAULT_NOTIFICATION_PREFERENCES)
+  // Most cases here are about where and when a finished thread goes, so they ask for it.
+  preferences = { ...structuredClone(DEFAULT_NOTIFICATION_PREFERENCES), notifyFinished: true }
   pushes = []
   remembered = []
 })
@@ -84,12 +85,18 @@ it('holds notices through quiet hours and sends them together when they end', ()
   expect(pushes).toEqual([['a', 'b']])
 })
 
-it('drops muted kinds', () => {
-  preferences.muted = ['done']
+it('sends a finished thread only with Also notify me when threads finish on, and the rest always', () => {
+  preferences.notifyFinished = false
   const routes = router()
   routes.notify(notice('a'))
   routes.notify(notice('b', { kind: 'failed' }))
-  expect(pushes).toEqual([['b']])
+  vi.advanceTimersByTime(MERGE_MS)
+  routes.notify(notice('ask', { kind: 'input' }))
+  routes.notify(notice('reminder', { kind: 'scheduled', chosenAt: Date.now() }))
+  routes.notify(notice('review', { kind: 'review' }))
+  routes.notify(notice('artifact', { kind: 'artifacts' }))
+  vi.advanceTimersByTime(MERGE_MS)
+  expect(pushes.flat()).toEqual(['b', 'ask', 'reminder', 'review', 'artifact'])
 })
 
 it('tries an unanswered blocker once more on the phone after an hour, when the first was an in-app banner', () => {
@@ -103,15 +110,11 @@ it('tries an unanswered blocker once more on the phone after an hour, when the f
   expect(pushes).toEqual([['a']])
 })
 
-it('does not try again what was answered, what already reached the phone, or when the second try is off', () => {
+it('does not try again what was answered or what already reached the phone', () => {
   const routes = router()
   routes.notify(notice('answered', { kind: 'input', present: true, blocker: true }))
   routes.settle((key) => key === 'agent:answered')
   routes.notify(notice('pushed', { kind: 'input', blocker: true }))
-  vi.advanceTimersByTime(SECOND_TRY_MS)
-  expect(pushes).toEqual([['pushed']])
-  preferences.secondTry = false
-  routes.notify(notice('off', { kind: 'input', present: true, blocker: true }))
   vi.advanceTimersByTime(SECOND_TRY_MS)
   expect(pushes).toEqual([['pushed']])
 })
@@ -259,17 +262,6 @@ describe('one notice across linked hosts', () => {
     )
     expect(await claims.claim('review:x')).toBe(true)
   })
-})
-
-it('with Quiet until needed’s Only urgent, sends only what stops or breaks work, and reminders at their time', () => {
-  preferences.quietUntilNeeded = { ...preferences.quietUntilNeeded, onlyUrgent: true }
-  const routes = router()
-  routes.notify(notice('done'))
-  routes.notify(notice('quiet', { kind: 'quiet' }))
-  routes.notify(notice('ask', { kind: 'input' }))
-  routes.notify(notice('reminder', { kind: 'scheduled', chosenAt: Date.now() }))
-  vi.advanceTimersByTime(MERGE_MS)
-  expect(pushes.flat()).toEqual(['ask', 'reminder'])
 })
 
 it('never merges a notice that goes alone, so it keeps its own words and destination', () => {

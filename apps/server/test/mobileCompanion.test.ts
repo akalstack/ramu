@@ -30,19 +30,14 @@ it('host browsing rejects path and symlink escapes and creates only a child fold
   expect((await folders.list(root)).folders[0]?.name).toBe('repo')
   await expect(folders.clone(root, 'clone', 'https://user:secret@host/repo')).rejects.toThrow('credentials')
 })
-it('push respects each phone category switches and treats scheduled threads as their own category', async () => {
+it('push respects the category switches an older phone registered with', async () => {
   dir = mkdtempSync(join(tmpdir(), 'ramu-phone-push-'))
   const sent: { to: string; data: { kind: string } }[] = []
   const request = vi.fn(async (_url: string | URL | Request, options?: RequestInit) => {
     sent.push(JSON.parse(String(options?.body)))
     return new Response(JSON.stringify({ data: { status: 'ok', id: 'ticket' } }))
   }) as unknown as typeof fetch
-  const push = new MobilePush(
-    join(dir, 'push.json'),
-    () => [{ id: 'a' }, { id: 'b' }, { id: 'c' }],
-    request,
-    (id) => id.startsWith('sched'),
-  )
+  const push = new MobilePush(join(dir, 'push.json'), () => [{ id: 'a' }, { id: 'b' }, { id: 'c' }], request)
   push.register('a', 'ExpoPushToken[abcdefghijk11111]', 'host') // every choice at its default: everything on
   push.register('b', 'ExpoPushToken[abcdefghijk22222]', 'host', ['input', 'failed', 'bogus'])
   push.register('c', 'ExpoPushToken[abcdefghijk33333]', 'host', ['scheduled'])
@@ -53,22 +48,17 @@ it('push respects each phone category switches and treats scheduled threads as t
   expect(tokens()).toEqual(['11111', '22222'])
   await push.deliver({ id: 'plain', taskId: 't' } as any, 'input')
   expect(tokens()).toEqual(['11111', '22222'])
-  // A scheduled thread finishing or failing is "scheduled"; needing input is still "input".
-  await push.deliver({ id: 'sched-1', taskId: 't' } as any, 'done')
+  // A reminder is "scheduled", and an empty selection mutes everything.
+  await push.deliverReminder({ id: 'reminder:r', title: 'Stand-up', body: 'Notes ready' })
   expect(tokens()).toEqual(['11111', '33333'])
-  await push.deliver({ id: 'sched-1', taskId: 't' } as any, 'failed')
-  expect(tokens()).toEqual(['11111', '33333'])
-  await push.deliver({ id: 'sched-1', taskId: 't' } as any, 'input')
-  expect(tokens()).toEqual(['11111', '22222'])
-  // The routing kind the phone receives stays the original one, and an empty selection mutes everything.
   push.register('c', 'ExpoPushToken[abcdefghijk33333]', 'host', [])
-  await push.deliver({ id: 'sched-1', taskId: 't' } as any, 'failed')
-  expect(sent.map((m) => m.data.kind)).toEqual(['failed'])
+  await push.deliver({ id: 'plain', taskId: 't' } as any, 'failed')
+  expect(sent.map((m) => m.data.kind)).toEqual(['failed', 'failed'])
   expect(
     JSON.parse(readFileSync(join(dir, 'push.json'), 'utf8')).find((r: any) => r.deviceId === 'b').categories,
   ).toEqual(['input', 'failed'])
 })
-it('a routine run that never got a thread is generic, and a category an older phone lists is ignored', async () => {
+it('a routine run that never got a thread is a generic failure, and a category an older phone lists is ignored', async () => {
   dir = mkdtempSync(join(tmpdir(), 'ramu-phone-push-'))
   const sent: { to: string; body: string; data: Record<string, unknown> }[] = []
   const request = vi.fn(async (_url: string | URL | Request, options?: RequestInit) => {
@@ -81,10 +71,11 @@ it('a routine run that never got a thread is generic, and a category an older ph
   push.register('c', 'ExpoPushToken[abcdefghijk33333]', 'host', ['input', 'failed', 'done'])
   await push.deliverRoutineFailure('run-1')
   expect(sent.map((message) => message.data)).toEqual([
-    { computerId: 'host', kind: 'scheduled', target: 'routines' },
-    { computerId: 'host', kind: 'scheduled', target: 'routines' },
+    { computerId: 'host', kind: 'failed', target: 'routines' },
+    { computerId: 'host', kind: 'failed', target: 'routines' },
+    { computerId: 'host', kind: 'failed', target: 'routines' },
   ])
-  expect(sent.map((message) => message.to.slice(-6, -1))).toEqual(['11111', '22222'])
+  expect(sent.map((message) => message.to.slice(-6, -1))).toEqual(['11111', '22222', '33333'])
   for (const message of sent) {
     expect(Object.keys(message.data)).not.toContain('taskId')
     expect(message.body).toBe('A routine run could not start.')
@@ -119,12 +110,7 @@ it('a finished turn pushes "done" unless its goal continues, which includes a go
     sent.push(JSON.parse(String(options?.body)))
     return new Response(JSON.stringify({ data: { status: 'ok', id: 'ticket' } }))
   }) as unknown as typeof fetch
-  const push = new MobilePush(
-    join(dir, 'push.json'),
-    () => [{ id: 'a' }],
-    request,
-    () => false,
-  )
+  const push = new MobilePush(join(dir, 'push.json'), () => [{ id: 'a' }], request)
   push.register('a', 'ExpoPushToken[abcdefghijk11111]', 'host')
   const finish = async (goal: Partial<ChatGoal> | null) => {
     sent.length = 0
@@ -158,12 +144,7 @@ it('pushes nothing when a thread that reports to a chat finishes or fails, but s
     sent.push(JSON.parse(String(options?.body)))
     return new Response(JSON.stringify({ data: { status: 'ok', id: 'ticket' } }))
   }) as unknown as typeof fetch
-  const push = new MobilePush(
-    join(dir, 'push.json'),
-    () => [{ id: 'a' }],
-    request,
-    () => false,
-  )
+  const push = new MobilePush(join(dir, 'push.json'), () => [{ id: 'a' }], request)
   push.reported = (taskId) => taskId === 't'
   push.register('a', 'ExpoPushToken[abcdefghijk11111]', 'host')
   const session = { id: 's', taskId: 't', parentId: null } as never
