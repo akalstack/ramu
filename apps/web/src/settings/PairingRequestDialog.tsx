@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import type { NetworkStatus } from '@ramu/shared/types'
-import { deviceChangeText } from '@ramu/shared/deviceChanges'
 import {
   Dialog,
   DialogContent,
@@ -10,8 +9,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/desktop-button'
-import { notify } from '@/components/app-toaster'
-import { TOAST_MS } from '../chat/notificationCenter'
 import { Dropdown } from '../Menu'
 import { invoke, ramu } from '../ipc'
 import { errorText } from '../lib/errors'
@@ -47,45 +44,6 @@ export function PairingRequestDialog() {
       off()
     }
   }, [])
-  // Every new device or host is announced, however it joined, with a way back.
-  useEffect(
-    () =>
-      ramu.on('pairing:joined', ({ deviceId, name, role, kind }) =>
-        notify.add({
-          type: 'info',
-          timeout: TOAST_MS.input,
-          title: t('{0} connected', { 0: name || t('A device') }),
-          description: t(
-            kind === 'host'
-              ? 'Its agents can now start threads here. Not you? Remove it.'
-              : role === 'owner'
-                ? 'It paired with full access. Not you? Remove it.'
-                : 'It paired with view-only access. Not you? Remove it.',
-          ),
-          actionProps: {
-            children: t('Remove'),
-            onClick: () =>
-              void Promise.resolve(invoke('network.revoke', deviceId)).catch((cause) =>
-                notify.add({ type: 'error', title: errorText(cause), timeout: TOAST_MS.error }),
-              ),
-          },
-        }),
-      ),
-    [],
-  )
-  // A paired device changed the devices here (from a phone, say): the person at this host hears of it at once.
-  useEffect(
-    () =>
-      ramu.on('devices:changed', (change) =>
-        notify.add({
-          type: 'info',
-          timeout: TOAST_MS.input,
-          title: deviceChangeText(change, t),
-          description: t('Review it under Devices in Settings → Hosts and phones.'),
-        }),
-      ),
-    [],
-  )
   const request = requests.find((entry) => entry.expiresAt > now)
   const requestId = request?.id
   useEffect(() => {

@@ -441,24 +441,10 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'notifications',
-    title: 'Second try for approvals and questions',
-    path: 'notifications.secondTry',
-    help: 'An approval or question unanswered for an hour is sent once more to the other place (the phone or a linked channel), then waits in Needs you.',
-    words: 'notify notification remind again approval question unanswered repeat',
-  },
-  {
-    section: 'notifications',
-    title: 'Quiet until needed',
-    path: 'notifications.quietUntilNeeded.onlyUrgent',
-    help: 'Only urgent notices reach you: a question, an approval or a failure. Everything else waits in the app.',
-    words: 'notify notification quiet until needed urgent only important interrupt focus calm',
-  },
-  {
-    section: 'notifications',
-    title: 'Notify me about',
-    path: 'notifications.muted',
-    help: 'Each kind that is on sends you a notification. A kind you turn off still shows in Ramu, just silently.',
-    words: 'notify notification mute muted silence dont tell me about this kinds',
+    title: 'Also notify me when threads finish',
+    path: 'notifications.notifyFinished',
+    help: 'A finished thread always shows its unread dot. Turn this on to also get a notification, a push to your phone or a direct message. Questions, approvals and failures always notify.',
+    words: 'notify notification finished done complete push alert thread routine',
   },
   {
     section: 'threads',
@@ -1031,13 +1017,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     path: 'liveViewDesktop',
     help: 'Adds Float to the Browser, Computer and test device chips: a small live view you open yourself, in a corner or a window above other apps. It follows what the agent uses and never opens by itself. Stop stays in reach.',
   },
-  {
-    section: 'models',
-    title: 'Tell me about new models',
-    words: 'new model notification notice announce',
-    path: 'newModelNotices',
-    help: 'When a provider adds a model you have not had before, each device shows it once and the model list tags it New.',
-  },
+
   {
     section: 'browser',
     title: 'Default integrated profile',

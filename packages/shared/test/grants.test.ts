@@ -52,16 +52,15 @@ describe('What Ramu can do', () => {
     expect(byId(grants, 'test-devices')).toMatchObject({ state: 'setup', section: 'devices' })
   })
 
-  it('switches notifications without touching other muted kinds', () => {
+  it('switches whether finished threads notify too', () => {
     const preferences = {
       ...DEFAULT_APP_PREFERENCES,
-      notifications: { ...DEFAULT_APP_PREFERENCES.notifications, muted: ['review' as const] },
+      notifications: { ...DEFAULT_APP_PREFERENCES.notifications, notifyFinished: true },
     }
-    const grants = ramuGrants(input({ preferences }))
-    expect(grantSettingEdit(byId(grants, 'notifications'), false)).toEqual([
-      'notifications.muted',
-      ['review', 'done', 'failed', 'input'],
-    ])
+    const notifications = byId(ramuGrants(input({ preferences })), 'notifications')
+    expect(notifications).toMatchObject({ state: 'on', detail: 'When a thread finishes, fails or needs you' })
+    expect(grantSettingEdit(notifications, false)).toEqual(['notifications.notifyFinished', false])
+    expect(byId(ramuGrants(input({})), 'notifications')).toMatchObject({ state: 'off' })
   })
 
   it('lists each connector with a switch and flags one that is on but signed out', () => {

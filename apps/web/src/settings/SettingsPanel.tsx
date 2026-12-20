@@ -58,7 +58,6 @@ import { rebaseDraft } from '@ramu/shared/settingScopes'
 import { inResetSection, resetSection } from './resetDefaults'
 import { ShortcutsSettings, type Shortcut } from './ShortcutsSettings'
 import { SystemSettings } from './SystemSettings'
-import { ToggleRow } from './ToggleRow'
 import { NotificationSettings } from './NotificationSettings'
 import { AgentSetup, type SetupView } from './AgentSetup'
 import { openToolSettings, toolPageOf } from '../connectors/openToolSettings'
@@ -575,14 +574,6 @@ export function SettingsPanel({
                   {page === 'models' && <ProviderFallbackSettings {...draftProps} />}
                   {page === 'models' && <ThreadModelSettings draft={appDraft} onChange={setAppDraft} />}
                   {page === 'models' && <WorkModelSettings draft={appDraft} onChange={setAppDraft} />}
-                  {page === 'models' && (
-                    <ToggleRow
-                      {...draftProps}
-                      setting="newModelNotices"
-                      title="Tell me about new models"
-                      description="When a provider adds a model you have not had before, each device shows it once and the model list tags it New."
-                    />
-                  )}
                   {pageKeys && (
                     <div className="settings-maintenance flex items-center gap-2 pt-3 justify-between">
                       <Button

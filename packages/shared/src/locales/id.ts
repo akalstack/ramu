@@ -1438,7 +1438,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Restart to update': 'Restart untuk memperbarui',
   'Updating {0}…': 'Memperbarui {0}…',
   '{0} updated': '{0} diperbarui',
-  'Could not update {0}': 'Tidak dapat memperbarui {0}',
   'Downloading {0}%': 'Mengunduh {0}%',
   'Downloading…': 'Mengunduh…',
   'Preparing update…': 'Menyiapkan pembaruan…',
@@ -2472,12 +2471,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   Notifications: 'Notifikasi',
   Dismiss: 'Tutup',
   'Dismiss notification': 'Tutup notifikasi',
-  'Notifications and activity': 'Notifikasi dan aktivitas',
-  'Close notifications and activity': 'Tutup notifikasi dan aktivitas',
   '{0} notifications': '{0} notifikasi',
-  '1 notification': '1 notifikasi',
-  'Notifications and background tasks will appear here.': 'Notifikasi dan tugas latar belakang akan muncul di sini.',
-  'Notifications from your hosts will appear here.': 'Notifikasi dari host kamu akan muncul di sini.',
   'The agent reported a failure.': 'Agent melaporkan kegagalan.',
   'Update available': 'Pembaruan tersedia',
   'View update': 'Lihat pembaruan',
@@ -2592,13 +2586,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     '{host} sedang tidak bisa dibaca, jadi pesan itu tidak bisa dimuat.',
   'Live view. Drag, or use the arrow keys, to move it.':
     'Tampilan langsung. Geser, atau pakai tombol panah, untuk memindahkannya.',
-  'New model: {0}': 'Model baru: {0}',
-  '{0} offers it now. It is tagged New in the model list.': '{0} kini menyediakannya. Ditandai Baru di daftar model.',
-  'Open Models': 'Buka Model',
   'See models': 'Lihat model',
-  'Tell me about new models': 'Beri tahu soal model baru',
-  'When a provider adds a model you have not had before, each device shows it once and the model list tags it New.':
-    'Saat provider menambah model yang belum pernah kamu punya, tiap perangkat menampilkannya sekali dan daftar model menandainya Baru.',
   Changed: 'Diubah',
   Custom: 'Kustom',
   Empty: 'Kosong',
@@ -2633,18 +2621,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Quiet hours': 'Jam tenang',
   'Quiet hours start': 'Jam tenang mulai',
   'Quiet hours end': 'Jam tenang berakhir',
-  'Second try for approvals and questions': 'Coba lagi untuk persetujuan dan pertanyaan',
-  'An approval or question unanswered for an hour is sent once more to the other place (the phone or a linked channel), then waits in Needs you.':
-    'Persetujuan atau pertanyaan yang belum dijawab selama satu jam dikirim sekali lagi ke tempat lain (ponsel atau kanal yang tertaut), lalu menunggu di Perlu tindakanmu.',
   'Notify me about': 'Beri tahu saya tentang',
-  'Each kind that is on sends you a notification. A kind you turn off still shows in Ramu, just silently.':
-    'Setiap jenis yang aktif mengirimimu notifikasi. Jenis yang kamu matikan tetap tampil di Ramu, hanya tanpa notifikasi.',
   'Approvals and questions': 'Persetujuan dan pertanyaan',
-  'Threads that failed': 'Thread yang gagal',
   'Threads that finished': 'Thread yang selesai',
-  'Routine runs': 'Eksekusi rutinitas',
-  'Reviews waiting on you': 'Review yang menunggumu',
-  'Artifact notifications': 'Notifikasi artifact',
   "Don't tell me about this": 'Jangan beri tahu soal ini',
   'Review requested: {0}': 'Diminta review: {0}',
   'Continue threads after restart': 'Lanjutkan thread setelah mulai ulang',
@@ -2827,7 +2806,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'On, but not ready: {0}': 'Aktif, tapi belum siap: {0}',
   'On. The agent can keep working while this Mac is locked.': 'Aktif. Agent bisa terus bekerja saat Mac ini terkunci.',
   Online: 'Online',
-  'Open Computer Use update available': 'Pembaruan Open Computer Use tersedia',
   'Open Changes': 'Buka Changes',
   'Open a project to search inside its files': 'Buka proyek untuk mencari di file-nya',
   'Open file in editor': 'Buka file di editor',
@@ -2873,9 +2851,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Restart service': 'Mulai ulang layanan',
   'This host runs an older Ramu that can’t do this yet. Update it, or restart its service.':
     'Host ini menjalankan Ramu versi lama yang belum bisa melakukan ini. Perbarui, atau mulai ulang layanannya.',
-  'Restart Ramu’s service to finish updating': 'Mulai ulang layanan Ramu untuk menyelesaikan pembaruan',
-  'Ramu updated, but its background service still runs the earlier version, so some views can’t load yet. It restarts by itself once nothing is running.':
-    'Ramu sudah diperbarui, tapi layanan latarnya masih menjalankan versi sebelumnya, jadi beberapa tampilan belum bisa dimuat. Layanan ini mulai ulang sendiri begitu tidak ada yang berjalan.',
   'The host has not answered since it restarted.': 'Host belum menjawab sejak dimulai ulang.',
   'This host’s service would not start again on its own. Restart it on that computer, or run `ramu up` there.':
     'Layanan host ini tidak akan berjalan lagi dengan sendirinya. Mulai ulang di komputer itu, atau jalankan `ramu up` di sana.',
@@ -2969,8 +2944,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   Upload: 'Unggah',
   'Use a web address with %s where the search words go. DuckDuckGo is used until then.':
     'Pakai alamat web dengan %s di posisi kata pencarian. Sebelum itu, DuckDuckGo yang dipakai.',
-  'Version {0} is tested with this Ramu. Stop computer use before updating.':
-    'Versi {0} sudah diuji dengan Ramu ini. Hentikan penggunaan komputer sebelum memperbarui.',
   'View computer': 'Lihat komputer',
   Watch: 'Pantau',
   'What Ramu learned': 'Yang dipelajari Ramu',
@@ -3723,8 +3696,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Remove attachment': 'Hapus lampiran',
   'Add review comment': 'Tambah komentar review',
   Undo: 'Undo',
-  'You won’t be told about this kind again': 'Anda tidak akan diberi tahu soal jenis ini lagi',
-  'Turn it back on in Settings → Notifications.': 'Nyalakan lagi di Pengaturan → Notifikasi.',
   'Switch back to {0}': 'Kembali ke {0}',
   'Go back to the previous model and settings': 'Kembali ke model dan pengaturan sebelumnya',
   Redo: 'Ulangi',
@@ -6637,7 +6608,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Out less than a day. A bad release is usually pulled by then.':
     'Rilis kurang dari sehari. Rilis yang buruk biasanya sudah ditarik saat itu.',
   'Install it anyway': 'Tetap pasang',
-  'Waiting a day': 'Menunggu sehari',
   'Out less than a day; offered in {0}h': 'Rilis kurang dari sehari; ditawarkan dalam {0} jam',
   'Out less than a day': 'Rilis kurang dari sehari',
   '{0} came out less than a day ago. Ramu waits a day before offering a release, because a bad one is usually pulled by then.':
@@ -6645,17 +6615,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Restarts {0}': 'Memulai ulang {0}',
   'Update all providers ({0})': 'Perbarui semua provider ({0})',
   Choose: 'Pilih',
-  'Update all ({0})': 'Perbarui semua ({0})',
-  '{0} · restarts {1}': '{0} · memulai ulang {1}',
-  '{0} updates available': '{0} pembaruan tersedia',
-  '{0} updates installed': '{0} pembaruan terpasang',
-  'Nothing to install yet': 'Belum ada yang bisa dipasang',
-  '{0}: {1} came out less than a day ago, so it installs once it has waited a day':
-    '{0}: {1} baru rilis kurang dari sehari, jadi dipasang setelah menunggu sehari',
-  'Updating {0} of {1}…': 'Memperbarui {0} dari {1}…',
-  'Install {0} updates?': 'Pasang {0} pembaruan?',
-  'Ramu restarts on {0}, where threads are working. Threads continue after the restart when Continue threads after restart is on.':
-    'Ramu dimulai ulang di {0}, tempat thread sedang bekerja. Thread berlanjut setelah dimulai ulang bila Lanjutkan thread setelah mulai ulang aktif.',
   'of {0}': 'dari {0}',
   'of 1 core': 'dari 1 core',
   'of {0} cores': 'dari {0} core',
@@ -6683,10 +6642,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Star one to keep it at the top of the model picker, where you choose it for a thread.':
     'Beri bintang agar tetap di atas pemilih model, tempat kamu memilihnya untuk thread.',
   ' update available': ' punya pembaruan',
-  '{0} of {1} updates failed': '{0} dari {1} pembaruan gagal',
-  'Ramu {0} is available on {1}': 'Ramu {0} tersedia di {1}',
-  'Updating restarts that host; it reconnects by itself.':
-    'Memperbarui akan memulai ulang host itu; host tersambung lagi sendiri.',
   'Clone here': 'Clone di sini',
   'Clone {0}': 'Clone {0}',
   'Clones into {0}': 'Di-clone ke {0}',
@@ -7679,7 +7634,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Prefer the GitLab CLI? Ramu also uses its sign-in.': 'Lebih suka GitLab CLI? Ramu juga memakai login-nya.',
   'Sign in with glab instead': 'Masuk dengan glab saja',
   'Use the GitLab CLI?': 'Pakai GitLab CLI?',
-  'Tagged New in the model list.': 'Ditandai Baru di daftar model.',
   'Restart background service': 'Mulai ulang layanan latar belakang',
   'GitHub needs a comment to request changes.': 'GitHub memerlukan komentar untuk meminta perubahan.',
   'Add a comment first.': 'Tambahkan komentar terlebih dahulu.',
@@ -7690,7 +7644,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Host memeriksa token, menyimpannya di penyimpanan kredensialnya dan hanya mengirimnya ke {0}.',
   optional: 'opsional',
   '{0} more': '{0} lainnya',
-  '{0} new models': '{0} model baru',
   'Model control': 'Kontrol model',
   'Agent features': 'Fitur agen',
   'Choose your default model': 'Pilih model bawaan',
@@ -9144,7 +9097,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} connected a new device with view-only access: {1}':
     '{0} menghubungkan perangkat baru dengan akses lihat saja: {1}',
   '{0} declined a pairing request from {1}': '{0} menolak permintaan pemasangan dari {1}',
-  'Review it under Devices in Settings → Hosts and phones.': 'Tinjau di Perangkat pada Pengaturan → Host dan ponsel.',
   'Changes from other devices': 'Perubahan dari perangkat lain',
   'You are looking at {0}. To connect and remove its devices from here, it needs to allow this.':
     'Kamu sedang melihat {0}. Untuk menghubungkan dan menghapus perangkatnya dari sini, host itu perlu mengizinkannya.',
@@ -9661,8 +9613,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Changes apply to this host.': 'Perubahan berlaku untuk host ini.',
   'Settings saved.': 'Pengaturan tersimpan.',
   'Not supported by this host.': 'Tidak didukung oleh host ini.',
-  'Open Usage': 'Buka Penggunaan',
-  'Plans near their limit': 'Paket yang mendekati batasnya',
   '{0} direct messages ({1})': 'Pesan langsung {0} ({1})',
   'Dealt with': 'Sudah ditangani',
   'That was already dealt with.': 'Itu sudah ditangani.',
@@ -10171,8 +10121,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} was declined': '{0} ditolak',
   '{0} did not run': '{0} tidak dijalankan',
   'Quiet until needed': 'Senyap sampai diperlukan',
-  'Only urgent notices reach you: a question, an approval or a failure. Everything else waits in the app.':
-    'Hanya pemberitahuan mendesak yang dikirim: pertanyaan, persetujuan, atau kegagalan. Sisanya menunggu di Butuh kamu.',
   'Every {0} hours': 'Setiap {0} jam',
   'Every 4 hours': 'Setiap 4 jam',
   'Every 12 hours': 'Setiap 12 jam',
@@ -11822,12 +11770,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Watching for comments': 'Memantau komentar',
   'Stopped fixing checks on {0}': 'Berhenti memperbaiki pemeriksaan di {0}',
   'Stopped answering review comments on {0}': 'Berhenti menindaklanjuti komentar review di {0}',
-  'Its agents can now start threads here. Not you? Open Ramu and remove it.':
-    'Agent-nya sekarang bisa memulai thread di sini. Bukan kamu? Buka Ramu dan hapus.',
-  'It paired with full access. Not you? Open Ramu and remove it.':
-    'Perangkat ini dipasangkan dengan akses penuh. Bukan kamu? Buka Ramu dan hapus.',
-  'It paired with view-only access. Not you? Open Ramu and remove it.':
-    'Perangkat ini dipasangkan dengan akses lihat saja. Bukan kamu? Buka Ramu dan hapus.',
   '{0} wants its agents to work here': '{0} ingin agent-nya bekerja di sini',
   'Asked through your Ramu account. Allow it only if you just started this and it shows:':
     'Diminta lewat akun Ramu kamu. Izinkan hanya jika kamu baru saja memulainya dan di sana tampil:',
@@ -11840,11 +11782,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{name} is not the host your Ramu account listed.': '{name} bukan host yang terdaftar di akun Ramu kamu.',
   'Allow this computer on {name}, or on a device already paired with it, when it shows {code}.':
     'Izinkan komputer ini di {name}, atau di perangkat yang sudah dipasangkan dengannya, saat menampilkan {code}.',
-  'Its agents can now start threads here. Not you? Remove it.':
-    'Agent-nya sekarang bisa memulai thread di sini. Bukan kamu? Hapus.',
-  'It paired with full access. Not you? Remove it.': 'Perangkat ini dipasangkan dengan akses penuh. Bukan kamu? Hapus.',
-  'It paired with view-only access. Not you? Remove it.':
-    'Perangkat ini dipasangkan dengan akses lihat saja. Bukan kamu? Hapus.',
   'Asked through your Ramu account. Allow it only if you just started this and it shows this number.':
     'Diminta lewat akun Ramu kamu. Izinkan hanya jika kamu baru saja memulainya dan di sana tampil angka ini.',
   'Its agents could start threads here, up to the access you set for it. It can’t read your files or threads.':
@@ -12296,4 +12233,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'edited': 'diubah',
   'This is what the new thread starts with. Nothing is sent until you send it there.': 'Ini yang menjadi awal thread baru. Tidak ada yang terkirim sampai Anda mengirimnya di sana.',
   'PR #{0}': 'PR #{0}',
+  'Also notify me when threads finish': 'Beri tahu saya juga saat thread selesai',
+  'A finished thread always shows its unread dot. Turn this on to also get a notification, a push to your phone or a direct message. Questions, approvals and failures always notify.': 'Thread yang selesai selalu menampilkan titik belum dibaca. Aktifkan ini agar Anda juga mendapat notifikasi, push ke ponsel, atau pesan langsung. Pertanyaan, persetujuan, dan kegagalan selalu memberi tahu.',
+  'Background tasks': 'Tugas latar belakang',
+  'Close background tasks': 'Tutup tugas latar belakang',
 }
