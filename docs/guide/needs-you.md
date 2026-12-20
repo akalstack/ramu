@@ -2,7 +2,7 @@
 
 On the desktop, one sidebar runs down the left edge:
 
-- At the top: the **notification bell** and **Search** (⌘K, [below](#search)).
+- At the top: **Search** (⌘K, [below](#search)).
 - Rows: **New chat** (**New thread** while chats are off), **Needs you**, **Pull requests**, **Artifacts**, **Customize** (⌘7: [Connectors](connectors.md), MCP servers and [Skills](memory-and-learning.md#skills)) and **More**, which holds **Issues**, **Routines**, [Usage and limits](providers.md#usage) and **Customize sidebar**, where you choose which places are rows. Each place keeps its shortcut.
 - Your chats and threads, with pinned threads and projects.
 - At the foot: the [hosts footer](#hosts-footer).
@@ -108,7 +108,7 @@ Each thread takes one row for its most urgent reason, with **+N more**. **Open t
 
 ### Phone notifications and Live Activity
 
-A paired phone gets a push when a thread finishes, fails or needs you, unless you are looking at that thread. While you use the desktop app, or the phone app is open, the app shows its own banner instead. Notifications clear on every device once dealt with. A push about one thread opens that thread. One that isn't about a thread opens the place that lists it: a review asked of you opens **Pull requests**, a plan near its limit opens **Usage**, a device asking to pair opens **Devices**, and several together open **Needs you** when one is a question, approval or failure, otherwise **Work**. A pull request being ready to merge sends nothing: **Pull requests** and the **Merge** button show it.
+A paired phone gets a push when a thread fails or needs you, unless you are looking at that thread. A finished thread sends one only when **Also notify me when threads finish** is on; otherwise it shows its unread dot and its row's state. While you use the desktop app, or the phone app is open, the app shows its own banner instead. Notifications clear on every device once dealt with. A push about one thread opens that thread. One that isn't about a thread opens the place that lists it: a review asked of you opens **Pull requests**, a device asking to pair opens **Devices**, and several together open **Needs you** when one is a question, approval or failure, otherwise **Work**. A pull request being ready to merge sends nothing: **Pull requests** and the **Merge** button show it. Plans near their limit show in **Usage** only.
 
 On an iPhone, a **Live Activity** follows the work on the host you follow: how long it has run, how many threads need you, failed or finished, and up to three threads with their state. Tapping it opens the first. A chat, in Ramu or a chat app, shows there only while it waits on you; the threads it starts show as their own. It leaves the Lock Screen a few minutes after the work ends. While Ramu is closed it updates through [Ramu Link](remote-hosts.md#ramu-link) when the host is signed in to your Ramu account, with counts only. Turn it off in **Settings → Notifications → Live Activities**.
 
@@ -137,16 +137,13 @@ Each host decides where every notice goes, with no model call:
 - **One place.** While you use Ramu, the app shows a banner and nothing else goes out. Work asked for in a [channel](channels.md) is answered there. Otherwise the notice goes to **Reach me on**: your phone or a linked channel's direct messages, never both.
 - **Merged.** Notices within two minutes of the first arrive together, such as "3 threads finished".
 - **Cleared everywhere.** A channel notice is edited to **Dealt with** once you act on it anywhere.
-- **Quiet until needed** lets only urgent notices out: approvals, questions, failures and failing checks.
+- **Questions, approvals and failures always notify.** A finished thread notifies only when **Also notify me when threads finish** is on, which also covers a routine run's result; a routine's reminder is a decision and always notifies.
 - **Quiet hours** hold notices and send them as one when they end.
 - **A second try.** An approval or question still waiting after an hour is sent once more to the other place.
-- **Your pull requests.** You hear once when checks fail on a new commit, or a review is asked of you.
-- **Plans near their limit.** You hear once per usage window when a plan passes 80%, with the next step ([Usage](providers.md#usage)).
-- **Fix it** on a notice about failing checks or a down app starts a thread to fix it. After you choose it three times in a row for the same repository or project, Ramu starts the fix by itself; dismissing such a notice turns that off again.
-- **Don't tell me about this** mutes a kind of notice, with **Undo**.
-- **On the phone, More → Notifications** lists what your hosts are keeping for you, newest first, with how many on its row in **More**. A tap opens what a notice is about and takes it off every device, a swipe dismisses it, a long press offers its other steps (**Fix it**, a reminder's **Done** and **Snooze 1 hour**, **Don't tell me about this**), and **Clear all** empties the list.
+- **Your pull requests.** You hear once when a review is asked of you.
+- **Notices have no list.** What waits for you is in **Needs you** and on the thread rows; a toast shows only what needs you at that moment.
 
-**Settings → Notifications**, on the desktop and the phone, holds **Reach me on**, **Quiet hours**, **Quiet until needed**, **Second try for approvals and questions** and **Notify me about**, a switch per kind. Each host keeps its own settings.
+**Settings → Notifications**, on the desktop and the phone, holds **Reach me on**, **Quiet hours** and **Also notify me when threads finish**. Each host keeps its own settings.
 
 ### Running and Resources
 

@@ -253,8 +253,7 @@ function BusyBehavior({ host, locked }: { host: ReturnType<typeof useHostSetting
   )
 }
 
-/** The host's notification settings in the desktop's order, then whether alerts reach this phone. Which kinds reach it is
- * the host's Notify me about list, the same list the desktop shows. */
+/** The host's notification settings in the desktop's order, then whether alerts reach this phone. */
 function Notifications({
   host,
   name,

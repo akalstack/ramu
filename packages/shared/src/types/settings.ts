@@ -183,8 +183,6 @@ export interface AppPreferences extends WorkspaceDefaults {
   autonomy: Record<string, import('../autonomy').AutonomyOverrides>
   /** The host reads public model catalogs (models.dev, LiteLLM) daily for release and retirement dates. */
   modelCatalogLookups: boolean
-  /** Every device is told once when a provider starts offering a model the host has not seen it offer before. */
-  newModelNotices: boolean
   /** ISO 3166 country whose public holidays working-day routines skip; null follows the host's locale. */
   holidayCountry: string | null
   /** Float, the small live view of a thread's Browser, Computer or test device on the desktop. */
@@ -197,7 +195,7 @@ export interface AppPreferences extends WorkspaceDefaults {
   favoriteModels: string[]
   /** Models listed per provider in pickers and dropdowns; a provider with no entry lists all of its models. */
   visibleModels: Partial<Record<AgentProvider, string[]>>
-  /** Where notices reach the person when they are away, quiet hours, the second try and muted kinds. */
+  /** Where notices reach the person when they are away, quiet hours, and whether finished threads notify. */
   notifications: import('../chat/noticeRouting').NotificationPreferences
   /** Resume interrupted chats when the background service starts again. */
   resumeChatsOnRestart: boolean
@@ -342,7 +340,6 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   neverPaidOverage: true,
   autonomy: {},
   modelCatalogLookups: true,
-  newModelNotices: true,
   holidayCountry: null,
   liveViewDesktop: true,
   sidebarWidth: DEFAULT_SIDEBAR_WIDTH,

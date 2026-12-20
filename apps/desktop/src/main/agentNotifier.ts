@@ -1,7 +1,7 @@
 import { t } from './localization'
 import { Notification, type BrowserWindow } from 'electron'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
-import { quietUntil } from '@ramu/shared/chat/noticeRouting'
+import { notifies, notifyFinished, quietUntil } from '@ramu/shared/chat/noticeRouting'
 import type { AgentSessionInfo, AgentSessionState, AppPreferences, ChatGoal, Task } from '@ramu/shared/types'
 
 export type AgentNotice = {
@@ -19,9 +19,10 @@ const COPY = { done: 'Finished', input: 'Needs your input', failed: 'Stopped wit
 const ACTIVE: AgentSessionState[] = ['starting', 'running', 'needs-input']
 
 /**
- * Tells the user when an agent finishes, needs input or fails. In the foreground the app shows its own
- * toast; in the background it sends a system notification, unless the person is using Ramu on another device right
- * now, which shows the news itself. Clicking either opens the chat.
+ * Tells the user when an agent needs input or fails, and when it finishes if they asked to be told (Also notify me when
+ * threads finish); otherwise a finish is only the thread's unread dot. In the foreground the app shows its own toast; in
+ * the background it sends a system notification, unless the person is using Ramu on another device right now, which shows
+ * the news itself. Clicking either opens the chat.
  * One notifier serves one computer: `send` reaches the shell and `invoke` reaches that computer's server.
  */
 export function createAgentNotifier(options: {
@@ -39,7 +40,7 @@ export function createAgentNotifier(options: {
   visible?: () => boolean
   /** Brings this computer's window to the front before the chat opens. */
   reveal?: (notice: { taskId: string; sessionId: string; requestId?: string }) => void
-  /** Where "notify when done" is read from; this computer's setting, even for a paired computer. */
+  /** Where Also notify me when threads finish is read from; this computer's setting, even for a paired computer. */
   preferences?: () => Promise<AppPreferences>
 }) {
   const last = new Map<string, AgentSessionState>()
@@ -75,7 +76,8 @@ export function createAgentNotifier(options: {
       const prefs = options.preferences
         ? await options.preferences()
         : ((await options.invoke('settings.app.get')) as AppPreferences)
-      if (prefs.notifications.muted.includes(kind)) return
+      // A host from before the switch still says it with its muted kinds.
+      if (!notifies({ notifyFinished: notifyFinished(prefs.notifications) }, kind)) return
       const session = (await options.invoke('agent.get', [sessionId])) as AgentSessionInfo
       if (kind === 'done') {
         const goal = (await options.invoke('agent.goal', [sessionId])) as ChatGoal | null
@@ -106,7 +108,7 @@ export function createAgentNotifier(options: {
         return
       }
       if (options.onScreen?.(notice.taskId)) return
-      // Quiet hours hold every place alike; the notice still waits in the app's list.
+      // Quiet hours hold every place alike; the thread still shows its state in the app.
       if (
         !Notification.isSupported() ||
         (prefs.notifications && quietUntil(prefs.notifications.quietHours, Date.now()))
