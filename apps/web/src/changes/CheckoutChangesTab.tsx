@@ -6,7 +6,7 @@ import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { useGitChanges } from '../git/useGitChangeCount'
 import { t, useLanguage } from '../i18n'
 import { FileRowLabel } from '../sidebar/FileRow'
-import { DiffView } from '../views/DiffView'
+import { DiffView } from '../deferredViews'
 import { useWorkspace } from '../workspace/workspace'
 import { ReviewCommitDock } from './ReviewCommitDock'
 

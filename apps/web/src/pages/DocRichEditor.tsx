@@ -4,9 +4,6 @@ import { monaco } from '../editor/monaco'
 import { mergeText } from '@ramu/shared/textMerge'
 import { MarkdownEditor, richTextMarkdown } from '../editor/MarkdownEditor'
 
-/** Footnotes and raw HTML do not survive the rich-text round trip, so a doc with either is edited as Markdown. */
-export const richTextFits = (markdown: string) => !/\[\^[^\]]+\]|^ {0,3}<[A-Za-z!/]/m.test(markdown)
-
 /**
  * The doc as the person changed it in rich text: their changes put onto the Markdown as written, so lines they did
  * not touch keep the agent's spelling (`*` bullets, `__bold__`, reference links, table spacing) instead of the

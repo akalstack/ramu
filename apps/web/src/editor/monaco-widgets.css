@@ -120,3 +120,39 @@
   background-color: var(--accent-wash) !important;
   color: var(--accent) !important;
 }
+
+/* "N hidden lines" in review diffs: a quiet strip in Ramu's caption type instead of Monaco's bar. These rules weigh the
+   same as Monaco's own, so they belong here, in the stylesheet that loads after it. */
+.monaco-editor .diff-hidden-lines .center {
+  font-size: var(--font-caption);
+  font-family: var(--sans);
+  border-block: 1px solid var(--line);
+}
+.monaco-editor .diff-hidden-lines .center .codicon {
+  color: var(--text-2);
+}
+.monaco-editor .diff-hidden-lines .center a:hover {
+  color: var(--text);
+}
+.review-diff .monaco-editor .cursors-layer .cursor {
+  display: none;
+}
+
+/* Editor scrollbars: thin, rounded, quiet. */
+.monaco-editor .scrollbar > .slider {
+  border-radius: var(--radius-xs);
+}
+.monaco-editor .scrollbar.vertical > .slider {
+  margin-left: 1px;
+}
+.monaco-editor .scrollbar.horizontal > .slider {
+  margin-top: 1px;
+}
+
+/* Monaco and diff surfaces follow the same smoothing preference as the interface. */
+.monaco-editor,
+.monaco-diff-editor,
+.monaco-component {
+  -webkit-font-smoothing: inherit;
+  -moz-osx-font-smoothing: inherit;
+}

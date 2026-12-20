@@ -8,7 +8,8 @@ import { useAppSettings } from '../settings/AppSettings'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { ChangeFile, ReviewComment } from '@ramu/shared/types'
 import { LoadingLine } from '@/components/loading-line'
-import { monaco } from '../editor/monaco'
+import type { monaco } from '../editor/monaco'
+import { useMonaco } from '../editor/loadMonaco'
 import { reviewCommentMenu } from '../editor/monacoMenu'
 import { useNearViewport } from '../lib/useNearViewport'
 import { editorThemeName } from '../editor/editorTheme'
@@ -94,7 +95,8 @@ export function ReviewDiff({
   if (near || requested) visited.current = true
   // Lazily create a diff once, then retain it while this tab is visible.
   // Rebuilding it at viewport edges clears its canvas and recomputes heights.
-  const mounted = visible && visited.current
+  const monaco = useMonaco(visible && visited.current)
+  const mounted = visible && visited.current && !!monaco
   const pendingLine = useRef<{ side: 'old' | 'new'; line: number; endLine: number } | null>(null)
   const pendingNavigation = useRef<'next' | 'previous' | null>(null)
   useEffect(() => {
@@ -144,7 +146,7 @@ export function ReviewDiff({
     setCapped(content > next)
   }
   useLayoutEffect(() => {
-    if (!mounted) return
+    if (!mounted || !monaco) return
     setComputed(false)
     const original = monaco.editor.createModel(
         file.oldContent,
@@ -414,9 +416,12 @@ export function ReviewDiff({
       return
     }
     const pane = target.side === 'old' ? editor.current.getOriginalEditor() : editor.current.getModifiedEditor()
-    pane.setSelection(
-      new monaco.Range(target.line, 1, target.endLine, pane.getModel()!.getLineMaxColumn(target.endLine)),
-    )
+    pane.setSelection({
+      startLineNumber: target.line,
+      startColumn: 1,
+      endLineNumber: target.endLine,
+      endColumn: pane.getModel()!.getLineMaxColumn(target.endLine),
+    })
     pane.revealLineInCenter(target.line)
     pane.focus()
     if (flow && host.current) {
@@ -450,7 +455,7 @@ export function ReviewDiff({
           comments
             .filter((c) => c.side === side && c.scope !== 'file' && c.state !== 'resolved')
             .map((c) => ({
-              range: new monaco.Range(c.line, 1, c.endLine, 1),
+              range: { startLineNumber: c.line, startColumn: 1, endLineNumber: c.endLine, endColumn: 1 },
               options: {
                 isWholeLine: true,
                 className: 'review-comment-line',
@@ -472,7 +477,10 @@ export function ReviewDiff({
     const lines = pane.getModel()?.getLineCount() ?? 0
     if (pickedEnd > lines) return
     const marked = pane.createDecorationsCollection([
-      { range: new monaco.Range(pickedLine, 1, pickedEnd, 1), options: PICKED_LINES },
+      {
+        range: { startLineNumber: pickedLine, startColumn: 1, endLineNumber: pickedEnd, endColumn: 1 },
+        options: PICKED_LINES,
+      },
     ])
     return () => marked.clear()
   }, [pickedSide, pickedLine, pickedEnd, mounted])

@@ -11,7 +11,6 @@ import './chat.css'
 import './motion.css'
 import './prose.css'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { monaco } from './editor/monaco'
 import { createRoot } from 'react-dom/client'
 import { errorText, isOfflineError } from './lib/errors'
 import { useCallback, useEffect, useState } from 'react'
@@ -28,11 +27,11 @@ import { installKeyboardIntent } from './lib/keyboardIntent'
 import { installSelectionDismiss } from './lib/selectionDismiss'
 import { installTheme } from './theme/themes'
 import { installThemeSync } from './theme/themeSync'
-import { installEditorTheme } from './editor/customEditorTheme'
 import { App } from './App'
 import { ArtifactWindowView } from './pages/ArtifactWindow'
 import { HostProvider } from './workspace/HostProvider'
 import { StartupScreen } from './Brand'
+import { loadWaiting } from './lib/loadLater'
 import { ErrorBoundary } from './ErrorBoundary'
 
 for (const [name, value] of Object.entries({ ...chatMotionVariables, ...proseVariables }))
@@ -41,7 +40,11 @@ for (const [name, value] of Object.entries({ ...chatMotionVariables, ...proseVar
 function Startup() {
   const [fontsReady, setFontsReady] = useState(false)
   const [appReady, setAppReady] = useState(false)
-  const onReady = useCallback(() => setAppReady(true), [])
+  const onReady = useCallback(() => {
+    // Read by scripts/perf/perf.mjs --startup.
+    performance.mark('ramu:ready')
+    setAppReady(true)
+  }, [])
   useEffect(() => {
     let disposed = false
     void Promise.all([
@@ -52,7 +55,6 @@ function Startup() {
       .catch(() => undefined)
       .then(() => {
         if (disposed) return
-        monaco.editor.remeasureFonts()
         setFontsReady(true)
       })
     return () => {
@@ -93,7 +95,7 @@ function Startup() {
     return () => offs.forEach((off) => off())
   }, [])
   return (
-    <StartupScreen ready={fontsReady && appReady}>
+    <StartupScreen ready={fontsReady && appReady} onShown={loadWaiting}>
       <ErrorBoundary scope="app">
         <HostProvider>
           <TooltipProvider delay={350}>
@@ -108,7 +110,6 @@ function Startup() {
 installAppearance()
 installTheme()
 installThemeSync()
-installEditorTheme()
 installFloatingScrollbars()
 installKeyboardIntent()
 installSelectionDismiss()

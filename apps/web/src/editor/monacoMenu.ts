@@ -1,4 +1,4 @@
-import * as monaco from 'monaco-editor/editor/editor.api.js'
+import type * as monaco from 'monaco-editor/editor/editor.api.js'
 import { errorText } from '../lib/errors'
 import { t } from '../i18n'
 import { notifyError } from '../chat/Notifications'

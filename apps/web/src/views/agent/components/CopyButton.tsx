@@ -3,10 +3,18 @@ import { Button } from '@/components/desktop-button'
 import { Check, Copy } from '@/icons'
 import { useState } from 'react'
 import { copyText } from '../../../ipc'
-import { markdownHtml } from '../../../chat/richCopy'
+import { loadLater } from '../../../lib/loadLater'
 import { errorText } from '../../../workspace/TaskPane'
 import { notifyError } from '../../../chat/Notifications'
 import { ICON_BUTTON_CLASS } from '../styles'
+
+/** Carries a whole second renderer, which only a copy needs. */
+const loadRichCopy = () => import('../../../chat/richCopy')
+loadLater(loadRichCopy)
+
+async function copy(text: string, markdown: boolean) {
+  await copyText(text, markdown ? (await loadRichCopy()).markdownHtml(text) : undefined)
+}
 
 /**
  * Copies `text` and shows a check for a moment. With `markdown`, the rendered form goes along as HTML, so a reply
@@ -22,7 +30,7 @@ export function CopyButton({ text, markdown = false }: { text: string; markdown?
       className={`${ICON_BUTTON_CLASS} copy-btn`}
       aria-label={translate('Copy')}
       onClick={() => {
-        void copyText(text, markdown ? markdownHtml(text) : undefined).then(
+        void copy(text, markdown).then(
           () => {
             setDone(true)
             setTimeout(() => setDone(false), 1200)

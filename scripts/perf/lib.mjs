@@ -91,6 +91,29 @@ export function usageBetween(before, after) {
   return { seconds: round(seconds), cpuPercent: round(cpu), rssMb: Math.round(rssMb), roles }
 }
 
+/**
+ * One start, in ms, from Chromium's startup trace: the page opening and painting first, how long its code ran while
+ * loading, and the app being ready behind the startup mark (the `ramu:ready` mark). Null when it never got that far.
+ */
+export function startupReading(events) {
+  const ready = events.find((event) => event.name === 'ramu:ready')
+  if (!ready) return null
+  const timed = events.filter((event) => event.ts > 0)
+  const began = timed.reduce((first, event) => Math.min(first, event.ts), Infinity)
+  const page = timed.filter((event) => event.pid === ready.pid)
+  const opened = page.reduce((first, event) => Math.min(first, event.ts), Infinity)
+  const painted = page.find((event) => event.name === 'firstContentfulPaint')
+  const ms = (from, to) => (to - from) / 1000
+  return {
+    pageMs: ms(began, opened),
+    firstPaintMs: painted ? ms(began, painted.ts) : null,
+    codeMs: page
+      .filter((event) => event.name === 'v8.evaluateModule' && event.ts < ready.ts)
+      .reduce((total, event) => total + (event.dur ?? 0) / 1000, 0),
+    readyMs: ms(began, ready.ts),
+  }
+}
+
 export const round = (value) => (value === null || value === undefined ? null : Math.round(value * 10) / 10)
 
 export function percentile(values, share) {
