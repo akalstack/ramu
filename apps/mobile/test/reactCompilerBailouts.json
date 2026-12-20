@@ -122,6 +122,8 @@
   "src/components/CheckoutClashCard.tsx": [
     "Todo: (BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause"
   ],
+  "src/components/ClaudeCodeDetail.tsx": ["Todo: Unexpected terminal kind `ternary` for logical test block"],
+  "src/components/ClaudeCodeRows.tsx": ["Refs: Cannot access refs during render"],
   "src/components/CommandSheet.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
@@ -279,6 +281,9 @@
   "src/components/ProjectRoutingSettings.tsx": [
     "Todo: (BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause"
   ],
+  "src/components/ProjectSettingsPage.tsx": [
+    "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
+  ],
   "src/components/ProviderCompatibility.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
@@ -340,9 +345,6 @@
   ],
   "src/components/ScratchpadEntry.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
-  ],
-  "src/components/Screen.tsx": [
-    "Invariant: [Codegen] Internal error: MethodCall::property must be an unpromoted + unmemoized MemberExpression"
   ],
   "src/components/SecretSheet.tsx": [
     "Todo: (BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause"
