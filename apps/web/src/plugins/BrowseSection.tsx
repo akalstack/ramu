@@ -200,6 +200,8 @@ export function BrowseSection({
     void invoke('plugins.dismissSuggestion', entry.projectId, entry.name).catch(() => {})
   }
   const openPlugin = installed.find((entry) => entry.id === openId) ?? null
+  // A Claude Code plugin added for other providers is managed from the Claude Code group, not listed twice.
+  const mine = installed.filter((entry) => !entry.claudeCodeId)
   const kindLabel = (item: BrowseItem) =>
     item.kind === 'plugin'
       ? t('Plugin')
@@ -306,11 +308,11 @@ export function BrowseSection({
           </ExtensionGrid>
         </>
       )}
-      {installed.length > 0 && !query && kind !== 'connector' && kind !== 'mcp' && kind !== 'skill' && (
+      {mine.length > 0 && !query && kind !== 'connector' && kind !== 'mcp' && kind !== 'skill' && (
         <>
-          <SectionTitle title={t('Installed plugins')} count={installed.length} />
+          <SectionTitle title={t('Installed plugins')} count={mine.length} />
           <ExtensionGrid label={t('Installed plugins')}>
-            {installed.map((entry) => (
+            {mine.map((entry) => (
               <ExtensionItem
                 key={entry.id}
                 name={entry.name}

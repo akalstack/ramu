@@ -317,6 +317,8 @@ export function PluginBrowse({
     if (open?.kind === 'review') void store.invoke(hostId, 'plugins.cancel', open.review.id).catch(() => {})
     setOpen(null)
   }
+  // A Claude Code plugin added for other providers is managed from the Claude Code rows, not listed twice.
+  const mine = installed.filter((entry) => !entry.claudeCodeId)
   const openInstalled = open?.kind === 'plugin' ? installed.find((entry) => entry.id === open.id) : undefined
   const openListing = open?.kind === 'listing' ? listings?.find((entry) => entry.name === open.name) : undefined
   const title =
@@ -396,11 +398,11 @@ export function PluginBrowse({
           </Rows>
         </>
       ) : null}
-      {installed.length && !query && (kind === 'all' || kind === 'plugin') ? (
+      {mine.length && !query && (kind === 'all' || kind === 'plugin') ? (
         <>
           <SectionLabel>{say('Installed plugins')}</SectionLabel>
           <Rows>
-            {installed.map((entry) => (
+            {mine.map((entry) => (
               <CatalogRow
                 key={entry.id}
                 name={entry.name}
