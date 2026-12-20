@@ -13,6 +13,11 @@ const { getDefaultConfig } = require('expo/metro-config')
 // The bundle reads the RPC result shapes, which are not committed.
 execFileSync(process.execPath, [path.join(__dirname, '../../packages/shared/scripts/rpcResults.ts')])
 
+// Expo's experimental tree shaking drops exports nothing imports, from the phone bundle. Set here so every build
+// (export, Xcode, Gradle, EAS) reads it; a value set in the environment still wins.
+process.env.EXPO_UNSTABLE_METRO_OPTIMIZE_GRAPH ??= '1'
+process.env.EXPO_UNSTABLE_TREE_SHAKING ??= '1'
+
 const config = getDefaultConfig(__dirname)
 const local = path.join(__dirname, 'node_modules')
 const pinned = new Set(['react', 'react-dom'])
