@@ -65,7 +65,7 @@ describe('settings menu', () => {
     }
   })
 
-  it('leaves the list of every host’s projects and the host keyboard and screen pages to the host', () => {
-    expect(HOST_ONLY_SECTIONS).toEqual(['Projects', 'Editor and terminal', 'Keyboard shortcuts'])
+  it('leaves the host keyboard and screen pages to the host; the phone lists projects itself', () => {
+    expect(HOST_ONLY_SECTIONS).toEqual(['Editor and terminal', 'Keyboard shortcuts'])
   })
 })

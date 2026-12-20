@@ -12294,4 +12294,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'edited': 'diubah',
   'This is what the new thread starts with. Nothing is sent until you send it there.': 'Ini yang menjadi awal thread baru. Tidak ada yang terkirim sampai Anda mengirimnya di sana.',
   'PR #{0}': 'PR #{0}',
+  'Project settings': 'Pengaturan proyek',
+  'Danger zone': 'Zona berbahaya',
+  'Couldn’t read this setting from {0}.': 'Tidak bisa membaca pengaturan ini dari {0}.',
+  'On the host only: {0}.': 'Hanya di host: {0}.',
+  'Saved on {0}, so every device shows it.': 'Tersimpan di {0}, jadi semua perangkat menampilkannya.',
+  'Shared ones are kept in the repository’s ramu.json; the rest stay on {0}.':
+    'Yang dibagikan disimpan di ramu.json repositori; sisanya tetap di {0}.',
+  'This project is not on a connected host.': 'Proyek ini tidak ada di host yang terhubung.',
 }
