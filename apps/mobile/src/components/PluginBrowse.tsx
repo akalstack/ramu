@@ -35,6 +35,7 @@ import { RowLabel } from './SettingRows'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { SkillInstallSheet } from './SkillInstallSheet'
 import { TrustPill } from './TrustPill'
+import { ClaudeCodeRows } from './ClaudeCodeRows'
 import { Button, Card, Chip, Divider, IconButton, Pill, Row, RowAction, SectionLabel, Sheet, T } from './ui'
 import { saysChanged } from '../runtime/hostSubscription'
 
@@ -63,7 +64,7 @@ const KIND_WORD: Record<BrowseItem['kind'], string> = {
 }
 
 /** One row of the catalogue: its mark, name, description and trust, with its one action beside it. */
-function CatalogRow({
+export function CatalogRow({
   name,
   title,
   description,
@@ -110,7 +111,7 @@ function CatalogRow({
   )
 }
 
-function Rows({ children }: { children: React.ReactNode[] }) {
+export function Rows({ children }: { children: React.ReactNode[] }) {
   return (
     <Card style={{ marginHorizontal: space.l }}>
       {children.map((child, index) => (
@@ -413,6 +414,9 @@ export function PluginBrowse({
             ))}
           </Rows>
         </>
+      ) : null}
+      {kind === 'all' || kind === 'plugin' ? (
+        <ClaudeCodeRows hostId={hostId} canAdminister={canAdminister} query={query} />
       ) : null}
       <SectionLabel>{query ? say('Results') : say('Catalogue')}</SectionLabel>
       {listings === null ? (

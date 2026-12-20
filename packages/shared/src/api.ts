@@ -949,6 +949,10 @@ export interface RamuMethods extends ArtifactMethods {
   'plugins.installed'(): import('./plugins').InstalledPlugin[]
   /** Every plugin Ramu's index lists, read from the network at most hourly unless `fresh`. */
   'plugins.listings'(fresh?: boolean): import('./plugins').PluginListing[]
+  /** Claude Code's own plugins and marketplaces on this host; `available` is false where it is missing or signed out. */
+  'claudePlugins.list'(): import('./claudeCodePlugins').ClaudeCodePlugins
+  /** Runs one `claude plugin` command on this host, for the click that named it. */
+  'claudePlugins.run'(action: import('./claudeCodePlugins').ClaudeCodeAction): { command: string; output: string }
   /** Fetches and checks a listed plugin and returns its permission screen; nothing is installed yet. */
   'plugins.review'(name: string): import('./plugins').PluginReview
   /** The permission screen for an installed plugin's waiting update: what it changes and its changelog. */
