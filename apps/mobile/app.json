@@ -114,7 +114,8 @@
       "expo-status-bar"
     ],
     "experiments": {
-      "typedRoutes": false
+      "typedRoutes": false,
+      "reactCompiler": true
     },
     "icon": "./assets/icon.png",
     "extra": {
