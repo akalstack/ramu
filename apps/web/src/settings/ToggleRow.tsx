@@ -16,7 +16,6 @@ export type ToggleKey =
   | 'inAppChat'
   | 'modelPerTask'
   | 'neverPaidOverage'
-  | 'newModelNotices'
   | 'deleteMergedBranches'
   | 'liveViewDesktop'
   | 'resumeChatsOnRestart'

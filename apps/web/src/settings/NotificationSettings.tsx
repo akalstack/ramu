@@ -4,11 +4,8 @@ import { SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Input } from '@/components/desktop-input'
 import { Switch } from '@/components/ui/switch'
 import {
-  DEFAULT_QUIET_UNTIL_NEEDED,
-  NOTICE_KINDS,
   REACH_ME_ON,
   reachMeOnOptions,
-  type NoticeKind,
   type NotificationPreferences,
   type ReachMeOn,
 } from '@ramu/shared/chat/noticeRouting'
@@ -18,19 +15,10 @@ import { SETTINGS_FORM_CLASS } from './constants'
 import type { DraftProps } from './ToggleRow'
 import { SettingsScopeContext, useSettingsInvoke } from './SettingsScope'
 
-const SHOWN_NOTICE_KINDS = NOTICE_KINDS.filter((kind): kind is Exclude<NoticeKind, 'quiet'> => kind !== 'quiet')
-
-const KIND_LABELS: Record<Exclude<NoticeKind, 'quiet'>, string> = {
-  input: 'Approvals and questions',
-  failed: 'Threads that failed',
-  done: 'Threads that finished',
-  scheduled: 'Routine runs',
-  review: 'Reviews waiting on you',
-  usage: 'Plans near their limit',
-  artifacts: 'Artifact notifications',
-}
-
-/** Settings → You → Notifications: where notices reach the person when away, and when they stay quiet. */
+/**
+ * Settings → You → Notifications: where notices reach the person when away, when they stay quiet, and whether a
+ * finished thread notifies too. Questions, approvals and failures always do, so there is no switch for the whole page.
+ */
 export function NotificationSettings({ draft, onChange, busy }: DraftProps) {
   const notifications = draft.notifications
   const invoke = useSettingsInvoke()
@@ -49,10 +37,6 @@ export function NotificationSettings({ draft, onChange, busy }: DraftProps) {
     onChange({ ...draft, notifications: { ...notifications, ...next } })
   const setQuiet = (next: Partial<NotificationPreferences['quietHours']>) =>
     set({ quietHours: { ...notifications.quietHours, ...next } })
-  // A host from before Quiet until needed does not send it.
-  const quiet = notifications.quietUntilNeeded ?? DEFAULT_QUIET_UNTIL_NEEDED
-  const setQuietUntilNeeded = (next: Partial<NotificationPreferences['quietUntilNeeded']>) =>
-    set({ quietUntilNeeded: { ...quiet, ...next } })
   return (
     <div className={SETTINGS_FORM_CLASS}>
       <SettingsRow setting="notifications.reachMeOn">
@@ -110,67 +94,18 @@ export function NotificationSettings({ draft, onChange, busy }: DraftProps) {
           />
         </span>
       </SettingsRow>
-      <SettingsRow setting="notifications.quietUntilNeeded.onlyUrgent">
+      <SettingsRow setting="notifications.notifyFinished">
         <SettingsLabel
-          title={t('Quiet until needed')}
+          title={t('Also notify me when threads finish')}
           help={t(
-            'Only urgent notices reach you: a question, an approval or a failure. Everything else waits in the app.',
+            'A finished thread always shows its unread dot. Turn this on to also get a notification, a push to your phone or a direct message. Questions, approvals and failures always notify.',
           )}
         />
         <Switch
-          aria-label={t('Quiet until needed')}
-          checked={quiet.onlyUrgent}
+          aria-label={t('Also notify me when threads finish')}
+          checked={notifications.notifyFinished}
           disabled={busy}
-          onCheckedChange={(onlyUrgent) => setQuietUntilNeeded({ onlyUrgent })}
-        />
-      </SettingsRow>
-      <SettingsRow setting="notifications.muted" className="settings-stack">
-        <SettingsLabel
-          title={t('Notify me about')}
-          help={t(
-            'Each kind that is on sends you a notification. A kind you turn off still shows in Ramu, just silently.',
-          )}
-        />
-        {/* One switch for every kind: off mutes them all, on brings them all back; on while any kind still reaches you. */}
-        <label className="flex w-full flex-row! items-center justify-between gap-4 border-b border-(--line) pb-2 font-medium">
-          <span>{t('All notifications')}</span>
-          <Switch
-            aria-label={t('All notifications')}
-            checked={SHOWN_NOTICE_KINDS.some((kind) => !notifications.muted.includes(kind))}
-            disabled={busy}
-            onCheckedChange={(on) => set({ muted: on ? [] : [...SHOWN_NOTICE_KINDS] })}
-          />
-        </label>
-        {SHOWN_NOTICE_KINDS.map((kind) => (
-          <label key={kind} className="flex w-full flex-row! items-center justify-between gap-4">
-            <span>{t(KIND_LABELS[kind])}</span>
-            <Switch
-              aria-label={t(KIND_LABELS[kind])}
-              checked={!notifications.muted.includes(kind)}
-              disabled={busy}
-              onCheckedChange={(on) =>
-                set({
-                  muted: on
-                    ? notifications.muted.filter((entry) => entry !== kind)
-                    : SHOWN_NOTICE_KINDS.filter((entry) => entry === kind || notifications.muted.includes(entry)),
-                })
-              }
-            />
-          </label>
-        ))}
-      </SettingsRow>
-      <SettingsRow setting="notifications.secondTry">
-        <SettingsLabel
-          title={t('Second try for approvals and questions')}
-          help={t(
-            'An approval or question unanswered for an hour is sent once more to the other place (the phone or a linked channel), then waits in Needs you.',
-          )}
-        />
-        <Switch
-          aria-label={t('Second try for approvals and questions')}
-          checked={notifications.secondTry}
-          disabled={busy}
-          onCheckedChange={(secondTry) => set({ secondTry })}
+          onCheckedChange={(notifyFinished) => set({ notifyFinished })}
         />
       </SettingsRow>
     </div>

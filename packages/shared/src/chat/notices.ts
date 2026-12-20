@@ -1,17 +1,13 @@
 import type { AgentProvider } from '../types/agent'
 
 /**
- * A chat that finished, failed or is waiting on someone, a provider plan nearing its limit (`usage`, which opens
- * Usage), a routine's reminder (`reminder`), a new model a provider started offering (`model`, which opens Models
- * settings), a review waiting on the person (`review`, which opens `url`), or what a pinned artifact sent
- * with its notify capability (`artifact`, which opens the artifact). The host keeps these until a person acts on
- * them, on any device.
+ * A chat that finished, failed or is waiting on someone, a routine's reminder (`reminder`), a review waiting on the
+ * person (`review`, which opens `url`), or what a pinned artifact sent with its notify capability (`artifact`, which
+ * opens the artifact). The host keeps these until a person acts on them, on any device. Hosts before 1.1.0-rc.7 also
+ * send `usage` (a plan near its limit) and `model` (a newly offered model); apps leave those out.
  */
 export interface NeedsYouNotice {
-  /**
-   * `agent:<sessionId>`: one per chat, replaced as the chat moves on; `usage:…`, `review:…`,
-   * `artifact:<artifactId>` or `model:<provider>:<model>` otherwise.
-   */
+  /** `agent:<sessionId>`: one per chat, replaced as the chat moves on; `review:…`, `reminder:…` or `artifact:<id>` otherwise. */
   id: string
   /** Empty for a notice about no thread. */
   taskId: string
@@ -28,18 +24,15 @@ export interface NeedsYouNotice {
   artifactId?: string
   /** Legacy field kept optional for compatibility with older hosts. */
   repoId?: string
-  /** The provider offering a `model` notice's model. */
+  /** The provider offering a `model` notice's model, from an earlier host. */
   provider?: AgentProvider
-  /** The model id of a `model` notice. */
+  /** The model id of a `model` notice, from an earlier host. */
   model?: string
 }
 
-/**
- * The one step that deals with a notice: `review` opens the pull request waiting on their review, `usage` opens Usage.
- */
-export type NoticeAction = 'review' | 'usage'
+/** Kinds only hosts before 1.1.0-rc.7 send; nothing in the apps shows them. */
+const RETIRED_KINDS: readonly NeedsYouNotice['kind'][] = ['usage', 'model']
 
-export function noticeAction(notice: Pick<NeedsYouNotice, 'kind' | 'url' | 'repoId'>): NoticeAction | null {
-  if (notice.kind === 'review') return notice.url ? 'review' : null
-  return notice.kind === 'usage' ? 'usage' : null
-}
+/** The notices an app shows, without the kinds an earlier host still sends. */
+export const shownNotices = (notices: readonly NeedsYouNotice[]): NeedsYouNotice[] =>
+  notices.filter((notice) => !RETIRED_KINDS.includes(notice.kind))

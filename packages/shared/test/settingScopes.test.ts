@@ -51,7 +51,7 @@ describe('scope table', () => {
   })
   it('keeps preferences everywhere, machines per host and appearance on the device', () => {
     expect(settingScope('defaultAccess')).toBe('everywhere')
-    expect(settingScope('notifications.muted')).toBe('everywhere')
+    expect(settingScope('notifications.notifyFinished')).toBe('everywhere')
     expect(settingScope('testDevices.slim')).toBe('host')
     expect(settingScope('keepAwake')).toBe('host')
     expect(settingScope('language')).toBe('device')

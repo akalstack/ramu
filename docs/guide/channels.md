@@ -181,4 +181,4 @@ An answer replaces the phone push for that work.
 
 ## Notices in your direct messages
 
-Once you are a channel's **Owner**, choose it under **Settings → Notifications → Reach me on**. Notices that would be phone pushes (finished, failed or needs you, failing checks, a plan near its limit) then come to your direct messages, never to a group. Failing checks come with **Fix it**. Once dealt with anywhere, the message is edited to say so. See [How notices reach you](needs-you.md#how-notices-reach-you).
+Once you are a channel's **Owner**, choose it under **Settings → Notifications → Reach me on**. Notices that would be phone pushes (failed or needs you, a review asked of you, and a finish when **Also notify me when threads finish** is on) then come to your direct messages, never to a group. Failing checks come with **Fix it**. Once dealt with anywhere, the message is edited to say so. See [How notices reach you](needs-you.md#how-notices-reach-you).

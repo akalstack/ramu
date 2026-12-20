@@ -127,12 +127,6 @@ export interface Services {
   ruleFiles?: RuleFiles
   reviews: ReviewService
   notices?: NeedsYouNotices
-  /** Sends something the host saw for itself (what has gone quiet) to paired phones. */
-  notifyAlert?: (alert: {
-    id: string
-    kind: import('@ramu/shared/chat/noticeRouting').NoticeKind
-    body: string
-  }) => void
 }
 export interface RuntimeHost {
   browserDevice?(): string | undefined
