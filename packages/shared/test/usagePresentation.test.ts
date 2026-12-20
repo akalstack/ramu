@@ -155,9 +155,9 @@ it('measures elapsed pace across 5-hour, weekly and monthly windows, including r
     state: 'ahead',
   })
 
-  // Monthly window (15 of 30 days passed = 50%, 20% used -> under pace)
+  // Monthly window (16 of the 31 days before this reset passed = 52%, 20% used -> under pace)
   expect(usagePace(reading({ window: 'monthly', usedPercent: 20, resetsAt: now + 15 * day }), now)).toMatchObject({
-    elapsedPercent: 50,
+    elapsedPercent: 52,
     usedPercent: 20,
     state: 'under',
   })
@@ -179,10 +179,26 @@ it('measures elapsed pace across 5-hour, weekly and monthly windows, including r
   expect(almostDone!.elapsed).toBeGreaterThan(0.99)
   expect(almostDone!.elapsed).toBeLessThanOrEqual(1)
 
-  // Limited early reads as ahead of pace even if usedPercent wasn't 100
+  // The tick sits where the left share would be if usage were even: 62% elapsed -> 38% left
+  expect(under?.expectedLeftPercent).toBeCloseTo(38, 5)
+
+  // At a limit reads as the limit, never as a pace
   expect(
     usagePace(reading({ window: 'five_hour', usedPercent: 40, status: 'limited', resetsAt: now + 4 * hour }), now),
-  ).toMatchObject({ elapsedPercent: 20, state: 'ahead' })
+  ).toBeNull()
+  expect(usagePace(reading({ window: 'five_hour', usedPercent: 100, resetsAt: now + 4 * hour }), now)).toBeNull()
+
+  // A reset further out than the window is long (beyond clock skew) is not a pace; slight skew is
+  expect(usagePace(reading({ window: 'five_hour', usedPercent: 10, resetsAt: now + 6 * hour }), now)).toBeNull()
+  expect(usagePace(reading({ window: 'weekly', usedPercent: 10, resetsAt: now + 8 * day }), now)).toBeNull()
+
+  // A monthly window is the real month before its reset, not a flat 30 days
+  const reset = Date.UTC(2026, 2, 1) // 1 Mar: February 2026 has 28 days
+  const half = reset - 14 * day
+  expect(usagePace(reading({ window: 'monthly', usedPercent: 50, resetsAt: reset }), half)).toMatchObject({
+    elapsedPercent: 50,
+    state: 'on',
+  })
 
   // Hidden when window length, reset time, or percentage is unknown, or reset time already passed
   expect(usagePace(reading({ window: 'quota', usedPercent: 40, resetsAt: now + 2 * hour }), now)).toBeNull()

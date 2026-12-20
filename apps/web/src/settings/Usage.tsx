@@ -265,7 +265,7 @@ function UsageBar({ reading, tone, pace }: { reading: UsageReading; tone: UsageT
   return (
     <MarkedBar
       value={usageLeftPercent(reading)!}
-      mark={pace ? pace.elapsed * 100 : null}
+      mark={pace ? pace.expectedLeftPercent : null}
       fillClassName={toneBar[tone]}
       label={label}
       title={detail}
@@ -662,7 +662,7 @@ export function UsageMeter() {
               <MarkedBar
                 inline
                 value={left ?? 0}
-                mark={pace ? pace.elapsed * 100 : null}
+                mark={pace ? pace.expectedLeftPercent : null}
                 fillClassName={toneBar[tone]}
                 className="w-12 bg-foreground/10"
               />
