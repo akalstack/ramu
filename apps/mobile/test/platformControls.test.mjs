@@ -484,6 +484,12 @@ function load(file, os, given = {}, globals = {}) {
         return load('../../../packages/shared/src/repositoryIdentity.ts', os, {}, globals)
       if (id === '@ramu/shared/workspace/projectOrder')
         return load('../../../packages/shared/src/workspace/projectOrder.ts', os, {}, globals)
+      // The project menu's archive and remove rules and the Project settings link are plain, used as they are.
+      if (id.endsWith('/projectActionRuns')) return load('components/projectActionRuns.ts', os, overrides, globals)
+      if (id.endsWith('/runtime/projectSettingsModel'))
+        return {
+          projectSettingsHref: (project) => ({ pathname: '/project-settings', params: { project: project.id } }),
+        }
       if (id.endsWith('/runtime/recentThreads')) return recentThreads
       if (id.endsWith('/runtime/threadGroups')) return threadGroups
       if (id.endsWith('/runtime/threadSort')) return appModule('runtime/threadSort')
