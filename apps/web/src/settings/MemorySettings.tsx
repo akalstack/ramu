@@ -15,7 +15,8 @@ import { t } from '../i18n'
 import { Dropdown, Menu } from '../Menu'
 import { invokeOn, invokerFor, ramu } from '../ipc'
 import { notifyError } from '../chat/Notifications'
-import { notices } from '../chat/notificationCenter'
+import { notify } from '@/components/app-toaster'
+import { TOAST_MS } from '../chat/notificationCenter'
 import { onHostEvent, useWorkspace } from '../workspace/workspace'
 import { useComputers } from '../workspace/computers'
 import { isPersonal, memoryCopy } from '@ramu/shared/personalMemory'
@@ -217,9 +218,10 @@ export function MemoryBrowser() {
       }
       const from = computers?.computers.find((computer) => computer.id === row.hostId)?.name ?? hostName(row.hostId)
       const result = await invokeOn(target, 'memory.adopt', [{ ...memoryCopy(m), projectId }], from)
-      notices.add({
+      notify.add({
         id: `memory-copy:${m.id}:${target}`,
         type: 'info',
+        timeout: TOAST_MS.info,
         title:
           result.added + result.updated
             ? t('Copied “{0}” to {1}', { 0: m.title, 1: hostName(target) })

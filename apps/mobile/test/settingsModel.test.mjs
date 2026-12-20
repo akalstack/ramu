@@ -19,8 +19,6 @@ import {
   sectionById,
   sectionSummary,
   setHostSetting,
-  switchAllMuted,
-  switchMuted,
   visibleGroups,
 } from '../src/runtime/settingsModel.ts'
 
@@ -476,14 +474,13 @@ test('the phone offers what the desktop does for provider updates', () => {
   assert.ok(updates.every((row) => row.kind === 'toggle' && row.path.startsWith('providerBinaries.')))
 })
 
-test('Notifications has the desktop’s rows: reach me on, quiet hours, second try and muted kinds', () => {
+test('Notifications has the desktop’s rows: reach me on, quiet hours and whether finished threads notify', () => {
   const settings = [
     setting('notifications.reachMeOn', 'phone'),
     setting('notifications.quietHours.enabled', false),
     setting('notifications.quietHours.start', '22:00'),
     setting('notifications.quietHours.end', '07:00'),
-    setting('notifications.secondTry', true),
-    setting('notifications.muted', []),
+    setting('notifications.notifyFinished', false),
   ]
   const rows = (list) => visibleGroups('notifications', list).flatMap((group) => group.rows)
   const paths = (list) => rows(list).map((row) => row.path)
@@ -491,8 +488,7 @@ test('Notifications has the desktop’s rows: reach me on, quiet hours, second t
   assert.deepEqual(paths(settings), [
     'notifications.reachMeOn',
     'notifications.quietHours.enabled',
-    'notifications.secondTry',
-    'notifications.muted',
+    'notifications.notifyFinished',
   ])
   const quiet = rows(settings).find((row) => row.path === 'notifications.quietHours.enabled')
   assert.equal(quiet.kind, 'range')
@@ -508,31 +504,11 @@ test('Notifications has the desktop’s rows: reach me on, quiet hours, second t
     'notifications.quietHours.end',
   ])
   // Each is found by search, on the Notifications page.
-  for (const query of ['quiet hours', 'reach me on', 'second try', 'muted'])
+  for (const query of ['quiet hours', 'reach me on', 'also notify me when threads finish'])
     assert.ok(
       searchSettings(query, settings).some((hit) => hit.section === 'notifications'),
       query,
     )
-})
-
-test('a muted kind switched back on leaves the list, and one switched off joins it in the desktop’s order', () => {
-  const row = SETTINGS_ROWS.notifications.flatMap((group) => group.rows).find((entry) => entry.kind === 'muted')
-  assert.deepEqual(
-    row.options.map((option) => option.value),
-    ['input', 'failed', 'done', 'scheduled', 'review', 'usage', 'artifacts'],
-  )
-  assert.deepEqual(switchMuted(row, ['review'], 'done', false), ['done', 'review'])
-  assert.deepEqual(switchMuted(row, ['done', 'review'], 'done', true), ['review'])
-  // Switching a kind to where it already is changes nothing.
-  assert.deepEqual(switchMuted(row, ['done'], 'done', false), ['done'])
-  // Nothing saved yet reads as nothing muted, and a kind this phone does not know stays muted.
-  assert.deepEqual(switchMuted(row, undefined, 'input', false), ['input'])
-  assert.deepEqual(switchMuted(row, ['later-kind'], 'input', false), ['input', 'later-kind'])
-  // All notifications mutes every kind offered, or none, keeping a kind this phone does not know as it was.
-  const offered = row.options.map((option) => option.value)
-  assert.deepEqual(switchAllMuted(row, ['review', 'later-kind'], false), [...offered, 'later-kind'])
-  assert.deepEqual(switchAllMuted(row, [...offered, 'later-kind'], true), ['later-kind'])
-  assert.deepEqual(switchAllMuted(row, undefined, false), offered)
 })
 
 test('a menu row shows its section’s current value, named where the value alone would not say what it is', () => {

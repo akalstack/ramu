@@ -19,7 +19,6 @@ import {
 import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
 import { PROVIDER_SWITCH_LABELS, TASK_SIZE_LABELS } from '@ramu/shared/startedThreads'
 import { countryChoices } from '@ramu/shared/countries'
-import { NOTICE_KINDS, type NoticeKind } from '@ramu/shared/chat/noticeRouting'
 import { REPORTS_TOGETHER_CHOICES } from '@ramu/shared/reportGathering'
 import type { AgentProvider, ProviderSwitch, TaskSize } from '@ramu/shared/types'
 import {
@@ -166,7 +165,6 @@ export type SettingRow =
   /** "When a usage limit is reached": one choice stored as two settings, `path` (fallback on or off) and `resumePath`. */
   | (RowBase & { kind: 'limit'; resumePath: string })
   /** A list of the kinds turned off, drawn as one switch per kind that is on while its kind is not in the list. */
-  | (RowBase & { kind: 'muted'; options: Option[] })
   /** The providers allowed, drawn as one switch per provider; an empty list allows them all. */
   | (RowBase & { kind: 'providers' })
   /**
@@ -184,17 +182,6 @@ const choice = (values: Value[], label: (value: Value) => string): Option[] =>
 const count = (n: number) => String(n)
 /** Quiet hours start and end on the hour; a time set on the desktop to the minute is still shown as it is. */
 const HOURS = Array.from({ length: 24 }, (_, hour) => `${String(hour).padStart(2, '0')}:00`)
-const SHOWN_NOTICE_KINDS = NOTICE_KINDS.filter((kind): kind is Exclude<NoticeKind, 'quiet'> => kind !== 'quiet')
-/** Each kind of notification, in the desktop's words. */
-const NOTICE_KIND_LABELS: Readonly<Record<Exclude<NoticeKind, 'quiet'>, string>> = {
-  input: 'Approvals and questions',
-  failed: 'Threads that failed',
-  done: 'Threads that finished',
-  scheduled: 'Routine runs',
-  review: 'Reviews waiting on you',
-  usage: 'Plans near their limit',
-  artifacts: 'Artifact notifications',
-}
 const days = (n: Value) => (n === 0 ? 'Never' : n === 365 ? '1 year' : `${n} days`)
 const TASK_SIZES: TaskSize[] = ['strong', 'mid', 'small']
 /** Each task size's help, in the desktop's words. */
@@ -633,13 +620,6 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
             { value: 'effort', label: 'Model then effort' },
           ],
         },
-        {
-          kind: 'toggle',
-          path: 'newModelNotices',
-          title: 'Tell me about new models',
-          help: 'When a provider adds a model you have not had before, each device shows it once and the model list tags it New.',
-          words: 'new model notification notice announce',
-        },
       ],
     },
     {
@@ -953,25 +933,10 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
         },
         {
           kind: 'toggle',
-          path: 'notifications.quietUntilNeeded.onlyUrgent',
-          title: 'Quiet until needed',
-          help: 'Only urgent notices reach you: a question, an approval or a failure. Everything else waits in the app.',
-          words: 'notify notification quiet until needed urgent only important interrupt focus calm',
-        },
-        {
-          kind: 'toggle',
-          path: 'notifications.secondTry',
-          title: 'Second try for approvals and questions',
-          help: 'An approval or question unanswered for an hour is sent once more to the other place (the phone or a linked channel), then waits in Needs you.',
-          words: 'notify notification remind again approval question unanswered repeat',
-        },
-        {
-          kind: 'muted',
-          path: 'notifications.muted',
-          title: 'Notify me about',
-          help: 'Each kind that is on sends you a notification. A kind you turn off still shows in Ramu, just silently.',
-          words: 'notify notification mute muted silence dont tell me about this kinds',
-          options: SHOWN_NOTICE_KINDS.map((kind) => ({ value: kind, label: NOTICE_KIND_LABELS[kind] })),
+          path: 'notifications.notifyFinished',
+          title: 'Also notify me when threads finish',
+          help: 'A finished thread always shows its unread dot. Turn this on to also get a notification, a push to your phone or a direct message. Questions, approvals and failures always notify.',
+          words: 'notify notification finished done complete push alert thread routine',
         },
       ],
     },
@@ -1218,25 +1183,6 @@ export function allowedOptions(options: Option[], schema: SettingSchema | undefi
 /** The edit that `settings.app.patch` expects: path, the server's schema, and the value before and after. */
 export function buildEdit(setting: SharedSetting, value: unknown): SettingEdit {
   return { path: setting.path, schema: setting.schema, before: setting.value, value }
-}
-
-/**
- * A muted list with one kind switched on or off, in the order the row offers the kinds, as the desktop saves it. A value
- * the row does not offer stays muted.
- */
-export function switchMuted(row: { options: Option[] }, muted: unknown, kind: Option['value'], on: boolean): Value[] {
-  const current: unknown[] = Array.isArray(muted) ? muted : []
-  const offered = row.options.map((option) => option.value)
-  const kept = current.filter((entry) => !offered.includes(entry as Value)) as Value[]
-  return [...offered.filter((entry) => (entry === kind ? !on : current.includes(entry))), ...kept]
-}
-
-/** Every offered kind muted, or none; kinds this phone does not offer (from a newer host) stay as they were. */
-export function switchAllMuted(row: { options: Option[] }, muted: unknown, on: boolean): Value[] {
-  const current: unknown[] = Array.isArray(muted) ? muted : []
-  const offered = row.options.map((option) => option.value)
-  const kept = current.filter((entry) => !offered.includes(entry as Value)) as Value[]
-  return on ? kept : [...offered, ...kept]
 }
 
 export function applyValue(snapshot: SettingsSnapshot, path: string, value: unknown): SettingsSnapshot {
