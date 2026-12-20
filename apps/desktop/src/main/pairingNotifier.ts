@@ -1,6 +1,4 @@
 import { Notification, type BrowserWindow } from 'electron'
-import { deviceChangeText } from '@ramu/shared/deviceChanges'
-import type { DeviceChange } from '@ramu/shared/types'
 import { t } from './localization'
 
 type PairingRequest = { id: string; name: string; code: string; expiresAt: number; kind?: 'host' }
@@ -36,34 +34,6 @@ export function createPairingNotifier(options: {
   return {
     /** The person opened the app themselves (Dock, menu); it is theirs now and stays open. */
     reveal,
-    /** A new device or host joined; the window shows the same with Remove when in front. */
-    joined(device: { name: string; role: string; kind?: string }) {
-      if (inFront() || !Notification.isSupported()) return
-      const notification = new Notification({
-        title: t('{0} connected', { 0: device.name || t('A device') }),
-        body: t(
-          device.kind === 'host'
-            ? 'Its agents can now start threads here. Not you? Open Ramu and remove it.'
-            : device.role === 'owner'
-              ? 'It paired with full access. Not you? Open Ramu and remove it.'
-              : 'It paired with view-only access. Not you? Open Ramu and remove it.',
-        ),
-        silent: false,
-      })
-      notification.on('click', reveal)
-      notification.show()
-    },
-    /** A paired device changed the devices here; the window says the same with a toast when it is in front. */
-    changed(change: DeviceChange) {
-      if (inFront() || !Notification.isSupported()) return
-      const notification = new Notification({
-        title: deviceChangeText(change, t),
-        body: t('Review it under Devices in Settings → Devices & access.'),
-        silent: false,
-      })
-      notification.on('click', reveal)
-      notification.show()
-    },
     receive(requests: PairingRequest[]) {
       for (const [id, notification] of live)
         if (!requests.some((request) => request.id === id)) {

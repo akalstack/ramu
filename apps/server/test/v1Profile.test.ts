@@ -183,7 +183,7 @@ it('maps saved settings to 2.0 and drops the removed ones', () => {
     accent: 'teal',
     keepAwake: true,
     threadsStartThreads: false,
-    notifications: { muted: ['done', 'failed', 'input'] },
+    notifications: { notifyFinished: false },
     intelligence: { autoTitles: true },
     pullRequestReview: { enabled: true, step: null },
   })

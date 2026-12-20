@@ -1,7 +1,6 @@
 // What Ramu can do on a host, as one list the desktop and the phone both draw at the top of Settings → Tools,
 // and what needs the person in each settings group. Text is English copy keys with `{0}` values, translated where drawn.
 import { ACCESS_LABELS } from './accessLabels'
-import { threadNoticesOn, withThreadNotices } from './chat/noticeRouting'
 import type { SettingsMenuGroup, SettingsMenuId } from './settingsMenu'
 import type { AppPreferences } from './types'
 
@@ -115,20 +114,15 @@ export function ramuGrants(input: GrantInput): Grant[] {
     section: 'system',
     target: 'Keep working while I’m away',
   })
-  const noticesOn = threadNoticesOn(preferences.notifications.muted)
+  const finished = preferences.notifications.notifyFinished
   grants.push({
     id: 'notifications',
     title: 'Notifications',
-    detail: noticesOn ? 'When a thread finishes, fails or needs you' : 'Off',
-    state: noticesOn ? 'on' : 'off',
-    control: {
-      kind: 'setting',
-      path: 'notifications.muted',
-      on: withThreadNotices(preferences.notifications.muted, true),
-      off: withThreadNotices(preferences.notifications.muted, false),
-    },
+    detail: finished ? 'When a thread finishes, fails or needs you' : 'When a thread fails or needs you',
+    state: finished ? 'on' : 'off',
+    control: { kind: 'setting', path: 'notifications.notifyFinished', on: true, off: false },
     section: 'notifications',
-    target: 'Notify me about',
+    target: 'Also notify me when threads finish',
   })
   const connectors = input.connectors
   if (connectors && !connectors.length)

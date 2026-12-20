@@ -2,7 +2,7 @@ import type { useRouter } from 'expo-router'
 import { pullRequestLinkKey } from '@ramu/shared/browserLinks'
 import { openLink } from './feedback'
 import { pullRequestCopy } from './pullRequestCopy'
-import { pullRequestPlace } from './notificationList'
+import { pullRequestPlace } from './pullRequestPlace'
 import type { Store } from './store'
 
 /**

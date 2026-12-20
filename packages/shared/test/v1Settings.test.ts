@@ -33,10 +33,10 @@ it('moves Let agents start threads to its 2.0 name without overwriting a value a
   expect(preferencesFromV1({ agentThreads: false, threadsStartThreads: true })).toEqual({ threadsStartThreads: true })
 })
 
-it('mutes the agent notices for someone who had turned them off, keeping what they already muted', () => {
-  expect(
-    preferencesFromV1({ notifyAgentDone: false, notifications: { secondTry: false, muted: ['review', 'done'] } }),
-  ).toEqual({ notifications: { secondTry: false, muted: ['review', 'done', 'failed', 'input'] } })
+it('keeps finished-thread notices off for someone who had turned them off, keeping their other choices', () => {
+  expect(preferencesFromV1({ notifyAgentDone: false, notifications: { reachMeOn: 'phone' } })).toEqual({
+    notifications: { reachMeOn: 'phone', notifyFinished: false },
+  })
   expect(preferencesFromV1({ notifyAgentDone: true })).toEqual({})
 })
 
@@ -72,7 +72,7 @@ it('reads a 1.x settings export as a 2.0 one', () => {
   expect(file.version).toBe(3)
   expect(file.preferences).toEqual({
     threadsStartThreads: false,
-    notifications: { muted: ['done', 'failed', 'input'] },
+    notifications: { notifyFinished: false },
   })
   const current = settingsExportSchema.parse({ ...file, preferences: { agentThreads: true } })
   // A 2.0 export is read as written: only a version 2 file uses 1.x names.

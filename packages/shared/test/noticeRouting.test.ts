@@ -10,8 +10,8 @@ import {
   reachChannel,
   REACH_ME_ON,
   secondTryPlace,
-  threadNoticesOn,
-  withThreadNotices,
+  notifies,
+  notifyFinished,
   type QuietHours,
 } from '../src/chat/noticeRouting'
 
@@ -73,13 +73,21 @@ it('merges notices into one line, most urgent first', () => {
   )
 })
 
-it('turns a thread’s own notices on or off together, leaving other muted kinds alone', () => {
-  expect(threadNoticesOn([])).toBe(true)
-  expect(withThreadNotices(['review'], false)).toEqual(['review', 'done', 'failed', 'input'])
-  expect(threadNoticesOn(['review', 'done', 'failed', 'input'])).toBe(false)
-  // One of them still on means setup shows them as on, and turning them on unmutes all three.
-  expect(threadNoticesOn(['done', 'failed'])).toBe(true)
-  expect(withThreadNotices(['done', 'failed', 'review'], true)).toEqual(['review'])
+it('reads whether finished threads notify from settings of any age', () => {
+  expect(notifyFinished({ notifyFinished: true })).toBe(true)
+  expect(notifyFinished({ notifyFinished: false, muted: [] })).toBe(false)
+  // Saved before the switch: on unless the person had turned finished threads off, alone or with Quiet until needed.
+  expect(notifyFinished({ muted: [], secondTry: true } as never)).toBe(true)
+  expect(notifyFinished({ muted: ['review'] } as never)).toBe(true)
+  expect(notifyFinished({ muted: ['done', 'failed', 'input'] } as never)).toBe(false)
+  expect(notifyFinished({ muted: [], quietUntilNeeded: { onlyUrgent: true } } as never)).toBe(false)
+})
+
+it('sends a finish only when asked for it, and everything else always', () => {
+  expect(notifies({ notifyFinished: false }, 'done')).toBe(false)
+  expect(notifies({ notifyFinished: true }, 'done')).toBe(true)
+  for (const kind of NOTICE_KINDS.filter((entry) => entry !== 'done'))
+    expect(notifies({ notifyFinished: false }, kind)).toBe(true)
 })
 
 it('sends each kind of notice to the place that lists it, never to an empty Needs you', () => {
@@ -89,9 +97,7 @@ it('sends each kind of notice to the place that lists it, never to an empty Need
     done: 'work',
     scheduled: 'routines',
     review: 'pull-requests',
-    usage: 'usage',
     artifacts: 'work',
-    quiet: 'work',
   })
   for (const kind of NOTICE_KINDS) expect(PUSH_DESTINATIONS).toContain(kindDestination(kind))
   // Only a decision or a failure is in Needs you.
@@ -103,5 +109,5 @@ it('opens Needs you for notices sent together only when one of them waits on the
   expect(mergedDestination(['done', 'failed'])).toBe('needs-you')
   expect(mergedDestination(['done', 'done'])).toBe('work')
   expect(mergedDestination(['review', 'review'])).toBe('pull-requests')
-  expect(mergedDestination(['review', 'usage'])).toBe('work')
+  expect(mergedDestination(['review', 'artifacts'])).toBe('work')
 })

@@ -106,7 +106,7 @@ const IRREVERSIBLE =
 const OWNER_LINE = /^\s*NEEDS OWNER:\s*(.+)$/im
 const APP_NAMES = CHANNEL_APP_NAMES
 /** Notices that are only for reading later, which a muted chat app sends without notifying. */
-const FYI: ReadonlySet<NoticeKind> = new Set(['usage', 'artifacts', 'quiet'])
+const FYI: ReadonlySet<NoticeKind> = new Set(['artifacts'])
 /** The most card buttons one reply carries; every app takes this many in a row. */
 const MERGED_CHOICES = 5
 /** WhatsApp links a separate number as a device by QR code; its keys live in a folder the transport owns, not a token. */
