@@ -2,19 +2,32 @@ import { useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 /**
- * Where the open thread summary card keeps the thread's own controls (goal, origin, commit and push, checkpoint, cost).
- * The chat draws them, since it holds their state, and they land here through a portal while the card is open.
+ * Where the open thread summary card keeps the thread's own controls. The chat draws them, since it holds their state,
+ * and each lands in its own place in the card through a portal while the card is open: the card decides the order and
+ * the headings, the chat only the content.
  */
-let slot: HTMLElement | null = null
+export type SummarySlotName = 'agent' | 'goal' | 'origin'
+
+const slots = new Map<SummarySlotName, HTMLElement>()
 const listeners = new Set<() => void>()
 
-export function setSummarySlot(element: HTMLElement | null) {
-  if (slot === element) return
-  slot = element
-  listeners.forEach((listener) => listener())
+function slotRef(name: SummarySlotName) {
+  return (element: HTMLElement | null) => {
+    if ((slots.get(name) ?? null) === element) return
+    if (element) slots.set(name, element)
+    else slots.delete(name)
+    listeners.forEach((listener) => listener())
+  }
 }
 
-function useSummarySlot(): HTMLElement | null {
+/** Ref callbacks for the elements that hold the slots; stable, so the card does not re-register on every render. */
+export const summarySlotRefs: Record<SummarySlotName, (element: HTMLElement | null) => void> = {
+  agent: slotRef('agent'),
+  goal: slotRef('goal'),
+  origin: slotRef('origin'),
+}
+
+function useSummarySlot(name: SummarySlotName): HTMLElement | null {
   return useSyncExternalStore(
     (listener) => {
       listeners.add(listener)
@@ -22,12 +35,12 @@ function useSummarySlot(): HTMLElement | null {
         listeners.delete(listener)
       }
     },
-    () => slot,
+    () => slots.get(name) ?? null,
   )
 }
 
-/** Draws `children` in the summary card while it is open and `shown`; nowhere otherwise. */
-export function InSummary({ shown, children }: { shown: boolean; children: ReactNode }) {
-  const target = useSummarySlot()
+/** Draws `children` in the named place of the summary card while it is open and `shown`; nowhere otherwise. */
+export function InSummary({ slot, shown, children }: { slot: SummarySlotName; shown: boolean; children: ReactNode }) {
+  const target = useSummarySlot(slot)
   return shown && target ? createPortal(children, target) : null
 }

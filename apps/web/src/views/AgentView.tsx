@@ -1504,6 +1504,7 @@ export const AgentView = memo(function AgentView({
               onToggleQuestions={() => setShowQuestions((open) => !open)}
               asideOpen={aside.showing}
               asideMark={asideMarkNow}
+              asideCount={asides.length}
               onToggleAside={aside.toggle}
               readOnly={viewOnly}
               agentCount={tasks.length}

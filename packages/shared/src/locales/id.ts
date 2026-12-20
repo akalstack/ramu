@@ -2437,6 +2437,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Thinking aside': 'Lagi mikir jawaban sampingan',
   'Aside · new': 'Pertanyaan sampingan · baru',
   'Aside, new answer': 'Aside, ada jawaban baru',
+  'Aside · {0}': 'Aside · {0}',
   'Aside, has questions': 'Aside, ada pertanyaan',
   'Side questions about this thread': 'Pertanyaan sampingan soal thread ini',
   'Ask without interrupting the thread. Replies stay in this aside.':
