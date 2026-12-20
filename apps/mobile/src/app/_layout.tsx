@@ -163,6 +163,7 @@ function Navigator() {
           <Stack.Screen name="resources" />
           <Stack.Screen name="problems" />
           <Stack.Screen name="archived" />
+          <Stack.Screen name="project-settings" />
           <Stack.Screen name="report" options={{ presentation: 'modal' }} />
           <Stack.Screen name="customize" />
           <Stack.Screen name="routines/[id]" />

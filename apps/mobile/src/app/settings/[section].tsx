@@ -3,6 +3,7 @@ import { openLink } from '../../runtime/feedback'
 import { GrantSettings } from '../../components/GrantSettings'
 import { AccountSettings } from '../../components/AccountSettings'
 import { IdentitySettings } from '../../components/IdentitySettings'
+import { ProjectsSettings } from '../../components/ProjectsSettings'
 import { HostAddressSheet } from '../../components/HostAddressSheet'
 import { HostUnreachable } from '../../components/HostUnreachable'
 import { HostNames } from '../../components/HostNames'
@@ -595,6 +596,7 @@ const SECTION_PANELS = new Set<string>([
   'memory',
   'browser',
   'workflows',
+  'projects',
 ])
 
 export default function SettingsSectionPage() {
@@ -698,6 +700,9 @@ export default function SettingsSectionPage() {
         {id === 'agent-setup' && !down ? <RulesSettings key={`RulesSettings:${selected}`} hostId={selected} /> : null}
         {id === 'agent-setup' ? (
           <EnvironmentSettings key={`EnvironmentSettings:${selected}`} hostId={selected} locked={locked} />
+        ) : null}
+        {id === 'projects' && !down ? (
+          <ProjectsSettings key={`ProjectsSettings:${selected}`} hostId={selected} locked={locked} />
         ) : null}
         {id === 'identities' ? (
           <IdentitySettings key={`IdentitySettings:${selected}`} hostId={selected} locked={locked} />

@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { FinishedWork } from '@ramu/shared/types'
+import { FINISHED_WORK_CALLS, FINISHED_WORK_CHOICES, finishedWorkSource } from '@ramu/shared/projectSettings'
 import { ChipMenu } from '@/components/chip-menu'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { notifyError } from '../chat/Notifications'
@@ -16,11 +17,11 @@ export function FinishedWorkChoice({ projectId, name }: { projectId: string; nam
   const call = queryInvokerFor(host.id)
   const client = useQueryClient()
   const { viewOnly } = useHostWriteAccess()
-  const key = ipcQueryKeyOn(host.id, 'projects.finishedWork', projectId)
-  const setting = useQuery({ queryKey: key, queryFn: () => call('projects.finishedWork', projectId), retry: false })
+  const key = ipcQueryKeyOn(host.id, FINISHED_WORK_CALLS[0], projectId)
+  const setting = useQuery({ queryKey: key, queryFn: () => call(FINISHED_WORK_CALLS[0], projectId), retry: false })
   if (!setting.data) return null
   const choose = (choice: string) =>
-    void host.invoke('projects.setFinishedWork', projectId, choice as FinishedWork).then(
+    void host.invoke(FINISHED_WORK_CALLS[1], projectId, choice as FinishedWork).then(
       (next) => client.setQueryData(key, next),
       (error) => notifyError(errorText(error), t('Finished work')),
     )
@@ -29,20 +30,13 @@ export function FinishedWorkChoice({ projectId, name }: { projectId: string; nam
       {t('Finished work')}
       <ChipMenu
         label={t('Finished work in {0}', { 0: name })}
-        value={setting.data.choice ?? setting.data.fallback}
+        value={finishedWorkSource(setting.data).value}
         disabled={viewOnly}
-        options={[
-          {
-            value: 'pull-request',
-            label: t('Open a pull request'),
-            title: t('Threads push their branch and open a pull request. Merging stays with you.'),
-          },
-          {
-            value: 'branch',
-            label: t('Keep on its branch'),
-            title: t('Threads commit and leave the branch for you to push.'),
-          },
-        ]}
+        options={FINISHED_WORK_CHOICES.map((choice) => ({
+          value: choice.value,
+          label: t(choice.label),
+          title: t(choice.help),
+        }))}
         onChange={choose}
       />
     </span>

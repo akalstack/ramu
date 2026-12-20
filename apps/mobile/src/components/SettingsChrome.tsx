@@ -8,6 +8,7 @@ import {
   Globe,
   GitBranch,
   GitPullRequest,
+  FolderGit2,
   Info,
   Laptop,
   Layers,
@@ -63,6 +64,7 @@ const icons: Record<SettingsSection, LucideIcon> = {
   remote: MonitorSmartphone,
   notifications: Bell,
   'chat-apps': MessagesSquare,
+  projects: FolderGit2,
   about: Info,
 }
 

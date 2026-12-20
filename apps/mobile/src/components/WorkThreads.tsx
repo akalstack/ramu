@@ -21,6 +21,7 @@ import { firstNested, nestUnderParents, parentThreadId } from '@ramu/shared/work
 import { chatAppsToOpen, type ConversationGroup } from '@ramu/shared/chat/conversations'
 import { BackHandler, Platform, Pressable, ScrollView as HScroll, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
+import { projectSettingsHref } from '../runtime/projectSettingsModel'
 import { listOrder } from '@ramu/shared/chat/threadOrder'
 import { startManualOrder, THREAD_SORT_KEY, threadSortOf } from '../runtime/threadSort'
 import { isArchivedThread } from '@ramu/shared/archivedThreads'
@@ -284,6 +285,10 @@ export function WorkThreads() {
     () => onHosts.filter((x) => inProject(x, projects, shownProject)),
     [onHosts, projects, shownProject],
   )
+  const settingsProject = useMemo(() => {
+    const named = shownProject === null ? [] : projects.filter((entry) => entry.name === shownProject)
+    return named.find((entry) => entry.computerId === selected) ?? named[0] ?? null
+  }, [projects, shownProject, selected])
   const mine = useMemo(() => {
     return scoped.filter((x) => filter === 'all' || x.status === filter).sort((a, b) => b.lastActiveAt - a.lastActiveAt)
   }, [scoped, filter])
@@ -948,6 +953,14 @@ export function WorkThreads() {
                       accessibilityLabel={say('Project: {0}', { 0: shownProject ?? say('All projects') })}
                       selected={shownProject !== null}
                       onPress={() => setPickingProject(true)}
+                    />
+                  ) : null}
+                  {/* The project filtered to, by name: its settings, on the selected host's copy when there are several. */}
+                  {settingsProject ? (
+                    <Chip
+                      label={say('Project settings')}
+                      icon={SlidersHorizontal}
+                      onPress={() => router.push(projectSettingsHref(settingsProject))}
                     />
                   ) : null}
                   {identityList ? (

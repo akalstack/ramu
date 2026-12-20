@@ -35,7 +35,10 @@ jobs:
           echo "$sum  $name.tar.gz" | shasum -a 256 -c - && tar xzf "$name.tar.gz"
           echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
       - run: pnpm install --frozen-lockfile
+      # The server typecheck needs about 2.4 GB; the macOS runner's default Node heap is about 2 GB and runs out.
       - run: pnpm check
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
       # The npm package (npx @akalstack/ramu) stages from that build; a dependency the bundle imports but no package
       # declares fails here rather than in the release.
       - run: node scripts/release/npm-package.mjs dist/npm
