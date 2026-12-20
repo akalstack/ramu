@@ -107,6 +107,10 @@ export const isHostInvokeAllowed = (method: unknown): method is string =>
     // That host's plugins. Reading is open; it refuses installing, removing and switching them unless this device may
     // administer its integrations. `plugins.dev` links a folder by its path and stays with the host's own CLI.
     'plugins.installed',
+    'claudePlugins.list',
+    'claudePlugins.run',
+    'claudePlugins.review',
+    'claudePlugins.setEnabled',
     'plugins.listings',
     'plugins.suggestions',
     'plugins.dismissSuggestion',

@@ -1,5 +1,6 @@
 import { ChevronsDownUp, Columns2, Rows2, WholeWord } from '@/icons'
 import { useEffect, useState } from 'react'
+import type { editor } from 'monaco-editor'
 import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../i18n'
 import { SEGMENT_ITEM_CLASS } from '@/components/choice-group'
@@ -133,6 +134,22 @@ export function diffEditorOptions(options: DiffOptions) {
     diffWordWrap: options.wordWrap ? ('on' as const) : ('off' as const),
     wordWrap: options.wordWrap ? ('on' as const) : ('off' as const),
   }
+}
+
+/**
+ * Makes Monaco work out its folded regions again. A diff whose text was filled in after it was attached keeps the
+ * regions it found while folding was off (none), so turning folding on later changed nothing until it is given its
+ * model again. The reader's place in the diff is kept.
+ */
+export function refreshUnchangedRegions(
+  editor: Pick<editor.IStandaloneDiffEditor, 'getModel' | 'setModel' | 'saveViewState' | 'restoreViewState'>,
+) {
+  const model = editor.getModel()
+  if (!model) return
+  const state = editor.saveViewState()
+  editor.setModel(null)
+  editor.setModel(model)
+  if (state) editor.restoreViewState(state)
 }
 
 const savedOptions = () => {
