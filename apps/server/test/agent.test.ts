@@ -1095,6 +1095,19 @@ describe('AgentService', () => {
     await expect(svc.backgroundTool(s.id, 'toolu_1')).rejects.toThrow('Only a running Claude thread')
   })
 
+  it('waits for Claude to list a just-started command as movable, and says so when nothing is left to move', async () => {
+    let answers = [false, false, true]
+    const backgroundTasks = vi.fn(async () => answers.shift() ?? false)
+    const svc = new AgentService(db, () => {}, ((args: Parameters<QueryFn>[0]) =>
+      Object.assign(demoQuery(args), { backgroundTasks })) as QueryFn)
+    const s = svc.start('t', scopeOf(cwd), 'hello', { ...DEFAULT_AGENT_SETTINGS, access: 'full' })
+    expect(await svc.backgroundTool(s.id, 'toolu_1')).toBe(true)
+    expect(backgroundTasks).toHaveBeenCalledTimes(3)
+    answers = []
+    await expect(svc.backgroundTool(s.id, 'toolu_1', 300)).rejects.toThrow('can’t be moved to the background')
+    svc.stop(s.id)
+  })
+
   it('leaves long commands to the provider', async () => {
     const seen: string[] = []
     const capture = ((args: Parameters<QueryFn>[0]) => {

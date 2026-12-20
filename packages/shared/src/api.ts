@@ -2695,7 +2695,7 @@ export interface RamuMethods extends ArtifactMethods {
    * the reason when a usage limit moves it, or null when it starts as chosen.
    */
   'agent.startRoute'(settings: AgentSettings): Promise<{ settings: AgentSettings; reason: string } | null>
-  /** Moves one running command to the background so the agent can carry on (Claude only). False when it already finished. */
+  /** Moves one running command to the background so the agent can carry on (Claude only). Waits a few seconds for a command Claude has not yet listed as movable; throws when nothing was left to move, so older clients that ignored a false answer now show the reason. */
   'agent.backgroundTool'(sessionId: string, toolUseId: string): boolean
   /** Stops one sub-agent or background task; the main agent keeps going. */
   'agent.stopTask'(sessionId: string, agentId: string): void
