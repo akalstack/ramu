@@ -1914,7 +1914,7 @@ function ChatView({
             floating={!nativeBar}
             underlap={nativeBar}
             scrolled={scrolled}
-            align="left"
+            align={nativeBar ? 'center' : 'left'}
             back
             title={chat.title}
             subtitle={

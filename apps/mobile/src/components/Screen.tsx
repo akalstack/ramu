@@ -573,6 +573,15 @@ function FloatingHeader({
   )
 }
 
+/** How many buttons a header's right side holds, looking through fragments and plain wrappers. */
+function countItems(children: ReactNode): number {
+  return Children.toArray(children).reduce<number>((total, child) => {
+    if (!isValidElement(child)) return total
+    const props = child.props as { children?: ReactNode }
+    return total + (child.type === Fragment || child.type === View ? countItems(props.children) : 1)
+  }, 0)
+}
+
 /**
  * Compact native bars reserve an opaque surface so scrolling content stays below their controls.
  * Native large-title screens retain UIKit's scroll-edge transition.
@@ -634,8 +643,6 @@ export function Header({
   const routeKey = useRoute().key
   const label = typeof title === 'string' && title ? title : typeof subtitle === 'string' ? subtitle : ''
   if (label) screenTitles.set(routeKey, label)
-  // Centered between the back button and up to two trailing items (one glass capsule).
-  const titleWidth = Math.max(120, Math.min(220, width - 220))
   const close = () => goBackOrHome(router)
   const nativeItems = (children: ReactNode): ReactNode[] =>
     Children.toArray(children).flatMap<ReactNode>((child, index) => {
@@ -739,17 +746,11 @@ export function Header({
   }
   // Keep the native bar and native back button. The title is a leading toolbar item, not UIKit's centered titleView.
   if (!inPane && Platform.OS === 'ios' && align !== 'center' && (!large || subtitle)) {
-    const count = (children: ReactNode): number =>
-      Children.toArray(children).reduce<number>((total, child) => {
-        if (!isValidElement(child)) return total
-        const props = child.props as { children?: ReactNode }
-        return total + (child.type === Fragment || child.type === View ? count(props.children) : 1)
-      }, 0)
     // Reserve the window margins, the back button and each trailing button with the spacing UIKit keeps around it; a
     // wider title makes the bar fold the trailing buttons into one.
     const available = Math.max(
       48,
-      Math.min(520, width - 64 - (back || modal ? BAR + 12 : 0) - (count(right) + (search ? 1 : 0)) * 52),
+      Math.min(520, width - 64 - (back || modal ? BAR + 12 : 0) - (countItems(right) + (search ? 1 : 0)) * 52),
     )
     return (
       <>
@@ -882,9 +883,11 @@ export function Header({
   }
   if (!inPane && Platform.OS === 'ios') {
     // iOS 26 large titles require a transparent native bar; their scroll view supplies the native edge treatment.
-    const underlap = !!large || scrollEdge
+    const barOver = !!large || scrollEdge || underlap
+    // Centered between the round Back and the trailing buttons, so each extra button narrows the title.
+    const centeredWidth = Math.max(96, Math.min(280, width - 2 * (BAR + 24) - Math.max(0, countItems(right) - 1) * 52))
     const background =
-      underlap && liquidGlass ? (!nativeScrollEdge && scrolled ? headerSurface : 'transparent') : headerSurface
+      barOver && liquidGlass ? (!nativeScrollEdge && scrolled ? headerSurface : 'transparent') : headerSurface
     return (
       <>
         <Stack.Screen
@@ -892,7 +895,7 @@ export function Header({
             headerShown: true,
             headerTintColor: c.text,
             headerStyle: { backgroundColor: background },
-            headerTransparent: underlap,
+            headerTransparent: barOver,
             headerShadowVisible: false,
             scrollEdgeEffects: scrollEdges,
             headerBackVisible: back && !modal,
@@ -901,7 +904,7 @@ export function Header({
           }}
         />
         <Stack.Header
-          transparent={underlap}
+          transparent={barOver}
           style={{ backgroundColor: background, color: c.text, shadowColor: 'transparent' }}
           largeStyle={{ backgroundColor: 'transparent', shadowColor: 'transparent' }}
         />
@@ -917,7 +920,12 @@ export function Header({
           </Stack.Title>
         ) : (
           <Stack.Title asChild>
-            <View style={{ alignItems: 'center', maxWidth: titleWidth }}>
+            <Pressable
+              accessibilityRole={onTitlePress ? 'button' : undefined}
+              disabled={!onTitlePress}
+              onPress={onTitlePress}
+              style={{ alignItems: 'center', maxWidth: centeredWidth }}
+            >
               <T size={font.heading} weight="600" numberOfLines={1}>
                 {title}
               </T>
@@ -928,7 +936,7 @@ export function Header({
               ) : (
                 subtitle
               )}
-            </View>
+            </Pressable>
           </Stack.Title>
         )}
 
