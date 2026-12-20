@@ -99,6 +99,7 @@
     "@config-plugins/react-native-webrtc": "15.0.2",
     "@types/qrcode": "1.5.6",
     "@types/react": "catalog:",
+    "babel-plugin-react-compiler": "^1.0.0",
     "typescript": "catalog:"
   },
   "enriched-markdown": {
