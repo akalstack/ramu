@@ -2,6 +2,7 @@
 // which tools are on and which ask) and each host installs it from there after its own review. Keys, sign-ins, OAuth
 // clients, local paths and workspace state never travel.
 import { z } from 'zod'
+import { forLogin, type McpLoginChoice } from './mcpUse'
 import { AGENT_PROVIDERS, providerAccountRows, providerEnabled } from './providers/providers'
 import { skillFilesKey, skillFilesSchema } from './skillBundle'
 import type { AgentProvider, AppPreferences } from './types'
@@ -282,13 +283,15 @@ export const toolOfferSchema = z.object({
 })
 export type ToolOffer = z.infer<typeof toolOfferSchema>
 
-/** Every signed-in login of each agent a server is offered to: who a server is turned on for in one step. */
+/** Every login a server is for, of each agent it is offered to: who a server is turned on for in one step. */
 export const mcpLogins = (
   preferences: Pick<AppPreferences, 'providerBinaries'>,
-  connection: { providers: AgentProvider[] },
+  connection: { providers: AgentProvider[]; logins?: McpLoginChoice },
 ) =>
   connection.providers
     .filter((provider) => providerEnabled(preferences.providerBinaries, provider))
     .flatMap((provider) =>
-      providerAccountRows(preferences.providerBinaries, provider).map((accountId) => ({ provider, accountId })),
+      providerAccountRows(preferences.providerBinaries, provider)
+        .filter((accountId) => forLogin(connection, provider, accountId))
+        .map((accountId) => ({ provider, accountId })),
     )

@@ -15,9 +15,19 @@ import {
   type McpSharing,
   type SkillSharing,
 } from '../../agent/projectSetup'
-import { isAbsolute } from 'node:path'
+import { mcpConnectorUse } from '../../connectors/mcp/policy'
+import {
+  foundMcpServers,
+  importableServer,
+  mcpReplacements,
+  projectRoots,
+  stopSharing,
+} from '../../connectors/mcp/declared'
+import type { McpUse } from '@ramu/shared/mcpUse'
 import { id } from '../schemas'
 import type { HandlerContext, RegisterHandlers } from '../types'
+
+const serverKey = z.string().regex(/^[0-9a-f]{16}$/)
 
 const choose = (all: Record<string, boolean>, key: string, shared: boolean | null) => {
   const { [key]: _old, ...rest } = all
@@ -52,6 +62,7 @@ export function everywhereSetupOf({
       undefined,
       undefined,
       workspace.getAppState<SkillSharing>(SKILL_SHARING_KEY, {}),
+      getMcpConnector ? mcpReplacements(workspace, getMcpConnector()) : [],
     ),
     workspace.getAppState<ProviderManaged>(PROVIDER_MANAGED_KEY, {}),
   )
@@ -66,17 +77,23 @@ export function projectSetupOf(
   const skillSharing = workspace.getAppState<SkillSharing>(SKILL_SHARING_KEY, {})
   const project = workspace.listProjects().find((entry) => entry.id === projectId)
   if (!project) throw new Error('Unknown project.')
-  const roots = workspace.listRepositories(projectId).map((repo) => ({ label: repo.name, path: repo.root }))
-  // A multi-repository workspace folder may hold its own configuration beside the repositories.
-  if (project.root && !roots.some((root) => root.path === project.root))
-    roots.unshift({ label: project.name, path: project.root })
+  const roots = projectRoots(workspace, project)
   const managed = (getMcpConnector?.().list().connections ?? [])
     .filter(({ connection }) => connection.scope.hostWide || connection.scope.projectIds.includes(projectId))
     .map(({ connection }) => ({ id: connection.id, transport: connection.transport }))
   return {
     project,
     setup: withProviderManaged(
-      discoverProjectSetup(projectId, roots, managed, sharing, undefined, undefined, skillSharing),
+      discoverProjectSetup(
+        projectId,
+        roots,
+        managed,
+        sharing,
+        undefined,
+        undefined,
+        skillSharing,
+        getMcpConnector ? mcpReplacements(workspace, getMcpConnector()) : [],
+      ),
       workspace.getAppState<ProviderManaged>(PROVIDER_MANAGED_KEY, {}),
     ),
   }
@@ -90,6 +107,10 @@ export const registerProjectSetupHandlers: RegisterHandlers = (ctx) => {
   const admin = () => {
     assertAdminister(ctx.host)
   }
+  const manager = () => {
+    if (!getMcpConnector) throw new Error('Update this host for MCP connector management')
+    return getMcpConnector()
+  }
   const setupOf = (projectId: string) => projectSetupOf(ctx, projectId)
   return {
     // No project: the person's own setup and the choices that apply in every project.
@@ -97,57 +118,82 @@ export const registerProjectSetupHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id.nullable()]),
       run: (projectId: string | null) => (projectId ? setupOf(projectId).setup : everywhereSetupOf(ctx)),
     },
+    /** Names, addresses without credentials, and where each was found. No value of a key is ever part of it. */
+    'mcpConnectors.found': {
+      args: z.tuple([]),
+      run: () => foundMcpServers(workspace, manager()),
+    },
     /**
-     * Copies a declared server's non-secret definition into MCP connector for this project. Values of its environment and
-     * headers are never read: the person provides credentials or signs in afterwards, and nothing connects until they
-     * choose Connect. A declared copy that Ramu was sharing stops being added to other providers only at the
-     * connection's first approval, so one server is not offered twice and no provider loses it before the MCP connector
-     * copy works; the provider that declares it keeps its own copy, and removing the connection restores sharing.
+     * Copies a declared server's non-secret definition into the servers Ramu manages. Values of its environment and
+     * headers are never read out: the person enters them or signs in afterwards, and nothing connects until they turn it
+     * on. A declared copy that Ramu was sharing stops being given out only at the first approval, so no agent loses the
+     * server before the imported one works. The agent that declares it keeps its own copy.
      */
     'mcpConnectors.import': {
       args: z.union([
-        z.tuple([id, z.string().regex(/^[0-9a-f]{16}$/)]),
-        z.tuple([z.string().regex(/^[0-9a-f]{16}$/), id, z.array(z.enum(AGENT_PROVIDERS)).min(1).max(5)]),
+        z.tuple([serverKey, mcpConnectorUse]),
+        z.tuple([id, serverKey]),
+        z.tuple([serverKey, id, z.array(z.enum(AGENT_PROVIDERS)).min(1).max(5)]),
       ]),
-      run: (first: string, second: string, providers?: AgentProvider[]) => {
-        const projectId = providers ? second : first
-        const key = providers ? first : second
+      run: (first: string, second: string | McpUse, providers?: AgentProvider[]) => {
         admin()
-        if (!getMcpConnector) throw new Error('Update this host for MCP connector management')
-        const { project, setup } = setupOf(projectId)
-        const server = setup.mcp.find((entry) => entry.key === key)
-        if (!server) throw new Error('This server is no longer declared in the project’s setup.')
-        if (server.managedConnectionId) throw new Error('This server is already connected through Ramu.')
-        const transport = server.transport
-        if (transport.type === 'stdio' && !isAbsolute(transport.command))
-          throw new Error(
-            'This command is relative to a provider’s folder. Add it as a local command with its full path.',
-          )
-        const cwd = project.root ?? setup.roots[0]?.path
-        if (transport.type === 'stdio' && !cwd) throw new Error('This project has no folder to run the command in.')
-        const connection = getMcpConnector().save({
+        const service = manager()
+        let key = first
+        let use: McpUse
+        if (typeof second === 'string') {
+          // Older apps import for one project, for the agents they name or the ones that have it.
+          const projectId = providers ? second : first
+          if (!providers) key = second
+          const declared = setupOf(projectId).setup.mcp.find((entry) => entry.key === key)
+          if (!declared) throw new Error('This server is no longer in your agents’ settings.')
+          use = { providers: providers ?? [...declared.providers], scope: { projectIds: [projectId], hostWide: false } }
+        } else {
+          use = second
+          const known = new Set(workspace.listProjects().map((project) => project.id))
+          if (use.scope.projectIds.some((projectId) => !known.has(projectId))) throw new Error('Unknown project.')
+        }
+        const server = importableServer(workspace, service, key)
+        const connection = service.save({
           name: server.name,
           serviceAccountId: 'default',
           enabled: true,
-          scope: { projectIds: [projectId], hostWide: false },
-          providers: providers ?? [...server.providers],
-          transport:
-            transport.type === 'http'
-              ? { type: 'http', url: transport.url, headerSecretRefs: {} }
-              : { type: 'stdio', command: transport.command, args: transport.args, cwd: cwd!, envSecretRefs: {} },
+          transport: server.transport,
+          ...use,
         })
-        if (sharing()[key] ?? transport.type === 'http')
-          workspace.setAppState(MCP_IMPORTS_KEY, {
-            ...workspace.getAppState<McpImports>(MCP_IMPORTS_KEY, {}),
-            [connection.id]: { key, wasShared: true, applied: false },
-          })
+        workspace.setAppState(MCP_IMPORTS_KEY, {
+          ...workspace.getAppState<McpImports>(MCP_IMPORTS_KEY, {}),
+          [connection.id]: { key, wasShared: false, applied: false, needs: server.needs },
+        })
         ctx.host.send('mcp:changed', {})
         return connection
       },
     },
+    /** Ends what was shared before importing existed. Nothing in the person's own files changes. */
+    'mcpConnectors.stopSharing': {
+      args: z.tuple([serverKey]),
+      run: (key: string) => {
+        admin()
+        workspace.setAppState(MCP_SHARING_KEY, stopSharing(sharing(), workspace, manager(), key))
+        ctx.host.send('mcp:changed', {})
+      },
+    },
+    'mcpConnectors.dismissNeed': {
+      args: z.tuple([id, z.string().min(1).max(200)]),
+      run: (connectionId: string, name: string) => {
+        admin()
+        const imports = workspace.getAppState<McpImports>(MCP_IMPORTS_KEY, {})
+        const entry = imports[connectionId]
+        if (!entry) return
+        workspace.setAppState(MCP_IMPORTS_KEY, {
+          ...imports,
+          [connectionId]: { ...entry, needs: (entry.needs ?? []).filter((need) => need !== name) },
+        })
+        ctx.host.send('mcp:changed', {})
+      },
+    },
     /** Sharing passes a server's own credentials to other providers' sessions, so only the host decides it. */
     'mcpConnectors.share': {
-      args: z.tuple([z.string().regex(/^[0-9a-f]{16}$/), z.boolean().nullable(), id.optional()]),
+      args: z.tuple([serverKey, z.boolean().nullable(), id.optional()]),
       run: (key: string, shared: boolean | null, projectId?: string) => {
         admin()
         workspace.setAppState(

@@ -9,6 +9,7 @@ import {
   type PluginListing,
 } from '@ramu/shared/plugins'
 import { installAsk, PluginReviews, type ReviewAsk } from '@ramu/shared/pluginReviews'
+import { pluginUseOf, pluginUseSummary } from '@ramu/shared/pluginUse'
 import { claudeCodeRows, type ClaudeCodePlugins } from '@ramu/shared/claudeCodePlugins'
 import {
   claudeCodePluginRemoval,
@@ -24,7 +25,8 @@ import { Button } from '@/components/desktop-button'
 import { Badge } from '@/components/ui/badge'
 import { ChipMenu } from '@/components/chip-menu'
 import { ChoiceChip, ChoiceChips } from '@/components/choice-group'
-import { useHost } from '../workspace/HostProvider'
+import { useHost, useHostConnection } from '../workspace/HostProvider'
+import { useHostPreferences } from '../connectors/hostLogins'
 import { useHostRuntime } from '../workspace/workspace'
 import { errorText } from '../lib/errors'
 import { t, useLanguage } from '../i18n'
@@ -73,7 +75,9 @@ export function BrowseSection({
 }) {
   useLanguage()
   const { invoke } = useHost()
+  const { offline } = useHostConnection()
   const { on } = useHostRuntime()
+  const config = useHostPreferences().providerBinaries
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState<BrowseKind>('all')
   const [category, setCategory] = useState<PluginCategory | 'all'>('all')
@@ -344,153 +348,177 @@ export function BrowseSection({
           </ChoiceChip>
         ))}
       </ChoiceChips>
-      {error && <Quiet alert>{error}</Quiet>}
-      {suggestions.length > 0 && !query && (
-        <>
-          <SectionTitle title={t('Suggested for your projects')} />
-          <ExtensionGrid label={t('Suggested for your projects')}>
-            {suggestions.map((entry) => (
-              <ExtensionItem
-                key={`${entry.projectId}:${entry.name}`}
-                name={entry.name}
-                subtitle={t('{project} has {file}', { project: entry.projectName, file: entry.file })}
-                badge={<TrustBadge trust={entry.trust} />}
-                onOpen={() => startInstall(entry.name)}
-                onAhead={() => reviews.ahead(askFor(entry.name))}
-                action={
-                  <>
-                    <Button size="sm" variant="secondary" onClick={() => startInstall(entry.name)}>
-                      {t('Review')}
-                    </Button>
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label={t('Dismiss {name}', { name: entry.name })}
-                      title={t('Dismiss')}
-                      onClick={() => dismiss(entry)}
-                    >
-                      <X size={13} aria-hidden />
-                    </Button>
-                  </>
-                }
-              />
-            ))}
-          </ExtensionGrid>
-        </>
-      )}
-      {mineShown.length > 0 && kind !== 'connector' && kind !== 'mcp' && kind !== 'skill' && (
-        <>
-          <SectionTitle title={t('Installed plugins')} count={mineShown.length} />
-          <ExtensionGrid label={t('Installed plugins')}>
-            {mineShown.map((entry) => (
-              <ExtensionItem
-                key={entry.id}
-                name={entry.name}
-                subtitle={entry.description}
-                muted={!entry.enabled}
-                selected={entry.id === openId}
-                badge={
-                  <span className="flex items-center gap-1.5">
-                    {entry.update && <Badge variant="secondary">{t('Update')}</Badge>}
-                    {!entry.enabled && <Badge variant="outline">{t('Off')}</Badge>}
-                    <TrustBadge trust={entry.trust} origin={shownOrigin(entry.origin, entry.claudeCodeId)} />
-                  </span>
-                }
-                onOpen={() => setOpenId(entry.id)}
-                menu={installedMenu(entry)}
-              />
-            ))}
-          </ExtensionGrid>
-        </>
-      )}
-      {claude && kind !== 'connector' && kind !== 'mcp' && kind !== 'skill' && (
-        <ClaudeCodeGroup
-          state={claude}
-          copies={installed}
-          query={query}
-          ramu={names}
-          reviews={reviews}
-          removing={!!removing}
-          onRemove={setRemoving}
-          load={load}
-        />
-      )}
-      <SectionTitle
-        title={query ? t('Results') : t('Catalogue')}
-        count={listings === null ? undefined : shown.length}
-      />
-      {listings === null ? (
-        <LoadingLine label={t('Loading the catalogue…')} />
-      ) : shown.length === 0 ? (
-        <Quiet>{query ? t('Nothing matches.') : t('Nothing in this category yet.')}</Quiet>
+      {offline ? (
+        <Quiet>{t('Reconnect to use these controls.')}</Quiet>
       ) : (
-        <ExtensionGrid label={t('Catalogue')}>
-          {shown.map((item) => (
-            <ExtensionItem
-              key={item.key}
-              name={item.name}
-              // A plugin's name reads as words, as its suggestion and details show it.
-              title={item.kind === 'plugin' ? undefined : item.title}
-              subtitle={item.refusal ?? item.description}
-              muted={!!item.refusal}
-              badge={
-                <span className="flex items-center gap-1.5">
-                  <span className="text-caption text-muted-foreground">{kindLabel(item)}</span>
-                  {item.trust && <TrustBadge trust={item.trust} />}
-                </span>
-              }
-              onOpen={() => openItem(item)}
-              menu={catalogueMenu(item)}
-              onAhead={
-                item.kind === 'plugin' && !item.installed && !item.refusal
-                  ? () => reviews.ahead(askFor(item.name))
-                  : undefined
-              }
-              action={
-                item.installed ? (
-                  <Badge variant="outline">{t('Installed')}</Badge>
-                ) : item.refusal ? undefined : (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    aria-label={t('Install {name}', { name: item.title })}
-                    onClick={() => openItem(item)}
-                  >
-                    {item.kind === 'connector' ? t('Sign in') : item.kind === 'mcp' ? t('Add') : t('Install')}
-                  </Button>
-                )
-              }
+        <>
+          {error && (
+            <div className="flex items-center justify-between gap-2 px-2 py-2" role="alert">
+              <span className="min-w-0 text-caption break-words text-bad">{error}</span>
+              <Button
+                size="xs"
+                variant="secondary"
+                onClick={() => {
+                  setError(null)
+                  setListings(null)
+                  load(true)
+                }}
+              >
+                {t('Try again')}
+              </Button>
+            </div>
+          )}
+          {suggestions.length > 0 && !query && (
+            <>
+              <SectionTitle title={t('Suggested for your projects')} />
+              <ExtensionGrid label={t('Suggested for your projects')}>
+                {suggestions.map((entry) => (
+                  <ExtensionItem
+                    key={`${entry.projectId}:${entry.name}`}
+                    name={entry.name}
+                    subtitle={t('{project} has {file}', { project: entry.projectName, file: entry.file })}
+                    badge={<TrustBadge trust={entry.trust} />}
+                    onOpen={() => startInstall(entry.name)}
+                    onAhead={() => reviews.ahead(askFor(entry.name))}
+                    action={
+                      <>
+                        <Button size="sm" variant="secondary" onClick={() => startInstall(entry.name)}>
+                          {t('Review')}
+                        </Button>
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={t('Dismiss {name}', { name: entry.name })}
+                          title={t('Dismiss')}
+                          onClick={() => dismiss(entry)}
+                        >
+                          <X size={13} aria-hidden />
+                        </Button>
+                      </>
+                    }
+                  />
+                ))}
+              </ExtensionGrid>
+            </>
+          )}
+          {mineShown.length > 0 && kind !== 'connector' && kind !== 'mcp' && kind !== 'skill' && (
+            <>
+              <SectionTitle title={t('Installed plugins')} count={mineShown.length} />
+              <ExtensionGrid label={t('Installed plugins')}>
+                {mineShown.map((entry) => (
+                  <ExtensionItem
+                    key={entry.id}
+                    name={entry.name}
+                    subtitle={pluginUseSummary(pluginUseOf(entry), config, projects, t)}
+                    muted={!entry.enabled}
+                    selected={entry.id === openId}
+                    badge={
+                      <span className="flex items-center gap-1.5">
+                        {entry.update && <Badge variant="secondary">{t('Update')}</Badge>}
+                        {!entry.enabled && <Badge variant="outline">{t('Off')}</Badge>}
+                        <TrustBadge trust={entry.trust} origin={shownOrigin(entry.origin, entry.claudeCodeId)} />
+                      </span>
+                    }
+                    onOpen={() => setOpenId(entry.id)}
+                    menu={installedMenu(entry)}
+                  />
+                ))}
+              </ExtensionGrid>
+            </>
+          )}
+          {claude && kind !== 'connector' && kind !== 'mcp' && kind !== 'skill' && (
+            <ClaudeCodeGroup
+              state={claude}
+              copies={installed}
+              query={query}
+              ramu={names}
+              projects={projects}
+              reviews={reviews}
+              removing={!!removing}
+              onRemove={setRemoving}
+              load={load}
             />
-          ))}
-        </ExtensionGrid>
-      )}
-      {review && (
-        <PluginReviewDialog
-          key={review.key}
-          ask={review}
-          reviews={reviews}
-          onCancel={() => setReview(null)}
-          onDone={(plugin) => {
-            setReview(null)
-            setSuggestions((list) => list.filter((entry) => entry.name !== plugin.name))
-            load()
-            setOpenId(plugin.id)
-          }}
-        />
-      )}
-      {removing && (
-        <PluginRemoveDialog removal={removing} onDone={() => removed(removing)} onCancel={() => setRemoving(null)} />
-      )}
-      {openPlugin && !review && !removing && (
-        <PluginDetail
-          plugin={openPlugin}
-          projects={projects}
-          reviews={reviews}
-          onReview={setReview}
-          onClose={() => setOpenId(null)}
-          onRemove={() => setRemoving(removalOf(openPlugin))}
-          onChanged={load}
-        />
+          )}
+          <SectionTitle title={query ? t('Results') : t('Catalogue')} count={shown.length} />
+          {listings === null ? (
+            <LoadingLine label={t('Loading the catalogue…')} />
+          ) : shown.length === 0 ? (
+            <Quiet>{query ? t('Nothing matches.') : t('Nothing in this category yet.')}</Quiet>
+          ) : (
+            <ExtensionGrid label={t('Catalogue')}>
+              {shown.map((item) => (
+                <ExtensionItem
+                  key={item.key}
+                  name={item.name}
+                  // A plugin's name reads as words, as its suggestion and details show it.
+                  title={item.kind === 'plugin' ? undefined : item.title}
+                  subtitle={item.refusal ?? item.description}
+                  muted={!!item.refusal}
+                  badge={
+                    <span className="flex items-center gap-1.5">
+                      <span className="text-caption text-muted-foreground">{kindLabel(item)}</span>
+                      {item.trust && <TrustBadge trust={item.trust} />}
+                    </span>
+                  }
+                  onOpen={() => openItem(item)}
+                  menu={catalogueMenu(item)}
+                  onAhead={
+                    item.kind === 'plugin' && !item.installed && !item.refusal
+                      ? () => reviews.ahead(askFor(item.name))
+                      : undefined
+                  }
+                  action={
+                    item.installed ? (
+                      <Badge variant="outline">{t('Installed')}</Badge>
+                    ) : item.refusal ? undefined : (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        aria-label={t('Install {name}', { name: item.title })}
+                        onClick={() => openItem(item)}
+                      >
+                        {item.kind === 'connector' ? t('Sign in') : item.kind === 'mcp' ? t('Add') : t('Install')}
+                      </Button>
+                    )
+                  }
+                />
+              ))}
+            </ExtensionGrid>
+          )}
+          {review && (
+            <PluginReviewDialog
+              key={review.key}
+              ask={review}
+              reviews={reviews}
+              projects={projects}
+              onCancel={() => setReview(null)}
+              onDone={(plugin) => {
+                setReview(null)
+                if (plugin) setSuggestions((list) => list.filter((entry) => entry.name !== plugin.name))
+                load()
+                if (plugin) setOpenId(plugin.id)
+              }}
+            />
+          )}
+          {removing && (
+            <PluginRemoveDialog
+              removal={removing}
+              onDone={() => removed(removing)}
+              onCancel={() => setRemoving(null)}
+            />
+          )}
+          {openPlugin && !review && !removing && (
+            <PluginDetail
+              plugin={openPlugin}
+              projects={projects}
+              reviews={reviews}
+              onReview={setReview}
+              onClose={() => setOpenId(null)}
+              onRemove={() => setRemoving(removalOf(openPlugin))}
+              onChanged={load}
+            />
+          )}
+        </>
       )}
     </div>
   )
