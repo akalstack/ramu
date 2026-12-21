@@ -16,11 +16,11 @@ import { ThreadFollowersChip, ThreadOriginChip } from './StartedThreads'
 import { ThreadCostLine, useThreadCostLine } from '../../../settings/Usage'
 import { useModelChoiceName } from '../../../settings/ModelChoice'
 import type { ThreadCost } from '@ramu/shared/usageCost'
-import type { AgentSettings } from '@ramu/shared/types'
+import type { AgentSettings, AgentTask } from '@ramu/shared/types'
 import { LoginBadge, useThreadLoginBadge } from '../../../models/LoginBadge'
 import { AGENT_HEADER_CLASS, GHOST_TEXT_BUTTON_CLASS } from '../styles'
 import { InSummary } from '../../../workspace/summarySlot'
-import { Row } from '../../../workspace/summaryParts'
+import { AgentRoster } from './AgentRoster'
 import { clearTitleMenu, publishTitleMenu } from '../../../workspace/titleMenuSlot'
 
 /** Below this width the summary card steps aside (see chat.css), so what it holds moves into the title menu. */
@@ -56,7 +56,10 @@ export function AgentHeader({
   readOnly = false,
   agentCount,
   agentsRunning,
-  agentsOpen,
+  agentTasks,
+  agentsLive,
+  onOpenAgent,
+  onStopAgent,
   onToggleAgents,
   onFind,
   taskId,
@@ -89,7 +92,10 @@ export function AgentHeader({
   /** Every helper the thread has had, and how many are at work now. */
   agentCount: number
   agentsRunning: number
-  agentsOpen: boolean
+  agentTasks: AgentTask[]
+  agentsLive: boolean
+  onOpenAgent: (agentId: string) => void
+  onStopAgent: (task: AgentTask) => void
   onToggleAgents: () => void
   onFind: () => void
   /** The chat's checkout, for Changes and Commit & push. */
@@ -307,14 +313,19 @@ export function AgentHeader({
               {login && <LoginBadge badge={login.badge} name={login.name} size={16} className="ml-auto" />}
             </p>
             <ThreadCostLine cost={cost} className="block px-0 pr-2 pb-1 pl-[34px] whitespace-normal" />
-            {agentCount > 0 && (
-              <Row icon={<Bot />} pressed={agentsOpen} onClick={onToggleAgents}>
-                <span className="min-w-0 truncate">{agentsLabel}</span>
-              </Row>
-            )}
             {!chat && <SessionCheckpointButton sessionId={sessionId} />}
           </>
         )}
+      </InSummary>
+      <InSummary slot="agents" shown={summary && agentCount > 0}>
+        <AgentRoster
+          inline
+          tasks={agentTasks}
+          live={agentsLive}
+          onOpen={(task) => onOpenAgent(task.agentId)}
+          onStop={onStopAgent}
+          readOnly={readOnly}
+        />
       </InSummary>
       <InSummary slot="goal" shown={summary}>
         {goal}
