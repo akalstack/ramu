@@ -71,13 +71,20 @@ function clippersOf(el: HTMLElement): HTMLElement[] {
   return clippers
 }
 
+/**
+ * Where a vertical track starts: under what floats over the container's top (a chat's title bar), which its scroll
+ * padding clears. The foot is not cut the same way: what floats there (a message box) leaves the bar free beside it.
+ */
+const trackStart = (el: HTMLElement, axis: Axis) =>
+  PAD_PX + (axis === 'y' ? parseFloat(getComputedStyle(el).scrollPaddingTop) || 0 : 0)
+
 function axisOf(el: HTMLElement, axis: Axis): ScrollAxis {
   const clientSize = axis === 'y' ? el.clientHeight : el.clientWidth
   return {
     scroll: Math.abs(axis === 'y' ? el.scrollTop : el.scrollLeft),
     scrollSize: axis === 'y' ? el.scrollHeight : el.scrollWidth,
     clientSize,
-    trackSize: clientSize - PAD_PX * 2,
+    trackSize: clientSize - trackStart(el, axis) - PAD_PX,
   }
 }
 
@@ -175,7 +182,7 @@ export function installFloatingScrollbars(): void {
     const box = vertical
       ? {
           left: left + el.clientWidth - BAR_PX.y,
-          top: top + PAD_PX + thumb.offset,
+          top: top + trackStart(el, axis) + thumb.offset,
           width: BAR_PX.y,
           height: thumb.size,
         }

@@ -6,6 +6,7 @@ import { formatKeys } from '../../../commands'
 import { createPortal } from 'react-dom'
 import { SELECTION_ACTION_CLASS } from '../styles'
 import { reportFeature } from '../../../telemetry'
+import { clearView } from '../../../lib/clearView'
 import { selectionPlace } from '../lib/selectionPlace'
 
 /** Selected chat text gets a split button: Quote into the message box, or Ask aside without touching the chat. */
@@ -42,7 +43,7 @@ export function SelectionActions({
           inChat: el.contains(range.commonAncestorContainer),
           message: message ? (message.matches('.user') ? 'user' : 'assistant') : null,
           rect: range.getBoundingClientRect(),
-          frame: el.getBoundingClientRect(),
+          frame: clearView(el),
         }),
       )
     }

@@ -24,6 +24,8 @@ import { notifyError } from './Notifications'
 import { UserMessage } from '../views/agent/components/UserMessage'
 import { RamuEventRow } from '../views/agent/components/RamuEventRow'
 import { ThreadMessageCard } from '../views/agent/components/StartedThreads'
+import { composerInset } from '../views/agent/lib/composerInset'
+import { COMPOSER_OVER_CLASS, UNDER_COMPOSER_CLASS } from '../views/agent/styles'
 import { offerThreadUndo } from '../sidebar/projects/threadUndo'
 
 /** A thread's parked start, kept current as the host changes it; null once its agent started or when it never waited. */
@@ -101,9 +103,9 @@ export function ParkedThreadView({ task, parked }: { task: Task; parked: ParkedT
       />
     )
   return (
-    <div className="parked-thread flex min-h-0 flex-1 flex-col" data-parked="">
-      <div className="min-h-0 flex-1 overflow-auto">
-        <div className="mx-auto flex w-full max-w-(--chat-column-width) flex-col px-4 py-6">
+    <div className="parked-thread relative flex min-h-0 flex-1 flex-col" data-parked="">
+      <div className={`min-h-0 flex-1 overflow-auto ${UNDER_COMPOSER_CLASS}`}>
+        <div className="mx-auto flex w-full max-w-(--chat-column-width) flex-col px-4 pt-6 pb-[calc(var(--composer-inset,0px)+24px)]">
           <ParkedMessage
             text={parked.prompt}
             from={parked.from}
@@ -138,7 +140,7 @@ export function ParkedThreadView({ task, parked }: { task: Task; parked: ParkedT
           ))}
         </div>
       </div>
-      <div className="flex-none pb-4">
+      <div ref={composerInset} className={`${COMPOSER_OVER_CLASS} pb-4`}>
         {parked.waiting.kind === 'room' && <HostNotes task={task} readOnly={false} />}
         <StartLimitNote settings={parked.settings} />
         <div className="mx-auto w-full max-w-(--chat-column-width) px-4 [&_.composer]:w-full">

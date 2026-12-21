@@ -102,16 +102,27 @@ export const AGENT_HEADER_CLASS =
   'agent-header [&_.path]:flex-1 [&:not(:has(>_:not(.grow)))]:hidden [&_.grow]:hidden [&_.state]:mr-auto [&_.small]:gap-1.5 [&_.small]:text-muted-foreground [&_>_*]:flex-none [&_>_*]:whitespace-nowrap flex items-center flex-none text-control min-w-0 justify-end h-auto min-h-[36px] p-[4px_10px_0] gap-1.5 flex-nowrap overflow-hidden pb-1'
 
 /**
- * The transcript's scrolling area and its reading column. The column is padded 12px above, rows 14px apart. The
- * fade at its foot is short, only softening the edge above the message box.
+ * A scroller whose message box lies over its foot (`COMPOSER_OVER_CLASS`): the scroller and its bar run to the bottom of
+ * the pane, and its content fades out over the 16px above the box, so nothing shows behind or under it. What is brought
+ * into view lands above the box. The scroller ends its content with `--composer-inset` of room and that fade.
  */
-export const TRANSCRIPT_VIEWPORT_CLASS =
-  'scroll-fade-y [--scroll-fade-b-size:16px] pl-6 pr-[calc(24px_+_var(--summary-inset,_0px))] outline-none focus-visible:shadow-[inset_0_0_0_1px_var(--line)]'
+export const UNDER_COMPOSER_CLASS =
+  'scroll-fade-y [--scroll-fade-mask:linear-gradient(to_bottom,transparent_0,#000_var(--scroll-fade-t,_0px),#000_calc(100%_-_var(--composer-inset,_0px)_-_16px),transparent_calc(100%_-_var(--composer-inset,_0px)))] scroll-pb-[var(--composer-inset,_0px)]'
+
+/**
+ * A message box laid over the foot of its conversation; its height goes to the scroller through `composerInset`. The
+ * empty space beside the box belongs to the conversation, which scrolls and takes presses there, while the gap around
+ * the box inside its column does not reach the faded text behind it.
+ */
+export const COMPOSER_OVER_CLASS =
+  "absolute inset-x-0 bottom-0 z-1 pointer-events-none [&>*]:pointer-events-auto before:absolute before:inset-y-0 before:inset-x-2.5 before:-z-1 before:mx-auto before:max-w-(--chat-column-width) before:pointer-events-auto before:content-['']"
+
+/** The transcript's scrolling area and its reading column. The column is padded 12px above, rows 14px apart. */
+export const TRANSCRIPT_VIEWPORT_CLASS = `${UNDER_COMPOSER_CLASS} pl-6 pr-[calc(24px_+_var(--summary-inset,_0px))] outline-none focus-visible:shadow-[inset_0_0_0_1px_var(--line)]`
 export const TRANSCRIPT_COLUMN_CLASS = 'transcript-col mx-auto max-w-[var(--chat-column-width)]'
 
-/** The strip under the transcript that holds a chat's message box. */
-export const COMPOSER_DOCK_CLASS =
-  'composer-dock [&_.error]:mb-1.5 [&_.error]:text-control flex-none p-[0_calc(16px_+_var(--chat-scrollbar-width,_0px))_10px_16px]'
+/** The strip over the transcript's foot that holds a chat's message box. */
+export const COMPOSER_DOCK_CLASS = `${COMPOSER_OVER_CLASS} composer-dock [&_.error]:mb-1.5 [&_.error]:text-control p-[0_calc(16px_+_var(--chat-scrollbar-width,_0px))_10px_16px]`
 
 /**
  * A row of the starting thread's transcript is laid out at its real size from its first frame. The scroller's rows
