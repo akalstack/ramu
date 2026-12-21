@@ -12,23 +12,22 @@ import {
   WifiOff,
   type LucideIcon,
 } from '../icons'
-import type { ForgeService, PullRequestStage, PullRequestSummary } from '@ramu/shared/types'
-import { pullRequestRef, pullRequestWaitingDetail } from '@ramu/shared/pullRequests'
-import { pullRequestStateOf } from '@ramu/shared/pullRequestState'
+import type { ForgeService, PullRequestSummary } from '@ramu/shared/types'
+import { pullRequestRef } from '@ramu/shared/pullRequests'
+import { pullRequestStatusOf, type PullRequestNextStep, type PullRequestStatusRow } from '@ramu/shared/pullRequestState'
 import {
   READINESS_WAITING,
-  readinessRows,
+  pullRequestReadiness,
   type ReadinessRow,
   type ReadinessTone,
 } from '@ramu/shared/pullRequestReadiness'
-import type { PullRequestNextStep } from '@ramu/shared/pullRequests'
 import { badgeText } from '@ramu/shared/countBadges'
 import { copyText } from '../runtime/feedback'
 import { diffCount } from '../runtime/pullRequestList'
 import { font, radius, space, useTheme } from '../theme'
 import { ago, useSay } from '../i18n'
 import { Card, Divider, T, paletteTone, iconRowDivider } from './ui'
-import { StateBadges } from './PullRequestParts'
+import { StateBadge } from './PullRequestParts'
 import { PullRequestOwners } from './PullRequestOwners'
 import { Glass } from './Glass'
 import { GlassButton } from './Screen'
@@ -66,33 +65,29 @@ function Dot() {
 }
 
 /**
- * A pull request's headline, in the order Ramu works on it: where it stands first (its stage, its checks), so the screen answers "what does it need" before anything else; then the title; then a
- * quiet line of who, which branches (each copies on tap), how big and when, for when the person needs them.
+ * A pull request's headline, in the order Ramu works on it: its one status first, so the screen answers "what does it need"
+ * before anything else; then the title; then a quiet line of who, which branches (each copies on tap), how big and when, for when the person needs them.
  */
 export function PullRequestHeadline({
   computerId,
-  pr,
+  row,
   service,
-  stage,
 }: {
   /** The host its people's pictures are fetched through. */
   computerId: string
-  pr: PullRequestSummary
+  /** The pull request with what its status is read from. */
+  row: PullRequestStatusRow
   service: ForgeService
-  stage: PullRequestStage
 }) {
   const say = useSay()
   const { c } = useTheme()
-  const waiting = pullRequestWaitingDetail(stage, pr.waiting, say)
+  const { pr } = row
   const sized = pr.additions !== undefined && pr.deletions !== undefined
   return (
     <View style={{ gap: space.s }}>
-      <StateBadges state={pullRequestStateOf(pr, {}, stage)} />
-      {waiting ? (
-        <T size={font.caption} tone="text2">
-          {waiting}
-        </T>
-      ) : null}
+      <View style={{ flexDirection: 'row' }}>
+        <StateBadge state={pullRequestStatusOf(row).badge} />
+      </View>
       <T size={font.heading} weight="600" selectable style={{ lineHeight: 24 }}>
         {pr.title}{' '}
         <T size={font.heading} weight="400" tone="text3">
@@ -183,9 +178,9 @@ function readinessIcon(row: ReadinessRow): LucideIcon {
 }
 
 /**
- * Where an open pull request stands, as the desktop's Overview leads with it: checks, reviews, merging and what is
- * unresolved, each a row that can open what it is about, then why it waits when there is nothing to do. The one action
- * sits in the bar at the bottom of the screen.
+ * Where an open pull request stands, as the desktop's Overview leads with it: what still holds it, each a row that can
+ * open what it is about, everything already in place on one line, then why it waits when there is nothing to do. The
+ * one action sits in the bar at the bottom of the screen.
  */
 export function PullRequestReadinessCard({
   pr,
@@ -207,9 +202,10 @@ export function PullRequestReadinessCard({
   if (pr.state !== 'open') return null
   const color = (tone: ReadinessTone) => c[paletteTone(tone)]
   const waiting = READINESS_WAITING[step]
+  const { open, settled } = pullRequestReadiness(pr, openThreads, say)
   return (
     <Card>
-      {readinessRows(pr, openThreads).map((row, index) => {
+      {open.map((row, index) => {
         const Icon = readinessIcon(row)
         const press = onRow?.(row.key)
         const extra = rowAction?.(row.key)
@@ -232,7 +228,7 @@ export function PullRequestReadinessCard({
             >
               <Icon size={16} color={color(row.tone)} />
               <T size={font.control} tone="text2" style={{ flex: 1 }}>
-                {say(row.text, row.values)}
+                {row.text}
               </T>
               {extra}
               {press ? <ChevronRight size={15} color={c.text2} /> : null}
@@ -240,6 +236,25 @@ export function PullRequestReadinessCard({
           </View>
         )
       })}
+      {settled.length ? (
+        <>
+          {open.length ? <Divider {...iconRowDivider(16)} /> : null}
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'flex-start',
+              gap: space.m,
+              paddingHorizontal: space.l,
+              paddingVertical: space.m,
+            }}
+          >
+            <CircleCheck size={16} color={color('ok')} style={{ marginTop: 1 }} />
+            <T size={font.control} tone="text2" style={{ flex: 1 }}>
+              {settled.join(' · ')}
+            </T>
+          </View>
+        </>
+      ) : null}
       {waiting ? (
         <>
           <Divider />

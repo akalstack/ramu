@@ -22,12 +22,10 @@ import { pullRequestGlyph, type PullRequestTone } from '@ramu/shared/pullRequest
 import {
   PULL_REQUEST_GLYPH_TONE,
   type PullRequestBadge,
-  type PullRequestState,
   type PullRequestStateIcon,
 } from '@ramu/shared/pullRequestState'
 import { cn } from 'cn'
 import { BADGE_SHAPE, TONE_TEXT as APP_TONE_TEXT, TONE_WASH, type Tone } from '@/components/tone'
-import { listChips } from './pullRequestChips'
 import { t } from '../i18n'
 
 /** Pull request tones are app tones; `muted` is the app's neutral. */
@@ -68,7 +66,6 @@ const STATE_ICON: Record<PullRequestStateIcon, typeof CircleX> = {
   updated: GitCommitHorizontal,
   running: CircleDot,
   failed: CircleX,
-  passed: CircleCheck,
   conflict: TriangleAlert,
   behind: ArrowDown,
   ready: GitMerge,
@@ -98,11 +95,11 @@ export function PullRequestIcon({
   tinted = false,
 }: {
   pr: Pick<PullRequestSummary, 'state' | 'draft'>
-  /** Its most urgent badge, when the row knows: its tone puts a dot on the shape while it needs attention. */
+  /** Its status, when the row knows: its tone puts a dot on the shape while it needs attention. */
   state?: PullRequestBadge | null
   size?: number
   className?: string
-  /** Draws the shape in its stage's colour instead of its state's, with no dot: a thread row's one sign of it. */
+  /** Draws the shape in its status' colour instead of its state's, with no dot: a row's one sign of it. */
   tinted?: boolean
 }) {
   const glyph = pullRequestGlyph(pr)
@@ -138,8 +135,8 @@ export function PullRequestIcon({
 const label = (badge: PullRequestBadge) => t(badge.label, badge.values)
 
 /**
- * One side of a pull request's state as a compact chip: 20px tall, a 12px mark, then the words at 11.5px, in a faint tint of its tone.
- * A list row, its detail header and the thread cards draw the same chip from the same shared state, so they read alike.
+ * A pull request's status as a compact chip: 20px tall, a 12px mark, then the words at 11.5px, in a faint tint of its tone.
+ * Its detail header and the thread cards draw the same chip from the same shared status, so they read alike.
  */
 export function StateBadge({
   state,
@@ -181,54 +178,7 @@ export function StateBadge({
   )
 }
 
-/** Every badge a pull request has, in the shared order, wrapping where the header is narrow: a detail header's state. */
-export function StateBadges({ state, className }: { state: PullRequestState; className?: string }) {
-  return (
-    <span className={cn('inline-flex flex-wrap items-center gap-1.5', className)}>
-      {state.badges.map((badge) => (
-        <StateBadge key={badge.key} state={badge} />
-      ))}
-    </span>
-  )
-}
-
-/**
- * A list row's state: at most two chips (conflicts or failed checks, then review, then ready to merge; Open is left
- * out as the row's own mark says it) and the rest as a "+N" chip. Its tooltip names every badge, as the detail shows
- * them all.
- */
-export function ListStateBadges({
-  state,
-  title,
-  className,
-}: {
-  state: PullRequestState
-  /** What it waits on, added to the tooltip. */
-  title?: string
-  className?: string
-}) {
-  const { shown, extra } = listChips(state)
-  const tip = [title, ...state.badges.map(label)].filter(Boolean).join(' · ')
-  if (!shown.length && !extra.length) return null
-  return (
-    <span className={cn('inline-flex min-w-0 items-center gap-1', className)} title={tip}>
-      {shown.map((badge, index) => (
-        <StateBadge key={badge.key} state={badge} className={index ? 'min-w-0 flex-shrink' : undefined} />
-      ))}
-      {extra.length > 0 && (
-        <span
-          data-pr-more=""
-          title={extra.map(label).join(' · ')}
-          className={cn(BADGE_SHAPE, 'min-w-5 justify-center bg-fill font-medium tabular-nums text-muted-foreground')}
-        >
-          +{extra.length}
-        </span>
-      )}
-    </span>
-  )
-}
-
-/** A badge as its mark and one coloured word, where a row has no room for a badge: the same words and colour. */
+/** A status as its mark and coloured words with no fill, where a list repeats it row after row: the same words and colour. */
 export function StateWord({
   state,
   title,

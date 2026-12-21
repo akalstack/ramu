@@ -5,7 +5,7 @@ import { supportsPullRequest, threadStatusChoices } from '@ramu/shared/pullReque
 import { ownComment } from '@ramu/shared/pullRequestThreadWrites'
 import type { ForgeService, PullRequestComment, PullRequestThread, PullRequestWrite } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
-import { Textarea } from '@/components/ui/textarea'
+import { Textarea } from '@/components/desktop-input'
 import { cn } from 'cn'
 import { Menu, timeAgo } from '../Menu'
 import { t, useLanguage } from '../i18n'
@@ -170,14 +170,13 @@ export function ReviewThread({
           aria-label={t('Edit comment')}
           autoFocus
           onChange={(event) => setEditing({ id: comment.id, body: event.target.value })}
-          className="min-h-20"
+          className="min-h-20!"
         />
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" size="sm" disabled={changing} onClick={() => setEditing(null)}>
+          <Button variant="ghost" disabled={changing} onClick={() => setEditing(null)}>
             {t('Cancel')}
           </Button>
           <Button
-            size="sm"
             variant="default"
             disabled={changing || !editing.body.trim() || editing.body === comment.body}
             onClick={() =>

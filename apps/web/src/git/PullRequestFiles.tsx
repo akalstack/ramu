@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronRight, ChevronsDownUp, ChevronsUpDown, MessageSquare, Plus, Trash2, WrapText } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { SearchField } from '@/components/search-field'
-import { Textarea } from '@/components/ui/textarea'
+import { Textarea } from '@/components/desktop-input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import type {
   ForgeService,
@@ -127,16 +127,10 @@ export function NewCommitsChip({ commits }: { commits: NewCommits }) {
   return (
     <span
       role="status"
-      className="inline-flex h-[26px] flex-none items-center gap-1.5 rounded-(--radius-s) bg-fill pl-2.5 text-control text-foreground"
+      className="inline-flex h-7 flex-none items-center gap-1.5 rounded-(--radius-control) bg-fill pr-0.5 pl-2.5 text-control text-foreground"
     >
       {newCommitsText(commits.count)}
-      <Button
-        size="sm"
-        variant="secondary"
-        className="h-[22px]"
-        disabled={commits.loading}
-        onClick={() => void commits.load()}
-      >
+      <Button size="sm" variant="ghost" disabled={commits.loading} onClick={() => void commits.load()}>
         {commits.loading ? t('Loading…') : t('Load')}
       </Button>
     </span>
@@ -730,9 +724,9 @@ export function PullRequestFiles({
           <div role="group" aria-label={t('Diff view')} className="flex items-center gap-0.5">
             <Button
               variant="ghost"
-              size="icon-xs"
+              size="icon-sm"
               aria-pressed={wrap}
-              className={cn(ICON_BUTTON_CLASS, 'aria-pressed:bg-hover aria-pressed:text-foreground')}
+              className="aria-pressed:bg-hover aria-pressed:text-foreground"
               aria-label={wrap ? t('Stop wrapping long lines') : t('Wrap long lines')}
               title={wrap ? t('Stop wrapping long lines') : t('Wrap long lines')}
               onClick={toggleWrap}
@@ -741,8 +735,7 @@ export function PullRequestFiles({
             </Button>
             <Button
               variant="ghost"
-              size="icon-xs"
-              className={ICON_BUTTON_CLASS}
+              size="icon-sm"
               aria-label={allOpen ? t('Collapse all files') : t('Expand all files')}
               title={allOpen ? t('Collapse all files') : t('Expand all files')}
               onClick={() => setClosed(allOpen ? new Set(list.map((file) => file.path)) : new Set())}
@@ -966,7 +959,7 @@ export function FinishReview({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         render={
-          <Button size="sm" variant={pending.length ? 'default' : 'secondary'} className="h-[26px]">
+          <Button variant={pending.length ? 'default' : 'secondary'}>
             <MessageSquare size={13} />
             {t('Finish review')}
             {pending.length ? <span className="tabular-nums">· {pending.length}</span> : null}
@@ -984,7 +977,7 @@ export function FinishReview({
             }
           }}
           placeholder={t('Leave a comment')}
-          className="min-h-20 text-control"
+          className="min-h-20!"
           autoFocus
         />
         <div role="radiogroup" aria-label={t('Review')} className="flex flex-col gap-1">
@@ -1069,10 +1062,10 @@ export function FinishReview({
               {t(verdict === 'request-changes' ? 'GitHub needs a comment to request changes.' : 'Add a comment first.')}
             </p>
           )}
-          <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
+          <Button variant="ghost" onClick={() => setOpen(false)}>
             {t('Cancel')}
           </Button>
-          <Button size="sm" disabled={busy || wordless || unseen} onClick={() => void submit()}>
+          <Button variant="default" disabled={busy || wordless || unseen} onClick={() => void submit()}>
             {busy ? t('Submitting…') : t('Submit review')}
           </Button>
         </div>

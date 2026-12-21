@@ -64,7 +64,6 @@ function loadRow() {
         '../icons': {
           Check: 'Check',
           X: 'X',
-          TriangleAlert: 'TriangleAlert',
           MessageSquare: 'MessageSquare',
           MessagesSquare: 'MessagesSquare',
         },
@@ -74,7 +73,7 @@ function loadRow() {
           radius: { s: 4, full: 99 },
           space: { s: 8, m: 12, l: 16 },
           useRowHeight: (base) => base,
-          useTheme: () => ({ c: { text3: 'text3', bad: 'bad' } }),
+          useTheme: () => ({ c: { text3: 'text3', bad: 'bad', warn: 'warn' } }),
         },
         '../i18n': {
           ago: (at) => (at === 4500 ? '5m' : '2h'),
@@ -140,6 +139,8 @@ const entry = {
 const draw = (extra = {}) =>
   loadRow().PullRequestListRow({ row: entry, elsewhere: 0, onOpen() {}, onMenu() {}, ...extra })
 
+const statusIn = (nodes) => nodes.filter((n) => n.type === 'StateBadge').map((n) => n.props.state.label)
+
 test('PullRequestListRow lays out title and age, repository line, then the facts line', () => {
   const tree = draw({ stack: { position: 2, total: 2 } })
   assert.equal(tree.type, 'Pressable')
@@ -153,18 +154,27 @@ test('PullRequestListRow lays out title and age, repository line, then the facts
   assert.ok(text(nodes).includes('ramu #42'))
   assert.ok(text(nodes).includes('ana · Stack 2/2'))
   assert.ok(nodes.some((n) => n.type === 'CommentAvatar' && n.props.name === 'ana'))
-  // Line 3: status pills (never the lifecycle one), reviewers, threads, linked thread and the diff.
-  const pills = nodes.filter((n) => n.type === 'StateBadge').map((n) => n.props.state.label)
-  assert.deepEqual(pills, ['Checks failed', 'Changes requested'])
+  // Line 3: its one status, reviewers, threads, linked thread and the diff.
+  assert.deepEqual(statusIn(nodes), ['Checks failed'])
   assert.ok(
     nodes.some((n) => n.type?.name === 'ReviewerFace' && n.props.login === 'bo' && n.props.state === 'approved'),
   )
   assert.ok(nodes.some((n) => n.type === 'MessageSquare'))
   assert.ok(nodes.some((n) => n.type === 'MessagesSquare'))
   assert.ok(text(nodes).includes('+120') && text(nodes).includes('−45'))
-  // Colour sits on the lead mark and the pills, not on the title.
+  // Colour sits on the lead mark and the badge, not on the title.
   assert.equal(title.props.tone, undefined)
-  assert.ok(nodes.some((n) => n.type === 'PullRequestGlyph'))
+  assert.equal(nodes.find((n) => n.type === 'PullRequestGlyph').props.color, 'bad')
+})
+
+test('PullRequestListRow leaves out the status its section heading already says', () => {
+  const ready = {
+    ...entry,
+    stage: 'ready',
+    pr: { ...entry.pr, checks: 'success', reviewDecision: 'approved', openThreads: 0 },
+  }
+  assert.deepEqual(statusIn(flat(draw({ row: ready }))), ['Ready to merge'])
+  assert.deepEqual(statusIn(flat(draw({ row: ready, section: 'ready' }))), [])
 })
 
 test('PullRequestListRow hides a fact whose data is missing or switched off', () => {
@@ -196,10 +206,9 @@ test('PullRequestListRow hides a fact whose data is missing or switched off', ()
   assert.ok(!text(quiet).includes('+120'))
 })
 
-test('PullRequestListRow marks a conflicting open pull request with the alert shape and the age that counts', () => {
+test('PullRequestListRow says a conflict in its badge and shows the age that counts', () => {
   const conflict = flat(draw({ row: { ...entry, pr: { ...entry.pr, mergeable: 'conflicts' } } }))
-  assert.ok(conflict.some((n) => n.type === 'TriangleAlert'))
-  assert.ok(!conflict.some((n) => n.type === 'PullRequestGlyph'))
+  assert.deepEqual(statusIn(conflict), ['Has conflicts'])
   const replied = flat(
     draw({
       row: {

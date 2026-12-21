@@ -39,7 +39,7 @@ function loadHeadline(chats) {
         },
         '../i18n': { ago: () => '2h', useSay: () => say },
         './ui': { T: 'T', iconRowDivider: () => ({}) },
-        './PullRequestParts': { StateBadges: 'StateBadges' },
+        './PullRequestParts': { StateBadge: 'StateBadge' },
         './PullRequestOwners': { PullRequestOwners: 'PullRequestOwners' },
         './StatusGlyph': { StatusGlyph: 'StatusGlyph' },
         'react/jsx-runtime': require('react/jsx-runtime'),
@@ -89,17 +89,18 @@ const pr = {
   labels: ['ui'],
 }
 
-const render = (chats, props = {}) =>
-  loadHeadline(chats)({ pr, service: 'github', stage: 'ready', computerId: 'mac', threadTaskId: 't1', ...props })
+const render = (chats, row = {}) =>
+  loadHeadline(chats)({ row: { pr, stage: 'ready', ...row }, service: 'github', computerId: 'mac' })
 
-test('the headline leads with every side of its state, then the title, then quiet details', () => {
+const statusOf = (tree) =>
+  deep(tree)
+    .filter((n) => n.type === 'StateBadge')
+    .map((n) => n.props.state.label)
+
+test('the headline leads with its one status, then the title, then quiet details', () => {
   const tree = render([])
   const [status, title, details] = tree.props.children.filter(Boolean)
-  const badges = deep(status).find((n) => n.type === 'StateBadges').props.state.badges
-  assert.deepEqual(
-    badges.map((badge) => badge.label),
-    ['Open', 'Checks passed', 'Ready to merge'],
-  )
+  assert.deepEqual(statusOf(status), ['Ready to merge'])
   // The title keeps text selection and carries its number quietly.
   assert.equal(title.props.selectable, true)
   assert.equal(text(title), 'Polish pull requests #42')
@@ -125,12 +126,7 @@ test('a branch in the details copies itself on tap and says so to a screen reade
   assert.equal(pressable.props.accessibilityLabel, 'Copy branch feat/pr')
 })
 
-test('a pull request in several states at once shows each once, its checks among them', () => {
+test('a pull request held by several things at once still shows one status, the one to act on first', () => {
   const failing = { ...pr, checks: 'failure', mergeable: 'conflicts', reviewDecision: 'changes-requested' }
-  const status = render([], { stage: 'conflicts', pr: failing }).props.children[0]
-  const badges = deep(status).find((n) => n.type === 'StateBadges').props.state.badges
-  assert.deepEqual(
-    badges.map((badge) => badge.key),
-    ['open', 'changes-requested', 'checks-failed', 'conflicts'],
-  )
+  assert.deepEqual(statusOf(render([], { stage: 'conflicts', pr: failing })), ['Has conflicts'])
 })

@@ -1,19 +1,27 @@
 import type { ForgeService, PullRequestSummary, ReviewVerdict } from './types'
 import { supportsPullRequest, VERDICT_CAPABILITY } from './pullRequestSupport'
-import type { PullRequestNextStep } from './pullRequests'
+import { awaitsReview, isApproval, pullRequestStatusOf, type PullRequestNextStep } from './pullRequestState'
+import { pullRequestWaitingLine } from './pullRequests'
 
 export type ReadinessTone = 'ok' | 'warn' | 'bad' | 'muted'
 
-/** One line of where an open pull request stands: an English copy key with its values, and how it reads. */
+/** One thing an open pull request still waits for, worded for the person looking. */
 export interface ReadinessRow {
   key: 'checks' | 'review' | 'merge' | 'conversations'
   tone: ReadinessTone
   text: string
-  values?: Record<string, string | number>
+}
+
+/** What stands between an open pull request and merging, and what no longer does. */
+export interface PullRequestReadiness {
+  /** Shown in full, what is broken first. */
+  open: ReadinessRow[]
+  /** Short words for one line, such as "Checks passed · Approved by ana · No conflicts". */
+  settled: string[]
 }
 
 /** The person reviewed it and it is still not decided. Only an approval or requested changes decide on the service. */
-export const YOU_REVIEWED: Record<ReviewVerdict, string> = {
+const YOU_REVIEWED: Record<ReviewVerdict, string> = {
   comment: 'You reviewed with comments · still needs an approval',
   approve: 'You approved · still needs another approval',
   'approve-with-suggestions': 'You approved with suggestions · still needs another approval',
@@ -21,52 +29,74 @@ export const YOU_REVIEWED: Record<ReviewVerdict, string> = {
   reject: 'You voted to reject',
 }
 
+const TONE_ORDER: readonly ReadinessTone[] = ['bad', 'warn', 'muted', 'ok']
+
+type Translate = (key: string, values?: Record<string, string | number>) => string
+
+/** The review line: who asked for changes and who approved, else who is still asked, else that none is needed. */
+function reviewReadiness(pr: PullRequestSummary, t: Translate): ReadinessRow {
+  const row = (tone: ReadinessTone, text: string): ReadinessRow => ({ key: 'review', tone, text })
+  const names = (list: string[]) => list.join(', ')
+  const approvedBy = pr.approvedBy ?? []
+  const mine = pr.group === 'mine'
+  if (pr.reviewDecision === 'changes-requested') {
+    const by = pr.changesRequestedBy?.length
+      ? t('Changes requested by {0}', { 0: names(pr.changesRequestedBy) })
+      : t('Changes requested')
+    const approved = approvedBy.length ? t('approved by {0}', { 0: names(approvedBy) }) : ''
+    return row(mine ? 'warn' : 'muted', [by, approved].filter(Boolean).join(' · '))
+  }
+  if (pullRequestStatusOf({ pr, stage: 'review-required' }).key === 'needs-review')
+    return row('warn', t('Review requested'))
+  const waits = awaitsReview(pr)
+  if (!mine && pr.viewerReview?.current && (waits || !isApproval(pr.viewerReview.verdict)))
+    return row('muted', t(YOU_REVIEWED[pr.viewerReview.verdict]))
+  if (waits) {
+    // Conversations have their own row, so they are not said here a second time.
+    const line = pr.waiting ? pullRequestWaitingLine({ ...pr.waiting, conversations: 0 }, t) : ''
+    const asked = pr.requestedReviewers.length
+      ? t('Waiting on review from {0}', { 0: names(pr.requestedReviewers) })
+      : t('Waiting on review')
+    return row('muted', line ? line[0]!.toUpperCase() + line.slice(1) : asked)
+  }
+  if (approvedBy.length) return row('ok', t('Approved by {0}', { 0: names(approvedBy) }))
+  return row('ok', pr.reviewDecision === 'approved' ? t('Approved') : t('No review required'))
+}
+
 /**
- * Where an open pull request stands, as GitHub's Overview leads with it: checks, reviews, whether it merges cleanly
- * and what is still unresolved. Copy keys are the desktop's, so both read the same.
+ * Where an open pull request stands: only what still holds it is a row of its own, and everything already in place
+ * folds into one line. Both apps draw this, so neither says a wait the other does not.
  */
-export function readinessRows(pr: PullRequestSummary, openThreads: number): ReadinessRow[] {
-  const checks: ReadinessRow =
-    pr.checks === 'success'
-      ? { key: 'checks', tone: 'ok', text: 'All checks passed' }
-      : pr.checks === 'failure'
-        ? { key: 'checks', tone: 'bad', text: 'Checks failed' }
-        : pr.checks === 'pending'
-          ? { key: 'checks', tone: 'warn', text: 'Checks running' }
-          : { key: 'checks', tone: 'muted', text: 'No checks' }
-  const review: ReadinessRow =
-    pr.reviewDecision === 'approved'
-      ? { key: 'review', tone: 'ok', text: 'Approved' }
-      : pr.reviewDecision === 'changes-requested'
-        ? { key: 'review', tone: 'warn', text: 'Changes requested' }
-        : pr.group !== 'mine' && pr.viewerReview?.current
-          ? { key: 'review', tone: 'muted', text: YOU_REVIEWED[pr.viewerReview.verdict] }
-          : // Worded as the stage badge above it reads, so the screen never says the same wait two ways.
-            pr.group === 'review'
-            ? { key: 'review', tone: 'warn', text: 'Review requested' }
-            : pr.requestedReviewers.length
-              ? {
-                  key: 'review',
-                  tone: 'muted',
-                  text: 'Waiting on review from {0}',
-                  values: { 0: pr.requestedReviewers.join(', ') },
-                }
-              : { key: 'review', tone: 'muted', text: 'Waiting on review' }
-  // Not known yet (the service is still working it out, or does not say) leaves the line out rather than saying nothing.
-  const merge: ReadinessRow | null =
-    pr.mergeable === 'conflicts'
-      ? { key: 'merge', tone: 'bad', text: 'Has conflicts with its base branch' }
-      : pr.mergeable === 'behind'
-        ? { key: 'merge', tone: 'warn', text: 'Behind its base branch' }
-        : pr.mergeable === 'blocked'
-          ? { key: 'merge', tone: 'warn', text: 'Blocked by the branch rules' }
-          : pr.mergeable === 'clean'
-            ? { key: 'merge', tone: 'ok', text: 'No conflicts with its base branch' }
-            : null
-  const conversations: ReadinessRow = openThreads
-    ? { key: 'conversations', tone: 'warn', text: '{0} unresolved conversations', values: { 0: openThreads } }
-    : { key: 'conversations', tone: 'ok', text: 'All conversations resolved' }
-  return merge ? [checks, review, merge, conversations] : [checks, review, conversations]
+export function pullRequestReadiness(pr: PullRequestSummary, openThreads: number, t: Translate): PullRequestReadiness {
+  const mine = pr.group === 'mine'
+  const rows: ReadinessRow[] = [
+    pr.checks === 'failure'
+      ? { key: 'checks', tone: 'bad', text: t('Checks failed') }
+      : pr.checks === 'pending'
+        ? { key: 'checks', tone: 'muted', text: t('Checks running') }
+        : { key: 'checks', tone: 'ok', text: pr.checks ? t('Checks passed') : t('No checks') },
+    reviewReadiness(pr, t),
+  ]
+  if (pr.mergeable === 'conflicts')
+    rows.push({ key: 'merge', tone: 'bad', text: t('Has conflicts with its base branch') })
+  else if (pr.mergeable === 'behind')
+    rows.push({ key: 'merge', tone: mine ? 'warn' : 'muted', text: t('Behind its base branch') })
+  else if (pr.mergeable === 'clean') rows.push({ key: 'merge', tone: 'ok', text: t('No conflicts') })
+  if (openThreads)
+    rows.push({
+      key: 'conversations',
+      tone: mine ? 'warn' : 'muted',
+      text: openThreads === 1 ? t('1 unresolved conversation') : t('{0} unresolved conversations', { 0: openThreads }),
+    })
+  else rows.push({ key: 'conversations', tone: 'ok', text: t('No open conversations') })
+  const open = rows.filter((row) => row.tone !== 'ok')
+  // A service says "blocked" while checks or review hold it too, so it is news only when nothing else explains it.
+  if (pr.mergeable === 'blocked' && !open.length)
+    open.push({ key: 'merge', tone: 'muted', text: t('Blocked by the branch rules') })
+  return {
+    open: open.sort((a, b) => TONE_ORDER.indexOf(a.tone) - TONE_ORDER.indexOf(b.tone)),
+    settled: rows.filter((row) => row.tone === 'ok').map((row) => row.text),
+  }
 }
 
 /** The action each next step offers, as an English copy key; waiting steps offer none. */
@@ -92,6 +122,7 @@ export const READINESS_WAITING: Partial<Record<PullRequestNextStep, string>> = {
   'send-replies': 'Replies are drafted below, waiting for you to check and send them.',
   'wait-checks': 'Waiting for checks to finish.',
   'wait-review': 'Waiting for a review.',
+  'wait-author': 'Waiting for its author.',
   'wait-agent': 'An agent is working on the feedback.',
 }
 
