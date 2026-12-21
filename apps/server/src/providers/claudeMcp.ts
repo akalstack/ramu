@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { AgentScope } from '@ramu/shared/types'
+import { reservedServerName } from '../agent/ownServers'
 import { discoverMcpServers, type DiscoveredMcpServer } from '../context'
 
 /** Claude local MCP entries are keyed by the original project path, not a task's worktree path. */
@@ -25,8 +26,7 @@ export function claudeMcpServers(
     if (!entries || typeof entries !== 'object' || Array.isArray(entries)) continue
     for (const [name, server] of Object.entries(entries)) {
       if (
-        name === 'ramu' ||
-        name === 'shared_mcp' ||
+        reservedServerName(name) ||
         (Array.isArray(disabled) && disabled.includes(name)) ||
         Object.hasOwn(local, name) ||
         !server ||
@@ -40,7 +40,7 @@ export function claudeMcpServers(
   return {
     ...discoverMcpServers(
       { cwd: scope.cwd, additionalDirs: [...scope.additionalDirs, ...scope.covers, ...configDirs], covers: [] },
-      ['ramu', 'shared_mcp'],
+      reservedServerName,
     ),
     ...local,
   }
