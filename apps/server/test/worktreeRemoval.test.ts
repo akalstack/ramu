@@ -14,7 +14,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { finishRemovals, removalsSettled, removeWorktree } from '../src/workspace/worktreeRemoval'
+import { deleteTree, finishRemovals, removalsSettled, removeWorktree } from '../src/workspace/worktreeRemoval'
 
 let tmp: string
 let repo: string
@@ -140,5 +140,16 @@ describe('removing a worktree', () => {
     expect(existsSync(old)).toBe(false)
     expect(existsSync(fresh)).toBe(true)
     expect(existsSync(join(full, 'note'))).toBe(true)
+  })
+})
+
+describe('deleteTree', () => {
+  it('deletes nested folders including an .asar file, and a path already gone', async () => {
+    const dir = join(tmp, 'electron', 'Resources')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'default_app.asar'), 'x')
+    await deleteTree(join(tmp, 'electron'))
+    expect(existsSync(join(tmp, 'electron'))).toBe(false)
+    await expect(deleteTree(join(tmp, 'electron'))).resolves.toBeUndefined()
   })
 })
