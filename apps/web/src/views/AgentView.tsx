@@ -30,7 +30,7 @@ import { MarkdownLinks } from '../chat/MarkdownText'
 import { ThreadAgents } from './agent/lib/threadAgents'
 import { Archive, CheckCircle2, RotateCcw } from '@/icons'
 import { timeAgo } from '../Menu'
-import { t as translate, useLanguage } from '../i18n'
+import { formatLocale, t as translate, useLanguage } from '../i18n'
 import { Button } from '@/components/desktop-button'
 import { reportedStop } from '@ramu/shared/chat/turnResult'
 import { TranscriptList } from './agent/components/TranscriptList'
@@ -1750,34 +1750,41 @@ export const AgentView = memo(function AgentView({
                     {/* Above the tray, which sits on the message box: between the two it was drawn over. */}
                     {doneNote && (
                       // A done thread holds automatic turns; sending a message or Reopen continues it.
-                      <div className="mx-auto mb-2 flex w-full max-w-(--chat-column-width) items-center gap-2 px-4 text-control text-muted-foreground">
-                        <CheckCircle2 size={14} className="flex-none text-muted-foreground" />
-                        <span className="min-w-0 flex-1 truncate">
-                          {inChat ? translate('This chat is done.') : translate('This thread is done.')}{' '}
-                          <span className="text-muted-foreground">{timeAgo(threadDoneAt)}</span>
-                          {queued.length > 0 && (
-                            <>
-                              {' · '}
-                              {translate('{count} queued messages held', { count: queued.length })}
-                            </>
-                          )}
-                        </span>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() =>
-                            void act(() =>
-                              ws.changeThread(
-                                session!.taskId,
-                                { doneAt: null },
-                                () => invoke('tasks.done', session!.taskId, false),
-                                `${session!.taskId}:done`,
-                              ),
-                            )
-                          }
+                      <div className="mx-auto mb-2 w-full max-w-(--chat-column-width) px-1">
+                        <div
+                          role="status"
+                          className="flex min-h-9 items-center gap-2 rounded-lg border border-border bg-muted/40 py-1 pr-1 pl-3 text-control text-muted-foreground"
                         >
-                          <RotateCcw size={14} /> {translate('Reopen')}
-                        </Button>
+                          <CheckCircle2 size={14} className="flex-none" />
+                          <span
+                            className="min-w-0 flex-1 truncate"
+                            title={new Date(threadDoneAt).toLocaleString(formatLocale())}
+                          >
+                            {translate('Done · {time}', { time: timeAgo(threadDoneAt) })}
+                            {queued.length > 0 && (
+                              <>
+                                {' · '}
+                                {translate('{count} queued messages held', { count: queued.length })}
+                              </>
+                            )}
+                          </span>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              void act(() =>
+                                ws.changeThread(
+                                  session!.taskId,
+                                  { doneAt: null },
+                                  () => invoke('tasks.done', session!.taskId, false),
+                                  `${session!.taskId}:done`,
+                                ),
+                              )
+                            }
+                          >
+                            <RotateCcw size={14} /> {translate('Reopen')}
+                          </Button>
+                        </div>
                       </div>
                     )}
                     {/* An approval waits above the message box, where Enter, A and Esc answer it and typing redirects. */}
