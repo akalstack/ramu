@@ -24,11 +24,7 @@ export function ThreadQuestionCard({ event }: { event: ThreadQuestionEvent }) {
   const first = questionPreview(event.request.dependsOn || event.request.questions[0]?.question || '')
   const provider = leadProvider(useWorkspace().task(event.taskId))
   return (
-    <TranscriptCard
-      label={t('{0} asks', { 0: event.title })}
-      wash={event.open ? 'need' : null}
-      data-thread-question={event.open ? 'open' : 'closed'}
-    >
+    <TranscriptCard label={t('{0} asks', { 0: event.title })} data-thread-question={event.open ? 'open' : 'closed'}>
       <CardHeader
         icon={<ShieldQuestion />}
         muted={!event.open}
