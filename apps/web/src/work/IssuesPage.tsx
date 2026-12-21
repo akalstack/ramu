@@ -35,7 +35,7 @@ import { ChipMenu } from '@/components/chip-menu'
 import { StatusGlyph } from '@/components/status-glyph'
 import { DeviceIcon } from '@/components/device-icon'
 import { Combobox } from '@/components/combobox'
-import { CHIP_CLASS } from '@/components/button-classes'
+import { TOOLBAR_CONTROL_CLASS } from '@/components/button-classes'
 import { t, useLanguage } from '../i18n'
 import { timeAgo } from '../Menu'
 import { useComputers } from '../workspace/computers'
@@ -44,7 +44,7 @@ import { useWorkspace } from '../workspace/workspace'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { queryInvokerFor } from '../git/hostQuery'
 import { showPullRequest, useOpenPullRequestRows } from '../git/PullRequestsPage'
-import { pullRequestStageBadge, pullRequestStateOf, type PullRequestState } from '@ramu/shared/pullRequestState'
+import { pullRequestStageBadge, pullRequestStatusOf } from '@ramu/shared/pullRequestState'
 import { PullRequestIcon, StateWord } from '../git/PullRequestIcon'
 import { keptPullRequestRead } from '../git/keptPullRequests'
 import { useHostThreads, type HostThreads } from './hostThreads'
@@ -381,7 +381,7 @@ export function IssuesPage() {
                     label={t('Identity')}
                     value={shownIdentity}
                     onChange={setIdentity}
-                    className={cn(CHIP_CLASS, 'max-w-32')}
+                    className={cn(TOOLBAR_CONTROL_CLASS, 'max-w-32')}
                     options={[
                       { value: ALL, label: t('All identities') },
                       ...identityNames.map((name) => ({ value: name, label: name })),
@@ -395,7 +395,7 @@ export function IssuesPage() {
                     searchPlaceholder={t('Search projects')}
                     value={project}
                     onChange={setProject}
-                    className={cn(CHIP_CLASS, 'max-w-44')}
+                    className={cn(TOOLBAR_CONTROL_CLASS, 'max-w-44')}
                     options={[
                       { value: ALL, label: t('All projects') },
                       ...projects.map((name) => ({ value: name, label: name })),
@@ -668,7 +668,7 @@ function IssueView({
                 title={`#${pr.number} ${pr.title}`}
                 aside={
                   listed ? (
-                    <StateWord state={urgentBadge(pullRequestStateOf(listed.pr, {}, listed.stage))} />
+                    <StateWord state={pullRequestStatusOf(listed).badge} />
                   ) : pr.state !== 'open' ? (
                     <StateWord state={pullRequestStageBadge(pr.state)} />
                   ) : undefined
@@ -682,6 +682,3 @@ function IssueView({
     </article>
   )
 }
-
-/** A linked pull request in one word: the badge its list row shows beside its lifecycle, or the lifecycle alone. */
-const urgentBadge = (state: PullRequestState) => state.urgent ?? state.lifecycle

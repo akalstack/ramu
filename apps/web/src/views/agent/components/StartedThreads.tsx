@@ -65,6 +65,7 @@ import { MarkdownText } from '../../../chat/MarkdownText'
 import { ChatMarkdownImage } from '../../../chat/ChatImage'
 import { t, useLanguage } from '../../../i18n'
 import { useWorkspace } from '../../../workspace/workspace'
+import { Row } from '../../../workspace/summaryParts'
 import { useHost } from '../../../workspace/HostProvider'
 import { useHostSelection } from '../../../workspace/HostSelection'
 import { useComputers } from '../../../workspace/computers'
@@ -73,7 +74,7 @@ import { openCreatePullRequest } from '../../../git/CreatePullRequestHost'
 import { useHostWriteAccess } from '../../../composer/useHostWriteAccess'
 import { notifyError } from '../../../chat/Notifications'
 import { errorText } from '../../../lib/errors'
-import { GHOST_TEXT_BUTTON_CLASS, ICON_BUTTON_CLASS } from '../styles'
+import { ICON_BUTTON_CLASS } from '../styles'
 import { Menu } from '../../../Menu'
 import { reportsHere } from '@ramu/shared/workspace/followTargets'
 import { parentThreadId } from '@ramu/shared/workThreads'
@@ -90,8 +91,8 @@ const ReportMergeDialog = lazy(() =>
   import('../../../git/ReportMergeDialog').then((module) => ({ default: module.ReportMergeDialog })),
 )
 
-/** The header chip on a thread an agent started: it opens the starting thread. */
-export function ThreadOriginChip({ taskId }: { taskId: string | undefined }) {
+/** Where a thread an agent started came from, in the summary; it opens that thread. */
+export function ThreadOriginRow({ taskId }: { taskId: string | undefined }) {
   useLanguage()
   const ws = useWorkspace()
   const origin = ws.tasks.find((task) => task.id === taskId)?.startedFrom
@@ -99,50 +100,25 @@ export function ThreadOriginChip({ taskId }: { taskId: string | undefined }) {
   const computers = useComputers()?.computers
   const { select } = useHostSelection()
   if (!origin) return null
+  const title = origin.title ?? t('another thread')
   // One the person continued here opens its original, on a host this device knows.
   const original = from && computers?.find((computer) => computer.id === from.hostId || computer.hostId === from.hostId)
-  if (from && original)
-    return (
-      <Button
-        variant="ghost"
-        size="sm"
-        className={`${GHOST_TEXT_BUTTON_CLASS} header-fit max-w-[260px]`}
-        title={threadOriginLabel(origin, t)}
-        onClick={() => select(original.id, { kind: 'task', taskId: from.taskId })}
-      >
-        <GitFork size={13} aria-hidden="true" />
-        <span className="min-w-0 truncate">
-          {t('From {0} on {1}', { '0': origin.title ?? t('another thread'), '1': origin.host ?? original.name })}
-        </span>
-      </Button>
-    )
   // A thread another host's agent started cannot be opened from here: it names that host and its thread there.
-  if (origin.host)
-    return (
-      <span
-        className="header-fit inline-flex max-w-[260px] items-center gap-1 text-caption text-muted-foreground"
-        title={threadOriginLabel(origin, t)}
-      >
-        <GitFork size={13} aria-hidden="true" />
-        <span className="min-w-0 truncate">
-          {t('From {0} on {1}', { '0': origin.title ?? t('another thread'), '1': origin.host })}
-        </span>
-      </span>
-    )
-  if (!origin.taskId) return null
-  const starter = origin.taskId
-  const label = t('From {0}', { '0': origin.title ?? t('another thread') })
+  const starter = origin.host ? undefined : origin.taskId
+  if (!origin.host && !original && !starter) return null
+  const open =
+    from && original
+      ? () => select(original.id, { kind: 'task', taskId: from.taskId })
+      : starter
+        ? () => ws.openTask(starter)
+        : undefined
+  const host = origin.host ?? original?.name
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      className={`${GHOST_TEXT_BUTTON_CLASS} header-fit max-w-[260px]`}
-      title={threadOriginLabel(origin, t)}
-      onClick={() => ws.openTask(starter)}
-    >
-      <GitFork size={13} aria-hidden="true" />
-      <span className="min-w-0 truncate">{label}</span>
-    </Button>
+    <Row quiet icon={<GitFork aria-hidden="true" />} title={threadOriginLabel(origin, t)} onClick={open}>
+      <span className="min-w-0 truncate">
+        {host ? t('Started from {0} on {1}', { '0': title, '1': host }) : t('Started from {0}', { '0': title })}
+      </span>
+    </Row>
   )
 }
 
@@ -150,7 +126,7 @@ export function ThreadOriginChip({ taskId }: { taskId: string | undefined }) {
  * A thread follows another it messaged without starting it, so that thread's reports go to it. The person sees that
  * here and can stop it; it follows again only if it messages the thread again.
  */
-export function ThreadFollowersChip({ taskId }: { taskId: string | undefined }) {
+export function ThreadFollowersRow({ taskId }: { taskId: string | undefined }) {
   useLanguage()
   const ws = useWorkspace()
   const { invoke } = useHost()
@@ -158,30 +134,32 @@ export function ThreadFollowersChip({ taskId }: { taskId: string | undefined }) 
   const followers = ws.tasks.find((task) => task.id === taskId)?.followedBy
   if (!taskId || !followers?.length) return null
   const names = followers.map((follower) => follower.title).join(', ')
-  const label = t('{0} is following this thread', { 0: names })
   return (
-    <span
-      className="header-fit inline-flex max-w-[300px] items-center gap-1 text-caption text-muted-foreground"
-      title={label}
+    <Row
+      quiet
+      icon={<Eye aria-hidden="true" />}
+      title={t('{0} is following this thread', { 0: names })}
+      value={
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="-mr-1.5"
+          disabled={busy}
+          aria-label={t('Stop following')}
+          title={t('Stop following: its reports no longer go to {0}', { 0: names })}
+          onClick={() => {
+            setBusy(true)
+            void invoke('threads.unfollow', taskId)
+              .catch((error: unknown) => notifyError(errorText(error), t('Stop following')))
+              .finally(() => setBusy(false))
+          }}
+        >
+          <X />
+        </Button>
+      }
     >
-      <Eye size={13} aria-hidden="true" />
       <span className="min-w-0 truncate">{t('Followed by {0}', { 0: names })}</span>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        disabled={busy}
-        aria-label={t('Stop following')}
-        title={t('Stop following: its reports no longer go to {0}', { 0: names })}
-        onClick={() => {
-          setBusy(true)
-          void invoke('threads.unfollow', taskId)
-            .catch((error: unknown) => notifyError(errorText(error), t('Stop following')))
-            .finally(() => setBusy(false))
-        }}
-      >
-        <X size={12} />
-      </Button>
-    </span>
+    </Row>
   )
 }
 

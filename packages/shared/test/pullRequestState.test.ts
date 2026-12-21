@@ -3,18 +3,19 @@ import { translate } from '../src/i18n'
 import { indonesian } from '../src/locales/id'
 import {
   PULL_REQUEST_BADGE,
-  PULL_REQUEST_BADGE_PRIORITY,
-  PULL_REQUEST_DIMENSION_ORDER,
   PULL_REQUEST_GLYPH_TONE,
-  PULL_REQUEST_STAGE_RANK,
-  pullRequestBadgeSummary,
-  pullRequestBadges,
+  PULL_REQUEST_STATUS_TONE,
+  pullRequestNextStep,
   pullRequestStageBadge,
-  pullRequestStateOf,
+  pullRequestStatusOf,
   taskPullRequestState,
-  type PullRequestBadge,
 } from '../src/pullRequestState'
-import { PULL_REQUEST_REVIEW_STAGE_LABEL, PULL_REQUEST_STAGE_LABEL } from '../src/pullRequests'
+import {
+  PULL_REQUEST_REVIEW_STAGE_LABEL,
+  PULL_REQUEST_STAGE_LABEL,
+  pullRequestStage,
+  type PullRequestLocalState,
+} from '../src/pullRequests'
 import { AVATAR_STACK_MAX, avatarInitials, avatarStack, pullRequestPeople } from '../src/pullRequestPeople'
 import type { PullRequestReviewStage, PullRequestStage, PullRequestSummary } from '../src/types'
 
@@ -38,188 +39,160 @@ const pr = (extra: Partial<PullRequestSummary> = {}): PullRequestSummary => ({
   ...extra,
 })
 
-const keys = (badges: PullRequestBadge[]) => badges.map((badge) => badge.key)
+const CAUSES = Object.keys(PULL_REQUEST_BADGE) as (keyof typeof PULL_REQUEST_BADGE)[]
 const STAGES = Object.keys(PULL_REQUEST_STAGE_LABEL) as PullRequestStage[]
 
-describe('pull request badges', () => {
-  it('names, marks and colours each badge one way, as the hosting services colour them', () => {
-    expect(PULL_REQUEST_BADGE.open).toMatchObject({ label: 'Open', tone: 'ok', dimension: 'lifecycle' })
-    expect(PULL_REQUEST_BADGE.draft).toMatchObject({ label: 'Draft', tone: 'muted' })
-    expect(PULL_REQUEST_BADGE.merged).toMatchObject({ label: 'Merged', tone: 'accent' })
-    expect(PULL_REQUEST_BADGE.closed).toMatchObject({ label: 'Closed', tone: 'bad' })
-    expect(PULL_REQUEST_BADGE['checks-running']).toMatchObject({ label: 'Checks running', tone: 'warn' })
-    expect(PULL_REQUEST_BADGE['checks-failed']).toMatchObject({ label: 'Checks failed', tone: 'bad' })
-    expect(PULL_REQUEST_BADGE['checks-passed']).toMatchObject({ label: 'Checks passed', tone: 'ok' })
-    expect(PULL_REQUEST_BADGE.conflicts).toMatchObject({ label: 'Has conflicts', tone: 'bad' })
-    expect(PULL_REQUEST_BADGE['review-waiting']).toMatchObject({ label: 'Waiting on review', tone: 'muted' })
-    expect(PULL_REQUEST_BADGE['changes-requested']).toMatchObject({ label: 'Changes requested', tone: 'warn' })
-    expect(PULL_REQUEST_BADGE.approved).toMatchObject({ label: 'Approved', tone: 'ok' })
-    expect(PULL_REQUEST_BADGE.ready).toMatchObject({ label: 'Ready to merge', tone: 'ok' })
-    // The shape a row starts with is drawn in its lifecycle badge's colour.
-    expect(PULL_REQUEST_GLYPH_TONE).toEqual({ open: 'ok', draft: 'muted', merged: 'accent', closed: 'bad' })
+const statusOf = (extra: Partial<PullRequestSummary> = {}, local: PullRequestLocalState = {}, stacked = false) => {
+  const summary = pr(extra)
+  return pullRequestStatusOf({ pr: summary, stage: pullRequestStage(summary, local), stacked })
+}
+/** The status and the words it is said in. */
+const said = (...args: Parameters<typeof statusOf>) => {
+  const { key, badge } = statusOf(...args)
+  return [key, translate('en', badge.label, badge.values)]
+}
+const reviewed = (extra: Partial<PullRequestSummary['viewerReview'] & object> = {}) => ({
+  verdict: 'comment' as const,
+  current: true,
+  reviewedAt: 2_000,
+  ...extra,
+})
+
+describe('the colours of a status', () => {
+  it('means one thing per colour, whoever is looking', () => {
+    expect(PULL_REQUEST_STATUS_TONE).toEqual({
+      'needs-review': 'warn',
+      'replies-ready': 'warn',
+      'needs-changes': 'warn',
+      conflicts: 'bad',
+      'checks-failed': 'bad',
+      ready: 'ok',
+      waiting: 'muted',
+      draft: 'muted',
+      merged: 'accent',
+      closed: 'muted',
+    })
+    expect(statusOf({ checks: 'failure' }).badge.tone).toBe('bad')
+    expect(statusOf({ checks: 'failure', group: 'other' }).badge.tone).toBe('bad')
+    expect(PULL_REQUEST_GLYPH_TONE).toEqual({ open: 'ok', draft: 'muted', merged: 'accent', closed: 'muted' })
   })
 
-  it('has every badge in the priority list and an Indonesian word for every label', () => {
-    const all = Object.entries(PULL_REQUEST_BADGE)
-      .filter(([, look]) => look.dimension !== 'lifecycle')
-      .map(([key]) => key)
-    expect([...PULL_REQUEST_BADGE_PRIORITY].sort()).toEqual(all.sort())
+  it('says every status in words with an Indonesian translation', () => {
     const labels = [
-      ...Object.values(PULL_REQUEST_BADGE).map((look) => look.label),
+      ...CAUSES.map((cause) => PULL_REQUEST_BADGE[cause].label),
       ...Object.values(PULL_REQUEST_REVIEW_STAGE_LABEL),
       '1 new reply',
-      '+{0}',
-      'by {0}',
-      'Assigned to {0}',
-      'Also: {0}',
+      '1 conversation to resolve',
     ]
     for (const label of labels) expect(indonesian[label], label).toBeTruthy()
-    expect(translate('id', 'Checks failed')).toBe('Check gagal')
-    expect(translate('id', 'Draft')).toBe('Draf')
-  })
-
-  it('lays each side out in a fixed order: lifecycle, Ramu, review, checks, merging', () => {
-    expect(PULL_REQUEST_DIMENSION_ORDER).toEqual(['lifecycle', 'ramu', 'review', 'checks', 'merge'])
-    const badges = pullRequestBadges(
-      pr({ checks: 'failure', mergeable: 'conflicts', reviewDecision: 'changes-requested' }),
-      { agentWorking: true },
-    )
-    expect(badges.map((badge) => badge.dimension)).toEqual(['lifecycle', 'ramu', 'review', 'checks', 'merge'])
   })
 })
 
-describe('combinations of states', () => {
-  it('open with failed checks, conflicts and changes requested shows each, the conflict most urgent', () => {
-    const state = pullRequestStateOf(
-      pr({ checks: 'failure', mergeable: 'conflicts', reviewDecision: 'changes-requested' }),
-    )
-    expect(keys(state.badges)).toEqual(['open', 'changes-requested', 'checks-failed', 'conflicts'])
-    expect(state.lifecycle.key).toBe('open')
-    expect(state.urgent?.key).toBe('conflicts')
-    expect(keys(state.more)).toEqual(['changes-requested', 'checks-failed'])
-    expect(state.stage).toBe('conflicts')
-  })
-
-  it('a draft with checks running', () => {
-    const state = pullRequestStateOf(pr({ draft: true, checks: 'pending' }))
-    expect(keys(state.badges)).toEqual(['draft', 'checks-running'])
-    // A draft is not ready for anyone yet, so its checks read quietly; the moving mark still says they run.
-    expect(state.urgent).toMatchObject({ key: 'checks-running', running: true, tone: 'muted' })
-    expect(state.more).toEqual([])
-  })
-
-  it('merged or closed shows only its lifecycle, whatever its review, checks and merging said', () => {
-    for (const end of ['merged', 'closed'] as const) {
-      const state = pullRequestStateOf(
-        pr({ state: end, checks: 'failure', mergeable: 'conflicts', reviewDecision: 'changes-requested' }),
-        { draftsReady: true },
-      )
-      expect(keys(state.badges)).toEqual([end])
-      expect(state.urgent).toBeNull()
+describe('the one status of a pull request', () => {
+  it('is only its end once it is merged or closed', () => {
+    for (const state of ['merged', 'closed'] as const) {
+      expect(statusOf({ state, checks: 'failure', mergeable: 'conflicts' }, { draftsReady: true }).key).toBe(state)
     }
   })
 
-  it('approved, passing and clean reads ready to merge', () => {
-    const state = pullRequestStateOf(pr({ reviewDecision: 'approved', checks: 'success', mergeable: 'clean' }))
-    expect(keys(state.badges)).toEqual(['open', 'approved', 'checks-passed', 'ready'])
-    expect(state.urgent?.key).toBe('ready')
-    expect(state.stage).toBe('ready')
+  it('names what breaks it first when several things are wrong', () => {
+    const wrong = { mergeable: 'conflicts', checks: 'failure', reviewDecision: 'changes-requested' } as const
+    expect(said(wrong)).toEqual(['conflicts', 'Has conflicts'])
+    expect(said({ ...wrong, mergeable: 'clean' })).toEqual(['checks-failed', 'Checks failed'])
+    expect(said({ ...wrong, mergeable: 'clean', checks: 'success' })).toEqual(['needs-changes', 'Changes requested'])
+    // Drafted replies are one press from done, so they come before the breakage.
+    expect(said(wrong, { draftsReady: true })).toEqual(['replies-ready', 'Replies ready'])
+    expect(said(wrong, { agentWorking: true })).toEqual(['waiting', 'Agent working'])
   })
 
-  it('is not ready while review or checks still hold it, and blocked only once neither does', () => {
+  it('does not call an approved pull request ready while conversations are open', () => {
+    const approved = { reviewDecision: 'approved', checks: 'success', mergeable: 'clean' } as const
+    expect(said(approved)).toEqual(['ready', 'Ready to merge'])
+    expect(said({ ...approved, openThreads: 2 })).toEqual(['needs-changes', '2 conversations to resolve'])
+    expect(said({ ...approved, openThreads: 1 })).toEqual(['needs-changes', '1 conversation to resolve'])
+    expect(said({ ...approved, openThreads: 2, group: 'other' })).toEqual(['waiting', 'Waiting on author'])
+  })
+
+  it('waits on the author once you answered without approving and nothing is new', () => {
+    const asked = { group: 'review', reviewDecision: 'review-required', author: 'bo' } as const
+    expect(said(asked)).toEqual(['needs-review', 'Review requested'])
+    expect(said({ ...asked, viewerReview: reviewed() })).toEqual(['waiting', 'Waiting on author'])
     expect(
-      keys(pullRequestBadges(pr({ reviewDecision: 'review-required', checks: 'success', mergeable: 'clean' }))),
-    ).toEqual(['open', 'review-waiting', 'checks-passed'])
-    expect(keys(pullRequestBadges(pr({ reviewDecision: 'review-required', mergeable: 'blocked' })))).toEqual([
-      'open',
-      'review-waiting',
-    ])
-    expect(
-      keys(pullRequestBadges(pr({ reviewDecision: 'approved', checks: 'success', mergeable: 'blocked' }))),
-    ).toEqual(['open', 'approved', 'checks-passed', 'blocked'])
-    // A draft is never ready to merge.
-    expect(keys(pullRequestBadges(pr({ draft: true, mergeable: 'clean' })))).toEqual(['draft'])
+      said({ ...asked, reviewDecision: 'changes-requested', viewerReview: reviewed({ verdict: 'request-changes' }) }),
+    ).toEqual(['waiting', 'Waiting on author'])
+    // An approval asks nothing of the author: another reviewer, or the merge, is next.
+    const approving = { ...asked, viewerReview: reviewed({ verdict: 'approve' }) }
+    expect(said(approving)).toEqual(['waiting', 'Waiting on review'])
+    expect(said({ ...approving, reviewDecision: 'approved' })).toEqual(['ready', 'Ready to merge'])
   })
 
-  it('says behind, auto-merge and the merge queue on the merging side', () => {
-    expect(pullRequestStateOf(pr({ mergeable: 'behind', reviewDecision: 'approved' })).urgent?.key).toBe('behind')
-    expect(keys(pullRequestBadges(pr({ merging: 'auto', checks: 'pending' })))).toEqual([
-      'open',
-      'checks-running',
-      'auto-merge',
-    ])
-    expect(keys(pullRequestBadges(pr({ merging: 'queued', reviewDecision: 'approved' })))).toEqual([
-      'open',
-      'approved',
-      'queued',
-    ])
-    // Conflicts outrank auto-merge, which cannot go ahead until they are resolved.
-    expect(pullRequestBadges(pr({ merging: 'auto', mergeable: 'conflicts' })).at(-1)?.key).toBe('conflicts')
+  it('needs your review again when something is new, and says what', () => {
+    const asked = { group: 'review', reviewDecision: 'review-required', author: 'bo' } as const
+    const again = (extra: Parameters<typeof reviewed>[0]) => said({ ...asked, viewerReview: reviewed(extra) })
+    expect(again({ reRequestedAt: 3_000 })).toEqual(['needs-review', 'Re-review requested'])
+    expect(again({ latestCommitAt: 3_000 })).toEqual(['needs-review', 'New commits'])
+    expect(again({ latestReplyAt: 3_000, replyCount: 1 })).toEqual(['needs-review', '1 new reply'])
+    expect(again({ latestReplyAt: 3_000, replyCount: 3 })).toEqual(['needs-review', '3 new replies'])
   })
 
-  it('puts Ramu’s own work first: drafted replies before anything the service says', () => {
-    const state = pullRequestStateOf(pr({ checks: 'failure', mergeable: 'conflicts' }), { draftsReady: true })
-    expect(state.urgent?.key).toBe('replies-ready')
-    expect(pullRequestStateOf(pr({ checks: 'pending' }), { agentWorking: true }).urgent).toMatchObject({
-      key: 'agent-working',
-      running: true,
-    })
+  it('waits on review only while one is required or someone asked has not answered', () => {
+    expect(said({ reviewDecision: 'review-required' })).toEqual(['waiting', 'Waiting on review'])
+    expect(said({ requestedReviewers: ['bo'] })).toEqual(['waiting', 'Waiting on review'])
+    expect(said({ requestedReviewers: ['bo'], approvedBy: ['cy'] })).toEqual(['ready', 'Ready to merge'])
+    expect(said()).toEqual(['ready', 'Ready to merge'])
   })
 
-  it('an open pull request with nothing to say shows its lifecycle alone', () => {
-    const state = pullRequestStateOf(pr())
-    expect(keys(state.badges)).toEqual(['open'])
-    expect(state.urgent).toBeNull()
+  it('keeps a draft a draft, except where its author has something to fix', () => {
+    expect(said({ draft: true, checks: 'pending' })).toEqual(['draft', 'Draft'])
+    expect(said({ draft: true, openThreads: 2 })).toEqual(['draft', 'Draft'])
+    expect(said({ draft: true, checks: 'failure' })).toEqual(['checks-failed', 'Checks failed'])
+    expect(said({ draft: true, checks: 'failure', group: 'other' })).toEqual(['draft', 'Draft'])
   })
 
-  it('picks the most urgent by the priority list whatever order the badges come in', () => {
-    const summary = pullRequestBadgeSummary(
-      pullRequestBadges(pr({ reviewDecision: 'review-required', checks: 'pending', mergeable: 'behind' })),
-    )
-    expect(summary.urgent?.key).toBe('checks-running')
-    expect(keys(summary.more)).toEqual(['review-waiting', 'behind'])
-  })
-})
-
-describe('the person’s side of it', () => {
-  it('words a review asked of them, and one they gave, on the review side', () => {
-    expect(pullRequestStateOf(pr({ group: 'review', reviewDecision: 'review-required' })).urgent).toMatchObject({
-      key: 'review-requested',
-      tone: 'warn',
-    })
-    const reviewed = pr({ group: 'review', viewerReview: { verdict: 'comment', current: true } })
-    expect(pullRequestStateOf(reviewed).badges[1]?.label).toBe('You reviewed')
+  it('says what else holds an approved pull request', () => {
+    const approved = { reviewDecision: 'approved' } as const
+    expect(said({ ...approved, checks: 'pending' })).toEqual(['waiting', 'Checks running'])
+    expect(statusOf({ ...approved, checks: 'pending' }).badge.running).toBe(true)
+    expect(said({ ...approved, mergeable: 'behind' })).toEqual(['needs-changes', 'Behind its base branch'])
+    expect(said({ ...approved, mergeable: 'behind', group: 'other' })).toEqual(['waiting', 'Waiting on author'])
+    expect(said({ ...approved, mergeable: 'blocked' })).toEqual(['waiting', 'Blocked'])
+    expect(said({ ...approved, merging: 'queued' })).toEqual(['waiting', 'In the merge queue'])
+    expect(said({ ...approved, merging: 'auto' })).toEqual(['waiting', 'Auto-merge on'])
+    expect(said(approved, {}, true)).toEqual(['waiting', 'Waiting on stack'])
   })
 
-  it('says what happened since their review, in place of the review badge', () => {
-    const view = (followUp: NonNullable<Parameters<typeof pullRequestBadges>[2]>['followUp']) =>
-      pullRequestBadges(pr({ reviewDecision: 'review-required' }), {}, { followUp })[1]
-    expect(view({ kind: 'waiting' })).toMatchObject({ label: 'Waiting on author', tone: 'muted' })
-    expect(view({ kind: 're-requested', at: 1 })).toMatchObject({ label: 'Re-review requested', tone: 'warn' })
-    expect(view({ kind: 'commits', at: 1 })).toMatchObject({ label: 'New commits since your review' })
-    expect(view({ kind: 'replies', count: 1, at: 1 })).toMatchObject({ label: '1 new reply' })
-    expect(view({ kind: 'replies', count: 3, at: 1 })).toMatchObject({ label: '{0} new replies', values: { 0: 3 } })
-    expect(view({ kind: 'unknown' })?.key).toBe('review-waiting')
-  })
-
-  it('reads someone else’s pull request quietly, keeping lifecycle colours and the accent', () => {
-    const others = pullRequestStateOf(pr({ group: 'other', checks: 'failure', merging: 'auto' }))
-    expect(others.badges.map((badge) => [badge.key, badge.tone])).toEqual([
-      ['open', 'ok'],
-      ['checks-failed', 'muted'],
-      ['auto-merge', 'accent'],
-    ])
+  it('offers the next step its status asks for', () => {
+    const step = (extra: Partial<PullRequestSummary>, local: PullRequestLocalState = {}) => {
+      const summary = pr(extra)
+      return pullRequestNextStep({ pr: summary, stage: pullRequestStage(summary, local) })
+    }
+    expect(step({ reviewDecision: 'approved' })).toBe('merge')
+    expect(step({ checks: 'failure' })).toBe('fix-checks')
+    expect(step({ mergeable: 'conflicts' })).toBe('resolve-conflicts')
+    expect(step({ reviewDecision: 'changes-requested' })).toBe('address-comments')
+    expect(step({ reviewDecision: 'approved', openThreads: 2 })).toBe('address-comments')
+    expect(step({ mergeable: 'behind' })).toBe('update-branch')
+    expect(step({ draft: true })).toBe('mark-ready')
+    expect(step({ checks: 'pending' })).toBe('wait-checks')
+    expect(step({ reviewDecision: 'review-required' })).toBe('wait-review')
+    expect(step({}, { draftsReady: true })).toBe('send-replies')
+    expect(step({}, { agentWorking: true })).toBe('wait-agent')
+    expect(step({ state: 'merged' })).toBe('none')
+    const other = { group: 'other', author: 'bo' } as const
+    expect(step({ ...other, checks: 'failure' })).toBe('review')
+    expect(step({ ...other, checks: 'failure', viewerReview: reviewed() })).toBe('wait-author')
+    expect(step({ ...other, reviewDecision: 'review-required' })).toBe('review')
+    expect(step({ ...other, reviewDecision: 'changes-requested' })).toBe('wait-author')
+    expect(step({ ...other, draft: true })).toBe('none')
+    expect(step({ ...other, group: 'review' })).toBe('review')
   })
 })
 
 describe('a pull request known only by its stage', () => {
-  it('shows the badge its list row shows beside its lifecycle, for every stage', () => {
+  it('reads in the words of its stage', () => {
     for (const stage of STAGES) {
-      const badge = pullRequestStageBadge(stage)
-      expect(badge.label, stage).toBe(PULL_REQUEST_STAGE_LABEL[stage])
-      expect(PULL_REQUEST_BADGE[badge.key as keyof typeof PULL_REQUEST_BADGE]).toBeTruthy()
+      expect(pullRequestStageBadge(stage).label, stage).toBe(PULL_REQUEST_STAGE_LABEL[stage])
     }
-    expect(pullRequestStageBadge('review-required', { asked: true }).label).toBe('Review requested')
   })
 
   it('reads a stage a newer host names, which this app does not know, as an open pull request', () => {
@@ -228,34 +201,25 @@ describe('a pull request known only by its stage', () => {
 
   it('reads the same on a thread as on the list row of the same pull request', () => {
     const fields = pr({ checks: 'failure', reviewDecision: 'review-required' })
-    const list = pullRequestStateOf(fields)
-    expect(taskPullRequestState({ stage: list.stage, role: 'author' })).toEqual(list.urgent)
+    const stage = pullRequestStage(fields)
+    expect(taskPullRequestState({ stage, role: 'author' })).toEqual(pullRequestStatusOf({ pr: fields, stage }).badge)
+    const waiting = { approvals: 0, from: [], codeOwner: false, conversations: 2, changesBy: [], queue: false }
+    const talked = pr({ reviewDecision: 'approved', openThreads: 2 })
+    expect(taskPullRequestState({ stage: 'review-required', role: 'author', waiting })).toEqual(
+      pullRequestStatusOf({ pr: talked, stage: pullRequestStage(talked) }).badge,
+    )
   })
 
   it('reads the person’s review stage on a thread reviewing someone else’s pull request', () => {
-    const tones: Record<PullRequestReviewStage, string> = {
-      reviewing: 'accent',
-      'review-sent': 'muted',
-      approved: 'ok',
-      'changes-requested': 'warn',
-      'updated-since-review': 'warn',
-    }
-    for (const [reviewStage, tone] of Object.entries(tones) as [PullRequestReviewStage, string][]) {
+    for (const reviewStage of Object.keys(PULL_REQUEST_REVIEW_STAGE_LABEL) as PullRequestReviewStage[]) {
       expect(taskPullRequestState({ stage: 'review-required', role: 'reviewer', reviewStage })).toMatchObject({
         key: `review:${reviewStage}`,
         label: PULL_REQUEST_REVIEW_STAGE_LABEL[reviewStage],
-        tone,
       })
     }
-    // Once it is merged its lifecycle says it, not the review.
+    // Once it is merged its end says it, not the review.
     expect(taskPullRequestState({ stage: 'merged', role: 'reviewer', reviewStage: 'approved' }).key).toBe('merged')
-  })
-
-  it('sorts closest to merging first, one rank per stage', () => {
-    expect(new Set(Object.values(PULL_REQUEST_STAGE_RANK)).size).toBe(STAGES.length)
-    expect(pullRequestStateOf(pr({ reviewDecision: 'approved', mergeable: 'clean' })).rank).toBeLessThan(
-      pullRequestStateOf(pr({ draft: true })).rank,
-    )
+    expect(taskPullRequestState({ stage: 'changes-requested', role: 'reviewer' }).label).toBe('Waiting on author')
   })
 })
 

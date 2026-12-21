@@ -60,7 +60,7 @@ describe('sections', () => {
 describe('rail badges', () => {
   const pull = (url: string, stage: MergedPullRequestRow['stage'], threads: string[] = [], group = 'review') =>
     ({
-      pr: { url, state: 'open', group },
+      pr: { url, state: 'open', group, checks: stage === 'checks-pending' ? 'pending' : 'success' },
       stage,
       host: 'h',
       sources: [{ host: 'h', threads: threads.map((taskId) => ({ taskId, title: taskId })) }],

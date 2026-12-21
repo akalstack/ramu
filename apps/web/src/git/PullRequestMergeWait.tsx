@@ -70,11 +70,11 @@ export function MergeWaitNotice({
       </p>
       {error && <p className="m-0 text-caption text-bad [overflow-wrap:anywhere]">{t(error)}</p>}
       <div className="flex justify-end gap-2">
-        <Button variant="ghost" size="sm" disabled={busy} onClick={() => void run(onCancel)}>
+        <Button variant="ghost" disabled={busy} onClick={() => void run(onCancel)}>
           {waiting ? t('Cancel merge') : t('Dismiss')}
         </Button>
         {!waiting && wait.retry !== false && (
-          <Button variant="default" size="sm" disabled={busy} onClick={() => void run(onRetry)}>
+          <Button variant="default" disabled={busy} onClick={() => void run(onRetry)}>
             {t('Try again')}
           </Button>
         )}

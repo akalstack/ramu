@@ -24,7 +24,6 @@ import {
   PULL_REQUEST_GLYPH_TONE,
   linkedPullRequests,
   type PullRequestBadge,
-  type PullRequestState,
   type PullRequestStateIcon,
 } from '@ramu/shared/pullRequestState'
 import { font, radius, space, useTheme } from '../theme'
@@ -50,7 +49,7 @@ export function PullRequestGlyph({
   color,
 }: {
   pr: Pick<PullRequestSummary, 'state' | 'draft'>
-  /** Its most urgent badge, when the row knows: its tone puts a dot on the shape while it needs attention. */
+  /** Its status, when the row knows: its tone puts a dot on the shape while it needs attention. */
   state?: PullRequestBadge | null
   size?: number
   /** Draws the shape in this colour (a list row's, tinted by its state) instead of its own, with no dot. */
@@ -104,7 +103,6 @@ const STATE_ICON: Record<PullRequestStateIcon, typeof CircleX> = {
   updated: GitCommitHorizontal,
   running: CircleDot,
   failed: CircleX,
-  passed: CircleCheck,
   conflict: TriangleAlert,
   behind: ArrowDown,
   ready: GitMerge,
@@ -114,8 +112,8 @@ const STATE_ICON: Record<PullRequestStateIcon, typeof CircleX> = {
 }
 
 /**
- * One side of a pull request's state as a small tinted badge with its mark, as the desktop draws it. A list row and its
- * detail header draw the same badges from the same shared state, so they always read alike.
+ * A pull request's status as a small tinted badge with its mark, as the desktop draws it. A list row and its detail
+ * header draw the same badge from the same shared status, so they always read alike.
  */
 export function StateBadge({
   state,
@@ -166,42 +164,6 @@ export function StateBadge({
   )
 }
 
-/** Every badge a pull request has, in the shared order, wrapping on a narrow screen: a detail header's state. */
-export function StateBadges({ state, size }: { state: PullRequestState; size?: number }) {
-  return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 5, flexShrink: 1, minWidth: 0 }}>
-      {state.badges.map((badge) => (
-        <StateBadge key={badge.key} state={badge} {...(size ? { size } : {})} />
-      ))}
-    </View>
-  )
-}
-
-/**
- * A list row's state, the most urgent badge and "+N" for the rest, which a long press shows in full. The row's lead
- * mark is the lifecycle badge's own mark and colour, so the row has room for the title; with nothing more urgent to
- * say, the lifecycle badge itself.
- */
-export function ListStateBadges({ state }: { state: PullRequestState }) {
-  const say = useSay()
-  const rest = state.more.length
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1, minWidth: 0 }}>
-      <StateBadge state={state.urgent ?? state.lifecycle} shrink />
-      {rest > 0 ? (
-        <T
-          size={font.caption - 1}
-          weight="600"
-          tone="text2"
-          accessibilityLabel={say('Also: {0}', { 0: state.more.map((b) => say(b.label, b.values)).join(', ') })}
-        >
-          {say('+{0}', { 0: rest })}
-        </T>
-      ) : null}
-    </View>
-  )
-}
-
 /** The rolled-up checks as one mark and a word, or nothing when the pull request has no checks. */
 export function ChecksLine({ checks, compact }: { checks: PullRequestSummary['checks']; compact?: boolean }) {
   const say = useSay()
@@ -229,8 +191,8 @@ export function ChecksLine({ checks, compact }: { checks: PullRequestSummary['ch
 }
 
 /**
- * Every pull request a thread links, for its details sheet: number, title, repository, lifecycle and most urgent badge,
- * each opening on its Git host, with the one the row shows marked.
+ * Every pull request a thread links, for its details sheet: number, title, repository and status, each
+ * opening on its Git host, with the one the row shows marked.
  */
 export function LinkedPullRequests({ pr }: { pr: TaskPullRequest }) {
   const say = useSay()
@@ -243,7 +205,7 @@ export function LinkedPullRequests({ pr }: { pr: TaskPullRequest }) {
       <T size={font.caption} tone="text2" weight="600">
         {say('Linked pull requests')}
       </T>
-      {items.map(({ pr: row, chosen, lifecycle, urgent }) => {
+      {items.map(({ pr: row, chosen, badge }) => {
         const repo = outsideRepository(row.repoId)
         return (
           <Pressable
@@ -261,9 +223,8 @@ export function LinkedPullRequests({ pr }: { pr: TaskPullRequest }) {
                 {[repo, chosen ? say('Shown on the row') : null].filter(Boolean).join(' · ')}
               </T>
             ) : null}
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 5 }}>
-              <StateBadge state={lifecycle} />
-              {urgent ? <StateBadge state={urgent} /> : null}
+            <View style={{ flexDirection: 'row' }}>
+              <StateBadge state={badge} />
             </View>
           </Pressable>
         )

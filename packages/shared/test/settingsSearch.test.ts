@@ -56,8 +56,7 @@ it('finds connectors and skills by search, named for the Customize place that ho
   for (const result of searchSettings('e', (text) => text, pageLabel)) expect(result.label).toBeTruthy()
 })
 
-it('finds the holiday country under Routines and the pull request review under its own page', () => {
-  expect(first('holiday')).toMatchObject({ kind: 'page', section: 'routines', title: 'Holiday country' })
+it('finds the pull request review under its own page', () => {
   expect(first('review before pull')).toMatchObject({ kind: 'page', section: 'review' })
 })
 

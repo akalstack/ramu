@@ -22,19 +22,14 @@ const render = (tasks: AgentTask[], inline: boolean) =>
   renderToStaticMarkup(createElement(AgentRoster, { tasks, live: true, onOpen: () => {}, onStop: () => {}, inline }))
 const shown = (html: string) => [...html.matchAll(/data-agent="([^"]+)"/g)].map((match) => match[1])
 
-it('lists working agents first, then done ones, without section headings inline', () => {
+it('shows the working agents in the summary and folds the finished ones behind one row', () => {
   const html = render([task('a', 'completed', 5), task('b', 'running'), task('c', 'completed', 9)], true)
-  expect(shown(html)).toEqual(['b', 'c', 'a'])
-  expect(html).not.toContain('<h3')
-  expect(html).not.toContain('done')
-})
-
-it('folds a long run of finished agents behind an "N done" line in the summary', () => {
-  const done = Array.from({ length: 7 }, (_, index) => task(`d${index}`, 'completed', index + 1))
-  const html = render([task('w', 'running'), ...done], true)
-  expect(shown(html)).toEqual(['w'])
-  expect(html).toContain('7 done')
+  expect(shown(html)).toEqual(['b'])
+  expect(html).toContain('2 agents done')
   expect(html).toContain('aria-expanded="false"')
+  expect(html).not.toContain('<h3')
+  expect(render([task('a', 'completed', 5)], true)).toContain('1 agent done')
+  expect(render([task('b', 'running')], true)).not.toContain('done')
 })
 
 it('keeps the panel list with its headings', () => {

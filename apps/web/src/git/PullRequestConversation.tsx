@@ -5,7 +5,7 @@ import { Pencil, SmilePlus, Trash2 } from '@/icons'
 import type { ForgeService, PullRequestReaction, PullRequestWrite } from '@ramu/shared/types'
 import { PULL_REQUEST_REACTIONS, supportsPullRequest } from '@ramu/shared/pullRequestSupport'
 import { REACTION_EMOJI } from '@ramu/shared/pullRequestWriteText'
-import { Textarea } from '@/components/ui/textarea'
+import { Textarea } from '@/components/desktop-input'
 import { Button } from '@/components/desktop-button'
 import { Pill } from '@/components/tone'
 import { LoadingLine } from '@/components/loading-line'
@@ -145,14 +145,13 @@ export function PullRequestConversation({
                 value={editing.body}
                 aria-label={t('Edit comment')}
                 onChange={(event) => setEditing({ id: comment.id, body: event.target.value })}
-                className="min-h-24"
+                className="min-h-24!"
               />
               <div className="flex justify-end gap-2">
-                <Button variant="ghost" size="sm" disabled={busy} onClick={() => setEditing(null)}>
+                <Button variant="ghost" disabled={busy} onClick={() => setEditing(null)}>
                   {t('Cancel')}
                 </Button>
                 <Button
-                  size="sm"
                   variant="default"
                   disabled={busy || !editing.body.trim()}
                   onClick={() =>
@@ -177,12 +176,11 @@ export function PullRequestConversation({
             onChange={(event) => setDraft(event.target.value)}
             aria-label={t('Comment on this pull request')}
             placeholder={t('Comment on this pull request. Markdown works.')}
-            className="min-h-20"
+            className="min-h-20!"
           />
           <div className="flex justify-end">
             <Button
-              size="sm"
-              variant="default"
+              variant={draft.trim() ? 'default' : 'secondary'}
               disabled={busy || !draft.trim()}
               onClick={() => void write({ kind: 'comment', body: draft }).then((done) => done && setDraft(''))}
             >

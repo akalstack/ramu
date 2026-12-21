@@ -67,17 +67,17 @@ import {
   outsidePlace,
   outsideRepository,
   pullRequestMergeOffer,
-  pullRequestNextStep,
   pullRequestRef,
   pullRequestStage,
+  stackedPullRequests,
   matchesPullRequestFile,
   headMoved,
   viewedNow,
   viewedOnService,
   shownReviewThreads,
-  type PullRequestNextStep,
   type ReviewThreadFilter,
 } from '@ramu/shared/pullRequests'
+import { pullRequestNextStep, type PullRequestNextStep } from '@ramu/shared/pullRequestState'
 import { OUTSIDE_REVIEW_NOTE, READINESS_ACTION, readinessStep } from '@ramu/shared/pullRequestReadiness'
 import { font, radius, space, useTheme } from '../../../theme'
 import { useChat, useStore, useLatestStore } from '../../../runtime/store'
@@ -697,15 +697,21 @@ export default function PullRequestScreen() {
   // A list without a service is GitHub's.
   const service = list?.service ?? 'github'
   const thread = linked.at(-1)
-  const stage = pr ? pullRequestStage(pr, { draftsReady: draftsReady(batch) }) : null
   const open = pr?.state === 'open'
   const mine = pr?.group === 'mine'
   const openThreads = (threads ?? []).filter((entry) => !entry.resolved)
+  // The threads were read after the list, so their count is the newer one.
+  const current = pr && threads ? { ...pr, openThreads: openThreads.length } : pr
+  const row = current && {
+    pr: current,
+    stage: pullRequestStage(current, { draftsReady: draftsReady(batch) }),
+    stacked: stackedPullRequests(list?.pullRequests ?? []).has(current.url),
+  }
   // One search in the navigation bar narrows whichever tab is showing: review threads, or the changed files.
   const [search, setSearch] = useState('')
   const shownThreads = shownReviewThreads(threads ?? [], threadFilter, threadOrder, search)
   const shownFiles = files ? files.files.filter((file) => matchesPullRequestFile(file, search)) : []
-  const suggested = pr && stage ? readinessStep(pullRequestNextStep(pr, stage, mine), !!outside) : 'none'
+  const suggested = row ? readinessStep(pullRequestNextStep(row), !!outside) : 'none'
   // Ramu already holds the merge; its notice offers Cancel.
   const step = suggested === 'merge' && held.wait?.state === 'waiting' ? 'none' : suggested
   // While Ramu holds the merge there is nothing more to ask for; cancelling brings the button back.
@@ -1173,9 +1179,9 @@ export default function PullRequestScreen() {
               <Button kind="secondary" title={say('Try again')} onPress={() => void pullToRefresh()} />
             </View>
           ) : null}
-          {pr && stage ? (
+          {pr && row ? (
             <>
-              <PullRequestHeadline computerId={computerId} pr={pr} service={service} stage={stage} />
+              <PullRequestHeadline computerId={computerId} row={row} service={service} />
               {/* Where it lives: the hosting service's mark and name, then, with several hosts, the host its thread and
                   checkout are on, marked as thread and pull request rows mark a host. With its repository on several
                   hosts, the chip moves it to another one. */}
@@ -1293,7 +1299,7 @@ export default function PullRequestScreen() {
                     />
                   ) : null}
                   <PullRequestReadinessCard
-                    pr={pr}
+                    pr={row.pr}
                     openThreads={openThreads.length}
                     step={step}
                     onRow={(key) =>

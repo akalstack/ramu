@@ -8,11 +8,10 @@ import {
   type GoalState,
 } from '@ramu/shared/chat/goalHold'
 import { type ChatGoal } from '@ramu/shared/types'
-import { Button } from '@/components/desktop-button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { ChevronDown, Target } from '@/icons'
-import { cn } from 'cn'
+import { Target } from '@/icons'
 import { t, useLanguage } from '../i18n'
+import { Row, RowArrow, SUMMARY_POPOVER } from '../workspace/summaryParts'
 import { GoalPanel } from './GoalBar'
 
 const TONE: Record<GoalRowView['tone'], string> = {
@@ -22,10 +21,10 @@ const TONE: Record<GoalRowView['tone'], string> = {
   idle: 'text-muted-foreground',
 }
 
-/** The state in a word: the chip already says it is the goal. */
+/** The state in a word: the row's icon and text already say it is the goal. */
 const STATE: Record<GoalState, string> = {
   active: 'Active',
-  completed: 'Completed',
+  completed: 'Done',
   blocked: 'Blocked',
   paused: 'Paused',
   'turn-limit': 'Turn limit reached',
@@ -63,9 +62,8 @@ export function useShownGoal(goal: ChatGoal | null, done: boolean): ChatGoal | n
 }
 
 /**
- * The thread's goal as a chip in its header, beside Changes: the target tinted by state, the state and the turn it is
- * on of those it may take. Opening it shows the objective, why it stands there, the latest progress note and every
- * control (pause, resume, clear, turn limit).
+ * The thread's goal as a row of its summary: the target tinted by state, the goal's own words, its state and an arrow.
+ * It opens the whole objective, why it stands where it does, and Pause, Resume and Clear.
  */
 export function GoalChip({
   goal,
@@ -91,32 +89,24 @@ export function GoalChip({
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger
         render={
-          <Button
-            variant="ghost"
-            size="sm"
-            type="button"
-            className={cn(
-              'goal-chip h-7 gap-1.5 px-2 font-normal text-control aria-expanded:bg-hover',
-              goal.status === 'completed' && 'bg-ok/10',
-            )}
-            data-status={row.tone}
-            aria-label={t('Goal: {0}', { 0: goal.objective })}
+          <Row
+            icon={<Target data-tinted className={TONE[row.tone]} aria-hidden="true" />}
+            className="goal-chip"
+            aria-label={`${t('Goal: {0}', { 0: goal.objective })} · ${state}`}
             title={[goal.objective, reason].filter(Boolean).join('\n\n')}
-          />
+            value={
+              <>
+                <span className={TONE[row.tone]}>{state}</span>
+                <RowArrow open={open} />
+              </>
+            }
+          >
+            <span className="min-w-0 truncate">{goal.objective}</span>
+          </Row>
         }
-      >
-        <Target size={14} className={cn('flex-none', TONE[row.tone])} aria-hidden="true" />
-        <span className="header-label font-medium text-foreground">{t('Goal')}</span>
-        <span className={TONE[row.tone]}>{state}</span>
-        <ChevronDown size={13} className="flex-none text-muted-foreground" aria-hidden="true" />
-      </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        sideOffset={6}
-        aria-label={t('Thread goal')}
-        className="max-h-[60vh] w-[min(520px,calc(100vw-16px))] overflow-y-auto p-3 text-control"
-      >
-        <GoalPanel goal={goal} waitingOnThreads={waitingOnThreads} readOnly={readOnly} onControl={onControl} />
+      />
+      <PopoverContent {...SUMMARY_POPOVER} aria-label={t('Thread goal')}>
+        <GoalPanel goal={goal} readOnly={readOnly} onControl={onControl} />
       </PopoverContent>
     </Popover>
   )

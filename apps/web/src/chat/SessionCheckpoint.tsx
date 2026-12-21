@@ -15,7 +15,7 @@ import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime } from '../workspace/workspace'
 import { t, useLanguage, formatLocale } from '../i18n'
 import { CopyButton } from '../views/agent/components/CopyButton'
-import { SUMMARY_ROW_CLASS } from '../workspace/summaryParts'
+import { Row } from '../workspace/summaryParts'
 
 /** "5 minutes ago", falling back to the date once it is more than a week old. */
 function savedAgo(at: number): string {
@@ -33,7 +33,7 @@ function savedAgo(at: number): string {
   return t('just now')
 }
 
-/** The chat's saved progress summary: a header chip, and a dialog to read it. */
+/** The chat's saved progress summary: a row of the summary, and a dialog to read it. */
 export function SessionCheckpointButton({ sessionId }: { sessionId: string }) {
   useLanguage()
   const [open, setOpen] = useState(false)
@@ -88,17 +88,15 @@ export function SessionCheckpointButton({ sessionId }: { sessionId: string }) {
   const saved = new Date(checkpoint.updatedAt).toLocaleString(formatLocale())
   return (
     <>
-      <Button
-        variant="ghost"
-        size="sm"
-        className={SUMMARY_ROW_CLASS}
+      <Row
+        quiet
+        icon={<BookmarkCheck aria-hidden="true" />}
         aria-haspopup="dialog"
         title={t('Saved progress for this thread · {0}', { '0': saved })}
         onClick={() => setOpen(true)}
       >
-        <BookmarkCheck />
         <span className="min-w-0 truncate">{t('Checkpoint')}</span>
-      </Button>
+      </Row>
       <Dialog open={open} onOpenChange={(next) => !saving && show(next)}>
         <DialogContent className="flex max-h-[min(640px,calc(100vh-48px))] w-[min(680px,calc(100vw-48px))] sm:max-w-none flex-col gap-0 p-0">
           <DialogHeader className="flex-none gap-1.5 px-5 pt-5 pb-3.5 pr-12 [border-bottom:1px_solid_var(--line)]">
