@@ -106,6 +106,7 @@ export function TaskRow({
   inChats = false,
   underChat = false,
   namesProject = false,
+  inProject = false,
   otherHost = false,
 }: {
   task: Task
@@ -154,6 +155,8 @@ export function TaskRow({
   underChat?: boolean
   /** Under a chat whose threads span projects, so the row says which is its own. */
   namesProject?: boolean
+  /** Listed under its project's own heading, which already names the project, so the row leaves it out. */
+  inProject?: boolean
   /** Under a chat on another host than its own, so the row says which it runs on. */
   otherHost?: boolean
 }) {
@@ -582,6 +585,7 @@ export function TaskRow({
   // A thread outside any project leaves the chip out; a chat app's conversation is named by its app instead.
   const chip = threadRowPlace({
     project: task.projectId === NO_PROJECT ? undefined : projectName,
+    inProject,
     channel: task.channel?.name,
     inChats,
   })
@@ -606,6 +610,19 @@ export function TaskRow({
   // failed, since the line already counts a thread of it that does.
   const ownWord =
     state?.word && (!summary || (!waits && (state.tone === 'need' || state.tone === 'bad'))) ? state : null
+  // Under its project's heading a row can have nothing left for its second line; it is then one line, not a gap.
+  const oneLine =
+    inProject &&
+    !placeText &&
+    !fact &&
+    !ownWord &&
+    !summary &&
+    !subthreads &&
+    !waitingMark &&
+    !pinMark &&
+    !agents &&
+    !task.startedFrom &&
+    !(task.mode === 'worktree' && !ownBranch && !task.pullRequest)
   // One quiet word beside the title: the host when the thread runs elsewhere than its chat, else its project when the
   // chat's threads span several.
   const beside = otherHost ? hostName && shortHostName(hostName) : namesProject ? chip : undefined
@@ -674,7 +691,7 @@ export function TaskRow({
               {actionButtons}
             </span>
           </span>
-          {
+          {!oneLine && (
             /* Every part clips inside its own box, so a long project, branch or state word truncates with one ellipsis
               and never draws over the part beside it; the line keeps its height. */
             <span className="task-detail flex h-4 min-w-0 items-center gap-1.5 overflow-hidden text-caption leading-4 text-muted-foreground">
@@ -725,7 +742,7 @@ export function TaskRow({
                 </span>
               </span>
             </span>
-          }
+          )}
         </span>
       )}
     </TaskEnd>
@@ -744,7 +761,7 @@ export function TaskRow({
           data-task-id={task.id}
           aria-selected={selectable ? selected : undefined}
           onContextMenu={unavailable ? undefined : contextMenu.onContextMenu}
-          className={`task-row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:focus-within_.row-actions]:opacity-100 [&:focus-within_.row-actions]:flex [&:hover]:bg-(--row-hover) [&:hover]:text-foreground [&.active]:text-foreground [&.active]:bg-(--row-selected) [&.active:hover]:bg-(--row-selected) [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_>_button]:size-5 [&:hover_.task-actions]:flex [&:focus-within_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:focus-within_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:focus-within_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:focus-within_.task-head_.agent-stack]:hidden [transition:background-color_140ms_ease,_color_140ms_ease] flex items-center gap-2 text-muted-foreground cursor-default [transition:background_0.1s_var(--ease),_color_0.1s_var(--ease)] ${compact ? COMPACT_ROW_CLASS : wide ? WIDE_ROW_CLASS : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : ''}`}
+          className={`task-row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:focus-within_.row-actions]:opacity-100 [&:focus-within_.row-actions]:flex [&:hover]:bg-(--row-hover) [&:hover]:text-foreground [&.active]:text-foreground [&.active]:bg-(--row-selected) [&.active:hover]:bg-(--row-selected) [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_>_button]:size-5 [&:hover_.task-actions]:flex [&:focus-within_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:focus-within_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:focus-within_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:focus-within_.task-head_.agent-stack]:hidden [transition:background-color_140ms_ease,_color_140ms_ease] flex items-center gap-2 text-muted-foreground cursor-default [transition:background_0.1s_var(--ease),_color_0.1s_var(--ease)] ${compact ? COMPACT_ROW_CLASS : wide ? (oneLine ? ONE_LINE_ROW_CLASS : WIDE_ROW_CLASS) : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : ''}`}
           style={indent === null ? undefined : { paddingLeft: `${indent}px` }}
           role="button"
           tabIndex={0}
@@ -880,6 +897,10 @@ export function TaskRow({
  */
 const WIDE_ROW_CLASS =
   'h-12 min-h-12 items-start! py-1.5! [&_.task-mark]:h-5 [&_.task-mark]:self-center text-control leading-5 [&_.task-trailing]:h-5 [&_.task-trailing]:self-center [&_.task-actions]:h-5'
+
+/** A wide row with nothing for a second line: the height of a navigation row, its first line centred. */
+const ONE_LINE_ROW_CLASS =
+  'h-(--row-nav) min-h-(--row-nav) items-center! py-0! [&_.task-mark]:h-5 [&_.task-mark]:self-center text-control leading-5 [&_.task-trailing]:h-5 [&_.task-trailing]:self-center [&_.task-actions]:h-5'
 
 /** A chat's threads keep to one line, at the height of a navigation row, so many of them still scan. */
 const COMPACT_ROW_CLASS =

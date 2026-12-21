@@ -118,7 +118,10 @@ export function threadRowPlace(row: {
   channel?: string
   /** The row is a conversation in the Chats section. */
   inChats?: boolean
+  /** The row is listed under a heading that already names its project, so it names none. */
+  inProject?: boolean
 }): string | undefined {
+  if (row.inProject) return undefined
   return row.project ?? (row.inChats ? undefined : row.channel)
 }
 
