@@ -4,6 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import {
   CURRENCY_CODES,
   CURRENCY_KEY,
+  deviceKey,
   chosenCurrency,
   localCurrency,
   localMoney,
@@ -14,16 +15,22 @@ import { Dropdown } from '../Menu'
 import { deviceStorage } from '../deviceStorage'
 import { formatLocale, t, useLanguage } from '../i18n'
 import { invokeOn } from '../ipc'
+import { useHost } from '../workspace/HostProvider'
 
 const AUTOMATIC = 'auto'
-const stored = () => deviceStorage.getItem(CURRENCY_KEY)
-const subscribe = (listener: () => void) => deviceStorage.subscribe((key) => key === CURRENCY_KEY && listener())
+// The desktop shell keeps only `ramu.*` device keys, so the bare key (CURRENCY_KEY, what the phone and older builds
+// used) was dropped on restart. Read the prefixed key first, then the bare one a plain browser may still hold.
+export const DEVICE_CURRENCY_KEY = deviceKey(CURRENCY_KEY)
+const stored = () => deviceStorage.getItem(DEVICE_CURRENCY_KEY) ?? deviceStorage.getItem(CURRENCY_KEY)
+const subscribe = (listener: () => void) =>
+  deviceStorage.subscribe((key) => (key === DEVICE_CURRENCY_KEY || key === CURRENCY_KEY) && listener())
 const regionCurrency = () => localCurrency(navigator.language || formatLocale())
 
 /** Picks a currency, or the region's again with null. */
 export function chooseCurrency(code: string | null) {
-  if (code) deviceStorage.setItem(CURRENCY_KEY, code)
-  else deviceStorage.removeItem(CURRENCY_KEY)
+  deviceStorage.removeItem(CURRENCY_KEY)
+  if (code) deviceStorage.setItem(DEVICE_CURRENCY_KEY, code)
+  else deviceStorage.removeItem(DEVICE_CURRENCY_KEY)
 }
 
 // The day's rates per host, so each thread that opens shows its cost in place instead of asking again.
@@ -61,13 +68,19 @@ export type Currency = ReturnType<typeof useCurrency>
 export function CurrencyRow() {
   useLanguage()
   const choice = useSyncExternalStore(subscribe, stored, stored)
+  const { currency, rates } = useCurrency(useHost().id)
+  // The choice is kept even when this host has no rate for it; costs then show in dollars, and a quiet note says so.
+  const noRate = currency !== 'USD' && !!choice && rates !== null && !rates.rates[currency]
   return (
     <SettingsRow>
       <SettingsLabel
         title={t('Currency')}
-        help={t(
-          'Costs show in this currency where a host has today’s rate, else in US dollars. Saved on this device only.',
-        )}
+        help={
+          t(
+            'Costs show in this currency where a host has today’s rate, else in US dollars. Saved on this device only.',
+          ) +
+          (noRate ? ' ' + t('No rate for {0} from this host today, so costs show in US dollars.', { 0: currency }) : '')
+        }
       />
       <Dropdown
         label={t('Currency')}
