@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { forkedFrom, forkHasOwnCheckout } from '@ramu/shared/chat/threadFork'
+import { forkHasOwnCheckout, mergeTarget } from '@ramu/shared/chat/threadFork'
 import type { AgentSessionInfo } from '@ramu/shared/types'
 import { notify } from '@/components/app-toaster'
 import { notifyError } from '../../../chat/Notifications'
@@ -20,9 +20,9 @@ export function useThreadFork(session: AgentSessionInfo | null) {
   const [merging, setMerging] = useState<'confirm' | 'busy' | null>(null)
   const [mergeError, setMergeError] = useState<string | null>(null)
   const task = useWorkspaceTask(host.id, session?.taskId ?? '')
-  const origin = task?.startedFrom
-  const sourceId = forkedFrom(origin) && !origin?.host ? (origin?.taskId ?? null) : null
+  const sourceId = mergeTarget(task, () => undefined)?.taskId ?? null
   const source = useWorkspaceTask(host.id, sourceId ?? '')
+  const target = mergeTarget(task, () => source?.title)
 
   const forkFromReply = async (seq: number) => {
     if (!session || session.parentId || forking) return
@@ -47,7 +47,7 @@ export function useThreadFork(session: AgentSessionInfo | null) {
       setMerging(null)
       await ws.refresh()
       notify.add({
-        title: t('Merged back into {0}', { 0: source?.title ?? origin?.title ?? '' }),
+        title: t('Merged back into {0}', { 0: target?.title ?? '' }),
         actionProps: { children: t('Open thread'), onClick: () => ws.openTask(result.threadId) },
       })
     } catch (error) {
@@ -60,7 +60,7 @@ export function useThreadFork(session: AgentSessionInfo | null) {
     forking,
     forkFromReply,
     /** The thread this fork came from, when this thread is a fork whose thread is still here. */
-    mergeTarget: sourceId ? { taskId: sourceId, title: source?.title ?? origin?.title ?? '' } : null,
+    mergeTarget: target,
     ownCheckout: !!task && !!source && forkHasOwnCheckout(task, source),
     merging,
     mergeError,

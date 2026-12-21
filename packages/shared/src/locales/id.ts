@@ -6572,6 +6572,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Asking…': 'Bertanya…',
   'Can add records': 'Bisa menambah catatan',
   'Copy link': 'Salin tautan',
+  'Copy branch name': 'Salin nama branch',
   'Copy thread': 'Salin thread',
   'Copy chat': 'Salin chat',
   'Thread copied': 'Thread tersalin',

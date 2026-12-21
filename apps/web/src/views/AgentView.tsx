@@ -1519,7 +1519,7 @@ export const AgentView = memo(function AgentView({
               showQuestions={showQuestions}
               onToggleQuestions={() => setShowQuestions((open) => !open)}
               asideMark={asideMarkNow}
-              onToggleAside={aside.toggle}
+              onOpenAside={() => aside.open()}
               readOnly={viewOnly}
               agentCount={tasks.length}
               agentsRunning={runningTasks.length}
@@ -1527,16 +1527,12 @@ export const AgentView = memo(function AgentView({
               agentsLive={live}
               onOpenAgent={setOpenAgent}
               onStopAgent={runStopTask}
-              onToggleAgents={() => setOpenAgent((current) => (current === '*' ? null : '*'))}
               onFind={() => openFind()}
               taskId={session?.taskId}
               canContinue={!!session && events.length > 0}
-              continuing={continuing}
               onContinue={() => setConfirmContinue(true)}
               onContinueOnHost={setContinueHost}
-              mergeTarget={threadFork.mergeTarget?.title}
-              onMergeBack={threadFork.openMerge}
-              forking={threadFork.forking}
+              onMergeBack={threadFork.mergeTarget ? threadFork.openMerge : undefined}
               chat={inChat}
               latestRequest={
                 events.findLast(
@@ -1567,6 +1563,8 @@ export const AgentView = memo(function AgentView({
                 )}
                 {finding && (
                   <ChatFind
+                    // The title bar floats over the conversation.
+                    className="top-[calc(var(--pane-bar-h,0px)+8px)]"
                     root={scroller}
                     focusRequest={findRequest}
                     initialQuery={findQuery}
@@ -2043,7 +2041,7 @@ export const AgentView = memo(function AgentView({
               </div>
               <div
                 ref={dock}
-                className={`agent-dock [&.open]:w-[min(440px,_45cqw)] [&_>_.agent-panel]:relative [&_>_.agent-panel]:inset-auto [&_>_.agent-panel]:w-[min(440px,_45cqw)] [&_>_.agent-panel]:h-full [&_>_.agent-panel]:[box-shadow:none] [&_>_.agent-panel]:[animation:none] [&_>_.agent-panel]:[border-left:var(--pane-border-width)_solid_var(--pane-border-color)] flex-none w-0 min-h-0 overflow-hidden ${panelOpen ? ' open' : ''}`}
+                className={`agent-dock [&.open]:w-[min(440px,_45cqw)] [&_>_.agent-panel]:pt-(--pane-bar-h,0px) [&_>_.agent-panel]:relative [&_>_.agent-panel]:inset-auto [&_>_.agent-panel]:w-[min(440px,_45cqw)] [&_>_.agent-panel]:h-full [&_>_.agent-panel]:[box-shadow:none] [&_>_.agent-panel]:[animation:none] [&_>_.agent-panel]:[border-left:var(--pane-border-width)_solid_var(--pane-border-color)] flex-none w-0 min-h-0 overflow-hidden ${panelOpen ? ' open' : ''}`}
                 inert={!panelOpen}
                 aria-hidden={!panelOpen}
               >

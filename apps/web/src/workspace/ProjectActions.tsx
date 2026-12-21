@@ -2,6 +2,8 @@ import { useState } from 'react'
 import {
   AppWindow,
   Archive,
+  ArrowDown,
+  ArrowUp,
   Ellipsis,
   FolderOpen,
   FolderSearch,
@@ -9,6 +11,7 @@ import {
   GitBranch,
   Image,
   Link2,
+  ListTree,
   Pencil,
   Play,
   Route,
@@ -17,6 +20,7 @@ import {
   X,
 } from '@/icons'
 import type { Project } from '@ramu/shared/types'
+import { moveProject } from '@ramu/shared/workspace/projectOrder'
 import { usePageIndex } from '../pages/pageIndex'
 import { openPage } from '../pages/openPage'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
@@ -26,13 +30,15 @@ import { offerThreadUndo } from '../sidebar/projects/threadUndo'
 import { t, useLanguage } from '../i18n'
 import { invoke } from '../ipc'
 import { pickHostFolder } from './addProject'
-import { afterMenuCloses, Dialog, Menu, type MenuEntry } from '../Menu'
+import { afterMenuCloses, ContextMenu, Dialog, Menu, type ContextMenuPlace, type MenuEntry } from '../Menu'
+import { showThreads } from '../sidebar/threadFilters'
 import { errorText } from './TaskPane'
 import { ManageActionsDialog } from '../WindowActions'
 import { notifyError } from '../chat/Notifications'
 import { useWorkspace } from './workspace'
 import { ProjectRoutingDialog } from '../sidebar/projects/ProjectRoutingDialog'
 import { useHost } from './HostProvider'
+import { useHostSelection } from './HostSelection'
 import { refreshIdentities, useIdentities, useProjectIdentity } from './identities'
 import { Input } from '../components/desktop-input'
 import { removeProject, removeProjectNotice } from './removeProject'
@@ -54,46 +60,47 @@ export function OpenProjectActions() {
 export function ProjectActions({ project }: { project: Project }) {
   useLanguage()
   const menu = useProjectMenu(project)
-  const [commands, setCommands] = useState(false)
-  // The bar shows Run only once a command is saved, so saving one starts here.
-  const items: MenuEntry[] = [
-    ...menu.items,
-    { key: 'sep-commands', separator: true },
-    {
-      key: 'commands',
-      label: (
-        <>
-          <Play size={14} /> {t('Saved commands…')}
-        </>
-      ),
-      onSelect: () => afterMenuCloses(() => setCommands(true)),
-    },
-  ]
   return (
     <>
-      <Menu label={t('Project actions')} align="end" icon={<Ellipsis size={14} />} items={items} />
+      <Menu label={t('Project actions')} align="end" icon={<Ellipsis size={14} />} items={menu.items} />
       {menu.dialogs}
-      {commands && <ManageActionsDialog projectId={project.id} onClose={() => setCommands(false)} />}
     </>
   )
 }
 
 /**
- * A project's menu entries and the dialogs they open, on the host of the nearest store: the title bar's project menu
- * and each row of Settings → Projects. `leave` runs an entry that shows the project or one of its threads, so Settings
- * can close first. `show` entries follow Open project, New thread and Show in Explorer, and like them stay for a view-only
- * device; `manage` entries go before Remove project. `act` runs a change on the host and refreshes the store.
+ * The same menu where a list opens it at a point: a project group's ⋯ or right-click in the sidebar. The list mounts it
+ * the first time it opens, inside the project's own `HostStore`, and leaves it mounted so its dialogs outlive the menu.
  */
-export function useProjectMenu(
-  project: Project,
-  {
-    leave = (go) => go(),
-    show = [],
-    manage = [],
-  }: { leave?: (go: () => void) => void; show?: MenuEntry[]; manage?: MenuEntry[] } = {},
-) {
+export function ProjectMenuAt({ project, at }: { project: Project; at: ContextMenuPlace | null }) {
+  useLanguage()
+  const menu = useProjectMenu(project)
+  return (
+    <>
+      {at && <ContextMenu label={t('Actions for {0}', { 0: project.name })} items={menu.items} {...at} />}
+      {menu.dialogs}
+    </>
+  )
+}
+
+/** What a view-only device can do with a project: look at it. */
+const VIEW_ONLY_ENTRIES = ['open', 'new', 'files', 'threads']
+
+/**
+ * A project's menu entries and the dialogs they open, on the host of the nearest store: the one menu behind the title
+ * bar's ⋯, a project group in the sidebar and each row of Settings → Projects. `leave` runs an entry that shows the
+ * project or one of its threads, so Settings can close first.
+ */
+export function useProjectMenu(project: Project, { leave = (go) => go() }: { leave?: (go: () => void) => void } = {}) {
   const ws = useWorkspace()
   const host = useHost()
+  const { activeHost, select } = useHostSelection()
+  /** Shows something in the project's own store, bringing its host on screen when the window shows another. */
+  const go = (show: () => void) =>
+    leave(() => {
+      show()
+      if (host.id !== activeHost) select(host.id, { kind: 'host' })
+    })
   const { viewOnly, canWrite } = useHostWriteAccess()
   const identity = useProjectIdentity(host.id, project.id)
   const identities = useIdentities(host.id)
@@ -109,6 +116,7 @@ export function useProjectMenu(
   const [changingIcon, setChangingIcon] = useState(false)
   const icon = useProjectIcons()?.[project.id]
   const [removing, setRemoving] = useState(false)
+  const [commands, setCommands] = useState(false)
 
   const connect = async () => {
     if (!canWrite()) return
@@ -143,6 +151,25 @@ export function useProjectMenu(
     if (canWrite()) afterMenuCloses(show)
   }
 
+  // The host's project order, which the project switcher, Settings and the phone follow.
+  const order = ws.projects.map((entry) => entry.id)
+  const moves = ([-1, 1] as const).flatMap((by): MenuEntry[] => {
+    const next = moveProject(order, project.id, by)
+    const label = by < 0 ? t('Move up') : t('Move down')
+    return next
+      ? [
+          {
+            key: by < 0 ? 'move-up' : 'move-down',
+            label: (
+              <>
+                {by < 0 ? <ArrowUp size={14} /> : <ArrowDown size={14} />} {label}
+              </>
+            ),
+            onSelect: () => void act(() => host.invoke('projects.reorder', next), label),
+          },
+        ]
+      : []
+  })
   const items: MenuEntry[] = [
     {
       key: 'open',
@@ -151,7 +178,7 @@ export function useProjectMenu(
           <FolderOpen size={14} /> {t('Open project')}
         </>
       ),
-      onSelect: () => leave(() => ws.openProject(project.id)),
+      onSelect: () => go(() => ws.openProject(project.id)),
     },
     {
       key: 'new',
@@ -160,7 +187,7 @@ export function useProjectMenu(
           <SquarePen size={14} /> {t('New thread')}
         </>
       ),
-      onSelect: () => leave(() => ws.newTask(project.id)),
+      onSelect: () => go(() => ws.newTask(project.id)),
     },
     {
       key: 'files',
@@ -170,12 +197,20 @@ export function useProjectMenu(
         </>
       ),
       onSelect: () =>
-        leave(() => {
+        go(() => {
           ws.openProject(project.id)
           ws.setSidebar('explorer')
         }),
     },
-    ...show,
+    {
+      key: 'threads',
+      label: (
+        <>
+          <ListTree size={14} /> {t('Show its threads')}
+        </>
+      ),
+      onSelect: () => leave(() => showThreads({ project: project.name, host: host.id })),
+    },
     { key: 'sep0', separator: true },
     {
       key: 'rename',
@@ -325,7 +360,17 @@ export function useProjectMenu(
           } as MenuEntry,
         ]
       : []),
+    {
+      key: 'commands',
+      label: (
+        <>
+          <Play size={14} /> {t('Saved commands…')}
+        </>
+      ),
+      onSelect: () => afterMenuCloses(() => setCommands(true)),
+    },
     { key: 'sep2', separator: true },
+    ...moves,
     {
       key: 'archive',
       label: (
@@ -353,7 +398,6 @@ export function useProjectMenu(
             )
         })(),
     },
-    ...manage,
     { key: 'sep3', separator: true },
     {
       key: 'remove',
@@ -396,18 +440,13 @@ export function useProjectMenu(
       {changingIcon && (
         <ProjectIconDialog project={project} readOnly={viewOnly} onClose={() => setChangingIcon(false)} />
       )}
+      {commands && <ManageActionsDialog projectId={project.id} onClose={() => setCommands(false)} />}
       {removing && <RemoveProjectDialog project={project} onClose={() => setRemoving(false)} />}
     </>
   )
   return {
-    items: viewOnly
-      ? items.filter(
-          (entry) => entry.key === 'open' || entry.key === 'new' || entry.key === 'files' || show.includes(entry),
-        )
-      : items,
+    items: viewOnly ? items.filter((entry) => VIEW_ONLY_ENTRIES.includes(entry.key)) : items,
     dialogs,
-    act,
-    viewOnly,
   }
 }
 
