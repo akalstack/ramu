@@ -1,5 +1,6 @@
 import type { AgentProvider, UsageReading } from './types'
 import type { ProviderConfiguration } from './providers/providers'
+import { usageTone } from './usage/presentation'
 
 // A login's percentage is the same quota seen from every host, so percentages never add up: each login appears once,
 // with its newest reading. Ramu's account ids are local to a host; the provider's own account id, else the sign-in
@@ -224,6 +225,63 @@ export const loginsWithRoom = (rows: readonly Pick<LoginUsage, 'readings'>[]) =>
     const peak = peakOf(row)
     return !peak || (peak.status !== 'limited' && peak.usedPercent < 100)
   }).length
+
+/** Where a login stands: `reached` only at its limit, however full it is before that; null when nothing says. */
+export type LimitStanding = 'ok' | 'near' | 'reached' | null
+
+/**
+ * A login's standing by the limit that stands for it (`peak` picks it). A window whose reset time has passed says
+ * nothing any more, so it is left out.
+ */
+export function limitStanding(
+  readings: readonly UsageReading[],
+  peak: (readings: UsageReading[]) => UsageReading | undefined,
+  now: number,
+): LimitStanding {
+  const reading = peak(readings.filter((entry) => !entry.resetsAt || entry.resetsAt > now))
+  if (!reading) return null
+  if (reading.status === 'limited' || reading.usedPercent >= 100) return 'reached'
+  return usageTone(reading) === 'ok' ? 'ok' : 'near'
+}
+
+export interface UsageWarning {
+  /** `bad` once a login is at its limit, `warn` while the fullest is only close to it. */
+  tone: 'warn' | 'bad'
+  reached: number
+  near: number
+  /** Providers with a login at its limit and another one with room on the same host, so its threads can go on. */
+  withRoom: AgentProvider[]
+}
+
+/** What the sidebar's gauge warns about, or null while every login has room. */
+export function usageWarning(
+  logins: readonly { provider: AgentProvider; standing: LimitStanding; hostIds: readonly string[] }[],
+): UsageWarning | null {
+  const reached = logins.filter((login) => login.standing === 'reached')
+  const near = logins.filter((login) => login.standing === 'near').length
+  if (!reached.length && !near) return null
+  const open = logins.filter((login) => login.standing === 'ok' || login.standing === 'near')
+  const withRoom = reached
+    .filter((full) =>
+      open.some((login) => login.provider === full.provider && login.hostIds.some((id) => full.hostIds.includes(id))),
+    )
+    .map((login) => login.provider)
+  return { tone: reached.length ? 'bad' : 'warn', reached: reached.length, near, withRoom: [...new Set(withRoom)] }
+}
+
+const URGENCY = { reached: 2, near: 1, ok: 0 }
+
+/** The plan list with the logins at a limit first, then the ones close to it, and otherwise in the order given. */
+export function limitsFirst<R, S extends { rows: readonly R[] }>(
+  sections: readonly S[],
+  standing: (row: R) => LimitStanding,
+): (S & { rows: R[] })[] {
+  const urgency = (row: R) => URGENCY[standing(row) ?? 'ok']
+  const most = (rows: readonly R[]) => Math.max(0, ...rows.map(urgency))
+  return sections
+    .map((section) => ({ ...section, rows: [...section.rows].sort((a, b) => urgency(b) - urgency(a)) }))
+    .sort((a, b) => most(b.rows) - most(a.rows))
+}
 
 /** One host's finished turns on one day for one provider; cost and tokens only where the provider reports them. */
 export interface ActivityRow {

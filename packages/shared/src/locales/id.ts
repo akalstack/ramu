@@ -1129,7 +1129,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Providers & models': 'Provider & model',
   'What Ramu can do': 'Yang bisa dilakukan Ramu',
   'Usage and limits': 'Pemakaian dan batas',
-  'A provider is close to or at its limit': 'Ada provider yang hampir atau sudah mencapai batasnya',
+  '1 login at its limit': '1 login sudah mencapai batasnya',
+  '{0} logins at their limit': '{0} login sudah mencapai batasnya',
+  '1 login close to its limit': '1 login hampir mencapai batasnya',
+  '{0} logins close to their limit': '{0} login hampir mencapai batasnya',
+  '{0} still has a login with room. Choose it in the model picker to keep working.':
+    '{0} masih punya login dengan sisa kuota. Pilih login itu di pemilih model untuk lanjut bekerja.',
   'Provider logins': 'Login provider',
   'Open accounts': 'Buka akun',
   'Open providers': 'Buka provider',
