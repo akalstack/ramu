@@ -54,6 +54,7 @@ vi.mock('../src/workspace/workspace', () => ({
   useRowStoreReader: () => () => state.store,
 }))
 vi.mock('../src/composer/outbox', () => ({ useWaitingMessages: () => state.waiting }))
+vi.mock('../src/models/LoginPicker', () => ({ LoginPicker: () => null }))
 vi.mock('../src/models/ModelSets', () => ({ useModelSets: () => ({ initialSettings: DEFAULT_AGENT_SETTINGS }) }))
 vi.mock('../src/Menu', () => ({
   useContextMenu: (_name: string, items: () => typeof state.menu) => {

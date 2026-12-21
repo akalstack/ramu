@@ -34,6 +34,7 @@ vi.mock('../src/workspace/workspace', () => {
     useRowStoreReader: () => () => store,
   }
 })
+vi.mock('../src/models/LoginPicker', () => ({ LoginPicker: () => null }))
 vi.mock('../src/models/ModelSets', () => ({
   useModelSets: () => ({ initialSettings: { provider: 'codex', model: 'chosen' } }),
 }))
