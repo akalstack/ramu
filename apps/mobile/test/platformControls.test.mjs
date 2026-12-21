@@ -69,6 +69,8 @@ import ts from 'typescript'
 import * as settingsModel from '../src/runtime/settingsModel.ts'
 import * as settingsCompatibility from '../../../packages/shared/src/settingsCompatibility.ts'
 import * as taskRemoval from '../../../packages/shared/src/chat/taskRemoval.ts'
+import * as servers from '../../../packages/shared/src/servers.ts'
+import * as runningWork from '../../../packages/shared/src/chat/runningWork.ts'
 import * as backgroundCommands from '../../../packages/shared/src/chat/backgroundCommands.ts'
 import * as terminalOutput from '../../../packages/shared/src/workspace/terminalOutput.ts'
 import * as mcpConnector from '../../../packages/shared/src/mcp.ts'
@@ -219,6 +221,7 @@ function load(file, os, given = {}, globals = {}) {
     '../runtime/threadSort': appModule('runtime/threadSort'),
     '../runtime/rowGoal': appModule('runtime/rowGoal'),
     '../runtime/openFolds': appModule('runtime/openFolds'),
+    '../runtime/chipRow': appModule('runtime/chipRow'),
     '../runtime/threadProjects': appModule('runtime/threadProjects'),
     '../runtime/motionPhysics': appModule('runtime/motionPhysics'),
     // A phone-width view: no gutter, content styles pass through.
@@ -598,6 +601,13 @@ function nodes(tree) {
   if (!tree || typeof tree !== 'object') return []
   return [tree, ...[tree.props?.children, tree.props?.footer].flat(Infinity).flatMap(nodes)]
 }
+/** A chip the row above the composer takes, as the pill it is drawn as. */
+const pillOf = (chip) => (chip ? { type: 'ActivityPill', props: chip } : null)
+/** Draws a chip's own Stop, a component with state of its own. */
+function drawnStop(hooks, element) {
+  Object.assign(hooks.react, hookHarness().react)
+  return hooks.render(() => element.type(element.props))
+}
 function find(tree, type) {
   return nodes(tree).find((node) => node.type === type)
 }
@@ -735,7 +745,7 @@ test('the Browser pill says a page is ready for the person until the browser vie
     '../runtime/threadActivity': { deviceToolKey: () => '' },
     '../runtime/browserPresented': presented,
   }
-  const { BrowserNotice, useThreadBrowserTabs } = load('components/BrowserNotice.tsx', 'ios', given)
+  const { useBrowserChip, useThreadBrowserTabs } = load('components/BrowserNotice.tsx', 'ios', given)
   const { BrowserActivity } = load('components/BrowserActivity.tsx', 'ios', {
     ...given,
     '@ramu/shared/browserLinks': browserLinks,
@@ -754,7 +764,7 @@ test('the Browser pill says a page is ready for the person until the browser vie
   const render = () =>
     hooks.render(() => {
       const { tabs } = useThreadBrowserTabs(chat)
-      const pill = BrowserNotice({ chat, tabs, onOpen: () => (open = true) })
+      const pill = pillOf(useBrowserChip(chat, tabs, () => (open = true)))
       return { props: { children: [pill, BrowserActivity({ chat, open, onClose() {} })] } }
     })
   const pill = () => find(render(), 'ActivityPill').props
@@ -7363,13 +7373,26 @@ for (const os of ['ios', 'android']) {
   })
 }
 
+const devServer = {
+  taskId: 'task',
+  port: 3000,
+  pid: 41,
+  host: '127.0.0.1',
+  process: 'node',
+  web: true,
+  name: 'Acme dashboard',
+  owner: { kind: 'command', id: 'command' },
+  orphaned: false,
+}
+
 for (const os of ['ios', 'android']) {
   function managedFixture(options = {}) {
     const hooks = hookHarness(),
       listeners = new Map(),
       calls = [],
       watching = [],
-      alerts = []
+      alerts = [],
+      pages = []
     let open = options.open ?? true,
       host = 'a',
       online = true,
@@ -7402,6 +7425,7 @@ for (const os of ['ios', 'android']) {
         calls.push(args)
         if (options.invoke) return options.invoke(...args)
         if (args[1] === 'term.background.list') return [record]
+        if (args[1] === 'servers.list') return options.servers ?? []
         if (args[1] === 'term.background.inspect') return snapshot ? snapshot.promise : record
         if (args[1] === 'term.background.stop') {
           record = { ...record, state: 'stopping' }
@@ -7420,7 +7444,18 @@ for (const os of ['ios', 'android']) {
         return () => set.delete(callback)
       },
     }
-    const { BackgroundTerminals } = load('components/BackgroundTerminals.tsx', os, {
+    const threadActivity = {
+      providerCommands: (chat) =>
+        (chat.commands ?? []).map((task) => ({ ...task, id: task.agentId, type: task.taskType ?? '' })),
+    }
+    const own = { react: hooks.react, './store': { useStore: () => store } }
+    const commandsHook = load('runtime/useThreadCommands.ts', os, {
+      ...own,
+      '@ramu/shared/chat/backgroundCommands': backgroundCommands,
+      './threadActivity': threadActivity,
+    })
+    const serversHook = load('runtime/useThreadServers.ts', os, { ...own, '@ramu/shared/servers': servers })
+    const sheets = load('components/RunningSheet.tsx', os, {
       react: hooks.react,
       'react-native': { Alert: { alert: (...args) => alerts.push(args) } },
       '../runtime/store': { useStore: () => store },
@@ -7428,17 +7463,32 @@ for (const os of ['ios', 'android']) {
       '@ramu/shared/chat/backgroundCommands': backgroundCommands,
       '../runtime/openFile': { useOpenTerminalLink: () => () => {} },
       './ToolLog': { LogBody: 'LogBody', LogAction: 'LogAction' },
-      '../runtime/threadActivity': {
-        providerCommands: (chat) =>
-          (chat.commands ?? []).map((task) => ({ ...task, id: task.agentId, type: task.taskType ?? '' })),
-      },
+      '../runtime/useThreadCommands': commandsHook,
+      '../runtime/useThreadServers': serversHook,
+      '@ramu/shared/servers': servers,
       './CommandSheet': { CommandSheet: 'CommandSheet' },
       './Helpers': { HelperTime: 'HelperTime' },
       './ActivitySheets': { ActivityItem: 'ActivityItem' },
     })
+    const none = () => null
+    const { ThreadChips } = load('components/ThreadChips.tsx', os, {
+      react: hooks.react,
+      '@ramu/shared/chat/runningWork': runningWork,
+      '@ramu/shared/servers': servers,
+      '../runtime/useThreadCommands': commandsHook,
+      '../runtime/useThreadServers': serversHook,
+      './AsideNotice': { useAsideChip: none },
+      './BrowserNotice': { useBrowserChip: none },
+      './ComputerUseNotice': { useScreenChips: () => [] },
+      './ContinueFromCheckpoint': { useCheckpointChip: none },
+      './Recording': { useRecordingChip: none },
+      './RunningSheet': { RunningSheet: 'RunningSheet' },
+      './ThreadActivity': { ThreadActivity: 'ThreadActivity' },
+    })
+    /** The chips and the sheet as the screen draws them, with the sheet's own content. */
     const render = () =>
-      hooks.render(() =>
-        BackgroundTerminals({
+      hooks.render(() => {
+        const tree = ThreadChips({
           chat: {
             id: `${host}:task`,
             taskId: 'task',
@@ -7447,15 +7497,23 @@ for (const os of ['ios', 'android']) {
             executionState: 'idle',
             commands: options.commands,
           },
-          open,
-          onOpen: () => {
-            open = true
+          browserTabs: [],
+          terminal: false,
+          runningOpen: open,
+          onRunning: (next) => {
+            open = next
           },
-          onClose: () => {
-            open = false
+          onOpenPage: (url) => pages.push(url),
+        })
+        return {
+          props: {
+            children: [
+              ...find(tree, 'ThreadActivity').props.tools.map(pillOf),
+              sheets.RunningSheet(find(tree, 'RunningSheet').props),
+            ],
           },
-        }),
-      )
+        }
+      })
     const emit = (channel, value, id = host) => {
       for (const callback of [...(listeners.get(id) ?? [])]) callback(channel, value)
     }
@@ -7486,6 +7544,7 @@ for (const os of ['ios', 'android']) {
       emit,
       calls,
       alerts,
+      pages,
       hooks,
       store,
       listeners,
@@ -7510,12 +7569,61 @@ for (const os of ['ios', 'android']) {
       },
     }
   }
+  test(`${os} shows a server and the command that runs it as one row, opened in the thread’s browser and stopped as one`, async () => {
+    const database = {
+      taskId: 'task',
+      port: 5432,
+      pid: 42,
+      host: '127.0.0.1',
+      process: 'postgres',
+      web: false,
+      owner: { kind: 'agent', id: 'a1' },
+      orphaned: true,
+    }
+    const f = managedFixture({ servers: [devServer, database] })
+    f.render()
+    await settle()
+    const pill = find(f.render(), 'ActivityPill').props
+    // Two servers, one of them the command's own: two things run, not three.
+    assert.equal(pill.label, 'Running')
+    assert.equal(pill.count, 2)
+    assert.match(pill.accessibilityLabel, /Acme dashboard/)
+    const rows = nodes(f.render()).filter((node) => node.type === 'ActivityItem')
+    assert.deepEqual(
+      rows.map((row) => row.props.title),
+      // A host that sent no name: the process names the row.
+      ['Acme dashboard', 'postgres'],
+    )
+    assert.ok(String(rows[0].props.detail).startsWith('localhost:3000'))
+    assert.match(String(rows[1].props.detail), /Outlived what started it/)
+    // A web server opens in the thread's browser on the host; a database is listed but not opened.
+    rows[0].props.onPress()
+    assert.deepEqual(f.pages, ['http://localhost:3000'])
+    assert.equal(rows[1].props.onPress, undefined)
+    // Its Stop ends the command, so nothing is left to restart the server.
+    const control = (row, label) =>
+      nodes(row.props.actions).find((node) => label.test(node.props?.accessibilityLabel ?? node.props?.title ?? ''))
+    control(rows[0], /^Stop/).props.onPress()
+    f.alerts[0][2].find((button) => button.text === 'Stop').onPress()
+    await settle()
+    assert.ok(f.calls.some((call) => call[1] === 'term.background.stop'))
+    assert.ok(!f.calls.some((call) => call[1] === 'servers.stop'))
+    // One with no command is stopped by itself.
+    control(rows[1], /^Stop/).props.onPress()
+    await settle()
+    assert.deepEqual(
+      f.calls.find((call) => call[1] === 'servers.stop'),
+      ['a', 'servers.stop', 'task', 42, 5432],
+    )
+    f.hooks.dispose()
+  })
+
   test(`${os} discovers managed commands after the turn ends and inspecting/hiding never opens or closes a shell`, async () => {
     const f = managedFixture({ open: false })
     f.render()
     await settle()
     const badge = nodes(f.render()).find(
-      (node) => node.type === 'ActivityPill' && node.props.accessibilityLabel === 'Background commands',
+      (node) => node.type === 'ActivityPill' && node.props.accessibilityLabel === 'Running, pnpm dev',
     )
     assert.ok(badge)
     badge.props.onPress()
@@ -7542,7 +7650,11 @@ for (const os of ['ios', 'android']) {
     await settle()
     assert.equal(f.watching.length, 0)
     assert.equal(f.listeners.get('a').size, 1, 'closing output leaves only the count subscription')
-    assert.ok(f.calls.every(([, method]) => ['term.background.list', 'term.background.inspect'].includes(method)))
+    assert.ok(
+      f.calls.every(([, method]) =>
+        ['term.background.list', 'term.background.inspect', 'servers.list'].includes(method),
+      ),
+    )
     assert.equal(f.store.drafts.message, 'keep this draft')
     f.hooks.dispose()
   })
@@ -7624,7 +7736,7 @@ for (const os of ['ios', 'android']) {
     await settle()
     assert.equal(f.calls.filter(([, method]) => method === 'term.background.stop').length, 2)
     assert.equal(f.calls.findLast(([, method]) => method === 'term.background.stop')[4], true)
-    assert.ok(f.calls.every(([, method]) => method.startsWith('term.background.')))
+    assert.ok(f.calls.every(([, method]) => method.startsWith('term.background.') || method === 'servers.list'))
     f.hooks.dispose()
   })
   test(`${os} lists only running commands and disables cached controls while offline`, async () => {
@@ -7663,7 +7775,7 @@ for (const os of ['ios', 'android']) {
     await settle()
     const pill = find(f.render(), 'ActivityPill')
     // A fixed name and a count, as on the desktop; the agent waiting on it is not the person being needed.
-    assert.equal(pill.props.label, 'Commands')
+    assert.equal(pill.props.label, 'Running')
     assert.equal(pill.props.count, 1)
     assert.equal(pill.props.state, undefined)
     f.setOpen(true)
@@ -8334,17 +8446,13 @@ for (const accepted of [true, false]) {
 test('a thread shows an Aside pill only while it has one, and says when an answer there is unread', () => {
   const pill = (asides, seen) => {
     let opened = 0
-    const { AsideNotice } = load('components/AsideNotice.tsx', 'ios', {
+    const { useAsideChip } = load('components/AsideNotice.tsx', 'ios', {
       '../runtime/store': {
         useStore: () => ({ language: 'en', drafts: { [asideMarks.asideSeenKey('a', 's')]: String(seen) } }),
       },
       '../runtime/useThreadAsides': { useThreadAsides: () => ({ asides }) },
-      './ActivityPill': { ActivityPill: 'ActivityPill' },
     })
-    const shown = find(
-      AsideNotice({ chat: { computerId: 'a', sessionId: 's' }, onOpen: () => opened++ }),
-      'ActivityPill',
-    )
+    const shown = pillOf(useAsideChip({ computerId: 'a', sessionId: 's' }, () => opened++))
     shown?.props.onPress()
     assert.equal(opened, shown ? 1 : 0)
     return shown?.props
@@ -8398,25 +8506,27 @@ test('mobile composer tools remain reachable in a horizontal row without a gener
   const tree = hooks.render(() =>
     ThreadActivity({
       chat: { computerId: 'a', queue: [] },
-      actions: [
+      tools: [
         {
+          key: 'browser',
+          place: 'browser',
           label: 'Browser',
           icon: 'Globe',
           onPress: () => {
             opened = 'browser'
           },
         },
-        { label: 'Computer', icon: 'Monitor', onPress() {} },
+        { key: 'computer', place: 'screen', label: 'Computer', icon: 'Monitor', onPress() {} },
       ],
     }),
   )
   // A sideways row that shows when some of its pills are out of sight.
   assert.equal(find(tree, 'OverflowRow')?.props.accessibilityLabel, 'Thread activity')
   assert.ok(!nodes(tree).some((node) => node.props?.children === 'Working'))
-  const browser = nodes(tree).find((node) => node.props?.accessibilityLabel === 'Browser')
+  const browser = nodes(tree).find((node) => node.props?.label === 'Browser')
   browser.props.onPress()
   assert.equal(opened, 'browser')
-  assert.ok(nodes(tree).some((node) => node.props?.accessibilityLabel === 'Computer'))
+  assert.ok(nodes(tree).some((node) => node.props?.label === 'Computer'))
   hooks.dispose()
 })
 
@@ -8586,6 +8696,154 @@ test('each activity keeps its own pill, and only past four does the rest gather 
   assert.equal(many.length, 4)
   assert.equal(many.at(-1), '2 more')
   hooks.dispose()
+})
+
+test('“N more” opens every chip folded behind it, a tool in its own place once the list has gone', () => {
+  const hooks = hookHarness()
+  const opened = []
+  const tool = (key, place) => ({ key, place, label: key, icon: 'Icon', onPress: () => opened.push(key) })
+  const waiting = { id: 'w', name: 'Working', status: 'running' }
+  const { ThreadActivity } = load('components/ThreadActivity.tsx', 'ios', {
+    react: hooks.react,
+    '../runtime/store': { useStore: () => ({ language: 'en', isOnline: () => true }) },
+    '@ramu/shared/chat/threadActivity': { goalActivityLabel: () => 'Goal' },
+    '../runtime/threadActivity': {
+      mobileThreadActivity: () => ({
+        model: { primary: 'input', secondary: ['goal', 'helpers', 'queue'], counts: { active: 1 } },
+        requests: [{ kind: 'question' }],
+        groups: [{ kind: 'agents', id: 'g', agents: [waiting] }],
+        helpers: [waiting],
+      }),
+    },
+  })
+  const render = () =>
+    hooks.render(() =>
+      ThreadActivity({
+        chat: { computerId: 'a', queue: [{ id: 'q', text: 'next' }], goal: { objective: 'Ship' } },
+        tools: [tool('Running', 'running'), tool('Browser', 'browser')],
+      }),
+    )
+  const pills = () => nodes(render()).filter((node) => node.type === 'ActivityPill')
+  const more = () => pills().at(-1)
+  assert.deepEqual(
+    pills().map((pill) => pill.props.label),
+    ['Questions', 'Goal', 'Agents', '3 more'],
+  )
+  assert.equal(more().props.accessibilityLabel, '3 more, Browser, Running, Queued')
+  const row = (label) => nodes(render()).find((node) => node.type === 'ActivityRow' && node.props.title === label)
+  const sheet = () => nodes(render()).find((node) => node.type === 'Sheet').props
+  for (const label of ['Browser', 'Running']) {
+    more().props.onPress()
+    row(label).props.onPress()
+    assert.equal(sheet().open, false, `the list goes before ${label} opens`)
+  }
+  assert.deepEqual(opened, ['Browser', 'Running'])
+  // The row's own kinds open in the same sheet, with a way back to the list.
+  more().props.onPress()
+  row('Queued').props.onPress()
+  assert.equal(sheet().title, 'Queued messages')
+  sheet().onBack()
+  assert.ok(row('Queued'))
+  hooks.dispose()
+})
+
+test('the details sheet lists the thread’s parts in the summary’s order and leaves out the empty ones', async () => {
+  const older = async (_host, method) => {
+    throw new Error(`Unknown method ${method}`)
+  }
+  const page = (id, sessionId = 's') => ({ id, title: `Page ${id}`, icon: '📦', sessionId, changedAt: Number(id) })
+  const newer = async (_host, method) =>
+    method === 'artifacts.list' ? [page('1'), page('2', 'other'), page('3')] : { connectors: ['Linear'], skills: [] }
+  const draw = async (chat, invoke, { changes = null, led = { open: [], done: [] } } = {}) => {
+    const store = { drafts: {}, projects: [], isOnline: () => true, invoke }
+    const { ThreadSummaryGroups, StartedThreadsGroup } = load('components/ThreadSummaryGroups.tsx', 'ios', {
+      './SheetOptions': { SheetGroup: 'SheetGroup', FoldingGroup: 'FoldingGroup', SheetOption: 'SheetOption' },
+      '../runtime/store': { useStore: () => store },
+      '../runtime/threadChanges': { useThreadChanges: () => changes },
+      './StartedCounts': { StartedSplit: 'StartedSplit', useLedThreads: () => led },
+      '../runtime/types': { STANDALONE: 'no-project' },
+      ...summaryModules,
+    })
+    const each = []
+    // Every group is a component of its own, so each gets its own hooks.
+    const groups = ThreadSummaryGroups({
+      chat,
+      project: 'desk',
+      branch: 'labels',
+      threads: { type: StartedThreadsGroup, props: { chat, whole: false } },
+      onArtifact() {},
+    })
+    for (const { props } of groups) {
+      if (!props.children) continue
+      const hooks = hookHarness()
+      each.push({ hooks, element: props.children })
+    }
+    const shown = []
+    for (const { hooks, element } of each) {
+      Object.assign(summaryReact, hooks.react)
+      const run = () => hooks.render(() => element.type(element.props))
+      run()
+      await settle()
+      const tree = run()
+      if (tree) shown.push(tree)
+      hooks.dispose()
+    }
+    return shown
+  }
+  const summaryReact = {}
+  const summaryModules = {
+    react: new Proxy(
+      { Fragment: 'Fragment' },
+      { get: (target, key) => target[key] ?? ((...args) => summaryReact[key](...args)) },
+    ),
+    '@ramu/shared/chat/threadSummary': sharedModule('chat/threadSummary'),
+    '@ramu/shared/chat/planSteps': sharedModule('chat/planSteps'),
+    '@ramu/shared/chat/startedThreads': sharedModule('chat/startedThreads'),
+    '@ramu/shared/pullRequestState': sharedModule('pullRequestState'),
+  }
+  const bare = { id: 'a:t', taskId: 't', computerId: 'a', sessionId: 's', items: [] }
+  // Nothing to say, or a host too old to say it: no group, no line saying so.
+  assert.deepEqual(await draw(bare, older), [])
+  assert.deepEqual(
+    await draw(bare, async (_host, method) => (method === 'artifacts.list' ? [] : { connectors: [], skills: [] })),
+    [],
+  )
+  const full = {
+    ...bare,
+    items: [
+      {
+        kind: 'plan',
+        entries: [
+          { content: 'Find it', status: 'completed', priority: 'low' },
+          { content: 'Run the tests', status: 'in_progress', priority: 'low' },
+        ],
+      },
+    ],
+    pullRequest: { number: 241, title: 'Tidy', url: 'u', state: 'open', draft: false, stage: 'checks-failing' },
+  }
+  const shown = await draw(full, newer, {
+    changes: { added: 3, removed: 1 },
+    led: { open: [{ chat: { ...bare, id: 'a:c', taskId: 'c', title: 'Helper' }, group: 'working' }], done: [] },
+  })
+  assert.deepEqual(
+    shown.map((tree) => tree.props.title ?? tree.type),
+    ['SheetGroup', 'Changes', 'Artifacts', 'Threads', 'Sources'],
+  )
+  const titles = shown.map((tree) =>
+    nodes(tree)
+      .filter((node) => node.type === 'SheetOption')
+      .map((node) => node.props.title),
+  )
+  // The pull request sits with its changes, and only this thread's artifacts are listed, latest first.
+  assert.deepEqual(titles, [
+    ['Run the tests'],
+    ['desk · labels', '#241 Tidy'],
+    ['Page 3', 'Page 1'],
+    ['Helper'],
+    ['Linear'],
+  ])
+  const { trailing } = nodes(shown[1]).find((node) => node.props?.title === '#241 Tidy').props
+  assert.equal(trailing.props.state.key, 'checks-failed')
 })
 
 test('the agents pill counts agents at work and its card lists a long history as the desktop does', () => {
@@ -8916,7 +9174,7 @@ test('computer-use stop revokes only the displayed thread and refreshes the shar
     calls = []
   let refreshed = 0,
     stoppedPropagation = false
-  const { ComputerUseNotice } = load('components/ComputerUseNotice.tsx', 'ios', {
+  const { useScreenChips } = load('components/ComputerUseNotice.tsx', 'ios', {
     react: hooks.react,
     '@ramu/shared/computerStatus': await import('../../../packages/shared/src/computerStatus.ts'),
     '../runtime/store': {
@@ -8952,19 +9210,16 @@ test('computer-use stop revokes only the displayed thread and refreshes the shar
     },
   })
   const opened = []
-  const [notice] = ComputerUseNotice({
-    chat: { computerId: 'a', taskId: 'one' },
-    onOpen: (screen) => opened.push(screen),
-  })
-  const tree = hooks.render(() => notice.type(notice.props))
+  const [chip] = useScreenChips({ computerId: 'a', taskId: 'one' }, (screen) => opened.push(screen))
   // The pill is named as the desktop's chip, says the target to a screen reader and opens the computer; its Stop
   // control sits inside it.
-  const pill = nodes(tree).find((node) => node.props?.accessibilityLabel?.startsWith('Open computer'))
+  const pill = pillOf(chip)
+  assert.match(pill.props.accessibilityLabel, /^Open computer/)
   assert.equal(pill.props.label, 'Computer')
   assert.match(pill.props.accessibilityLabel, /Chrome/)
   pill.props.onPress()
   assert.deepEqual(opened, ['computer'])
-  nodes(pill.props.trailing)
+  nodes(drawnStop(hooks, pill.props.trailing))
     .find((node) => node.type === 'Pressable' && node.props.accessibilityLabel === 'Stop computer use')
     .props.onPress({
       stopPropagation() {
@@ -8981,7 +9236,7 @@ test('computer-use stop revokes only the displayed thread and refreshes the shar
 test('an unreachable host’s computer is named, never shown as in use, and cannot be stopped from here', async () => {
   for (const online of [true, false]) {
     const hooks = hookHarness()
-    const { ComputerUseNotice } = load('components/ComputerUseNotice.tsx', 'ios', {
+    const { useScreenChips } = load('components/ComputerUseNotice.tsx', 'ios', {
       react: hooks.react,
       '@ramu/shared/computerStatus': await import('../../../packages/shared/src/computerStatus.ts'),
       '../runtime/store': { useStore: () => ({ language: 'en', isOnline: () => online }) },
@@ -8994,12 +9249,12 @@ test('an unreachable host’s computer is named, never shown as in use, and cann
         }),
       },
     })
-    const [notice] = ComputerUseNotice({ chat: { computerId: 'a', taskId: 'one' } })
-    const pill = nodes(hooks.render(() => notice.type(notice.props))).find((node) => node.props?.trailing)
+    const [chip] = useScreenChips({ computerId: 'a', taskId: 'one' }, () => {})
+    const pill = pillOf(chip)
     // In use shows the green dot, never while the host cannot say so.
     assert.equal(pill.props.label, 'Computer')
     assert.equal(pill.props.state, online ? 'live' : undefined)
-    assert.equal(pill.props.trailing.props.disabled, !online)
+    assert.equal(drawnStop(hooks, pill.props.trailing).props.disabled, !online)
     hooks.dispose()
   }
 })
@@ -9015,7 +9270,7 @@ test('a thread with a computer and a test device shows one pill each, and each o
     paused: false,
     screen: key,
   })
-  const { ComputerUseNotice } = load('components/ComputerUseNotice.tsx', 'ios', {
+  const { useScreenChips } = load('components/ComputerUseNotice.tsx', 'ios', {
     react: hooks.react,
     '@ramu/shared/computerStatus': await import('../../../packages/shared/src/computerStatus.ts'),
     '../runtime/store': {
@@ -9028,17 +9283,13 @@ test('a thread with a computer and a test device shows one pill each, and each o
       }),
     },
   })
-  const notices = ComputerUseNotice({
-    chat: { computerId: 'a', taskId: 'one' },
-    onOpen: (kind) => opened.push(kind),
-  })
-  assert.equal(notices.length, 2)
-  for (const notice of notices) {
+  const chips = useScreenChips({ computerId: 'a', taskId: 'one' }, (kind) => opened.push(kind))
+  assert.equal(chips.length, 2)
+  for (const chip of chips) {
     const each = hookHarness()
-    Object.assign(hooks.react, each.react)
-    const pill = nodes(each.render(() => notice.type(notice.props))).find((node) => node.props?.trailing)
+    const pill = pillOf(chip)
     pill.props.onPress()
-    nodes(pill.props.trailing)
+    nodes(drawnStop(hooks, pill.props.trailing))
       .find((node) => node.props?.accessibilityLabel?.startsWith('Stop'))
       .props.onPress({ stopPropagation() {} })
     await settle()
@@ -9090,17 +9341,21 @@ test('a recording shows as it happens and stops just itself, its card says how i
       './store': { useStore: () => store },
     }),
   }
-  const { RecordingNotice, RecordingCard } = load('components/Recording.tsx', 'ios', mocks)
+  const { useRecordingChip, RecordingCard } = load('components/Recording.tsx', 'ios', mocks)
   const chat = { computerId: 'a', taskId: 'task' }
-  const render = () => hooks.render(() => RecordingNotice({ chat }))
+  const render = () => hooks.render(() => pillOf(useRecordingChip(chat)))
   render()
   await settle()
   let pill = find(render(), 'ActivityPill')
   assert.equal(pill.props.label, 'Recording iPhone 17')
-  const stop = () =>
-    nodes(find(render(), 'ActivityPill').props.trailing).find(
-      (node) => node.props?.accessibilityLabel === 'Stop recording',
-    )
+  const stop = () => {
+    const { trailing } = find(render(), 'ActivityPill').props
+    // Its Stop keeps state of its own, drawn apart so the chip's stays as it is.
+    const chipReact = { ...hooks.react }
+    const drawn = trailing.type === 'View' ? trailing : drawnStop(hooks, trailing)
+    Object.assign(hooks.react, chipReact)
+    return nodes(drawn).find((node) => node.props?.accessibilityLabel === 'Stop recording')
+  }
   stop().props.onPress()
   await settle()
   assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), ['a', 'recordings.stop', 'task', 'now'])
@@ -9134,7 +9389,7 @@ test('a recording shows as it happens and stops just itself, its card says how i
 test('a test device’s pill is named as the desktop’s chip, never as a computer, and stops it', async () => {
   const hooks = hookHarness()
   const calls = []
-  const { ComputerUseNotice } = load('components/ComputerUseNotice.tsx', 'ios', {
+  const { useScreenChips } = load('components/ComputerUseNotice.tsx', 'ios', {
     react: hooks.react,
     '@ramu/shared/computerStatus': await import('../../../packages/shared/src/computerStatus.ts'),
     '../runtime/store': {
@@ -9155,13 +9410,12 @@ test('a test device’s pill is named as the desktop’s chip, never as a comput
       }),
     },
   })
-  const [notice] = ComputerUseNotice({ chat: { computerId: 'a', taskId: 'one' }, onOpen() {} })
-  const tree = hooks.render(() => notice.type(notice.props))
-  const pill = nodes(tree).find((node) => node.props?.trailing)
+  const [chip] = useScreenChips({ computerId: 'a', taskId: 'one' }, () => {})
+  const pill = pillOf(chip)
   assert.equal(pill.props.label, 'Test device')
   assert.equal(pill.props.state, 'live')
   assert.match(pill.props.accessibilityLabel, /^Open test device, iPhone 17/)
-  nodes(pill.props.trailing)
+  nodes(drawnStop(hooks, pill.props.trailing))
     .find((node) => node.props?.accessibilityLabel === 'Stop using test device')
     .props.onPress({ stopPropagation() {} })
   await settle()
@@ -15612,139 +15866,37 @@ for (const selected of [true, false]) {
   })
 }
 
-test('a thread’s servers show as a pill, open in its browser on the host and stop from the phone', async () => {
+test('servers are read often only while listed, and never by a view-only device', async () => {
   const hooks = hookHarness()
-  const sharedServers = await import('../../../packages/shared/src/servers.ts')
   const calls = []
-  const say = (text, params = {}) => text.replace(/\{(\w+)\}/g, (_, key) => String(params[key]))
-  let servers = [
-    {
-      taskId: 'task',
-      port: 3000,
-      pid: 41,
-      host: '127.0.0.1',
-      process: 'node',
-      web: true,
-      name: 'Acme dashboard',
-      owner: { kind: 'terminal', id: 't1', name: 'npm run dev' },
-      orphaned: false,
-    },
-    {
-      taskId: 'task',
-      port: 5432,
-      pid: 42,
-      host: '127.0.0.1',
-      process: 'postgres',
-      web: false,
-      owner: { kind: 'agent', id: 'a1' },
-      orphaned: true,
-    },
-  ]
-  let access = 'owner'
-  const store = {
-    language: 'en',
-    computers: [{ id: 'a', name: 'Host A', access: 'owner' }],
-    isOnline: () => true,
-    invoke: async (...args) => {
-      calls.push(args)
-      if (args[1] === 'servers.list') return servers
-      if (args[1] === 'servers.stop') {
-        servers = servers.filter((server) => server.pid !== args[3])
-        return
-      }
-      throw new Error(`Unexpected ${args[1]}`)
-    },
-  }
-  const { ThreadServers, pollEvery } = load(
-    'components/ThreadServers.tsx',
+  const { useThreadServers, pollEvery } = load(
+    'runtime/useThreadServers.ts',
     'ios',
     {
       react: hooks.react,
-      '@ramu/shared/servers': sharedServers,
-      '../i18n': { useSay: () => say },
-      '../runtime/store': { useStore: () => ({ ...store, computers: [{ ...store.computers[0], access }] }) },
-      './ActivitySheets': { ActivityItem: 'ActivityItem' },
+      '@ramu/shared/servers': servers,
+      './store': {
+        useStore: () => ({
+          computers: [{ id: 'a', name: 'Host A', access: 'viewer' }],
+          isOnline: () => true,
+          invoke: async (...args) => {
+            calls.push(args)
+            return []
+          },
+        }),
+      },
     },
     { setTimeout: () => 1, clearTimeout() {} },
   )
-  let open = false
-  const opened = []
-  const render = () =>
-    hooks.render(() =>
-      ThreadServers({
-        chat: { id: 'a:task', taskId: 'task', computerId: 'a', title: 'Task' },
-        open,
-        onOpen: () => (open = true),
-        onClose: () => (open = false),
-        onOpenPage: (url) => opened.push(url),
-      }),
-    )
-  // Read every few seconds only while the list is open; otherwise now and then, so the radio rests.
   assert.equal(pollEvery(true, false), 3000)
   assert.equal(pollEvery(false, true), 20_000)
   assert.equal(pollEvery(false, false), 60_000)
-  render()
+  const read = () => hooks.render(() => useThreadServers({ id: 'a:task', taskId: 'task', computerId: 'a' }, true, ''))
+  read()
   await settle()
-  const pill = find(render(), 'ActivityPill')
-  assert.equal(pill.props.label, 'Servers')
-  assert.equal(pill.props.count, 2)
-  pill.props.onPress()
-  const rows = nodes(render()).filter((node) => node.type === 'ActivityItem')
-  // A web server opens in the thread's browser on the host; a database is listed but not opened.
-  rows[0].props.onPress()
-  assert.deepEqual(opened, ['http://localhost:3000'])
-  // What runs names the row; its address sits under it.
-  assert.ok(String(rows[0].props.detail).startsWith('localhost:3000'))
-  assert.equal(rows[0].props.title, 'Acme dashboard')
-  // A host that sent no name: the process names the row.
-  assert.equal(rows[1].props.title, 'postgres')
-  assert.equal(rows[1].props.onPress, undefined)
-  assert.ok(rows.some((row) => String(row.props.detail).includes('Outlived what started it')))
-  open = true
-  // Stop sits on the row itself, in view: a phone has no hover to reveal it.
-  const stop = nodes(render())
-    .filter((node) => node.type === 'ActivityItem')
-    .map((row) => row.props.actions)
-    .find((node) => node.type === 'Button' && node.props.accessibilityLabel === 'Stop localhost:5432')
-  stop.props.onPress()
-  await settle()
-  render()
-  await settle()
-  assert.deepEqual(
-    calls.find(([, method]) => method === 'servers.stop'),
-    ['a', 'servers.stop', 'task', 42, 5432],
-  )
-  assert.equal(find(render(), 'ActivityPill').props.count, 1)
-  assert.match(find(render(), 'ActivityPill').props.accessibilityLabel, /localhost:3000/)
+  assert.equal(read().servers.length, 0)
+  assert.equal(calls.length, 0)
   hooks.dispose()
-  // A view-only device neither reads nor stops a host's servers.
-  const viewer = hookHarness()
-  access = 'viewer'
-  const before = calls.length
-  const { ThreadServers: ViewerServers } = load(
-    'components/ThreadServers.tsx',
-    'ios',
-    {
-      react: viewer.react,
-      '@ramu/shared/servers': sharedServers,
-      '../i18n': { useSay: () => say },
-      '../runtime/store': { useStore: () => ({ ...store, computers: [{ ...store.computers[0], access }] }) },
-    },
-    { setTimeout: () => 1, clearTimeout() {} },
-  )
-  const tree = viewer.render(() =>
-    ViewerServers({
-      chat: { id: 'a:task', taskId: 'task', computerId: 'a', title: 'Task' },
-      open: false,
-      onOpen() {},
-      onClose() {},
-      onOpenPage() {},
-    }),
-  )
-  await settle()
-  assert.equal(tree, null)
-  assert.equal(calls.length, before)
-  viewer.dispose()
 })
 
 test('every pull request row opens in full on the phone, a repository in no project included, and offline rows stay', async () => {

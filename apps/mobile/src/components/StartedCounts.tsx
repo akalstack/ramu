@@ -5,32 +5,38 @@ import {
   startedThreads,
   type StartedCounts,
 } from '@ramu/shared/chat/startedThreads'
+import { threadSummary } from '@ramu/shared/chat/threadSummary'
 import { useMemo } from 'react'
 import { Pressable, View } from 'react-native'
 import { useSay } from '../i18n'
 import { startedSummary } from '../runtime/startedSummary'
-import { useStore, useStoreFields } from '../runtime/store'
+import { useStoreFields, useStoreValue } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { font, ROW_FONT_LIMIT } from '../theme'
 import { StatusGlyph } from './StatusGlyph'
 import { T } from './ui'
 
-/** The threads `chat` started on its host, still open, read from the live list the phone keeps. */
-export function useStartedThreads(chat: Chat | undefined) {
-  const store = useStore()
-  const computerId = chat?.computerId
-  const taskId = chat?.taskId
-  return useMemo(
-    () =>
-      computerId !== undefined && taskId !== undefined
-        ? startedThreads(
-            taskId,
-            store.chats.filter((other) => other.computerId === computerId),
-            (other) => other.goal ?? other.goalState,
-          )
-        : { open: [], done: [] },
-    [store.chats, computerId, taskId],
-  )
+/**
+ * The threads `chat` leads on its host, as the desktop's summary lists them, read from the live list the phone keeps:
+ * those still open, the ones that need the person first, and those done, apart.
+ */
+export function useLedThreads(chat: Chat) {
+  const chats = useStoreValue((store) => store.chats)
+  const { computerId, taskId } = chat
+  return useMemo(() => {
+    const { threads } = threadSummary(
+      taskId,
+      // The shared rule reads the host's own ids, which the links between threads use.
+      chats
+        .filter((other) => other.computerId === computerId)
+        .map((other) => ({ ...other, id: other.taskId, chat: other })),
+      (other) => other.goal ?? other.goalState,
+    )
+    return {
+      open: threads.flatMap(({ task, group }) => (group === 'done' ? [] : [{ chat: task.chat, group }])),
+      done: threads.filter(({ group }) => group === 'done').map(({ task }) => task.chat),
+    }
+  }, [chats, computerId, taskId])
 }
 
 const NONE: StartedCounts = { working: 0, waiting: 0, needsYou: 0 }

@@ -47,6 +47,12 @@ function useSummarySlot(name: SummarySlotName): HTMLElement | null {
   )
 }
 
+/**
+ * Whether the summary card is on screen and holds this row. What the card lists is not shown by the message box too, so
+ * the chat's chip asks the same thing the row does and the two are never both there or both gone.
+ */
+export const useInSummary = (slot: SummarySlotName, shown: boolean): boolean => useSummarySlot(slot) !== null && shown
+
 /** Draws `children` in the named place of the summary card while it is open and `shown`; nowhere otherwise. */
 export function InSummary({ slot, shown, children }: { slot: SummarySlotName; shown: boolean; children: ReactNode }) {
   const target = useSummarySlot(slot)

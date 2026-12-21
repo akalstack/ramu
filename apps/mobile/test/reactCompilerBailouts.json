@@ -91,9 +91,6 @@
   "src/components/AttachmentTextSheet.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
-  "src/components/BackgroundTerminals.tsx": [
-    "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
-  ],
   "src/components/BranchActionSheets.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
@@ -340,6 +337,9 @@
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled",
     "Todo: (BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause"
   ],
+  "src/components/RunningSheet.tsx": [
+    "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
+  ],
   "src/components/SavedApprovals.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
@@ -387,7 +387,6 @@
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],
   "src/components/ThreadInfo.tsx": ["Refs: Cannot access refs during render"],
-  "src/components/ThreadServers.tsx": ["Refs: Cannot access refs during render"],
   "src/components/ToolLog.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],

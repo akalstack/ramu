@@ -4,7 +4,6 @@ import { useComputers } from '../../../workspace/computers'
 import { useHostOverviews } from '../../../workspace/hostOverview'
 import { useHost } from '../../../workspace/HostProvider'
 import { t as translate, useLanguage } from '../../../i18n'
-import { useSyncExternalStore } from 'react'
 import { Button } from '@/components/desktop-button'
 import { ShieldQuestion } from '@/icons'
 import { ProviderIcon } from '../../../models/ProviderIcon'
@@ -17,26 +16,13 @@ import type { AgentEvent, AgentSettings, AgentTask } from '@ramu/shared/types'
 import { LoginBadge, useThreadLoginBadge } from '../../../models/LoginBadge'
 import { AGENT_HEADER_CLASS, GHOST_TEXT_BUTTON_CLASS } from '../styles'
 import { InSummary } from '../../../workspace/summarySlot'
+import { useNarrowForSummary } from '../../../workspace/summaryPane'
 import { Pill } from '@/components/tone'
 import { openModelList } from '../../../models/modelPickerRequest'
 import { AgentRoster } from './AgentRoster'
 import { ThreadProgressRow, ThreadResults } from './SummaryRows'
 import { Row } from '../../../workspace/summaryParts'
 import { usePublishedHeading, useThreadScreen } from '../../../workspace/threadScreen'
-
-/** Below this width the summary card steps aside (see chat.css), so what it holds moves into the title menu. */
-const NARROW = '(max-width: 900px)'
-
-function useNarrow() {
-  return useSyncExternalStore(
-    (listener) => {
-      const query = window.matchMedia(NARROW)
-      query.addEventListener('change', listener)
-      return () => query.removeEventListener('change', listener)
-    },
-    () => window.matchMedia(NARROW).matches,
-  )
-}
 
 /**
  * What sits above a chat. The row itself holds only what waits on the person (Questions) and the prompt history; the
@@ -112,7 +98,7 @@ export function AgentHeader({
   summary?: boolean
 }) {
   useLanguage()
-  const narrow = useNarrow()
+  const narrow = useNarrowForSummary()
   const host = useHost()
   const login = useThreadLoginBadge(settings)
   const modelName = useModelChoiceName(settings ?? null)
@@ -147,7 +133,7 @@ export function AgentHeader({
     ...(canContinue && !readOnly && bestHost ? { 'continue-host': () => onContinueOnHost(bestHost) } : {}),
     ...(onMergeBack && !readOnly ? { 'merge-back': onMergeBack } : {}),
   })
-  // Past the card's reach (see NARROW), what it says about the thread waits over the title's menu instead.
+  // Past the card's reach, what it says about the thread waits over the title's menu instead.
   usePublishedHeading(
     screen,
     narrow
