@@ -18,7 +18,6 @@ import { AGENT_HEADER_CLASS, GHOST_TEXT_BUTTON_CLASS } from '../styles'
 import { InSummary } from '../../../workspace/summarySlot'
 import { useNarrowForSummary } from '../../../workspace/summaryPane'
 import { Pill } from '@/components/tone'
-import { openModelList } from '../../../models/modelPickerRequest'
 import { AgentRoster } from './AgentRoster'
 import { ThreadProgressRow, ThreadResults } from './SummaryRows'
 import { Row } from '../../../workspace/summaryParts'
@@ -149,11 +148,6 @@ export function AgentHeader({
           .join(' · ')
       : '',
   )
-  // The chat's own model bar is the picker: open it on its model list rather than build a second one.
-  const changeModel = () => {
-    const trigger = document.querySelector<HTMLElement>('.agent-view .model-bar-trigger')
-    if (trigger) openModelList(trigger)
-  }
   return (
     <div className={AGENT_HEADER_CLASS}>
       {history}
@@ -163,16 +157,7 @@ export function AgentHeader({
           <>
             <Row
               icon={<ProviderIcon provider={settings.provider} size={16} className="flex-none" />}
-              value={
-                <>
-                  {login && <LoginBadge badge={login.badge} name={login.name} size={16} />}
-                  {!readOnly && (
-                    <Button variant="ghost" size="xs" className="-mr-2 font-normal" onClick={changeModel}>
-                      {translate('Change')}
-                    </Button>
-                  )}
-                </>
-              }
+              value={login ? <LoginBadge badge={login.badge} name={login.name} size={16} /> : undefined}
             >
               <span className="min-w-0 truncate" title={agentLine}>
                 {settings.model ? modelName : translate('Default model')}
