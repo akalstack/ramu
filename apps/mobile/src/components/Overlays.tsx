@@ -19,7 +19,7 @@ function signal<V>(initial: V) {
       value = next
       for (const listener of listeners) listener()
     },
-    use: () =>
+    useValue: () =>
       useSyncExternalStore(
         (listener) => {
           listeners.add(listener)
@@ -44,7 +44,7 @@ function NeedComputerSheet() {
   const t = useT()
   const router = useRouter()
   const store = useStore()
-  const reason = needComputer.use()
+  const reason = needComputer.useValue()
   const [shown, setShown] = useState<NeedComputer>('none')
   // Keep the last reason while the sheet slides away, so its text does not flicker.
   useEffect(() => {
