@@ -42,13 +42,26 @@ it('lets go of focus and scrolls when pressed', () => {
   expect(blur).toHaveBeenCalled()
   expect(onClick).toHaveBeenCalled()
 })
-it('floats over the transcript, see-through, just above the message box', () => {
+it('floats over the transcript, see-through, with a hairline border and no shadow', () => {
   render({ working: false, active: true })
   const classes = String(state.props.className).split(/\s+/)
-  expect(classes).toContain('bottom-[calc(var(--composer-inset,0px)+8px)]')
+  expect(classes).toContain('bottom-2')
+  expect(classes).not.toContain('bottom-[calc(var(--composer-inset,0px)+8px)]')
   expect(classes).toContain('[backdrop-filter:var(--float-blur)]')
   expect(classes).toContain('border')
+  expect(classes).not.toContain('shadow-(--shadow-float)')
   expect(classes).not.toContain('bg-raised')
+  expect(classes).toContain('data-[active=true]:pointer-events-auto')
+})
+it('anchors the button above the overlaid composer stack in AgentView so it tracks the dock and column center', () => {
+  const view = readFileSync(new URL('../src/views/AgentView.tsx', import.meta.url), 'utf8')
+  const dockIndex = view.indexOf('className={COMPOSER_DOCK_CLASS}')
+  const slotIndex = view.indexOf('data-scroll-to-latest-slot=""')
+  const stackIndex = view.indexOf('<ComposerStack>', dockIndex)
+  expect(dockIndex).toBeGreaterThan(-1)
+  expect(slotIndex).toBeGreaterThan(dockIndex)
+  expect(slotIndex).toBeLessThan(stackIndex)
+  expect(view).toContain('jumpSlot={scrollButtonSlot}')
 })
 it('ends the transcript with the message box’s height and the fade above it, so the last line rests clear', () => {
   const read = (path: string) => readFileSync(new URL(`../src/views/agent/${path}`, import.meta.url), 'utf8')
