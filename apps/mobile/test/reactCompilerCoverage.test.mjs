@@ -78,6 +78,17 @@ test('the compiler rewrites a component and the runtime it needs resolves', () =
   require.resolve('react/compiler-runtime')
 })
 
+// A hook the compiler cannot recognise by name (`use`, or a method not called useX) is memoized like a pure call, so
+// it runs on the first render only and the next render has fewer hooks: "Cannot read property 'next' of undefined".
+test('the compiler never memoizes a hook call it did not recognise as a hook', () => {
+  const memoized = []
+  for (const file of sourceFiles) {
+    const { code } = compileLikeMetro(file, [], { code: true })
+    if (/=\s*[\w$.]+\.use\(/.test(code)) memoized.push(file)
+  }
+  assert.deepEqual(memoized, [])
+})
+
 test('no phone source file is newly skipped by the compiler', () => {
   const current = {}
   for (const file of sourceFiles) {
