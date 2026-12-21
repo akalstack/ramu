@@ -51,9 +51,7 @@ export function AgentHeader({
   pendingQuestionCount,
   showQuestions,
   onToggleQuestions,
-  asideOpen,
   asideMark,
-  asideCount,
   onToggleAside,
   readOnly = false,
   agentCount,
@@ -84,11 +82,8 @@ export function AgentHeader({
   pendingQuestionCount: number
   showQuestions: boolean
   onToggleQuestions: () => void
-  asideOpen: boolean
   /** Whether the thread has an aside, and whether an answer in it is unread on this device. */
   asideMark: 'unread' | 'present' | null
-  /** How many asides the thread has, for the summary's link to the Aside tab. */
-  asideCount: number
   onToggleAside: () => void
   readOnly?: boolean
   /** Every helper the thread has had, and how many are at work now. */
@@ -317,18 +312,6 @@ export function AgentHeader({
                 <span className="min-w-0 truncate">{agentsLabel}</span>
               </Row>
             )}
-            <Row icon={<MessageCircleDashed />} pressed={asideOpen} onClick={onToggleAside}>
-              <span className="min-w-0 truncate">
-                {asideCount > 0 ? translate('Aside · {0}', { 0: asideCount }) : translate('Aside')}
-              </span>
-              {asideMark === 'unread' && (
-                <span
-                  role="status"
-                  aria-label={translate('Aside, new answer')}
-                  className="ml-auto size-1.5 flex-none rounded-full bg-(--primary)"
-                />
-              )}
-            </Row>
             {!chat && <SessionCheckpointButton sessionId={sessionId} />}
           </>
         )}
