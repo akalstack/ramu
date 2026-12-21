@@ -265,8 +265,8 @@ test("a chat's threads list under it once all are opened, needs you first, neste
     { allOpen: () => true },
   )
   assert.deepEqual(shape(rows).slice(0, 4), ['chats-head', 'chat:8', '  ask', '    sub'])
-  assert.equal(rows.filter((row) => row.kind === 'conversation' && row.depth > 0).length, 8)
-  assert.equal(shape(rows).at(-1), '  1 done')
+  assert.equal(rows.filter((row) => row.kind === 'conversation' && row.depth > 0).length, 9)
+  assert.equal(shape(rows).at(-1), '  old')
   assert.deepEqual(chats, [{ key: 'pref-device:chat-threads-folded:a:chat', folded: false, needing: ['a:ask'] }])
 })
 
@@ -284,14 +284,21 @@ test('a folded chat keeps its row alone with the count and needs-you mark; a fil
   assert.deepEqual(shape(filtered.rows), ['chats-head', 'chat:1', '  ask', '  old'])
 })
 
-test("a chat's done threads wait behind its own row until it opens", () => {
-  const threads = [inApp('chat', 'a'), thread('old', 'a', { reportsTo: 'chat', doneAt: 5 })]
-  assert.deepEqual(shape(rowsFor(threads).rows), ['chats-head', 'chat:1', '  1 done'])
-  assert.deepEqual(shape(rowsFor(threads, { doneOpen: () => true }).rows), [
+test('a single done thread under a chat shows directly, and multiple done threads wait behind one row', () => {
+  const single = [inApp('chat', 'a'), thread('old', 'a', { reportsTo: 'chat', doneAt: 5 })]
+  assert.deepEqual(shape(rowsFor(single).rows), ['chats-head', 'chat:1', '  old'])
+  const several = [
+    inApp('chat', 'a'),
+    thread('older', 'a', { reportsTo: 'chat', doneAt: 5, lastActiveAt: 5 }),
+    thread('newer', 'a', { reportsTo: 'chat', doneAt: 10, lastActiveAt: 10 }),
+  ]
+  assert.deepEqual(shape(rowsFor(several).rows), ['chats-head', 'chat:2', '  2 done'])
+  assert.deepEqual(shape(rowsFor(several, { doneOpen: () => true }).rows), [
     'chats-head',
-    'chat:1',
-    '  1 done:open',
-    '  old',
+    'chat:2',
+    '  2 done:open',
+    '  newer',
+    '  older',
   ])
 })
 
@@ -367,7 +374,9 @@ test('a finished thread stays with the live ones until opened, then folds in wit
   const keepFresh = rowsFor(threads, { fresh: () => true }).rows
   assert.deepEqual(shape(keepFresh), ['chats-head', 'chat:2', '  ask', '  ready'])
   const opened = rowsFor(threads, { fresh: () => false }).rows
-  assert.deepEqual(shape(opened), ['chats-head', 'chat:1', '  ask', '  1 done'])
+  assert.deepEqual(shape(opened), ['chats-head', 'chat:1', '  ask', '  ready'])
+  const many = [...threads, under('done-old', { doneAt: 5 })]
+  assert.deepEqual(shape(rowsFor(many, { fresh: () => false }).rows), ['chats-head', 'chat:1', '  ask', '  2 done'])
 })
 
 test('older idle chats wait behind one Show more row while busy ones always show', () => {

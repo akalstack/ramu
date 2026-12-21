@@ -26,7 +26,7 @@ import { LOCAL_HOST } from '../hosts'
 import { useContextMenu } from '../Menu'
 import { copyImage } from '../chat/copyImage'
 import { ImageCanvas } from '../chat/ImageCanvas'
-import { ViewerAction, ViewerDialog, ViewerStep } from '../chat/ViewerDialog'
+import { ViewerAction, ViewerDialog, ViewerNavButton, ViewerToolbar } from '../chat/ViewerDialog'
 import { HostProvider, useHost } from '../workspace/HostProvider'
 import { attachmentImage, forgetAttachmentImage, loadAttachmentImage } from './attachmentImages'
 import { showInWindow } from '../chat/windowViewer'
@@ -193,7 +193,17 @@ function AttachmentPreview({
             alt={file.name}
             onSize={setSize}
             onError={failed}
-            onStep={files.length > 1 ? step : undefined}
+            navigation={
+              files.length > 1
+                ? {
+                    index,
+                    count: files.length,
+                    previousLabel: t('Previous attachment'),
+                    nextLabel: t('Next attachment'),
+                    onStep: step,
+                  }
+                : undefined
+            }
           />
         ) : content?.text != null ? (
           <pre
@@ -244,16 +254,22 @@ function AttachmentPreview({
             )}
           </div>
         )}
-        {files.length > 1 &&
-          ([-1, 1] as const).map((direction) => (
-            <ViewerStep
-              key={direction}
-              direction={direction}
-              label={t(direction < 0 ? 'Previous attachment' : 'Next attachment')}
-              disabled={!files[index + direction]}
-              onClick={() => step(direction)}
+        {files.length > 1 && !content?.image && (
+          <ViewerToolbar label={t('Attachments')}>
+            <ViewerNavButton
+              direction={-1}
+              label={t('Previous attachment')}
+              disabled={index <= 0}
+              onClick={() => step(-1)}
             />
-          ))}
+            <ViewerNavButton
+              direction={1}
+              label={t('Next attachment')}
+              disabled={index >= files.length - 1}
+              onClick={() => step(1)}
+            />
+          </ViewerToolbar>
+        )}
       </div>
     </ViewerDialog>
   )
