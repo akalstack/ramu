@@ -34,7 +34,7 @@ Ramu checks signatures before it reads anything. The index's newest commit must 
 
 ## The permission screen
 
-Ramu shows the permission screen before it installs a plugin, and again before any update that changes what the plugin may do. It names who vouches for the plugin, the exact source and commit and who signed it, and then, kind by kind:
+Ramu shows the permission screen before it installs a plugin, and again before any update that changes what the plugin may do. The screen opens at once with what the index says about the plugin, and its permissions fill in as the host fetches the plugin and checks its signature. **Install** stays off until the permissions of that exact commit are shown. If the read fails, the screen says why and offers **Try again**. On the desktop, resting the pointer or focus on a plugin reads its permissions ahead; on the phone, touching it does. It names who vouches for the plugin, the exact source and commit and who signed it, and then, kind by kind:
 
 - **Commands it runs without asking:** the read-only CLI commands, such as `fly status`.
 - **Network domains** its servers, CLI, sign-ins and health checks reach.
@@ -48,7 +48,7 @@ The tools a plugin adds still ask before they run, like any connector or server'
 
 ## Claude Code plugins on other providers
 
-Browse's **Claude Code** group lists the plugins Claude Code has on the host, for the Claude login Ramu uses there (its `CLAUDE_CONFIG_DIR`). Each row has one quiet line, such as `Skills 3 · MCP 1 — Claude only · Hooks — Claude only`. Open a plugin to see where it works, provider by provider, and what each part becomes.
+Browse's **Claude Code** group lists the plugins Claude Code has on the host, for the Claude login Ramu uses there (its `CLAUDE_CONFIG_DIR`). Each row has one quiet line, such as `Skills 3 · MCP 1 — Claude only · Hooks — Claude only`. Open a plugin to see where it works, provider by provider, and what each part becomes. The group also lists what the marketplaces Claude Code knows offer. If one of those is Ramu's own index, its plugins show only once in Browse, as Ramu's entry.
 
 **Use on other providers** adds a plugin for Codex, OpenCode, Cursor and Antigravity. It shows the same permission screen as any plugin, with each MCP server's exact command, and always asks twice, because nothing vouches for who wrote it. Nothing runs before you confirm, and Ramu reads the plugin where Claude Code keeps it, so there is no second copy.
 

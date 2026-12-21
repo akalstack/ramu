@@ -1,0 +1,210 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { createElement } from 'react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { ClaudeCodePlugins } from '@ramu/shared/claudeCodePlugins'
+import type { PluginListing, PluginReview } from '@ramu/shared/plugins'
+
+// Browse opens a plugin's permission screen at once and lets it be confirmed only once the permissions are on it.
+
+const commit = 'c'.repeat(40)
+const listing = (name: string): PluginListing => ({
+  name,
+  description: `Deploys with ${name}`,
+  version: '1.2.0',
+  author: 'Akalstack',
+  homepage: null,
+  category: 'deploy',
+  keywords: [],
+  trust: 'official',
+  adds: { connectors: ['acme'], skills: 2 },
+  refusal: null,
+  installed: false,
+  commit,
+})
+const permissions = { commands: ['vercel ls'], network: ['api.vercel.com'] }
+const review = (id: string, name: string) =>
+  ({
+    id,
+    name,
+    description: `Deploys with ${name}`,
+    version: '1.2.0',
+    author: 'Akalstack',
+    license: 'MIT',
+    trust: 'official',
+    source: { location: 'https://github.com/akalstack/ramu-plugins', commit, signedBy: 'Akalstack' },
+    permissions: {
+      connectors: [],
+      skills: [],
+      mcpServers: [],
+      cli: [],
+      deployTargets: [],
+      routines: [],
+      secrets: [],
+      ...permissions,
+    },
+    update: null,
+    extraConfirm: false,
+    unused: [],
+    scripts: [],
+  }) as unknown as PluginReview
+
+const host = vi.hoisted(() => ({
+  calls: [] as unknown[][],
+  reads: [] as { name: string; answer: (value: unknown) => void; refuse: (reason: Error) => void }[],
+  claude: null as unknown,
+}))
+const invoke = vi.hoisted(() => async (method: string, ...args: unknown[]) => {
+  host.calls.push([method, ...args])
+  if (method === 'plugins.listings') return [listing('acme'), listing('globex-cli')]
+  if (method === 'claudePlugins.list') return host.claude
+  if (method === 'plugins.review' || method === 'claudePlugins.review')
+    return new Promise((answer, refuse) => host.reads.push({ name: args[0] as string, answer, refuse }))
+  if (method === 'plugins.confirm') return new Promise(() => {})
+  if (method === 'mcpConnectors.status') return { connections: [] }
+  if (method === 'learning.get') return { skills: [] }
+  return []
+})
+const on = vi.hoisted(() => () => () => {})
+vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ invoke }) }))
+vi.mock('../src/workspace/workspace', () => ({ useHostRuntime: () => ({ on }) }))
+vi.mock('../src/workspace/hostChanges', () => ({ onHostChanges: () => () => {} }))
+vi.mock('../src/connectors/openToolSettings', () => ({}))
+vi.mock('../src/i18n', () => ({
+  t: (text: string, values?: Record<string, string | number>) =>
+    text.replace(/\{(\w+)\}/g, (_, key: string) => String(values?.[key] ?? '')),
+  useLanguage: () => 'en',
+}))
+
+const { BrowseSection } = await import('../src/plugins/BrowseSection')
+
+const open = async () => {
+  const page = render(createElement(BrowseSection, { plugin: null, onTaken: () => {}, onOpen: () => {} }))
+  await screen.findByText('Acme')
+  return page
+}
+const row = (name: string) => screen.getByText(name).closest('li')!
+const installRow = (name: string) => fireEvent.click(screen.getByRole('button', { name: `Install ${name}` }))
+const dialogButton = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name })
+const count = (method: string) => host.calls.filter(([called]) => called === method).length
+
+beforeEach(() => {
+  host.calls = []
+  host.reads = []
+  host.claude = { available: false, accountId: 'default', installed: [], marketplaces: [] } satisfies ClaudeCodePlugins
+})
+afterEach(cleanup)
+
+it('opens at once on what the list knows, with Install off until the permissions are shown', async () => {
+  await open()
+  installRow('acme')
+  // Before the host has answered anything.
+  const dialog = screen.getByRole('alertdialog')
+  expect(dialog.textContent).toContain('Install Acme')
+  expect(dialog.textContent).toContain('Deploys with acme')
+  expect(dialog.textContent).toContain('Version 1.2.0 · Akalstack')
+  expect(dialog.textContent).toContain('You can continue once its permissions are shown.')
+  expect(dialogButton('Install').disabled).toBe(true)
+  fireEvent.click(dialogButton('Install'))
+  expect(count('plugins.confirm')).toBe(0)
+
+  await act(async () => host.reads[0]!.answer(review('r1', 'acme')))
+  expect(dialog.textContent).toContain('api.vercel.com')
+  expect(dialog.textContent).toContain(commit.slice(0, 12))
+  expect(dialog.textContent).not.toContain('You can continue once')
+  expect(dialogButton('Install').disabled).toBe(false)
+  fireEvent.click(dialogButton('Install'))
+  expect(host.calls).toContainEqual(['plugins.confirm', 'r1', undefined])
+})
+
+it('says why a read failed and reads again from the screen, still without letting it be confirmed', async () => {
+  await open()
+  installRow('acme')
+  await act(async () => host.reads[0]!.refuse(new Error('Could not reach GitHub')))
+  expect(screen.getByRole('alert').textContent).toContain('Could not reach GitHub')
+  expect(dialogButton('Install').disabled).toBe(true)
+  fireEvent.click(dialogButton('Try again'))
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(host.reads).toHaveLength(2)
+  await act(async () => host.reads[1]!.answer(review('r2', 'acme')))
+  expect(dialogButton('Install').disabled).toBe(false)
+})
+
+it('reads ahead where the pointer rests, not where it passes, and opens that review ready', async () => {
+  await open()
+  fireEvent.pointerEnter(row('Globex CLI'))
+  fireEvent.pointerLeave(row('Globex CLI'))
+  fireEvent.pointerEnter(row('Acme'))
+  await waitFor(() => expect(host.reads).toHaveLength(1))
+  expect(host.reads[0]!.name).toBe('acme')
+  await act(async () => host.reads[0]!.answer(review('r1', 'acme')))
+  installRow('acme')
+  expect(dialogButton('Install').disabled).toBe(false)
+  // Closed and opened again, the same commit is not read twice.
+  fireEvent.click(dialogButton('Cancel'))
+  installRow('acme')
+  expect(dialogButton('Install').disabled).toBe(false)
+  expect(host.reads).toHaveLength(1)
+})
+
+it('lets what it read go when Browse closes', async () => {
+  const page = await open()
+  installRow('acme')
+  await act(async () => host.reads[0]!.answer(review('r1', 'acme')))
+  page.unmount()
+  expect(host.calls).toContainEqual(['plugins.cancel', 'r1'])
+})
+
+it('offers no marketplace to add, also from an older host, and lists Ramu’s own plugins once', async () => {
+  const offer = (name: string, market: string) => ({
+    id: `${name}@${market}`,
+    name,
+    description: '',
+    category: null,
+    installed: false,
+    command: '',
+  })
+  host.claude = {
+    available: true,
+    accountId: 'default',
+    installed: [],
+    marketplaces: [
+      { name: 'ramu-plugins', source: 'akalstack/ramu-plugins', plugins: [offer('acme', 'ramu-plugins')] },
+      { name: 'other', source: 'someone/other', plugins: [offer('alpha', 'other')] },
+    ],
+    addRamu: { source: 'akalstack/ramu-plugins', command: 'claude plugin marketplace add akalstack/ramu-plugins' },
+  }
+  await open()
+  await screen.findByText('Alpha')
+  expect(screen.queryByText(/marketplace add/)).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Add marketplace' })).toBeNull()
+  expect(screen.getAllByText('Acme')).toHaveLength(1)
+})
+
+it('opens Use on other providers at once too', async () => {
+  host.claude = {
+    available: true,
+    accountId: 'default',
+    installed: [
+      {
+        id: 'alpha@other',
+        name: 'alpha',
+        marketplace: 'other',
+        version: '3',
+        description: 'First',
+        scope: 'user',
+        enabled: true,
+        parts: { skills: ['one'], commands: [], agents: [], mcp: [], claudeOnly: [] },
+        mirror: null,
+        unshareable: null,
+      },
+    ],
+    marketplaces: [],
+  } satisfies ClaudeCodePlugins
+  await open()
+  fireEvent.click(await screen.findByText('Alpha'))
+  fireEvent.click(dialogButton('Use on other providers'))
+  expect(screen.getByRole('alertdialog').textContent).toContain('Use Alpha on other providers')
+  expect(dialogButton('Use').disabled).toBe(true)
+  expect(host.reads.map((read) => read.name)).toEqual(['alpha@other'])
+})

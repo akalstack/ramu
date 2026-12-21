@@ -5,8 +5,8 @@
 import { AGENT_PROVIDERS, providerName } from './providers/providers'
 import type { AgentProvider } from './types'
 
-/** Ramu's own marketplace, offered to add on a host that has Claude Code. */
-export const RAMU_CLAUDE_MARKETPLACE = 'akalstack/ramu-plugins'
+/** Ramu's own index, which Claude Code can also have as a marketplace. */
+const RAMU_CLAUDE_MARKETPLACE = 'akalstack/ramu-plugins'
 
 /** What a Claude Code plugin's folder holds, by name. Read from its files; nothing in it runs. */
 export interface ClaudeCodeParts {
@@ -75,16 +75,11 @@ export interface ClaudeCodePlugins {
   accountId: string
   installed: ClaudeCodeInstalledPlugin[]
   marketplaces: ClaudeCodeMarketplace[]
-  /** Ramu's marketplace when it is not added yet, with the command that adds it. */
-  addRamu: { source: string; command: string } | null
 }
 
 /** The commands the host runs, by what was asked. */
 export type ClaudeCodeAction =
-  | { kind: 'marketplace-add'; source: string }
-  | { kind: 'install'; id: string }
-  | { kind: 'enable'; id: string }
-  | { kind: 'disable'; id: string }
+  { kind: 'install'; id: string } | { kind: 'enable'; id: string } | { kind: 'disable'; id: string }
 
 /** The providers that get a mirrored plugin's parts: Claude Code already has them itself. */
 export const MIRROR_PROVIDERS: readonly AgentProvider[] = AGENT_PROVIDERS.filter(
@@ -119,12 +114,36 @@ export function claudeCodeAvailability(plugin: Pick<ClaudeCodeInstalledPlugin, '
 export const claudeCodeName = (id: string) => id.slice(0, id.lastIndexOf('@'))
 
 const PLUGIN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}@[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/
-const MARKETPLACE_SOURCE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/
 
 /** The arguments after `claude` for an action, or null when the action names something Ramu will not pass on. */
 export function claudeCodeArgs(action: ClaudeCodeAction): string[] | null {
-  if (action.kind !== 'marketplace-add') return PLUGIN_ID.test(action.id) ? ['plugin', action.kind, action.id] : null
-  return MARKETPLACE_SOURCE.test(action.source) ? ['plugin', 'marketplace', 'add', action.source] : null
+  return PLUGIN_ID.test(action.id) ? ['plugin', action.kind, action.id] : null
+}
+
+const isRamuMarketplace = (source: string) =>
+  source
+    .toLowerCase()
+    .replace(/^(https:\/\/|ssh:\/\/git@|git@)github\.com[/:]/, '')
+    .replace(/(\.git)?\/?$/, '') === RAMU_CLAUDE_MARKETPLACE
+
+/**
+ * What Browse's Claude Code group lists: the plugins Claude Code has and those its marketplaces offer. Where Ramu's own
+ * index is one of those marketplaces, a plugin Ramu lists itself (`ramu`, by name; null until that list is read) is left
+ * to Ramu's entry, so nothing shows twice.
+ */
+export function claudeCodeRows(
+  state: ClaudeCodePlugins,
+  ramu: readonly string[] | null,
+): { installed: ClaudeCodeInstalledPlugin[]; offers: (ClaudeCodeOffer & { marketplace: string })[] } {
+  const own = new Set(state.marketplaces.filter((market) => isRamuMarketplace(market.source)).map(({ name }) => name))
+  const once = (plugin: { name: string; marketplace: string }) =>
+    !own.has(plugin.marketplace) || (ramu !== null && !ramu.includes(plugin.name))
+  return {
+    installed: state.installed.filter(once),
+    offers: state.marketplaces
+      .flatMap((market) => market.plugins.map((plugin) => ({ ...plugin, marketplace: market.name })))
+      .filter((plugin) => !plugin.installed && once(plugin)),
+  }
 }
 
 export const claudeCodeCommand = (args: readonly string[]) => ['claude', ...args].join(' ')

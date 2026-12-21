@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { brandOf } from '@ramu/shared/brands'
 import { displayName } from '@ramu/shared/browseCatalog'
 import { cn } from 'cn'
@@ -41,6 +41,22 @@ export function ExtensionGrid({ children, label }: { children: ReactNode; label:
   )
 }
 
+/** How long the pointer or focus rests on a row before what it opens is read, so passing over a list reads nothing. */
+const REST_MS = 120
+
+/** Handlers that call `run` once the pointer or focus has rested on an element. */
+function useRest(run: (() => void) | undefined) {
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const stop = () => clearTimeout(timer.current)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  if (!run) return {}
+  const start = () => {
+    stop()
+    timer.current = setTimeout(run, REST_MS)
+  }
+  return { onPointerEnter: start, onPointerLeave: stop, onFocus: start, onBlur: stop }
+}
+
 /**
  * One connector, skill or server as one 36px row (docs/contributing/ui.md "One row everywhere"): its tile, name and a quiet line
  * about it, opening its details; the trailing action (Install, Turn on, a state) sits apart from the row so it can be
@@ -56,6 +72,7 @@ export function ExtensionItem({
   muted,
   selected,
   onOpen,
+  onAhead,
 }: {
   name: string
   title?: string
@@ -67,7 +84,10 @@ export function ExtensionItem({
   /** Its details are open beside the list. */
   selected?: boolean
   onOpen?: () => void
+  /** Reads what opening it needs, once the pointer or focus rests on the row. */
+  onAhead?: () => void
 }) {
+  const rest = useRest(onAhead)
   const body = (
     <>
       <span className={cn('flex flex-none', muted && 'opacity-55')}>
@@ -89,6 +109,7 @@ export function ExtensionItem({
   )
   return (
     <li
+      {...rest}
       className={cn(
         'group/item relative -mx-2 flex h-9 min-w-0 items-center gap-2 rounded-(--radius-row) hover:bg-hover',
         selected && 'bg-(--selected) hover:bg-(--selected)',
