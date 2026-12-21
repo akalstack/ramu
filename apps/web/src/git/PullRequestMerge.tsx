@@ -35,8 +35,8 @@ function storedMethod(repoId: string): MergeMethod | null {
 
 /**
  * How a pull request merges, chosen in place: the method the repository allows (the last one used here first), whether
- * its branch goes, whether the service merges it once checks pass, and whether its thread is marked done. The Merge
- * block and the readiness list's Merge step both act through it.
+ * its branch goes, whether the service merges it once checks pass, and whether its thread is marked done. The
+ * readiness panel and the report's merge dialog both act through it.
  */
 export function useMergeForm({
   taskId,
@@ -148,18 +148,16 @@ export function mergeLabel(form: MergeForm) {
 }
 
 /**
- * The Merge block under a pull request's review threads: the method as a chip, the choices as checkboxes
- * and the merge button, so merging needs no dialog. What blocks it is said above the choices.
+ * How the pull request merges: the choices as checkboxes, the method and the merge button on one line, so merging needs
+ * no dialog. What blocks it is said above the choices. The readiness panel and the report's merge dialog both draw it.
  */
 export function MergeBlock({
   form,
-  draft,
-  bare = false,
+  button,
 }: {
   form: MergeForm
-  draft: boolean
-  /** Inside a dialog that has its own title and Merge button. */
-  bare?: boolean
+  /** How strong its Merge button is; none inside a dialog that has its own. */
+  button: 'default' | 'outline' | 'none'
 }) {
   useLanguage()
   const check = (checked: boolean, onChange: (next: boolean) => void, label: string) => (
@@ -170,7 +168,6 @@ export function MergeBlock({
   )
   return (
     <section aria-label={t('Merge')} className="flex flex-col gap-2">
-      {!bare && <h3 className="m-0 flex h-6 items-center text-caption font-semibold text-(--text-3)">{t('Merge')}</h3>}
       {!!form.blockers.length && (
         <ul className="m-0 flex list-none flex-col gap-1 p-0 text-caption text-need">
           {form.blockers.map((blocker) => (
@@ -192,7 +189,7 @@ export function MergeBlock({
         </p>
       )}
       {/* The options on the left; how it merges sits beside the button that merges it, read as one choice. */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-(--radius-m) bg-card px-3 py-2 shadow-[inset_0_0_0_1px_var(--line)]">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         {form.options.data?.canDeleteBranch && check(form.deleteBranch, form.setDeleteBranch, t('Delete branch'))}
         {form.autoMerge && check(form.whenChecksPass, form.setChecksPass, t('Merge once checks pass'))}
         {form.threadTaskId && !form.later && check(form.markDone, form.setMarkDone, t('Mark its thread done'))}
@@ -205,17 +202,13 @@ export function MergeBlock({
               onChange={(value) => form.setMethod(value as MergeMethod)}
             />
           )}
-          {!bare && (
+          {button !== 'none' && (
             <Button
-              variant="outline"
+              variant={button}
               size="sm"
-              disabled={draft || !form.ready}
+              disabled={!form.ready}
               title={
-                draft
-                  ? t('Mark it ready for review before merging')
-                  : form.whenChecksPass
-                    ? t('It cannot merge yet. The hosting service merges it once it can.')
-                    : undefined
+                form.whenChecksPass ? t('It cannot merge yet. The hosting service merges it once it can.') : undefined
               }
               onClick={() => void form.merge()}
             >

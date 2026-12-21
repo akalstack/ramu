@@ -1,26 +1,20 @@
-import type { ReactNode } from 'react'
-import { ExternalLink, GitMerge, MessageSquare, RefreshCw, Users } from '@/icons'
+import { useState, type ReactNode } from 'react'
+import { ChevronDown, ChevronRight, ExternalLink, MessageSquare, RefreshCw, Users } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { StatusGlyph } from '@/components/status-glyph'
 import type { StatusKind } from '@ramu/shared/tokens'
 import type { PullRequestSummary } from '@ramu/shared/types'
-import { pullRequestWaitingLine, type PullRequestNextStep } from '@ramu/shared/pullRequests'
-import { YOU_REVIEWED } from '@ramu/shared/pullRequestReadiness'
+import type { PullRequestNextStep } from '@ramu/shared/pullRequestState'
+import {
+  READINESS_ACTION,
+  READINESS_WAITING,
+  pullRequestReadiness,
+  type ReadinessRow,
+} from '@ramu/shared/pullRequestReadiness'
 import { t } from '../i18n'
-
-/** The action each next step offers, with its English copy key; waiting steps offer none and only say why. */
-const ACTION: Partial<Record<PullRequestNextStep, string>> = {
-  'fix-checks': 'Fix failing checks',
-  'resolve-conflicts': 'Resolve conflicts',
-  'update-branch': 'Update branch',
-  'address-comments': 'Address review comments',
-  'mark-ready': 'Ready for review',
-  review: 'Review with agent',
-}
 
 /** What taking the step does, beside its button, so the one primary action says where it leads. */
 const EFFECT: Partial<Record<PullRequestNextStep, string>> = {
-  merge: 'Merges it with the choices under Merge below.',
   'fix-checks': 'An agent reads the failing checks and pushes a fix to this branch.',
   'resolve-conflicts': 'The thread working on it merges the base branch in, so you can resolve the conflicts there.',
   'update-branch': 'Merges the base branch into this branch.',
@@ -29,12 +23,8 @@ const EFFECT: Partial<Record<PullRequestNextStep, string>> = {
   review: 'An agent reviews it in a new thread and drafts comments for you to check.',
 }
 
-const WAITING: Partial<Record<PullRequestNextStep, string>> = {
-  'send-replies': 'Replies are drafted below, waiting for you to check and send them.',
-  'wait-checks': 'Waiting for checks to finish.',
-  'wait-review': 'Waiting for a review.',
-  'wait-agent': 'An agent is working on the feedback.',
-}
+const glyphOf = (row: ReadinessRow, running: boolean): StatusKind =>
+  running ? 'running' : row.tone === 'bad' ? 'failed' : row.tone === 'warn' ? 'needs-you' : 'idle'
 
 function Line({
   status,
@@ -43,18 +33,15 @@ function Line({
   action,
 }: {
   status: StatusKind
-  children: ReactNode
+  children: string
   meta?: ReactNode
   action?: ReactNode
 }) {
   return (
-    <li className="flex h-7 min-w-0 items-center gap-2.5 text-control">
+    <li className="flex min-h-7 min-w-0 items-center gap-2.5 text-control">
       <StatusGlyph status={status} size={14} label={null} />
       {/* A long list of reviewers is cut off; the tip gives the whole line while it is. */}
-      <span
-        className="min-w-0 flex-1 truncate text-muted-foreground"
-        title={typeof children === 'string' ? children : undefined}
-      >
+      <span className="min-w-0 flex-1 truncate text-foreground" title={children}>
         {children}
       </span>
       {meta && <span className="flex-none text-caption text-(--text-3) tabular-nums">{meta}</span>}
@@ -63,42 +50,10 @@ function Line({
   )
 }
 
-const names = (list: string[]) => list.join(', ')
-
-/** The review line: who asked for changes and who approved, else who is still asked, else that it waits. */
-function reviewLine(pr: PullRequestSummary): { status: StatusKind; text: string } {
-  const approvedBy = pr.approvedBy ?? []
-  const approved = approvedBy.length ? t('approved by {0}', { '0': names(approvedBy) }) : ''
-  if (pr.reviewDecision === 'changes-requested') {
-    const by = pr.changesRequestedBy?.length
-      ? t('Changes requested by {0}', { '0': names(pr.changesRequestedBy) })
-      : t('Changes requested')
-    return { status: 'needs-you', text: [by, approved].filter(Boolean).join(' · ') }
-  }
-  if (pr.reviewDecision === 'approved')
-    return {
-      status: 'done',
-      text: approvedBy.length ? t('Approved by {0}', { '0': names(approvedBy) }) : t('Approved'),
-    }
-  if (pr.group !== 'mine' && pr.viewerReview?.current)
-    return { status: 'idle', text: t(YOU_REVIEWED[pr.viewerReview.verdict]) }
-  // Worded as the stage badge reads, so the pane never says the same wait two ways.
-  if (pr.group === 'review') return { status: 'needs-you', text: t('Review requested') }
-  const waiting = pr.waiting ? pullRequestWaitingLine(pr.waiting, t) : ''
-  return {
-    status: 'idle',
-    text:
-      waiting ||
-      (pr.requestedReviewers.length
-        ? t('Waiting on review from {0}', { '0': names(pr.requestedReviewers) })
-        : t('Waiting on review')),
-  }
-}
-
 /**
- * Where a pull request stands before anything else, as GitHub's Overview page leads with it: checks, reviews, whether
- * it merges cleanly and what is still unresolved, each with its status glyph, then the one thing to do next as the
- * pane's primary action with what it does beside it.
+ * Where an open pull request stands and what to do about it, in one place: what still holds it in full, everything
+ * already in place on one line, then the one next step. Merging is that step once nothing holds it, with its choices
+ * beside the button; while something else comes first the same choices wait behind Merge options.
  */
 export function PullRequestReadiness({
   pr,
@@ -106,7 +61,8 @@ export function PullRequestReadiness({
   step,
   busy,
   onStep,
-  mergeLabel,
+  merge,
+  notice,
   onRerunChecks,
   onViewChecks,
   onRequestReviewers,
@@ -117,8 +73,10 @@ export function PullRequestReadiness({
   step: PullRequestNextStep
   busy: boolean
   onStep: (step: PullRequestNextStep) => void
-  /** The merge step's button, as the Merge block names it (Merge, Merge when ready, Add to merge queue). */
-  mergeLabel: string
+  /** Draws how it merges, with its button as strong as asked; absent while it cannot be merged from here. */
+  merge?: (button: 'default' | 'outline') => ReactNode
+  /** A merge the host already holds, in place of the choices. */
+  notice?: ReactNode
   /** Re-runs failed checks on the hosting service when supported. */
   onRerunChecks?: () => void
   /** Opens the service's checks view so CI logs are one click away. */
@@ -128,16 +86,9 @@ export function PullRequestReadiness({
   /** Scrolls straight to the Review threads section when conversations are unresolved. */
   onViewConversations?: () => void
 }) {
+  const [mergeOpen, setMergeOpen] = useState(false)
   if (pr.state !== 'open') return null
-  const checks: { status: StatusKind; text: string } =
-    pr.checks === 'success'
-      ? { status: 'done', text: t('All checks passed') }
-      : pr.checks === 'failure'
-        ? { status: 'failed', text: t('Checks failed') }
-        : pr.checks === 'pending'
-          ? { status: 'running', text: t('Checks running') }
-          : { status: 'idle', text: t('No checks') }
-  const review = reviewLine(pr)
+  const { open, settled } = pullRequestReadiness(pr, openThreads, t)
   const approvals =
     pr.waiting && typeof pr.waiting.approvals === 'number' && pr.waiting.approvals > 0 && pr.approvedBy
       ? t('{0} of {1} approvals', {
@@ -145,92 +96,98 @@ export function PullRequestReadiness({
           '1': pr.approvedBy.length + pr.waiting.approvals,
         })
       : undefined
-  const merge: { status: StatusKind; text: string } | null =
-    pr.mergeable === 'conflicts'
-      ? { status: 'failed', text: t('Has conflicts with its base branch') }
-      : pr.mergeable === 'behind'
-        ? { status: 'needs-you', text: t('Behind its base branch') }
-        : pr.mergeable === 'blocked'
-          ? { status: 'needs-you', text: t('Blocked by the branch rules') }
-          : pr.mergeable === 'clean'
-            ? { status: 'done', text: t('No conflicts with its base branch') }
-            : null
-  const action = step === 'merge' ? mergeLabel : ACTION[step] ? t(ACTION[step]) : null
-  const effect = EFFECT[step]
-  const waiting = WAITING[step]
-  const note = action ? effect : waiting
-  const needsReviewer =
-    !pr.draft &&
-    pr.reviewDecision !== 'approved' &&
-    !pr.requestedReviewers.length &&
-    !(pr.approvedBy?.length ?? 0) &&
-    !!onRequestReviewers
-  return (
-    <section aria-label={t('Readiness')} className="flex flex-col">
-      <h3 className="m-0 flex h-6 items-center text-caption font-semibold text-(--text-3)">{t('Readiness')}</h3>
-      <ul className="m-0 flex list-none flex-col p-0">
-        <Line
-          status={checks.status}
-          action={
-            <>
-              {pr.checks === 'failure' && onRerunChecks && (
-                <Button variant="ghost" size="xs" disabled={busy} onClick={onRerunChecks}>
-                  <RefreshCw size={12} aria-hidden="true" />
-                  {t('Re-run')}
-                </Button>
-              )}
-              {(pr.checks === 'failure' || pr.checks === 'pending') && onViewChecks && (
-                <Button variant="ghost" size="xs" onClick={onViewChecks}>
-                  <ExternalLink size={12} aria-hidden="true" />
-                  {t('View checks')}
-                </Button>
-              )}
-            </>
-          }
-        >
-          {checks.text}
-        </Line>
-        <Line
-          status={review.status}
-          meta={approvals}
-          action={
-            needsReviewer ? (
-              <Button variant="ghost" size="xs" disabled={busy} onClick={onRequestReviewers}>
-                <Users size={12} aria-hidden="true" />
-                {t('Request reviewers')}
-              </Button>
-            ) : undefined
-          }
-        >
-          {review.text}
-        </Line>
-        {/* Not known yet (the service is still working it out, or does not say): no line rather than an empty one. */}
-        {merge && <Line status={merge.status}>{merge.text}</Line>}
-        <Line
-          status={openThreads ? 'needs-you' : 'done'}
-          action={
-            openThreads > 0 && onViewConversations ? (
-              <Button variant="ghost" size="xs" onClick={onViewConversations}>
-                {t('View conversations')}
-              </Button>
-            ) : undefined
-          }
-        >
-          {openThreads ? t('{0} unresolved conversations', { '0': openThreads }) : t('All conversations resolved')}
-        </Line>
-      </ul>
-      {(action || waiting) && (
-        <div className="mt-1.5 flex items-center gap-2.5 border-t border-(--line) pt-2.5">
-          {action && (
-            <Button size="sm" variant="default" className="flex-none" disabled={busy} onClick={() => onStep(step)}>
-              {step === 'merge' && <GitMerge size={13} />}
-              {step === 'address-comments' && <MessageSquare size={13} />}
-              {action}
+  const action = step === 'merge' ? undefined : READINESS_ACTION[step]
+  const waiting = READINESS_WAITING[step]
+  const note = action ? EFFECT[step] : waiting
+  const nobodyAsked =
+    !pr.draft && !pr.requestedReviewers.length && !pr.approvedBy?.length && pr.reviewDecision !== 'changes-requested'
+  const actionOf = (row: ReadinessRow): ReactNode => {
+    if (row.key === 'checks')
+      return (
+        <>
+          {pr.checks === 'failure' && onRerunChecks && (
+            <Button variant="ghost" size="xs" disabled={busy} onClick={onRerunChecks}>
+              <RefreshCw size={12} aria-hidden="true" />
+              {t('Re-run')}
             </Button>
           )}
-          {note && <span className="min-w-0 text-caption text-(--text-3)">{t(note)}</span>}
+          {onViewChecks && (
+            <Button variant="ghost" size="xs" onClick={onViewChecks}>
+              <ExternalLink size={12} aria-hidden="true" />
+              {t('View checks')}
+            </Button>
+          )}
+        </>
+      )
+    if (row.key === 'review' && nobodyAsked && onRequestReviewers)
+      return (
+        <Button variant="ghost" size="xs" disabled={busy} onClick={onRequestReviewers}>
+          <Users size={12} aria-hidden="true" />
+          {t('Request reviewers')}
+        </Button>
+      )
+    if (row.key === 'conversations' && onViewConversations)
+      return (
+        <Button variant="ghost" size="xs" onClick={onViewConversations}>
+          {t('View conversations')}
+        </Button>
+      )
+    return undefined
+  }
+  // The choices show on their own where merging is the step, or where nothing else is: leaving it to merge once its
+  // checks pass is then the useful thing left to do.
+  const leads = step === 'merge'
+  const choices = merge && !notice && (!action || mergeOpen) ? merge(leads ? 'default' : 'outline') : null
+  return (
+    <section
+      aria-label={t('Readiness')}
+      className="flex flex-col gap-2.5 rounded-(--radius-m) bg-card px-3 py-2.5 shadow-[inset_0_0_0_1px_var(--line)]"
+    >
+      <ul className="m-0 flex list-none flex-col p-0">
+        {open.map((row) => (
+          <Line
+            key={row.key}
+            status={glyphOf(row, row.key === 'checks' && pr.checks === 'pending')}
+            meta={row.key === 'review' ? approvals : undefined}
+            action={actionOf(row)}
+          >
+            {row.text}
+          </Line>
+        ))}
+        {settled.length > 0 && (
+          <li className="flex min-h-7 min-w-0 items-start gap-2.5 py-1 text-caption text-muted-foreground">
+            <span className="mt-px flex-none">
+              <StatusGlyph status="done" size={14} label={null} />
+            </span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">{settled.join(' · ')}</span>
+          </li>
+        )}
+      </ul>
+      {notice}
+      {(action || note) && (
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 border-t border-(--line) pt-2.5">
+          {action && (
+            <Button size="sm" variant="default" className="flex-none" disabled={busy} onClick={() => onStep(step)}>
+              {step === 'address-comments' && <MessageSquare size={13} />}
+              {t(action)}
+            </Button>
+          )}
+          {note && <span className="min-w-0 flex-1 basis-48 text-caption text-(--text-3)">{t(note)}</span>}
+          {action && merge && !notice && (
+            <Button
+              variant="ghost"
+              size="xs"
+              className="flex-none"
+              aria-expanded={mergeOpen}
+              onClick={() => setMergeOpen(!mergeOpen)}
+            >
+              {t('Merge options')}
+              {mergeOpen ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}
+            </Button>
+          )}
         </div>
       )}
+      {choices && <div className="border-t border-(--line) pt-2.5">{choices}</div>}
     </section>
   )
 }

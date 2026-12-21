@@ -1,14 +1,15 @@
+import { pullRequestStatusOf, type PullRequestBadge, type PullRequestStatusRow } from './pullRequestState'
 import {
-  pullRequestNeedsYou,
   pullRequestRepoDisplay,
   pullRequestRepoKey,
+  type PullRequestFilter,
   type PullRequestGrouping,
   type PullRequestRow,
 } from './pullRequests'
 
 /**
- * The sections of the Pull requests list, in the order they are drawn: whose move it is, then what is ready. Each open
- * pull request is in exactly one; what exactly it waits on is said by its row.
+ * The sections of the Pull requests list, in the order they are drawn: what the person does next first. Each open
+ * pull request is in exactly one, and its row says only what the section does not.
  */
 export const PULL_REQUEST_CATEGORIES = ['review', 'yours', 'ready', 'waiting', 'draft'] as const
 export type PullRequestCategory = (typeof PULL_REQUEST_CATEGORIES)[number]
@@ -16,55 +17,71 @@ export type PullRequestCategory = (typeof PULL_REQUEST_CATEGORIES)[number]
 /** English source strings for `t()`. */
 export const PULL_REQUEST_CATEGORY_LABEL: Record<PullRequestCategory, string> = {
   review: 'Needs your review',
-  yours: 'Needs your attention',
+  yours: 'Yours to fix',
   ready: 'Ready to merge',
   waiting: 'Waiting on others',
-  draft: 'Draft',
+  draft: 'Drafts',
 }
 
 /**
- * The one section an open pull request lists under, first match wins:
- * 1. a review asked of you that still needs you (unreviewed, or active since your review);
- * 2. your own with drafted replies, conflicts, failing checks or requested changes;
- * 3. a draft, whatever its checks say, since it is not up for merging;
- * 4. ready to merge: approved or needing no review, checks passed or none configured, no conflicts, nothing left to
- *    resolve and nobody still to answer, and not stacked on a parent that has yet to merge;
- * 5. everything else waits on someone: checks, reviewers, its author, its parent or an agent.
- * The first two are what `pullRequestNeedsYou` counts, less your own ready ones, which list as ready.
- * `blockedByParent` marks a pull request stacked on another open one, which cannot merge before its parent does.
+ * The one section an open pull request lists under, read from its status so the two always agree: a review or drafted
+ * replies on someone else's are yours to answer, what is broken or asked for on your own is yours to fix, and the same
+ * trouble on someone else's waits on them.
  */
-export function pullRequestCategoryOf(
-  row: Pick<PullRequestRow, 'pr' | 'stage'>,
-  blockedByParent = false,
-): PullRequestCategory {
-  const { pr, stage } = row
-  if (pullRequestNeedsYou(row)) {
-    if (pr.group === 'review') return 'review'
-    if (stage !== 'ready') return 'yours'
+export function pullRequestCategoryOf(row: PullRequestStatusRow): PullRequestCategory {
+  const mine = row.pr.group === 'mine'
+  const { key } = pullRequestStatusOf(row)
+  switch (key) {
+    case 'needs-review':
+      return 'review'
+    case 'replies-ready':
+      return mine ? 'yours' : 'review'
+    case 'conflicts':
+    case 'checks-failed':
+    case 'needs-changes':
+      return mine ? 'yours' : 'waiting'
+    case 'ready':
+    case 'draft':
+      return key
+    default:
+      return 'waiting'
   }
-  if (pr.draft) return 'draft'
-  const ready =
-    stage !== 'agent-working' &&
-    (pr.checks === 'success' || pr.checks === null) &&
-    (pr.reviewDecision === 'approved' || pr.reviewDecision === null) &&
-    pr.mergeable !== 'conflicts' &&
-    pr.mergeable !== 'blocked' &&
-    !pr.openThreads &&
-    !pr.waiting &&
-    !blockedByParent
-  return ready ? 'ready' : 'waiting'
 }
 
-/** The pull requests stacked on another open one in the same repository: their base is that one's branch. */
-function stackedOnOpenParent(rows: readonly Pick<PullRequestRow, 'pr' | 'repoId'>[]): Set<string> {
-  const heads = new Set(
-    rows.filter((row) => row.pr.state === 'open').map((row) => `${row.repoId}\n${row.pr.headBranch}`),
-  )
-  return new Set(
-    rows.flatMap((row) =>
-      row.pr.state === 'open' && heads.has(`${row.repoId}\n${row.pr.baseBranch}`) ? [row.pr.url] : [],
-    ),
-  )
+/**
+ * The badge a list row still needs: none where the section it lists under already says its status. Pass the section's
+ * kind; outside the `needs` grouping every row shows its status.
+ */
+export function pullRequestRowBadge(
+  row: PullRequestStatusRow,
+  section: PullRequestRowGroup<unknown>['kind'],
+): PullRequestBadge | null {
+  const { badge } = pullRequestStatusOf(row)
+  const said: Partial<Record<typeof section, PullRequestBadge['key']>> = {
+    review: 'review-requested',
+    ready: 'ready',
+    draft: 'draft',
+  }
+  return said[section] === badge.key ? null : badge
+}
+
+/**
+ * Whether the next step on an open pull request is the person's: anything under Needs your review or Yours to fix, or
+ * one of their own that is ready to merge.
+ */
+export function pullRequestNeedsYou(row: PullRequestStatusRow): boolean {
+  if (row.pr.state !== 'open') return false
+  const category = pullRequestCategoryOf(row)
+  return category === 'review' || category === 'yours' || (category === 'ready' && row.pr.group === 'mine')
+}
+
+export function inPullRequestFilter(row: PullRequestStatusRow, filter: PullRequestFilter): boolean {
+  if (filter === 'closed') return row.pr.state !== 'open'
+  if (row.pr.state !== 'open') return false
+  if (filter === 'needs-you') return pullRequestNeedsYou(row)
+  if (filter === 'mine') return row.pr.group === 'mine'
+  if (filter === 'review') return row.pr.group === 'review'
+  return true
 }
 
 /** One section of a grouped Pull requests list. */
@@ -82,7 +99,7 @@ export interface PullRequestRowGroup<T> {
  * alphabetically, or ungrouped. Merged and closed lists stay flat under `needs`.
  */
 export function groupPullRequestRows<
-  T extends Pick<PullRequestRow, 'pr' | 'stage' | 'repoId' | 'projectName' | 'repoName' | 'service'>,
+  T extends Pick<PullRequestRow, 'pr' | 'stage' | 'stacked' | 'projectName' | 'repoName' | 'service'>,
 >(rows: readonly T[], grouping: PullRequestGrouping, closed = false): PullRequestRowGroup<T>[] {
   if (!rows.length) return []
   if (grouping === 'none' || (closed && grouping === 'needs')) {
@@ -100,8 +117,7 @@ export function groupPullRequestRows<
       .sort((a, b) => a[1].label.localeCompare(b[1].label))
       .map(([key, entry]) => ({ key, kind: 'repo' as const, label: entry.label, rows: entry.rows }))
   }
-  const stacked = stackedOnOpenParent(rows)
-  const categories = rows.map((row) => pullRequestCategoryOf(row, stacked.has(row.pr.url)))
+  const categories = rows.map((row) => pullRequestCategoryOf(row))
   return PULL_REQUEST_CATEGORIES.map((category) => ({
     key: category,
     kind: category,

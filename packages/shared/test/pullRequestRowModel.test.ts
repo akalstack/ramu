@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  PULL_REQUEST_ROW_PILLS_MAX,
   PULL_REQUEST_ROW_REVIEWERS_MAX,
   pullRequestRowModel,
   pullRequestRowReviewers,
@@ -75,22 +74,11 @@ describe('pullRequestRowModel', () => {
     expect(pullRequestRowModel(row({ openThreads: null })).openThreads).toBeNull()
   })
 
-  it('picks the leading mark from lifecycle, with conflicts marking an open one', () => {
-    expect(pullRequestRowModel(row()).mark).toBe('open')
-    expect(pullRequestRowModel(row({ draft: true })).mark).toBe('draft')
-    expect(pullRequestRowModel(row({ mergeable: 'conflicts' })).mark).toBe('conflict')
-    expect(pullRequestRowModel(row({ state: 'merged', mergeable: 'conflicts' })).mark).toBe('merged')
-    expect(pullRequestRowModel(row({ state: 'closed' })).mark).toBe('closed')
-  })
-
-  it('puts the most urgent status first, never repeats the lifecycle badge and folds the overflow', () => {
-    const model = pullRequestRowModel(
-      row({ checks: 'failure', mergeable: 'conflicts', reviewDecision: 'changes-requested' }),
-    )
-    expect(model.pills.length).toBeLessThanOrEqual(PULL_REQUEST_ROW_PILLS_MAX)
-    expect(model.pills.map((badge) => badge.dimension)).not.toContain('lifecycle')
-    expect(['conflicts', 'checks-failed', 'changes-requested']).toContain(model.pills[0]!.key)
-    expect(model.pills.length + model.morePills.length).toBeGreaterThan(PULL_REQUEST_ROW_PILLS_MAX - 1)
+  it('has one status, said as a badge only where its section does not say it', () => {
+    const ready = row({ reviewDecision: 'approved' })
+    expect(pullRequestRowModel(ready, { section: 'ready' })).toMatchObject({ status: { key: 'ready' }, badge: null })
+    expect(pullRequestRowModel(ready, { section: 'repo' }).badge?.key).toBe('ready')
+    expect(pullRequestRowModel(row({ checks: 'failure' }), { section: 'yours' }).badge?.key).toBe('checks-failed')
   })
 
   it('says whether a thread already works on it', () => {

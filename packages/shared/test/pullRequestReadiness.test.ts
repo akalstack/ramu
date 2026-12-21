@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest'
 import type { PullRequestSummary } from '../src/types'
 import {
   READINESS_ACTION,
-  readinessRows,
+  pullRequestReadiness,
   readinessStep,
   reviewNeedsWords,
   reviewVerdicts,
 } from '../src/pullRequestReadiness'
-import { reviewedByYou } from '../src/pullRequests'
-import { pullRequestStageBadge } from '../src/pullRequestState'
+import { translate } from '../src/i18n'
+import { pullRequestStatusOf } from '../src/pullRequestState'
 import { withPullRequestWrite } from '../src/pullRequestThreadWrites'
 
 const pr = (overrides: Partial<PullRequestSummary> = {}): PullRequestSummary => ({
@@ -31,43 +31,67 @@ const pr = (overrides: Partial<PullRequestSummary> = {}): PullRequestSummary => 
   ...overrides,
 })
 
+const t = (key: string, values?: Record<string, string | number>) => translate('en', key, values)
+const readiness = (overrides: Partial<PullRequestSummary> = {}, openThreads = 0) => {
+  const { open, settled } = pullRequestReadiness(pr(overrides), openThreads, t)
+  return { open: open.map((row) => [row.key, row.tone, row.text]), settled }
+}
+
 describe('pull request readiness', () => {
-  it('reads checks, reviews, merging and conversations in that order', () => {
-    expect(readinessRows(pr(), 0).map((row) => [row.key, row.tone, row.text])).toEqual([
-      ['checks', 'ok', 'All checks passed'],
-      ['review', 'muted', 'Waiting on review'],
-      ['merge', 'ok', 'No conflicts with its base branch'],
-      ['conversations', 'ok', 'All conversations resolved'],
-    ])
+  it('folds everything already in place into one line', () => {
+    expect(readiness({ reviewDecision: 'approved', approvedBy: ['bo'] })).toEqual({
+      open: [],
+      settled: ['Checks passed', 'Approved by bo', 'No conflicts', 'No open conversations'],
+    })
+    // Nobody has to review where the service asks for no review, so nothing says it waits for one.
+    expect(readiness({ checks: null })).toEqual({
+      open: [],
+      settled: ['No checks', 'No review required', 'No conflicts', 'No open conversations'],
+    })
   })
 
   it('leaves out whether it merges while the service does not know yet', () => {
-    expect(readinessRows(pr({ mergeable: 'unknown' }), 0).map((row) => row.key)).toEqual([
-      'checks',
-      'review',
-      'conversations',
+    expect(readiness({ mergeable: 'unknown' }).settled).not.toContain('No conflicts')
+  })
+
+  it('shows what holds it in full, what is broken first', () => {
+    const held = readiness({ checks: 'failure', mergeable: 'conflicts', requestedReviewers: ['bo', 'cy'] }, 2)
+    expect(held).toEqual({
+      open: [
+        ['checks', 'bad', 'Checks failed'],
+        ['merge', 'bad', 'Has conflicts with its base branch'],
+        ['conversations', 'warn', '2 unresolved conversations'],
+        ['review', 'muted', 'Waiting on review from bo, cy'],
+      ],
+      settled: [],
+    })
+    expect(readiness({}, 1).open).toEqual([['conversations', 'warn', '1 unresolved conversation']])
+  })
+
+  it('says the rules block it only when nothing else explains it', () => {
+    expect(readiness({ mergeable: 'blocked' }).open).toEqual([['merge', 'muted', 'Blocked by the branch rules']])
+    expect(readiness({ mergeable: 'blocked', checks: 'pending' }).open).toEqual([['checks', 'muted', 'Checks running']])
+  })
+
+  it('names who asked for changes, and why it waits when the service says', () => {
+    expect(
+      readiness({ reviewDecision: 'changes-requested', changesRequestedBy: ['bo'], approvedBy: ['cy'] }).open,
+    ).toEqual([['review', 'warn', 'Changes requested by bo · approved by cy']])
+    const waiting = { approvals: 1, from: ['bo'], codeOwner: false, conversations: 2, changesBy: [], queue: false }
+    expect(readiness({ reviewDecision: 'review-required', waiting }).open).toEqual([
+      ['review', 'muted', 'Needs 1 more approval from @bo'],
     ])
   })
 
-  it('names what blocks it and who was asked to review', () => {
-    const rows = readinessRows(pr({ checks: 'failure', mergeable: 'conflicts', requestedReviewers: ['bo', 'cy'] }), 2)
-    expect(rows[0]).toMatchObject({ tone: 'bad', text: 'Checks failed' })
-    expect(rows[1]).toMatchObject({ text: 'Waiting on review from {0}', values: { 0: 'bo, cy' } })
-    expect(rows[2]).toMatchObject({ tone: 'bad', text: 'Has conflicts with its base branch' })
-    expect(rows[3]).toMatchObject({ tone: 'warn', values: { 0: 2 } })
-  })
-
-  it('words a review owed by the person as its stage badge does, and says what they gave once they review', () => {
-    const asked = pr({ group: 'review', requestedReviewers: ['me', 'bo'] })
-    expect(readinessRows(asked, 0)[1]).toMatchObject({ tone: 'warn', text: 'Review requested' })
-    expect(pullRequestStageBadge('review-required', { asked: true }).label).toBe('Review requested')
+  it('words a review owed by the person as its status does, and says what they gave once they review', () => {
+    const asked = pr({ group: 'review', requestedReviewers: ['me', 'bo'], reviewDecision: 'review-required' })
+    expect(pullRequestReadiness(asked, 0, t).open).toEqual([{ key: 'review', tone: 'warn', text: 'Review requested' }])
+    expect(pullRequestStatusOf({ pr: asked, stage: 'review-required' }).badge.label).toBe('Review requested')
     const approved = withPullRequestWrite(asked, { kind: 'review', verdict: 'approve', body: '', comments: [] })
-    expect(readinessRows(approved, 0)[1]).toMatchObject({
-      tone: 'muted',
-      text: 'You approved · still needs another approval',
-    })
-    expect(reviewedByYou(approved, 'review-required')).toBe(true)
-    expect(pullRequestStageBadge('review-required', { asked: true, reviewed: true }).label).toBe('You reviewed')
+    const answered = { ...approved, viewerReview: { ...approved.viewerReview!, reviewedAt: 5 } }
+    expect(pullRequestReadiness(answered, 0, t).open).toEqual([
+      { key: 'review', tone: 'muted', text: 'You approved · still needs another approval' },
+    ])
   })
 
   it('holds back the steps that need a checkout for a repository in no project', () => {

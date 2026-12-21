@@ -67,12 +67,11 @@ it('offers inline quick actions for failing checks, missing reviewers and open c
 
   renderToStaticMarkup(
     createElement(PullRequestReadiness, {
-      pr: pr(),
+      pr: pr({ reviewDecision: 'review-required' }),
       openThreads: 2,
       step: 'fix-checks',
       busy: false,
       onStep,
-      mergeLabel: 'Merge',
       onRerunChecks,
       onViewChecks,
       onRequestReviewers,
@@ -83,8 +82,8 @@ it('offers inline quick actions for failing checks, missing reviewers and open c
   expect(state.buttons.map((button) => button.label)).toEqual([
     'Re-run',
     'View checks',
-    'Request reviewers',
     'View conversations',
+    'Request reviewers',
     'Fix failing checks',
   ])
 
@@ -98,23 +97,42 @@ it('offers inline quick actions for failing checks, missing reviewers and open c
   expect(onViewConversations).toHaveBeenCalledTimes(1)
 })
 
-it('hides inline quick actions when checks pass, reviewers exist, and all conversations are resolved', () => {
+const panel = (overrides: Partial<PullRequestSummary>, props: Partial<ComponentProps<typeof PullRequestReadiness>>) =>
   renderToStaticMarkup(
     createElement(PullRequestReadiness, {
-      pr: pr({ checks: 'success', reviewDecision: 'approved', approvedBy: ['bo'], openThreads: 0 }),
+      pr: pr({ checks: 'success', reviewDecision: 'approved', approvedBy: ['bo'], openThreads: 0, ...overrides }),
       openThreads: 0,
       step: 'merge',
       busy: false,
-      onStep: vi.fn(),
-      mergeLabel: 'Merge',
-      onRerunChecks: vi.fn(),
-      onViewChecks: vi.fn(),
-      onRequestReviewers: vi.fn(),
-      onViewConversations: vi.fn(),
+      onStep() {},
+      merge: (button) => createElement('i', { 'data-merge': button }),
+      ...props,
     }),
   )
 
-  expect(state.buttons.map((button) => button.label)).toEqual(['Merge'])
+it('folds what is in place into one line and leads with the merge choices once nothing holds it', () => {
+  const html = panel({}, {})
+  expect(html).toContain('Checks passed · Approved by bo · No conflicts · No open conversations')
+  expect(html).toContain('data-merge="default"')
+  expect(state.buttons).toEqual([])
+})
+
+it('keeps one main action: the merge choices wait behind Merge options while something else comes first', () => {
+  const html = panel({ checks: 'failure' }, { step: 'fix-checks' })
+  expect(html).not.toContain('data-merge')
+  expect(state.buttons.map((button) => button.label)).toEqual(['Fix failing checks', 'Merge options'])
+})
+
+it('offers leaving it to merge on its own while it only waits', () => {
+  const html = panel({ checks: 'pending' }, { step: 'wait-checks' })
+  expect(html).toContain('Waiting for checks to finish.')
+  expect(html).toContain('data-merge="outline"')
+})
+
+it('shows a merge the host holds in place of the choices', () => {
+  const html = panel({ checks: 'pending' }, { step: 'none', notice: createElement('b', null, 'Held') })
+  expect(html).toContain('Held')
+  expect(html).not.toContain('data-merge')
 })
 
 it('gives a review line cut off by a dozen reviewers its whole text as a tip', () => {
@@ -133,7 +151,6 @@ it('gives a review line cut off by a dozen reviewers its whole text as a tip', (
       step: 'wait-review',
       busy: false,
       onStep() {},
-      mergeLabel: 'Merge',
     }),
   )
   expect(html).toContain(`title="Waiting on review from ${requestedReviewers.join(', ')}"`)

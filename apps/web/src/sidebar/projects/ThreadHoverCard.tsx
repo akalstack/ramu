@@ -334,7 +334,7 @@ function LinkedPullRequests({ pr }: { pr: NonNullable<Task['pullRequest']> }) {
   const { items, hidden } = linkedPullRequests(pr)
   return (
     <ul className="m-0 flex min-w-0 max-w-full list-none flex-col gap-2.5 p-0" aria-label={t('Linked pull requests')}>
-      {items.map(({ pr: row, chosen, lifecycle, urgent }) => {
+      {items.map(({ pr: row, chosen, badge }) => {
         const repo = outsideRepository(row.repoId)
         return (
           <li key={row.url} className="min-w-0">
@@ -350,8 +350,7 @@ function LinkedPullRequests({ pr }: { pr: NonNullable<Task['pullRequest']> }) {
               </span>
               {repo && <span className="max-w-full truncate text-muted-foreground">{repo}</span>}
               <span className="flex flex-wrap items-center gap-1">
-                <StateBadge state={lifecycle} />
-                {urgent && <StateBadge state={urgent} />}
+                <StateBadge state={badge} />
                 {chosen ? <span className="text-muted-foreground">{t('Shown on the row')}</span> : null}
               </span>
             </Button>

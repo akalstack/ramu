@@ -20,11 +20,9 @@ import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { PullRequestMarkdown } from './PullRequestMarkdown'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Bot,
   Check,
   CircleCheck,
   CircleX,
-  Copy,
   ExternalLink,
   FolderDown,
   GitPullRequest,
@@ -36,10 +34,8 @@ import {
   MessagesSquare,
   MoreHorizontal,
   RefreshCw,
-  RotateCcw,
   SquareArrowOutUpRight,
   TriangleAlert,
-  Undo2,
 } from '@/icons'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { LoadingLine } from '@/components/loading-line'
@@ -51,14 +47,14 @@ import {
   outsidePlace,
   outsideRepository,
   pullRequestMergeOffer,
-  pullRequestNextStep,
   pullRequestRef,
   pullRequestStage,
   shownReviewThreads,
-  type PullRequestNextStep,
+  stackedPullRequests,
   type ReviewThreadFilter,
 } from '@ramu/shared/pullRequests'
 import { forgeRepoOf } from '@ramu/shared/forgeLinks'
+import { readinessStep } from '@ramu/shared/pullRequestReadiness'
 import { ExistingCheckout } from './ExistingCheckout'
 import { PullRequestReadiness } from './PullRequestReadiness'
 import { forgeBrand } from '@ramu/shared/brands'
@@ -79,10 +75,10 @@ import { errorText } from '../workspace/TaskPane'
 import { projectCtx, useHostRuntime, useWorkspace } from '../workspace/workspace'
 import { useHost } from '../workspace/HostProvider'
 import { queryInvokerFor } from './hostQuery'
-import { pullRequestStateOf } from '@ramu/shared/pullRequestState'
-import { StateBadges } from './PullRequestIcon'
-import { PullRequestOwners } from './PullRequestOwners'
-import { MergeBlock, mergeLabel, useMergeForm } from './PullRequestMerge'
+import { pullRequestNextStep, pullRequestStatusOf, type PullRequestNextStep } from '@ramu/shared/pullRequestState'
+import { StateBadge } from './PullRequestIcon'
+import { CommentAvatar } from './CommentAvatar'
+import { MergeBlock, useMergeForm } from './PullRequestMerge'
 import { MergeWaitNotice, useMergeWait } from './PullRequestMergeWait'
 import { ReviewDraftsCard } from './ReviewDraftsCard'
 import { openPullRequestThread } from './pullRequestThreads'
@@ -96,6 +92,9 @@ import { scrollMotion } from '../workspace/panelMotion'
 
 type View = Extract<ViewDescriptor, { kind: 'pull-request' }>
 
+/** Asks the open pull request to read itself again, sent by the page's one Refresh. */
+export const PULL_REQUEST_REFRESH = 'ramu:pull-request-refresh'
+
 /**
  * One pull request in full: where it stands, what was drafted for it, its open review threads, and every action from
  * opening it in a thread to merging it.
@@ -106,13 +105,16 @@ export function PullRequestView({
   askReviewers = false,
   onConnected,
   onOpenPullRequest,
+  agentWorking = false,
   place,
 }: {
   taskId: string
   view: View
   /** Opens another pull request of the same repository, such as a layer of its stack; a new view in the pane otherwise. */
   onOpenPullRequest?: (pr: { url: string; number: number; title: string }) => void
-  /** Which host it is read from and worked on, beside Open on the service. */
+  /** An agent is on its feedback now, as the list that opened it knows. */
+  agentWorking?: boolean
+  /** Which host it is read from and worked on, where there are several. */
   place?: ReactNode
   /** Opened to ask someone to review it, so the reviewers come up first. */
   askReviewers?: boolean
@@ -138,7 +140,6 @@ export function PullRequestView({
   const [threadFilter, setThreadFilter] = useState<ReviewThreadFilter>('open')
   const [threadOrder, setThreadOrder] = useState<'newest' | 'oldest'>('newest')
   const [threadSearch, setThreadSearch] = useState('')
-  const [copiedLink, setCopiedLink] = useState(false)
   const threadsSectionRef = useRef<HTMLElement>(null)
   const fileCount = usePullRequestFiles(taskId, view.repoId, view.url)
   // A repository no project holds is read and acted on through the service; work in a thread needs it cloned first.
@@ -213,6 +214,14 @@ export function PullRequestView({
     ])
     window.dispatchEvent(new Event('ramu:git-updated'))
   }
+
+  const latestRefresh = useRef(refresh)
+  latestRefresh.current = refresh
+  useEffect(() => {
+    const again = () => void latestRefresh.current()
+    window.addEventListener(PULL_REQUEST_REFRESH, again)
+    return () => window.removeEventListener(PULL_REQUEST_REFRESH, again)
+  }, [])
 
   /** Shows a write on the pull request at once; gives back how to undo that when the service refuses it. */
   const showWrite = (change: PullRequestWrite) => {
@@ -430,30 +439,24 @@ export function PullRequestView({
   }
 
   const batch = drafts.data ?? null
-  const stage = pullRequestStage(pr, {
-    draftsReady: draftsReady(batch),
-  })
   const open = pr.state === 'open'
   const mine = pr.group === 'mine'
   const openThreads = (threads.data ?? []).filter((thread) => !thread.resolved)
-  const suggested = pullRequestNextStep(pr, stage, mine)
-  // Without a checkout there is no thread to fix, resolve or review in; the clone button above is the next step.
-  const step =
-    outside &&
-    (suggested === 'review' ||
-      suggested === 'fix-checks' ||
-      suggested === 'address-comments' ||
-      suggested === 'resolve-conflicts')
-      ? 'none'
-      : // Ramu already holds the merge; its notice offers Cancel.
-        suggested === 'merge' && held.wait?.state === 'waiting'
-        ? 'none'
-        : suggested
+  // The threads were read after the list, so their count is the newer one.
+  const current = threads.data ? { ...pr, openThreads: openThreads.length } : pr
+  const row = {
+    pr: current,
+    stage: pullRequestStage(current, { draftsReady: draftsReady(batch), agentWorking }),
+    stacked: stackedPullRequests(list.data?.pullRequests ?? []).has(pr.url),
+  }
+  // Without a checkout there is no thread to fix, resolve or review in; the clone button is the next step.
+  const suggested = readinessStep(pullRequestNextStep(row), !!outside)
+  // Ramu already holds the merge; its notice offers Cancel.
+  const step = suggested === 'merge' && held.wait?.state === 'waiting' ? 'none' : suggested
   // Open review threads go to an agent wherever the pull request is checked out, on this host or another.
   const canAddress = open && !outside && openThreads.length > 0 && !(pr.fork && !mine)
   const takeStep = (next: PullRequestNextStep) => {
-    if (next === 'merge') void mergeForm.merge()
-    else if (next === 'resolve-conflicts' || next === 'update-branch') void updateBranch()
+    if (next === 'resolve-conflicts' || next === 'update-branch') void updateBranch()
     else if (next === 'mark-ready') void act({ kind: 'ready' })
     else if (next === 'review') void openThread('review')
     // Fixes go to the thread already on the pull request; without one, a new thread on its branch takes them.
@@ -483,58 +486,100 @@ export function PullRequestView({
             )}
             <span className="flex-1" />
             {place}
+            {thread ? (
+              <Button variant="secondary" size="sm" onClick={() => ws.openTask(thread.taskId)}>
+                <SquareArrowOutUpRight size={13} />
+                {t('Open thread')}
+              </Button>
+            ) : (
+              open &&
+              !outside && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={!!busy || (pr.fork && !mine)}
+                  title={
+                    pr.fork && !mine
+                      ? t(
+                          'This pull request comes from a fork. An agent can review it here, but only its author can push to it.',
+                        )
+                      : undefined
+                  }
+                  onClick={() => void openThread('work')}
+                >
+                  <MessagesSquare size={13} />
+                  {busy === 'work' ? t('Starting…') : t('Open in thread')}
+                </Button>
+              )
+            )}
             <a
               href={pr.url}
               target={SERVICE_LINK_TARGET}
               rel="noreferrer"
               title={t('Open on {0}', { '0': FORGE_NAMES[service] })}
-              className="inline-flex h-6 flex-none items-center gap-1.5 rounded-(--radius-chip) px-2 text-caption font-medium text-muted-foreground no-underline hover:bg-fill-hover hover:text-foreground focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              aria-label={t('Open on {0}', { '0': FORGE_NAMES[service] })}
+              className="inline-flex size-7 flex-none items-center justify-center rounded-(--radius-s) text-muted-foreground no-underline hover:bg-fill-hover hover:text-foreground focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
-              <ExternalLink size={12} aria-hidden="true" />
-              {t('Open on {0}', { '0': FORGE_NAMES[service] })}
+              <ExternalLink size={14} aria-hidden="true" />
             </a>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={copiedLink ? t('Copied') : t('Copy link')}
-              onClick={() => {
-                void copyText(pr.url).then(() => {
-                  setCopiedLink(true)
-                  setTimeout(() => setCopiedLink(false), 1500)
-                })
-              }}
-            >
-              {copiedLink ? <Check size={13} className="text-ok" /> : <Copy size={13} />}
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={t('Refresh')}
-              title={t('Refresh')}
+            <Menu
+              label={t('More actions')}
+              icon={<MoreHorizontal size={14} aria-hidden="true" />}
               disabled={!!busy}
-              onClick={() => void run('refresh', () => Promise.resolve())}
-            >
-              <RefreshCw size={13} className={cn(busy === 'refresh' && 'animate-spin motion-reduce:animate-none')} />
-            </Button>
+              align="end"
+              items={moreActions({
+                service,
+                pr,
+                on: {
+                  onReview: !mine && !outside && step !== 'review' ? () => void openThread('review') : undefined,
+                  onReady: step !== 'mark-ready' ? () => void act({ kind: 'ready' }) : undefined,
+                  // Conflicts are resolved in a thread, which needs a checkout; the service itself brings a branch up to date.
+                  onUpdate:
+                    step === 'update-branch' ||
+                    step === 'resolve-conflicts' ||
+                    (pr.mergeable === 'conflicts' && !!outside)
+                      ? undefined
+                      : () => void updateBranch(),
+                  onRerun: () => void write('rerun-checks', { kind: 'rerun-checks' }),
+                  onWithdraw: () => void write('withdraw-review', { kind: 'withdraw-review' }),
+                  onDraft: () => void act({ kind: 'draft' }),
+                  onRevert: outside ? undefined : () => void revert(),
+                  onReopen: () => void act({ kind: 'reopen' }),
+                  onPeople: (kind) => {
+                    setError(null)
+                    afterMenuCloses(() => setPeople(kind))
+                  },
+                  onCopyLink: () => void copyText(pr.url),
+                  onRefresh: () => void run('refresh', () => Promise.resolve()),
+                  onClose: () => afterMenuCloses(() => setClosing(true)),
+                },
+              })}
+            />
           </div>
           <h2 className="m-0 text-heading leading-snug font-semibold tracking-[-0.01em] [overflow-wrap:anywhere]">
             {pr.title} <span className="font-normal text-(--text-3)">{pullRequestRef(service, pr.number)}</span>
           </h2>
-          {/* Every side of where it stands, then who wants what merged where, then when and how big: the order a
-              reviewer reads it in. */}
-          <StateBadges state={pullRequestStateOf(pr, {}, stage)} />
-          <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-(--text-3)">
-            <PullRequestOwners pr={pr} />
-            {pr.author ? t('wants to merge') : null}
-            <BranchName name={pr.headBranch} />
-            <span aria-label={t('into')}>→</span>
-            <BranchName name={pr.baseBranch} />
+          {/* Its one status, then who wants what merged where, then when and how big: the order a reviewer reads it in. */}
+          <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1.5 text-caption text-(--text-3)">
+            <StateBadge state={pullRequestStatusOf(row).badge} className="mr-1" />
+            {pr.author && (
+              <span className="inline-flex min-w-0 items-center gap-1.5 text-muted-foreground">
+                <CommentAvatar name={pr.author} url={pr.authorAvatarUrl} size={18} />
+                <span className="min-w-0 truncate">{pr.author}</span>
+              </span>
+            )}
+            {/* The two branches wrap as one, so the arrow never starts a line of its own. */}
+            <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
+              <BranchName name={pr.headBranch} />
+              <span aria-label={t('into')}>→</span>
+              <BranchName name={pr.baseBranch} />
+            </span>
             {pr.fork && (
               <span className="rounded-(--radius-chip) px-1.5 leading-4 shadow-[inset_0_0_0_1px_var(--line)]">
                 {t('From a fork')}
               </span>
             )}
-            <span className="basis-full" aria-hidden="true" />
+            <span aria-hidden="true">·</span>
             <span className="whitespace-nowrap" title={new Date(pr.updatedAt).toLocaleString()}>
               {t('Updated {0}', { '0': timeAgo(pr.updatedAt) })}
             </span>
@@ -556,6 +601,19 @@ export function PullRequestView({
           </div>
         </header>
 
+        {/* Who reviews it, who owns it and how it is filed, changed in place as on the service's own page. */}
+        <PullRequestPeople
+          taskId={taskId}
+          repoId={view.repoId}
+          url={view.url}
+          service={service}
+          canWrite={open}
+          opening={people}
+          onOpened={() => setPeople(null)}
+          onChanged={() => void refresh()}
+          verdicts={{ approved: pr.approvedBy ?? [], changes: pr.changesRequestedBy ?? [] }}
+        />
+
         <PullRequestStackStrip
           taskId={taskId}
           repoId={view.repoId}
@@ -576,159 +634,43 @@ export function PullRequestView({
           }}
         />
 
-        {/* Work on it with an agent on the left; change the pull request itself on the right. */}
-        <div className="flex flex-wrap items-center gap-1.5">
+        {/* A repository in no project is worked on once it is cloned as one. */}
+        {outside && (
           <div className="flex flex-wrap items-center gap-1.5">
-            {outside ? (
-              <>
-                {onConnected && (
-                  <ExistingCheckout
-                    repository={outside}
-                    origin={forgeRepoOf(view.url)?.host ?? 'github.com'}
-                    {...(elsewhere ? { cloneUrl: outsideCloneUrl(elsewhere) } : {})}
-                    onConnected={onConnected}
-                    onReview={
-                      open && !mine
-                        ? async ({ projectId, repoId }) => {
-                            await openPullRequestThread(ws, invoke, {
-                              taskId: projectCtx(projectId),
-                              repoId,
-                              url: view.url,
-                              purpose: 'review',
-                              settings: { ...initialSettings, access: 'edits' },
-                              projectId,
-                            })
-                          }
-                        : undefined
-                    }
-                  />
-                )}
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={addProject.busy}
-                  title={t('Clone it into a folder on the host and add it as a project')}
-                  onClick={() =>
-                    void addProject.cloneProject(outside, elsewhere ? outsideCloneUrl(elsewhere) : undefined)
-                  }
-                >
-                  <FolderDown size={13} />
-                  {t('Clone {0} as a project', { '0': outside })}
-                </Button>
-              </>
-            ) : thread ? (
-              <Button size="sm" onClick={() => ws.openTask(thread.taskId)}>
-                <SquareArrowOutUpRight size={13} />
-                {t('Open thread')}
-              </Button>
-            ) : (
-              open && (
-                <Button
-                  size="sm"
-                  disabled={!!busy || (pr.fork && !mine)}
-                  title={
-                    pr.fork && !mine
-                      ? t(
-                          'This pull request comes from a fork. An agent can review it here, but only its author can push to it.',
-                        )
-                      : undefined
-                  }
-                  onClick={() => void openThread('work')}
-                >
-                  <MessagesSquare size={13} />
-                  {busy === 'work' ? t('Starting…') : t('Open in thread')}
-                </Button>
-              )
-            )}
-            {/* The next-step line below offers the review when it is the next step; it is not offered twice. */}
-            {open && !mine && !thread && !outside && step !== 'review' && (
-              <Button variant="secondary" size="sm" disabled={!!busy} onClick={() => void openThread('review')}>
-                <Bot size={13} />
-                {busy === 'review' ? t('Starting…') : t('Review with agent')}
-              </Button>
-            )}
-          </div>
-          <div className="ml-auto flex flex-wrap items-center gap-1.5">
-            {open && pr.draft && step !== 'mark-ready' && (
-              <Button variant="secondary" size="sm" disabled={!!busy} onClick={() => void act({ kind: 'ready' })}>
-                {t('Ready for review')}
-              </Button>
-            )}
-            {open &&
-              step !== 'update-branch' &&
-              step !== 'resolve-conflicts' &&
-              (pr.mergeable === 'behind' || (pr.mergeable === 'conflicts' && !outside)) && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={!!busy}
-                  title={
-                    pr.mergeable === 'conflicts'
-                      ? t('Merges the base branch in the thread working on it, so you can resolve the conflicts there')
-                      : undefined
-                  }
-                  onClick={() => void updateBranch()}
-                >
-                  <RotateCcw size={13} />
-                  {busy === 'update-branch'
-                    ? t('Updating…')
-                    : pr.mergeable === 'conflicts'
-                      ? t('Resolve conflicts')
-                      : t('Update branch')}
-                </Button>
-              )}
-            {pr.state === 'merged' && !outside && (
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={!!busy}
-                title={t('Opens a pull request that reverts this one, on a new branch from {0}', {
-                  '0': pr.baseBranch,
-                })}
-                onClick={() => void revert()}
-              >
-                <Undo2 size={13} />
-                {busy === 'revert' ? t('Reverting…') : t('Revert')}
-              </Button>
-            )}
-            {!open && pr.state === 'closed' && (
-              <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => void act({ kind: 'reopen' })}>
-                {t('Reopen')}
-              </Button>
-            )}
-            {open && (
-              <Menu
-                label={t('More actions')}
-                icon={<MoreHorizontal size={14} aria-hidden="true" />}
-                disabled={!!busy}
-                align="end"
-                items={moreActions({
-                  service,
-                  pr,
-                  onDraft: () => void act({ kind: 'draft' }),
-                  onRerun: () => void write('rerun-checks', { kind: 'rerun-checks' }),
-                  onWithdraw: () => void write('withdraw-review', { kind: 'withdraw-review' }),
-                  onClose: () => afterMenuCloses(() => setClosing(true)),
-                  onPeople: (kind) => {
-                    setError(null)
-                    afterMenuCloses(() => setPeople(kind))
-                  },
-                })}
+            {onConnected && (
+              <ExistingCheckout
+                repository={outside}
+                origin={forgeRepoOf(view.url)?.host ?? 'github.com'}
+                {...(elsewhere ? { cloneUrl: outsideCloneUrl(elsewhere) } : {})}
+                onConnected={onConnected}
+                onReview={
+                  open && !mine
+                    ? async ({ projectId, repoId }) => {
+                        await openPullRequestThread(ws, invoke, {
+                          taskId: projectCtx(projectId),
+                          repoId,
+                          url: view.url,
+                          purpose: 'review',
+                          settings: { ...initialSettings, access: 'edits' },
+                          projectId,
+                        })
+                      }
+                    : undefined
+                }
               />
             )}
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={addProject.busy}
+              title={t('Clone it into a folder on the host and add it as a project')}
+              onClick={() => void addProject.cloneProject(outside, elsewhere ? outsideCloneUrl(elsewhere) : undefined)}
+            >
+              <FolderDown size={13} />
+              {t('Clone {0} as a project', { '0': outside })}
+            </Button>
           </div>
-        </div>
-        {/* Who reviews it, who owns it and how it is filed, changed in place as on the service's own page. */}
-        <PullRequestPeople
-          taskId={taskId}
-          repoId={view.repoId}
-          url={view.url}
-          canWrite={open}
-          opening={people}
-          onOpened={() => setPeople(null)}
-          onChanged={() => void refresh()}
-          verdicts={{ approved: pr.approvedBy ?? [], changes: pr.changesRequestedBy ?? [] }}
-        />
+        )}
         {(error || notice || (outside && open) || (pr.fork && !mine && open && !outside)) && (
           <div className="flex flex-col gap-1">
             {error && (
@@ -779,7 +721,7 @@ export function PullRequestView({
         {/* As on the services: the conversation and the changed files, one tab each. */}
         <Tabs value={tab} onValueChange={(value) => setTab(value as 'overview' | 'files' | 'guide')} className="gap-4">
           {/* Pinned while scrolling, so either tab is one click away from anywhere in a long pull request. */}
-          <div className="sticky top-0 z-20 flex items-center gap-2 border-b border-(--line) bg-surface pb-2.5">
+          <div className="sticky top-0 z-20 flex flex-wrap items-center gap-2 border-b border-(--line) bg-surface pb-2.5">
             <PageTabsList
               tabs={[
                 { value: 'overview', label: t('Overview'), icon: <LayoutList size={13} /> },
@@ -822,12 +764,13 @@ export function PullRequestView({
           </div>
           <TabsContent value="overview" className="flex flex-col gap-5">
             <PullRequestReadiness
-              pr={pr}
+              pr={current}
               openThreads={openThreads.length}
               step={step}
-              busy={!!busy || (step === 'merge' && !mergeForm.ready)}
+              busy={!!busy}
               onStep={takeStep}
-              mergeLabel={mergeLabel(mergeForm)}
+              notice={held.wait && <MergeWaitNotice wait={held.wait} onCancel={held.cancel} onRetry={held.retry} />}
+              merge={mergeOffer !== 'none' ? (button) => <MergeBlock form={mergeForm} button={button} /> : undefined}
               onRerunChecks={
                 supportsPullRequest(service, 'rerun-checks')
                   ? () => void write('rerun-checks', { kind: 'rerun-checks' })
@@ -850,9 +793,14 @@ export function PullRequestView({
             />
             {batch && <ReviewDraftsCard key={batch.id} batch={batch} service={service} onDone={() => void refresh()} />}
 
-            <section ref={threadsSectionRef} aria-label={t('Review threads')} className="flex flex-col gap-1.5">
-              {/* One line: the search gives way before the heading or the filters wrap under it. */}
-              <div className="flex min-h-6 items-center gap-1.5">
+            {/* With no thread at all the readiness line above already says so. */}
+            <section
+              ref={threadsSectionRef}
+              aria-label={t('Review threads')}
+              className={cn('flex flex-col gap-1.5', threads.isSuccess && !threads.data.length && 'hidden')}
+            >
+              {/* The filters drop to a line of their own where the pane is narrow. */}
+              <div className="flex min-h-6 flex-wrap items-center gap-x-1.5 gap-y-1.5">
                 <h3 className="m-0 flex flex-none items-center gap-1.5 text-caption font-semibold whitespace-nowrap text-(--text-3)">
                   {t('Review threads')}
                   {openThreads.length > 0 && (
@@ -956,11 +904,6 @@ export function PullRequestView({
                 />
               ))}
             </section>
-
-            {open && held.wait && <MergeWaitNotice wait={held.wait} onCancel={held.cancel} onRetry={held.retry} />}
-            {open && held.wait?.state !== 'waiting' && (pr.draft || mergeOffer !== 'none') && (
-              <MergeBlock form={mergeForm} draft={pr.draft} />
-            )}
 
             {!!description.data?.trim() && (
               <section className="flex flex-col gap-1">
