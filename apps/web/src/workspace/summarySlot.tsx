@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom'
  * and each lands in its own place in the card through a portal while the card is open: the card decides the order and
  * the headings, the chat only the content.
  */
-export type SummarySlotName = 'agent' | 'goal' | 'origin'
+export type SummarySlotName = 'agent' | 'agents' | 'goal' | 'origin'
 
 const slots = new Map<SummarySlotName, HTMLElement>()
 const listeners = new Set<() => void>()
@@ -23,6 +23,7 @@ function slotRef(name: SummarySlotName) {
 /** Ref callbacks for the elements that hold the slots; stable, so the card does not re-register on every render. */
 export const summarySlotRefs: Record<SummarySlotName, (element: HTMLElement | null) => void> = {
   agent: slotRef('agent'),
+  agents: slotRef('agents'),
   goal: slotRef('goal'),
   origin: slotRef('origin'),
 }

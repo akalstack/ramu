@@ -111,6 +111,7 @@ export function SummaryPane({ taskId, overlay = false }: { taskId: string; overl
         <OverlayScrollArea className="min-h-0" contentClassName="flex flex-col gap-3 px-2 py-3">
           {/* The thread's agent, goal and origin are drawn here by the chat, which holds their state (see summarySlot). */}
           <Section label={t('Agent')} bodyRef={summarySlotRefs.agent} />
+          <Section label={t('Agents')} bodyRef={summarySlotRefs.agents} />
           <Section
             label={t('Goal')}
             bodyRef={summarySlotRefs.goal}

@@ -1506,7 +1506,10 @@ export const AgentView = memo(function AgentView({
               readOnly={viewOnly}
               agentCount={tasks.length}
               agentsRunning={runningTasks.length}
-              agentsOpen={openAgent === '*' || tasks.some((task) => task.agentId === openAgent)}
+              agentTasks={tasks}
+              agentsLive={live}
+              onOpenAgent={setOpenAgent}
+              onStopAgent={runStopTask}
               onToggleAgents={() => setOpenAgent((current) => (current === '*' ? null : '*'))}
               onFind={() => openFind()}
               taskId={session?.taskId}
