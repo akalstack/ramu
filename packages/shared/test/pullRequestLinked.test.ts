@@ -78,12 +78,9 @@ describe('a thread row picks its pull request', () => {
     expect(hidden).toBe(0)
   })
 
-  it('gives each listed pull request its lifecycle and its most urgent badge', () => {
+  it('gives each listed pull request its one status', () => {
     const picked = taskPullRequestOf([link(1, 'conflicts'), link(2, 'draft', { draft: true })])!
     const { items } = linkedPullRequests(picked)
-    expect(items[0]!.lifecycle.key).toBe('open')
-    expect(items[0]!.urgent?.key).toBe('conflicts')
-    expect(items[1]!.lifecycle.key).toBe('draft')
-    expect(items[1]!.urgent).toBeNull()
+    expect(items.map((item) => item.badge.key)).toEqual(['conflicts', 'draft'])
   })
 })

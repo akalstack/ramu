@@ -4,6 +4,8 @@ import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { ArrowLeft } from '@/icons'
 import { fuzzy } from '@ramu/shared/fuzzy'
 import type { ChangeReview, ViewDescriptor } from '@ramu/shared/types'
+import { gitStateMark, type GitMark } from '@ramu/shared/workspace/gitMarks'
+import { CHANGED_LIST, NO_CHANGES_PX, NoChanges } from '../changes/ChangedFilesList'
 import { openReview, useReviews } from '../git/reviews'
 import { useGitChanges } from '../git/useGitChangeCount'
 import { LineStats } from '../git/LineStats'
@@ -13,8 +15,8 @@ import { rankTop } from '../palette/sources'
 import { ExplorerPanel } from '../sidebar/ExplorerPanel'
 import { ScratchpadSection, useScratchpad } from '../sidebar/explorer/ScratchpadTree'
 import { SectionFrame, StackedSections } from '@/components/stacked-sections'
-import { FileRowLabel, sharedNames } from '../sidebar/FileRow'
-import { LETTER } from '../sidebar/scm/constants'
+import { TreeRow } from '../sidebar/explorer/TreeRow'
+import { fileEntry, sharedNames } from '../sidebar/FileRow'
 import { SearchPanel } from '../sidebar/SearchPanel'
 import { useHost } from './HostProvider'
 import { useWorkspace } from './workspace'
@@ -32,12 +34,7 @@ function WorkspaceTools({ tool, shown }: { tool: 'explorer' | 'scm'; shown: View
     >
       <CachedTool active>
         {taskId && (
-          <FileTree
-            key={taskId}
-            taskId={taskId}
-            mode={tool === 'scm' ? 'changes' : 'files'}
-            changed={<ChangedFiles taskId={taskId} shown={shown} />}
-          />
+          <CheckoutTree key={taskId} taskId={taskId} tab={tool === 'scm' ? 'changes' : 'files'} shown={shown} />
         )}
       </CachedTool>
     </aside>
@@ -61,9 +58,7 @@ export function ExplorerTab() {
         </header>
       )}
       <CachedTool active={!searching}>
-        {taskId && (
-          <FileTree key={taskId} taskId={taskId} mode="files" changed={<ChangedFiles taskId={taskId} shown={null} />} />
-        )}
+        {taskId && <CheckoutTree key={taskId} taskId={taskId} tab="files" shown={null} />}
       </CachedTool>
       <CachedTool active={searching}>
         <SearchPanel key={taskId ? ws.workspaceOf(taskId) : 'empty'} />
@@ -72,19 +67,28 @@ export function ExplorerTab() {
   )
 }
 
-/** The tree beside Files and Changes: a filter over every file, the changed files, then all files. */
+/**
+ * The tree beside Files and Changes: a filter over every file, the changed files, then all files. It is the same with a
+ * file or a diff open as without one.
+ */
 export function FileTree({
   taskId,
-  mode,
+  tab,
+  unchanged,
   changed,
 }: {
   taskId: string
-  /** Files opens on all files and Changes on what changed; each remembers its own folds and sizes. */
-  mode: 'files' | 'changes' | 'changes-tab'
+  /** Files starts with the changed files folded; each tab remembers its own folds and sizes. */
+  tab: 'files' | 'changes'
+  /** Whether there is nothing to list as changed; undefined while that is not read yet. */
+  unchanged: boolean | undefined
   /** The Changed files section's list. */
   changed: ReactNode
 }) {
   useLanguage()
+  // Reading the changes again keeps the section as the last reading left it.
+  const [clean, setClean] = useState(unchanged)
+  if (unchanged !== undefined && unchanged !== clean) setClean(unchanged)
   const ws = useWorkspace()
   const { invoke } = useHost()
   const [filter, setFilter] = useState('')
@@ -116,11 +120,12 @@ export function FileTree({
         />
       </div>
       {query ? (
-        <OverlayScrollArea className="flex-1 min-h-0" contentClassName="px-1 pb-3">
+        <OverlayScrollArea className="flex-1 min-h-0" contentClassName="explorer-panel px-2 pb-3">
           <ul className="m-0 list-none p-0" aria-label={t('Matching files')}>
             {matches.map((file) => (
               <li key={`${file.repoId}:${file.path}`}>
                 <TreeFileButton
+                  repoId={file.repoId}
                   path={file.path}
                   detail={many ? ws.binding(taskId, file.repoId)?.repoName : undefined}
                   onClick={() =>
@@ -137,18 +142,19 @@ export function FileTree({
       ) : (
         <>
           <StackedSections
-            id={`tree-${mode}`}
+            id={tab === 'files' ? 'tree-files' : 'tree-changes-tab'}
+            formerId={tab === 'files' ? undefined : 'tree-changes'}
             sections={[
               {
                 id: 'changed',
                 size: 30,
-                folded: mode === 'files',
+                folded: tab === 'files' || clean,
+                fit: clean ? NO_CHANGES_PX : undefined,
                 node: <SectionFrame label={t('Changed files')}>{changed}</SectionFrame>,
               },
               {
                 id: 'all',
                 size: 50,
-                folded: mode === 'changes',
                 node: (
                   <SectionFrame label={t('All files')}>
                     <ExplorerPanel />
@@ -161,6 +167,7 @@ export function FileTree({
                       id: 'scratchpad',
                       size: 20,
                       folded: true,
+                      bottom: true,
                       node: (
                         <ScratchpadSection
                           taskId={taskId}
@@ -181,38 +188,40 @@ export function FileTree({
 }
 
 function TreeFileButton({
+  repoId,
   path,
   detail,
   showDir = true,
   active = false,
   onClick,
-  children,
+  mark,
+  meta,
 }: {
+  repoId: string
   path: string
   detail?: string
   /** The folder beside the name; off, the row reads like the Explorer's and the path is in its tooltip. */
   showDir?: boolean
   active?: boolean
   onClick: () => void
-  children?: ReactNode
+  mark?: GitMark
+  meta?: ReactNode
 }) {
   const slash = path.lastIndexOf('/')
   return (
-    <Button
-      variant="tree"
-      className={`h-7 min-h-7 w-full justify-start gap-1.5 px-2 py-0 ${active ? 'bg-accent text-foreground' : ''}`}
-      title={path}
-      aria-current={active || undefined}
-      onClick={onClick}
-    >
-      <FileRowLabel
-        gutter={false}
-        path={path}
-        name={path.slice(slash + 1)}
-        dir={showDir ? (slash > 0 ? path.slice(0, slash) : detail) : undefined}
-      />
-      {children}
-    </Button>
+    <TreeRow
+      entry={fileEntry(path)}
+      depth={1}
+      repoId={repoId}
+      isOpen={false}
+      isSelected={active}
+      isPicked={false}
+      isDropTarget={false}
+      mark={mark}
+      meta={meta}
+      dir={showDir ? (slash > 0 ? path.slice(0, slash) : detail) : undefined}
+      handlers={{ onClick }}
+    />
   )
 }
 
@@ -232,20 +241,18 @@ export function ReviewFiles({
   const many = (ws.bindings[taskId] ?? []).length > 1
   const shared = sharedNames(review.files.map((file) => file.path))
   return (
-    <OverlayScrollArea className="min-h-0" contentClassName="px-1 pb-1">
+    <OverlayScrollArea className="min-h-0" contentClassName={CHANGED_LIST}>
       <ul className="m-0 list-none p-0">
         {review.files.map((file) => (
           <li key={file.id}>
             <TreeFileButton
+              repoId={file.repoName}
               path={many ? `${file.repoName}/${file.path}` : file.path}
               showDir={shared.has(file.path.slice(file.path.lastIndexOf('/') + 1))}
               active={active === file.id}
               onClick={() => onPick(file.id)}
-            >
-              <span className="ml-auto flex-none">
-                <LineStats files={[file]} />
-              </span>
-            </TreeFileButton>
+              meta={<LineStats files={[file]} />}
+            />
           </li>
         ))}
       </ul>
@@ -254,10 +261,18 @@ export function ReviewFiles({
 }
 
 /**
- * What changed, as the shown change counts it: the files of the turn shown with their line counts, otherwise the
- * checkout's uncommitted files with their state letter. Picking one opens its change.
+ * The tree with what changed as the shown change counts it: the files of the turn shown with their line counts,
+ * otherwise the checkout's uncommitted files with their state letter. Picking one opens its change.
  */
-function ChangedFiles({ taskId, shown }: { taskId: string; shown: ViewDescriptor | null }) {
+function CheckoutTree({
+  taskId,
+  tab,
+  shown,
+}: {
+  taskId: string
+  tab: 'files' | 'changes'
+  shown: ViewDescriptor | null
+}) {
   useLanguage()
   const ws = useWorkspace()
   const { reviews } = useReviews()
@@ -267,20 +282,30 @@ function ChangedFiles({ taskId, shown }: { taskId: string; shown: ViewDescriptor
   const many = bindings.length > 1
   if (review)
     return (
-      <ReviewFiles
+      <FileTree
         taskId={taskId}
-        review={review}
-        active={shown?.kind === 'review' ? shown.fileId : undefined}
-        onPick={(fileId) => openReview(ws, { id: review.id, taskId: review.taskId, fileId })}
+        tab={tab}
+        unchanged={!review.files.length}
+        changed={
+          <ReviewFiles
+            taskId={taskId}
+            review={review}
+            active={shown?.kind === 'review' ? shown.fileId : undefined}
+            onPick={(fileId) => openReview(ws, { id: review.id, taskId: review.taskId, fileId })}
+          />
+        }
       />
     )
+  const shared = sharedNames(statuses.flatMap(({ status }) => status.entries.map((entry) => entry.path)))
   const rows = statuses.flatMap(({ repoId, status }) =>
     status.entries.map((entry) => {
       const change = entry.unstaged ?? entry.staged
       return (
         <li key={`${repoId}:${entry.path}`}>
           <TreeFileButton
+            repoId={repoId}
             path={many ? `${ws.binding(taskId, repoId)?.repoName ?? ''}/${entry.path}` : entry.path}
+            showDir={shared.has(entry.path.slice(entry.path.lastIndexOf('/') + 1))}
             active={shown?.kind === 'diff' && shown.repoId === repoId && shown.path === entry.path}
             onClick={() =>
               ws.openView(taskId, {
@@ -291,23 +316,29 @@ function ChangedFiles({ taskId, shown }: { taskId: string; shown: ViewDescriptor
                 preview: true,
               })
             }
-          >
-            <span
-              className={`ml-auto w-3.5 flex-none text-center font-mono text-caption ${change === 'deleted' ? 'text-bad' : change === 'added' || change === 'untracked' ? 'text-ok' : 'text-need'}`}
-            >
-              {LETTER[change ?? '']}
-            </span>
-          </TreeFileButton>
+            mark={change ? gitStateMark(change) : undefined}
+          />
         </li>
       )
     }),
   )
-  return rows.length ? (
-    <OverlayScrollArea className="min-h-0" contentClassName="px-1 pb-1">
-      <ul className="m-0 list-none p-0">{rows}</ul>
-    </OverlayScrollArea>
-  ) : (
-    <p className="m-0 px-3 py-1 text-caption text-muted-foreground">{t('No changes')}</p>
+  // One repository read as changed is enough to know; that nothing changed takes all of them.
+  const unchanged = rows.length ? false : statuses.length === bindings.length ? true : undefined
+  return (
+    <FileTree
+      taskId={taskId}
+      tab={tab}
+      unchanged={unchanged}
+      changed={
+        rows.length ? (
+          <OverlayScrollArea className="min-h-0" contentClassName={CHANGED_LIST}>
+            <ul className="m-0 list-none p-0">{rows}</ul>
+          </OverlayScrollArea>
+        ) : unchanged ? (
+          <NoChanges />
+        ) : null
+      }
+    />
   )
 }
 

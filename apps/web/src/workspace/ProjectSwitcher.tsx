@@ -8,6 +8,7 @@ import { projectCtx, worktreeCtx, useWorkspace } from './workspace'
 import { worktreeMatches } from './workspaceModel'
 import { SearchInput } from '../SearchInput'
 import { MiddleCut } from '@/components/middle-cut'
+import { STATUS_BUTTON_CLASS, STATUS_ITEM_CLASS } from '@/components/button-classes'
 import { hostStorageFor, type HostStorage } from '../hostStorage'
 import { useHost } from './HostProvider'
 
@@ -84,7 +85,7 @@ export function CheckoutSwitcher({ taskId, isolated, path }: { taskId: string; i
   if (!project || !worktrees.length)
     return (
       <>
-        <span className="status-checkout flex-none text-muted-foreground p-[0_6px_2px]" title={path}>
+        <span className={STATUS_ITEM_CLASS} title={path}>
           {label}
         </span>
         {manager}
@@ -163,13 +164,13 @@ export function CheckoutSwitcher({ taskId, isolated, path }: { taskId: string; i
             />
           </div>
         }
-        className="status-checkout flex-none gap-1 rounded-(--radius-s) border-0 bg-transparent text-caption text-muted-foreground hover:bg-hover hover:text-muted-foreground"
+        className={STATUS_BUTTON_CLASS}
         menuClassName="w-[300px] max-w-[calc(100vw_-_16px)] max-h-[min(420px,_calc(100vh_-_16px))] overflow-y-auto p-1"
         align="start"
         icon={
           <span className="flex items-center gap-1" title={path}>
             {label}
-            <ChevronDown size={12} aria-hidden />
+            <ChevronDown className="size-3" aria-hidden />
           </span>
         }
         items={items}

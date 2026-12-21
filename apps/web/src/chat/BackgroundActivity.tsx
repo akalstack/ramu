@@ -4,6 +4,7 @@ import { CircleCheck, ListTodo, LoaderCircle, WifiOff, X } from '@/icons'
 import { useStatusPanel } from './notificationCenter'
 import type { BackgroundActivity as Activity } from '@ramu/shared/chat/activity'
 import { Button } from '@/components/desktop-button'
+import { STATUS_BUTTON_CLASS } from '@/components/button-classes'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Separator } from '@/components/ui/separator'
 import { Popover, PopoverContent, PopoverHeader, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
@@ -11,7 +12,6 @@ import { invoke as ownInvoke, ramu } from '../ipc'
 import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime } from '../workspace/workspace'
 import { t, useLanguage } from '../i18n'
-import { cn } from 'cn'
 import { workspaceVisible, onWorkspaceVisibility } from '../workspace/workspaceLifetime'
 import { errorText } from '../lib/errors'
 import { useComputers } from '../workspace/computers'
@@ -160,15 +160,7 @@ export function BackgroundActivityIndicator({
   const activityLabel = !connected ? disconnected : inline.length === 1 ? t(inline[0]!.label) : inlineSummary
   const trigger = (
     <PopoverTrigger
-      render={
-        <Button
-          variant="ghost"
-          className={cn(
-            'status-activity flex-none border-0 bg-transparent gap-1 hover:bg-hover aria-expanded:text-foreground aria-expanded:bg-hover',
-            'min-w-7 h-[22px] min-h-[22px] px-1.5 text-caption! leading-[18px] [&_svg]:size-3.5',
-          )}
-        />
-      }
+      render={<Button variant="ghost" className={`${STATUS_BUTTON_CLASS} min-w-7`} />}
       aria-label={t('Background tasks')}
       aria-description={summary}
       title={`${t('Background tasks')} · ${summary}`}
@@ -192,7 +184,7 @@ export function BackgroundActivityIndicator({
                 lost its place and jumped to the window's corner when the running task ended while it was open. */}
             <Button
               variant="ghost"
-              className="min-w-0 max-w-[240px] shrink h-[22px] min-h-[22px] px-1.5 gap-1.5 text-caption! leading-[18px] hover:bg-hover aria-expanded:bg-hover [&_svg]:size-3.5"
+              className={`${STATUS_BUTTON_CLASS} max-w-[240px] min-w-0 shrink`}
               aria-label={t('Background activity')}
               aria-description={summary}
               aria-haspopup="dialog"

@@ -1,38 +1,15 @@
-import { cloneElement, createElement, type ComponentProps } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
-import { expect, it, vi } from 'vitest'
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { createElement, useState } from 'react'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { ChatGoal } from '@ramu/shared/types'
-import { GOAL_LABELS, goalLabel, GOAL_NOTE_LABELS } from '../src/chat/goalLabels'
-import { goalChanges } from '@ramu/shared/chat/goalHistory'
+import { GOAL_NOTE_LABELS, goalChanges } from '@ramu/shared/chat/goalHistory'
 
-vi.mock('../src/i18n', () => ({
-  useLanguage: () => {},
-  formatLocale: () => 'en-US',
-  t: (text: string, values: Record<string, unknown> = {}) =>
-    text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? `{${key}}`)),
-}))
-vi.mock('../src/settings/AppSettings', () => ({ useAppSettings: () => ({ preferences: { goals: { maxTurns: 10 } } }) }))
-vi.mock('@/components/desktop-button', () => ({
-  Button: ({ variant, size: _size, ...props }: ComponentProps<'button'> & { variant?: string; size?: string }) =>
-    createElement('button', { 'data-variant': variant, ...props }),
-}))
 vi.mock('../src/ipc', () => ({ bridge: {}, invoke: vi.fn(), ramu: {} }))
-vi.mock('../src/commands', () => ({ formatKeys: (key: string) => key }))
-vi.mock('../src/workspace/workspace', () => ({ useWorkspace: () => ({ bindings: {} }) }))
-vi.mock('../src/git/reviews', () => ({ openReview: vi.fn(), useReviews: () => ({ reviews: [] }) }))
-vi.mock('../src/git/useGitChangeCount', () => ({
-  useGitChanges: () => ({ count: 0, added: 0, removed: 0 }),
-}))
-
 const { GoalPanel } = await import('../src/chat/GoalBar')
-vi.mock('@/components/ui/popover', () => ({
-  Popover: ({ children }: { children: React.ReactNode }) => children,
-  PopoverTrigger: ({ render, children }: { render: React.ReactElement; children: React.ReactNode }) =>
-    cloneElement(render, {}, children),
-  PopoverContent: () => null,
-}))
-
 const { GoalChip, goalChipReason } = await import('../src/chat/GoalChip')
+
+afterEach(cleanup)
 
 const goal = (patch: Partial<ChatGoal> = {}): ChatGoal => ({
   id: 'g1',
@@ -43,73 +20,87 @@ const goal = (patch: Partial<ChatGoal> = {}): ChatGoal => ({
   updatedAt: 1,
   ...patch,
 })
-it('labels the new turning points apart from a usage limit and a pause', () => {
+function Chip(props: { goal: ChatGoal; onControl?: () => void; waitingOnThreads?: boolean }) {
+  const [open, onOpenChange] = useState(false)
+  return createElement(GoalChip, { onControl: () => {}, ...props, open, onOpenChange })
+}
+const row = () => screen.getByRole('button', { name: /^Goal: / })
+
+it('labels the turning points of a goal apart from a usage limit and a pause', () => {
   expect(GOAL_NOTE_LABELS.stalled).toBe('No progress')
   expect(GOAL_NOTE_LABELS.paused).toBe('Goal paused')
-  expect(GOAL_LABELS.limit).toBe('Limit reached')
-  expect(GOAL_LABELS.paused).toBe('Goal paused')
   const types = goalChanges([
-    { kind: 'goal', goal: goal() },
-    { kind: 'goal', goal: goal({ status: 'paused', pausedBy: 'provider-limit' }) },
-  ])
-  expect([...types.values()].map((change) => change.type)).toEqual(['set'])
-  // A limit hold and a user pause share `paused`, and still read differently.
-  expect(goalLabel(goal({ status: 'paused', pausedBy: 'provider-limit' }))).toBe('Limit reached')
-  expect(goalLabel(goal({ status: 'paused', pausedBy: 'user' }))).toBe('Goal paused')
-  expect(goalLabel(goal({ status: 'paused' }))).toBe('Goal paused')
-  const merged = goalChanges([
     { kind: 'goal', goal: goal() },
     { kind: 'goal', goal: goal({ status: 'paused', pausedBy: 'provider-limit' }) },
     { kind: 'goal', goal: goal({ status: 'paused', pausedBy: 'user' }) },
   ])
-  expect([...merged.values()].map((change) => change.type)).toEqual(['set', 'paused'])
+  expect([...types.values()].map((change) => change.type)).toEqual(['set', 'paused'])
 })
 
-it('keeps the goal readable while disabling its mutation controls for a viewer', () => {
-  const html = renderToStaticMarkup(createElement(GoalPanel, { goal: goal(), onControl: vi.fn(), readOnly: true }))
-  expect(html).toContain('Login works')
-  for (const label of ['Pause goal', 'Clear goal']) {
-    const button = html.match(new RegExp(`<button[^>]*aria-label="${label}"[^>]*>`))?.[0]
-    expect(button).toBeDefined()
-    expect(button).toContain('disabled=""')
+it('shows the goal as a row: its own words and its state, never the word Goal', () => {
+  const states: [Partial<ChatGoal>, string][] = [
+    [{}, 'Active'],
+    [{ status: 'paused', pausedBy: 'user' }, 'Paused'],
+    // A limit hold shares `paused` with the person's pause and still reads differently.
+    [{ status: 'paused', pausedBy: 'provider-limit' }, 'Limit reached'],
+    [{ status: 'blocked' }, 'Blocked'],
+    [{ status: 'completed' }, 'Done'],
+  ]
+  for (const [patch, state] of states) {
+    render(createElement(Chip, { goal: goal(patch) }))
+    expect(row().textContent).toBe(`Login works${state}`)
+    cleanup()
   }
+  render(createElement(Chip, { goal: goal({ status: 'blocked' }), waitingOnThreads: true }))
+  expect(row().textContent).toContain('Waiting on threads')
 })
 
-it('shows a long objective and reason whole but clamped, with line breaks kept, under the goal state', () => {
-  const objective = `Release 1.4:\n${'ship the migration and its rollback, '.repeat(36)}`
-  const reason = `Waiting on CI.\n${'the e2e suite is still running, '.repeat(20)}`
-  const html = renderToStaticMarkup(
-    createElement(GoalPanel, { goal: goal({ objective, reason, status: 'blocked' }), onControl: vi.fn() }),
-  )
-  expect(html.indexOf('goal-status')).toBeLessThan(html.indexOf(objective))
-  expect(html).toContain(objective)
-  expect(html).toContain(reason)
-  expect(html.match(/-webkit-line-clamp:6/g)).toHaveLength(2)
-  expect(html.match(/whitespace-pre-wrap[^"]*select-text/g)).toHaveLength(2)
-  expect(html).not.toContain('continuation turns')
-})
-
-it('shows the goal as a header chip: its state and why it stopped, with the objective on hover', () => {
-  const props = {
-    open: false,
-    onOpenChange: vi.fn(),
-    onControl: vi.fn(),
-  }
-  const running = renderToStaticMarkup(createElement(GoalChip, { ...props, goal: goal({ turns: 3 }) }))
-  expect(running.replace(/<[^>]*>/g, '')).toBe('GoalActive')
-  expect(running).toContain('title="Login works"')
-
-  const blocked = renderToStaticMarkup(
-    createElement(GoalChip, {
-      ...props,
-      goal: goal({ turns: 20, status: 'blocked', reason: 'Needs the API key\nsecond line' }),
-    }),
-  )
-  expect(blocked).toContain('Needs the API key')
-  expect(blocked).not.toContain('second line')
-})
-
-it('keeps a chip reason to one short line', () => {
+it('says why a goal needs the person on hover, in one line', () => {
+  render(createElement(Chip, { goal: goal({ status: 'blocked', reason: 'Needs the API key\nsecond line' }) }))
+  expect(row().title).toBe('Login works\n\nNeeds the API key')
   expect(goalChipReason({ reason: `${'x'.repeat(200)}\nmore` })).toHaveLength(80)
   expect(goalChipReason({ reason: '' })).toBe('')
+})
+
+it('opens the goal with worded actions only, and asks before clearing', async () => {
+  const onControl = vi.fn()
+  render(createElement(Chip, { goal: goal(), onControl }))
+  fireEvent.click(row())
+  const popover = within(await screen.findByRole('dialog', { name: 'Thread goal' }))
+  // No bare X: it would read as closing the popover, and used to clear the goal.
+  expect(popover.getAllByRole('button').map((button) => button.textContent)).toEqual(['Pause goal', 'Clear goal'])
+  expect(popover.queryByText('Working toward goal')).toBeNull()
+  expect(popover.queryByText('Active')).toBeNull()
+  fireEvent.click(popover.getByRole('button', { name: 'Clear goal' }))
+  const confirm = within(await screen.findByRole('alertdialog'))
+  expect(confirm.getByText('Clear this goal?')).toBeTruthy()
+  expect(confirm.getByText(/A turn already running finishes/)).toBeTruthy()
+  expect(onControl).not.toHaveBeenCalled()
+  fireEvent.click(confirm.getByRole('button', { name: 'Clear goal' }))
+  expect(onControl).toHaveBeenCalledExactlyOnceWith('clear')
+})
+
+it('offers Resume for a paused goal and only Clear for a finished one', () => {
+  const onControl = vi.fn()
+  const { rerender } = render(createElement(GoalPanel, { goal: goal({ status: 'paused' }), onControl }))
+  fireEvent.click(screen.getByRole('button', { name: 'Resume goal' }))
+  expect(onControl).toHaveBeenCalledExactlyOnceWith('resume')
+  rerender(createElement(GoalPanel, { goal: goal({ status: 'completed' }), onControl }))
+  expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Clear goal'])
+})
+
+it('keeps the goal readable while disabling its controls for a viewer', () => {
+  render(createElement(GoalPanel, { goal: goal(), onControl: vi.fn(), readOnly: true }))
+  expect(screen.getByText('Login works')).toBeTruthy()
+  for (const button of screen.getAllByRole('button')) expect(button.hasAttribute('disabled')).toBe(true)
+})
+
+it('shows a long objective and reason whole, in a part that scrolls above the actions', () => {
+  const objective = `Release 1.4: ${'ship the migration and its rollback, '.repeat(36)}`.trim()
+  const reason = `Waiting on CI. ${'the e2e suite is still running, '.repeat(20)}`.trim()
+  render(createElement(GoalPanel, { goal: goal({ objective, reason, status: 'blocked' }), onControl: vi.fn() }))
+  const scroller = screen.getByText(objective).closest('.overflow-y-auto')
+  expect(scroller?.contains(screen.getByText(reason))).toBe(true)
+  expect(scroller?.contains(screen.getByRole('button', { name: 'Clear goal' }))).toBe(false)
+  expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull()
 })

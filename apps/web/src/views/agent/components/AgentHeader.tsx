@@ -4,7 +4,7 @@ import { useComputers } from '../../../workspace/computers'
 import { useHostOverviews } from '../../../workspace/hostOverview'
 import { useHost } from '../../../workspace/HostProvider'
 import { t as translate, useLanguage } from '../../../i18n'
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect } from 'react'
 import { Button } from '@/components/desktop-button'
 import { Bot, ArrowUpRight, Eye, EyeOff, GitFork, GitMerge, MessageCircleDashed, Search, ShieldQuestion } from '@/icons'
 import { formatKeys } from '../../../commands'
@@ -12,32 +12,21 @@ import { ProviderIcon } from '../../../models/ProviderIcon'
 import type { MenuEntry } from '../../../Menu'
 import { SessionCheckpointButton } from '../../../chat/SessionCheckpoint'
 import { setToolCallDisplay, useToolCallDisplay } from '../../../chat/toolCallDisplay'
-import { ThreadFollowersChip, ThreadOriginChip } from './StartedThreads'
+import { ThreadFollowersRow, ThreadOriginRow } from './StartedThreads'
 import { ThreadCostLine, useThreadCostLine } from '../../../settings/Usage'
 import { useModelChoiceName } from '../../../settings/ModelChoice'
 import type { ThreadCost } from '@ramu/shared/usageCost'
-import type { AgentSettings, AgentTask } from '@ramu/shared/types'
+import type { AgentEvent, AgentSettings, AgentTask } from '@ramu/shared/types'
 import { LoginBadge, useThreadLoginBadge } from '../../../models/LoginBadge'
 import { AGENT_HEADER_CLASS, GHOST_TEXT_BUTTON_CLASS } from '../styles'
 import { InSummary } from '../../../workspace/summarySlot'
+import { useNarrowForSummary } from '../../../workspace/summaryPane'
 import { Pill } from '@/components/tone'
 import { openModelList } from '../../../models/modelPickerRequest'
 import { AgentRoster } from './AgentRoster'
+import { ThreadProgressRow, ThreadResults } from './SummaryRows'
+import { Row } from '../../../workspace/summaryParts'
 import { clearTitleMenu, publishTitleMenu } from '../../../workspace/titleMenuSlot'
-
-/** Below this width the summary card steps aside (see chat.css), so what it holds moves into the title menu. */
-const NARROW = '(max-width: 900px)'
-
-function useNarrow() {
-  return useSyncExternalStore(
-    (listener) => {
-      const query = window.matchMedia(NARROW)
-      query.addEventListener('change', listener)
-      return () => query.removeEventListener('change', listener)
-    },
-    () => window.matchMedia(NARROW).matches,
-  )
-}
 
 /**
  * What sits above a chat. The row itself holds only what waits on the person (Questions) and the prompt history; the
@@ -47,6 +36,7 @@ function useNarrow() {
 export function AgentHeader({
   history,
   goal,
+  plan = null,
   sessionId,
   cost = null,
   settings,
@@ -77,8 +67,10 @@ export function AgentHeader({
   summary = false,
 }: {
   history?: React.ReactNode
-  /** The thread's goal chip, while it has one to show. */
+  /** The thread's goal row, while it has one to show. */
   goal?: React.ReactNode
+  /** The agent's latest list of steps. */
+  plan?: Extract<AgentEvent, { kind: 'plan' }>['entries'] | null
   sessionId: string
   /** What the thread used so far, shown quietly while the row has room. */
   cost?: ThreadCost | null
@@ -119,7 +111,7 @@ export function AgentHeader({
   summary?: boolean
 }) {
   useLanguage()
-  const narrow = useNarrow()
+  const narrow = useNarrowForSummary()
   const toolCalls = useToolCallDisplay(chat ? 'chats' : 'threads')
   const host = useHost()
   const login = useThreadLoginBadge(settings)
@@ -309,35 +301,33 @@ export function AgentHeader({
       <InSummary slot="agent" shown={summary}>
         {settings && (
           <>
-            <p className="m-0 flex h-8 items-center gap-2.5 px-2 text-[length:var(--font-chat)]">
-              <ProviderIcon provider={settings.provider} size={16} className="flex-none" />
+            <Row
+              icon={<ProviderIcon provider={settings.provider} size={16} className="flex-none" />}
+              value={
+                <>
+                  {login && <LoginBadge badge={login.badge} name={login.name} size={16} />}
+                  {!readOnly && (
+                    <Button variant="ghost" size="xs" className="-mr-2 font-normal" onClick={changeModel}>
+                      {translate('Change')}
+                    </Button>
+                  )}
+                </>
+              }
+            >
               <span className="min-w-0 truncate" title={agentLine}>
                 {settings.model ? modelName : translate('Default model')}
               </span>
               {effortName(settings.effort) && <Pill>{effortName(settings.effort)}</Pill>}
-              {!readOnly && (
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  className="ml-auto h-6 px-1.5 text-caption text-muted-foreground"
-                  onClick={changeModel}
-                >
-                  {translate('Change')}
-                </Button>
-              )}
-              {login && (
-                <LoginBadge
-                  badge={login.badge}
-                  name={login.name}
-                  size={16}
-                  className={readOnly ? 'ml-auto' : undefined}
-                />
-              )}
-            </p>
+            </Row>
             <ThreadCostLine cost={cost} className="block px-0 pr-2 pb-1 pl-[34px] whitespace-normal" />
-            {!chat && <SessionCheckpointButton sessionId={sessionId} />}
           </>
         )}
+      </InSummary>
+      <InSummary slot="goal" shown={summary}>
+        {goal}
+      </InSummary>
+      <InSummary slot="progress" shown={summary && !!plan}>
+        {plan && <ThreadProgressRow entries={plan} />}
       </InSummary>
       <InSummary slot="agents" shown={summary && agentCount > 0}>
         <AgentRoster
@@ -349,12 +339,15 @@ export function AgentHeader({
           readOnly={readOnly}
         />
       </InSummary>
-      <InSummary slot="goal" shown={summary}>
-        {goal}
+      <InSummary slot="results" shown={summary && !!taskId}>
+        {taskId && <ThreadResults sessionId={sessionId} taskId={taskId} />}
       </InSummary>
       <InSummary slot="origin" shown={summary}>
-        <ThreadOriginChip taskId={taskId} />
-        <ThreadFollowersChip taskId={taskId} />
+        <ThreadOriginRow taskId={taskId} />
+        <ThreadFollowersRow taskId={taskId} />
+      </InSummary>
+      <InSummary slot="checkpoint" shown={summary && !chat && !!settings}>
+        <SessionCheckpointButton sessionId={sessionId} />
       </InSummary>
       <span className="grow flex-1 min-w-0 text-left" />
       {pendingQuestionCount > 0 && (

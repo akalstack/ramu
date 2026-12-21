@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { ProviderWaitState } from '@ramu/shared/chat/providerWait'
 import { limitTrayView } from '@ramu/shared/chat/providerWait'
-import { GOAL_LABELS } from '../src/chat/goalLabels'
 
 const state = vi.hoisted(() => ({ menus: [] as { label: string; items: any[]; disabled?: boolean }[] }))
 vi.mock('../src/i18n', () => ({
@@ -153,13 +152,6 @@ it('turns the empty-box play button into Try again only when the tray makes it p
   expect(limitResume(limitTrayView(known, true, NOW))).toEqual({ active: false })
   expect(limitResume(limitTrayView(guessed, true, NOW))).toMatchObject({ active: true, label: 'Try again' })
   expect(limitResume(limitTrayView(passed, false, NOW))).toMatchObject({ active: true, label: 'Resume' })
-})
-
-it('keeps "Limit reached" and "Goal paused" as separate labels', () => {
-  expect(GOAL_LABELS.limit).toBe('Limit reached')
-  expect(GOAL_LABELS.paused).toBe('Goal paused')
-  expect(GOAL_LABELS.limit).not.toBe(GOAL_LABELS.paused)
-  expect(Object.values(GOAL_LABELS)).not.toContain('Waiting for provider')
 })
 
 it('keeps limit information visible but disables retry and auto-resume changes for viewers', () => {

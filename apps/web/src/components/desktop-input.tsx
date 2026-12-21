@@ -20,7 +20,7 @@ import { Textarea as PrimitiveTextarea } from './ui/textarea'
  * caption text (styles.css); help and error text sit below in caption text, the error in `text-bad`.
  */
 const FIELD =
-  'w-full min-w-0 border-transparent bg-(--field) text-[length:var(--font-control)] leading-5 text-foreground shadow-none placeholder:text-text-3 focus-visible:border-line-2 focus-visible:ring-0 disabled:opacity-40 aria-invalid:border-bad aria-invalid:ring-0'
+  'w-full min-w-0 border-transparent bg-(--field) text-[length:var(--font-control)] md:text-[length:var(--font-control)] leading-5 text-foreground shadow-none placeholder:text-text-3 focus-visible:border-line-2 focus-visible:ring-0 disabled:opacity-40 aria-invalid:border-bad aria-invalid:ring-0'
 
 /**
  * The page rules in styles.css size every input in a form outside a layer, so a size here is marked important to stay

@@ -67,6 +67,7 @@ import {
   ShieldCheck,
   LockOpen,
   Square,
+  Trash2,
   X,
   Camera,
   ClipboardPaste,
@@ -732,7 +733,7 @@ export function GoalQueueTray({
               onPress={onToggleGoal}
             />
           ) : null}
-          <IconButton icon={X} label={say('Clear goal')} size={28} tone="text2" onPress={onClearGoal} />
+          <IconButton icon={Trash2} label={say('Clear goal')} size={28} tone="text2" onPress={onClearGoal} />
         </View>
       ) : null}
       {queuePaused && queue.length ? (

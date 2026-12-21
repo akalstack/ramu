@@ -55,7 +55,7 @@ export function ReviewGuidePanel({
   if (load.state === 'error') return <p className="m-0 text-caption text-bad">{errorText(kept.error)}</p>
   const outdated = !!guide && !!head && guide.head !== head
   const action = (
-    <Button size="sm" variant={guide ? 'secondary' : 'default'} disabled={writing} onClick={() => void write()}>
+    <Button variant={guide ? 'secondary' : 'default'} disabled={writing} onClick={() => void write()}>
       {writing ? t('Writing…') : guide ? t('Write again for the latest commit') : t('Write the guide')}
     </Button>
   )

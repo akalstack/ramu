@@ -2,10 +2,10 @@ import type { ReactNode } from 'react'
 import { cn } from 'cn'
 import { ChevronDown } from '@/icons'
 import { Menu, type MenuEntry } from '../Menu'
-import { CHIP_CLASS } from './button-classes'
+import { TOOLBAR_CONTROL_CLASS } from './button-classes'
 
 /**
- * A short fixed choice drawn as a chip: the chosen option's name and a chevron, opening a menu
+ * A short fixed choice in a toolbar: the chosen option's name and a chevron, opening a menu
  * that marks it. `label` names the choice for assistive tech, as in "Sort: Recently updated".
  */
 export function ChipMenu({
@@ -41,7 +41,7 @@ export function ChipMenu({
       items={items}
       disabled={disabled}
       menuClassName="max-h-[60vh] overflow-auto"
-      className={cn(CHIP_CLASS, 'max-w-48 min-w-0', className)}
+      className={cn(TOOLBAR_CONTROL_CLASS, 'max-w-48 min-w-0', className)}
       icon={
         <>
           {icon}

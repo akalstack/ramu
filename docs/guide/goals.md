@@ -13,7 +13,7 @@ A goal runs on the provider's own goal mode, which keeps the agent working until
 
 Codex, Claude Code (2.1.139 or later), OpenCode (2.2.5 or later), Antigravity and Cursor each have one. Cursor reports no goal state of its own, so its goal counts as met when its run ends without failing or being stopped. An older provider version that refuses the goal shows it as **Goal blocked** with the reason.
 
-A thread's goal is a chip in its header, beside **Changes**: **Active**, **Blocked**, **Paused** or **Completed**. Its details, like the goal's sheet on the phone, have the objective, the provider's last reason, **Pause goal** (or **Resume goal**) and **Clear goal**. **Stop** interrupts the turn and pauses the goal. Threads it started keep working; see [waiting for started threads](working-with-agents.md#waiting-for-started-threads). A met goal shows in the transcript as **Goal completed**.
+A thread's goal is a row in its summary, with its state: **Active**, **Blocked**, **Paused** or **Done**. It opens the whole objective, the provider's last reason, **Pause goal** (or **Resume goal**) and **Clear goal**, like the goal's sheet on the phone. **Clear goal** asks first: a turn already running finishes, then the thread stops working toward the goal. **Stop** interrupts the turn and pauses the goal. Threads it started keep working; see [waiting for started threads](working-with-agents.md#waiting-for-started-threads). A met goal shows in the transcript as **Goal completed**.
 
 ## Settings
 

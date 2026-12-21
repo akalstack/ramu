@@ -14,9 +14,10 @@ import { useRecording } from '../chat/useRecording'
 import { useFollowLiveUse } from '../liveView/useFollowLiveUse'
 import { backgroundCommands, type BackgroundCommand } from '@ramu/shared/chat/backgroundCommands'
 import { toolInputText } from '@ramu/shared/chat/toolLog'
-import { BackgroundCommandsSection, useBackgroundTerminals } from '../chat/BackgroundCommands'
+import { useBackgroundTerminals } from '../chat/BackgroundCommands'
 import { CommandThread } from '../chat/CommandOutput'
-import { ThreadServersSection, useThreadServers } from '../chat/ThreadServers'
+import { RunningSection } from '../chat/RunningSection'
+import { useThreadServers } from '../chat/ThreadServers'
 import { ConfirmStopDialog } from '../chat/ConfirmStopDialog'
 import { helperActive, holdsTurn } from '@ramu/shared/chat/helperPresentation'
 import { useDeferredRequests } from './agent/hooks/useDeferredRequests'
@@ -131,6 +132,7 @@ import {
 } from '@ramu/shared/chat/terminalContext'
 import type { AgentViewDesc, AsideTarget, MessageEdit, TranscriptContext } from './agent/types'
 import { setSummaryPane } from '../workspace/summaryPane'
+import { useInSummary } from '../workspace/summarySlot'
 import { AgentHeader } from './agent/components/AgentHeader'
 import { ContinueChatDialog } from './agent/components/ContinueChatDialog'
 import { NEW_CHAT } from '../workspace/workspaceModel'
@@ -420,10 +422,10 @@ export const AgentView = memo(function AgentView({
   // A done thread's goal is paused with it; its bar shows again when the thread is reopened.
   const doneNote = !!threadDoneAt && !viewOnly && !threadArchived
   const liveGoal = goal && goal.status !== 'completed' && !threadDoneAt ? goal : null
-  // The header's goal chip: an open goal, or one that just completed, for a moment.
+  // The summary's goal row: an open goal, or one that just completed, for a moment.
   const shownGoal = useShownGoal(goal, !!threadDoneAt)
   const [goalOpen, setGoalOpen] = useState(false)
-  // The goal chip lives in the summary card, so opening the goal opens the card that holds it.
+  // The goal's row lives in the summary card, so opening the goal opens the card that holds it.
   const toggleGoal = useCallback(
     () =>
       setGoalOpen((current) => {
@@ -450,7 +452,9 @@ export const AgentView = memo(function AgentView({
   const heldSettings = model.held?.settings ?? null
   // The agents working beside the main agent. Commands the agent moved to the background are processes, so they are
   // listed with the background commands instead.
-  const trayAgents = runningTasks
+  // The summary lists them too: while it is on screen they show only there, otherwise as a chip here.
+  const agentsInSummary = useInSummary('agents', visible && tasks.length > 0)
+  const agentsChip = !!session && runningTasks.length > 0 && !agentsInSummary
   const act = async (fn: () => Promise<unknown>, propagate = false) => {
     setError(null)
     try {
@@ -748,6 +752,14 @@ export const AgentView = memo(function AgentView({
     applyNow: busyAgent || !!providerWait,
   })
   const context = useContextUsage(view.sessionId)
+  const plan = useMemo(
+    () =>
+      events.findLast(
+        (event): event is Extract<AgentEvent, { kind: 'plan' }> =>
+          event.kind === 'plan' && !('agentId' in event && event.agentId),
+      )?.entries ?? null,
+    [events],
+  )
   const threadCost = useThreadCost(view.sessionId, lastResult)
   const [continueHost, setContinueHost] = useState<string | null>(null)
   const { continuing, confirmContinue, setConfirmContinue, continueInNewChat, canUseWorktree } = useContinueInNewChat({
@@ -1181,7 +1193,10 @@ export const AgentView = memo(function AgentView({
     host.invoke('agent.forgetPermission', view.sessionId, requestId, scope).then(() => undefined),
   )
   const onStopTask = useHandler(runStopTask)
-  const onOpenGoal = useHandler(() => setGoalOpen(true))
+  const onOpenGoal = useHandler(() => {
+    setSummaryPane(true)
+    setGoalOpen(true)
+  })
   const onOpenQuestion = useHandler(openQuestion)
   const onReviewAccess = useHandler(() => setMcpOpen(true))
   const onEditMessage = useHandler(editMessage)
@@ -1495,6 +1510,7 @@ export const AgentView = memo(function AgentView({
                   />
                 )
               }
+              plan={threadDoneAt ? null : plan}
               sessionId={view.sessionId}
               cost={threadCost}
               settings={session?.settings}
@@ -1767,7 +1783,7 @@ export const AgentView = memo(function AgentView({
                     liveGoal ||
                     queueTray.rows.length > 0 ||
                     trayPending.length > 0 ||
-                    (!!session && trayAgents.length > 0) ||
+                    agentsChip ||
                     dockQuestions.length > 0 ? (
                       <ComposerTray className="chat-tray">
                         {dockQuestions.length > 0 && (
@@ -1790,7 +1806,7 @@ export const AgentView = memo(function AgentView({
                         )}
                         {/* One row of chips; what needs the person stays a full row above. */}
                         <TrayStack>
-                          {session && trayAgents.length > 0 && (
+                          {agentsChip && (
                             <AgentsSection
                               agents={tasks}
                               readOnly={viewOnly}
@@ -1802,9 +1818,9 @@ export const AgentView = memo(function AgentView({
                           {browserActivity.tabs.length > 0 && <BrowserActivity state={browserActivity} />}
                           {visible && browserActivity.taskId && <OpenAskedBrowser taskId={browserActivity.taskId} />}
                           <ComputerActivity state={computerActivity} />
-                          {threadServers.servers.length > 0 && <ThreadServersSection state={threadServers} />}
-                          {commands.length > 0 && (
-                            <BackgroundCommandsSection
+                          {(threadServers.servers.length > 0 || commands.length > 0) && (
+                            <RunningSection
+                              servers={threadServers}
                               commands={commands}
                               stale={backgroundTerminals.stale}
                               error={backgroundTerminals.error}

@@ -27,6 +27,12 @@ export type GitMarks = {
 /** A folder holding a change somewhere below it reads as modified, as Source Control's folders do. */
 const FOLDER_MARK: GitMark = { letter: GIT_STATE_LETTER.modified, tone: 'modified' }
 
+/** The mark of a file in one Git state. */
+export const gitStateMark = (state: GitFileState): GitMark => ({
+  letter: GIT_STATE_LETTER[state],
+  tone: state === 'deleted' ? 'deleted' : state === 'added' || state === 'untracked' ? 'added' : 'modified',
+})
+
 /** The tree's marks from a checkout's status: the working tree's change wins over what is staged. */
 export function gitMarks(entries: readonly GitStatusEntry[]): GitMarks {
   const files = new Map<string, GitMark>(),
@@ -37,9 +43,9 @@ export function gitMarks(entries: readonly GitStatusEntry[]): GitMarks {
     if (!state) continue
     // Git names an untracked folder once, with a trailing slash, instead of each file inside it.
     const path = entry.path.replace(/\/+$/, '')
-    const tone = state === 'deleted' ? 'deleted' : state === 'added' || state === 'untracked' ? 'added' : 'modified'
-    files.set(path, { letter: GIT_STATE_LETTER[state], tone })
-    if (tone === 'deleted') deleted.push(path)
+    const mark = gitStateMark(state)
+    files.set(path, mark)
+    if (mark.tone === 'deleted') deleted.push(path)
     for (let at = path.lastIndexOf('/'); at > 0; at = path.lastIndexOf('/', at - 1)) dirs.add(path.slice(0, at))
   }
   return { files, dirs, deleted }

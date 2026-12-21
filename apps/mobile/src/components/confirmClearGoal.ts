@@ -4,7 +4,7 @@ import { Alert } from 'react-native'
 export function confirmClearGoal(say: (text: string) => string, clear: () => void): void {
   Alert.alert(
     say('Clear this goal?'),
-    say('The thread stops working toward it on its own. Its messages and changes stay; start another with /goal.'),
+    say('A turn already running finishes, then the thread stops working toward it. Its messages and changes stay.'),
     [
       { text: say('Cancel'), style: 'cancel' },
       { text: say('Clear goal'), style: 'destructive', onPress: clear },

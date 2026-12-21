@@ -33,6 +33,13 @@ export function FileRowLabel({
   )
 }
 
+/** A file's path as the Explorer's rows take it. */
+export const fileEntry = (path: string) => ({
+  name: path.slice(path.lastIndexOf('/') + 1),
+  path,
+  kind: 'file' as const,
+})
+
 /** The file names that more than one of `paths` has, which need their folder beside them to tell the rows apart. */
 export function sharedNames(paths: string[]): Set<string> {
   const seen = new Set<string>(),

@@ -1,14 +1,13 @@
 import { useEffect, useMemo, useState, type ReactElement } from 'react'
-import { Pill } from '@/components/tone'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus, Settings2, Target, User, X } from '@/icons'
+import { Plus, Settings2, X } from '@/icons'
 import { cn } from 'cn'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Button } from '@/components/desktop-button'
-import { CHIP_CLASS } from '@/components/button-classes'
 import { MiddleCut } from '@/components/middle-cut'
-import type { PullRequestCandidates, PullRequestWrite } from '@ramu/shared/types'
+import type { ForgeService, PullRequestCandidates, PullRequestWrite } from '@ramu/shared/types'
+import { supportsPullRequest } from '@ramu/shared/pullRequestSupport'
 import {
   allPickOptions,
   currentPick,
@@ -32,7 +31,7 @@ import { errorText } from '../workspace/TaskPane'
 import { useHost } from '../workspace/HostProvider'
 import { queryInvokerFor } from './hostQuery'
 import { CommentAvatar } from './CommentAvatar'
-import { capReviewers, reviewerRows, type ReviewerStatus } from './pullRequestChips'
+import { capped, reviewerRows, type ReviewerStatus } from './reviewerRows'
 import { REVIEWER_STATUS_TEXT, ReviewerAvatar } from './ReviewerAvatar'
 import { ForgeProblemNote } from './ForgeProblemNote'
 
@@ -323,14 +322,23 @@ interface ReviewerVerdicts {
   changes: string[]
 }
 
-/** How many reviewers, assignees or labels a chip names before it counts the rest. */
-const SHOWN_PICKS = 3
+/** How many people a row names before it counts the rest; labels are short and wrap, so more of them show. */
+const SHOWN_PEOPLE = 3
+const SHOWN_LABELS = 8
+
+/** The one shape of a details row: a quiet name in a column of its own, and what is chosen beside it. */
+const DETAIL_ROW = 'grid min-h-7 w-full grid-cols-[5.75rem_minmax(0,1fr)] items-center gap-2 px-2 py-0.5 text-left'
+
+function DetailLabel({ kind }: { kind: PullRequestPickerKind }) {
+  return <span className="truncate text-caption font-normal text-(--text-3)">{t(TEXT[kind].title)}</span>
+}
 
 /**
- * One field as a chip (reviewers, assignee, labels and milestone are chips): what is chosen, each
- * reviewer with a glyph for how they answered, opening the same list as the field to change it.
+ * One field as a row (reviewers, assignees, labels and milestone all read alike): the whole row opens the same list as
+ * the field in the new pull request dialog. People wear their picture, a reviewer also how they answered, a label its
+ * colour; a milestone is plain text.
  */
-function PickerChip({
+function PickerRow({
   source,
   kind,
   candidates,
@@ -353,75 +361,67 @@ function PickerChip({
 }) {
   const text = TEXT[kind]
   const byValue = pickedOption(kind, candidates, chosen)
-  const name = (value: string) => <b className="min-w-0 truncate font-medium text-foreground">{byValue(value).label}</b>
-  // A dozen names would each shrink to an ellipsis: reviewers show three, the rest are counted, and the tooltip names
-  // everyone with where they stand. Whoever asked for changes, then whoever approved, comes first so no verdict hides.
-  const allReviewers =
-    kind === 'reviewers' ? reviewerRows(chosen, verdicts?.approved ?? [], verdicts?.changes ?? []) : []
-  const reviewers = capReviewers(allReviewers)
+  // A dozen names would each shrink to an ellipsis: a few show, the rest are counted, and the tooltip names everyone
+  // with where they stand. Whoever asked for changes, then whoever approved, comes first so no verdict hides.
+  const reviewers = kind === 'reviewers' ? reviewerRows(chosen, verdicts?.approved ?? [], verdicts?.changes ?? []) : []
   const statusOf = (value: string): ReviewerStatus =>
-    allReviewers.find((row) => row.value.toLowerCase() === value.toLowerCase())?.status ?? 'pending'
-  const shown = chosen.slice(0, SHOWN_PICKS)
-  const more = chosen.length - shown.length > 0 && (
-    <span className="flex-none text-(--text-3) tabular-nums">+{formatCount(chosen.length - shown.length)}</span>
-  )
-  const body =
-    !allReviewers.length && !chosen.length ? (
-      <>
-        <Plus size={12} aria-hidden="true" />
-        {t(text.title)}
-      </>
-    ) : kind === 'reviewers' ? (
-      <>
-        <span className="w-[72px] flex-none pt-0.5 text-caption font-medium text-muted-foreground">
-          {t(text.title)}
-        </span>
-        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3.5 gap-y-1.5">
-          {reviewers.shown.map(({ value, status }) => (
-            <span
-              key={value}
-              className="inline-flex max-w-48 min-w-0 items-center gap-2"
-              title={`${byValue(value).label}: ${t(REVIEWER_STATUS_TEXT[status])}`}
-            >
-              <ReviewerAvatar
-                name={byValue(value).label}
-                url={byValue(value).avatarUrl}
-                team={byValue(value).team}
-                status={status}
-              />
-              <span className="min-w-0 truncate text-control text-foreground">{byValue(value).label}</span>
+    reviewers.find((row) => row.value.toLowerCase() === value.toLowerCase())?.status ?? 'pending'
+  const people = kind === 'reviewers' || kind === 'assignees'
+  const values = kind === 'reviewers' ? reviewers.map((row) => row.value) : chosen
+  const { shown, hidden } = capped(values, people ? SHOWN_PEOPLE : SHOWN_LABELS)
+  const tip = (value: string) =>
+    kind === 'reviewers' ? `${byValue(value).label}: ${t(REVIEWER_STATUS_TEXT[statusOf(value)])}` : byValue(value).label
+  const body = (
+    <>
+      <DetailLabel kind={kind} />
+      {values.length ? (
+        <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+          {shown.map((value) => {
+            const option = byValue(value)
+            const color = kind === 'labels' ? labelColor(option.color) : null
+            return (
+              <span key={value} className="inline-flex max-w-56 min-w-0 items-center gap-1.5" title={tip(value)}>
+                {people && (
+                  <ReviewerAvatar
+                    name={option.label}
+                    url={option.avatarUrl}
+                    team={option.team}
+                    status={kind === 'reviewers' ? statusOf(value) : undefined}
+                    size={18}
+                  />
+                )}
+                {color && (
+                  <span
+                    aria-hidden="true"
+                    className="size-2 flex-none rounded-full"
+                    style={{ backgroundColor: color }}
+                  />
+                )}
+                <span className="min-w-0 truncate text-control text-foreground">{option.label}</span>
+              </span>
+            )
+          })}
+          {hidden.length > 0 && (
+            <span className="flex-none text-caption text-(--text-3) tabular-nums">
+              {t('+{0}', { 0: formatCount(hidden.length) })}
             </span>
-          ))}
-          {reviewers.hidden.length > 0 && (
-            <Pill className="tabular-nums">{t('+{0}', { 0: formatCount(reviewers.hidden.length) })}</Pill>
           )}
         </span>
-      </>
-    ) : kind === 'labels' ? (
-      <>
-        {shown.map((value) => {
-          const color = labelColor(byValue(value).color)
-          return (
-            <span key={value} className="inline-flex min-w-0 items-center gap-1">
-              {color && (
-                <span aria-hidden="true" className="size-2 flex-none rounded-full" style={{ backgroundColor: color }} />
-              )}
-              <span className="min-w-0 truncate">{byValue(value).label}</span>
-            </span>
-          )
-        })}
-        {more}
-      </>
-    ) : (
-      <>
-        {kind === 'assignees' ? <User size={12} aria-hidden="true" /> : <Target size={12} aria-hidden="true" />}
-        {shown.map((value) => (
-          <span key={value} className="inline-flex min-w-0">
-            {name(value)}
-          </span>
-        ))}
-        {more}
-      </>
+      ) : (
+        <span className="inline-flex items-center gap-1 text-caption text-(--text-3)">
+          <Plus size={12} aria-hidden="true" />
+          {t('Add')}
+        </span>
+      )}
+    </>
+  )
+  const title = values.length ? values.map(tip).join('\n') : undefined
+  // Nothing to change: a plain row, not a button that does nothing.
+  if (disabled)
+    return (
+      <div className={DETAIL_ROW} title={title}>
+        {body}
+      </div>
     )
   return (
     <PickerPopover
@@ -429,7 +429,6 @@ function PickerChip({
       kind={kind}
       candidates={candidates}
       chosen={chosen}
-      disabled={disabled}
       open={open}
       onOpenChange={onOpenChange}
       onChange={onChange}
@@ -438,21 +437,12 @@ function PickerChip({
       trigger={
         <Button
           variant="ghost"
-          className={
-            kind === 'reviewers' && allReviewers.length
-              ? 'h-auto min-h-8 w-full justify-start gap-2 rounded-(--radius-s) border-transparent px-2 py-1.5 text-left font-normal whitespace-normal shadow-none hover:bg-hover'
-              : cn(CHIP_CLASS, 'max-w-full gap-1.5')
-          }
+          className={cn(
+            DETAIL_ROW,
+            'h-auto justify-start rounded-(--radius-s) border-transparent font-normal whitespace-normal shadow-none hover:bg-hover aria-expanded:bg-hover',
+          )}
           aria-label={t('Change {0}', { '0': t(text.title).toLowerCase() })}
-          title={
-            kind === 'reviewers' && allReviewers.length
-              ? allReviewers
-                  .map((row) => `${byValue(row.value).label}: ${t(REVIEWER_STATUS_TEXT[row.status])}`)
-                  .join('\n')
-              : chosen.length
-                ? `${t(text.title)}: ${chosen.map((value) => byValue(value).label).join(', ')}`
-                : undefined
-          }
+          title={title}
         >
           {body}
         </Button>
@@ -472,6 +462,7 @@ export function PullRequestPeople({
   taskId,
   repoId,
   url,
+  service,
   canWrite,
   opening,
   onOpened,
@@ -481,6 +472,8 @@ export function PullRequestPeople({
   taskId: string
   repoId: string
   url: string
+  /** Says which fields its service has before they are read, so the rows do not shift in. */
+  service: ForgeService
   canWrite: boolean
   /** A field to open at once, as Reviewers… in the menu does. */
   opening: PullRequestPickerKind | null
@@ -496,7 +489,15 @@ export function PullRequestPeople({
   const [error, setError] = useState<string | null>(null)
   const shownOpen = opening ?? open
   if (candidates.isPending)
-    return <p className="m-0 text-caption text-muted-foreground">{t('Loading reviewers and labels…')}</p>
+    return (
+      <section aria-label={t('Reviewers and labels')} aria-busy="true" className="-mx-2 flex flex-col">
+        {KINDS.filter((kind) => supportsPullRequest(service, kind)).map((kind) => (
+          <div key={kind} className={DETAIL_ROW}>
+            <DetailLabel kind={kind} />
+          </div>
+        ))}
+      </section>
+    )
   if (candidates.isError)
     return (
       <p className="m-0 text-caption text-muted-foreground">
@@ -531,31 +532,29 @@ export function PullRequestPeople({
     }
   }
   return (
-    <section aria-label={t('Reviewers and labels')} className="flex flex-col gap-2">
-      <div className="flex flex-wrap gap-1.5">
-        {/* An empty field is offered only where it can be filled in; read-only, it would only say "none". */}
-        {KINDS.filter((kind) => offersPick(kind, data) && (canWrite || currentPick(kind, data).length > 0)).map(
-          (kind) => (
-            <PickerChip
-              key={kind}
-              source={{ taskId, repoId, url }}
-              kind={kind}
-              candidates={data}
-              chosen={currentPick(kind, data)}
-              verdicts={verdicts}
-              disabled={!canWrite}
-              open={shownOpen === kind}
-              onOpenChange={(next) => {
-                if (opening) onOpened()
-                setOpen(next ? kind : null)
-              }}
-              onChange={(next) => void change(kind, next)}
-            />
-          ),
-        )}
-      </div>
+    <section aria-label={t('Reviewers and labels')} className="-mx-2 flex flex-col">
+      {/* An empty field is offered only where it can be filled in; read-only, it would only say "none". */}
+      {KINDS.filter((kind) => offersPick(kind, data) && (canWrite || currentPick(kind, data).length > 0)).map(
+        (kind) => (
+          <PickerRow
+            key={kind}
+            source={{ taskId, repoId, url }}
+            kind={kind}
+            candidates={data}
+            chosen={currentPick(kind, data)}
+            verdicts={verdicts}
+            disabled={!canWrite}
+            open={shownOpen === kind}
+            onOpenChange={(next) => {
+              if (opening) onOpened()
+              setOpen(next ? kind : null)
+            }}
+            onChange={(next) => void change(kind, next)}
+          />
+        ),
+      )}
       {error && (
-        <p role="alert" className="m-0 text-caption text-bad">
+        <p role="alert" className="m-0 px-2 text-caption text-bad">
           {t('That change did not go through: {0}', { '0': error })}
         </p>
       )}

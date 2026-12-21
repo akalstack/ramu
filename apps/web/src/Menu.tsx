@@ -86,6 +86,7 @@ function useHoldScroll(open: boolean) {
  */
 export function Menu({
   standard = false,
+  variant = standard ? 'ghost' : 'secondary',
   label,
   icon,
   items,
@@ -97,6 +98,8 @@ export function Menu({
   onOpen,
 }: {
   standard?: boolean
+  /** The trigger's look, for one that is part of another button. */
+  variant?: 'default' | 'secondary' | 'ghost'
   label: string
   icon: ReactNode
   items: MenuEntry[]
@@ -126,7 +129,7 @@ export function Menu({
   const popup = useRef<HTMLDivElement>(null)
   const trigger = (
     <Button
-      variant={standard ? 'ghost' : 'secondary'}
+      variant={variant}
       disabled={disabled}
       // Its title only names the menu, and the menu trigger's own handlers expect a natively disabled button.
       focusableWhenDisabled={false}
