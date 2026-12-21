@@ -9,6 +9,8 @@ const state = vi.hoisted(() => ({
   setSidebar: vi.fn(),
   openProject: vi.fn(),
   newTask: vi.fn(),
+  select: vi.fn(),
+  activeHost: 'studio',
   projects: [] as { id: string; root: string | null }[],
 }))
 vi.mock('react', async (original) => ({
@@ -27,6 +29,9 @@ vi.mock('../src/i18n', () => ({
 }))
 vi.mock('../src/workspace/HostProvider', () => ({
   useHost: () => ({ ...state.host, status: 'connected', invoke: state.invoke }),
+}))
+vi.mock('../src/workspace/HostSelection', () => ({
+  useHostSelection: () => ({ activeHost: state.activeHost, select: state.select }),
 }))
 vi.mock('../src/workspace/workspace', () => ({
   useWorkspace: () => ({
@@ -88,6 +93,14 @@ it('offers Show in Files for a remote project instead of a Finder item, opening 
   choose(items, 'files')
   expect(state.openProject).toHaveBeenCalledWith('p1')
   expect(state.setSidebar).toHaveBeenCalledWith('explorer')
+  expect(state.select).not.toHaveBeenCalled()
+})
+
+it('brings a project’s own host on screen when the window shows another', () => {
+  on('mini', false)
+  choose(useProjectMenu(project).items, 'new')
+  expect(state.newTask).toHaveBeenCalledWith('p1')
+  expect(state.select).toHaveBeenCalledWith('mini', { kind: 'host' })
 })
 
 it('keeps Reveal in Finder for a project on this computer, beside Show in Files', () => {

@@ -4,14 +4,10 @@ import { useComputers } from '../../../workspace/computers'
 import { useHostOverviews } from '../../../workspace/hostOverview'
 import { useHost } from '../../../workspace/HostProvider'
 import { t as translate, useLanguage } from '../../../i18n'
-import { useEffect } from 'react'
 import { Button } from '@/components/desktop-button'
-import { Bot, ArrowUpRight, Eye, EyeOff, GitFork, GitMerge, MessageCircleDashed, Search, ShieldQuestion } from '@/icons'
-import { formatKeys } from '../../../commands'
+import { ShieldQuestion } from '@/icons'
 import { ProviderIcon } from '../../../models/ProviderIcon'
-import type { MenuEntry } from '../../../Menu'
 import { SessionCheckpointButton } from '../../../chat/SessionCheckpoint'
-import { setToolCallDisplay, useToolCallDisplay } from '../../../chat/toolCallDisplay'
 import { ThreadFollowersRow, ThreadOriginRow } from './StartedThreads'
 import { ThreadCostLine, useThreadCostLine } from '../../../settings/Usage'
 import { useModelChoiceName } from '../../../settings/ModelChoice'
@@ -26,7 +22,7 @@ import { openModelList } from '../../../models/modelPickerRequest'
 import { AgentRoster } from './AgentRoster'
 import { ThreadProgressRow, ThreadResults } from './SummaryRows'
 import { Row } from '../../../workspace/summaryParts'
-import { clearTitleMenu, publishTitleMenu } from '../../../workspace/titleMenuSlot'
+import { usePublishedHeading, useThreadScreen } from '../../../workspace/threadScreen'
 
 /**
  * What sits above a chat. The row itself holds only what waits on the person (Questions) and the prompt history; the
@@ -44,7 +40,7 @@ export function AgentHeader({
   showQuestions,
   onToggleQuestions,
   asideMark,
-  onToggleAside,
+  onOpenAside,
   readOnly = false,
   agentCount,
   agentsRunning,
@@ -52,16 +48,12 @@ export function AgentHeader({
   agentsLive,
   onOpenAgent,
   onStopAgent,
-  onToggleAgents,
   onFind,
   taskId,
   canContinue,
-  continuing,
   onContinue,
   onContinueOnHost,
-  mergeTarget,
   onMergeBack,
-  forking = false,
   latestRequest,
   chat = false,
   summary = false,
@@ -81,7 +73,7 @@ export function AgentHeader({
   onToggleQuestions: () => void
   /** Whether the thread has an aside, and whether an answer in it is unread on this device. */
   asideMark: 'unread' | 'present' | null
-  onToggleAside: () => void
+  onOpenAside: () => void
   readOnly?: boolean
   /** Every helper the thread has had, and how many are at work now. */
   agentCount: number
@@ -90,19 +82,14 @@ export function AgentHeader({
   agentsLive: boolean
   onOpenAgent: (agentId: string) => void
   onStopAgent: (task: AgentTask) => void
-  onToggleAgents: () => void
   onFind: () => void
   /** The chat's checkout, for Changes and Commit & push. */
   taskId?: string
   canContinue: boolean
-  continuing: boolean
   onContinue: () => void
   onContinueOnHost: (hostId: string) => void
-  /** The title of the thread this one was forked from, which Merge back sends the fork's outcome to. */
-  mergeTarget?: string
+  /** Sends a fork's outcome to the thread it came from; absent for any other thread. */
   onMergeBack?: () => void
-  /** A Fork from here on one of this thread's replies is starting its thread. */
-  forking?: boolean
   /** The person's latest message, for suggesting a host whose platform it names. */
   latestRequest?: string
   /** One of the person's chats: it has no project, so changes, commits and checkpoints are left out. */
@@ -112,7 +99,6 @@ export function AgentHeader({
 }) {
   useLanguage()
   const narrow = useNarrowForSummary()
-  const toolCalls = useToolCallDisplay(chat ? 'chats' : 'threads')
   const host = useHost()
   const login = useThreadLoginBadge(settings)
   const modelName = useModelChoiceName(settings ?? null)
@@ -126,58 +112,6 @@ export function AgentHeader({
     connected.map((computer, index) => ({ ...computer, resources: overviews[index]?.data?.resources })),
     latestRequest ?? '',
   )
-  const continueItems = [
-    {
-      key: 'continue',
-      disabled: readOnly || continuing,
-      label: (
-        <>
-          <GitFork size={13} /> {chat ? translate('Continue in new chat') : translate('Continue in new thread')}
-        </>
-      ),
-      onSelect: onContinue,
-    },
-    // One entry however many hosts there are: the best match for the latest request, with the others to pick from in
-    // the dialog it opens.
-    ...otherHosts.slice(0, 1).map(({ host: computer, suggested, low }) => ({
-      key: `continue:${computer.id}`,
-      disabled: readOnly,
-      label: (
-        <>
-          <ArrowUpRight size={13} />{' '}
-          {otherHosts.length === 1
-            ? translate('Continue on {0}', { 0: computer.name })
-            : translate('Continue on another host…')}
-          {otherHosts.length === 1 && computer.resources?.platform && (
-            <span className="text-muted-foreground">
-              {' '}
-              · {[computer.resources.platform, ...(computer.resources.testDevices ?? [])].join(', ')}
-            </span>
-          )}
-          {otherHosts.length > 1 && (
-            <span className="text-muted-foreground">
-              {' '}
-              · {computer.name}
-              {suggested ? ` · ${translate('Suggested')}` : ''}
-            </span>
-          )}
-          {low && <span className="text-need"> · {translate('Low memory')}</span>}
-        </>
-      ),
-      onSelect: () => onContinueOnHost(computer.id),
-    })),
-  ]
-  const asideLabel =
-    asideMark === 'unread'
-      ? translate('Aside, new answer')
-      : asideMark === 'present'
-        ? translate('Aside, has questions')
-        : translate('Aside')
-  const agentsLabel = agentsRunning
-    ? translate('Agents, {0} running', { 0: agentsRunning })
-    : chat
-      ? translate('Agents, {0} in this chat', { 0: agentCount })
-      : translate('Agents, {0} in this thread', { 0: agentCount })
   const agentLine = settings
     ? [
         providerName(settings.provider),
@@ -187,108 +121,32 @@ export function AgentHeader({
         .filter(Boolean)
         .join(' · ')
     : ''
-  // Past the card's reach (see NARROW), its agent, usage, agents and aside entries wait in the title menu instead.
-  const narrowEntries: MenuEntry[] = narrow
-    ? [
-        ...(agentLine ? [{ key: 'agent-line', heading: agentLine }] : []),
-        ...(costLine ? [{ key: 'cost-line', heading: costLine.line }] : []),
-        ...(agentCount > 0
-          ? [
-              {
-                key: 'agents',
-                label: (
-                  <>
-                    <Bot size={13} /> {agentsLabel}
-                  </>
-                ),
-                keys: formatKeys('mod+alt+a'),
-                onSelect: onToggleAgents,
-              },
-            ]
-          : []),
-        {
-          key: 'aside',
-          label: (
-            <>
-              <MessageCircleDashed size={13} /> {asideLabel}
-            </>
-          ),
-          keys: formatKeys('mod+shift+a'),
-          onSelect: onToggleAside,
-        },
-      ]
-    : []
-  const view: MenuEntry[] = [
-    // The window's own search finds across Ramu; this one finds in this conversation, so it waits here with ⌘F.
-    {
-      key: 'find',
-      label: (
-        <>
-          <Search size={13} /> {translate('Find in conversation')}
-        </>
-      ),
-      keys: formatKeys('mod+f'),
-      onSelect: onFind,
-    },
-    // The same device choice as Settings › Appearance, here where the person reads, for every chat or every thread at once, as this one is.
-    {
-      key: 'tool-calls',
-      label:
-        toolCalls === 'shown' ? (
-          <>
-            <EyeOff size={13} /> {translate('Hide tool calls')}
-          </>
-        ) : (
-          <>
-            <Eye size={13} /> {translate('Show tool calls')}
-          </>
-        ),
-      onSelect: () => setToolCallDisplay(chat ? 'chats' : 'threads', toolCalls === 'shown' ? 'hidden' : 'shown'),
-    },
-    ...narrowEntries,
-  ]
-  const tail: MenuEntry[] = [
-    ...(mergeTarget !== undefined && onMergeBack && !readOnly
-      ? [
-          {
-            key: 'merge-back',
-            label: (
-              <>
-                <GitMerge size={13} /> {translate('Merge back into {0}', { 0: mergeTarget })}
-              </>
-            ),
-            onSelect: onMergeBack,
-          },
-        ]
-      : []),
-    ...(canContinue ? continueItems : []),
-  ]
-  // What the entries show; the title bar redraws when it changes and not on every token the conversation renders.
-  const signature = JSON.stringify([
-    toolCalls,
-    chat,
-    narrow,
-    agentLine,
-    costLine?.line,
-    agentCount,
-    agentsRunning,
-    asideLabel,
-    mergeTarget,
-    !!onMergeBack,
-    readOnly,
-    canContinue,
-    continuing,
-    forking,
-    otherHosts.map(({ host: computer, suggested, low }) => [computer.id, computer.name, suggested, low]),
-  ])
-  useEffect(() => {
-    if (!summary || !taskId) return
-    publishTitleMenu(taskId, signature, { view, tail })
+  // The menu on the thread's title and on its list row is one menu; what it asks of the conversation runs here.
+  const screen = summary ? taskId : undefined
+  const bestHost = otherHosts[0]?.host.id
+  useThreadScreen(screen, {
+    find: onFind,
+    agents: () => onOpenAgent('*'),
+    aside: onOpenAside,
+    ...(canContinue && !readOnly ? { continue: onContinue } : {}),
+    // The best match for the latest request leads; the dialog lists the others.
+    ...(canContinue && !readOnly && bestHost ? { 'continue-host': () => onContinueOnHost(bestHost) } : {}),
+    ...(onMergeBack && !readOnly ? { 'merge-back': onMergeBack } : {}),
   })
-  useEffect(() => {
-    if (!summary || !taskId) return
-    return () => clearTitleMenu(taskId)
-  }, [summary, taskId])
+  // Past the card's reach, what it says about the thread waits over the title's menu instead.
+  usePublishedHeading(
+    screen,
+    narrow
+      ? [
+          agentLine,
+          costLine?.line,
+          agentsRunning ? translate('Agents, {0} running', { 0: agentsRunning }) : '',
+          asideMark === 'unread' ? translate('Aside, new answer') : '',
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : '',
+  )
   // The chat's own model bar is the picker: open it on its model list rather than build a second one.
   const changeModel = () => {
     const trigger = document.querySelector<HTMLElement>('.agent-view .model-bar-trigger')

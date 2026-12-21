@@ -1,3 +1,4 @@
+import { cn } from 'cn'
 import { t, useLanguage } from '../i18n'
 import { Button } from '@/components/desktop-button'
 import { ChevronDown, ChevronUp, X } from '@/icons'
@@ -29,6 +30,7 @@ export function ChatFind({
   initialQuery,
   onQuery,
   onClose,
+  className,
 }: {
   root: RefObject<HTMLElement | null>
   focusRequest?: number
@@ -36,6 +38,8 @@ export function ChatFind({
   /** Told what is looked for, lowercased and trimmed, so folds holding it can be drawn for the search. */
   onQuery?: (needle: string) => void
   onClose: () => void
+  /** Places the bar, where something else covers the top of what it searches. */
+  className?: string
 }) {
   useLanguage()
   const [query, setQuery] = useState('')
@@ -143,7 +147,10 @@ export function ChatFind({
   }
   return (
     <div
-      className="chat-find-bar absolute top-2 right-3 z-5 flex items-center gap-1 w-[420px] max-w-[calc(100%_-_24px)] m-0 p-1 rounded-(--radius-m) bg-raised [box-shadow:var(--shadow-float)] [animation:fade-only_120ms_var(--ease)] [&_.search-input]:flex-1 [&_.search-input]:min-w-0 [&_.search-input]:bg-transparent! [&_.search-input]:border-transparent! [&_.search-input]:ring-0! [&_.search-input]:shadow-none"
+      className={cn(
+        'chat-find-bar absolute top-2 right-3 z-5 flex items-center gap-1 w-[420px] max-w-[calc(100%_-_24px)] m-0 p-1 rounded-(--radius-m) bg-raised [box-shadow:var(--shadow-float)] [animation:fade-only_120ms_var(--ease)] [&_.search-input]:flex-1 [&_.search-input]:min-w-0 [&_.search-input]:bg-transparent! [&_.search-input]:border-transparent! [&_.search-input]:ring-0! [&_.search-input]:shadow-none',
+        className,
+      )}
       role="search"
     >
       <SearchInput

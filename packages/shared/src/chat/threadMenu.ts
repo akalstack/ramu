@@ -4,12 +4,14 @@ import { isConversation, isInAppChat } from './conversations'
 import { shownDone } from './threadDone'
 
 /**
- * One menu for a chat or a thread: which actions it offers, in which groups and order, with which label and icon. The
- * desktop list's row, the desktop thread's header, the phone's long-press sheet and the phone's chat screen menu all
- * draw from it, so an action sits in the same place on every device and an action that does not fit (Mark done on a
- * chat, Pull requests without a repository) shows nowhere.
+ * One menu for a chat or a thread: which actions it offers, in which groups and order, with which label, icon and
+ * shortcut. The desktop list's row, the desktop thread's title, the phone's long-press sheet and the phone's chat
+ * screen menu all draw from it, so an action sits in the same place on every device and an action that does not fit
+ * (Mark done on a chat, Pull requests without a repository) shows nowhere.
+ *
+ * Its order is by use: open and organise, continue, look at, messages and reports, finish, and what destroys last.
  */
-export type ThreadMenuAction =
+export type ThreadAction =
   | 'select'
   | 'rename'
   | 'rename-workspace'
@@ -27,6 +29,15 @@ export type ThreadMenuAction =
   | 'close'
   | 'report-problem'
   | 'delete'
+
+/**
+ * What acts on the conversation itself, which the desktop's menu offers from a list row too: the phone has these on the
+ * thread's own screen.
+ */
+export type ConversationAction =
+  'copy-link' | 'copy-branch' | 'continue' | 'continue-host' | 'merge-back' | 'find' | 'tool-calls' | 'agents' | 'aside'
+
+export type ThreadMenuAction = ThreadAction | ConversationAction
 
 /** A chat with Ramu in the app, a chat app's conversation (Telegram and the like), or a thread of work. */
 export type ThreadMenuKind = 'chat' | 'chat-app' | 'thread'
@@ -57,8 +68,22 @@ export interface ThreadMenuFacts {
   changeModel?: boolean
 }
 
+/** What the desktop's menu also reads, to reach into the conversation. */
+export interface ConversationFacts {
+  /** Whether conversations of this kind show their tool calls on this device. */
+  toolCalls: 'shown' | 'hidden'
+  /** It has an agent session, so there is something to continue. */
+  started: boolean
+  /** The names of the other connected hosts it can continue on. */
+  hosts: readonly string[]
+  /** The title of the thread it was forked from, which Merge back sends its outcome to. */
+  mergeTarget?: string | null
+  /** The branch its work lands on. */
+  branch?: string | null
+}
+
 /** The icon each platform draws for an action, by name. */
-export type ThreadMenuIcon =
+export type ThreadActionIcon =
   | 'select'
   | 'rename'
   | 'workspace'
@@ -79,12 +104,32 @@ export type ThreadMenuIcon =
   | 'problem'
   | 'delete'
 
-export interface ThreadMenuItem {
-  action: ThreadMenuAction
+export type ConversationIcon =
+  | 'link'
+  | 'branch'
+  | 'continue'
+  | 'host'
+  | 'merge'
+  | 'find'
+  | 'show-tool-calls'
+  | 'hide-tool-calls'
+  | 'agents'
+  | 'aside'
+
+export type ThreadMenuIcon = ThreadActionIcon | ConversationIcon
+
+/** Entries that belong together: a menu with room for submenus folds three or more of one into it. */
+export type ThreadMenuFolder = 'copy' | 'continue'
+
+export interface ThreadMenuItem<Action = ThreadMenuAction, Icon = ThreadMenuIcon> {
+  action: Action
   /** English source text; each platform translates it. */
   label: string
-  values?: { 0: number }
-  icon: ThreadMenuIcon
+  values?: { 0: number | string }
+  icon: Icon
+  /** Its keyboard shortcut in the thread on screen ("mod+f"). */
+  keys?: string
+  folder?: ThreadMenuFolder
   /** Destroys something the person cannot get back by another tap: drawn in the danger tone, and asks first. */
   danger?: boolean
 }
@@ -113,7 +158,7 @@ export function threadMenuFacts(
   }
 }
 
-function item(action: ThreadMenuAction, facts: ThreadMenuFacts): ThreadMenuItem {
+function item(action: ThreadAction, facts: ThreadMenuFacts): ThreadMenuItem<ThreadAction, ThreadActionIcon> {
   switch (action) {
     case 'select':
       return { action, label: 'Select', icon: 'select' }
@@ -124,7 +169,7 @@ function item(action: ThreadMenuAction, facts: ThreadMenuFacts): ThreadMenuItem 
     case 'pin':
       return facts.pinned ? { action, label: 'Unpin', icon: 'unpin' } : { action, label: 'Pin', icon: 'pin' }
     case 'copy':
-      return { action, label: facts.kind === 'thread' ? 'Copy thread' : 'Copy chat', icon: 'copy' }
+      return { action, label: facts.kind === 'thread' ? 'Copy thread' : 'Copy chat', icon: 'copy', folder: 'copy' }
     case 'pull-requests':
       return { action, label: 'Pull requests…', icon: 'pull-request' }
     case 'schedule':
@@ -155,52 +200,140 @@ function item(action: ThreadMenuAction, facts: ThreadMenuFacts): ThreadMenuItem 
   }
 }
 
-function groups(facts: ThreadMenuFacts): ThreadMenuAction[][] {
-  const close: ThreadMenuAction[] = facts.tabOpen ? ['close'] : []
-  if (facts.viewOnly) return [['copy', ...close]]
-  // Archived, it is out of the way: bring it back or remove it for good.
-  if (facts.archived) return [['archive', ...close], ['delete']]
-  const select: ThreadMenuAction[][] = facts.list ? [['select']] : []
-  const stops: ThreadMenuAction[] = [
-    ...(facts.stoppable ? ['stop' as const] : []),
-    ...(facts.startedRunning ? ['stop-started' as const] : []),
-  ]
-  const stop = stops.length ? [stops] : []
-  if (facts.kind !== 'thread') {
-    // A conversation is kept and talked to, never finished: no Mark done, pull requests or reports to another chat.
-    const leave: ThreadMenuAction[] = facts.kept ? [] : ['archive']
-    // The chat's own settings come first, right after the header's view actions, and organising it follows.
-    const settings: ThreadMenuAction[][] = facts.changeModel === false ? [] : [['change-model']]
-    return [
-      ...select,
-      ...settings,
-      ['rename', 'pin', 'schedule', 'copy'],
-      ...stop,
-      ['clear-chat', ...leave, ...close],
-      ...(facts.kept ? [] : [['delete' as const]]),
-    ]
+function conversationItem(
+  action: ConversationAction,
+  facts: ThreadMenuFacts,
+  { toolCalls, hosts, mergeTarget }: ConversationFacts,
+): ThreadMenuItem<ConversationAction, ConversationIcon> {
+  switch (action) {
+    case 'copy-link':
+      return { action, label: 'Copy link', icon: 'link', folder: 'copy' }
+    case 'copy-branch':
+      return { action, label: 'Copy branch name', icon: 'branch', folder: 'copy' }
+    case 'continue':
+      return {
+        action,
+        label: facts.kind === 'thread' ? 'Continue in new thread' : 'Continue in new chat',
+        icon: 'continue',
+        folder: 'continue',
+      }
+    case 'continue-host':
+      // One entry however many hosts there are: the dialog it opens picks between them.
+      return hosts.length === 1
+        ? { action, label: 'Continue on {0}', values: { 0: hosts[0]! }, icon: 'host', folder: 'continue' }
+        : { action, label: 'Continue on another host…', icon: 'host', folder: 'continue' }
+    case 'merge-back':
+      return { action, label: 'Merge back into {0}', values: { 0: mergeTarget! }, icon: 'merge', folder: 'continue' }
+    case 'find':
+      return { action, label: 'Find in conversation', icon: 'find', keys: 'mod+f' }
+    case 'tool-calls':
+      return toolCalls === 'shown'
+        ? { action, label: 'Hide tool calls', icon: 'hide-tool-calls' }
+        : { action, label: 'Show tool calls', icon: 'show-tool-calls' }
+    case 'agents':
+      return { action, label: 'Agents', icon: 'agents', keys: 'mod+alt+a' }
+    case 'aside':
+      return { action, label: 'Aside', icon: 'aside', keys: 'mod+shift+a' }
   }
-  return [
-    ...select,
-    [
-      'rename',
-      ...(facts.workspace ? ['rename-workspace' as const] : []),
-      'pin',
-      'copy',
-      ...(facts.repo ? ['pull-requests' as const] : []),
-      'schedule',
-      'follow',
-    ],
-    ...stop,
-    // Reports name the thread and attach its state; the problem log is the host owner's.
-    ['done', 'archive', ...close, 'report-problem'],
-    ['delete'],
-  ]
 }
 
-/** The menu's groups, each set apart from the next by a divider, in order. */
-export function threadMenu(facts: ThreadMenuFacts): ThreadMenuItem[][] {
-  return groups(facts).map((group) => group.map((action) => item(action, facts)))
+const when = <T>(shown: unknown, ...actions: T[]): T[] => (shown ? actions : [])
+
+function groups(facts: ThreadMenuFacts, conversation?: ConversationFacts): ThreadMenuAction[][] {
+  const { viewOnly, archived, kept } = facts
+  const thread = facts.kind === 'thread'
+  const act = !viewOnly && !archived
+  return [
+    when(act && facts.list, 'select'),
+    [
+      ...when(act, 'rename' as const),
+      ...when(act && thread && facts.workspace, 'rename-workspace' as const),
+      ...when(act, 'pin' as const),
+      // On the phone an archived one is brought back before anything else is done with it.
+      ...when(conversation || !archived || viewOnly, 'copy' as const),
+      ...when(conversation, 'copy-link' as const),
+      ...when(conversation?.branch, 'copy-branch' as const),
+    ],
+    viewOnly
+      ? []
+      : [
+          ...when(conversation?.started, 'continue' as const),
+          ...when(conversation?.started && conversation.hosts.length, 'continue-host' as const),
+          ...when(conversation?.mergeTarget, 'merge-back' as const),
+        ],
+    when(conversation, 'find', 'tool-calls', 'agents', 'aside'),
+    act
+      ? [
+          ...when(!thread && facts.changeModel !== false, 'change-model' as const),
+          ...when(thread && facts.repo, 'pull-requests' as const),
+          'schedule',
+          // Reports name the thread and attach its state; a chat is the one reported to.
+          ...when(thread, 'follow' as const, 'report-problem' as const),
+        ]
+      : [],
+    [
+      // A conversation is kept and talked to, never finished.
+      ...when(act && thread, 'done' as const),
+      ...when(!viewOnly && !kept, 'archive' as const),
+      ...when(facts.tabOpen, 'close' as const),
+      ...when(act && facts.stoppable, 'stop' as const),
+      ...when(act && facts.startedRunning, 'stop-started' as const),
+    ],
+    [...when(act && !thread, 'clear-chat' as const), ...when(!viewOnly && !kept, 'delete' as const)],
+  ].filter((group) => group.length) as ThreadMenuAction[][]
+}
+
+const CONVERSATION_ACTIONS: ReadonlySet<ThreadMenuAction> = new Set<ConversationAction>([
+  'copy-link',
+  'copy-branch',
+  'continue',
+  'continue-host',
+  'merge-back',
+  'find',
+  'tool-calls',
+  'agents',
+  'aside',
+])
+const actsOnConversation = (action: ThreadMenuAction): action is ConversationAction => CONVERSATION_ACTIONS.has(action)
+
+/**
+ * The menu's groups, each set apart from the next by a divider, in order. With `conversation`, it also has the actions
+ * that reach into the conversation.
+ */
+export function threadMenu(facts: ThreadMenuFacts): ThreadMenuItem<ThreadAction, ThreadActionIcon>[][]
+export function threadMenu(facts: ThreadMenuFacts, conversation: ConversationFacts): ThreadMenuItem[][]
+export function threadMenu(facts: ThreadMenuFacts, conversation?: ConversationFacts): ThreadMenuItem[][] {
+  return groups(facts, conversation).map((group) =>
+    group.map((action) =>
+      actsOnConversation(action) ? conversationItem(action, facts, conversation!) : item(action, facts),
+    ),
+  )
+}
+
+/** A folder's own entry, whose submenu holds its items. */
+export interface ThreadMenuFold {
+  folder: ThreadMenuFolder
+  label: string
+  icon: ThreadMenuIcon
+  items: ThreadMenuItem[]
+}
+
+const FOLDERS: Record<ThreadMenuFolder, Pick<ThreadMenuFold, 'label' | 'icon'>> = {
+  copy: { label: 'Copy', icon: 'copy' },
+  continue: { label: 'Continue', icon: 'continue' },
+}
+
+/** Entries that belong together become one submenu once a submenu saves the reader something: three or more of them. */
+const FOLDS_FROM = 3
+
+/** One group of the menu with its longer folders as submenus, each where its first entry stood. */
+export function foldThreadMenu(group: readonly ThreadMenuItem[]): (ThreadMenuItem | ThreadMenuFold)[] {
+  return group.flatMap((entry, index): (ThreadMenuItem | ThreadMenuFold)[] => {
+    const { folder } = entry
+    const items = folder ? group.filter((other) => other.folder === folder) : []
+    if (!folder || items.length < FOLDS_FROM) return [entry]
+    return group.findIndex((other) => other.folder === folder) === index ? [{ folder, ...FOLDERS[folder], items }] : []
+  })
 }
 
 type StopFacts = Pick<Task, 'status' | 'doneAt' | 'hold' | 'waitsOn' | 'executionState'>
