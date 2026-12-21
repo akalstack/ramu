@@ -3,7 +3,6 @@ import { Pressable, View } from 'react-native'
 import {
   Bell,
   Brain,
-  CalendarClock,
   Target,
   Globe,
   GitBranch,
@@ -54,7 +53,6 @@ const icons: Record<SettingsSection, LucideIcon> = {
   usage: ChartColumn,
   'agent-setup': ShieldCheck,
   review: GitPullRequest,
-  routines: CalendarClock,
   identities: UsersRound,
   account: CircleUserRound,
   providers: Cpu,

@@ -18,7 +18,7 @@ import { useTabScroll } from '../lib/useTabScroll'
 import { WorkspaceSplit } from './WorkspaceSplit'
 import { SummaryPane } from './ThreadSummary'
 import { setChatHeaderSlot } from './chatHeaderSlot'
-import { useSummaryPane } from './summaryPane'
+import { useNarrowForSummary, useSummaryPane } from './summaryPane'
 import { Button } from '@/components/desktop-button'
 import { ConversationState } from '../chat/ConversationState'
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
@@ -101,6 +101,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   const composing = isWorkspaceCtx(taskId) && ws.composing === project?.id
   const workspaceId = ws.workspaceOf(taskId)
   const summaryOpen = useSummaryPane()
+  const narrow = useNarrowForSummary()
   useEffect(() => {
     void ws.refreshBindings(workspaceId)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [workspaceId, ws.refreshBindings] by design; the values it reads beyond these are current as of that run
@@ -373,7 +374,8 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
               ref={headerSlot}
               className="chat-header-slot pointer-events-none absolute inset-x-0 top-0 z-10 empty:hidden before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-(--pane-bar-h,0px) before:border-b before:border-(--line) before:bg-surface before:content-[''] [&_>_*]:pointer-events-auto"
             />
-            {summaryOpen && visible && <SummaryPane taskId={taskId} overlay />}
+            {/* Not mounted when a narrow window leaves it no room, so the chat knows its rows are not on screen. */}
+            {summaryOpen && visible && !(overlaySummary && narrow) && <SummaryPane taskId={taskId} overlay />}
             {(showLauncherMain || (editorView && !chatView)) && isWorkspaceCtx(taskId) && (
               <NewThread projectId={project?.id ?? ''} onProjectChange={(id) => ws.newTask(id)} feed={!editorView} />
             )}

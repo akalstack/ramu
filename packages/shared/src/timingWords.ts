@@ -35,7 +35,7 @@ const NTH: Record<number, string> = {
 
 /**
  * A timing rule said back in plain words, so a misheard rule is caught at once: "Every working day at 09:00 and 15:00,
- * skipping public holidays, except Wednesday, 6 times". The next times are listed beside it by the caller.
+ * except Wednesday, 6 times". The next times are listed beside it by the caller.
  */
 export function describeTiming(rule: TimingRule, say: Say = english, language: Language = 'en'): string {
   const day = (n: number) => named(language, 'weekday', n)
@@ -108,7 +108,6 @@ export function describeTiming(rule: TimingRule, say: Say = english, language: L
     head = say('{when} at {time}', { when: head, time: times(rule.times) })
   }
   const extras: string[] = []
-  if (rule.skipHolidays) extras.push(say('skipping public holidays'))
   if (rule.exceptWeekdays?.length) extras.push(say('except {days}', { days: list(say, rule.exceptWeekdays.map(day)) }))
   if (rule.exceptDates?.length) extras.push(say('except {days}', { days: list(say, rule.exceptDates) }))
   if (rule.limit) extras.push(rule.limit === 1 ? say('once') : say('{count} times', { count: rule.limit }))

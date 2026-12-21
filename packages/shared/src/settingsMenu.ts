@@ -30,7 +30,6 @@ export const SETTINGS_MENU = [
   { id: 'agent-setup', label: 'Permissions', group: 'Agents', phone: true },
   { id: 'goals', label: 'Goals and advisor', group: 'Agents', phone: true },
   { id: 'review', label: 'Review before pull requests', group: 'Agents', phone: true },
-  { id: 'routines', label: 'Routines', group: 'Agents', phone: true },
   { id: 'workflows', label: 'What Ramu can do', group: 'Tools', phone: true },
   { id: 'browser', label: 'Browser', group: 'Tools', phone: true },
   { id: 'computer', label: 'Computer', group: 'Tools', phone: true },
@@ -61,9 +60,10 @@ export type PhoneSettingsMenuId = Extract<(typeof SETTINGS_MENU)[number], { phon
 /**
  * Ids of sections folded into another or renamed, which links (`ramu://settings/<id>`), notices and saved commands still
  * name. Accounts once held the Ramu account and the provider logins; a link naming one of its provider rows opens
- * Providers (`settingsLinkSection`), anything else Account.
+ * Providers (`settingsLinkSection`), anything else Account. Routines had only a holiday country, which is gone; a link
+ * to it opens the page beside it for how agents work.
  */
-export const SECTION_ALIASES: Readonly<Record<string, SettingsMenuId>> = { accounts: 'account' }
+export const SECTION_ALIASES: Readonly<Record<string, SettingsMenuId>> = { accounts: 'account', routines: 'threads' }
 
 /** The section an id names, or the one it was folded into (`SECTION_ALIASES`); undefined for an unknown id. */
 export function settingsSectionOf(id: string): SettingsMenuId | undefined {

@@ -92,22 +92,18 @@ import type { LegendListRef } from '@legendapp/list/react-native'
 import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
 import { SheetGroup, SheetOption } from '../../../components/SheetOptions'
-import { ThreadActivity } from '../../../components/ThreadActivity'
+import { ThreadChips } from '../../../components/ThreadChips'
 import { SyncLine, WORKING_LINE_HEIGHT, WorkingLine } from '../../../components/WorkingLine'
 import { endLine, holdsReadingRow, openedShift } from '../../../runtime/chatViewport'
 import { LoadingDots } from '../../../components/LoadingDots'
-import { BackgroundTerminals } from '../../../components/BackgroundTerminals'
-import { ThreadServers } from '../../../components/ThreadServers'
 import { BrowserActivity } from '../../../components/BrowserActivity'
-import { BrowserNotice, useThreadBrowserTabs } from '../../../components/BrowserNotice'
+import { useThreadBrowserTabs } from '../../../components/BrowserNotice'
 import { useThreadToolActivity } from '../../../runtime/useThreadToolActivity'
 import { ComputerActivity } from '../../../components/ComputerActivity'
 import { OpenThreadViewer } from '../../../components/ActionPlaceButton'
 import { OpenHostPage } from '../../../components/LinkMenu'
 import { presentSurface } from '../../../runtime/presentation'
 import { threadViewerParam, type ThreadViewer } from '../../../runtime/actionPlace'
-import { RecordingNotice } from '../../../components/Recording'
-import { ComputerUseNotice } from '../../../components/ComputerUseNotice'
 import { translate, type TranslationValues } from '@ramu/shared/i18n'
 import { commentSends, pendingComments } from '@ramu/shared/review/pendingComments'
 import { PendingReviewComments } from '../../../components/PendingReviewComments'
@@ -130,7 +126,6 @@ import {
   WaitingChip,
 } from '../../../components/ParkedThread'
 import { ContinueOnHostSheet } from '../../../components/ContinueOnHost'
-import { CheckpointNotice } from '../../../components/ContinueFromCheckpoint'
 import type { Chat, TranscriptItem } from '../../../runtime/types'
 import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
 import { firstSentenceTitle } from '@ramu/shared/text'
@@ -147,7 +142,6 @@ import {
 } from '../../../components/Transcript'
 import { foldAll, turnFoldStep, type TurnMark } from '@ramu/shared/chat/openFolds'
 import { newestTurn, openKeysOf, turnRows } from '../../../runtime/openFolds'
-import { AsideNotice } from '../../../components/AsideNotice'
 import { NextWaitingPill } from '../../../components/NextWaiting'
 import { FLOATING_PILL_HEIGHT } from '../../../components/FloatingPill'
 import { feedEndInset, pillRowHeight } from '../../../runtime/feedEnd'
@@ -602,16 +596,15 @@ function ChatView({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- opens once for the link the thread was opened with
   }, [])
-  // A server from the Servers sheet, opened as a tab in the thread's browser once the viewer is up.
+  // A server from the Running sheet, opened as a tab in the thread's browser once the viewer is up.
   const [pageToOpen, setPageToOpen] = useState<string | null>(null)
-  const [serversFor, setServersFor] = useState<string | null>(null)
   // A web link's "Open in Ramu browser": the thread's browser viewer, with the page in a new tab.
   const openHostPage = useCallback((url: string) => {
     setPageToOpen(url)
     setTool('browser')
   }, [])
   const browserTabs = useThreadBrowserTabs(chat)
-  const [backgroundFor, setBackgroundFor] = useState<string | null>(null)
+  const [runningFor, setRunningFor] = useState<string | null>(null)
   const [actions, setActions] = useState<'closed' | 'menu' | 'rename' | 'follow' | 'change-model'>('closed')
   // The header's menu lists the same chat or thread actions as the long-press sheet and the desktop, from one model.
   const threadMenu = useChatMenu(chat, {
@@ -1836,7 +1829,7 @@ function ChatView({
       label: say_('Background commands'),
       symbol: 'list.bullet.rectangle',
       group: 'more',
-      onPress: () => setBackgroundFor(chat.id),
+      onPress: () => setRunningFor(chat.id),
     },
     ...(chat.taskId
       ? [
@@ -2428,7 +2421,8 @@ function ChatView({
                                   {startSwitch}
                                 </T>
                               ) : null}
-                              <ThreadActivity
+                              <ThreadChips
+                                key={`${chat.computerId}:${chat.taskId}`}
                                 inlineStatus
                                 onShowRequest={showRequest}
                                 // The goal chip opens the goal's own sheet.
@@ -2440,50 +2434,21 @@ function ChatView({
                                 // it; it shows again when the thread is reopened.
                                 chat={chat.doneAt ? { ...chat, goal: null } : chat}
                                 onEditQueued={offline ? undefined : editQueued}
-                                leading={
-                                  <>
-                                    <AsideNotice
-                                      chat={chat}
-                                      onOpen={() =>
-                                        router.push({ pathname: '/chat/[id]/aside', params: { id: chat.id } })
-                                      }
-                                    />
-                                    <BrowserNotice
-                                      chat={chat}
-                                      tabs={browserTabs.tabs}
-                                      onOpen={() => setTool('browser')}
-                                    />
-                                    <RecordingNotice chat={chat} />
-                                    <CheckpointNotice chat={chat} />
-                                    <ComputerUseNotice chat={chat} onOpen={setTool} />
-                                  </>
+                                browserTabs={browserTabs.tabs}
+                                terminal={toolActivity.terminal}
+                                runningOpen={runningFor === chat.id}
+                                onRunning={(open) =>
+                                  setRunningFor((current) => (open ? chat.id : current === chat.id ? null : current))
                                 }
-                                actions={[
-                                  ...(toolActivity.terminal
-                                    ? [{ label: tr('Terminal'), icon: SquareTerminal, onPress: openTerminal }]
-                                    : []),
-                                ]}
-                              >
-                                <ThreadServers
-                                  key={`servers:${chat.computerId}:${chat.taskId}`}
-                                  chat={chat}
-                                  open={serversFor === chat.id}
-                                  onOpen={() => setServersFor(chat.id)}
-                                  onClose={() => setServersFor((current) => (current === chat.id ? null : current))}
-                                  onOpenPage={(url) => {
-                                    setPageToOpen(url)
-                                    // iOS presents the browser only once the sheet has gone.
-                                    setTimeout(() => setTool('browser'), 300)
-                                  }}
-                                />
-                                <BackgroundTerminals
-                                  key={`${chat.computerId}:${chat.taskId}`}
-                                  chat={chat}
-                                  open={backgroundFor === chat.id}
-                                  onOpen={() => setBackgroundFor(chat.id)}
-                                  onClose={() => setBackgroundFor((current) => (current === chat.id ? null : current))}
-                                />
-                              </ThreadActivity>
+                                onTool={setTool}
+                                onAside={() => router.push({ pathname: '/chat/[id]/aside', params: { id: chat.id } })}
+                                onTerminal={openTerminal}
+                                onOpenPage={(url) => {
+                                  setPageToOpen(url)
+                                  // iOS presents the browser only once the sheet has gone.
+                                  setTimeout(() => setTool('browser'), 300)
+                                }}
+                              />
                             </>
                           }
                           running={running}
@@ -2913,6 +2878,9 @@ function ChatView({
               onReview={openChanges}
               onThread={(taskId) =>
                 router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(chat.computerId, taskId) } })
+              }
+              onArtifact={(id) =>
+                router.push({ pathname: '/artifact/[computer]/[id]', params: { computer: chat.computerId, id } })
               }
               onOrigin={
                 chat.startedFrom?.taskId
