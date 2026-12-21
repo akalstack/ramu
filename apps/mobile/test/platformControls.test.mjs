@@ -8158,7 +8158,7 @@ for (const os of ['ios', 'android']) {
       assert.ok(!nodes(reviewRow).some((node) => node.props?.children === 'Waiting on review'))
     }
     assert.ok(nodes(tree).some((node) => node.props?.label === '2 agents at work' && node.props.children === '2'))
-    // At work, the work is the mark that leads the row, in the column every thread keeps for its state.
+    // At work, the work is the mark at the end of the first line before the age, matching chat rows.
     tree = ChatRow({
       chat: { ...chat, inputSummary: undefined, status: 'running', lastReply: reply, providers: ['codex'] },
     })
@@ -8166,7 +8166,7 @@ for (const os of ['ios', 'android']) {
     const marks = nodes(tree).filter((node) => node.type === 'StatusGlyph' && node.props.status === 'running')
     assert.equal(marks.length, 1)
     const order = nodes(tree)
-    assert.ok(order.indexOf(marks[0]) < order.findIndex((node) => node.props?.children === 'Build'))
+    assert.ok(order.indexOf(marks[0]) > order.findIndex((node) => node.props?.children === 'Build'))
     assert.ok(!order.some((node) => node.props?.agents))
     // The second line says where it runs, the project, then its branch, then its host.
     const placed = { ...chat, inputSummary: undefined, projectId: 'p', branch: 'main' }
@@ -13354,7 +13354,7 @@ test('Work → Threads lists open threads by what they need whatever their proje
     thread('asked', 'a', 'a:work', { channel: { id: 'c1', name: 'Telegram @ramu_bot' } }),
     thread('mine', 'a', 'a:work', { status: 'needs-input' }),
     thread('home', 'b', 'b:home'),
-    thread('busy', 'b', 'b:home', { status: 'running' }),
+    thread('busy', 'b', 'b:home', { status: 'running', startedFrom: { groupId: 'g', taskId: 'home', title: null } }),
   ]
   const snapshot = (identities, projects) => ({
     settings: { identities: identities.map(([id, name]) => ({ id, name })) },
@@ -13419,9 +13419,13 @@ test('Work → Threads lists open threads by what they need whatever their proje
       .props.data.map((row) => (row.kind === 'chat' ? row.chat.taskId : `${row.kind}:${row.text}`)),
   ]
   const tree = render()
-  // Open threads are one list across projects and hosts, newest first, with no section for each state; projects are
-  // picked in New thread, as on the desktop.
+  // Open threads are one flat list across projects and hosts, newest first, with no uneven nesting or section for each
+  // state; projects are picked in New thread, as on the desktop.
   assert.deepEqual(rows(tree), ['label:Threads', 'asked', 'mine', 'home', 'busy'])
+  const threadRows = tree
+    .find((node) => node.props?.data && node.props?.ListHeaderComponent)
+    .props.data.filter((row) => row.kind === 'chat')
+  assert.ok(threadRows.every((row) => !row.depth))
   const header = tree.find((node) => node.props?.ListHeaderComponent).props.ListHeaderComponent
   assert.deepEqual(
     nodes(header)

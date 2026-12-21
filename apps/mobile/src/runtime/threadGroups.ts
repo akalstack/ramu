@@ -339,7 +339,7 @@ export function chatsRows<
         })
       under.live.forEach(child)
       if (under.more) rows.push({ kind: 'chat-more', chat, more: under.more })
-      if (under.open && under.doneCount && !options.quiet)
+      if (under.open && under.doneCount > 1 && !options.quiet)
         rows.push({ kind: 'chat-done', chat, count: under.doneCount, open: under.doneOpen })
       under.done.forEach(child)
     })
