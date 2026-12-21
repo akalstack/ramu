@@ -81,7 +81,13 @@ const viewSchema = z.discriminatedUnion('kind', [
       .regex(/^[a-z0-9][a-z0-9-]{0,63}$/)
       .optional(),
   }),
-  z.object({ kind: z.literal('terminal'), id, repoId: id.optional(), backgroundId: z.string().uuid().optional() }),
+  z.object({
+    kind: z.literal('terminal'),
+    id,
+    repoId: id.optional(),
+    backgroundId: z.string().uuid().optional(),
+    taskId: id.optional(),
+  }),
 ])
 const taskUiSchema = z.object({
   views: z.array(viewSchema).max(200),

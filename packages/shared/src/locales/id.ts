@@ -12304,6 +12304,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Start with plan first': 'Mulai dengan rencana dulu',
   'Copy prompt': 'Salin prompt',
   'Other projects': 'Proyek lain',
+  'Project or worktree': 'Proyek atau worktree',
+  'Search projects or worktrees…': 'Cari proyek atau worktree…',
+  'Started in {0}': 'Dimulai di {0}',
+  'This chat': 'Chat ini',
+  'This chat has no repository. Pick a project or worktree above.':
+    'Chat ini tidak punya repositori. Pilih proyek atau worktree di atas.',
+  '{0} is running — changes are read-only here.': '{0} sedang berjalan — perubahan hanya baca di sini.',
   'More ways to start': 'Cara lain untuk memulai',
   'Start another thread': 'Mulai thread lain',
   'edited': 'diubah',

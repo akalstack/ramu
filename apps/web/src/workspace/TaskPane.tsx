@@ -76,6 +76,7 @@ import { ColumnRail, ExplorerTab, WorkspaceColumn } from './WorkspaceTools'
 import { panelTabs, treeFor } from './workspaceModel'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
 import { PanelPlusMenu } from './PanelPlusMenu'
+import { fileTabContextLabel, isDifferentTabSource, terminalTargetTitle, useChatPanelTarget } from './panelTarget'
 import { openFiles, openSourceControl, openSources } from './panelOpen'
 import { SourcesTab } from './SourcesTab'
 import { openScreen } from '../chat/screenTabs'
@@ -110,14 +111,20 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   const tabs = tabOrder(state.views)
   const panelTabList = panelTabs(state)
   const agentViews = tabs.filter((v) => v.kind === 'agent')
-  // A file of a thread this chat started, restored with the window, needs that thread's folders to open.
+  // A file or terminal of a project or thread this chat inspected, restored with the window, needs its folders to open.
   const borrowed = [
     ...new Set(
-      state.views.flatMap((v) => ((v.kind === 'file' || v.kind === 'pull-request') && v.taskId ? [v.taskId] : [])),
+      state.views.flatMap((v) =>
+        (v.kind === 'file' || v.kind === 'pull-request' || v.kind === 'terminal') && v.taskId ? [v.taskId] : [],
+      ),
     ),
   ]
     .filter((id) => !ws.bindings[id])
     .join(',')
+  const chatTarget = useChatPanelTarget(taskId)
+  const targetContextId = chatTarget.showPicker ? chatTarget.target.contextId : workspaceId
+  const targetReadOnly = chatTarget.showPicker && chatTarget.target.kind === 'worktree' && chatTarget.target.running
+  const targetTitle = chatTarget.showPicker ? terminalTargetTitle(chatTarget.target) : undefined
   useEffect(() => {
     for (const id of borrowed ? borrowed.split(',') : []) void ws.refreshBindings(id).catch(() => undefined)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reads once per missing thread; the function is not stable
@@ -171,7 +178,15 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
       current?.views.find((view) => view.kind === 'terminal' && view.id === current.activeTerminalId) ??
       current?.views.findLast((view) => view.kind === 'terminal')
     if (terminal) ws.activateView(taskId, terminal.id)
-    else ws.openView(taskId, { kind: 'terminal' })
+    else if (chatTarget.showPicker && targetContextId !== taskId) {
+      const targetReady = (ws.bindings[targetContextId] ?? []).filter((b) => b.setupState === 'ready')
+      ws.openView(taskId, {
+        kind: 'terminal',
+        taskId: targetContextId,
+        repoId: targetReady[0]?.repoId,
+        title: targetTitle,
+      })
+    } else ws.openView(taskId, { kind: 'terminal' })
   }
   const showTerminalRef = useRef(showTerminal)
   showTerminalRef.current = showTerminal
@@ -567,6 +582,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                 </OverlayScrollArea>
                 <PanelPlusMenu
                   taskId={taskId}
+                  filesTaskId={targetContextId}
                   sessionId={focusedChat?.sessionId}
                   onOpenPlace={(place, alreadyOpen) => {
                     if (place === 'files') openFiles(ws, taskId)
@@ -583,7 +599,14 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                   }}
                   onOpenUrl={(url) => ws.openView(taskId, { kind: 'browser', url })}
                   onOpenFile={(file) =>
-                    ws.openView(taskId, { kind: 'file', repoId: file.repoId, path: file.path, preview: false })
+                    ws.openView(taskId, {
+                      kind: 'file',
+                      repoId: file.repoId,
+                      path: file.path,
+                      preview: false,
+                      ...(targetContextId !== taskId ? { taskId: targetContextId } : {}),
+                      ...(targetReadOnly ? { readOnly: true } : {}),
+                    })
                   }
                 />
                 <div className="flex-1 min-w-0" />
@@ -633,7 +656,13 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                     className="terminal-area flex-1 min-h-0 min-w-0 flex"
                     style={{ display: terminalShown ? 'flex' : 'none' }}
                   >
-                    <TerminalPanel taskId={workspaceId} visible={visible} shown={terminalShown} />
+                    <TerminalPanel
+                      taskId={workspaceId}
+                      targetTaskId={chatTarget.showPicker ? targetContextId : undefined}
+                      targetTitle={chatTarget.showPicker && targetContextId !== taskId ? targetTitle : undefined}
+                      visible={visible}
+                      shown={terminalShown}
+                    />
                   </div>
                   <div
                     className="editor-area flex-1 min-h-0 min-w-0 flex flex-col"
@@ -873,7 +902,14 @@ function FileTab({
 }) {
   useLanguage()
   const ws = useWorkspace()
+  const workspaceId = ws.workspaceOf(taskId)
   const files = tabs.filter((tab) => tab.kind !== 'agent')
+  const contextLabel = fileTabContextLabel(ws, view, workspaceId)
+  const previewTip =
+    isPreviewable(view) && view.preview
+      ? t('Preview tab. Opening another file replaces it. Double-click or edit to keep it open.')
+      : undefined
+  const tabTitle = [contextLabel, previewTip].filter(Boolean).join('\n') || undefined
   const activate = () => ws.activateView(taskId, view.id)
   const index = files.findIndex((tab) => tab.id === view.id)
   const others = files.filter((tab) => tab.id !== view.id)
@@ -988,11 +1024,7 @@ function FileTab({
         tabIndex={active ? 0 : -1}
         aria-selected={active}
         className={`view-tab bg-transparent [&:not(.active):active]:bg-accent [&:hover_.tab-close]:opacity-100 [&_.tab-title]:max-w-[180px] [&_.tab-repo]:min-w-0 [&_.tab-repo]:max-w-[140px] [&_.tab-repo]:truncate [&:not(.active):hover]:bg-fill-hover [&:not(.active):hover]:text-muted-foreground [&.active]:text-foreground [&.active]:bg-accent [&.active]:[box-shadow:none] [&_.kind:not(.file-kind)]:text-muted-foreground [&_.kind]:flex-none [&.partner]:text-muted-foreground [&.partner]:[box-shadow:inset_0_-2px_0_var(--line-2)] [&.pinned]:font-medium [&.active_.kind:not(.file-kind)]:text-foreground [&.preview_.tab-label]:[font-style:italic] [&.preview_.view-label]:[font-style:italic] [&.preview]:[font-style:italic] [border-color:transparent] [&:hover:not(:disabled)]:[border-color:transparent] [&:focus-visible]:[outline-color:var(--line-2)] [&_.tab-close]:w-[18px] [&_.tab-close]:h-[18px] [&_.tab-close]:min-w-[18px] [&_.tab-close]:min-h-[18px] [&_.tab-close]:p-0 [&_.tab-close]:inline-grid [&_.tab-close]:place-items-center [&_.tab-close]:rounded-(--radius-xs) [&_.tab-close]:bg-transparent [&_.tab-close]:[border:0] [&_.tab-close]:[box-shadow:none] [&_.tab-close]:flex-none [&_.tab-close:hover:not(:disabled)]:bg-accent [&_.tab-close:hover:not(:disabled)]:text-foreground [&_.tab-close_svg]:w-3 [&_.tab-close_svg]:h-3 flex items-center gap-1.5 cursor-default whitespace-nowrap text-muted-foreground text-control [transition:background_0.12s_var(--ease),_color_0.12s_var(--ease)] h-[27px] rounded-(--radius-s) p-[0_5px_0_9px] ${active ? ' active' : ''}${isPreviewable(view) && view.preview ? ' preview' : ''}`}
-        title={
-          isPreviewable(view) && view.preview
-            ? t('Preview tab. Opening another file replaces it. Double-click or edit to keep it open.')
-            : undefined
-        }
+        title={tabTitle}
         onDoubleClick={() => ws.keepView(taskId, view.id)}
         onContextMenu={context.onContextMenu}
         onKeyDown={(event) => {
@@ -1145,14 +1177,19 @@ function ViewLabel({
       </>
     )
   const name = basename(v.path)
+  const workspaceId = ws.workspaceOf(taskId)
   const clash = all.some(
     (o) =>
-      o.id !== v.id && (o.kind === 'file' || o.kind === 'diff') && basename(o.path) === name && o.repoId !== v.repoId,
+      o.id !== v.id &&
+      (o.kind === 'file' || o.kind === 'diff') &&
+      basename(o.path) === name &&
+      isDifferentTabSource(o, v, workspaceId),
   )
+  const ownerLabel = fileTabContextLabel(ws, v, workspaceId)
   return (
     <>
       {visibleName(name)}
-      {clash && <span className="tab-repo text-muted-foreground text-caption">{repoName(v.repoId)}</span>}
+      {clash && <span className="tab-repo text-muted-foreground text-caption">{ownerLabel ?? repoName(v.repoId)}</span>}
       {v.kind === 'diff' && (
         <span className="tab-repo text-muted-foreground text-caption">
           {v.oid ? `${v.stash ? 'stash · ' : ''}${v.oid.slice(0, 7)}` : v.staged === true ? 'staged' : t('changes')}

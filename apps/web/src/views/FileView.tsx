@@ -463,7 +463,12 @@ function TextFileView({
       </div>
       {view.readOnly && (
         <div className="flex items-center gap-2 px-3 py-[7px] text-control text-muted-foreground" role="status">
-          {t('Read only: this file belongs to another thread’s checkout.')}
+          <span>{t('Read only: this file belongs to another thread’s checkout.')}</span>
+          {view.taskId && ws.task(view.taskId) && (
+            <Button variant="link" size="sm" onClick={() => ws.openTask(view.taskId!)}>
+              {t('Open thread')}
+            </Button>
+          )}
         </div>
       )}
       {error && <PaneBanner tone="bad">{error}</PaneBanner>}
