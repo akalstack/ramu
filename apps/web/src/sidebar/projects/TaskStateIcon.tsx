@@ -96,39 +96,13 @@ function RowStateGlyph({ task, row }: { task: Task; row: ReturnType<typeof useRo
 }
 
 /**
- * A thread row's leading column, kept whether or not it has anything to say, so titles line up with each other (and,
- * at `chat` width, with chat titles) and nothing moves when the state changes.
- */
-export function RowStateSlot({
-  task,
-  unread,
-  done,
-  narrow = false,
-}: {
-  task: Task
-  unread: boolean
-  done: boolean
-  /** A one-line row under a chat, whose column is only as wide as the icon. */
-  narrow?: boolean
-}) {
-  const row = useRowState(task, unread, done)
-  return (
-    <span className={`task-lead flex flex-none items-center justify-center self-center ${narrow ? 'w-3.5' : 'w-5'}`}>
-      <RowStateGlyph task={task} row={row} />
-    </span>
-  )
-}
-
-/**
- * The end of a row's first line, the same in every list and on the phone: the thread's age in its state's colour. A
- * chat's row, whose lead is its chat mark, also draws its state here. On hover the row's actions (`children`) take the
- * age's place and the mark stays.
+ * The end of a row's first line, the same in every list and on the phone: the thread's state mark beside its age, in
+ * one colour. On hover the row's actions (`children`) take the age's place and the mark stays.
  */
 export function TaskEnd({
   task,
   unread,
   done,
-  chatRow = false,
   timeOnly = false,
   word,
   children,
@@ -136,8 +110,6 @@ export function TaskEnd({
   task: Task
   unread: boolean
   done: boolean
-  /** A row led by its chat mark, which has no `RowStateSlot`. */
-  chatRow?: boolean
   /** The row's own line says what the thread waits for, so the end shows its time rather than saying it twice. */
   timeOnly?: boolean
   /** A word that takes the age's place, on a one-line row with no other room to say it. */
@@ -151,7 +123,7 @@ export function TaskEnd({
   const row = useRowState(task, unread, done)
   const { status, held, waits } = row
   const tone: RowEmphasis = held ? 'ongoing' : rowEmphasis(status, waits)
-  const mark = chatRow && row.state ? <RowStateGlyph task={task} row={row} /> : null
+  const mark = row.state ? <RowStateGlyph task={task} row={row} /> : null
   const time = (
     <span className="task-trailing inline-flex min-w-5 flex-none items-center justify-center">
       {/* A working thread says how long its turn has run, as the phone does, instead of a "now" that never moves. */}

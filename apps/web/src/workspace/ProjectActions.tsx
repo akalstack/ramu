@@ -30,7 +30,7 @@ import { offerThreadUndo } from '../sidebar/projects/threadUndo'
 import { t, useLanguage } from '../i18n'
 import { invoke } from '../ipc'
 import { pickHostFolder } from './addProject'
-import { afterMenuCloses, ContextMenu, Dialog, Menu, type ContextMenuPlace, type MenuEntry } from '../Menu'
+import { afterMenuCloses, Dialog, Menu, type MenuEntry } from '../Menu'
 import { showThreads } from '../sidebar/threadFilters'
 import { errorText } from './TaskPane'
 import { ManageActionsDialog } from '../WindowActions'
@@ -68,28 +68,13 @@ export function ProjectActions({ project }: { project: Project }) {
   )
 }
 
-/**
- * The same menu where a list opens it at a point: a project group's ⋯ or right-click in the sidebar. The list mounts it
- * the first time it opens, inside the project's own `HostStore`, and leaves it mounted so its dialogs outlive the menu.
- */
-export function ProjectMenuAt({ project, at }: { project: Project; at: ContextMenuPlace | null }) {
-  useLanguage()
-  const menu = useProjectMenu(project)
-  return (
-    <>
-      {at && <ContextMenu label={t('Actions for {0}', { 0: project.name })} items={menu.items} {...at} />}
-      {menu.dialogs}
-    </>
-  )
-}
-
 /** What a view-only device can do with a project: look at it. */
 const VIEW_ONLY_ENTRIES = ['open', 'new', 'files', 'threads']
 
 /**
  * A project's menu entries and the dialogs they open, on the host of the nearest store: the one menu behind the title
- * bar's ⋯, a project group in the sidebar and each row of Settings → Projects. `leave` runs an entry that shows the
- * project or one of its threads, so Settings can close first.
+ * bar's ⋯ and each row of Settings → Projects. `leave` runs an entry that shows the project or one of its threads, so
+ * Settings can close first.
  */
 export function useProjectMenu(project: Project, { leave = (go) => go() }: { leave?: (go: () => void) => void } = {}) {
   const ws = useWorkspace()
