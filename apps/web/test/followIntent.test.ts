@@ -130,6 +130,7 @@ it('leaves what the reader scrolled up to read where it is as the message box ch
 
 it('does nothing when the height did not change, or while the view is hidden', () => {
   const intent = newFollowIntent(5000)
+  // Nor when the window grew by as much as the message box over its foot.
   expect(resized(intent, 686, 686, 5686)).toBeUndefined()
   expect(resized(intent, 686, 0, 5686)).toBeUndefined()
   expect(resized(intent, 0, 686, 5686)).toBeUndefined()

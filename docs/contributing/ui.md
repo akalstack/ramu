@@ -122,6 +122,7 @@ Every block of Markdown or long-form text reads on one scale, `packages/shared/s
 - A press neither moves nor shrinks a button. Full-width rows take the pressed fill instead.
 - Floating surfaces (menus, popovers, tooltips, the palette) take their edge from `--shadow-float` or `--shadow-tip`, never from a border.
 - Lists, strips and sections hold their space while data loads, so nothing above the pointer moves.
+- A conversation scrolls through its whole pane and its message box lies over its foot, so the scrollbar runs to the bottom beside the box. The box's height is one length, `--composer-inset` (`composerInset.ts`), which the space after the last message, the fade, the jump button and the scroll padding all read. Never reserve the box's room a second way.
 - The transcript never jumps while the person types or while content above them resizes. Inside it, only opacity and transform move: never transition a width, height, spacing, position or `all` there, because each frame of it shifts every line below (`transcriptMotion.test.ts` checks `src/chat`, `chat.css` and `prose.css`).
 - On the phone, a spinner is the size of the icons beside it (`Spinner`'s default, smaller only on a small control), and every pull-to-refresh is `PullRefresh`, which never stays spinning on a read that has not answered.
 - On the phone, gestures run on the UI thread (Gesture Handler with Reanimated) and settle with the finger's velocity. Sheets are the platform's own.

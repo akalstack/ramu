@@ -16,6 +16,7 @@ import { ComposerStack } from '../../../composer/ComposerStack'
 import { t as translate, useLanguage } from '../../../i18n'
 import type { StartingThread } from '../../../workspace/startingThreads'
 import { nextTurnDate } from '../lib/derive'
+import { composerInset } from '../lib/composerInset'
 import { COMPOSER_DOCK_CLASS, LIVE_ITEM_CLASS, TRANSCRIPT_COLUMN_CLASS, TRANSCRIPT_VIEWPORT_CLASS } from '../styles'
 import { SentMessage } from './PendingSubmission'
 import { TurnDate } from './TranscriptTurn'
@@ -57,7 +58,7 @@ export function StartingTranscript({ thread, start = false }: { thread: Starting
         <MessageScroller className="transcript min-h-0 min-w-0 flex-1">
           <MessageScrollerViewport
             aria-label={translate('Conversation')}
-            className={`${TRANSCRIPT_VIEWPORT_CLASS} pt-3 pb-4`}
+            className={`${TRANSCRIPT_VIEWPORT_CLASS} pt-3 pb-[calc(var(--composer-inset,0px)+16px)]`}
           >
             <MessageScrollerContent className={`${TRANSCRIPT_COLUMN_CLASS} gap-3.5`}>
               <MessageScrollerItem messageId="opening" className={LIVE_ITEM_CLASS}>
@@ -92,18 +93,18 @@ export function StartingThreadView({
 }) {
   useLanguage()
   return (
-    <div className="flex flex-col flex-1 min-h-0 min-w-0">
+    <div className="relative flex flex-col flex-1 min-h-0 min-w-0">
       <StartingTranscript thread={thread} />
-      {failure && (
-        <div role="alert" className={`${TRANSCRIPT_COLUMN_CLASS} flex items-start gap-2 pb-3 text-control`}>
-          <CircleAlert size={14} className="mt-0.5 flex-none text-destructive" />
-          <span className="min-w-0 flex-1 break-words text-destructive">{failure.reason}</span>
-          <Button size="sm" variant="secondary" disabled={failure.retrying} onClick={failure.onRetry}>
-            {failure.retrying ? translate('Retrying…') : translate('Try again')}
-          </Button>
-        </div>
-      )}
-      <div className={COMPOSER_DOCK_CLASS}>
+      <div ref={composerInset} className={COMPOSER_DOCK_CLASS}>
+        {failure && (
+          <div role="alert" className={`${TRANSCRIPT_COLUMN_CLASS} flex items-start gap-2 pb-3 text-control`}>
+            <CircleAlert size={14} className="mt-0.5 flex-none text-destructive" />
+            <span className="min-w-0 flex-1 break-words text-destructive">{failure.reason}</span>
+            <Button size="sm" variant="secondary" disabled={failure.retrying} onClick={failure.onRetry}>
+              {failure.retrying ? translate('Retrying…') : translate('Try again')}
+            </Button>
+          </div>
+        )}
         <ComposerStack>
           <Composer
             value=""

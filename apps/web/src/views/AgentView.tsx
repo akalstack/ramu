@@ -152,6 +152,7 @@ import { inQueueTray } from '@ramu/shared/chat/queueHandover'
 import { inConversation } from '@ramu/shared/chat/steerRows'
 import { usePendingSteers } from './agent/hooks/usePendingSteers'
 import { PendingSteer } from './agent/components/PendingSteer'
+import { composerInset } from './agent/lib/composerInset'
 import { COMPOSER_DOCK_CLASS, WORKING_CLASS } from './agent/styles'
 import type { StartingThread } from '../workspace/startingThreads'
 import { useTranscriptArrival } from './agent/hooks/useTranscriptArrival'
@@ -1669,12 +1670,14 @@ export const AgentView = memo(function AgentView({
                             </EventSequences.Provider>
                           </FindingText.Provider>
                         ) : (
-                          <ConversationState
-                            state={loadState}
-                            error={loadError}
-                            hostName={hostName}
-                            onRetry={retryLoad}
-                          />
+                          <div className="flex min-h-0 flex-1 flex-col pb-(--composer-inset)">
+                            <ConversationState
+                              state={loadState}
+                              error={loadError}
+                              hostName={hostName}
+                              onRetry={retryLoad}
+                            />
+                          </div>
                         )}
                         {jumping ? (
                           <ChatSyncStatus label={jumpLoadingText(translate)} />
@@ -1696,7 +1699,7 @@ export const AgentView = memo(function AgentView({
                     </div>
                   </ThreadAgents.Provider>
                 </ShowQuote.Provider>
-                <div className={COMPOSER_DOCK_CLASS}>
+                <div ref={composerInset} className={COMPOSER_DOCK_CLASS}>
                   <ComposerStack>
                     <ComputerGrantDialog state={computerActivity} />
                     <ConfirmStopDialog
