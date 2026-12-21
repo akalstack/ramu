@@ -115,12 +115,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Belum ada yang ditampilkan. Tampilan mengikuti Browser dan Computer saat agent memakainya.',
   'The other host’s agent writes what these threads do. If it is compromised, it can run commands here without asking you.':
     'Agent host lain menulis apa yang dilakukan thread ini. Jika host itu dibobol, agent-nya bisa menjalankan perintah di sini tanpa bertanya ke kamu.',
-  'Working days': 'Hari kerja',
-  'Holiday country': 'Negara hari libur',
-  'Routines that run on working days skip this country’s public holidays.':
-    'Rutinitas yang berjalan di hari kerja melewati hari libur nasional negara ini.',
-  'Automatic (from this computer’s region)': 'Otomatis (dari wilayah komputer ini)',
-  'Search countries…': 'Cari negara…',
   '{0} turns': '{0} giliran',
   '{0} tokens': '{0} token',
   'Not counted: {0}': 'Tidak dihitung: {0}',
@@ -4698,9 +4692,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Close background activity': 'Tutup aktivitas latar belakang',
   'Stop {0}': 'Hentikan {0}',
   '{0} servers': '{0} server',
-  'Local servers this thread started. Open one in the thread’s browser.':
-    'Server lokal yang dijalankan thread ini. Buka salah satunya di browser thread.',
-  'No servers running in this thread.': 'Tidak ada server yang berjalan di thread ini.',
+  'Nothing is running in this thread.': 'Tidak ada yang berjalan di thread ini.',
   'Stopping…': 'Menghentikan…',
   'Background tasks will appear here.': 'Tugas latar belakang akan muncul di sini.',
   'Activity will appear when this host reconnects.': 'Aktivitas akan muncul saat host ini tersambung kembali.',
@@ -5149,7 +5141,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Background commands': 'Perintah latar belakang',
   'Keeps running': 'Terus berjalan',
   Folder: 'Folder',
-  'No background commands are running.': 'Tidak ada perintah latar belakang yang berjalan.',
   'Open in terminal': 'Buka di terminal',
   Stopping: 'Menghentikan',
   'Open output': 'Buka output',
@@ -9337,7 +9328,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Every Friday, update dependencies and open a pull request':
     'Setiap Jumat, perbarui dependensi dan buka pull request',
   'Step {0} login': 'Login langkah {0}',
-  'First available ({0})': 'Yang pertama tersedia ({0})',
   'Title model': 'Model judul',
   'Name threads automatically': 'Namai thread otomatis',
   'Gives each new thread a short title from its first exchange. Off keeps the first message as the title; Suggest a name in Rename still works.':
@@ -9521,7 +9511,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{when} on {days}': '{when} pada {days}',
   'the same day': 'tanggal yang sama',
   '{when} of {months}': '{when} di bulan {months}',
-  'skipping public holidays': 'kecuali hari libur nasional',
   'except {days}': 'kecuali {days}',
   '{count} times': '{count} kali',
   'until {date}': 'sampai {date}',
@@ -12082,8 +12071,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Also: {0}': 'Juga: {0}',
   'Any login, chosen by Ramu': 'Login apa saja, dipilih Ramu',
   'This model is already listed with every login.': 'Model ini sudah ada di daftar untuk setiap login.',
-  'Unavailable login': 'Login tidak tersedia',
-  'Model {0} account': 'Akun model {0}',
   'This login is off or removed, so the row is skipped.':
     'Login ini dimatikan atau sudah dihapus, jadi baris ini dilewati.',
   'Skipped at a limit: Ramu never switches to another subscription on its own.':
@@ -12153,7 +12140,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Earlier turn': 'Giliran sebelumnya',
   'Last turn': 'Giliran terakhir',
   'Matching files': 'File yang cocok',
-  'No connectors or skills used yet': 'Belum ada konektor atau skill yang dipakai',
   'Add a source': 'Tambah sumber',
   'View all': 'Lihat semua',
   'No sources used yet': 'Belum ada sumber yang dipakai',
@@ -12304,4 +12290,23 @@ export const indonesian: Readonly<Record<string, string>> = {
   'A finished thread always shows its unread dot. Turn this on to also get a notification, a push to your phone or a direct message. Questions, approvals and failures always notify.': 'Thread yang selesai selalu menampilkan titik belum dibaca. Aktifkan ini agar Anda juga mendapat notifikasi, push ke ponsel, atau pesan langsung. Pertanyaan, persetujuan, dan kegagalan selalu memberi tahu.',
   'Background tasks': 'Tugas latar belakang',
   'Close background tasks': 'Tutup tugas latar belakang',
+  'Login: {0}': 'Login: {0}',
+  '1 waiting thread is still on another login.': '1 thread yang menunggu masih memakai login lain.',
+  '{0} waiting threads are still on another login.': '{0} thread yang menunggu masih memakai login lain.',
+  'Change login…': 'Ganti login…',
+  'The chat’s login, else the first in Providers. At a limit only an API key takes over, never another subscription.':
+    'Login chat itu, atau yang pertama di Penyedia. Saat batas tercapai hanya kunci API yang menggantikan, tidak pernah langganan lain.',
+  'At its limit until {0}': 'Mencapai batas sampai {0}',
+  'At its limit': 'Mencapai batas',
+  'Signed out': 'Sudah keluar',
+  'Removed login': 'Login yang dihapus',
+  'No longer on this host': 'Tidak ada lagi di host ini',
+  'This login is off or removed, so Ramu uses any login.': 'Login ini mati atau dihapus, jadi Ramu memakai login apa saja.',
+  'Use any login': 'Pakai login apa saja',
+  'Model {0} login': 'Login model {0}',
+  '{0} login': 'Login {0}',
+  'New threads start on this model': 'Thread baru dimulai dengan model ini',
+  'Continue on {0} with {1}': 'Lanjut di {0} dengan {1}',
+  'Skipped. Ramu keeps its own order.': 'Dilewati. Ramu memakai urutannya sendiri.',
+  'You can change this later in Settings › Models.': 'Anda bisa mengubahnya nanti di Pengaturan › Model.',
 }

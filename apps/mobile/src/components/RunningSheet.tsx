@@ -4,29 +4,30 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, View } from 'react-native'
 import type { BackgroundTerminalInfo } from '@ramu/shared/api'
 import {
-  backgroundCommands,
   commandAwaited,
   commandState,
   commandStatus,
   terminalLog,
   type BackgroundCommand,
 } from '@ramu/shared/chat/backgroundCommands'
+import type { RunningServer, RunningWork } from '@ramu/shared/chat/runningWork'
 import { translate } from '@ramu/shared/i18n'
+import { serverName, serverUrl } from '@ramu/shared/servers'
 import { TerminalOutputBuffer, unseenOutput, type TerminalChunk } from '@ramu/shared/workspace/terminalOutput'
 import type { Chat } from '../runtime/types'
 import { useLatestStore, useStoreFields, useStoreValue } from '../runtime/store'
 import { useOpenTerminalLink } from '../runtime/openFile'
-import { providerCommands } from '../runtime/threadActivity'
+import { liveCommand, type useThreadCommands } from '../runtime/useThreadCommands'
+import { serverAddress, type useThreadServers } from '../runtime/useThreadServers'
 import { CommandSheet } from './CommandSheet'
 import { HelperTime } from './Helpers'
-import { font, space } from '../theme'
-import { Button, Card, Divider, Sheet, T } from './ui'
+import { font, space, TOUCH_TARGET, useTheme } from '../theme'
+import { Button, Card, Divider, IconButton, Sheet, T } from './ui'
 import { ActivityItem, ACTIVITY_ITEM_DIVIDER } from './ActivitySheets'
 import { helperActions } from '@ramu/shared/chat/helperPresentation'
 import { canWriteHost } from '../runtime/viewerAccess'
 import { LogAction, LogBody, type LogTab } from './ToolLog'
-import { ActivityPill } from './ActivityPill'
-import { SquareTerminal } from '../icons'
+import { Server, SquareTerminal, Unplug } from '../icons'
 import { StatusGlyph } from './StatusGlyph'
 
 type Status = 'loading' | 'ready' | 'offline' | 'error'
@@ -41,26 +42,34 @@ const clipCommand = (command: string) => {
   const line = command.trim().split('\n')[0] ?? ''
   return line.length > 28 ? `${line.slice(0, 27)}…` : line
 }
-const live = (command: BackgroundTerminalInfo) => command.state === 'running' || command.state === 'stopping'
 
 /**
- * The thread's background commands as one list, whoever runs them, and each one's output, command, state and Stop.
- * This surface never opens, writes to or closes a shell.
+ * What the thread keeps running, as one list: its servers, each with its address and Stop, then its other background
+ * commands, and each command's output, state and Stop in a sheet of its own. A server and the command that runs it are
+ * one row. This surface never opens, writes to or closes a shell.
  */
-export function BackgroundTerminals({
+export function RunningSheet({
   chat,
+  running,
+  servers,
+  commands: list,
   open,
-  onOpen,
   onClose,
+  onOpenPage,
 }: {
   chat: Chat
+  running: RunningWork
+  servers: ReturnType<typeof useThreadServers>
+  commands: ReturnType<typeof useThreadCommands>
   open: boolean
-  onOpen(): void
   onClose(): void
+  /** Opens a page in the thread's browser on the host, where a localhost address resolves. */
+  onOpenPage(url: string): void
 }) {
   // Always mounted under an open thread, so it draws from what it shows only; a tap reads the store as it is then.
   const store = useStoreFields((s) => ({ language: s.language, computers: s.computers }))
   const latest = useLatestStore()
+  const { c } = useTheme()
   // A command opens in a sheet of its own. It stays open once the command ends and leaves the list, so its last output
   // can still be read there.
   const [command, setCommand] = useState<{ id: string; name: string } | null>(null)
@@ -78,13 +87,6 @@ export function BackgroundTerminals({
   const showing = viewing && selected !== null
   const current = useRef({ scope, showing, online })
   current.current = { scope, showing, online }
-  const [list, setList] = useState<{ scope: string; rows: BackgroundTerminalInfo[]; status: Status; error?: string }>({
-    scope,
-    rows: [],
-    status: online ? 'loading' : 'offline',
-  })
-  const listRef = useRef(list)
-  listRef.current = list
   const detailKey = `${scope}:${selected ?? ''}`
   const [detail, setDetail] = useState<{ key: string; status: Status; record?: Inspection; error?: string }>({
     key: detailKey,
@@ -92,7 +94,6 @@ export function BackgroundTerminals({
   })
   const detailRef = useRef(detail)
   detailRef.current = detail
-  const refresh = useRef<{ scope: string; run: () => Promise<void> } | null>(null)
   const inspect = useRef<{ key: string; run: () => Promise<void> } | null>(null)
   const generation = useRef(0)
   const acting = useRef(false)
@@ -103,46 +104,6 @@ export function BackgroundTerminals({
     current.current.showing &&
     current.current.online &&
     generation.current === epoch
-  useEffect(() => {
-    let active = true,
-      revision = 0
-    let previous = listRef.current.scope === scope ? listRef.current.rows : []
-    const load = async () => {
-      const mine = ++revision
-      if (!online) {
-        setList({ scope, rows: previous, status: 'offline' })
-        return
-      }
-      setList({ scope, rows: previous, status: 'loading' })
-      try {
-        const all = await latest().invoke(hostId, 'term.background.list', taskId)
-        if (!active || mine !== revision) return
-        if (all.some((row) => row.taskId !== taskId))
-          throw new Error('Background command details changed. Refresh before continuing.')
-        // Only commands still running are listed; how a finished one ended stays in the thread's transcript.
-        const rows = all.filter(live)
-        previous = rows
-        setList({ scope, rows, status: 'ready' })
-      } catch (error) {
-        if (active && mine === revision)
-          setList({
-            scope,
-            rows: previous,
-            status: 'error',
-            error: error instanceof Error ? error.message : String(error),
-          })
-      }
-    }
-    refresh.current = { scope, run: load }
-    void load()
-    const off = latest().subscribe(hostId, (channel, value) => {
-      if (channel === 'background:connection' || (channel === 'term:changed' && value.taskId === taskId)) void load()
-    })
-    return () => {
-      active = false
-      off()
-    }
-  }, [scope, hostId, taskId, online, latest])
   useEffect(() => {
     const epoch = ++generation.current
     acting.current = false
@@ -239,23 +200,18 @@ export function BackgroundTerminals({
     }
   }, [scope, hostId, taskId, showing, selected, detailKey, online, latest])
 
-  // A command that ends leaves the list, and the list closes once nothing runs.
-  const ready = list.scope === scope && list.status === 'ready'
-  const all = backgroundCommands(list.scope === scope ? list.rows : [], providerCommands(chat))
+  // Once the last of what it listed has ended (stopped here or by the agent), the sheet closes rather than staying open
+  // on nothing; opened on nothing, it says so.
+  const ready = list.status === 'ready'
+  const listed = useRef(false)
   useEffect(() => {
-    if (ready && open && !all.length) onClose()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the commands change
-  }, [ready, all.length, open])
-  const awaited = all.find(commandAwaited)
+    if (open && listed.current && ready && !running.count) onClose()
+    listed.current = open && running.count > 0
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when what is running changes
+  }, [ready, running.count, open])
   const shown = detail.key === detailKey ? detail.record : undefined
   const output = useMemo(() => terminalLog(shown?.output ?? ''), [shown?.output])
-  const canControl =
-    showing &&
-    online &&
-    list.scope === scope &&
-    list.status === 'ready' &&
-    detail.key === detailKey &&
-    detail.status === 'ready'
+  const canControl = showing && online && ready && detail.key === detailKey && detail.status === 'ready'
   const stop = async (command: BackgroundTerminalInfo, force: boolean, epoch: number) => {
     if (!valid(scope, epoch) || acting.current || !canControl) return
     acting.current = true
@@ -266,7 +222,7 @@ export function BackgroundTerminals({
       if (!valid(scope, epoch)) return
       if (fresh.id !== command.id || fresh.taskId !== taskId)
         throw new Error('Background command details changed. Refresh before continuing.')
-      if (!live(fresh) || !fresh.capabilities.stop)
+      if (!liveCommand(fresh) || !fresh.capabilities.stop)
         throw new Error('This command has no live process to control. Saved output is read-only.')
       if (force && (fresh.state !== 'stopping' || !fresh.capabilities.forceStop))
         throw new Error('Try a normal stop before force stop.')
@@ -278,7 +234,7 @@ export function BackgroundTerminals({
       if (valid(scope, epoch)) {
         acting.current = false
         setPending(false)
-        if (refresh.current?.scope === scope) void refresh.current.run()
+        void list.refresh()
         if (inspect.current?.key === detailKey) void inspect.current.run()
       }
     }
@@ -335,7 +291,7 @@ export function BackgroundTerminals({
           )
             .catch((error: unknown) => Alert.alert(t('Could not stop'), String(error)))
             .finally(() => {
-              if (refresh.current?.scope === scope) void refresh.current.run()
+              void list.refresh()
             }),
       },
     ])
@@ -352,6 +308,84 @@ export function BackgroundTerminals({
       }
     }, NEXT_SHEET_MS)
   }
+  // Two kinds in one sheet are told apart by a heading; one kind needs none.
+  const heading = (title: string) =>
+    running.servers.length && running.commands.length ? (
+      <T size={font.caption} tone="text2" weight="500" accessibilityRole="header" style={{ marginLeft: space.xs }}>
+        {t(title)}
+      </T>
+    ) : null
+  const commandRow = (entry: BackgroundCommand, index: number) => (
+    <View key={`${entry.kind}:${entry.id}`}>
+      {index ? <Divider {...ACTIVITY_ITEM_DIVIDER} /> : null}
+      <ActivityItem
+        lead={<StatusGlyph status={commandStatus(entry, !online)} size={12} still label={null} />}
+        title={entry.name}
+        detail={stateOf(entry)}
+        detailTone={commandAwaited(entry) ? 'need' : commandStatus(entry, !online) === 'running' ? 'accent' : 'text2'}
+        accessibilityLabel={`${entry.name} · ${stateOf(entry)}`}
+        onPress={() => openCommand(entry)}
+        actions={stoppable(entry) ? stopButton(entry.name, () => stopFromList(entry)) : null}
+      />
+    </View>
+  )
+  const stopButton = (name: string, onPress: () => void, stopping = false, disabled = false) => (
+    <Button
+      kind="ghost"
+      size="sm"
+      title={t(stopping ? 'Stopping' : 'Stop')}
+      accessibilityLabel={t('Stop {0}', { 0: name })}
+      disabled={disabled}
+      onPress={onPress}
+    />
+  )
+  const serverRow = ({ key, server, command: ran, stopsCommand }: RunningServer, index: number) => {
+    const address = serverAddress(server)
+    const Icon = server.web ? Server : Unplug
+    return (
+      <View key={key}>
+        {index ? <Divider {...ACTIVITY_ITEM_DIVIDER} /> : null}
+        <ActivityItem
+          lead={<Icon size={16} color={c.text2} />}
+          // What it is names the row and its address sits under it, as on the desktop.
+          title={serverName(server) || address}
+          detail={server.orphaned ? `${address} · ${t('Outlived what started it')}` : address}
+          detailTone={server.orphaned ? 'need' : 'text2'}
+          accessibilityLabel={server.web ? t('Open {0}', { 0: address }) : `${address}, ${t('Not a web page')}`}
+          onPress={
+            server.web
+              ? () => {
+                  onClose()
+                  onOpenPage(serverUrl(server))
+                }
+              : undefined
+          }
+          actions={
+            <>
+              {ran ? (
+                <IconButton
+                  icon={SquareTerminal}
+                  size={TOUCH_TARGET}
+                  label={`${t('Open output')}: ${ran.name}`}
+                  onPress={() => openCommand(ran)}
+                />
+              ) : null}
+              {ran && stopsCommand
+                ? stoppable(ran)
+                  ? stopButton(address, () => stopFromList(ran))
+                  : null
+                : stopButton(
+                    address,
+                    () => servers.stop(server),
+                    servers.isStopping(server),
+                    !online || servers.stopping,
+                  )}
+            </>
+          }
+        />
+      </View>
+    )
+  }
   const status = detail.key === detailKey ? detail.status : 'loading'
   const notice = !online
     ? t('Reconnect to see the latest output.')
@@ -364,72 +398,31 @@ export function BackgroundTerminals({
           : null
   return (
     <>
-      {all.length ? (
-        <ActivityPill
-          icon={SquareTerminal}
-          // A fixed name and a count, as the desktop's chip, so the row above the message box holds still. The agent
-          // waiting on a command is not the person being needed, so it adds no badge; the working line says which.
-          label={t('Commands')}
-          count={all.length}
-          accessibilityLabel={
-            awaited
-              ? `${t('Background commands')}, ${t('Waiting on {0}', { 0: clipCommand(awaited.name) })}`
-              : t('Background commands')
-          }
-          onPress={onOpen}
-        />
-      ) : null}
-      <Sheet open={open} onClose={onClose} title={t('Background commands')}>
+      <Sheet open={open} onClose={onClose} title={t('Running')}>
         <View style={{ padding: space.l, gap: space.s }}>
           {/* The sheet belongs to the thread on screen and follows the host by itself, so it names neither and has no
               Refresh; a read that failed offers to try again. */}
           {!online && <T tone="text2">{t('Offline · last-known activity')}</T>}
-          {list.scope === scope && list.status === 'loading' && !all.length && (
-            <LoadingLine label={t('Loading background commands…')} />
-          )}
-          {list.scope === scope && list.status === 'error' && (
+          {list.status === 'loading' && !running.count && <LoadingLine label={t('Loading background commands…')} />}
+          {list.status === 'error' && (
             <View style={{ gap: space.xs }}>
               <T tone="bad">{t(list.error ?? 'Could not load background commands.')}</T>
-              <Button
-                kind="ghost"
-                title={t('Try again')}
-                disabled={!online}
-                onPress={() => {
-                  if (refresh.current?.scope === scope) void refresh.current.run()
-                }}
-              />
+              <Button kind="ghost" title={t('Try again')} disabled={!online} onPress={() => void list.refresh()} />
             </View>
           )}
-          {ready && !all.length && <T tone="text2">{t('No background commands are running.')}</T>}
-          {all.length ? (
-            <Card>
-              {all.map((entry, index) => (
-                <View key={`${entry.kind}:${entry.id}`}>
-                  {index ? <Divider {...ACTIVITY_ITEM_DIVIDER} /> : null}
-                  <ActivityItem
-                    lead={<StatusGlyph status={commandStatus(entry, !online)} size={12} still label={null} />}
-                    title={entry.name}
-                    detail={stateOf(entry)}
-                    detailTone={
-                      commandAwaited(entry) ? 'need' : commandStatus(entry, !online) === 'running' ? 'accent' : 'text2'
-                    }
-                    accessibilityLabel={`${entry.name} · ${stateOf(entry)}`}
-                    onPress={() => openCommand(entry)}
-                    actions={
-                      stoppable(entry) ? (
-                        <Button
-                          kind="ghost"
-                          size="sm"
-                          title={t('Stop')}
-                          accessibilityLabel={t('Stop {0}', { 0: entry.name })}
-                          onPress={() => stopFromList(entry)}
-                        />
-                      ) : null
-                    }
-                  />
-                </View>
-              ))}
-            </Card>
+          {servers.error ? <T tone="bad">{servers.error}</T> : null}
+          {ready && !running.count && <T tone="text2">{t('Nothing is running in this thread.')}</T>}
+          {running.servers.length ? (
+            <View style={{ gap: space.xs }}>
+              {heading('Servers')}
+              <Card>{running.servers.map(serverRow)}</Card>
+            </View>
+          ) : null}
+          {running.commands.length ? (
+            <View style={{ gap: space.xs }}>
+              {heading('Commands')}
+              <Card>{running.commands.map(commandRow)}</Card>
+            </View>
           ) : null}
         </View>
       </Sheet>
@@ -446,8 +439,8 @@ export function BackgroundTerminals({
           input={shown ? `${shown.command}\n\n${t('Folder')}: ${shown.cwd}` : undefined}
           output={output}
           complete={!!shown}
-          follow={!!shown && live(shown)}
-          empty={shown ? t(live(shown) ? 'No output to show yet.' : 'No output') : ''}
+          follow={!!shown && liveCommand(shown)}
+          empty={shown ? t(liveCommand(shown) ? 'No output to show yet.' : 'No output') : ''}
           onLink={(kind, text) => void openTerminalLink(kind, text, shown?.cwd)}
           header={
             shown ? (
@@ -459,7 +452,7 @@ export function BackgroundTerminals({
                     ...(shown.exitCode ? [t('Exit code {0}', { 0: shown.exitCode })] : []),
                   ].join(' · ')}
                 </T>
-                {live(shown) ? (
+                {liveCommand(shown) ? (
                   <HelperTime
                     task={{ agentId: shown.id, name: shown.command, status: 'running', startedAt: shown.startedAt }}
                     online={online}
@@ -490,7 +483,7 @@ export function BackgroundTerminals({
           }
         >
           {actionError ? <T tone="bad">{plainErrorText(t(actionError), t)}</T> : null}
-          {shown && live(shown) && shown.capabilities.stop ? (
+          {shown && liveCommand(shown) && shown.capabilities.stop ? (
             <Button
               kind="secondary"
               title={t(shown.state === 'stopping' ? 'Stopping' : 'Stop')}

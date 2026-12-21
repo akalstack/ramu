@@ -42,6 +42,7 @@ export function AgentControls({
   showAccess = true,
   trailing,
   loginPending = false,
+  showLogin = true,
 }: {
   settings: AgentSettings
   current?: AgentSettings
@@ -52,6 +53,8 @@ export function AgentControls({
   trailing?: React.ReactNode
   /** The thread has not started yet; see `ModelBar`. */
   loginPending?: boolean
+  /** Off where the login is set up beside these controls instead; see `LoginPicker`. */
+  showLogin?: boolean
 }) {
   useLanguage()
   // A login belongs to one provider: another provider starts on its own first login.
@@ -69,6 +72,7 @@ export function AgentControls({
         disabled={disabled}
         running={running}
         loginPending={loginPending}
+        showLogin={showLogin}
       />
       <ReportShownModel settings={settings} />
       <div className="agent-control-options [&_.control-btn]:min-h-7 [&_.control-btn]:text-control flex items-center flex-wrap gap-[4px_8px]">

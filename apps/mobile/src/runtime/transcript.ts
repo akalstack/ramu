@@ -28,7 +28,7 @@ import { goalChanges, goalNoteCopy } from '@ramu/shared/chat/goalHistory'
 import { failedResult, failureEchoes, goalCarriedOn, reportedStop, resumedTurns } from '@ramu/shared/chat/turnResult'
 import { automaticCompactionOrigin, compactionSizes } from '@ramu/shared/chat/compaction'
 import { providerWaitState, type ProviderWaitState } from '@ramu/shared/chat/providerWait'
-import { foldSettingsChanges, RETRY_ON_CHOICE, settingsReason } from '@ramu/shared/chat/settingsChanges'
+import { chosenByPerson, foldSettingsChanges, RETRY_ON_CHOICE, settingsReason } from '@ramu/shared/chat/settingsChanges'
 import { foldRepeats } from '@ramu/shared/chat/repeats'
 import { foldThreadQuestions } from '@ramu/shared/chat/threadQuestions'
 import type { TranslationValues } from '@ramu/shared/i18n'
@@ -567,6 +567,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         ...(settingsReason(e.reason) && e.reason !== RETRY_ON_CHOICE ? {} : { detailIsCopy: true as const }),
         settings: e.settings,
         previous: e.previous,
+        ...(chosenByPerson(e.reason) ? { chosen: e.at ? { at: e.at } : {} } : {}),
       })
     // These notes read as the desktop's rows do.
     else if (e.kind === 'background-terminal-stop')

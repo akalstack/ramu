@@ -4,8 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { BackgroundTerminalInfo } from '@ramu/shared/api'
 import { commandState, commandStatus, type BackgroundCommand } from '@ramu/shared/chat/backgroundCommands'
 import { Button } from '@/components/desktop-button'
-import { SquareTerminal } from '@/icons'
-import { ComposerTraySection, TRAY_LIST_CLASS, TrayNote, TrayRow } from '../composer/ComposerTraySection'
+import { TrayRow } from '../composer/ComposerTraySection'
 import { helperActions } from '@ramu/shared/chat/helperPresentation'
 import { useHost, useHostConnection } from '../workspace/HostProvider'
 import { useHostRuntime, useWorkspace } from '../workspace/workspace'
@@ -91,58 +90,31 @@ export const commandStateText = (command: BackgroundCommand) =>
     .map((part) => t(part))
     .join(' · ')
 
-/**
- * The thread's running commands as one tray section, whoever runs them, shown while there are some, even once the
- * agent is idle. Each opens with its output.
- */
-export function BackgroundCommandsSection({
-  commands,
+/** One running command in the tray's Running card. It opens with its output. */
+export function CommandRow({
+  command,
   stale,
-  error,
-  readOnly = false,
+  readOnly,
   onOpen,
   onStop,
 }: {
-  commands: BackgroundCommand[]
-  /** The host has not confirmed what Ramu runs, so those rows show what was last known and cannot be acted on. */
+  command: BackgroundCommand
+  /** The host has not confirmed what Ramu runs, so the row shows what was last known and cannot be acted on. */
   stale: boolean
-  error: string | null
-  readOnly?: boolean
+  readOnly: boolean
   onOpen: (command: BackgroundCommand) => void
   onStop: (command: BackgroundCommand, force: boolean) => void
 }) {
-  useLanguage()
+  const status = commandStatus(command, stale)
   return (
-    <ComposerTraySection
-      aria-label={t('Background commands')}
-      title={t('Commands')}
-      count={commands.length}
-      icon={<SquareTerminal />}
-    >
-      {stale && <TrayNote>{t('Offline · last-known activity')}</TrayNote>}
-      {error && <TrayNote tone="bad">{error}</TrayNote>}
-      {commands.length ? (
-        <ul className={TRAY_LIST_CLASS}>
-          {commands.map((command) => (
-            <TrayRow
-              key={`${command.kind}:${command.id}`}
-              lead={<StatusGlyph status={commandStatus(command, stale)} size={12} label={null} />}
-              title={command.name}
-              detail={
-                <span className={commandStatus(command, stale) === 'running' ? 'text-(--run)' : undefined}>
-                  {commandStateText(command)}
-                </span>
-              }
-              label={t('Open output')}
-              onClick={() => onOpen(command)}
-              actions={!readOnly && <CommandStops command={command} stale={stale} onStop={onStop} />}
-            />
-          ))}
-        </ul>
-      ) : (
-        <TrayNote>{t('No background commands are running.')}</TrayNote>
-      )}
-    </ComposerTraySection>
+    <TrayRow
+      lead={<StatusGlyph status={status} size={12} label={null} />}
+      title={command.name}
+      detail={<span className={status === 'running' ? 'text-(--run)' : undefined}>{commandStateText(command)}</span>}
+      label={t('Open output')}
+      onClick={() => onOpen(command)}
+      actions={!readOnly && <CommandStops command={command} stale={stale} onStop={onStop} />}
+    />
   )
 }
 

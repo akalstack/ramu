@@ -374,6 +374,13 @@ it('shows a login added and signed in at once as signed in on the next full chec
   // A full check right after (window focus) must not answer from what it kept before the sign-in.
   expect((await service.status(config))[0]?.signIn?.['login-3']?.signedIn).toBe(true)
 })
+it('says which logins a check found signed out, so a picker can', async () => {
+  const provider = 'claude-code' as const
+  vi.spyOn(providerAdapter(provider), 'probeVersion').mockResolvedValue('1.2.3')
+  vi.spyOn(providerAdapter(provider), 'signInState').mockResolvedValue({ signedIn: false })
+  create()
+  expect((await service.accountLogins())[provider]?.default).toEqual({ signedOut: true })
+})
 it('keeps naming a login for a while when its CLI is too busy to answer, and stops once it stays silent', async () => {
   for (const provider of AGENT_PROVIDERS) vi.spyOn(providerAdapter(provider), 'probeVersion').mockResolvedValue('1.2.3')
   for (const provider of AGENT_PROVIDERS)
@@ -400,7 +407,7 @@ it('keeps naming a login for a while when its CLI is too busy to answer, and sto
     vi.setSystemTime(Date.now() + 11 * 60_000)
     await service.accountLogins()
     vi.setSystemTime(Date.now() + 61 * 60_000)
-    expect((await service.accountLogins())['claude-code']?.default).toBeUndefined()
+    expect((await service.accountLogins())['claude-code']?.default).toEqual({ signedOut: true })
   } finally {
     vi.useRealTimers()
   }

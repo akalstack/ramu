@@ -1,5 +1,4 @@
 import type { ReasoningEffort } from '@ramu/shared/types'
-import { DEFAULT_AGENT_SETTINGS } from '@ramu/shared/types'
 import type { WorkModel, WorkModelChoice } from '@ramu/shared/providers/workModel'
 import { isModelListed } from '@ramu/shared/providers/modelVisibility'
 import { Dropdown } from '../Menu'
@@ -7,7 +6,7 @@ import { Combobox } from '@/components/combobox'
 import { t } from '../i18n'
 import { effortDisplayName, useModelSets } from '../models/ModelSets'
 import { modelOption } from '../models/modelOptions'
-import { useLoginChoices } from '../models/AccountPicker'
+import { LoginPicker } from '../models/LoginPicker'
 import { useAppSettings } from './AppSettings'
 
 /** A model a setting runs on, as the preferences store it; `null` is the thread's own model. */
@@ -67,7 +66,6 @@ export function ModelChoice({
   const chosen = explicit
     ? models.find((model) => model.provider === explicit.provider && model.id === explicit.model)
     : undefined
-  const logins = useLoginChoices({ ...DEFAULT_AGENT_SETTINGS, ...(explicit ?? {}) })
   const EMPTY = ''
   return (
     <span className={`flex min-w-0 flex-wrap items-center gap-1.5 ${fullWidth ? 'justify-start' : 'justify-end'}`}>
@@ -100,7 +98,7 @@ export function ModelChoice({
           if (next === THREAD || next === DEFAULT) return onChange({ use: next })
           const model = models.find((entry) => key(entry.provider, entry.id) === next)
           if (!model) return
-          // A login carries over while the provider stays the same; another provider starts on its first.
+          // A login carries over while the provider stays the same; another provider starts on any login.
           const accountId = explicit?.provider === model.provider ? explicit.accountId : undefined
           onChange({
             provider: model.provider,
@@ -122,13 +120,17 @@ export function ModelChoice({
           className="w-[110px]! min-w-0! flex-none"
         />
       )}
-      {explicit && logins && (
-        <Dropdown
-          label={t('Account')}
-          value={logins.current}
-          options={logins.order.map((id) => ({ value: id, label: logins.name(id) }))}
-          onChange={(accountId) => onChange({ ...explicit, accountId })}
-          className="w-[150px]! min-w-0! flex-none"
+      {explicit && (
+        <LoginPicker
+          label={t('Login')}
+          provider={explicit.provider}
+          model={explicit.model}
+          accountId={explicit.accountId}
+          onChange={(accountId) => {
+            const { accountId: _old, ...rest } = explicit
+            onChange(accountId ? { ...rest, accountId } : rest)
+          }}
+          className="w-[220px] flex-none text-left"
         />
       )}
     </span>

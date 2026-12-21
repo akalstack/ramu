@@ -10,6 +10,7 @@ import type { TaskRemovalReview } from '@ramu/shared/chat/taskRemoval'
 import type { AgentSessionInfo, ThreadHold } from '@ramu/shared/types'
 import type { Workspace } from '../workspace/workspace'
 import { WRITING_STATES } from '../agent/constants'
+import { providerAccountId } from '../providers/providerBinaries'
 import type { HandlerContext } from './types'
 
 type HostTask = ReturnType<Workspace['listTasks']>[number]
@@ -239,6 +240,11 @@ export function threadOps({
         ...task,
         providers,
         ...(startSettings ? { startSettings } : {}),
+        ...(main
+          ? { accountId: main.settings.accountId ?? 'default' }
+          : startSettings
+            ? { accountId: startSettings.accountId ?? providerAccountId(startSettings.provider) }
+            : {}),
         inputSummary,
         executionState,
         // Sent as false too, so a client that holds an older true lets it go.

@@ -36,7 +36,7 @@ export interface DelegationHost {
   workspace: Pick<Workspace, 'getTask' | 'listProjects'>
   threads: Pick<
     ThreadService,
-    'start' | 'plan' | 'depthOf' | 'stopStarted' | 'localModel' | 'checkAllowed' | 'contextOf'
+    'start' | 'plan' | 'depthOf' | 'stopStarted' | 'localModel' | 'currentSettings' | 'checkAllowed' | 'contextOf'
   >
 }
 
@@ -111,7 +111,7 @@ export class Delegation {
     refuseInHelper(this.host.db, caller.taskId)
     const worktree = args.worktree === true
     const writes = worktree || args.writes === true
-    const own = caller.settings
+    const own = threads.currentSettings(caller)
     const settings = args.model || args.effort ? await threads.localModel(own, args.model, args.effort) : own
     const title = args.title ?? clipText(args.task.split('\n')[0]!.trim(), 80)
     const sameSettings =

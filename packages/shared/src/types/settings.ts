@@ -183,8 +183,6 @@ export interface AppPreferences extends WorkspaceDefaults {
   autonomy: Record<string, import('../autonomy').AutonomyOverrides>
   /** The host reads public model catalogs (models.dev, LiteLLM) daily for release and retirement dates. */
   modelCatalogLookups: boolean
-  /** ISO 3166 country whose public holidays working-day routines skip; null follows the host's locale. */
-  holidayCountry: string | null
   /** Float, the small live view of a thread's Browser, Computer or test device on the desktop. */
   liveViewDesktop: boolean
   /** Opt-in until integrated runtime/provider acceptance passes; website identities stay on the runtime's desktop. */
@@ -340,7 +338,6 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   neverPaidOverage: true,
   autonomy: {},
   modelCatalogLookups: true,
-  holidayCountry: null,
   liveViewDesktop: true,
   sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
   busyMessageAction: 'steer',

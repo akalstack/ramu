@@ -1,14 +1,17 @@
 import { useQuery } from '@tanstack/react-query'
 import { Server, Unplug } from '@/icons'
+import type { BackgroundCommand } from '@ramu/shared/chat/backgroundCommands'
+import type { RunningServer } from '@ramu/shared/chat/runningWork'
 import { serverName, serverUrl, type ThreadServer } from '@ramu/shared/servers'
 import { Button } from '@/components/desktop-button'
-import { ComposerTraySection, TRAY_LIST_CLASS, TrayNote, TrayRow } from '../composer/ComposerTraySection'
+import { TrayRow } from '../composer/ComposerTraySection'
 import { ramu } from '../ipc'
 import { errorText } from '../lib/errors'
-import { t, useLanguage } from '../i18n'
+import { t } from '../i18n'
 import { useComputers } from '../workspace/computers'
 import { useHost } from '../workspace/HostProvider'
 import { useWorkspace } from '../workspace/workspace'
+import { CommandStops } from './BackgroundCommands'
 import { notifyError } from './Notifications'
 import { serversPollMs } from './serversPoll'
 
@@ -49,16 +52,29 @@ export function useOpenServer(hostId: string) {
   }
 }
 
-function ServerRow({
-  server,
+/**
+ * One server in the tray's Running card: what it is, its address, and Stop. One that a background command runs stands
+ * for that command too, so its output and its own Stop are here as well.
+ */
+export function ServerRow({
+  running: { server, command, stopsCommand },
   local,
+  stale,
+  readOnly,
   onOpen,
   onStop,
+  onOpenOutput,
+  onStopCommand,
 }: {
-  server: ThreadServer
+  running: RunningServer
   local: boolean
+  /** The host has not confirmed the command behind it, which then cannot be stopped. */
+  stale: boolean
+  readOnly: boolean
   onOpen: (server: ThreadServer, external: boolean) => void
   onStop: (server: ThreadServer) => void
+  onOpenOutput: (command: BackgroundCommand) => void
+  onStopCommand: (command: BackgroundCommand, force: boolean) => void
 }) {
   const address = serverUrl(server).replace('http://', '')
   const Lead = server.web ? Server : Unplug
@@ -86,37 +102,33 @@ function ServerRow({
         if (event.button === 1) onOpen(server, true)
       }}
       actions={
-        <Button variant="ghost" size="xs" aria-label={t('Stop {0}', { 0: address })} onClick={() => onStop(server)}>
-          {t('Stop')}
-        </Button>
+        <>
+          {command && (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={`${t('Open output')}: ${command.name}`}
+              title={command.name}
+              onClick={() => onOpenOutput(command)}
+            >
+              {t('Output')}
+            </Button>
+          )}
+          {!readOnly &&
+            (command && stopsCommand ? (
+              <CommandStops command={command} stale={stale} onStop={onStopCommand} />
+            ) : (
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label={t('Stop {0}', { 0: address })}
+                onClick={() => onStop(server)}
+              >
+                {t('Stop')}
+              </Button>
+            ))}
+        </>
       }
     />
-  )
-}
-
-/** The thread's servers as a tray section, beside its background commands; shown while there are some. */
-export function ThreadServersSection({ state }: { state: ReturnType<typeof useThreadServers> }) {
-  useLanguage()
-  const { local, open } = useOpenServer(state.hostId)
-  return (
-    <ComposerTraySection
-      aria-label={state.servers.length === 1 ? t('Server') : t('Servers')}
-      title={state.servers.length === 1 ? t('Server') : t('Servers')}
-      count={state.servers.length}
-      icon={<Server />}
-    >
-      {!state.servers.length && <TrayNote>{t('No servers running in this thread.')}</TrayNote>}
-      <ul className={TRAY_LIST_CLASS}>
-        {state.servers.map((server) => (
-          <ServerRow
-            key={`${server.pid}:${server.port}`}
-            server={server}
-            local={local}
-            onOpen={open}
-            onStop={(entry) => void state.stop(entry)}
-          />
-        ))}
-      </ul>
-    </ComposerTraySection>
   )
 }

@@ -304,7 +304,7 @@ test('the phone menu has every desktop section a phone can use, in the desktopâ€
   )
   // Account (the Ramu account) and Providers (provider logins and CLIs) are two sections, as on the desktop.
   assert.deepEqual(byGroup('You'), ['providers', 'account', 'identities', 'memory', 'notifications'])
-  assert.deepEqual(byGroup('Agents'), ['models', 'usage', 'threads', 'agent-setup', 'goals', 'review', 'routines'])
+  assert.deepEqual(byGroup('Agents'), ['models', 'usage', 'threads', 'agent-setup', 'goals', 'review'])
   assert.deepEqual(byGroup('Tools'), ['workflows', 'browser', 'computer', 'devices', 'git', 'projects'])
   assert.deepEqual(byGroup('Hosts and devices'), ['remote', 'system', 'chat-apps'])
   assert.deepEqual(byGroup('App'), ['appearance', 'about'])
@@ -323,9 +323,8 @@ test('the phone menu has every desktop section a phone can use, in the desktopâ€
   assert.equal(sectionById('connectors'), undefined)
   assert.equal(sectionById('skills'), undefined)
   assert.ok(searchSettings('izin', null, (text) => (text === 'Permissions' ? 'Izin' : text)).length > 0)
-  // Default access is part of Permissions, and the holiday country of Routines.
+  // Default access is part of Permissions.
   assert.ok(searchSettings('default access', null, (text) => text).some((hit) => hit.section === 'agent-setup'))
-  assert.ok(searchSettings('holiday', null, (text) => text).some((hit) => hit.section === 'routines'))
 })
 
 test('the advisor and the early switch show their details only while they apply', () => {
