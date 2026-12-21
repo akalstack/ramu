@@ -1,4 +1,6 @@
 import { currentStep } from '@ramu/shared/chat/agentActivity'
+import { noFallbackText } from '@ramu/shared/providers/fallbackRows'
+import type { NoFallbackReason } from '@ramu/shared/providers/routing'
 import { clipText } from '@ramu/shared/text'
 import type { BackgroundTerminalInfo } from '@ramu/shared/api'
 import type { AgentEvent, AgentSessionInfo, MessageOrigin } from '@ramu/shared/types'
@@ -102,15 +104,16 @@ export class QuietThreads {
     const { title } = this.workspace.getTask(taskId)
     const minutes = Math.round(found.forMs / MINUTE)
     const step = this.lastStep(session.id)
+    const why = found.reason === 'limit' ? await this.noFallback(session.id) : null
     const what =
       found.reason === 'silent'
         ? `has recorded nothing for ${minutes} minutes in the middle of its turn (silent)`
-        : `has waited ${minutes} minutes at a usage limit with no fallback available (usage-limited)${found.retryIn === undefined ? '' : `; Ramu tries it again in about ${found.retryIn} minutes`}`
+        : `has waited ${minutes} minutes at a usage limit (usage-limited)${found.retryIn === undefined ? '' : `; Ramu tries it again in about ${found.retryIn} minutes`}`
     const next =
       found.reason === 'silent'
         ? 'Check it with thread_status; thread_message it if it is stuck, or tell the person.'
         : 'It continues by itself when the limit lifts. Do not wait on it for anything urgent: tell the person, or give the work to a thread on another model.'
-    const text = `Ramu: the thread "${title}" (threadId ${taskId}) ${what}.${step ? ` Last step: ${step}.` : ''} ${next}`
+    const text = `Ramu: the thread "${title}" (threadId ${taskId}) ${what}.${why ? ` ${noFallbackText(why)}` : ''}${step ? ` Last step: ${step}.` : ''} ${next}`
     const from: MessageOrigin = {
       kind: 'ramu',
       title: found.reason === 'silent' ? '{0} has gone quiet' : '{0} is waiting at a usage limit',
@@ -124,6 +127,15 @@ export class QuietThreads {
       seq: this.lastSeq(session.id),
       at: now,
     } satisfies Warned)
+  }
+
+  /** Why no fallback takes over, for the agent to tell the person the same thing their screen says. */
+  private async noFallback(sessionId: string): Promise<NoFallbackReason | null> {
+    try {
+      return (await this.agents.nextRoute(sessionId)).noFallback ?? null
+    } catch {
+      return null
+    }
   }
 
   /** Whether the thread has got somewhere since its warning, so a new stall is news again. */

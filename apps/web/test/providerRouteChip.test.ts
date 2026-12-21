@@ -131,41 +131,9 @@ it('shows no chip above the composer near a limit, and keeps the three Auto-resu
   expect(labels(state.menus[0]!.items)).toEqual(expect.arrayContaining(['Use default (on)', 'On', 'Off']))
 })
 
-it('at a limit offers to continue on each other provider that is not limited, before Auto-resume', () => {
+it('leaves where to continue to the limit line, which offers one choice for all of it', () => {
   render({ limited: true })
-  const items = state.menus[0]!.items
-  expect(labels(items)[0]).toMatch(/ · Limit reached$/)
-  expect(labels(items).slice(1, 4)).toEqual(['Continue on another provider', 'Continue with Codex', '—'])
-  expect(labels(items)[4]).toBe('Auto-resume at a usage limit')
-})
-
-it('hides Continue with when every other provider is limited', () => {
-  state.usage = [
-    {
-      provider: 'codex',
-      window: 'five_hour',
-      usedPercent: 100,
-      status: 'limited',
-      updatedAt: Date.now(),
-      resetsAt: Date.now() + 3_600_000,
-    },
-  ]
-  render({ limited: true })
-  expect(labels(state.menus[0]!.items).some((label) => String(label).startsWith('Continue'))).toBe(false)
-})
-
-it('choosing Continue with switches the thread to that provider and then tries again', async () => {
-  render({ limited: true })
-  const item = state.menus[0]!.items.find((entry) => entry.key === 'continue-codex')
-  item.onSelect()
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  const configure = state.calls.find((call) => call[0] === 'agent.configure')!
-  expect(configure.slice(0, 2)).toEqual(['agent.configure', 's'])
-  expect(configure[2]).toMatchObject({ provider: 'codex', model: 'gpt-x', access: 'full', autoFallback: true })
-  expect(state.calls.map((call) => call[0]).filter((name) => /configure|retryLimitNow/.test(String(name)))).toEqual([
-    'agent.configure',
-    'agent.retryLimitNow',
-  ])
+  expect(labels(state.menus[0]!.items)[1]).toBe('Auto-resume at a usage limit')
 })
 
 // A limit never moves a thread to another subscription login on its own (provider terms); only API-key logins, which

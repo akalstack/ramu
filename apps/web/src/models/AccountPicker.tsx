@@ -103,31 +103,34 @@ export function AccountList({
 }) {
   useLanguage()
   const items: MenuEntry[] = [
-    ...choices.order.map((id) => {
-      const line = choices.line(id)
-      const limited = choices.usage(id)?.limited
-      return {
-        key: id,
-        selected: !choices.undecided && id === choices.current,
-        label: (
-          <>
-            <LoginBadge badge={choices.badge(id)} size={16} />
-            <span className="grow flex-1 min-w-0 text-left">
-              <span className="block truncate">{choices.name(id)}</span>
-              {line && (
-                <span className={`block truncate text-caption ${limited ? 'text-need' : 'text-muted-foreground'}`}>
-                  {line}
-                </span>
-              )}
-            </span>
-            {!choices.undecided && id === choices.current && <Check size={13} />}
-          </>
-        ),
-        onSelect: () => {
-          if (choices.undecided || id !== choices.current) onChange({ ...settings, accountId: id })
-        },
-      }
-    }),
+    ...choices.order
+      // The logins at their limit come last, so the first one is a login with room.
+      .toSorted((a, b) => Number(!!choices.usage(a)?.limited) - Number(!!choices.usage(b)?.limited))
+      .map((id) => {
+        const line = choices.line(id)
+        const limited = choices.usage(id)?.limited
+        return {
+          key: id,
+          selected: !choices.undecided && id === choices.current,
+          label: (
+            <>
+              <LoginBadge badge={choices.badge(id)} size={16} />
+              <span className="grow flex-1 min-w-0 text-left">
+                <span className="block truncate">{choices.name(id)}</span>
+                {line && (
+                  <span className={`block truncate text-caption ${limited ? 'text-need' : 'text-muted-foreground'}`}>
+                    {line}
+                  </span>
+                )}
+              </span>
+              {!choices.undecided && id === choices.current && <Check size={13} />}
+            </>
+          ),
+          onSelect: () => {
+            if (choices.undecided || id !== choices.current) onChange({ ...settings, accountId: id })
+          },
+        }
+      }),
     { key: 'sep', separator: true as const },
     {
       key: 'settings',

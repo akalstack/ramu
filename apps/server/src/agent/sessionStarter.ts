@@ -142,7 +142,7 @@ export class SessionStarter {
     // Every new thread passes the same check, whoever starts it: the composer, a routine, an agent or another host.
     await this.host.validateSettings(settings)
     const started = await this.startRouted(taskId, scope, prompt, settings, attachments, from, messageId)
-    if (route) this.host.noteRoute(started.id, requested, settings, route.reason)
+    if (route) this.host.noteRoute(started.id, requested, settings, route)
     return started
   }
 

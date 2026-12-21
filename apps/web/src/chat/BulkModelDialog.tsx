@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { CAPABILITIES } from '@ramu/contracts'
 import {
   buildBulkUndoItems,
@@ -14,7 +14,6 @@ import {
   previewBulkModelItem,
   sameBulkModelChoice,
   summarizeBulkModelResults,
-  type BulkLoginMove,
   type BulkModelChoice,
   type BulkModelExecutionItem,
   type BulkModelItemResult,
@@ -55,14 +54,7 @@ import {
 } from '../views/agent/components/HostModelBar'
 
 export type BulkModelDialogTarget =
-  | {
-      kind: 'chat'
-      hostId: string
-      task: Task
-      /** Opens with only these threads ticked and set to the chat's login. */
-      move?: BulkLoginMove
-    }
-  | { kind: 'selection'; items: { hostId: string; task: Task }[] }
+  { kind: 'chat'; hostId: string; task: Task } | { kind: 'selection'; items: { hostId: string; task: Task }[] }
 
 interface HostRuntimeInfo {
   online: boolean
@@ -151,8 +143,7 @@ export function BulkModelDialog({ target, onClose }: { target: BulkModelDialogTa
   const [scope, setScope] = useState<BulkModelScope>('chat-and-threads')
   const [targets, setTargets] = useState<Map<string, AgentSettings>>(() => new Map())
   const [setAll, setSetAll] = useState<AgentSettings | null>(null)
-  /** Rows ticked or unticked by hand, against how the dialog opened them. */
-  const [flipped, setFlipped] = useState<Set<string>>(() => new Set())
+  const [unticked, setUnticked] = useState<Set<string>>(() => new Set())
   const [hostInfo, setHostInfo] = useState<Map<string, HostRuntimeInfo>>(() => new Map())
   const [loading, setLoading] = useState(true)
   const [applying, setApplying] = useState(false)
@@ -162,12 +153,6 @@ export function BulkModelDialog({ target, onClose }: { target: BulkModelDialogTa
   const [error, setError] = useState<string | null>(null)
 
   const primaryHostId = target.kind === 'chat' ? target.hostId : (target.items[0]?.hostId ?? ownHostId())
-
-  const move = target.kind === 'chat' ? target.move : undefined
-  const opensTicked = useCallback(
-    (key: string) => !move || move.taskIds.some((taskId) => itemKey(primaryHostId, taskId) === key),
-    [move, primaryHostId],
-  )
 
   // Picked threads that are done are left out; the line under the title says how many.
   const selection = useMemo(
@@ -251,20 +236,6 @@ export function BulkModelDialog({ target, onClose }: { target: BulkModelDialogTa
     ).then((entries) => {
       if (!alive) return
       setHostInfo(new Map(entries))
-      const info = new Map(entries).get(primaryHostId)
-      if (move && info)
-        setTargets(
-          (current) =>
-            new Map([
-              ...move.taskIds.flatMap((taskId) => {
-                const settings = info.sessionsByTask.get(taskId)?.settings ?? info.parkedByTask.get(taskId)?.settings
-                return settings
-                  ? [[itemKey(primaryHostId, taskId), { ...settings, accountId: move.accountId }] as const]
-                  : []
-              }),
-              ...current,
-            ]),
-        )
       setLoading(false)
     })
     return () => {
@@ -310,10 +281,10 @@ export function BulkModelDialog({ target, onClose }: { target: BulkModelDialogTa
           online,
           preview,
           editable,
-          ticked: editable && opensTicked(key) !== flipped.has(key),
+          ticked: editable && !unticked.has(key),
         }
       }),
-    [scopedItems, hostInfo, computers, targets, opensTicked, flipped],
+    [scopedItems, hostInfo, computers, targets, unticked],
   )
 
   // "Set all to…" starts from what the chat (or the first item) runs now.
@@ -358,10 +329,10 @@ export function BulkModelDialog({ target, onClose }: { target: BulkModelDialogTa
       return next
     })
   const toggle = (keys: readonly string[], on: boolean) =>
-    setFlipped((current) => {
+    setUnticked((current) => {
       const next = new Set(current)
       for (const key of keys) {
-        if (on === opensTicked(key)) next.delete(key)
+        if (on) next.delete(key)
         else next.add(key)
       }
       return next
