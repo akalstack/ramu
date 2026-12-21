@@ -1,5 +1,5 @@
 import { View } from 'react-native'
-import { Pause, Play, X } from '../icons'
+import { Pause, Play, Trash2 } from '../icons'
 import type { ChatGoal } from '@ramu/shared/types'
 import { goalContinues, goalReason, isUserPaused } from '@ramu/shared/chat/goalHold'
 import { font, space } from '../theme'
@@ -81,7 +81,7 @@ export function GoalSheet({
             onPress={onToggle}
           />
         ) : null}
-        {onClear ? <Button kind="destructive" icon={X} title={say('Clear goal')} onPress={onClear} /> : null}
+        {onClear ? <Button kind="destructive" icon={Trash2} title={say('Clear goal')} onPress={onClear} /> : null}
       </View>
     </View>
   )

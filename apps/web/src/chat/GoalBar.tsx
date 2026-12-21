@@ -1,9 +1,9 @@
 import { TOOL_DISCLOSURE_PANEL_CLASS, WORK_ROW_TAG_CLASS } from '../views/agent/styles'
 import { StatusGlyph } from '@/components/status-glyph'
-import type { StatusKind } from '@ramu/shared/tokens'
 import { GoalLoopLine } from './GoalLoopLine'
 import { useState } from 'react'
-import { ChevronRight, CircleAlert, CirclePause, Clock3, Pause, Play, Target, X } from '@/icons'
+import { cn } from 'cn'
+import { ChevronRight, CircleAlert, CirclePause, Clock3, Pause, Play, Target, Trash2, X } from '@/icons'
 import { ChatActivityButton } from './ChatActivity'
 import { Button } from '@/components/desktop-button'
 import { ClampedText } from '@/components/clamped-text'
@@ -13,97 +13,79 @@ import { goalNoteCopy, type GoalChange, type GoalChangeType } from '@ramu/shared
 import { t, useLanguage } from '../i18n'
 import { Dialog } from '../Menu'
 import { resumeTime } from '../models/limitCopy'
-import { goalContinues, goalIdle, goalReason, goalState, isLimitHold } from '@ramu/shared/chat/goalHold'
-import { goalLabel } from './goalLabels'
+import { goalContinues, goalReason, isLimitHold } from '@ramu/shared/chat/goalHold'
 
-/** A goal's state as the one status glyph: done, waiting on you (a turn limit), paused, blocked or waiting, or running. */
-const goalGlyph = (goal: ChatGoal, waitingOnThreads: boolean): StatusKind => {
-  const state = goalState(goal)
-  if ((waitingOnThreads && state !== 'completed') || goalIdle(goal)) return 'idle'
-  return state === 'completed'
-    ? 'done'
-    : state === 'turn-limit'
-      ? 'needs-you'
-      : state === 'paused' || state === 'blocked' || state === 'limit'
-        ? 'idle'
-        : 'running'
-}
-
-function GoalDetails({ goal }: { goal: ChatGoal }) {
+/** Everything a goal says beside its state: its objective, why it stands where it does and how far its loop is. */
+function GoalDetails({ goal, whole = false }: { goal: ChatGoal; whole?: boolean }) {
   const reason = goalReason(goal.reason)
+  // In the transcript an objective of thousands of characters is held to six lines; a popover scrolls it whole.
+  const text = (value: string, className: string) =>
+    whole ? (
+      <p className={cn('m-0 whitespace-pre-wrap [overflow-wrap:anywhere] select-text', className)}>{value}</p>
+    ) : (
+      <ClampedText text={value} className={className} />
+    )
   return (
-    <div className="goal-details flex flex-col gap-1.5 pl-[22px]">
-      {/* An objective runs to thousands of characters: six lines keep the state and limit below in view. */}
-      <ClampedText text={goal.objective} className="goal-objective-full text-foreground" />
-      {reason && <ClampedText text={reason} className="goal-reason text-muted-foreground" />}
+    <div className="goal-details flex flex-col gap-1.5">
+      {text(goal.objective, 'goal-objective-full text-foreground')}
+      {reason && text(reason, 'goal-reason text-muted-foreground')}
       {goal.resumedBy && goal.status !== 'completed' && (
         <span className="text-caption text-muted-foreground [overflow-wrap:anywhere]">
           {t('Resumed by “{0}”', { '0': goal.resumedBy.title })}
         </span>
       )}
       {goal.status !== 'completed' && <GoalLoopLine goal={goal} />}
-      <span className="goal-meta flex flex-wrap items-center gap-x-1.5 text-muted-foreground text-caption">
-        {isLimitHold(goal) && goal.retryAt ? ` · ${t('Resumes around {0}', { '0': resumeTime(goal.retryAt) })}` : ''}
-      </span>
+      {isLimitHold(goal) && goal.retryAt && (
+        <span className="goal-meta text-caption text-muted-foreground">
+          {t('Resumes around {0}', { '0': resumeTime(goal.retryAt) })}
+        </span>
+      )}
     </div>
   )
 }
 
 /**
- * The thread's goal in full, under the goal strip (⌘\\): its state, the objective, why it stands where it does, its
- * and Pause or Resume and Clear.
+ * The thread's goal in full, under its row in the summary (⌘\\), which already names its state: the objective, why it
+ * stands where it does, and Pause or Resume. Clear goal sits apart from them, since it ends the goal.
  */
 export function GoalPanel({
   goal,
   onControl,
   readOnly = false,
-  waitingOnThreads = false,
 }: {
   readOnly?: boolean
   goal: ChatGoal
-  /** Blocked only while threads its agent started run: nothing for the person to answer. */
-  waitingOnThreads?: boolean
   onControl: (action: 'pause' | 'resume' | 'clear') => void
-  /** Sets how many automatic turns this goal may take: a number, null for none, or `default` for Settings'. */
 }) {
   useLanguage()
   // Clearing ends what may be hours of automatic work and cannot be undone, so it is confirmed.
   const [clearing, setClearing] = useState(false)
   const active = goalContinues(goal)
   return (
-    <div
-      className="goal-panel flex min-w-0 flex-col gap-1"
-      data-status={waitingOnThreads || goalIdle(goal) ? 'waiting' : goalState(goal)}
-      aria-label={t('Thread goal')}
-    >
-      <div className="flex min-w-0 items-center gap-2">
-        <StatusGlyph status={goalGlyph(goal, waitingOnThreads)} label={null} className="goal-icon" />
-        <strong className="goal-status min-w-0 flex-1 truncate font-medium text-foreground">
-          {t(waitingOnThreads ? 'Waiting on threads' : goalIdle(goal) ? 'Waiting' : goalLabel(goal))}
-        </strong>
+    <div className="goal-panel flex min-h-0 min-w-0 flex-col" aria-label={t('Thread goal')}>
+      <div className="min-h-0 overflow-y-auto px-4 py-3">
+        <GoalDetails goal={goal} whole />
+      </div>
+      <div className="flex flex-none items-center gap-1 border-t border-(--line) p-2">
         {goal.status !== 'completed' && (
           <Button
             disabled={readOnly}
             variant="ghost"
-            size="icon-xs"
-            className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon flex-none justify-center p-0 size-(--action-compact) goal-action [&:hover:not(:disabled)]:text-foreground rounded-(--radius-s)"
-            aria-label={active ? t('Pause goal') : t('Resume goal')}
-            title={active ? t('Pause goal') : t('Resume goal')}
+            className="px-2 text-foreground"
             onClick={() => onControl(active ? 'pause' : 'resume')}
           >
-            {active ? <Pause size={14} /> : <Play size={14} />}
+            {active ? <Pause /> : <Play />}
+            {active ? t('Pause goal') : t('Resume goal')}
           </Button>
         )}
         <Button
           disabled={readOnly}
           variant="ghost"
-          size="icon-xs"
-          className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon flex-none justify-center p-0 size-(--action-compact) goal-action [&:hover:not(:disabled)]:text-foreground rounded-(--radius-s)"
-          aria-label={t('Clear goal')}
-          title={t('Clear goal')}
+          className="ml-auto px-2 hover:text-bad"
           onClick={() => setClearing(true)}
         >
-          <X size={14} />
+          <Trash2 />
+          {t('Clear goal')}
         </Button>
       </div>
       {clearing && (
@@ -119,12 +101,11 @@ export function GoalPanel({
         >
           <p className="m-0">
             {t(
-              'The thread stops working toward it on its own. Its messages and changes stay; start another with /goal.',
+              'A turn already running finishes, then the thread stops working toward it. Its messages and changes stay.',
             )}
           </p>
         </Dialog>
       )}
-      <GoalDetails goal={goal} />
     </div>
   )
 }

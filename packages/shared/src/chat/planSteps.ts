@@ -13,3 +13,15 @@ export const PLAN_STEPS: Record<PlanStatus, { glyph: StatusKind; label: string }
 
 export const planDone = (entries: readonly { status: string }[]) =>
   entries.filter((entry) => entry.status === 'completed').length
+
+/**
+ * How far an unfinished plan is, for the thread's summary: the steps done, how many there are, and the one under way
+ * (or next). Null without a plan and once every step is done, when there is nothing left to follow.
+ */
+export function planProgress(
+  entries: readonly { content: string; status: PlanStatus }[] | null | undefined,
+): { done: number; total: number; step: string } | null {
+  const current =
+    entries?.find((entry) => entry.status === 'in_progress') ?? entries?.find((entry) => entry.status === 'pending')
+  return entries && current ? { done: planDone(entries), total: entries.length, step: current.content } : null
+}

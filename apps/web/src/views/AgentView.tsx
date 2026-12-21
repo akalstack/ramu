@@ -420,10 +420,10 @@ export const AgentView = memo(function AgentView({
   // A done thread's goal is paused with it; its bar shows again when the thread is reopened.
   const doneNote = !!threadDoneAt && !viewOnly && !threadArchived
   const liveGoal = goal && goal.status !== 'completed' && !threadDoneAt ? goal : null
-  // The header's goal chip: an open goal, or one that just completed, for a moment.
+  // The summary's goal row: an open goal, or one that just completed, for a moment.
   const shownGoal = useShownGoal(goal, !!threadDoneAt)
   const [goalOpen, setGoalOpen] = useState(false)
-  // The goal chip lives in the summary card, so opening the goal opens the card that holds it.
+  // The goal's row lives in the summary card, so opening the goal opens the card that holds it.
   const toggleGoal = useCallback(
     () =>
       setGoalOpen((current) => {
@@ -748,6 +748,14 @@ export const AgentView = memo(function AgentView({
     applyNow: busyAgent || !!providerWait,
   })
   const context = useContextUsage(view.sessionId)
+  const plan = useMemo(
+    () =>
+      events.findLast(
+        (event): event is Extract<AgentEvent, { kind: 'plan' }> =>
+          event.kind === 'plan' && !('agentId' in event && event.agentId),
+      )?.entries ?? null,
+    [events],
+  )
   const threadCost = useThreadCost(view.sessionId, lastResult)
   const [continueHost, setContinueHost] = useState<string | null>(null)
   const { continuing, confirmContinue, setConfirmContinue, continueInNewChat, canUseWorktree } = useContinueInNewChat({
@@ -1181,7 +1189,10 @@ export const AgentView = memo(function AgentView({
     host.invoke('agent.forgetPermission', view.sessionId, requestId, scope).then(() => undefined),
   )
   const onStopTask = useHandler(runStopTask)
-  const onOpenGoal = useHandler(() => setGoalOpen(true))
+  const onOpenGoal = useHandler(() => {
+    setSummaryPane(true)
+    setGoalOpen(true)
+  })
   const onOpenQuestion = useHandler(openQuestion)
   const onReviewAccess = useHandler(() => setMcpOpen(true))
   const onEditMessage = useHandler(editMessage)
@@ -1495,6 +1506,7 @@ export const AgentView = memo(function AgentView({
                   />
                 )
               }
+              plan={threadDoneAt ? null : plan}
               sessionId={view.sessionId}
               cost={threadCost}
               settings={session?.settings}

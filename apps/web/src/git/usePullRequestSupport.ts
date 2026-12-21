@@ -25,3 +25,15 @@ export function useAnyPullRequestSupport(taskId: string, repoIds: string[]) {
     combine: (results) => results.some((result) => result.data?.availability === 'ready'),
   })
 }
+
+/** How many of a pull request's checks failed, from the same read as above; null until it is known. */
+export function useFailedChecks(
+  taskId: string,
+  pullRequest: { repoId: string; number: number; checks?: string } | null | undefined,
+) {
+  const host = useHost().id
+  const failed = pullRequest?.checks === 'failure'
+  const { data } = useQuery(options(host, taskId, pullRequest?.repoId ?? '', null, failed))
+  if (!failed || data?.pullRequest?.number !== pullRequest.number) return null
+  return data.pullRequest.checks.filter((check) => check.state === 'failure').length || null
+}

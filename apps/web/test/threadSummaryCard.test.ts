@@ -1,0 +1,209 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { createElement, Fragment } from 'react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { ChatGoal } from '@ramu/shared/types'
+
+const state = vi.hoisted(() => ({
+  task: {} as Record<string, unknown>,
+  others: [] as Record<string, unknown>[],
+  changes: { count: 0, added: 0, removed: 0, branch: 'main' as string | null, statuses: [] },
+  sources: [] as { key: string; kind: string; label: string; count: number }[],
+  pages: [] as Record<string, unknown>[],
+  viewOnly: false,
+  openTask: vi.fn(),
+  openView: vi.fn(),
+}))
+vi.mock('../src/ipc', () => ({ bridge: {}, invoke: vi.fn(), ramu: {} }))
+vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'h', invoke: vi.fn() }) }))
+vi.mock('../src/workspace/workspace', () => ({
+  useWorkspace: () => {
+    const tasks = [state.task, ...state.others]
+    return {
+      tasks,
+      task: (id: string) => tasks.find((task) => task.id === id),
+      projectOf: () => ({ name: 'parcel-desk' }),
+      bindings: { t: [{ repoId: 'r', setupState: 'ready' }] },
+      openTask: state.openTask,
+      openView: state.openView,
+    }
+  },
+}))
+vi.mock('../src/composer/useViewOnly', () => ({ useViewOnly: () => state.viewOnly }))
+vi.mock('../src/git/PullRequestsPage', () => ({ showPullRequest: vi.fn() }))
+vi.mock('../src/git/CommitPushButton', () => ({
+  CommitPushButton: () => (state.changes.count ? createElement('button', null, 'Commit & Push') : null),
+}))
+vi.mock('../src/git/useGitChangeCount', () => ({
+  useGitChanges: () => state.changes,
+  useGitChangeCount: () => state.changes.count,
+}))
+vi.mock('../src/git/usePullRequestSupport', () => ({ useFailedChecks: () => 2 }))
+vi.mock('../src/workspace/useSourceCalls', () => ({ useSourceGroups: () => state.sources }))
+vi.mock('../src/pages/pageIndex', () => ({
+  usePageIndex: () => ({ pages: new Map(state.pages.map((page) => [page.id, page])), loaded: true }),
+}))
+
+const { SummaryPane } = await import('../src/workspace/ThreadSummary')
+const { InSummary } = await import('../src/workspace/summarySlot')
+const { GoalChip } = await import('../src/chat/GoalChip')
+const { ThreadProgressRow, ThreadResults } = await import('../src/views/agent/components/SummaryRows')
+
+const goal = (patch: Partial<ChatGoal> = {}): ChatGoal => ({
+  id: 'g',
+  objective: 'Labels print',
+  status: 'active',
+  turns: 1,
+  reason: '',
+  updatedAt: 1,
+  ...patch,
+})
+const plan = [
+  { content: 'Find it', status: 'completed' as const, priority: 'low' as const },
+  { content: 'Run the tests', status: 'in_progress' as const, priority: 'low' as const },
+]
+const origin = { taskId: 't', groupId: 'g' }
+const page = (id: string, sessionId: string) => ({
+  id,
+  title: `Page ${id}`,
+  icon: '📦',
+  sessionId,
+  changedAt: Number(id),
+})
+
+/** The card with what the chat draws into it. */
+async function show(shownGoal: ChatGoal | null = null, busy = false) {
+  const slot = (name: Parameters<typeof InSummary>[0]['slot'], child: React.ReactNode) =>
+    createElement(InSummary, { key: name, slot: name, shown: !!child, children: child })
+  await act(async () => {
+    render(
+      createElement(
+        Fragment,
+        null,
+        createElement(SummaryPane, { taskId: 't' }),
+        // Not in the card's order: the card decides it.
+        slot('results', createElement(ThreadResults, { sessionId: 's', taskId: 't' })),
+        slot('progress', busy && createElement(ThreadProgressRow, { entries: plan })),
+        slot(
+          'goal',
+          shownGoal &&
+            createElement(GoalChip, { goal: shownGoal, open: false, onOpenChange: vi.fn(), onControl: vi.fn() }),
+        ),
+        slot('agent', createElement('p', null, 'Opus 5.5')),
+      ),
+    )
+  })
+}
+const rows = () =>
+  [...document.querySelectorAll('[data-summary-row]')]
+    .filter((slot) => slot.childElementCount)
+    .map((slot) => slot.getAttribute('data-summary-row'))
+const text = (name: string) => document.querySelector(`[data-summary-row="${name}"]`)!.textContent
+
+beforeEach(() => {
+  Object.assign(state, {
+    task: { id: 't', title: 'Tidy labels', status: 'running' },
+    others: [],
+    changes: { count: 0, added: 0, removed: 0, branch: 'main', statuses: [] },
+    sources: [],
+    pages: [],
+    viewOnly: false,
+  })
+  state.openTask.mockReset()
+  state.openView.mockReset()
+})
+afterEach(cleanup)
+
+function everything() {
+  Object.assign(state.task, {
+    pullRequest: { repoId: 'r', number: 241, title: 'Tidy', url: 'u', state: 'open', draft: false, checks: 'failure' },
+  })
+  state.others = [
+    { id: 'c', title: 'Finished', status: 'idle', doneAt: 5, startedFrom: origin, createdAt: 1 },
+    { id: 'a', title: 'Working', status: 'running', startedFrom: origin, createdAt: 2 },
+    { id: 'b', title: 'Asks', status: 'needs-input', startedFrom: origin, createdAt: 3 },
+  ]
+  state.changes = { count: 4, added: 108_644, removed: 1_944, branch: 'ramu/pull-request-views', statuses: [] }
+  state.sources = [
+    { key: 'linear', kind: 'connector', label: 'Linear', count: 3 },
+    { key: 'figma', kind: 'connector', label: 'Figma', count: 2 },
+  ]
+  state.pages = [page('1', 's'), page('2', 'other'), page('3', 's'), page('4', 's'), page('5', 's')]
+}
+
+it('shows a new thread as little more than its agent', async () => {
+  await show()
+  expect(rows()).toEqual(['agent'])
+  expect(screen.queryByText('No changes')).toBeNull()
+  expect(screen.queryByText('Add a source')).toBeNull()
+})
+
+it('shows everything in order: now, what came of it, then where it belongs', async () => {
+  everything()
+  await show(goal(), true)
+  expect(rows()).toEqual([
+    ...['agent', 'goal', 'progress'],
+    ...['changes', 'pull-request', 'commit', 'results'],
+    ...['threads', 'sources'],
+  ])
+  expect(document.querySelector('aside h3')).toBeNull()
+  expect(text('progress')).toBe('1 of 2Run the tests')
+})
+
+it('keeps the end of a long branch and shortens large counts, with both whole on hover', async () => {
+  everything()
+  await show()
+  expect(text('changes')).toBe('pull-request-views+108.6k−1,944')
+  expect(screen.getByTitle('parcel-desk · ramu/pull-request-views')).toBeTruthy()
+  expect(screen.getByTitle('108,644 lines added, 1,944 lines removed')).toBeTruthy()
+})
+
+it('says how the checks went beside the pull request’s state', async () => {
+  everything()
+  await show()
+  expect(text('pull-request')).toBe('#241 Tidy2Open')
+  expect(screen.getByTitle('2 failing')).toBeTruthy()
+})
+
+it('lists the latest three results of this thread, and the rest behind View all', async () => {
+  everything()
+  await show()
+  const titles = () => screen.queryAllByRole('button', { name: /^Page/ }).map((button) => button.textContent)
+  expect(titles()).toEqual(['📦Page 5', '📦Page 4', '📦Page 3'])
+  fireEvent.click(screen.getByRole('button', { name: /^View all.*4$/ }))
+  expect(titles()).toHaveLength(4)
+  fireEvent.click(screen.getByRole('button', { name: /Page 5/ }))
+  expect(state.openView).toHaveBeenCalledWith('t', { kind: 'artifact', artifactId: '5', title: 'Page 5' })
+})
+
+it('lists started threads that are not done, those that need the person first', async () => {
+  everything()
+  state.pages = []
+  await show()
+  expect(text('threads')).toBe('AsksWorkingView all1 working · 1 needs you · 1 done')
+  fireEvent.click(screen.getByRole('button', { name: /Asks$/ }))
+  expect(state.openTask).toHaveBeenCalledWith('b')
+  fireEvent.click(screen.getByRole('button', { name: /^View all/ }))
+  expect(text('threads')).toBe('AsksWorkingFinishedShow less')
+})
+
+it('folds the sources to their count, with the way to add one inside', async () => {
+  everything()
+  await show()
+  expect(text('sources')).toBe('Sources · 2')
+  fireEvent.click(screen.getByRole('button', { name: /^Sources/ }))
+  expect(text('sources')).toBe('Sources · 2Linear3Figma2Add a source')
+})
+
+it('keeps a paused goal in its place with its state', async () => {
+  await show(goal({ status: 'paused', pausedBy: 'user' }))
+  expect(rows()).toEqual(['agent', 'goal'])
+  expect(text('goal')).toBe('Labels printPaused')
+})
+
+it('leaves out Commit & Push for a viewer and keeps the rest', async () => {
+  everything()
+  state.viewOnly = true
+  await show(goal())
+  expect(rows()).toEqual(['agent', 'goal', 'changes', 'pull-request', 'results', 'threads', 'sources'])
+})
