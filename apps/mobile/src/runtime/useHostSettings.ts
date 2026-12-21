@@ -260,8 +260,7 @@ export function useHostSettings(computerId: string, only = false) {
           storeRef.current.computers.find((computer) => computer.id === id)?.name ?? id,
           error,
           sayRef.current,
-        ) ??
-          (error instanceof Error ? error.message : String(error)),
+        ) ?? (error instanceof Error ? error.message : String(error)),
       ),
     )
   return {
