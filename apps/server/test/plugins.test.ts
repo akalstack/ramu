@@ -227,6 +227,9 @@ describe('plugin index and trust', () => {
     })
     expect(listings.find((listing) => listing.name === 'unpinned')?.refusal).toMatch(/not pinned/)
     expect(listings.find((listing) => listing.name === 'vercel')?.category).toBe('deploy')
+    // The commit Install would review, so an app can keep a review for as long as it stays the same.
+    for (const name of ['vercel', 'fly-cli'])
+      expect(listings.find((listing) => listing.name === name)?.commit).toBe((await plugins.review(name)).source.commit)
   })
 
   it('refuses an index whose commit is not signed by the pinned key', async () => {
@@ -314,6 +317,17 @@ describe('installing', () => {
     expect(connections.map((entry) => entry.name)).toEqual(['vercel'])
     expect(plugins.routineTemplates().map((entry) => entry.template.id)).toEqual(['weekly-usage'])
     expect(connectors.available().find((entry) => entry.name === 'vercel')?.added).toBe(true)
+  })
+
+  it('asks to open the review again when a newer index took the place of what it read', async () => {
+    if (!haveKeys) return
+    const { plugins } = setup()
+    const review = await plugins.review('vercel')
+    write(join(index, 'NOTES.md'), 'Newer index')
+    commit(index, 'notes')
+    await plugins.listings(true)
+    await expect(plugins.confirm(review.id)).rejects.toThrow('This review expired. Open it again.')
+    expect((await plugins.confirm((await plugins.review('vercel')).id)).name).toBe('vercel')
   })
 
   it('asks a second time before installing a community plugin', async () => {

@@ -58,7 +58,8 @@ describe('Claude Code plugins', () => {
       ['beta', false],
     ])
     expect(market?.plugins[1]?.command).toBe('claude plugin install beta@claude-plugins-official')
-    expect(read.addRamu?.command).toBe('claude plugin marketplace add akalstack/ramu-plugins')
+    // Browse has no offer to add Ramu's own index as a marketplace: Ramu lists those plugins itself.
+    expect(read).not.toHaveProperty('addRamu')
   })
 
   it('answers empty for a login with no plugin files', async () => {
@@ -70,8 +71,6 @@ describe('Claude Code plugins', () => {
   it('passes on only well-formed names', () => {
     expect(claudeCodeArgs({ kind: 'install', id: 'x@y' })).toEqual(['plugin', 'install', 'x@y'])
     expect(claudeCodeArgs({ kind: 'install', id: '--scope@y' })).toBeNull()
-    expect(claudeCodeArgs({ kind: 'marketplace-add', source: '-x/y' })).toBeNull()
-    expect(claudeCodeArgs({ kind: 'marketplace-add', source: 'https://evil.example/x' })).toBeNull()
   })
 
   it('runs the command it shows, with the login environment, on a stand-in binary', async () => {

@@ -308,11 +308,12 @@ export class PluginService {
   /** Every plugin the index lists, as Browse shows it; read from the network at most hourly. */
   async listings(fresh = false): Promise<PluginListing[]> {
     const snapshot = await this.index.read({ fresh })
-    return snapshot.entries.map((entry) => this.listing(entry))
+    return snapshot.entries.map((entry) => this.listing(entry, snapshot))
   }
 
-  private listing(entry: IndexEntry): PluginListing {
+  private listing(entry: IndexEntry, snapshot: IndexSnapshot): PluginListing {
     const fields = entryFields(entry)
+    const location = entryLocation(entry.source)
     const author = entry.author?.name ?? null
     return {
       name: entry.name,
@@ -326,13 +327,15 @@ export class PluginService {
       adds: fields.adds,
       refusal: entryRefusal(entry),
       installed: !!this.byName(entry.name),
+      commit: location.kind === 'index' ? snapshot.commit : location.commit,
     }
   }
 
   /** A listed plugin from the last index read, without fetching, for suggestion cards. */
   cachedListing(name: string): PluginListing | null {
-    const entry = this.index.cached()?.entries.find((candidate) => candidate.name === name)
-    return entry ? this.listing(entry) : null
+    const snapshot = this.index.cached()
+    const entry = snapshot?.entries.find((candidate) => candidate.name === name)
+    return snapshot && entry ? this.listing(entry, snapshot) : null
   }
 
   /** Plugins whose index entry matches the words, best first, for the agent's plugin_search. */
@@ -366,7 +369,7 @@ export class PluginService {
     if (!snapshot) return []
     const offered = new Set(this.state().offered?.[projectId] ?? [])
     const listings = snapshot.entries.map((entry) => ({
-      ...this.listing(entry),
+      ...this.listing(entry, snapshot),
       signals: entryFields(entry).signals,
     }))
     const found = pluginSignals(files, listings).filter(
@@ -591,7 +594,9 @@ export class PluginService {
    */
   async confirm(reviewId: string, options: { community?: boolean } = {}): Promise<InstalledPlugin> {
     const staged = this.staged.get(reviewId)
-    if (!staged || staged.expires < Date.now()) throw new Error('This review expired. Open it again.')
+    // A newer index takes the place of the clone an official plugin was reviewed from.
+    if (!staged || staged.expires < Date.now() || !existsSync(staged.contents.dir))
+      throw new Error('This review expired. Open it again.')
     const review = this.toReview(staged)
     if (review.extraConfirm && !options.community)
       throw new Error('This is a community plugin nobody reviewed. Confirm that you want it before installing.')

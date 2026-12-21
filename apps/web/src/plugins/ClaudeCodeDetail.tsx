@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { displayName } from '@ramu/shared/browseCatalog'
 import { claudeCodeAvailability, type ClaudeCodeInstalledPlugin } from '@ramu/shared/claudeCodePlugins'
-import type { PluginReview } from '@ramu/shared/plugins'
+import { shareAsk, type PluginReviews, type ReviewAsk } from '@ramu/shared/pluginReviews'
 import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
 import { Button } from '@/components/desktop-button'
 import { Switch } from '@/components/ui/switch'
@@ -26,13 +26,15 @@ const PART_ROWS = [
  */
 export function ClaudeCodeDetail({
   plugin,
+  reviews,
   onReview,
   onChanged,
   onClose,
 }: {
   plugin: ClaudeCodeInstalledPlugin
+  reviews: PluginReviews
   /** The permission screen for adding (or updating) the plugin for other providers. */
-  onReview: (review: PluginReview) => void
+  onReview: (ask: ReviewAsk) => void
   onChanged: () => void
   onClose: () => void
 }) {
@@ -201,12 +203,9 @@ export function ClaudeCodeDetail({
               <Button
                 size="sm"
                 disabled={busy}
-                onClick={() =>
-                  act(
-                    () => invoke('claudePlugins.review', plugin.id).then(onReview),
-                    () => {},
-                  )
-                }
+                onPointerEnter={() => reviews.ahead(shareAsk(plugin))}
+                onFocus={() => reviews.ahead(shareAsk(plugin))}
+                onClick={() => onReview(shareAsk(plugin))}
               >
                 {mirror ? t('Review update') : t('Use on other providers')}
               </Button>

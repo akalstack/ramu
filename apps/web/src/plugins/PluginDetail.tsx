@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { displayName, installedParts } from '@ramu/shared/browseCatalog'
-import { pluginAppliesIn, type InstalledPlugin, type PluginReview } from '@ramu/shared/plugins'
+import { pluginAppliesIn, type InstalledPlugin } from '@ramu/shared/plugins'
+import { updateAsk, type PluginReviews, type ReviewAsk } from '@ramu/shared/pluginReviews'
 import type { Project } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { Switch } from '@/components/ui/switch'
@@ -43,15 +44,17 @@ function SwitchLine({
 export function PluginDetail({
   plugin,
   projects,
+  reviews,
   onChanged,
   onReview,
   onClose,
 }: {
   plugin: InstalledPlugin
   projects: readonly Project[]
+  reviews: PluginReviews
   onChanged: (plugin: InstalledPlugin | null) => void
   /** An update's permission screen, opened from Update. */
-  onReview: (review: PluginReview) => void
+  onReview: (ask: ReviewAsk) => void
   onClose: () => void
 }) {
   useLanguage()
@@ -143,7 +146,9 @@ export function PluginDetail({
             <Button
               size="sm"
               disabled={busy !== null}
-              onClick={() => act('update', () => invoke('plugins.reviewUpdate', plugin.id), onReview)}
+              onPointerEnter={() => reviews.ahead(updateAsk(plugin))}
+              onFocus={() => reviews.ahead(updateAsk(plugin))}
+              onClick={() => onReview(updateAsk(plugin))}
             >
               {t('Review update')}
             </Button>

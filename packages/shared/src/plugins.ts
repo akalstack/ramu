@@ -546,6 +546,8 @@ export interface PluginListing {
   /** Why it can't be installed, such as a missing signing key. */
   refusal: string | null
   installed: boolean
+  /** The commit Install would review: the index's own, or the one its entry pins. Absent on older hosts. */
+  commit?: string | null
 }
 
 /** One install or update waiting for the person's decision, with everything the permission screen shows. */

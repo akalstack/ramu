@@ -11507,8 +11507,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Plugins Claude Code has on this host. Adding one runs the claude command shown, only when you click.':
     'Plugin yang dimiliki Claude Code di host ini. Menambahkan plugin menjalankan perintah claude yang ditampilkan, hanya saat Anda mengklik.',
   'Runs on this host:': 'Dijalankan di host ini:',
-  'Add marketplace': 'Tambah marketplace',
-  'Ramu plugins for Claude Code': 'Plugin Ramu untuk Claude Code',
+  'Reading its permissions…': 'Membaca izinnya…',
+  'You can continue once its permissions are shown.': 'Anda bisa melanjutkan setelah izinnya ditampilkan.',
   'Add it to give Codex, OpenCode, Cursor and Antigravity its skills and MCP servers.': 'Tambahkan agar Codex, OpenCode, Cursor, dan Antigravity mendapat skill dan server MCP-nya.',
   'Claude Code and other providers use the same files.': 'Claude Code dan provider lain memakai file yang sama.',
   'Claude Code keeps its own copy. These providers get the skills and servers above: {0}.': 'Claude Code tetap memakai salinannya sendiri. Provider ini mendapat skill dan server di atas: {0}.',
