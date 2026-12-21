@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import {
+  stateIsPullRequest,
   chatRowHost,
   derivedBranch,
   showsHost,
@@ -128,4 +129,13 @@ it('names the host on every chat row, as This host only for the lone local one',
   expect(chatRowHost({ name: 'nas', hostCount: 3 }, 'This host')).toBe('nas')
   expect(chatRowHost({ name: ' ', local: true, hostCount: 1 }, 'This host')).toBeNull()
   expect(chatRowHost({ hostCount: 1 }, 'This host')).toBeNull()
+})
+
+it("draws one pull request mark: the state icon when checks run or fail, else the row's own", () => {
+  const open = (checks: string) =>
+    threadRowState({ status: null, pullRequest: { state: 'open', stage: 'x', checks }, done: false })
+  expect(stateIsPullRequest(open('failure'))).toBe(true)
+  expect(stateIsPullRequest(open('pending'))).toBe(true)
+  expect(stateIsPullRequest(open('success'))).toBe(false)
+  expect(stateIsPullRequest(null)).toBe(false)
 })
