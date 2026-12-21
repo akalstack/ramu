@@ -7,6 +7,7 @@ import {
   moveName,
   startLimitLine,
   startMoveLine,
+  waitingThreadsLine,
   type StartLimit,
   type StartLine,
 } from '../src/chat/startLimit'
@@ -78,14 +79,15 @@ describe('a move to another model', () => {
 })
 
 describe('the words of a limited start', () => {
-  it('say until when, or which limit when no login can take it', () => {
-    expect(words(startLimitLine(limit('default', 'work'), '5-hour', '15:30'))).toBe('At its limit until 15:30')
-    expect(words(startLimitLine(limit('default', 'work'), '5-hour', null))).toBe('At its usage limit')
+  it('say which limit and when it resets', () => {
+    // The same whether or not a login has room: the button for that is beside the message box.
+    expect(words(startLimitLine(limit('default', 'work'), '5-hour', '15:30'))).toBe(
+      'Claude 5-hour limit reached, resets 15:30',
+    )
     expect(words(startLimitLine(limit('default'), 'weekly', 'Wed 09:00'))).toBe(
       'Claude weekly limit reached, resets Wed 09:00',
     )
     expect(words(startLimitLine(limit('default'), null, null))).toBe('Claude usage limit reached')
-    expect(words(startLimitLine(limit('default', 'work'), '5 jam', '15:30'), 'id')).toBe('Mencapai batas hingga 15:30')
   })
 
   it('name where it moved, by provider or by login where names show', () => {
@@ -98,5 +100,20 @@ describe('the words of a limited start', () => {
     expect(words(startMoveLine(same, '5-hour', null))).toBe('Moved to another login: Claude 5-hour limit reached')
     expect(words(limitMoveLabel(1, 'Work'))).toBe('Move to Work')
     expect(words(limitMoveLabel(3, null), 'id')).toBe('Pindahkan 3 thread ke login lain')
+  })
+})
+
+describe('the one line for threads waiting at a limit', () => {
+  const time = (at: number) => `${at}:30`
+  it('counts them and says until when', () => {
+    expect(words(waitingThreadsLine(3, [15, 15, 15], time))).toBe('3 threads are waiting at a limit until 15:30')
+    expect(words(waitingThreadsLine(2, [17, 15], time))).toBe('2 threads are waiting at a limit, the last until 17:30')
+    expect(words(waitingThreadsLine(1, [15], time))).toBe('1 thread is waiting at a limit until 15:30')
+    expect(words(waitingThreadsLine(3, [15, 15, 15], time), 'id')).toBe('3 thread menunggu di batas hingga 15:30')
+  })
+
+  it('gives no time while one is unknown', () => {
+    expect(words(waitingThreadsLine(2, [15, null], time))).toBe('2 threads are waiting at a limit')
+    expect(words(waitingThreadsLine(1, [null], time))).toBe('1 thread is waiting at a limit')
   })
 })

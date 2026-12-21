@@ -29,6 +29,8 @@ import {
   isOver,
   limitReason,
   nextStep,
+  fallbackRowState,
+  noFallbackOf,
   nextAccount,
   limitChoice,
   namesLogins,
@@ -39,6 +41,7 @@ import {
   planRoute,
   readingCounts,
   stepKey,
+  type NoFallbackReason,
   type RouteDecision,
   type RouteContext,
 } from '@ramu/shared/providers/routing'
@@ -49,6 +52,7 @@ import { LIMIT_CONTINUATION } from './providerWait'
 import { sameSettings } from './settings'
 import { startedByAgent } from './unstarted'
 import { allowedProviders, providerAllowed } from '@ramu/shared/startedThreads'
+import { effectiveAutoResume } from '@ramu/shared/chat/providerWait'
 import { bulkModelChoiceFromSettings } from '@ramu/shared/chat/bulkModelChange'
 import type { StartLimit, StartMove } from '@ramu/shared/chat/startLimit'
 import type { CatalogService } from './catalogService'
@@ -478,16 +482,25 @@ export class FallbackRouter {
     const routing = this.routing(s.settings, s.taskId)
     if (!routing) return { state: 'unknown' }
     const catalogs = await this.host.catalog()
+    const next = await this.nextSend(s, routing, catalogs)
     const wait = this.host.providerWait(id)
-    const choice =
-      wait && wait.cause !== 'network'
-        ? limitChoice(s.settings, this.startOrder(catalogs, routing.prefs, s.taskId), {
-            ...this.knownContext(routing, catalogs),
-            attempted: this.attempted.get(id),
-            attemptedAccounts: this.attemptedAccounts.get(id),
-          })
-        : null
-    return { ...(await this.nextSend(s, routing, catalogs)), ...(choice ? { choice } : {}) }
+    if (!wait || wait.cause === 'network') return next
+    const tried = { attempted: this.attempted.get(id), attemptedAccounts: this.attemptedAccounts.get(id) }
+    const context = { ...this.knownContext(routing, catalogs), ...tried }
+    const choice = limitChoice(s.settings, this.startOrder(catalogs, routing.prefs, s.taskId), context)
+    const noFallback =
+      next.state === 'switch'
+        ? null
+        : this.noFallback(
+            s.settings,
+            this.limitOrder(catalogs, routing.prefs, s.taskId, !this.host.unsent(id)),
+            context,
+            {
+              autoResume: effectiveAutoResume(s.settings, routing.prefs.fallback).value,
+              refused: !!wait.reason,
+            },
+          )
+    return { ...next, ...(choice ? { choice } : {}), ...(noFallback ? { noFallback } : {}) }
   }
 
   private async nextSend(
@@ -644,6 +657,31 @@ export class FallbackRouter {
     return order.filter((step) => providerAllowed(allowed, step.provider))
   }
 
+  /** The rows a thread may move to at a limit, and whether the allowed providers for started threads left some out. */
+  private limitOrder(catalogs: ProviderCatalog[], prefs: AppPreferences, taskId: string, begun: boolean) {
+    const all = this.orderOf(catalogs, prefs)
+    const rows = begun ? all : this.startOrder(catalogs, prefs, taskId)
+    return { rows, narrowed: rows.length < all.length }
+  }
+
+  /** Why a thread at its limit stays there, from the checks a switch makes; null when a row can take over. */
+  private noFallback(
+    settings: AgentSettings,
+    { rows, narrowed }: { rows: FallbackStep[]; narrowed: boolean },
+    context: RouteContext & Required<Pick<RouteContext, 'accounts'>>,
+    { autoResume, refused }: { autoResume: boolean; refused?: boolean },
+  ): NoFallbackReason | null {
+    if (!settings.autoFallback) return autoResume ? 'wait' : 'stop'
+    if (!context.catalogs.length) return null
+    const { provider, model } = settings
+    const accountId = settings.accountId ?? providerAccountOrder(context.accounts.configuration, provider)[0]
+    const from = { provider, model, ...(accountId ? { accountId } : {}) }
+    const attempted = new Set([...(context.attempted ?? []), settingsKey(settings, context.catalogs)])
+    const reason = noFallbackOf(rows.map((row) => fallbackRowState(row, { ...context, attempted, from })))
+    if (reason === 'empty' && narrowed) return 'not-allowed'
+    return reason === 'limited' && refused ? 'refused' : reason
+  }
+
   /** `route` from what is already known, for a list that cannot wait on a provider. `id` skips what it has tried. */
   startRoute(settings: AgentSettings, taskId: string, id?: string): RouteDecision | null {
     const routing = this.routing(settings, taskId)
@@ -672,21 +710,25 @@ export class FallbackRouter {
   }
 
   /**
-   * The usage limit that keeps a thread from starting, with where the person can move it in one press. Null when
-   * its login has room, or when it moves by itself once it starts. `held` is a thread the provider already refused, with
-   * when it tries again; `prefer` is the login its starter is on, offered first.
+   * The usage limit that keeps a thread from starting, with where the person can move it in one press and why it does
+   * not move by itself. Null when its login has room, or when it moves by itself once it starts. `held` is a thread the
+   * provider already refused, with when it tries again; `begun` one with work done; `prefer` is the login its starter is
+   * on, offered first.
    */
   startLimit(
     settings: AgentSettings,
     taskId: string,
-    { held, prefer }: { held?: { retryAt: number | null }; prefer?: string } = {},
+    {
+      held,
+      begun = false,
+      prefer,
+    }: { held?: { retryAt: number | null; refused?: boolean }; begun?: boolean; prefer?: string } = {},
   ): StartLimit | null {
     const routing = this.routing(settings, taskId)
     if (!routing) return null
     const { provider } = settings
     const configuration = routing.prefs.providerBinaries
-    const order = providerAccountOrder(configuration, provider)
-    const own = settings.accountId ?? order[0] ?? 'default'
+    const own = settings.accountId ?? providerAccountOrder(configuration, provider)[0] ?? 'default'
     const catalogs = this.host.knownCatalogs()
     const model =
       resolveStep({ id: '', provider, model: settings.model, effort: null }, catalogs)?.model ?? settings.model
@@ -699,29 +741,25 @@ export class FallbackRouter {
       )
     const hit = readingsOf(own).filter((reading) => isOver(reading, null))
     if (!hit.length && !held) return null
-    if (!held && this.startRoute(settings, taskId)) return null
+    const soon = !!this.startRoute(settings, taskId)
+    if (!held && soon) return null
     // Every window that is full holds it, so the last one to reset does.
     const last = [...hit].sort((a, b) => (b.resetsAt ?? Infinity) - (a.resetsAt ?? Infinity))[0]
-    const rows = this.startOrder(catalogs, routing.prefs, taskId)
+    const order = this.limitOrder(catalogs, routing.prefs, taskId, begun)
     const known = this.knownContext(routing, catalogs)
-    const to = limitChoice(settings, rows, known, prefer)
-    // Asked with nothing else at a limit: when even then no row takes over, none ever will on this host.
-    const never =
-      !to &&
-      settings.autoFallback &&
-      !!last &&
-      !!catalogs.length &&
-      !planRoute({ ...settings, accountId: own }, rows, {
-        ...known,
-        usage: [last],
-        accounts: { configuration, usage: [last] },
-      })
+    const to = limitChoice(settings, order.rows, known, prefer)
+    const noFallback = soon
+      ? null
+      : this.noFallback(settings, order, known, {
+          autoResume: effectiveAutoResume(settings, routing.prefs.fallback).value,
+          refused: held?.refused,
+        })
     return {
       on: { ...bulkModelChoiceFromSettings(settings), accountId: own },
       until: last ? (last.resetsAt ?? null) : (held?.retryAt ?? null),
       ...(last ? { limit: { window: last.window, ...(last.scope ? { scope: last.scope } : {}) } } : {}),
       ...(to ? { moveTo: to } : {}),
-      ...(never ? { noFallback: true as const } : {}),
+      ...(noFallback ? { noFallback } : {}),
     }
   }
 

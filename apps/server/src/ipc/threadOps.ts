@@ -2,7 +2,6 @@ import { waitedOnThread, waitedThreadState, type WaitedThread } from '@ramu/shar
 import { toolOutputFiles } from '../agent/toolOutputCap'
 import type { ArchivedBy } from '@ramu/shared/archivedThreads'
 import { z } from 'zod'
-import { bulkModelChoiceFromSettings } from '@ramu/shared/chat/bulkModelChange'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { mergeInputSummaries } from '@ramu/shared/chat/inputSummary'
 import { threadLifecycle, waitsForNoThread } from '@ramu/shared/chat/threadLifecycle'
@@ -239,16 +238,20 @@ export function threadOps({
       // A thread that has not begun says which limit holds it. A stopped one waits on the person instead.
       const held = main && task.waitingUntil && !stopped ? agents.providerWait(main.id) : null
       const open = !!starts && !task.doneAt && task.status !== 'archived' && !stopped
+      const refusal =
+        held && held.cause !== 'network'
+          ? { retryAt: held.guessed ? null : held.retryAt, refused: !!held.reason }
+          : null
       const startLimit =
-        open && (main ? !!held && held.cause !== 'network' && !!agents.unsent(main.id) : true)
+        open && (main ? !!refusal && !!agents.unsent(main.id) : true)
           ? agents.startLimit(starts, task.id, {
-              ...(held ? { held: { retryAt: held.guessed ? null : held.retryAt } } : {}),
+              ...(refusal ? { held: refusal } : {}),
               ...(threads ? { prefer: threads.starterLogin(task.id, starts.provider) } : {}),
             })
           : null
-      const heldOn =
-        held && held.cause !== 'network' && !startLimit && open
-          ? { ...bulkModelChoiceFromSettings(main!.settings), accountId: main!.settings.accountId ?? 'default' }
+      const heldAt =
+        refusal && main && !startLimit && open
+          ? agents.startLimit(main.settings, task.id, { held: refusal, begun: true })
           : null
       const startMove = main && task.startedFrom && !task.doneAt ? agents.startMove(task.id, main.settings) : null
       // A chat's row shows its latest message; a thread's row says where its work lands instead.
@@ -263,7 +266,7 @@ export function threadOps({
             ? { accountId: startSettings.accountId ?? providerAccountId(startSettings.provider) }
             : {}),
         ...(startLimit ? { startLimit } : {}),
-        ...(heldOn ? { heldOn } : {}),
+        ...(heldAt ? { heldAt } : {}),
         ...(startMove ? { startMove } : {}),
         inputSummary,
         executionState,

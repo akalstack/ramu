@@ -17,7 +17,7 @@ import { useSay } from '../i18n'
 type Target = {
   /** The setting a search result opened, by its title. */
   title: string
-  /** Scrolls the page so a row measured at `y` (window coordinates) with height `height` sits in the middle. */
+  /** Scrolls the page so a row measured at `y` (window coordinates) sits in the middle; a tall one shows its top. */
   reveal(y: number, height: number): void
 }
 
@@ -41,7 +41,9 @@ export function SettingScroll({
         ? {
             title: target,
             reveal: (y: number, rowHeight: number) =>
-              scroll.current?.scrollTo({ y: Math.max(0, offset.current + y + rowHeight / 2 - height / 2) }),
+              scroll.current?.scrollTo({
+                y: Math.max(0, offset.current + y + Math.min(rowHeight, height * 0.6) / 2 - height / 2),
+              }),
           }
         : null,
     [target, height],

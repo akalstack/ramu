@@ -4,6 +4,7 @@ import { Clock3 } from '../icons'
 import { threadsHeldWith, type BulkModelItemRequest } from '@ramu/shared/chat/bulkModelChange'
 import { autoResumeOverride } from '@ramu/shared/chat/limitPolicy'
 import { chatMoveLabel, followChoice, type LimitChoice } from '@ramu/shared/chat/startLimit'
+import { noFallbackText } from '@ramu/shared/providers/fallbackRows'
 import { space } from '../theme'
 import { fill, useSay, useT } from '../i18n'
 import { useStore } from '../runtime/store'
@@ -13,7 +14,7 @@ import type { Chat } from '../runtime/types'
 import { Option } from './ChoiceOption'
 import { ModelChip, type ModelChoice } from './Composer'
 import { ComposerNotice } from './ComposerNotice'
-import { useMoveItems, useMoveName } from './LimitMoves'
+import { SetUpFallback, useMoveItems, useMoveName } from './LimitMoves'
 import { useNextRoute } from './ProviderRouteChip'
 import { Button, Sheet, T } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
@@ -59,6 +60,7 @@ export function LimitTray({ chatId, follow }: { chatId: string; follow?: LimitFo
   const [still, setStill] = useState(false)
   const chat = store.chats.find((entry) => entry.id === chatId)
   const wait = chat ? limitWaitOf(chat.items, chat.doneAt) : null
+  const route = useNextRoute(wait && !wait.network ? chat : undefined)
   // A new wait (a new reset time) starts clean; "Still limited" belongs to the try that just failed.
   useEffect(() => setStill(false), [wait?.retryAt])
   if (!chat || !wait) return null
@@ -78,21 +80,24 @@ export function LimitTray({ chatId, follow }: { chatId: string; follow?: LimitFo
     })
   }
   const offline = !store.isOnline(chat.computerId)
+  const why = route.noFallback && model.title !== 'limitHasReset' ? say(noFallbackText(route.noFallback)) : null
   const sends = model.autoResume.value && time ? say('queued until {0}', { 0: time }) : say('new messages are queued')
   return (
     <>
       <ComposerNotice
         icon={Clock3}
         title={t[model.title]}
-        detail={sends}
+        detail={why ? `${sends}. ${why}` : sends}
+        lines={why ? 2 : 1}
         warn={model.title !== 'limitHasReset'}
         action={{ label: button, primary: model.primary, disabled: trying || offline, onPress: tryNow }}
         onOpen={() => setOpen(true)}
       />
-      {wait.network ? null : <LimitMoveRows chat={chat} follow={follow} />}
+      {wait.network ? null : <LimitMoveRows chat={chat} route={route} follow={follow} />}
       <Sheet open={open} onClose={() => setOpen(false)} title={t[model.title]}>
         <T tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
           {`${detail.charAt(0).toUpperCase() + detail.slice(1)} · ${say('new messages are queued')}`}
+          {why ? `. ${why}` : ''}
         </T>
         {store.appPreferences[chat.computerId] ? (
           <AutoResumeRows chatId={chat.id} onPicked={() => setOpen(false)} />
@@ -109,10 +114,17 @@ type LimitFollow = (take: ((next: ModelChoice) => void) | null) => void
  * As on the desktop: one button for the best place with room, the model picker for any other, and whether the threads
  * held with the chat go along. It can be another subscription login, so only a press takes it.
  */
-function LimitMoveRows({ chat, follow }: { chat: Chat; follow?: LimitFollow }) {
+function LimitMoveRows({
+  chat,
+  route: { choice, noFallback },
+  follow,
+}: {
+  chat: Chat
+  route: Pick<ReturnType<typeof useNextRoute>, 'choice' | 'noFallback'>
+  follow?: LimitFollow
+}) {
   const store = useStore()
   const say = useSay()
-  const { choice } = useNextRoute(chat)
   const moveItems = useMoveItems(chat.computerId)
   const nameOf = useMoveName(chat.computerId)
   const [busy, setBusy] = useState(false)
@@ -183,6 +195,7 @@ function LimitMoveRows({ chat, follow }: { chat: Chat; follow?: LimitFollow }) {
           disabled={busy}
           onPress={() => setPicking(true)}
         />
+        {noFallback ? <SetUpFallback computerId={chat.computerId} reason={noFallback} /> : null}
       </View>
       {held.unbegun.length ? (
         <Option

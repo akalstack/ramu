@@ -1,4 +1,6 @@
 import type { LimitTrayView } from '@ramu/shared/chat/providerWait'
+import { noFallbackText } from '@ramu/shared/providers/fallbackRows'
+import type { NoFallbackReason } from '@ramu/shared/providers/routing'
 import { formatLocale, t } from '../i18n'
 
 /** The time of day, with the date when it is not today. */
@@ -13,12 +15,13 @@ export function resumeTime(retryAt: number): string {
   )
 }
 
-/** The words of one tray row: a bold title and a muted detail. */
+/** The words of one tray row: a bold title and a muted detail, which ends with why no fallback takes over. */
 export function limitTrayCopy(
   view: LimitTrayView,
   source: 'thread' | 'default',
   stillLimited: boolean,
   network = false,
+  noFallback?: NoFallbackReason,
 ): { title: string; detail: string } {
   // A dropped connection is tried again whatever auto-resume says, backing off to every 15 minutes.
   if (network) return { title: t('Connection lost'), detail: t('trying again by itself, every few minutes') }
@@ -47,10 +50,11 @@ export function limitTrayCopy(
       break
   }
   if (view.case === 'reset-off') return { title: t('Limit has reset'), detail }
-  if (!stillLimited) return { title: t('Limit reached'), detail }
+  const why = noFallback ? `. ${t(noFallbackText(noFallback))}` : ''
+  if (!stillLimited) return { title: t('Limit reached'), detail: detail + why }
   return {
     title: t('Still limited'),
-    detail: view.resetAt ? t('resets around {0}', { '0': time }) : detail,
+    detail: (view.resetAt ? t('resets around {0}', { '0': time }) : detail) + why,
   }
 }
 

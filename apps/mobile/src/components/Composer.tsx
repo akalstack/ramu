@@ -127,7 +127,9 @@ import { useKeyboardHeight } from './Keyboard'
 import { ProviderIcon } from './Logos'
 import { FileIcon } from './FileIcon'
 import { useOpenFile } from '../runtime/openFile'
+import { WaitingThreadsRow } from './LimitMoves'
 import { AutoResumeRows, LimitTray } from './LimitTray'
+import { limitWaitOf } from '../runtime/limitTray'
 import { AccountRow, AccountRows } from './AccountRows'
 import { LoginBadge, useThreadLoginBadge } from './LoginBadge'
 import { goalContinues, goalRowStatus, isUserPaused } from '@ramu/shared/chat/goalHold'
@@ -1463,6 +1465,11 @@ export function Composer({
     followLimitMove.current = take
   }, [])
   const nextRoute = useNextRoute(routeChat)
+  const limitWait = limited && routeChat ? limitWaitOf(routeChat.items, routeChat.doneAt) : null
+  const heldOn =
+    limitWait && !limitWait.network && routeChat
+      ? { provider: routeChat.provider, accountId: routeChat.settings?.accountId }
+      : undefined
   const has = text.trim().length > 0 || attachments.length > 0 || context.length > 0 || !!extraContent
   // The predicted next message is the empty box's placeholder: Send sends it as it is, as Enter does on the desktop, and
   // the pencil beside it puts it in the box to change, as Tab does.
@@ -1734,6 +1741,7 @@ export function Composer({
         </View>
       ) : null}
       {limited && chatId ? <LimitTray chatId={chatId} follow={setFollowLimitMove} /> : null}
+      {routeChat ? <WaitingThreadsRow chat={routeChat} movedWith={heldOn} /> : null}
       {activity}
       {!activity && (
         <GoalQueueTray

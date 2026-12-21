@@ -47,8 +47,7 @@ import {
   reportPullRequests,
 } from '@ramu/shared/chat/threadReport'
 import { pullRequestRepo, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
-import { limitMoves } from '@ramu/shared/chat/startLimit'
-import { ChooseAnother, ChooseFallback, LimitMoves, startLimitWords, startMoveWords } from './LimitMoves'
+import { startLimitWords, startMoveWords } from './LimitMoves'
 import { cardAgent, leadProvider, startedView, threadModelWords } from '@ramu/shared/chat/threadCard'
 import { cn } from 'cn'
 import { providerName } from '@ramu/shared/providers/providers'
@@ -224,9 +223,6 @@ export function ThreadsStartedCard({ threads, request }: { threads: StartedThrea
       </ul>
       <StartedThreadsActions threads={threads}>
         {single && local ? <ReviewChangesButton taskId={local.id} filled /> : null}
-        <LimitMoves moves={limitMoves(tasks, ws.tasks)} />
-        <ChooseAnother tasks={tasks.filter((task) => task.startLimit)} />
-        {tasks.some((task) => task.startLimit?.noFallback) ? <ChooseFallback /> : null}
       </StartedThreadsActions>
     </TranscriptCard>
   )

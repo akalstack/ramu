@@ -5,16 +5,35 @@ import type { AgentSettings } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
 import { t, useLanguage } from '../i18n'
-import { useAccountUsage } from '../settings/Usage'
 import { useHost } from '../workspace/HostProvider'
 import { useWorkspace } from '../workspace/workspace'
 import { openModelList } from './modelPickerRequest'
 import { useMoveItems, useMoveName } from './moveItems'
+import type { LimitRoute } from './useLimitRoute'
 
 /** Opens the model list of the message box `from` stands beside. */
 export function openNearbyModels(from: HTMLElement) {
   const trigger = from.closest('.agent-view, .parked-thread')?.querySelector<HTMLElement>('.model-bar-trigger')
   if (trigger) openModelList(trigger)
+}
+
+/** Opens the fallback order in Settings, where no row of it can take over from a model at its limit. */
+export function SetUpFallback() {
+  useLanguage()
+  return (
+    <Button
+      variant="ghost"
+      size="xs"
+      className="h-6 min-h-6 flex-none px-2 py-0 text-caption"
+      onClick={() =>
+        window.dispatchEvent(
+          new CustomEvent('ramu:settings', { detail: { section: 'models', target: 'Provider fallback' } }),
+        )
+      }
+    >
+      {t('Set up fallback')}
+    </Button>
+  )
 }
 
 /**
@@ -23,44 +42,29 @@ export function openNearbyModels(from: HTMLElement) {
  * fallback order; what is offered here can be another subscription login, so only a press takes it.
  */
 export function LimitMoveRow({
-  sessionId,
   taskId,
   settings,
+  route,
   readOnly,
   follow,
 }: {
-  sessionId: string
   taskId: string
   settings: AgentSettings
+  /** What the host says of it; see `useLimitRoute`. */
+  route: LimitRoute | null
   readOnly: boolean
   /** Set to what takes the ticked threads along when the person picks a model in the picker instead. */
   follow: RefObject<((next: AgentSettings) => void) | null>
 }) {
   useLanguage()
-  const { id: hostId, invoke } = useHost()
+  const { id: hostId } = useHost()
   const { tasks } = useWorkspace()
-  const usage = useAccountUsage()
   const moveItems = useMoveItems()
   const nameOf = useMoveName()
-  const [choice, setChoice] = useState<LimitChoice | null>(null)
   const [busy, setBusy] = useState(false)
   // Moving a thread that has done nothing hands nothing over, so those go along unless the person says otherwise.
   const [takesUnbegun, setTakesUnbegun] = useState(true)
   const [takesBegun, setTakesBegun] = useState(false)
-  const readings = usage
-    .map((r) => `${r.provider}:${r.accountId ?? ''}:${r.window}:${r.usedPercent}:${r.status}`)
-    .join()
-  useEffect(() => {
-    let current = true
-    void invoke('agent.nextRoute', sessionId).then(
-      (route) => current && setChoice(route.choice ?? null),
-      () => current && setChoice(null),
-    )
-    return () => {
-      current = false
-    }
-  }, [sessionId, settings.provider, settings.model, settings.accountId, readings, invoke])
-
   const chat = tasks.find((task) => task.id === taskId)
   const held = chat ? threadsHeldWith(chat, settings, tasks, () => hostId) : { unbegun: [], begun: [] }
   const on: LimitChoice = { ...settings, accountId: settings.accountId ?? chat?.accountId ?? 'default' }
@@ -90,6 +94,7 @@ export function LimitMoveRow({
   }, [follow])
 
   if (readOnly) return null
+  const choice = route?.choice
   const words = choice && chatMoveLabel(nameOf({ on, to: choice }))
   const label = words ? t(words.text, words.values) : ''
   const move = (to: LimitChoice) => {
@@ -121,6 +126,7 @@ export function LimitMoveRow({
       >
         {t('Choose another…')}
       </Button>
+      {route?.noFallback && <SetUpFallback />}
       {held.unbegun.length > 0 && (
         <Along checked={takesUnbegun} disabled={busy} onChange={setTakesUnbegun}>
           {held.unbegun.length > 1
@@ -144,7 +150,8 @@ const namedLogin = ({ taskId, choice }: BulkModelItemRequest): BulkModelItemRequ
   return { taskId, choice: accountId ? choice : rest }
 }
 
-function Along({
+/** Whether threads go along with a move, beside its button. */
+export function Along({
   checked,
   disabled,
   onChange,

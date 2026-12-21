@@ -5,6 +5,7 @@ import type { NextMessageRoute } from '@ramu/shared/types'
 import { providerName } from '@ramu/shared/providers/providers'
 import { useStore } from '../runtime/store'
 import type { LimitChoice } from '@ramu/shared/chat/startLimit'
+import type { NoFallbackReason } from '@ramu/shared/providers/routing'
 import { routeChip, type RouteChip } from '../runtime/providerRoute'
 import type { Chat } from '../runtime/types'
 import { font, space } from '../theme'
@@ -20,6 +21,8 @@ export function useNextRoute(chat: Chat | undefined): {
   chip: RouteChip
   /** Where the person can move a thread held at a usage limit in one press. */
   choice: LimitChoice | null
+  /** Why no fallback takes over from that limit. */
+  noFallback: NoFallbackReason | null
   reload: () => void
 } {
   const store = useStore()
@@ -40,7 +43,7 @@ export function useNextRoute(chat: Chat | undefined): {
     const timer = setInterval(reload, REFRESH_MS)
     return () => clearInterval(timer)
   }, [reload, provider, model, accountId])
-  return { chip: routeChip(route), choice: route?.choice ?? null, reload }
+  return { chip: routeChip(route), choice: route?.choice ?? null, noFallback: route?.noFallback ?? null, reload }
 }
 
 /**

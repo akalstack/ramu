@@ -3,6 +3,7 @@
 import type { AgentProvider, Task, UsageReading } from '../types'
 import type { TranslationValues } from '../i18n'
 import { providerName } from '../providers/providers'
+import type { NoFallbackReason } from '../providers/routing'
 import type { BulkModelChoice, BulkModelItemRequest } from './bulkModelChange'
 import { limitedStartNote } from './threadStatus'
 
@@ -19,7 +20,7 @@ export const loginOnly = (on: LimitChoice, to: LimitChoice): boolean =>
 export const followChoice = (on: LimitChoice, to: LimitChoice): LimitChoice =>
   loginOnly(on, to) ? { ...on, accountId: to.accountId } : to
 
-/** The usage limit a thread waits on before its agent has done anything. */
+/** The usage limit a thread waits on. */
 export interface StartLimit {
   /** The model and login it would start on, which are at the limit. */
   on: LimitChoice
@@ -32,8 +33,8 @@ export interface StartLimit {
    * subscription login, or the person chose to wait.
    */
   moveTo?: LimitChoice
-  /** No row of the fallback order can ever take over on this host, so the person needs to choose one. */
-  noFallback?: true
+  /** Why Ramu does not move it by itself. */
+  noFallback?: NoFallbackReason
 }
 
 /** Where a usage limit moved a thread before its agent did anything. */
@@ -50,12 +51,10 @@ export interface StartLine {
 }
 
 /**
- * Why the thread waits: until when, where a button can move it, else the whole story (which provider's limit and when it
- * resets). `window` names the limit and `resets` its time, both already in the reader's words.
+ * Which limit the thread waits on and when it resets. `window` names the limit and `resets` its time, both already in
+ * the reader's words.
  */
 export function startLimitLine(limit: StartLimit, window: string | null, resets: string | null): StartLine {
-  if (limit.moveTo)
-    return resets ? { text: 'At its limit until {0}', values: { 0: resets } } : { text: 'At its usage limit' }
   if (window) return limitedStartNote({ provider: limit.on.provider }, undefined, window, resets)[0]!
   const name = providerName(limit.on.provider)
   return resets
@@ -83,22 +82,23 @@ export interface LimitMove {
   items: BulkModelItemRequest[]
 }
 
-type LimitedTask = Pick<Task, 'id' | 'startLimit' | 'startedFrom'>
+type LimitedTask = Pick<Task, 'id' | 'startLimit' | 'heldAt' | 'startedFrom'>
 
 const startedBy = (task: LimitedTask) => task.startedFrom?.taskId ?? null
 
 /**
- * The moves a card of started threads offers: one for each login its threads wait on, taking every thread of the same
- * starter that waits on that login too. `all` are the tasks of the card's own host.
+ * The moves offered for threads at a limit: one for each login they wait on, taking every thread of the same starter in
+ * `all` that waits on that login too. `limitOf` says which limit counts; threads with work done have theirs in `heldAt`.
  */
 export function limitMoves<T extends LimitedTask>(
   shown: readonly T[],
   all: readonly T[],
   idOf: (task: T) => string = (task) => task.id,
+  limitOf: (task: T) => StartLimit | undefined = (task) => task.startLimit,
 ): LimitMove[] {
   const moves = new Map<string, LimitMove>()
   for (const task of shown) {
-    const limit = task.startLimit
+    const limit = limitOf(task)
     if (!limit?.moveTo) continue
     // Threads going to another login go together whatever their models; to another model, only those offered the same.
     const key = ({ on, moveTo: to }: StartLimit) =>
@@ -106,17 +106,19 @@ export function limitMoves<T extends LimitedTask>(
     if (moves.has(key(limit))) continue
     const to = limit.moveTo
     const starter = startedBy(task)
-    const waiting = all.filter(
-      (other) =>
-        !!other.startLimit?.moveTo &&
-        key(other.startLimit) === key(limit) &&
-        (idOf(other) === idOf(task) || (starter !== null && startedBy(other) === starter)),
-    )
+    const waiting = all.filter((other) => {
+      const theirs = limitOf(other)
+      return (
+        !!theirs?.moveTo &&
+        key(theirs) === key(limit) &&
+        (shown.includes(other) || (starter !== null && startedBy(other) === starter))
+      )
+    })
     moves.set(key(limit), {
       on: limit.on,
       to,
       // One button, one place, though the login each was offered first may differ.
-      items: waiting.map((other) => ({ taskId: idOf(other), choice: followChoice(other.startLimit!.on, to) })),
+      items: waiting.map((other) => ({ taskId: idOf(other), choice: followChoice(limitOf(other)!.on, to) })),
     })
   }
   return [...moves.values()]
@@ -140,4 +142,27 @@ export function limitMoveLabel(count: number, login: string | null): StartLine {
       ? { text: 'Move {0} threads to {1}', values: { 0: count, 1: login } }
       : { text: 'Move {0} threads to another login', values: { 0: count } }
   return login ? { text: 'Move to {0}', values: { 0: login } } : { text: 'Move to another login' }
+}
+
+/** One line for every thread of a chat that waits at a limit. `until` holds when each resets; null when one is unknown. */
+export function waitingThreadsLine(
+  count: number,
+  until: readonly (number | null)[],
+  timeOf: (at: number) => string,
+): StartLine {
+  const known = until.filter((at): at is number => at !== null)
+  const times = known.length === until.length ? [...new Set(known.sort((a, b) => a - b).map(timeOf))] : []
+  const last = times.at(-1)
+  if (count === 1)
+    return last
+      ? { text: '1 thread is waiting at a limit until {0}', values: { 0: last } }
+      : { text: '1 thread is waiting at a limit' }
+  if (!last) return { text: '{0} threads are waiting at a limit', values: { 0: count } }
+  return {
+    text:
+      times.length > 1
+        ? '{0} threads are waiting at a limit, the last until {1}'
+        : '{0} threads are waiting at a limit until {1}',
+    values: { 0: count, 1: last },
+  }
 }

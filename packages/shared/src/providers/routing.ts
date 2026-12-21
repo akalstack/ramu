@@ -13,6 +13,7 @@ import {
   providerName,
   providerAccountOrder,
   usableAccountId,
+  type AccountLogin,
   type ProviderConfiguration,
 } from './providers'
 import type { LimitChoice } from '../chat/startLimit'
@@ -202,32 +203,6 @@ export const triedKeys = (step: RouteStep): string[] => (step.pinned ? [rowKey(s
 export const namesLogins = (order: FallbackStep[], provider: AgentProvider): boolean =>
   order.some((step) => step.provider === provider && !!step.accountId)
 
-/** Whether the row's own login can take over now: on, signed in, not the thread's current one, and under the limit. */
-function pinnedStepUsable(step: FallbackStep, context: RouteContext, now: number): boolean {
-  const account = step.accountId!
-  const key = accountKey(step.provider, account)
-  if (context.attempted?.has(rowKey(step)) || context.signedOut?.has(key)) return false
-  const configuration = context.accounts?.configuration
-  // Turned off or removed since the row was saved.
-  if (configuration && !providerAccountOrder(configuration, step.provider).includes(account)) return false
-  const from = context.from?.provider === step.provider ? context.from : undefined
-  const own = from?.accountId || providerAccountOrder(configuration, step.provider)[0] || 'default'
-  // A row is a choice of order, not leave to work around a limit: another subscription stays the person's to pick
-  // (see `nextAccount`), so only the login a model would start on anyway, or one billed per use, is taken.
-  if (account !== own && !context.apiKeyLogins?.has(key)) return false
-  if (from && own === account) {
-    const model = resolveStep(
-      { id: '', provider: from.provider, model: from.model ?? '', effort: null },
-      context.catalogs,
-    )?.model
-    if (model === step.model) return false
-  }
-  const readings = (context.accounts?.usage ?? context.usage).filter(
-    (reading) => (reading.accountId ?? 'default') === account,
-  )
-  return !isOver(peakFor(readings, step.provider, step.model, now), context.switchAt)
-}
-
 /**
  * The logins a step on `provider` may start on without the person choosing: their own login for it (the chat's when it
  * stays on its provider, otherwise the first enabled one) and any that runs on an API key. Moving to another
@@ -243,28 +218,108 @@ function automaticAccounts(provider: AgentProvider, context: RouteContext): stri
   })
 }
 
+/** What a row of the fallback order can do now. */
+export type FallbackRowState =
+  | { state: 'ready'; step: RouteStep }
+  /** `until` is when it has room again, null when unknown; `near` while only the switching percentage is passed. */
+  | { state: 'limited'; until: number | null; near?: true }
+  /** `current` is the model and login the thread already runs on; `unavailable` a model this host cannot run. */
+  | { state: 'current' | 'signed-out' | 'off' | 'subscription' | 'unavailable' }
+
+/** The windows of these readings that keep a model from being switched to: when the last of them resets. */
+function limitedState(readings: UsageReading[], step: FallbackStep, context: RouteContext, now: number) {
+  const over = readings.filter((reading) => {
+    const peak = peakFor([reading], step.provider, step.model, now)
+    return isOver(peak, context.switchAt)
+  })
+  const resets = over.map((reading) => reading.resetsAt ?? null)
+  const until = resets.length && !resets.includes(null) ? Math.max(...(resets as number[])) : null
+  const near = over.length > 0 && !over.some((reading) => reading.status === 'limited' || reading.usedPercent >= 100)
+  return { state: 'limited' as const, until, ...(near ? { near: true as const } : {}) }
+}
+
+/** Whether a row of the fallback order can take over now, and why not: the one check behind every automatic switch. */
+export function fallbackRowState(entry: FallbackStep, context: RouteContext): FallbackRowState {
+  const now = context.now ?? Date.now()
+  const configuration = context.accounts?.configuration
+  if (configuration && !providerEnabled(configuration, entry.provider)) return { state: 'off' }
+  const step = resolveStep(entry, context.catalogs)
+  if (!step || context.blocked?.has(step.provider)) return { state: 'unavailable' }
+  const from = context.from?.provider === step.provider ? context.from : undefined
+  const ownModel =
+    !!from &&
+    resolveStep({ id: '', provider: from.provider, model: from.model ?? '', effort: null }, context.catalogs)?.model ===
+      step.model
+  const readingsOf = (accountId: string) =>
+    (context.accounts?.usage ?? context.usage).filter((reading) => (reading.accountId ?? 'default') === accountId)
+  const over = (readings: UsageReading[]) => isOver(peakFor(readings, step.provider, step.model, now), context.switchAt)
+
+  if (step.accountId) {
+    const account = step.accountId
+    const key = accountKey(step.provider, account)
+    // Turned off or removed since the row was saved.
+    if (configuration && !providerAccountOrder(configuration, step.provider).includes(account)) return { state: 'off' }
+    if (context.signedOut?.has(key)) return { state: 'signed-out' }
+    const own = from?.accountId || providerAccountOrder(configuration, step.provider)[0] || 'default'
+    // A row is a choice of order, not leave to work around a limit: another subscription stays the person's to pick
+    // (see `nextAccount`), so only the login a model would start on anyway, or one billed per use, is taken.
+    if (account !== own && !context.apiKeyLogins?.has(key)) return { state: 'subscription' }
+    if (ownModel && own === account) return { state: 'current' }
+    const readings = readingsOf(account)
+    if (context.attempted?.has(rowKey(step)) || over(readings)) return limitedState(readings, step, context, now)
+    return { state: 'ready', step: { ...step, pinned: true } }
+  }
+
+  if (!context.accounts) {
+    if (context.attempted?.has(stepKey(step)))
+      return ownModel ? { state: 'current' } : limitedState(context.usage, step, context, now)
+    return over(context.usage) ? limitedState(context.usage, step, context, now) : { state: 'ready', step }
+  }
+  if (ownModel && context.attempted?.has(stepKey(step))) return { state: 'current' }
+  const logins = automaticAccounts(step.provider, context)
+  if (!logins.length) return { state: 'signed-out' }
+  const accountId = context.attempted?.has(stepKey(step)) ? undefined : logins.find((login) => !over(readingsOf(login)))
+  if (accountId) return { state: 'ready', step: { ...step, accountId } }
+  // The first login to have room again takes it.
+  const limits = logins.map((login) => limitedState(readingsOf(login), step, context, now))
+  return limits.sort((a, b) => (a.until ?? Infinity) - (b.until ?? Infinity))[0]!
+}
+
 /** The first chain entry that is available, not tried yet and under the threshold. */
 export function nextStep(chain: FallbackStep[], context: RouteContext): RouteStep | null {
-  const now = context.now ?? Date.now()
   for (const entry of chain) {
-    const step = resolveStep(entry, context.catalogs)
-    if (!step || context.blocked?.has(step.provider)) continue
-    if (step.accountId) {
-      if (pinnedStepUsable(step, context, now)) return { ...step, pinned: true }
-      continue
-    }
-    if (context.attempted?.has(stepKey(step))) continue
-    if (context.accounts) {
-      for (const accountId of automaticAccounts(step.provider, context)) {
-        const usage = context.accounts.usage.filter((reading) => (reading.accountId ?? 'default') === accountId)
-        if (!isOver(peakFor(usage, step.provider, step.model, now), context.switchAt)) return { ...step, accountId }
-      }
-      continue
-    }
-    if (isOver(peakFor(context.usage, step.provider, step.model, now), context.switchAt)) continue
-    return step
+    const row = fallbackRowState(entry, context)
+    if (row.state === 'ready') return row.step
   }
   return null
+}
+
+/**
+ * Why no fallback takes over from a model at its limit. `empty`: the order lists no other model. `refused`: a row had
+ * room but could not carry the conversation. `not-allowed`: only providers the person keeps started threads off.
+ * `mixed`: each row is out for a reason of its own.
+ */
+export type NoFallbackReason =
+  | 'wait'
+  | 'stop'
+  | 'empty'
+  | 'limited'
+  | 'refused'
+  | 'subscription'
+  | 'signed-out'
+  | 'off'
+  | 'unavailable'
+  | 'not-allowed'
+  | 'mixed'
+
+/** What the rows come to together: null while one can take over. */
+export function noFallbackOf(rows: readonly Pick<FallbackRowState, 'state'>[]): NoFallbackReason | null {
+  const states = new Set(rows.map((row) => row.state))
+  if (states.has('ready')) return null
+  if (states.has('limited')) return 'limited'
+  states.delete('current')
+  const [only, ...rest] = [...states] as ('signed-out' | 'off' | 'subscription' | 'unavailable')[]
+  return only ? (rest.length ? 'mixed' : only) : 'empty'
 }
 
 /** The usage reading that requires switching models. */
@@ -483,4 +538,32 @@ export function limitedLast<T extends { provider: AgentProvider }>(
   return [...groups.values()]
     .sort((a, b) => Number(!a.room.length) - Number(!b.room.length))
     .flatMap(({ room, out }) => [...room, ...out])
+}
+
+/** What each row of the order can do now, for the settings that edit it; the same checks as a switch makes. */
+export function fallbackRowStates(
+  order: readonly FallbackStep[],
+  {
+    logins,
+    configuration,
+    ...context
+  }: Pick<RouteContext, 'usage' | 'catalogs' | 'switchAt' | 'now'> & {
+    configuration: ProviderConfiguration | undefined
+    /** Each provider's logins as the host last read them. */
+    logins: Readonly<Record<string, Readonly<Record<string, AccountLogin>>>>
+  },
+): FallbackRowState[] {
+  const having = (has: (login: AccountLogin) => boolean | undefined) =>
+    new Set(
+      Object.entries(logins).flatMap(([provider, own]) =>
+        Object.entries(own).flatMap(([id, login]) => (has(login) ? [`${provider}:${id}`] : [])),
+      ),
+    )
+  const known: RouteContext = {
+    ...context,
+    accounts: { configuration: configuration ?? {}, usage: context.usage },
+    apiKeyLogins: having((login) => login.apiKey),
+    signedOut: having((login) => login.signedOut),
+  }
+  return order.map((entry) => fallbackRowState(entry, known))
 }

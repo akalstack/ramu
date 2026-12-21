@@ -12,7 +12,6 @@ import {
 } from '@ramu/shared/chat/threadCard'
 import { ramuMessageShown } from '@ramu/shared/chat/ramuMessages'
 import { inlineMedia } from '@ramu/shared/chat/agentContent'
-import { limitMoves } from '@ramu/shared/chat/startLimit'
 import { changedLogin, sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
 import { toolOutput } from '@ramu/shared/chat/toolLog'
 import { keepsOpen, OpenMemory } from '@ramu/shared/chat/openFolds'
@@ -201,14 +200,7 @@ import {
   startedLive,
 } from '../runtime/startedThreads'
 import { useAccountLabel } from '../runtime/accountNames'
-import {
-  ChooseAnother,
-  ChooseFallback,
-  EarlierLoginMove,
-  LimitMoves,
-  startLimitWords,
-  startMoveWords,
-} from './LimitMoves'
+import { EarlierLoginMove, startLimitWords, startMoveWords } from './LimitMoves'
 import {
   providerNames,
   type Chat,
@@ -1452,7 +1444,6 @@ function StartedThreadsCard({
         : say('Started {0} threads', { '0': threads.length })
   const open = openStartedIds(threads, store.chats, chat.computerId)
   const single = threads.length === 1 ? { live: startedLive(threads[0]!, store.chats, chat.computerId) } : undefined
-  const shown = threads.flatMap((thread) => startedLive(thread, store.chats, chat.computerId) ?? [])
   const canAct = !store.computers.some((pc) => pc.id === chat.computerId && pc.access === 'viewer')
   const failed = (reason: unknown) =>
     showError(reason instanceof Error ? reason.message : String(reason), { again: true })
@@ -1545,16 +1536,6 @@ function StartedThreadsCard({
       </View>
       <CardActions>
         {single && single.live ? <ReviewChanges thread={single.live} filled /> : null}
-        <LimitMoves
-          computerId={chat.computerId}
-          moves={limitMoves(
-            shown,
-            store.chats.filter((entry) => entry.computerId === chat.computerId),
-            (entry) => entry.taskId,
-          )}
-        />
-        <ChooseAnother computerId={chat.computerId} chats={shown.filter((entry) => entry.startLimit)} />
-        {shown.some((entry) => entry.startLimit?.noFallback) ? <ChooseFallback /> : null}
         {canAct && undone ? (
           <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.s, paddingVertical: space.m }}>
             {say('Undone')}

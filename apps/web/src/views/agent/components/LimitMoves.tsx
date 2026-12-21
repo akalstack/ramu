@@ -91,24 +91,6 @@ export function ChooseAnother({ tasks }: { tasks: Task[] }) {
   )
 }
 
-/** Opens the fallback order in Settings, for a thread no row of it can ever take over. */
-export function ChooseFallback() {
-  useLanguage()
-  return (
-    <Button
-      variant="secondary"
-      size="xs"
-      onClick={() =>
-        window.dispatchEvent(
-          new CustomEvent('ramu:settings', { detail: { section: 'models', target: 'Provider fallback' } }),
-        )
-      }
-    >
-      {t('Choose a fallback model')}
-    </Button>
-  )
-}
-
 /**
  * Under the line that says the person changed a chat's login: the button that moves the threads it started before that
  * and that have not begun to the same login.

@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { isDuplicateRow, nextFallbackRow, rowLoginProblem, withFreeLogin } from '../src/providers/fallbackRows'
+import {
+  isDuplicateRow,
+  nextFallbackRow,
+  rowLoginProblem,
+  withFreeLogin,
+  fallbackRowLine,
+  noFallbackText,
+} from '../src/providers/fallbackRows'
+import type { FallbackRowState, NoFallbackReason } from '../src/providers/routing'
+import { translate } from '../src/i18n'
 import { accountKey, nextStep, planRoute } from '../src/providers/routing'
 import { commonSettings, type SettingSchema, type SettingsSnapshot } from '../src/settingsCompatibility'
 import type { FallbackStep, ProviderCatalog, UsageReading } from '../src/types'
@@ -113,5 +122,45 @@ describe('fallback rows that name a login', () => {
       [newer, older],
     ])
       expect(commonSettings(hosts.map(snapshot))[0]?.schema).toEqual(older)
+  })
+})
+
+describe('the words for a limit no fallback takes over from', () => {
+  it('say each reason in English and Indonesian', () => {
+    const reasons = {
+      wait: 'Set to wait instead of switching models.',
+      stop: 'Set to stop instead of switching models.',
+      empty: 'No other fallback model is listed.',
+      limited: 'No fallback model has room.',
+      refused: 'No fallback model could take over.',
+      subscription: 'The fallback is another subscription login, which Ramu never takes on its own.',
+      'signed-out': 'The fallback login is signed out.',
+      off: 'The fallback login is off.',
+      unavailable: 'The fallback model is not available on this host.',
+      'not-allowed': 'No fallback model is allowed for started threads.',
+      mixed: 'No fallback model can be used now.',
+    } satisfies Record<NoFallbackReason, string>
+    for (const [reason, text] of Object.entries(reasons)) {
+      expect(noFallbackText(reason as NoFallbackReason)).toBe(text)
+      expect(translate('id', text)).not.toBe(text)
+    }
+    // A newer host may have a reason of its own.
+    expect(noFallbackText('something new' as NoFallbackReason)).toBe(reasons.mixed)
+  })
+
+  it('say what a row can do now', () => {
+    const say = (row: FallbackRowState, until: string | null = null) => {
+      const line = fallbackRowLine(row, until)
+      expect(translate('id', line.text)).not.toBe(line.text)
+      return translate('en', line.text, line.values)
+    }
+    expect(say({ state: 'ready', step: {} as never })).toBe('Ready')
+    expect(say({ state: 'limited', until: 1 }, '15:30')).toBe('At its limit until 15:30')
+    expect(say({ state: 'limited', until: null })).toBe('At its limit')
+    expect(say({ state: 'limited', until: 1, near: true }, '15:30')).toBe('Near its limit until 15:30')
+    expect(say({ state: 'signed-out' })).toBe('Signed out, skipped')
+    expect(say({ state: 'off' })).toBe('Login off, skipped')
+    expect(say({ state: 'subscription' })).toBe('Skipped at a limit')
+    expect(say({ state: 'unavailable' })).toBe('Not available on this host, skipped')
   })
 })

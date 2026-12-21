@@ -1,19 +1,31 @@
 import { useMemo, useState } from 'react'
+import { View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { buildBulkUndoItems, threadsOnEarlierLogin, type BulkModelItemRequest } from '@ramu/shared/chat/bulkModelChange'
+import {
+  buildBulkUndoItems,
+  threadsOnEarlierLogin,
+  waitingThreads,
+  type BulkModelItemRequest,
+} from '@ramu/shared/chat/bulkModelChange'
+import { LIMIT_CHOICE_TITLE } from '@ramu/shared/chat/limitPolicy'
 import {
   limitMoveLabel,
+  limitMoves,
   moveName,
   startLimitLine,
   startMoveLine,
+  waitingThreadsLine,
   type LimitMove,
   type StartLimit,
   type StartMove,
 } from '@ramu/shared/chat/startLimit'
+import { noFallbackText } from '@ramu/shared/providers/fallbackRows'
 import { modelLabel } from '@ramu/shared/providers/modelLabel'
+import type { NoFallbackReason } from '@ramu/shared/providers/routing'
 import { providerName } from '@ramu/shared/providers/providers'
 import type { AgentSettings, UsageReading } from '@ramu/shared/types'
 import { usageWindow } from '@ramu/shared/usage/presentation'
+import { font, space } from '../theme'
 import { useSay } from '../i18n'
 import { useAccountLabel } from '../runtime/accountNames'
 import { settingsHref } from '../runtime/settingsModel'
@@ -21,7 +33,8 @@ import { useStore } from '../runtime/store'
 import { showError, showToast } from '../runtime/toast'
 import type { Chat } from '../runtime/types'
 import { BulkModelSheet } from './BulkModelSheet'
-import { Button } from './ui'
+import { Option } from './ChoiceOption'
+import { Button, T } from './ui'
 
 type Say = ReturnType<typeof useSay>
 type Language = 'en' | 'id'
@@ -30,7 +43,7 @@ const windowWords = (limit: StartLimit['limit'], language: Language) =>
   limit ? usageWindow(limit as UsageReading, false, language).toLowerCase() : null
 
 /** The time of day, with the weekday when it is not today. */
-const resetTime = (at: number) => {
+export const resetTime = (at: number) => {
   const date = new Date(at)
   return date.toLocaleString([], {
     ...(date.toDateString() === new Date().toDateString() ? {} : { weekday: 'short' }),
@@ -158,17 +171,91 @@ export function ChooseAnother({ computerId, chats }: { computerId: string; chats
   )
 }
 
-/** Opens the fallback order in Settings, for a thread no row of it can ever take over. */
-export function ChooseFallback() {
+/**
+ * Opens what keeps a model at its limit from moving on, in Settings: the choice to wait or stop, else the fallback
+ * order.
+ */
+export function SetUpFallback({ computerId, reason }: { computerId: string; reason: NoFallbackReason }) {
   const say = useSay()
+  const store = useStore()
   const router = useRouter()
+  if (!mayWrite(store, computerId)) return null
+  const target = reason === 'wait' || reason === 'stop' ? LIMIT_CHOICE_TITLE : 'Fallback order'
   return (
     <Button
-      kind="secondary"
+      kind="link"
       size="sm"
-      title={say('Choose a fallback model')}
-      onPress={() => router.push(settingsHref('models', 'Provider fallback'))}
+      title={say('Set up fallback')}
+      onPress={() => {
+        // Settings shows the computer the phone has selected.
+        store.select(computerId)
+        router.push(settingsHref('models', target))
+      }}
     />
+  )
+}
+
+/**
+ * As on the desktop: one line above the message box for every thread of the chat that waits at a limit, with where one
+ * press takes them. `movedWith` is what the chat itself is held on; threads there go along with its own move.
+ */
+export function WaitingThreadsRow({
+  chat,
+  movedWith,
+}: {
+  chat: Chat
+  movedWith?: Pick<AgentSettings, 'provider' | 'accountId'>
+}) {
+  const say = useSay()
+  const store = useStore()
+  // A thread with work done hands its conversation over, so it goes along only when ticked or when it is all there is.
+  const [takesBegun, setTakesBegun] = useState(false)
+  const writes = mayWrite(store, chat.computerId)
+  const waiting = waitingThreads(
+    chat,
+    store.chats,
+    (entry) => entry.computerId,
+    (entry) => entry.taskId,
+    writes ? movedWith : undefined,
+  )
+  if (!waiting) return null
+  const { unbegun, begun, until, noFallback } = waiting
+  const line = waitingThreadsLine(until.length, until, resetTime)
+  const going = [...unbegun, ...(takesBegun || !unbegun.length ? begun : [])]
+  return (
+    <View style={{ gap: space.s, paddingHorizontal: space.m, paddingVertical: space.s }}>
+      <T size={font.caption} tone="text2">
+        {say(line.text, line.values)}
+        {noFallback ? `. ${say(noFallbackText(noFallback))}` : ''}
+      </T>
+      {writes ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s }}>
+          <LimitMoves
+            computerId={chat.computerId}
+            moves={limitMoves(
+              going,
+              going,
+              (entry) => entry.taskId,
+              (entry) => entry.startLimit ?? entry.heldAt,
+            )}
+          />
+          <ChooseAnother computerId={chat.computerId} chats={going} />
+          {noFallback ? <SetUpFallback computerId={chat.computerId} reason={noFallback} /> : null}
+        </View>
+      ) : null}
+      {writes && unbegun.length && begun.length ? (
+        <Option
+          multi
+          selected={takesBegun}
+          label={
+            begun.length > 1
+              ? say('Also move {0} threads with work done', { 0: begun.length })
+              : say('Also move 1 thread with work done')
+          }
+          onPress={() => setTakesBegun(!takesBegun)}
+        />
+      ) : null}
+    </View>
   )
 }
 

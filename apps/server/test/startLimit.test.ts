@@ -264,20 +264,60 @@ it('skips logins that are off or signed out, for a move and for a row of the ord
   })
   service.signedOutLogins = () => new Set(['cursor:default', 'cursor:work'])
   const limit = service.startLimit(settings('codex'), 't')
-  expect(limit).toMatchObject({ until: RESET, limit: { window: 'five_hour' }, noFallback: true })
+  expect(limit).toMatchObject({ until: RESET, limit: { window: 'five_hour' }, noFallback: 'signed-out' })
   expect(limit).not.toHaveProperty('moveTo')
 })
 
-it('asks for a fallback model only when no row could ever take over', () => {
+it('says why no fallback takes over', () => {
+  prefs.providerBinaries.codex!.accounts = []
+  const why = (extra: Partial<AgentSettings> = {}) => service.startLimit(settings('codex', extra), 't')?.noFallback
+  usage.update([full('codex'), full('cursor')])
+  order('codex', 'cursor')
+  expect(why()).toBe('limited')
+  order('codex')
+  expect(why()).toBe('empty')
+  prefs.fallback.order = []
+  expect(why()).toBe('empty')
+  // What the person chose for a limit comes before whatever the order holds.
+  expect(why({ autoFallback: false })).toBe('wait')
+  expect(why({ autoFallback: false, autoResume: false })).toBe('stop')
+
+  usage.update([{ ...full('cursor'), usedPercent: 0, status: 'ok' }])
+  prefs.providerBinaries.cursor = {
+    binary: '',
+    accounts: [
+      { id: 'work', name: 'Work' },
+      { id: 'old', name: 'Old', enabled: false },
+    ],
+  }
+  const pinned = (accountId: string) => {
+    prefs = { ...prefs, fallback: { ...prefs.fallback, order: [row('codex'), { ...row('cursor'), accountId }] } }
+  }
+  pinned('work')
+  expect(why()).toBe('subscription')
+  pinned('old')
+  expect(why()).toBe('off')
+  service.signedOutLogins = () => new Set(['cursor:default'])
+  pinned('default')
+  expect(why()).toBe('signed-out')
+  service.signedOutLogins = () => new Set()
+  // A row with room takes it, so nothing is left to explain.
+  expect(service.startLimit(settings('codex'), 't')).toBeNull()
+  prefs = { ...prefs, fallback: { ...prefs.fallback, order: [row('codex'), { ...row('cursor'), model: 'gone' }] } }
+  expect(why()).toBe('unavailable')
+})
+
+it('says so when the only fallback is on a provider kept off for started threads', () => {
   prefs.providerBinaries.codex!.accounts = []
   order('codex', 'cursor')
-  usage.update([full('codex'), full('cursor')])
-  // Cursor takes over once its own limit lifts.
-  expect(service.startLimit(settings('codex'), 't')).not.toHaveProperty('noFallback')
-  order('codex')
-  expect(service.startLimit(settings('codex'), 't')).toMatchObject({ noFallback: true })
-  // Waiting is what the person chose, so no fallback is missing.
-  expect(service.startLimit(settings('codex', { autoFallback: false }), 't')).not.toHaveProperty('noFallback')
+  usage.update([full('codex')])
+  agentStarted()
+  prefs = { ...prefs, startedThreads: { ...prefs.startedThreads, providers: ['codex'] } } as AppPreferences
+  expect(service.startLimit(settings('codex'), 't')).toMatchObject({ noFallback: 'not-allowed' })
+  // One with work done may still move there.
+  expect(service.startLimit(settings('codex'), 't', { held: { retryAt: null }, begun: true })).not.toHaveProperty(
+    'noFallback',
+  )
 })
 
 it('a held thread that has not begun goes as soon as a row it may use has room', async () => {
@@ -305,6 +345,7 @@ it('offers a chat held at a limit the best place with room, and nothing while it
   expect(await service.nextRoute(session.id)).toMatchObject({
     state: 'stays',
     choice: { provider: 'codex', model: 'main', accountId: 'work' },
+    noFallback: 'wait',
   })
   // With its other login full too, the next row of the order.
   usage.update([full('codex'), full('codex', 'work')])
@@ -317,4 +358,5 @@ it('offers a chat held at a limit the best place with room, and nothing while it
   await until(() => service.get(session.id).state === 'idle' && !service.providerWait(session.id))
   expect(starts.at(-1)).toMatchObject({ provider: 'cursor' })
   expect(await service.nextRoute(session.id)).not.toHaveProperty('choice')
+  expect(await service.nextRoute(session.id)).not.toHaveProperty('noFallback')
 })

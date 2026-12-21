@@ -76,6 +76,8 @@ import { bridge } from '../ipc'
 import { useHostConnection } from '../workspace/HostProvider'
 import { HostWaitNote, ProviderWaitNote } from '../models/ProviderWait'
 import { LimitMoveRow } from '../models/LimitMove'
+import { useLimitRoute } from '../models/useLimitRoute'
+import { useHasWaitingThreads, WaitingThreadsRow } from './agent/components/WaitingThreads'
 import { ComposerTray } from '../composer/ComposerTray'
 import { ComposerStack } from '../composer/ComposerStack'
 import { TrayStack } from '../composer/TrayStack'
@@ -760,6 +762,14 @@ export const AgentView = memo(function AgentView({
     if (now && !sameRoute(now, next)) followLimitMove.current?.(next)
     changeSettings(next)
   }
+  const atLimit = !!providerWait && !providerWait.network && !!session && !session.parentId
+  const limitRoute = useLimitRoute(
+    atLimit ? view.sessionId : null,
+    [session?.settings.provider, session?.settings.model, session?.settings.accountId, providerWait?.retryAt].join(),
+  )
+  // Threads held with the chat go along with its own move, offered on its line.
+  const movedWith = atLimit && !viewOnly ? session.settings : undefined
+  const waiting = useHasWaitingThreads(host.id, session && !session.parentId ? session.taskId : '', movedWith)
   const context = useContextUsage(view.sessionId)
   const plan = useMemo(
     () =>
@@ -1790,6 +1800,7 @@ export const AgentView = memo(function AgentView({
                     !!computerActivity.session ||
                     !!computerActivity.device ||
                     providerWait ||
+                    waiting ||
                     liveGoal ||
                     queueTray.rows.length > 0 ||
                     trayPending.length > 0 ||
@@ -1812,16 +1823,24 @@ export const AgentView = memo(function AgentView({
                           <RecordingNote taskId={session.taskId} recording={recording} readOnly={viewOnly} />
                         )}
                         {providerWait && (
-                          <ProviderWaitNote retry={limitRetry} autoResume={autoResume} readOnly={viewOnly} />
+                          <ProviderWaitNote
+                            retry={limitRetry}
+                            autoResume={autoResume}
+                            readOnly={viewOnly}
+                            noFallback={limitRoute?.noFallback}
+                          />
                         )}
                         {providerWait && !providerWait.network && session && !session.parentId && (
                           <LimitMoveRow
-                            sessionId={view.sessionId}
                             taskId={session.taskId}
                             settings={session.settings}
+                            route={limitRoute}
                             readOnly={viewOnly}
                             follow={followLimitMove}
                           />
+                        )}
+                        {waiting && session && (
+                          <WaitingThreadsRow taskId={session.taskId} movedWith={movedWith} readOnly={viewOnly} />
                         )}
                         {/* One row of chips; what needs the person stays a full row above. */}
                         <TrayStack>

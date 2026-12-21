@@ -38,7 +38,7 @@ const limited = (id: string, extra: object = {}) => ({
 const tasks = [
   limited('limited-1'),
   limited('limited-2'),
-  { ...limited('stuck', { moveTo: undefined, noFallback: true }) },
+  { ...limited('stuck', { moveTo: undefined, noFallback: 'limited' }) },
   {
     id: 'moved',
     title: 'Moved on',
@@ -226,28 +226,18 @@ it('names a login the agent chose, and none where the thread follows its chat', 
   expect(html.match(/Login: /g)).toHaveLength(1)
 })
 
-it('says until when a login is at its limit, with one button that moves every thread waiting on it', () => {
+it('keeps to which limit a thread waits on and its reset, with the buttons beside the message box instead', () => {
   const draw = (...ids: string[]) =>
     renderToStaticMarkup(
       createElement(ThreadsStartedCard, {
         threads: ids.map((taskId) => ({ taskId, title: taskId, projectName: 'app' })),
       }),
     )
-  const card = draw('limited-1')
-  expect(card).toMatch(/At its limit until [^<]*3:30/)
-  // The other thread on that login moves too, wherever its card is.
-  expect(card).toContain('Move 2 threads to Work')
-  expect(card).toContain('Choose another…')
-  expect(draw('limited-1', 'limited-2').match(/data-login-move/g)).toHaveLength(1)
-})
-
-it('names the limit and offers a fallback model when nothing can take over', () => {
-  const card = renderToStaticMarkup(
-    createElement(ThreadsStartedCard, { threads: [{ taskId: 'stuck', title: 'Stuck', projectName: 'app' }] }),
-  )
-  expect(card).toMatch(/Claude 5-hour limit reached, resets/)
-  expect(card).toContain('Choose a fallback model')
+  const card = draw('limited-1', 'stuck')
+  expect(card.match(/Claude 5-hour limit reached, resets/g)).toHaveLength(2)
   expect(card).not.toContain('data-login-move')
+  expect(card).not.toContain('Choose another…')
+  expect(card).not.toContain('Set up fallback')
 })
 
 it('says where a limit moved a thread and why', () => {

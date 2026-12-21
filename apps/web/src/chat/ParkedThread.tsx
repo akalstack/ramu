@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Clock, Gauge, PenLine, X } from '@/icons'
 import { limitedStartNote } from '@ramu/shared/chat/threadStatus'
 import { limitMoves } from '@ramu/shared/chat/startLimit'
+import { noFallbackText } from '@ramu/shared/providers/fallbackRows'
 import { ownPeak } from '@ramu/shared/providers/routing'
 import type { AgentSettings, MessageOrigin, ParkedThread, Task } from '@ramu/shared/types'
 import { messageSender } from '@ramu/shared/chat/messageSender'
@@ -24,9 +25,9 @@ import { HostNotes } from './HostNotes'
 import { notifyError } from './Notifications'
 import { UserMessage } from '../views/agent/components/UserMessage'
 import { RamuEventRow } from '../views/agent/components/RamuEventRow'
-import { openNearbyModels } from '../models/LimitMove'
+import { openNearbyModels, SetUpFallback } from '../models/LimitMove'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
-import { ChooseFallback, LimitMoves } from '../views/agent/components/LimitMoves'
+import { LimitMoves } from '../views/agent/components/LimitMoves'
 import { ThreadMessageCard } from '../views/agent/components/StartedThreads'
 import { composerInset } from '../views/agent/lib/composerInset'
 import { COMPOSER_OVER_CLASS, UNDER_COMPOSER_CLASS } from '../views/agent/styles'
@@ -388,6 +389,7 @@ function StartLimitNote({ settings, task }: { settings: AgentSettings; task: Tas
   const resets = peak.resetsAt
     ? new Date(peak.resetsAt).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })
     : null
+  const noFallback = task.startLimit?.noFallback
   const [head, then] = limitedStartNote(peak, settings.autoFallback, windowLabel(peak).toLowerCase(), resets)
   return (
     <div
@@ -396,7 +398,7 @@ function StartLimitNote({ settings, task }: { settings: AgentSettings; task: Tas
     >
       <Gauge size={14} className="mt-0.5 flex-none" aria-hidden="true" />
       <span className="min-w-0 flex-1">
-        {t(head!.text, head!.values)}. {t(then!.text)}
+        {t(head!.text, head!.values)}. {t(noFallback ? noFallbackText(noFallback) : then!.text)}
       </span>
       <LimitMoves moves={limitMoves([task], tasks)} />
       {!viewOnly && (
@@ -404,7 +406,7 @@ function StartLimitNote({ settings, task }: { settings: AgentSettings; task: Tas
           {t('Choose another…')}
         </Button>
       )}
-      {task.startLimit?.noFallback && <ChooseFallback />}
+      {noFallback && !viewOnly && <SetUpFallback />}
     </div>
   )
 }

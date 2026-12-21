@@ -17083,6 +17083,151 @@ test('a row arranges by its leading handle at once, or by its title after a hold
   assert.equal(rows()[0].props.lifted, false)
 })
 
+const fallbackWords = sharedModule('providers/fallbackRows')
+
+test('threads a chat has waiting at a limit are one line, with the way to set up a fallback', () => {
+  const on = { provider: 'claude-code', model: 'opus', effort: null, accountId: 'default' }
+  const until = new Date(2026, 9, 18, 15, 30).getTime()
+  const limit = { on, until, moveTo: { ...on, accountId: 'work' }, noFallback: 'limited' }
+  const entry = (taskId, extra) => ({
+    id: `a:${taskId}`,
+    taskId,
+    computerId: 'a',
+    startedFrom: { taskId: 'chat' },
+    ...extra,
+  })
+  const threads = [
+    entry('one', { startLimit: limit }),
+    entry('two', { startLimit: limit }),
+    entry('worked', { heldAt: limit }),
+  ]
+  const startLimit = load('../../../packages/shared/src/chat/startLimit.ts', 'ios', {
+    '../providers/providers': { providerName: (id) => id },
+    './threadStatus': { limitedStartNote: () => [] },
+  })
+  const pushed = []
+  const selected = []
+  let access
+  let waiting = {
+    unbegun: threads.slice(0, 2),
+    begun: [threads[2]],
+    until: [until, until, until],
+    noFallback: 'limited',
+  }
+  const hooks = hookHarness()
+  const module = load('components/LimitMoves.tsx', 'ios', {
+    react: hooks.react,
+    'expo-router': { useRouter: () => ({ push: (href) => pushed.push(href) }) },
+    './ui': new Proxy({}, { get: (_, key) => String(key) }),
+    './ChoiceOption': { Option: 'Option' },
+    './BulkModelSheet': { BulkModelSheet: 'BulkModelSheet' },
+    '../runtime/settingsModel': { settingsHref: (section, target) => `${section}/${target}` },
+    '../runtime/toast': {},
+    '../runtime/store': {
+      useStore: () => ({
+        chats: threads,
+        computers: [{ id: 'a', ...(access ? { access } : {}) }],
+        catalogs: {},
+        select: (id) => selected.push(id),
+      }),
+    },
+    '@ramu/shared/chat/limitPolicy': { LIMIT_CHOICE_TITLE: 'When a usage limit is reached' },
+    '@ramu/shared/chat/startLimit': startLimit,
+    '@ramu/shared/chat/bulkModelChange': { waitingThreads: () => waiting },
+    '@ramu/shared/providers/fallbackRows': fallbackWords,
+    '@ramu/shared/providers/modelLabel': {},
+    '@ramu/shared/usage/presentation': {},
+  })
+  const chat = { id: 'a:chat', taskId: 'chat', computerId: 'a' }
+  const draw = () => nodes(hooks.render(() => module.WaitingThreadsRow({ chat })))
+  const words = () => [draw().find((node) => node.type === 'T').props.children].flat(Infinity).join('')
+  const part = (name) => draw().find((node) => node.type?.name === name)
+  assert.match(words(), /^3 threads are waiting at a limit until .*30.*\. No fallback model has room\.$/)
+  assert.deepEqual(
+    [...part('LimitMoves').props.moves.flatMap((move) => [...move.items].map((item) => item.taskId))],
+    ['one', 'two'],
+    'work done stays unless ticked',
+  )
+  draw()
+    .find((node) => node.type === 'Option')
+    .props.onPress()
+  assert.equal(part('LimitMoves').props.moves[0].items.length, 3)
+
+  const open = (reason) => {
+    module.SetUpFallback({ computerId: 'a', reason }).props.onPress()
+    return pushed.at(-1)
+  }
+  assert.equal(open(part('SetUpFallback').props.reason), 'models/Fallback order')
+  assert.equal(open('wait'), 'models/When a usage limit is reached', 'the choice to wait is what to change')
+  assert.deepEqual(selected, ['a', 'a'], 'on the computer the threads are on')
+
+  access = 'viewer'
+  assert.match(words(), /3 threads are waiting/)
+  assert.ok(!part('LimitMoves') && !part('SetUpFallback'), 'a viewer reads it without the buttons')
+  assert.equal(module.SetUpFallback({ computerId: 'a', reason: 'limited' }), null)
+  waiting = null
+  assert.equal(
+    hooks.render(() => module.WaitingThreadsRow({ chat })),
+    null,
+    'and it goes away once there is room',
+  )
+  hooks.dispose()
+})
+
+test('the phone’s fallback order marks each row and warns when none can be used', () => {
+  let states = [{ state: 'ready' }, { state: 'limited', until: Date.now() + 60_000 }]
+  let none = null
+  const saved = []
+  const order = [
+    { id: '1', provider: 'claude-code', model: 'opus', effort: null },
+    { id: '2', provider: 'codex', model: 'gpt', effort: null },
+  ]
+  const values = { 'fallback.order': order, defaultAutoFallback: true }
+  const hooks = hookHarness()
+  const { ModelSetSettings } = load('components/ModelSetSettings.tsx', 'ios', {
+    react: hooks.react,
+    './ui': new Proxy({}, { get: (_, key) => String(key) }),
+    './SettingRows': { Hint: 'Hint', RowLabel: 'RowLabel', ChoiceRow: 'ChoiceRow' },
+    './SettingHighlight': { SettingHighlight: 'SettingHighlight' },
+    './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+    './LoginPicker': { LoginRows: 'LoginRows' },
+    './LimitMoves': { resetTime: () => '15:30' },
+    '../runtime/useAccountUsage': { useAccountUsage: () => [] },
+    '../runtime/correlationId': { correlationId: () => 'new' },
+    '../runtime/useFollowing': {},
+    '../runtime/modelSets': { MAX_FALLBACKS: 10, nextFallback: () => ({ id: 'next', provider: 'cursor', model: 'c' }) },
+    '../runtime/store': {
+      useStore: () => ({ catalogs: { a: [{ provider: 'codex', models: [] }] }, appPreferences: {} }),
+    },
+    '@ramu/shared/chat/limitPolicy': { limitChoiceOf: () => 'switch', limitChoiceSwitches: () => true },
+    '@ramu/shared/providers/modelDefaults': {},
+    '@ramu/shared/providers/modelVisibility': {},
+    '@ramu/shared/providers/providers': { providerName: (id) => id, modelStepLabel: (step) => step.model },
+    '@ramu/shared/providers/routing': { fallbackRowStates: () => states, noFallbackOf: () => none },
+    '@ramu/shared/providers/fallbackRows': fallbackWords,
+    '@ramu/shared/settingsCompatibility': { rowsNameLogins: () => true },
+  })
+  const host = {
+    computerId: 'a',
+    state: { status: 'ready', settings: [{ path: 'fallback.order' }] },
+    read: (path) => values[path],
+    set: (path, value) => saved.push([path, value]),
+  }
+  const section = nodes(ModelSetSettings({ host, locked: false })).find((node) => node.type?.name === 'FallbackOrder')
+  const draw = () => nodes(hooks.render(() => section.type(section.props)))
+  const details = () => draw().flatMap((node) => (node.type?.name === 'OrderedRow' ? [node.props.detail] : []))
+  assert.equal(draw()[0].props.title, 'Fallback order', 'the row a link lights up')
+  assert.deepEqual(details(), ['claude-code · Ready', 'codex · At its limit until 15:30'])
+  assert.ok(!draw().some((node) => node.type === 'Button'))
+  none = 'limited'
+  assert.ok(draw().some((node) => String(node.props?.children).startsWith('No fallback model has room.')))
+  draw()
+    .find((node) => node.type === 'Button' && node.props.title === 'Add a model')
+    .props.onPress()
+  assert.equal(saved[0][1].length, 3)
+  hooks.dispose()
+})
+
 test('a chat at its limit moves in one press, with the held threads that are ticked', async () => {
   const provider = { providerName: (id) => id }
   const startLimit = load('../../../packages/shared/src/chat/startLimit.ts', 'ios', {
@@ -17116,8 +17261,10 @@ test('a chat at its limit moves in one press, with the held threads that are tic
     './LimitMoves': {
       useMoveItems: () => async (items) => void moved.push(items),
       useMoveName: () => () => 'GPT',
+      SetUpFallback: 'SetUpFallback',
     },
-    './ProviderRouteChip': { useNextRoute: () => ({ choice }) },
+    './ProviderRouteChip': { useNextRoute: () => ({ choice, noFallback: 'limited' }) },
+    '@ramu/shared/providers/fallbackRows': fallbackWords,
     '../runtime/modelPick': modelPick,
     '../runtime/limitTray': {
       limitWaitOf: (items) => items[0].limit,
@@ -17151,9 +17298,11 @@ test('a chat at its limit moves in one press, with the held threads that are tic
     },
   })
   let follows = null
-  const rows = nodes(outer.render(() => LimitTray({ chatId: 'a:chat', follow: (take) => (follows = take) }))).find(
-    (node) => node.type?.name === 'LimitMoveRows',
-  )
+  const tray = nodes(outer.render(() => LimitTray({ chatId: 'a:chat', follow: (take) => (follows = take) })))
+  const notice = tray.find((node) => node.type === 'ComposerNotice').props
+  assert.match(notice.detail, /\. No fallback model has room\.$/, 'the line says why nothing takes over')
+  assert.equal(notice.lines, 2, 'and wraps rather than cutting it off')
+  const rows = tray.find((node) => node.type?.name === 'LimitMoveRows')
   hooks = inner
   const render = () => nodes(inner.render(() => rows.type(rows.props)))
   const button = (title) => render().find((node) => node.type === 'Button' && node.props.title === title)
@@ -17161,6 +17310,7 @@ test('a chat at its limit moves in one press, with the held threads that are tic
   const last = () => moved.at(-1).map((item) => item.taskId)
 
   assert.deepEqual([...ticks().map((tick) => tick.props.selected)], [true, false], 'work done stays unless ticked')
+  assert.equal(render().find((node) => node.type === 'SetUpFallback').props.reason, 'limited')
   button('Switch to GPT').props.onPress()
   assert.deepEqual([...last()], ['chat', 'new-1', 'new-2'])
   await new Promise((resolve) => setTimeout(resolve))

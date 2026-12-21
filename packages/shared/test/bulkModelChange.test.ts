@@ -11,6 +11,7 @@ import {
   previewBulkModelItem,
   summarizeBulkModelResults,
   threadsHeldWith,
+  waitingThreads,
   threadsOnEarlierLogin,
   validateBulkAccountOnConfig,
   type BulkModelChoice,
@@ -165,12 +166,12 @@ describe('threads a limit holds with their chat', () => {
     const all = [
       chat,
       under('unbegun', { startLimit: { on, until: 9 } }),
-      under('begun', { heldOn: on }),
+      under('begun', { heldAt: { on, until: 9 } }),
       under('other-login', { startLimit: { on: { ...on, accountId: 'work' }, until: 9 } }),
-      under('other-provider', { heldOn: { ...on, provider: 'codex' } }),
+      under('other-provider', { heldAt: { on: { ...on, provider: 'codex' }, until: 9 } }),
       under('free', {}),
-      under('done', { heldOn: on, doneAt: 4 }),
-      task('unrelated', { heldOn: on }),
+      under('done', { heldAt: { on, until: 9 }, doneAt: 4 }),
+      task('unrelated', { heldAt: { on, until: 9 } }),
     ]
     expect(threadsHeldWith(chat, { provider: 'claude-code' }, all, () => 'local')).toEqual({
       unbegun: [{ taskId: 'unbegun', on }],
@@ -466,5 +467,33 @@ describe('per-item targets', () => {
     ])
     expect(plan.send).toEqual(['apply', 'running'])
     expect(plan.counts).toEqual({ applied: 2, deferred: 1, unchanged: 1, skipped: 1 })
+  })
+})
+
+describe('the threads a chat has waiting at a limit', () => {
+  const on = { provider: 'claude-code' as const, model: 'opus', effort: null, accountId: 'default' }
+  const chat = chatTask('chat', { accountId: 'default' })
+  const under = (id: string, extra: Partial<Task>) => task(id, { reportsTo: 'chat', ...extra })
+  const all = [
+    chat,
+    under('a', { startLimit: { on, until: 9, noFallback: 'limited' } }),
+    under('b', { heldAt: { on: { ...on, provider: 'codex' }, until: 7, noFallback: 'limited' } }),
+    under('free', {}),
+  ]
+  const find = (tasks: Task[], held?: typeof on) => waitingThreads(chat, tasks, () => 'local', undefined, held)
+
+  it('are found together, with the reason they share', () => {
+    const waiting = find(all)!
+    expect(waiting.unbegun.map((each) => each.id)).toEqual(['a'])
+    expect(waiting.begun.map((each) => each.id)).toEqual(['b'])
+    expect(waiting).toMatchObject({ until: [9, 7], noFallback: 'limited' })
+    expect(find([...all, under('c', { startLimit: { on, until: 9, noFallback: 'off' } })])).not.toHaveProperty(
+      'noFallback',
+    )
+  })
+
+  it('leave out those the chat’s own move takes along, and are none once there is room', () => {
+    expect(find(all, on)!.until).toEqual([7])
+    expect(find([chat, under('free', {})])).toBeNull()
   })
 })

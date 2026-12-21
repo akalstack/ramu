@@ -67,4 +67,6 @@ export type NextMessageRoute = (
    * another subscription login, which Ramu never takes by itself.
    */
   choice?: import('../chat/startLimit').LimitChoice
+  /** While a usage limit holds the thread: why no fallback takes over. Absent once one can. */
+  noFallback?: import('../providers/routing').NoFallbackReason
 }

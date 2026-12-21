@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { holdStatus, holdWaitText, limitedStartNote, roomAction, roomActionLabel } from '@ramu/shared/chat/threadStatus'
 import { limitMoves } from '@ramu/shared/chat/startLimit'
+import { noFallbackText } from '@ramu/shared/providers/fallbackRows'
+import type { NoFallbackReason } from '@ramu/shared/providers/routing'
 import type { AgentSettings, ParkedThread, UsageReading } from '@ramu/shared/types'
 import { usageWindow } from '@ramu/shared/usage/presentation'
 import { ArrowUp, ChevronsUp, CircleSlash, Clock, Hourglass, Pencil, Play, X } from '../icons'
@@ -12,7 +14,7 @@ import type { Chat } from '../runtime/types'
 import { font, slopFor, space, useTheme } from '../theme'
 import { offerThreadUndo } from './ChatActions'
 import type { ModelChoice } from './Composer'
-import { ChooseAnother, ChooseFallback, LimitMoves } from './LimitMoves'
+import { ChooseAnother, LimitMoves, SetUpFallback } from './LimitMoves'
 import { useNearLimit } from './PlanUsage'
 import { IncomingRow, UserBubble } from './Transcript'
 import { messageSender } from '@ramu/shared/chat/messageSender'
@@ -285,6 +287,7 @@ export function WaitingChip({
   const status = holdStatus(hold)
   const wait = holdWaitText(hold, say, now)
   const limited = parked && reading?.status === 'limited' ? reading : null
+  const noFallback = chat.startLimit?.noFallback
   const action = readOnly ? null : roomAction(chat)
   const room = hold.kind === 'room' ? hold : null
   const movable = !readOnly && !!room && (room.position ?? 1) > 1
@@ -326,7 +329,7 @@ export function WaitingChip({
           </T>
           {limited ? (
             <T tone="need" accessibilityRole="alert">
-              {limitLine(limited, parked!.settings.autoFallback, say, store.language)}
+              {limitLine(limited, parked!.settings.autoFallback, say, store.language, noFallback)}
             </T>
           ) : null}
           <LimitMoves
@@ -338,7 +341,7 @@ export function WaitingChip({
             )}
           />
           {chat.startLimit ? <ChooseAnother computerId={chat.computerId} chats={[chat]} /> : null}
-          {chat.startLimit?.noFallback ? <ChooseFallback /> : null}
+          {noFallback ? <SetUpFallback computerId={chat.computerId} reason={noFallback} /> : null}
         </View>
         {action || movable || cancellable ? (
           <SheetGroup>
@@ -382,6 +385,7 @@ function limitLine(
   autoFallback: boolean | undefined,
   say: ReturnType<typeof useSay>,
   language: 'en' | 'id',
+  noFallback?: NoFallbackReason,
 ) {
   const resets = reading.resetsAt
     ? new Date(reading.resetsAt).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })
@@ -392,5 +396,5 @@ function limitLine(
     usageWindow(reading, false, language).toLowerCase(),
     resets,
   )
-  return `${say(head!.text, head!.values)}. ${say(then!.text)}`
+  return `${say(head!.text, head!.values)}. ${say(noFallback ? noFallbackText(noFallback) : then!.text)}`
 }
