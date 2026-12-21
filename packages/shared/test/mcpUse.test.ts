@@ -82,5 +82,5 @@ it('starts an import where each server was found', () => {
 
 it('says which agent keeps its own copy', () => {
   expect(ownCopyText({ own: [] }, t)).toBeNull()
-  expect(ownCopyText({ own: ['codex'] }, t)).toContain('settings of Codex itself')
+  expect(ownCopyText({ own: ['codex'] }, t)).toContain('settings of Codex, and loaded from there')
 })

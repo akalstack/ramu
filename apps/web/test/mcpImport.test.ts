@@ -152,7 +152,7 @@ it('shows the chosen logins, and one that still has to be turned on', () => {
 
 it('explains the copy an agent loads itself, and asks for keys that were not copied', () => {
   const html = detail({ entry: { ...entry, needs: ['Authorization'] }, found: server({ connectionId: 'c' }) })
-  expect(html).toContain('Also in the settings of Codex itself')
+  expect(html).toContain('Also in the settings of Codex, and loaded from there')
   expect(html).toContain('Ramu did not copy these from the original file.')
   expect(html).toMatch(/type="password"/)
   expect(html).toContain('Sign in instead')
