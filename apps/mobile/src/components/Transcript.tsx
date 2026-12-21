@@ -1,6 +1,7 @@
 import { cardTask } from '../runtime/chatSettings'
 import { threadQuestionEnd } from '@ramu/shared/chat/threadQuestions'
-import { PLAN_STEPS, planDone } from '@ramu/shared/chat/planSteps'
+import { planDone } from '@ramu/shared/chat/planSteps'
+import { PlanSteps } from './PlanSteps'
 import {
   cardAgent,
   leadProvider,
@@ -3002,23 +3003,7 @@ function PlanCard({ item }: { item: Extract<TranscriptItem, { kind: 'plan' }> })
         <Disclosure open={open} color={c.text2} />
       </TouchRow>
       <Collapse open={open}>
-        <View style={{ gap: space.s }}>
-          {item.entries.map((entry, index) => (
-            <View key={index} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.s }}>
-              <View style={{ paddingTop: 1 }}>
-                <StatusGlyph status={PLAN_STEPS[entry.status].glyph} label={null} />
-              </View>
-              <T
-                size={font.control}
-                tone="text2"
-                style={{ flex: 1 }}
-                accessibilityLabel={`${entry.content}, ${translate(language, PLAN_STEPS[entry.status].label)}`}
-              >
-                {entry.content}
-              </T>
-            </View>
-          ))}
-        </View>
+        <PlanSteps entries={item.entries} />
       </Collapse>
     </View>
   )

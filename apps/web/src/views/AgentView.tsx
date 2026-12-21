@@ -14,9 +14,10 @@ import { useRecording } from '../chat/useRecording'
 import { useFollowLiveUse } from '../liveView/useFollowLiveUse'
 import { backgroundCommands, type BackgroundCommand } from '@ramu/shared/chat/backgroundCommands'
 import { toolInputText } from '@ramu/shared/chat/toolLog'
-import { BackgroundCommandsSection, useBackgroundTerminals } from '../chat/BackgroundCommands'
+import { useBackgroundTerminals } from '../chat/BackgroundCommands'
 import { CommandThread } from '../chat/CommandOutput'
-import { ThreadServersSection, useThreadServers } from '../chat/ThreadServers'
+import { RunningSection } from '../chat/RunningSection'
+import { useThreadServers } from '../chat/ThreadServers'
 import { ConfirmStopDialog } from '../chat/ConfirmStopDialog'
 import { helperActive, holdsTurn } from '@ramu/shared/chat/helperPresentation'
 import { useDeferredRequests } from './agent/hooks/useDeferredRequests'
@@ -131,6 +132,7 @@ import {
 } from '@ramu/shared/chat/terminalContext'
 import type { AgentViewDesc, AsideTarget, MessageEdit, TranscriptContext } from './agent/types'
 import { setSummaryPane } from '../workspace/summaryPane'
+import { useInSummary } from '../workspace/summarySlot'
 import { AgentHeader } from './agent/components/AgentHeader'
 import { ContinueChatDialog } from './agent/components/ContinueChatDialog'
 import { NEW_CHAT } from '../workspace/workspaceModel'
@@ -450,7 +452,9 @@ export const AgentView = memo(function AgentView({
   const heldSettings = model.held?.settings ?? null
   // The agents working beside the main agent. Commands the agent moved to the background are processes, so they are
   // listed with the background commands instead.
-  const trayAgents = runningTasks
+  // The summary lists them too: while it is on screen they show only there, otherwise as a chip here.
+  const agentsInSummary = useInSummary('agents', visible && tasks.length > 0)
+  const agentsChip = !!session && runningTasks.length > 0 && !agentsInSummary
   const act = async (fn: () => Promise<unknown>, propagate = false) => {
     setError(null)
     try {
@@ -1779,7 +1783,7 @@ export const AgentView = memo(function AgentView({
                     liveGoal ||
                     queueTray.rows.length > 0 ||
                     trayPending.length > 0 ||
-                    (!!session && trayAgents.length > 0) ||
+                    agentsChip ||
                     dockQuestions.length > 0 ? (
                       <ComposerTray className="chat-tray">
                         {dockQuestions.length > 0 && (
@@ -1802,7 +1806,7 @@ export const AgentView = memo(function AgentView({
                         )}
                         {/* One row of chips; what needs the person stays a full row above. */}
                         <TrayStack>
-                          {session && trayAgents.length > 0 && (
+                          {agentsChip && (
                             <AgentsSection
                               agents={tasks}
                               readOnly={viewOnly}
@@ -1814,9 +1818,9 @@ export const AgentView = memo(function AgentView({
                           {browserActivity.tabs.length > 0 && <BrowserActivity state={browserActivity} />}
                           {visible && browserActivity.taskId && <OpenAskedBrowser taskId={browserActivity.taskId} />}
                           <ComputerActivity state={computerActivity} />
-                          {threadServers.servers.length > 0 && <ThreadServersSection state={threadServers} />}
-                          {commands.length > 0 && (
-                            <BackgroundCommandsSection
+                          {(threadServers.servers.length > 0 || commands.length > 0) && (
+                            <RunningSection
+                              servers={threadServers}
                               commands={commands}
                               stale={backgroundTerminals.stale}
                               error={backgroundTerminals.error}

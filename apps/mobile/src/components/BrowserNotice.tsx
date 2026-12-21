@@ -6,7 +6,7 @@ import { useLatestStore, useStoreValue } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { deviceToolKey } from '../runtime/threadActivity'
 import { notePresented, usePagePresented } from '../runtime/browserPresented'
-import { ActivityPill } from './ActivityPill'
+import type { RowChip } from './ActivityPill'
 
 /** This thread's browser tabs, metadata only. One reader feeds the activity pill and the viewer. */
 export function useThreadBrowserTabs(chat: Chat | undefined) {
@@ -67,26 +67,29 @@ export function useThreadBrowserTabs(chat: Chat | undefined) {
 }
 
 /**
- * Sits with the computer-use bar: shows when this thread has browser tabs and opens the live view in one tap. When the
- * agent asked the person to look at a page, it says so until the browser viewer shows, as the desktop's chip does.
+ * The thread's browser above the message box while it has tabs, opening the live view in one tap. When the agent asked
+ * the person to look at a page, it needs them until the browser viewer shows, as the desktop's chip does.
  */
-export function BrowserNotice({ chat, tabs, onOpen }: { chat: Chat; tabs: BrowserTabInfo[]; onOpen(): void }) {
+export function useBrowserChip(chat: Chat, tabs: BrowserTabInfo[], onOpen: () => void): RowChip | null {
   const say = useSay()
   const online = useStoreValue((store) => store.isOnline(chat.computerId))
   const ready = usePagePresented(chat.computerId, chat.taskId, chat.items)
   const tab = tabs[0]
   if (!chat.taskId || !tab) return null
   const agent = tabs.some((entry) => entry.controller === 'agent' && !entry.paused)
-  return (
-    <ActivityPill
-      icon={Globe}
-      label={say('Browser')}
-      count={tabs.length}
-      state={!online ? undefined : ready ? 'needs-you' : agent ? 'live' : undefined}
-      accessibilityLabel={`${ready ? say('Browser: page ready for you') : say('Open browser')}, ${tab.title || tab.url}`}
-      tone={!online ? 'off' : 'quiet'}
-      emphasis={agent || ready}
-      onPress={onOpen}
-    />
-  )
+  const page = tab.title || tab.url
+  return {
+    key: 'browser',
+    place: 'browser',
+    needsYou: online && ready,
+    icon: Globe,
+    label: say('Browser'),
+    count: tabs.length,
+    state: !online ? undefined : ready ? 'needs-you' : agent ? 'live' : undefined,
+    accessibilityLabel: `${ready ? say('Browser: page ready for you') : say('Open browser')}, ${page}`,
+    detail: page,
+    tone: !online ? 'off' : 'quiet',
+    emphasis: agent || ready,
+    onPress: onOpen,
+  }
 }
