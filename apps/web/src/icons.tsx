@@ -178,7 +178,6 @@ import {
   Network as BaseNetwork,
   OctagonX as BaseOctagonX,
   Palette as BasePalette,
-  PanelLeft as BasePanelLeft,
   PanelLeftClose as BasePanelLeftClose,
   PanelLeftOpen as BasePanelLeftOpen,
   PanelRight as BasePanelRight,
@@ -449,7 +448,6 @@ export const MousePointerClick = themed('MousePointerClick', BaseMousePointerCli
 export const Network = themed('Network', BaseNetwork)
 export const OctagonX = themed('OctagonX', BaseOctagonX)
 export const Palette = themed('Palette', BasePalette)
-export const PanelLeft = themed('PanelLeft', BasePanelLeft)
 export const PanelLeftClose = themed('PanelLeftClose', BasePanelLeftClose)
 export const PanelLeftOpen = themed('PanelLeftOpen', BasePanelLeftOpen)
 export const PanelRight = themed('PanelRight', BasePanelRight)

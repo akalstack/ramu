@@ -13,7 +13,7 @@ import { rankTop } from '../palette/sources'
 import { ExplorerPanel } from '../sidebar/ExplorerPanel'
 import { ScratchpadSection, useScratchpad } from '../sidebar/explorer/ScratchpadTree'
 import { SectionFrame, StackedSections } from '@/components/stacked-sections'
-import { FileRowLabel } from '../sidebar/FileRow'
+import { FileRowLabel, sharedNames } from '../sidebar/FileRow'
 import { LETTER } from '../sidebar/scm/constants'
 import { SearchPanel } from '../sidebar/SearchPanel'
 import { useHost } from './HostProvider'
@@ -183,12 +183,15 @@ export function FileTree({
 function TreeFileButton({
   path,
   detail,
+  showDir = true,
   active = false,
   onClick,
   children,
 }: {
   path: string
   detail?: string
+  /** The folder beside the name; off, the row reads like the Explorer's and the path is in its tooltip. */
+  showDir?: boolean
   active?: boolean
   onClick: () => void
   children?: ReactNode
@@ -197,7 +200,7 @@ function TreeFileButton({
   return (
     <Button
       variant="tree"
-      className={`w-full justify-start gap-1.5 px-2 ${active ? 'bg-accent text-foreground' : ''}`}
+      className={`h-7 min-h-7 w-full justify-start gap-1.5 px-2 py-0 ${active ? 'bg-accent text-foreground' : ''}`}
       title={path}
       aria-current={active || undefined}
       onClick={onClick}
@@ -206,7 +209,7 @@ function TreeFileButton({
         gutter={false}
         path={path}
         name={path.slice(slash + 1)}
-        dir={slash > 0 ? path.slice(0, slash) : detail}
+        dir={showDir ? (slash > 0 ? path.slice(0, slash) : detail) : undefined}
       />
       {children}
     </Button>
@@ -227,6 +230,7 @@ export function ReviewFiles({
 }) {
   const ws = useWorkspace()
   const many = (ws.bindings[taskId] ?? []).length > 1
+  const shared = sharedNames(review.files.map((file) => file.path))
   return (
     <OverlayScrollArea className="min-h-0" contentClassName="px-1 pb-1">
       <ul className="m-0 list-none p-0">
@@ -234,6 +238,7 @@ export function ReviewFiles({
           <li key={file.id}>
             <TreeFileButton
               path={many ? `${file.repoName}/${file.path}` : file.path}
+              showDir={shared.has(file.path.slice(file.path.lastIndexOf('/') + 1))}
               active={active === file.id}
               onClick={() => onPick(file.id)}
             >

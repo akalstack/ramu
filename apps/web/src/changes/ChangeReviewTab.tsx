@@ -15,9 +15,7 @@ import { ElsewhereChanges } from './ElsewhereChanges'
 import { LargeDiffBanner } from './LargeDiffBanner'
 import { isLargeDiff } from '@ramu/shared/largeDiff'
 import { ReviewBranchContext } from './ReviewBranchContext'
-import { ReviewCommitDock } from './ReviewCommitDock'
 import { ReviewFileCard } from './ReviewFileCard'
-import { ReviewFileTree } from './ReviewFileTree'
 import { ReviewToolbar } from './ReviewToolbar'
 import { RemovedContents } from './RemovedContents'
 import { useReviewBranches } from './useReviewBranches'
@@ -33,12 +31,9 @@ import { scrollMotion } from '../workspace/panelMotion'
 export function ChangeReviewTab({
   view,
   visible = true,
-  embedded = false,
 }: {
   view: Extract<ViewDescriptor, { kind: 'review' }>
   visible?: boolean
-  /** The Changes tab's Last turn: its file column and Git menu stand in for the tree and the commit dock. */
-  embedded?: boolean
 }) {
   useLanguage()
   const ws = useWorkspace(),
@@ -56,8 +51,7 @@ export function ChangeReviewTab({
   const page = useRef<HTMLDivElement>(null),
     root = useRef<HTMLDivElement>(null)
   const layout = useReviewLayout(page, review?.id)
-  const { narrow, split, toggleTree, changeLayout, closeNarrowTree } = layout
-  const showTree = !embedded && layout.showTree
+  const { split } = layout
   const currentId = useRef(id)
   currentId.current = id
   useEffect(() => {
@@ -161,13 +155,6 @@ export function ChangeReviewTab({
       }
     return map
   }, [review?.comments])
-  const draftCounts = useMemo(() => {
-    const map = new Map<string, number>()
-    for (const comment of review?.comments ?? [])
-      if (comment.state === 'draft') map.set(comment.fileId, (map.get(comment.fileId) ?? 0) + 1)
-    return map
-  }, [review?.comments])
-  const repoIds = useMemo(() => [...new Set(files.map((file) => file.repoId))], [files])
   const large = isLargeDiff(files.length, changedLines)
   const oneAtATime = large && !showAll
   const activeIndex = Math.max(
@@ -300,53 +287,31 @@ export function ChangeReviewTab({
     >
       {review && (
         <div className="pair-review-bar flex-none">
-          <ReviewBranchContext branches={branches} error={branchError} />
           <ReviewToolbar
+            context={<ReviewBranchContext branches={branches} error={branchError} />}
             review={review}
             revisions={revisions}
             viewedCount={files.filter((file) => viewedFiles.has(file.id)).length}
             busy={busy}
-            embedded={embedded}
-            showTree={showTree}
-            split={split}
-            narrow={narrow}
-            onToggleTree={toggleTree}
             onOpenRevision={(value) => openReview(ws, { id: value }, invoke)}
-            onChangeLayout={changeLayout}
             onOpenChat={openChat}
           />
         </div>
       )}
-      <div
-        className={`review-split grid min-h-0 flex-1 [grid-template-columns:232px_minmax(0,_1fr)] [&.no-tree]:[grid-template-columns:minmax(0,_1fr)]${review && showTree ? '' : ' no-tree'}`}
-      >
-        {review && showTree && (
-          <ReviewFileTree
-            files={review.files}
-            counts={draftCounts}
-            viewedFiles={viewedFiles}
-            activeId={oneAtATime ? files[activeIndex]?.id : (activeFileId ?? undefined)}
-            onPick={(fileId) => {
-              pickFile(fileId)
-              if (narrow) closeNarrowTree()
-            }}
-          >
-            {elsewhere && <div className="mt-auto pt-2 [border-top:1px_solid_var(--line)]">{elsewhere}</div>}
-          </ReviewFileTree>
-        )}
+      <div className="review-split grid min-h-0 flex-1 [grid-template-columns:minmax(0,_1fr)]">
         <div className="flex min-h-0 min-w-0 flex-col">
           <OverlayScrollArea
             className="min-h-0 flex-1"
             viewportClassName="changes-page pair-review changes-tab h-full"
             viewportRef={root}
             viewportProps={{ tabIndex: -1 }}
-            contentClassName="flex flex-col gap-2.5 p-[12px_16px] min-h-full"
+            contentClassName="flex flex-col min-h-full"
           >
             {empty}
             {review && (
               <>
                 {revisions[0] && revisions[0].id !== review.id && (
-                  <div className="review-newer flex items-center justify-between gap-3 bg-brand-wash rounded-(--radius-s) p-[6px_12px] text-caption">
+                  <div className="review-newer flex items-center justify-between gap-3 bg-brand-wash p-[6px_12px] text-caption">
                     <span>{t("You're viewing an earlier revision.")}</span>
                     <Button
                       variant="ghost"
@@ -360,22 +325,22 @@ export function ChangeReviewTab({
                   </div>
                 )}
                 {(error || review.error) && (
-                  <p className="error text-bad small text-caption" role="alert">
+                  <p className="error m-0 px-3 py-2 text-bad small text-caption" role="alert">
                     {error ?? review.error}
                   </p>
                 )}
                 {review.undoneAt && (
-                  <p className="muted text-muted-foreground small text-caption">
+                  <p className="muted m-0 px-3 py-2 text-muted-foreground small text-caption">
                     {review.undoFileIds?.length ?? 0} {t(' files undone. This diff shows the original changes.')}
                   </p>
                 )}
                 <div
-                  className="review-main min-w-0 flex flex-col gap-2.5"
+                  className="review-main min-w-0 flex flex-col"
                   style={large ? ({ '--review-banner-height': '52px' } as React.CSSProperties) : undefined}
                 >
                   {large && !review.contentsRemovedAt && (
                     // Pinned at the top so the file count and Previous/Next stay in reach; file headers pin beneath it.
-                    <div className="sticky top-0 z-12 h-[52px] bg-surface pb-2">
+                    <div className="sticky top-0 z-12 h-[52px] bg-surface p-[8px_12px] [border-bottom:1px_solid_var(--line)]">
                       <LargeDiffBanner
                         oneAtATime={oneAtATime}
                         activeIndex={activeIndex}
@@ -399,7 +364,7 @@ export function ChangeReviewTab({
                       }
                     />
                   ) : (
-                    <div className="review-file-stack flex flex-col gap-2.5">
+                    <div className="review-file-stack flex flex-col">
                       {visibleFiles.map((file) => (
                         <DeferredReviewFile key={`${review.id}:${file.id}`} file={file} visible={visible}>
                           <ReviewFileCard
@@ -417,12 +382,11 @@ export function ChangeReviewTab({
                       ))}
                     </div>
                   )}
-                  {!showTree && elsewhere}
+                  {elsewhere}
                 </div>
               </>
             )}
           </OverlayScrollArea>
-          {review && !embedded && <ReviewCommitDock taskId={review.taskId} repoIds={repoIds} />}
         </div>
       </div>
     </div>

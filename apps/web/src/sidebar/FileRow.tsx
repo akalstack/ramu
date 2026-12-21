@@ -32,3 +32,15 @@ export function FileRowLabel({
     </>
   )
 }
+
+/** The file names that more than one of `paths` has, which need their folder beside them to tell the rows apart. */
+export function sharedNames(paths: string[]): Set<string> {
+  const seen = new Set<string>(),
+    shared = new Set<string>()
+  for (const path of paths) {
+    const name = path.slice(path.lastIndexOf('/') + 1)
+    if (seen.has(name)) shared.add(name)
+    seen.add(name)
+  }
+  return shared
+}

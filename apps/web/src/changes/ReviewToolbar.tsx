@@ -1,5 +1,5 @@
-import { MessageSquare, PanelLeft } from '@/icons'
-import { DiffLayoutToggle, DiffOptionToggles, useDiffOptions } from '../git/diffLayout'
+import type { ReactNode } from 'react'
+import { MessageSquare } from '@/icons'
 import type { ChangeReview } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { formatChatDate } from '@ramu/shared/chat/chatDates'
@@ -8,50 +8,27 @@ import { Dropdown } from '../Menu'
 import { LineStats } from '../git/LineStats'
 import { DROPDOWN_CHIP_CLASS, ICON_BUTTON_CLASS } from './styles'
 
+/** The strip under the Changes toolbar while it shows a run's changes: its size, revision, snapshot branches and progress. */
 export function ReviewToolbar({
   review,
   revisions,
   viewedCount,
   busy,
-  showTree,
-  split,
-  narrow,
-  embedded = false,
-  onToggleTree,
+  context,
   onOpenRevision,
-  onChangeLayout,
   onOpenChat,
 }: {
   review: ChangeReview
   revisions: ChangeReview[]
   viewedCount: number
   busy: boolean
-  showTree: boolean
-  split: boolean
-  narrow: boolean
-  /** Inside the Changes tab, which has the file list, layout and option controls itself. */
-  embedded?: boolean
-  onToggleTree: () => void
+  /** Which branch the snapshot sits on, in the same row as the summary. */
+  context?: ReactNode
   onOpenRevision: (id: string) => void
-  onChangeLayout: (split: boolean) => void
   onOpenChat: () => void
 }) {
-  const [diffOptions, setDiffOptions] = useDiffOptions()
   return (
-    <div className="review-toolbar flex h-10 min-w-0 flex-none items-center gap-2 overflow-hidden whitespace-nowrap p-[0_12px_0_8px] [border-bottom:1px_solid_var(--line)] [&_>_*]:flex-none">
-      {!embedded && (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className={ICON_BUTTON_CLASS}
-          aria-pressed={showTree}
-          aria-label={showTree ? t('Hide file tree') : t('Show file tree')}
-          title={showTree ? t('Hide file tree') : t('Show file tree')}
-          onClick={onToggleTree}
-        >
-          <PanelLeft size={14} />
-        </Button>
-      )}
+    <div className="review-toolbar flex h-8 min-w-0 flex-none items-center gap-2 overflow-hidden whitespace-nowrap bg-surface p-[0_8px_0_12px] [border-bottom:1px_solid_var(--line)] [&_>_*]:flex-none [&_>_.review-branch-context]:flex-[0_1_auto]!">
       <span className="review-bar-summary inline-flex items-center gap-2 text-control [&_.line-stats]:font-mono">
         <strong className="font-semibold">
           {review.files.length === 1 ? t('1 file') : t('{0} files', { '0': review.files.length })}
@@ -83,6 +60,7 @@ export function ReviewToolbar({
           {formatChatDate(review.createdAt, Date.now(), currentLanguage())}
         </time>
       )}
+      {context}
       <span className="min-w-0 flex-1!" />
       <span className="review-viewed-progress text-caption text-text-3 tabular-nums" role="status">
         {t('{0} / {1} viewed', {
@@ -90,16 +68,6 @@ export function ReviewToolbar({
           '1': review.files.length,
         })}
       </span>
-      {!embedded && <DiffOptionToggles options={diffOptions} onChange={setDiffOptions} />}
-      {!embedded && (
-        <DiffLayoutToggle
-          split={split}
-          narrow={narrow}
-          labelled
-          label={t('Layout for all file diffs')}
-          onChange={onChangeLayout}
-        />
-      )}
       {review.sessionId && (
         <Button
           variant="ghost"

@@ -2,11 +2,11 @@ import { ChevronRight, History } from '@/icons'
 import type { ReviewBranchState } from '@ramu/shared/types'
 import { t } from '../i18n'
 
-/** The strip over the review: which branch the run's snapshot sits on and where it is headed. */
+/** The run snapshot's branches, shown in the review toolbar: which branch the run's snapshot sits on and where it is headed. */
 export function ReviewBranchContext({ branches, error }: { branches: ReviewBranchState[]; error: string | null }) {
   return (
     <div
-      className="review-branch-context flex h-[30px] min-w-0 flex-none items-center gap-1.5 overflow-hidden whitespace-nowrap bg-sunken px-5 text-caption text-text-3 [border-bottom:1px_solid_var(--line)]"
+      className="review-branch-context flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap text-caption text-text-3"
       aria-label={t('Snapshot branch context')}
     >
       <History size={13} className="flex-none" />

@@ -9,7 +9,7 @@ import { copyText } from '../ipc'
 import { errorText } from '../lib/errors'
 import { useContextMenu } from '../Menu'
 import { FILE_DRAG_TYPE } from '../composer/ComposerSuggestions'
-import { FILE_ROW, FileRowLabel } from '../sidebar/FileRow'
+import { FILE_ROW, FileRowLabel, sharedNames } from '../sidebar/FileRow'
 import { CHANGE_LIST, CHANGE_ROW, ICON_BUTTON } from '../sidebar/scm/classes'
 import { LETTER } from '../sidebar/scm/constants'
 import { ChangeGroupHeader } from '../sidebar/scm/parts'
@@ -51,6 +51,7 @@ export function ChangedFilesList({
 }) {
   const ws = useWorkspace()
   const rows = useMemo(() => changeRows(entries), [entries])
+  const shared = useMemo(() => sharedNames(entries.map((entry) => entry.path)), [entries])
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
   const anchor = useRef<string | null>(null)
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
@@ -211,7 +212,7 @@ export function ChangedFilesList({
             gutter={false}
             path={entry.path}
             name={entry.path.slice(slash + 1)}
-            dir={slash > 0 ? entry.path.slice(0, slash) : undefined}
+            dir={slash > 0 && shared.has(entry.path.slice(slash + 1)) ? entry.path.slice(0, slash) : undefined}
           />
         </Button>
         <span className="change-actions hidden items-center gap-0.5 flex-none">

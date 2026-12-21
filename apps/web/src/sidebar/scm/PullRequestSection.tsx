@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { StatusGlyph } from '@/components/status-glyph'
 import { SERVICE_LINK_TARGET } from '@ramu/shared/browserLinks'
 import { useQuery } from '@tanstack/react-query'
-import { GitPullRequest, MessageSquare, PanelRight, Wrench } from '@/icons'
+import { ChevronDown, CircleHelp, GitPullRequest, MessageSquare, PanelRight, Wrench } from '@/icons'
 import type {
   AgentSettings,
   ForgeCheck,
@@ -31,7 +31,10 @@ import { BrandIcon } from '@/components/brand-icon'
 import { forgeBrand } from '@ramu/shared/brands'
 import { FORGE_NAMES, pullRequestWaitingLine } from '@ramu/shared/pullRequests'
 import { WatchSwitches } from './WatchSwitches'
+import { deviceStorage } from '../../deviceStorage'
+import { pullRequestCardOpen, pullRequestNeedsAttention } from './pullRequestCard'
 
+const CARD_KEY = 'ramu.pr-card'
 const STATE_LABEL: Record<PullRequestInfo['state'], string> = { open: 'Open', closed: 'Closed', merged: 'Merged' }
 
 /** "2 failing, 1 pending, 5 passed", most urgent first. */
@@ -82,6 +85,13 @@ export function PullRequestSection({
   const [creating, setCreating] = useState(false)
   const [starting, setStarting] = useState<PullRequestFeedbackKind | null>(null)
   const [watching, setWatching] = useState(false)
+  // The card's own choice is remembered on this device; with none it is open only while something needs attention.
+  const [saved, setSaved] = useState(() => deviceStorage.getItem(CARD_KEY))
+  const toggle = (next: boolean) => {
+    const value = next ? 'open' : 'closed'
+    setSaved(value)
+    deviceStorage.setItem(CARD_KEY, value)
+  }
   // Opens on what this device last saw for the branch, then reads it again. While open and the window is in front it is
   // read every 30 seconds and on coming back to the window; the host shares one read between views and announces
   // pushes and `gh pr` commands itself (forge:changed). A merged or closed one is not polled.
@@ -207,6 +217,8 @@ export function PullRequestSection({
   }
 
   const failing = !!pr?.checks.some((check) => check.state === 'failure')
+  const attention = !!pr && pullRequestNeedsAttention(pr)
+  const open = pullRequestCardOpen(saved, attention)
   // Checks the service refused or failed to send are said as such, never as "No checks".
   const checksProblem = problemOf(pr?.problems, 'checks')
   const checksProblemText = checksProblem
@@ -294,103 +306,150 @@ export function PullRequestSection({
         </>
       ) : (
         <>
-          <span className="flex items-center gap-1.5 min-w-0">
+          <div className="flex min-w-0 items-center gap-1">
             <Button
               variant="ghost"
               size="sm"
-              className="h-auto min-h-0 min-w-0 flex-1 justify-start gap-1.5 rounded-none border-0 bg-transparent! p-0 text-left text-control font-normal text-foreground hover:underline"
-              title={pr.title}
-              onClick={openInApp}
+              className="h-6 min-h-0 min-w-0 flex-1 justify-start gap-1.5 rounded-(--radius-s) px-1 text-left text-control font-normal text-foreground"
+              aria-expanded={open}
+              title={open ? t('Hide pull request details') : t('Show pull request details')}
+              onClick={() => toggle(!open)}
             >
               <GitPullRequest size={13} className="flex-none text-ok" />
-              <span className="truncate">
+              <span className="min-w-0 truncate" title={pr.title}>
                 #{pr.number} {pr.title}
               </span>
-            </Button>
-            {serviceLink}
-          </span>
-          <Button variant="ghost" size="sm" className="justify-start gap-1.5 px-1" onClick={openInApp}>
-            <PanelRight size={12} />
-            {drafts.data ? t('Replies ready · open pull request') : t('Open pull request')}
-          </Button>
-          <div className="flex items-center gap-1.5 min-w-0 text-muted-foreground text-caption">
-            {pr.checks.length ? (
-              <>
-                <ChecksIcon checks={pr.checks} />
-                <span className="truncate" title={pr.checks.map((check) => `${check.name}: ${check.state}`).join('\n')}>
-                  {checksSummary(pr.checks)}
+              {pr.draft && <span className="flex-none text-caption text-muted-foreground">{t('Draft')}</span>}
+              {pr.reviewDecision === 'approved' && (
+                <span className="flex-none text-caption text-ok">{t('Approved')}</span>
+              )}
+              {pr.reviewDecision === 'changes-requested' && (
+                <span className="flex-none text-caption text-need">{t('Changes requested')}</span>
+              )}
+              {pr.checks.length ? (
+                <span
+                  className="flex flex-none items-center gap-1 text-caption text-muted-foreground"
+                  title={pr.checks.map((check) => `${check.name}: ${check.state}`).join('\n')}
+                >
+                  <ChecksIcon checks={pr.checks} />
+                  {checksSummary(pr.checks).split(' · ')[0]}
                 </span>
-              </>
-            ) : checksProblem ? (
-              <span className="truncate text-need" title={checksProblemText}>
-                {checksProblemText}
-              </span>
-            ) : (
-              <span>{t('No checks')}</span>
-            )}
-            {pr.draft && <span className="flex-none">· {t('Draft')}</span>}
-            {pr.reviewDecision === 'approved' && <span className="flex-none text-ok">· {t('Approved')}</span>}
-            {pr.reviewDecision === 'changes-requested' && (
-              <span className="flex-none text-need">· {t('Changes requested')}</span>
-            )}
-          </div>
-          {/* On whom it waits and for what, as the Git host's own rules say; nothing to press, so it reads as a line. */}
-          {waiting && (
-            <p className="m-0 text-caption text-muted-foreground" role="status">
-              {t('Waiting: {0}', { 0: pullRequestWaitingLine(waiting, t) })}
-            </p>
-          )}
-          <div className="flex flex-wrap gap-1.5 [&_button]:flex-1 [&_button]:justify-center [&_button]:whitespace-nowrap">
-            {failing && (
+              ) : checksProblem ? (
+                <span className="flex-none truncate text-caption text-need" title={checksProblemText}>
+                  {checksProblemText}
+                </span>
+              ) : null}
+              <ChevronDown
+                size={13}
+                className={cn('ml-auto flex-none text-muted-foreground transition-transform', !open && '-rotate-90')}
+              />
+            </Button>
+            {!open && failing && (
               <Button
-                variant="secondary"
-                size="sm"
-                className="bg-raised hover:bg-hover small"
+                variant="ghost"
+                size="icon-xs"
+                className="flex-none text-muted-foreground"
+                aria-label={t('Fix failing checks')}
+                title={t('Fix failing checks')}
                 disabled={!!starting}
                 onClick={() => void handOff('checks')}
               >
                 <Wrench size={13} />
-                {starting === 'checks' ? t('Starting…') : t('Fix failing checks')}
+              </Button>
+            )}
+            {!open && pr.reviewDecision === 'changes-requested' && (
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                className="flex-none text-muted-foreground"
+                aria-label={t('Address review comments')}
+                title={t('Address review comments')}
+                disabled={!!starting}
+                onClick={() => void handOff('reviews')}
+              >
+                <MessageSquare size={13} />
               </Button>
             )}
             <Button
-              variant="secondary"
-              size="sm"
-              className="bg-raised hover:bg-hover small"
-              disabled={!!starting}
-              onClick={() => void handOff('reviews')}
+              variant="ghost"
+              size="icon-xs"
+              className="flex-none text-muted-foreground"
+              aria-label={drafts.data ? t('Replies ready · open pull request') : t('Open pull request')}
+              title={drafts.data ? t('Replies ready · open pull request') : t('Open pull request')}
+              onClick={openInApp}
             >
-              <MessageSquare size={13} />
-              {starting === 'reviews' ? t('Starting…') : t('Address review comments')}
+              <PanelRight size={13} />
             </Button>
+            {serviceLink}
           </div>
-          {watchQuery.data && (
-            <div className="flex flex-col gap-1.5">
-              <span className="text-caption text-muted-foreground">{t('Watch in thread')}</span>
-              <Dropdown
-                label={t('Watch in thread')}
-                placeholder={t('Watch in thread')}
-                value={watchQuery.data.sessionId ?? ''}
-                options={[
-                  { value: '', label: t('Watch off'), title: t('Do not watch this pull request automatically') },
-                  ...watchQuery.data.threads.map((thread) => ({
-                    value: thread.id,
-                    label: thread.title,
-                    group: t('Watch PR #{0} in thread', { 0: String(pr.number) }),
-                  })),
-                ]}
-                onChange={(value) => void setWatch(value)}
-                disabled={watching || (!watchQuery.data.threads.length && !watchQuery.data.sessionId)}
-              />
-              <p className="text-caption text-muted-foreground">
-                {watchQuery.data.sessionId
-                  ? t(
-                      'This thread watches the pull request, even with the window closed. The switches choose what it acts on; replies to reviewers wait for you to send.',
-                    )
-                  : t('Choose a thread to handle new failing checks and review comments automatically.')}
-              </p>
-              {watchQuery.data.sessionId && (
-                <WatchSwitches status={watchQuery.data} disabled={watching} onChange={setAutomation} />
+          {open && (
+            <div className="flex flex-col gap-2 px-1 pb-1">
+              {/* On whom it waits and for what, as the Git host's own rules say; nothing to press, so it reads as a line. */}
+              {waiting && (
+                <p className="m-0 text-caption text-muted-foreground" role="status">
+                  {t('Waiting: {0}', { 0: pullRequestWaitingLine(waiting, t) })}
+                </p>
+              )}
+              <div className="flex flex-wrap gap-1.5 [&_button]:flex-1 [&_button]:justify-center [&_button]:whitespace-nowrap">
+                {failing && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="bg-raised hover:bg-hover small"
+                    disabled={!!starting}
+                    onClick={() => void handOff('checks')}
+                  >
+                    <Wrench size={13} />
+                    {starting === 'checks' ? t('Starting…') : t('Fix failing checks')}
+                  </Button>
+                )}
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="bg-raised hover:bg-hover small"
+                  disabled={!!starting}
+                  onClick={() => void handOff('reviews')}
+                >
+                  <MessageSquare size={13} />
+                  {starting === 'reviews' ? t('Starting…') : t('Address review comments')}
+                </Button>
+              </div>
+              {watchQuery.data && (
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center gap-1.5">
+                    <Dropdown
+                      className="h-7! min-h-7! min-w-0 flex-1 rounded-(--radius-s)! text-control"
+                      label={t('Watch in thread')}
+                      placeholder={t('Watch in thread')}
+                      value={watchQuery.data.sessionId ?? ''}
+                      options={[
+                        { value: '', label: t('Watch off'), title: t('Do not watch this pull request automatically') },
+                        ...watchQuery.data.threads.map((thread) => ({
+                          value: thread.id,
+                          label: thread.title,
+                          group: t('Watch PR #{0} in thread', { 0: String(pr.number) }),
+                        })),
+                      ]}
+                      onChange={(value) => void setWatch(value)}
+                      disabled={watching || (!watchQuery.data.threads.length && !watchQuery.data.sessionId)}
+                    />
+                    <span
+                      className="flex-none text-muted-foreground"
+                      title={
+                        watchQuery.data.sessionId
+                          ? t(
+                              'This thread watches the pull request, even with the window closed. The switches choose what it acts on; replies to reviewers wait for you to send.',
+                            )
+                          : t('Choose a thread to handle new failing checks and review comments automatically.')
+                      }
+                    >
+                      <CircleHelp size={13} aria-label={t('About watching')} />
+                    </span>
+                  </div>
+                  {watchQuery.data.sessionId && (
+                    <WatchSwitches status={watchQuery.data} disabled={watching} onChange={setAutomation} />
+                  )}
+                </div>
               )}
             </div>
           )}

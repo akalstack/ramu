@@ -35,11 +35,28 @@ const NARROW_PX = 560
 const SPLIT_PX = 900
 const FILES_KEY = 'ramu.changes.files'
 
-/** The Changes tab: a thread's changes in one repository at a time, and all of Git for it. */
-export function ChangesTab() {
+/** What a Changes tab is pinned to when it is opened for one run or another thread's checkout, not the active thread. */
+export interface ChangesTarget {
+  taskId: string
+  /** Opens on this run's changes (an earlier revision, a file, a discussion) instead of the latest. */
+  review?: { id: string; fileId?: string; threadId?: string; requestId?: string }
+}
+
+/**
+ * The Changes tab: a thread's changes in one repository at a time, and all of Git for it. Every way to read changes
+ * (the tab, a run's review, another thread's checkout read beside a chat) opens this one view.
+ */
+export function ChangesTab({ target, visible = true }: { target?: ChangesTarget; visible?: boolean }) {
   useLanguage()
   const ws = useWorkspace()
-  const taskId = ws.ui.activeTaskId
+  const taskId = target?.taskId ?? ws.ui.activeTaskId
+  // A thread read beside a chat may never have been opened in this window, so its checkout is not read yet.
+  const unread = !!target && !ws.bindings[target.taskId]
+  const refreshBindings = ws.refreshBindings
+  useEffect(() => {
+    if (unread) void refreshBindings(target.taskId).catch(() => {})
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read once per thread; the function is not stable
+  }, [unread, target?.taskId])
   const all = taskId ? (ws.bindings[taskId] ?? []).filter((b) => b.setupState === 'ready') : []
   const bindings = all.filter((b) => !b.folderOnly)
   const plain = all.filter((b) => b.notGit)
@@ -55,6 +72,22 @@ export function ChangesTab() {
           binding={binding}
           bindings={bindings}
           onRepo={setPicked}
+          pinned={target?.review}
+          visible={visible}
+        />
+      ) : target?.review ? (
+        // A run whose checkout is gone is still readable: its snapshot is what the review holds.
+        <ChangeReviewTab
+          view={{
+            kind: 'review',
+            taskId,
+            fileId: target.review.fileId,
+            threadId: target.review.threadId,
+            requestId: target.review.requestId,
+            reviewId: target.review.id,
+            id: 'changes-turn',
+          }}
+          visible={visible}
         />
       ) : plain.length ? (
         <div className="p-2">
@@ -90,11 +123,15 @@ function RepositoryChanges({
   binding,
   bindings,
   onRepo,
+  pinned,
+  visible,
 }: {
   taskId: string
   binding: RepositoryBinding
   bindings: RepositoryBinding[]
   onRepo: (repoId: string) => void
+  pinned?: ChangesTarget['review']
+  visible: boolean
 }) {
   const ws = useWorkspace()
   const reportError = useCallback(
@@ -106,7 +143,7 @@ function RepositoryChanges({
   const git = useChangesGit({ taskId, binding, data, reportError })
   const [settings] = useAgentSettings(taskId)
   const { reviews } = useReviews()
-  const review = latestReview(reviews, taskId)
+  const review = (pinned && reviews.find((entry) => entry.id === pinned.id)) || latestReview(reviews, taskId)
   const totals = useGitChanges(taskId, bindings, true)
   const [width, measure] = useWidth()
   const narrow = width < NARROW_PX
@@ -115,13 +152,20 @@ function RepositoryChanges({
   const [drawer, setDrawer] = useState(false)
   const listOpen = narrow ? drawer : filesShown
   // Null until picked: what is uncommitted, or the last turn's changes when the checkout is clean.
-  const [scope, setScope] = useState<ChangesScope | null>(null)
+  const [scope, setScope] = useState<ChangesScope | null>(pinned ? 'turn' : null)
   const [base, setBase] = useState<string | null>(null)
   const [defaultBase, setDefaultBase] = useState<string | null>(null)
   const [shown, setShown] = useState<string | null>(null)
   const [commit, setCommit] = useState<{ oid: string; title: string } | null>(null)
   const [reviewFile, setReviewFile] = useState<{ id: string; request: string } | null>(null)
   const root = useRef<HTMLDivElement | null>(null)
+  // Opening the same tab for another file or discussion of the run brings it back to that run's changes.
+  const request = pinned?.requestId
+  useEffect(() => {
+    if (!request) return
+    setScope('turn')
+    setReviewFile(null)
+  }, [request])
 
   const { invoke, root: shortcutRoot } = git
   useEffect(() => {
@@ -188,14 +232,15 @@ function RepositoryChanges({
     if (current === 'turn' && review)
       return (
         <ChangeReviewTab
-          embedded
+          visible={visible}
           view={{
             kind: 'review',
             id: 'changes-turn',
             taskId,
             reviewId: review.id,
-            fileId: reviewFile?.id,
-            requestId: reviewFile?.request,
+            fileId: reviewFile?.id ?? pinned?.fileId,
+            threadId: pinned?.threadId,
+            requestId: reviewFile?.request ?? pinned?.requestId,
           }}
         />
       )
