@@ -78,7 +78,7 @@ function clippersOf(el: HTMLElement): HTMLElement[] {
 const trackStart = (el: HTMLElement, axis: Axis) =>
   PAD_PX + (axis === 'y' ? parseFloat(getComputedStyle(el).scrollPaddingTop) || 0 : 0)
 
-function axisOf(el: HTMLElement, axis: Axis): ScrollAxis {
+export function axisOf(el: HTMLElement, axis: Axis): ScrollAxis {
   const clientSize = axis === 'y' ? el.clientHeight : el.clientWidth
   return {
     scroll: Math.abs(axis === 'y' ? el.scrollTop : el.scrollLeft),
@@ -87,6 +87,17 @@ function axisOf(el: HTMLElement, axis: Axis): ScrollAxis {
     trackSize: clientSize - trackStart(el, axis) - PAD_PX,
   }
 }
+
+/**
+ * What is seen at a point, topmost first. The divider between two panes is a line: the wider strip around it that takes
+ * a press shows nothing, and it lies over the scrollbar of the pane beside it.
+ */
+export const elementsShownAt = (x: number, y: number) =>
+  document.elementsFromPoint(x, y).filter((hit) => {
+    if (hit.getAttribute('role') !== 'separator') return true
+    const { left, right, top, bottom } = hit.getBoundingClientRect()
+    return x >= left && x <= right && y >= top && y <= bottom
+  })
 
 /**
  * Draws the app's one scrollbar for every natively scrolling element: a thin thumb per axis that floats over the
@@ -165,7 +176,7 @@ export function installFloatingScrollbars(): void {
     for (const axis of AXES) slots[axis].hover = element ? findScroller(element, axis) : null
   }
 
-  const coveredAt = (el: HTMLElement, x: number, y: number) => coveredBy(el, document.elementsFromPoint(x, y), layer)
+  const coveredAt = (el: HTMLElement, x: number, y: number) => coveredBy(el, elementsShownAt(x, y), layer)
 
   const place = (axis: Axis, el: HTMLElement): boolean => {
     const state = slots[axis]

@@ -143,7 +143,7 @@ export function ParkedThreadView({ task, parked }: { task: Task; parked: ParkedT
       <div ref={composerInset} className={`${COMPOSER_OVER_CLASS} pb-4`}>
         {parked.waiting.kind === 'room' && <HostNotes task={task} readOnly={false} />}
         <StartLimitNote settings={parked.settings} />
-        <div className="mx-auto w-full max-w-(--chat-column-width) px-4 [&_.composer]:w-full">
+        <div className="mx-auto w-full max-w-[calc(var(--chat-column-width)-20px)] px-1.5 [&_.composer]:w-full">
           <Composer
             scopeId={task.id}
             value={draft}

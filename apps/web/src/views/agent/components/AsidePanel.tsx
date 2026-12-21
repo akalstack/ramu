@@ -362,13 +362,13 @@ export function AsidePanel({
         </div>
         <div ref={composerInset} className={COMPOSER_OVER_CLASS}>
           {readOnly && (
-            <p role="status" className="px-3 text-caption text-muted-foreground">
+            <p role="status" className="px-0.5 text-caption text-muted-foreground">
               {translate(VIEW_ONLY_WRITE_NOTICE)}
             </p>
           )}
-          {error && <p className="error text-bad small text-caption aside-error m-[0_14px_6px]">{error}</p>}
+          {error && <p className="error text-bad small text-caption aside-error m-[0_4px_6px]">{error}</p>}
           {/* The thread's own composer, with its files and a model of its own, without the queue an aside has no use for. */}
-          <div ref={composer} className="aside-composer min-w-0 p-[0_10px_10px]">
+          <div ref={composer} className="aside-composer min-w-0 pb-2.5">
             <Composer
               value={draft}
               scopeId={taskId}
