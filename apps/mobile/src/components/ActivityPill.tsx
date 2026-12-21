@@ -4,33 +4,14 @@ import { ROW_FONT_LIMIT, font, radius, space, useTheme } from '../theme'
 import { trayChip } from '@ramu/shared/chat/trayChip'
 import { badgeText } from '@ramu/shared/countBadges'
 import { useSay } from '../i18n'
+import type { ChipPlace } from '../runtime/chipRow'
 import { StatusGlyph } from './StatusGlyph'
 import { T, type Icon } from './ui'
 
 /** The composer's chips: 28pt drawn, as phone-2-thread.html's. */
 const CHIP_HEIGHT = 28
 
-/**
- * One chip in the row above the composer: computer, browser, terminal, the goal and every activity look and behave
- * alike, as the desktop's tray chips: 28pt pills with a quiet fill and no edge (a phone has no hover to show they can be
- * pressed, and an edge on each chip read heavier than the box under them), caption words and a 44pt target. The label
- * is the thing's fixed name and a tap opens the detail. Beside the name it follows the desktop's one rule
- * (`trayChip`): the amber badge alone, the green dot alone, or its count ("Servers · 3"); the sheet it opens names the
- * thing without the count.
- */
-export function ActivityPill({
-  icon: I,
-  lead,
-  label,
-  count,
-  state,
-  accessibilityLabel,
-  tone = 'quiet',
-  emphasis = false,
-  onPress,
-  trailing,
-  iconOnly = false,
-}: {
+export interface ActivityPillProps {
   icon: Icon
   /** Drawn in the icon's place, such as the goal's status glyph. */
   lead?: ReactNode
@@ -48,7 +29,39 @@ export function ActivityPill({
   trailing?: ReactNode
   /** A tool shortcut whose icon says enough; it keeps this shape so the row never jumps. Status pills keep words. */
   iconOnly?: boolean
-}) {
+}
+
+/** A chip as the row above the composer takes it: in its place there, or as a row behind "N more" (see `chipRow`). */
+export interface RowChip extends ActivityPillProps {
+  key: string
+  place: ChipPlace
+  /** It waits on the person, so it never goes behind "N more". */
+  needsYou?: boolean
+  /** One line under its name behind "N more", where there is room to say what is in it. */
+  detail?: string | null
+}
+
+/**
+ * One chip in the row above the composer: computer, browser, terminal, the goal and every activity look and behave
+ * alike, as the desktop's tray chips: 28pt pills with a quiet fill and no edge (a phone has no hover to show they can be
+ * pressed, and an edge on each chip read heavier than the box under them), caption words and a 44pt target. The label
+ * is the thing's fixed name and a tap opens the detail. Beside the name it follows the desktop's one rule
+ * (`trayChip`): the amber badge alone, the green dot alone, or its count ("Running · 3"); the sheet it opens names the
+ * thing without the count.
+ */
+export function ActivityPill({
+  icon: I,
+  lead,
+  label,
+  count,
+  state,
+  accessibilityLabel,
+  tone = 'quiet',
+  emphasis = false,
+  onPress,
+  trailing,
+  iconOnly = false,
+}: ActivityPillProps) {
   const { c } = useTheme()
   const say = useSay()
   const mark = trayChip({ count, live: state === 'live', needsYou: state === 'needs-you' })
