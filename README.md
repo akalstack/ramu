@@ -64,7 +64,7 @@ You need one coding agent installed: Claude Code, Codex, OpenCode, Cursor or Ant
 
 **Work and review**
 
-- **Chats, threads and Needs you:** one sidebar holds your chats and threads (each thread with its own agent, worktree, diff and terminal) and the rows for **Needs you**, **Pull requests**, **Issues**, **Routines** and **Artifacts**, with ⌘K search across every host. **Needs you** is one queue for the questions and approvals waiting on you. [Needs you →](docs/guide/needs-you.md)
+- **Chats, threads and Needs you:** one sidebar holds your chats and threads (each thread with its own agent, worktree, diff and terminal) and the rows for **Needs you**, **Pull requests** and **Issues**, with **Routines** and **Artifacts** under More, with ⌘K search across every host. **Needs you** is one queue for the questions and approvals waiting on you. [Needs you →](docs/guide/needs-you.md)
 - **Review file by file:** tick **Viewed** and move on, shared between desktop and phone; comment on lines; optionally have a second model check each branch before its pull request opens. [Review →](docs/guide/background-work.md#reviews-and-undo)
 - **Undo:** reverse a turn's changes, or only the files you pick, after previewing them. [Undo →](docs/guide/background-work.md#reviews-and-undo)
 - **Goals:** longer work keeps going on the provider’s own goal mode until it says the goal is met. [Goals →](docs/guide/goals.md)

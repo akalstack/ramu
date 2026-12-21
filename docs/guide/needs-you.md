@@ -3,7 +3,7 @@
 On the desktop, one sidebar runs down the left edge:
 
 - At the top: **Search** (⌘K, [below](#search)).
-- Rows: **New chat** (**New thread** while chats are off), **Needs you**, **Pull requests**, **Artifacts**, **Customize** (⌘7: [Connectors](connectors.md), MCP servers and [Skills](memory-and-learning.md#skills)) and **More**, which holds **Issues**, **Routines**, [Usage and limits](providers.md#usage) and **Customize sidebar**, where you choose which places are rows. Each place keeps its shortcut.
+- Rows: **New chat** (**New thread** while chats are off), **Needs you**, **Pull requests**, **Issues**, **Customize** (⌘7: [Connectors](connectors.md), MCP servers and [Skills](memory-and-learning.md#skills)) and **More**, which holds **Routines**, **Artifacts**, [Usage and limits](providers.md#usage) and **Customize sidebar**, where you choose which places are rows. Each place keeps its shortcut.
 - Your chats and threads, with pinned threads and projects.
 - At the foot: the [hosts footer](#hosts-footer).
 

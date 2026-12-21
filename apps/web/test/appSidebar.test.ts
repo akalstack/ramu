@@ -50,14 +50,14 @@ it('is one column: name and Search, New, the places, More, the threads, then the
     '>New thread<',
     'data-place="needs-you"',
     'data-place="pulls"',
-    'data-place="artifacts"',
+    'data-place="issues"',
     'data-place="customize"',
     'aria-label="More"',
     'data-threads',
     'data-footer',
   ].map((part) => html.indexOf(part))
   expect(order.every((at, index) => at > (order[index - 1] ?? -1))).toBe(true)
-  expect(html).not.toContain('data-place="issues"')
+  expect(html).not.toContain('data-place="artifacts"')
   expect(html).not.toContain('Back to threads')
 })
 
@@ -101,10 +101,37 @@ it('keeps old saved rows working and applies the saved order to shown rows and t
   ])
   expect(parseSidebarOrder('nonsense')).toEqual(parseSidebarOrder(null))
   expect(parseSidebarRows('["pulls","artifacts"]', '["artifacts","pulls"]')).toEqual(['artifacts', 'pulls'])
+  saved.rows = '["pulls","artifacts","customize","routines"]'
   saved.order = '["customize","artifacts","pulls"]'
   const html = render()
   expect(html.indexOf('data-place="customize"')).toBeLessThan(html.indexOf('data-place="artifacts"'))
   expect(html.indexOf('data-place="artifacts"')).toBeLessThan(html.indexOf('data-place="pulls"'))
+})
+
+it('lists Pull requests, Issues and Customize by default, with Artifacts in More', () => {
+  expect(parseSidebarRows(null)).toEqual(['pulls', 'issues', 'customize'])
+  const html = render()
+  expect(html).toContain('data-place="issues"')
+  expect(html).not.toContain('data-place="artifacts"')
+})
+
+it('keeps a saved choice, and moves the previous default to the new one', () => {
+  expect(parseSidebarRows('["pulls","artifacts","customize"]')).toEqual(['pulls', 'issues', 'customize'])
+  expect(
+    parseSidebarRows('["customize","pulls","artifacts"]', '["pulls","issues","routines","artifacts","customize"]'),
+  ).toEqual(['pulls', 'issues', 'customize'])
+  expect(parseSidebarRows('["pulls","artifacts","customize"]', '["artifacts","pulls"]')).toEqual([
+    'artifacts',
+    'pulls',
+    'customize',
+  ])
+  expect(parseSidebarRows('["pulls","artifacts"]')).toEqual(['pulls', 'artifacts'])
+  expect(parseSidebarRows('["pulls","artifacts","customize","routines"]')).toEqual([
+    'pulls',
+    'routines',
+    'artifacts',
+    'customize',
+  ])
 })
 
 it('moves an item to where another is', () => {
