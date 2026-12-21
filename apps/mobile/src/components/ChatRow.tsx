@@ -364,8 +364,8 @@ export const ChatRow = memo(function ChatRow({
       <ScreenIcon key={runtime.id} size={13} color={c.need} accessibilityLabel={say(screenWords(runtime.id).access)} />
     )
   })
-  // What the row's state icon says, as on the desktop (`threadRowState`). A thread leads with it in a column that
-  // keeps its width when empty; unread is the title's weight, never this icon.
+  // What the row's state icon says, as on the desktop (`threadRowState`), drawn before its age on the first line; unread
+  // is the title's weight, never this icon.
   const rowState = chat.pending
     ? null
     : threadRowState({ status, waits, pullRequest: chat.pullRequest, done: commands.done })
@@ -411,8 +411,6 @@ export const ChatRow = memo(function ChatRow({
       />
     </View>
   ) : null
-  // A thread leads with its state; a chat, led by its mark, ends its first line with it.
-  const leadsState = !conversation && !selecting && !underChat
   // A thread at work says how long its turn has run; every other row says when it last moved.
   const time = chat.pending ? null : working && online ? (
     chat.turnStartedAt ? (
@@ -593,11 +591,6 @@ export const ChatRow = memo(function ChatRow({
               )}
             </View>
           ) : null}
-          {leadsState ? (
-            <View style={{ width: 20, minHeight: 20, alignItems: 'center', justifyContent: 'center' }}>
-              {statusMark}
-            </View>
-          ) : null}
           {underChat ? (
             <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               {/* The state leads, in a column of its own, so a run of rows is read down one edge. */}
@@ -668,7 +661,7 @@ export const ChatRow = memo(function ChatRow({
                   />
                 ) : null}
                 {chat.pinnedAt !== null ? <Pin size={11} color={c.text2} /> : null}
-                {leadsState ? null : statusMark}
+                {statusMark}
                 {time}
               </View>
               {/* One line under the title on every row, so the list keeps one rhythm: its project and host, then one fact

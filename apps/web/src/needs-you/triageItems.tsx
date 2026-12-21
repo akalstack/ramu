@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import { briefRowHost, briefRowLook, isHostRow, type BriefRow } from '@ramu/shared/needsYou'
 import { learningLine } from '@ramu/shared/learningReviews'
-import { openResources } from '../chat/ResourcesStatus'
 import {
   placeOfRow,
   placesOf,
@@ -48,7 +47,8 @@ export interface TriageItem {
   /** Project and host, for the pane's header. */
   where: string
   online: boolean
-  open: () => void
+  /** Opens the item's thread; omitted when the item has no thread to open. */
+  open?: () => void
   /** The item's step: its details, actions and any answer form, drawn in the pane. */
   detail: ReactNode
   approval?: TriageApproval
@@ -105,12 +105,7 @@ export function useTriageItems() {
       ...(content.at ? { at: content.at } : {}),
       where: isHostRow(row) ? hostName(host) : brief.where(host, row.chat.taskId),
       online: online(host),
-      open: () =>
-        row.kind === 'low-memory'
-          ? undefined
-          : row.kind === 'low-disk' || row.kind === 'overloaded'
-            ? openResources(host)
-            : openThread(host, row.chat.taskId),
+      ...(isHostRow(row) ? {} : { open: () => openThread(host, row.chat.taskId) }),
       detail: <BriefDetail rowKey={key} />,
       ...(request?.kind === 'approval'
         ? {
@@ -163,14 +158,17 @@ export function useTriageItems() {
           at: review.job.createdAt,
           where,
           online: online(review.computerId),
-          open: () =>
-            taskId &&
-            select(review.computerId, {
-              kind: 'task',
-              taskId,
-              sessionId: review.job.sessionId,
-              sourceSeq: review.job.seq,
-            }),
+          ...(taskId
+            ? {
+                open: () =>
+                  select(review.computerId, {
+                    kind: 'task',
+                    taskId,
+                    sessionId: review.job.sessionId,
+                    sourceSeq: review.job.seq,
+                  }),
+              }
+            : {}),
           detail: (
             <LearningReviewDetail
               review={review}
@@ -194,7 +192,7 @@ export function useTriageItems() {
         at: copy.recordedAt,
         where: join(copy.projectName, copy.hostName),
         online: true,
-        open: () => home && openThread(home.id, copy.taskId),
+        ...(home ? { open: () => openThread(home.id, copy.taskId) } : {}),
         detail: <StrandedThreads only={`${copy.hostId}:${copy.taskId}`} />,
       } satisfies TriageItem
     }),
@@ -208,7 +206,7 @@ export function useTriageItems() {
       at: notice.at,
       where: hostName(host),
       online: online(host),
-      open: () => notice.taskId && openThread(host, notice.taskId),
+      ...(notice.taskId ? { open: () => openThread(host, notice.taskId!) } : {}),
       detail: <Reminders only={`${host}:${notice.id}`} />,
     })),
   }

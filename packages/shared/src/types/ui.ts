@@ -187,6 +187,4 @@ export interface WorkspaceUiState {
   collapsed?: string[]
   /** What the right-side toggle hid (tool panel and/or workspace), restored when it is toggled back. */
   hiddenRight?: { tool: 'explorer' | 'search' | 'scm' | null; workspace: boolean }
-  /** The workspace panel shows its New tab page (search and what to open), in front of its other tabs. Not saved. */
-  launcher?: boolean
 }

@@ -709,7 +709,7 @@ function Shell() {
       </span>
     )
 
-  const rightShown = paneShown && (!!ui.launcher || (!!ui.activeTaskId && ws.workspaceVisible(ui.activeTaskId)))
+  const rightShown = paneShown && !!ui.activeTaskId && ws.workspaceVisible(ui.activeTaskId)
   const toolButtons = (
     <nav
       className="workspace-tool-buttons [&_button[aria-pressed=true]]:text-brand [&_button[aria-pressed=true]]:bg-brand-wash [&_.icon]:[transition:background-color_140ms_ease,_color_140ms_ease] [&_>_button]:relative [&_>_button]:overflow-visible flex flex-none items-center ml-auto [-webkit-app-region:no-drag] gap-1"
