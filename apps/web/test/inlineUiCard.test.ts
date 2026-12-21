@@ -4,6 +4,7 @@ import { expect, it, vi } from 'vitest'
 import { applyInlineUi, type InlineSurface } from '@ramu/shared/chat/inlineUi'
 import type { AgentEvent } from '@ramu/shared/types'
 import { InlineUiCard, InlineUiSurface } from '../src/chat/InlineUiCard'
+import { Notice } from '../src/components/notice'
 import { toBlocks } from '../src/views/agent/lib/blocks'
 
 vi.mock('../src/i18n', () => ({ useLanguage: () => 'en', t: (text: string) => text }))
@@ -194,4 +195,10 @@ it('draws an errand card with Ramu’s own parts: title, pill, facts, notice, ro
   )
   expect(html).not.toContain('tracker.test')
   expect(html).toMatch(/<button[^>]*color-mix\(in_srgb,var\(--bad\)[^>]*>.*Cancel booking/)
+})
+
+it('draws a warning notice on the quiet surface, with no coloured edge', () => {
+  const html = renderToStaticMarkup(createElement(Notice, { tone: 'warn', title: 'Check this' }, 'Details'))
+  expect(html).toContain('bg-fill')
+  expect(html).not.toMatch(/need-wash|inset_2px/)
 })

@@ -48,7 +48,7 @@ export function OperationBanner({
           })
   return (
     <div
-      className="scm-operation flex flex-col gap-2 p-2.5 mb-2 [border:1px_solid_var(--line)] rounded-(--radius-s) bg-fill shadow-[inset_2px_0_0_var(--need)] text-muted-foreground text-control leading-[18px]"
+      className="scm-operation flex flex-col gap-2 p-2.5 mb-2 [border:1px_solid_var(--line)] rounded-(--radius-s) bg-fill text-muted-foreground text-control leading-[18px]"
       role="status"
     >
       <span className="font-medium text-foreground">{rebase ? t('Rebase in progress') : t('Merge in progress')}</span>

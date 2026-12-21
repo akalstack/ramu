@@ -5,6 +5,7 @@ import {
   reportCommit,
   reportDelivery,
   reportNeedsYou,
+  reportOngoing,
   reportPictures,
   reportPullRequests,
   reportShow,
@@ -274,5 +275,17 @@ describe('reportPullRequests', () => {
   it('shows none for a thread without one', () => {
     expect(reportPullRequests(undefined)).toEqual([])
     expect(reportPullRequests({ pullRequest: null })).toEqual([])
+  })
+})
+
+describe('reportOngoing', () => {
+  it('reads running, waiting and needs-you cards as ongoing and settled ones as not', () => {
+    const live = (state: 'running' | 'waiting' | 'queued') => ({ lifecycle: { state } }) as never
+    expect(reportOngoing('working')).toBe(true)
+    expect(reportOngoing('needs-you')).toBe(true)
+    expect(reportOngoing('waiting', live('waiting'))).toBe(true)
+    expect(reportOngoing('waiting')).toBe(false)
+    expect(reportOngoing('done')).toBe(false)
+    expect(reportOngoing('failed')).toBe(false)
   })
 })

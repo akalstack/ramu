@@ -7,7 +7,7 @@ const WASH: Record<Tone, string> = {
   neutral: 'bg-fill',
   accent: 'bg-(--accent-wash)',
   ok: 'bg-(--ok-wash)',
-  warn: 'bg-fill shadow-[inset_2px_0_0_var(--need)]',
+  warn: 'bg-fill',
   bad: 'bg-(--bad-wash)',
 }
 const ICON: Record<Tone, typeof Info> = {

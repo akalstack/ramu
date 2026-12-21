@@ -21,7 +21,7 @@ import {
   REPORT_GLYPHS,
   REPORT_STATES,
   reportStateLabel,
-  reportWash,
+  reportOngoing,
   reportAsk,
   reportCommit,
   reportDelivery,
@@ -1953,7 +1953,7 @@ function ThreadReportCard({
   const mergeable = viewOnly ? [] : prs.filter((pr) => pr.merge)
   const stateKey = reportState(report, live)
   const state = REPORT_STATES[stateKey]
-  const wash = reportWash(stateKey, live)
+  const ongoing = reportOngoing(stateKey, live)
   const where = reportDelivery(report, say, live)
   const commit = reportCommit(report)
   const words = reportWords(report)
@@ -1995,13 +1995,13 @@ function ThreadReportCard({
     .filter(Boolean)
     .join(' · ')
   return (
-    <TranscriptCard label={title} style={grouped ? { marginVertical: 0 } : undefined} wash={wash}>
+    <TranscriptCard label={title} style={grouped ? { marginVertical: 0 } : undefined}>
       <CardHeader
         icon={<StatusGlyph status={REPORT_GLYPHS[stateKey]} label={null} />}
         title={report.title}
         meta={meta || undefined}
         mark={provider}
-        muted={!wash}
+        muted={!ongoing}
         trailing={
           <T size={font.caption} weight="600" tone={cardTone(state.tone)}>
             {say(reportStateLabel(report, stateKey))}
@@ -3451,7 +3451,7 @@ function ThreadQuestionCard({
   const first = questionPreview(item.dependsOn || item.questions[0]?.question || '')
   const provider = leadProvider(cardTask(asking))
   return (
-    <TranscriptCard label={say('{0} asks', { 0: item.title })} wash={item.open ? 'need' : null}>
+    <TranscriptCard label={say('{0} asks', { 0: item.title })}>
       <CardHeader
         icon={<MessageCircleQuestion size={14} color={c.text2} />}
         title={item.title}
