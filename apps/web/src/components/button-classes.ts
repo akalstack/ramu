@@ -29,10 +29,10 @@ export const STATUS_ITEM_CLASS =
   'inline-flex h-[21px] min-h-[21px] flex-none items-center gap-1.5 border-0 px-1.5 py-0 leading-[18px]'
 
 /**
- * A button in the status bar. Its focus ring is drawn inside, since one outside would run over the bar's edges, its
- * text weighs the same as the words beside it, and its corner is the small one: 8px at this height reads as a capsule.
+ * A button in the status bar. Its focus ring is drawn inside, since one outside would run over the bar's edges, and its
+ * text weighs the same as the words beside it.
  */
-export const STATUS_BUTTON_CLASS = `text-caption ${STATUS_ITEM_CLASS} rounded-(--radius-xs) bg-transparent font-normal text-muted-foreground hover:bg-fill-hover hover:text-foreground focus-visible:bg-fill-hover focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-inset aria-expanded:bg-fill-hover aria-expanded:text-foreground aria-pressed:bg-fill-hover aria-pressed:text-foreground [&_svg:not([class*='size-'])]:size-3.5`
+export const STATUS_BUTTON_CLASS = `text-caption ${STATUS_ITEM_CLASS} bg-transparent font-normal text-muted-foreground hover:bg-fill-hover hover:text-foreground focus-visible:bg-fill-hover focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-inset aria-expanded:bg-fill-hover aria-expanded:text-foreground aria-pressed:bg-fill-hover aria-pressed:text-foreground [&_svg:not([class*='size-'])]:size-3.5`
 
 /** The quiet button with caption-size text, for chat toolbars and cards. */
 export const GHOST_TEXT_BUTTON_CLASS = `${GHOST_BUTTON_CLASS} small text-caption`

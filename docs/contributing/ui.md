@@ -70,7 +70,6 @@ Pick a button's variant by its role and its size by where it sits. Don't restyle
   | Shape | Where |
   | --- | --- |
   | 8px control corner | Text buttons in cards, dialogs, forms, settings, list rows, tool and report cards; toolbar actions and desktop icon-only toolbar buttons; the message box's model and access pickers; toast actions and their ✕; text fields, selects, dropdown triggers and menu rows; a search field inside a form or dialog. |
-  | 4px (`--radius-xs`) | Status bar buttons (`STATUS_BUTTON_CLASS`), 21px tall inside the 28px bar, where 8px would read as a capsule. |
   | Capsule or circle (`--radius-full`, `radius.full`; `round` on the desktop `Button`) | Floating controls (the phone's floating bar and glass buttons, go to latest, a header's "Next: needs you", overlay arrows), chips, filter chips, badges and status pills, the message box's round buttons (send, stop, mic, dictation), tab pills, the phone's list search, and the phone's icon-only buttons. |
 
   A round button that runs full width or whose words wrap keeps the corner. Cards, panels, dialogs, multi-line fields and the message box keep their own larger corners.
