@@ -41,9 +41,7 @@ import { applyShortcutOverrides, useShortcutOverrides } from './shortcutOverride
 import { useOpenThreadMenu } from './workspace/threadMenu'
 import { AppSidebar, TitleNav } from './navigation/AppSidebar'
 import { SidebarPeek } from './navigation/SidebarPeek'
-import { useChatHost } from './navigation/SidebarChats'
-import { ramuHosts } from './navigation/hostGroups'
-import { ownHostId } from './hosts'
+import { useStartChat } from './chat/newChat'
 import { HostsFooter } from './navigation/HostsFooter'
 import { PairDialog } from './settings/access/ConnectDevice'
 import { Palette } from './palette/Palette'
@@ -132,7 +130,7 @@ import {
   useWorkspace,
   WorkspaceProvider,
 } from './workspace/workspace'
-import { NEW_CHAT } from './workspace/workspaceModel'
+import { NEW_CHAT, NEW_CHAT_EVENT } from './workspace/workspaceModel'
 
 /** Below this window width the list column folds behind the sidebar toggle. */
 const NARROW_WINDOW = 900
@@ -448,24 +446,21 @@ function Shell() {
       ws.newTask()
     }
   }
-  // Where New chat starts, among the hosts the sidebar lists; null with chats off there, so only threads are offered.
-  const chatHost = useChatHost(
-    computers?.scope
-      ? [computers.scope]
-      : (() => {
-          const only = listHost()
-          if (only) return [only]
-          const all = ramuHosts(computers?.computers ?? [], ownHostId()).map((computer) => computer.id)
-          return all.length ? all : [shownHost]
-        })(),
-    shownHost,
-  )
-  const startChat = chatHost
-    ? () => {
-        closeResources()
-        select(chatHost, { kind: 'new', projectId: NEW_CHAT })
-      }
-    : undefined
+  // Undefined with chats off on every host, so only threads are offered.
+  const openNewChat = useStartChat()
+  const canChat = !!openNewChat
+  const latestStartChat = useRef(() => {})
+  latestStartChat.current = () => {
+    closeResources()
+    if (openNewChat) openNewChat()
+    else ws.newTask(NEW_CHAT)
+  }
+  const startChat = useMemo(() => (canChat ? () => latestStartChat.current() : undefined), [canChat])
+  useEffect(() => {
+    const start = () => latestStartChat.current()
+    window.addEventListener(NEW_CHAT_EVENT, start)
+    return () => window.removeEventListener(NEW_CHAT_EVENT, start)
+  }, [])
   const builtCommands = useMemo(
     () => [
       ...buildCommands(
@@ -566,7 +561,7 @@ function Shell() {
       section,
       projectActions,
       addProject.busy,
-      chatHost,
+      startChat,
     ],
   )
   // The person's own keys, set in Settings › Shortcuts, replace the defaults everywhere a key is matched or shown.
@@ -788,7 +783,7 @@ function Shell() {
       onNewChat={startChat}
       onSearch={searchEverywhere}
       listSlot={peek ? undefined : setSidebarColumn}
-      threads={<SidebarThreads onNewThread={newThread} />}
+      threads={<SidebarThreads onNewThread={newThread} onNewChat={startChat} />}
       footer={
         <HostsFooter
           usageOpen={usageOpen}

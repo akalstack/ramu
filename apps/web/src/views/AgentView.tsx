@@ -136,6 +136,7 @@ import { useInSummary } from '../workspace/summarySlot'
 import { AgentHeader } from './agent/components/AgentHeader'
 import { ContinueChatDialog } from './agent/components/ContinueChatDialog'
 import { NEW_CHAT } from '../workspace/workspaceModel'
+import { openedChatOn } from '../chat/newChat'
 import { notify } from '@/components/app-toaster'
 import { MergeBackDialog } from './agent/components/MergeBackDialog'
 import { StartThreadDialog } from './agent/components/StartThreadDialog'
@@ -823,6 +824,7 @@ export const AgentView = memo(function AgentView({
   const draftIntoNewChat = (text: string) => {
     const project = inChat ? NEW_CHAT : (ws.task(session?.taskId ?? '')?.projectId ?? NO_PROJECT)
     saveDraft(draftKey.newChat(project), text, draftStore(host.id))
+    if (inChat) openedChatOn(host.id)
     ws.newTask(project)
   }
   const quoteIntoNewChat = (text: string) => draftIntoNewChat(withQuote('', text))

@@ -11735,6 +11735,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No chats, threads or messages match.': 'Tidak ada obrolan, thread, atau pesan yang cocok.',
   'No chats or threads yet': 'Belum ada obrolan atau thread',
   'Chats off': 'Obrolan mati',
+  'Chats are off on {0}': 'Obrolan mati di {0}',
   'Chat runs on': 'Obrolan berjalan di',
   'Start from a template': 'Mulai dari template',
   Template: 'Template',

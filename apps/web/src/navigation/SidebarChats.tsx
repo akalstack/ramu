@@ -3,7 +3,6 @@ import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ChannelKind } from '@ramu/shared/types/channels'
 import type { Task } from '@ramu/shared/types'
 import {
-  chatHostOf,
   chatsAttention,
   chatsLayout,
   chatAppFoldKey,
@@ -30,8 +29,6 @@ import { ICON_BUTTON_CLASS } from '../sidebar/projects/constants'
 import { SectionHead } from '../sidebar/projects/SectionHead'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { useComputers } from '../workspace/computers'
-import { useHostSelection } from '../workspace/HostSelection'
-import { NEW_CHAT } from '../workspace/workspaceModel'
 import { onHostEvent } from '../workspace/workspace'
 import { deviceStorage } from '../deviceStorage'
 import { useSectionFolded } from './SidebarThreadsSection'
@@ -101,14 +98,6 @@ export function useInAppChatHosts(hosts: readonly string[]): (host: string) => b
 }
 
 /**
- * Where New chat starts among `hosts`: `preferred` when it keeps chats in the app, else the first that does; null while
- * none is known to, so no new-chat entry is offered.
- */
-export function useChatHost(hosts: readonly string[], preferred: string): string | null {
-  return chatHostOf(hosts, useInAppChatHosts(hosts), preferred)
-}
-
-/**
  * The Chats section that leads the sidebar, above Threads: the person's chats inside the app in one list with no
  * heading, then each linked chat app's conversations as a group that folds under the app's name, mark and count; the
  * most recently active first, each chat with the threads it started under it. A conversation stays here whatever it is
@@ -118,15 +107,15 @@ export function useChatHost(hosts: readonly string[], preferred: string): string
 export function SidebarChats({
   groups,
   hosts,
-  preferred,
+  onNewChat,
   quiet,
   sort = 'auto',
   rows,
 }: {
   groups: ConversationGroup<Task>[]
   hosts: readonly string[]
-  /** The host on screen, where "+" starts a chat when it keeps them. */
-  preferred: string
+  /** Opens New chat, as its shortcut does; the chat itself is made when its first message is sent. */
+  onNewChat?: () => void
   /** Filtering: no Start a chat row, and a line saying so when no chat matches. */
   quiet: boolean
   sort?: ThreadSort
@@ -135,18 +124,11 @@ export function SidebarChats({
 }) {
   useLanguage()
   const inAppOn = useInAppChatHosts(hosts)
-  const layout = chatsLayout(groups, hosts, inAppOn, preferred)
+  const layout = chatsLayout(groups, hosts, inAppOn, null)
   const [folded, setFolded] = useSectionFolded(CHATS_FOLDED_KEY)
-  const { select } = useHostSelection()
   const body = useId()
   const foldAll = useFoldAll(layout.shown ? layout.groups : [])
   if (!layout.shown) return null
-  const chatHost = layout.chatHost
-  // Opens a new chat's screen; the chat itself is made on the host when its first message is sent.
-  const start = () => {
-    if (!chatHost) return
-    select(chatHost, { kind: 'new', projectId: NEW_CHAT })
-  }
   const attention = chatsAttention(
     layout.groups.flatMap((group) => groupRows(group).map((row) => row.task)),
     (task) => workGroup(task, task.goalState),
@@ -181,7 +163,7 @@ export function SidebarChats({
             size="icon-xs"
             className={ICON_BUTTON_CLASS}
             aria-label={t('New chat')}
-            onClick={start}
+            onClick={onNewChat}
           >
             <Plus size={14} />
           </Button>
@@ -197,7 +179,7 @@ export function SidebarChats({
               lead={<Plus size={14} aria-hidden />}
               title={t('Start a chat')}
               className="hover:bg-(--row-hover) [&_.row-title]:text-muted-foreground"
-              onClick={start}
+              onClick={onNewChat}
             />
           )}
           {parts.apps.map((part) => (
