@@ -138,8 +138,8 @@ export function AgentHeader({
       onSelect: onContinue,
     },
     // One entry however many hosts there are: the best match for the latest request, with the others to pick from in
-    // the dialog it opens. A chat stays on its host: there it would arrive as a thread, not a chat.
-    ...otherHosts.slice(0, chat ? 0 : 1).map(({ host: computer, suggested, low }) => ({
+    // the dialog it opens.
+    ...otherHosts.slice(0, 1).map(({ host: computer, suggested, low }) => ({
       key: `continue:${computer.id}`,
       disabled: readOnly,
       label: (

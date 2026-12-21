@@ -1,19 +1,17 @@
 import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { Computer } from '@ramu/shared/types'
-import { usageTone } from '@ramu/shared/usage/presentation'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import { DeviceIcon } from '@/components/device-icon'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Gauge, QrCode, Settings, SlidersHorizontal, Smartphone, Tablet } from '@/icons'
+import { QrCode, Settings, SlidersHorizontal, Smartphone, Tablet } from '@/icons'
 import { formatKeys } from '../commands'
 import { t, useLanguage } from '../i18n'
 import { invoke } from '../ipc'
 import { timeAgo } from '../Menu'
 import { AccountAvatar, useOwnAccount } from '../settings/AccountProfile'
-import { useVisibleUsage } from '../settings/Usage'
-import { useProviderPeaks } from '../usage/UsageSection'
+import { UsageShortcut } from '../usage/UsageShortcut'
 import { activityText, hostRoute, StatusDot, statusText, useComputers } from '../workspace/computers'
 
 const openSettings = (section: string) =>
@@ -124,33 +122,6 @@ export function HostsFooter({
         <Settings size={16} strokeWidth={1.6} />
       </Button>
     </div>
-  )
-}
-
-/** The gauge for Usage and limits, shown only while a provider is close to or at its limit. */
-function UsageShortcut({ open, onClick }: { open: boolean; onClick: () => void }) {
-  const nearLimit = useProviderPeaks(useVisibleUsage()).some(({ peak }) => usageTone(peak) !== 'ok')
-  if (!nearLimit) return null
-  const label = t('Usage and limits')
-  return (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      className={cn(
-        'hosts-usage relative size-8 flex-none justify-center overflow-visible rounded-(--radius-row) border-transparent bg-transparent p-0 text-muted-foreground hover:bg-(--row-hover) hover:text-foreground',
-        open && 'bg-(--selected) text-foreground hover:bg-(--selected)',
-      )}
-      aria-label={label}
-      aria-pressed={open}
-      aria-description={t('A provider is close to or at its limit')}
-      onClick={onClick}
-    >
-      <Gauge size={16} strokeWidth={1.6} />
-      <span
-        className="usage-warning pointer-events-none absolute top-1.5 right-1.5 size-1.5 rounded-full bg-need [box-shadow:0_0_0_2px_var(--window)]"
-        aria-hidden="true"
-      />
-    </Button>
   )
 }
 

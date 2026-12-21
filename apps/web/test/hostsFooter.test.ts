@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({
   computers: [] as Partial<Computer>[],
   account: null as AccountStatus | null,
   usage: [] as UsageReading[],
+  logins: [] as { name: string; readings: UsageReading[] }[],
   devices: [] as Partial<NetworkDevice>[],
 }))
 vi.mock('../src/i18n', () => ({
@@ -20,15 +21,30 @@ vi.mock('../src/hosts', () => ({ ownHostId: () => 'local' }))
 vi.mock('../src/ipc', () => ({ invoke: vi.fn() }))
 vi.mock('../src/Menu', () => ({ timeAgo: () => '2m' }))
 vi.mock('@tanstack/react-query', () => ({ useQuery: () => ({ data: { devices: state.devices } }) }))
-vi.mock('../src/workspace/HostProvider', () => ({ HostProvider: ({ children }: { children: ReactNode }) => children }))
-vi.mock('../src/models/ProviderIcon', () => ({ ProviderIcon: () => null }))
-vi.mock('../src/usage/UsageSection', () => ({
-  useProviderPeaks: (readings: UsageReading[]) => readings.map((peak) => ({ provider: peak.provider, peak })),
+vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'local' }) }))
+vi.mock('../src/settings/modelLimits', () => ({
+  useModelLimits: () => ({
+    provider: (readings: UsageReading[]) => [...readings].sort((a, b) => b.usedPercent - a.usedPercent)[0],
+  }),
 }))
 vi.mock('../src/settings/Usage', () => ({
   useVisibleUsage: () => state.usage,
-  windowLabel: () => 'Weekly',
-  usageStatusText: () => 'ok',
+  usePlanLimits: () => ({
+    sections: state.logins.length
+      ? [
+          {
+            provider: 'claude-code',
+            rows: state.logins.map((login) => ({
+              ...login,
+              provider: 'claude-code',
+              places: [{ hostId: 'local', accountId: login.name }],
+            })),
+          },
+        ]
+      : [],
+  }),
+  PlanLimitList: ({ limits }: { limits: { sections: { rows: { name: string }[] }[] } }) =>
+    limits.sections.flatMap((section) => section.rows.map((row) => row.name)).join('|'),
 }))
 vi.mock('../src/settings/AccountProfile', () => ({
   useOwnAccount: () => state.account,
@@ -51,6 +67,12 @@ vi.mock('@/components/ui/popover', () => {
       createElement('button', render.props, children),
   }
 })
+vi.mock('@/components/ui/hover-card', () => ({
+  HoverCard: ({ children }: { children?: ReactNode }) => createElement('div', null, children),
+  HoverCardContent: ({ children }: { children?: ReactNode }) => createElement('aside', null, children),
+  HoverCardTrigger: ({ render, children }: { render: { props: object }; children?: ReactNode }) =>
+    createElement('button', render.props, children),
+}))
 const { HostsFooter } = await import('../src/navigation/HostsFooter')
 
 const computer = (id: string, name: string, status: Computer['status'], running = 0): Partial<Computer> => ({
@@ -67,6 +89,7 @@ const render = () => renderToStaticMarkup(createElement(HostsFooter, { onUsage()
 beforeEach(() => {
   state.account = null
   state.usage = []
+  state.logins = []
   state.devices = []
 })
 
@@ -139,7 +162,50 @@ it('shows the Usage and limits gauge only while a provider is close to or at its
     state.usage = usage
     const html = renderRail()
     expect(html).toContain('usage-warning')
-    expect(html).toContain('aria-description="A provider is close to or at its limit"')
     expect(renderRail(true)).toContain('aria-pressed="true"')
   }
+})
+
+it('says in the card and to a screen reader how many logins are near or at their limit, with a dot to match', () => {
+  const near = { name: 'near', readings: [reading(95)] }
+  const full = { name: 'full', readings: [reading(100, 'limited')] }
+  const free = { name: 'free', readings: [reading(10)] }
+  const cases = [
+    { logins: [free, near], text: '1 login close to its limit', dot: 'bg-need' },
+    { logins: [near, near], text: '2 logins close to their limit', dot: 'bg-need' },
+    { logins: [full], text: '1 login at its limit', dot: 'bg-bad' },
+    { logins: [near, full, full], text: '2 logins at their limit, 1 login close to its limit', dot: 'bg-bad' },
+  ]
+  for (const { logins, text, dot } of cases) {
+    state.usage = [reading(100, 'limited')]
+    state.logins = logins
+    const html = render()
+    expect(html).toContain(`aria-description="${text}"`)
+    expect(html).toContain(`>${text}</div>`)
+    expect(html.match(/class="usage-warning [^"]*"/)?.[0]).toContain(dot)
+  }
+})
+
+it('lists the login at its limit first and says when another one can go on', () => {
+  state.usage = [reading(100, 'limited')]
+  state.logins = [
+    { name: 'free', readings: [reading(10)] },
+    { name: 'full', readings: [reading(100, 'limited')] },
+  ]
+  expect(render()).toContain('full|free')
+  expect(render()).toContain('still has a login with room')
+  state.logins = [{ name: 'full', readings: [reading(100, 'limited')] }]
+  expect(render()).not.toContain('still has a login with room')
+})
+
+it('speaks for the logins in use when a host cannot list them all', () => {
+  state.usage = [reading(80)]
+  expect(render()).toContain('aria-description="1 login close to its limit"')
+})
+
+it('gives every icon-only button in the footer something to show on hover', () => {
+  state.usage = [reading(80)]
+  const html = render()
+  expect(html).toContain('title="Settings (mod+,)"')
+  expect(html).toContain('<aside>')
 })

@@ -4,6 +4,7 @@ import { ProjectIcon } from './components/project-icon'
 import { QueuedThreads } from './composer/WaitingThreads'
 import { sendingThreads, startingThreads, useSendingThread, type SendingThread } from './workspace/startingThreads'
 import { StartingTranscript } from './views/agent/components/StartingThread'
+import { composerInset } from './views/agent/lib/composerInset'
 import { COMPOSER_DOCK_CLASS } from './views/agent/styles'
 import { CHAT_MOTION, SENT_MOTION } from '@ramu/shared/chat/presentation'
 import { splitHiddenContext, withHiddenContext } from '@ramu/shared/chat/visibleMessage'
@@ -1175,7 +1176,9 @@ export function NewThread({
   // shows its reason there with the draft back in it) moved once to the thread's place.
   const start = (
     <div
-      className={pending ? 'flex flex-col flex-1 min-h-0 min-w-0' : 'start-view flex-1 flex flex-col min-h-0 min-w-0'}
+      className={
+        pending ? 'relative flex flex-col flex-1 min-h-0 min-w-0' : 'start-view flex-1 flex flex-col min-h-0 min-w-0'
+      }
     >
       <div
         className={
@@ -1233,6 +1236,7 @@ export function NewThread({
         )}
       </div>
       <div
+        ref={pending ? composerInset : undefined}
         className={
           pending
             ? COMPOSER_DOCK_CLASS
