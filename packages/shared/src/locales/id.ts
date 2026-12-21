@@ -1616,8 +1616,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Resume goal': 'Lanjutkan goal',
   'Clear goal': 'Hapus goal',
   'Clear this goal?': 'Hapus goal ini?',
-  'The thread stops working toward it on its own. Its messages and changes stay; start another with /goal.':
-    'Thread berhenti mengerjakannya sendiri. Pesan dan perubahannya tetap ada; mulai yang lain dengan /goal.',
+  'A turn already running finishes, then the thread stops working toward it. Its messages and changes stay.':
+    'Giliran yang sedang berjalan diselesaikan, lalu thread berhenti mengerjakannya. Pesan dan perubahannya tetap ada.',
+  Context: 'Konteks',
+  '1 agent done': '1 agen selesai',
+  '{0} agents done': '{0} agen selesai',
+  'Started from {0}': 'Dimulai dari {0}',
+  'Started from {0} on {1}': 'Dimulai dari {0} di {1}',
   'Keep working until a goal is complete': 'Terus bekerja sampai goal selesai',
   'Limit automatic follow-up turns. Your messages and the first turn do not count.':
     'Batasi giliran lanjutan otomatis. Pesanmu dan giliran pertama tidak dihitung.',

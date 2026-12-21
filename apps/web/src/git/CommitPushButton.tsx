@@ -4,8 +4,8 @@ import { ChevronDown, CloudUpload, GitPullRequest, LoaderCircle } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { formatKeys } from '../commands'
 import { Menu } from '../Menu'
-import { SplitButton } from '@/components/split-button'
 import { t, useLanguage } from '../i18n'
+import { SplitRow } from '../workspace/summaryParts'
 import { useWorkspace } from '../workspace/workspace'
 import { GHOST_TEXT_BUTTON_CLASS } from '../views/agent/styles'
 import { commitAndPush } from './commitShortcut'
@@ -19,7 +19,7 @@ const failed = (reason: unknown) => notifyError(errorText(reason), t('Commit & P
 
 /**
  * The header's Git action for a chat's or project's checkout: Source Control's Commit & push, shown only while there
- * are changes, with the same smart commit as the shortcut. In the thread summary it is that card's one primary action.
+ * are changes, with the same smart commit as the shortcut. In the thread summary it is a row of that card.
  */
 export function CommitPushButton({ taskId, summary = false }: { taskId: string; summary?: boolean }) {
   useLanguage()
@@ -37,6 +37,35 @@ export function CommitPushButton({ taskId, summary = false }: { taskId: string; 
     bindings.map((binding) => binding.repoId),
   )
   if (!changes && !busy) return null
+  const run = (pullRequest: boolean) => void commitAndPush(ws, taskId, pullRequest, invoke).catch(failed)
+  const title = `${t('Commit & Push')} (${formatKeys('mod+alt+p')})`
+  const pullRequestItem = {
+    key: 'pull-request',
+    label: (
+      <>
+        <GitPullRequest size={14} />
+        {t('Commit, Push & PR')}
+      </>
+    ),
+    onSelect: () => run(true),
+  }
+  if (summary)
+    return (
+      <div data-git-action="commit-push">
+        <SplitRow
+          icon={
+            busy ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <CloudUpload aria-hidden="true" />
+          }
+          busy={busy}
+          title={title}
+          onClick={() => run(false)}
+          menuLabel={t('More commit actions')}
+          items={canCreatePr ? [pullRequestItem] : []}
+        >
+          {t('Commit & Push')}
+        </SplitRow>
+      </div>
+    )
   const items = canCreatePr
     ? [
         {
@@ -47,53 +76,11 @@ export function CommitPushButton({ taskId, summary = false }: { taskId: string; 
               {t('Commit & Push')}
             </>
           ),
-          onSelect: () => void commitAndPush(ws, taskId, false, invoke).catch(failed),
+          onSelect: () => run(false),
         },
-        {
-          key: 'pull-request',
-          label: (
-            <>
-              <GitPullRequest size={14} />
-              {t('Commit, Push & PR')}
-            </>
-          ),
-          onSelect: () => void commitAndPush(ws, taskId, true, invoke).catch(failed),
-        },
+        pullRequestItem,
       ]
     : []
-  if (summary) {
-    const run = () => void commitAndPush(ws, taskId, false, invoke).catch(failed)
-    const label = (
-      <>
-        {busy ? <LoaderCircle className="animate-spin" /> : <CloudUpload />}
-        {t('Commit & Push')}
-      </>
-    )
-    return (
-      <div className="px-2 pt-1 [&>div]:w-full [&>div>button:first-child]:flex-1">
-        {items.length > 0 ? (
-          <SplitButton
-            onClick={run}
-            disabled={busy}
-            title={`${t('Commit & Push')} (${formatKeys('mod+alt+p')})`}
-            menuLabel={t('More commit actions')}
-            items={items}
-          >
-            {label}
-          </SplitButton>
-        ) : (
-          <Button
-            className="w-full"
-            disabled={busy}
-            title={`${t('Commit & Push')} (${formatKeys('mod+alt+p')})`}
-            onClick={run}
-          >
-            {label}
-          </Button>
-        )}
-      </div>
-    )
-  }
   return (
     // One control in two parts: pointing at either lights the whole of it, with a line between, so the arrow reads
     // as belonging to the button rather than as a stray icon beside it.
@@ -106,8 +93,8 @@ export function CommitPushButton({ taskId, summary = false }: { taskId: string; 
         size="sm"
         className={`${GHOST_TEXT_BUTTON_CLASS} commit-push-chip gap-1.5 ${items.length ? 'rounded-r-none pr-2' : ''} text-muted-foreground`}
         disabled={busy}
-        title={`${t('Commit & Push')} (${formatKeys('mod+alt+p')})`}
-        onClick={() => void commitAndPush(ws, taskId, false, invoke).catch(failed)}
+        title={title}
+        onClick={() => run(false)}
       >
         {busy ? (
           <LoaderCircle size={13} className="spin [animation:spin_0.9s_linear_infinite]" />

@@ -1,12 +1,16 @@
 import { useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import type { SummaryRowName } from '@ramu/shared/chat/threadSummary'
 
 /**
  * Where the open thread summary card keeps the thread's own controls. The chat draws them, since it holds their state,
- * and each lands in its own place in the card through a portal while the card is open: the card decides the order and
- * the headings, the chat only the content.
+ * and each lands in its own place in the card through a portal while the card is open: the card decides the order, the
+ * chat only the content.
  */
-export type SummarySlotName = 'agent' | 'agents' | 'goal' | 'origin'
+export type SummarySlotName = Extract<
+  SummaryRowName,
+  'agent' | 'goal' | 'progress' | 'agents' | 'results' | 'origin' | 'checkpoint'
+>
 
 const slots = new Map<SummarySlotName, HTMLElement>()
 const listeners = new Set<() => void>()
@@ -23,9 +27,12 @@ function slotRef(name: SummarySlotName) {
 /** Ref callbacks for the elements that hold the slots; stable, so the card does not re-register on every render. */
 export const summarySlotRefs: Record<SummarySlotName, (element: HTMLElement | null) => void> = {
   agent: slotRef('agent'),
-  agents: slotRef('agents'),
   goal: slotRef('goal'),
+  progress: slotRef('progress'),
+  agents: slotRef('agents'),
+  results: slotRef('results'),
   origin: slotRef('origin'),
+  checkpoint: slotRef('checkpoint'),
 }
 
 function useSummarySlot(name: SummarySlotName): HTMLElement | null {
