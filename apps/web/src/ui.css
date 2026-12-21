@@ -31,6 +31,7 @@
   --font-mono: var(--mono);
   --text-micro: var(--font-micro);
   --text-caption: var(--font-caption);
+  --text-badge: var(--font-badge);
   --text-control: var(--font-control);
   --text-body: var(--font-body);
   --text-chat: var(--font-chat);

@@ -535,10 +535,7 @@ export function ComposerSuggestions({
               {choice.file ? choice.label : choice.description}
             </span>
           </span>
-          <Badge
-            variant="outline"
-            className="shrink-0 chip tabular-nums text-caption bg-hover rounded-full p-[1px_8px] text-muted-foreground whitespace-nowrap"
-          >
+          <Badge variant="outline" className="shrink-0 bg-hover tabular-nums text-muted-foreground">
             {t(choice.kind)}
           </Badge>
         </Button>

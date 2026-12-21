@@ -1,4 +1,5 @@
 import { ListDetail } from '@/components/list-detail'
+import { Pill } from '@/components/tone'
 import { useEffect, useRef, useState } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import {
@@ -495,11 +496,7 @@ const cappedSearchNotes = (names: readonly string[]) =>
   [...new Set(names)].map((name) => t('Showing only the first matches from {0}', { '0': name }))
 
 function YoursTag() {
-  return (
-    <span className="inline-flex h-[18px] flex-none items-center rounded-(--radius-chip) bg-hover px-1.5 text-micro font-medium text-muted-foreground">
-      {t('Yours')}
-    </span>
-  )
+  return <Pill>{t('Yours')}</Pill>
 }
 
 /** Not started, under way (half filled) or finished, beside the tracker's own word for it. */

@@ -27,12 +27,25 @@ export const TONE_TEXT: Record<Tone, string> = {
 }
 
 /**
- * A short state or fact as a rounded pill: a pull request's stage, a run's outcome, "Confirmed". `micro` sits inside a
- * row beside a title; `caption` is a fact chip in a card.
+ * The one badge shape, taken from the pull request badge: 20px tall, 7px sides, a fully rounded capsule, the words at
+ * the badge size (11.5px by default, following the text size setting) in a semibold weight. Pills, the UI `Badge`, trust
+ * labels and pull request states all spell it from here; add colours (`TONE_WASH`) and content, never another size.
+ * Full rounding is for these pills only, not for ordinary buttons.
+ */
+export const BADGE_SHAPE =
+  'inline-flex h-5 max-w-full min-w-0 flex-none items-center gap-1 rounded-full px-[7px] text-badge leading-none font-semibold whitespace-nowrap'
+
+/** The same size for a count: square-ish, with a 6px corner and equal width for one digit. */
+export const BADGE_COUNT_SHAPE =
+  'inline-grid h-[18px] min-w-[18px] flex-none place-items-center rounded-[6px] px-[5px] text-badge leading-none font-medium tabular-nums'
+
+/**
+ * A short state or fact as a rounded pill: a pull request's stage, a run's outcome, "Confirmed". `size` is kept for
+ * callers that still pass it; every pill is the one badge size.
  */
 export function Pill({
   tone = 'neutral',
-  size = 'micro',
+  size: _size,
   icon,
   children,
   className,
@@ -44,15 +57,7 @@ export function Pill({
   children: ReactNode
 } & HTMLAttributes<HTMLSpanElement>) {
   return (
-    <span
-      className={cn(
-        'inline-flex max-w-full min-w-0 flex-none items-center gap-1 rounded-(--radius-chip) whitespace-nowrap',
-        size === 'micro' ? 'px-1.5 text-micro leading-[18px] font-medium' : 'px-2 py-px text-caption',
-        TONE_WASH[tone],
-        className,
-      )}
-      {...rest}
-    >
+    <span className={cn(BADGE_SHAPE, TONE_WASH[tone], className)} {...rest}>
       {icon && (
         <span className="flex flex-none [&_svg]:size-3" aria-hidden>
           {icon}

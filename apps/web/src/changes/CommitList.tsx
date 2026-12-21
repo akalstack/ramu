@@ -1,4 +1,5 @@
 import type { GitCommit } from '@ramu/shared/types'
+import { Pill } from '@/components/tone'
 import { Button } from '@/components/desktop-button'
 import { LoadingLine } from '@/components/loading-line'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
@@ -40,11 +41,7 @@ export function CommitList({
                 <span className="min-w-0 truncate text-foreground">{commit.subject}</span>
                 {commit.outgoing && <span className="sr-only">{t('Not pushed yet')}</span>}
                 {commit.incoming && <span className="sr-only">{t('Not pulled yet')}</span>}
-                {refs[0] && (
-                  <span className="max-w-[120px] min-w-10 flex-[0_4_auto] truncate rounded-full bg-fill px-1.5 text-caption text-muted-foreground">
-                    {refLabel(refs[0], branch)}
-                  </span>
-                )}
+                {refs[0] && <Pill className="max-w-[120px] min-w-10 flex-[0_4_auto]">{refLabel(refs[0], branch)}</Pill>}
                 <span className="ml-auto flex-none text-caption text-muted-foreground tabular-nums">
                   {timeAgo(commit.timestamp)}
                 </span>

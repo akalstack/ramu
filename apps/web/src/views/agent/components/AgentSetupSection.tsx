@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Pill } from '@/components/tone'
 import type { AgentSetupSnapshot, SetupItem } from '@ramu/shared/agentSetup'
 import { estimatedTokens } from '@ramu/shared/rules'
 import { useHost } from '../../../workspace/HostProvider'
@@ -106,9 +107,7 @@ export function AgentSetupSection({ sessionId }: { sessionId: string }) {
                 >
                   <div className="flex items-center gap-2">
                     <strong className="min-w-0 flex-1 truncate font-medium text-foreground">{item.name}</strong>
-                    <span className="rounded-full border border-(--line) px-2 py-px text-caption text-muted-foreground">
-                      {kindLabel(item.kind)}
-                    </span>
+                    <Pill className="shadow-[inset_0_0_0_1px_var(--line)]">{kindLabel(item.kind)}</Pill>
                     <span className="text-caption text-foreground">{stateLabel(item.state)}</span>
                   </div>
                   <span className="text-caption text-muted-foreground">{t(item.reason)}</span>

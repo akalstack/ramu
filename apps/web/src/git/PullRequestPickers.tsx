@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactElement } from 'react'
+import { Pill } from '@/components/tone'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, Settings2, Target, User, X } from '@/icons'
 import { cn } from 'cn'
@@ -392,9 +393,7 @@ function PickerChip({
             </span>
           ))}
           {reviewers.hidden.length > 0 && (
-            <span className="rounded-full bg-fill px-2 py-0.5 text-caption font-medium text-muted-foreground tabular-nums">
-              {t('+{0}', { 0: formatCount(reviewers.hidden.length) })}
-            </span>
+            <Pill className="tabular-nums">{t('+{0}', { 0: formatCount(reviewers.hidden.length) })}</Pill>
           )}
         </span>
       </>

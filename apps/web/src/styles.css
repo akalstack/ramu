@@ -54,6 +54,8 @@
   /* Type: 11 / 12 / 13 chrome / 14 reading / 16 / 20 / 28 at the default size; every step follows the text size setting. */
   --font-micro: calc(var(--ui-font-size) - 3px);
   --font-caption: calc(var(--ui-font-size) - 2px);
+  /* Badges and pills: 11.5px at the default size, the pull request badge's, and they follow the text size setting. */
+  --font-badge: calc(var(--ui-font-size) - 2.5px);
   --font-control: calc(var(--ui-font-size) - 1px);
   --font-body: var(--ui-font-size);
   --font-chat: var(--ui-font-size);
