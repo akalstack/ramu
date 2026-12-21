@@ -26,6 +26,17 @@ const WINDOW = {
   quota: 'quota',
 } as const
 
+/** When a limit resets, such as "15:30", with the weekday when that is not within the day; null when it is not known. */
+export function limitResetText(reading: UsageReading, language: Language, now = Date.now()): string | null {
+  if (!reading.resetsAt || reading.resetsAt <= now) return null
+  const at = new Date(reading.resetsAt)
+  const locale = language === 'id' ? 'id-ID' : 'en-US'
+  const time = at.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' })
+  return reading.resetsAt - now < 20 * 60 * 60_000
+    ? time
+    : `${at.toLocaleDateString(locale, { weekday: 'short' })} ${time}`
+}
+
 /**
  * One line under a login in an account list, so a person sees before choosing it whether it can run now. It names the
  * limit it quotes: "Gemini weekly limit reached · resets Thu 12:59" or "42% of the weekly limit left".
@@ -42,11 +53,6 @@ export function loginUsageLine(usage: LoginUsage | null, language: Language, now
     })
   const reached = translate(language, '{0} limit reached', { 0: name })
   const line = reached.charAt(0).toUpperCase() + reached.slice(1)
-  if (!reading.resetsAt || reading.resetsAt <= now) return line
-  const at = new Date(reading.resetsAt)
-  const locale = language === 'id' ? 'id-ID' : 'en-US'
-  const time = at.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' })
-  const when =
-    reading.resetsAt - now < 20 * 60 * 60_000 ? time : `${at.toLocaleDateString(locale, { weekday: 'short' })} ${time}`
-  return translate(language, '{0} · resets {1}', { 0: line, 1: when })
+  const when = limitResetText(reading, language, now)
+  return when ? translate(language, '{0} · resets {1}', { 0: line, 1: when }) : line
 }

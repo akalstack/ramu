@@ -1908,6 +1908,19 @@ describe('Review before pull requests', () => {
     expect(await call('review_before_pull_request', {})).toMatchObject({ reviewing: review.id })
   })
 
+  it('runs the review on the login its model names', async () => {
+    ws.setAppState('app-preferences', {
+      threadsStartThreads: true,
+      pullRequestReview: {
+        enabled: true,
+        step: { id: 'r', provider: 'codex', model: '', effort: null, accountId: 'work' },
+      },
+    })
+    const out = await (await reviewer()).call('review_before_pull_request', {})
+    const started = [...sessions.values()].find((entry) => entry.taskId === out.reviewing)!
+    expect(started.settings).toMatchObject({ provider: 'codex', accountId: 'work' })
+  })
+
   it('still reviews when agents may not start threads', async () => {
     reviewOn(false)
     const { registered } = await reviewer()

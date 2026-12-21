@@ -23,6 +23,7 @@ import { clipText } from '@ramu/shared/text'
 import { englishOrdinal } from '@ramu/shared/i18n'
 import { threadStartBrief } from '@ramu/shared/approvalBrief'
 import { modelLabel } from '@ramu/shared/providers/modelLabel'
+import { withWorkModel } from '@ramu/shared/providers/workModel'
 import {
   continuationGroup,
   matchProject,
@@ -5144,14 +5145,8 @@ With continue (the default), a thread with no project moves into this project wh
   }
 
   private async reviewSettings(base: AgentSettings, step: FallbackStep | null): Promise<AgentSettings> {
+    if (step) return withWorkModel(base, step)
     const { accountId: _accountId, ...rest } = base
-    if (step)
-      return {
-        ...(step.provider === base.provider ? base : rest),
-        provider: step.provider,
-        model: step.model,
-        effort: step.effort,
-      }
     const catalogs = await this.agents.catalog()
     const other = catalogs.find(
       (catalog) => catalog.provider !== base.provider && !catalog.error && catalog.models.length > 0,

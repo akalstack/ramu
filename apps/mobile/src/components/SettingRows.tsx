@@ -10,7 +10,7 @@ import { translate } from '@ramu/shared/i18n'
 import { ModelFlowRow } from './ModelFlowRow'
 import { useStore, type Language } from '../runtime/store'
 import { showError } from '../runtime/toast'
-import { AGENT_PROVIDERS, modelStepLabel, providerAccountOrder, providerName } from '@ramu/shared/providers/providers'
+import { AGENT_PROVIDERS, modelStepLabel, providerName } from '@ramu/shared/providers/providers'
 import {
   MODEL_TIER_NOTES,
   cheaperModelsOnly,
@@ -20,8 +20,6 @@ import {
 } from '@ramu/shared/startedThreads'
 import { isModelListed } from '@ramu/shared/providers/modelVisibility'
 import type { WorkModel, WorkModelChoice } from '@ramu/shared/providers/workModel'
-import { useAccountLogins } from '../runtime/useAccountLogins'
-import { useAccountLabel } from '../runtime/accountNames'
 import type { AgentProvider, ModelPreferences, ReasoningEffort } from '@ramu/shared/types'
 import { Alert, Pressable, View } from 'react-native'
 import { useRouter } from 'expo-router'
@@ -55,6 +53,7 @@ import {
 } from '@ramu/shared/settingScopes'
 import type { SettingsMenuId } from '@ramu/shared/settingsMenu'
 import { HostSheet } from './HostChip'
+import { LoginRow } from './LoginPicker'
 import { ProviderIcon } from './Logos'
 import { Button, Card, Divider, Row, SectionLabel, SelectValue, Sheet, T, TextField, Toggle } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
@@ -366,7 +365,7 @@ export function TextRow({
   )
 }
 
-type StepValue = { provider: AgentProvider; model: string; effort: ReasoningEffort | null } | null
+type StepValue = { provider: AgentProvider; model: string; effort: ReasoningEffort | null; accountId?: string } | null
 
 /**
  * A model chosen from the host's model steps, as the desktop's Writing model and background model rows offer them.
@@ -394,30 +393,48 @@ function ModelStepRow({
       (step) => step.provider === current?.provider && step.model === current.model && step.effort === current.effort,
     )?.id ?? ''
   return (
-    <ChoiceRow
-      title={say(row.title)}
-      help={row.help && say(row.help)}
-      value={chosen}
-      options={[
-        { value: '', label: say(row.emptyLabel) },
-        ...steps.map((step) => ({ value: step.id, label: modelStepLabel(step, catalogs) })),
-      ]}
-      disabled={disabled}
-      onChange={(id) => {
-        const step = steps.find((entry) => entry.id === id)
-        host.set(
-          row.path,
-          step
-            ? {
-                ...(row.withId ? { id: step.id } : {}),
-                provider: step.provider,
-                model: step.model,
-                effort: step.effort,
-              }
-            : null,
-        )
-      }}
-    />
+    <>
+      <ChoiceRow
+        title={say(row.title)}
+        help={row.help && say(row.help)}
+        value={chosen}
+        options={[
+          { value: '', label: say(row.emptyLabel) },
+          ...steps.map((step) => ({ value: step.id, label: modelStepLabel(step, catalogs) })),
+        ]}
+        disabled={disabled}
+        onChange={(id) => {
+          const step = steps.find((entry) => entry.id === id)
+          // Another provider's login is not this one's.
+          const accountId = step && current && step.provider === current.provider ? current.accountId : undefined
+          host.set(
+            row.path,
+            step
+              ? {
+                  ...(row.withId ? { id: step.id } : {}),
+                  provider: step.provider,
+                  model: step.model,
+                  effort: step.effort,
+                  ...(accountId ? { accountId } : {}),
+                }
+              : null,
+          )
+        }}
+      />
+      {current ? (
+        <LoginRow
+          computerId={host.computerId}
+          provider={current.provider}
+          model={current.model}
+          accountId={current.accountId}
+          disabled={disabled}
+          onChange={(accountId) => {
+            const { accountId: _old, ...rest } = current
+            host.set(row.path, accountId ? { ...rest, accountId } : rest)
+          }}
+        />
+      ) : null}
+    </>
   )
 }
 
@@ -462,9 +479,10 @@ function WorkModelRow({
   )
   const key = (provider: string, model: string) => `${provider}\n${model}`
   const chosen = explicit && models.find((model) => model.provider === explicit.provider && model.id === explicit.model)
-  const order = explicit ? providerAccountOrder(preferences?.providerBinaries, explicit.provider) : []
-  const logins = useAccountLogins([host.computerId], order.length > 1)[host.computerId]
-  const loginLabel = useAccountLabel(host.computerId, 'picker')
+  // Every setting the row stands for keeps the same choice, its effort and login included.
+  const save = (next: WorkModelChoice) => {
+    for (const path of [row.path, ...(row.alsoSets ?? [])]) host.set(path, next)
+  }
   return (
     <>
       <ChoiceRow
@@ -496,15 +514,12 @@ function WorkModelRow({
         ]}
         disabled={disabled}
         onChange={(next) => {
-          const pick = (value: WorkModelChoice) => {
-            for (const path of [row.path, ...(row.alsoSets ?? [])]) host.set(path, value)
-          }
-          if (next === '' && row.emptyLabel !== undefined) return pick(null)
-          if (next === 'thread' || next === 'default') return pick({ use: next })
+          if (next === '' && row.emptyLabel !== undefined) return save(null)
+          if (next === 'thread' || next === 'default') return save({ use: next })
           const model = models.find((entry) => key(entry.provider, entry.id) === next)
           if (!model) return
           const accountId = explicit?.provider === model.provider ? explicit.accountId : undefined
-          pick({
+          save({
             provider: model.provider,
             model: model.id,
             effort: model.defaultEffort ?? null,
@@ -521,20 +536,20 @@ function WorkModelRow({
             label: modelStepLabel({ provider: explicit.provider, model: explicit.model, effort }, catalogs),
           }))}
           disabled={disabled}
-          onChange={(effort) => host.set(row.path, { ...explicit, effort })}
+          onChange={(effort) => save({ ...explicit, effort: effort as ReasoningEffort })}
         />
       ) : null}
-      {explicit && order.length > 1 ? (
-        <ChoiceRow
-          title={say('Account')}
-          value={explicit.accountId && order.includes(explicit.accountId) ? explicit.accountId : order[0]}
-          options={order.map((id) => ({
-            value: id,
-            label:
-              loginLabel(explicit.provider, id, logins?.[explicit.provider]?.[id]) ?? providerName(explicit.provider),
-          }))}
+      {explicit ? (
+        <LoginRow
+          computerId={host.computerId}
+          provider={explicit.provider}
+          model={explicit.model}
+          accountId={explicit.accountId}
           disabled={disabled}
-          onChange={(accountId) => host.set(row.path, { ...explicit, accountId })}
+          onChange={(accountId) => {
+            const { accountId: _old, ...rest } = explicit
+            save(accountId ? { ...rest, accountId } : rest)
+          }}
         />
       ) : null}
     </>

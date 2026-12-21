@@ -579,7 +579,16 @@ export function Dropdown({
   value: string
   /** `tag` marks one option inline, such as the one Ramu suggests, instead of listing it twice. */
   /** `group` heads the options that share it, which must be next to each other. */
-  options: { value: string; label: string; disabled?: boolean; tag?: string; group?: string; title?: string }[]
+  /** `note` is a quieter line under an option in the list; the closed control shows only its label. */
+  options: {
+    value: string
+    label: string
+    disabled?: boolean
+    tag?: string
+    group?: string
+    title?: string
+    note?: string
+  }[]
   onChange: (value: string) => void
   icon?: ReactNode
   placeholder?: string
@@ -680,6 +689,11 @@ export function Dropdown({
                       <span className="flex min-w-0 items-center gap-2">
                         <span className="min-w-0 flex-1 truncate">{optionLabel}</span>
                         <OptionTag>{option.tag}</OptionTag>
+                      </span>
+                    ) : option.note ? (
+                      <span className="flex max-w-[300px] min-w-0 flex-col items-start! gap-0!">
+                        <span className="max-w-full truncate">{optionLabel}</span>
+                        <span className="text-caption whitespace-normal text-muted-foreground">{option.note}</span>
                       </span>
                     ) : (
                       optionLabel

@@ -298,11 +298,13 @@ export class ProviderService {
               )
               hit = this.keepLogin(key, state, hit)
             }
-            if (hit.email || hit.accountKey || hit.apiKey)
+            const signedOut = this.signedOutLogins().has(key)
+            if (hit.email || hit.accountKey || hit.apiKey || signedOut)
               (result[provider] ??= {})[id] = {
                 ...(hit.email ? { email: hit.email } : {}),
                 ...(hit.accountKey ? { accountKey: hit.accountKey } : {}),
                 ...(hit.apiKey ? { apiKey: true } : {}),
+                ...(signedOut ? { signedOut: true as const } : {}),
               }
           }),
         )

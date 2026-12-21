@@ -18,7 +18,16 @@ import { useAppSettings } from '../settings/AppSettings'
 import { invoke } from '../ipc'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
-import { activeProviders, providerChoice, withDefaultModel, withModelStep } from './defaultModel'
+import {
+  activeProviders,
+  providerChoice,
+  suggestedFallback,
+  withDefaultModel,
+  withModelStep,
+  withSuggestedFallback,
+  type DefaultModelChoice,
+} from './defaultModel'
+import { ModelSetup } from './ModelSetup'
 import { AgentsStep, ChatStep, FinishStep, ProjectsStep, StepList, stepName } from './OnboardingSteps'
 import { beginChat } from '../chat/beginChat'
 import { deviceStorage } from '../deviceStorage'
@@ -61,6 +70,9 @@ export function Onboarding() {
   const [error, setError] = useState('')
   const [statuses, setStatuses] = useState<ProviderStatus[] | null>(null)
   const [leadPick, setLeadPick] = useState<AgentProvider>(models.initialSettings.provider)
+  /** The login picked for the default model, for that provider only; null until the person picks one. */
+  const [loginPick, setLoginPick] = useState<Pick<DefaultModelChoice, 'provider' | 'accountId'> | null>(null)
+  const [fallbackAnswer, setFallbackAnswer] = useState<'add' | 'skip' | null>(null)
   const [projectPick, setProjectPick] = useState<string | null>(null)
   const [threadPrompt, setThreadPrompt] = useState(() => t(FIRST_THREAD_PROMPT))
   const [wantsThread, setWantsThread] = useState(false)
@@ -74,6 +86,17 @@ export function Onboarding() {
     statuses?.filter((status) => status.installed && enabled(status.provider)).map((status) => status.provider) ?? []
   const providers = activeProviders(installed, all, leadPick)
   const lead = providers[0] ?? leadPick
+  const savedLogin = models.initialSettings.provider === lead ? models.initialSettings.accountId : undefined
+  const leadLogin = loginPick?.provider === lead ? loginPick.accountId : savedLogin
+  const leadModel: DefaultModelChoice = {
+    ...providerChoice(models.initialSettings, lead, all),
+    ...(leadLogin ? { accountId: leadLogin } : {}),
+  }
+  const fallback = suggestedFallback(statuses ?? [], providers, leadModel, all, app.preferences.fallback.order)
+  const choiceName = ({ provider, model, effort }: DefaultModelChoice) => {
+    const found = all.find((entry) => entry.provider === provider && entry.id === model)
+    return found ? `${modelDisplayName(found.name)} ${effortDisplayName(effort, provider)}`.trim() : ''
+  }
   const projectId =
     projectPick && ws.projects.some((project) => project.id === projectPick)
       ? projectPick
@@ -125,12 +148,12 @@ export function Onboarding() {
     if (!all.some((entry) => installed.includes(entry.provider))) void models.reload().catch(() => {})
     let next = models.preferences
     for (const provider of providers) {
-      const choice = providerChoice(models.initialSettings, provider, all)
-      const model = all.find((entry) => entry.provider === provider && entry.id === choice.model)
-      const name = model ? `${modelDisplayName(model.name)} ${effortDisplayName(choice.effort, provider)}` : ''
-      next = (provider === lead ? withDefaultModel : withModelStep)(next, choice, name.trim())
+      const choice = provider === lead ? leadModel : providerChoice(models.initialSettings, provider, all)
+      next = (provider === lead ? withDefaultModel : withModelStep)(next, choice, choiceName(choice))
     }
     if (next !== models.preferences) await models.save(next)
+    if (fallback && fallbackAnswer === 'add')
+      await app.save(withSuggestedFallback(app.preferences, leadModel, fallback))
   }
 
   /** The host keeps running after the app closes, starts at login where this computer can, and stays awake. */
@@ -297,7 +320,19 @@ export function Onboarding() {
                 onLead={setLeadPick}
                 onRefresh={refresh}
                 onError={setError}
-              />
+              >
+                {providers.length > 0 && (
+                  <ModelSetup
+                    model={leadModel}
+                    modelName={choiceName(leadModel)}
+                    onLogin={(accountId) => setLoginPick({ provider: lead, accountId })}
+                    fallback={fallback}
+                    fallbackName={fallback ? choiceName(fallback) : ''}
+                    answer={fallbackAnswer}
+                    onAnswer={setFallbackAnswer}
+                  />
+                )}
+              </AgentsStep>
             </>
           )}
           {shown === 'projects' && (
