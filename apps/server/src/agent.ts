@@ -691,6 +691,11 @@ export class AgentService {
     this.record(sessionId, { kind: 'thread-archived', ...note })
   }
 
+  /** Closes a goal without verification for a thread that is being marked done, so nothing continues it. */
+  closeGoalForDone(sessionId: string): void {
+    this.parts.goals.closeForDone(sessionId)
+  }
+
   /** A thread an agent marked done, as a card with Undo where it was asked. */
   threadDone(sessionId: string, note: Omit<Extract<AgentEvent, { kind: 'thread-done' }>, 'kind'>): void {
     this.record(sessionId, { kind: 'thread-done', ...note })
