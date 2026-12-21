@@ -1,4 +1,4 @@
-import type { CSSProperties, DragEvent, MouseEvent, KeyboardEvent, Ref } from 'react'
+import type { CSSProperties, DragEvent, MouseEvent, KeyboardEvent, ReactNode, Ref } from 'react'
 import { Folder, FolderOpen } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { visibleName } from '@ramu/shared/text'
@@ -22,7 +22,7 @@ export type TreeRowHandlers = {
 
 const MARK_LABEL = { added: 'Added', modified: 'Modified', deleted: 'Deleted' } as const
 
-/** One file or folder line of a repository tree. */
+/** One file or folder line of a repository tree, or of the changed files above it. */
 export function TreeRow({
   entry: e,
   depth,
@@ -32,6 +32,10 @@ export function TreeRow({
   isPicked,
   isDropTarget,
   mark,
+  dir,
+  title = e.path,
+  pressed,
+  meta,
   rowRef,
   handlers,
 }: {
@@ -44,8 +48,15 @@ export function TreeRow({
   isDropTarget: boolean
   /** Its Git state, or a folder's when something below it changed. */
   mark?: GitMark
+  /** The muted folder after a file's name, where the rows around it don't already say it. */
+  dir?: string
+  title?: string
+  /** Whether the row is one of several picked, where picking is a toggle. */
+  pressed?: boolean
+  /** Shown at the row's end, before its Git state. */
+  meta?: ReactNode
   rowRef?: Ref<HTMLButtonElement>
-  handlers: TreeRowHandlers
+  handlers: Partial<TreeRowHandlers>
 }) {
   return (
     <Button
@@ -55,15 +66,16 @@ export function TreeRow({
       className={`tree-row [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:none] [&:focus-visible]:[outline-color:var(--line-2)] [&[draggable='true']]:[-webkit-user-drag:element] flex items-center h-7 min-h-7 rounded-(--radius-s) gap-1.5 whitespace-nowrap w-full bg-transparent [border:none] p-[3px_8px_3px_4px] text-left justify-start text-foreground${mark ? ` mark-${mark.tone}` : ''} [&.mark-added]:text-ok [&.mark-deleted]:text-bad [&.mark-added_svg]:text-ok [&.mark-deleted_svg]:text-bad [&.mark-deleted_.file+span]:line-through [&.mark-deleted_.file+span]:decoration-[color-mix(in_srgb,var(--bad)_50%,transparent)]${e.kind === 'dir' && isOpen ? ' tree-folder-sticky' : ''}${isSelected ? ' selected' : ''}${isPicked ? ' picked' : ''}${isDropTarget ? ' drop-target' : ''}`}
       aria-expanded={e.kind === 'dir' ? isOpen : undefined}
       aria-current={isSelected ? 'page' : undefined}
-      onContextMenu={(event) => handlers.onContextMenu(event, e)}
-      onKeyDown={(event) => handlers.onContextKey(event, e)}
-      onDragOver={(event) => handlers.onDragOver(event, e)}
+      aria-pressed={pressed}
+      onContextMenu={(event) => handlers.onContextMenu?.(event, e)}
+      onKeyDown={(event) => handlers.onContextKey?.(event, e)}
+      onDragOver={(event) => handlers.onDragOver?.(event, e)}
       onDragLeave={handlers.onDragLeave}
-      onDrop={(event) => handlers.onDrop(event, e)}
+      onDrop={(event) => handlers.onDrop?.(event, e)}
       onDragEnd={handlers.onDragEnd}
-      title={e.path}
-      draggable
-      onDragStart={(event) => handlers.onDragStart(event, e)}
+      title={title}
+      draggable={!!handlers.onDragStart}
+      onDragStart={(event) => handlers.onDragStart?.(event, e)}
       style={
         {
           paddingLeft: 8 + depth * 12,
@@ -72,8 +84,8 @@ export function TreeRow({
           scrollMarginTop: `calc(${depth + 1} * var(--tree-row-height))`,
         } as CSSProperties
       }
-      onDoubleClick={() => handlers.onOpenPinned(e)}
-      onClick={(event) => handlers.onClick(event, e)}
+      onDoubleClick={() => handlers.onOpenPinned?.(e)}
+      onClick={(event) => handlers.onClick?.(event, e)}
     >
       <span className="tree-row-guides" aria-hidden="true">
         {Array.from({ length: depth }, (_, index) => (
@@ -99,11 +111,12 @@ export function TreeRow({
           </span>
         </>
       ) : (
-        <FileRowLabel path={e.path} name={visibleName(e.name)} />
+        <FileRowLabel path={e.path} name={visibleName(e.name)} dir={dir} />
       )}
+      {meta && <span className="ml-auto flex flex-none items-center pl-2">{meta}</span>}
       {mark && (
         <span
-          className={`ml-auto flex-none pl-2 font-mono text-micro font-medium ${mark.tone === 'added' ? 'text-ok' : mark.tone === 'deleted' ? 'text-bad' : 'text-muted-foreground'}`}
+          className={`${meta ? '' : 'ml-auto '}flex-none pl-2 font-mono text-micro font-medium ${mark.tone === 'added' ? 'text-ok' : mark.tone === 'deleted' ? 'text-bad' : 'text-muted-foreground'}`}
           title={t(MARK_LABEL[mark.tone])}
         >
           {mark.letter}
