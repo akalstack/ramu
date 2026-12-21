@@ -32,8 +32,12 @@ export function autoResumeControl(
   }
 }
 
-/** The label on the control: "Auto-resume: On (default)". */
+/** The visible label on the control: "Auto-resume: On" or "Auto-resume: Off". */
 export const autoResumeLabel = (control: Pick<AutoResumeControl, 'effective'>) =>
+  t('Auto-resume: {0}', { 0: t(control.effective.value ? 'On' : 'Off') })
+
+/** Full accessible label / tooltip for the control, keeping "(default)" when following the default. */
+export const autoResumeTitle = (control: Pick<AutoResumeControl, 'effective'>) =>
   t('Auto-resume: {0}', { 0: t(autoResumeStateLabel(control.effective)) })
 
 /** The three items (Use default, On, Off), with the current one selected, as menu entries. */

@@ -17485,7 +17485,7 @@ test('a chat at its limit moves in one press, with the held threads that are tic
   ticks()[0].props.onPress()
   ticks()[1].props.onPress()
   const chip = () => render().find((node) => node.type === 'ModelChip')
-  button('Choose another…').props.onPress()
+  button('Switch model…').props.onPress()
   assert.equal(chip().props.open, true, 'the model picker opens')
   chip().props.onChange({ provider: 'codex', model: 'gpt', effort: 'high' })
   assert.deepEqual([...last()], ['worked'], 'the chat itself changes as any pick does')

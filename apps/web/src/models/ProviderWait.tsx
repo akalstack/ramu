@@ -6,7 +6,7 @@ import { t, useLanguage } from '../i18n'
 import { limitTrayCopy } from './limitCopy'
 import { Menu } from '../Menu'
 import type { LimitRetry } from './useLimitRetry'
-import { autoResumeLabel, autoResumeSection, type AutoResumeControl } from './autoResumeMenu'
+import { autoResumeLabel, autoResumeSection, autoResumeTitle, type AutoResumeControl } from './autoResumeMenu'
 import { useRestartingHosts } from '../workspace/restartingHosts'
 
 const ACTION_LABEL = { 'try-again': 'Try again', 'try-anyway': 'Try anyway', resume: 'Resume' } as const
@@ -34,54 +34,64 @@ export function LimitTrayRow({
 }) {
   useLanguage()
   const view = limitTrayView(wait, autoResume.effective.value, now)
-  const { title, detail } = limitTrayCopy(view, autoResume.effective.source, stillLimited, !!wait.network, noFallback)
-  const why = noFallback && view.case !== 'reset-off'
+  const { title, detail, note } = limitTrayCopy(
+    view,
+    autoResume.effective.source,
+    stillLimited,
+    !!wait.network,
+    noFallback,
+  )
   const tooltip = [
     `${title} · ${detail}`,
+    note,
     wait.reason,
     t('You can keep writing. Messages you send now are queued and the wait continues. Stop clears the wait.'),
   ]
     .filter(Boolean)
     .join('\n')
   return (
-    <div
-      role="status"
-      title={tooltip}
-      className={`provider-wait flex items-center gap-2 min-h-7 px-1 text-caption ${why ? 'flex-wrap' : ''}`}
-    >
-      <Clock3 size={14} className="flex-none text-muted-foreground" aria-hidden="true" />
-      <strong className={`flex-none font-medium ${view.case === 'reset-off' ? 'text-foreground' : 'text-need'}`}>
-        {title}
-      </strong>
-      {/* One line: the detail gives way to the actions and its full text stays in the tooltip. Why nothing takes over
-          wraps instead, since it is what the person can act on. */}
-      <span className={`flex-1 text-muted-foreground ${why ? 'min-w-56' : 'min-w-0 truncate'}`}>
-        {/* The message box says so too, but only until something is typed. */}
-        {why ? detail : `${detail} · ${t('new messages are queued')}`}
-      </span>
-      <Button
-        variant={view.primary ? 'default' : 'ghost'}
-        size="xs"
-        // The bar is caption-sized; the app button would otherwise draw body text at full control height.
-        className={`h-6 min-h-6 flex-none px-2 py-0 text-caption ${view.primary ? '' : 'text-muted-foreground'}`}
-        disabled={busy || readOnly}
-        onClick={onTry}
-      >
-        {t(ACTION_LABEL[view.action])}
-      </Button>
-      <Menu
-        disabled={readOnly}
-        label={autoResumeLabel(autoResume)}
-        className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover flex-none h-6 gap-1 px-1.5 text-caption font-normal"
-        align="end"
-        icon={
-          <>
-            <span>{autoResumeLabel(autoResume)}</span>
-            <ChevronDown size={12} aria-hidden="true" />
-          </>
-        }
-        items={autoResumeSection(autoResume)}
-      />
+    <div role="status" title={tooltip} className="provider-wait flex flex-col gap-0.5 px-1 py-1 text-caption">
+      <div className="flex items-center gap-2 min-h-6">
+        <Clock3 size={14} className="flex-none text-muted-foreground" aria-hidden="true" />
+        <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+          <strong className={`flex-none font-medium ${view.case === 'reset-off' ? 'text-foreground' : 'text-need'}`}>
+            {title}
+          </strong>
+          <span aria-hidden="true" className="flex-none text-muted-foreground">
+            ·
+          </span>
+          {/* One line: the detail gives way to the actions and its full text stays in the tooltip. */}
+          <span className="min-w-0 truncate text-muted-foreground">
+            {/* The message box says so too, but only until something is typed. */}
+            {note ? detail : `${detail} · ${t('new messages are queued')}`}
+          </span>
+        </span>
+        <Button
+          variant={view.primary ? 'default' : 'ghost'}
+          size="xs"
+          // The bar is caption-sized; the app button would otherwise draw body text at full control height.
+          className={`h-6 min-h-6 flex-none px-2 py-0 text-caption ${view.primary ? '' : 'text-muted-foreground'}`}
+          disabled={busy || readOnly}
+          onClick={onTry}
+        >
+          {t(ACTION_LABEL[view.action])}
+        </Button>
+        <Menu
+          disabled={readOnly}
+          label={autoResumeTitle(autoResume)}
+          className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover flex-none h-6 gap-1 px-1.5 text-caption font-normal"
+          align="end"
+          icon={
+            <>
+              <span>{autoResumeLabel(autoResume)}</span>
+              <ChevronDown size={12} aria-hidden="true" />
+            </>
+          }
+          items={autoResumeSection(autoResume)}
+        />
+      </div>
+      {/* Why nothing takes over sits cleanly on its own indented line so it never collides with the title. */}
+      {note && <div className="pl-[22px] text-muted-foreground">{note}</div>}
     </div>
   )
 }

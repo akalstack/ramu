@@ -191,7 +191,7 @@ function LimitMoveRows({
         <Button
           kind="secondary"
           size="sm"
-          title={say('Choose another…')}
+          title={say('Switch model…')}
           disabled={busy}
           onPress={() => setPicking(true)}
         />

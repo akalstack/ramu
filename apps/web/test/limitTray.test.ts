@@ -49,23 +49,23 @@ it('words every tray row from the plan table', () => {
   const at = resumeTime(AT)
   const copy = (wait: ProviderWaitState, on: boolean, source: 'thread' | 'default' = 'default') =>
     limitTrayCopy(limitTrayView(wait, on, NOW), source, false)
-  expect(copy(known, true)).toEqual({ title: 'Limit reached', detail: `resumes automatically around ${at}` })
+  expect(copy(known, true)).toEqual({ title: 'Limit reached', detail: `Resumes around ${at}` })
   expect(copy(guessed, true)).toEqual({
     title: 'Limit reached',
-    detail: 'resuming automatically, checking every few minutes',
+    detail: 'Checking every few minutes',
   })
-  expect(copy(known, false, 'thread').detail).toBe(`resets around ${at} · auto-resume is off for this thread`)
-  expect(copy(known, false, 'default').detail).toBe(`resets around ${at} · auto-resume is off in Settings`)
-  expect(copy(guessed, false, 'thread').detail).toBe('reset time unknown · auto-resume is off for this thread')
-  expect(copy(guessed, false, 'default').detail).toBe('reset time unknown · auto-resume is off in Settings')
-  expect(copy(passed, false)).toEqual({ title: 'Limit has reset', detail: 'nothing ran on its own' })
+  expect(copy(known, false, 'thread').detail).toBe(`Resets around ${at} · Auto-resume off for this thread`)
+  expect(copy(known, false, 'default').detail).toBe(`Resets around ${at} · Auto-resume off in Settings`)
+  expect(copy(guessed, false, 'thread').detail).toBe('Reset time unknown · Auto-resume off for this thread')
+  expect(copy(guessed, false, 'default').detail).toBe('Reset time unknown · Auto-resume off in Settings')
+  expect(copy(passed, false)).toEqual({ title: 'Limit has reset', detail: 'Nothing ran automatically' })
 })
 
 it('reads "Still limited" with the new reset after a failed try, but not once the limit has reset', () => {
   const view = limitTrayView(known, true, NOW)
   expect(limitTrayCopy(view, 'default', true)).toEqual({
     title: 'Still limited',
-    detail: `resets around ${resumeTime(AT)}`,
+    detail: `Resets around ${resumeTime(AT)}`,
   })
   expect(limitTrayCopy(limitTrayView(passed, false, NOW), 'default', true).title).toBe('Limit has reset')
 })
@@ -83,12 +83,13 @@ it('shows a quiet Try anyway for a known reset and a primary Try again or Resume
   expect(resume).toContain('Limit has reset')
 })
 
-it('labels the Auto-resume control with the effective state and its source', () => {
-  expect(row(known, {})).toContain('Auto-resume: On (default)')
-  expect(row(known, { autoResume: false })).toContain('Auto-resume: Off (default)')
-  expect(row(known, { autoResume: false }, { autoResume: true })).toContain('Auto-resume: On')
-  expect(row(known, { autoResume: true }, { autoResume: false })).toContain('Auto-resume: Off')
-  expect(row(known, { autoResume: true }, { autoResume: false })).not.toContain('(default)')
+it('labels the Auto-resume control concisely and keeps the source in its accessible label', () => {
+  expect(row(known, {})).toContain('Auto-resume: On')
+  expect(row(known, {})).toContain('data-menu="Auto-resume: On (default)"')
+  expect(row(known, { autoResume: false })).toContain('Auto-resume: Off')
+  expect(row(known, { autoResume: false })).toContain('data-menu="Auto-resume: Off (default)"')
+  expect(row(known, { autoResume: false }, { autoResume: true })).toContain('data-menu="Auto-resume: On"')
+  expect(row(known, { autoResume: true }, { autoResume: false })).toContain('data-menu="Auto-resume: Off"')
 })
 
 it('puts Use default, On and Off in the control, with the current one selected and the default named', () => {
@@ -139,12 +140,10 @@ it('follows the global value live for a thread with no override', () => {
 
 it('changes the composer placeholder with auto-resume and the reset time', () => {
   const view = (wait: ProviderWaitState, on: boolean) => limitTrayView(wait, on, NOW)
-  expect(limitPlaceholder(view(known, true), true)).toBe(
-    `Message · sends when the limit resets (around ${resumeTime(AT)})`,
-  )
-  expect(limitPlaceholder(view(guessed, true), true)).toBe('Message · sends when the limit clears')
-  expect(limitPlaceholder(view(known, false), false)).toBe('Message · queued until you resume')
-  expect(limitPlaceholder(view(guessed, false), false)).toBe('Message · queued until you resume')
+  expect(limitPlaceholder(view(known, true), true)).toBe('Message (sends when the limit resets)')
+  expect(limitPlaceholder(view(guessed, true), true)).toBe('Message (sends when the limit clears)')
+  expect(limitPlaceholder(view(known, false), false)).toBe('Message (queued until you resume)')
+  expect(limitPlaceholder(view(guessed, false), false)).toBe('Message (queued until you resume)')
 })
 
 it('turns the empty-box play button into Try again only when the tray makes it primary', () => {
@@ -181,7 +180,8 @@ it('says why no fallback takes over, until the limit has reset', () => {
         onTry: () => {},
       }),
     )
-  expect(draw(known)).toContain(`>resumes automatically around ${resumeTime(AT)}. No fallback model has room.<`)
+  expect(draw(known)).toContain(`>Resumes around ${resumeTime(AT)}<`)
+  expect(draw(known)).toContain('>No fallback model has room.<')
   expect(draw(known, true)).toContain('No fallback model has room.')
   expect(draw(passed)).not.toContain('No fallback model')
 })
