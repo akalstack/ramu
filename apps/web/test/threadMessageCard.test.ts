@@ -289,3 +289,19 @@ it("offers Don't report back only on a report from a thread that still reports h
   ui.tasks = [sidebar({ followedBy: [{ taskId: 'chat', title: 'Chat' }] })]
   expect(draw('chat')).toContain(menu)
 })
+
+it('keeps one neutral card surface across report states, with no coloured edge', () => {
+  const settled = [
+    render({ ...finished, outcome: 'needs-input', detail: 'Which endpoint?' }),
+    render({ ...finished, outcome: 'failed' }),
+    render({ ...finished, outcome: 'interrupted' }),
+    render(finished),
+  ]
+  ui.tasks = [sidebar({ status: 'running', executionState: 'running', lifecycle: undefined })]
+  settled.push(render({ ...finished, outcome: 'needs-input' }))
+  for (const html of settled) {
+    const card = html.match(/<section[^>]*>/)![0]
+    expect(card).toContain('rounded-(--radius-m) bg-fill text-control')
+    expect(card).not.toMatch(/inset_2px|need-wash|accent-wash/)
+  }
+})

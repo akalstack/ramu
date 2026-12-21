@@ -33,7 +33,7 @@ import {
   REPORT_GLYPHS,
   REPORT_STATES,
   reportStateLabel,
-  reportWash,
+  reportOngoing,
   reportAsk,
   reportCommit,
   reportDelivery,
@@ -698,7 +698,7 @@ function ThreadReportRow({
   const live: ReportLive | null = task ? { lifecycle: threadLifecycle(task, task.goalState, task.lifecycle) } : null
   const stateKey = reportState(report, live)
   const state = REPORT_STATES[stateKey]
-  const wash = reportWash(stateKey, live)
+  const ongoing = reportOngoing(stateKey, live)
   const where = reportDelivery(report, t, live)
   const commit = reportCommit(report)
   const words = reportWords(report)
@@ -745,13 +745,12 @@ function ThreadReportRow({
       label={title}
       role="note"
       className={grouped ? 'my-0' : undefined}
-      wash={wash}
       data-thread-report={open ? 'open' : show}
     >
       <CardHeader
         icon={<StatusGlyph status={REPORT_GLYPHS[stateKey]} label={null} />}
         stacked
-        muted={!wash}
+        muted={!ongoing}
         title={
           <span className="flex min-w-0 flex-col items-start">
             <ThreadLink taskId={report.taskId} host={report.host} title={report.title} wrap />

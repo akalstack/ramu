@@ -209,14 +209,13 @@ export function reportState(report: Report, live?: ReportLive | null): ReportSta
 }
 
 /**
- * The wash a report card takes, so one whose thread still goes or owes an answer never reads like a finished one; null
- * once it has settled.
+ * Whether the card's thread still goes or owes an answer, so its title reads at full strength and a settled one's reads
+ * muted; the card's background is the same either way.
  */
-export function reportWash(state: ReportState, live?: ReportLive | null): 'accent' | 'need' | null {
-  if (state === 'needs-you') return 'need'
-  if (state === 'working') return 'accent'
+export function reportOngoing(state: ReportState, live?: ReportLive | null): boolean {
+  if (state === 'needs-you' || state === 'working') return true
   const now = live?.lifecycle.state
-  return state === 'waiting' && (now === 'waiting' || now === 'queued') ? 'accent' : null
+  return state === 'waiting' && (now === 'waiting' || now === 'queued')
 }
 
 /**

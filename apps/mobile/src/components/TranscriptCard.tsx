@@ -19,26 +19,15 @@ export function TranscriptCard({
   label,
   children,
   style,
-  wash,
 }: {
-  /** Only 'need' (a real question) draws, as a thin edge; 'accent' never tints the card. */
-  wash?: 'accent' | 'need' | null
   label?: string
   children: ReactNode
   style?: StyleProp<ViewStyle>
 }) {
-  const { c } = useTheme()
   return (
     <View accessibilityLabel={label} style={[{ marginVertical: space.s }, style]}>
       <Card style={{ overflow: 'hidden' }}>
-        <View
-          style={{
-            paddingBottom: space.xs,
-            ...(wash === 'need' ? { borderLeftWidth: 2, borderLeftColor: c.need } : null),
-          }}
-        >
-          {children}
-        </View>
+        <View style={{ paddingBottom: space.xs }}>{children}</View>
       </Card>
     </View>
   )
