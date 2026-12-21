@@ -1,4 +1,4 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import {
@@ -14,6 +14,7 @@ import type {
   OAuthTokens,
 } from '@modelcontextprotocol/sdk/shared/auth.js'
 import type { FetchLike } from '@modelcontextprotocol/sdk/shared/transport.js'
+import type { McpSignInFailure } from '@ramu/shared/mcpProblem'
 
 /** The name under which a connection's OAuth record is referenced. It starts with `mcp-`, which no plain header may. */
 export const OAUTH_REFERENCE_NAME = 'mcp-oauth'
@@ -59,6 +60,44 @@ export function lockedOAuthRecord(
   }
 }
 
+export const isTokenRefresh = (body: unknown): body is URLSearchParams =>
+  body instanceof URLSearchParams && body.get('grant_type') === 'refresh_token'
+
+/** Long enough for a session that read the old refresh token just before another saved the new one. */
+const REFRESH_SHARED_MS = 30_000
+const refreshes = new Map<string, Promise<{ status: number; type: string; body: string }>>()
+
+/**
+ * Sends one refresh for every session of a sign-in whose access token ran out at the same moment. Services replace the
+ * refresh token on use, and some end the whole sign-in when an old one comes back.
+ */
+export function shareTokenRefresh(send: FetchLike): FetchLike {
+  return async (input, init) => {
+    const body = init?.body
+    if (!isTokenRefresh(body)) return send(input, init)
+    const key = createHash('sha256')
+      .update(`${String(input)}\n${body.toString()}`)
+      .digest('hex')
+    let shared = refreshes.get(key)
+    if (!shared) {
+      // One session closing must not cancel the refresh the others wait for.
+      shared = send(input, { ...init, signal: AbortSignal.timeout(30_000) }).then(async (response) => ({
+        status: response.status,
+        type: response.headers.get('content-type') ?? 'application/json',
+        body: await response.text(),
+      }))
+      refreshes.set(key, shared)
+      const forget = () => refreshes.delete(key)
+      shared.then(({ status }) => {
+        if (status === 200) setTimeout(forget, REFRESH_SHARED_MS).unref()
+        else forget()
+      }, forget)
+    }
+    const { status, type, body: text } = await shared
+    return new Response(text, { status, headers: { 'content-type': type } })
+  }
+}
+
 /**
  * The MCP SDK's authorization provider over one connection's stored record. Without a `transaction` it can only use
  * and refresh what is stored; a request that needs a person is refused as sign-in required rather than starting a flow
@@ -96,7 +135,10 @@ export class HostOAuthProvider implements OAuthClientProvider {
   }
 
   async clientInformation() {
-    return (await this.store.load()).clientInformation
+    const { clientInformation } = await this.store.load()
+    // The SDK registers a new client when none is stored; that belongs to a sign-in the person started.
+    if (!clientInformation && !this.transaction) throw new UnauthorizedError('Sign-in has to be started from Settings')
+    return clientInformation
   }
 
   async saveClientInformation(clientInformation: OAuthClientInformationMixed) {
@@ -113,8 +155,27 @@ export class HostOAuthProvider implements OAuthClientProvider {
   }
 
   async saveTokens(tokens: OAuthTokens) {
-    await this.store.modify((current) => ({ ...current, tokens }))
-    this.loaded = tokens.refresh_token
+    await this.store.modify((current) => {
+      // A refresh that returns no new refresh token leaves the one that was used valid.
+      const refresh = tokens.refresh_token ?? (this.transaction ? undefined : current.tokens?.refresh_token)
+      this.loaded = refresh
+      return { ...current, tokens: refresh ? { ...tokens, refresh_token: refresh } : tokens }
+    })
+  }
+
+  /**
+   * How a background session gets a new access token. Without a redirect address the SDK asks the provider for the
+   * token request instead of refreshing by itself, so without this an expired token could never be renewed.
+   */
+  async prepareTokenRequest(): Promise<URLSearchParams | undefined> {
+    if (this.transaction) return undefined
+    const { tokens, clientInformation } = await this.store.load()
+    this.loaded = tokens?.refresh_token
+    const issuers = [tokens, clientInformation].map((stored) => (stored as { issuer?: unknown } | undefined)?.issuer)
+    // A refresh token only ever goes to the authorization server that issued it, which the SDK checks for the client.
+    const elsewhere = typeof issuers[0] === 'string' && typeof issuers[1] === 'string' && issuers[0] !== issuers[1]
+    if (!tokens?.refresh_token || elsewhere) throw new UnauthorizedError('Sign-in has to be started from Settings')
+    return new URLSearchParams({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token })
   }
 
   redirectToAuthorization(url: URL) {
@@ -169,7 +230,7 @@ export interface OAuthSignInHost {
   clientMetadataUrl?: string
   /** Persist the finished record. Called once, after a verified callback. */
   complete(record: StoredOAuth): Promise<void>
-  failed(reason: string): void
+  failed(reason: McpSignInFailure): void
   close(): void
 }
 
@@ -234,7 +295,7 @@ export class OAuthSignIn {
       this.host.clientMetadataUrl,
     )
     this.record = record
-    this.timer = setTimeout(() => this.finish('Sign-in timed out. Start it again from Settings.'), TIMEOUT_MS)
+    this.timer = setTimeout(() => this.finish('timed-out'), TIMEOUT_MS)
     this.timer.unref()
     try {
       const result = await auth(this.provider, { serverUrl: this.host.serverUrl, fetchFn: this.host.fetch })
@@ -246,7 +307,7 @@ export class OAuthSignIn {
       if (!this.provider.authorizationUrl) throw new Error('No sign-in page was offered')
       return { url: this.provider.authorizationUrl.toString() }
     } catch (error) {
-      this.finish('The service did not offer a supported sign-in.')
+      this.finish('unsupported')
       throw new Error('The service did not offer a supported sign-in. Check its address and authorization support.', {
         cause: error,
       })
@@ -257,7 +318,7 @@ export class OAuthSignIn {
   private record!: StoredOAuth
 
   cancel() {
-    this.finish('Sign-in was cancelled.')
+    this.finish('cancelled')
   }
 
   /** Delivers a redirect that arrived at this host's own address; the same state, one-time and still-current checks apply. */
@@ -299,9 +360,7 @@ export class OAuthSignIn {
     this.done = true
     const code = url.searchParams.get('code')
     if (url.searchParams.get('error') || !code || !this.host.stillCurrent()) {
-      this.host.failed(
-        this.host.stillCurrent() ? 'The service declined the sign-in.' : 'The connection changed during sign-in.',
-      )
+      this.host.failed(this.host.stillCurrent() ? 'declined' : 'unfinished')
       this.finish()
       return { ok: false, message: 'Sign-in was not completed. Return to Ramu and try again.' }
     }
@@ -316,13 +375,13 @@ export class OAuthSignIn {
       await this.host.complete(this.record)
     } catch {
       outcome = { ok: false, message: 'Sign-in could not be finished. Return to Ramu and try again.' }
-      this.host.failed('Sign-in could not be finished.')
+      this.host.failed('unfinished')
     }
     this.finish()
     return outcome
   }
 
-  private finish(reason?: string) {
+  private finish(reason?: McpSignInFailure) {
     hostedSignIns.delete(this.state)
     if (this.timer) clearTimeout(this.timer)
     this.timer = undefined

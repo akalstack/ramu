@@ -1,3 +1,4 @@
+import type { McpConnectionProblem } from './mcpProblem'
 import type { AgentProvider } from './types/agent'
 
 /** A chat app a server is used in, and whether people other than the app's owner may use it there. */
@@ -147,7 +148,10 @@ export interface McpConnectorManagement {
       | 'sign-in-required'
       | 'insufficient-permission'
     checkedAt: number | null
+    /** The host's own words, for an app that predates `problem`. */
     reason?: string
+    /** Why it cannot be used; absent when nothing failed, for a local command, and from an older host. */
+    problem?: McpConnectionProblem
     toolCount?: number
     /** The logins it is turned on for, and each tool's choice: asked on every call, or run without asking. */
     granted?: {

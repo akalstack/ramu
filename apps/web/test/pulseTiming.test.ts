@@ -8,6 +8,8 @@ it('every pulse on the desktop reads the one shared period and range', () => {
   const styles = read('../src/styles.css')
   expect(styles).toContain(`--pulse-period: ${PULSE.periodMs / 1000}s`)
   expect(styles).toContain(`--pulse-min: ${PULSE.minOpacity}`)
+  // In the file that imports Tailwind: a theme token anywhere else never reaches its utilities.
+  expect(read('../src/ui.css')).toContain('--animate-pulse: pulse var(--pulse-period) ease-in-out infinite')
   // The first frame, before the stylesheet loads, breathes the same way.
   const html = read('../index.html')
   expect(html).toContain(`boot-breathe ${PULSE.periodMs / 1000}s ease-in-out infinite`)
@@ -15,4 +17,12 @@ it('every pulse on the desktop reads the one shared period and range', () => {
   // No other looping keyframes with their own timing: a running mark, the startup dot and Tailwind's pulse share one.
   for (const file of ['../src/motion.css', '../src/components/loading-dots.tsx'])
     expect(read(file)).not.toMatch(/\d(?:ms|s) (?:ease-in-out|steps\(\d+\)) infinite/)
+})
+
+it('Reduce Motion, the system’s and the app’s, leaves a running mark without an animation', () => {
+  const css = read('../src/motion.css')
+  expect(css).toMatch(/:root\[data-reduce-motion\] \*,[^}]*animation: none !important/)
+  expect(css).toMatch(
+    /prefers-reduced-motion: reduce\) \{\s*\.status-glyph\[data-status='running'\] \{\s*animation: none/,
+  )
 })

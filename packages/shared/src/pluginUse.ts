@@ -1,6 +1,7 @@
 // Who gets a plugin: its providers, each provider's logins, and its projects. Shared pure logic for the host, desktop
 // and phone so defaults, summaries, mixed selection states and enforcement stay identical everywhere.
 import { z } from 'zod'
+import type { InstalledPlugin } from './plugins'
 import { AGENT_PROVIDERS, providerAccountRows, providerName, type ProviderConfiguration } from './providers/providers'
 import { matchesWords } from './search/matchWords'
 import type { McpLoginChoice } from './mcpUse'
@@ -369,3 +370,9 @@ export function addedProjects(before: PluginUse, after: PluginUse, knownProjectI
   const candidate = new Set([...knownProjectIds, ...(after.projects.all ? [] : after.projects.ids)])
   return [...candidate].filter((id) => !had(id) && has(id))
 }
+
+/** Whether an installed plugin applies in a project (null is a thread with no project, which follows the plugin). */
+export const pluginAppliesIn = (
+  plugin: Pick<InstalledPlugin, 'enabled' | 'disabledProjects' | 'use' | 'claudeCodeId'>,
+  projectId: string | null,
+) => pluginAppliesTo(plugin, { projectId })

@@ -7,9 +7,6 @@ export const ICON_BUTTON = GHOST_ICON_BUTTON_CLASS
 export const CARET =
   "caret [&.open]:[transform:rotate(90deg)] [:is(.tool-group,_.tool)_>_[data-slot='collapsible-trigger']:is(:hover,_:focus-visible)_&]:opacity-100 [:is(.tool-group,_.tool)[data-open]_>_[data-slot='collapsible-trigger']_>_&]:[transform:rotate(90deg)] text-muted-foreground flex-none [transition:transform_0.15s_var(--ease)]"
 
-export const SCM_COUNT =
-  'scm-count ml-auto text-muted-foreground inline-flex items-center justify-center min-w-[18px] h-[18px] p-[0_4px] rounded-(--radius-row) bg-accent text-caption leading-[18px]'
-
 export const SUB_TITLE =
   'sub-title tabular-nums flex justify-between items-center text-muted-foreground text-control m-[12px_2px_4px]'
 

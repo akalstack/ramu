@@ -4,7 +4,6 @@ import { ACTING_KINDS, displayName, installedParts, reviewKinds } from '@ramu/sh
 import { claudeCodeProviderNote, type ClaudeCodeBatchResult } from '@ramu/shared/claudeCodePlugins'
 import {
   PERMISSION_LABEL,
-  pluginAppliesIn,
   TRUST_LABEL,
   type InstalledPlugin,
   type PermissionKind,
@@ -15,6 +14,7 @@ import {
   canInstallFor,
   defaultPluginUse,
   installButtonLabel,
+  pluginAppliesIn,
   pluginUseEqual,
   pluginUseOf,
   type PluginUse,

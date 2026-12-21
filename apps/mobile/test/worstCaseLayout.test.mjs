@@ -154,7 +154,12 @@ test('a pull request headline keeps long branches and labels on the screen', asy
       taskId: 'task',
     },
   ]
+  const { Pill } = load('components/ui.tsx')
   const { PullRequestHeadline } = load('components/PullRequestOverview.tsx', {
+    './ui': new Proxy(
+      { Pill, iconRowDivider: () => ({}) },
+      { get: (ui, key) => (key === '__esModule' ? false : (ui[key] ?? String(key))) },
+    ),
     '@ramu/shared/pullRequests': pullRequests,
     '@ramu/shared/pullRequestState': sharedModule('pullRequestState'),
     '../runtime/store': { useStoreValue: (select) => select({ chats }) },
@@ -194,7 +199,7 @@ test('a pull request headline keeps long branches and labels on the screen', asy
   for (const label of [WORST.label, WORST.emojiLabel, 'a']) {
     const chip = tree.find((node) => node.type === 'View' && text(node) === label)
     assert.equal(style(chip).maxWidth, '100%', `${label} stays on its line`)
-    assert.equal(chip.props.children.props.numberOfLines, 1)
+    assert.equal(nodes(chip).find(isT).props.numberOfLines, 1)
   }
   assert.match(words.map(text).join(' '), /\+1,234,567/)
 })

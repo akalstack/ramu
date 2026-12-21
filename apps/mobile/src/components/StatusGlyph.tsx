@@ -13,15 +13,14 @@
  * a shape, so the states read without colour too. `label` replaces the state's spoken name; pass `label={null}` when
  * the words beside the glyph already say it.
  */
-import { PULSE, statusColor, type StatusKind } from '@ramu/shared/tokens'
+import { statusColor, type StatusKind } from '@ramu/shared/tokens'
 import { View } from 'react-native'
-import Reanimated, { Easing, useAnimatedStyle, withRepeat, withTiming } from 'react-native-reanimated'
+import Reanimated, { useAnimatedStyle } from 'react-native-reanimated'
 import Svg, { Circle, Path } from 'react-native-svg'
 import { useSay } from '../i18n'
 import { pulseOpacity } from '../runtime/motionPhysics'
 import { useTheme } from '../theme'
-import { sharedLoop, useReducedMotion } from './Motion'
-import { useScreenCovered } from './screenCovered'
+import { usePulse } from './Motion'
 
 const NAMES: Record<StatusKind, string> = {
   running: 'Running',
@@ -31,18 +30,11 @@ const NAMES: Record<StatusKind, string> = {
   idle: 'Idle',
 }
 
-/** The shared pulse's clock, one for every running mark on screen. */
-const breath = sharedLoop((value) => {
-  value.value = withRepeat(withTiming(1, { duration: PULSE.periodMs, easing: Easing.linear }), -1)
-})
-
 /** A dot (r 3.6 of 14) in a faint halo (r 6); the two breathe together, opacity only, on the UI thread. */
 function RunningDot({ size, color, goal, still }: { size: number; color: string; goal?: boolean; still?: boolean }) {
-  const reduced = useReducedMotion() || !!still
-  const covered = useScreenCovered()
-  breath.useRunning(!reduced && !covered)
+  const { clock, moving } = usePulse(!still)
   const halo = (size * (goal ? 8 : 12)) / 14
-  const breathing = useAnimatedStyle(() => ({ opacity: reduced ? 1 : pulseOpacity(breath.value.value) }))
+  const breathing = useAnimatedStyle(() => ({ opacity: moving ? pulseOpacity(clock.value) : 1 }), [moving])
   return (
     <Reanimated.View style={[{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }, breathing]}>
       <View

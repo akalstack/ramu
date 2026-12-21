@@ -108,7 +108,8 @@ Every block of Markdown or long-form text reads on one scale, `packages/shared/s
 
 - Desktop: render with `MarkdownText` (`apps/web/src/chat/MarkdownText.tsx`). It sets the text in `.ramu-prose` (`apps/web/src/prose.css`) and draws tables, code, rules and task boxes with `chatMarkdownComponents`. Override only what the surface needs (links, images, plugins). Text that `MarkdownText` does not draw, such as the Markdown editor or a hand-drawn diff, spreads `proseProps(density)`. Set a surface's size or colour with a utility on `className`. Don't restyle paragraphs, lists or headings per surface.
 - Phone: render with `Markdown` (`apps/mobile/src/components/Markdown.tsx`) and its `density` prop. The scale follows the in-app text size. The app's native Markdown view draws it with native selection and the Quote, New thread, Ask aside and More menu. A message's text goes through it, never through a selection UI of its own.
-- Type tokens: `text-micro` (counts and badges), `text-caption`, `text-control`, `text-body`, `text-chat`, `text-heading` and `text-hero` follow the font size setting. Don't hard-code pixel sizes. Replies use the full column, as cards, code and tables beside them do.
+- Type tokens: `text-micro`, `text-badge` (badges and counts), `text-caption`, `text-control`, `text-body`, `text-chat`, `text-heading` and `text-hero` follow the font size setting. Don't hard-code pixel sizes. Replies use the full column, as cards, code and tables beside them do.
+- Sizes and colours merge separately: in `cn(…)` the last size wins over other sizes and the last colour over other colours, so `cn('text-badge', 'text-need')` keeps both. `apps/web/src/lib/cn.ts` tells the merge the theme's size names, and `import { cn } from 'cn'` reaches it everywhere. A new `--text-*` in `ui.css` needs its name there; `classMerge.test.ts` fails until it has it.
 - Code: what the machine was given or printed (commands, paths, patterns, output, diffs) is set in the code face (`--mono` on the desktop, `font.mono` on the phone), at the caption step (`--font-code`) or inline code's 0.86 of the text around it (`PROSE.reply.code`). A tool row keeps its verb in the sans and sets its command or path in the code face (`workRowParts` in `packages/shared/src/chat/workRow.ts`); a provider's own title stays in the sans.
 
 ## Motion
@@ -118,6 +119,7 @@ Every block of Markdown or long-form text reads on one scale, `packages/shared/s
 - Nothing a key opens or closes animates. `lib/keyboardIntent.ts` marks the document from a key press until the next pointer press, and `motion.css` turns off the palette's, menus', pickers', dialogs' and composer tray cards' motion while it is set.
 - Menus, pickers and popovers fade and scale from 96% out of their trigger; dialogs scale from 97% out of the centre. They use CSS transitions on Base UI's `data-starting-style` and `data-ending-style`, so closing one mid-open turns it around from where it is. They enter over `--enter-duration` and leave over the shorter `--exit-duration`, and a leaving surface lets clicks through.
 - Inside the transcript only opacity and transform animate, and only on a row whose size is already set. A disclosure opens at its full height with a fade and closes at once, so the list never re-measures while something moves, and streaming text never animates.
+- Everything that shows ongoing work breathes together: a pulse takes its phase from the wall clock and the shared period (`pulsePhase` in `packages/shared/src/pulse.ts`), never from when it appeared. The desktop holds every CSS `pulse` there (`lib/pulseClock.ts`), so use those keyframes; the phone uses `usePulse`.
 - Tooltips wait 500 ms before the first one shows. The next one within 300 ms shows at once, with no entrance. A press, a key or a scroll hides the tip, and it stays away until the pointer leaves that control.
 - A press neither moves nor shrinks a button. Full-width rows take the pressed fill instead.
 - Floating surfaces (menus, popovers, tooltips, the palette) take their edge from `--shadow-float` or `--shadow-tip`, never from a border.
@@ -133,12 +135,13 @@ Every visible string goes through `t()` with an Indonesian translation ([Localiz
 
 ## Badges and chips
 
+- Every badge is one shape with one size, weight and height, and only its tone changes. The desktop draws words with `Pill`, `Badge`, `TrustBadge` or `StateBadge` (`BADGE_SHAPE` in `components/tone.tsx`, `text-badge`) and numbers with `CountBadge`; the phone draws every badge with `Pill` (`components/ui.tsx`, `font.micro`). Don't spell a badge's corner, padding or size by hand.
 - A tab, chip or filter that carries the amber needs-you badge shows only that badge, never a second count beside it: two numbers on one control make the person work out which matters.
 - Quote, @, slash and transcript chips sit inline in the message text with a space after them, never on a line of their own, and the phone never adds a newline around one. They look and behave the same on desktop and phone, each in its platform's idiom, so a message reads the same wherever it was written.
 
 ## Navigation
 
-The desktop has one sidebar (`navigation/AppSidebar.tsx`: places as rows above the threads, the hosts footer from `navigation/HostsFooter.tsx` at its foot) and the section's content beside it. A place with a list of its own (`navigation/SectionLayout.tsx`) draws it where the threads are, under **Back to threads**, never as another column. A thread opens only in Threads, wherever it is opened from (`navigation/openThread.ts`); no other section shows a thread in its center or a second list beside one.
+The desktop has one sidebar (`navigation/AppSidebar.tsx`: places as rows above the threads, the hosts footer from `navigation/HostsFooter.tsx` at its foot) and the section's content beside it. The sidebar stays the same whatever place is open. A place with a list of its own draws it on its page under `PageHeader`, beside the content (`components/list-detail.tsx`; Customize's sections in `connectors/CustomizePage.tsx`), and gives the column up when the page is narrow. A thread opens only in Threads, wherever it is opened from (`navigation/openThread.ts`); no other section shows a thread in its center or a second list beside one.
 
 ## Command palette
 

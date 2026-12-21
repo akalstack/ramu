@@ -119,6 +119,7 @@ const detail = (overrides: Partial<Parameters<typeof McpServerDetail>[0]> = {}) 
       chatApps: [],
       busy: null,
       error: null,
+      told: async () => false,
       canAdminister: true,
       logins: [
         { provider: 'claude-code', accountId: 'work' },

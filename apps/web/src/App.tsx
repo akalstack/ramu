@@ -41,9 +41,7 @@ import { applyShortcutOverrides, useShortcutOverrides } from './shortcutOverride
 import { useOpenThreadMenu } from './workspace/threadMenu'
 import { AppSidebar, TitleNav } from './navigation/AppSidebar'
 import { SidebarPeek } from './navigation/SidebarPeek'
-import { useChatHost } from './navigation/SidebarChats'
-import { ramuHosts } from './navigation/hostGroups'
-import { ownHostId } from './hosts'
+import { useStartChat } from './chat/newChat'
 import { HostsFooter } from './navigation/HostsFooter'
 import { PairDialog } from './settings/access/ConnectDevice'
 import { Palette } from './palette/Palette'
@@ -78,7 +76,7 @@ import { RoutinesPage } from './routines/RoutinesPage'
 import { ArchivedThreadsDialog } from './work/ArchivedThreadsDialog'
 import { ARCHIVED_THREADS_EVENT, showArchivedThreads } from './work/showArchivedThreads'
 import { SidebarThreads } from './navigation/SidebarThreads'
-import { ListColumnProvider, SectionMount } from './navigation/SectionLayout'
+import { SectionMount } from './navigation/SectionLayout'
 import {
   newActionOf,
   railBadges,
@@ -132,7 +130,7 @@ import {
   useWorkspace,
   WorkspaceProvider,
 } from './workspace/workspace'
-import { NEW_CHAT } from './workspace/workspaceModel'
+import { NEW_CHAT, NEW_CHAT_EVENT } from './workspace/workspaceModel'
 
 /** Below this window width the list column folds behind the sidebar toggle. */
 const NARROW_WINDOW = 900
@@ -219,9 +217,6 @@ function Shell() {
   const [createRoutineRequested, setCreateRoutineRequested] = useState(false)
   const [palette, setPalette] = useState<PaletteMode | null>(null)
   const [sidebarHidden, setSidebarHidden] = useState(false)
-  // A place's own list draws in the sidebar, or beside the page while the sidebar is hidden.
-  const [sidebarColumn, setSidebarColumn] = useState<HTMLElement | null>(null)
-  const [pageColumn, setPageColumn] = useState<HTMLElement | null>(null)
   // The notification bell draws in the sidebar's header, or in the window bar while the sidebar is hidden.
   // Every section is the sidebar and its content. A thread shows in the center only in Threads, wherever it was
   // opened from; every other section draws its own center.
@@ -448,24 +443,21 @@ function Shell() {
       ws.newTask()
     }
   }
-  // Where New chat starts, among the hosts the sidebar lists; null with chats off there, so only threads are offered.
-  const chatHost = useChatHost(
-    computers?.scope
-      ? [computers.scope]
-      : (() => {
-          const only = listHost()
-          if (only) return [only]
-          const all = ramuHosts(computers?.computers ?? [], ownHostId()).map((computer) => computer.id)
-          return all.length ? all : [shownHost]
-        })(),
-    shownHost,
-  )
-  const startChat = chatHost
-    ? () => {
-        closeResources()
-        select(chatHost, { kind: 'new', projectId: NEW_CHAT })
-      }
-    : undefined
+  // Undefined with chats off on every host, so only threads are offered.
+  const openNewChat = useStartChat()
+  const canChat = !!openNewChat
+  const latestStartChat = useRef(() => {})
+  latestStartChat.current = () => {
+    closeResources()
+    if (openNewChat) openNewChat()
+    else ws.newTask(NEW_CHAT)
+  }
+  const startChat = useMemo(() => (canChat ? () => latestStartChat.current() : undefined), [canChat])
+  useEffect(() => {
+    const start = () => latestStartChat.current()
+    window.addEventListener(NEW_CHAT_EVENT, start)
+    return () => window.removeEventListener(NEW_CHAT_EVENT, start)
+  }, [])
   const builtCommands = useMemo(
     () => [
       ...buildCommands(
@@ -566,7 +558,7 @@ function Shell() {
       section,
       projectActions,
       addProject.busy,
-      chatHost,
+      startChat,
     ],
   )
   // The person's own keys, set in Settings › Shortcuts, replace the defaults everywhere a key is matched or shown.
@@ -776,7 +768,7 @@ function Shell() {
     startThread()
   }
   const searchEverywhere = () => setPalette('all')
-  const renderSidebar = (peek: boolean) => (
+  const renderSidebar = () => (
     <AppSidebar
       current={section}
       counts={{ needsYou: badges['needs-you'], pullRequests: badges.pulls }}
@@ -787,8 +779,7 @@ function Shell() {
       onNewThread={newThread}
       onNewChat={startChat}
       onSearch={searchEverywhere}
-      listSlot={peek ? undefined : setSidebarColumn}
-      threads={<SidebarThreads onNewThread={newThread} />}
+      threads={<SidebarThreads onNewThread={newThread} onNewChat={startChat} />}
       footer={
         <HostsFooter
           usageOpen={usageOpen}
@@ -802,7 +793,7 @@ function Shell() {
     />
   )
 
-  const sidebar = renderSidebar(false)
+  const sidebar = renderSidebar()
 
   // With the sidebar hidden, chats that want attention show on its toggle instead.
   const sidebarToggle = (
@@ -831,193 +822,185 @@ function Shell() {
   )
 
   return (
-    <ListColumnProvider column={sidebarCollapsed ? pageColumn : sidebarColumn}>
-      <WaitingThreadsProvider items={needsYouItems}>
+    <WaitingThreadsProvider items={needsYouItems}>
+      <div
+        onPointerDownCapture={(event) => {
+          if ((event.target as HTMLElement).closest('[role="separator"]')) cancelPanelMotion()
+        }}
+        className={`shell relative h-full bg-window [--titlebar-h:44px] [--collapsed-lead:calc(var(--window-controls-inset,_0px)_+_232px)] [--nav-width:var(--sidebar-w,_340px)] ${sidebarCollapsed ? ' no-sidebar' : ''}`}
+        style={{ '--sidebar-w': `${expandedWidth}px`, '--nav-width': `${navWidth}px` } as React.CSSProperties}
+      >
         <div
-          onPointerDownCapture={(event) => {
-            if ((event.target as HTMLElement).closest('[role="separator"]')) cancelPanelMotion()
-          }}
-          className={`shell relative h-full bg-window [--titlebar-h:44px] [--collapsed-lead:calc(var(--window-controls-inset,_0px)_+_232px)] [--nav-width:var(--sidebar-w,_340px)] ${sidebarCollapsed ? ' no-sidebar' : ''}`}
-          style={{ '--sidebar-w': `${expandedWidth}px`, '--nav-width': `${navWidth}px` } as React.CSSProperties}
+          className={`app-titlebar [&_>_.task-header]:flex-1 [&_>_.task-header]:min-w-0 [&_>_.task-header]:h-[44px] [&_>_.task-header]:p-[0_10px_0_12px] [&_>_.task-header]:bg-transparent [&_>_.task-header]:[border:0] absolute z-20 h-[var(--titlebar-h)] flex items-center [-webkit-app-region:drag] inset-[0_auto_auto_0]`}
         >
           <div
-            className={`app-titlebar [&_>_.task-header]:flex-1 [&_>_.task-header]:min-w-0 [&_>_.task-header]:h-[44px] [&_>_.task-header]:p-[0_10px_0_12px] [&_>_.task-header]:bg-transparent [&_>_.task-header]:[border:0] absolute z-20 h-[var(--titlebar-h)] flex items-center [-webkit-app-region:drag] inset-[0_auto_auto_0]`}
+            className="sidebar-titlebar @container flex flex-none items-center gap-1 min-w-0 h-full pr-2 pl-[max(16px,_calc(var(--window-controls-inset,_0px)_+_8px))]"
+            style={{
+              // With the sidebar hidden, the slot still fits the window's controls and the buttons beside them.
+              width: sidebarCollapsed ? 'var(--collapsed-lead)' : 'var(--nav-width)',
+            }}
           >
-            <div
-              className="sidebar-titlebar @container flex flex-none items-center gap-1 min-w-0 h-full pr-2 pl-[max(16px,_calc(var(--window-controls-inset,_0px)_+_8px))]"
-              style={{
-                // With the sidebar hidden, the slot still fits the window's controls and the buttons beside them.
-                width: sidebarCollapsed ? 'var(--collapsed-lead)' : 'var(--nav-width)',
-              }}
-            >
-              <TitleNav
-                toggle={sidebarToggle}
-                collapsed={sidebarCollapsed}
-                canBack={navHistory.canBack}
-                canForward={navHistory.canForward}
-                onBack={navHistory.back}
-                onForward={navHistory.forward}
-                onNewThread={newThread}
-                onNewChat={startChat}
-                onSearch={searchEverywhere}
-              />
-            </div>
-          </div>
-          <SidebarPeek
-            enabled={sidebarCollapsed && !narrow}
-            width={expandedWidth}
-            locationKey={`${ui.sidebar}:${ui.activeTaskId ?? ''}`}
-          >
-            {renderSidebar(true)}
-          </SidebarPeek>
-          {inChatHeader && createPortal(taskHeader, headerSlot)}
-          <div className="absolute inset-x-0 top-0 z-10 h-(--island-gap) [-webkit-app-region:drag]" />
-          <div className="flex h-full min-w-0">
-            <ResizablePanelGroup
-              className="min-w-0 flex-1"
-              orientation="horizontal"
-              id="shell"
-              onLayoutChanged={onShellLayout}
-              resizePreviewMode={terminalShown ? 'separator' : undefined}
-            >
-              <SeparatorOverlay className="bg-[var(--pane-border-active)] -translate-x-[1.5px]" style={{ width: 4 }} />
-              <ResizablePanel
-                id="sidebar"
-                panelRef={sidebarPanel}
-                groupResizeBehavior="preserve-pixel-size"
-                collapsible
-                collapsedSize={0}
-                minSize={SIDEBAR_WIDTH_RANGE[0]}
-                maxSize={SIDEBAR_WIDTH_RANGE[1]}
-                defaultSize={sidebarWidth}
-                onResize={onSidebarResize}
-              >
-                <aside
-                  id="workspace-sidebar"
-                  className="sidebar flex flex-col min-w-0 min-h-0 overflow-hidden mt-[var(--titlebar-h)] h-[calc(100%_-_var(--titlebar-h))] bg-transparent"
-                >
-                  {!sidebarCollapsed && sidebar}
-                </aside>
-              </ResizablePanel>
-              {!sidebarCollapsed && (
-                <ResizableHandle
-                  aria-label={t('Resize sidebar')}
-                  className="bg-transparent"
-                  onDoubleClick={() => {
-                    sidebarPanel.current?.resize(DEFAULT_SIDEBAR_WIDTH)
-                    setSidebarWidth(DEFAULT_SIDEBAR_WIDTH)
-                  }}
-                />
-              )}
-              <ResizablePanel id="main" minSize={360}>
-                {/* One pixel in from the panel's edge, so the outline drawn around it isn't cut off down its left side. */}
-                <main
-                  className={`main flex flex-col min-w-0 min-h-0 overflow-hidden ${sidebarCollapsed ? 'ml-(--island-gap)' : 'ml-px'} mr-[var(--island-gap)] bg-surface rounded-(--radius-m) [box-shadow:var(--shadow-1)] mt-[var(--island-gap)] h-[calc(100%_-_2_*_var(--island-gap))]`}
-                  // The bar of the chat and of the workspace panel beside it: the window's title bar less the gap above the island.
-                  style={{ '--pane-bar-h': 'calc(var(--titlebar-h) - 10px)' } as React.CSSProperties}
-                >
-                  {!pageShown && !inChatHeader && taskHeader}
-                  <div key={`task-area:${shownHost}`} className="task-area relative flex-1 min-h-0 flex">
-                    {/* With the sidebar hidden, a place's own list (Customize's) draws into this column at the page's
-                    start; it shows only while the place on screen has one. */}
-                    <div
-                      ref={setPageColumn}
-                      className="section-column hidden w-[320px] flex-none flex-col border-r border-line pt-2 has-[>section:not([hidden])]:flex"
-                    />
-                    <SectionMount section="threads" active={section === 'threads'}>
-                      {/* With no thread open the center is a new thread, as in a chat app: the sidebar holds the list.
-                        `work`, the old Threads page, opens the same. */}
-                      {(landing || ui.sidebar === 'work') &&
-                        (chatStarting ? (
-                          <ChatStart />
-                        ) : (
-                          <NewThread projectId={ws.composing ?? NO_PROJECT} onProjectChange={(id) => ws.newTask(id)} />
-                        ))}
-                    </SectionMount>
-                    <SectionMount section="needs-you" active={section === 'needs-you'}>
-                      <NeedsYouPage />
-                    </SectionMount>
-                    <SectionMount section="pulls" active={section === 'pulls'}>
-                      <PullRequestsPage />
-                    </SectionMount>
-                    <SectionMount section="issues" active={section === 'issues'}>
-                      <IssuesPage />
-                    </SectionMount>
-                    <SectionMount section="routines" active={section === 'routines'}>
-                      <RoutinesPage
-                        createRequested={createRoutineRequested}
-                        onCreateHandled={() => setCreateRoutineRequested(false)}
-                      />
-                    </SectionMount>
-                    <SectionMount section="artifacts" active={section === 'artifacts'}>
-                      <PagesPage />
-                    </SectionMount>
-                    <SectionMount section="customize" active={section === 'customize'}>
-                      <CustomizePage />
-                    </SectionMount>
-                    {startProject && !panes.has(startContext!) && (
-                      <NewThread projectId={startProject} onProjectChange={(id) => ws.newTask(id)} />
-                    )}
-
-                    {[...panes]
-                      .filter(([workspace]) => shownPanes.workspaces.has(workspace))
-                      .map(([workspace, taskId]) => (
-                        <TaskPane key={workspace} taskId={taskId} visible={workspace === visiblePane} />
-                      ))}
-                    <ResourcesPage />
-                  </div>
-                  <StatusBar key={`status:${shownHost}`} appOnly={pageShown} />
-                </main>
-              </ResizablePanel>
-            </ResizablePanelGroup>
-          </div>
-          {settingsOpen && (
-            <SettingsPanel
-              key={`settings:${shownHost}`}
-              initialSection={settingsSection}
-              initialTarget={settingsTarget}
-              initialHost={settingsHost}
-              shortcuts={commands.map(({ id, title, category, keys, defaultKeys }) => ({
-                id,
-                title,
-                category,
-                keys,
-                defaultKeys,
-              }))}
-              onClose={() => setSettingsOpen(false)}
+            <TitleNav
+              toggle={sidebarToggle}
+              collapsed={sidebarCollapsed}
+              canBack={navHistory.canBack}
+              canForward={navHistory.canForward}
+              onBack={navHistory.back}
+              onForward={navHistory.forward}
+              onNewThread={newThread}
+              onNewChat={startChat}
+              onSearch={searchEverywhere}
             />
-          )}
-          {usageOpen && <UsageDialog onClose={() => setUsageOpen(false)} />}
-          {palette && <Palette ws={ws} commands={commands} mode={palette} onClose={() => setPalette(null)} />}
-          {searchingChats && <SearchChats onClose={() => setSearchingChats(false)} />}
-          {archivedOpen && <ArchivedThreadsDialog onClose={() => setArchivedOpen(false)} />}
-          <Notifications />
-          <WindowViewerLayer />
-          <PageNotices />
-          <PendingThreadDelivery />
-          <ToolSyncDelivery />
-          <PersonalMemorySync />
-          <PairingRequestDialog />
-          {connectingPhone && <PairDialog onClose={() => setConnectingPhone(false)} />}
-          <PermissionRequestDialog />
-          <PairBackDialog />
-          <IdentityMismatchDialog />
-          <ProblemReporter />
-          <TitleTooltips />
-          <Fragment key={`dialogs:${shownHost}`}>
-            <ProviderSetupTerminal />
-            <ProtectedSyncDialog />
-            <SwitchBranchDialog />
-            <FinishThreadDialog />
-            <CommitDialog />
-            <CreatePullRequestHost />
-            <PublishRepositoryHost />
-            <CreateEntryDialog />
-            <AddProjectDialog />
-          </Fragment>
+          </div>
         </div>
-      </WaitingThreadsProvider>
-    </ListColumnProvider>
+        <SidebarPeek
+          enabled={sidebarCollapsed && !narrow}
+          width={expandedWidth}
+          locationKey={`${ui.sidebar}:${ui.activeTaskId ?? ''}`}
+        >
+          {renderSidebar()}
+        </SidebarPeek>
+        {inChatHeader && createPortal(taskHeader, headerSlot)}
+        <div className="absolute inset-x-0 top-0 z-10 h-(--island-gap) [-webkit-app-region:drag]" />
+        <div className="flex h-full min-w-0">
+          <ResizablePanelGroup
+            className="min-w-0 flex-1"
+            orientation="horizontal"
+            id="shell"
+            onLayoutChanged={onShellLayout}
+            resizePreviewMode={terminalShown ? 'separator' : undefined}
+          >
+            <SeparatorOverlay className="bg-[var(--pane-border-active)] -translate-x-[1.5px]" style={{ width: 4 }} />
+            <ResizablePanel
+              id="sidebar"
+              panelRef={sidebarPanel}
+              groupResizeBehavior="preserve-pixel-size"
+              collapsible
+              collapsedSize={0}
+              minSize={SIDEBAR_WIDTH_RANGE[0]}
+              maxSize={SIDEBAR_WIDTH_RANGE[1]}
+              defaultSize={sidebarWidth}
+              onResize={onSidebarResize}
+            >
+              <aside
+                id="workspace-sidebar"
+                className="sidebar flex flex-col min-w-0 min-h-0 overflow-hidden mt-[var(--titlebar-h)] h-[calc(100%_-_var(--titlebar-h))] bg-transparent"
+              >
+                {!sidebarCollapsed && sidebar}
+              </aside>
+            </ResizablePanel>
+            {!sidebarCollapsed && (
+              <ResizableHandle
+                aria-label={t('Resize sidebar')}
+                className="bg-transparent"
+                onDoubleClick={() => {
+                  sidebarPanel.current?.resize(DEFAULT_SIDEBAR_WIDTH)
+                  setSidebarWidth(DEFAULT_SIDEBAR_WIDTH)
+                }}
+              />
+            )}
+            <ResizablePanel id="main" minSize={360}>
+              {/* One pixel in from the panel's edge, so the outline drawn around it isn't cut off down its left side. */}
+              <main
+                className={`main flex flex-col min-w-0 min-h-0 overflow-hidden ${sidebarCollapsed ? 'ml-(--island-gap)' : 'ml-px'} mr-[var(--island-gap)] bg-surface rounded-(--radius-m) [box-shadow:var(--shadow-1)] mt-[var(--island-gap)] h-[calc(100%_-_2_*_var(--island-gap))]`}
+                // The bar of the chat and of the workspace panel beside it: the window's title bar less the gap above the island.
+                style={{ '--pane-bar-h': 'calc(var(--titlebar-h) - 10px)' } as React.CSSProperties}
+              >
+                {!pageShown && !inChatHeader && taskHeader}
+                <div key={`task-area:${shownHost}`} className="task-area relative flex-1 min-h-0 flex">
+                  <SectionMount section="threads" active={section === 'threads'}>
+                    {/* With no thread open the center is a new thread, as in a chat app: the sidebar holds the list.
+                        `work`, the old Threads page, opens the same. */}
+                    {(landing || ui.sidebar === 'work') &&
+                      (chatStarting ? (
+                        <ChatStart />
+                      ) : (
+                        <NewThread projectId={ws.composing ?? NO_PROJECT} onProjectChange={(id) => ws.newTask(id)} />
+                      ))}
+                  </SectionMount>
+                  <SectionMount section="needs-you" active={section === 'needs-you'}>
+                    <NeedsYouPage />
+                  </SectionMount>
+                  <SectionMount section="pulls" active={section === 'pulls'}>
+                    <PullRequestsPage />
+                  </SectionMount>
+                  <SectionMount section="issues" active={section === 'issues'}>
+                    <IssuesPage />
+                  </SectionMount>
+                  <SectionMount section="routines" active={section === 'routines'}>
+                    <RoutinesPage
+                      createRequested={createRoutineRequested}
+                      onCreateHandled={() => setCreateRoutineRequested(false)}
+                    />
+                  </SectionMount>
+                  <SectionMount section="artifacts" active={section === 'artifacts'}>
+                    <PagesPage />
+                  </SectionMount>
+                  <SectionMount section="customize" active={section === 'customize'}>
+                    <CustomizePage />
+                  </SectionMount>
+                  {startProject && !panes.has(startContext!) && (
+                    <NewThread projectId={startProject} onProjectChange={(id) => ws.newTask(id)} />
+                  )}
+
+                  {[...panes]
+                    .filter(([workspace]) => shownPanes.workspaces.has(workspace))
+                    .map(([workspace, taskId]) => (
+                      <TaskPane key={workspace} taskId={taskId} visible={workspace === visiblePane} />
+                    ))}
+                  <ResourcesPage />
+                </div>
+                <StatusBar key={`status:${shownHost}`} appOnly={pageShown} />
+              </main>
+            </ResizablePanel>
+          </ResizablePanelGroup>
+        </div>
+        {settingsOpen && (
+          <SettingsPanel
+            key={`settings:${shownHost}`}
+            initialSection={settingsSection}
+            initialTarget={settingsTarget}
+            initialHost={settingsHost}
+            shortcuts={commands.map(({ id, title, category, keys, defaultKeys }) => ({
+              id,
+              title,
+              category,
+              keys,
+              defaultKeys,
+            }))}
+            onClose={() => setSettingsOpen(false)}
+          />
+        )}
+        {usageOpen && <UsageDialog onClose={() => setUsageOpen(false)} />}
+        {palette && <Palette ws={ws} commands={commands} mode={palette} onClose={() => setPalette(null)} />}
+        {searchingChats && <SearchChats onClose={() => setSearchingChats(false)} />}
+        {archivedOpen && <ArchivedThreadsDialog onClose={() => setArchivedOpen(false)} />}
+        <Notifications />
+        <WindowViewerLayer />
+        <PageNotices />
+        <PendingThreadDelivery />
+        <ToolSyncDelivery />
+        <PersonalMemorySync />
+        <PairingRequestDialog />
+        {connectingPhone && <PairDialog onClose={() => setConnectingPhone(false)} />}
+        <PermissionRequestDialog />
+        <PairBackDialog />
+        <IdentityMismatchDialog />
+        <ProblemReporter />
+        <TitleTooltips />
+        <Fragment key={`dialogs:${shownHost}`}>
+          <ProviderSetupTerminal />
+          <ProtectedSyncDialog />
+          <SwitchBranchDialog />
+          <FinishThreadDialog />
+          <CommitDialog />
+          <CreatePullRequestHost />
+          <PublishRepositoryHost />
+          <CreateEntryDialog />
+          <AddProjectDialog />
+        </Fragment>
+      </div>
+    </WaitingThreadsProvider>
   )
 }
 

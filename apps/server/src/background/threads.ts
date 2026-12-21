@@ -1,6 +1,7 @@
 import { pullRequestHolds, type PullRequestRead } from '@ramu/shared/threadCleanup'
 import { PROJECT_CONFIG_SCHEMA_URL } from '@ramu/shared/projectConfig'
 import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
+import { bulkModelChoiceFromSettings, mergeBulkModelChoice } from '@ramu/shared/chat/bulkModelChange'
 import { reportKind } from '@ramu/shared/chat/threadReports'
 import { reportTurn, type TurnMessage } from '@ramu/shared/chat/turnOrigin'
 import { questionStates } from '@ramu/shared/chat/questions'
@@ -758,6 +759,13 @@ interface RoomStart {
   chosen?: true
 }
 
+/** A start whose login was turned off while it waited begins on the next one that is on, as any thread does. */
+function onUsableLogin(taskId: string, start: RoomStart): RoomStart {
+  const args = [...start.args]
+  if (args[2]) args[2] = withUsableLogin(args[2] as AgentSettings, taskId)
+  return { ...start, args }
+}
+
 interface ParkedMessage {
   text: string
   at: number
@@ -1078,7 +1086,7 @@ export class ThreadService {
     )
       return
     this.db.prepare('DELETE FROM app_state WHERE key = ?').run(key)
-    void this.launch(taskId, waiting)
+    void this.launch(taskId, onUsableLogin(taskId, waiting))
       .then(() => {
         if (how === 'room') this.tellStarted(taskId)
       })
@@ -1623,7 +1631,7 @@ export class ThreadService {
     this.admission?.leave(taskId)
     const messages = text.trim() ? [...(start.messages ?? []), { text, at: Date.now() }] : start.messages
     const asked = { ...start, ...(messages ? { messages } : {}) }
-    return this.launch(taskId, asked)
+    return this.launch(taskId, onUsableLogin(taskId, asked))
       .catch((error: unknown) => {
         this.keepFailed(taskId, asked, error)
         throw error
@@ -5025,15 +5033,27 @@ With continue (the default), a thread with no project moves into this project wh
   }
 
   /**
-   * What a thread started from `caller` begins with: its settings, on the login it is on now. A login the person picked
-   * while its turn runs counts at once, though that turn ends on the earlier one. The default login is named too, since
-   * settings that name none start on the login selected for the provider, which may be another one.
+   * What a thread started from `caller` begins with: its settings, on the model and login it is on now. What the person
+   * picked while its turn runs counts at once, though that turn ends on the earlier choice. The default login is named
+   * too, since settings that name none start on the login selected for the provider, which may be another one.
    */
   currentSettings(caller: Pick<AgentSessionInfo, 'id' | 'settings'>): AgentSettings {
     const own = caller.settings
     const waiting = this.agents.waitingSettings(caller.id)
-    const accountId = waiting?.provider === own.provider ? waiting.accountId : own.accountId
-    return { ...own, accountId: accountId ?? 'default' }
+    if (!waiting) return { ...own, accountId: own.accountId ?? 'default' }
+    const settings = mergeBulkModelChoice(own, bulkModelChoiceFromSettings(waiting))
+    // On another provider with no login named, the chat itself moves to the one selected for it.
+    return settings.accountId || settings.provider !== own.provider ? settings : { ...settings, accountId: 'default' }
+  }
+
+  /** The login the chat that started a thread is on now, for the provider given; undefined when it runs on another. */
+  starterLogin(taskId: string, provider: AgentProvider): string | undefined {
+    const link = this.db
+      .prepare('SELECT source_task_id AS id FROM thread_links WHERE target_task_id = ?')
+      .get(taskId) as { id: string | null } | undefined
+    const starter = link?.id ? this.latestSession(link.id) : undefined
+    const settings = starter && this.currentSettings(starter)
+    return settings?.provider === provider ? settings.accountId : undefined
   }
 
   /** `base` on the model an agent named by handle (agent_models lists them) and the effort it asked for. */

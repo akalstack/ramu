@@ -5,7 +5,7 @@
 // to do (its permissions) and what an update changes about that.
 import { z } from 'zod'
 import type { AgentProvider } from './types'
-import { pluginAppliesTo, type PluginUse } from './pluginUse'
+import type { PluginUse } from './pluginUse'
 
 /** Ramu's index. Its commits are signed with Akalstack's key, which ships in Ramu. */
 export const RAMU_PLUGIN_INDEX = 'https://github.com/akalstack/ramu-plugins'
@@ -634,12 +634,6 @@ export interface PluginOwner {
   name: string
   trust: PluginTrust
 }
-
-/** Whether an installed plugin applies in a project (null is a thread with no project, which follows the plugin). */
-export const pluginAppliesIn = (
-  plugin: Pick<InstalledPlugin, 'enabled' | 'disabledProjects' | 'use' | 'claudeCodeId'>,
-  projectId: string | null,
-) => pluginAppliesTo(plugin, { projectId })
 
 /**
  * The plugins a project's files suggest, from the file names its root holds. Each plugin names its own signals in its

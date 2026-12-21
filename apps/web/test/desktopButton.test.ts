@@ -31,13 +31,13 @@ it('preserves drag handle accessibility attributes and an explicit disabled stat
   expect(html).toContain('disabled=""')
 })
 
-it('keeps the device font-size token alongside a text color instead of merging it away', () => {
+it('keeps the theme’s font size alongside a text color instead of merging it away', () => {
   const html = renderToStaticMarkup(createElement(Button, { className: 'text-caption text-muted-foreground' }, 'Copy'))
-  expect(html).toContain('text-[length:var(--font-caption)]')
+  expect(html).toContain('text-caption')
   expect(html).toContain('text-muted-foreground')
   expect(html).not.toMatch(/\btext-(?:sm|body)\b/)
   const inherited = renderToStaticMarkup(createElement(Button, { className: 'text-muted-foreground' }, 'Save'))
-  expect(inherited).toContain('text-[length:var(--font-control)]')
+  expect(inherited).toContain('text-control')
 })
 
 const ghostClasses = (className?: string) =>
@@ -162,7 +162,7 @@ it('gives every size a fixed height, sides, label and icon size', () => {
   const table = {
     lg: ['min-h-8', 'px-3', 'gap-1.5', `${ICON}:size-(--icon-size)`],
     default: ['min-h-7', 'px-2.5', 'gap-1.5', `${ICON}:size-(--icon-size)`],
-    sm: ['min-h-6', 'px-2', 'gap-1', 'text-[length:var(--font-caption)]', `${ICON}:size-(--icon-compact)`],
+    sm: ['min-h-6', 'px-2', 'gap-1', 'text-caption', `${ICON}:size-(--icon-compact)`],
   } as const
   for (const [size, expected] of Object.entries(table)) {
     expect(classesOf({ size: size as keyof typeof table })).toEqual(expect.arrayContaining([...expected]))
@@ -170,7 +170,7 @@ it('gives every size a fixed height, sides, label and icon size', () => {
   // The registry's own icon sizes give way to these.
   expect(classesOf({ size: 'sm' })).not.toContain(`${ICON}:size-3.5`)
   expect(classesOf({})).not.toContain(`${ICON}:size-4`)
-  expect(classesOf({})).toContain('text-[length:var(--font-control)]')
+  expect(classesOf({})).toContain('text-control')
   // `xs` is the registry's name for the small step.
   expect(classesOf({ size: 'xs' }).sort()).toEqual(classesOf({ size: 'sm' }).sort())
   const icons = { icon: 'size-8', 'icon-sm': 'size-7', 'icon-xs': 'size-6' } as const

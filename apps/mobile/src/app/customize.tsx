@@ -125,7 +125,17 @@ export default function CustomizeScreen() {
           <ConnectorSettings key={`ConnectorSettings:${selected}`} hostId={selected} ask={asked} onTaken={taken} />
         ) : null}
         {!down && part === 'mcp' ? (
-          <McpServers key={`McpServers:${selected}`} hostId={selected} ask={asked} onTaken={taken} />
+          <McpServers
+            key={`McpServers:${selected}`}
+            hostId={selected}
+            ask={asked}
+            onTaken={taken}
+            onOpenConnector={(id) => {
+              edge.toTop()
+              setAsk({ section: 'connectors', open: id })
+              setPart('connectors')
+            }}
+          />
         ) : null}
         {!down && part === 'skills' ? (
           <>

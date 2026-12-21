@@ -21,7 +21,13 @@ export interface SetupInputs {
   sharedSkills: readonly string[]
   /** MCP tools each shared skill asks for (`allowed-tools`), by skill name. */
   skillTools?: Readonly<Record<string, readonly string[]>>
-  connections: readonly { connectionId?: string; name: string; status: McpConnectorAccountReadiness['status'] }[]
+  connections: readonly {
+    connectionId?: string
+    name: string
+    status: McpConnectorAccountReadiness['status']
+    /** Its last check or call could not reach the service. */
+    unreachable?: boolean
+  }[]
   /** Connection ids the provider also loads from its own configuration, and the ones this thread hides. */
   duplicates?: ReadonlySet<string>
   hidden?: readonly string[]
@@ -81,15 +87,23 @@ const DUPLICATE_BOTH =
 const DUPLICATE_NATIVE =
   "Hidden for this thread. It uses the provider's own copy of this server. Ramu did not change the provider's configuration."
 
+const UNREACHABLE = 'It could not be reached last time. Open it in Customize → MCP servers to see why.'
+
 function hiddenOrBoth(
   connectionId: string,
-  status: McpConnectorAccountReadiness['status'],
+  { status, unreachable }: SetupInputs['connections'][number],
   hidden: readonly string[],
 ): Pick<SetupItem, 'state' | 'reason' | 'duplicate'> {
   const native = hidden.includes(connectionId)
   return {
     state: native ? 'omitted' : status === 'ready' ? 'configured' : 'omitted',
-    reason: native ? DUPLICATE_NATIVE : status === 'ready' ? DUPLICATE_BOTH : connectionReasons[status],
+    reason: native
+      ? DUPLICATE_NATIVE
+      : status === 'ready'
+        ? DUPLICATE_BOTH
+        : unreachable
+          ? UNREACHABLE
+          : connectionReasons[status],
     duplicate: { connectionId, use: native ? 'native' : 'both' },
   }
 }
@@ -244,10 +258,10 @@ export function buildSetupSnapshot(input: SetupInputs): AgentSetupSnapshot {
       kind: 'mcp-connector',
       name: connection.name,
       ...(connection.connectionId && input.duplicates?.has(connection.connectionId)
-        ? hiddenOrBoth(connection.connectionId, connection.status, input.hidden ?? [])
+        ? hiddenOrBoth(connection.connectionId, connection, input.hidden ?? [])
         : {
             state: connection.status === 'ready' ? 'configured' : 'omitted',
-            reason: connectionReasons[connection.status],
+            reason: connection.unreachable ? UNREACHABLE : connectionReasons[connection.status],
           }),
     })
   return {

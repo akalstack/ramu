@@ -24,7 +24,6 @@ vi.mock('../src/deviceStorage', () => {
   }
 })
 vi.mock('../src/git/hostQuery', () => ({ queryInvokerFor: () => async () => ({}) }))
-vi.mock('../src/workspace/HostSelection', () => ({ useHostSelection: () => ({ select() {} }) }))
 vi.mock('../src/workspace/workspace', () => ({ onHostEvent: () => () => {} }))
 vi.mock('../src/workspace/computers', () => ({
   useComputers: () => ({
@@ -81,7 +80,6 @@ function section(
     createElement(SidebarChats, {
       groups: chatsSection(tasks, hostOf).groups,
       hosts: ['a', 'b'],
-      preferred: 'a',
       quiet,
       rows: (list: { task: Task; depth: number }[]) =>
         list.map(({ task, depth }) => createElement('span', { key: task.id }, `<${task.id}:${depth}>`)),

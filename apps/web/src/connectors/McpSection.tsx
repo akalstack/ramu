@@ -28,6 +28,7 @@ import {
   type FoundMcpServers,
   type McpUse,
 } from '@ramu/shared/mcpUse'
+import { mcpProblemView } from '@ramu/shared/mcpProblem'
 import type { PortableMcpServer, WaitingTool } from '@ramu/shared/toolSync'
 import type { Project } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
@@ -155,13 +156,23 @@ export function McpSection({
       load()
     })
   }, [load, invoke, on, loginsFor])
+  /** Whether the server's own state already says this, in the person's language and with what to do about it. */
+  const told = useCallback(
+    async (id: string, text: string) => {
+      const fresh = await invoke('mcpConnectors.status').catch(() => null)
+      if (fresh) setStatus(fresh)
+      return fresh?.connections.some((entry) => entry.connection.id === id && entry.reason === text) === true
+    },
+    [invoke],
+  )
   const act = async (id: string, work: () => Promise<unknown>) => {
     setBusy(id)
     setError(null)
     try {
       await work()
     } catch (reason) {
-      setError({ id, text: errorText(reason) })
+      const text = errorText(reason)
+      if (!(await told(id, text))) setError({ id, text })
     } finally {
       setBusy(null)
       load()
@@ -311,10 +322,8 @@ export function McpSection({
       if (entry.status === 'disabled') return entry.reason === LOGINS_REMOVED ? t(LOGINS_REMOVED) : t('Off')
       if (starting.includes(connection.id)) return t('Connecting…')
       if (entry.needs?.length) return t('Needs {0}', { 0: entry.needs.join(', ') })
-      if (entry.status === 'sign-in-required' || entry.status === 'insufficient-permission')
-        return t('Sign in to use it')
-      if (entry.status === 'failed' || entry.status === 'unsupported')
-        return entry.reason ? t(entry.reason) : t('Could not connect')
+      const problem = mcpProblemView(entry, t)
+      if (problem) return problem.state
       if (!entry.granted?.length) return t('Not on yet')
       return entry.toolCount ? t('{0} tools', { '0': entry.toolCount }) : ''
     })()
@@ -338,7 +347,10 @@ export function McpSection({
           {t(entry.needs.length > 1 ? 'Add keys' : 'Add key')}
         </Button>
       )
-    if (entry.status === 'sign-in-required' || entry.status === 'insufficient-permission')
+    const fix = mcpProblemView(entry, t)?.action
+    // A key or an address is changed in the details, which the row opens.
+    if (fix === 'edit' || fix === 'connector') return null
+    if (fix === 'sign-in')
       return (
         <Button size="sm" variant="outline" disabled={!canAdminister} onClick={() => void signIn(connection)}>
           {t('Sign in')}
@@ -543,6 +555,7 @@ export function McpSection({
             chatApps={chatApps}
             busy={busy}
             error={error?.id === open.connection.id ? error.text : null}
+            told={told}
             canAdminister={canAdminister}
             logins={mcpLogins(preferences, open.connection)}
             {...(loginsOf ? { loginsOf } : {})}
@@ -585,11 +598,13 @@ export function McpSection({
             onEnabled={(enabled) => {
               const { id, hostId: _host, revision: _revision, ...definition } = open.connection
               const step = mcpSwitchStep(open, enabled)
-              if (step === 'sign-in') return void signIn(open.connection)
+              // One that waits for a key has no sign-in page: turning it on tries again and says so.
+              if (step === 'sign-in' && mcpProblemView(open, t)?.action === 'sign-in')
+                return void signIn(open.connection)
               void act(id, async () => {
                 if (step === 'save' || !open.connection.enabled)
                   await invoke('mcpConnectors.save', { ...definition, enabled }, id)
-                if (step === 'turn-on') await invoke('mcpConnectors.turnOn', id, await loginsFor(open.connection))
+                if (step !== 'save') await invoke('mcpConnectors.turnOn', id, await loginsFor(open.connection))
               })
             }}
             onUse={(use) => changeUse(open, use)}

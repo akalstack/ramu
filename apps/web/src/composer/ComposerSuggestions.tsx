@@ -13,7 +13,7 @@ import {
 import { helperMentions } from './helperMentions'
 import { useHost } from '../workspace/HostProvider'
 import { useWorkspace } from '../workspace/workspace'
-import { NEW_CHAT } from '../workspace/workspaceModel'
+import { NEW_CHAT_EVENT } from '../workspace/workspaceModel'
 import { readBuffer } from '../editor/editorBuffers'
 import { buildComposerContext } from '@ramu/shared/chat/composerContext'
 import { acceptComposerTrigger, composerTrigger } from '@ramu/shared/chat/composerTrigger'
@@ -168,7 +168,7 @@ export function useComposerSuggestions(
         label: slashCommand('new'),
         description: byNoun(noun, t('Start a new chat'), t('Start a new thread')),
         kind: 'Command',
-        action: () => (noun === 'chat' ? ws.newTask(NEW_CHAT) : ws.newTask()),
+        action: () => (noun === 'chat' ? window.dispatchEvent(new Event(NEW_CHAT_EVENT)) : ws.newTask()),
       },
       ...(goals
         ? [

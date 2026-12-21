@@ -1777,7 +1777,8 @@ describe('Conversation provider settings and handoffs', () => {
       expect.objectContaining({
         kind: 'settings',
         reason: expect.stringContaining('usage limit reached'),
-        handoff: true,
+        // Nothing was done yet, so its message goes out again as it was.
+        handoff: false,
       }),
     )
     svc.stopAll()

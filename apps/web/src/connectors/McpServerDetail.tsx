@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Globe, Plug, RefreshCw, SquareTerminal, X } from '@/icons'
 import {
   defaultToolChoice,
@@ -8,6 +8,7 @@ import {
   type McpConnectorManagement,
   type McpConnectorToolChoice,
 } from '@ramu/shared/mcp'
+import { mcpProblemView, mcpServerHost, type McpProblemAction } from '@ramu/shared/mcpProblem'
 import { loginsWaiting, ownCopyText, type FoundMcpServer } from '@ramu/shared/mcpUse'
 import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
 import { placeOfScope } from '@ramu/shared/chatAppTools'
@@ -137,6 +138,7 @@ export function McpServerDetail({
   chatApps,
   busy,
   error,
+  told,
   canAdminister,
   logins,
   loginsOf,
@@ -164,6 +166,7 @@ export function McpServerDetail({
   chatApps: ChatAppChoice[]
   busy: string | null
   error: string | null
+  told: (id: string, text: string) => Promise<boolean>
   canAdminister: boolean
   logins: { provider: AgentProvider; accountId: string }[]
   /** Each agent's logins; undefined on a host that keeps no choice of them. */
@@ -198,6 +201,7 @@ export function McpServerDetail({
   const [choices, setChoices] = useState<Record<string, McpConnectorToolChoice>>({})
   const [confirmRemove, setConfirmRemove] = useState(false)
   const granted = entry.granted?.[0]
+  const problem = mcpProblemView(entry, t)
   const check = useCallback(async () => {
     const first = logins[0]
     if (!first) {
@@ -213,15 +217,25 @@ export function McpServerDetail({
       })
       setTools(inspection.tools)
     } catch (reason) {
-      setCheckError(errorText(reason))
+      const text = errorText(reason)
+      if (!(await told(connection.id, text))) setCheckError(text)
     } finally {
       setChecking(false)
     }
-  }, [invoke, connection, logins])
+  }, [invoke, connection, logins, told])
   useEffect(() => {
     if (connection.enabled && entry.status !== 'sign-in-required') void check()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- checks once when the server's details open
   }, [connection.id])
+  // Signed in again: its tools are read without another press.
+  const waited = useRef(false)
+  useEffect(() => {
+    if (entry.status === 'sign-in-required') waited.current = true
+    else if (waited.current && entry.status === 'not-connected') {
+      waited.current = false
+      if (entry.granted?.length) void check()
+    }
+  }, [entry.status, entry.granted, check])
   // A server copied from another host starts on that host's choices, the rest off.
   const asThere = sync?.asThere[connection.id]
   const current = (name: string, tool: McpConnectorInspection['tools'][number]): McpConnectorToolChoice =>
@@ -246,12 +260,22 @@ export function McpServerDetail({
     connection.transport.type === 'http'
       ? connection.transport.url
       : [connection.transport.command, ...connection.transport.args].join(' ')
-  // A local command reads by its name; the full path is on hover.
+  // A command reads by its name and an address by its host, the part that fits; the whole is on hover.
   const shown =
     connection.transport.type === 'http'
-      ? full
+      ? mcpServerHost(connection)
       : [connection.transport.command.split(/[\\/]/).pop(), ...connection.transport.args].join(' ')
   const working = busy === connection.id
+  const fixes: Record<McpProblemAction, { label: string; run: () => void }> = {
+    'sign-in': { label: t('Sign in'), run: onSignIn },
+    'try-again': { label: t('Try again'), run: () => void check() },
+    edit: { label: t('Edit'), run: onEdit },
+    connector: {
+      label: t('Manage connectors'),
+      run: () => entry.connector && openToolSettings('connectors', entry.connector.id),
+    },
+  }
+  const fix = problem?.action ? fixes[problem.action] : null
   return (
     <aside
       aria-label={displayName(connection.name)}
@@ -323,14 +347,17 @@ export function McpServerDetail({
         <div className="flex min-h-[22px] items-center gap-2">
           <span className="flex min-w-0 flex-1 items-center gap-1.5 text-control text-foreground">
             {connection.enabled &&
+              !problem &&
               agents.map((provider) => <ProviderIcon key={provider} provider={provider} size={13} />)}
             {!connection.enabled
               ? t('Off')
-              : agents.length
-                ? agents.length === AGENT_PROVIDERS.length
-                  ? t('On for every agent')
-                  : t('On for {0}', { '0': agents.map(providerName).join(', ') })
-                : t('Not on yet')}
+              : problem
+                ? problem.state
+                : agents.length
+                  ? agents.length === AGENT_PROVIDERS.length
+                    ? t('On for every agent')
+                    : t('On for {0}', { '0': agents.map(providerName).join(', ') })
+                  : t('Not on yet')}
           </span>
           <Switch
             aria-label={t('Use {name}', { name: connection.name })}
@@ -339,6 +366,22 @@ export function McpServerDetail({
             onCheckedChange={onEnabled}
           />
         </div>
+        {problem && (
+          <div role="status" className="flex items-center justify-between gap-3 pb-1 text-caption">
+            <span className="min-w-0 text-muted-foreground">{problem.text}</span>
+            {fix && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="flex-none"
+                disabled={!canAdminister || checking || working}
+                onClick={fix.run}
+              >
+                {fix.label}
+              </Button>
+            )}
+          </div>
+        )}
         {!connection.enabled && entry.reason && <span className="text-caption text-(--text-3)">{t(entry.reason)}</span>}
         {connection.enabled && waiting.length > 0 && (
           <div className="flex items-center justify-between gap-3">
@@ -403,17 +446,6 @@ export function McpServerDetail({
         </div>
       )}
       {onPasteAddress && <PasteSignInAddress onSubmit={onPasteAddress} />}
-      {connection.transport.type === 'http' &&
-        (entry.status === 'sign-in-required' || entry.status === 'insufficient-permission') && (
-          <div className="flex items-center justify-between gap-3 rounded-(--radius-row) px-2.5 py-2 text-caption shadow-[inset_0_0_0_1px_var(--line)]">
-            <span className="text-muted-foreground">
-              {t('{name} asks you to sign in with your account.', { name: connection.name })}
-            </span>
-            <Button size="sm" variant="outline" disabled={!canAdminister} onClick={onSignIn}>
-              {t('Sign in')}
-            </Button>
-          </div>
-        )}
       <ServerAccounts
         entry={entry}
         entries={entries}
@@ -434,7 +466,7 @@ export function McpServerDetail({
         <p role="alert" className="m-0 text-caption text-bad">
           {checkError}
         </p>
-      ) : !tools ? (
+      ) : problem ? null : !tools ? (
         <p className="m-0 text-caption text-(--text-3)">
           {checking ? t('Connecting…') : t('Check the connection to see its tools.')}
         </p>

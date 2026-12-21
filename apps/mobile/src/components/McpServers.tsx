@@ -22,6 +22,8 @@ import {
   type FoundMcpServers,
   type McpUse,
 } from '@ramu/shared/mcpUse'
+import { displayName } from '@ramu/shared/browseCatalog'
+import { mcpProblemView, mcpServerHost } from '@ramu/shared/mcpProblem'
 import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
 import { mcpLogins } from '@ramu/shared/toolSync'
 import { Download, Plus } from '../icons'
@@ -51,7 +53,6 @@ type Logins = ReturnType<typeof mcpLogins>
 
 const addressOf = ({ transport }: McpConnectorConnection) =>
   transport.type === 'http' ? transport.url : [transport.command, ...transport.args].join(' ')
-const needsSignIn = (entry: Entry) => entry.status === 'sign-in-required' || entry.status === 'insufficient-permission'
 const definitionOf = ({ id: _id, hostId: _host, revision: _revision, ...definition }: McpConnectorConnection) =>
   definition
 const secretsOf = (connection: McpConnectorConnection) =>
@@ -64,7 +65,16 @@ const secretsOf = (connection: McpConnectorConnection) =>
  * in to through the browser, given its keys, checked, switched off or removed. Adding one takes its command or address,
  * or a pasted JSON config, and the recommended hosted servers add with one tap.
  */
-export function McpServers({ hostId, ask, onTaken }: { hostId: string } & CustomizeRequest) {
+export function McpServers({
+  hostId,
+  ask,
+  onTaken,
+  onOpenConnector,
+}: {
+  hostId: string
+  /** Shows the connector a server came with, where its key and sign-in are. */
+  onOpenConnector: (id: string) => void
+} & CustomizeRequest) {
   const say = useSay()
   const store = useStore()
   const online = store.isOnline(hostId)
@@ -136,7 +146,7 @@ export function McpServers({ hostId, ask, onTaken }: { hostId: string } & Custom
     if (step === 'save') return setEnabled(connection, on)
     const save = () => call('mcpConnectors.save', { ...definitionOf(connection), enabled: true }, connection.id)
     // One that waits for a sign-in opens on it.
-    if (step === 'sign-in') {
+    if (step === 'sign-in' && mcpProblemView(entry, say)?.action === 'sign-in') {
       setOpenId(connection.id)
       if (!connection.enabled) void act(connection.id, save)
       return
@@ -244,9 +254,8 @@ export function McpServers({ hostId, ask, onTaken }: { hostId: string } & Custom
       if (!(flips[connection.id] ?? connection.enabled))
         return entry.reason === LOGINS_REMOVED ? say(LOGINS_REMOVED) : say('Off')
       if (entry.needs?.length) return say('Needs {0}', { 0: entry.needs.join(', ') })
-      if (needsSignIn(entry)) return say('Sign in to use it')
-      if (entry.status === 'failed' || entry.status === 'unsupported')
-        return entry.reason ? say(entry.reason) : say('Could not connect')
+      const problem = mcpProblemView(entry, say)
+      if (problem) return problem.state
       if (!entry.granted?.length) return say('Not on yet')
       return entry.toolCount ? say('{0} tools', { 0: entry.toolCount }) : ''
     })()
@@ -338,7 +347,10 @@ export function McpServers({ hostId, ask, onTaken }: { hostId: string } & Custom
                   <ExtensionIcon name={connection.name} />
                   <RowLabel
                     title={connection.name}
-                    help={[describe(entry), entry.connector ? say('From {0}', { 0: entry.connector.name }) : '']
+                    help={[
+                      describe(entry),
+                      entry.connector ? say('From {0}', { 0: displayName(entry.connector.name) }) : '',
+                    ]
                       .filter(Boolean)
                       .join(' · ')}
                   />
@@ -480,6 +492,10 @@ export function McpServers({ hostId, ask, onTaken }: { hostId: string } & Custom
             onStopSharing={(key) => void act(open.connection.id, () => call('mcpConnectors.stopSharing', key))}
             onEnabled={(value) => toggle(open, value)}
             onTurnOn={() => void turnOn(open.connection)}
+            onConnector={(id) => {
+              setOpenId(null)
+              onOpenConnector(id)
+            }}
             onChanged={() => void load()}
             onRemove={() =>
               Alert.alert(
@@ -523,6 +539,7 @@ function ServerDetail({
   onStopSharing,
   onEnabled,
   onTurnOn,
+  onConnector,
   onChanged,
   onRemove,
 }: {
@@ -545,6 +562,7 @@ function ServerDetail({
   onStopSharing: (key: string) => void
   onEnabled: (enabled: boolean) => void
   onTurnOn: () => void
+  onConnector: (id: string) => void
   onChanged: () => void
   onRemove: () => void
 }) {
@@ -611,6 +629,7 @@ function ServerDetail({
   const missing = entry.needs ?? []
   const owned = entry.connector
   const turnedOn = !!entry.granted?.length
+  const problem = mcpProblemView(entry, say)
   // Entered beside the key that asks for it, or with the server's other keys further down.
   const secretForm = secret ? (
     <View style={{ padding: space.m, gap: space.s }}>
@@ -648,9 +667,9 @@ function ServerDetail({
   return (
     <View style={{ paddingBottom: space.l }}>
       <T size={font.caption} tone="text2" mono numberOfLines={3} style={{ paddingHorizontal: space.l }}>
-        {addressOf(connection)}
+        {connection.transport.type === 'http' ? mcpServerHost(connection) : addressOf(connection)}
       </T>
-      <SheetGroup footer={!canAdminister ? say(refusal) : (ownCopy ?? undefined)}>
+      <SheetGroup footer={!canAdminister ? say(refusal) : problem ? undefined : (ownCopy ?? undefined)}>
         <SheetOption
           title={describe}
           trailing={
@@ -718,6 +737,41 @@ function ServerDetail({
         loginChoice={loginChoice}
         disabled={!canAdminister || working}
       />
+      {problem ? (
+        <View style={{ paddingHorizontal: space.l, paddingTop: space.m, gap: space.s }}>
+          <T size={font.caption} tone="text2" accessibilityLiveRegion="polite">
+            {problem.text}
+          </T>
+          {problem.action === 'sign-in' ? (
+            <McpSignIn
+              hostId={hostId}
+              connectionId={connection.id}
+              label={say('Sign in')}
+              disabled={!canAdminister}
+              said={entry.reason}
+              onDone={() => {
+                onChanged()
+                if (!turnedOn && logins.length) onTurnOn()
+              }}
+            />
+          ) : problem.action === 'try-again' ? (
+            <View style={{ flexDirection: 'row' }}>
+              <Button
+                kind="secondary"
+                title={say('Try again')}
+                busy={checking}
+                disabled={!canAdminister}
+                onPress={() => void check()}
+              />
+            </View>
+          ) : problem.action === 'edit' && entry.status === 'failed' ? (
+            // Keys are entered below; the address has no form on the phone.
+            <T size={font.caption} tone="text2">
+              {say('Edit it on the desktop.')}
+            </T>
+          ) : null}
+        </View>
+      ) : null}
       {entry.connector ? null : (
         <WhereItWorks
           place={where.place}
@@ -738,23 +792,7 @@ function ServerDetail({
           onOthers={(id, on) => place(withOthers(connection.scope, id, on))}
         />
       )}
-      {connection.transport.type === 'http' && needsSignIn(entry) ? (
-        <View style={{ paddingHorizontal: space.l, paddingTop: space.m, gap: space.s }}>
-          <T size={font.caption} tone="text2">
-            {say('{name} asks you to sign in with your account.', { name: connection.name })}
-          </T>
-          <McpSignIn
-            hostId={hostId}
-            connectionId={connection.id}
-            label={say('Sign in')}
-            disabled={!canAdminister}
-            onDone={() => {
-              onChanged()
-              if (!turnedOn && logins.length) onTurnOn()
-            }}
-          />
-        </View>
-      ) : connection.enabled && !turnedOn && !missing.length ? (
+      {!problem && enabled && !turnedOn && !missing.length ? (
         <View style={{ paddingHorizontal: space.l, paddingTop: space.m, flexDirection: 'row' }}>
           <Button
             title={working ? say('Turning on…') : say('Turn on')}
@@ -778,11 +816,11 @@ function ServerDetail({
       >
         {tools ? `${say('Tools')} · ${tools.length}` : say('Tools')}
       </SectionLabel>
-      {checkError ? (
+      {checkError && checkError !== entry.reason ? (
         <T size={font.caption} tone="bad" style={{ paddingHorizontal: space.l }} accessibilityLiveRegion="polite">
           {checkError}
         </T>
-      ) : tools ? (
+      ) : problem ? null : tools ? (
         <Card style={{ marginHorizontal: space.l }}>
           {tools.slice(0, 100).map((tool, index) => (
             <View key={tool.name}>
@@ -855,9 +893,16 @@ function ServerDetail({
         </>
       )}
       {owned ? (
-        <Hint>
-          {say('Comes with the {0} connector: it updates, turns off and is removed with it.', { 0: owned.name })}
-        </Hint>
+        <>
+          <Hint>
+            {say('Comes with the {0} connector: it updates, turns off and is removed with it.', {
+              0: displayName(owned.name),
+            })}
+          </Hint>
+          <SheetGroup>
+            <SheetOption title={say('Manage connectors')} onPress={() => onConnector(owned.id)} />
+          </SheetGroup>
+        </>
       ) : (
         <SheetGroup>
           <SheetOption title={say('Remove')} danger disabled={!canAdminister || working} onPress={onRemove} />

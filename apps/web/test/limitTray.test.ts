@@ -168,3 +168,20 @@ it('keeps limit information visible but disables retry and auto-resume changes f
   expect(html).toMatch(/<button[^>]*disabled=""/)
   expect(state.menus[0]?.disabled).toBe(true)
 })
+
+it('says why no fallback takes over, until the limit has reset', () => {
+  const draw = (wait: ProviderWaitState, readOnly = false) =>
+    renderToStaticMarkup(
+      createElement(LimitTrayRow, {
+        wait,
+        now: NOW,
+        noFallback: 'limited',
+        readOnly,
+        autoResume: autoResumeControl({}, { autoResume: wait !== passed }, () => {}),
+        onTry: () => {},
+      }),
+    )
+  expect(draw(known)).toContain(`>resumes automatically around ${resumeTime(AT)}. No fallback model has room.<`)
+  expect(draw(known, true)).toContain('No fallback model has room.')
+  expect(draw(passed)).not.toContain('No fallback model')
+})

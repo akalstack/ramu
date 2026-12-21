@@ -1,16 +1,13 @@
 import { t, useLanguage } from '../i18n'
 import { ArrowRight, Gauge } from '@/icons'
 import { useEffect, useState } from 'react'
-import type { AgentSessionInfo, AgentSettings, FallbackStep, NextMessageRoute } from '@ramu/shared/types'
+import type { AgentSettings, FallbackStep, NextMessageRoute } from '@ramu/shared/types'
 import { providerName } from '@ramu/shared/providers/providers'
 import { useAccountLabel } from '../settings/accountNames'
 import { useAppSettings } from '../settings/AppSettings'
 import { useHost } from '../workspace/HostProvider'
 import { Menu, type MenuEntry } from '../Menu'
 import { autoResumeSection, type AutoResumeControl } from './autoResumeMenu'
-import { continueOptions, settingsOnStep } from './continueWith'
-import { notifyError } from '../chat/Notifications'
-import { errorText } from '../workspace/TaskPane'
 import { modelDisplayName, useModelSets } from './ModelSets'
 import { ProviderIcon } from './ProviderIcon'
 import { usageTone, useUsage, useAccountUsage, windowLabel } from '../settings/Usage'
@@ -38,7 +35,6 @@ export function ProviderRouteChip({
   settings,
   limited = false,
   autoResume,
-  onSession,
   readOnly = false,
 }: {
   readOnly?: boolean
@@ -48,8 +44,6 @@ export function ProviderRouteChip({
   limited?: boolean
   /** This thread's Auto-resume choice, offered in the menu so it can be set before a limit too. */
   autoResume?: AutoResumeControl
-  /** Receives the thread after "Continue with …" moved it to another provider. */
-  onSession?: (session: AgentSessionInfo) => void
 }) {
   useLanguage()
   const { invoke } = useHost()
@@ -117,30 +111,6 @@ export function ProviderRouteChip({
     const account = step.accountId === undefined ? null : mention(step.provider, step.accountId)
     return account ? `${name} · ${account}` : name
   }
-  // Held at a limit: other providers that are not known to be limited, to continue on right now with the conversation handed over.
-  const continueItems = (): MenuEntry[] => {
-    const steps = continueOptions({ settings, order, catalogs, usage: selectedUsage, now })
-    if (!steps.length) return []
-    return [
-      { key: 'continue-heading', heading: t('Continue on another provider') },
-      ...steps.map((step) => ({
-        key: `continue-${step.provider}`,
-        label: t('Continue with {0}', { '0': providerName(step.provider) }),
-        title: t('Hands the conversation over and sends it now'),
-        onSelect: () => continueWith(step),
-      })),
-      { key: 'continue-sep', separator: true as const },
-    ]
-  }
-  const continueWith = (step: FallbackStep) => {
-    // Switching hands the conversation over; trying again then continues the held request on the new provider.
-    void invoke('agent.configure', sessionId, settingsOnStep(settings, step))
-      .then((updated) => {
-        onSession?.(updated)
-        return invoke('agent.retryLimitNow', sessionId)
-      })
-      .catch((error) => notifyError(errorText(error), 'Model'))
-  }
   if (limited)
     return (
       <Menu
@@ -156,7 +126,6 @@ export function ProviderRouteChip({
         }
         items={[
           { key: 'about', heading: t('{0} · Limit reached', { '0': providerName(settings.provider) }) },
-          ...continueItems(),
           ...resumeItems,
           settingsItem(),
         ]}

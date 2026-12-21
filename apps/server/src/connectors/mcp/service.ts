@@ -26,11 +26,23 @@ import {
   type StoredOAuth,
 } from './oauth'
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { McpConnectorConnectionError } from './errors'
+import { connectionProblem, McpConnectorConnectionError } from './errors'
+import { mcpProblemView, type McpConnectionProblem } from '@ramu/shared/mcpProblem'
 import { McpConnectorStorage } from './storage'
 import { runtimeLacksHttpMcp } from '../../providers/runtimeTransports'
 
 type Health = McpConnectorManagement['connections'][number]
+
+/** The status an app that predates problem kinds shows for one. */
+const statusOf = ({ kind }: McpConnectionProblem): Health['status'] =>
+  kind === 'sign-in-required' || kind === 'insufficient-permission' ? kind : 'failed'
+
+/** A problem in the host's own English, for the error a call fails with and an app that predates problem kinds. */
+const problemText = (connection: McpConnectorConnection, problem: McpConnectionProblem): string =>
+  mcpProblemView(
+    { connection: { ...connection, enabled: true }, status: statusOf(problem), problem, checkedAt: null },
+    (text, values = {}) => text.replace(/\{(\w+)\}/g, (_match, key: string) => String(values[key] ?? '')),
+  )!.text
 
 /** The asked project when the server is used there, else the first place it is used: a project, then a chat app. */
 function setupPlace(
@@ -59,7 +71,7 @@ export class McpConnectorService {
   readonly policy: McpConnectorPolicy
   private checks = new Map<
     string,
-    { revision: string; status: Health['status']; checkedAt: number | null; reason?: string; toolCount?: number }
+    Pick<Health, 'status' | 'checkedAt' | 'reason' | 'problem' | 'toolCount'> & { revision: string }
   >()
   private inspections = new Map<string, McpConnectorInspection>()
   private management = new Map<string, ExternalMcpGateway>()
@@ -122,7 +134,9 @@ export class McpConnectorService {
               ? check.status
               : 'not-connected',
           checkedAt: check?.checkedAt ?? null,
-          ...(check?.revision === connection.revision ? { reason: check.reason, toolCount: check.toolCount } : {}),
+          ...(check?.revision === connection.revision
+            ? { reason: check.reason, problem: check.problem, toolCount: check.toolCount }
+            : {}),
           ...(!connection.enabled && leftWithoutLogin(connection) ? { reason: LOGINS_REMOVED } : {}),
           // Who has it now: grants for an older revision of the server no longer apply.
           granted: state.grants
@@ -172,7 +186,14 @@ export class McpConnectorService {
     return { status, checkedAt: current?.checkedAt ?? null }
   }
 
-  /** The connections one session could reach (its provider, project and login) with their readiness. */
+  /** Whether a server's sign-in is known to have ended, though what was saved for it is still there. */
+  needsSignIn(connectionId: string): boolean {
+    return this.list().connections.some(
+      ({ connection, status }) => connection.id === connectionId && status === 'sign-in-required',
+    )
+  }
+
+  /** The connections one session could reach (its provider, project and login) with their readiness, and whether the last try failed. */
   sessionConnections(
     provider: McpConnectorProviderAccount['provider'],
     accountId: string,
@@ -185,6 +206,7 @@ export class McpConnectorService {
         connectionId: connection.id,
         name: connection.name,
         ...this.connectionReadiness(connection, provider, accountId),
+        unreachable: this.checks.get(connection.id)?.status === 'failed',
       }))
   }
 
@@ -438,14 +460,15 @@ export class McpConnectorService {
         return false
       }
     }
-    const fail = (reason: string) => {
+    const fail = (problem: McpConnectionProblem) => {
       if (!stillCurrent() && !this.policy.snapshot().connections.some((entry) => entry.id === connectionId)) return
       const current = this.policy.snapshot().connections.find((entry) => entry.id === connectionId)
       this.checks.set(connectionId, {
         revision: current?.revision ?? connection.revision,
-        status: 'sign-in-required',
+        status: statusOf(problem),
         checkedAt: Date.now(),
-        reason,
+        problem,
+        reason: problemText(connection, problem),
       })
       this.changed()
     }
@@ -496,14 +519,28 @@ export class McpConnectorService {
         })
         this.changed()
       },
-      failed: fail,
+      failed: (signIn) => fail({ kind: 'sign-in-required', signIn }),
       close: () => {
         if (this.signIns.get(connectionId) === sign) this.signIns.delete(connectionId)
         void network.close()
       },
     })
     this.signIns.set(connectionId, sign)
-    return sign.begin()
+    try {
+      return await sign.begin()
+    } catch (error) {
+      // A service that is down or out of reach is not one without a sign-in: say which, so trying again makes sense.
+      const cause = (error as { cause?: unknown }).cause
+      const reached = cause instanceof McpConnectorConnectionError ? cause : null
+      const problem: McpConnectionProblem =
+        reached && reached.kind !== 'wrong-address'
+          ? reached.problem
+          : { kind: 'sign-in-required', signIn: 'unsupported' }
+      fail(problem)
+      this.noteProblem(connection, 'sign-in', reached ?? connectionProblem(cause))
+      // eslint-disable-next-line preserve-caught-error -- upstream causes may contain credentials
+      throw new Error(problemText(connection, problem))
+    }
   }
 
   /** Finishes a sign-in whose browser was on another device than this host, from the address its redirect ended on. */
@@ -575,6 +612,41 @@ export class McpConnectorService {
     await gateway?.close()
   }
 
+  /**
+   * Keeps why a server failed in the service's log, which a reported problem carries: the kind, the HTTP status and the
+   * system's own error name, never what the service said, its address or anything it was sent.
+   */
+  private noteProblem(connection: McpConnectorConnection, during: string, failure: McpConnectorConnectionError) {
+    const detail = [failure.statusCode && `HTTP ${failure.statusCode}`, failure.code].filter(Boolean).join(', ')
+    console.error(
+      `MCP server ${JSON.stringify(connection.name)} failed during ${during}: ${failure.kind}${detail ? ` (${detail})` : ''}`,
+    )
+  }
+
+  /**
+   * What an agent's own session found, so the lists agree with what agents get: a sign-in that ended or a service that
+   * is down shows without a check, and a server that answers again clears an earlier failure.
+   */
+  private noteSession(connection: McpConnectorConnection, failure: McpConnectorConnectionError | null) {
+    const check = this.checks.get(connection.id)
+    const current = check?.revision === connection.revision ? check : undefined
+    if (!failure) {
+      if (!current?.problem) return
+      this.checks.delete(connection.id)
+    } else {
+      if (current?.status === 'connecting' || current?.problem?.kind === failure.kind) return
+      this.noteProblem(connection, 'a session', failure)
+      this.checks.set(connection.id, {
+        revision: connection.revision,
+        status: statusOf(failure.problem),
+        checkedAt: Date.now(),
+        problem: failure.problem,
+        reason: problemText(connection, failure.problem),
+      })
+    }
+    this.changed()
+  }
+
   async check(connectionId: string, selection: McpConnectorSelection): Promise<McpConnectorInspection> {
     if (this.closed) throw new Error('MCP connector management is closed')
     if (this.busy.has(connectionId)) throw new Error('This connection is already being checked')
@@ -640,16 +712,19 @@ export class McpConnectorService {
         throw new Error('Connection check was cancelled or changed')
       }
       await this.release(connectionId)
+      const failure = error instanceof McpConnectorConnectionError ? error : null
+      if (failure) this.noteProblem(connection, 'check', failure)
       this.checks.set(connectionId, {
         revision: connection.revision,
-        status: error instanceof McpConnectorConnectionError ? error.status : 'failed',
+        status: failure ? statusOf(failure.problem) : 'failed',
         checkedAt: Date.now(),
-        reason:
-          error instanceof McpConnectorConnectionError
-            ? error.message
-            : connection.transport.type === 'http'
-              ? 'Check the server URL, service sign-in and host network policy.'
-              : 'Check the executable, service sign-in and selected provider account and project.',
+        ...(failure ? { problem: failure.problem } : {}),
+        reason: failure
+          ? problemText(connection, failure.problem)
+          : connection.transport.type === 'http' && error instanceof Error
+            ? // The gateway's own sentence, which never carries the service's.
+              error.message
+            : 'Check the executable, service sign-in and selected provider account and project.',
       })
       this.changed()
       // eslint-disable-next-line preserve-caught-error -- setup errors are sanitized at the host boundary
@@ -875,6 +950,8 @@ export class McpConnectorService {
         return client
       },
       record: (call) => this.storage.record(call),
+      // A check records what it finds itself; only it is given `closed`.
+      ...(closed ? {} : { found: (connection, failure) => this.noteSession(connection, failure) }),
       approve,
     })
   }

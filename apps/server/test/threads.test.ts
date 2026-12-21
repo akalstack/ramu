@@ -43,6 +43,7 @@ import { providerAdapter } from '../src/providers/adapters'
 import { threadStarter } from '@ramu/shared/workThreads'
 import { WorkCards } from '../src/background/workCards'
 import { AdmissionQueue } from '../src/background/admission'
+import { configureProviderBinaries } from '../src/providers/providerBinaries'
 import { isInAppChat, markConversationThread, markInAppChat, openInAppChats } from '../src/workspace/channelThreads'
 import { continuedFrom } from '@ramu/shared/continuation'
 import { transcriptOf } from '../src/agent/handoff'
@@ -753,6 +754,31 @@ describe('waiting for room', () => {
     expect(service.startParked(id, 'again')).toBeNull()
     admission.stop()
   })
+})
+
+it('starts on the next login that is on when its own was turned off while it waited', async () => {
+  const admission = new AdmissionQueue({
+    pressure: () => ({ memory: true, cpu: false }),
+    running: () => 0,
+    limit: () => 4,
+  })
+  service.admission = admission
+  await callerIn(api)
+  const id = (await tools('caller').call('thread_start', { threads: [{ prompt: 'Write payment tests' }] })).started[0]
+    .threadId as string
+  service.editParked(id, { settings: { ...service.parked(id)!.settings, provider: 'codex', accountId: 'work' } }, true)
+  const work = (enabled: boolean) =>
+    configureProviderBinaries({
+      codex: { binary: '', accountId: 'default', accounts: [{ id: 'work', name: 'Work', enabled }] },
+    })
+  try {
+    work(false)
+    const session = await service.startParked(id, '')
+    expect(session!.settings).toMatchObject({ provider: 'codex', accountId: 'default' })
+  } finally {
+    configureProviderBinaries({})
+    admission.stop()
+  }
 })
 
 describe('starts the person asked for', () => {
@@ -5202,6 +5228,26 @@ describe('thread_start login selection', () => {
     // Picked while the chat's turn runs: it counts at once, though that turn ends on the earlier login.
     heldSettings.set('caller', { ...sessions.get('caller')!.settings, accountId: 'default' })
     expect(await start('Add the dueDate badge')).toMatchObject({ accountId: 'default' })
+  })
+
+  it.each([
+    ['account', { accountId: 'work' }],
+    ['model', { model: 'sonnet', effort: 'medium' }],
+    ['provider', { provider: 'codex', model: 'gpt-5.5', effort: 'low', accountId: 'codex-work' }],
+  ] as const)('later threads follow a change of %s, made at rest or while a turn runs', async (_kind, change) => {
+    await callerIn(api)
+    ws.setAppState('app-preferences', { providerBinaries })
+    const now = service.currentSettings(sessions.get('caller')!)
+    const next = { ...now, ...change } as AgentSettings
+    // Waiting for the turn to end.
+    heldSettings.set('caller', next)
+    expect(service.currentSettings(sessions.get('caller')!)).toEqual({ ...next, serviceTier: 'standard' })
+    // Applied, by the person or by a limit.
+    heldSettings.delete('caller')
+    sessions.set('caller', { ...sessions.get('caller')!, provider: next.provider, settings: next })
+    expect(service.currentSettings(sessions.get('caller')!)).toEqual(next)
+    const started = await start('Add the dueDate column', { model: next.provider === 'codex' ? 'gpt-5.5' : 'opus' })
+    expect(started).toMatchObject({ provider: next.provider, accountId: next.accountId })
   })
 
   it('marks a login the agent named that is not the chat’s own, so the card shows it', async () => {
