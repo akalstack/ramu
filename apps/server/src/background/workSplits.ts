@@ -69,6 +69,8 @@ export interface SplitPartRequest {
   effort?: NonNullable<AgentSettings['effort']>
   /** A part on this host: the card's settings on that model and access, resolved before the card is shown. */
   settings?: AgentSettings
+  /** The login the agent named for it, when the card's thread is not on that one. */
+  namedLogin?: WorkSplitPart['namedLogin']
 }
 
 interface StoredPart {
@@ -102,6 +104,8 @@ interface StoredPart {
   /** On this host: what its thread starts with instead of the card's settings. A model is a host's own, so a part
    * moved off its host loses it. */
   settings?: AgentSettings
+  /** The login the agent named for it, when the card's thread is not on that one. */
+  namedLogin?: WorkSplitPart['namedLogin']
 }
 
 /** Where a part's thread stands, as the host it runs on reads it. */
@@ -372,6 +376,7 @@ export class WorkSplits {
         match: match?.taskId ?? null,
         ...(match ? { overlap: match.files } : {}),
         ...(part.settings ? { settings: part.settings } : {}),
+        ...(part.namedLogin ? { namedLogin: part.namedLogin } : {}),
       })
     }
     return this.save(chat, input.request, parts, settings)
@@ -717,6 +722,7 @@ export class WorkSplits {
         access: part.access ?? null,
         model: part.model ?? null,
         effort: part.effort ?? null,
+        ...(part.namedLogin ? { namedLogin: part.namedLogin } : {}),
       }
     })
     const remaining = parts.filter((part) => part.state !== 'replied')

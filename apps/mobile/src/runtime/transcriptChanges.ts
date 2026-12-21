@@ -65,6 +65,7 @@ export function updateThreadMetadata(chat: import('./types').Chat, event: AgentE
       model: event.settings.model,
       effort: event.settings.effort ?? '',
       settings: event.settings,
+      accountId: event.settings.accountId ?? 'default',
     }
   return chat
 }

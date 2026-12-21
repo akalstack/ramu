@@ -135,6 +135,8 @@ let startedLater: { id: string; taskId: string; title: string }[] = []
 let openQuestions: Map<string, unknown[]>
 let questionCards: Record<string, unknown>[]
 let usageReadings: UsageReading[]
+/** A settings change of the person's that waits for a turn to end, by session. */
+let heldSettings: Map<string, AgentSettings>
 let answered: { id: string; requestId: string; answers: Record<string, string>; note?: string }[]
 /** What the paired host answers about its projects and room, when a test changes it. */
 let hostProjects: Record<string, unknown> | null = null
@@ -177,6 +179,7 @@ beforeEach(async () => {
   waiting = new Map()
   questionCards = []
   usageReadings = []
+  heldSettings = new Map()
   hostProjects = null
   answered = []
   events = new Map()
@@ -222,6 +225,7 @@ beforeEach(async () => {
   let started = 0
   checkoutDefault = 'current'
   const agents = {
+    waitingSettings: (id: string) => heldSettings.get(id) ?? null,
     get: (id: string) => {
       const found = sessions.get(id)
       if (!found) throw new Error(`Unknown session ${id}`)
@@ -1902,6 +1906,19 @@ describe('Review before pull requests', () => {
     expect(await call('review_before_pull_request', {})).toMatchObject({ skipped: true })
     writeFileSync(join(apiRoot, 'schema.ts'), 'export const fields = ["dueDate"]\n')
     expect(await call('review_before_pull_request', {})).toMatchObject({ reviewing: review.id })
+  })
+
+  it('runs the review on the login its model names', async () => {
+    ws.setAppState('app-preferences', {
+      threadsStartThreads: true,
+      pullRequestReview: {
+        enabled: true,
+        step: { id: 'r', provider: 'codex', model: '', effort: null, accountId: 'work' },
+      },
+    })
+    const out = await (await reviewer()).call('review_before_pull_request', {})
+    const started = [...sessions.values()].find((entry) => entry.taskId === out.reviewing)!
+    expect(started.settings).toMatchObject({ provider: 'codex', accountId: 'work' })
   })
 
   it('still reviews when agents may not start threads', async () => {
@@ -5051,5 +5068,70 @@ describe('thread_start login selection', () => {
         threads: [{ prompt: 'Add the dueDate filter' }],
       }),
     ).rejects.toThrow(/not allowed for threads agents start/)
+  })
+
+  const login = (accountId?: string) => {
+    const caller = sessions.get('caller')!
+    const { accountId: _old, ...settings } = caller.settings
+    sessions.set('caller', { ...caller, settings: { ...settings, ...(accountId ? { accountId } : {}) } })
+  }
+  const start = async (prompt: string, input: Record<string, unknown> = {}) =>
+    (await tools('caller').call('thread_start', { threads: [{ prompt, checkout: 'worktree' }], ...input })).started[0]
+
+  it('starts on the login the chat is on now when none is named, also after it changes and when the model is routed', async () => {
+    await callerIn(api)
+    // The provider's selected login is another one than the chat's.
+    const selected = {
+      ...providerBinaries,
+      'claude-code': { ...providerBinaries['claude-code'], accountId: 'work' },
+    }
+    ws.setAppState('app-preferences', { providerBinaries: selected })
+    // Settings that name no login run on the default one, so the started thread names it.
+    expect(await start('Add the dueDate column')).toMatchObject({ provider: 'claude-code', accountId: 'default' })
+    expect(sessions.get('started-1')!.settings.accountId).toBe('default')
+
+    login('work')
+    const routed = await start('Add the dueDate index')
+    expect(routed).toMatchObject({ provider: 'claude-code', accountId: 'work' })
+    expect(routed.namedLogin).toBeUndefined()
+    expect(await start('Add the dueDate filter', { model: 'opus' })).toMatchObject({ accountId: 'work' })
+    expect(await start('@opus\nAdd the dueDate sort')).toMatchObject({ accountId: 'work' })
+    // Another provider keeps a login of its own.
+    expect((await start('Add the dueDate label', { model: 'gpt-5.5' })).accountId).toBeUndefined()
+
+    // Picked while the chat's turn runs: it counts at once, though that turn ends on the earlier login.
+    heldSettings.set('caller', { ...sessions.get('caller')!.settings, accountId: 'default' })
+    expect(await start('Add the dueDate badge')).toMatchObject({ accountId: 'default' })
+  })
+
+  it('marks a login the agent named that is not the chat’s own, so the card shows it', async () => {
+    await callerIn(api)
+    ws.setAppState('app-preferences', { providerBinaries })
+    expect(await start('Review auth', { model: 'opus', login: 'Work' })).toMatchObject({
+      accountId: 'work',
+      namedLogin: { provider: 'claude-code', accountId: 'work' },
+    })
+    login('work')
+    expect((await start('Review billing', { model: 'opus', login: 'Work' })).namedLogin).toBeUndefined()
+    expect(await start('Review search', { login: 'Personal' })).toMatchObject({
+      namedLogin: { provider: 'claude-code', accountId: 'default' },
+    })
+  })
+
+  it('gives a waiting thread moved back to the chat’s provider the login the chat is on now', async () => {
+    const admission = new AdmissionQueue({
+      pressure: () => ({ memory: true, cpu: false }),
+      running: () => 0,
+      limit: () => 4,
+    })
+    service.admission = admission
+    await callerIn(api)
+    ws.setAppState('app-preferences', { providerBinaries })
+    const { threadId } = await start('Wait for room', { model: 'gpt-5.5' })
+    expect(service.parked(threadId)!.settings).toMatchObject({ provider: 'codex' })
+    login('work')
+    await tools('caller').call('thread_update', { threadId, model: 'opus' })
+    expect(service.parked(threadId)!.settings).toMatchObject({ provider: 'claude-code', accountId: 'work' })
+    admission.stop()
   })
 })

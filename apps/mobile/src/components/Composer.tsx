@@ -223,7 +223,7 @@ export function ModelChip({
   limited?: boolean
   onChange: (m: ModelChoice) => void
   computerId?: string
-  /** False where the host picks its own login, so the picker offers none. */
+  /** False where the host picks its own login, or the login is set up beside the chip, so the picker offers none. */
   logins?: boolean
   /** The thread has not started and names no login: it gets one when it starts, so no login is marked as its own. */
   loginPending?: boolean

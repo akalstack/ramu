@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { cn } from 'cn'
 import { Check, ExternalLink, FolderGit2, FolderPlus, Laptop, RefreshCw, Smartphone } from '@/icons'
 import { providerName, type ProviderStatus } from '@ramu/shared/providers/providers'
@@ -33,7 +33,10 @@ export function AgentsStep({
   onLead,
   onRefresh,
   onError,
+  children,
 }: {
+  /** Set up right under the default agent, such as its model. */
+  children?: ReactNode
   statuses: ProviderStatus[] | null
   enabled(provider: AgentProvider): boolean
   onEnabled(provider: AgentProvider, on: boolean): void
@@ -114,6 +117,7 @@ export function AgentsStep({
           ))}
         </div>
       )}
+      {children}
       {statuses !== null && (
         <h3 className="m-0 mt-1 text-caption font-medium text-(--text-3)">
           {leads.length ? t('Agents on this host') : t('Sign in to an agent to choose your default')}

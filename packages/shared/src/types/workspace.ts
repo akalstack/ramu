@@ -273,6 +273,8 @@ export interface Task {
    * `threadSettings`, never next to a default.
    */
   startSettings?: AgentSettings
+  /** The login its agent runs or starts on, `default` being the provider's main one. Absent from older hosts. */
+  accountId?: string
   /** Unresolved requests from main sessions, including forwarded helper input. */
   inputSummary?: ThreadInputSummary | null
   /** Independent helper work after the parent goes idle. Null means none. */

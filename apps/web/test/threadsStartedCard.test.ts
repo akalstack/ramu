@@ -5,6 +5,9 @@ import { translate } from '@ramu/shared/i18n'
 import { ThreadsStartedCard } from '../src/views/agent/components/StartedThreads'
 
 vi.mock('../src/ipc', () => ({ ramu: {} }))
+vi.mock('../src/settings/accountNames', () => ({
+  useAccountLabel: () => (_provider: string, accountId?: string) => (accountId === 'work' ? 'Work' : 'Personal'),
+}))
 vi.mock('../src/chat/MarkdownText', () => ({ MarkdownText: () => null }))
 vi.mock('../src/i18n', () => ({
   useLanguage() {},
@@ -167,4 +170,25 @@ it('offers a chat no Review changes for uncommitted work in its checkout, which 
   tasks.pop()
   changes.checkout = { count: 0, added: 0, removed: 0 }
   expect(html).not.toContain('Review changes')
+})
+
+it('names a login the agent chose, and none where the thread follows its chat', () => {
+  const html = renderToStaticMarkup(
+    createElement(ThreadsStartedCard, {
+      threads: [
+        {
+          taskId: 'a',
+          title: 'Review auth',
+          projectName: 'api',
+          provider: 'claude-code',
+          model: 'opus',
+          accountId: 'work',
+          namedLogin: { provider: 'claude-code', accountId: 'work' },
+        },
+        { taskId: 'b', title: 'Review ui', projectName: 'api', provider: 'claude-code', accountId: 'default' },
+      ],
+    }),
+  )
+  expect(html).toContain('Login: Work')
+  expect(html.match(/Login: /g)).toHaveLength(1)
 })

@@ -10,6 +10,7 @@ import {
   mergeBulkModelChoice,
   previewBulkModelItem,
   summarizeBulkModelResults,
+  threadsOnEarlierLogin,
   validateBulkAccountOnConfig,
   type BulkModelChoice,
   type BulkModelItemResult,
@@ -104,6 +105,44 @@ describe('bulk model change scope and nesting', () => {
     const { items, doneLeftOut } = coveredBulkSelection(picked, (entry) => entry)
     expect(items.map((entry) => entry.id)).toEqual(['a'])
     expect(doneLeftOut).toBe(2)
+  })
+})
+
+describe('threads left on the login a chat was moved from', () => {
+  const chat = chatTask('chat-1', { providers: ['claude-code'], accountId: 'work' })
+  const waits = (id: string, extra: Partial<Task> = {}) =>
+    task(id, {
+      reportsTo: 'chat-1',
+      providers: ['claude-code'],
+      accountId: 'default',
+      startSettings: { ...DEFAULT_AGENT_SETTINGS },
+      ...extra,
+    })
+  const find = (threads: Task[], at = 5) =>
+    threadsOnEarlierLogin(
+      chat,
+      { settings: { provider: 'claude-code', accountId: 'work' }, at },
+      [chat, ...threads],
+      () => 'local',
+    )
+
+  it('names those waiting to start or held at a limit, and the login the chat moved to', () => {
+    const held = waits('held', { startSettings: undefined, status: 'idle', waitingUntil: 99 })
+    expect(find([waits('parked'), held])).toEqual({ taskIds: ['parked', 'held'], accountId: 'work' })
+  })
+
+  it('leaves out threads at work, on that login already, on another provider, done, started later or not the chat’s', () => {
+    expect(
+      find([
+        waits('running', { startSettings: undefined, status: 'running' }),
+        waits('moved', { accountId: 'work' }),
+        waits('codex', { startSettings: { ...DEFAULT_AGENT_SETTINGS, provider: 'codex' } }),
+        waits('done', { doneAt: 3 }),
+        waits('later', { createdAt: 6 }),
+        waits('older-host', { accountId: undefined }),
+        waits('unrelated', { reportsTo: undefined }),
+      ]),
+    ).toBeNull()
   })
 })
 

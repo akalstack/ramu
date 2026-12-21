@@ -49,6 +49,7 @@ vi.mock('../src/workspace/identities', () => ({
 }))
 vi.mock('../src/pages/pageIndex', () => ({ usePageIndex: () => ({ pages: new Map(), loaded: true }) }))
 vi.mock('../src/components/project-icon', () => ({ useProjectIcons: () => undefined, refreshProjectIcons: vi.fn() }))
+vi.mock('../src/models/LoginPicker', () => ({ LoginPicker: () => null }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/ipc', () => ({
   invoke: state.invoke,

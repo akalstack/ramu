@@ -3991,6 +3991,60 @@ test('the account row shows only while the model’s provider has several logins
   assert.equal(row('codex'), null)
 })
 
+test('every phone login picker starts with any login and stores none for it', () => {
+  const given = { config: {}, asked: [] }
+  const choices = [
+    { id: '', state: 'any', label: 'Any login, chosen by Ramu', note: 'What it does' },
+    { id: 'default', state: 'ready', label: 'Main login', note: '60% left' },
+    { id: 'old', state: 'off', label: 'Old', note: 'Off', disabled: true },
+  ]
+  const { LoginRow, LoginRows } = load('components/LoginPicker.tsx', 'ios', {
+    react: { useState: (initial) => [initial, () => {}] },
+    '../runtime/store': { useStore: () => ({ language: 'en', appPreferences: {}, catalogs: {} }) },
+    '../runtime/useAccountLogins': { useAccountLogins: () => ({}) },
+    '../runtime/useAccountUsage': { useAccountUsage: () => [] },
+    '../runtime/accountNames': { useAccountLabel: () => (_provider, id) => id, useAccountNamesShown: () => true },
+    './AccountNamesToggle': { AccountNamesToggle: 'AccountNamesToggle' },
+    './LoginBadge': { LoginBadge: 'LoginBadge' },
+    './SettingRowContent': { RowLabel: 'RowLabel' },
+    './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+    '../i18n': { useSay: () => (text) => text },
+    '@ramu/shared/providers/providers': { providerName: () => 'Claude Code', providerAccountOrder: () => ['a', 'b'] },
+    '@ramu/shared/providers/routing': { resolveStep: () => null },
+    '@ramu/shared/providers/loginBadge': { loginBadge: () => ({ letter: 'M', color: 0 }) },
+    '@ramu/shared/providers/loginChoices': {
+      loginChoices: (input) => {
+        given.asked.push(input.accountId)
+        return given.config && { choices, selected: input.accountId ?? '' }
+      },
+    },
+  })
+  const picked = []
+  const props = (accountId) => ({
+    computerId: 'a',
+    provider: 'claude-code',
+    model: 'opus',
+    accountId,
+    onChange: (id) => picked.push(id),
+  })
+  const rows = LoginRows(props('default')).props.children
+  assert.deepEqual(
+    rows.map((row) => [row.props.title, row.props.selected, !!row.props.disabled]),
+    [
+      ['Any login, chosen by Ramu', false, false],
+      ['Main login', true, false],
+      ['Old', false, true],
+    ],
+  )
+  rows[0].props.onPress()
+  rows[1].props.onPress()
+  assert.deepEqual(picked, [undefined], 'any login clears the choice, and the current one changes nothing')
+  const [row] = LoginRow(props(undefined)).props.children
+  assert.equal(row.props.accessibilityLabel, 'Login, Any login, chosen by Ramu')
+  given.config = null
+  assert.equal(LoginRow(props(undefined)), null, 'one login leaves nothing to choose')
+})
+
 test('each place’s eye toggle starts from Show account names, and changing that setting resets every place', async () => {
   const saved = {}
   const providers = await import('../../../packages/shared/src/providers/providers.ts')

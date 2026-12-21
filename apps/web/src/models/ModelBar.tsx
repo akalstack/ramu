@@ -30,6 +30,7 @@ export function ModelBar({
   running = false,
   settingsHost,
   loginPending = false,
+  showLogin = true,
 }: {
   settings: AgentSettings
   current?: AgentSettings
@@ -40,6 +41,8 @@ export function ModelBar({
   settingsHost?: string
   /** The thread has not started: a login it does not name is chosen when it starts, so none is shown as its own. */
   loginPending?: boolean
+  /** Off where the login is set up beside the bar; see `LoginPicker`. */
+  showLogin?: boolean
 }) {
   useLanguage()
   const { preferences, catalogs, save } = useModelSets()
@@ -113,7 +116,8 @@ export function ModelBar({
   }, [pending?.deadline, running, disabled])
 
   const [picker, setPicker] = useState<'bar' | 'model' | 'effort' | 'account'>('bar')
-  const logins = useLoginChoices(value, loginPending)
+  const ownLogins = useLoginChoices(value, loginPending)
+  const logins = showLogin ? ownLogins : null
   // The login this thread uses is at its usage limit: the chip marks it, as the phone's does, before a message is sent
   // into the wait. With several logins only the chosen one counts; another login's limit says nothing about this one.
   const provider = useModelLimits().model(

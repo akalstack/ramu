@@ -9328,7 +9328,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Every Friday, update dependencies and open a pull request':
     'Setiap Jumat, perbarui dependensi dan buka pull request',
   'Step {0} login': 'Login langkah {0}',
-  'First available ({0})': 'Yang pertama tersedia ({0})',
   'Title model': 'Model judul',
   'Name threads automatically': 'Namai thread otomatis',
   'Gives each new thread a short title from its first exchange. Off keeps the first message as the title; Suggest a name in Rename still works.':
@@ -12072,8 +12071,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Also: {0}': 'Juga: {0}',
   'Any login, chosen by Ramu': 'Login apa saja, dipilih Ramu',
   'This model is already listed with every login.': 'Model ini sudah ada di daftar untuk setiap login.',
-  'Unavailable login': 'Login tidak tersedia',
-  'Model {0} account': 'Akun model {0}',
   'This login is off or removed, so the row is skipped.':
     'Login ini dimatikan atau sudah dihapus, jadi baris ini dilewati.',
   'Skipped at a limit: Ramu never switches to another subscription on its own.':
@@ -12293,4 +12290,23 @@ export const indonesian: Readonly<Record<string, string>> = {
   'A finished thread always shows its unread dot. Turn this on to also get a notification, a push to your phone or a direct message. Questions, approvals and failures always notify.': 'Thread yang selesai selalu menampilkan titik belum dibaca. Aktifkan ini agar Anda juga mendapat notifikasi, push ke ponsel, atau pesan langsung. Pertanyaan, persetujuan, dan kegagalan selalu memberi tahu.',
   'Background tasks': 'Tugas latar belakang',
   'Close background tasks': 'Tutup tugas latar belakang',
+  'Login: {0}': 'Login: {0}',
+  '1 waiting thread is still on another login.': '1 thread yang menunggu masih memakai login lain.',
+  '{0} waiting threads are still on another login.': '{0} thread yang menunggu masih memakai login lain.',
+  'Change login…': 'Ganti login…',
+  'The chat’s login, else the first in Providers. At a limit only an API key takes over, never another subscription.':
+    'Login chat itu, atau yang pertama di Penyedia. Saat batas tercapai hanya kunci API yang menggantikan, tidak pernah langganan lain.',
+  'At its limit until {0}': 'Mencapai batas sampai {0}',
+  'At its limit': 'Mencapai batas',
+  'Signed out': 'Sudah keluar',
+  'Removed login': 'Login yang dihapus',
+  'No longer on this host': 'Tidak ada lagi di host ini',
+  'This login is off or removed, so Ramu uses any login.': 'Login ini mati atau dihapus, jadi Ramu memakai login apa saja.',
+  'Use any login': 'Pakai login apa saja',
+  'Model {0} login': 'Login model {0}',
+  '{0} login': 'Login {0}',
+  'New threads start on this model': 'Thread baru dimulai dengan model ini',
+  'Continue on {0} with {1}': 'Lanjut di {0} dengan {1}',
+  'Skipped. Ramu keeps its own order.': 'Dilewati. Ramu memakai urutannya sendiri.',
+  'You can change this later in Settings › Models.': 'Anda bisa mengubahnya nanti di Pengaturan › Model.',
 }
