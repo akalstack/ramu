@@ -224,7 +224,6 @@ function ageText(at: number, now = Date.now()): string {
 }
 
 const toneText: Record<UsageTone, string> = { ok: 'text-muted-foreground', warn: 'text-need', bad: 'text-bad' }
-const toneBar: Record<UsageTone, string> = { ok: 'bg-brand', warn: 'bg-need', bad: 'bg-bad' }
 const toneStroke: Record<UsageTone, string> = { ok: 'stroke-brand', warn: 'stroke-need', bad: 'stroke-bad' }
 
 function paceSummary(pace: UsagePace): string {
@@ -260,14 +259,14 @@ export function usageStatusText(reading: UsageReading): string {
         : t('{0}% left', { '0': usageLeftPercent(reading)! })
 }
 
-function UsageBar({ reading, tone, pace }: { reading: UsageReading; tone: UsageTone; pace: UsagePace | null }) {
+function UsageBar({ reading, pace }: { reading: UsageReading; pace: UsagePace | null }) {
   const detail = pace ? paceSummary(pace) : undefined
   const label = detail ? `${windowLabel(reading)}: ${detail}` : windowLabel(reading)
   return (
     <MarkedBar
       value={usageLeftPercent(reading)!}
       mark={pace ? pace.expectedLeftPercent : null}
-      fillClassName={toneBar[tone]}
+      fillClassName="bg-brand"
       label={label}
       title={detail}
     />
@@ -286,7 +285,7 @@ function WindowMeter({ reading, includeScope = true }: { reading: UsageReading; 
         <span className="truncate text-muted-foreground">{label}</span>
         <span className={cn('flex-none tabular-nums', toneText[tone])}>{usageStatusText(reading)}</span>
       </div>
-      {usagePercent(reading) !== null && <UsageBar reading={reading} tone={tone} pace={pace} />}
+      {usagePercent(reading) !== null && <UsageBar reading={reading} pace={pace} />}
       {reset && <span className="truncate text-micro leading-4 text-muted-foreground">{reset}</span>}
     </div>
   )
@@ -663,7 +662,7 @@ export function UsageMeter() {
                 inline
                 value={left ?? 0}
                 mark={pace ? pace.expectedLeftPercent : null}
-                fillClassName={toneBar[tone]}
+                fillClassName="bg-brand"
                 className="w-12 bg-foreground/10"
               />
               <span className={cn('tabular-nums', toneText[tone])}>

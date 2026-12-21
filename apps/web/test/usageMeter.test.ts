@@ -50,6 +50,9 @@ it('shows each signed-in provider in the status bar in the app order, filled wit
   expect(html).toContain('Limited')
   expect(html).toContain('width:0%')
   expect(html).not.toContain('width:100%')
+  expect(html).not.toContain('bg-bad')
+  expect(html).not.toContain('bg-need')
+  expect(html).toContain('bg-brand')
   expect(html.indexOf('Claude')).toBeLessThan(html.indexOf('Codex'))
 })
 
@@ -252,4 +255,7 @@ it('groups scoped plan bars by plan with 5-hour before weekly and keeps each pla
   expect(ninePos).toBeLessThan(thirtyTwoPos)
   expect(thirtyTwoPos).toBeLessThan(longPos)
   expect(longPos).toBeLessThan(seventyEightPos)
+  expect(html).not.toContain('bg-bad')
+  expect(html).not.toContain('bg-need')
+  expect(html).toContain('bg-brand')
 })
