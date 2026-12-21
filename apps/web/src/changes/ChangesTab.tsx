@@ -317,7 +317,8 @@ function RepositoryChanges({
   const files = (
     <FileTree
       taskId={taskId}
-      mode="changes-tab"
+      tab="changes"
+      unchanged={current === 'turn' && review ? !review.files.length : status ? !rows.length : undefined}
       changed={
         current === 'turn' && review ? (
           <ReviewFiles
@@ -329,11 +330,11 @@ function RepositoryChanges({
               picked()
             }}
           />
-        ) : (
+        ) : !status ? null : (
           <ChangedFilesList
             taskId={taskId}
             binding={binding}
-            entries={status?.entries ?? []}
+            entries={status.entries}
             shown={current === 'uncommitted' ? (shownRow?.key ?? null) : null}
             busy={git.busy}
             stashBlocked={git.stashBlocked}
