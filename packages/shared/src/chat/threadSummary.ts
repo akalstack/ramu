@@ -102,14 +102,3 @@ export function threadSummary<T extends SummaryTask>(
     threads: led.sort((a, b) => SUMMARY_ORDER[a.group] - SUMMARY_ORDER[b.group]),
   }
 }
-
-/** A pull request's stage as the summary words it: an English catalog key. */
-export function pullRequestStage(pullRequest: { draft?: boolean; state: string }): string {
-  return pullRequest.draft
-    ? 'Draft'
-    : pullRequest.state === 'open'
-      ? 'Open'
-      : pullRequest.state === 'merged'
-        ? 'Merged'
-        : 'Closed'
-}

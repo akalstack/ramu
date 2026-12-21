@@ -23,12 +23,15 @@ export function ActivityRow({
   title,
   detail,
   tone = 'quiet',
+  actions,
   onPress,
 }: {
   icon: Icon
   title: string
   detail?: string | null
   tone?: 'quiet' | 'attention' | 'off'
+  /** What the chip carries beside its name, such as Stop. */
+  actions?: React.ReactNode
   onPress?(): void
 }) {
   const { c } = useTheme()
@@ -57,6 +60,7 @@ export function ActivityRow({
           </T>
         ) : null}
       </View>
+      {actions}
       {onPress ? <ChevronRight size={16} color={c.text2} /> : null}
     </Row>
   )

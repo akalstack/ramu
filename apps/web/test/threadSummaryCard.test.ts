@@ -45,7 +45,7 @@ vi.mock('../src/pages/pageIndex', () => ({
 }))
 
 const { SummaryPane } = await import('../src/workspace/ThreadSummary')
-const { InSummary } = await import('../src/workspace/summarySlot')
+const { InSummary, useInSummary } = await import('../src/workspace/summarySlot')
 const { GoalChip } = await import('../src/chat/GoalChip')
 const { ThreadProgressRow, ThreadResults } = await import('../src/views/agent/components/SummaryRows')
 
@@ -116,7 +116,16 @@ afterEach(cleanup)
 
 function everything() {
   Object.assign(state.task, {
-    pullRequest: { repoId: 'r', number: 241, title: 'Tidy', url: 'u', state: 'open', draft: false, checks: 'failure' },
+    pullRequest: {
+      repoId: 'r',
+      number: 241,
+      title: 'Tidy',
+      url: 'u',
+      state: 'open',
+      draft: false,
+      stage: 'checks-failing',
+      checks: 'failure',
+    },
   })
   state.others = [
     { id: 'c', title: 'Finished', status: 'idle', doneAt: 5, startedFrom: origin, createdAt: 1 },
@@ -158,11 +167,14 @@ it('keeps the end of a long branch and shortens large counts, with both whole on
   expect(screen.getByTitle('108,644 lines added, 1,944 lines removed')).toBeTruthy()
 })
 
-it('says how the checks went beside the pull request’s state', async () => {
+it('says how many checks failed as the pull request’s one status, and any other status in its own words', async () => {
   everything()
   await show()
-  expect(text('pull-request')).toBe('#241 Tidy2Open')
-  expect(screen.getByTitle('2 failing')).toBeTruthy()
+  expect(text('pull-request')).toBe('#241 Tidy2 failing')
+  cleanup()
+  Object.assign(state.task.pullRequest as object, { stage: 'conflicts' })
+  await show()
+  expect(text('pull-request')).toBe('#241 TidyHas conflicts')
 })
 
 it('lists the latest three results of this thread, and the rest behind View all', async () => {
@@ -206,4 +218,34 @@ it('leaves out Commit & Push for a viewer and keeps the rest', async () => {
   state.viewOnly = true
   await show(goal())
   expect(rows()).toEqual(['agent', 'goal', 'changes', 'pull-request', 'results', 'threads', 'sources'])
+})
+
+it('shows the agents in the summary or by the message box, never in both nor in neither', async () => {
+  // As the chat draws them: one question decides the summary's row and the chip.
+  function Chat({ agents }: { agents: number }) {
+    const inSummary = useInSummary('agents', agents > 0)
+    return createElement(
+      Fragment,
+      null,
+      createElement(InSummary, { slot: 'agents', shown: agents > 0, children: 'Agents row' }),
+      agents > 0 && !inSummary && createElement('button', null, 'Agents chip'),
+    )
+  }
+  const view = (summary: boolean, agents = 1) =>
+    createElement(
+      Fragment,
+      null,
+      createElement(Chat, { agents }),
+      summary && createElement(SummaryPane, { taskId: 't' }),
+    )
+  const places = () =>
+    [screen.queryByText('Agents row') && 'summary', screen.queryByText('Agents chip') && 'chip'].filter(Boolean)
+  const { rerender } = await act(async () => render(view(false)))
+  expect(places()).toEqual(['chip'])
+  for (const summary of [true, false, true]) {
+    await act(async () => rerender(view(summary)))
+    expect(places()).toEqual([summary ? 'summary' : 'chip'])
+  }
+  await act(async () => rerender(view(true, 0)))
+  expect(places()).toEqual([])
 })
