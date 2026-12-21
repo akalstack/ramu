@@ -755,6 +755,7 @@ export class SessionProcess {
       pending,
       record: (event) => this.host.record(id, event),
       setState: (state) => this.host.setState(id, state),
+      ...(connection ? { ownServers: connection } : {}),
       readOnly,
       cwd: s.cwd,
       projectRoots: () => projectRoots(this.db),

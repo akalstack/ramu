@@ -9,7 +9,6 @@ import { z } from 'zod'
 import { PLUGIN_NAME, readMcpServers, type InstalledPlugin } from '@ramu/shared/plugins'
 import {
   MIRROR_PROVIDERS,
-  RAMU_CLAUDE_MARKETPLACE,
   claudeCodeName,
   mappableCounts,
   type ClaudeCodeMirror,
@@ -189,13 +188,10 @@ export async function readClaudeCodePlugins(
       return { name, source: sourceText(entry.source), plugins }
     }),
   )
-  const added = marketplaces.some((market) => market.source.toLowerCase() === RAMU_CLAUDE_MARKETPLACE)
-  const args = claudeCodeArgs({ kind: 'marketplace-add', source: RAMU_CLAUDE_MARKETPLACE })!
   return {
     accountId,
     installed: installed.sort((a, b) => a.name.localeCompare(b.name)),
     marketplaces,
-    addRamu: added ? null : { source: RAMU_CLAUDE_MARKETPLACE, command: claudeCodeCommand(args) },
   }
 }
 

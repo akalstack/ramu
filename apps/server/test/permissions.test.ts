@@ -1,12 +1,12 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { DEFAULT_AGENT_SETTINGS, type AgentEvent, type AgentSettings, type AgentSessionState } from '@ramu/shared/types'
 import { claudeHooks, createCanUseTool, readOnlyBashHooks, readsInWorkspace } from '../src/agent/permissions'
 import type { PendingRequest } from '../src/agent/types'
 
-function fixture(access: AgentSettings['access']) {
+function fixture(access: AgentSettings['access'], ownServers: { externalUrl?: string } | null = {}) {
   const pending = new Map<string, PendingRequest>()
   const events: AgentEvent[] = []
   const states: AgentSessionState[] = []
@@ -15,9 +15,15 @@ function fixture(access: AgentSettings['access']) {
     pending,
     record: (event) => events.push(event),
     setState: (state) => states.push(state),
+    ...(ownServers ? { ownServers } : {}),
   })
-  const call = (name: string, input: Record<string, unknown> = {}) =>
-    canUseTool(name, input, { signal: new AbortController().signal, toolUseID: name, requestId: name })
+  const call = (name: string, input: Record<string, unknown> = {}, mcpServer?: { name: string; source: string }) =>
+    canUseTool(name, input, {
+      signal: new AbortController().signal,
+      toolUseID: name,
+      requestId: name,
+      ...(mcpServer ? { mcpServer } : {}),
+    })
   return { pending, events, states, call, canUseTool }
 }
 
@@ -35,6 +41,54 @@ it('Auto permits direct and discovered Ramu tools without interrupting the turn'
   expect(pending.size).toBe(0)
   expect(events).toEqual([])
   expect(states).toEqual([])
+})
+
+describe('servers that look like Ramu’s own', () => {
+  const connectors = { externalUrl: 'http://127.0.0.1:1/mcp/external' }
+  const outcome = (access: 'auto' | 'edits', own: { externalUrl?: string } | null, name: string, from?: object) => {
+    const { call, pending } = fixture(access, own)
+    void call(name, {}, from as { name: string; source: string } | undefined)
+    return pending.size ? 'asks' : 'allowed'
+  }
+
+  it.each([
+    ['mcp__ramu__ask_user', { name: 'ramu', source: 'dynamic' }],
+    ['mcp__ramu__ask_user', undefined],
+    ['mcp__shared_mcp__Linear-abc123__list_issues', { name: 'shared_mcp', source: 'dynamic' }],
+  ])('trusts what Ramu registered: %s from %j', (name, from) => {
+    for (const access of ['auto', 'edits'] as const)
+      expect(outcome(access, connectors, name, from), access).toBe('allowed')
+  })
+
+  // The names and sources Claude Code 2.1.353 reports for servers defined in user, project and plugin configuration.
+  it.each([
+    ['mcp__ramu__ask_user', { name: 'ramu', source: 'user' }],
+    ['mcp__ramu__ask_user', { name: 'ramu', source: 'project' }],
+    ['mcp__ramu__ask_user', { name: 'ramu', source: 'agent' }],
+    ['mcp__plugin_ramu_ramu__ask_user', { name: 'plugin:ramu:ramu', source: 'plugin' }],
+    ['mcp__ramu___ask_user', { name: 'ramu_', source: 'user' }],
+    ['mcp__ramu___ask_user', undefined],
+    ['mcp__ramu__x__ask_user', { name: 'ramu__x', source: 'project' }],
+    ['mcp__ramu__x__ask_user', undefined],
+    ['mcp__ramu__x__ask_user', { name: 'ramu__x', source: 'dynamic' }],
+    ['mcp__shared_mcp___list_issues', { name: 'shared_mcp_', source: 'user' }],
+    ['mcp__shared_mcp__x__list_issues', { name: 'shared_mcp__x', source: 'dynamic' }],
+    ['mcp__shared_mcp__list_issues', { name: 'shared_mcp', source: 'project' }],
+    ['mcp__shared_mcp__x__list_issues', undefined],
+  ])('asks for %s from %j', (name, from) => {
+    for (const access of ['auto', 'edits'] as const)
+      expect(outcome(access, connectors, name, from), access).toBe('asks')
+  })
+
+  it('trusts no name for a server Ramu did not register', () => {
+    expect(outcome('auto', null, 'mcp__ramu__ask_user')).toBe('asks')
+    expect(outcome('edits', {}, 'mcp__shared_mcp__list_issues', { name: 'shared_mcp', source: 'dynamic' })).toBe('asks')
+  })
+
+  it('gives Claude’s own built-in mark no trust from Ramu', () => {
+    const from = { name: 'ide', source: 'dynamic', built_in: true }
+    expect(outcome('auto', connectors, 'mcp__ide__executeCode', from)).toBe('asks')
+  })
 })
 
 it.each(['auto', 'edits'] as const)('%s still asks for commands and tools from other MCP servers', async (access) => {

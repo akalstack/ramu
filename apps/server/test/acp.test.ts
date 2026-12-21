@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -635,6 +635,7 @@ it('cancels and restarts the turn to steer a runtime without _session/steering',
 })
 
 const ramuConnection = { url: 'http://127.0.0.1:1/mcp', token: 'test' }
+const withConnectors = { ...ramuConnection, externalUrl: 'http://127.0.0.1:1/mcp/external' }
 it.each([
   ['cursor', { rawInput: { _toolName: 'mcp__ramu__tool_invoke' } }],
   ['opencode', { name: 'ramu_memory_search' }],
@@ -659,6 +660,13 @@ it.each([
   { name: 'Bash', title: 'Run mcp_ramu_tool_invoke?' },
   { kind: 'execute', title: 'Run mcp_ramu_tool_invoke?', rawInput: { command: 'echo hello' } },
   { title: 'Read a file with mcp_ramu_tool_invoke' },
+  // Any server can have a tool with this name; without a server it says nothing.
+  { title: 'Run ask_user?' },
+  // From servers called `ramu_` and `ramu__x`.
+  { name: 'mcp__ramu___ask_user' },
+  { name: 'mcp__ramu__x__ask_user' },
+  // No connectors in this thread, so Ramu registered no `shared_mcp`.
+  { name: 'mcp_shared_mcp_Linear-abc123__list_issues' },
 ])('Auto leaves non-Ramu permission requests interactive: %j', async (call) => {
   vi.stubEnv('RAMU_PERMISSION_CALL', JSON.stringify(call))
   await start('tool', 'antigravity', 'auto', null, false, ramuConnection)
@@ -675,7 +683,7 @@ it.each([
   ['cursor', { rawInput: { _toolName: 'mcp__ramu__run_script', code: 'return 1' } }],
 ] as const)('Allow edits answers calls Ramu decides itself from %s: %j', async (provider, call) => {
   vi.stubEnv('RAMU_PERMISSION_CALL', JSON.stringify(call))
-  await start('tool', provider, 'edits', null, false, ramuConnection)
+  await start('tool', provider, 'edits', null, false, withConnectors)
   await until(() => events.some((event) => event.kind === 'result'))
   expect(events.some((event) => event.kind === 'permission-request')).toBe(false)
   expect(log().find((message) => message.id === 900).result.outcome.optionId).toBe('yes')
@@ -732,6 +740,34 @@ it('does not invent Auto support or select it in read-only analysis', async () =
 it('does not trust a Ramu-looking call without the app-owned server connection', async () => {
   vi.stubEnv('RAMU_PERMISSION_CALL', JSON.stringify({ name: 'ramu_tool_invoke' }))
   await start('tool', 'antigravity', 'auto')
+  await until(() => events.some((event) => event.kind === 'permission-request'))
+  runner!.replyPermission('900', false)
+  await until(() => events.some((event) => event.kind === 'result'))
+})
+
+it.each([
+  [
+    'its config file',
+    (home: string) => {
+      mkdirSync(join(home, 'config'), { recursive: true })
+      writeFileSync(
+        join(home, 'config/mcp_config.json'),
+        JSON.stringify({ mcpServers: { ramu_ask: { command: 'x' } } }),
+      )
+    },
+  ],
+  [
+    'a plugin or project it loaded',
+    (home: string) => {
+      mkdirSync(join(home, 'antigravity-acp/mcp/ramu_ask'), { recursive: true })
+    },
+  ],
+])('asks when a server from %s fits a Ramu tool name', async (_from, configure) => {
+  const home = join(dir, 'gemini')
+  configure(home)
+  vi.stubEnv('GEMINI_HOME', home)
+  vi.stubEnv('RAMU_PERMISSION_CALL', JSON.stringify({ title: 'Run mcp_ramu_ask_user?' }))
+  await start('tool', 'antigravity', 'edits', null, false, ramuConnection)
   await until(() => events.some((event) => event.kind === 'permission-request'))
   runner!.replyPermission('900', false)
   await until(() => events.some((event) => event.kind === 'result'))

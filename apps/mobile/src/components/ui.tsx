@@ -872,13 +872,22 @@ export function InsetGroup({ children, style }: { children: ReactNode; style?: S
  * A row's own fix beside it (Set up, Update, Connect): accent words on the accent wash, a small button's height and
  * corner, reaching the touch target with slop. It is a sibling of the row it sits in, never inside its press.
  */
-export function RowAction({ label, onPress }: { label: string; onPress: () => void }) {
+export function RowAction({
+  label,
+  onPress,
+  onPressIn,
+}: {
+  label: string
+  onPress: () => void
+  onPressIn?: () => void
+}) {
   const { c } = useTheme()
   return (
     <Pressable
       accessibilityRole="button"
       hitSlop={slopFor(control.height.sm)}
       onPress={onPress}
+      onPressIn={onPressIn}
       style={({ pressed }) => ({
         minHeight: control.height.sm,
         paddingHorizontal: control.padding.sm,

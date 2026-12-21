@@ -4,10 +4,12 @@ import {
   claudeCodeArgs,
   claudeCodeCommand,
   claudeCodeLine,
+  claudeCodeRows,
   type ClaudeCodeAction,
   type ClaudeCodePlugins,
 } from '@ramu/shared/claudeCodePlugins'
-import type { InstalledPlugin, PluginReview } from '@ramu/shared/plugins'
+import type { InstalledPlugin } from '@ramu/shared/plugins'
+import type { PluginReviews, ReviewAsk } from '@ramu/shared/pluginReviews'
 import { displayName } from '@ramu/shared/browseCatalog'
 import { useSay } from '../i18n'
 import { messageOf } from '../runtime/customize'
@@ -22,17 +24,22 @@ import { Button, Card, Row, RowAction, SectionLabel, Sheet, T } from './ui'
 
 /**
  * Browse's Claude Code group on the phone, as on the desktop: what Claude Code has on the host, hidden where it is
- * missing or signed out. Adding or installing runs the `claude plugin` command only after a tap on Run, with the
- * command shown first.
+ * missing or signed out, or has nothing to list. Installing runs the `claude plugin` command only after a tap on Run,
+ * with the command shown first.
  */
 export function ClaudeCodeRows({
   hostId,
   canAdminister,
   query,
+  ramu,
+  reviews,
 }: {
   hostId: string
   canAdminister: boolean
   query: string
+  /** The names Ramu's own catalogue lists, null until it is read. */
+  ramu: readonly string[] | null
+  reviews: PluginReviews
 }) {
   const say = useSay()
   const store = useStore()
@@ -43,7 +50,7 @@ export function ClaudeCodeRows({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [openId, setOpenId] = useState<string | null>(null)
-  const [review, setReview] = useState<PluginReview | null>(null)
+  const [review, setReview] = useState<ReviewAsk | null>(null)
   const load = useCallback(() => {
     void runtime.current.invoke(hostId, 'claudePlugins.list').then(setState, () => setState(null))
   }, [hostId])
@@ -56,12 +63,10 @@ export function ClaudeCodeRows({
   if (!state?.available) return null
   const text = query.trim().toLowerCase()
   const matches = (...values: (string | null)[]) => !text || values.some((value) => value?.toLowerCase().includes(text))
-  const installed = state.installed.filter((plugin) => matches(plugin.name, plugin.description))
-  const offers = state.marketplaces.flatMap((market) =>
-    market.plugins
-      .filter((plugin) => !plugin.installed && matches(plugin.name, plugin.description, plugin.category))
-      .map((plugin) => ({ ...plugin, marketplace: market.name })),
-  )
+  const listed = claudeCodeRows(state, ramu)
+  if (!listed.installed.length && !listed.offers.length) return null
+  const installed = listed.installed.filter((plugin) => matches(plugin.name, plugin.description))
+  const offers = listed.offers.filter((plugin) => matches(plugin.name, plugin.description, plugin.category))
   const openPlugin = state.installed.find((plugin) => plugin.id === openId) ?? null
   const args = pending ? claudeCodeArgs(pending) : null
   const run = () => {
@@ -82,24 +87,6 @@ export function ClaudeCodeRows({
     setPending(action)
   }
   const rows = [
-    ...(state.addRamu && !text
-      ? [
-          <CatalogRow
-            key="add-ramu"
-            name="ramu"
-            title={say('Ramu plugins for Claude Code')}
-            description={state.addRamu.command}
-            action={
-              canAdminister ? (
-                <RowAction
-                  label={say('Add marketplace')}
-                  onPress={() => ask({ kind: 'marketplace-add', source: state.addRamu!.source })}
-                />
-              ) : undefined
-            }
-          />,
-        ]
-      : []),
     ...installed.map((plugin) => (
       <CatalogRow
         key={plugin.id}
@@ -152,9 +139,10 @@ export function ClaudeCodeRows({
       >
         {review ? (
           <PluginReviewBody
-            key={review.id}
+            key={review.key}
             hostId={hostId}
-            review={review}
+            ask={review}
+            reviews={reviews}
             onDone={(_plugin: InstalledPlugin) => {
               setReview(null)
               load()

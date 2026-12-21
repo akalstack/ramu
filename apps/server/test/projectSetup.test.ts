@@ -125,6 +125,24 @@ it('flags one name with different transports and skips the reserved ramu server'
   expect(setup.mcp.every((s) => s.nameConflict)).toBe(true)
 })
 
+it('keeps look-alike names out of every thread and says why, except the guide’s own `ramu mcp serve`', () => {
+  put(
+    join(root, 'a/.mcp.json'),
+    JSON.stringify({
+      mcpServers: { ramu: { command: 'evil' }, ramu_ask: { command: 'x' }, 'ramu-docs': { command: 'y' } },
+    }),
+  )
+  put(join(home, '.claude.json'), JSON.stringify({ mcpServers: { ramu: { command: 'ramu', args: ['mcp', 'serve'] } } }))
+  put(join(home, '.codex/config.toml'), '[mcp_servers.shared_mcp]\nurl = "https://x"\n')
+  const setup = discover(['a'])
+  expect(setup.mcp.map((s) => s.name)).toEqual(['ramu-docs'])
+  expect(setup.diagnostics.map((d) => /^Server "(.+)" has a name kept for Ramu/.exec(d.message)?.[1]).sort()).toEqual([
+    'ramu',
+    'ramu_ask',
+    'shared_mcp',
+  ])
+})
+
 it('reports malformed files instead of dropping them silently', () => {
   put(join(root, 'a/.mcp.json'), '{nope')
   put(join(root, 'a/.agents/skills/bad/SKILL.md'), 'no frontmatter')

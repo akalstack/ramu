@@ -15,6 +15,7 @@ import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
 import { skillMcpTools, skillMetadata } from '../memory/skillFiles'
 import { providerAccountEnv, providerAccountHome } from '../providers/providerBinaries'
 import { userEnvironment } from '../userEnvironment'
+import { reservedServerName } from './ownServers'
 
 const MAX_FILE = 1024 * 1024
 const MAX_SKILLS_PER_DIR = 200
@@ -79,11 +80,22 @@ export function parseJsonc(text: string): unknown {
 /** Called for an entry that cannot be used (no URL or command) so the rest of its file still loads. */
 type Skip = (name: string, reason: string) => void
 const NO_TRANSPORT = 'has neither a url nor a command, so Ramu cannot share it.'
+const RESERVED_NAME =
+  "has a name kept for Ramu's own tools, so Ramu does not add it to threads or trust it as its own. Rename it."
+
+/** Whether an entry's name is kept for Ramu, telling the person unless it is `ramu mcp serve`, which Ramu's guide adds. */
+function keptForRamu(name: string, entry: Json, skip?: Skip): boolean {
+  if (!reservedServerName(name)) return false
+  const [command, ...args] = [...strings([entry.command]), ...strings(entry.command), ...strings(entry.args)]
+  const guide = name === 'ramu' && !!command && /(?:^|[\\/])ramu(?:\.\w+)?$/.test(command) && args[0] === 'mcp'
+  if (!guide) skip?.(name, RESERVED_NAME)
+  return true
+}
 
 function standardServers(entries: unknown, skip?: Skip): Declared[] {
   return Object.entries(object(entries) ?? {}).flatMap(([name, value]) => {
     const c = object(value)
-    if (!c || name === 'ramu') return []
+    if (!c || keptForRamu(name, c, skip)) return []
     const transport: Transport | null =
       typeof c.url === 'string'
         ? { type: 'http', url: c.url }
@@ -103,7 +115,7 @@ function standardServers(entries: unknown, skip?: Skip): Declared[] {
 function openCodeServers(entries: unknown, skip?: Skip): Declared[] {
   return Object.entries(object(entries) ?? {}).flatMap(([name, value]) => {
     const c = object(value)
-    if (!c || name === 'ramu') return []
+    if (!c || keptForRamu(name, c, skip)) return []
     const command = strings(c.command)
     const transport: Transport | null =
       typeof c.url === 'string'
@@ -177,7 +189,7 @@ export function codexServers(toml: string, env: NodeJS.ProcessEnv = process.env,
     }
   }
   return [...servers].flatMap(([name, c]) => {
-    if (name === 'ramu') return []
+    if (keptForRamu(name, c, skip)) return []
     const transport: Transport | null =
       typeof c.url === 'string'
         ? { type: 'http', url: c.url }

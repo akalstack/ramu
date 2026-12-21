@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View } from 'react-native'
 import {
   BROWSE_KIND_LABEL,
@@ -18,8 +18,8 @@ import {
   type InstalledPlugin,
   type PluginCategory,
   type PluginListing,
-  type PluginReview,
 } from '@ramu/shared/plugins'
+import { installAsk, PluginReviews, type ReviewAsk } from '@ramu/shared/pluginReviews'
 import type { DirectorySkill, ManagedSkill, Project, SkillInstallPreview } from '@ramu/shared/types'
 import { X } from '../icons'
 import { useSay } from '../i18n'
@@ -46,7 +46,7 @@ export type CustomizeAsk =
 type Suggestion = PluginListing & { file: string; projectId: string; projectName: string }
 type Open =
   | { kind: 'category' }
-  | { kind: 'review'; review: PluginReview }
+  | { kind: 'review'; ask: ReviewAsk }
   | { kind: 'plugin'; id: string }
   | { kind: 'listing'; name: string }
 
@@ -72,6 +72,7 @@ export function CatalogRow({
   trust,
   muted,
   onPress,
+  onPressIn,
   action,
 }: {
   name: string
@@ -81,11 +82,16 @@ export function CatalogRow({
   trust?: PluginListing['trust']
   muted?: boolean
   onPress?: () => void
+  onPressIn?: () => void
   action?: React.ReactNode
 }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', paddingRight: action ? space.l : 0 }}>
-      <Row style={{ flex: 1, paddingVertical: space.m, opacity: muted ? 0.6 : 1 }} onPress={onPress}>
+      <Row
+        style={{ flex: 1, paddingVertical: space.m, opacity: muted ? 0.6 : 1 }}
+        onPress={onPress}
+        onPressIn={onPressIn}
+      >
         <ExtensionIcon name={name} />
         <View style={{ flex: 1, gap: 3 }}>
           <T numberOfLines={1}>{title}</T>
@@ -163,6 +169,15 @@ export function PluginBrowse({
   const [error, setError] = useState('')
   const runtime = useRef(store)
   runtime.current = store
+  const reviews = useMemo(
+    () =>
+      new PluginReviews({
+        read: (ask) => runtime.current.invoke(hostId, ask.method, ask.target),
+        drop: (id) => void runtime.current.invoke(hostId, 'plugins.cancel', id).catch(() => {}),
+      }),
+    [hostId],
+  )
+  useEffect(() => () => reviews.clear(), [reviews])
   const fail = (reason: unknown) => setError(messageOf(reason))
   const load = useCallback(
     (fresh = false) => {
@@ -242,27 +257,17 @@ export function PluginBrowse({
   })
   const shown = filterBrowse(items, { query, kind, category })
   const counts = browseCounts(items, { query, category })
-  const startInstall = (name: string) => {
-    if (busy) return
-    setBusy(`plugin:${name}`)
-    setError('')
-    void store.invoke(hostId, 'plugins.review', name).then(
-      (review) => {
-        setBusy(null)
-        setOpen({ kind: 'review', review })
-      },
-      (reason: unknown) => {
-        setBusy(null)
-        fail(reason)
-      },
-    )
-  }
   const openPlugin = (name: string) => {
     const have = installed.find((entry) => entry.name === name)
     if (have) return setOpen({ kind: 'plugin', id: have.id })
     const listing = listings?.find((entry) => entry.name === name)
-    if (canAdminister && !listing?.refusal) startInstall(name)
+    if (canAdminister && !listing?.refusal) setOpen({ kind: 'review', ask: installAsk(name, listing) })
     else if (listing) setOpen({ kind: 'listing', name })
+  }
+  /** Reads a plugin's permissions as the finger goes down, before the tap opens them. */
+  const ahead = (name: string) => {
+    const listing = listings?.find((entry) => entry.name === name)
+    if (canAdminister && listing && !listing.installed && !listing.refusal) reviews.ahead(installAsk(name, listing))
   }
   const stageSkill = (item: BrowseItem) => {
     if (busy || !item.source) return
@@ -289,9 +294,15 @@ export function PluginBrowse({
     const may = item.kind === 'skill' ? canWriteSkills : canAdminister
     const press = openItem(item)
     if (!may || !press || item.refusal) return undefined
-    const working = busy === (item.kind === 'plugin' ? `plugin:${item.name}` : item.key)
+    const working = busy === item.key
     const label = item.kind === 'connector' ? say('Sign in') : item.kind === 'mcp' ? say('Add') : say('Install')
-    return <RowAction label={working ? say('Reading…') : label} onPress={press} />
+    return (
+      <RowAction
+        label={working ? say('Reading…') : label}
+        onPress={press}
+        onPressIn={item.kind === 'plugin' ? () => ahead(item.name) : undefined}
+      />
+    )
   }
   const dismiss = (entry: Suggestion) => {
     setSuggestions((list) => list.filter((other) => other !== entry))
@@ -312,11 +323,7 @@ export function PluginBrowse({
       },
     )
   }
-  const close = () => {
-    // A review left without deciding drops what the host fetched for it.
-    if (open?.kind === 'review') void store.invoke(hostId, 'plugins.cancel', open.review.id).catch(() => {})
-    setOpen(null)
-  }
+  const close = () => setOpen(null)
   // A Claude Code plugin added for other providers is managed from the Claude Code rows, not listed twice.
   const mine = installed.filter((entry) => !entry.claudeCodeId)
   const openInstalled = open?.kind === 'plugin' ? installed.find((entry) => entry.id === open.id) : undefined
@@ -325,9 +332,9 @@ export function PluginBrowse({
     open?.kind === 'category'
       ? say('Category')
       : open?.kind === 'review'
-        ? open.review.update
-          ? say('Update {name}', { name: displayName(open.review.name) })
-          : say('Install {name}', { name: displayName(open.review.name) })
+        ? open.ask.kind === 'update'
+          ? say('Update {name}', { name: displayName(open.ask.name) })
+          : say('Install {name}', { name: displayName(open.ask.name) })
         : displayName(openInstalled?.name ?? openListing?.name ?? '')
   const filter = <T,>(set: (value: T) => void, value: T) => {
     set(value)
@@ -386,6 +393,7 @@ export function PluginBrowse({
                 description={say('{project} has {file}', { project: entry.projectName, file: entry.file })}
                 trust={entry.trust}
                 onPress={() => openPlugin(entry.name)}
+                onPressIn={() => ahead(entry.name)}
                 action={
                   <IconButton
                     icon={X}
@@ -418,7 +426,13 @@ export function PluginBrowse({
         </>
       ) : null}
       {kind === 'all' || kind === 'plugin' ? (
-        <ClaudeCodeRows hostId={hostId} canAdminister={canAdminister} query={query} />
+        <ClaudeCodeRows
+          hostId={hostId}
+          canAdminister={canAdminister}
+          query={query}
+          ramu={listings?.map((entry) => entry.name) ?? null}
+          reviews={reviews}
+        />
       ) : null}
       <SectionLabel>{query ? say('Results') : say('Catalogue')}</SectionLabel>
       {listings === null ? (
@@ -441,6 +455,7 @@ export function PluginBrowse({
               trust={item.trust}
               muted={!!item.refusal}
               onPress={openItem(item)}
+              onPressIn={item.kind === 'plugin' ? () => ahead(item.name) : undefined}
               action={action(item)}
             />
           ))}
@@ -468,9 +483,10 @@ export function PluginBrowse({
           </SheetGroup>
         ) : open?.kind === 'review' ? (
           <PluginReviewBody
-            key={open.review.id}
+            key={open.ask.key}
             hostId={hostId}
-            review={open.review}
+            ask={open.ask}
+            reviews={reviews}
             onDone={(plugin) => {
               setSuggestions((list) => list.filter((entry) => entry.name !== plugin.name))
               setInstalled((list) => [...list.filter((entry) => entry.id !== plugin.id), plugin])
@@ -485,7 +501,7 @@ export function PluginBrowse({
             plugin={openInstalled}
             projects={projects}
             canAdminister={canAdminister}
-            onReview={(review) => setOpen({ kind: 'review', review })}
+            onReview={(ask) => setOpen({ kind: 'review', ask })}
             onChanged={(plugin) => {
               if (plugin) setInstalled((list) => list.map((entry) => (entry.id === plugin.id ? plugin : entry)))
               else setOpen(null)

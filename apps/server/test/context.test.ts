@@ -165,7 +165,7 @@ it('merges MCP servers from covered repositories without duplicates', () => {
     ramu: { url: 'x' },
   })
   write(other, { docs2: { url: 'https://d' }, extra: { command: 'extra' } })
-  const found = discoverMcpServers({ cwd, additionalDirs: [], covers: [cwd, repo, other] }, ['ramu'])
+  const found = discoverMcpServers({ cwd, additionalDirs: [], covers: [cwd, repo, other] }, (name) => name === 'ramu')
   expect(Object.keys(found).sort()).toEqual(['db', 'docs', 'extra'])
   expect(found.db).toEqual({ command: 'db-mcp', args: ['--x'] })
 })

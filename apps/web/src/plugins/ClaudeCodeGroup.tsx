@@ -4,10 +4,11 @@ import {
   claudeCodeCommand,
   claudeCodeArgs,
   claudeCodeLine,
+  claudeCodeRows,
   type ClaudeCodeAction,
   type ClaudeCodePlugins,
 } from '@ramu/shared/claudeCodePlugins'
-import type { PluginReview } from '@ramu/shared/plugins'
+import type { PluginReviews, ReviewAsk } from '@ramu/shared/pluginReviews'
 import { Button } from '@/components/desktop-button'
 import { Badge } from '@/components/ui/badge'
 import { useHost } from '../workspace/HostProvider'
@@ -20,10 +21,19 @@ import { PluginReviewDialog } from './PluginReviewDialog'
 
 /**
  * Browse's Claude Code group: the plugins Claude Code has on this host, the marketplaces it knows and what they offer.
- * Hidden where Claude Code is missing or signed out. Adding or installing runs the `claude plugin` command only after
- * a click, with the exact command shown first.
+ * Hidden where Claude Code is missing or signed out, or has nothing to list. Installing runs the `claude plugin` command
+ * only after a click, with the exact command shown first.
  */
-export function ClaudeCodeGroup({ query }: { query: string }) {
+export function ClaudeCodeGroup({
+  query,
+  ramu,
+  reviews,
+}: {
+  query: string
+  /** The names Ramu's own catalogue lists, null until it is read. */
+  ramu: readonly string[] | null
+  reviews: PluginReviews
+}) {
   useLanguage()
   const { invoke } = useHost()
   const { on } = useHostRuntime()
@@ -32,7 +42,7 @@ export function ClaudeCodeGroup({ query }: { query: string }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
-  const [review, setReview] = useState<PluginReview | null>(null)
+  const [review, setReview] = useState<ReviewAsk | null>(null)
   const load = useCallback(() => void invoke('claudePlugins.list').then(setState, () => setState(null)), [invoke])
   useEffect(() => {
     load()
@@ -41,12 +51,10 @@ export function ClaudeCodeGroup({ query }: { query: string }) {
   if (!state?.available) return null
   const text = query.trim().toLowerCase()
   const matches = (...values: (string | null)[]) => !text || values.some((value) => value?.toLowerCase().includes(text))
-  const installed = state.installed.filter((plugin) => matches(plugin.name, plugin.description))
-  const offers = state.marketplaces.flatMap((market) =>
-    market.plugins
-      .filter((plugin) => !plugin.installed && matches(plugin.name, plugin.description, plugin.category))
-      .map((plugin) => ({ ...plugin, marketplace: market.name })),
-  )
+  const rows = claudeCodeRows(state, ramu)
+  if (!rows.installed.length && !rows.offers.length) return null
+  const installed = rows.installed.filter((plugin) => matches(plugin.name, plugin.description))
+  const offers = rows.offers.filter((plugin) => matches(plugin.name, plugin.description, plugin.category))
   const openPlugin = state.installed.find((plugin) => plugin.id === openId) ?? null
   const args = pending ? claudeCodeArgs(pending) : null
   const run = () => {
@@ -69,7 +77,7 @@ export function ClaudeCodeGroup({ query }: { query: string }) {
     <>
       <SectionTitle
         title={t('Claude Code')}
-        count={state.installed.length}
+        count={rows.installed.length}
         help={t('Plugins Claude Code has on this host. Adding one runs the claude command shown, only when you click.')}
       />
       {error && <Quiet alert>{error}</Quiet>}
@@ -88,23 +96,6 @@ export function ClaudeCodeGroup({ query }: { query: string }) {
         </div>
       )}
       <ExtensionGrid label={t('Claude Code')}>
-        {state.addRamu && !text && (
-          <ExtensionItem
-            name="ramu"
-            title={t('Ramu plugins for Claude Code')}
-            subtitle={state.addRamu.command}
-            action={
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={busy}
-                onClick={() => ask({ kind: 'marketplace-add', source: state.addRamu!.source })}
-              >
-                {t('Add marketplace')}
-              </Button>
-            }
-          />
-        )}
         {installed.map((plugin) => (
           <ExtensionItem
             key={plugin.id}
@@ -141,13 +132,21 @@ export function ClaudeCodeGroup({ query }: { query: string }) {
           />
         ))}
       </ExtensionGrid>
-      {installed.length === 0 && offers.length === 0 && !state.addRamu && <Quiet>{t('Nothing matches.')}</Quiet>}
+      {installed.length === 0 && offers.length === 0 && <Quiet>{t('Nothing matches.')}</Quiet>}
       {openPlugin && !review && (
-        <ClaudeCodeDetail plugin={openPlugin} onReview={setReview} onChanged={load} onClose={() => setOpenId(null)} />
+        <ClaudeCodeDetail
+          plugin={openPlugin}
+          reviews={reviews}
+          onReview={setReview}
+          onChanged={load}
+          onClose={() => setOpenId(null)}
+        />
       )}
       {review && (
         <PluginReviewDialog
-          review={review}
+          key={review.key}
+          ask={review}
+          reviews={reviews}
           onDone={() => {
             setReview(null)
             load()

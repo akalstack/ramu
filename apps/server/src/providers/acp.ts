@@ -2,6 +2,8 @@ import type { TurnTokens } from '@ramu/shared/types'
 import { GoalReports } from '../agent/nativeGoals'
 import { runnable } from './windowsCommand'
 import { mcpCallSkipsCard, selfGatedRamuTool, type McpCallServer } from '../agent/toolApprovals'
+import { couldBeAnother, plainToolName, registeredServer } from '../agent/ownServers'
+import { antigravityServerNames } from './adapters/antigravity'
 import { ownedEnvironment, trackProcess } from '../agent/processOwners'
 import { spawnProvider, type ProviderChild } from '../agent/spawnWorker'
 import { modelLegacyMetadata } from './modelLifecycle'
@@ -76,47 +78,42 @@ type AcpProvider = 'cursor' | 'antigravity' | 'opencode'
 const APPROVAL_MODES: Partial<Record<AcpProvider, string>> = { antigravity: 'default' }
 /** Antigravity's native mode that approves workspace edits itself: `accept-edits` in agy 1.5, `auto_edit` before. */
 const ANTIGRAVITY_EDIT_MODES = ['accept-edits', 'auto_edit']
-/** Trust qualified tool identities, never arguments or a command's descriptive title. */
-function isRamuCall(call: Wire | undefined, provider: AcpProvider): boolean {
-  if (!call) return false
-  const structured = call._meta?.claudeCode?.toolName ?? call.rawInput?._toolName ?? call.name
-  const name =
-    structured ??
-    (provider === 'antigravity' && (!call.kind || call.kind === 'other')
-      ? /^(?:Run )?([\w]+)\??$/.exec(call.title ?? '')?.[1]
-      : undefined)
-  return typeof name === 'string' && !!ramuTool({ name: name.replace(/^mcp_ramu_/, 'mcp__ramu__'), summary: '' })
-}
-
 /**
- * The Ramu or MCP connector tool a permission request is for, from the same qualified identities isRamuCall trusts (and
- * Antigravity's bare `Run <tool>?` title for Ramu tools). Its arguments only say which tool a tool_invoke call runs.
+ * The Ramu or MCP connector tool a permission request is for, from its qualified tool identity, never a command's
+ * descriptive title or a bare tool name, which any server's tool can have. `others` are the servers the runtime may have
+ * loaded itself: a name that fits one of them is not taken for Ramu's.
  */
 function acpMcpCall(
   call: Wire | undefined,
   provider: AcpProvider,
+  connection: McpConnection | undefined,
+  others: () => string[],
 ): { server: McpCallServer; tool: string; input?: Wire } {
   if (!call) return { server: 'other', tool: '' }
-  const structured = call._meta?.claudeCode?.toolName ?? call.rawInput?._toolName ?? call.name
   const input = call.rawInput && typeof call.rawInput === 'object' ? (call.rawInput as Wire) : undefined
-  // A single-underscore or bare name could belong to another server whose name starts with ramu, so it only counts
-  // for a tool Ramu knows; `mcp__ramu__` names the server exactly.
-  const known = (tool: string | undefined) =>
-    tool && (ramuTool({ name: `mcp__ramu__${tool}`, summary: '' }) || selfGatedRamuTool(tool, input))
-      ? { server: 'ramu' as const, tool, input }
-      : undefined
-  if (typeof structured === 'string') {
-    const shared = /^mcp_{1,2}shared_mcp_{1,2}(.+)$/.exec(structured)?.[1]
-    if (shared) return { server: 'shared_mcp', tool: shared, input }
-    const exact = /^mcp__ramu__(.+)$/.exec(structured)?.[1]
-    if (exact) return { server: 'ramu', tool: exact, input }
-    return known(/^(?:mcp_)?ramu_(.+)$/.exec(structured)?.[1]) ?? { server: 'other', tool: structured }
-  }
+  const structured = call._meta?.claudeCode?.toolName ?? call.rawInput?._toolName ?? call.name
   const titled =
-    provider === 'antigravity' && (!call.kind || call.kind === 'other')
-      ? /^(?:Run )?(?:mcp_ramu_)?([\w]+)\??$/.exec(call.title ?? '')?.[1]
+    structured === undefined && provider === 'antigravity' && (!call.kind || call.kind === 'other')
+      ? /^(?:Run )?(mcp_ramu_\w+)\??$/.exec(call.title ?? '')?.[1]
       : undefined
-  return known(titled) ?? { server: 'other', tool: '' }
+  const name = structured ?? titled
+  if (typeof name !== 'string') return { server: 'other', tool: '' }
+  const other = { server: 'other' as const, tool: name }
+  const shared = /^mcp_{1,2}shared_mcp_{1,2}(.+)$/.exec(name)?.[1]
+  const exact = /^mcp__ramu__(.+)$/.exec(name)?.[1]
+  const short = /^(?:mcp_)?ramu_(.+)$/.exec(name)?.[1]
+  // A single-underscore name could belong to another server whose name starts with ramu, so it only counts for a tool
+  // Ramu knows; `mcp__ramu__` names the server, unless what follows shows a longer server name.
+  const ramu =
+    exact && plainToolName(exact)
+      ? exact
+      : short && (ramuTool({ name: `mcp__ramu__${short}`, summary: '' }) || selfGatedRamuTool(short, input))
+        ? short
+        : undefined
+  const server = shared ? 'shared_mcp' : ramu ? 'ramu' : 'other'
+  if (!registeredServer(connection, server)) return other
+  if (couldBeAnother(name.replace(/^mcp_{1,2}/, ''), others())) return other
+  return { server, tool: shared ?? ramu!, input }
 }
 
 export function acpCommand(provider: AcpProvider, env: NodeJS.ProcessEnv): { command: string; args: string[] } {
@@ -1067,14 +1064,16 @@ class AcpSession implements AgentRunner {
       } else if (
         m.method !== 'cursor/create_plan' &&
         (this.settings.access === 'full' ||
-          (this.settings.access === 'auto' &&
-            !!this.connection &&
-            isRamuCall(p.toolCall, this.settings.provider as AcpProvider)) ||
           // The calls Ramu decides on the host need no card in any mode, the same way for every provider.
-          (!!this.connection &&
-            (({ server, tool, input }) => mcpCallSkipsCard(this.settings.access, server, tool, input))(
-              acpMcpCall(p.toolCall, this.settings.provider as AcpProvider),
-            )) ||
+          (({ server, tool, input }) => mcpCallSkipsCard(this.settings.access, server, tool, input))(
+            acpMcpCall(p.toolCall, this.settings.provider as AcpProvider, this.connection, () =>
+              this.settings.provider === 'antigravity'
+                ? antigravityServerNames(
+                    providerEnvironment('antigravity', undefined, this.settings.accountId, this.scope.cwd),
+                  )
+                : [],
+            ),
+          ) ||
           (this.settings.access === 'edits' && p.toolCall?.kind === 'edit'))
       ) {
         this.replyPermission(id, true)

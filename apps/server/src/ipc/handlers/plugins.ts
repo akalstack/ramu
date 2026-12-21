@@ -29,10 +29,7 @@ export const registerPluginHandlers: RegisterHandlers = (ctx) => {
     const accountId = providerAccountId('claude-code')
     return { config, accountId, env: providerEnvironment('claude-code', config, accountId) }
   }
-  const claudeAction = z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('marketplace-add'), source: z.string().min(1).max(200) }).strict(),
-    z.object({ kind: z.literal('install'), id: z.string().min(1).max(200) }).strict(),
-  ])
+  const claudeAction = z.object({ kind: z.literal('install'), id: z.string().min(1).max(200) }).strict()
   const claudeId = z.string().min(3).max(200)
   /** The folder Claude Code keeps a plugin in for this login, or why Ramu cannot use it. */
   const claudeFolder = async (pluginId: string) => {
@@ -72,7 +69,7 @@ export const registerPluginHandlers: RegisterHandlers = (ctx) => {
     'claudePlugins.list': {
       args: z.tuple([]),
       run: async (): Promise<ClaudeCodePlugins> => {
-        const empty = { available: false, accountId: 'default', installed: [], marketplaces: [], addRamu: null }
+        const empty = { available: false, accountId: 'default', installed: [], marketplaces: [] }
         try {
           const { config, accountId, env } = claudeLogin()
           const status = await ctx.providers.statusOf('claude-code', config)
@@ -95,7 +92,7 @@ export const registerPluginHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([claudeAction]),
       run: async (action: ClaudeCodeAction) => {
         assertAdminister(ctx.host)
-        if (!claudeCodeArgs(action)) throw new Error('That is not a plugin or marketplace Claude Code can add.')
+        if (!claudeCodeArgs(action)) throw new Error('That is not a plugin Claude Code can add.')
         const { config, env } = claudeLogin()
         const result = await runClaudeCode(providerBinary('claude-code', config), env, action)
         ctx.host.send('connectors:changed', null)

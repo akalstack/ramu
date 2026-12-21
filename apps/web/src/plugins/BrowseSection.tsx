@@ -7,8 +7,8 @@ import {
   type InstalledPlugin,
   type PluginCategory,
   type PluginListing,
-  type PluginReview,
 } from '@ramu/shared/plugins'
+import { installAsk, PluginReviews, type ReviewAsk } from '@ramu/shared/pluginReviews'
 import type { ConnectorListing, InstalledConnector } from '@ramu/shared/builtInConnectors'
 import type { DirectorySkill, ManagedSkill, Project } from '@ramu/shared/types'
 import { LoadingLine } from '@/components/loading-line'
@@ -78,8 +78,17 @@ export function BrowseSection({
   const [suggestions, setSuggestions] = useState<Suggestion[]>([])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
-  const [review, setReview] = useState<PluginReview | null>(null)
+  const [review, setReview] = useState<ReviewAsk | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
+  const reviews = useMemo(
+    () =>
+      new PluginReviews({
+        read: (ask) => invoke(ask.method, ask.target),
+        drop: (id) => void invoke('plugins.cancel', id).catch(() => {}),
+      }),
+    [invoke],
+  )
+  useEffect(() => () => reviews.clear(), [reviews])
   const fail = (reason: unknown) => setError(errorText(reason))
   const load = useCallback(
     (fresh = false) => {
@@ -152,20 +161,13 @@ export function BrowseSection({
   )
   const shown = filterBrowse(items, { query, kind, category })
   const counts = browseCounts(items, { query, category })
-  const startInstall = (name: string) => {
-    setBusy(`install:${name}`)
-    setError(null)
-    invoke('plugins.review', name).then(
-      (next) => {
-        setBusy(null)
-        setReview(next)
-      },
-      (reason) => {
-        setBusy(null)
-        fail(reason)
-      },
+  const names = useMemo(() => listings?.map((entry) => entry.name) ?? null, [listings])
+  const askFor = (name: string) =>
+    installAsk(
+      name,
+      listings?.find((entry) => entry.name === name),
     )
-  }
+  const startInstall = (name: string) => setReview(askFor(name))
   const answered = useRef<string | null>(null)
   useEffect(() => {
     // Forgotten once answered, so asking for the same plugin again opens it again.
@@ -282,14 +284,10 @@ export function BrowseSection({
                 subtitle={t('{project} has {file}', { project: entry.projectName, file: entry.file })}
                 badge={<TrustBadge trust={entry.trust} />}
                 onOpen={() => startInstall(entry.name)}
+                onAhead={() => reviews.ahead(askFor(entry.name))}
                 action={
                   <>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      disabled={busy !== null}
-                      onClick={() => startInstall(entry.name)}
-                    >
+                    <Button size="sm" variant="secondary" onClick={() => startInstall(entry.name)}>
                       {t('Review')}
                     </Button>
                     <Button
@@ -332,7 +330,9 @@ export function BrowseSection({
           </ExtensionGrid>
         </>
       )}
-      {kind !== 'connector' && kind !== 'mcp' && kind !== 'skill' && <ClaudeCodeGroup query={query} />}
+      {kind !== 'connector' && kind !== 'mcp' && kind !== 'skill' && (
+        <ClaudeCodeGroup query={query} ramu={names} reviews={reviews} />
+      )}
       <SectionTitle title={query ? t('Results') : t('Catalogue')} count={shown.length} />
       {listings === null ? (
         <LoadingLine label={t('Loading the catalogue…')} />
@@ -355,6 +355,11 @@ export function BrowseSection({
                 </span>
               }
               onOpen={() => openItem(item)}
+              onAhead={
+                item.kind === 'plugin' && !item.installed && !item.refusal
+                  ? () => reviews.ahead(askFor(item.name))
+                  : undefined
+              }
               action={
                 item.installed ? (
                   <Badge variant="outline">{t('Installed')}</Badge>
@@ -362,11 +367,9 @@ export function BrowseSection({
                   <Button
                     size="sm"
                     variant="secondary"
-                    disabled={busy !== null}
                     aria-label={t('Install {name}', { name: item.title })}
                     onClick={() => openItem(item)}
                   >
-                    {busy === `install:${item.name}` && <RefreshCw size={13} className="animate-spin" aria-hidden />}
                     {item.kind === 'connector' ? t('Sign in') : item.kind === 'mcp' ? t('Add') : t('Install')}
                   </Button>
                 )
@@ -377,7 +380,9 @@ export function BrowseSection({
       )}
       {review && (
         <PluginReviewDialog
-          review={review}
+          key={review.key}
+          ask={review}
+          reviews={reviews}
           onCancel={() => setReview(null)}
           onDone={(plugin) => {
             setReview(null)
@@ -391,6 +396,7 @@ export function BrowseSection({
         <PluginDetail
           plugin={openPlugin}
           projects={projects}
+          reviews={reviews}
           onReview={setReview}
           onClose={() => setOpenId(null)}
           onChanged={(next) => {
