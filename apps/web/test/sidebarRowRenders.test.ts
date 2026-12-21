@@ -54,7 +54,6 @@ vi.mock('@/components/ui/hover-card', () => ({
 }))
 vi.mock('../src/sidebar/projects/ThreadHoverCard', () => ({ ThreadHoverCard: () => null }))
 vi.mock('../src/sidebar/projects/TaskStateIcon', () => ({
-  RowStateSlot: () => null,
   useStateIconIsPullRequest: () => false,
   TaskEnd: ({ children }: { children: ReactNode | ((time: ReactNode) => ReactNode) }) =>
     typeof children === 'function' ? children(null) : children,

@@ -55,7 +55,7 @@ import { useWaitingMessages } from '../../composer/outbox'
 import { FadeText } from '../../FadeText'
 import { CHAT_THREAD_PADDING, ICON_BUTTON_CLASS, ROW_ACTIONS_CLASS, ROW_ERROR_CLASS } from './constants'
 import { InlineEdit } from './InlineEdit'
-import { RowStateSlot, TaskEnd, useStateIconIsPullRequest } from './TaskStateIcon'
+import { TaskEnd, useStateIconIsPullRequest } from './TaskStateIcon'
 import { rowWaits } from './WaitedThreads'
 import type { WaitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
 import type { StartedCountPart } from '@ramu/shared/chat/startedThreads'
@@ -105,7 +105,6 @@ export function TaskRow({
   inChats = false,
   underChat = false,
   namesProject = false,
-  inProject = false,
   otherHost = false,
 }: {
   task: Task
@@ -154,8 +153,6 @@ export function TaskRow({
   underChat?: boolean
   /** Under a chat whose threads span projects, so the row says which is its own. */
   namesProject?: boolean
-  /** Listed under its project's own heading, which already names the project, so the row leaves it out. */
-  inProject?: boolean
   /** Under a chat on another host than its own, so the row says which it runs on. */
   otherHost?: boolean
 }) {
@@ -580,7 +577,6 @@ export function TaskRow({
   // A thread outside any project leaves the chip out; a chat app's conversation is named by its app instead.
   const chip = threadRowPlace({
     project: task.projectId === NO_PROJECT ? undefined : projectName,
-    inProject,
     channel: task.channel?.name,
     inChats,
   })
@@ -605,19 +601,6 @@ export function TaskRow({
   // failed, since the line already counts a thread of it that does.
   const ownWord =
     state?.word && (!summary || (!waits && (state.tone === 'need' || state.tone === 'bad'))) ? state : null
-  // Under its project's heading a row can have nothing left for its second line; it is then one line, not a gap.
-  const oneLine =
-    inProject &&
-    !placeText &&
-    !fact &&
-    !ownWord &&
-    !summary &&
-    !subthreads &&
-    !waitingMark &&
-    !pinMark &&
-    !agents &&
-    !task.startedFrom &&
-    !(task.mode === 'worktree' && !ownBranch && !task.pullRequest)
   // One quiet word beside the title: the host when the thread runs elsewhere than its chat, else its project when the
   // chat's threads span several.
   const beside = otherHost ? hostName && shortHostName(hostName) : namesProject ? chip : undefined
@@ -626,7 +609,6 @@ export function TaskRow({
       task={task}
       unread={unread}
       done={done}
-      chatRow={inChats}
       timeOnly
       word={
         endWord?.word ? (
@@ -642,7 +624,7 @@ export function TaskRow({
       {(_, { mark, time }) => (
         <span className="flex h-5 min-w-0 flex-1 items-baseline gap-1.5">
           {/* The state leads, in a column of its own, so a run of rows is read down one edge. */}
-          {inChats ? mark : <RowStateSlot task={task} unread={unread} done={done} narrow />}
+          <span className="flex w-3.5 flex-none justify-center self-center">{mark}</span>
           {title(
             cn(
               // The title takes the room the project beside it leaves; a long project name is cut short.
@@ -667,11 +649,11 @@ export function TaskRow({
     </TaskEnd>
   )
   const wideContent = (
-    <TaskEnd task={task} unread={unread} done={done} chatRow={inChats} timeOnly>
+    <TaskEnd task={task} unread={unread} done={done} timeOnly>
       {/* Two lines on every row, as the phone's list reads, so the list keeps one rhythm. The first: the title, then the
           glyph and time (TaskEnd's), whose time the actions replace on hover and focus. The second: its project, then
           one fact (its pull request, else its branch), with its state word and small marks at the end; a chat, which
-          has no project, names its host there. */}
+          has no project, names its host there. Nothing inside leads a thread row, so its title has its whole width. */}
       {(end) => (
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex h-5 min-w-0 items-baseline gap-1.5">
@@ -686,58 +668,56 @@ export function TaskRow({
               {actionButtons}
             </span>
           </span>
-          {!oneLine && (
-            /* Every part clips inside its own box, so a long project, branch or state word truncates with one ellipsis
-              and never draws over the part beside it; the line keeps its height. */
-            <span className="task-detail flex h-4 min-w-0 items-center gap-1.5 overflow-hidden text-caption leading-4 text-muted-foreground">
-              {placeText && (
-                <span className="task-place flex min-w-0 flex-[0_1_auto] items-center gap-1 overflow-hidden">
-                  {chip && projectMark}
-                  {inChats && hostName && <HostIcon size={12} className="flex-none" aria-hidden="true" />}
-                  <span className="truncate">{placeText}</span>
+          {/* Every part clips inside its own box, so a long project, branch or state word truncates with one ellipsis
+              and never draws over the part beside it; the line keeps its height. */}
+          <span className="task-detail flex h-4 min-w-0 items-center gap-1.5 overflow-hidden text-caption leading-4 text-muted-foreground">
+            {placeText && (
+              <span className="task-place flex min-w-0 flex-[0_1_auto] items-center gap-1 overflow-hidden">
+                {chip && projectMark}
+                {inChats && hostName && <HostIcon size={12} className="flex-none" aria-hidden="true" />}
+                <span className="truncate">{placeText}</span>
+              </span>
+            )}
+            {placeText && fact && (
+              <span className="flex-none" aria-hidden="true">
+                ·
+              </span>
+            )}
+            {fact?.kind === 'pull-request' ? (
+              <span
+                className="task-fact flex flex-none items-center gap-1 overflow-hidden"
+                role="img"
+                title={pullLabel!}
+                aria-label={pullLabel!}
+              >
+                {!leadsWithPullRequest && pullIcon}
+                <span className="flex-none tabular-nums" aria-hidden="true">
+                  #{fact.pullRequest.number}
                 </span>
-              )}
-              {placeText && fact && (
-                <span className="flex-none" aria-hidden="true">
-                  ·
-                </span>
-              )}
-              {fact?.kind === 'pull-request' ? (
-                <span
-                  className="task-fact flex min-w-0 flex-[1_1_0] items-center gap-1 overflow-hidden"
-                  role="img"
-                  title={pullLabel!}
-                  aria-label={pullLabel!}
-                >
-                  {!leadsWithPullRequest && pullIcon}
-                  <span className="flex-none tabular-nums" aria-hidden="true">
-                    #{fact.pullRequest.number}
-                  </span>
-                  <OtherPullRequests count={fact.pullRequest.otherCount} />
-                </span>
-              ) : fact?.kind === 'branch' ? (
-                <BranchFact branch={fact.branch} worktree={task.mode === 'worktree'} />
-              ) : null}
-              {/* The status word keeps its whole width: the project and the branch give way first, and only a word longer
+                <OtherPullRequests count={fact.pullRequest.otherCount} />
+              </span>
+            ) : fact?.kind === 'branch' ? (
+              <BranchFact branch={fact.branch} worktree={task.mode === 'worktree'} />
+            ) : null}
+            {/* The status word keeps its whole width: the project and the branch give way first, and only a word longer
                 than the line itself is cut. */}
-              <span className="ml-auto flex max-w-full flex-none items-center justify-end gap-1.5 overflow-hidden">
-                {ownWord && (
-                  <span
-                    className={cn('task-state-word min-w-0 truncate font-medium', wordTone(ownWord.tone))}
-                    title={ownWord.title}
-                  >
-                    {ownWord.word}
-                  </span>
-                )}
-                {summary && <StatusLine parts={summary} />}
-                <span className="task-marks flex flex-none items-center gap-1 empty:hidden">
-                  {subthreads && <SubthreadsToggle {...subthreads} />}
-                  {markers}
-                  {agents}
+            <span className="ml-auto flex max-w-full flex-none items-center justify-end gap-1.5 overflow-hidden">
+              {ownWord && (
+                <span
+                  className={cn('task-state-word min-w-0 truncate font-medium', wordTone(ownWord.tone))}
+                  title={ownWord.title}
+                >
+                  {ownWord.word}
                 </span>
+              )}
+              {summary && <StatusLine parts={summary} />}
+              <span className="task-marks flex flex-none items-center gap-1 empty:hidden">
+                {subthreads && <SubthreadsToggle {...subthreads} />}
+                {markers}
+                {agents}
               </span>
             </span>
-          )}
+          </span>
         </span>
       )}
     </TaskEnd>
@@ -756,7 +736,7 @@ export function TaskRow({
           data-task-id={task.id}
           aria-selected={selectable ? selected : undefined}
           onContextMenu={unavailable ? undefined : contextMenu.onContextMenu}
-          className={`task-row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:focus-within_.row-actions]:opacity-100 [&:focus-within_.row-actions]:flex [&:hover]:bg-(--row-hover) [&:hover]:text-foreground [&.active]:text-foreground [&.active]:bg-(--row-selected) [&.active:hover]:bg-(--row-selected) [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_>_button]:size-5 [&:hover_.task-actions]:flex [&:focus-within_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:focus-within_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:focus-within_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:focus-within_.task-head_.agent-stack]:hidden [transition:background-color_140ms_ease,_color_140ms_ease] flex items-center gap-2 text-muted-foreground cursor-default [transition:background_0.1s_var(--ease),_color_0.1s_var(--ease)] ${compact ? COMPACT_ROW_CLASS : wide ? (oneLine ? ONE_LINE_ROW_CLASS : WIDE_ROW_CLASS) : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : ''}`}
+          className={`task-row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:focus-within_.row-actions]:opacity-100 [&:focus-within_.row-actions]:flex [&:hover]:bg-(--row-hover) [&:hover]:text-foreground [&.active]:text-foreground [&.active]:bg-(--row-selected) [&.active:hover]:bg-(--row-selected) [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_>_button]:size-5 [&:hover_.task-actions]:flex [&:focus-within_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:focus-within_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:focus-within_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:focus-within_.task-head_.agent-stack]:hidden [transition:background-color_140ms_ease,_color_140ms_ease] flex items-center gap-2 text-muted-foreground cursor-default [transition:background_0.1s_var(--ease),_color_0.1s_var(--ease)] ${compact ? COMPACT_ROW_CLASS : wide ? WIDE_ROW_CLASS : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : ''}`}
           style={indent === null ? undefined : { paddingLeft: `${indent}px` }}
           role="button"
           tabIndex={0}
@@ -793,7 +773,6 @@ export function TaskRow({
               <MessagesSquare size={12} aria-hidden="true" />
             </span>
           )}
-          {!inChats && !compact && <RowStateSlot task={task} unread={unread} done={done} />}
           {compact ? (
             compactContent
           ) : wide ? (
@@ -805,13 +784,7 @@ export function TaskRow({
               <span className={`flex min-w-0 flex-1 flex-col text-left${context ? ' py-1' : ''}`}>
                 <span className="task-head flex h-5 min-w-0 items-center gap-1.5">
                   {title('task-title min-w-0 flex-1 overflow-hidden whitespace-nowrap')}
-                  <TaskEnd
-                    task={task}
-                    unread={unread}
-                    done={done}
-                    chatRow={inChats}
-                    timeOnly={line !== undefined || !!chat}
-                  >
+                  <TaskEnd task={task} unread={unread} done={done} timeOnly={line !== undefined || !!chat}>
                     <span className={`${ROW_ACTIONS_CLASS} task-actions`} hidden={viewOnly}>
                       {actionButtons}
                     </span>
@@ -879,10 +852,6 @@ export function TaskRow({
  */
 const WIDE_ROW_CLASS =
   'h-12 min-h-12 items-start! py-1.5! [&_.task-mark]:h-5 [&_.task-mark]:self-center text-control leading-5 [&_.task-trailing]:h-5 [&_.task-trailing]:self-center [&_.task-actions]:h-5'
-
-/** A wide row with nothing for a second line: the height of a navigation row, its first line centred. */
-const ONE_LINE_ROW_CLASS =
-  'h-(--row-nav) min-h-(--row-nav) items-center! py-0! [&_.task-mark]:h-5 [&_.task-mark]:self-center text-control leading-5 [&_.task-trailing]:h-5 [&_.task-trailing]:self-center [&_.task-actions]:h-5'
 
 /** A chat's threads keep to one line, at the height of a navigation row, so many of them still scan. */
 const COMPACT_ROW_CLASS =
@@ -967,7 +936,16 @@ function wideState(
   }
   if (waits || status?.kind === 'waiting') return {}
   const kind = status ? statusKind(status) : null
-  const tone = kind === 'needs-you' ? 'need' : kind === 'failed' ? 'bad' : kind === 'running' ? 'run' : undefined
+  const tone =
+    kind === 'needs-you'
+      ? 'need'
+      : kind === 'failed'
+        ? 'bad'
+        : kind === 'running'
+          ? 'run'
+          : rowEmphasis(status, waits) === 'held'
+            ? 'held'
+            : undefined
   const step = kind === 'running' && status?.kind !== 'checks' ? task.step : null
   // The row says the same word as the phone's ("Working"); the live step it is on is in the tooltip.
   const word = showsStateWord(status) ? t(status.short, status.values) : undefined
@@ -1036,7 +1014,7 @@ const BRANCH_TAIL = 12
 function BranchFact({ branch, worktree }: { branch: string; worktree: boolean }) {
   const cut = branch.length > BRANCH_TAIL * 2 ? branch.length - BRANCH_TAIL : branch.length
   return (
-    <span className="task-branch flex min-w-0 flex-[1_1_0] items-center gap-0.5 overflow-hidden" title={branch}>
+    <span className="task-branch flex min-w-0 flex-[0_1_auto] items-center gap-0.5 overflow-hidden" title={branch}>
       <GitBranch
         size={11}
         className="flex-none"
