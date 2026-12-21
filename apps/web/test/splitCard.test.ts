@@ -24,6 +24,9 @@ vi.mock('../src/workspace/HostProvider', () => ({
 vi.mock('../src/composer/useHostWriteAccess', () => ({
   useHostWriteAccess: () => ({ canWrite: () => true, viewOnly: false }),
 }))
+vi.mock('../src/settings/accountNames', () => ({
+  useAccountLabel: () => (_provider: string, accountId?: string) => (accountId === 'work' ? 'Work' : 'Personal'),
+}))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/Menu', () => ({ Menu: () => null }))
 
@@ -302,6 +305,7 @@ it('shows a part’s goal, and its own model and access where it names them', ()
           access: 'edits',
           model: 'small',
           effort: 'high',
+          namedLogin: { provider: 'claude-code', accountId: 'work' },
         }),
         part({ id: 'web', job: 'Show the ETA on the order page', needs: ['api'] }),
       ],
@@ -309,6 +313,7 @@ it('shows a part’s goal, and its own model and access where it names them', ()
   )
   expect(html).toContain('Goal: The API tests pass')
   expect(html).toContain('small · high')
+  expect(html.match(/Login: Work/g)).toHaveLength(1)
   expect(html).toContain('Allow edits')
   // A part with no goal or choice of its own shows neither.
   expect(html.match(/Goal: /g)).toHaveLength(1)

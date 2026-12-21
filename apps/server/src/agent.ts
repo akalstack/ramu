@@ -1319,6 +1319,10 @@ export class AgentService {
     return this.parts.router.configure(...args)
   }
 
+  waitingSettings(...args: Parameters<FallbackRouter['waitingSettings']>) {
+    return this.parts.router.waitingSettings(...args)
+  }
+
   configureForBulk(...args: Parameters<FallbackRouter['configureForBulk']>) {
     return this.parts.router.configureForBulk(...args)
   }
@@ -1531,8 +1535,11 @@ export class AgentService {
     return storedCostRows(this.db, since, sessions)
   }
 
-  /** agent_models: the host's providers, their current models, and their enabled logins with usage room. */
-  async agentModels(query?: string, taskId?: string) {
+  /**
+   * agent_models: the host's providers, their current models, and their enabled logins with usage room, marking the one
+   * the asking thread is on (`own`).
+   */
+  async agentModels(query?: string, taskId?: string, own?: Pick<AgentSettings, 'provider' | 'accountId'>) {
     const [catalogs, logins] = await Promise.all([
       this.catalog(),
       this.accountLogins?.().catch(() => undefined) ?? Promise.resolve(undefined),
@@ -1549,7 +1556,11 @@ export class AgentService {
         (provider, modelId) => providerAdapter(provider).native?.subagentModel?.(modelId) ?? null,
       ).map((entry) => ({
         ...entry,
-        logins: agentProviderLogins(entry.provider, binaries, readings, { logins, apiKeyLogins }),
+        logins: agentProviderLogins(entry.provider, binaries, readings, {
+          logins,
+          apiKeyLogins,
+          ...(own?.provider === entry.provider ? { current: own.accountId ?? 'default' } : {}),
+        }),
       })),
     }
   }

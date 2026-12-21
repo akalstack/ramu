@@ -5,7 +5,7 @@ import { isGeneratedModelSet, recommendedSets } from '@ramu/shared/providers/mod
 import { isModelListed } from '@ramu/shared/providers/modelVisibility'
 import { effortName, modelStepLabel, providerName } from '@ramu/shared/providers/providers'
 import { defaultOrder } from '@ramu/shared/providers/routing'
-import { ROW_LOGIN_PROBLEMS, isDuplicateRow, rowLoginProblem, withFreeLogin } from '@ramu/shared/providers/fallbackRows'
+import { isDuplicateRow, rowLoginProblem, withFreeLogin } from '@ramu/shared/providers/fallbackRows'
 import { rowsNameLogins } from '@ramu/shared/settingsCompatibility'
 import type {
   AgentProvider,
@@ -42,7 +42,7 @@ import {
 } from '../runtime/modelSets'
 import { useAccountLabel } from '../runtime/accountNames'
 import { useAccountLogins } from '../runtime/useAccountLogins'
-import { AccountRows } from './AccountRows'
+import { LoginRows } from './LoginPicker'
 import { ChoiceRow, Hint, RowLabel } from './SettingRows'
 import { SettingHighlight } from './SettingHighlight'
 import { SheetGroup, SheetOption } from './SheetOptions'
@@ -194,21 +194,17 @@ function FallbackOrder({
             }
           >
             {accounts ? (
-              <AccountRows
+              <LoginRows
                 computerId={computerId}
                 provider={step.provider}
                 model={step.model}
                 accountId={step.accountId}
-                onPick={(accountId) => replace({ ...step, accountId })}
-                fallbackRow={{
-                  onAutomatic: () => {
-                    const { accountId: _account, ...unnamed } = step
-                    replace(unnamed)
-                  },
-                  taken: (accountId) => isDuplicateRow(chain, { ...step, accountId }),
-                  footer: problemOf(step) ? say(ROW_LOGIN_PROBLEMS[problemOf(step)!]) : undefined,
-                  disabled,
+                onChange={(accountId) => {
+                  const { accountId: _account, ...unnamed } = step
+                  replace(accountId ? { ...unnamed, accountId } : unnamed)
                 }}
+                taken={(accountId) => isDuplicateRow(chain, { ...step, accountId })}
+                disabled={disabled}
               />
             ) : null}
           </StepChoices>
@@ -340,6 +336,7 @@ function ModelSets({
             key={set.id}
             value={value}
             setId={set.id}
+            computerId={host.computerId}
             catalogs={catalogs}
             models={models}
             locked={locked}
@@ -356,6 +353,7 @@ function ModelSets({
 function SetEditor({
   value,
   setId,
+  computerId,
   catalogs,
   models,
   locked,
@@ -364,6 +362,7 @@ function SetEditor({
 }: {
   value: ModelPreferences
   setId: string
+  computerId: string
   catalogs: ProviderCatalog[]
   models: PickedModel[]
   locked: boolean
@@ -377,6 +376,14 @@ function SetEditor({
   const [name, setName] = useFollowing(set.name)
   const [editing, setEditing] = useState<string | null>(null)
   const step = set.steps.find((entry) => entry.id === editing)
+  const replaceStep = (next: (typeof set.steps)[number]) =>
+    save(
+      withSetSteps(
+        value,
+        setId,
+        set.steps.map((entry) => (entry.id === next.id ? next : entry)),
+      ),
+    )
   const rename = () => {
     const next = renameModelSet(value, setId, name)
     if (next && name.trim() !== set.name) save(next)
@@ -395,16 +402,20 @@ function SetEditor({
           step={step}
           catalogs={catalogs}
           models={models}
-          onChange={(model, effort) =>
-            save(
-              withSetSteps(
-                value,
-                setId,
-                set.steps.map((entry) => (entry.id === step.id ? setStepFor(model, step, catalogs, effort) : entry)),
-              ),
-            )
-          }
-        />
+          onChange={(model, effort) => replaceStep(setStepFor(model, step, catalogs, effort))}
+        >
+          <LoginRows
+            computerId={computerId}
+            provider={step.provider}
+            model={step.model}
+            accountId={step.accountId}
+            onChange={(accountId) => {
+              const { accountId: _account, ...unnamed } = step
+              replaceStep(accountId ? { ...unnamed, accountId } : unnamed)
+            }}
+            disabled={locked}
+          />
+        </StepChoices>
       </>
     )
   if (automatic)

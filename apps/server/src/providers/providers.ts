@@ -272,7 +272,7 @@ export class ProviderService {
         }
       : previous?.seenAt && now - previous.seenAt < LOGIN_KEPT_MS
         ? { ...previous, at: soon }
-        : { at: soon }
+        : { at: soon, ...(state ? { signedOut: true as const } : {}) }
     this.logins.set(key, known)
     return known
   }
@@ -298,11 +298,12 @@ export class ProviderService {
               )
               hit = this.keepLogin(key, state, hit)
             }
-            if (hit.email || hit.accountKey || hit.apiKey)
+            if (hit.email || hit.accountKey || hit.apiKey || hit.signedOut)
               (result[provider] ??= {})[id] = {
                 ...(hit.email ? { email: hit.email } : {}),
                 ...(hit.accountKey ? { accountKey: hit.accountKey } : {}),
                 ...(hit.apiKey ? { apiKey: true } : {}),
+                ...(hit.signedOut ? { signedOut: true as const } : {}),
               }
           }),
         )

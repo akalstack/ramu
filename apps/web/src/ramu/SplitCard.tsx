@@ -25,6 +25,7 @@ import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { queryInvokerFor } from '../git/hostQuery'
 import { t, useLanguage } from '../i18n'
+import { useAccountLabel } from '../settings/accountNames'
 import { invoke as openOnThisComputer } from '../ipc'
 import { errorText } from '../lib/errors'
 import { Menu } from '../Menu'
@@ -342,6 +343,8 @@ function PartDetails({
   const canStart = !readOnly && single && proposed && !matched && splitState === 'proposed'
   const canSettle = !readOnly && matched
   const startNow = usePartChip(part).startNow
+  const labelAccount = useAccountLabel('mention')
+  const login = part.namedLogin && labelAccount(part.namedLogin.provider, part.namedLogin.accountId)
   const canStartNow = !readOnly && !!startNow && !!part.taskId
   const hasActions = !!part.pullRequest || canEdit || canStop || canOpen || canStart || canSettle || canStartNow
   return (
@@ -355,6 +358,7 @@ function PartDetails({
         {part.model && (
           <span className="min-w-0 truncate">{[part.model, part.effort].filter(Boolean).join(' · ')}</span>
         )}
+        {login && <span className="min-w-0 truncate">{t('Login: {0}', { 0: login })}</span>}
         {part.access && <span>{t(ACCESS_LABELS[part.access])}</span>}
       </div>
       {part.goal && (
