@@ -23,7 +23,7 @@ import { ProviderSetupTerminal } from './models/ProviderSetupTerminal'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { SeparatorOverlay, usePanelRef, type Layout, type PanelSize } from 'react-resizable-panels'
 import { Button } from '@/components/desktop-button'
-import { ChevronDown, PanelLeftClose, PanelLeftOpen, PanelRight } from '@/icons'
+import { ChevronDown, Monitor, PanelLeftClose, PanelLeftOpen, PanelRight } from '@/icons'
 import {
   Fragment,
   useCallback,
@@ -1077,7 +1077,7 @@ function TaskHeader({ starting, tools }: { starting: boolean | 'chat'; tools?: R
     <ThreadMenuArea task={task}>
       {(onContextMenu, menu) => (
         <header
-          className={`task-header [&_button]:[-webkit-app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_.chat-switch-btn:hover_.header-secondary]:text-muted-foreground [&_.header-center]:flex [&_.header-center]:items-center [&_.header-center]:gap-2 [&_.header-center]:flex-1 [&_.header-center]:min-w-0 [&_.header-center]:overflow-hidden [&::after]:[content:''] [&::after]:flex-1 [&_.header-title]:relative [&_.header-title]:top-[-1px] [&_.header-title]:leading-[20px] [&_.header-secondary]:relative [&_.header-secondary]:top-[-1px] [&_.header-secondary]:leading-[20px] [&_.header-meta]:relative [&_.header-meta]:top-[-1px] [&_.header-meta]:leading-[20px] [&_.header-meta]:shrink-0 [&_.header-meta]:max-w-[25%] [&_.header-meta]:overflow-hidden [&_.header-meta]:text-ellipsis [&_.chat-switch-btn]:justify-start [&_.chat-switch-btn]:w-[fit-content] [&_.chat-switch-btn]:max-w-[none] [&_.chat-switch-btn]:flex-initial [&_.chat-switch-btn_.header-title]:flex-initial [&_.chat-switch-btn_.header-title]:min-w-0 [&_.chat-switch-btn_.header-title]:max-w-[none] [&_.chat-switch-btn_.header-title]:text-left [&_.chat-switch-btn_.header-secondary]:flex-initial [&_.chat-switch-btn_.header-secondary]:min-w-0 [&_.chat-switch-btn_.header-secondary]:max-w-[none] [&_.chat-switch-btn_.header-secondary]:text-left [&:has(.workspace-tool-buttons)::after]:hidden [&_.workspace-tool-buttons]:ml-auto [&_.header-center_>_svg]:flex-none [&_.header-center_.chat-switch-btn]:max-w-full [&_.header-center_.chat-switch-btn]:min-w-0 flex-none flex items-center gap-2.5 p-[0_12px_0_16px] [-webkit-app-region:drag] min-w-0 [border-bottom-color:var(--line)] [border-bottom:0] relative h-(--pane-bar-h) bg-transparent [padding-inline:12px] in-[.no-sidebar]:pl-[calc(var(--collapsed-lead)_-_var(--island-gap))]`}
+          className={`task-header [&_button]:[-webkit-app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_.chat-switch-btn:hover_.header-secondary]:text-muted-foreground [&_.header-center]:flex [&_.header-center]:items-center [&_.header-center]:gap-2 [&_.header-center]:flex-1 [&_.header-center]:min-w-0 [&_.header-center]:overflow-hidden [&::after]:[content:''] [&::after]:flex-1    [&_.header-meta]:shrink-0 [&_.header-meta]:max-w-[25%] [&_.header-meta]:overflow-hidden [&_.header-meta]:text-ellipsis [&_.chat-switch-btn]:justify-start [&_.chat-switch-btn]:w-[fit-content] [&_.chat-switch-btn]:max-w-[none] [&_.chat-switch-btn]:flex-initial [&_.chat-switch-btn_.header-title]:flex-initial [&_.chat-switch-btn_.header-title]:min-w-0 [&_.chat-switch-btn_.header-title]:max-w-[none] [&_.chat-switch-btn_.header-title]:text-left [&_.chat-switch-btn_.header-secondary]:flex-initial [&_.chat-switch-btn_.header-secondary]:min-w-0 [&_.chat-switch-btn_.header-secondary]:max-w-[none] [&_.chat-switch-btn_.header-secondary]:text-left [&:has(.workspace-tool-buttons)::after]:hidden [&_.workspace-tool-buttons]:ml-auto [&_.header-center_>_svg]:flex-none [&_.header-center_.chat-switch-btn]:max-w-full [&_.header-center_.chat-switch-btn]:min-w-0 flex-none flex items-center gap-2.5 p-[0_12px_0_16px] [-webkit-app-region:drag] min-w-0 [border-bottom-color:var(--line)] [border-bottom:0] relative h-(--pane-bar-h) bg-transparent [padding-inline:12px] in-[.no-sidebar]:pl-[calc(var(--collapsed-lead)_-_var(--island-gap))]`}
           onContextMenu={onContextMenu}
         >
           <div className="header-center">
@@ -1089,13 +1089,13 @@ function TaskHeader({ starting, tools }: { starting: boolean | 'chat'; tools?: R
               </span>
             )}
             {starting && (
-              <span className="header-title [.chat-switch-btn_&]:min-w-0 [.chat-switch-btn_&]:max-w-[none] font-medium text-body text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap max-w-full cursor-default">
+              <span className="header-title leading-[20px] [.chat-switch-btn_&]:min-w-0 [.chat-switch-btn_&]:max-w-[none] font-medium text-body text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap max-w-full cursor-default">
                 {starting === 'chat' ? t('New chat') : t('New thread')}
               </span>
             )}
             {!starting && isProject && project && ctx && (
               <span
-                className="header-title [.chat-switch-btn_&]:min-w-0 [.chat-switch-btn_&]:max-w-[none] font-medium text-body text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap max-w-full cursor-default"
+                className="header-title leading-[20px] [.chat-switch-btn_&]:min-w-0 [.chat-switch-btn_&]:max-w-[none] font-medium text-body text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap max-w-full cursor-default"
                 title={project.root ?? undefined}
               >
                 {ws.titleOf(ctx)}
@@ -1106,7 +1106,7 @@ function TaskHeader({ starting, tools }: { starting: boolean | 'chat'; tools?: R
                 label={task.title}
                 align="start"
                 items={menu ?? []}
-                className="header-title ghost no-drag h-(--action-size) min-w-0 max-w-full flex-initial justify-start gap-1 rounded-(--radius-s) border-transparent bg-transparent px-2 text-body font-medium text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover [-webkit-app-region:no-drag]"
+                className="header-menu ghost no-drag h-(--action-size) min-w-0 max-w-full flex-initial justify-start gap-1 rounded-(--radius-s) border-transparent bg-transparent px-2 text-body font-medium text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover [-webkit-app-region:no-drag]"
                 icon={
                   <>
                     <span className="min-w-0 truncate">{task.title}</span>
@@ -1122,8 +1122,13 @@ function TaskHeader({ starting, tools }: { starting: boolean | 'chat'; tools?: R
             {task && <NextWaitingButton taskId={task.id} />}
             {task && identity && <IdentityChip identity={identity} className="no-drag [-webkit-app-region:no-drag]" />}
             {computers && computers.computers.length > 1 && host && (
-              <span className="max-w-40 truncate text-caption text-muted-foreground" title={host.name}>
-                {host.name}
+              <span
+                className="flex h-(--action-size) max-w-40 flex-none items-center gap-1.5 text-body text-muted-foreground"
+                title={host.name}
+                data-header-host=""
+              >
+                <Monitor size={14} className="flex-none" aria-hidden="true" />
+                <span className="min-w-0 truncate">{host.name}</span>
               </span>
             )}
           </div>
