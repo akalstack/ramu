@@ -6,15 +6,15 @@ import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { RowButton } from '@/components/row-button'
 import { cn } from 'cn'
 
-/** The shell's list column, which every section's list is drawn into. */
+/** The column a list is drawn into. */
 const ColumnCtx = createContext<HTMLElement | null>(null)
-/** Whether the section around a list is the one on screen. */
+/** Whether the section around this is the one on screen. */
 const ActiveCtx = createContext(true)
 
 /** Whether the section this is in is the one on screen; a section left stays mounted, hidden. */
 export const useSectionActive = () => useContext(ActiveCtx)
 
-/** The list column's element; sections portal their lists into it. */
+/** The column's element; a `SectionList` inside portals its rows into it. */
 export function ListColumnProvider({ column, children }: { column: HTMLElement | null; children: ReactNode }) {
   return <ColumnCtx.Provider value={column}>{children}</ColumnCtx.Provider>
 }
@@ -35,55 +35,15 @@ export function SectionMount({ active, children }: { section: Section; active: b
   )
 }
 
-/**
- * The list column every section shares: its name with actions beside it, an optional primary button and filters, and
- * the list in its own scroll area, so each section keeps its own scroll position.
- */
-export function SectionList({
-  label,
-  title,
-  actions,
-  primary,
-  toolbar,
-  children,
-  footer,
-}: {
-  label: string
-  title?: ReactNode
-  actions?: ReactNode
-  primary?: ReactNode
-  toolbar?: ReactNode
-  children: ReactNode
-  footer?: ReactNode
-}) {
+/** A list drawn into the column around it, in its own scroll area. */
+export function SectionList({ label, children }: { label: string; children: ReactNode }) {
   const column = useContext(ColumnCtx)
-  const active = useContext(ActiveCtx)
   if (!column) return null
   return createPortal(
-    <section
-      aria-label={label}
-      className={cn('section-list min-h-0 min-w-0 flex-1 flex-col', active ? 'flex' : 'hidden')}
-      hidden={!active}
-    >
-      <div className="flex flex-none flex-col gap-1 px-2 pt-0.5 pb-1.5">
-        {(title || actions) && (
-          <div className="@container flex min-h-8 items-center gap-1 pl-2">
-            {/* A control as the title (a picker) truncates its own text; clipping here would cut off its hover fill. */}
-            <h2
-              className={`m-0 min-w-0 flex-1 text-control font-medium text-foreground ${typeof (title ?? label) === 'string' ? 'truncate' : 'flex'}`}
-            >
-              {title ?? label}
-            </h2>
-            {actions && <div className="flex flex-none items-center gap-0.5">{actions}</div>}
-          </div>
-        )}
-        {primary}
-        {toolbar}
-      </div>
-      <OverlayScrollArea className="min-h-0 flex-1">
+    <section aria-label={label} className="section-list flex min-h-0 min-w-0 flex-1 flex-col">
+      <OverlayScrollArea className="mt-2 min-h-0 flex-1">
         <div className="flex flex-col gap-0.5 px-2 pt-0.5 pb-4">{children}</div>
       </OverlayScrollArea>
-      {footer && <div className="flex-none px-2 pb-2">{footer}</div>}
     </section>,
     column,
   )
