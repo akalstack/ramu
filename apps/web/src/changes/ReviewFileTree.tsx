@@ -1,6 +1,7 @@
 import { Check, ChevronDown, ChevronRight } from '@/icons'
 import { useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeFile } from '@ramu/shared/types'
+import { CountBadge } from '@/components/count-badge'
 import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../i18n'
 import { SearchInput } from '../SearchInput'
@@ -125,12 +126,10 @@ export function ReviewFileTree({
           {row.file.path.slice(row.file.path.lastIndexOf('/') + 1)}
         </span>
         {counts.get(row.file.id) ? (
-          <span
-            className="review-tree-count inline-grid h-4 min-w-4 flex-none place-items-center rounded-full bg-hover px-1 text-[length:10px] font-semibold text-muted-foreground"
+          <CountBadge
+            count={counts.get(row.file.id)}
             aria-label={t('{0} comments', { '0': counts.get(row.file.id) })}
-          >
-            {counts.get(row.file.id)}
-          </span>
+          />
         ) : null}
         {viewedFiles.has(row.file.id) && <Check size={13} className="review-tree-viewed" aria-label={t('Viewed')} />}
         {!row.file.binary && row.file.addedLines !== undefined && (

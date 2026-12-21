@@ -23,9 +23,6 @@ export function CommentSourceTag({ comment }: { comment: Pick<PullRequestComment
   )
 }
 
-const TAG =
-  'flex-none rounded-(--radius-chip) px-1.5 shadow-[inset_0_0_0_1px_var(--line)] text-caption text-muted-foreground'
-
 function CommentHead({ comment, actions }: { comment: PullRequestComment; actions?: ReactNode }) {
   return (
     <div className="flex min-w-0 items-center gap-2">
@@ -33,7 +30,7 @@ function CommentHead({ comment, actions }: { comment: PullRequestComment; action
       <span className="min-w-0 truncate text-caption font-semibold text-foreground" title={comment.author ?? undefined}>
         {comment.author ?? t('Someone')}
       </span>
-      {comment.bot && <span className={TAG}>{t('bot')}</span>}
+      {comment.bot && <Pill>{t('bot')}</Pill>}
       <CommentSourceTag comment={comment} />
       {!comment.trusted && <span className="flex-none text-caption text-need">{t('From outside the project')}</span>}
       {comment.createdAt > 0 && (
@@ -211,8 +208,8 @@ export function ReviewThread({
             {where}
           </span>
           <span className="min-w-0 flex-1 truncate text-caption text-(--text-3)">{summary}</span>
-          {thread.outdated && <span className={TAG}>{t('Outdated')}</span>}
-          {thread.resolved && <span className={TAG}>{t('Resolved')}</span>}
+          {thread.outdated && <Pill>{t('Outdated')}</Pill>}
+          {thread.resolved && <Pill>{t('Resolved')}</Pill>}
         </Button>
         {setStatus && thread.resolvable && (
           <Button

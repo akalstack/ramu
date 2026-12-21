@@ -26,10 +26,10 @@ import {
   type PullRequestBadge,
   type PullRequestStateIcon,
 } from '@ramu/shared/pullRequestState'
-import { font, radius, space, useTheme } from '../theme'
+import { font, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { StatusGlyph } from './StatusGlyph'
-import { T, paletteTone } from './ui'
+import { Pill, T, paletteTone } from './ui'
 
 const GLYPHS = {
   open: GitPullRequest,
@@ -117,50 +117,18 @@ const STATE_ICON: Record<PullRequestStateIcon, typeof CircleX> = {
  */
 export function StateBadge({
   state,
-  size = font.caption,
   shrink = false,
 }: {
   state: PullRequestBadge
-  size?: number
   /** Lets the label give way (cut with an ellipsis) beside a title that needs the width. */
   shrink?: boolean
 }) {
   const say = useSay()
-  const { c } = useTheme()
-  const tone = paletteTone(state.tone)
-  const Icon = STATE_ICON[state.icon]
-  const color = c[tone]
-  const wash =
-    state.tone === 'ok'
-      ? c.okWash
-      : state.tone === 'warn'
-        ? c.fill
-        : state.tone === 'bad'
-          ? c.badWash
-          : state.tone === 'accent'
-            ? c.accentWash
-            : c.fill
+  const label = say(state.label, state.values)
   return (
-    <View
-      accessible
-      accessibilityLabel={say(state.label, state.values)}
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 4,
-        paddingHorizontal: 7,
-        paddingVertical: 2,
-        borderRadius: radius.full,
-        backgroundColor: wash,
-        flexShrink: shrink ? 1 : 0,
-        minWidth: 0,
-      }}
-    >
-      <Icon size={size - 1} color={color} strokeWidth={2.2} />
-      <T size={size - 1} weight="600" tone={tone} numberOfLines={1} style={{ flexShrink: 1 }}>
-        {say(state.label, state.values)}
-      </T>
-    </View>
+    <Pill tone={paletteTone(state.tone)} icon={STATE_ICON[state.icon]} shrink={shrink} label={label}>
+      {label}
+    </Pill>
   )
 }
 

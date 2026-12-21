@@ -275,6 +275,12 @@ export interface Task {
   startSettings?: AgentSettings
   /** The login its agent runs or starts on, `default` being the provider's main one. Absent from older hosts. */
   accountId?: string
+  /** The usage limit that keeps a thread whose agent has done nothing yet from starting; absent once it works. */
+  startLimit?: import('../chat/startLimit').StartLimit
+  /** The usage limit that holds a thread with work done; `startLimit` covers one without. */
+  heldAt?: import('../chat/startLimit').StartLimit
+  /** Where a usage limit moved it before its agent did anything, while it is still there. */
+  startMove?: import('../chat/startLimit').StartMove
   /** Unresolved requests from main sessions, including forwarded helper input. */
   inputSummary?: ThreadInputSummary | null
   /** Independent helper work after the parent goes idle. Null means none. */

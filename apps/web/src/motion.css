@@ -22,7 +22,7 @@
   }
 }
 
-/* A running mark breathes: the app's shared pulse. Reduce Motion (system or in-app) leaves it still. The whole glyph
+/* A running mark breathes: the app's shared pulse, held on the wall clock's phase by lib/pulseClock.ts. Reduce Motion (system or in-app) leaves it still. The whole glyph
    fades, opacity only, so the compositor runs it without repainting the window. */
 /* The halo and the drawing share the glyph's one grid cell. The halo spans the drawing's 12 of 14 units (8 inside a
    goal's ring). */

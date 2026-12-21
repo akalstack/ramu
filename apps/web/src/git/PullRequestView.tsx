@@ -39,6 +39,7 @@ import {
 } from '@/icons'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { LoadingLine } from '@/components/loading-line'
+import { Pill } from '@/components/tone'
 import { Button } from '@/components/desktop-button'
 import type { PullRequestAction, PullRequestFeedbackKind, PullRequestSummary, ViewDescriptor } from '@ramu/shared/types'
 import {
@@ -573,11 +574,7 @@ export function PullRequestView({
               <span aria-label={t('into')}>→</span>
               <BranchName name={pr.baseBranch} />
             </span>
-            {pr.fork && (
-              <span className="rounded-(--radius-chip) px-1.5 leading-4 shadow-[inset_0_0_0_1px_var(--line)]">
-                {t('From a fork')}
-              </span>
-            )}
+            {pr.fork && <Pill>{t('From a fork')}</Pill>}
             <span aria-hidden="true">·</span>
             <span className="whitespace-nowrap" title={new Date(pr.updatedAt).toLocaleString()}>
               {t('Updated {0}', { '0': timeAgo(pr.updatedAt) })}

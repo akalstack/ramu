@@ -37,7 +37,7 @@ import { SENT_ROW, sentRowKey, turnRowKey, withStatusRow, type TranscriptRow } f
 import type { FileContext } from '@ramu/shared/types'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useHandler, useSameFields } from '../lib/steadyProps'
-import type { Attachment, AgentEvent } from '@ramu/shared/types'
+import type { Attachment, AgentEvent, AgentSettings } from '@ramu/shared/types'
 import { agentActivityLabel, isTurnThinking, latestCall, turnStartedAt } from '@ramu/shared/chat/agentActivity'
 import { turnOutcome, workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import { useReviewChanges, useReviewShortcut } from './agent/reviewChanges'
@@ -74,6 +74,9 @@ import { outbox, useOutbox, type OutboxItem } from '../composer/outbox'
 import { bridge } from '../ipc'
 import { useHostConnection } from '../workspace/HostProvider'
 import { HostWaitNote, ProviderWaitNote } from '../models/ProviderWait'
+import { LimitMoveRow } from '../models/LimitMove'
+import { useLimitRoute } from '../models/useLimitRoute'
+import { useHasWaitingThreads, WaitingThreadsRow } from './agent/components/WaitingThreads'
 import { ComposerTray } from '../composer/ComposerTray'
 import { ComposerStack } from '../composer/ComposerStack'
 import { TrayStack } from '../composer/TrayStack'
@@ -100,7 +103,7 @@ import { ContinueOnHostDialog } from './agent/components/ContinueOnHostDialog'
 import { AgentsSection } from './agent/components/AgentsSection'
 import { useModelChange } from './agent/hooks/useModelChange'
 import { useJsonDraft } from '../composer/useJsonDraft'
-import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
+import { sameAgentSettings, sameRoute } from '@ramu/shared/chat/settingsChanges'
 import { useTranscriptModel } from './agent/hooks/useTranscriptModel'
 import { nextTurnDate, openingLanded, pageTurnDate, turnDatesOf, turnSequences } from './agent/lib/derive'
 import { outboxFullError, visibleText } from './agent/lib/messages'
@@ -136,6 +139,7 @@ import { useInSummary } from '../workspace/summarySlot'
 import { AgentHeader } from './agent/components/AgentHeader'
 import { ContinueChatDialog } from './agent/components/ContinueChatDialog'
 import { NEW_CHAT } from '../workspace/workspaceModel'
+import { openedChatOn } from '../chat/newChat'
 import { notify } from '@/components/app-toaster'
 import { MergeBackDialog } from './agent/components/MergeBackDialog'
 import { StartThreadDialog } from './agent/components/StartThreadDialog'
@@ -709,6 +713,21 @@ export const AgentView = memo(function AgentView({
     // automatic resume uses it.
     applyNow: busyAgent || !!providerWait,
   })
+  // A model or login picked while a limit holds the chat takes along the held threads ticked beside its limit line.
+  const followLimitMove = useRef<((next: AgentSettings) => void) | null>(null)
+  const pickSettings = (next: AgentSettings) => {
+    const now = session?.settings
+    if (now && !sameRoute(now, next)) followLimitMove.current?.(next)
+    changeSettings(next)
+  }
+  const atLimit = !!providerWait && !providerWait.network && !!session && !session.parentId
+  const limitRoute = useLimitRoute(
+    atLimit ? view.sessionId : null,
+    [session?.settings.provider, session?.settings.model, session?.settings.accountId, providerWait?.retryAt].join(),
+  )
+  // Threads held with the chat go along with its own move, offered on its line.
+  const movedWith = atLimit && !viewOnly ? session.settings : undefined
+  const waiting = useHasWaitingThreads(host.id, session && !session.parentId ? session.taskId : '', movedWith)
   const context = useContextUsage(view.sessionId)
   const plan = useMemo(
     () =>
@@ -780,6 +799,7 @@ export const AgentView = memo(function AgentView({
   const draftIntoNewChat = (text: string) => {
     const project = inChat ? NEW_CHAT : (ws.task(session?.taskId ?? '')?.projectId ?? NO_PROJECT)
     saveDraft(draftKey.newChat(project), text, draftStore(host.id))
+    if (inChat) openedChatOn(host.id)
     ws.newTask(project)
   }
   const quoteIntoNewChat = (text: string) => draftIntoNewChat(withQuote('', text))
@@ -1802,6 +1822,7 @@ export const AgentView = memo(function AgentView({
                     !!computerActivity.session ||
                     !!computerActivity.device ||
                     providerWait ||
+                    waiting ||
                     liveGoal ||
                     queueTray.rows.length > 0 ||
                     trayPending.length > 0 ||
@@ -1824,7 +1845,24 @@ export const AgentView = memo(function AgentView({
                           <RecordingNote taskId={session.taskId} recording={recording} readOnly={viewOnly} />
                         )}
                         {providerWait && (
-                          <ProviderWaitNote retry={limitRetry} autoResume={autoResume} readOnly={viewOnly} />
+                          <ProviderWaitNote
+                            retry={limitRetry}
+                            autoResume={autoResume}
+                            readOnly={viewOnly}
+                            noFallback={limitRoute?.noFallback}
+                          />
+                        )}
+                        {providerWait && !providerWait.network && session && !session.parentId && (
+                          <LimitMoveRow
+                            taskId={session.taskId}
+                            settings={session.settings}
+                            route={limitRoute}
+                            readOnly={viewOnly}
+                            follow={followLimitMove}
+                          />
+                        )}
+                        {waiting && session && (
+                          <WaitingThreadsRow taskId={session.taskId} movedWith={movedWith} readOnly={viewOnly} />
                         )}
                         {/* One row of chips; what needs the person stays a full row above. */}
                         <TrayStack>
@@ -1955,7 +1993,6 @@ export const AgentView = memo(function AgentView({
                                   // At a limit the note above the message box holds Auto-resume; offered here too, it was
                                   // one choice in three places.
                                   autoResume={providerWait ? undefined : autoResume}
-                                  onSession={setSession}
                                 />
                               )}
                               {contentAttachments.map((attachment) => (
@@ -2005,7 +2042,7 @@ export const AgentView = memo(function AgentView({
                                 // A change the host still holds is the person's choice, so the picker keeps naming it.
                                 settings={pendingSettings ?? heldSettings ?? session.settings}
                                 current={session.settings}
-                                onChange={changeSettings}
+                                onChange={pickSettings}
                                 disabled={viewOnly}
                                 running={working}
                                 trailing={<ContextMeter context={context} />}

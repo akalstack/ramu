@@ -1,9 +1,16 @@
 import { DragHandle } from '@/components/drag-handle'
-import { SettingsField, SettingTitleHosts, useSettingsInvoke } from './SettingsScope'
+import { SettingsField, SettingsScopeContext, SettingTitleHosts, useSettingsInvoke } from './SettingsScope'
 import { useSettingsField } from './settingsField'
 import { notifyError } from '../chat/Notifications'
 import { rowsNameLogins } from '@ramu/shared/settingsCompatibility'
-import { MAX_FALLBACKS, isDuplicateRow, nextFallbackRow, withFreeLogin } from '@ramu/shared/providers/fallbackRows'
+import {
+  MAX_FALLBACKS,
+  fallbackRowLine,
+  isDuplicateRow,
+  nextFallbackRow,
+  noFallbackText,
+  withFreeLogin,
+} from '@ramu/shared/providers/fallbackRows'
 import { LoginPicker } from '../models/LoginPicker'
 import { SettingsGroupTitle, SettingsRow, SettingsTitle } from '@/components/settings-row'
 import { limitChoiceOf, limitChoiceSwitches } from '@ramu/shared/chat/limitPolicy'
@@ -29,7 +36,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { useEffect, useState, type ComponentProps, type ReactNode } from 'react'
+import { useContext, useEffect, useState, type ComponentProps, type ReactNode } from 'react'
 import type {
   AdvisorPreferences,
   PullRequestReviewPreferences,
@@ -46,9 +53,11 @@ import { effortDisplayName, useModelSets } from '../models/ModelSets'
 import { missingModelOption, modelOption } from '../models/modelOptions'
 import { Combobox } from '@/components/combobox'
 import { useModelLimits } from './modelLimits'
-import { limitLines, usageTone, useAccountUsage, useUsage } from './Usage'
+import { limitLines, usageTone, useAccountLogins, useAccountUsage, useUsage } from './Usage'
 import { usageLeftPercent } from '@ramu/shared/usage/presentation'
-import { defaultOrder } from '@ramu/shared/providers/routing'
+import { defaultOrder, fallbackRowStates, noFallbackOf, type FallbackRowState } from '@ramu/shared/providers/routing'
+import { resumeTime } from '../models/limitCopy'
+import { useHost } from '../workspace/HostProvider'
 
 const newId = () => crypto.randomUUID()
 
@@ -220,6 +229,18 @@ function StepLogin({
   )
 }
 
+/** What a row can do now. A login that is off or never taken says so under its picker, with what to do (`explained`). */
+function RowState({ row, explained }: { row: FallbackRowState | undefined; explained: boolean }) {
+  useLanguage()
+  if (!row || (explained && (row.state === 'subscription' || row.state === 'off'))) return null
+  const line = fallbackRowLine(row, row.state === 'limited' && row.until ? resumeTime(row.until) : null)
+  return (
+    <span className={`text-caption ${row.state === 'ready' ? 'text-muted-foreground' : 'text-need'}`} data-row-state="">
+      {t(line.text, line.values)}
+    </span>
+  )
+}
+
 /** Models ranked best first: chats use the highest one with room. */
 function OrderEditor({
   title,
@@ -228,7 +249,9 @@ function OrderEditor({
   onChange,
   onCopy,
   disabled,
+  switchAt,
 }: {
+  switchAt: SwitchThreshold
   title: string
   /** The setting this order is, so its title shows where it stands on each host. */
   setting: string
@@ -244,7 +267,24 @@ function OrderEditor({
   const field = useSettingsField()
   // A host from before rows named a login would drop the choice, so it is not offered there.
   const accounts = !field || rowsNameLogins(field.schema)
-  const readings = useAccountUsage(chain.some((step) => step.accountId))
+  const readings = useAccountUsage()
+  const logins = useAccountLogins()
+  const { id: hostId } = useHost()
+  const scope = useContext(SettingsScopeContext)
+  // Usage and logins are read from the window's own host, so rows edited on another one say nothing about theirs.
+  const states =
+    catalogs.length && (!scope || scope.primaryId === hostId)
+      ? fallbackRowStates(chain, {
+          usage: readings.length ? readings : usage,
+          logins,
+          configuration: config,
+          catalogs,
+          switchAt,
+        })
+      : null
+  // A login's kind is not known until the host has said.
+  const settled = Object.keys(logins).length > 0 || !chain.some((step) => step.accountId)
+  const none = states && settled && !disabled ? noFallbackOf(states) : null
   const replace = (next: FallbackStep) => {
     const free = withFreeLogin(chain, next, config)
     if (free) onChange(chain.map((entry) => (entry.id === free.id ? free : entry)))
@@ -293,7 +333,19 @@ function OrderEditor({
           </Button>
         )}
       </header>
-      {chain.length < 2 && (
+      {none && (
+        <div role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-need">
+          <span className="min-w-0 flex-1">
+            {t(noFallbackText(none))} {t('A thread at its limit waits for the reset.')}
+          </span>
+          {nextRow && (
+            <Button variant="secondary" size="xs" onClick={add}>
+              {t('Add a model')}
+            </Button>
+          )}
+        </div>
+      )}
+      {!none && chain.length < 2 && (
         <p className="muted text-muted-foreground small text-caption fallback-empty m-0">
           {t('Add at least two models. With one, the thread waits at the limit.')}
         </p>
@@ -321,6 +373,7 @@ function OrderEditor({
                     onChange={replace}
                   />
                 )}
+                <RowState row={states?.[index]} explained={accounts} />
               </div>
               <UsageHint
                 provider={step.provider}
@@ -428,6 +481,7 @@ export function FallbackSettings({
           setting="fallback.order"
           disabled={busy || off}
           chain={fallback.order ?? defaultOrder(catalogs)}
+          switchAt={fallback.switchAt}
           onChange={(order) => set({ order })}
         />
       </SettingsField>

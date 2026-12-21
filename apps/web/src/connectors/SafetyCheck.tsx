@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { RefreshCw, ShieldAlert, ShieldCheck, ShieldQuestion } from '@/icons'
 import type { RamuMethods } from '@ramu/shared/api'
 import type { ToolAudit, ToolAuditCategory } from '@ramu/shared/toolAudit'
+import { Pill } from '@/components/tone'
 import { Button } from '@/components/desktop-button'
 import { cn } from 'cn'
 import { t, useLanguage } from '../i18n'
@@ -126,11 +127,7 @@ export function SafetyCheck({
                     {finding.severity === 'high' ? t('High') : finding.severity === 'medium' ? t('Medium') : t('Low')}
                   </span>
                   <span className="min-w-0 text-muted-foreground">
-                    {finding.category && (
-                      <span className="mr-1 rounded-(--radius-s) bg-hover px-1 text-micro text-muted-foreground">
-                        {t(CATEGORY[finding.category])}
-                      </span>
-                    )}
+                    {finding.category && <Pill className="mr-1 align-middle">{t(CATEGORY[finding.category])}</Pill>}
                     {finding.where && (
                       <code className="mr-1 font-mono text-micro text-muted-foreground">{finding.where}</code>
                     )}

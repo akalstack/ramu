@@ -16,6 +16,7 @@ import { Button } from '@/components/desktop-button'
 import { effortDisplayName, modelDisplayName, useModelSets } from '../models/ModelSets'
 import { useAppSettings } from '../settings/AppSettings'
 import { invoke } from '../ipc'
+import { ownHostId } from '../hosts'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import {
@@ -31,6 +32,7 @@ import {
 import { ModelSetup } from './ModelSetup'
 import { AgentsStep, ChatStep, FinishStep, ProjectsStep, StepList, stepName } from './OnboardingSteps'
 import { beginChat } from '../chat/beginChat'
+import { chatSentOn } from '../chat/newChat'
 import { deviceStorage } from '../deviceStorage'
 import { CHATS_FOLDED_KEY } from '../navigation/SidebarChats'
 import { useWorkspace } from '../workspace/workspace'
@@ -215,6 +217,7 @@ export function Onboarding() {
         settings: models.initialSettings,
         messageId: crypto.randomUUID(),
       })
+      chatSentOn(ownHostId())
       // The chat is behind this dialog: the sidebar shows it under Chats, even if that was folded before.
       deviceStorage.removeItem(CHATS_FOLDED_KEY)
       await stepDone()

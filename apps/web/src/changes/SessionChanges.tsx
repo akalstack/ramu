@@ -11,7 +11,7 @@ import { LineStats } from '../git/LineStats'
 import { openReview } from '../git/reviews'
 import { VirtualList } from '../lib/VirtualList'
 import { FilePath } from './FilePath'
-import { DISCUSSION_COUNT_CLASS } from './styles'
+import { CountBadge } from '@/components/count-badge'
 
 /**
  * The files a turn (or one part of it, between steers) changed, as one card however many reviews it recorded: each file
@@ -57,11 +57,7 @@ export const TurnChanges = memo(function TurnChanges({ reviews }: { reviews: Cha
         />
         <LineStats files={[stats(file)]} />
         {file.binary && <span className="muted text-muted-foreground small text-caption">{t('Binary')}</span>}
-        {open > 0 && (
-          <span className={DISCUSSION_COUNT_CLASS} title={t('Open discussions')}>
-            {open}
-          </span>
-        )}
+        <CountBadge count={open} title={t('Open discussions')} />
       </Button>
     )
   }

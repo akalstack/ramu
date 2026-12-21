@@ -16,7 +16,7 @@ import {
   TerminalSquare,
 } from '../icons'
 import { Glass } from './Glass'
-import { IconButton, T, tap, type Icon } from './ui'
+import { IconButton, Pill, T, tap, type Icon } from './ui'
 import { TOUCH_TARGET, font, radius, useTheme } from '../theme'
 import { DEFAULT_RAIL } from '../runtime/terminalKeys'
 import { useSay } from '../i18n'
@@ -147,25 +147,15 @@ export function TerminalDock({
                 {workspace}
               </T>
               {kind ? (
-                <View
-                  style={{
-                    paddingHorizontal: 6,
-                    height: 16,
-                    borderRadius: radius.full,
-                    backgroundColor: c.fill,
-                    justifyContent: 'center',
-                  }}
-                >
-                  <T size={font.micro} weight="600" tone="text2" numberOfLines={1}>
-                    {detail
-                      ? `${say('Worktree')} · ${detail}`
-                      : kind === 'project'
-                        ? say('Project')
-                        : kind === 'worktree'
-                          ? say('Worktree')
-                          : say('Thread')}
-                  </T>
-                </View>
+                <Pill>
+                  {detail
+                    ? `${say('Worktree')} · ${detail}`
+                    : kind === 'project'
+                      ? say('Project')
+                      : kind === 'worktree'
+                        ? say('Worktree')
+                        : say('Thread')}
+                </Pill>
               ) : null}
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>

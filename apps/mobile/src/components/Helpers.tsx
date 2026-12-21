@@ -28,31 +28,19 @@ import { formatDuration } from '../runtime/turns'
 import { ProviderIcon } from './Logos'
 import { StatusGlyph } from './StatusGlyph'
 import { Markdown } from './Markdown'
-import { Button, Card, Divider, T, iconRowDivider, tap } from './ui'
+import { Button, Card, Divider, Pill, T, iconRowDivider, tap } from './ui'
 import { ActivityText, Collapse, Disclosure } from './Motion'
 
 type Helper = Extract<TranscriptItem, { kind: 'agents' }>['agents'][number]
 /** What a helper is, beside its name: Sub-agent · Explore, Command (as on the desktop). */
 export function RoleTag({ task }: { task: Pick<AgentTask, 'taskType' | 'agentType'> }) {
-  const { c } = useTheme()
   const { language } = useStore()
   const { label, detail } = helperRole(task)
   return (
-    <View
-      style={{
-        maxWidth: '100%',
-        flexShrink: 1,
-        backgroundColor: c.fill,
-        borderRadius: radius.s,
-        paddingHorizontal: 6,
-        paddingVertical: 1,
-      }}
-    >
-      <T size={font.caption} tone="text2" numberOfLines={1}>
-        {translate(language, label)}
-        {detail ? ` · ${translate(language, detail)}` : ''}
-      </T>
-    </View>
+    <Pill>
+      {translate(language, label)}
+      {detail ? ` · ${translate(language, detail)}` : ''}
+    </Pill>
   )
 }
 

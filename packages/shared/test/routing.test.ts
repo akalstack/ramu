@@ -11,7 +11,12 @@ import {
 import {
   accountKey,
   defaultOrder,
+  fallbackRowState,
+  fallbackRowStates,
+  noFallbackOf,
   isOver,
+  limitChoice,
+  limitedLast,
   loginPeak,
   nearLimit,
   nearestEffort,
@@ -523,5 +528,168 @@ describe('the usage a picker shows for a provider', () => {
     // The default login turned off: the picker reads the login a thread moves to.
     const off = { 'claude-code': { ...config['claude-code']!, defaultAccountEnabled: false } } as ProviderConfiguration
     expect(loginPeak(usage, 'claude-code', 'default', off, now)?.usedPercent).toBe(20)
+  })
+})
+
+describe('the choice offered at a limit', () => {
+  const configuration: ProviderConfiguration = {
+    'claude-code': { binary: '', accounts: [{ id: 'work', name: 'Work' }] },
+    codex: { binary: '', accounts: [{ id: 'team', name: 'Team' }] },
+  }
+  const full = (provider: UsageReading['provider'], accountId = 'default') =>
+    reading({ provider, accountId, usedPercent: 100, status: 'limited', resetsAt: NOW + 1000 })
+  const chat = { provider: 'claude-code' as const, model: 'claude-opus', effort: 'high' as const }
+  const offer = (
+    order: FallbackStep[],
+    usage: UsageReading[],
+    extra: Partial<Parameters<typeof limitChoice>[2]> = {},
+  ) =>
+    limitChoice(chat, order, {
+      usage,
+      accounts: { configuration, usage },
+      catalogs,
+      switchAt: null,
+      now: NOW,
+      ...extra,
+    })
+  const claudeFirst = [step('claude-code', 'claude-opus'), step('codex', 'gpt-sol')]
+
+  it('follows the order, with a row of the chat’s own provider meaning its own model on another login', () => {
+    const usage = [full('claude-code')]
+    expect(offer(claudeFirst, usage)).toMatchObject({ model: 'claude-opus', effort: 'high', accountId: 'work' })
+    expect(offer(claudeFirst.toReversed(), usage)).toMatchObject({ provider: 'codex', accountId: 'default' })
+    // The chat has tried its own row already, which says nothing about another login.
+    expect(offer(claudeFirst, usage, { attempted: new Set(['claude-code:claude-opus']) })).toMatchObject({
+      accountId: 'work',
+    })
+  })
+
+  it('offers a row naming another subscription login, and an API-key login before any row', () => {
+    const pinned = [{ ...step('codex', 'gpt-sol'), accountId: 'team' }]
+    expect(offer(pinned, [full('claude-code')])).toMatchObject({ provider: 'codex', accountId: 'team' })
+    expect(
+      offer(claudeFirst.toReversed(), [full('claude-code')], { apiKeyLogins: new Set(['claude-code:work']) }),
+    ).toMatchObject({ provider: 'claude-code', accountId: 'work' })
+  })
+
+  it('skips what is full, signed out or blocked, down to nothing', () => {
+    const usage = [full('claude-code'), full('codex')]
+    expect(offer(claudeFirst, usage, { signedOut: new Set(['claude-code:work']) })).toMatchObject({ accountId: 'team' })
+    expect(offer(claudeFirst, [...usage, full('claude-code', 'work')], { blocked: new Set(['codex']) })).toBeNull()
+  })
+
+  it('keeps picker rows in order with those at their limit last, and a full provider after the others', () => {
+    const rows = [
+      { provider: 'claude-code' as const, id: 'opus' },
+      { provider: 'claude-code' as const, id: 'sonnet' },
+      { provider: 'codex' as const, id: 'gpt' },
+    ]
+    const ids = (...limited: string[]) => limitedLast(rows, (row) => limited.includes(row.id)).map((row) => row.id)
+    expect(ids()).toEqual(['opus', 'sonnet', 'gpt'])
+    expect(ids('opus')).toEqual(['sonnet', 'opus', 'gpt'])
+    expect(ids('opus', 'sonnet')).toEqual(['gpt', 'opus', 'sonnet'])
+  })
+})
+
+describe('what each row of the fallback order can do now', () => {
+  const config: ProviderConfiguration = {
+    'claude-code': {
+      binary: '',
+      accounts: [
+        { id: 'work', name: 'Work' },
+        { id: 'old', name: 'Old', enabled: false },
+      ],
+    },
+  }
+  const offered: ProviderCatalog[] = [
+    { provider: 'claude-code', models: [model('claude-code', 'opus', { isDefault: true })] },
+    { provider: 'codex', models: [model('codex', 'gpt', { isDefault: true })] },
+  ]
+  const row = (provider: FallbackStep['provider'], id: string, accountId?: string): FallbackStep => ({
+    id: `${id}@${accountId}`,
+    provider,
+    model: id,
+    effort: null,
+    ...(accountId ? { accountId } : {}),
+  })
+  const full = (provider: UsageReading['provider'], usedPercent = 100, accountId?: string): UsageReading => ({
+    provider,
+    ...(accountId ? { accountId } : {}),
+    window: 'five_hour',
+    usedPercent,
+    status: usedPercent >= 100 ? 'limited' : 'ok',
+    source: 'notice',
+    updatedAt: NOW,
+    resetsAt: NOW + 1000,
+  })
+  const states = (order: FallbackStep[], extra: Partial<Parameters<typeof fallbackRowStates>[1]> = {}) =>
+    fallbackRowStates(order, {
+      usage: [],
+      catalogs: offered,
+      configuration: config,
+      logins: {},
+      switchAt: null,
+      now: NOW,
+      ...extra,
+    })
+
+  it('is ready, at its limit until its reset, or skipped with why', () => {
+    const rows = [
+      row('claude-code', 'opus'),
+      row('codex', 'gpt'),
+      row('claude-code', 'opus', 'work'),
+      row('claude-code', 'opus', 'old'),
+      row('codex', 'gone'),
+    ]
+    expect(states(rows, { usage: [full('codex')] }).map((each) => each.state)).toEqual([
+      'ready',
+      'limited',
+      'subscription',
+      'off',
+      'unavailable',
+    ])
+    expect(states([row('codex', 'gpt')], { usage: [full('codex')] })).toEqual([{ state: 'limited', until: NOW + 1000 }])
+    expect(states([row('codex', 'gpt')], { usage: [full('codex', 92)], switchAt: 90 })).toEqual([
+      { state: 'limited', until: NOW + 1000, near: true },
+    ])
+  })
+
+  it('says a login is signed out, and takes one that runs on an API key', () => {
+    const signedOut = { codex: { default: { signedOut: true as const } } }
+    expect(states([row('codex', 'gpt'), row('codex', 'gpt', 'default')], { logins: signedOut })).toEqual([
+      { state: 'signed-out' },
+      { state: 'signed-out' },
+    ])
+    expect(
+      states([row('claude-code', 'opus', 'work')], { logins: { 'claude-code': { work: { apiKey: true } } } })[0]!.state,
+    ).toBe('ready')
+  })
+
+  it('knows the row the thread runs on from the ones it could move to', () => {
+    const context = {
+      usage: [],
+      catalogs: offered,
+      switchAt: null,
+      now: NOW,
+      accounts: { configuration: config, usage: [full('claude-code')] },
+      from: { provider: 'claude-code' as const, model: 'opus', accountId: 'default' },
+      attempted: new Set(['claude-code:opus']),
+    }
+    expect(fallbackRowState(row('claude-code', 'opus'), context)).toEqual({ state: 'current' })
+    expect(fallbackRowState(row('claude-code', 'opus', 'default'), context)).toEqual({ state: 'current' })
+  })
+
+  it('comes to one reason when none can take over', () => {
+    const why = (...rows: Parameters<typeof noFallbackOf>[0][number]['state'][]) =>
+      noFallbackOf(rows.map((state) => ({ state })))
+    expect(why('current', 'ready', 'limited')).toBeNull()
+    expect(why()).toBe('empty')
+    expect(why('current')).toBe('empty')
+    expect(why('current', 'limited', 'signed-out')).toBe('limited')
+    expect(why('current', 'subscription', 'subscription')).toBe('subscription')
+    expect(why('current', 'signed-out')).toBe('signed-out')
+    expect(why('off')).toBe('off')
+    expect(why('unavailable')).toBe('unavailable')
+    expect(why('off', 'subscription')).toBe('mixed')
   })
 })
