@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Alert, View } from 'react-native'
 import { displayName } from '@ramu/shared/browseCatalog'
 import { claudeCodeAvailability, type ClaudeCodeInstalledPlugin } from '@ramu/shared/claudeCodePlugins'
+import { pluginLabel, shownOrigin, versionText } from '@ramu/shared/pluginOrigin'
 import { shareAsk, type ReviewAsk } from '@ramu/shared/pluginReviews'
 import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
 import { useSay } from '../i18n'
@@ -12,6 +13,7 @@ import { ExtensionIcon } from './ExtensionIcon'
 import { ActionError } from './Screen'
 import { RowLabel } from './SettingRows'
 import { SheetGroup, SheetOption } from './SheetOptions'
+import { TrustPill } from './TrustPill'
 import { Button, Row, T, Toggle } from './ui'
 
 const PART_ROWS = [
@@ -96,20 +98,24 @@ export function ClaudeCodeDetailBody({
       ],
     )
   const frozen = !canAdminister || busy
+  const origin = shownOrigin(plugin.origin, plugin.id)
+  const label = pluginLabel('community', origin)
   return (
     <View style={{ paddingBottom: space.l }}>
       <View style={{ paddingHorizontal: space.l, gap: space.s }}>
         <View style={{ flexDirection: 'row', gap: space.m }}>
           <ExtensionIcon name={plugin.name} size={44} />
-          <View style={{ flex: 1, gap: 4 }}>
+          <View style={{ flex: 1, gap: 4, alignItems: 'flex-start' }}>
+            <TrustPill trust="community" origin={origin} />
             <T size={font.caption} tone="text2">
-              {[plugin.marketplace, plugin.version ? say('Version {0}', { 0: plugin.version }) : '']
-                .filter(Boolean)
-                .join(' · ')}
+              {versionText(say, plugin.version, plugin.commit)}
             </T>
           </View>
         </View>
         {plugin.description ? <T>{plugin.description}</T> : null}
+        <T size={font.caption} tone="text2">
+          {say(label.help, label.values)}
+        </T>
       </View>
       {error ? (
         <ActionError size={font.caption} style={{ paddingHorizontal: space.l, paddingTop: space.s }}>

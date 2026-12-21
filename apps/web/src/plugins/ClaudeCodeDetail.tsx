@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { displayName } from '@ramu/shared/browseCatalog'
 import { claudeCodeAvailability, type ClaudeCodeInstalledPlugin } from '@ramu/shared/claudeCodePlugins'
+import { pluginLabel, shownOrigin, versionText } from '@ramu/shared/pluginOrigin'
 import { shareAsk, type PluginReviews, type ReviewAsk } from '@ramu/shared/pluginReviews'
 import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
 import { Button } from '@/components/desktop-button'
@@ -9,6 +10,7 @@ import { Dialog } from '../Menu'
 import { useHost } from '../workspace/HostProvider'
 import { errorText } from '../lib/errors'
 import { t, useLanguage } from '../i18n'
+import { TrustBadge } from './TrustBadge'
 import { ExtensionIcon } from '../connectors/parts'
 
 /** How each kind of Claude Code part reaches the other providers, as the detail lists it. */
@@ -110,6 +112,8 @@ export function ClaudeCodeDetail({
     return counts.join(' · ') || t('On')
   }
   const on = plugin.enabled !== false
+  const origin = shownOrigin(plugin.origin, plugin.id)
+  const label = pluginLabel('community', origin)
   return (
     <Dialog
       title={displayName(plugin.name)}
@@ -130,11 +134,14 @@ export function ClaudeCodeDetail({
         <div className="flex min-w-0 items-start gap-3">
           <ExtensionIcon name={plugin.name} size={44} />
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <span className="text-caption text-muted-foreground">
-              {plugin.marketplace}
-              {plugin.version ? ` · ${t('Version {0}', { 0: plugin.version })}` : ''}
-            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <TrustBadge trust="community" origin={origin} />
+              <span className="text-caption text-muted-foreground">
+                {versionText(t, plugin.version, plugin.commit)}
+              </span>
+            </div>
             {plugin.description && <p className="m-0 text-control text-foreground">{plugin.description}</p>}
+            <p className="m-0 text-caption text-muted-foreground">{t(label.help, label.values)}</p>
           </div>
         </div>
         <div className="flex min-h-9 items-center justify-between gap-3 rounded-(--radius-s) bg-fill px-3 py-1">

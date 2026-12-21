@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs'
 import { readdir, readFile, realpath } from 'node:fs/promises'
 import { isAbsolute, join, relative } from 'node:path'
 import { z } from 'zod'
+import { marketplaceOrigin, marketplaceSourceText, type PluginOrigin } from '@ramu/shared/pluginOrigin'
 import { PLUGIN_NAME, readMcpServers, type InstalledPlugin } from '@ramu/shared/plugins'
 import {
   MIRROR_PROVIDERS,
@@ -37,6 +38,7 @@ const installedFile = z.object({
       z.object({
         scope: z.string().optional(),
         version: z.string().optional(),
+        gitCommitSha: z.string().optional(),
         installPath: z.string().optional(),
         projectPath: z.string().optional(),
       }),
@@ -52,6 +54,7 @@ const marketplacesFile = z.record(
         repo: z.string().optional(),
         url: z.string().optional(),
         path: z.string().optional(),
+        ref: z.unknown().optional(),
       })
       .partial(),
     installLocation: z.string().optional(),
@@ -105,9 +108,39 @@ export async function readPluginParts(
   }
 }
 
-/** The text a marketplace was added from. */
-const sourceText = (source: z.infer<typeof marketplacesFile>[string]['source']) =>
-  source.repo ?? source.url ?? source.path ?? source.source ?? ''
+const COMMIT = /^[0-9a-f]{40}$/
+type InstalledEntry = z.infer<typeof installedFile>['plugins'][string][number]
+
+/** The login's own copy speaks for a plugin that single projects have too. */
+const mainEntry = (entries: InstalledEntry[] | undefined) =>
+  entries?.find((entry) => (entry.scope ?? 'user') === 'user') ?? entries?.[0]
+
+const commitOf = (entry: InstalledEntry) =>
+  entry.gitCommitSha && COMMIT.test(entry.gitCommitSha) ? entry.gitCommitSha : undefined
+
+const marketplaceOf = (id: string) => id.slice(id.lastIndexOf('@') + 1)
+
+/** Where each marketplace the login knows really is, by the name it was added under. */
+export async function claudeCodeOrigins(configDir: string): Promise<(id: string) => PluginOrigin | undefined> {
+  const known = marketplacesFile.safeParse(await readJson(join(configDir, 'plugins', 'known_marketplaces.json')))
+  const origins = new Map(
+    Object.entries(known.success ? known.data : {}).map(([name, { source }]) => [
+      name,
+      marketplaceOrigin(name, source),
+    ]),
+  )
+  return (id) => origins.get(marketplaceOf(id))
+}
+
+/** What Claude Code recorded about a plugin it installed, beside its files: its version, commit and origin. */
+export async function claudeCodeFacts(
+  configDir: string,
+  id: string,
+): Promise<{ version?: string; commit?: string; origin?: PluginOrigin }> {
+  const read = installedFile.safeParse(await readJson(join(configDir, 'plugins', 'installed_plugins.json')))
+  const entry = read.success ? mainEntry(read.data.plugins[id]) : undefined
+  return { version: entry?.version, commit: entry && commitOf(entry), origin: (await claudeCodeOrigins(configDir))(id) }
+}
 
 /** Where Claude Code reads the settings an organisation puts on this computer. */
 const MANAGED_SETTINGS =
@@ -169,6 +202,7 @@ export async function readClaudeCodePlugins(
   const base = join(configDir, 'plugins')
   const installedRaw = installedFile.safeParse(await readJson(join(base, 'installed_plugins.json')))
   const known = marketplacesFile.safeParse(await readJson(join(base, 'known_marketplaces.json')))
+  const originOf = await claudeCodeOrigins(configDir)
   const settings = enabledIn.safeParse(await readJson(join(configDir, 'settings.json')))
   const managed = await managedPlugins(managedSettings)
   const enabledPlugins = settings.success ? (settings.data.enabledPlugins ?? {}) : {}
@@ -176,8 +210,7 @@ export async function readClaudeCodePlugins(
   const installedIds = new Set<string>()
   const installed = await Promise.all(
     Object.entries(installedRaw.success ? installedRaw.data.plugins : {}).flatMap(([id, entries]) => {
-      // The login's own copy speaks for a plugin that single projects have too.
-      const entry = entries.find((candidate) => (candidate.scope ?? 'user') === 'user') ?? entries[0]
+      const entry = mainEntry(entries)
       const at = id.lastIndexOf('@')
       if (!entry || at < 1) return []
       installedIds.add(id)
@@ -207,6 +240,8 @@ export async function readClaudeCodePlugins(
             name: claudeCodeName(id),
             marketplace: id.slice(at + 1),
             version: entry.version ?? '',
+            commit: commitOf(entry),
+            origin: originOf(id),
             description: parsed?.success ? (parsed.data.description ?? null) : null,
             scope: entry.scope ?? 'user',
             enabled: id in enabledPlugins ? enabledPlugins[id]! : null,
@@ -241,7 +276,12 @@ export async function readClaudeCodePlugins(
           command: claudeCodeCommand(['plugin', 'install', id]),
         }
       })
-      return { name, source: sourceText(entry.source), plugins }
+      return {
+        name,
+        source: marketplaceSourceText(entry.source),
+        origin: marketplaceOrigin(name, entry.source),
+        plugins,
+      }
     }),
   )
   return {
@@ -281,7 +321,7 @@ export function runClaudeCode(
 export async function claudeCodeFolder(configDir: string, id: string): Promise<string | null> {
   const installedRaw = installedFile.safeParse(await readJson(join(configDir, 'plugins', 'installed_plugins.json')))
   const entries = installedRaw.success ? installedRaw.data.plugins[id] : undefined
-  const folder = (entries?.find((entry) => (entry.scope ?? 'user') === 'user') ?? entries?.[0])?.installPath
+  const folder = mainEntry(entries)?.installPath
   if (!folder || !isAbsolute(folder)) return null
   const [real, root] = await Promise.all([
     realpath(folder).catch(() => null),

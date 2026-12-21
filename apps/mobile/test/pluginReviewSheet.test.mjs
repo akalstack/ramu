@@ -11,6 +11,7 @@ const require = createRequire(import.meta.url)
 const { createElement } = require('react')
 const { renderToStaticMarkup } = require('react-dom/server')
 const { installAsk, PluginReviews } = sharedModule('pluginReviews')
+const { pluginLabel } = sharedModule('pluginOrigin')
 
 const box = ({ children, title }) => createElement('div', null, title, children)
 const parts = {
@@ -29,7 +30,7 @@ const parts = {
   './Screen': { ActionError: box },
   './SettingRows': { RowLabel: ({ title, help }) => `${help}: ${title}` },
   './SheetOptions': { SheetGroup: box, SheetOption: box },
-  './TrustPill': { TrustPill: ({ trust }) => trust },
+  './TrustPill': { TrustPill: ({ trust, origin }) => pluginLabel(trust, origin).title },
   './ui': {
     Button: ({ title, disabled }) => createElement('button', { disabled }, title),
     Card: box,
@@ -94,4 +95,26 @@ test('the permission sheet opens on what the list knows, with Install off until 
   assert.match(read, /api\.acme\.com/)
   assert.match(read, /<button>Install<\/button>/)
   assert.doesNotMatch(read, /You can continue once/)
+})
+
+test('a Claude Code plugin shows where it comes from, and no version when it states none', async () => {
+  const shared = {
+    ...review,
+    trust: 'community',
+    version: '0.0.0',
+    author: null,
+    source: { location: '/plugins/atlassian', commit: null, signedBy: null },
+    claudeCode: { providers: ['codex'], claudeOnly: [] },
+  }
+  const drawn = async (origin) => {
+    const reviews = new PluginReviews({ read: async () => ({ ...shared, origin }), drop: () => {} })
+    await reviews.read(ask)
+    return draw(reviews)
+  }
+  const official = await drawn({ kind: 'claude-official' })
+  assert.match(official, /Claude official/)
+  assert.match(official, /Listed in Anthropic’s official marketplace\./)
+  assert.doesNotMatch(official, /Community|0\.0\.0|Version/)
+  const company = await drawn({ kind: 'marketplace', name: 'acme', source: 'acme/tools' })
+  assert.match(company, /marketplace at acme\/tools\. Nothing vouches for it/)
 })

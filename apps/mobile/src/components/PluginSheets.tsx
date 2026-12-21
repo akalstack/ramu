@@ -2,9 +2,17 @@ import { useEffect, useState } from 'react'
 import { useWindowDimensions, View } from 'react-native'
 import { ACTING_KINDS, displayName, installedParts, reviewKinds } from '@ramu/shared/browseCatalog'
 import {
+  pluginLabel,
+  secondQuestion,
+  shownOrigin,
+  updateReadyText,
+  versionChange,
+  versionText,
+  type PluginOrigin,
+} from '@ramu/shared/pluginOrigin'
+import {
   PERMISSION_LABEL,
   pluginAppliesIn,
-  TRUST_LABEL,
   type InstalledPlugin,
   type PluginListing,
   type PluginReview,
@@ -28,12 +36,15 @@ import { Button, Card, Row, SectionLabel, T, Toggle } from './ui'
 function PluginHeader({
   name,
   trust,
+  origin,
   facts,
   description,
 }: {
   name: string
   /** Null while only its name is known. */
   trust: InstalledPlugin['trust'] | null
+  /** For one of Claude Code's plugins, in place of its trust. */
+  origin?: PluginOrigin | null
   facts: (string | null)[]
   description: string
 }) {
@@ -42,7 +53,7 @@ function PluginHeader({
       <View style={{ flexDirection: 'row', gap: space.m }}>
         <ExtensionIcon name={name} size={44} />
         <View style={{ flex: 1, gap: 4, alignItems: 'flex-start' }}>
-          {trust ? <TrustPill trust={trust} /> : null}
+          {trust ? <TrustPill trust={trust} origin={origin} /> : null}
           <T size={font.caption} tone="text2">
             {facts.filter(Boolean).join(' · ')}
           </T>
@@ -130,12 +141,17 @@ export function PluginReviewBody({
   // What the list said stands until the review answers; from then on only the review's own words are shown.
   const known = review ?? ask
   const kind = !review ? ask.kind : review.update ? 'update' : review.claudeCode ? 'share' : 'install'
-  const fromVersion = review ? review.update?.fromVersion : ask.fromVersion
-  const version = known.version
-    ? fromVersion
-      ? say('{from} → {to}', { from: fromVersion, to: known.version })
-      : say('Version {0}', { 0: known.version })
-    : null
+  // An older host says only that a Claude Code plugin is one; the row it was opened from knows its marketplace.
+  const origin = shownOrigin(review?.origin ?? ask.origin)
+  const label = known.trust && pluginLabel(known.trust, origin)
+  const source = review ? review.source : ask
+  const version = versionChange(
+    say,
+    review
+      ? { version: review.update?.fromVersion, commit: review.update?.fromCommit }
+      : { version: ask.fromVersion, commit: ask.fromCommit },
+    { version: known.version, commit: source.commit },
+  )
   return (
     // Opens as tall as a sheet gets, so it does not grow under the thumb when the permissions come in.
     <View
@@ -148,12 +164,13 @@ export function PluginReviewBody({
       <PluginHeader
         name={known.name}
         trust={known.trust}
+        origin={origin}
         facts={[version, known.author, review?.license ?? null]}
         description={known.description}
       />
-      {known.trust ? (
+      {label ? (
         <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l }}>
-          {say(TRUST_LABEL[known.trust].help)}
+          {say(label.help, label.values)}
         </T>
       ) : null}
       {review ? <Permissions review={review} /> : <Waiting ask={ask} failed={failed} onAgain={again} />}
@@ -161,15 +178,11 @@ export function PluginReviewBody({
       <View style={{ paddingHorizontal: space.l, gap: space.m }}>
         {asking && review ? (
           <T tone="need" accessibilityRole="alert">
-            {review.claudeCode
-              ? say(
-                  'Nobody has reviewed {name}. It comes from a Claude Code marketplace and Ramu has not checked what it does. Its servers will run on this host for every provider you add it to. Use it only if you trust {author}.',
-                  { name: displayName(review.name), author: review.author ?? say('its author') },
-                )
-              : say(
-                  'Nobody has reviewed {name}. Its author signed it, but Ramu has not checked what it does. Install it only if you trust {author}.',
-                  { name: displayName(review.name), author: review.author ?? say('its author') },
-                )}
+            {say(secondQuestion(review, origin).text, {
+              name: displayName(review.name),
+              author: review.author ?? say('its author'),
+              marketplace: origin?.kind === 'marketplace' ? origin.name : '',
+            })}
           </T>
         ) : null}
         {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
@@ -376,7 +389,8 @@ export function PluginDetailBody({
       <PluginHeader
         name={plugin.name}
         trust={plugin.trust}
-        facts={[say('Version {0}', { 0: plugin.version }), plugin.author]}
+        origin={shownOrigin(plugin.origin, plugin.claudeCodeId)}
+        facts={[versionText(say, plugin.version, plugin.source.commit), plugin.author]}
         description={plugin.description}
       />
       <View style={{ paddingTop: space.s }}>
@@ -391,7 +405,7 @@ export function PluginDetailBody({
         <SheetGroup>
           <Row style={{ paddingVertical: space.m }}>
             <RowLabel
-              title={say('Version {0} is ready', { 0: plugin.update.version })}
+              title={updateReadyText(say, plugin.update)}
               help={
                 plugin.update.widens
                   ? say('It asks for more than before; review what changes.')
@@ -482,11 +496,11 @@ export function PluginListingBody({ listing }: { listing: PluginListing }) {
       <PluginHeader
         name={listing.name}
         trust={listing.trust}
-        facts={[listing.version ? say('Version {0}', { 0: listing.version }) : null, listing.author]}
+        facts={[versionText(say, listing.version, listing.commit), listing.author]}
         description={listing.description}
       />
       <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l }}>
-        {listing.refusal ?? say(TRUST_LABEL[listing.trust].help)}
+        {listing.refusal ?? say(pluginLabel(listing.trust).help)}
       </T>
       {parts.length ? <PartRows title={say('What it adds')} parts={parts} /> : null}
     </View>

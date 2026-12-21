@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { displayName, installedParts } from '@ramu/shared/browseCatalog'
+import { shownOrigin, updateReadyText, versionText } from '@ramu/shared/pluginOrigin'
 import { pluginAppliesIn, type InstalledPlugin } from '@ramu/shared/plugins'
 import { updateAsk, type PluginReviews, type ReviewAsk } from '@ramu/shared/pluginReviews'
 import type { Project } from '@ramu/shared/types'
@@ -98,10 +99,9 @@ export function PluginDetail({
           <ExtensionIcon name={plugin.name} size={44} />
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <div className="flex flex-wrap items-center gap-1.5">
-              <TrustBadge trust={plugin.trust} />
+              <TrustBadge trust={plugin.trust} origin={shownOrigin(plugin.origin, plugin.claudeCodeId)} />
               <span className="text-caption text-muted-foreground">
-                {t('Version {0}', { 0: plugin.version })}
-                {plugin.author ? ` · ${plugin.author}` : ''}
+                {[versionText(t, plugin.version, plugin.source.commit), plugin.author].filter(Boolean).join(' · ')}
               </span>
             </div>
             {plugin.description && <p className="m-0 text-control text-foreground">{plugin.description}</p>}
@@ -114,9 +114,7 @@ export function PluginDetail({
         {plugin.update && (
           <div className="flex items-center justify-between gap-3 rounded-(--radius-s) bg-(--accent-wash) px-3 py-2">
             <span className="flex min-w-0 flex-col">
-              <span className="text-control text-foreground">
-                {t('Version {0} is ready', { 0: plugin.update.version })}
-              </span>
+              <span className="text-control text-foreground">{updateReadyText(t, plugin.update)}</span>
               <span className="text-caption text-muted-foreground">
                 {plugin.update.widens
                   ? t('It asks for more than before; review what changes.')
