@@ -17,17 +17,28 @@ const rule = (fields: Partial<TimingRule>): TimingRule =>
   }) as TimingRule
 
 describe('timing rules', () => {
-  it('fires every working day at two times, skipping Wednesday and public holidays', () => {
-    const holidays = new Set(['2026-12-25'])
+  it('fires every working day at two times, skipping Wednesday', () => {
     const r = rule({ workingDays: true, times: ['15:00', '09:00'], exceptWeekdays: [3] })
-    const times = upcomingTimings(r, zone, after('2026-12-22T10:00'), 5, (d) => holidays.has(d))
+    const times = upcomingTimings(r, zone, after('2026-12-22T10:00'), 5)
     expect(times.map(local)).toEqual([
       'Tue 2026-12-22 15:00',
       'Thu 2026-12-24 09:00',
       'Thu 2026-12-24 15:00',
-      'Mon 2026-12-28 09:00',
-      'Mon 2026-12-28 15:00',
+      'Fri 2026-12-25 09:00',
+      'Fri 2026-12-25 15:00',
     ])
+  })
+
+  it('runs a saved rule that still says skipHolidays on every Monday to Friday, public holidays included', () => {
+    const saved = rule({ workingDays: true, skipHolidays: true, times: ['09:00'] })
+    expect(upcomingTimings(saved, zone, after('2026-12-24T10:00'), 4).map(local)).toEqual([
+      'Fri 2026-12-25 09:00',
+      'Mon 2026-12-28 09:00',
+      'Tue 2026-12-29 09:00',
+      'Wed 2026-12-30 09:00',
+    ])
+    const month = rule({ every: { unit: 'month', count: 1 }, lastWorkingDay: true, skipHolidays: true })
+    expect(local(nextTiming(month, zone, after('2026-12-01T00:00'))!)).toBe('Thu 2026-12-31 09:00')
   })
 
   it('finds the last Friday of a month that has five Fridays', () => {

@@ -282,6 +282,8 @@ DELETE FROM app_state WHERE key IN ('ship-runs', 'ship-activity', 'ship-delivery
   },
   // Follow-ups are gone: a thread's report wakes the thread that started or follows it by itself.
   (db) => db.exec('DROP TABLE IF EXISTS chat_follow_ups; DROP TABLE IF EXISTS chat_follow_ups_done'),
+  // Public holiday lists are no longer fetched, so the saved ones go.
+  (db) => db.exec("DELETE FROM app_state WHERE key LIKE 'holidays:%'"),
 ]
 
 function dropOldArtifactKinds(db: Db, table: string, column: string): void {

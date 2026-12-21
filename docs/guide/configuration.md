@@ -13,7 +13,7 @@ Settings has five groups, the same on the desktop and the phone (the phone leave
 | Group | Sections |
 | --- | --- |
 | **You** | Ramu account, Providers (each provider's logins and CLI), Identities, Memory and learning, Notifications |
-| **Agents** | Models, Usage and limits, Chats & threads, Permissions (default access, rules, environment), Goals and advisor, Review before pull requests, Routines (such as the **Holiday country** working-day routines skip) |
+| **Agents** | Models, Usage and limits, Chats & threads, Permissions (default access, rules, environment), Goals and advisor, Review before pull requests |
 | **Tools** | What Ramu can do, Browser, Computer, Test devices, Git, Projects (desktop) |
 | **Hosts and devices** | Hosts and phones, Running in background, Chat apps (linking chat apps on the desktop only) |
 | **App** | Appearance, Editor and terminal, Keyboard shortcuts, About |

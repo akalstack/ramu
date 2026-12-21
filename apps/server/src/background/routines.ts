@@ -5,7 +5,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { isChatId } from '@ramu/shared/chat/chatTargets'
 import { ChannelNotReady } from '../connectors/channels/transport'
 import { DateTime } from 'luxon'
-import { nextTiming, nextTimingEvent, timingRuleSchema, upcomingTimings, type HolidayCheck } from './timing'
+import { nextTiming, nextTimingEvent, timingRuleSchema, upcomingTimings } from './timing'
 import { describeTiming, english } from '@ramu/shared/timingWords'
 import { asTiming, untimedRule } from '@ramu/shared/routineTriggers'
 import { CHECK_HOST_NAMES, MAX_CHECK_TARGETS } from '@ramu/shared/checkTriggers'
@@ -274,14 +274,9 @@ export function routineMatches(
 
 /** Calendar rules preserve wall-clock time. DST gaps shift forward; folds use the earlier instant.
  * Monthly dates absent from a month are skipped, rather than silently moved to another day. */
-export function nextOccurrence(
-  rule: RoutineRule,
-  timezone: string,
-  after: number,
-  holiday?: HolidayCheck,
-): number | null {
+export function nextOccurrence(rule: RoutineRule, timezone: string, after: number): number | null {
   if (untimedRule(rule)) return null
-  if (rule.kind === 'timing') return nextTiming(rule, timezone, after, holiday)
+  if (rule.kind === 'timing') return nextTiming(rule, timezone, after)
   if (rule.kind === 'once') {
     const at = DateTime.fromISO(rule.at).toMillis()
     return at > after ? at : null
@@ -305,13 +300,7 @@ export function nextOccurrence(
   return null
 }
 /** The latest occurrence from `due`, the first one not yet run, up to `now`: downtime coalesces into one run. */
-function latestOccurrence(
-  rule: RoutineRule,
-  timezone: string,
-  due: number,
-  now: number,
-  holiday?: HolidayCheck,
-): number {
+function latestOccurrence(rule: RoutineRule, timezone: string, due: number, now: number): number {
   let latest = due
   if (rule.kind === 'interval')
     return latest + Math.floor((now - latest) / (rule.minutes * 60000)) * rule.minutes * 60000
@@ -319,10 +308,10 @@ function latestOccurrence(
   const start = DateTime.fromMillis(now, { zone: timezone })
     .minus({ months: rule.kind === 'monthly' ? 2 : 0, days: rule.kind === 'monthly' ? 0 : 8 })
     .toMillis()
-  let candidate = nextOccurrence(rule, timezone, Math.max(due - 1, start), holiday)
+  let candidate = nextOccurrence(rule, timezone, Math.max(due - 1, start))
   while (candidate !== null && candidate <= now) {
     latest = candidate
-    candidate = nextOccurrence(rule, timezone, candidate, holiday)
+    candidate = nextOccurrence(rule, timezone, candidate)
   }
   return latest
 }
@@ -335,17 +324,16 @@ export function skippedOccurrences(
   timezone: string,
   due: number,
   latest: number,
-  holiday?: HolidayCheck,
   cap = 1000,
 ): number {
   if (latest <= due) return 0
   if (rule.kind === 'interval') return Math.min(cap, Math.round((latest - due) / (rule.minutes * 60000)))
   if (rule.kind === 'once') return 0
   let count = 1
-  let candidate = nextOccurrence(rule, timezone, due, holiday)
+  let candidate = nextOccurrence(rule, timezone, due)
   while (candidate !== null && candidate < latest && count < cap) {
     count++
-    candidate = nextOccurrence(rule, timezone, candidate, holiday)
+    candidate = nextOccurrence(rule, timezone, candidate)
   }
   return count
 }
@@ -635,8 +623,6 @@ export class RoutineService {
     /** A run gave up (three failed starts) before any thread existed, so no thread event can announce it. Called once per run. */
     private readonly startFailed?: (run: RoutineRun) => void,
   ) {}
-  /** Whether a date is a public holiday where the person lives; the host's holiday list sets it. */
-  holiday: HolidayCheck = () => false
   /**
    * Delivers a routine's message to the person, at its time or as a heads-up before it, with no model call. The run
    * still goes ahead when it has a prompt, and the message goes out even when that run fails.
@@ -657,8 +643,8 @@ export class RoutineService {
     if (s.once && s.by) return Date.parse(s.by)
     const due =
       s.rule.kind === 'timing'
-        ? (nextTimingEvent(s.rule, s.timezone, after, this.holiday)?.at ?? null)
-        : nextOccurrence(s.rule, s.timezone, after, this.holiday)
+        ? (nextTimingEvent(s.rule, s.timezone, after)?.at ?? null)
+        : nextOccurrence(s.rule, s.timezone, after)
     const snooze = s.snoozedUntil && s.snoozedUntil > after ? s.snoozedUntil : null
     return snooze !== null && (due === null || snooze < due) ? snooze : due
   }
@@ -669,7 +655,7 @@ export class RoutineService {
   ): { kind: 'heads-up'; occurrence: number; minutes: number } | { kind: 'snooze' } | null {
     if (s.snoozedUntil === at) return { kind: 'snooze' }
     if (s.rule.kind !== 'timing') return null
-    const event = nextTimingEvent(s.rule, s.timezone, at - 1, this.holiday)
+    const event = nextTimingEvent(s.rule, s.timezone, at - 1)
     return event && event.at === at && event.headsUp !== null
       ? { kind: 'heads-up', occurrence: event.occurrence, minutes: event.headsUp }
       : null
@@ -713,7 +699,7 @@ export class RoutineService {
   said(s: Routine, now = Date.now()): Routine & { timing?: string; nextTimes: string[]; spent: RoutineSpend } {
     const times =
       s.rule.kind === 'timing'
-        ? upcomingTimings(s.rule, s.timezone, now, 3, this.holiday)
+        ? upcomingTimings(s.rule, s.timezone, now, 3)
         : previewOccurrences(s.rule, s.timezone, now, 3)
     return {
       ...s,
@@ -734,7 +720,7 @@ export class RoutineService {
     const s = this.get(id)
     const rule = asTiming(s.rule, DateTime.fromMillis(now, { zone: s.timezone }).toISO()!)
     if (!rule) throw new Error('Only a routine that runs on a clock can skip one time.')
-    const next = nextTiming(rule, s.timezone, now, this.holiday)
+    const next = nextTiming(rule, s.timezone, now)
     if (next === null) throw new Error('This routine has no next time.')
     const day = DateTime.fromMillis(next, { zone: s.timezone }).toFormat('yyyy-MM-dd')
     const {
@@ -770,8 +756,8 @@ export class RoutineService {
       while (runsPerMonth < 10_000) {
         at =
           value.rule.kind === 'timing'
-            ? nextTiming(value.rule, value.timezone, at, this.holiday)
-            : nextOccurrence(value.rule, value.timezone, at, this.holiday)
+            ? nextTiming(value.rule, value.timezone, at)
+            : nextOccurrence(value.rule, value.timezone, at)
         if (at === null || at > horizon) break
         runsPerMonth++
       }
@@ -784,13 +770,6 @@ export class RoutineService {
       perRun: used && used.runs ? { usd: used.usd / used.runs, planPercent: used.planPercent / used.runs } : null,
       free: !value.prompt,
     }
-  }
-  /** Works out every active timing rule's next time again, after the holiday list changed. */
-  refreshTimes(now = Date.now()): void {
-    for (const s of this.list())
-      if (s.state === 'active' && s.rule.kind === 'timing' && s.nextRunAt !== null && s.nextRunAt > now)
-        this.db.prepare('UPDATE routines SET next_run_at=? WHERE id=?').run(this.nextDue(s, now), s.id)
-    this.changed()
   }
   /** The person opened one of the routine's results (a run's thread or its message), so it is still wanted. */
   opened(id: string, now = Date.now()): void {
@@ -1408,7 +1387,7 @@ export class RoutineService {
     let state = transfer.state
     if (state === 'active' && nextRunAt !== null && nextRunAt <= now) {
       const missed = missedRunAfterTakeover(
-        latestOccurrence(value.rule, value.timezone, nextRunAt, now, this.holiday),
+        latestOccurrence(value.rule, value.timezone, nextRunAt, now),
         transfer.lastStartedDueAt,
       )
       // A missed occurrence stays due, so the next tick runs it as any late run; one already started is skipped.
@@ -2137,8 +2116,8 @@ export class RoutineService {
           this.changed()
           continue
         }
-        const latest = latestOccurrence(s.rule, s.timezone, s.nextRunAt, now, this.holiday)
-        const skippedCount = skippedOccurrences(s.rule, s.timezone, s.nextRunAt, latest, this.holiday)
+        const latest = latestOccurrence(s.rule, s.timezone, s.nextRunAt, now)
+        const skippedCount = skippedOccurrences(s.rule, s.timezone, s.nextRunAt, latest)
         this.db.exec('BEGIN IMMEDIATE')
         try {
           // Times that came and went while this host was off or asleep are kept as one missed run at the first of

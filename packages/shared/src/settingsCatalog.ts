@@ -677,13 +677,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'provider model effort chain list order account login',
   },
   {
-    section: 'routines',
-    title: 'Holiday country',
-    path: 'holidayCountry',
-    help: 'Routines that run on working days skip this country’s public holidays.',
-    words: 'holiday public holidays country region working days weekday routine schedule skip',
-  },
-  {
     section: 'review',
     title: 'Review before pull requests',
     path: 'pullRequestReview.enabled',

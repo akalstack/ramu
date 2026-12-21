@@ -17,13 +17,13 @@ export interface TimingRule {
   monthDays?: number[]
   /** For month and year repeats: "the second Tuesday" is `{ nth: 2, day: 2 }`, "the last Friday" `{ nth: -1, day: 5 }`. */
   nthWeekdays?: { nth: 1 | 2 | 3 | 4 | 5 | -1; day: number }[]
-  /** For month and year repeats: the last working day of the month (weekends and, with `skipHolidays`, holidays skipped). */
+  /** For month and year repeats: the last working day of the month (weekends skipped). */
   lastWorkingDay?: boolean
   /** For year repeats (and to narrow month repeats): months 1-12. */
   months?: number[]
-  /** Only Monday to Friday, and with `skipHolidays` only days that are not public holidays. */
+  /** Only Monday to Friday. */
   workingDays?: boolean
-  /** Skips the person's country's public holidays, from the list the host keeps. */
+  /** Saved by older versions, which skipped public holidays; read and ignored. */
   skipHolidays?: boolean
   exceptWeekdays?: number[]
   /** `yyyy-MM-dd` dates to skip. */
