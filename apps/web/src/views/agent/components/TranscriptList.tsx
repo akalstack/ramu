@@ -471,7 +471,9 @@ export function TranscriptList({
           })
         }
         onStartReachedThreshold={EARLIER_WITHIN}
-        ListHeaderComponent={<div className="pt-[calc(var(--pane-bar-h,0px)+12px)]">{header}</div>}
+        ListHeaderComponent={
+          <div className={layout === 'panel' ? 'pt-3' : 'pt-[calc(var(--pane-bar-h,0px)+12px)]'}>{header}</div>
+        }
         ListFooterComponent={<div ref={endSpace} className={TRANSCRIPT_END_SPACE_CLASS} />}
         contentContainerClassName={place.column}
         role="region"

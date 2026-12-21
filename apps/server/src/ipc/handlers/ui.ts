@@ -72,6 +72,25 @@ const viewSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('sources'), id }),
   z.object({ kind: z.literal('aside'), id, sessionId: id, taskId: id.optional() }),
   z.object({
+    kind: z.literal('agents'),
+    id,
+    sessionId: id,
+    taskId: id.optional(),
+    agentId: z.string().max(500).optional(),
+    dedicated: z.boolean().optional(),
+    returnViewId: id.nullable().optional(),
+  }),
+  z.object({
+    kind: z.literal('command'),
+    id,
+    sessionId: id,
+    taskId: id.optional(),
+    commandId: z.string().max(500),
+    commandKind: z.enum(['terminal', 'provider']),
+    name: z.string().max(1000).optional(),
+    returnViewId: id.nullable().optional(),
+  }),
+  z.object({
     kind: z.literal('browser'),
     id,
     url: z.string().max(4000).optional(),
@@ -81,7 +100,13 @@ const viewSchema = z.discriminatedUnion('kind', [
       .regex(/^[a-z0-9][a-z0-9-]{0,63}$/)
       .optional(),
   }),
-  z.object({ kind: z.literal('terminal'), id, repoId: id.optional(), backgroundId: z.string().uuid().optional() }),
+  z.object({
+    kind: z.literal('terminal'),
+    id,
+    repoId: id.optional(),
+    backgroundId: z.string().uuid().optional(),
+    backgroundTaskId: id.optional(),
+  }),
 ])
 const taskUiSchema = z.object({
   views: z.array(viewSchema).max(200),

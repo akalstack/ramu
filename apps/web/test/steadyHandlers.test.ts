@@ -3,11 +3,14 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ invoke: vi.fn() }) }))
-vi.mock('../src/workspace/workspace', () => ({ useHostRuntime: () => ({ on: vi.fn() }) }))
+vi.mock('../src/workspace/workspace', () => ({
+  useHostRuntime: () => ({ on: vi.fn(), terminals: { shellOf: vi.fn() } }),
+  useRowStoreReader: () => () => null,
+}))
 vi.mock('../src/workspace/paneMotion', () => ({ paneFadeIn: vi.fn() }))
 vi.mock('../src/workspace/panelMotion', () => ({ animatePanelChange: vi.fn() }))
 import { useHandler, useSameFields } from '../src/lib/steadyProps'
-import { useSidePanels } from '../src/views/agent/hooks/useSidePanels'
+import { useAgentsTab } from '../src/views/agent/hooks/useAgentsTab'
 
 /** What a hook gives on each of a component's first three renders; state and refs last between them. */
 function renders<T>(hook: (render: number) => T): T[] {
@@ -36,6 +39,6 @@ it('keeps an object of fields until one of them changes', () => {
 
 it('gives every turn the same way to open a sub-agent, so a key typed draws none of them again', () => {
   const root = { current: null }
-  const given = renders(() => useSidePanels({ root, tasks: [] }).setOpenAgent)
+  const given = renders(() => useAgentsTab({ root, taskId: 't1', sessionId: 's1' }).open)
   expect(new Set(given).size).toBe(1)
 })

@@ -47,6 +47,7 @@ export function AgentHeader({
   agentTasks,
   agentsLive,
   onOpenAgent,
+  onOpenAgentInNewTab,
   onStopAgent,
   onFind,
   taskId,
@@ -81,6 +82,7 @@ export function AgentHeader({
   agentTasks: AgentTask[]
   agentsLive: boolean
   onOpenAgent: (agentId: string) => void
+  onOpenAgentInNewTab?: (agentId: string) => void
   onStopAgent: (task: AgentTask) => void
   onFind: () => void
   /** The chat's checkout, for Changes and Commit & push. */
@@ -193,6 +195,7 @@ export function AgentHeader({
           tasks={agentTasks}
           live={agentsLive}
           onOpen={(task) => onOpenAgent(task.agentId)}
+          onOpenNewTab={onOpenAgentInNewTab ? (task) => onOpenAgentInNewTab(task.agentId) : undefined}
           onStop={onStopAgent}
           readOnly={readOnly}
         />
