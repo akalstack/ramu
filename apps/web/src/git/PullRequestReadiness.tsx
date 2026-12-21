@@ -167,7 +167,7 @@ export function PullRequestReadiness({
       {(action || note) && (
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 border-t border-(--line) pt-2.5">
           {action && (
-            <Button size="sm" variant="default" className="flex-none" disabled={busy} onClick={() => onStep(step)}>
+            <Button variant="default" className="flex-none" disabled={busy} onClick={() => onStep(step)}>
               {step === 'address-comments' && <MessageSquare size={13} />}
               {t(action)}
             </Button>
@@ -176,7 +176,6 @@ export function PullRequestReadiness({
           {action && merge && !notice && (
             <Button
               variant="ghost"
-              size="xs"
               className="flex-none"
               aria-expanded={mergeOpen}
               onClick={() => setMergeOpen(!mergeOpen)}

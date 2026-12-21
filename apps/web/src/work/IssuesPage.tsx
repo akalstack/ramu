@@ -35,7 +35,7 @@ import { ChipMenu } from '@/components/chip-menu'
 import { StatusGlyph } from '@/components/status-glyph'
 import { DeviceIcon } from '@/components/device-icon'
 import { Combobox } from '@/components/combobox'
-import { CHIP_CLASS } from '@/components/button-classes'
+import { TOOLBAR_CONTROL_CLASS } from '@/components/button-classes'
 import { t, useLanguage } from '../i18n'
 import { timeAgo } from '../Menu'
 import { useComputers } from '../workspace/computers'
@@ -381,7 +381,7 @@ export function IssuesPage() {
                     label={t('Identity')}
                     value={shownIdentity}
                     onChange={setIdentity}
-                    className={cn(CHIP_CLASS, 'max-w-32')}
+                    className={cn(TOOLBAR_CONTROL_CLASS, 'max-w-32')}
                     options={[
                       { value: ALL, label: t('All identities') },
                       ...identityNames.map((name) => ({ value: name, label: name })),
@@ -395,7 +395,7 @@ export function IssuesPage() {
                     searchPlaceholder={t('Search projects')}
                     value={project}
                     onChange={setProject}
-                    className={cn(CHIP_CLASS, 'max-w-44')}
+                    className={cn(TOOLBAR_CONTROL_CLASS, 'max-w-44')}
                     options={[
                       { value: ALL, label: t('All projects') },
                       ...projects.map((name) => ({ value: name, label: name })),

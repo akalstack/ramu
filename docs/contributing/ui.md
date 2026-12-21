@@ -17,7 +17,7 @@ The UI is calm, dense and fast. At a glance a person sees what is running, what 
 - **Lists over cards.** Cards are for live things (a running thread, an approval); static content is a plain list whose rows are parted by space, never by a hairline. A hairline sits only between the rows of a grouped card (settings), or between really different content.
 - **Where it runs is visible** on every live strip, thread header, approval and phone section.
 - **A card about a thread reads the same on both apps** (`packages/shared/src/chat/threadCard.ts`): the status glyph, the title, the state word in its status colour, and the thread's provider mark beside the model or provider name. A line about a thread with no status glyph (a message from it, Done, Archived) is led by its mark. A report card offers **Don't report back** while that thread still reports to the one showing it, and a chat's cards offer **Review changes** only for what its agent changed.
-- **Chips** are 28px capsules with caption text; a chip's filters, pickers and fields change only their fill on hover.
+- **Chips** (`CHIP_CLASS`: toggles, choices, small labels) are 28px capsules. A toolbar control that opens something, such as a filter, a sort or a saved view, takes `TOOLBAR_CONTROL_CLASS`: the same height and fill with the 8px control corner, like the search field and buttons beside it. Both change only their fill on hover.
 - **Toasts:** at most two at once; newer ones wait.
 - **Icons:** emoji for things the person names, line icons for Ramu's own places and actions.
 - **Type has roles.** A page title is the heading size (the phone's large title on its tab pages), a section title the large size, and a title inside a card or row is never bigger than reading text: 13 over a 12 second line and meta on the desktop and in the phone's cards (`font.cardTitle`), 15 over 13 in the phone's list rows. Weight sets a card title apart, not size, and a title is one step above the line under it.
@@ -69,8 +69,8 @@ Pick a button's variant by its role and its size by where it sits. Don't restyle
 
   | Shape | Where |
   | --- | --- |
-  | 8px control corner | Text buttons in cards, dialogs, forms, settings, list rows, tool and report cards; toolbar actions and desktop icon-only toolbar buttons; the message box's model and access pickers; toast actions and their ✕; text fields, selects, dropdown triggers and menu rows; a search field inside a form or dialog. |
-  | Capsule or circle (`--radius-full`, `radius.full`; `round` on the desktop `Button`) | Floating controls (the phone's floating bar and glass buttons, go to latest, a header's "Next: needs you", overlay arrows), chips, filter chips, badges and status pills, the message box's round buttons (send, stop, mic, dictation), tab pills, the phone's list search, and the phone's icon-only buttons. |
+  | 8px control corner | Text buttons in cards, dialogs, forms, settings, list rows, tool and report cards; toolbar actions and desktop icon-only toolbar buttons; the message box's model and access pickers; toast actions and their ✕; text fields, selects, dropdown triggers and menu rows; search fields. |
+  | Capsule or circle (`--radius-full`, `radius.full`; `round` on the desktop `Button`) | Floating controls (the phone's floating bar and glass buttons, go to latest, a header's "Next: needs you", overlay arrows), chips, badges and status pills, the message box's round buttons (send, stop, mic, dictation), tab pills, the phone's list search, and the phone's icon-only buttons. |
 
   A round button that runs full width or whose words wrap keeps the corner. Cards, panels, dialogs, multi-line fields and the message box keep their own larger corners.
 - Toasts and banners, one line or many, have the 12px pane corner (`--radius-m`, `radius.m`) on both platforms.
@@ -86,9 +86,9 @@ Fields line up with the buttons beside them: a 32px field sits next to an `lg` o
 | Control | Look |
 | --- | --- |
 | `Input` (`desktop-input.tsx`) | `default` 32px in forms, dialogs and settings. `sm` 28px in toolbars and filter rows. `inline` for renaming inside a row. 10px sides, `--field` fill, no outline, the 8px corner, control text, placeholder in `--text-3`. |
-| `Textarea` (`desktop-input.tsx`) | The same field, at least 64px tall, with 8px above and below. |
+| `Textarea` (`desktop-input.tsx`) | The same field, at least 64px tall, with 8px above and below. Mark a caller's own minimum height important (`min-h-20!`): the page reset clears a plain one. |
 | Focus, error, disabled | Focus draws the neutral `--line-2` edge with no glow. `aria-invalid` draws the `--bad` edge. Disabled fades to 40%. |
-| `SearchField` | An `Input` with the search mark and a clear button. `size="sm"` takes the chips' fill and height; both sizes keep the fields' corner. |
+| `SearchField` | An `Input` with the search mark and a clear button. `size="sm"` takes the toolbar controls' fill and height; both sizes keep the fields' corner. |
 | `Dropdown`, `Combobox` | The field's fill and corner. The trigger is 32px in a form and 28px in a toolbar or Settings row. |
 | Menu items | At least 28px, 4px by 8px padding, 8px gap, control text, 14px muted icons, shortcuts in caption `--text-3`, 4px separators. A destructive item uses `text-bad`. |
 | `Checkbox` (`desktop-checkbox.tsx`) | 16px, a 4px corner, the primary fill when checked. |

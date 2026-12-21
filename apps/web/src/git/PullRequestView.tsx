@@ -428,7 +428,7 @@ export function PullRequestView({
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent className="max-w-md">
-          <Button variant="secondary" size="sm" onClick={() => void refresh()}>
+          <Button variant="secondary" onClick={() => void refresh()}>
             <RefreshCw size={13} />
             {t('Try again')}
           </Button>
@@ -472,7 +472,7 @@ export function PullRequestView({
 
   return (
     <OverlayScrollArea className="flex-1 min-h-0">
-      <div className="mx-auto flex w-full max-w-[860px] flex-col gap-3.5 px-6 pt-[18px] pb-6">
+      <div className="@container mx-auto flex w-full max-w-[860px] flex-col gap-3.5 px-6 pt-[18px] pb-6">
         <header className="flex flex-col gap-2">
           <div className="flex min-w-0 items-center gap-1.5 text-caption text-(--text-3)">
             {/* The forge's icon and the Open on link already name it, so the line names only the repository. */}
@@ -487,7 +487,7 @@ export function PullRequestView({
             <span className="flex-1" />
             {place}
             {thread ? (
-              <Button variant="secondary" size="sm" onClick={() => ws.openTask(thread.taskId)}>
+              <Button variant="secondary" onClick={() => ws.openTask(thread.taskId)}>
                 <SquareArrowOutUpRight size={13} />
                 {t('Open thread')}
               </Button>
@@ -496,7 +496,6 @@ export function PullRequestView({
               !outside && (
                 <Button
                   variant="secondary"
-                  size="sm"
                   disabled={!!busy || (pr.fork && !mine)}
                   title={
                     pr.fork && !mine
@@ -518,13 +517,13 @@ export function PullRequestView({
               rel="noreferrer"
               title={t('Open on {0}', { '0': FORGE_NAMES[service] })}
               aria-label={t('Open on {0}', { '0': FORGE_NAMES[service] })}
-              className="inline-flex size-7 flex-none items-center justify-center rounded-(--radius-s) text-muted-foreground no-underline hover:bg-fill-hover hover:text-foreground focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="inline-flex size-7 flex-none items-center justify-center rounded-(--radius-control) text-muted-foreground no-underline hover:bg-fill-hover hover:text-foreground focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
-              <ExternalLink size={14} aria-hidden="true" />
+              <ExternalLink size={15} aria-hidden="true" />
             </a>
             <Menu
               label={t('More actions')}
-              icon={<MoreHorizontal size={14} aria-hidden="true" />}
+              icon={<MoreHorizontal size={15} aria-hidden="true" />}
               disabled={!!busy}
               align="end"
               items={moreActions({
@@ -661,7 +660,6 @@ export function PullRequestView({
             )}
             <Button
               variant="secondary"
-              size="sm"
               disabled={addProject.busy}
               title={t('Clone it into a folder on the host and add it as a project')}
               onClick={() => void addProject.cloneProject(outside, elsewhere ? outsideCloneUrl(elsewhere) : undefined)}
@@ -724,7 +722,11 @@ export function PullRequestView({
           <div className="sticky top-0 z-20 flex flex-wrap items-center gap-2 border-b border-(--line) bg-surface pb-2.5">
             <PageTabsList
               tabs={[
-                { value: 'overview', label: t('Overview'), icon: <LayoutList size={13} /> },
+                {
+                  value: 'overview',
+                  label: t('Overview'),
+                  icon: <LayoutList size={13} className="@max-[440px]:hidden" />,
+                },
                 {
                   value: 'files',
                   label: (
@@ -737,10 +739,10 @@ export function PullRequestView({
                       ) : null}
                     </>
                   ),
-                  icon: <FileDiff size={13} />,
+                  icon: <FileDiff size={13} className="@max-[440px]:hidden" />,
                   count: fileCount.data?.more ? undefined : fileCount.data?.files.length,
                 },
-                { value: 'guide', label: t('Guide'), icon: <BookOpen size={13} /> },
+                { value: 'guide', label: t('Guide'), icon: <BookOpen size={13} className="@max-[440px]:hidden" /> },
               ]}
             />
             {open && (
@@ -800,7 +802,7 @@ export function PullRequestView({
               className={cn('flex flex-col gap-1.5', threads.isSuccess && !threads.data.length && 'hidden')}
             >
               {/* The filters drop to a line of their own where the pane is narrow. */}
-              <div className="flex min-h-6 flex-wrap items-center gap-x-1.5 gap-y-1.5">
+              <div className="flex min-h-7 flex-wrap items-center gap-x-1.5 gap-y-1.5">
                 <h3 className="m-0 flex flex-none items-center gap-1.5 text-caption font-semibold whitespace-nowrap text-(--text-3)">
                   {t('Review threads')}
                   {openThreads.length > 0 && (
@@ -814,7 +816,6 @@ export function PullRequestView({
                 {canAddress && step !== 'address-comments' && (
                   <Button
                     variant="secondary"
-                    size="sm"
                     disabled={!!busy}
                     onClick={() => void sendFeedbackToAgent(thread?.taskId ?? null)}
                   >
@@ -823,13 +824,13 @@ export function PullRequestView({
                   </Button>
                 )}
                 {/* Filters and an order, as GitHub's Overview page gives its comments. */}
-                <div className="ml-auto flex min-w-0 items-center gap-1.5">
+                <div className="ml-auto flex min-w-0 items-center gap-1.5 @max-[440px]:w-full">
                   <SearchField
                     value={threadSearch}
                     onChange={setThreadSearch}
                     label={t('Search review threads')}
                     placeholder={t('Search comments, people or files')}
-                    className="w-44 min-w-20 shrink"
+                    className="w-44 min-w-20 shrink @max-[440px]:grow"
                     size="sm"
                   />
                   <ChipMenu
@@ -983,7 +984,7 @@ function BranchName({ name }: { name: string }) {
       size="xs"
       aria-label={t('Copy branch {0}', { '0': name })}
       title={copied ? t('Copied') : `${name} · ${t('Copy branch {0}', { '0': name })}`}
-      className="inline-flex h-[18px] min-w-0 max-w-[260px] items-center gap-1 rounded-(--radius-xs) bg-(--code-bg) px-[5px] py-0 font-mono text-[length:11.5px] leading-[18px] font-normal text-muted-foreground shadow-[inset_0_0_0_1px_var(--line)] hover:bg-fill-hover hover:text-foreground"
+      className="inline-flex h-5 min-h-5 min-w-0 max-w-[260px] items-center gap-1 bg-(--code-bg) px-1.5 py-0 font-mono text-[length:11.5px] leading-5 font-normal text-muted-foreground shadow-[inset_0_0_0_1px_var(--line)] hover:bg-fill-hover hover:text-foreground"
       onClick={() => {
         void copyText(name).then(() => {
           setCopied(true)

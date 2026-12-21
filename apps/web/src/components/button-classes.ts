@@ -10,13 +10,20 @@ export const GHOST_BUTTON_CLASS =
 /** Quiet square icon button; always give it an accessible label. */
 export const GHOST_ICON_BUTTON_CLASS = `${GHOST_BUTTON_CLASS} icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)`
 
+const QUIET_CONTROL =
+  'inline-flex h-7 min-h-7 flex-none items-center gap-1.5 border-transparent bg-hover text-[length:var(--font-control)] font-normal whitespace-nowrap text-muted-foreground shadow-none hover:bg-fill-hover hover:text-foreground aria-pressed:bg-(--selected) aria-pressed:text-foreground aria-expanded:bg-fill-hover aria-expanded:text-foreground'
+
 /**
- * A chip (docs/contributing/ui.md): 28px, a capsule (round by identity, unlike buttons), caption text in the second text colour and a hairline drawn inside. Chosen
- * or open, it takes the quiet fill instead of the hairline, as the composer's model chip does. Filters, choices and
- * small labels all use it, so they read as one family.
+ * A chip (docs/contributing/ui.md): 28px, a capsule (round by identity, unlike buttons), quiet fill and second text
+ * colour. Toggles and small labels use it, so they read as one family.
  */
-export const CHIP_CLASS =
-  'chip inline-flex h-7 min-h-7 flex-none items-center gap-1.5 rounded-(--radius-full) border-transparent bg-hover px-3 text-[length:var(--font-control)] font-normal whitespace-nowrap text-muted-foreground shadow-none hover:bg-fill-hover hover:text-foreground aria-pressed:bg-(--selected) aria-pressed:text-foreground aria-expanded:bg-fill-hover aria-expanded:text-foreground'
+export const CHIP_CLASS = `chip ${QUIET_CONTROL} rounded-(--radius-full) px-3`
+
+/**
+ * A toolbar control that opens something (a filter, a sort, a saved view): the chip's height and fill with the 8px
+ * corner and 10px sides of the search field and buttons it stands beside, so the row reads as one set.
+ */
+export const TOOLBAR_CONTROL_CLASS = `chip ${QUIET_CONTROL} rounded-(--radius-control) px-2.5`
 
 /** A chip on the start screens, beside the message box: no fill until hovered or open, so the box leads. */
 export const START_CHIP_CLASS = `chip-btn ${CHIP_CLASS} rounded-(--radius-full)! bg-transparent! shadow-none hover:bg-hover! aria-expanded:bg-hover! [&.on]:bg-hover! [&.on]:text-foreground [&.on]:shadow-none [&_svg]:text-muted-foreground`

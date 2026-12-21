@@ -205,7 +205,6 @@ export function MergeBlock({
           {button !== 'none' && (
             <Button
               variant={button}
-              size="sm"
               disabled={!form.ready}
               title={
                 form.whenChecksPass ? t('It cannot merge yet. The hosting service merges it once it can.') : undefined

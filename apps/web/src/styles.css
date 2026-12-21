@@ -90,7 +90,7 @@
   /* Radii: kbd 4, badge, menu item and multi-line field 8, row 10, pane, strip and approval 12, large surfaces 20,
      composer 24. Buttons, fields, selects and dropdown triggers take the 8px control corner
      (--radius-control). Only what is round by identity is a capsule or circle (--radius-full): floating controls,
-     chips and status pills, the message box's round buttons and the toolbar search field. Focus rings follow the
+     chips and status pills and the message box's round buttons. Focus rings follow the
      control's shape. */
   --radius-xs: 4px;
   --radius-chip: 8px;
@@ -959,8 +959,7 @@ body {
 }
 
 /* ── Design system pass: one scale for fields, buttons, switches and pills ──────────────────────
-   Fields 32px, buttons 28px, radius 8px (panels 12px), filled without outlines, a neutral edge only on focus. The
-   toolbar search field is the one round field (search-field.tsx). */
+   Fields 32px, buttons 28px, radius 8px (panels 12px), filled without outlines, a neutral edge only on focus. */
 :is(.settings-page-content, .routine-editor, .routine-card, .changes-page, .start-page, .dialog, .model-settings)
   :is(
     input:not([type='checkbox'], [type='radio'], [data-slot='input-group-control'], [data-slot='command-input']),

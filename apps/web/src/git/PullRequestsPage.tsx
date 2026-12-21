@@ -34,7 +34,7 @@ import { Row } from '@/components/list-row'
 import { PAGE_EMPTY_CLASS, PageTabs } from '@/components/page-tabs'
 import { PageHeader } from '@/components/page-header'
 import { ChipMenu } from '@/components/chip-menu'
-import { CHIP_CLASS } from '@/components/button-classes'
+import { CHIP_CLASS, TOOLBAR_CONTROL_CLASS } from '@/components/button-classes'
 import { LoadingLine } from '@/components/loading-line'
 import { useLoadState } from '../lib/useLoadState'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
@@ -765,7 +765,8 @@ export function PullRequestsPage() {
             {/* Nothing to search until a repository has a hosting service. */}
             {(reachable.length > 0 || attention.length > 0) && (
               <div className="flex h-11 flex-none items-center gap-1.5 border-b border-(--line) pr-3 pl-5">
-                <div ref={searchRef} className="min-w-0 flex-1">
+                {/* The search keeps room for a word; the longer pickers give way first in a narrow list. */}
+                <div ref={searchRef} className="min-w-32 flex-1">
                   <SearchField
                     value={search}
                     onChange={setSearch}
@@ -819,7 +820,7 @@ export function PullRequestsPage() {
                         { value: ALL, label: t('All identities') },
                         ...identityNames.map((name) => ({ value: name, label: name })),
                       ]}
-                      className={cn(CHIP_CLASS, 'max-w-32', shownIdentity !== ALL && CHOSEN)}
+                      className={cn(TOOLBAR_CONTROL_CLASS, 'max-w-32', shownIdentity !== ALL && CHOSEN)}
                       onChange={(value) => {
                         setIdentity(value)
                         setSelected(null)
@@ -842,14 +843,19 @@ export function PullRequestsPage() {
                   </div>
                 )}
                 {uniqueRepos.length > 1 && (
-                  <div className="flex flex-none items-center">
+                  <div className="flex min-w-0 shrink-[3] items-center">
                     <Combobox
                       bare
                       label={t('Repository')}
                       searchPlaceholder={t('Search repositories')}
                       value={repoKey}
                       options={repoOptions}
-                      className={cn(CHIP_CLASS, selected ? 'max-w-32' : 'max-w-44', repoKey !== ALL && CHOSEN)}
+                      className={cn(
+                        TOOLBAR_CONTROL_CLASS,
+                        'min-w-14 shrink',
+                        selected ? 'max-w-32' : 'max-w-44',
+                        repoKey !== ALL && CHOSEN,
+                      )}
                       onChange={(value) => {
                         setRepoKey(value)
                         setSelected(null)
@@ -1033,12 +1039,11 @@ function CustomizePullRequests({
         render={
           <Button
             variant="ghost"
-            size="sm"
             aria-label={t('Customize list')}
             title={t('Customize list')}
-            className={cn(CHIP_CLASS, compact && 'px-2', customized && CHOSEN)}
+            className={cn(TOOLBAR_CONTROL_CLASS, compact && 'w-7 justify-center px-0', customized && CHOSEN)}
           >
-            <SlidersHorizontal size={12} aria-hidden="true" />
+            <SlidersHorizontal size={13} aria-hidden="true" />
             {!compact && <span>{t('Customize')}</span>}
           </Button>
         }
@@ -1047,7 +1052,7 @@ function CustomizePullRequests({
         <div className="flex items-center justify-between gap-2">
           <span className="text-control font-semibold text-foreground">{t('Customize')}</span>
           {customized && (
-            <Button variant="ghost" size="xs" className="h-6 px-1.5 text-caption" onClick={onReset}>
+            <Button variant="ghost" size="sm" onClick={onReset}>
               {t('Reset')}
             </Button>
           )}
@@ -1123,7 +1128,7 @@ function PullRequestHost({
   )
   if (choices.length < 2)
     return (
-      <span className={cn(CHIP_CLASS, 'max-w-[220px] bg-hover shadow-none hover:bg-hover')}>
+      <span className={cn(CHIP_CLASS, 'max-w-[220px] hover:bg-hover')}>
         <DeviceIcon name={name(row.host)} size={12} />
         <span className="truncate">{where(row.host)}</span>
       </span>
@@ -1139,7 +1144,7 @@ function PullRequestHost({
         const source = choices.find((entry) => entry.host === host)
         if (source) onChange(source)
       }}
-      className={cn(CHIP_CLASS, 'max-w-[220px] min-h-6 bg-hover shadow-none')}
+      className={cn(TOOLBAR_CONTROL_CLASS, 'max-w-[220px]')}
     />
   )
 }

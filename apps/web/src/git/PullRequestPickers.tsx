@@ -327,7 +327,7 @@ const SHOWN_PEOPLE = 3
 const SHOWN_LABELS = 8
 
 /** The one shape of a details row: a quiet name in a column of its own, and what is chosen beside it. */
-const DETAIL_ROW = 'grid min-h-7 w-full grid-cols-[5.75rem_minmax(0,1fr)] items-center gap-2 px-2 py-1 text-left'
+const DETAIL_ROW = 'grid min-h-7 w-full grid-cols-[5.75rem_minmax(0,1fr)] items-center gap-2 px-2 py-0.5 text-left'
 
 function DetailLabel({ kind }: { kind: PullRequestPickerKind }) {
   return <span className="truncate text-caption font-normal text-(--text-3)">{t(TEXT[kind].title)}</span>
