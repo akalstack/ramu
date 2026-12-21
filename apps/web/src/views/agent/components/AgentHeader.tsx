@@ -8,7 +8,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { Button } from '@/components/desktop-button'
 import { Bot, ArrowUpRight, Eye, EyeOff, GitFork, GitMerge, MessageCircleDashed, Search, ShieldQuestion } from '@/icons'
 import { formatKeys } from '../../../commands'
-import { CommitPushButton } from '../../../git/CommitPushButton'
+import { ProviderIcon } from '../../../models/ProviderIcon'
 import type { MenuEntry } from '../../../Menu'
 import { SessionCheckpointButton } from '../../../chat/SessionCheckpoint'
 import { setToolCallDisplay, useToolCallDisplay } from '../../../chat/toolCallDisplay'
@@ -20,7 +20,7 @@ import type { AgentSettings } from '@ramu/shared/types'
 import { LoginBadge, useThreadLoginBadge } from '../../../models/LoginBadge'
 import { AGENT_HEADER_CLASS, GHOST_TEXT_BUTTON_CLASS } from '../styles'
 import { InSummary } from '../../../workspace/summarySlot'
-import { Row, Section } from '../../../workspace/ThreadSummary'
+import { Row } from '../../../workspace/summaryParts'
 import { clearTitleMenu, publishTitleMenu } from '../../../workspace/titleMenuSlot'
 
 /** Below this width the summary card steps aside (see chat.css), so what it holds moves into the title menu. */
@@ -53,6 +53,7 @@ export function AgentHeader({
   onToggleQuestions,
   asideOpen,
   asideMark,
+  asideCount,
   onToggleAside,
   readOnly = false,
   agentCount,
@@ -86,6 +87,8 @@ export function AgentHeader({
   asideOpen: boolean
   /** Whether the thread has an aside, and whether an answer in it is unread on this device. */
   asideMark: 'unread' | 'present' | null
+  /** How many asides the thread has, for the summary's link to the Aside tab. */
+  asideCount: number
   onToggleAside: () => void
   readOnly?: boolean
   /** Every helper the thread has had, and how many are at work now. */
@@ -180,6 +183,9 @@ export function AgentHeader({
     : chat
       ? translate('Agents, {0} in this chat', { 0: agentCount })
       : translate('Agents, {0} in this thread', { 0: agentCount })
+  const agentModel = settings
+    ? [settings.model ? modelName : translate('Default model'), effortName(settings.effort)].filter(Boolean).join(' · ')
+    : ''
   const agentLine = settings
     ? [
         providerName(settings.provider),
@@ -295,40 +301,44 @@ export function AgentHeader({
     <div className={AGENT_HEADER_CLASS}>
       {history}
       {/* The thread's own controls live in the summary card, so this row stays calm. */}
-      <InSummary shown={summary}>
+      <InSummary slot="agent" shown={summary}>
         {settings && (
-          <Section label={translate('Agent')}>
-            <p className="m-0 flex items-center gap-2.5 px-2 py-1.5 text-[length:var(--font-chat)]">
-              {login && <LoginBadge badge={login.badge} name={login.name} size={16} />}
+          <>
+            <p className="m-0 flex h-8 items-center gap-2.5 px-2 text-[length:var(--font-chat)]">
+              <ProviderIcon provider={settings.provider} size={16} className="flex-none" />
               <span className="min-w-0 truncate" title={agentLine}>
-                {agentLine}
+                {agentModel}
               </span>
+              {login && <LoginBadge badge={login.badge} name={login.name} size={16} className="ml-auto" />}
             </p>
+            <ThreadCostLine cost={cost} className="block px-0 pr-2 pb-1 pl-[34px] whitespace-normal" />
             {agentCount > 0 && (
               <Row icon={<Bot />} pressed={agentsOpen} onClick={onToggleAgents}>
                 <span className="min-w-0 truncate">{agentsLabel}</span>
               </Row>
             )}
             <Row icon={<MessageCircleDashed />} pressed={asideOpen} onClick={onToggleAside}>
-              <span className="min-w-0 truncate">{asideLabel}</span>
+              <span className="min-w-0 truncate">
+                {asideCount > 0 ? translate('Aside · {0}', { 0: asideCount }) : translate('Aside')}
+              </span>
               {asideMark === 'unread' && (
-                <span aria-hidden="true" className="ml-auto size-1.5 flex-none rounded-full bg-(--primary)" />
+                <span
+                  role="status"
+                  aria-label={translate('Aside, new answer')}
+                  className="ml-auto size-1.5 flex-none rounded-full bg-(--primary)"
+                />
               )}
             </Row>
-          </Section>
+            {!chat && <SessionCheckpointButton sessionId={sessionId} />}
+          </>
         )}
-        <Section label={translate('Usage')}>
-          <ThreadCostLine cost={cost} />
-        </Section>
-        <Section label={translate('Goal')}>{goal}</Section>
-        <Section label={translate('Origin')}>
-          <ThreadOriginChip taskId={taskId} />
-          <ThreadFollowersChip taskId={taskId} />
-        </Section>
-        <Section label={translate('Actions')}>
-          {!chat && taskId && !readOnly && <CommitPushButton taskId={taskId} />}
-          {!chat && <SessionCheckpointButton sessionId={sessionId} />}
-        </Section>
+      </InSummary>
+      <InSummary slot="goal" shown={summary}>
+        {goal}
+      </InSummary>
+      <InSummary slot="origin" shown={summary}>
+        <ThreadOriginChip taskId={taskId} />
+        <ThreadFollowersChip taskId={taskId} />
       </InSummary>
       <span className="grow flex-1 min-w-0 text-left" />
       {pendingQuestionCount > 0 && (

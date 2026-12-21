@@ -742,13 +742,16 @@ export function useThreadCostLine(cost: ThreadCost | null) {
   return { line: t(words.line.key, words.line.values), hint: t(words.hint) }
 }
 
-export function ThreadCostLine({ cost }: { cost: ThreadCost | null }) {
+export function ThreadCostLine({ cost, className }: { cost: ThreadCost | null; className?: string }) {
   useLanguage()
   const words = useThreadCostLine(cost)
   if (!words) return null
   return (
     <span
-      className="thread-cost shrink-0 cursor-default px-1 text-caption whitespace-nowrap text-muted-foreground tabular-nums"
+      className={cn(
+        'thread-cost shrink-0 cursor-default px-1 text-caption whitespace-nowrap text-muted-foreground tabular-nums',
+        className,
+      )}
       title={words.hint}
       aria-label={t('This thread used {0}. {1}', { 0: words.line, 1: words.hint })}
       role="note"

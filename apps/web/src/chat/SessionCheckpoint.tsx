@@ -15,7 +15,7 @@ import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime } from '../workspace/workspace'
 import { t, useLanguage, formatLocale } from '../i18n'
 import { CopyButton } from '../views/agent/components/CopyButton'
-import { GHOST_TEXT_BUTTON_CLASS } from '../views/agent/styles'
+import { SUMMARY_ROW_CLASS } from '../workspace/summaryParts'
 
 /** "5 minutes ago", falling back to the date once it is more than a week old. */
 function savedAgo(at: number): string {
@@ -91,13 +91,13 @@ export function SessionCheckpointButton({ sessionId }: { sessionId: string }) {
       <Button
         variant="ghost"
         size="sm"
-        className={`${GHOST_TEXT_BUTTON_CLASS} checkpoint-chip gap-1.5 text-muted-foreground`}
+        className={SUMMARY_ROW_CLASS}
         aria-haspopup="dialog"
         title={t('Saved progress for this thread · {0}', { '0': saved })}
         onClick={() => setOpen(true)}
       >
-        <BookmarkCheck size={13} />
-        <span className="header-label">{t('Checkpoint')}</span>
+        <BookmarkCheck />
+        <span className="min-w-0 truncate">{t('Checkpoint')}</span>
       </Button>
       <Dialog open={open} onOpenChange={(next) => !saving && show(next)}>
         <DialogContent className="flex max-h-[min(640px,calc(100vh-48px))] w-[min(680px,calc(100vw-48px))] sm:max-w-none flex-col gap-0 p-0">
