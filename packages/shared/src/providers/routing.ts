@@ -230,7 +230,10 @@ function automaticAccounts(provider: AgentProvider, context: RouteContext): stri
   const order = providerAccountOrder(context.accounts?.configuration, provider)
   const current = context.from?.provider === provider ? context.from.accountId || 'default' : undefined
   const own = current && order.includes(current) ? current : order[0]
-  return order.filter((id) => id === own || context.apiKeyLogins?.has(accountKey(provider, id)))
+  return order.filter((id) => {
+    const key = accountKey(provider, id)
+    return !context.signedOut?.has(key) && (id === own || context.apiKeyLogins?.has(key))
+  })
 }
 
 /** The first chain entry that is available, not tried yet and under the threshold. */
@@ -363,6 +366,7 @@ export function nextAccount(
     attempted?: ReadonlySet<string>
     blocked?: ReadonlySet<AgentProvider>
     apiKeyLogins?: ReadonlySet<string>
+    signedOut?: ReadonlySet<string>
   },
 ): string | null {
   if (context.blocked?.has(settings.provider)) return null
@@ -376,6 +380,7 @@ export function nextAccount(
     // (Anthropic's limits assume ordinary individual use; OpenAI's terms bar circumventing rate limits). A login billed
     // per use through an API key may take over; the person can still pick any login themselves.
     if (!context.apiKeyLogins?.has(accountKey(settings.provider, account))) continue
+    if (context.signedOut?.has(accountKey(settings.provider, account))) continue
     const readings = context.usage.filter((reading) => (reading.accountId ?? 'default') === account)
     if (isOver(peakFor(readings, settings.provider, model, context.now), context.switchAt)) continue
     return account

@@ -364,6 +364,7 @@ it('lists a thread whose agent has not started with what it starts on, never the
     access: 'full' as const,
     autoFallback: true,
   }
+  const limit = { on: { ...starts, accountId: 'default' }, until: 99 }
   const dispatcher = createDispatcher({ userData: '/tmp/ramu-parked-settings', native: async () => null, send() {} }, {
     workspace: {
       getAppState: (_key: string, fallback: unknown) => fallback,
@@ -385,8 +386,13 @@ it('lists a thread whose agent has not started with what it starts on, never the
       stoppedByPerson: () => false,
       queuePaused: () => false,
       queued: () => [],
+      startLimit: (_settings: unknown, _taskId: string, asked: { prefer?: string }) => ({
+        ...limit,
+        moveTo: asked.prefer,
+      }),
     },
     threads: {
+      starterLogin: () => 'work',
       waitsOn: () => null,
       waitedOn: () => new Map(),
       awaitsApproval: () => false,
@@ -406,6 +412,9 @@ it('lists a thread whose agent has not started with what it starts on, never the
     const plain = tasks.find((task) => task.id === 'plain')
     expect(plain?.startSettings).toBeUndefined()
     expect(plain?.providers).toEqual([])
+    // What holds it at a usage limit comes along, offering the login its starter is on.
+    expect(parked?.startLimit).toEqual({ ...limit, moveTo: 'work' })
+    expect(plain?.startLimit).toBeUndefined()
   } finally {
     dispatcher.close()
   }

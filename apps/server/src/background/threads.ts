@@ -752,6 +752,13 @@ interface RoomStart {
   chosen?: true
 }
 
+/** A start whose login was turned off while it waited begins on the next one that is on, as any thread does. */
+function onUsableLogin(taskId: string, start: RoomStart): RoomStart {
+  const args = [...start.args]
+  if (args[2]) args[2] = withUsableLogin(args[2] as AgentSettings, taskId)
+  return { ...start, args }
+}
+
 interface ParkedMessage {
   text: string
   at: number
@@ -1072,7 +1079,7 @@ export class ThreadService {
     )
       return
     this.db.prepare('DELETE FROM app_state WHERE key = ?').run(key)
-    void this.launch(taskId, waiting)
+    void this.launch(taskId, onUsableLogin(taskId, waiting))
       .then(() => {
         if (how === 'room') this.tellStarted(taskId)
       })
@@ -1590,7 +1597,7 @@ export class ThreadService {
     this.admission?.leave(taskId)
     const messages = text.trim() ? [...(start.messages ?? []), { text, at: Date.now() }] : start.messages
     const asked = { ...start, ...(messages ? { messages } : {}) }
-    return this.launch(taskId, asked)
+    return this.launch(taskId, onUsableLogin(taskId, asked))
       .catch((error: unknown) => {
         this.keepFailed(taskId, asked, error)
         throw error
@@ -4928,6 +4935,16 @@ With continue (the default), a thread with no project moves into this project wh
     const waiting = this.agents.waitingSettings(caller.id)
     const accountId = waiting?.provider === own.provider ? waiting.accountId : own.accountId
     return { ...own, accountId: accountId ?? 'default' }
+  }
+
+  /** The login the chat that started a thread is on now, for the provider given; undefined when it runs on another. */
+  starterLogin(taskId: string, provider: AgentProvider): string | undefined {
+    const link = this.db
+      .prepare('SELECT source_task_id AS id FROM thread_links WHERE target_task_id = ?')
+      .get(taskId) as { id: string | null } | undefined
+    const starter = link?.id ? this.latestSession(link.id) : undefined
+    const settings = starter && this.currentSettings(starter)
+    return settings?.provider === provider ? settings.accountId : undefined
   }
 
   /** `base` on the model an agent named by handle (agent_models lists them) and the effort it asked for. */

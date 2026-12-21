@@ -9813,6 +9813,19 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Move to front': 'Pindah ke depan',
   '{0} {1} limit reached, resets {2}': 'Batas {1} {0} tercapai, reset {2}',
   '{0} {1} limit reached': 'Batas {1} {0} tercapai',
+  '{0} usage limit reached': 'Batas penggunaan {0} tercapai',
+  '{0} usage limit reached, resets {1}': 'Batas penggunaan {0} tercapai, reset {1}',
+  'At its limit until {0}': 'Mencapai batas hingga {0}',
+  'At its usage limit': 'Mencapai batas penggunaan',
+  'Move to {0}': 'Pindahkan ke {0}',
+  'Move to another login': 'Pindahkan ke login lain',
+  'Move {0} threads to {1}': 'Pindahkan {0} thread ke {1}',
+  'Move {0} threads to another login': 'Pindahkan {0} thread ke login lain',
+  'Moved to {0}: {1} {2} limit reached': 'Dipindahkan ke {0}: batas {2} {1} tercapai',
+  'Moved to {0}: {1} usage limit reached': 'Dipindahkan ke {0}: batas penggunaan {1} tercapai',
+  'Moved to another login: {1} {2} limit reached': 'Dipindahkan ke login lain: batas {2} {1} tercapai',
+  'Moved to another login: {1} usage limit reached': 'Dipindahkan ke login lain: batas penggunaan {1} tercapai',
+  'Choose a fallback model': 'Pilih model fallback',
   'If it still is when there is room, it starts on the next model in your fallback order.':
     'Jika masih begitu saat ada ruang, thread ini mulai dengan model berikutnya di urutan cadanganmu.',
   'If it still is when there is room, it waits for the reset. Pick another model below to start on that instead.':
@@ -12294,7 +12307,4 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Background tasks': 'Tugas latar belakang',
   'Close background tasks': 'Tutup tugas latar belakang',
   'Login: {0}': 'Login: {0}',
-  '1 waiting thread is still on another login.': '1 thread yang menunggu masih memakai login lain.',
-  '{0} waiting threads are still on another login.': '{0} thread yang menunggu masih memakai login lain.',
-  'Change login…': 'Ganti login…',
 }

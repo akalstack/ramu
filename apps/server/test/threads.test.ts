@@ -43,6 +43,7 @@ import { providerAdapter } from '../src/providers/adapters'
 import { threadStarter } from '@ramu/shared/workThreads'
 import { WorkCards } from '../src/background/workCards'
 import { AdmissionQueue } from '../src/background/admission'
+import { configureProviderBinaries } from '../src/providers/providerBinaries'
 import { markConversationThread } from '../src/workspace/channelThreads'
 import { transcriptOf } from '../src/agent/handoff'
 import type { ReadJob } from '../src/agent/readQueries'
@@ -744,6 +745,31 @@ describe('waiting for room', () => {
     expect(service.startParked(id, 'again')).toBeNull()
     admission.stop()
   })
+})
+
+it('starts on the next login that is on when its own was turned off while it waited', async () => {
+  const admission = new AdmissionQueue({
+    pressure: () => ({ memory: true, cpu: false }),
+    running: () => 0,
+    limit: () => 4,
+  })
+  service.admission = admission
+  await callerIn(api)
+  const id = (await tools('caller').call('thread_start', { threads: [{ prompt: 'Write payment tests' }] })).started[0]
+    .threadId as string
+  service.editParked(id, { settings: { ...service.parked(id)!.settings, provider: 'codex', accountId: 'work' } }, true)
+  const work = (enabled: boolean) =>
+    configureProviderBinaries({
+      codex: { binary: '', accountId: 'default', accounts: [{ id: 'work', name: 'Work', enabled }] },
+    })
+  try {
+    work(false)
+    const session = await service.startParked(id, '')
+    expect(session!.settings).toMatchObject({ provider: 'codex', accountId: 'default' })
+  } finally {
+    configureProviderBinaries({})
+    admission.stop()
+  }
 })
 
 describe('starts the person asked for', () => {

@@ -126,16 +126,26 @@ describe('threads left on the login a chat was moved from', () => {
       () => 'local',
     )
 
-  it('names those waiting to start or held at a limit, and the login the chat moved to', () => {
-    const held = waits('held', { startSettings: undefined, status: 'idle', waitingUntil: 99 })
-    expect(find([waits('parked'), held])).toEqual({ taskIds: ['parked', 'held'], accountId: 'work' })
+  it('moves those waiting to start or refused before they began, each on its own model', () => {
+    const on = { provider: 'claude-code' as const, model: 'sonnet', effort: null, accountId: 'default' }
+    const held = waits('held', { startSettings: undefined, status: 'idle', startLimit: { on, until: 99 } })
+    // One that already worked keeps its login; its own limit notice covers it.
+    const worked = waits('worked', { startSettings: undefined, status: 'idle', waitingUntil: 99 })
+    expect(find([waits('parked'), held, worked])).toEqual({
+      provider: 'claude-code',
+      accountId: 'work',
+      items: [
+        { taskId: 'parked', choice: expect.objectContaining({ accountId: 'work' }) },
+        { taskId: 'held', choice: { ...on, accountId: 'work' } },
+      ],
+    })
   })
 
   it('leaves out threads at work, on that login already, on another provider, done, started later or not the chat’s', () => {
     expect(
       find([
         waits('running', { startSettings: undefined, status: 'running' }),
-        waits('moved', { accountId: 'work' }),
+        waits('moved', { startSettings: { ...DEFAULT_AGENT_SETTINGS, accountId: 'work' } }),
         waits('codex', { startSettings: { ...DEFAULT_AGENT_SETTINGS, provider: 'codex' } }),
         waits('done', { doneAt: 3 }),
         waits('later', { createdAt: 6 }),

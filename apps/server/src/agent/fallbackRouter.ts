@@ -46,6 +46,10 @@ import { connectionsUsed } from '../connectors/mcp/sessionTools'
 import { WRITING_STATES } from './constants'
 import { LIMIT_CONTINUATION } from './providerWait'
 import { sameSettings } from './settings'
+import { startedByAgent } from './unstarted'
+import { allowedProviders, providerAllowed } from '@ramu/shared/startedThreads'
+import { bulkModelChoiceFromSettings } from '@ramu/shared/chat/bulkModelChange'
+import type { StartLimit, StartMove } from '@ramu/shared/chat/startLimit'
 import type { CatalogService } from './catalogService'
 import type { SessionProcess } from './sessionProcess'
 import type { ProviderWaits } from './providerWait'
@@ -58,8 +62,8 @@ import type { Db } from '../db'
 /** What FallbackRouter needs from the rest of the service. */
 export interface FallbackRouterHost
   extends
-    Pick<CatalogService, 'validateLaunch' | 'validateSettings'>,
-    Pick<SessionProcess, 'fail' | 'halt' | 'launch' | 'planSwitch' | 'planTransition' | 'rememberSession'>,
+    Pick<CatalogService, 'knownCatalogs' | 'validateLaunch' | 'validateSettings'>,
+    Pick<SessionProcess, 'fail' | 'halt' | 'launch' | 'planSwitch' | 'planTransition' | 'rememberSession' | 'unsent'>,
     Pick<ProviderWaits, 'providerWait' | 'retryLimitNow' | 'waitForGoalProvider'>,
     Pick<SessionRecorder, 'record' | 'setState'>,
     Pick<SessionRegistry, 'draining' | 'revisions' | 'transitioning'>,
@@ -85,6 +89,8 @@ const settingsFailure = (error: unknown) =>
 /** A change refused for a reason the person can act on; a switch already under way or cancelled is not one. */
 const refusedChange = (error: unknown) =>
   !(error instanceof Error && /^Provider switch (cancelled|already in progress)$/.test(error.message))
+
+const startMoveKey = (taskId: string) => `start-move:${taskId}`
 
 /** Usage-limit fallback and account/model routing: where a chat or sub-agent should run, and moving it there. */
 export class FallbackRouter {
@@ -557,6 +563,7 @@ export class FallbackRouter {
       switchAt,
       attempted: tried,
       apiKeyLogins: this.host.apiKeyLogins(),
+      signedOut: this.host.signedOutLogins(),
     })
   }
 
@@ -607,6 +614,132 @@ export class FallbackRouter {
     }
   }
 
+  /**
+   * The fallback order for a thread that has not begun: one an agent starts moves only to providers the person allows
+   * for started threads.
+   */
+  private startOrder(catalogs: ProviderCatalog[], prefs: AppPreferences | undefined, taskId?: string): FallbackStep[] {
+    const order = this.orderOf(catalogs, prefs)
+    if (!prefs || !taskId || !startedByAgent(this.db, taskId)) return order
+    const allowed = allowedProviders(prefs)
+    return order.filter((step) => providerAllowed(allowed, step.provider))
+  }
+
+  /** `route` from what is already known, for a list that cannot wait on a provider. `id` skips what it has tried. */
+  startRoute(settings: AgentSettings, taskId: string, id?: string): RouteDecision | null {
+    const routing = this.routing(settings, taskId)
+    if (!routing) return null
+    const catalogs = this.host.knownCatalogs()
+    return planRoute(settings, this.startOrder(catalogs, routing.prefs, taskId), {
+      ...this.knownContext(routing, catalogs),
+      attempted: id ? this.attempted.get(id) : undefined,
+      attemptedAccounts: id ? this.attemptedAccounts.get(id) : undefined,
+    })
+  }
+
+  private knownContext(
+    routing: NonNullable<ReturnType<FallbackRouter['routing']>>,
+    catalogs: ProviderCatalog[],
+  ): RouteContext {
+    return {
+      usage: routing.usage,
+      accounts: routing.accounts,
+      apiKeyLogins: this.host.apiKeyLogins(),
+      signedOut: this.host.signedOutLogins(),
+      catalogs,
+      switchAt: routing.prefs.fallback.switchAt,
+      blocked: new Set(AGENT_PROVIDERS.filter((provider) => launchCompatibility.isBlocked(provider))),
+    }
+  }
+
+  /**
+   * The usage limit that keeps a thread from starting, with the login the person can move it to in one press. Null when
+   * its login has room, or when it moves by itself once it starts. `held` is a thread the provider already refused, with
+   * when it tries again; `prefer` is the login its starter is on, offered first.
+   */
+  startLimit(
+    settings: AgentSettings,
+    taskId: string,
+    { held, prefer }: { held?: { retryAt: number | null }; prefer?: string } = {},
+  ): StartLimit | null {
+    const routing = this.routing(settings, taskId)
+    if (!routing) return null
+    const { provider } = settings
+    const configuration = routing.prefs.providerBinaries
+    const order = providerAccountOrder(configuration, provider)
+    const own = settings.accountId ?? order[0] ?? 'default'
+    const catalogs = this.host.knownCatalogs()
+    const model =
+      resolveStep({ id: '', provider, model: settings.model, effort: null }, catalogs)?.model ?? settings.model
+    const readingsOf = (accountId: string) =>
+      routing.all.filter(
+        (reading) =>
+          reading.provider === provider &&
+          (reading.accountId ?? 'default') === accountId &&
+          !!peakFor([reading], provider, model),
+      )
+    const hit = readingsOf(own).filter((reading) => isOver(reading, null))
+    if (!hit.length && !held) return null
+    if (!held && this.startRoute(settings, taskId)) return null
+    // Every window that is full holds it, so the last one to reset does.
+    const last = [...hit].sort((a, b) => (b.resetsAt ?? Infinity) - (a.resetsAt ?? Infinity))[0]
+    const signedOut = this.host.signedOutLogins()
+    const to = supportsProviderAccounts(provider)
+      ? [prefer, ...order].find(
+          (accountId) =>
+            !!accountId &&
+            accountId !== own &&
+            order.includes(accountId) &&
+            !signedOut.has(accountKey(provider, accountId)) &&
+            !isOver(peakFor(readingsOf(accountId), provider, model), routing.prefs.fallback.switchAt),
+        )
+      : undefined
+    // Asked with nothing else at a limit: when even then no row takes over, none ever will on this host.
+    const never =
+      !to &&
+      settings.autoFallback &&
+      !!last &&
+      !!catalogs.length &&
+      !planRoute({ ...settings, accountId: own }, this.startOrder(catalogs, routing.prefs, taskId), {
+        ...this.knownContext(routing, catalogs),
+        usage: [last],
+        accounts: { configuration, usage: [last] },
+      })
+    return {
+      on: { ...bulkModelChoiceFromSettings(settings), accountId: own },
+      until: last ? (last.resetsAt ?? null) : (held?.retryAt ?? null),
+      ...(last ? { limit: { window: last.window, ...(last.scope ? { scope: last.scope } : {}) } } : {}),
+      ...(to ? { moveTo: to } : {}),
+      ...(never ? { noFallback: true as const } : {}),
+    }
+  }
+
+  /** Keeps where a limit moved a thread that had not begun, for its row to say. */
+  private keepStartMove(taskId: string, from: AgentSettings, to: AgentSettings, peak?: UsageReading): void {
+    const place = (settings: AgentSettings) => ({
+      provider: settings.provider,
+      accountId: settings.accountId ?? 'default',
+    })
+    const move: StartMove = {
+      from: place(from),
+      to: place(to),
+      ...(peak ? { limit: { window: peak.window, ...(peak.scope ? { scope: peak.scope } : {}) } } : {}),
+    }
+    this.db
+      .prepare('INSERT INTO app_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+      .run(startMoveKey(taskId), JSON.stringify(move))
+  }
+
+  startMove(taskId: string, settings: AgentSettings): StartMove | null {
+    const row = this.db.prepare('SELECT value FROM app_state WHERE key = ?').get(startMoveKey(taskId)) as
+      { value: string } | undefined
+    if (!row) return null
+    const move = JSON.parse(row.value) as StartMove
+    return move.to.provider === settings.provider && move.to.accountId === (settings.accountId ?? 'default')
+      ? move
+      : null
+  }
+
   /** Route foreground and background work only when its model reaches the usage threshold. */
   async route(settings: AgentSettings, taskId?: string): Promise<RouteDecision | null> {
     let routing = this.routing(settings, taskId)
@@ -619,7 +752,7 @@ export class FallbackRouter {
       await this.freshAccountUsage(settings.provider)
       routing = this.routing(settings, taskId) ?? routing
     }
-    return planRoute(settings, this.orderOf(catalogs, routing.prefs), {
+    return planRoute(settings, this.startOrder(catalogs, routing.prefs, taskId), {
       usage: routing.usage,
       accounts: routing.accounts,
       apiKeyLogins: this.host.apiKeyLogins(),
@@ -631,7 +764,8 @@ export class FallbackRouter {
   }
 
   /** Explains a switch made before a chat started. */
-  noteRoute(id: string, from: AgentSettings, to: AgentSettings, reason: string): void {
+  noteRoute(id: string, from: AgentSettings, to: AgentSettings, { reason, peak }: RouteDecision): void {
+    this.keepStartMove(this.host.get(id).taskId, from, to, peak)
     this.host.record(id, {
       kind: 'settings',
       settings: to,
@@ -845,9 +979,12 @@ export class FallbackRouter {
       // connection readiness only orders them. When every candidate lacks something the first still gets the notice.
       const choice = routing ? await this.readyAccount(s, routing, catalogs, policy.switchAt, tried) : null
       const account = choice?.account ?? null
-      const accountPlan = account
-        ? this.host.planSwitch(id, { provider: s.provider, accountId: account }, 'limit')
-        : null
+      const unsent = !!this.host.unsent(id, true)
+      const accountPlan: ReturnType<SessionProcess['planTransition']> | null = !account
+        ? null
+        : unsent
+          ? { resume: null, fits: true }
+          : this.host.planSwitch(id, { provider: s.provider, accountId: account }, 'limit')
       if (account && accountPlan?.fits) {
         const accountAttention = choice!.attention
         if (this.host.shutdown() || revision !== (this.host.revisions.get(id) ?? 0)) return
@@ -870,6 +1007,13 @@ export class FallbackRouter {
         tried.add(accountKey(s.provider, account))
         const accountSettings = { ...s.settings, accountId: account }
         this.host.rememberSession(id)
+        if (unsent)
+          this.keepStartMove(
+            s.taskId,
+            s.settings,
+            accountSettings,
+            peakFor(routing?.usage ?? [], s.provider, s.settings.model),
+          )
         this.db
           .prepare('UPDATE agent_sessions SET settings = ?, provider_session_id = ? WHERE id = ?')
           .run(JSON.stringify(accountSettings), accountPlan.resume, id)
@@ -877,10 +1021,10 @@ export class FallbackRouter {
           kind: 'settings',
           settings: accountSettings,
           reason: `${providerName(s.provider)} usage limit reached on ${this.loginWord(s.provider, true)} — continuing on ${this.loginWord(s.provider, false)}`,
-          handoff: true,
+          handoff: !!accountPlan.info,
           previous: s.settings,
           limitMove: true,
-          handoffInfo: accountPlan.info,
+          ...(accountPlan.info ? { handoffInfo: accountPlan.info } : {}),
           ...(accountAttention.length ? { mcpAttention: accountAttention } : {}),
           ...this.omissions(s, accountSettings),
         })
@@ -895,8 +1039,9 @@ export class FallbackRouter {
       }
       this.attemptedAccounts.delete(id)
       const blocked = await this.blockedProviders()
+      const order = unsent ? this.startOrder(catalogs, routing?.prefs, s.taskId) : policy.order
       const next = () =>
-        nextStep(policy.order, {
+        nextStep(order, {
           usage: routing?.usage ?? [],
           accounts: routing?.accounts,
           catalogs,
@@ -963,6 +1108,7 @@ export class FallbackRouter {
       await this.host.draining.get(id)
       if (this.host.shutdown() || revision !== (this.host.revisions.get(id) ?? 0)) return
       plan?.copy?.()
+      if (unsent) this.keepStartMove(s.taskId, s.settings, settings, peak)
       if (!same || (settings.accountId ?? 'default') !== (s.settings.accountId ?? 'default'))
         this.host.rememberSession(id)
       this.db

@@ -3,6 +3,7 @@ import { Textarea } from '@/components/desktop-input'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Clock, Gauge, PenLine, X } from '@/icons'
 import { limitedStartNote } from '@ramu/shared/chat/threadStatus'
+import { loginMoves } from '@ramu/shared/chat/startLimit'
 import { ownPeak } from '@ramu/shared/providers/routing'
 import type { AgentSettings, MessageOrigin, ParkedThread, Task } from '@ramu/shared/types'
 import { messageSender } from '@ramu/shared/chat/messageSender'
@@ -23,6 +24,7 @@ import { HostNotes } from './HostNotes'
 import { notifyError } from './Notifications'
 import { UserMessage } from '../views/agent/components/UserMessage'
 import { RamuEventRow } from '../views/agent/components/RamuEventRow'
+import { ChooseFallback, LoginMoves } from '../views/agent/components/LoginMoves'
 import { ThreadMessageCard } from '../views/agent/components/StartedThreads'
 import { offerThreadUndo } from '../sidebar/projects/threadUndo'
 
@@ -140,7 +142,7 @@ export function ParkedThreadView({ task, parked }: { task: Task; parked: ParkedT
       </div>
       <div className="flex-none pb-4">
         {parked.waiting.kind === 'room' && <HostNotes task={task} readOnly={false} />}
-        <StartLimitNote settings={parked.settings} />
+        <StartLimitNote settings={parked.settings} task={task} />
         <div className="mx-auto w-full max-w-(--chat-column-width) px-4 [&_.composer]:w-full">
           <Composer
             scopeId={task.id}
@@ -369,12 +371,13 @@ function MessageEditor({
  * The model a waiting thread starts with is at a usage limit: says so, and what the thread does if it still is once
  * there is room, under the place in line, as the phone does.
  */
-function StartLimitNote({ settings }: { settings: AgentSettings }) {
+function StartLimitNote({ settings, task }: { settings: AgentSettings; task: Task }) {
   useLanguage()
   const selected = useUsage()
   const all = useAccountUsage()
   const { preferences } = useAppSettings()
   const { catalogs } = useModelSets()
+  const { tasks } = useWorkspace()
   const peak = ownPeak(all.length ? all : selected, settings, preferences.providerBinaries, catalogs)
   if (peak?.status !== 'limited') return null
   const resets = peak.resetsAt
@@ -390,6 +393,8 @@ function StartLimitNote({ settings }: { settings: AgentSettings }) {
       <span className="min-w-0 flex-1">
         {t(head!.text, head!.values)}. {t(then!.text)}
       </span>
+      <LoginMoves moves={loginMoves([task], tasks)} />
+      {task.startLimit?.noFallback && <ChooseFallback />}
     </div>
   )
 }

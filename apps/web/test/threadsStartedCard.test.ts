@@ -8,6 +8,8 @@ vi.mock('../src/ipc', () => ({ ramu: {} }))
 vi.mock('../src/settings/accountNames', () => ({
   useAccountLabel: () => (_provider: string, accountId?: string) => (accountId === 'work' ? 'Work' : 'Personal'),
 }))
+vi.mock('../src/settings/Usage', () => ({ windowLabel: () => '5-hour' }))
+vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/chat/MarkdownText', () => ({ MarkdownText: () => null }))
 vi.mock('../src/i18n', () => ({
   useLanguage() {},
@@ -15,7 +17,33 @@ vi.mock('../src/i18n', () => ({
   formatCount: (value: number) => String(value),
   t: (text: string, values?: Record<string, string | number | { ordinal: number }>) => translate('en', text, values),
 }))
+const limited = (id: string, extra: object = {}) => ({
+  id,
+  title: `Waits ${id}`,
+  status: 'idle',
+  startedFrom: { groupId: 'g', taskId: 'starter', title: 'Plan the release' },
+  startLimit: {
+    on: { provider: 'claude-code', model: 'opus', effort: null, accountId: 'default' },
+    until: new Date(2026, 11, 21, 15, 30).getTime(),
+    limit: { window: 'five_hour' },
+    moveTo: 'work',
+    ...extra,
+  },
+})
 const tasks = [
+  limited('limited-1'),
+  limited('limited-2'),
+  { ...limited('stuck', { moveTo: undefined, noFallback: true }) },
+  {
+    id: 'moved',
+    title: 'Moved on',
+    status: 'running',
+    startMove: {
+      from: { provider: 'claude-code', accountId: 'default' },
+      to: { provider: 'codex', accountId: 'default' },
+      limit: { window: 'five_hour' },
+    },
+  },
   {
     id: 'local-1',
     title: 'Release desktop and mobile, publish iOS',
@@ -191,4 +219,34 @@ it('names a login the agent chose, and none where the thread follows its chat', 
   )
   expect(html).toContain('Login: Work')
   expect(html.match(/Login: /g)).toHaveLength(1)
+})
+
+it('says until when a login is at its limit, with one button that moves every thread waiting on it', () => {
+  const draw = (...ids: string[]) =>
+    renderToStaticMarkup(
+      createElement(ThreadsStartedCard, {
+        threads: ids.map((taskId) => ({ taskId, title: taskId, projectName: 'app' })),
+      }),
+    )
+  const card = draw('limited-1')
+  expect(card).toMatch(/At its limit until [^<]*3:30/)
+  // The other thread on that login moves too, wherever its card is.
+  expect(card).toContain('Move 2 threads to Work')
+  expect(draw('limited-1', 'limited-2').match(/data-login-move/g)).toHaveLength(1)
+})
+
+it('names the limit and offers a fallback model when nothing can take over', () => {
+  const card = renderToStaticMarkup(
+    createElement(ThreadsStartedCard, { threads: [{ taskId: 'stuck', title: 'Stuck', projectName: 'app' }] }),
+  )
+  expect(card).toMatch(/Claude 5-hour limit reached, resets/)
+  expect(card).toContain('Choose a fallback model')
+  expect(card).not.toContain('data-login-move')
+})
+
+it('says where a limit moved a thread and why', () => {
+  const card = renderToStaticMarkup(
+    createElement(ThreadsStartedCard, { threads: [{ taskId: 'moved', title: 'Moved on', projectName: 'app' }] }),
+  )
+  expect(card).toMatch(/Moved to Codex: Claude 5-hour limit reached/)
 })

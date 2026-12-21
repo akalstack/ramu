@@ -15,6 +15,8 @@ vi.mock('react', async (original) => {
   }
 })
 vi.mock('../src/ipc', () => ({ ramu: {}, invoke: vi.fn(), copyText: vi.fn() }))
+vi.mock('../src/settings/Usage', () => ({ windowLabel: () => '5-hour' }))
+vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/chat/MarkdownText', () => ({
   MarkdownText: ({ children }: { children: string }) => createElement('p', null, children),
 }))

@@ -33,7 +33,7 @@ import { questionState, type QuestionState } from '@ramu/shared/chat/questions'
 import type { RequestResolution } from '@ramu/shared/chat/resolvedApprovals'
 import { notifyError } from '../../../chat/Notifications'
 import { SettingsChange, SwitchBackButton } from './SettingsChange'
-import { WaitingThreadsLogin } from './WaitingThreadsLogin'
+import { EarlierLoginMove } from './LoginMoves'
 import { AssistantText } from './AssistantText'
 import { TurnDiff } from './TurnDiff'
 import { EarlierWork } from './EarlierWork'
@@ -274,7 +274,7 @@ export function EventRow({
               taskId &&
               chosenByPerson(e.reason) &&
               changedLogin(e.settings, e.previous) && (
-                <WaitingThreadsLogin taskId={taskId} settings={e.settings} at={e.at} />
+                <EarlierLoginMove taskId={taskId} settings={e.settings} at={e.at} />
               )}
             {e.handoff && handoffLine(e.handoffInfo, translate) && (
               <small>{handoffLine(e.handoffInfo, translate)}</small>

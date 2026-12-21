@@ -1,5 +1,5 @@
 import { chatRuns } from '../runtime/chatSettings'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import {
   buildBulkUndoItems,
@@ -14,7 +14,6 @@ import {
   previewBulkModelItem,
   sameBulkModelChoice,
   summarizeBulkModelResults,
-  type BulkLoginMove,
   type BulkModelChoice,
   type BulkModelExecutionItem,
   type BulkModelItemResult,
@@ -37,9 +36,7 @@ import { ProviderIcon } from './Logos'
 import { SheetGroup } from './SheetOptions'
 import { Button, Pill, Row, Segmented, Sheet, SheetScrollView, T, tap } from './ui'
 
-export type BulkModelSheetTarget =
-  /** `move` opens with only those threads ticked and set to the chat's login. */
-  { kind: 'chat'; chat: Chat; move?: BulkLoginMove } | { kind: 'selection'; chats: Chat[] }
+export type BulkModelSheetTarget = { kind: 'chat'; chat: Chat } | { kind: 'selection'; chats: Chat[] }
 
 /** What a thread runs now as the composer's model choice: its live settings, else its parked start's, else its row. */
 function currentModelChoice(chat: Chat | undefined, parked?: ParkedThread): ModelChoice {
@@ -150,8 +147,7 @@ export function BulkModelSheet({
   /** Whose picker is open: the "Set all to" choice, or one row's key. */
   const [editing, setEditing] = useState<string | null>(null)
   const [pickingAccount, setPickingAccount] = useState(false)
-  /** Rows ticked or unticked by hand, against how the sheet opened them. */
-  const [flipped, setFlipped] = useState<Set<string>>(() => new Set())
+  const [unticked, setUnticked] = useState<Set<string>>(() => new Set())
   const [parkedByChat, setParkedByChat] = useState<Map<string, ParkedThread>>(() => new Map())
   const [applying, setApplying] = useState(false)
   const [undoing, setUndoing] = useState(false)
@@ -160,30 +156,15 @@ export function BulkModelSheet({
   const [error, setError] = useState<string | null>(null)
   const wasOpen = useRef(false)
 
-  const move = target?.kind === 'chat' ? target.move : undefined
-  const opensTicked = useCallback(
-    (key: string) => !move || move.taskIds.some((taskId) => `${primaryHostId}:${taskId}` === key),
-    [move, primaryHostId],
-  )
-
   // Each opening starts from what the items run now.
   useEffect(() => {
     if (open && !wasOpen.current) {
       setScope('chat-and-threads')
       setSetAll(currentModelChoice(firstChat))
-      setRowTargets(
-        new Map(
-          (move?.taskIds ?? []).flatMap((taskId) => {
-            const chat = store.chats.find((entry) => entry.computerId === primaryHostId && entry.taskId === taskId)
-            if (!chat) return []
-            const current = currentModelChoice(chat)
-            return [[`${primaryHostId}:${taskId}`, withOptions(current, { accountId: move!.accountId })] as const]
-          }),
-        ),
-      )
+      setRowTargets(new Map())
       setEditing(null)
       setPickingAccount(false)
-      setFlipped(new Set())
+      setUnticked(new Set())
       setResults(null)
       setUndoResults(null)
       setError(null)
@@ -302,10 +283,10 @@ export function BulkModelSheet({
           choice,
           preview,
           editable,
-          ticked: editable && opensTicked(key) !== flipped.has(key),
+          ticked: editable && !unticked.has(key),
         }
       }),
-    [scopedItems, store, parkedByChat, rowTargets, opensTicked, flipped],
+    [scopedItems, store, parkedByChat, rowTargets, unticked],
   )
 
   const plan = useMemo(() => planBulkRows(rows), [rows])
@@ -339,10 +320,10 @@ export function BulkModelSheet({
   }
   const toggle = (keys: readonly string[], on: boolean) => {
     tap()
-    setFlipped((current) => {
+    setUnticked((current) => {
       const next = new Set(current)
       for (const key of keys) {
-        if (on === opensTicked(key)) next.delete(key)
+        if (on) next.delete(key)
         else next.add(key)
       }
       return next

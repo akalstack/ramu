@@ -82,6 +82,8 @@ Each row is **Any login, chosen by Ramu** or one named login, so the same model 
 
 While no row of a provider names a login, Ramu tries the provider's other API-key logins before moving to another model. Once a row names one, it moves only between the listed rows.
 
+A thread that has not begun follows the same rules. Its login is checked again just before it starts, since it may have filled up while the thread waited in line, and a thread that hits its limit before it replied, called a tool or changed anything starts over elsewhere with its first message as it was, with nothing to hand over. A thread an agent started moves only to providers you allow in **Models for started threads**. Its row in the chat that started it says where it moved and why, such as **Moved to Codex: Claude 5-hour limit reached**. When another subscription login of the same provider has room, Ramu leaves the choice to you: the row says **At its limit until 15:30**, and one button, such as **Move to Work** or **Move 3 threads to Work**, moves every thread of that chat waiting on the same login. The button is on the card of started threads, and in a thread that still waits in line, on the desktop and the phone, and agents cannot press it. When nothing has room, the row names the limit and when it resets, and **Choose a fallback model** shows when no row of the fallback order can ever take over on this computer.
+
 The composer names your pick as soon as you make it. A thread that has not started yet starts with it, and no agent changes it afterwards. While a turn waits for your answer or approval, or its sub-agents and background commands run, the change is held and the thread says when it applies, with a way to apply it at once.
 
 ## Sub-agents

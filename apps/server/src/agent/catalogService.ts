@@ -88,6 +88,11 @@ export class CatalogService {
     return this.catalogs.then(classify)
   }
 
+  /** The models last discovered, without asking any provider; empty before the first discovery. */
+  knownCatalogs(): ProviderCatalog[] {
+    return this.classified?.result.filter((entry) => !this.providerOff(entry.provider)) ?? []
+  }
+
   invalidateCatalog() {
     this.catalogs = null
   }
