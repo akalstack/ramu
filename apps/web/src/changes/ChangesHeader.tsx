@@ -59,6 +59,7 @@ export function ChangesHeader({
   onSearch,
   onRefresh,
   inlineOnly,
+  compact = false,
 }: {
   repoPicker?: ReactNode
   scope: ChangesScope
@@ -78,6 +79,8 @@ export function ChangesHeader({
   onRefresh: () => void
   /** The diff has no room for two columns. */
   inlineOnly: boolean
+  /** Too narrow for every action: search, refresh and the view options move into the "…" menu. */
+  compact?: boolean
 }) {
   useLanguage()
   const [split, setSplit] = useDiffLayout()
@@ -97,7 +100,7 @@ export function ChangesHeader({
     </Button>
   )
   return (
-    <div className="changes-header flex flex-none flex-wrap items-center gap-1.5 px-2 py-1.5 [border-bottom:1px_solid_var(--line)]">
+    <div className="changes-header flex flex-none flex-nowrap items-center gap-1.5 overflow-hidden px-2 py-1.5 [border-bottom:1px_solid_var(--line)]">
       {repoPicker}
       <Menu
         label={t('Changes shown')}
@@ -147,44 +150,48 @@ export function ChangesHeader({
       )}
       <span className="min-w-0 flex-1" />
       <div className="flex flex-none items-center gap-0.5" role="group" aria-label={t('View options')}>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className={ICON}
-          aria-label={t('Filter files')}
-          title={t('Filter files')}
-          onClick={onSearch}
-        >
-          <Search size={14} />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className={ICON}
-          aria-label={t('Refresh')}
-          title={t('Refresh')}
-          onClick={onRefresh}
-        >
-          <RefreshCw size={14} />
-        </Button>
-        {toggle(t('Wrap long lines'), options.wordWrap, <WrapText size={14} />, () =>
-          setOptions({ ...options, wordWrap: !options.wordWrap }),
+        {!compact && (
+          <>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className={ICON}
+              aria-label={t('Filter files')}
+              title={t('Filter files')}
+              onClick={onSearch}
+            >
+              <Search size={14} />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className={ICON}
+              aria-label={t('Refresh')}
+              title={t('Refresh')}
+              onClick={onRefresh}
+            >
+              <RefreshCw size={14} />
+            </Button>
+            {toggle(t('Wrap long lines'), options.wordWrap, <WrapText size={14} />, () =>
+              setOptions({ ...options, wordWrap: !options.wordWrap }),
+            )}
+            {toggle(t('Collapse unchanged lines'), options.collapseUnchanged, <ChevronsDownUp size={14} />, () =>
+              setOptions({ ...options, collapseUnchanged: !options.collapseUnchanged }),
+            )}
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className={ICON}
+              aria-pressed={split && !inlineOnly}
+              disabled={inlineOnly}
+              aria-label={t('Split')}
+              title={inlineOnly ? t('Split needs a wider pane') : t('Split')}
+              onClick={() => setSplit(!split)}
+            >
+              {split && !inlineOnly ? <Columns2 size={14} /> : <Rows2 size={14} />}
+            </Button>
+          </>
         )}
-        {toggle(t('Collapse unchanged lines'), options.collapseUnchanged, <ChevronsDownUp size={14} />, () =>
-          setOptions({ ...options, collapseUnchanged: !options.collapseUnchanged }),
-        )}
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className={ICON}
-          aria-pressed={split && !inlineOnly}
-          disabled={inlineOnly}
-          aria-label={t('Split')}
-          title={inlineOnly ? t('Split needs a wider pane') : t('Split')}
-          onClick={() => setSplit(!split)}
-        >
-          {split && !inlineOnly ? <Columns2 size={14} /> : <Rows2 size={14} />}
-        </Button>
         <Menu
           label={t('More Git actions')}
           icon={<MoreHorizontal size={14} />}
@@ -196,6 +203,31 @@ export function ChangesHeader({
               label: options.hideWhitespace ? t('Show whitespace changes') : t('Hide whitespace changes'),
               onSelect: () => setOptions({ ...options, hideWhitespace: !options.hideWhitespace }),
             },
+            ...(compact
+              ? [
+                  { key: 'search', label: t('Filter files'), onSelect: onSearch },
+                  { key: 'refresh', label: t('Refresh'), onSelect: onRefresh },
+                  {
+                    key: 'wrap',
+                    label: t('Wrap long lines'),
+                    selected: options.wordWrap,
+                    onSelect: () => setOptions({ ...options, wordWrap: !options.wordWrap }),
+                  },
+                  {
+                    key: 'collapse',
+                    label: t('Collapse unchanged lines'),
+                    selected: options.collapseUnchanged,
+                    onSelect: () => setOptions({ ...options, collapseUnchanged: !options.collapseUnchanged }),
+                  },
+                  {
+                    key: 'split',
+                    label: t('Split'),
+                    selected: split && !inlineOnly,
+                    disabled: inlineOnly,
+                    onSelect: () => setSplit(!split),
+                  },
+                ]
+              : []),
             ...more,
           ]}
         />
@@ -207,7 +239,7 @@ export function ChangesHeader({
         icon={
           <>
             <GitBranch size={13} />
-            {t('Git')}
+            {!compact && t('Git')}
             <ChevronDown size={13} className="text-muted-foreground" />
           </>
         }
