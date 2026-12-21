@@ -21,3 +21,18 @@ export function useSummaryPane(): boolean {
     () => open,
   )
 }
+
+/** Below this window width the card has no room beside a readable chat, so it steps aside (see TaskPane). */
+const NARROW = '(max-width: 900px)'
+
+/** Whether the window is too narrow for the summary card; what it holds then moves into the title menu. */
+export function useNarrowForSummary(): boolean {
+  return useSyncExternalStore(
+    (listener) => {
+      const query = window.matchMedia(NARROW)
+      query.addEventListener('change', listener)
+      return () => query.removeEventListener('change', listener)
+    },
+    () => window.matchMedia(NARROW).matches,
+  )
+}

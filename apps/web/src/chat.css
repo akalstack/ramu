@@ -769,13 +769,10 @@ button.chat-activity-row:hover {
 .task-pane[data-summary-overlay] .agent-main > :not(.transcript-frame) {
   margin-right: var(--summary-inset);
 }
-/* Too narrow for the card beside a readable column: it steps out of the way and the chat keeps the whole width. */
+/* Too narrow for the card beside a readable column: TaskPane leaves it out and the chat keeps the whole width. */
 @media (max-width: 900px) {
   .task-pane[data-summary-overlay] {
     --summary-inset: 0px;
-  }
-  .task-pane[data-summary-overlay] .summary-pane {
-    display: none;
   }
 }
 
