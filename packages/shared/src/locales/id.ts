@@ -6198,6 +6198,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Open this page in the mobile app to load it on this device.':
     'Buka halaman ini di aplikasi seluler untuk memuatnya di perangkat ini.',
   'Open in browser': 'Buka di browser',
+  'Open tab': 'Buka tab',
   'This page did not load on this phone.': 'Halaman ini tidak termuat di ponsel ini.',
   'Check that the dev server is still running on the host, or go back to the host browser.':
     'Pastikan server pengembangan masih berjalan di host, atau kembali ke browser host.',
@@ -12181,6 +12182,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Undo all': 'Urungkan semua',
   '#{0} open': '#{0} terbuka',
   'A started thread needs you': 'Thread yang dimulai butuh kamu',
+  'Already open': 'Sudah terbuka',
   'All places to open': 'Semua tempat yang bisa dibuka',
   'Commit, stage and branches': 'Commit, stage, dan branch',
   'Earlier turn': 'Giliran sebelumnya',
@@ -12205,6 +12207,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Pin to New tab': 'Sematkan ke Tab baru',
   'Reset to default': 'Kembalikan ke bawaan',
   'Saved commands…': 'Perintah tersimpan…',
+  'Start a conversation first': 'Mulai percakapan dulu',
   'Search files or enter a URL': 'Cari file atau masukkan URL',
   'Show Explorer': 'Tampilkan Explorer',
   Sources: 'Sumber',

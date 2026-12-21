@@ -9,6 +9,9 @@ import type {
   ViewDescriptor,
   WorkspaceUiState,
 } from '@ramu/shared/types'
+import { fuzzy } from '@ramu/shared/fuzzy'
+import { matchesWords } from '@ramu/shared/search/matchWords'
+import { rankTop } from '../palette/sources'
 import { newerTaskSnapshot } from '@ramu/shared/chat/threadStatus'
 import { sameValue } from '../lib/shareValues'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
@@ -348,8 +351,8 @@ export function launcherUrl(text: string): string | null {
   return domain.test(value) ? `https://${value}` : null
 }
 
-/** What the New tab page can open. Pinned ones are its tiles; all are in its list, with their shortcuts. */
-export const LAUNCHER_ITEMS = [
+/** What the workspace panel's `+` menu can open, in display order. */
+export const PANEL_PLACES = [
   'changes',
   'files',
   'terminal',
@@ -359,19 +362,65 @@ export const LAUNCHER_ITEMS = [
   'device',
   'sources',
 ] as const
-export type LauncherItem = (typeof LAUNCHER_ITEMS)[number]
-export const DEFAULT_PINS: readonly LauncherItem[] = ['changes', 'files', 'terminal', 'browser', 'aside']
+export type PanelPlace = (typeof PANEL_PLACES)[number]
 
-/** The tiles a saved choice pins, in the list's order; anything unknown or unreadable falls back to the default. */
-export function launcherPins(saved: string | null): LauncherItem[] {
-  if (saved === null) return [...DEFAULT_PINS]
-  try {
-    const value: unknown = JSON.parse(saved)
-    if (!Array.isArray(value)) return [...DEFAULT_PINS]
-    return LAUNCHER_ITEMS.filter((item) => value.includes(item))
-  } catch {
-    return [...DEFAULT_PINS]
+/** Which places already have an open tab in the workspace panel. */
+export function openPlaceViews(views: readonly ViewDescriptor[], sessionId?: string): ReadonlySet<PanelPlace> {
+  const open = new Set<PanelPlace>()
+  for (const view of views) {
+    if (view.kind === 'scm' || isChangesView(view)) open.add('changes')
+    else if (view.kind === 'explorer') open.add('files')
+    else if (view.kind === 'terminal') open.add('terminal')
+    else if (view.kind === 'browser') open.add('browser')
+    else if (view.kind === 'aside' && (!sessionId || view.sessionId === sessionId)) open.add('aside')
+    else if (view.kind === 'screen') open.add(view.screen)
+    else if (view.kind === 'sources') open.add('sources')
   }
+  return open
+}
+
+/** What an empty workspace panel opens on: Changes when the checkout has uncommitted changes, else Files. */
+export const emptyPanelKind = (hasChanges: boolean): 'scm' | 'explorer' => (hasChanges ? 'scm' : 'explorer')
+
+export type PanelMenuResult =
+  | { key: string; kind: 'url'; url: string }
+  | { key: string; kind: 'place'; place: PanelPlace }
+  | { key: string; kind: 'file'; repoId: string; path: string }
+
+/** Rows shown by the workspace panel's `+` menu for `query`: places when empty, URL + matching places + files when searching. */
+export function panelMenuResults({
+  query,
+  places,
+  files,
+  labelOf,
+}: {
+  query: string
+  places: readonly PanelPlace[]
+  files: readonly { repoId: string; path: string }[]
+  labelOf: (place: PanelPlace) => string
+}): PanelMenuResult[] {
+  const trimmed = query.trim()
+  if (!trimmed) return places.map((place) => ({ key: `place:${place}`, kind: 'place', place }))
+  const url = launcherUrl(trimmed)
+  const matchingPlaces = places.filter((place) => matchesWords(labelOf(place), trimmed))
+  const matchingFiles = rankTop(files, (file) => fuzzy(trimmed, file.path)?.score ?? null, 8).items
+  return [
+    ...(url ? [{ key: `url:${url}`, kind: 'url' as const, url }] : []),
+    ...matchingPlaces.map((place) => ({ key: `place:${place}`, kind: 'place' as const, place })),
+    ...matchingFiles.map((file) => ({
+      key: `file:${file.repoId}:${file.path}`,
+      kind: 'file' as const,
+      repoId: file.repoId,
+      path: file.path,
+    })),
+  ]
+}
+
+/** Drops the legacy `launcher` flag from a saved or resumed workspace layout. */
+export function withoutLauncher(ui: WorkspaceUiState): WorkspaceUiState {
+  if (!('launcher' in ui)) return ui
+  const { launcher: _launcher, ...rest } = ui
+  return rest
 }
 
 const VIEW_KINDS: ReadonlySet<string> = new Set<ViewDescriptor['kind']>([
