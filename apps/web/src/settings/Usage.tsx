@@ -364,10 +364,9 @@ function LoginHosts({ where }: { where: LoginRow['where'] }) {
   return (
     <span className="flex min-w-0 flex-col gap-0.5">
       {places.map((place) => (
-        <span key={place.hostId} className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
-          <span aria-hidden className="size-1.5 flex-none rounded-full bg-foreground/25" />
-          <span className="truncate">{place.host}</span>
-        </span>
+        <Pill key={place.hostId} className="self-start">
+          {place.host}
+        </Pill>
       ))}
       {hidden.length > 0 && (
         <Button

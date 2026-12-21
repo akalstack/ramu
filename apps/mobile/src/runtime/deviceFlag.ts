@@ -17,6 +17,6 @@ export function deviceFlag(read: () => boolean, save: (value: boolean) => void) 
       save(next)
       for (const listener of listeners) listener()
     },
-    use: () => useSyncExternalStore(subscribe, current, current),
+    useValue: () => useSyncExternalStore(subscribe, current, current),
   }
 }

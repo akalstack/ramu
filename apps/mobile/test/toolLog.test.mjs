@@ -226,12 +226,12 @@ test('a shared choice tells everything showing it, until that closes', () => {
     () => false,
     () => {},
   )
-  assert.equal(flag.use(), false)
+  assert.equal(flag.useValue(), false)
   const told = []
   const close = subscribe(() => told.push('first'))
   subscribe(() => told.push('second'))
   flag.set(true)
-  assert.equal(flag.use(), true)
+  assert.equal(flag.useValue(), true)
   close()
   flag.set(false)
   assert.deepEqual(told, ['first', 'second', 'second'])

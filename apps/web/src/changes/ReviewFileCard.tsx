@@ -1,4 +1,5 @@
 import { ChevronDown, ChevronRight, ChevronUp, ExternalLink, MessageSquarePlus } from '@/icons'
+import { CountBadge } from '@/components/count-badge'
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeFile, ChangeReview, ReviewComment } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
@@ -229,13 +230,11 @@ export function ReviewFileCard({
           </span>
         ) : null}
         {comments.filter((c) => c.state !== 'resolved').length > 0 && (
-          <span
-            className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-full bg-hover px-[5px] text-micro font-medium text-text-3"
+          <CountBadge
+            count={comments.filter((c) => c.state !== 'resolved').length}
             title={t('Open discussions')}
             aria-label={t('{0} open discussions', { '0': comments.filter((c) => c.state !== 'resolved').length })}
-          >
-            {comments.filter((c) => c.state !== 'resolved').length}
-          </span>
+          />
         )}
         <span className="grow flex-1 min-w-0 text-left" />
         {!file.binary && (

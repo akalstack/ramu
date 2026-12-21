@@ -32,7 +32,7 @@ const sharing = deviceFlag(
 
 export const setUsageSharing = sharing.set
 /** Whether this phone shares anonymous usage. */
-export const useUsageSharing = sharing.use
+export const useUsageSharing = sharing.useValue
 
 function choices(language: 'en' | 'id', hosts: number): PhoneChoices {
   const release = Constants.expoConfig?.extra?.releaseVersion

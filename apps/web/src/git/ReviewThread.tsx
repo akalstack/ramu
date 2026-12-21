@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { Pill } from '@/components/tone'
 import { ChevronDown, ChevronRight, FileText, Pencil, Sparkles, Trash2 } from '@/icons'
 import { supportsPullRequest, threadStatusChoices } from '@ramu/shared/pullRequestSupport'
 import { ownComment } from '@ramu/shared/pullRequestThreadWrites'
@@ -16,9 +17,9 @@ import { ThreadReply } from './ThreadReply'
 export function CommentSourceTag({ comment }: { comment: Pick<PullRequestComment, 'source'> }) {
   if (comment.source !== 'you' && comment.source !== 'ramu') return null
   return (
-    <span className="flex-none rounded-(--radius-chip) px-1.5 shadow-[inset_0_0_0_1px_var(--line)] text-caption text-muted-foreground">
+    <Pill className="bg-transparent shadow-[inset_0_0_0_1px_var(--line)]">
       {comment.source === 'ramu' ? t('Ramu for you') : t('You')}
-    </span>
+    </Pill>
   )
 }
 

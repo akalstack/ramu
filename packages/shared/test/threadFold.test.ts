@@ -233,6 +233,25 @@ describe('finished threads already opened', () => {
     expect(ids(chatThreadList(threads, { ...rest, doneOpen: true, fresh: () => false }).done)).toEqual(['new', 'seen'])
   })
 
+  it('keep a finished thread with an open pull request above the done row, opened or not', () => {
+    const pr = (state: 'open' | 'merged') => ({ number: 1, url: 'u', state }) as unknown as Task['pullRequest']
+    const threads = [
+      task('review', {
+        lastActiveAt: 50,
+        pullRequest: pr('open'),
+        lifecycle: { state: 'running', outcome: 'finished' },
+      }),
+      finished('plain', 60),
+      done('d1', 10),
+    ]
+    for (const selected of [null, 'review', 'plain']) {
+      const list = chatThreadList(threads, { ...rest, selected, fresh: () => false })
+      expect(ids(list.live)).toContain('review')
+      expect(ids(list.live).includes('plain')).toBe(selected === 'plain')
+      expect(list.doneCount).toBe(selected === 'plain' ? 1 : 2)
+    }
+  })
+
   it('keep the thread on screen with the live work, so the done count counts only done threads', () => {
     const threads = [finished('seen', 50), finished('open', 60), done('d1', 10), done('d2', 20)]
     const list = chatThreadList(threads, { ...rest, selected: 'open', fresh: () => false })

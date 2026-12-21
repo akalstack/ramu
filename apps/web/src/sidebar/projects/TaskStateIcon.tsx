@@ -9,7 +9,13 @@ import { timeAgo } from '../../Menu'
 import { statusKind, threadStatus, type ThreadStatus } from '@ramu/shared/chat/threadStatus'
 import { useHeld } from '../../lib/steadyActivity'
 import { rowWaits } from './WaitedThreads'
-import { rowEmphasis, rowStateWord, threadRowState, type RowEmphasis } from '@ramu/shared/chat/threadRowFact'
+import {
+  rowEmphasis,
+  rowStateWord,
+  stateIsPullRequest,
+  threadRowState,
+  type RowEmphasis,
+} from '@ramu/shared/chat/threadRowFact'
 
 /** A row's colour by how it reads (`rowEmphasis`); waiting its turn keeps the running colour, drawn softer. */
 const TEXT: Record<RowEmphasis, string> = {
@@ -34,6 +40,15 @@ function useRowState(task: Task, unread: boolean, done: boolean) {
   const waits = held ? null : rowWaits(task)
   const state = held ? 'running' : threadRowState({ status, waits, pullRequest: task.pullRequest, done })
   return { status, held, waits, state }
+}
+
+/**
+ * Whether the row's state icon is itself a pull request mark (its checks run or failed), so the row says nothing more
+ * of the pull request: one marker per row, never the icon and a second one beside the age.
+ */
+export function useStateIconIsPullRequest(task: Task, unread: boolean, done: boolean): boolean {
+  const { state } = useRowState(task, unread, done)
+  return stateIsPullRequest(state)
 }
 
 function RowStateGlyph({ task, row }: { task: Task; row: ReturnType<typeof useRowState> }) {

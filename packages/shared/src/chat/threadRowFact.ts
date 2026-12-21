@@ -129,6 +129,10 @@ export function threadRowPlace(row: {
 export type RowState =
   'running' | 'held' | 'waiting-threads' | 'needs-you' | 'failed' | 'checks-running' | 'checks-failed' | 'done'
 
+/** Whether the state's icon is itself a pull request mark, so the row draws no second one for the pull request. */
+export const stateIsPullRequest = (state: RowState | null): boolean =>
+  state === 'checks-failed' || state === 'checks-running'
+
 export function threadRowState({
   status,
   waits,

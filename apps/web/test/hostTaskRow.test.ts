@@ -66,6 +66,7 @@ vi.mock('../src/workspace/TaskPane', () => ({ errorText: String }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/sidebar/projects/TaskStateIcon', () => ({
   RowStateSlot: () => null,
+  useStateIconIsPullRequest: () => false,
   TaskEnd: ({
     children,
   }: {

@@ -1,5 +1,6 @@
 import { cn } from 'cn'
 import { formatCount } from '../i18n'
+import { BADGE_COUNT_SHAPE } from './tone'
 
 /**
  * The one count chip: sidebar places, section headers, tabs and the rail. A small rounded chip, 18px tall, in the
@@ -26,7 +27,7 @@ export function CountBadge({
     <span
       data-count-badge={need ? 'need' : 'plain'}
       className={cn(
-        'inline-grid h-[18px] min-w-[18px] flex-none place-items-center rounded-[6px] px-[5px] text-[length:11.5px] leading-none font-medium tabular-nums',
+        BADGE_COUNT_SHAPE,
         need ? 'bg-(--need-wash) text-need font-semibold' : 'bg-fill text-(--text-3)',
         className,
       )}
