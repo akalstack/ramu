@@ -38,6 +38,8 @@ export interface ComputerDeps {
   networkInterfaces?: typeof networkInterfaces
   deviceName: string
   localName: () => string
+  /** This computer's own durable id, once its service has said it. */
+  localHostId?: () => string | undefined
   /** The local server: a unix socket path. */
   local: string
   /** Tells a host which threads to stream in full; the rest arrive in brief. Resolves once the host has it. */
@@ -401,8 +403,17 @@ export class ComputerRegistry {
   }
 
   list(current: string): Computers {
+    const localHostId = this.deps.localHostId?.()
     const computers: Computer[] = [
-      { id: LOCAL, name: this.deps.localName(), local: true, url: null, ...this.local, pairedAt: null },
+      {
+        id: LOCAL,
+        name: this.deps.localName(),
+        local: true,
+        url: null,
+        ...this.local,
+        ...(localHostId ? { hostId: localHostId } : {}),
+        pairedAt: null,
+      },
       ...this.deps.servers.list().map((server): Computer => {
         const live = this.live.get(server.id)
         return {

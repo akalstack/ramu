@@ -371,6 +371,19 @@ The fork nests under its thread in the list and its header says **From ‹title�
 
 Hosts whose platform or name the request mentions (such as "mac" or "gpu" for a host named GPU box) are listed first.
 
+### Continue a chat
+
+A chat's menu has the same entry, and the chat arrives as a chat, listed under **Chats** on the other host. A chat has no project, so there is no branch or clone to choose. The sheet shows the model and access it runs with there, takes a first message with attachments, and says what stays on this host:
+
+- **Threads it started** stay and keep reporting to the original chat. When some are still running, the sheet says how many. Continuing never stops or moves them.
+- **Files** in the chat's own folder stay. Attach the ones the chat needs there.
+- **Routines** that report to the chat keep reporting to the original.
+- **Connectors, skills and MCP servers** it used that the other host lacks are listed with **Install there**, as for a thread.
+
+The original chat stays where it is and is not archived. Both link to each other, and **Bring back result** queues the latest reply from there in the original. Like a thread, a chat that is working has to be stopped first. A conversation in a linked chat app goes on as a chat in Ramu, while the app's messages keep coming to the original.
+
+A host where **Chat in Ramu** is off, or whose Ramu is too old to take a chat, shows as unavailable with the reason. A chat has no Git checkpoint, so unlike a thread it can't continue while its own host is offline.
+
 ### When the thread's host is offline
 
 A thread keeps checkpoints so it can continue even when its host is gone, say when you close the laptop mid-run. After a turn that changed files, and when it stops, the thread pushes its checkout (commits and uncommitted changes, new files included) to a private ref, `refs/ramu/‹thread›`, on the project's Git remote. That ref is not a branch, so it starts no CI and offers no pull request, and your own staging area is left as it was. Each [linked host](remote-hosts.md#from-the-desktop-app) that has the project by the same remote is told about the checkpoint, along with the conversation (secrets removed) and whether the thread is still working.

@@ -43,7 +43,8 @@ import { providerAdapter } from '../src/providers/adapters'
 import { threadStarter } from '@ramu/shared/workThreads'
 import { WorkCards } from '../src/background/workCards'
 import { AdmissionQueue } from '../src/background/admission'
-import { markConversationThread } from '../src/workspace/channelThreads'
+import { isInAppChat, markConversationThread, markInAppChat, openInAppChats } from '../src/workspace/channelThreads'
+import { continuedFrom } from '@ramu/shared/continuation'
 import { transcriptOf } from '../src/agent/handoff'
 import type { ReadJob } from '../src/agent/readQueries'
 import { checkoutTurnEnded, checkoutTurnStarted } from '../src/background/checkoutWork'
@@ -85,6 +86,8 @@ let doneImpact: {
 let calls: string[]
 /** This host's Default access; Auto here, as on a host whose person changed it. */
 let hostDefaultAccess: AgentSettings['access']
+let hostChats: boolean
+let failStart: boolean
 let goals: { id: string; objective: string }[]
 let goalMode: 'auto' | 'manual'
 /** Goals the agent service holds, by session. */
@@ -200,6 +203,8 @@ beforeEach(async () => {
   doneImpact = { commands: 0, helpers: 0, computer: false, browserTabs: 0, servers: 0, turn: false }
   calls = []
   hostDefaultAccess = 'auto'
+  hostChats = true
+  failStart = false
   goals = []
   goalMode = 'auto'
   sessionGoals = new Map()
@@ -309,6 +314,7 @@ beforeEach(async () => {
       sessionGoals.set(id, { ...(sessionGoals.get(id) as ChatGoal), status: 'active', resumedBy: by })
     }),
     queued: (id: string) => waiting.get(id) ?? [],
+    all: () => [...sessions.values()],
     continuationPrompt: (id: string) => `Transcript of ${id}`,
     context: () => null,
     catalog: async () => catalogs,
@@ -368,8 +374,11 @@ beforeEach(async () => {
         defaultStepId: 'b',
         sets: [{ id: 's', steps: [{ id: 'b', provider: 'codex', model: 'gpt-5.5', effort: 'high' }] }],
       }
-    if (method === 'settings.app.get') return { defaultAutoFallback: true, defaultAccess: hostDefaultAccess }
+    if (method === 'settings.app.get')
+      return { defaultAutoFallback: true, defaultAccess: hostDefaultAccess, inAppChat: hostChats }
+    if (method === 'tasks.delete') return ws.deleteTask(args[0] as string, false)
     if (method === 'agent.start') {
+      if (failStart) throw new Error('No login')
       const [taskId, prompt, settings] = args as [string, string, AgentSettings]
       startedWith = args.slice(3)
       const info = session(`started-${++started}`, taskId, settings)
@@ -1575,6 +1584,97 @@ describe('thread_start', () => {
     await start({ ...DEFAULT_AGENT_SETTINGS, provider: 'cursor', model: 'x' })
     expect(sessions.get('started-2')!.settings).toMatchObject({ provider: 'codex', model: 'gpt-5.5' })
     expect(startedWith).toEqual([])
+  })
+
+  describe('a chat that goes on on another host', () => {
+    const inApp = async (title = 'Trip planning') => {
+      const task = await ws.createTask({ projectId: NO_PROJECT, title, mode: 'current' })
+      markInAppChat(db, task.id, 'Chat')
+      return task
+    }
+    const start = {
+      key: '7d7f3f0e-6a53-4a55-9d0a-0f6f5a3f1c11',
+      from: { hostId: 'laptop', hostName: 'Laptop', taskId: 'orig', title: 'Trip planning' },
+      prompt: 'Transcript',
+      settings: DEFAULT_AGENT_SETTINGS,
+    }
+
+    it('leaves with secrets removed and no repository, and names what stays without touching it', async () => {
+      const chat = await inApp()
+      session('chat', chat.id)
+      sessions.get('chat')!.state = 'idle'
+      const secret = `ghp_${'a1B2c3D4e5'.repeat(4)}`
+      vi.spyOn(service['agents'], 'continuationPrompt').mockResolvedValue(`Use ${secret} there`)
+      const out = await tools('chat').call('thread_start', {
+        threads: [
+          { prompt: 'Write the API part', project: 'api', reportBack: true },
+          { prompt: 'Check the dates', project: 'api', reportBack: true },
+        ],
+      })
+      const [first, second] = out.started.map((entry: { threadId: string }) => entry.threadId) as string[]
+      sessions.get('started-2')!.state = 'idle'
+      service.routinesInto = (taskId) => (taskId === chat.id ? ['Morning brief'] : [])
+      writeFileSync(join(ws.agentScope(chat.id).cwd, 'notes.md'), 'x')
+      const pack = await service.continuationPackage(chat.id)
+      expect(pack).toMatchObject({
+        repo: null,
+        // What a phone from before this reads: a refusal, as today.
+        problem: 'no-remote',
+        running: false,
+        chat: { files: true, threads: 1, routines: ['Morning brief'] },
+      })
+      expect(pack.prompt).not.toContain(secret)
+      expect(interrupted).toEqual([])
+      expect(sessions.get('started-1')!.state).toBe('running')
+      for (const id of [first!, second!]) expect(ws.getTask(id).startedFrom?.taskId ?? chat.id).toBe(chat.id)
+      expect(ws.getTask(chat.id).status).not.toBe('archived')
+    })
+
+    it('says a working chat is running, and a thread carries nothing about chats', async () => {
+      const chat = await inApp()
+      session('chat', chat.id)
+      sessions.get('chat')!.state = 'running'
+      expect((await service.continuationPackage(chat.id)).running).toBe(true)
+      await callerIn(api)
+      const pack = await service.continuationPackage(sessions.get('caller')!.taskId)
+      expect(pack).not.toHaveProperty('chat')
+    })
+
+    it('arrives as a chat linked to its original, once however often the start is sent', async () => {
+      const { taskId } = await service.continueChatHere({ ...start, note: 'Now the hotel' })
+      const task = ws.getTask(taskId)
+      expect(task).toMatchObject({ projectId: NO_PROJECT, title: 'Trip planning' })
+      expect(isInAppChat(db, taskId)).toBe(true)
+      expect(ws.listBindings(taskId)).toEqual([])
+      const link = db.prepare('SELECT group_id AS groupId FROM thread_links WHERE target_task_id = ?').get(taskId)
+      expect(continuedFrom(link as { groupId: string })).toEqual({ hostId: 'laptop', taskId: 'orig' })
+      const brief = (events.get('started-1')![0] as { text: string }).text
+      expect(brief).toMatch(/^Transcript/)
+      expect(brief).toContain('stay on Laptop')
+      expect(brief).toContain('The person added: Now the hotel')
+      expect((await service.continueChatHere({ ...start, note: 'Now the hotel' })).taskId).toBe(taskId)
+      expect(calls.filter((call) => call === 'agent.start')).toHaveLength(1)
+    })
+
+    it('is refused with chats off, before anything is made', async () => {
+      hostChats = false
+      expect(await service.prepareChat()).toMatchObject({ blocked: 'chats-off' })
+      await expect(service.continueChatHere(start)).rejects.toThrow(/turned off/)
+      expect(calls).not.toContain('tasks.create')
+      hostChats = true
+      expect(await service.prepareChat()).toEqual({
+        settings: expect.objectContaining({ provider: 'codex', access: 'auto' }),
+      })
+    })
+
+    it('leaves no empty chat when its agent cannot start, and the same try works after', async () => {
+      failStart = true
+      await expect(service.continueChatHere(start)).rejects.toThrow('No login')
+      expect(openInAppChats(db)).toEqual([])
+      failStart = false
+      const { taskId } = await service.continueChatHere(start)
+      expect(openInAppChats(db)).toEqual([taskId])
+    })
   })
 
   it('continues a thread in a new worktree with its conversation and every uncommitted change, new files too', async () => {

@@ -40,6 +40,19 @@ const session = (taskId: string) =>
     .run(`s-${taskId}`, taskId, 'claude-code', dir, '[]', 'idle', 0, JSON.stringify(DEFAULT_AGENT_SETTINGS))
 
 describe('Chat in Ramu', () => {
+  it('never hands out a chat that is arriving from another host, before its agent has started', async () => {
+    const chat = chats(true)
+    const arriving = await chat.start()
+    db.prepare('INSERT INTO thread_links (id, group_id, target_task_id, depth, created_at) VALUES (?, ?, ?, ?, ?)').run(
+      'link',
+      'continued:["laptop","orig","key"]',
+      arriving,
+      0,
+      0,
+    )
+    expect(await chat.start()).not.toBe(arriving)
+  })
+
   it('makes no chat until the person starts one, then a conversation thread with no project marked as in the app', async () => {
     const chat = chats(true)
     expect(openInAppChats(db)).toEqual([])

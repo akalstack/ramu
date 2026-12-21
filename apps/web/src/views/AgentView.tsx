@@ -1614,6 +1614,7 @@ export const AgentView = memo(function AgentView({
                   <ContinueOnHostDialog
                     taskId={session.taskId}
                     targetId={continueHost}
+                    chat={inChat}
                     onClose={() => setContinueHost(null)}
                   />
                 )}
