@@ -13,13 +13,7 @@ import { INLINE_UI_LIMITS, type InlineUiActionEvent } from '@ramu/shared/chat/in
 import { MAX_VIDEO_BYTES, attachmentLimit } from '../../attachments'
 import { ATTACHMENT_STREAM_PATH } from '../../attachmentStream'
 import { modelViewerHtml } from '../../interactive/modelViewer'
-import {
-  chooseDuplicate,
-  DUPLICATE_CHOICE_KEY,
-  duplicateConnectionIds,
-  type DuplicateChoices,
-} from '../../connectors/mcp/duplicates'
-import { projectSetupOf } from './projectSetup'
+import { chooseDuplicate, DUPLICATE_CHOICE_KEY, type DuplicateChoices } from '../../connectors/mcp/duplicates'
 import { cursorArg, limitArg } from '../../paging'
 import { PROVIDER_MANAGED_KEY, type ProviderManaged } from '../../agent/projectSetup'
 import { buildSetupSnapshot, providerManagedServers } from '../../agent/effectiveSetup'
@@ -319,11 +313,11 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
           // The runtime could not be asked; its servers stay unconfirmed.
         }
         const servers = sharedSessionServers(dirs, session.provider, env, { projectId })
-        let duplicates = new Set<string>()
+        let own: ReturnType<NonNullable<typeof ctx.mcpDuplicates>> = { duplicates: new Set(), hidden: [] }
         try {
-          if (projectId) duplicates = duplicateConnectionIds(projectSetupOf(ctx, projectId).setup, session.provider)
+          own = ctx.mcpDuplicates?.(session) ?? own
         } catch {
-          // Unreadable project setup shows up in Settings; it must not hide the thread's own setup.
+          // Unreadable agent files show up in Customize; they must not hide the thread's own setup.
         }
         const skills = sharedSessionSkills(
           dirs,
@@ -365,8 +359,7 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
           sharedSkills: skills.map((skill) => skill.name),
           skillTools: Object.fromEntries(skills.map((skill) => [skill.name, skill.tools])),
           connections,
-          duplicates,
-          hidden: workspace.getAppState<DuplicateChoices>(DUPLICATE_CHOICE_KEY, {})[sessionId] ?? [],
+          ...own,
           now: Date.now(),
         })
       },

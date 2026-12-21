@@ -83,10 +83,13 @@ import { canEnterChatId, chatTargetKey } from '@ramu/shared/chat/chatTargets'
 import { CHANNEL_APP_NAMES } from '@ramu/shared/types/channels'
 import {
   accountEnvironment,
+  configureMcpReplacements,
   configureMcpSharing,
   MCP_SHARING_KEY,
+  nativeServers,
   SKILL_SHARING_KEY,
   sharedSessionSkills,
+  type Declared,
   type McpSharing,
   type SkillSharing,
 } from './agent/projectSetup'
@@ -156,7 +159,14 @@ import { SettingsStore } from './settings/settingsStore'
 import { McpConnectorStorage } from './connectors/mcp/storage'
 import { McpConnectorService } from './connectors/mcp/service'
 import { ExternalSessionTools, hasExternalConnections, type ExternalSessionSource } from './connectors/mcp/sessionTools'
-import { allowedConnections, DUPLICATE_CHOICE_KEY, type DuplicateChoices } from './connectors/mcp/duplicates'
+import {
+  allowedConnections,
+  DUPLICATE_CHOICE_KEY,
+  duplicateConnectionIds,
+  hiddenConnections,
+  type DuplicateChoices,
+} from './connectors/mcp/duplicates'
+import { besideOwnCopy, mcpReplacements, recordSharedBefore } from './connectors/mcp/declared'
 // Independent Node process. Electron windows are clients, never owners of agent lifetimes.
 import { createServer, type ServerResponse } from 'node:http'
 import { createServer as createHttpsServer } from 'node:https'
@@ -839,7 +849,6 @@ setFolderEnvironment((cwd) => {
   const projectId = places.projectOf(cwd)
   return projectId ? identities.environment(projectId) : {}
 })
-configureMcpSharing(() => workspace.getAppState<McpSharing>(MCP_SHARING_KEY, {}))
 workspace.settingsStore = new SettingsStore(userData)
 const fake = process.env.RAMU_FAKE_AGENT === '1' ? await import('./providers/fakeAgent') : null
 const browserAccessEpochs = new Map<string, number>()
@@ -1058,6 +1067,7 @@ const agents = new AgentService(
     // A stopped or failed chat (deletion stops it first) keeps no external MCP session or local server running.
     if (event.kind === 'state' && ['failed', 'stopped'].includes(event.state))
       void externalTools.closeSession(sessionId)
+    ownServers.delete(sessionId)
     // Commands the turn said it waits on are held at its end (see CommandWakes); a stopped turn holds none.
     if (event.kind === 'state' && ['starting', 'running'].includes(event.state)) commandWakes.turnStarted(sessionId)
     // The commits a thread makes in the project's own checkout, so its report names them after the checkout moves on.
@@ -2609,6 +2619,42 @@ const getMcpConnector = (): McpConnectorService => {
     throw new Error('MCP connector configuration could not be loaded. Restore valid configuration on this host.')
   }
 }
+const recordShared = () => {
+  try {
+    recordSharedBefore(workspace, {
+      connectionIds: () =>
+        getMcpConnector()
+          .policy.snapshot()
+          .connections.map((connection) => connection.id),
+      threadFolders: () =>
+        (
+          db
+            .prepare(
+              `SELECT DISTINCT t.project_id AS projectId, s.cwd AS path FROM agent_sessions s
+               JOIN tasks t ON t.id = s.task_id WHERE t.status != 'archived'`,
+            )
+            .all() as { projectId: string; path: string }[]
+        ).map((row) => ({ projectId: row.projectId === NO_PROJECT ? null : row.projectId, path: row.path })),
+    })
+  } catch (error) {
+    // Tried again at the next launch; the choices already written down keep applying.
+    console.error('Servers shared before the update could not be recorded:', error)
+  }
+}
+recordShared()
+configureMcpSharing(() => {
+  // A drive that was away at the update may be connected by now.
+  recordShared()
+  return workspace.getAppState<McpSharing>(MCP_SHARING_KEY, {})
+})
+configureMcpReplacements(() => {
+  try {
+    return mcpReplacements(workspace, getMcpConnector())
+  } catch {
+    // Unreadable policy gives out no managed server either, so the declared copies stay.
+    return []
+  }
+})
 const connectors: ConnectorService = new ConnectorService({
   getState: (key, fallback) => workspace.getAppState(key, fallback),
   setState: (key, value) => workspace.setAppState(key, value),
@@ -2649,13 +2695,16 @@ const plugins: PluginService = new PluginService({
     save: (input, id) => getMcpConnector().save(input, id),
     remove: (id) => getMcpConnector().remove(id),
     setSecret: (id, kind, name, value) => getMcpConnector().setSecret(id, kind, name, value),
+    setUse: (id, use, options) => getMcpConnector().setUse(id, use, options),
+    revokeConnection: (id) => getMcpConnector().revokeConnection(id),
   },
+  projects: () => workspace.listProjects().map((project) => project.id),
   changed: () => {
     send('memory:changed', {})
     send('connectors:changed', null)
   },
 })
-learning.skillReaches = (skillId, projectId) => plugins.reaches(skillId, projectId)
+learning.skillReaches = (skillId, projectId, target) => plugins.reaches(skillId, projectId, target)
 connectors.start()
 plugins.start()
 /** The file names at the root of a project's repositories, for the plugins they point to. */
@@ -2819,6 +2868,30 @@ const externalTools = new ExternalSessionTools(
     deliver: (sessionId, text, from) => agents.deliverUpdate(sessionId, text, from),
   },
 )
+/** What each session's agent loads from its own files, read when it launches, since that is when the agent reads them. */
+const ownServers = new Map<string, { login: string; servers: Declared[] }>()
+const mcpConfigDirsOf = (session: AgentSessionInfo) => {
+  const projectId = projectOf(session)
+  if (!projectId || projectId === NO_PROJECT) return []
+  const root = workspace.listProjects().find((project) => project.id === projectId)?.root
+  return [
+    ...(root ? [root] : []),
+    ...workspace.listBindings(session.taskId).map((binding) => workspace.getRepository(binding.repoId).root),
+  ]
+}
+const mcpDuplicates = (session: AgentSessionInfo, launching = false) => {
+  const accountId = session.settings.accountId ?? 'default'
+  const login = `${session.provider}:${accountId}`
+  let own = ownServers.get(session.id)
+  if (!own || own.login !== login || launching) {
+    const dirs = [...new Set([session.cwd, ...session.additionalDirs, ...session.covers, ...mcpConfigDirsOf(session)])]
+    own = { login, servers: nativeServers(session.provider, dirs, accountEnvironment(session.provider, accountId)) }
+    ownServers.set(session.id, own)
+  }
+  const duplicates = duplicateConnectionIds(getMcpConnector().policy.snapshot().connections, own.servers)
+  const choices = workspace.getAppState<DuplicateChoices>(DUPLICATE_CHOICE_KEY, {})
+  return { duplicates, hidden: hiddenConnections(choices, session.id, duplicates, besideOwnCopy(workspace)) }
+}
 const externalSource = (session: AgentSessionInfo): ExternalSessionSource => {
   const project = projectOf(session)
   const chatApp = threadChatApp(db, session.taskId)
@@ -2833,12 +2906,8 @@ const externalSource = (session: AgentSessionInfo): ExternalSessionSource => {
     externalToolsAllowed: !session.parentId,
     // Who the thread answers decides what a chat app's servers give it, whatever the thread's own prompt says.
     ...(chatApp ? { chatApp } : {}),
-    // A connection the thread chose to take from the provider's own copy is not offered a second time.
-    connectionIds: allowedConnections(
-      workspace.getAppState<DuplicateChoices>(DUPLICATE_CHOICE_KEY, {}),
-      session.id,
-      getMcpConnector().policy.snapshot().connections,
-    ),
+    // A server the agent loads itself is not offered a second time, unless the thread chose both copies.
+    connectionIds: allowedConnections(mcpDuplicates(session).hidden, getMcpConnector().policy.snapshot().connections),
   }
 }
 // Before a switch or fallback launches, say what the destination login lacks from the thread's setup.
@@ -2909,7 +2978,14 @@ threads.admission = admission
 threads.hostResources = () => resources.host()
 // The skills a thread can run with @name are the ones its composer offers: Ramu's own first, then its folders'.
 threads.skillNamed = (taskId, name) => {
-  const managed = learning.helperSkill(workspace.projectIdOf(taskId), name, threadChatApp(db, taskId)?.id ?? null)
+  const last = agents.list(taskId).at(-1)
+  const target = last ? { provider: last.provider, accountId: last.settings.accountId ?? 'default' } : undefined
+  const managed = learning.helperSkill(
+    workspace.projectIdOf(taskId),
+    name,
+    threadChatApp(db, taskId)?.id ?? null,
+    target,
+  )
   if (managed) return { name: managed.name, content: managed.content, ...helperFields(managed) }
   const found = discoverSkills(workspace.agentScope(taskId)).find((skill) => skill.name === name)
   return found ? folderHelperSkill(found.path, found.name) : null
@@ -2923,11 +2999,14 @@ threads.quiet.waits = {
   commands: (taskId) => terminals.listBackground(taskId),
 }
 threads.followsPullRequest = (sessionId) => pullRequestWatches.follows(sessionId)
+pullRequestWatches.settlesMerged = (sessionId) => threads.idleAfterMerge(sessionId)
+pullRequestWatches.settleMerged = (sessionId, pr) => threads.doneAfterMerge(sessionId, pr)
 threads.readPullRequest = async (taskId) => {
   try {
     const known = pullRequestIndex.forTask(workspace.getTask(taskId))
     if (known?.state === 'open') return 'open'
-    if (lifecycleFacts.read(taskId)?.delivered?.via === 'pull-request') return 'open'
+    // What the index read of a thread's own pull requests decides; a delivery noted before a merge says nothing then.
+    if (!known && lifecycleFacts.read(taskId)?.delivered?.via === 'pull-request') return 'open'
     if (known) return known.state
     // Nothing linked yet: the pushed branch may still have one the forge knows.
     let read: PullRequestRead = 'none'
@@ -3311,6 +3390,7 @@ const dispatcher = createDispatcher(
   {
     workspace,
     getMcpConnector,
+    mcpDuplicates: (session) => mcpDuplicates(session),
     threadChatApp: (taskId) => threadChatApp(db, taskId),
     connectors,
     plugins,
@@ -4147,7 +4227,8 @@ const mcpHttp = createServer(async (req, res) => {
     registerPluginCliTools(
       server,
       {
-        clis: () => plugins.clis(pluginProject),
+        clis: () =>
+          plugins.clis(pluginProject, { provider: source.provider, accountId: source.settings.accountId ?? 'default' }),
         environment: (connector) => connectors.environment(connector, pluginProject),
       },
       source,
@@ -4455,14 +4536,7 @@ agents.toolConnection = (session) => {
     ),
   })
   const projectId = projectOf(session)
-  const projectRoot = workspace.listProjects().find((project) => project.id === projectId)?.root
-  const mcpConfigDirs =
-    projectId && projectId !== NO_PROJECT
-      ? [
-          ...(projectRoot ? [projectRoot] : []),
-          ...workspace.listBindings(session.taskId).map((binding) => workspace.getRepository(binding.repoId).root),
-        ]
-      : []
+  const mcpConfigDirs = mcpConfigDirsOf(session)
   const skillsDir = learning.exportDir(
     projectOf(session),
     session.provider,
@@ -4488,6 +4562,7 @@ agents.toolConnection = (session) => {
     ...(skillsDir ? { skillsDir } : {}),
     ...(() => {
       try {
+        mcpDuplicates(session, true)
         return hasExternalConnections(getMcpConnector(), externalSource(session))
           ? { externalUrl: `http://127.0.0.1:${address.port}/mcp/external` }
           : {}

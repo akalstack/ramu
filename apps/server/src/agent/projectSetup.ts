@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { lstatSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { isAbsolute, join } from 'node:path'
+import { basename, isAbsolute, join } from 'node:path'
 import type { AgentProvider } from '@ramu/shared/types'
 import type {
   ProjectMcpServer,
@@ -10,6 +10,7 @@ import type {
   ProjectSkill,
   McpConnectorConnection,
 } from '@ramu/shared/mcp'
+import { scopeReaches } from '@ramu/shared/mcp'
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
 import { skillMcpTools, skillMetadata } from '../memory/skillFiles'
 import { providerAccountEnv, providerAccountHome } from '../providers/providerBinaries'
@@ -248,17 +249,40 @@ export function shareBlocker(server: Declared): string | undefined {
   return undefined
 }
 
-/** Remote servers are shared unless turned off; local commands only once turned on. */
-export const sharedByDefault = (transport: Transport) => transport.type === 'http'
+/** An address as two servers are compared by: a trailing slash names the same one. */
+export const sameUrl = (url: string) => url.replace(/\/+$/, '')
+/**
+ * Whether a server Ramu manages is the one a file declares: the same address, or the same command and arguments. A bare
+ * command such as `npx` was given its full path when it was imported.
+ */
+export function sameServer(managed: McpConnectorConnection['transport'], declared: Transport): boolean {
+  if (declared.type === 'http') return managed.type === 'http' && sameUrl(managed.url) === sameUrl(declared.url)
+  return (
+    managed.type === 'stdio' &&
+    JSON.stringify(managed.args) === JSON.stringify(declared.args) &&
+    (managed.command === declared.command ||
+      (basename(declared.command) === declared.command &&
+        basename(managed.command).replace(/\.(?:exe|cmd|bat)$/i, '') === declared.command))
+  )
+}
 
 type Origin = Omit<ProjectSetupSource, 'enabled'>
 /** Every declaration found, grouped by server. Keeps values for session delivery; never sent to clients as is. */
-interface Collected {
+export interface Collected {
   servers: Map<
     string,
-    { name: string; declared: Declared[]; sources: ProjectSetupSource[]; providers: Set<AgentProvider> }
+    {
+      name: string
+      declared: Declared[]
+      sources: ProjectSetupSource[]
+      /** The folder each declaration came from, beside `sources`; null for the person's own files. */
+      roots: (string | null)[]
+      providers: Set<AgentProvider>
+    }
   >
   diagnostics: ProjectSetup['diagnostics']
+  /** The folders (null: the person's own files) with a file that could not be read. */
+  unread: Set<string | null>
 }
 
 /** The provider config files Ramu knows, in the provider's own default locations unless `env` points elsewhere. */
@@ -273,8 +297,10 @@ function userConfigFiles(env: NodeJS.ProcessEnv, home: string) {
   }
 }
 
-function collect(roots: { label: string; path: string }[], env: NodeJS.ProcessEnv, home: string): Collected {
-  const result: Collected = { servers: new Map(), diagnostics: [] }
+export function collect(roots: { label: string; path: string }[], env: NodeJS.ProcessEnv, home: string): Collected {
+  const result: Collected = { servers: new Map(), diagnostics: [], unread: new Set() }
+  // The folder being read; null while reading the person's own files.
+  let root: string | null = null
   const display = (path: string) =>
     path === home || path.startsWith(home + '/') ? '~' + path.slice(home.length) : path
   // The declaring file's modification time travels with each server it declares.
@@ -287,6 +313,7 @@ function collect(roots: { label: string; path: string }[], env: NodeJS.ProcessEn
     try {
       work()
     } catch (error) {
+      result.unread.add(root)
       result.diagnostics.push({ file: display(file), message: error instanceof Error ? error.message : String(error) })
     }
   }
@@ -298,10 +325,17 @@ function collect(roots: { label: string; path: string }[], env: NodeJS.ProcessEn
   const add = (declared: Declared[], origin: Origin, forwarded = false) => {
     for (const server of declared) {
       const key = mcpServerKey(server.transport)
-      const entry = result.servers.get(key) ?? { name: server.name, declared: [], sources: [], providers: new Set() }
+      const entry = result.servers.get(key) ?? {
+        name: server.name,
+        declared: [],
+        sources: [],
+        roots: [],
+        providers: new Set(),
+      }
       result.servers.set(key, entry)
       entry.declared.push({ ...server, changedAt })
       entry.sources.push({ ...origin, enabled: server.enabled })
+      entry.roots.push(root)
       if (!server.enabled) continue
       // Ramu forwards repository and Claude local-scope servers to every provider session in this project.
       for (const provider of forwarded ? AGENT_PROVIDERS : [origin.provider!]) entry.providers.add(provider)
@@ -353,6 +387,7 @@ function collect(roots: { label: string; path: string }[], env: NodeJS.ProcessEn
     )
 
   for (const { label, path } of roots) {
+    root = path
     const at = (file: string) => join(path, file)
     const origin = (file: string, provider?: AgentProvider): Origin => ({
       scope: 'project',
@@ -407,11 +442,22 @@ export const MCP_SHARING_KEY = 'agent-setup:mcp-sharing:v1'
  * MCP connector copy actually works; removing the connection gives the old sharing back.
  */
 export const MCP_IMPORTS_KEY = 'agent-setup:mcp-imports:v1'
-export type McpImports = Record<string, { key: string; wasShared: boolean; applied: boolean }>
+export type McpImports = Record<
+  string,
+  {
+    key: string
+    /** An import by an older app turned sharing off itself at the swap, and gives it back when it is removed. */
+    wasShared: boolean
+    applied: boolean
+    /** Headers or variables the declaring file has a value for, still to be entered. */
+    needs?: string[]
+  }
+>
 /** A project's own choice sits beside the host-wide one under `<projectId>/<key>` and wins inside that project. */
 export const projectSharingKey = (projectId: string, key: string) => `${projectId}/${key}`
-const isShared = (key: string, transport: Transport, sharing: McpSharing, projectId?: string | null) =>
-  (projectId ? sharing[projectSharingKey(projectId, key)] : undefined) ?? sharing[key] ?? sharedByDefault(transport)
+/** Only what someone chose, or what was shared when importing took its place (see `recordSharedBefore`). */
+const isShared = (key: string, sharing: McpSharing, projectId?: string | null) =>
+  (projectId ? sharing[projectSharingKey(projectId, key)] : undefined) ?? sharing[key] === true
 /** Where the choice that applies in a project was made. */
 const shareScope = (key: string, sharing: Record<string, boolean>, projectId: string | null | undefined) =>
   projectId && sharing[projectSharingKey(projectId, key)] !== undefined
@@ -446,11 +492,12 @@ const order = (providers: Iterable<AgentProvider>) => AGENT_PROVIDERS.filter((p)
 export function discoverProjectSetup(
   projectId: string | null,
   roots: { label: string; path: string }[],
-  managed: { id: string; transport: McpConnectorConnection['transport'] }[] = [],
+  managed: Pick<McpConnectorConnection, 'id' | 'transport'>[] = [],
   sharing: McpSharing = {},
   env: NodeJS.ProcessEnv = process.env,
   home = homedir(),
   skillSharing: SkillSharing = {},
+  replacements: readonly Replacement[] = [],
 ): ProjectSetup {
   const found = collect(roots, env, home)
   const skillsFound = collectSkills(roots, env, home)
@@ -458,7 +505,8 @@ export function discoverProjectSetup(
     const declared = entry.declared.find((d) => d.enabled) ?? entry.declared[0]!
     const blocked = shareBlocker(declared)
     const enabled = entry.declared.some((d) => d.enabled)
-    const shared = enabled && !blocked && isShared(key, declared.transport, sharing, projectId)
+    const replaced = replacementFor(replacements, key, declared.transport, projectId)
+    const shared = enabled && !blocked && !replaced && isShared(key, sharing, projectId)
     return {
       key,
       name: entry.name,
@@ -474,14 +522,8 @@ export function discoverProjectSetup(
       shared,
       shareScope: shareScope(key, sharing, projectId),
       ...(blocked ? { shareBlocked: blocked } : {}),
-      ...exceptionsOf(projectId, key, sharing, sharing[key] ?? sharedByDefault(declared.transport)),
-      managedConnectionId: managed.find(({ transport: m }) =>
-        declared.transport.type === 'http'
-          ? m.type === 'http' && m.url === declared.transport.url
-          : m.type === 'stdio' &&
-            m.command === declared.transport.command &&
-            JSON.stringify(m.args) === JSON.stringify(declared.transport.args),
-      )?.id,
+      ...exceptionsOf(projectId, key, sharing, sharing[key] === true),
+      managedConnectionId: managed.find((item) => sameServer(item.transport, declared.transport))?.id,
     }
   })
   const byName = new Map<string, number>()
@@ -515,24 +557,68 @@ export function discoverProjectSetup(
   }
 }
 
-/** Names a provider account already loads from its own configuration, so Ramu does not add a second copy. */
-function nativeNames(provider: AgentProvider, dirs: string[], accountEnv: NodeJS.ProcessEnv, home: string) {
+/** Servers a provider account already loads from its own configuration, so Ramu does not add a second copy. */
+export function nativeServers(
+  provider: AgentProvider,
+  dirs: string[],
+  accountEnv: NodeJS.ProcessEnv,
+  home = homedir(),
+): Declared[] {
   const found = collect(
     dirs.map((path) => ({ label: path, path })),
     accountEnv,
     home,
   )
-  const names = new Set<string>()
-  for (const entry of found.servers.values())
-    entry.sources.forEach((source, index) => {
+  return [...found.servers.values()].flatMap((entry) =>
+    entry.sources.flatMap((source, index) => {
       // Claude also loads repository `.mcp.json` and its local scope itself; others get those from Ramu already.
       const native =
         source.provider === provider || (provider === 'claude-code' && !source.provider && source.scope === 'project')
       // A copy the provider has turned off does not count; sharing means the server is on everywhere.
-      if (native && source.enabled && entry.declared[index]) names.add(entry.declared[index].name)
-    })
-  return names
+      const declared = entry.declared[index]
+      return native && source.enabled && declared ? [declared] : []
+    }),
+  )
 }
+
+/** A server Ramu manages that takes the place of the copies Ramu itself would pass on from a file. */
+export type Replacement = Pick<McpConnectorConnection, 'transport' | 'scope'> & {
+  /** Imported, so its own choice of who uses it replaces what was shared before in every project. */
+  imported: boolean
+  /** The declaration it was imported from, which it replaces even after its own address was edited. */
+  key?: string
+}
+
+const isCopyOf = (item: Replacement, key: string, transport: Transport) =>
+  item.key === key || sameServer(item.transport, transport)
+
+/** The managed server that takes the place of a declared one's shared copy in a project (null: every project). */
+export const replacementFor = <T extends Replacement>(
+  items: readonly T[],
+  key: string,
+  transport: Transport,
+  projectId?: string | null,
+): T | undefined =>
+  items.find(
+    (item) =>
+      isCopyOf(item, key, transport) && (item.imported || scopeReaches(item.scope, { projectId: projectId ?? null })),
+  )
+
+let replacementSource: (() => Replacement[]) | undefined
+/** Set once at host startup beside `configureMcpSharing`: the managed servers that work, by address and place. */
+export function configureMcpReplacements(read: () => Replacement[]) {
+  replacementSource = read
+}
+
+/**
+ * Whether Ramu leaves a repository's own declaration out of a session because a managed server with the same address
+ * works there. Who has it, which logins included, is then that server's choice.
+ */
+export const replacedInProject = (transport: Transport, projectId?: string | null) =>
+  (replacementSource?.() ?? []).some(
+    (item) =>
+      isCopyOf(item, mcpServerKey(transport), transport) && scopeReaches(item.scope, { projectId: projectId ?? null }),
+  )
 
 let sharingSource: (() => McpSharing) | undefined
 /**
@@ -553,19 +639,27 @@ export function sharedSessionServers(
   dirs: string[],
   provider: AgentProvider,
   accountEnv: NodeJS.ProcessEnv,
-  options: { env?: NodeJS.ProcessEnv; home?: string; sharing?: McpSharing; projectId?: string | null } = {},
+  options: {
+    env?: NodeJS.ProcessEnv
+    home?: string
+    sharing?: McpSharing
+    replacements?: Replacement[]
+    projectId?: string | null
+  } = {},
 ): Declared[] {
   const env = options.env ?? process.env,
     home = options.home ?? homedir(),
     sharing = options.sharing ?? sharingSource?.()
-  if (!sharing) return []
+  if (!sharing || !Object.values(sharing).includes(true)) return []
+  const replacements = options.replacements ?? replacementSource?.() ?? []
   const roots = dirs.map((path) => ({ label: path, path }))
   const found = collect(roots, env, home)
-  const skip = nativeNames(provider, dirs, accountEnv, home)
+  const skip = new Set(nativeServers(provider, dirs, accountEnv, home).map((server) => server.name))
   const result: Declared[] = []
   for (const [key, entry] of found.servers) {
     const declared = entry.declared.find((d) => d.enabled)
-    if (!declared || shareBlocker(declared) || !isShared(key, declared.transport, sharing, options.projectId)) continue
+    if (!declared || shareBlocker(declared) || !isShared(key, sharing, options.projectId)) continue
+    if (replacementFor(replacements, key, declared.transport, options.projectId)) continue
     if (skip.has(declared.name) || result.some((s) => s.name === declared.name)) continue
     result.push(declared)
   }

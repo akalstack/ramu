@@ -13,7 +13,6 @@ import { RecordingNote } from '../chat/RecordingNote'
 import { useRecording } from '../chat/useRecording'
 import { useFollowLiveUse } from '../liveView/useFollowLiveUse'
 import { backgroundCommands, type BackgroundCommand } from '@ramu/shared/chat/backgroundCommands'
-import { toolInputText } from '@ramu/shared/chat/toolLog'
 import { useBackgroundTerminals } from '../chat/BackgroundCommands'
 import { CommandThread } from '../chat/CommandOutput'
 import { RunningSection } from '../chat/RunningSection'
@@ -92,7 +91,8 @@ import { useTranscriptScroll } from './agent/hooks/useTranscriptScroll'
 import { useTranscriptReach } from './agent/hooks/useTranscriptReach'
 import { useChatFind } from './agent/hooks/useChatFind'
 import { useTurnFolds } from './agent/hooks/useTurnFolds'
-import { useSidePanels } from './agent/hooks/useSidePanels'
+import { useAgentsTab } from './agent/hooks/useAgentsTab'
+import { registerAgentsHost, updateAgentsHost, type AgentsHost } from '../chat/agentTabs'
 import { registerAsideHost, type AsideHost } from '../chat/asideTabs'
 import { useAsides } from './agent/hooks/useAsides'
 import { useAsideTab } from './agent/hooks/useAsideTab'
@@ -167,8 +167,6 @@ import { holdStatus, holdWaitText } from '@ramu/shared/chat/threadStatus'
 import { useDelayedStatus } from '../lib/useDelayedStatus'
 import { conversationLoad } from '@ramu/shared/chat/conversationLoad'
 import { ConversationState } from '../chat/ConversationState'
-import { CommandPanel } from './agent/components/CommandPanel'
-import { AgentTaskPanel } from './agent/components/AgentTaskPanel'
 import { SelectionActions } from './agent/components/SelectionActions'
 import { EditFromHereDialog } from './agent/components/EditFromHereDialog'
 import { QueuedEditChip } from './agent/components/QueuedEditChip'
@@ -194,22 +192,9 @@ import {
   type SendResult,
 } from './agent/lib/unsentSubmissions'
 
-/** Which side panel a background command opens; a command Ramu runs must not share an id with an agent. */
 /** Device preference: whether a thread's goal strip shows its details. The key is the one the inspector used. */
 
-const panelId = (command: BackgroundCommand) => (command.kind === 'terminal' ? `terminal:${command.id}` : command.id)
-
-/** What a command was given: the command itself and where it runs, or the call that started it. */
-function commandInput(command: BackgroundCommand, events: AgentEvent[]): string {
-  if (command.kind === 'terminal') return `${command.name}\n\n${translate('Folder')}: ${command.terminal.cwd}`
-  const { toolUseId } = command.task
-  const call = toolUseId
-    ? events.find((event) => event.kind === 'tool-use' && event.toolUseId === toolUseId)
-    : undefined
-  return (call?.kind === 'tool-use' && toolInputText(call.input, true)) || command.name
-}
-
-/** A chat with an agent: its transcript, the message box and the side panels for sub-agents and asides. */
+/** A chat with an agent: its transcript, the message box and its actions. */
 
 /** Suggestions each thread got for its latest turn, so opening the thread again shows them without asking again. */
 const shownNextMessages = new Map<string, { at: number; list: string[] }>()
@@ -301,6 +286,7 @@ export const AgentView = memo(function AgentView({
   const events = useDeferredRequests(sourceEvents, draft.subscribe)
   /** The sent message being edited in place. The composer and its draft are left alone. */
   const [editing, setEditing] = useState<MessageEdit | null>(null)
+  const [scrollButtonSlot, setScrollButtonSlot] = useState<HTMLDivElement | null>(null)
   // Messages shown the moment they are sent, until the host echoes them; a failed one waits for Retry, Edit or Remove.
   const [submissions, setSubmissions] = useState<Submission[]>(() =>
     loadUnsentSubmissions(draftStore(host.id), view.sessionId),
@@ -393,28 +379,11 @@ export const AgentView = memo(function AgentView({
   const tasks = useMemo(() => allTasks.filter((task) => task.taskType !== 'local_bash'), [allTasks])
   const compacts = session?.provider === 'claude-code'
   const composerHelpers = useMemo(() => ({ compact: compacts }), [compacts])
-  const { dock, openAgent, panelOpen, setOpenAgent } = useSidePanels({ root, tasks })
+  const agentsTab = useAgentsTab({ taskId: session?.taskId ?? '', sessionId: view.sessionId, root })
   const asides = useAsides(view.sessionId)
   const aside = useAsideTab({ taskId: session?.taskId ?? '', sessionId: view.sessionId, root })
   const setOpenAside = (target: AsideTarget) => aside.open(target)
-  const closePanel = useCallback(() => setOpenAgent(null), [setOpenAgent])
   const asideMarkNow = useAsideMark(host.id, view.sessionId, asides, aside.showing)
-  useEffect(() => {
-    const openHelper = () => {
-      try {
-        const value = JSON.parse(sessionStorage.getItem('ramu.open-helper') ?? 'null')
-        if (value?.parentId === view.sessionId && typeof value.agentId === 'string') {
-          setOpenAgent(value.agentId)
-          sessionStorage.removeItem('ramu.open-helper')
-        }
-      } catch {
-        /* Ignore stale navigation. */
-      }
-    }
-    openHelper()
-    window.addEventListener('ramu:open-helper', openHelper)
-    return () => window.removeEventListener('ramu:open-helper', openHelper)
-  }, [view.sessionId, setOpenAgent])
   const goalEvent = model.goal
   const goal = goalEvent?.kind === 'goal' ? goalEvent.goal : null
   // Read from the live store, so unarchiving brings the composer back at once; only this thread changing redraws.
@@ -478,17 +447,6 @@ export const AgentView = memo(function AgentView({
     backgroundTerminals.running,
     providerCommands.filter((task) => effectiveStatus(task, live) === 'running'),
   )
-  // The command open beside the chat, found among those that ended too, so it stays open with how it ended, even once
-  // the host no longer lists it.
-  const lastCommand = useRef<BackgroundCommand>(undefined)
-  const openCommand =
-    openAgent === null
-      ? undefined
-      : [
-          ...backgroundCommands(backgroundTerminals.all, providerCommands),
-          ...(lastCommand.current ? [lastCommand.current] : []),
-        ].find((command) => panelId(command) === openAgent)
-  lastCommand.current = openCommand
   const threadServers = useThreadServers(session?.taskId, visible)
   const computerActivity = useComputerActivity(session && !session.parentId ? session.taskId : undefined, visible)
   const recording = useRecording(session?.taskId, visible)
@@ -859,6 +817,67 @@ export const AgentView = memo(function AgentView({
       }),
     [view.sessionId, asideSettings],
   )
+  // Agents and background command tabs read this conversation's live data without duplicating streams.
+  const agentsHostActions = useRef<
+    Pick<AgentsHost, 'onStopTask' | 'onStopCommand' | 'onMessageTask'> & {
+      openTerminal: (terminal: (typeof backgroundTerminals.all)[number]) => void
+    }
+  >({
+    onStopTask: () => {},
+    onStopCommand: () => {},
+    onMessageTask: async () => {},
+    openTerminal: () => {},
+  })
+  agentsHostActions.current = {
+    onStopTask: runStopTask,
+    onStopCommand: stopCommand,
+    onMessageTask: (task, text) => act(() => invoke('agent.messageTask', view.sessionId, task.agentId, text), true),
+    openTerminal: backgroundTerminals.open,
+  }
+  const agentsHostData = useMemo<AgentsHost>(
+    () => ({
+      taskId: session?.taskId,
+      provider: session?.provider,
+      cwd: session?.cwd ?? '',
+      live,
+      offline: hostOffline,
+      readOnly: viewOnly,
+      tasks,
+      providerCommands,
+      events,
+      results,
+      backgroundTerminals: {
+        all: backgroundTerminals.all,
+        stale: backgroundTerminals.stale,
+        error: backgroundTerminals.error,
+        open: (terminal) => agentsHostActions.current.openTerminal(terminal),
+      },
+      onStopTask: (task) => agentsHostActions.current.onStopTask(task),
+      onStopCommand: (command, force) => agentsHostActions.current.onStopCommand(command, force),
+      onMessageTask: (task, text) => agentsHostActions.current.onMessageTask(task, text),
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- actions stay fresh through agentsHostActions ref
+    [
+      session?.taskId,
+      session?.provider,
+      session?.cwd,
+      live,
+      hostOffline,
+      viewOnly,
+      tasks,
+      events,
+      results,
+      backgroundTerminals.all,
+      backgroundTerminals.stale,
+      backgroundTerminals.error,
+    ],
+  )
+  const agentsHostRef = useRef(agentsHostData)
+  agentsHostRef.current = agentsHostData
+  useEffect(() => registerAgentsHost(view.sessionId, agentsHostRef.current), [view.sessionId])
+  useEffect(() => {
+    updateAgentsHost(view.sessionId, agentsHostData)
+  }, [view.sessionId, agentsHostData])
   // Quote, Ask aside and Quote in new chat from a message's action row (MessageQuoteActions).
   const messageAction = useRef<(detail: MessageActionDetail) => void>(() => {})
   messageAction.current = ({ action, text, from, seq }) => {
@@ -1270,7 +1289,8 @@ export const AgentView = memo(function AgentView({
     onForgetApproval: viewOnly ? undefined : onForgetApproval,
     claimArrival,
     freshArrival,
-    onOpenAgent: setOpenAgent,
+    onOpenAgent: agentsTab.open,
+    onOpenAgentInNewTab: agentsTab.openInNewTab,
     onOpenGoal: shownGoal ? onOpenGoal : undefined,
     onStopTask,
     onOpenQuestion,
@@ -1545,7 +1565,8 @@ export const AgentView = memo(function AgentView({
               agentsRunning={runningTasks.length}
               agentTasks={tasks}
               agentsLive={live}
-              onOpenAgent={setOpenAgent}
+              onOpenAgent={agentsTab.open}
+              onOpenAgentInNewTab={agentsTab.openInNewTab}
               onStopAgent={runStopTask}
               onFind={() => openFind()}
               taskId={session?.taskId}
@@ -1561,7 +1582,7 @@ export const AgentView = memo(function AgentView({
                 )?.text
               }
             />
-            <div className="agent-split [&_>_.agent-panel]:relative [&_>_.agent-panel]:inset-auto [&_>_.agent-panel]:flex-none [&_>_.agent-panel]:w-[min(440px,_45%)] [&_>_.agent-panel]:h-auto [&_>_.agent-panel]:[box-shadow:none] [&_>_.agent-panel]:[border-left:var(--pane-border-width)_solid_var(--pane-border-color)] relative flex flex-1 min-h-0 min-w-0 [container:agent-split_/_inline-size]">
+            <div className="agent-split relative flex flex-1 min-h-0 min-w-0">
               <div className="agent-main relative flex flex-col [flex:1_1_0] min-w-0 min-h-0">
                 {mcpOpen && (
                   <McpStatusDialog
@@ -1648,7 +1669,7 @@ export const AgentView = memo(function AgentView({
                 )}
                 <ShowQuote.Provider value={showSentQuote}>
                   <ThreadAgents.Provider value={allTasks}>
-                    <div className="transcript-frame [&_>_.agent-panel]:relative [&_>_.agent-panel]:inset-auto [&_>_.agent-panel]:flex-none [&_>_.agent-panel]:w-[min(440px,_45%)] [&_>_.agent-panel]:h-auto [&_>_.agent-panel]:[box-shadow:none] [&_>_.agent-panel]:[animation:none] [&_>_.agent-panel]:[border-left:var(--pane-border-width)_solid_var(--pane-border-color)] relative flex-1 min-h-0 min-w-0 flex [container:transcript-frame_/_inline-size] flex-col">
+                    <div className="transcript-frame relative flex-1 min-h-0 min-w-0 flex flex-col">
                       <div
                         className={`transcript relative flex size-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${hydrating && !turns.length && !openingShown ? 'chat-loading' : ''}`}
                       >
@@ -1682,6 +1703,7 @@ export const AgentView = memo(function AgentView({
                                 working={working}
                                 scrollToEnd={scrollToEnd}
                                 onViewport={attach}
+                                jumpSlot={scrollButtonSlot}
                                 conversation={chatKey}
                                 onEarlier={hiddenTurns > 0 ? showEarlierTurns : undefined}
                               />
@@ -1718,6 +1740,11 @@ export const AgentView = memo(function AgentView({
                   </ThreadAgents.Provider>
                 </ShowQuote.Provider>
                 <div ref={composerInset} className={COMPOSER_DOCK_CLASS}>
+                  <div
+                    ref={setScrollButtonSlot}
+                    data-scroll-to-latest-slot=""
+                    className="pointer-events-none! relative mx-auto h-0 w-full max-w-(--chat-column-width)"
+                  />
                   <ComposerStack>
                     <ComputerGrantDialog state={computerActivity} />
                     <ConfirmStopDialog
@@ -1857,8 +1884,9 @@ export const AgentView = memo(function AgentView({
                             <AgentsSection
                               agents={tasks}
                               readOnly={viewOnly}
-                              onOpen={(agentId) => setOpenAgent(agentId)}
-                              onOpenAll={helperSelection.selected.length > 0 ? () => setOpenAgent('*') : undefined}
+                              onOpen={(agentId) => agentsTab.open(agentId)}
+                              onOpenNewTab={agentsTab.openInNewTab}
+                              onOpenAll={() => agentsTab.open('*')}
                               onStop={runStopTask}
                             />
                           )}
@@ -1872,7 +1900,7 @@ export const AgentView = memo(function AgentView({
                               stale={backgroundTerminals.stale}
                               error={backgroundTerminals.error}
                               readOnly={viewOnly}
-                              onOpen={(command) => setOpenAgent(panelId(command))}
+                              onOpen={agentsTab.openCommand}
                               onStop={stopCommand}
                             />
                           )}
@@ -2082,47 +2110,6 @@ export const AgentView = memo(function AgentView({
                     )}
                   </ComposerStack>
                 </div>
-              </div>
-              <div
-                ref={dock}
-                className={`agent-dock [&.open]:w-[min(440px,_45cqw)] [&_>_.agent-panel]:pt-(--pane-bar-h,0px) [&_>_.agent-panel]:relative [&_>_.agent-panel]:inset-auto [&_>_.agent-panel]:w-[min(440px,_45cqw)] [&_>_.agent-panel]:h-full [&_>_.agent-panel]:[box-shadow:none] [&_>_.agent-panel]:[animation:none] [&_>_.agent-panel]:[border-left:var(--pane-border-width)_solid_var(--pane-border-color)] flex-none w-0 min-h-0 overflow-hidden ${panelOpen ? ' open' : ''}`}
-                inert={!panelOpen}
-                aria-hidden={!panelOpen}
-              >
-                {openCommand && (
-                  <CommandPanel
-                    key={openAgent}
-                    command={openCommand}
-                    input={commandInput(openCommand, events)}
-                    stale={backgroundTerminals.stale}
-                    error={backgroundTerminals.error}
-                    readOnly={viewOnly}
-                    onStop={stopCommand}
-                    onOpenTerminal={
-                      openCommand.kind === 'terminal' ? () => backgroundTerminals.open(openCommand.terminal) : undefined
-                    }
-                    onClose={closePanel}
-                  />
-                )}
-                {openAgent && !openCommand && (
-                  <AgentTaskPanel
-                    tasks={tasks}
-                    openId={openAgent}
-                    events={events}
-                    results={results}
-                    cwd={session?.cwd ?? ''}
-                    live={live}
-                    taskId={session?.taskId}
-                    onSelect={setOpenAgent}
-                    onClose={closePanel}
-                    onStop={runStopTask}
-                    readOnly={viewOnly}
-                    sessionId={view.sessionId}
-                    onMessage={(task, text) =>
-                      act(() => invoke('agent.messageTask', view.sessionId, task.agentId, text), true)
-                    }
-                  />
-                )}
               </div>
             </div>
           </div>

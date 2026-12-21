@@ -20,6 +20,7 @@ import { SummaryPane } from './ThreadSummary'
 import { setChatHeaderSlot } from './chatHeaderSlot'
 import { useNarrowForSummary, useSummaryPane } from './summaryPane'
 import { Button } from '@/components/desktop-button'
+import { StatusGlyph } from '@/components/status-glyph'
 import { ConversationState } from '../chat/ConversationState'
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { DEFAULT_AGENT_SETTINGS, NO_PROJECT, type Attachment, type FileContext } from '@ramu/shared/types'
@@ -27,6 +28,7 @@ import { notifyError } from '../chat/Notifications'
 import { useModelSets } from '../models/ModelSets'
 import {
   AppWindow,
+  Bot,
   CircleAlert,
   FileDiff,
   FileText,
@@ -82,6 +84,9 @@ import { SourcesTab } from './SourcesTab'
 import { openScreen } from '../chat/screenTabs'
 import { AsideTab } from './AsideTab'
 import { openAside } from '../chat/asideTabs'
+import { AgentsTab } from './AgentsTab'
+import { CommandTab } from './CommandTab'
+import { useAgentsTabMeta, useCommandTabMeta } from '../chat/agentTabs'
 import { openComputer } from '../chat/openComputer'
 import { HideWorkspaceButton } from './HideWorkspaceButton'
 import { PaneBanner } from '../components/pane-banner'
@@ -686,6 +691,8 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                           v.kind === 'scm' ||
                           v.kind === 'sources' ||
                           v.kind === 'aside' ||
+                          v.kind === 'agents' ||
+                          v.kind === 'command' ||
                           binding?.setupState === 'ready'
                         return (
                           <div
@@ -718,6 +725,8 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                                   {v.kind === 'scm' && <ChangesTab visible={shown} />}
                                   {v.kind === 'sources' && <SourcesTab taskId={taskId} />}
                                   {v.kind === 'aside' && <AsideTab view={v} />}
+                                  {v.kind === 'agents' && <AgentsTab view={v} />}
+                                  {v.kind === 'command' && <CommandTab view={v} />}
                                   {v.kind === 'review' && (
                                     <ChangesTab
                                       visible={shown}
@@ -1039,6 +1048,10 @@ function FileTab({
       >
         {view.kind === 'screen' ? (
           <ScreenIcon screen={view.screen} />
+        ) : view.kind === 'agents' ? (
+          <AgentsTabLead view={view} />
+        ) : view.kind === 'command' ? (
+          <CommandTabLead view={view} />
         ) : (
           <ViewIcon kind={view.kind} path={view.kind === 'file' || view.kind === 'diff' ? view.path : undefined} />
         )}
@@ -1080,7 +1093,67 @@ function ViewIcon({ kind, path }: { kind: ViewDescriptor['kind']; path?: string 
   if (kind === 'scm') return <FileDiff size={13} className="kind" />
   if (kind === 'sources') return <Plug size={13} className="kind" />
   if (kind === 'aside') return <MessageCircleDashed size={13} className="kind" />
+  if (kind === 'agents') return <Bot size={13} className="kind" />
+  if (kind === 'command') return <SquareTerminal size={13} className="kind" />
   return path ? <FileIcon path={path} size={13} className="kind file-kind" /> : <FileText size={13} className="kind" />
+}
+
+function AgentsTabLead({ view }: { view: Extract<ViewDescriptor, { kind: 'agents' }> }) {
+  const { status } = useAgentsTabMeta(view.sessionId, view.agentId)
+  if (status) return <StatusGlyph status={status} size={11} label={null} className="kind" />
+  return <Bot size={13} className="kind" />
+}
+
+function CommandTabLead({ view }: { view: Extract<ViewDescriptor, { kind: 'command' }> }) {
+  const { status } = useCommandTabMeta(view.sessionId, view.commandId, view.commandKind)
+  if (status) return <StatusGlyph status={status} size={11} label={null} className="kind" />
+  return <SquareTerminal size={13} className="kind" />
+}
+
+function AgentsTabLabel({ view, all }: { view: Extract<ViewDescriptor, { kind: 'agents' }>; all: ViewDescriptor[] }) {
+  useLanguage()
+  const ws = useWorkspace()
+  const { name } = useAgentsTabMeta(view.sessionId, view.agentId)
+  const label = name ?? t('Agents')
+  const title =
+    all.filter((other) => other.kind === 'agents' && other.sessionId !== view.sessionId).length > 0
+      ? ws.task(view.taskId ?? '')?.title
+      : undefined
+  return (
+    <>
+      <span className="tab-title min-w-0 truncate" title={label}>
+        {label}
+      </span>
+      {title && (
+        <span className="tab-repo text-muted-foreground text-caption" title={title}>
+          {title}
+        </span>
+      )}
+    </>
+  )
+}
+
+function CommandTabLabel({ view, all }: { view: Extract<ViewDescriptor, { kind: 'command' }>; all: ViewDescriptor[] }) {
+  useLanguage()
+  const ws = useWorkspace()
+  const { name } = useCommandTabMeta(view.sessionId, view.commandId, view.commandKind)
+  const label = name ?? view.name ?? t('Command')
+  const title =
+    all.filter((other) => other.kind === 'command' && other.sessionId !== view.sessionId).length > 0
+      ? ws.task(view.taskId ?? '')?.title
+      : undefined
+  return (
+    <>
+      <span className="tab-title min-w-0 truncate" title={label}>
+        {label}
+      </span>
+      {title && (
+        <span className="tab-repo text-muted-foreground text-caption" title={title}>
+          {title}
+        </span>
+      )}
+    </>
+  )
 }
 
 function ScreenIcon({ screen }: { screen: ThreadScreen }) {
@@ -1143,6 +1216,8 @@ function ViewLabel({
       </>
     )
   }
+  if (v.kind === 'agents') return <AgentsTabLabel view={v} all={all} />
+  if (v.kind === 'command') return <CommandTabLabel view={v} all={all} />
   if (v.kind === 'screen') return v.screen === 'device' ? <DeviceLabel taskId={taskId} /> : <>{t('Computer')}</>
   if (v.kind === 'review' || v.kind === 'checkout')
     return (

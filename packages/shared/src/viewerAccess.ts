@@ -40,6 +40,7 @@ const viewerMethods = new Set([
   'agent.nextRoute',
   'agent.mcpStatus',
   'mcpConnectors.status',
+  'mcpConnectors.found',
   'projects.setup',
   'agent.replyPermission',
   'agent.replyQuestion',

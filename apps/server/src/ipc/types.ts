@@ -37,6 +37,11 @@ export interface Services {
   hostBrowser?: import('../browser/hostBrowser').HostBrowser
   browser?: import('../browser/desktopBroker').DesktopBrowserBroker
   getMcpConnector?: () => import('../connectors/mcp/service').McpConnectorService
+  /** The managed servers a session's agent also loads itself, and the ones it is not given a second copy of. */
+  mcpDuplicates?: (session: import('@ramu/shared/types').AgentSessionInfo) => {
+    duplicates: ReadonlySet<string>
+    hidden: string[]
+  }
   /** The chat app a thread answers and whether it answers the owner, which decides the MCP servers it gets. */
   threadChatApp?: (taskId: string) => { id: string; owner: boolean } | null
   /** Ramu's built-in connectors: Jira, Linear, Google and Microsoft, with their keys and sign-ins. */

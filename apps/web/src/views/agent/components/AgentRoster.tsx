@@ -16,6 +16,7 @@ export function AgentRoster({
   tasks,
   live,
   onOpen,
+  onOpenNewTab,
   onStop,
   readOnly = false,
   inline = false,
@@ -23,6 +24,7 @@ export function AgentRoster({
   tasks: AgentTask[]
   live: boolean
   onOpen: (task: AgentTask) => void
+  onOpenNewTab?: (task: AgentTask) => void
   onStop: (task: AgentTask) => void
   readOnly?: boolean
   inline?: boolean
@@ -38,6 +40,7 @@ export function AgentRoster({
       live={live}
       wrap
       onOpen={() => onOpen(entry)}
+      onOpenNewTab={onOpenNewTab ? () => onOpenNewTab(entry) : undefined}
       onStop={onStop}
       readOnly={readOnly}
     />

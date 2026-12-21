@@ -32,7 +32,7 @@ export function RoleTag({ task }: { task: Pick<AgentTask, 'taskType' | 'agentTyp
   const text = `${t(label)}${detail ? ` · ${t(detail)}` : ''}`
   // A plugin's agent type ("pr-review-toolkit:silent-failure-hunter") is cut short rather than crowding out the row.
   return (
-    <Pill className="max-w-48" title={text}>
+    <Pill className="max-w-48 min-w-0 shrink truncate" title={text}>
       {text}
     </Pill>
   )

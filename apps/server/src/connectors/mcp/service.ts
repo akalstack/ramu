@@ -10,6 +10,7 @@ import type {
   McpScope,
   ToolPlace,
 } from '@ramu/shared/mcp'
+import { forLogin, leftWithoutLogin, LOGINS_REMOVED, type McpUse } from '@ramu/shared/mcpUse'
 import { connectionApplies } from './policy'
 import { HostCredentialStore } from '../../credentials/store'
 import { McpConnectorPolicy, type ExternalMcpSession } from './policy'
@@ -136,6 +137,7 @@ export class McpConnectorService {
           ...(check?.revision === connection.revision
             ? { reason: check.reason, problem: check.problem, toolCount: check.toolCount }
             : {}),
+          ...(!connection.enabled && leftWithoutLogin(connection) ? { reason: LOGINS_REMOVED } : {}),
           // Who has it now: grants for an older revision of the server no longer apply.
           granted: state.grants
             .filter((grant) => grant.connectionId === connection.id && grant.revision === connection.revision)
@@ -153,9 +155,13 @@ export class McpConnectorService {
     }
   }
 
-  /** The connections that could reach a login: enabled and offered for its provider. */
-  private applicable(state: McpConnectorPolicyState, provider: McpConnectorProviderAccount['provider']) {
-    return state.connections.filter((connection) => connection.enabled && connection.providers.includes(provider))
+  /** The connections that could reach a login: enabled, offered for its provider and for that login. */
+  private applicable(
+    state: McpConnectorPolicyState,
+    provider: McpConnectorProviderAccount['provider'],
+    accountId: string,
+  ) {
+    return state.connections.filter((connection) => connection.enabled && forLogin(connection, provider, accountId))
   }
 
   /** One connection's readiness for one login, from its last check at the current revision and the approvals. */
@@ -194,7 +200,7 @@ export class McpConnectorService {
     projectId: string | null,
     chatApp?: ToolPlace['chatApp'],
   ) {
-    return this.applicable(this.policy.snapshot(), provider)
+    return this.applicable(this.policy.snapshot(), provider, accountId)
       .filter((connection) => connectionApplies(connection, { projectId, ...(chatApp ? { chatApp } : {}) }))
       .map((connection) => ({
         connectionId: connection.id,
@@ -266,7 +272,7 @@ export class McpConnectorService {
    */
   private readiness(state: McpConnectorPolicyState): McpConnectorAccountReadiness[] {
     return state.accounts.flatMap((account) => {
-      const connections = this.applicable(state, account.provider).map((connection) => ({
+      const connections = this.applicable(state, account.provider, account.accountId).map((connection) => ({
         connectionId: connection.id,
         name: connection.name,
         ...this.connectionReadiness(connection, account.provider, account.accountId),
@@ -318,7 +324,7 @@ export class McpConnectorService {
     const state = this.policy.snapshot()
     if (!state.accounts.some((entry) => entry.provider === provider && entry.accountId === accountId))
       throw new Error('Unknown provider account')
-    for (const connection of this.applicable(state, provider)) {
+    for (const connection of this.applicable(state, provider, accountId)) {
       try {
         await this.check(connection.id, { provider, accountId, projectId })
       } catch {
@@ -655,8 +661,10 @@ export class McpConnectorService {
       this.checks.set(connectionId, { revision: connection.revision, status: 'connecting', checkedAt: null })
       this.changed()
       // A setup check reads the catalog from a place the server is used in, so one used only in chat apps checks too.
+      // The catalog is the same whichever login reads it, so a login the server is not for is swapped for one it is.
+      const login = this.loginFor(connection, selection)
       const session: ExternalMcpSession = {
-        ...selection,
+        ...login,
         ...setupPlace(connection, selection.projectId),
         hostId: this.storage.hostId,
         role: 'interactive',
@@ -726,6 +734,16 @@ export class McpConnectorService {
     }
   }
 
+  private loginFor(connection: McpConnectorConnection, asked: McpConnectorSelection): McpConnectorSelection {
+    if (!connection.providers.includes(asked.provider) || forLogin(connection, asked.provider, asked.accountId))
+      return asked
+    for (const provider of connection.providers) {
+      const accountId = connection.logins?.[provider] ? connection.logins[provider][0] : 'default'
+      if (accountId) return { ...asked, provider, accountId }
+    }
+    return asked
+  }
+
   /** Always allow from a tool's approval card: the tool runs without asking from now on, for every login. */
   allowTool(connectionId: string, toolName: string) {
     this.policy.allowTool(connectionId, toolName)
@@ -737,6 +755,29 @@ export class McpConnectorService {
     const connection = this.policy.setScope(connectionId, scope)
     this.changed()
     return connection
+  }
+
+  /**
+   * Who uses a server and where; every thread's next list or call reads it. A server's accounts for single identities
+   * are the same server, so they follow it.
+   */
+  setUse(connectionId: string, use: McpUse, options?: { keepGrantScope?: boolean }) {
+    const connection = this.policy.setUse(connectionId, use, options)
+    for (const split of this.policy.snapshot().connections.filter((entry) => entry.split?.base === connectionId))
+      this.policy.setUse(split.id, use, options)
+    this.changed()
+    return connection
+  }
+
+  /** Drops every approval grant on a connection without removing the server itself. */
+  revokeConnection(connectionId: string) {
+    this.policy.revokeConnection(connectionId)
+    this.changed()
+  }
+
+  /** Forgets logins that were removed from a provider: see `McpConnectorPolicy.keepLogins`. */
+  keepLogins(known: Parameters<McpConnectorPolicy['keepLogins']>[0]) {
+    if (this.policy.keepLogins(known)) this.changed()
   }
 
   approve(input: Omit<McpConnectorGrant, 'id' | 'accountIds' | 'shared'> & { accountId: string }) {

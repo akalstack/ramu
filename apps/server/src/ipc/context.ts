@@ -122,10 +122,16 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
     for (const store of [bitbucket, azure, gitlab]) store.forIdentity = (cwd, keys) => identities.forCheckout(cwd, keys)
   const storedPreferences = () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {})
   // A chat app's thread also has the skills kept to that app.
+  const threadTarget = (taskId: string) => {
+    // A context before any thread exists has none to name.
+    const last = agents?.list(taskId).at(-1)
+    return last ? { provider: last.provider, accountId: last.settings.accountId ?? 'default' } : undefined
+  }
   const managedSkills = (taskId: string) =>
     learning?.catalog(
       workspace.projectIdOf(taskId),
       workspace.getAppState<{ id?: string } | null>(channelThreadKey(taskId), null)?.id ?? null,
+      threadTarget(taskId),
     ) ?? []
   // Memories that match the message ride along with it, so recall does not depend on the agent thinking to search.
   const memoryHint = (ws: Workspace, taskId: string, prompt: string) => {
@@ -229,6 +235,20 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
     preferencesChanged(preferences)
   }
   let catalogConfiguration = JSON.stringify(loadPreferences().providerBinaries)
+  /** A login removed from Ramu leaves every server's login choice, with its approvals. */
+  const dropRemovedLogins = (preferences: AppPreferences) => {
+    const known = (provider: AgentProvider) => providerAccountRows(preferences.providerBinaries, provider)
+    try {
+      services.getMcpConnector?.().keepLogins(known)
+    } catch {
+      // Unreadable MCP connector configuration is reported in Customize; it must not stop a settings change.
+    }
+    try {
+      services.plugins?.keepLogins(known)
+    } catch {
+      // Must not stop a settings change.
+    }
+  }
   const preferencesChanged = (preferences: AppPreferences) => {
     const nextConfiguration = JSON.stringify(preferences.providerBinaries)
     const catalogChanged = nextConfiguration !== catalogConfiguration
@@ -241,6 +261,7 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
           agents.modelNews?.accessChanged(provider)
     }
     catalogConfiguration = nextConfiguration
+    if (catalogChanged) dropRemovedLogins(preferences)
     host.send('settings:changed', preferences)
     providers.settingsChanged()
     awake.settingsChanged()
@@ -261,6 +282,10 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
     services.admission?.pump()
     learning?.settingsChanged()
   }
+  // Logins may have been removed from the settings file while the service was off. Without saved logins there is
+  // nothing to compare with, and a choice must not be lost to settings that could not be read.
+  if (workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).providerBinaries)
+    dropRemovedLogins(loadPreferences())
   workspace.settingsStore?.subscribe(() => {
     preferencesChanged(loadPreferences())
     host.send('settings:models', workspace.settingsStore!.models())
