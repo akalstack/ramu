@@ -234,6 +234,26 @@ export function threadOps({
         ]),
         main?.settings.provider ?? startSettings?.provider ?? null,
       )
+      const starts = main?.settings ?? startSettings
+      // A thread that has not begun says which limit holds it. A stopped one waits on the person instead.
+      const held = main && task.waitingUntil && !stopped ? agents.providerWait(main.id) : null
+      const open = !!starts && !task.doneAt && task.status !== 'archived' && !stopped
+      const refusal =
+        held && held.cause !== 'network'
+          ? { retryAt: held.guessed ? null : held.retryAt, refused: !!held.reason }
+          : null
+      const startLimit =
+        open && (main ? !!refusal && !!agents.unsent(main.id) : true)
+          ? agents.startLimit(starts, task.id, {
+              ...(refusal ? { held: refusal } : {}),
+              ...(threads ? { prefer: threads.starterLogin(task.id, starts.provider) } : {}),
+            })
+          : null
+      const heldAt =
+        refusal && main && !startLimit && open
+          ? agents.startLimit(main.settings, task.id, { held: refusal, begun: true })
+          : null
+      const startMove = main && task.startedFrom && !task.doneAt ? agents.startMove(task.id, main.settings) : null
       // A chat's row shows its latest message; a thread's row says where its work lands instead.
       const chat = isConversation(task)
       const base = {
@@ -245,6 +265,9 @@ export function threadOps({
           : startSettings
             ? { accountId: startSettings.accountId ?? providerAccountId(startSettings.provider) }
             : {}),
+        ...(startLimit ? { startLimit } : {}),
+        ...(heldAt ? { heldAt } : {}),
+        ...(startMove ? { startMove } : {}),
         inputSummary,
         executionState,
         // Sent as false too, so a client that holds an older true lets it go.

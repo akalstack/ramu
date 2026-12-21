@@ -24,6 +24,7 @@ import { installSettingsQueue } from './settings/settingsQueue'
 import { installAppearance } from './appearance'
 import { installFloatingScrollbars } from './lib/floatingScrollbars'
 import { installKeyboardIntent } from './lib/keyboardIntent'
+import { installPulseClock } from './lib/pulseClock'
 import { installSelectionDismiss } from './lib/selectionDismiss'
 import { installTheme } from './theme/themes'
 import { installThemeSync } from './theme/themeSync'
@@ -112,6 +113,7 @@ installTheme()
 installThemeSync()
 installFloatingScrollbars()
 installKeyboardIntent()
+installPulseClock()
 installSelectionDismiss()
 
 // A call made in the background to a host that went offline (lost, timed out, never sent) is expected, not a crash:

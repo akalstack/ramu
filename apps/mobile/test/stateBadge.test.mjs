@@ -26,15 +26,11 @@ function loadStateBadge() {
         'react-native': { View: 'View' },
         '@ramu/shared/pullRequests': pullRequests,
         '@ramu/shared/pullRequestState': pullRequestState,
-        '../theme': {
-          font: { caption: 12 },
-          radius: { full: 99 },
-          useTheme: () => ({ c: new Proxy({}, { get: (_, k) => k }) }),
-        },
+        '../theme': {},
         '../i18n': {
           useSay: () => (text, values) => text.replace(/\{(\w+)\}/g, (slot, name) => String(values?.[name] ?? slot)),
         },
-        './ui': { T: 'T', paletteTone: (tone) => tone },
+        './ui': { Pill: 'Pill', paletteTone: (tone) => tone },
         './StatusGlyph': { StatusGlyph: 'StatusGlyph' },
         'react/jsx-runtime': require('react/jsx-runtime'),
       })[id] ?? {},
@@ -53,15 +49,21 @@ const words = (node) =>
 
 const StateBadge = loadStateBadge().StateBadge
 const label = (state) => words(StateBadge({ state })).join('')
-const colour = (state) => StateBadge({ state }).props.style.backgroundColor
+const colour = (state) => StateBadge({ state }).props.tone
 
 test('the badge says the shared status in words, with one colour per status', () => {
   const badgeOf = pullRequestState.pullRequestStageBadge
   assert.equal(label(badgeOf('review-required')), 'Waiting on review')
   assert.equal(label(badgeOf('ready')), 'Ready to merge')
   assert.equal(label(badgeOf('checks-failing')), 'Checks failed')
-  assert.equal(colour(badgeOf('checks-failing')), 'badWash')
-  assert.equal(colour(badgeOf('ready')), 'okWash')
-  assert.equal(colour(badgeOf('review-required')), 'fill')
-  assert.equal(colour(badgeOf('merged')), 'accentWash')
+  assert.equal(colour(badgeOf('checks-failing')), 'bad')
+  assert.equal(colour(badgeOf('ready')), 'ok')
+  assert.equal(colour(badgeOf('merged')), 'accent')
+})
+
+test('the badge is the shared pill, with its mark and its words for a screen reader', () => {
+  const badge = StateBadge({ state: pullRequestState.pullRequestStageBadge('merged') })
+  assert.equal(badge.type, 'Pill')
+  assert.equal(badge.props.label, 'Merged')
+  assert.ok('icon' in badge.props)
 })

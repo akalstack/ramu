@@ -142,6 +142,8 @@ export function browseItems(input: {
 
 const ORDER: Record<BrowseItem['kind'], number> = { plugin: 0, connector: 1, mcp: 2, skill: 3 }
 const TRUST_ORDER: Record<PluginTrust, number> = { official: 0, verified: 1, development: 2, community: 3 }
+/** A connector or server no plugin added comes last, just after a level only a newer host knows. */
+const trustOrder = (trust: PluginTrust | undefined) => (trust ? (TRUST_ORDER[trust] ?? 4) : 9)
 
 /** The rows a search, a kind and a category leave, plugins first and Ramu's own before others. */
 export function filterBrowse(
@@ -161,7 +163,7 @@ export function filterBrowse(
     .sort(
       (a, b) =>
         ORDER[a.kind] - ORDER[b.kind] ||
-        (a.trust ? TRUST_ORDER[a.trust] : 9) - (b.trust ? TRUST_ORDER[b.trust] : 9) ||
+        trustOrder(a.trust) - trustOrder(b.trust) ||
         (b.installs ?? 0) - (a.installs ?? 0) ||
         a.title.localeCompare(b.title),
     )

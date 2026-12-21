@@ -53,7 +53,7 @@ import { ProviderIcon } from './ProviderIcon'
 import { useModelLimits } from '../settings/modelLimits'
 import { usageTone, useUsage, limitLines, useAccountUsage } from '../settings/Usage'
 import { usageLeftPercent } from '@ramu/shared/usage/presentation'
-import { isOver, loginReadings, peakFor } from '@ramu/shared/providers/routing'
+import { isOver, limitedLast, loginReadings, peakFor } from '@ramu/shared/providers/routing'
 import { Pill } from '@/components/tone'
 
 type Tab = 'all' | 'sets' | AgentProvider
@@ -169,9 +169,16 @@ export function ModelPicker({
     () => favorites.flatMap((key) => (matchingKeys.has(key) ? [modelByKey.get(key)!] : [])),
     [favorites, matchingKeys, modelByKey],
   )
+  // Favorites keep the order the person gave them; below, what is at its limit comes last.
   const rows = useMemo(
-    () => [...favoriteRows, ...matchingModels.filter((model) => !favoriteKeys.has(keyOf(model)))],
-    [favoriteRows, matchingModels, favoriteKeys],
+    () => [
+      ...favoriteRows,
+      ...limitedLast(
+        matchingModels.filter((model) => !favoriteKeys.has(keyOf(model))),
+        (model) => isOver(peakFor(ownLimits.get(model.provider) ?? [], model.provider, model.id), null),
+      ),
+    ],
+    [favoriteRows, matchingModels, favoriteKeys, ownLimits],
   )
   const items = useMemo(() => {
     const list: ListItem[] = []

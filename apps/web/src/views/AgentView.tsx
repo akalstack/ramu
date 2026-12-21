@@ -30,7 +30,7 @@ import { MarkdownLinks } from '../chat/MarkdownText'
 import { ThreadAgents } from './agent/lib/threadAgents'
 import { Archive, CheckCircle2, RotateCcw } from '@/icons'
 import { timeAgo } from '../Menu'
-import { t as translate, useLanguage } from '../i18n'
+import { formatLocale, t as translate, useLanguage } from '../i18n'
 import { Button } from '@/components/desktop-button'
 import { reportedStop } from '@ramu/shared/chat/turnResult'
 import { TranscriptList } from './agent/components/TranscriptList'
@@ -38,7 +38,7 @@ import { SENT_ROW, sentRowKey, turnRowKey, withStatusRow, type TranscriptRow } f
 import type { FileContext } from '@ramu/shared/types'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useHandler, useSameFields } from '../lib/steadyProps'
-import type { Attachment, AgentEvent } from '@ramu/shared/types'
+import type { Attachment, AgentEvent, AgentSettings } from '@ramu/shared/types'
 import { agentActivityLabel, isTurnThinking, latestCall, turnStartedAt } from '@ramu/shared/chat/agentActivity'
 import { turnOutcome, workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import { useReviewChanges, useReviewShortcut } from './agent/reviewChanges'
@@ -75,6 +75,9 @@ import { outbox, useOutbox, type OutboxItem } from '../composer/outbox'
 import { bridge } from '../ipc'
 import { useHostConnection } from '../workspace/HostProvider'
 import { HostWaitNote, ProviderWaitNote } from '../models/ProviderWait'
+import { LimitMoveRow } from '../models/LimitMove'
+import { useLimitRoute } from '../models/useLimitRoute'
+import { useHasWaitingThreads, WaitingThreadsRow } from './agent/components/WaitingThreads'
 import { ComposerTray } from '../composer/ComposerTray'
 import { ComposerStack } from '../composer/ComposerStack'
 import { TrayStack } from '../composer/TrayStack'
@@ -100,7 +103,7 @@ import { ContinueOnHostDialog } from './agent/components/ContinueOnHostDialog'
 import { AgentsSection } from './agent/components/AgentsSection'
 import { useModelChange } from './agent/hooks/useModelChange'
 import { useJsonDraft } from '../composer/useJsonDraft'
-import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
+import { sameAgentSettings, sameRoute } from '@ramu/shared/chat/settingsChanges'
 import { useTranscriptModel } from './agent/hooks/useTranscriptModel'
 import { nextTurnDate, openingLanded, pageTurnDate, turnDatesOf, turnSequences } from './agent/lib/derive'
 import { outboxFullError, visibleText } from './agent/lib/messages'
@@ -136,6 +139,7 @@ import { useInSummary } from '../workspace/summarySlot'
 import { AgentHeader } from './agent/components/AgentHeader'
 import { ContinueChatDialog } from './agent/components/ContinueChatDialog'
 import { NEW_CHAT } from '../workspace/workspaceModel'
+import { openedChatOn } from '../chat/newChat'
 import { notify } from '@/components/app-toaster'
 import { MergeBackDialog } from './agent/components/MergeBackDialog'
 import { StartThreadDialog } from './agent/components/StartThreadDialog'
@@ -752,6 +756,21 @@ export const AgentView = memo(function AgentView({
     // automatic resume uses it.
     applyNow: busyAgent || !!providerWait,
   })
+  // A model or login picked while a limit holds the chat takes along the held threads ticked beside its limit line.
+  const followLimitMove = useRef<((next: AgentSettings) => void) | null>(null)
+  const pickSettings = (next: AgentSettings) => {
+    const now = session?.settings
+    if (now && !sameRoute(now, next)) followLimitMove.current?.(next)
+    changeSettings(next)
+  }
+  const atLimit = !!providerWait && !providerWait.network && !!session && !session.parentId
+  const limitRoute = useLimitRoute(
+    atLimit ? view.sessionId : null,
+    [session?.settings.provider, session?.settings.model, session?.settings.accountId, providerWait?.retryAt].join(),
+  )
+  // Threads held with the chat go along with its own move, offered on its line.
+  const movedWith = atLimit && !viewOnly ? session.settings : undefined
+  const waiting = useHasWaitingThreads(host.id, session && !session.parentId ? session.taskId : '', movedWith)
   const context = useContextUsage(view.sessionId)
   const plan = useMemo(
     () =>
@@ -823,6 +842,7 @@ export const AgentView = memo(function AgentView({
   const draftIntoNewChat = (text: string) => {
     const project = inChat ? NEW_CHAT : (ws.task(session?.taskId ?? '')?.projectId ?? NO_PROJECT)
     saveDraft(draftKey.newChat(project), text, draftStore(host.id))
+    if (inChat) openedChatOn(host.id)
     ws.newTask(project)
   }
   const quoteIntoNewChat = (text: string) => draftIntoNewChat(withQuote('', text))
@@ -1730,34 +1750,41 @@ export const AgentView = memo(function AgentView({
                     {/* Above the tray, which sits on the message box: between the two it was drawn over. */}
                     {doneNote && (
                       // A done thread holds automatic turns; sending a message or Reopen continues it.
-                      <div className="mx-auto mb-2 flex w-full max-w-(--chat-column-width) items-center gap-2 px-4 text-control text-muted-foreground">
-                        <CheckCircle2 size={14} className="flex-none text-muted-foreground" />
-                        <span className="min-w-0 flex-1 truncate">
-                          {inChat ? translate('This chat is done.') : translate('This thread is done.')}{' '}
-                          <span className="text-muted-foreground">{timeAgo(threadDoneAt)}</span>
-                          {queued.length > 0 && (
-                            <>
-                              {' · '}
-                              {translate('{count} queued messages held', { count: queued.length })}
-                            </>
-                          )}
-                        </span>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() =>
-                            void act(() =>
-                              ws.changeThread(
-                                session!.taskId,
-                                { doneAt: null },
-                                () => invoke('tasks.done', session!.taskId, false),
-                                `${session!.taskId}:done`,
-                              ),
-                            )
-                          }
+                      <div className="mx-auto mb-2 w-full max-w-(--chat-column-width) px-1">
+                        <div
+                          role="status"
+                          className="flex min-h-9 items-center gap-2 rounded-lg border border-border bg-muted/40 py-1 pr-1 pl-3 text-control text-muted-foreground"
                         >
-                          <RotateCcw size={14} /> {translate('Reopen')}
-                        </Button>
+                          <CheckCircle2 size={14} className="flex-none" />
+                          <span
+                            className="min-w-0 flex-1 truncate"
+                            title={new Date(threadDoneAt).toLocaleString(formatLocale())}
+                          >
+                            {translate('Done · {time}', { time: timeAgo(threadDoneAt) })}
+                            {queued.length > 0 && (
+                              <>
+                                {' · '}
+                                {translate('{count} queued messages held', { count: queued.length })}
+                              </>
+                            )}
+                          </span>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              void act(() =>
+                                ws.changeThread(
+                                  session!.taskId,
+                                  { doneAt: null },
+                                  () => invoke('tasks.done', session!.taskId, false),
+                                  `${session!.taskId}:done`,
+                                ),
+                              )
+                            }
+                          >
+                            <RotateCcw size={14} /> {translate('Reopen')}
+                          </Button>
+                        </div>
                       </div>
                     )}
                     {/* An approval waits above the message box, where Enter, A and Esc answer it and typing redirects. */}
@@ -1782,6 +1809,7 @@ export const AgentView = memo(function AgentView({
                     !!computerActivity.session ||
                     !!computerActivity.device ||
                     providerWait ||
+                    waiting ||
                     liveGoal ||
                     queueTray.rows.length > 0 ||
                     trayPending.length > 0 ||
@@ -1804,7 +1832,24 @@ export const AgentView = memo(function AgentView({
                           <RecordingNote taskId={session.taskId} recording={recording} readOnly={viewOnly} />
                         )}
                         {providerWait && (
-                          <ProviderWaitNote retry={limitRetry} autoResume={autoResume} readOnly={viewOnly} />
+                          <ProviderWaitNote
+                            retry={limitRetry}
+                            autoResume={autoResume}
+                            readOnly={viewOnly}
+                            noFallback={limitRoute?.noFallback}
+                          />
+                        )}
+                        {providerWait && !providerWait.network && session && !session.parentId && (
+                          <LimitMoveRow
+                            taskId={session.taskId}
+                            settings={session.settings}
+                            route={limitRoute}
+                            readOnly={viewOnly}
+                            follow={followLimitMove}
+                          />
+                        )}
+                        {waiting && session && (
+                          <WaitingThreadsRow taskId={session.taskId} movedWith={movedWith} readOnly={viewOnly} />
                         )}
                         {/* One row of chips; what needs the person stays a full row above. */}
                         <TrayStack>
@@ -1934,7 +1979,6 @@ export const AgentView = memo(function AgentView({
                                   // At a limit the note above the message box holds Auto-resume; offered here too, it was
                                   // one choice in three places.
                                   autoResume={providerWait ? undefined : autoResume}
-                                  onSession={setSession}
                                 />
                               )}
                               {contentAttachments.map((attachment) => (
@@ -1984,7 +2028,7 @@ export const AgentView = memo(function AgentView({
                                 // A change the host still holds is the person's choice, so the picker keeps naming it.
                                 settings={pendingSettings ?? heldSettings ?? session.settings}
                                 current={session.settings}
-                                onChange={changeSettings}
+                                onChange={pickSettings}
                                 disabled={viewOnly}
                                 running={working}
                                 trailing={<ContextMeter context={context} />}

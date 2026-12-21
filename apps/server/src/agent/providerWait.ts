@@ -33,8 +33,9 @@ export interface ProviderWaitsHost
     Pick<SessionRecorder, 'ownRetry' | 'record' | 'setState'>,
     Pick<SessionRegistry, 'finalizing' | 'transitioning'>,
     Pick<UserRequests, 'hasBlockingQuestions'>,
-    Pick<FallbackRouter, 'orderOf' | 'policyOf' | 'routing'>,
+    Pick<FallbackRouter, 'orderOf' | 'policyOf' | 'routing' | 'startRoute'>,
     Pick<SessionStarter, 'send'>,
+    Pick<SessionProcess, 'unsent'>,
     Pick<SessionStore, 'emit' | 'events' | 'get' | 'hasRunningTasks' | 'latestEvent' | 'queuePaused' | 'queued'> {
   catalog(refresh?: boolean): Promise<ProviderCatalog[]>
   preferences(): AppPreferences | undefined
@@ -308,7 +309,11 @@ export class ProviderWaits {
     if (wait.retryAt! <= now) return 'go'
     // A limit that said when it resets is tried again then and not before; Try anyway is there for anyone who wants to
     // go sooner. Only a wait that had to guess its reset looks early, once a login shows room again.
-    if (!wait.guessed || !this.roomSince(session, catalogs, wait)) return Math.min(60_000, wait.retryAt! - now)
+    // One that has not begun has nothing to lose by going elsewhere, so it goes once a model it may move to has room.
+    const elsewhere = () =>
+      wait.cause !== 'network' && !!this.host.unsent(id) && !!this.host.startRoute(session.settings, session.taskId, id)
+    if (!(wait.guessed && this.roomSince(session, catalogs, wait)) && !elsewhere())
+      return Math.min(60_000, wait.retryAt! - now)
     const tried = this.earlyTries.get(id)
     const count = tried && now - tried.at < EARLY_TRY_MEMORY_MS ? tried.count : 0
     const due = tried && count ? tried.at + earlyTryBackoff(count) : now

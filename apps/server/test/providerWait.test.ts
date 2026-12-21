@@ -680,7 +680,7 @@ describe('agent.retryLimitNow', () => {
     expect(failed(svc, s.id)).toBe(false)
   })
 
-  it('continues on another provider: choosing it hands the conversation over and runs there', async () => {
+  it('continues on another provider: a thread that did nothing yet starts over there with its first message as it was', async () => {
     script.limit = true
     const svc = make()
     vi.spyOn(svc, 'catalog').mockResolvedValue([
@@ -701,7 +701,7 @@ describe('agent.retryLimitNow', () => {
     expect(svc.get(s.id).provider).toBe('opencode')
     await until(() => starts.length === 2 && !waitOf(svc, s.id) && svc.get(s.id).state === 'idle')
     expect(starts[1]).toMatchObject({ provider: 'opencode', resume: null })
-    expect(starts[1]!.prompt).toContain('<ramu-handoff')
+    expect(starts[1]!.prompt).toBe(starts[0]!.prompt)
     expect(failed(svc, s.id)).toBe(false)
   })
 

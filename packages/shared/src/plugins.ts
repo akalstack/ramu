@@ -3,6 +3,7 @@
 // repository is a Claude Code plugin; Ramu's own parts sit under `extensions["dev.getramu"]`, which other tools ignore.
 // This file holds what every app needs to read: the manifest's shape, how far a plugin is trusted, what it is allowed
 // to do (its permissions) and what an update changes about that.
+import type { PluginOrigin } from './pluginOrigin'
 import { z } from 'zod'
 import type { AgentProvider } from './types'
 
@@ -546,6 +547,8 @@ export interface PluginListing {
   /** Why it can't be installed, such as a missing signing key. */
   refusal: string | null
   installed: boolean
+  /** The commit Install would review: the index's own, or the one its entry pins. Absent on older hosts. */
+  commit?: string | null
 }
 
 /** One install or update waiting for the person's decision, with everything the permission screen shows. */
@@ -568,7 +571,9 @@ export interface PluginReview {
     widens: boolean
     changelog: string | null
   } | null
-  /** Unreviewed: install asks for a second confirmation. */
+  /** Where a Claude Code plugin comes from; absent for Ramu's own and on older hosts, which sent only `trust`. */
+  origin?: PluginOrigin
+  /** Nobody known vouches for it, or not all it runs is shown: a second confirmation is asked. */
   extraConfirm: boolean
   /** Claude Code parts Ramu doesn't run, such as hooks. */
   unused: string[]
@@ -593,11 +598,14 @@ export interface InstalledPlugin {
   source: { location: string; commit: string | null; signedBy: string | null }
   /** The plugin's id in Claude Code when it was added from there for other providers; absent on older hosts. */
   claudeCodeId?: string | null
+  /** Where that plugin comes from; absent on older hosts. */
+  origin?: PluginOrigin
   installedAt: number
   updatedAt: number
   permissions: PluginPermissions
   parts: {
-    connectors: { id: string; name: string; label: string }[]
+    /** `skills` and `servers` are what the connector itself added, by name; absent on older hosts. */
+    connectors: { id: string; name: string; label: string; skills?: string[]; servers?: string[] }[]
     skills: { id: string; name: string }[]
     mcp: { id: string; name: string }[]
     routines: { id: string; name: string; description: string }[]

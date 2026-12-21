@@ -229,7 +229,7 @@ it('tags the recommended option, heads each group and keeps the rest under More 
       }),
     )
   const html = dock({})
-  expect(html).toMatch(/>Merge pull request after checks<span[^>]*>Recommended<\/span>/)
+  expect(html).toMatch(/>Merge pull request after checks<span[^>]*><span[^>]*>Recommended<\/span>/)
   expect(html).not.toContain('(Recommended)')
   expect(html).toMatch(/question-option-group[^>]*>Review first</)
   expect(html).not.toContain('Land on main (no PR)')

@@ -58,3 +58,6 @@ export function foldSettingsChanges<T>(
   }
   return out
 }
+
+export const sameRoute = (a: AgentSettings, b: AgentSettings) =>
+  a.provider === b.provider && a.model === b.model && (a.accountId || 'default') === (b.accountId || 'default')

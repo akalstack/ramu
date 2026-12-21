@@ -73,6 +73,7 @@ import { launchCompatibility, ProviderIncompatibleError } from '../providers/lau
 import type { AgentTasks } from './agentTasks'
 import type { AgentService } from '../agent'
 import type { Db } from '../db'
+import { WORK_KINDS, stoppedByLimit, unsentBrief, type UnsentBrief } from './unstarted'
 
 /** The settings a chat's tools and instructions were built from when its process launched. */
 export interface LaunchSettings {
@@ -120,6 +121,7 @@ export interface SessionProcessHost
       | 'emit'
       | 'events'
       | 'eventsOfKinds'
+      | 'latestEvent'
       | 'get'
       | 'hasRunningTasks'
       | 'isRecoveryPending'
@@ -293,6 +295,7 @@ export class SessionProcess {
    * messages, the idle process is replaced so the next message runs with the new ones. Running tasks defer it.
    */
   async refreshProviderTools(id: string): Promise<void> {
+    await this.refreshClaudePlugins(id)
     const s = this.host.get(id)
     if (s.parentId || !this.host.preferences() || !this.host.runners.has(id) || this.host.hasRunningTasks(id)) return
     // Servers the person changed in Agent setup are fixed when a runner starts; the next message restarts it on the same
@@ -307,6 +310,26 @@ export class SessionProcess {
     } finally {
       this.host.transitioning.delete(id)
     }
+  }
+
+  /** Marks the running Claude Code threads of a login to read its plugins again before their next turn. */
+  claudePluginsChanged(accountId: string): void {
+    for (const [id, live] of this.host.live)
+      if ((this.host.get(id).settings.accountId ?? 'default') === accountId) live.pluginsChanged = true
+  }
+
+  /** A turn never waits long for this, nor fails by it: the plugins it had stay loaded and its files stay on disk. */
+  private async refreshClaudePlugins(id: string): Promise<void> {
+    const live = this.host.live.get(id)
+    if (!live?.pluginsChanged) return
+    live.pluginsChanged = false
+    let timer: NodeJS.Timeout | undefined
+    const reload = async () => live.query.reloadPlugins()
+    await Promise.race([
+      reload().catch((error: unknown) => console.error('Reloading Claude Code plugins:', error)),
+      new Promise((resolve) => (timer = setTimeout(resolve, 10_000))),
+    ])
+    clearTimeout(timer)
   }
 
   /** Saves the thread's current native session with how much of the thread it has seen, before the thread leaves it. */
@@ -361,6 +384,8 @@ export class SessionProcess {
     contextTokens?: number,
   ): { resume: string | null; info?: HandoffInfo; fits: boolean; copy?: () => void } {
     const s = this.host.get(id)
+    // Nothing was done yet, so there is nothing to hand over: the next launch sends the first message as it was.
+    if (this.unsent(id, cause === 'limit')) return { resume: null, fits: true }
     const observedWindow = this.host.modelContextWindow(target)
     const window = contextTokens == null ? observedWindow : Math.min(contextTokens, observedWindow ?? Infinity)
     const sameIdentity = sameProviderIdentity(s.settings, target)
@@ -392,6 +417,17 @@ export class SessionProcess {
     if (!sameIdentity) return this.planSwitch(id, target, cause, false, window)
     // A fresh session must never pick the same incompatible saved session back up as a delta.
     return this.planSwitch(id, target, cause, true, window)
+  }
+
+  /**
+   * The first message of a thread a usage limit stopped before its agent did anything, or null for any other thread.
+   * `limited` says the limit was just met, before the transcript records it.
+   */
+  unsent(id: string, limited = false): UnsentBrief | null {
+    // Nearly every thread that worked called a tool, so a long transcript is not read to find that out.
+    if (this.host.latestEvent(id, 'tool-use')) return null
+    if (!limited && !stoppedByLimit(this.host.eventsOfKinds(id, ['provider-wait', 'settings']))) return null
+    return unsentBrief(this.host.eventsOfKinds(id, ['user', ...WORK_KINDS]))
   }
 
   /**
@@ -518,10 +554,16 @@ export class SessionProcess {
     forkAt?: string,
   ): void {
     const s = this.host.get(id)
+    const unsent = !recordUser && !resume ? this.unsent(id) : null
+    if (unsent) {
+      const goals = prompt.indexOf('\n\n<ramu-goals>')
+      prompt = `${unsent.text}${goals < 0 ? '' : prompt.slice(goals)}`
+      attachments = unsent.attachments
+    }
     // In a chat the words reach the agent as they are, and it starts a thread with that goal.
     const explicitGoal =
       this.host.offersGoals(id) && /^\/goal\s+(\S[\s\S]*)$/.exec(prompt.split('\n\n<ramu-context>')[0]!.trim())
-    if (explicitGoal) this.host.setGoal(id, explicitGoal[1]!, true)
+    if (explicitGoal && !unsent) this.host.setGoal(id, explicitGoal[1]!, true)
     const connection = this.connectionFor(s)
     // The thread's own scratch folder, told to its agent and writable in every access mode. Helpers and read-only
     // threads write nothing of their own.
@@ -543,7 +585,7 @@ export class SessionProcess {
     }
     const rulesUpdate = this.rulesUpdate(id, s.provider, rulesText, !!resume)
     // The conversation reaches a provider session that has not seen it: a switch, a lost session, a rewind.
-    const carried = this.carry(id, resume, !!connection, prompt, attachments)
+    const carried = unsent ? null : this.carry(id, resume, !!connection, prompt, attachments)
     if (carried === 'too-large') {
       if (recordUser) this.host.recordSent(id, prompt, attachments, from)
       this.fail(

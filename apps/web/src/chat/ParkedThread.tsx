@@ -3,6 +3,8 @@ import { Textarea } from '@/components/desktop-input'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Clock, Gauge, PenLine, X } from '@/icons'
 import { limitedStartNote } from '@ramu/shared/chat/threadStatus'
+import { limitMoves } from '@ramu/shared/chat/startLimit'
+import { noFallbackText } from '@ramu/shared/providers/fallbackRows'
 import { ownPeak } from '@ramu/shared/providers/routing'
 import type { AgentSettings, MessageOrigin, ParkedThread, Task } from '@ramu/shared/types'
 import { messageSender } from '@ramu/shared/chat/messageSender'
@@ -23,6 +25,9 @@ import { HostNotes } from './HostNotes'
 import { notifyError } from './Notifications'
 import { UserMessage } from '../views/agent/components/UserMessage'
 import { RamuEventRow } from '../views/agent/components/RamuEventRow'
+import { openNearbyModels, SetUpFallback } from '../models/LimitMove'
+import { useHostWriteAccess } from '../composer/useHostWriteAccess'
+import { LimitMoves } from '../views/agent/components/LimitMoves'
 import { ThreadMessageCard } from '../views/agent/components/StartedThreads'
 import { composerInset } from '../views/agent/lib/composerInset'
 import { COMPOSER_OVER_CLASS, UNDER_COMPOSER_CLASS } from '../views/agent/styles'
@@ -142,7 +147,7 @@ export function ParkedThreadView({ task, parked }: { task: Task; parked: ParkedT
       </div>
       <div ref={composerInset} className={`${COMPOSER_OVER_CLASS} pb-4`}>
         {parked.waiting.kind === 'room' && <HostNotes task={task} readOnly={false} />}
-        <StartLimitNote settings={parked.settings} />
+        <StartLimitNote settings={parked.settings} task={task} />
         <div className="mx-auto w-full max-w-[calc(var(--chat-column-width)-20px)] px-1.5 [&_.composer]:w-full">
           <Composer
             scopeId={task.id}
@@ -371,17 +376,20 @@ function MessageEditor({
  * The model a waiting thread starts with is at a usage limit: says so, and what the thread does if it still is once
  * there is room, under the place in line, as the phone does.
  */
-function StartLimitNote({ settings }: { settings: AgentSettings }) {
+function StartLimitNote({ settings, task }: { settings: AgentSettings; task: Task }) {
   useLanguage()
   const selected = useUsage()
   const all = useAccountUsage()
   const { preferences } = useAppSettings()
   const { catalogs } = useModelSets()
+  const { tasks } = useWorkspace()
+  const { viewOnly } = useHostWriteAccess()
   const peak = ownPeak(all.length ? all : selected, settings, preferences.providerBinaries, catalogs)
   if (peak?.status !== 'limited') return null
   const resets = peak.resetsAt
     ? new Date(peak.resetsAt).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })
     : null
+  const noFallback = task.startLimit?.noFallback
   const [head, then] = limitedStartNote(peak, settings.autoFallback, windowLabel(peak).toLowerCase(), resets)
   return (
     <div
@@ -390,8 +398,15 @@ function StartLimitNote({ settings }: { settings: AgentSettings }) {
     >
       <Gauge size={14} className="mt-0.5 flex-none" aria-hidden="true" />
       <span className="min-w-0 flex-1">
-        {t(head!.text, head!.values)}. {t(then!.text)}
+        {t(head!.text, head!.values)}. {t(noFallback ? noFallbackText(noFallback) : then!.text)}
       </span>
+      <LimitMoves moves={limitMoves([task], tasks)} />
+      {!viewOnly && (
+        <Button variant="ghost" size="xs" onClick={(event) => openNearbyModels(event.currentTarget)}>
+          {t('Choose another…')}
+        </Button>
+      )}
+      {noFallback && !viewOnly && <SetUpFallback />}
     </div>
   )
 }

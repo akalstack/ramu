@@ -12,6 +12,7 @@ export function ComposerNotice({
   title,
   detail,
   warn = true,
+  lines = 1,
   action,
   onOpen,
 }: {
@@ -19,6 +20,8 @@ export function ComposerNotice({
   title: string
   detail: string
   warn?: boolean
+  /** How many lines the words may take. */
+  lines?: number
   action: { label: string; primary: boolean; disabled: boolean; onPress(): void }
   onOpen(): void
 }) {
@@ -45,7 +48,7 @@ export function ComposerNotice({
         style={{ flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: space.s }}
       >
         <I size={15} color={warn ? c.need : c.text2} strokeWidth={1.9} />
-        <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
+        <T size={font.caption} tone="text2" numberOfLines={lines} style={{ flexShrink: 1 }}>
           <T size={font.caption} weight="600" tone={warn ? 'need' : 'text'}>
             {title}
           </T>

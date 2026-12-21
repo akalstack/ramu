@@ -3,7 +3,7 @@ import { unfoldAround } from '../chat/unfold'
 import { clearView } from './clearView'
 
 /** Lights `target` once with the shared found-flash, restarting it when the same element is found twice. */
-function flash(target: HTMLElement) {
+export function flash(target: HTMLElement) {
   target.classList.remove('found-flash')
   void target.offsetWidth
   target.classList.add('found-flash')

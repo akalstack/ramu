@@ -1,4 +1,4 @@
-import { createElement } from 'react'
+import { createContext, createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_APP_PREFERENCES, type AppPreferences } from '@ramu/shared/types'
@@ -22,6 +22,7 @@ const catalogs = vi.hoisted(() => [
   },
 ])
 
+vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'local' }) }))
 vi.mock('../src/ipc', () => ({ invoke: vi.fn(), bridge: {}, ramu: {} }))
 vi.mock('../src/i18n', async (original) => ({
   ...(await original<typeof import('../src/i18n')>()),
@@ -38,6 +39,7 @@ vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/settings/SettingsScope', () => ({
   SettingsField: ({ children }: { children: React.ReactNode }) => children,
   SettingTitleHosts: () => null,
+  SettingsScopeContext: createContext(null),
   useSettingsInvoke: () => async () => ({ model: null }),
 }))
 vi.mock('@/components/settings-row', () => {

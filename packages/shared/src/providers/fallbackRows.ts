@@ -1,4 +1,6 @@
 import type { AgentProvider, FallbackStep } from '../types'
+import type { StartLine } from '../chat/startLimit'
+import type { FallbackRowState, NoFallbackReason } from './routing'
 import { providerAccountOrder, type AccountLogin, type ProviderConfiguration } from '@ramu/shared/providers/providers'
 
 /** The longest fallback order the host stores. */
@@ -68,3 +70,33 @@ export const ROW_LOGIN_PROBLEMS = {
   off: 'This login is off or removed, so the row is skipped.',
   subscription: 'Skipped at a limit: Ramu never switches to another subscription on its own.',
 } as const
+
+const NO_FALLBACK: Record<NoFallbackReason, string> = {
+  wait: 'Set to wait instead of switching models.',
+  stop: 'Set to stop instead of switching models.',
+  empty: 'No other fallback model is listed.',
+  limited: 'No fallback model has room.',
+  refused: 'No fallback model could take over.',
+  subscription: 'The fallback is another subscription login, which Ramu never takes on its own.',
+  'signed-out': 'The fallback login is signed out.',
+  off: 'The fallback login is off.',
+  unavailable: 'The fallback model is not available on this host.',
+  'not-allowed': 'No fallback model is allowed for started threads.',
+  mixed: 'No fallback model can be used now.',
+}
+
+/** Why a chat or thread waits at its limit instead of moving on, as one short sentence to translate. */
+export const noFallbackText = (reason: NoFallbackReason): string => NO_FALLBACK[reason] ?? NO_FALLBACK.mixed
+
+/** What a row of the fallback order can do now; `until` is its reset in the reader's words. */
+export function fallbackRowLine(row: FallbackRowState, until: string | null): StartLine {
+  if (row.state === 'limited') {
+    if (row.near) return until ? { text: 'Near its limit until {0}', values: { 0: until } } : { text: 'Near its limit' }
+    return until ? { text: 'At its limit until {0}', values: { 0: until } } : { text: 'At its limit' }
+  }
+  if (row.state === 'off') return { text: 'Login off, skipped' }
+  if (row.state === 'signed-out') return { text: 'Signed out, skipped' }
+  if (row.state === 'subscription') return { text: 'Skipped at a limit' }
+  if (row.state === 'unavailable') return { text: 'Not available on this host, skipped' }
+  return { text: 'Ready' }
+}

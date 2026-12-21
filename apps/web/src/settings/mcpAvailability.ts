@@ -2,7 +2,14 @@ import type { AgentProvider } from '@ramu/shared/types'
 import type { McpConnectorAccountReadiness, McpConnectorConnection, McpConnectorManagement } from '@ramu/shared/mcp'
 
 export type ConnectionAvailability =
-  'shared' | 'approval-needed' | 'sign-in-required' | 'not-checked' | 'disabled' | 'unsupported' | 'native-only'
+  | 'shared'
+  | 'approval-needed'
+  | 'sign-in-required'
+  | 'unreachable'
+  | 'not-checked'
+  | 'disabled'
+  | 'unsupported'
+  | 'native-only'
 
 /**
  * What one provider gets from a MCP connector connection, with a reason in English the caller translates. Only a checked
@@ -33,6 +40,7 @@ export function connectionAvailability(
     return { state: 'unsupported', reason: 'This provider’s runtime cannot use this kind of server.' }
   if (status === 'sign-in-required' || status === 'insufficient-permission')
     return { state: 'sign-in-required', reason: 'Sign in to the service before any login can use it.' }
+  if (status === 'failed') return { state: 'unreachable', reason: 'It could not be reached last time.' }
   const logins = (readiness ?? [])
     .filter((entry) => entry.provider === provider)
     .flatMap((entry) =>
@@ -55,6 +63,7 @@ export const availabilityLabels: Record<ConnectionAvailability, string> = {
   shared: 'Shared',
   'approval-needed': 'Approval needed',
   'sign-in-required': 'Sign-in required',
+  unreachable: 'Cannot be reached',
   'not-checked': 'Not checked',
   disabled: 'Disabled',
   unsupported: 'Unsupported',

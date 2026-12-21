@@ -302,6 +302,11 @@ export function useWorkspaceTask(host: string, taskId: string): Task | undefined
   return useSyncExternalStore(subscribePublished, () => (taskId ? published.get(host)?.task(taskId) : undefined))
 }
 
+/** What `select` reads of `host`'s store, drawn again only when that changes: return a primitive or a stored object. */
+export function useWorkspaceSelect<T>(host: string, select: (store: WorkspaceApi | null) => T): T {
+  return useSyncExternalStore(subscribePublished, () => select(published.get(host) ?? null))
+}
+
 /**
  * `useWorkspaceTask` for the host of the nearest `HostProvider`: a part of a thread's view that reads only that
  * thread. Undefined where the host's store has not loaded, or in a window with none, such as a live view window.

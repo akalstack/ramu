@@ -18,6 +18,7 @@ import { Check, FolderGit2, FolderPlus, Plug } from '../icons'
 import { useLatestStore, useStore } from '../runtime/store'
 import { newComposerKey } from '../runtime/composerDrafts'
 import { draftChoice } from '../runtime/modelPick'
+import { chatSentOn } from '../runtime/newChat'
 import { startChat } from '../runtime/startChat'
 import { useAgentDraft } from '../runtime/useAgentDraft'
 import { CHATS_FOLDED_KEY } from '../components/ChatsSection'
@@ -112,6 +113,7 @@ export default function FirstRun() {
       if (!chatPrompt.trim()) return
       const model = draftChoice(await agentDraft.verify())
       const id = await startChat(latest, computerId, { text: chatPrompt.trim(), model })
+      chatSentOn(store, { host: computerId, standIn: false })
       agentDraft.consume()
       await store.invoke(computerId, 'firstRun.mark', 'thread')
       // Setup ends here, so going back from the chat shows the list with Chats open rather than this sheet.

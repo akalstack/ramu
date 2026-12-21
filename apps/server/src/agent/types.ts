@@ -21,4 +21,6 @@ export interface LiveSession {
   abort: AbortController
   pending: Map<string, PendingRequest>
   done?: Promise<void>
+  /** Claude Code's plugins changed since this process read them; it reads them again before its next turn. */
+  pluginsChanged?: boolean
 }

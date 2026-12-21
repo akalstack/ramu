@@ -173,6 +173,9 @@ export const startsInThreads = (sidebar: WorkspaceUiState['sidebar']): Workspace
  */
 export const NEW_CHAT = 'new-chat'
 
+/** Asks the window for a new chat, from places that do not know which host one starts on, such as `/new` in a chat. */
+export const NEW_CHAT_EVENT = 'ramu:new-chat'
+
 /** No project, Auto and a new chat have no project pane to open, so their drafts stay on the start screen. */
 export function composesOnHome(destination: string): boolean {
   return destination === NO_PROJECT || destination === AUTO_PROJECT || destination === NEW_CHAT

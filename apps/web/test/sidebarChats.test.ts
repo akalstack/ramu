@@ -10,7 +10,7 @@ import { ipcQueryKeyOn } from '../src/dataQueries'
 const state = vi.hoisted(() => ({
   buttons: [] as ComponentProps<'button'>[],
   invoked: [] as string[],
-  select: vi.fn(),
+  onNewChat: vi.fn(),
 }))
 vi.mock('../src/git/hostQuery', () => ({
   queryInvokerFor: () => async (method: string) => {
@@ -18,7 +18,6 @@ vi.mock('../src/git/hostQuery', () => ({
     return {}
   },
 }))
-vi.mock('../src/workspace/HostSelection', () => ({ useHostSelection: () => ({ select: state.select }) }))
 vi.mock('@/components/desktop-button', () => ({
   Button: ({ variant: _v, size: _s, ...props }: ComponentProps<'button'> & { variant?: string; size?: string }) => {
     state.buttons.push(props)
@@ -64,7 +63,7 @@ function render(tasks: Task[], summary: Partial<ChannelsSummary> | null, quiet =
       createElement(SidebarChats, {
         groups,
         hosts: [HOST],
-        preferred: HOST,
+        onNewChat: state.onNewChat,
         quiet,
         rows: (list: { task: Task; depth: number }[]) =>
           list.map(({ task, depth }) => createElement('span', { key: task.id }, `row:${task.id}:${depth}`)),
@@ -133,7 +132,7 @@ it('lists no row for a new chat until its first message, and "+" opens its scree
   expect(render([chat('older')], { inAppChat: true }).html).toContain('row:older:0')
 
   state.buttons.find((button) => button['aria-label'] === 'New chat')!.onClick!({} as never)
-  expect(state.select).toHaveBeenCalledWith(HOST, { kind: 'new', projectId: 'new-chat' })
+  expect(state.onNewChat).toHaveBeenCalledOnce()
   expect(state.invoked).not.toContain('chats.start')
 })
 

@@ -3,10 +3,11 @@
 // A plugin can also be used by Ramu's other providers: its skills, commands, agents and MCP servers map to Ramu's own
 // skills and MCP connections, while what only Claude Code runs (hooks, language servers, output styles) stays there.
 import { AGENT_PROVIDERS, providerName } from './providers/providers'
+import { githubRepo, type PluginOrigin } from './pluginOrigin'
 import type { AgentProvider } from './types'
 
-/** Ramu's own marketplace, offered to add on a host that has Claude Code. */
-export const RAMU_CLAUDE_MARKETPLACE = 'akalstack/ramu-plugins'
+/** Ramu's own index, which Claude Code can also have as a marketplace. */
+const RAMU_CLAUDE_MARKETPLACE = 'akalstack/ramu-plugins'
 
 /** What a Claude Code plugin's folder holds, by name. Read from its files; nothing in it runs. */
 export interface ClaudeCodeParts {
@@ -40,6 +41,10 @@ export interface ClaudeCodeInstalledPlugin {
   name: string
   marketplace: string
   version: string
+  /** The commit Claude Code installed; absent on older hosts and where it kept none. */
+  commit?: string
+  /** Where its marketplace really is; absent on older hosts. */
+  origin?: PluginOrigin
   description: string | null
   scope: string
   /** Absent when Claude Code's settings do not say. */
@@ -49,6 +54,18 @@ export interface ClaudeCodeInstalledPlugin {
   mirror: ClaudeCodeMirror | null
   /** Why the plugin cannot be added for other providers: its name is not one Ramu can use, or it has nothing to map. */
   unshareable: 'name' | 'empty' | null
+  /** What removing it from Claude Code can do here; absent on older hosts, which cannot remove it. */
+  removal?: ClaudeCodeRemoval
+}
+
+/** Claude Code installs one plugin for the login, for single projects, or by an organisation's rules, also at once. */
+export interface ClaudeCodeRemoval {
+  /** The command that removes it for the login; null when it is not installed there, or an organisation set it. */
+  command: string | null
+  /** Projects that keep it whatever the login does: each names it in its own settings. */
+  projects: { path: string; command: string }[]
+  /** An organisation's settings on this host put it there. */
+  managed: boolean
 }
 
 export interface ClaudeCodeOffer {
@@ -65,6 +82,8 @@ export interface ClaudeCodeMarketplace {
   name: string
   /** `owner/repo`, a URL or a folder, as it was added. */
   source: string
+  /** What its plugins' labels say; absent on older hosts. */
+  origin?: PluginOrigin
   plugins: ClaudeCodeOffer[]
 }
 
@@ -75,16 +94,14 @@ export interface ClaudeCodePlugins {
   accountId: string
   installed: ClaudeCodeInstalledPlugin[]
   marketplaces: ClaudeCodeMarketplace[]
-  /** Ramu's marketplace when it is not added yet, with the command that adds it. */
-  addRamu: { source: string; command: string } | null
 }
 
 /** The commands the host runs, by what was asked. */
 export type ClaudeCodeAction =
-  | { kind: 'marketplace-add'; source: string }
   | { kind: 'install'; id: string }
   | { kind: 'enable'; id: string }
   | { kind: 'disable'; id: string }
+  | { kind: 'uninstall'; id: string }
 
 /** The providers that get a mirrored plugin's parts: Claude Code already has them itself. */
 export const MIRROR_PROVIDERS: readonly AgentProvider[] = AGENT_PROVIDERS.filter(
@@ -119,12 +136,40 @@ export function claudeCodeAvailability(plugin: Pick<ClaudeCodeInstalledPlugin, '
 export const claudeCodeName = (id: string) => id.slice(0, id.lastIndexOf('@'))
 
 const PLUGIN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}@[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/
-const MARKETPLACE_SOURCE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/
 
 /** The arguments after `claude` for an action, or null when the action names something Ramu will not pass on. */
 export function claudeCodeArgs(action: ClaudeCodeAction): string[] | null {
-  if (action.kind !== 'marketplace-add') return PLUGIN_ID.test(action.id) ? ['plugin', action.kind, action.id] : null
-  return MARKETPLACE_SOURCE.test(action.source) ? ['plugin', 'marketplace', 'add', action.source] : null
+  return PLUGIN_ID.test(action.id) ? ['plugin', action.kind, action.id] : null
+}
+
+const isRamuMarketplace = (source: string) => (githubRepo(source) ?? source.toLowerCase()) === RAMU_CLAUDE_MARKETPLACE
+
+/**
+ * What Browse's Claude Code group lists: the plugins Claude Code has and those its marketplaces offer. Where Ramu's own
+ * index is one of those marketplaces, a plugin Ramu lists itself (`ramu`, by name; null until that list is read) is left
+ * to Ramu's entry, so nothing shows twice.
+ */
+export function claudeCodeRows(
+  state: ClaudeCodePlugins,
+  ramu: readonly string[] | null,
+): {
+  installed: ClaudeCodeInstalledPlugin[]
+  offers: (ClaudeCodeOffer & { marketplace: string; origin?: PluginOrigin })[]
+  /** Those Claude Code has that only Ramu's own entry shows, which that entry's menu can remove. */
+  behind: ClaudeCodeInstalledPlugin[]
+} {
+  const own = new Set(state.marketplaces.filter((market) => isRamuMarketplace(market.source)).map(({ name }) => name))
+  const once = (plugin: { name: string; marketplace: string }) =>
+    !own.has(plugin.marketplace) || (ramu !== null && !ramu.includes(plugin.name))
+  return {
+    installed: state.installed.filter(once),
+    behind: ramu === null ? [] : state.installed.filter((plugin) => !once(plugin)),
+    offers: state.marketplaces
+      .flatMap((market) =>
+        market.plugins.map((plugin) => ({ ...plugin, marketplace: market.name, origin: market.origin })),
+      )
+      .filter((plugin) => !plugin.installed && once(plugin)),
+  }
 }
 
 export const claudeCodeCommand = (args: readonly string[]) => ['claude', ...args].join(' ')

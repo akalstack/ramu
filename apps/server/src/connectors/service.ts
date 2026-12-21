@@ -85,6 +85,8 @@ export interface ConnectorHost {
     save(input: Omit<McpConnectorConnection, 'id' | 'hostId' | 'revision'>, id?: string): McpConnectorConnection
     remove(id: string): Promise<void> | void
     setSecret(id: string, kind: 'header' | 'env', name: string, value: string): Promise<void>
+    /** Whether the sign-in saved for a connection is known to have ended. */
+    needsSignIn?(id: string): boolean
     /** The connection's account for one identity, made on first use. */
     splitFor?(id: string, identityId: string): McpConnectorConnection
   }
@@ -277,6 +279,7 @@ export class ConnectorService {
       label: definition.label,
       description: definition.description,
       enabled: record.enabled,
+      installedAt: record.installedAt,
       slots: [slotOf(definition.key)],
       credentials: [
         {
@@ -300,7 +303,9 @@ export class ConnectorService {
           ...account,
           connectionId,
           signedIn:
-            connection?.transport.type === 'http' && !!connection.transport.headerSecretRefs[OAUTH_REFERENCE_NAME],
+            connection?.transport.type === 'http' &&
+            !!connection.transport.headerSecretRefs[OAUTH_REFERENCE_NAME] &&
+            !this.host.mcp.needsSignIn?.(connection.id),
         }
       }),
       ...(plugin ? { plugin } : {}),
@@ -450,10 +455,16 @@ export class ConnectorService {
     for (const id of Object.values(record.parts.mcp)) await Promise.resolve(this.host.mcp.remove(id)).catch(() => {})
   }
 
-  /** Takes out every server, skill and saved key the connector added. */
+  /**
+   * Takes out every server, skill and saved key the connector added. A part the person already removed counts as gone;
+   * a server that will not go keeps the connector, so removing it again finishes.
+   */
   async remove(id: string) {
     const record = this.record(id)
-    await this.removeParts(record)
+    const skills = new Set(this.host.skills.list().map((skill) => skill.id))
+    for (const skill of record.parts.skills) if (skills.has(skill)) this.host.skills.remove(skill)
+    const servers = new Set(this.host.mcp.connections().map((connection) => connection.id))
+    for (const server of Object.values(record.parts.mcp)) if (servers.has(server)) await this.host.mcp.remove(server)
     for (const [slotId, saved] of Object.entries(record.credentials))
       for (const identity of [null, ...Object.keys(saved.identities ?? {})])
         await this.saved(id, slotId, identity)
