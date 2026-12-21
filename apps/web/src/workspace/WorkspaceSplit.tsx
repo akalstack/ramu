@@ -1,7 +1,6 @@
 import { cn } from 'cn'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { readSize, useLayoutEpoch } from './panelLayout'
-import { hostStorageFor } from '../hostStorage'
+import { readSize, useLayoutEpoch, writeSize } from './panelLayout'
 import { useHost } from './HostProvider'
 import { PANE_MS, paneFadeIn, paneTransition } from './paneMotion'
 
@@ -33,7 +32,6 @@ export function WorkspaceSplit({
   secondary: ReactNode
 }) {
   const host = useHost().id
-  const hostStorage = hostStorageFor(host)
   const storageKey = `workspace-v2.${id}`
   const readShare = () => {
     const saved = readSize(storageKey, defaultShare, host)
@@ -123,7 +121,7 @@ export function WorkspaceSplit({
     pixels.current = length ? (next / 100) * length : null
     setShare(next)
   }
-  const save = () => hostStorage.setItem(`ramu.layout.${storageKey}`, String(currentShare.current))
+  const save = () => writeSize(storageKey, currentShare.current)
   const horizontal = orientation === 'horizontal'
   const collapsed = open && primaryCollapsed
   const first = collapsed ? 0 : open ? 100 - actual : 100

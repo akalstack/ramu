@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { DEFAULT_SIDEBAR_WIDTH, SIDEBAR_WIDTH_RANGE } from '@ramu/shared/types'
 import { useDefaultLayout, useGroupRef, type Layout, type LayoutStorage } from 'react-resizable-panels'
 import { ownHostId } from '../hosts'
@@ -41,9 +41,15 @@ export function dropRailFromSidebarWidth() {
     deviceStorage.setItem(SIDEBAR_WIDTH_KEY, String(Math.max(SIDEBAR_WIDTH_RANGE[0], stored - FORMER_RAIL_WIDTH)))
 }
 
+/** The width to store for a host's saved preference, or null when it is out of range. */
+export function seedSidebarWidth(stored: number | null, preferred: number): number | null {
+  return stored === null && parseSidebarWidth(String(preferred)) !== null ? preferred : null
+}
+
 /**
  * The shared sidebar width, live across windows. Until a width has been stored the host's saved preference applies,
- * and is then stored once so every host's window starts from the same value.
+ * and is then stored once. Later preference changes (another host's different value) never move it: the width belongs
+ * to this computer, and Settings → reset layout sizes writes the stored value directly.
  */
 export function useSidebarWidth(preferred: number): [number, (width: number) => void] {
   useState(dropRailFromSidebarWidth)
@@ -52,13 +58,9 @@ export function useSidebarWidth(preferred: number): [number, (width: number) => 
     () => deviceStorage.getItem(SIDEBAR_WIDTH_KEY),
   )
   const stored = parseSidebarWidth(raw)
-  const lastPreferred = useRef(preferred)
   useEffect(() => {
-    const changed = lastPreferred.current !== preferred
-    lastPreferred.current = preferred
-    // Seed once, and follow the preference when it is saved or reset (Settings), so those still move the sidebar.
-    if ((stored === null || changed) && parseSidebarWidth(String(preferred)) !== null)
-      deviceStorage.setItem(SIDEBAR_WIDTH_KEY, String(preferred))
+    const seed = seedSidebarWidth(stored, preferred)
+    if (seed !== null) deviceStorage.setItem(SIDEBAR_WIDTH_KEY, String(seed))
   }, [stored, preferred])
   const set = useCallback((width: number) => deviceStorage.setItem(SIDEBAR_WIDTH_KEY, String(Math.round(width))), [])
   return [stored ?? preferred, set]
@@ -106,8 +108,20 @@ export function usePanelLayout(id: string, panelIds: string[], fallback: (panelI
   return { groupRef: group, defaultLayout: wanted, onLayoutChanged, size }
 }
 
-/** A single per-workspace size (a split share) remembered across launches, under this window's host. */
+/**
+ * A single layout size (a split share) remembered across launches. It belongs to this computer's screen, so it is
+ * stored device-wide and never follows the active host; a value an older version saved under a host is still read.
+ */
 export function readSize(key: string, fallback: number, host = ownHostId()) {
-  const value = Number(hostStorageFor(host).getItem(PREFIX + key))
-  return Number.isFinite(value) && value > 0 ? value : fallback
+  const positive = (raw: string | null) => {
+    const value = Number(raw)
+    return raw !== null && Number.isFinite(value) && value > 0 ? value : null
+  }
+  return (
+    positive(deviceStorage.getItem(PREFIX + key)) ?? positive(hostStorageFor(host).getItem(PREFIX + key)) ?? fallback
+  )
+}
+
+export function writeSize(key: string, value: number) {
+  deviceStorage.setItem(PREFIX + key, String(value))
 }
