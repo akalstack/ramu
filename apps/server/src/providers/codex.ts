@@ -40,7 +40,8 @@ import type {
   McpSignIn,
 } from '@ramu/shared/types'
 import type { HelperHistory } from '../agent/helperHistory'
-import { mcpCallSkipsCard } from '../agent/toolApprovals'
+import { mcpCallSkipsCard, type McpCallServer } from '../agent/toolApprovals'
+import { registeredServer } from '../agent/ownServers'
 import { RAMU_NAMESPACE, RamuToolClient, codexDynamicTools, dynamicToolResponse, mcpShaped } from './codexDynamicTools'
 import { EXTERNAL_MCP_SERVER } from '../connectors/mcp/sessionTools'
 
@@ -66,6 +67,15 @@ export function codexOutputLimit(env: NodeJS.ProcessEnv): string[] {
     if (/^\s*tool_output_token_limit\s*=/m.test(config)) return []
   } catch {}
   return [`tool_output_token_limit=${TOOL_OUTPUT_TOKENS}`]
+}
+
+/**
+ * The server a Codex approval names. Codex passes the exact configured name, and Ramu's launch settings replace the
+ * address of a configured server of the same name, so the name is Ramu's whenever Ramu registered it.
+ */
+function codexMcpServer(name: unknown, connection: McpConnection | undefined): McpCallServer {
+  const server = name === 'ramu' ? 'ramu' : name === EXTERNAL_MCP_SERVER ? 'shared_mcp' : 'other'
+  return registeredServer(connection, server) ? server : 'other'
 }
 
 export class CodexRpc {
@@ -894,7 +904,7 @@ class CodexSession implements AgentRunner {
         (this.settings.access === 'full' ||
           mcpCallSkipsCard(
             this.settings.access,
-            p.serverName === 'ramu' ? 'ramu' : p.serverName === EXTERNAL_MCP_SERVER ? 'shared_mcp' : 'other',
+            codexMcpServer(p.serverName, this.connection),
             typeof p._meta?.tool_name === 'string' ? p._meta.tool_name : '',
             p._meta?.tool_params && typeof p._meta.tool_params === 'object' ? p._meta.tool_params : undefined,
           ))

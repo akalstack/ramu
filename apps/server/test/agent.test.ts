@@ -4220,6 +4220,7 @@ describe('questions while work continues', () => {
 it('allows scoped Claude question tools without extra approval while preserving native questions and command approvals', async () => {
   const calls: Options[] = []
   const svc = new AgentService(db, () => {}, fakeQuery(calls))
+  svc.toolConnection = () => ({ url: 'http://127.0.0.1:1/mcp', token: 'test' })
   const chat = svc.start('t', scopeOf(cwd), 'Work', { ...DEFAULT_AGENT_SETTINGS, access: 'edits' })
   await until(() => svc.get(chat.id).state === 'needs-input')
   const permissionCount = svc.events(chat.id).filter((e) => e.kind === 'permission-request').length

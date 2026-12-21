@@ -140,7 +140,7 @@ Every visible string goes through `t()` with an Indonesian translation ([Localiz
 
 ## Navigation
 
-The desktop has one sidebar (`navigation/AppSidebar.tsx`: places as rows above the threads, the hosts footer from `navigation/HostsFooter.tsx` at its foot) and the section's content beside it. A place with a list of its own (`navigation/SectionLayout.tsx`) draws it where the threads are, under **Back to threads**, never as another column. A thread opens only in Threads, wherever it is opened from (`navigation/openThread.ts`); no other section shows a thread in its center or a second list beside one.
+The desktop has one sidebar (`navigation/AppSidebar.tsx`: places as rows above the threads, the hosts footer from `navigation/HostsFooter.tsx` at its foot) and the section's content beside it. The sidebar stays the same whatever place is open. A place with a list of its own draws it on its page under `PageHeader`, beside the content (`components/list-detail.tsx`; Customize's sections in `connectors/CustomizePage.tsx`), and gives the column up when the page is narrow. A thread opens only in Threads, wherever it is opened from (`navigation/openThread.ts`); no other section shows a thread in its center or a second list beside one.
 
 ## Command palette
 

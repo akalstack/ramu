@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -65,6 +65,26 @@ const appData = (env: NodeJS.ProcessEnv) => join(geminiHome(env), ANTIGRAVITY_AP
 /** How Ramu starts the CLI as an ACP server, told where this login keeps its files. */
 export function antigravityArgs(_binary: string, env: NodeJS.ProcessEnv): string[] {
   return ['acp', '--gemini-dir', geminiHome(env), '--app-data-dir', ANTIGRAVITY_APP_DATA]
+}
+
+/**
+ * MCP servers the CLI may have loaded besides the ones Ramu passes: its own config file, and the folder it keeps per
+ * server it has loaded, which also covers plugins and projects.
+ */
+export function antigravityServerNames(env: NodeJS.ProcessEnv): string[] {
+  const names: string[] = []
+  try {
+    const config = JSON.parse(readFileSync(join(geminiHome(env), 'config', 'mcp_config.json'), 'utf8'))
+    names.push(...Object.keys(config?.mcpServers ?? {}))
+  } catch {
+    // Missing, empty or malformed: the CLI loads nothing from it either.
+  }
+  try {
+    names.push(...readdirSync(join(appData(env), 'mcp')))
+  } catch {
+    // Nothing loaded yet.
+  }
+  return names
 }
 
 /** Where Google sends a CLI browser sign-in; the page shows a code to paste back. */
