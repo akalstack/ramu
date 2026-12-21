@@ -11,6 +11,7 @@ import {
   type Tool,
 } from '@modelcontextprotocol/sdk/types.js'
 import type { McpConnectorConnection } from '@ramu/shared/mcp'
+import { forLogin } from '@ramu/shared/mcpUse'
 import { redactSecrets } from '@ramu/shared/secrets'
 import { describeOutward, maskSensitive, OUTWARD_CONTENT_LIMIT } from '@ramu/shared/outwardActions'
 import type { MessageOrigin } from '@ramu/shared/types'
@@ -86,7 +87,7 @@ export function hasExternalConnections(service: McpConnectorService, source: Ext
   return service.policy.snapshot().connections.some(
     (connection) =>
       connection.enabled &&
-      connection.providers.includes(source.provider) &&
+      forLogin(connection, source.provider, source.accountId) &&
       (source.connectionIds === undefined || source.connectionIds.includes(connection.id)) &&
       connectionApplies(connection, {
         projectId: source.projectId,
@@ -234,7 +235,7 @@ export class ExternalSessionTools {
     const entries: ExternalToolEntry[] = []
     const taken = new Set<string>()
     for (const connection of this.service().policy.snapshot().connections) {
-      if (!connection.enabled || !connection.providers.includes(source.provider)) continue
+      if (!connection.enabled || !forLogin(connection, source.provider, source.accountId)) continue
       try {
         const found = await gateway.discover(connection.id, signal)
         for (const tool of found.tools) {

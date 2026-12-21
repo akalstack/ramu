@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { McpConnectorConnection, McpConnectorPolicyState } from '@ramu/shared/mcp'
+import type { McpLoginChoice } from '@ramu/shared/mcpUse'
 import { McpConnectorPolicy, mcpConnectorCatalogRevision, type ExternalMcpSession } from '../src/connectors/mcp/policy'
 
 const input: Omit<McpConnectorConnection, 'id' | 'hostId' | 'revision'> = {
@@ -404,5 +405,72 @@ describe('MCP connector chat app scope', () => {
     const restarted = new McpConnectorPolicy('host-a', storage)
     expect(restarted.access({ ...session }, connection.id, catalog).status).toBe('approved')
     expect(restarted.access({ ...session, ...chatThread(true) }, connection.id, catalog).status).toBe('disabled')
+  })
+})
+
+describe('which logins use a server', () => {
+  const place = input.scope
+  const use = (logins?: McpLoginChoice, providers = input.providers) => ({
+    providers,
+    scope: place,
+    ...(logins ? { logins } : {}),
+  })
+
+  it.each(['claude-code', 'codex', 'opencode', 'cursor', 'antigravity'] as const)(
+    'gives a %s session the server only on a chosen login',
+    (provider) => {
+      const { policy, connection, addAccount, approve, access } = setup()
+      policy.setUse(connection.id, use(undefined, ['claude-code', 'codex', 'opencode', 'cursor', 'antigravity']))
+      for (const accountId of ['account-a', 'account-b']) {
+        addAccount(accountId, false, provider)
+        approve(accountId, provider)
+      }
+      expect(access('account-b', { provider })).toBe('approved')
+      policy.setUse(connection.id, use({ [provider]: ['account-a'] }, [provider]))
+      expect(access('account-a', { provider })).toBe('approved')
+      // The thread that changes to a login left out loses it, and so does one started there.
+      expect(access('account-b', { provider })).not.toBe('approved')
+    },
+  )
+
+  it('never carries an approval to a login chosen later, one shared between logins included', () => {
+    const { policy, connection, addAccount, approve, access } = setup()
+    policy.setUse(connection.id, use({ 'claude-code': ['account-a'] }))
+    addAccount('account-a')
+    addAccount('account-b')
+    approve()
+    expect(policy.snapshot().grants[0]!.accountIds).toEqual(['account-a'])
+    policy.setUse(connection.id, use())
+    expect(access('account-a')).toBe('approved')
+    expect(access('account-b')).toBe('approval-needed')
+  })
+
+  it('reaches a login added later under all logins, which still has to be turned on', () => {
+    const { connection, policy, addAccount, access } = setup()
+    policy.setUse(connection.id, use())
+    addAccount('new', false)
+    expect(access('new')).toBe('approval-needed')
+    policy.setUse(connection.id, use({ 'claude-code': ['account-a'] }))
+    expect(access('new')).toBe('disabled')
+  })
+
+  it('drops a removed login and turns the server off rather than widening it', () => {
+    const { policy, connection } = setup()
+    const current = () => policy.snapshot().connections[0]!
+    policy.setUse(connection.id, use({ 'claude-code': ['account-a', 'account-b'] }, ['claude-code']))
+    expect(policy.keepLogins(() => ['account-b'])).toBe(true)
+    expect(current()).toMatchObject({ enabled: true, logins: { 'claude-code': ['account-b'] } })
+    expect(policy.keepLogins(() => ['other'])).toBe(true)
+    expect(current()).toMatchObject({ enabled: false, logins: { 'claude-code': [] } })
+    expect(() => policy.saveConnection({ ...input, providers: ['claude-code'] }, connection.id)).toThrow(
+      'Choose who uses this server',
+    )
+  })
+
+  it('keeps the choice when an older app saves the server without it', () => {
+    const { policy, connection } = setup()
+    policy.setUse(connection.id, use({ codex: ['account-a'] }))
+    const saved = policy.saveConnection({ ...input, name: 'Renamed' }, connection.id)
+    expect(saved).toMatchObject({ name: 'Renamed', logins: { codex: ['account-a'] }, revision: connection.revision })
   })
 })

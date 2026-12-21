@@ -229,6 +229,14 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
     preferencesChanged(preferences)
   }
   let catalogConfiguration = JSON.stringify(loadPreferences().providerBinaries)
+  /** A login removed from Ramu leaves every server's login choice, with its approvals. */
+  const dropRemovedLogins = (preferences: AppPreferences) => {
+    try {
+      services.getMcpConnector?.().keepLogins((provider) => providerAccountRows(preferences.providerBinaries, provider))
+    } catch {
+      // Unreadable MCP connector configuration is reported in Customize; it must not stop a settings change.
+    }
+  }
   const preferencesChanged = (preferences: AppPreferences) => {
     const nextConfiguration = JSON.stringify(preferences.providerBinaries)
     const catalogChanged = nextConfiguration !== catalogConfiguration
@@ -241,6 +249,7 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
           agents.modelNews?.accessChanged(provider)
     }
     catalogConfiguration = nextConfiguration
+    if (catalogChanged) dropRemovedLogins(preferences)
     host.send('settings:changed', preferences)
     providers.settingsChanged()
     awake.settingsChanged()
@@ -261,6 +270,10 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
     services.admission?.pump()
     learning?.settingsChanged()
   }
+  // Logins may have been removed from the settings file while the service was off. Without saved logins there is
+  // nothing to compare with, and a choice must not be lost to settings that could not be read.
+  if (workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).providerBinaries)
+    dropRemovedLogins(loadPreferences())
   workspace.settingsStore?.subscribe(() => {
     preferencesChanged(loadPreferences())
     host.send('settings:models', workspace.settingsStore!.models())

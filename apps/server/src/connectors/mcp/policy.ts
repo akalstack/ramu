@@ -11,6 +11,7 @@ import {
   type McpScope,
   type ToolPlace,
 } from '@ramu/shared/mcp'
+import { forLogin, leftWithoutLogin, tidyLogins, type McpLoginChoice, type McpUse } from '@ramu/shared/mcpUse'
 
 const id = z.string().min(1).max(200)
 const provider = z.enum(['claude-code', 'codex', 'opencode', 'cursor', 'antigravity'])
@@ -24,13 +25,17 @@ const scope = z.strictObject({
     .refine((uses) => new Set(uses.map((use) => use.id)).size === uses.length, 'List each chat app once')
     .optional(),
 })
+// `logins` is optional so policy saved before the login choice existed reads as every login, as it worked.
+const logins = z.partialRecord(provider, z.array(id).max(100))
+const providers = z.array(provider).min(1).max(5)
 const secretRefs = z.record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_-]{0,127}$/), id)
 const definition = z.strictObject({
   name: z.string().trim().min(1).max(200),
   serviceAccountId: id,
   enabled: z.boolean(),
   scope,
-  providers: z.array(provider).min(1).max(5),
+  providers,
+  logins: logins.optional(),
   split: z.strictObject({ base: id, identityId: id }).optional(),
   transport: z.discriminatedUnion('type', [
     z.strictObject({
@@ -85,6 +90,7 @@ const stateSchema = z.strictObject({
 })
 export const mcpConnectorDefinition = definition
 export const mcpConnectorScope = scope
+export const mcpConnectorUse = z.strictObject({ providers, logins: logins.optional(), scope })
 export const mcpConnectorAccount = account
 export const mcpConnectorSelection = z.strictObject({ provider, accountId: id, projectId: id.nullable() })
 export const mcpConnectorApproval = grant.omit({ id: true, accountIds: true, shared: true }).extend({ accountId: id })
@@ -175,21 +181,40 @@ export class McpConnectorPolicy {
     return structuredClone(this.state)
   }
 
+  /**
+   * Every change drops the approvals of logins a server is not for, so choosing a login again later starts from a new
+   * review instead of finding an old approval, and a shared approval never reaches a login left out.
+   */
   private commit(next: McpConnectorPolicyState) {
-    const parsed = stateSchema.parse(next)
+    const byId = new Map(next.connections.map((entry) => [entry.id, entry]))
+    const parsed = stateSchema.parse({
+      ...next,
+      grants: next.grants.flatMap((entry) => {
+        const connection = byId.get(entry.connectionId)
+        if (!connection) return [entry]
+        const accountIds = entry.accountIds.filter((accountId) => forLogin(connection, entry.provider, accountId))
+        return accountIds.length === entry.accountIds.length
+          ? [entry]
+          : accountIds.length
+            ? [{ ...entry, accountIds }]
+            : []
+      }),
+    })
     this.storage.save(structuredClone(parsed))
     this.state = parsed
   }
 
   saveConnection(input: Omit<McpConnectorConnection, 'id' | 'hostId' | 'revision'>, connectionId?: string) {
-    const value = definition.parse(input)
+    const { logins: chosen, ...value } = definition.parse(input)
     const previous = connectionId ? this.connection(connectionId) : undefined
-    const unchanged =
-      previous &&
-      canonical({ ...previous, name: '', enabled: false, id: '', hostId: '', revision: '' }) ===
-        canonical({ ...value, name: '', enabled: false, id: '', hostId: '', revision: '' })
+    // Apps that do not know the login choice save a server without it, which must never widen it to every login.
+    const kept = tidyLogins(value.providers, chosen ?? previous?.logins)
+    const same = { name: '', enabled: false, id: '', hostId: '', revision: '', logins: null }
+    const unchanged = previous && canonical({ ...previous, ...same }) === canonical({ ...value, ...same })
+    this.assertUsable({ ...value, logins: kept })
     const connection: McpConnectorConnection = {
       ...value,
+      ...(kept ? { logins: kept } : {}),
       id: previous?.id ?? randomUUID(),
       hostId: this.hostId,
       revision: unchanged ? previous.revision : randomUUID(),
@@ -224,6 +249,49 @@ export class McpConnectorPolicy {
       ),
     })
     return structuredClone(connection)
+  }
+
+  /**
+   * Who uses a server and where, chosen by the host owner apart from what it runs. Its revision stays, so logins that
+   * keep it keep their tools; a login it is widened to has no approval until its tools are turned on for it.
+   */
+  setUse(connectionId: string, input: McpUse) {
+    const parsed = mcpConnectorUse.parse(input)
+    const providers = [...new Set(parsed.providers)]
+    const chosen = tidyLogins(providers, parsed.logins)
+    this.assertUsable({ enabled: this.connection(connectionId).enabled, providers, logins: chosen })
+    const { logins: _before, ...previous } = this.setScope(connectionId, parsed.scope)
+    const connection = { ...previous, providers, ...(chosen ? { logins: chosen } : {}) }
+    this.commit({
+      ...this.state,
+      connections: this.state.connections.map((entry) => (entry.id === connectionId ? connection : entry)),
+    })
+    return structuredClone(connection)
+  }
+
+  /**
+   * Drops removed logins from every choice, with their approvals. A choice left empty stays empty rather than becoming
+   * every login, and a server left with nobody is turned off. Returns whether anything changed.
+   */
+  keepLogins(known: (provider: McpConnectorProviderAccount['provider']) => readonly string[]) {
+    let changed = false
+    const connections = this.state.connections.map((connection) => {
+      const entries = Object.entries(connection.logins ?? {}) as [keyof McpLoginChoice, string[]][]
+      const logins = Object.fromEntries(
+        entries.map(([key, ids]) => [key, ids.filter((accountId) => known(key).includes(accountId))]),
+      ) as McpLoginChoice
+      if (!entries.some(([key, ids]) => logins[key]!.length !== ids.length)) return connection
+      changed = true
+      const next = { ...connection, logins }
+      return leftWithoutLogin(next) ? { ...next, enabled: false } : next
+    })
+    if (changed) this.commit({ ...this.state, connections })
+    return changed
+  }
+
+  private assertUsable(connection: Pick<McpConnectorConnection, 'enabled' | 'providers' | 'logins'>) {
+    if (connection.enabled && leftWithoutLogin(connection))
+      throw new Error('Choose who uses this server before turning it on.')
   }
 
   private connection(connectionId: string) {
@@ -303,11 +371,13 @@ export class McpConnectorPolicy {
     if (!owner) throw new Error('Unknown provider account')
     if (!connection.enabled || connection.revision !== input.revision || !connection.providers.includes(input.provider))
       throw new Error('Connection changed; review MCP connector access again')
+    if (!forLogin(connection, input.provider, accountId)) throw new Error('This server is not for that login')
     if (!subset(input.scope, connection.scope)) throw new Error('Approval cannot broaden connection scope')
     const accountIds = owner.shareApprovals
       ? this.state.accounts
           .filter((entry) => entry.provider === input.provider && entry.shareApprovals)
           .map((entry) => entry.accountId)
+          .filter((member) => forLogin(connection, input.provider, member))
       : [accountId]
     const approved = grant.parse({ ...reviewed, id: randomUUID(), accountIds, shared: owner.shareApprovals })
     this.commit({ ...this.state, grants: [...this.state.grants, approved] })
@@ -358,6 +428,8 @@ export class McpConnectorPolicy {
       return denied('disabled', 'External tools are not permitted for this session')
     if (!connection.providers.includes(session.provider))
       return denied('unsupported', 'Provider is not enabled for this connection')
+    if (!forLogin(connection, session.provider, session.accountId))
+      return denied('disabled', 'This server is not for this login')
     if (!this.state.accounts.some((entry) => sameAccount(entry, session)))
       return denied('approval-needed', 'Provider account has not been set up')
     if (!catalogRevision) return denied('not-checked', 'Verify the upstream catalog')

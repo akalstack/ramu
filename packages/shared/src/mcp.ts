@@ -42,6 +42,8 @@ export interface McpConnectorConnection {
   enabled: boolean
   scope: McpScope
   providers: AgentProvider[]
+  /** The logins it is for, by provider; a provider without an entry has every login, including ones added later. */
+  logins?: import('./mcpUse').McpLoginChoice
   /**
    * One identity's own account on another connection's server: the same server and tools, signed in separately. A
    * project of that identity uses it in place of the base connection, so its agent still sees one server.
@@ -155,7 +157,11 @@ export interface McpConnectorManagement {
     }[]
     /** The built-in connector that added it, by name: removing, editing or turning it off belongs to the connector. */
     connector?: { id: string; name: string }
+    /** Headers or variables an imported server had a value for in its own file, still to be entered here. */
+    needs?: string[]
   }[]
+  /** This host keeps a login choice per server and imports declared ones; older hosts leave it out. */
+  loginChoice?: true
   /** One entry per provider login set up for shared approvals. */
   readiness: McpConnectorAccountReadiness[]
   uncertainCalls: number

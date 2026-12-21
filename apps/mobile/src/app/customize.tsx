@@ -125,10 +125,7 @@ export default function CustomizeScreen() {
           <ConnectorSettings key={`ConnectorSettings:${selected}`} hostId={selected} ask={asked} onTaken={taken} />
         ) : null}
         {!down && part === 'mcp' ? (
-          <>
-            <McpServers key={`McpServers:${selected}`} hostId={selected} ask={asked} onTaken={taken} />
-            <AgentSetupSettings key={`AgentSetup:mcp:${selected}`} hostId={selected} kind="mcp" />
-          </>
+          <McpServers key={`McpServers:${selected}`} hostId={selected} ask={asked} onTaken={taken} />
         ) : null}
         {!down && part === 'skills' ? (
           <>
@@ -139,7 +136,7 @@ export default function CustomizeScreen() {
               ask={asked}
               onTaken={taken}
             />
-            <AgentSetupSettings key={`AgentSetup:skills:${selected}`} hostId={selected} kind="skills" />
+            <AgentSetupSettings key={`AgentSetup:skills:${selected}`} hostId={selected} />
           </>
         ) : null}
       </PageScrollView>

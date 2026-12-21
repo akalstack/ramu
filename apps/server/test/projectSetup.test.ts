@@ -15,6 +15,7 @@ import {
   codexDisabledSkills,
   codexServers,
   discoverProjectSetup,
+  mcpServerKey,
   parseJsonc,
   projectSharingKey,
   sharedSessionServers,
@@ -95,8 +96,8 @@ it('merges user-level servers from each provider and shows which providers lack 
   const kb = setup.mcp.find((s) => s.name === 'kb')!
   expect(kb.scope).toBe('user')
   expect(kb.nativeProviders).toEqual(['claude-code', 'codex', 'opencode'])
-  // Remote servers are shared by default, so every provider gets it.
-  expect([kb.shared, kb.providers.length]).toEqual([true, 5])
+  // Nothing is given to other agents unless someone chose it.
+  expect([kb.shared, kb.providers.length]).toEqual([false, 3])
   expect(kb.sources.map((s) => s.label)).toEqual(['Claude', 'Codex', 'OpenCode'])
   expect(kb.headerKeys).toEqual(['Authorization', 'X-Key'])
   // Claude's local project scope is forwarded by Ramu, so every provider gets it.
@@ -195,8 +196,18 @@ describe('sharing with every provider and account', () => {
     mkdirSync(join(root, 'repo'), { recursive: true })
     return [join(root, 'repo')]
   }
-  const shared = (provider: Parameters<typeof sharedSessionServers>[1], accountEnv = {}, sharing = {}) =>
-    sharedSessionServers(repo(), provider, accountEnv, { env: {}, home, sharing })
+  const remote = (url: string) => mcpServerKey({ type: 'http', url })
+  const ON = { [remote('https://pentools.example/mcp/atlassian')]: true, [remote('https://kb/mcp')]: true }
+  const shared = (
+    provider: Parameters<typeof sharedSessionServers>[1],
+    accountEnv = {},
+    sharing: Record<string, boolean> = ON,
+  ) => sharedSessionServers(repo(), provider, accountEnv, { env: {}, home, sharing })
+
+  it('shares nothing by itself, remote servers included', () => {
+    put(join(home, '.codex/config.toml'), codexConfig)
+    expect(shared('claude-code', {}, {})).toEqual([])
+  })
 
   it('gives a remote server from one provider to the others, with its headers, but not back to its own', () => {
     put(join(home, '.codex/config.toml'), codexConfig)

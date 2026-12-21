@@ -1701,6 +1701,8 @@ export interface RamuMethods extends ArtifactMethods {
   ): McpConnectorConnection
   /** Where a server is used (every thread, projects, chat apps and who may use it there); its tool choices stay. */
   'mcpConnectors.setScope'(connectionId: string, scope: McpScope): McpConnectorConnection
+  /** Who uses a server and where, in one step: its agents, their logins and its place. No approval moves to another login. */
+  'mcpConnectors.setUse'(connectionId: string, use: import('./mcpUse').McpUse): McpConnectorConnection
   'mcpConnectors.account'(account: McpConnectorProviderAccount): void
   /** Drops a provider account from shared approvals; its provider login is untouched. */
   'mcpConnectors.removeAccount'(provider: McpConnectorProviderAccount['provider'], accountId: string): void
@@ -1741,9 +1743,19 @@ export interface RamuMethods extends ArtifactMethods {
   'mcpConnectors.splitForIdentity'(connectionId: string, identityId: string): McpConnectorConnection
   'mcpConnectors.remove'(connectionId: string): Promise<void>
   'mcpConnectors.checkCredentialStore'(): Promise<'available' | 'unavailable' | 'not-checked'>
-  /** Copy a declared server's non-secret definition into MCP connector for one project. Connects nothing. */
+  /** The servers declared in the person's own files and in every project, by address, with what each still needs. */
+  'mcpConnectors.found'(): import('./mcpUse').FoundMcpServers
+  /** Stops giving a server from before importing existed to every agent, in every project. Its own agents keep it. */
+  'mcpConnectors.stopSharing'(key: string): void
+  /** Drops an imported server's reminder that a header or variable still needs a value. */
+  'mcpConnectors.dismissNeed'(connectionId: string, name: string): void
+  /**
+   * Copy a declared server's non-secret definition into MCP connector, for who and where `use` says. Connects nothing.
+   * The other two forms are from older apps and import for one project.
+   */
   'mcpConnectors.import'(
     ...args:
+      | [key: string, use: import('./mcpUse').McpUse]
       | [projectId: string, key: string]
       | [key: string, projectId: string, providers: McpConnectorProviderAccount['provider'][]]
   ): McpConnectorConnection

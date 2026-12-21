@@ -100,6 +100,13 @@ One table in `packages/shared/src/autonomy.ts` decides, for every Ramu tool, whe
 - **Orchestrators** never answer the **Ask** tier for the person.
 - **Loop guard:** threads can start threads four levels deep. `apps/server/src/background/loopGuard.ts` refuses only a runaway: more than 32 starts or 40 messages from one thread or paired host in 10 minutes, or the same brief or message a third time within an hour.
 
+## MCP servers
+
+- **Importing copies names and addresses, never values.** `connectors/mcp/declared.ts` reads the servers in agents' own files, masks anything that could be a key before it leaves the host, and names the headers and variables a server needs. An address or command that seems to hold a key can't be imported. The person enters the values, which go to the credential store and are never shown again. The original files are only read.
+- **The host enforces who uses a server.** `connectors/mcp/policy.ts` checks the agent, the login and the place each time a session's servers are built and again on every tool call, for threads, routines and helpers of every provider. A login that wasn't chosen doesn't see the server. Removing a login never widens the choice: a server left with nobody turns off.
+- **Approvals don't spread.** Importing a server approves nothing. A login added to one gets its tools on **Ask**, whatever another login may run without asking.
+- **Not covered:** a server in an agent's own settings is loaded by that agent, outside Ramu's choice and approval cards. The server's details name the agents this is true for.
+
 ## Outward actions
 
 Sending mail or messages, commenting, pushing, publishing, paying and deleting reach others and often can't be undone. Their approval card shows what it does, where it goes, every recipient and the exact content, with **Full request** for the raw call (content past 20,000 characters is marked clipped on the card only). Ramu reads the action with fixed rules (`packages/shared/src/outwardActions.ts`) from MCP connector calls, any tool call Claude asks about, and `git push`, `gh pr`/`gh issue comment`, `gh release create`, `npm publish` and `rm -r` in commands.

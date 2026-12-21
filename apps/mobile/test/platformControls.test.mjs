@@ -14566,7 +14566,7 @@ test('a phone without the Terminals permission is offered a request, never a she
   hooks.dispose()
 })
 
-test('Customize lists each agent’s own servers and skills, and a share switch moves at once and rolls back when refused', async () => {
+test('Customize lists the skills agents find in their own folders, and a share switch goes back when refused', async () => {
   const calls = [],
     errors = []
   let refuse = true
@@ -14578,24 +14578,10 @@ test('Customize lists each agent’s own servers and skills, and a share switch 
     subscribe: () => () => {},
     invoke: async (...args) => {
       calls.push(args)
-      if (args[1] === 'mcpConnectors.status')
-        return { canAdminister: true, connections: [], providerManaged: [{ provider: 'claude-code', name: 'figma' }] }
+      if (args[1] === 'mcpConnectors.status') return { canAdminister: true, connections: [] }
       if (args[1] === 'projects.setup')
         return {
-          mcp: [
-            {
-              key: 'k1',
-              name: 'atlassian',
-              transport: { type: 'http', url: 'https://mcp.example/a' },
-              providers: ['codex'],
-              nativeProviders: ['codex'],
-              shared: false,
-              shareScope: 'host',
-              scope: 'user',
-              sources: [],
-              exceptions: 1,
-            },
-          ],
+          mcp: [],
           skills: [
             {
               name: 'deploy',
@@ -14610,70 +14596,249 @@ test('Customize lists each agent’s own servers and skills, and a share switch 
             },
           ],
         }
-      if (args[1] === 'mcpConnectors.share' && refuse) throw new Error('Change this on the host')
-      if (args[1] === 'mcpConnectors.share' || args[1] === 'skills.share') return undefined
+      if (args[1] === 'skills.share' && refuse) throw new Error('Change this on the host')
+      if (args[1] === 'skills.share') return undefined
       throw new Error(`Unexpected ${args[1]}`)
     },
   }
-  const page = (kind) => {
-    const hooks = hookHarness()
-    const { AgentSetupSettings } = load('components/AgentSetupSettings.tsx', 'ios', {
-      react: hooks.react,
-      '../runtime/store': { useStore: () => store },
-      '../runtime/customize': customizeRules,
-      '../runtime/toast': { showError: (text) => errors.push(text) },
-      './SettingRows': { RowLabel: 'RowLabel' },
-      '@ramu/shared/providers/providers': { providerName: (id) => id },
-      '@ramu/shared/listView': { matchesWords: () => true, searchWords: () => [] },
-      '@ramu/shared/mcp': mcpConnector,
-    })
-    return { hooks, render: () => hooks.render(() => AgentSetupSettings({ hostId: 'a', kind })) }
-  }
-  const labels = (tree) =>
-    nodes(tree)
-      .filter((node) => node.type === 'RowLabel')
-      .map((node) => [node.props.title, [node.props.description, node.props.help].filter(Boolean).join(' · ')])
-  const servers = page('mcp')
-  servers.render()
+  const hooks = hookHarness()
+  const { AgentSetupSettings } = load('components/AgentSetupSettings.tsx', 'ios', {
+    react: hooks.react,
+    '../runtime/store': { useStore: () => store },
+    '../runtime/customize': customizeRules,
+    '../runtime/toast': { showError: (text) => errors.push(text) },
+    './SettingRows': { RowLabel: 'RowLabel' },
+    '@ramu/shared/providers/providers': { providerName: (id) => id },
+    '@ramu/shared/listView': { matchesWords: () => true, searchWords: () => [] },
+    '@ramu/shared/mcp': mcpConnector,
+  })
+  const render = () => hooks.render(() => AgentSetupSettings({ hostId: 'a' }))
+  render()
   await settle()
-  assert.deepEqual(labels(servers.render()), [
-    // Declared servers for every project, with the projects that chose differently; Ramu's own are listed above them.
-    ['atlassian', 'https://mcp.example/a · Only in codex · Different in 1 project'],
-    ['figma', 'Only claude-code has it, from its own settings'],
-  ])
   assert.deepEqual(
-    calls.find(([, method]) => method === 'projects.setup'),
-    ['a', 'projects.setup', null],
+    nodes(render())
+      .filter((node) => node.type === 'RowLabel')
+      .map((node) => [node.props.title, [node.props.description, node.props.help].filter(Boolean).join(' · ')]),
+    // Who loads it, where it comes from, and a name two places use for different content.
+    [
+      [
+        'deploy',
+        'Ships it · Only in claude-code · From site/.claude/skills/deploy · Different content shares this name',
+      ],
+    ],
   )
   assert.equal(
     calls.some(([, method]) => /share$/.test(method)),
     false,
     'reading the page changes nothing',
   )
-  const toggle = (tree) => nodes(tree).find((node) => node.type === 'Toggle')
-  toggle(servers.render()).props.onValueChange(true)
-  assert.equal(toggle(servers.render()).props.value, true, 'the switch moves before the host answers')
+  const toggle = () => nodes(render()).find((node) => node.type === 'Toggle')
+  toggle().props.onValueChange(true)
+  assert.equal(toggle().props.value, true, 'the switch moves before the host answers')
   await settle()
-  assert.equal(toggle(servers.render()).props.value, false, 'refused, it goes back')
+  assert.equal(toggle().props.value, false, 'refused, it goes back')
   assert.deepEqual(errors, ['Could not save: Change this on the host'])
-  servers.hooks.dispose()
-
   refuse = false
-  const skills = page('skills')
-  skills.render()
+  toggle().props.onValueChange(true)
   await settle()
-  assert.deepEqual(labels(skills.render()), [
-    // Who loads it, where it comes from, and a name two places use for different content.
-    ['deploy', 'Ships it · Only in claude-code · From site/.claude/skills/deploy · Different content shares this name'],
+  assert.deepEqual(calls.filter(([, method]) => method === 'skills.share').at(-1), [
+    'a',
+    'skills.share',
+    'deploy',
+    true,
+    undefined,
   ])
-  toggle(skills.render()).props.onValueChange(true)
-  await settle()
-  assert.deepEqual(
-    calls.find(([, method]) => method === 'skills.share'),
-    ['a', 'skills.share', 'deploy', true, undefined],
-  )
   assert.equal(errors.length, 1)
-  skills.hooks.dispose()
+  hooks.dispose()
+})
+
+const mcpUse = sharedModule('mcpUse')
+const fillText = (text, values = {}) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key]))
+/** Values the shared rules made in their own context, comparable with ones made here. */
+const plain = (value) => JSON.parse(JSON.stringify(value))
+const foundServer = (server) => ({
+  key: server.name,
+  type: 'http',
+  address: `https://${server.name}.example/mcp`,
+  agents: ['codex'],
+  own: ['codex'],
+  user: true,
+  projects: [],
+  sources: [{ scope: 'user', label: '', file: '~/.codex/config.toml', enabled: true }],
+  keys: [],
+  sameName: false,
+  ...server,
+})
+const optionsOf = (tree) => nodes(tree).filter((node) => node.type === 'SheetOption')
+const optionNamed = (tree, title) => optionsOf(tree).find((node) => node.props.title === title)
+
+test('Import on the phone ticks what can be imported, keeps a project’s server there, and names the keys to come', () => {
+  const imports = []
+  const hooks = hookHarness()
+  const { McpImport } = load('components/McpImport.tsx', 'ios', {
+    react: hooks.react,
+    '../i18n': { useSay: () => fillText },
+    '@ramu/shared/mcpUse': mcpUse,
+    '@ramu/shared/providers/providers': providerNames,
+    './McpUsers': { McpUsers: 'McpUsers' },
+    './Screen': { ActionError: 'ActionError' },
+    './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+    './ui': { Button: 'Button', T: 'T' },
+  })
+  const site = foundServer({
+    name: 'site-docs',
+    user: false,
+    projects: [{ id: 'p1', name: 'Site' }],
+    sources: [{ scope: 'project', label: 'Site', file: '.mcp.json', enabled: true }],
+    keys: ['DOCS_KEY'],
+  })
+  const found = {
+    servers: [
+      foundServer({ name: 'notes' }),
+      site,
+      foundServer({ name: 'done', connectionId: 'c1' }),
+      foundServer({ name: 'odd', blocked: 'Its address does not use HTTPS.' }),
+    ],
+    diagnostics: [],
+  }
+  const render = () =>
+    hooks.render(() =>
+      McpImport({
+        hostId: 'a',
+        found,
+        busy: false,
+        failed: {},
+        canAdminister: true,
+        onImport: (servers, use, place) => imports.push([servers.map((server) => server.name), use.providers, place]),
+      }),
+    )
+  const button = () => nodes(render()).find((node) => node.type === 'Button').props
+  assert.equal(button().disabled, true, 'nothing is ticked')
+  assert.equal(optionNamed(render(), 'done').props.disabled, true)
+  assert.match(optionNamed(render(), 'done').props.help, /^Imported · /)
+  assert.match(optionNamed(render(), 'odd').props.help, /^Its address does not use HTTPS\. · /)
+  assert.equal(optionNamed(render(), 'odd').props.disabled, true)
+
+  optionNamed(render(), 'site-docs').props.onPress()
+  assert.equal(optionNamed(render(), 'Where each was found').props.selected, true, 'it stays in its project')
+  assert.ok(nodes(render()).some((node) => String(node.props?.children).startsWith('Keys stay in the original files.')))
+  optionNamed(render(), 'notes').props.onPress()
+  assert.equal(button().title, 'Import 2 servers')
+  button().onPress()
+  assert.deepEqual(plain(imports), [[['notes', 'site-docs'], [...providerNames.AGENT_PROVIDERS], mcpUse.FOUND_PLACE]])
+  assert.deepEqual(plain(mcpUse.importScope(site, imports[0][2], [])), { hostWide: false, projectIds: ['p1'] })
+})
+
+test('the phone lists servers shared before the update with Import and Stop sharing, and an older host offers neither', async () => {
+  for (const loginChoice of [true, undefined]) {
+    const calls = [],
+      hooks = hookHarness()
+    const store = {
+      language: 'en',
+      isOnline: () => true,
+      projects: [],
+      appPreferences: { a: {} },
+      subscribe: () => () => {},
+      invoke: async (_host, ...args) => {
+        calls.push(args)
+        if (args[0] === 'mcpConnectors.status') return { canAdminister: true, connections: [], loginChoice }
+        if (args[0] === 'mcpConnectors.found')
+          return {
+            servers: [
+              foundServer({ name: 'notes', shared: { everywhere: true, projectIds: [] } }),
+              foundServer({ name: 'docs' }),
+            ],
+            diagnostics: [],
+          }
+        if (args[0] === 'mcpConnectors.stopSharing') return undefined
+        throw new Error(`Unexpected ${args[0]}`)
+      },
+    }
+    const { McpServers } = load('components/McpServers.tsx', 'ios', {
+      react: hooks.react,
+      '../i18n': { useSay: () => fillText },
+      '../runtime/store': { useStore: () => store },
+      '../runtime/customize': customizeRules,
+      '../runtime/toast': { showError() {} },
+      '../runtime/hostSubscription': { saysChanged: () => false },
+      '@ramu/shared/mcp': mcpConnector,
+      '@ramu/shared/mcpUse': mcpUse,
+      '@ramu/shared/providers/providers': providerNames,
+      '@ramu/shared/mcpCatalog': sharedModule('mcpCatalog'),
+      '@ramu/shared/toolSync': { mcpLogins: () => [] },
+      '@ramu/shared/chatAppTools': sharedModule('chatAppTools'),
+      '@ramu/shared/devicePermissions': { administerRefusal: () => '' },
+      './SettingRows': { RowLabel: 'RowLabel', Hint: 'Hint' },
+      './McpImport': { McpImport: 'McpImport' },
+      './ui': { ...components, Button: 'Button', Sheet: 'Sheet', Card: 'Card' },
+    })
+    const render = () => hooks.render(() => McpServers({ hostId: 'a', onTaken() {} }))
+    render()
+    await settle()
+    const buttons = () => nodes(render()).filter((node) => node.type === 'Button')
+    const named = (name) => buttons().find((node) => (node.props.accessibilityLabel ?? node.props.title) === name)
+    if (loginChoice) {
+      assert.ok(named('1 server found in your agents’ settings'), 'the shared one has its own row')
+      named('Import notes').props.onPress()
+      assert.equal(find(render(), 'McpImport').props.start, 'notes')
+      named('Stop sharing notes').props.onPress()
+      await settle()
+      assert.ok(calls.some(([method, key]) => method === 'mcpConnectors.stopSharing' && key === 'notes'))
+    } else {
+      assert.equal(named('Import'), undefined)
+      assert.match(find(render(), 'Hint').props.children, /^Update Ramu on this host/)
+      assert.equal(
+        calls.some(([method]) => method === 'mcpConnectors.found'),
+        false,
+      )
+    }
+    hooks.dispose()
+  }
+})
+
+test('the phone offers a login choice only for an agent with several logins, on a host that keeps one', () => {
+  const changes = []
+  const hooks = hookHarness()
+  const { McpUsers } = load('components/McpUsers.tsx', 'ios', {
+    react: hooks.react,
+    '../i18n': { useSay: () => fillText },
+    '@ramu/shared/mcpUse': mcpUse,
+    '@ramu/shared/providers/providers': providerNames,
+    '@ramu/shared/providers/loginBadge': { loginBadge: () => ({}) },
+    '../runtime/accountNames': { useAccountNamesShown: () => true, useAccountLabel: () => (_provider, id) => id },
+    '../runtime/store': {
+      useStore: () => ({
+        appPreferences: {
+          a: { providerBinaries: { 'claude-code': { accounts: [{ id: 'work', label: 'Work', configDir: '/w' }] } } },
+        },
+      }),
+    },
+    './AccountNamesToggle': { AccountNamesToggle: 'AccountNamesToggle' },
+    './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+  })
+  const draw = (props) =>
+    McpUsers({
+      hostId: 'a',
+      value: { providers: ['claude-code', 'codex'] },
+      onChange: (value) => changes.push(value),
+      loginChoice: true,
+      disabled: false,
+      ...props,
+    })
+  const titles = (tree) =>
+    nodes(tree)
+      .filter((node) => node.type === 'SheetGroup')
+      .map((node) => node.props.title)
+  assert.deepEqual(titles(draw()), ['Agents', `${providerNames.providerName('claude-code')} logins`])
+  assert.deepEqual(titles(draw({ loginChoice: false })), ['Agents'], 'an older host is offered no choice it would drop')
+  assert.equal(optionNamed(draw(), 'All logins').props.selected, true)
+  optionNamed(draw(), 'work').props.onPress()
+  assert.deepEqual(plain(changes.at(-1).logins), { 'claude-code': ['work'] })
+  const chosen = draw({ value: changes.at(-1) })
+  assert.equal(optionNamed(chosen, 'All logins').props.selected, false)
+  assert.equal(optionNamed(chosen, 'work').props.disabled, true, 'the last chosen login stays')
+  optionNamed(chosen, 'All logins').props.onPress()
+  assert.deepEqual(plain(changes.at(-1).logins), {})
 })
 
 test('a required MCP form answer counts only once it holds a value, and a list needs at least one choice', () => {
