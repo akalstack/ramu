@@ -80,3 +80,14 @@ describe('DeviceState', () => {
     expect(writes).toHaveLength(2)
   })
 })
+
+describe('cost settings keys', () => {
+  it('accepts the currency and thread-cost keys windows save under', async () => {
+    const { CURRENCY_KEY, THREAD_COST_KEY, deviceKey } = await import('@ramu/shared/usageCost')
+    const state = new DeviceState('/tmp/none.json', { read: () => '{}', write: () => {} })
+    expect(state.set(deviceKey(CURRENCY_KEY), 'IDR')).toBe(true)
+    expect(state.set(deviceKey(THREAD_COST_KEY), 'hidden')).toBe(true)
+    expect(() => state.set(CURRENCY_KEY, 'IDR')).toThrow()
+    expect(state.snapshot()['ramu.cost-currency']).toBe('IDR')
+  })
+})

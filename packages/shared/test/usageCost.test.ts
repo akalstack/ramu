@@ -428,3 +428,15 @@ it('breaks daily and period cost down per provider in consistent order, keeping 
   expect(darkColors.size).toBe(5)
   expect(providerChartColor('unknown' as never, false)).toBe('#666670')
 })
+
+it('keeps IDR selectable and formats it as rupiah', () => {
+  expect(CURRENCY_CODES).toContain('IDR')
+  expect(chosenCurrency('IDR', 'en-US')).toBe('IDR')
+  const text = localMoney(1.5, 'IDR', { date: 'x', rates: { IDR: 16000 } }, 'id-ID')
+  expect(text).toBe(
+    new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(24000),
+  )
+  expect(text).toMatch(/Rp/)
+  expect(text).not.toMatch(/,\d\d$/)
+  expect(localMoney(1, 'IDR', null, 'id-ID')).toBeNull()
+})

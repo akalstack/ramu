@@ -836,6 +836,9 @@ export const CURRENCY_KEY = 'cost-currency'
 /** Where each device keeps whether threads show what they cost; nothing kept means they do. */
 export const THREAD_COST_KEY = 'thread-cost'
 
+/** The desktop shell keeps only `ramu.*` device keys, so its windows store these two under that prefix. */
+export const deviceKey = (key: string) => `ramu.${key}`
+
 /** The stored value of a device that hid the cost line on threads. */
 export const THREAD_COST_HIDDEN = 'hidden'
 

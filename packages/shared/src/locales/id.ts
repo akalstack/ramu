@@ -11608,6 +11608,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This thread used {0}. {1}': 'Thread ini memakai {0}. {1}',
   Cost: 'Biaya',
   'Automatic (from region): {0}': 'Otomatis (dari wilayah): {0}',
+  'No rate for {0} from this host today, so costs show in US dollars.':
+    'Tidak ada kurs {0} dari host ini hari ini, jadi biaya tampil dalam dolar AS.',
   'Costs show in this currency where a host has today’s rate, else in US dollars. Saved on this device only.':
     'Biaya ditampilkan dalam mata uang ini jika host punya kurs hari ini, selain itu dalam dolar AS. Disimpan di perangkat ini saja.',
   'Trying again': 'Mencoba lagi',
