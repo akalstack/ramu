@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Pill } from '@/components/tone'
 import { MoreHorizontal, Plus } from '@/icons'
 import type { Computer, Computers as ComputerList, DeviceOs, HostNameInfo } from '@ramu/shared/types'
 import { osLine } from '@ramu/shared/deviceOs'
@@ -129,11 +130,7 @@ export function HostsYouUse({ state }: { state: ComputerList }) {
                       {computer.ssh ? t(computer.ssh.startsWith('wsl:') ? 'WSL' : 'SSH') : t('Remote')}
                     </span>
                   )}
-                  {computer.id === state.current && (
-                    <span className="flex-none rounded-(--radius-chip) bg-brand-wash px-2 py-0.5 text-caption text-brand">
-                      {t('Showing')}
-                    </span>
-                  )}
+                  {computer.id === state.current && <Pill tone="accent">{t('Showing')}</Pill>}
                 </div>
                 <p
                   className="m-0 flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground"

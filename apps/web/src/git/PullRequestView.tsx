@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { CountBadge } from '@/components/count-badge'
 import { draftsReady, unsentReplies } from '@ramu/shared/pullRequestRoles'
 import { threadWrite, withPullRequestWrite, withThreadWrite } from '@ramu/shared/pullRequestThreadWrites'
 import { SERVICE_LINK_TARGET } from '@ramu/shared/browserLinks'
@@ -855,12 +856,11 @@ export function PullRequestView({
                 <h3 className="m-0 flex flex-none items-center gap-1.5 text-caption font-semibold whitespace-nowrap text-(--text-3)">
                   {t('Review threads')}
                   {openThreads.length > 0 && (
-                    <span
-                      className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-full bg-(--need-wash) px-[5px] text-micro font-semibold text-need tabular-nums"
+                    <CountBadge
+                      need
+                      count={openThreads.length}
                       title={t('{0} unresolved', { '0': openThreads.length })}
-                    >
-                      {openThreads.length}
-                    </span>
+                    />
                   )}
                 </h3>
                 {canAddress && step !== 'address-comments' && (

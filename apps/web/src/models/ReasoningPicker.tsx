@@ -1,4 +1,5 @@
 import { t, useLanguage } from '../i18n'
+import { Pill } from '@/components/tone'
 import { choosesSpeed } from '@ramu/shared/providers/routing'
 import { Check } from '@/icons'
 import type { AgentModel, AgentSettings } from '@ramu/shared/types'
@@ -27,11 +28,7 @@ export function ReasoningPicker({
       label: (
         <>
           <span className="grow flex-1 min-w-0 text-left">{effortDisplayName(effort, settings.provider)}</span>
-          {model?.defaultEffort === effort && (
-            <span className="rounded-(--radius-chip) bg-hover px-1.5 py-px text-caption text-muted-foreground">
-              {t('Default')}
-            </span>
-          )}
+          {model?.defaultEffort === effort && <Pill>{t('Default')}</Pill>}
           {selectedEffort === effort && <Check size={13} />}
         </>
       ),

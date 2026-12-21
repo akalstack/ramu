@@ -26,7 +26,7 @@ import {
   type PullRequestStateIcon,
 } from '@ramu/shared/pullRequestState'
 import { cn } from 'cn'
-import { TONE_TEXT as APP_TONE_TEXT, TONE_WASH, type Tone } from '@/components/tone'
+import { BADGE_SHAPE, TONE_TEXT as APP_TONE_TEXT, TONE_WASH, type Tone } from '@/components/tone'
 import { listChips } from './pullRequestChips'
 import { t } from '../i18n'
 
@@ -159,9 +159,9 @@ export function StateBadge({
       title={title ?? (iconOnly ? label(state) : undefined)}
       data-pr-state={state.key}
       className={cn(
-        'inline-flex h-5 max-w-full min-w-0 flex-none items-center gap-1 rounded-full',
-        iconOnly ? 'w-5 justify-center px-0' : 'px-[7px]',
-        'text-[length:11.5px] leading-none font-semibold whitespace-nowrap tabular-nums',
+        BADGE_SHAPE,
+        iconOnly && 'w-5 justify-center px-0',
+        'tabular-nums',
         TONE_WASH[APP_TONE[state.tone]],
         className,
       )}
@@ -219,7 +219,7 @@ export function ListStateBadges({
         <span
           data-pr-more=""
           title={extra.map(label).join(' · ')}
-          className="inline-flex h-5 min-w-5 flex-none items-center justify-center rounded-full bg-fill px-1.5 text-[length:11.5px] leading-none font-medium text-muted-foreground tabular-nums"
+          className={cn(BADGE_SHAPE, 'min-w-5 justify-center bg-fill font-medium tabular-nums text-muted-foreground')}
         >
           +{extra.length}
         </span>

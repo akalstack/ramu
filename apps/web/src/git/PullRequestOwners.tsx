@@ -35,7 +35,7 @@ export function PullRequestOwners({
           <span
             role="listitem"
             title={people.slice(shown.length).map(name).join(', ')}
-            className="relative -ml-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-fill px-1 text-micro font-medium text-muted-foreground ring-2 ring-background tabular-nums"
+            className="relative -ml-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-fill px-1 text-badge font-medium text-muted-foreground ring-2 ring-background tabular-nums"
           >
             {t('+{0}', { 0: extra })}
           </span>

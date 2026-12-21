@@ -542,10 +542,7 @@ function WorkspaceSearch({ taskId }: { taskId: string }) {
           />
           {t('Files to include / exclude')}
           {!filtersOpen && (options.include || options.exclude) && (
-            <Badge
-              variant="outline"
-              className="chip tabular-nums text-caption bg-hover rounded-(--radius-chip) p-[1px_8px] text-muted-foreground whitespace-nowrap"
-            >
+            <Badge variant="outline" className="bg-hover tabular-nums text-muted-foreground">
               {t('Active')}
             </Badge>
           )}

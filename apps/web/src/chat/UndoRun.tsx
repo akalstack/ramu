@@ -189,10 +189,7 @@ function UndoFiles({
                     >
                       <span className="undo-file-path [overflow-wrap:anywhere] text-control">{f.path}</span>
                       <span className="muted text-muted-foreground small text-caption">{f.repoName}</span>
-                      <Badge
-                        variant="outline"
-                        className="chip tabular-nums text-caption bg-hover rounded-full p-[1px_8px] text-muted-foreground whitespace-nowrap"
-                      >
+                      <Badge variant="outline" className="bg-hover tabular-nums text-muted-foreground">
                         {statusLabel[f.status]}
                       </Badge>
                     </Button>
