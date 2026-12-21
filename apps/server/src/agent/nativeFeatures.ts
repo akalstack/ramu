@@ -20,11 +20,13 @@ export function nativeGoalDriver(
 
 /**
  * The model for the provider's own advisor, when it can serve Ramu's advisor setting: the advisor is on, the chat is a
- * main chat, and the chosen step is on the chat's own provider. Null means Ramu's cross-provider advisor is needed.
+ * main chat, and the chosen step is on the chat's own provider and names no other login. Null means Ramu's own advisor
+ * thread is needed.
  */
 export function nativeAdvisorModel(prefs: AppPreferences | undefined, s: AgentSessionInfo): string | null {
   const advisor = prefs?.advisor
   if (!advisor?.enabled || !advisor.step || s.parentId) return null
+  if (advisor.step.accountId && advisor.step.accountId !== (s.settings.accountId || 'default')) return null
   return providerAdapter(s.provider).native?.advisor && advisor.step.provider === s.provider ? advisor.step.model : null
 }
 

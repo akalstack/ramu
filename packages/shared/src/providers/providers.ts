@@ -309,6 +309,8 @@ export interface AccountLogin {
   /** The provider's own id for the person signed in, the same on every host (see ProviderSignIn.accountKey). */
   accountKey?: string
   apiKey?: boolean
+  /** A check last found it signed out. Hosts that do not say leave it out. */
+  signedOut?: true
 }
 
 /**
@@ -415,7 +417,11 @@ export const SUBSCRIPTION_TERMS: Partial<Record<AgentProvider, { owner: string; 
 const englishLoginText = (text: string, values: Record<string, string | number> = {}) =>
   text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ''))
 
-const isLoginEnabled = (config: ProviderConfiguration | undefined, provider: AgentProvider, id: string): boolean => {
+export const isLoginEnabled = (
+  config: ProviderConfiguration | undefined,
+  provider: AgentProvider,
+  id: string,
+): boolean => {
   const entry = config?.[provider]
   return id === 'default'
     ? entry?.defaultAccountEnabled !== false

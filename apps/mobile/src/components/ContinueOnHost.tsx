@@ -6,6 +6,8 @@ import { useRouter } from 'expo-router'
 import { ArrowUpRight, X } from '../icons'
 import {
   broughtBack,
+  CHAT_BLOCKS,
+  chatStays,
   CONTINUE_HOSTS,
   latestReply,
   prepareTargets,
@@ -13,15 +15,18 @@ import {
   type ContinuationPackage,
   type ContinuedEvent,
   type TargetPlan,
+  type TargetProblem,
 } from '@ramu/shared/continuation'
+import { isConversation } from '@ramu/shared/chat/conversations'
+import type { PortableTool } from '@ramu/shared/toolSync'
 import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
-import type { AgentEvent, AgentSessionInfo } from '@ramu/shared/types'
+import type { AgentEvent, AgentSessionInfo, AgentSettings } from '@ramu/shared/types'
 import { correlationId } from '../runtime/correlationId'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { font, space, useTheme } from '../theme'
-import { Button, IconButton, Sheet, T, TextField } from './ui'
+import { Button, IconButton, Segmented, Sheet, T, TextField } from './ui'
 import { pickFolder } from '../runtime/folderPick'
 import { ModelChip, pickFiles, uploadFile, type AttachmentSource } from './Composer'
 import { choiceOf, withPickedModel } from '../runtime/modelPick'
@@ -31,7 +36,55 @@ import { afterDismissals } from '../runtime/presentation'
 /** As many files as a message in the composer takes. */
 const MAX_FILES = 10
 
+const ACCESS_MODES = Object.keys(ACCESS_LABELS) as AgentSettings['access'][]
+
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
+
+/** The skills and MCP servers the conversation used that the other host lacks, with one way to send them for review there. */
+function MissingTools({
+  used,
+  targetId,
+  targetName,
+  from,
+}: {
+  used: PortableTool[]
+  targetId: string
+  targetName: string
+  from: string
+}) {
+  const say = useSay()
+  const { invoke } = useStore()
+  const [missing, setMissing] = useState<PortableTool[]>([])
+  const [sent, setSent] = useState(false)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    if (!used.length) return
+    let live = true
+    void invoke(targetId, 'toolSync.compare', used).then(
+      (states) => live && setMissing(used.filter((_tool, index) => states[index]?.state !== 'same')),
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [used, targetId]) // eslint-disable-line react-hooks/exhaustive-deps -- `invoke` is stable per store
+  if (!missing.length) return null
+  const names = missing.map((tool) => tool.name).join(', ')
+  const install = () =>
+    void invoke(targetId, 'toolSync.receive', missing, from).then(
+      () => setSent(true),
+      (cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)),
+    )
+  return (
+    <>
+      <T size={font.control} tone="need">
+        {say(sent ? 'Waiting for review on {0}: {1}' : 'Not on {0}: {1}', { 0: targetName, 1: names })}
+      </T>
+      {sent ? null : <Button kind="secondary" title={say('Install there')} onPress={install} />}
+      {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
+    </>
+  )
+}
 
 /** The phone's Continue on another host: the same rows, hosts and one confirmation as the desktop. */
 export function ContinueOnHostSheet({
@@ -47,11 +100,13 @@ export function ContinueOnHostSheet({
   const store = useStore()
   const router = useRouter()
   const invoke = store.invoke as unknown as Invoke
+  // A chat has no project, so its sheet shows only what stays and what it runs on there.
+  const inChat = isConversation(chat)
   const here = store.computers.find((pc) => pc.id === chat.computerId)
   const available = store.computers.filter((pc) => pc.id !== chat.computerId && pc.status === 'online')
   const [targets, setTargets] = useState<string[]>([])
   const [pack, setPack] = useState<ContinuationPackage | null>(null)
-  const [plans, setPlans] = useState<Record<string, TargetPlan | { error: string }>>({})
+  const [plans, setPlans] = useState<Record<string, TargetPlan | TargetProblem>>({})
   const [named, setNamed] = useState<Record<string, boolean>>({})
   // A host that would commit as another email is chosen only after Continue anyway.
   const [acknowledged, setAcknowledged] = useState<Record<string, boolean>>({})
@@ -68,12 +123,25 @@ export function ContinueOnHostSheet({
   // The sheet steps aside while the folder browser, a file picker or the model picker is up, then comes back as it was.
   const [picking, setPicking] = useState(false)
   if (targetId && !targets.length) setTargets([targetId])
+  const [used, setUsed] = useState<PortableTool[]>([])
+  const open = !!targetId
+  useEffect(() => {
+    if (!open) return
+    let live = true
+    void store.invoke(chat.computerId, 'toolSync.usedBy', chat.taskId).then(
+      (tools) => live && setUsed(tools),
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [open, chat.computerId, chat.taskId]) // eslint-disable-line react-hooks/exhaustive-deps -- `invoke` is stable per store
   const key = targets.join(',')
   useEffect(() => {
     if (!key) return
     let live = true
     setError('')
-    void prepareTargets(invoke, { hostId: chat.computerId, taskId: chat.taskId }, key.split(',')).then(
+    void prepareTargets(invoke, { hostId: chat.computerId, taskId: chat.taskId }, key.split(','), inChat).then(
       (result) => {
         if (!live) return
         setPack(result.pack)
@@ -84,7 +152,7 @@ export function ContinueOnHostSheet({
     return () => {
       live = false
     }
-  }, [key, chat.computerId, chat.taskId]) // eslint-disable-line react-hooks/exhaustive-deps -- `invoke` is stable per store
+  }, [key, chat.computerId, chat.taskId, inChat]) // eslint-disable-line react-hooks/exhaustive-deps -- `invoke` is stable per store
   const close = () => {
     setTargets([])
     setPack(null)
@@ -186,7 +254,9 @@ export function ContinueOnHostSheet({
         <View style={{ padding: space.l, gap: space.s }}>
           <T size={font.caption} tone="text2">
             {say(
-              'The conversation travels with secrets removed, and can quote code and uncommitted content. Files stay here, and that host may use a different provider account.',
+              inChat
+                ? 'The conversation travels with secrets removed and goes on there as a chat. This chat stays here, and that host may use a different provider account.'
+                : 'The conversation travels with secrets removed, and can quote code and uncommitted content. Files stay here, and that host may use a different provider account.',
             )}
           </T>
           {!pack && !error ? line(say('Loading…')) : null}
@@ -204,8 +274,33 @@ export function ContinueOnHostSheet({
                 'bad',
               )
             : null}
-          {pack?.problem === 'no-agent' ? line(say('This thread has no conversation to continue yet.'), 'bad') : null}
-          {pack?.running ? line(say('Stop this thread first. A running agent cannot move.'), 'bad') : null}
+          {pack?.problem === 'update-host'
+            ? line(
+                say('This host runs an older Ramu that cannot continue a chat elsewhere. Update Ramu on it first.'),
+                'bad',
+              )
+            : null}
+          {pack?.problem === 'no-agent'
+            ? line(
+                say(
+                  inChat
+                    ? 'This chat has no conversation to continue yet.'
+                    : 'This thread has no conversation to continue yet.',
+                ),
+                'bad',
+              )
+            : null}
+          {pack?.running
+            ? line(
+                say(
+                  inChat
+                    ? 'Stop this chat first. A running agent cannot move.'
+                    : 'Stop this thread first. A running agent cannot move.',
+                ),
+                'bad',
+              )
+            : null}
+          {pack?.chat ? chatStays(pack.chat).map(({ text, values }) => line(say(text, values))) : null}
           {repo
             ? line(
                 repo.pushed
@@ -223,7 +318,7 @@ export function ContinueOnHostSheet({
               )
             : null}
           {pack?.queued ? line(say('{0} queued messages stay here', { 0: pack.queued })) : null}
-          {repo
+          {repo || (pack?.chat && !pack.problem)
             ? targets.map((id) => {
                 const plan = plans[id]
                 const outcome = outcomes[id]
@@ -235,10 +330,10 @@ export function ContinueOnHostSheet({
                     ) : !plan ? (
                       line(say('Loading…'), 'text2')
                     ) : 'error' in plan ? (
-                      line(plan.error, 'bad')
+                      line(plan.blocked ? say(CHAT_BLOCKS[plan.blocked], { 0: name(id) }) : plan.error, 'bad')
                     ) : (
                       <>
-                        {plan.match?.by === 'name' && !named[id] ? (
+                        {!repo ? null : plan.match?.by === 'name' && !named[id] ? (
                           <>
                             {line(say('{0} has the same name but a different remote.', { 0: plan.match.name }))}
                             <Button
@@ -274,6 +369,19 @@ export function ContinueOnHostSheet({
                           }),
                           'text2',
                         )}
+                        {/* That host's default access to start with; the person may choose another. */}
+                        <Segmented
+                          small
+                          value={plan.settings.access}
+                          onChange={(access) =>
+                            !busy &&
+                            setPlans((current) => ({
+                              ...current,
+                              [id]: { ...plan, settings: { ...plan.settings, access } },
+                            }))
+                          }
+                          options={ACCESS_MODES.map((key) => ({ key, label: say(ACCESS_LABELS[key]) }))}
+                        />
                         {/* That host's own models, from its catalog; a host this phone has not read yet keeps its default. */}
                         {store.catalogs[id]?.length ? (
                           <Button
@@ -283,6 +391,7 @@ export function ContinueOnHostSheet({
                             onPress={() => chooseModel(id)}
                           />
                         ) : null}
+                        <MissingTools used={used} targetId={id} targetName={name(id)} from={here?.name ?? ''} />
                         {warning(id) ? line(warning(id)!, 'need') : null}
                         {warning(id) && !acknowledged[id] ? (
                           <Button
@@ -386,6 +495,7 @@ export function ContinuedCard({ event, chat }: { event: ContinuedEvent; chat: Ch
   const say = useSay()
   const router = useRouter()
   const store = useStore()
+  const inChat = isConversation(chat)
   const invoke = store.invoke as unknown as Invoke
   // A host that took the thread over names itself by its durable id, which this phone knows its own way.
   const target = store.computers.find((pc) => pc.id === event.hostId || pc.hostId === event.hostId)?.id ?? event.hostId
@@ -395,13 +505,13 @@ export function ContinuedCard({ event, chat }: { event: ContinuedEvent; chat: Ch
     try {
       const sessions = (await invoke(target, 'agent.list', event.taskId)) as AgentSessionInfo[]
       const session = sessions.at(-1)
-      if (!session) throw new Error(say('That thread has no agent.'))
+      if (!session) throw new Error(say(inChat ? 'That chat has no agent.' : 'That thread has no agent.'))
       if (['starting', 'running', 'needs-input'].includes(session.state))
-        throw new Error(say('That thread is still working.'))
+        throw new Error(say(inChat ? 'That chat is still working.' : 'That thread is still working.'))
       const tail = (await invoke(target, 'agent.tail', session.id)) as { events: { event: AgentEvent }[] }
       const reply = latestReply(tail.events)
-      if (!reply) throw new Error(say('That thread has no reply yet.'))
-      await store.send(chat.id, broughtBack(event.host, reply), 'queue')
+      if (!reply) throw new Error(say(inChat ? 'That chat has no reply yet.' : 'That thread has no reply yet.'))
+      await store.send(chat.id, broughtBack(event.host, reply, inChat), 'queue')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
     }

@@ -14,7 +14,7 @@ import { CostPage, money, useCostView } from './CostPage'
 const ORDER: AgentProvider[] = ['claude-code', 'codex', 'opencode', 'cursor', 'antigravity']
 
 /** The limit each provider stands at, in provider order. */
-export function useProviderPeaks(all: UsageReading[]) {
+function useProviderPeaks(all: UsageReading[]) {
   const limits = useModelLimits()
   return ORDER.flatMap((provider) => {
     const peak = limits.provider(all, provider)

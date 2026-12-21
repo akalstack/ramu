@@ -169,6 +169,38 @@ it('background analysis rotates accounts after a runtime limit before switching 
   ])
 })
 
+it('background analysis never moves to another subscription at a limit', async () => {
+  const runs: AgentSettings[] = []
+  const factory: AgentRunnerFactory = (_scope, current, emit) => ({
+    start: async () => {
+      runs.push(current)
+      emit({ kind: 'result', text: 'usage_limit_reached', isError: true, costUsd: null }, true)
+    },
+    send: async () => {},
+    steer: async () => {},
+    interrupt: async () => {},
+    stop: async () => {},
+    replyPermission() {},
+    replyQuestion() {},
+  })
+  const noQuery: QueryFn = () => {
+    throw new Error('Unexpected provider query')
+  }
+  service = new AgentService(db, () => {}, noQuery, { cursor: factory } satisfies ProviderRunners)
+  vi.spyOn(service, 'catalog').mockResolvedValue(catalogs)
+  service.apiKeyLogins = () => new Set()
+  service.preferences = () => ({ ...prefs, fallback: { ...prefs.fallback, order: [] } })
+  // Another login has all its room left, but it is a subscription too.
+  service.usage = new UsageService(
+    () => [reading('cursor'), reading('cursor', 'b', 3)],
+    () => {},
+    () => {},
+  )
+  service.refreshAccountUsage = vi.fn(async () => {})
+  await expect(service.analyze('Name the thread', settings('cursor'), 2000, { defer: false })).rejects.toThrow()
+  expect(runs.map((s) => s.accountId)).toEqual(['default'])
+})
+
 it('switches an existing thread account before sending and preserves the conversation and effort', async () => {
   const runs: { accountId?: string; prompt: string }[] = []
   const factory: AgentRunnerFactory = (_scope, current, emit) => {

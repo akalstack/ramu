@@ -45,18 +45,20 @@ it('lets go of focus and scrolls when pressed', () => {
 it('floats over the transcript, see-through, just above the message box', () => {
   render({ working: false, active: true })
   const classes = String(state.props.className).split(/\s+/)
-  expect(classes).toContain('bottom-2')
+  expect(classes).toContain('bottom-[calc(var(--composer-inset,0px)+8px)]')
   expect(classes).toContain('[backdrop-filter:var(--float-blur)]')
   expect(classes).toContain('border')
   expect(classes).not.toContain('bg-raised')
 })
-it('takes no strip from the transcript, whose short fade stays within the space after the last row', () => {
+it('ends the transcript with the message box’s height and the fade above it, so the last line rests clear', () => {
   const read = (path: string) => readFileSync(new URL(`../src/views/agent/${path}`, import.meta.url), 'utf8')
   const list = read('components/TranscriptList.tsx')
   expect(list).not.toMatch(/className=\{`w-full flex-1 [^`]*\bmb-/)
-  expect(list).toContain('ListFooterComponent={<div className={TRANSCRIPT_END_SPACE_CLASS} />}')
-  const space = Number(TRANSCRIPT_END_SPACE_CLASS.match(/^h-(\d+)$/)?.[1]) * 4
-  const fades = [...read('styles.ts').matchAll(/\[--scroll-fade-b-size:(\d+)px\]/g)].map((match) => Number(match[1]))
-  expect(fades).toHaveLength(2)
+  expect(list).toContain('ListFooterComponent={<div ref={endSpace} className={TRANSCRIPT_END_SPACE_CLASS} />}')
+  const space = Number(TRANSCRIPT_END_SPACE_CLASS.match(/^h-\[calc\(var\(--composer-inset,0px\)\+(\d+)px\)\]$/)?.[1])
+  const styles = read('styles.ts')
+  const fades = [/--composer-inset,_0px\)_-_(\d+)px\)/, /\[--scroll-fade-b-size:(\d+)px\]/].map((fade) =>
+    Number(styles.match(fade)?.[1]),
+  )
   for (const fade of fades) expect(fade).toBeLessThanOrEqual(space)
 })

@@ -122,6 +122,7 @@ Every block of Markdown or long-form text reads on one scale, `packages/shared/s
 - A press neither moves nor shrinks a button. Full-width rows take the pressed fill instead.
 - Floating surfaces (menus, popovers, tooltips, the palette) take their edge from `--shadow-float` or `--shadow-tip`, never from a border.
 - Lists, strips and sections hold their space while data loads, so nothing above the pointer moves.
+- A conversation scrolls through its whole pane and its message box lies over its foot, so the scrollbar runs to the bottom beside the box. The box's height is one length, `--composer-inset` (`composerInset.ts`), which the space after the last message, the fade, the jump button and the scroll padding all read. Never reserve the box's room a second way.
 - The transcript never jumps while the person types or while content above them resizes. Inside it, only opacity and transform move: never transition a width, height, spacing, position or `all` there, because each frame of it shifts every line below (`transcriptMotion.test.ts` checks `src/chat`, `chat.css` and `prose.css`).
 - On the phone, a spinner is the size of the icons beside it (`Spinner`'s default, smaller only on a small control), and every pull-to-refresh is `PullRefresh`, which never stays spinning on a read that has not answered.
 - On the phone, gestures run on the UI thread (Gesture Handler with Reanimated) and settle with the finger's velocity. Sheets are the platform's own.
@@ -137,7 +138,7 @@ Every visible string goes through `t()` with an Indonesian translation ([Localiz
 
 ## Navigation
 
-The desktop has one sidebar (`navigation/AppSidebar.tsx`: places as rows above the threads, the hosts footer from `navigation/HostsFooter.tsx` at its foot) and the section's content beside it. A place with a list of its own (`navigation/SectionLayout.tsx`) draws it where the threads are, under **Back to threads**, never as another column. A thread opens only in Threads, wherever it is opened from (`navigation/openThread.ts`); no other section shows a thread in its center or a second list beside one.
+The desktop has one sidebar (`navigation/AppSidebar.tsx`: places as rows above the threads, the hosts footer from `navigation/HostsFooter.tsx` at its foot) and the section's content beside it. The sidebar stays the same whatever place is open. A place with a list of its own draws it on its page under `PageHeader`, beside the content (`components/list-detail.tsx`; Customize's sections in `connectors/CustomizePage.tsx`), and gives the column up when the page is narrow. A thread opens only in Threads, wherever it is opened from (`navigation/openThread.ts`); no other section shows a thread in its center or a second list beside one.
 
 ## Command palette
 

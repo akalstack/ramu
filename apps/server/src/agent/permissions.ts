@@ -10,6 +10,7 @@ import { summarizeInput } from './toolSummaries'
 import { toolApprovalBrief } from '@ramu/shared/approvalBrief'
 import type { PendingRequest } from './types'
 import { mcpCallSkipsCard } from './toolApprovals'
+import { claudeMcpCall, type OwnServers } from './ownServers'
 import { redactKnownDeep } from './secretGuard'
 import { capText } from './toolOutputCap'
 
@@ -20,6 +21,8 @@ export interface PermissionHost {
   pending: Map<string, PendingRequest>
   record(event: AgentEvent): void
   setState(state: AgentSessionState): void
+  /** Ramu's own servers this session was given; without them no call is taken for one of Ramu's. */
+  ownServers?: OwnServers
   /** A read-only helper: it may read, never write. */
   readOnly?: boolean
   /** The folder the session works in. */
@@ -188,6 +191,7 @@ export function createCanUseTool({
   pending,
   record,
   setState,
+  ownServers,
   readOnly,
   cwd,
   projectRoots,
@@ -197,7 +201,7 @@ export function createCanUseTool({
   return (
     toolName,
     toolInput,
-    { signal, title, decisionReason, suggestions, suppressAlwaysAllowRule, blockedPath, toolUseID },
+    { signal, title, decisionReason, suggestions, suppressAlwaysAllowRule, blockedPath, toolUseID, mcpServer },
   ) =>
     new Promise<PermissionResult>((resolve) => {
       if (readOnly && READ_ONLY_DENIED.includes(toolName))
@@ -210,9 +214,8 @@ export function createCanUseTool({
         )
       // The same rule every provider follows: Auto and Full trust Ramu's own server, a tool that asks the person itself
       // needs no second card, and MCP connector calls are asked for by their gateway. See toolApprovals.ts.
-      const ramuName = /^mcp__ramu__(.+)$/.exec(toolName)?.[1]
-      const server = ramuName ? 'ramu' : /^mcp__shared_mcp__/.test(toolName) ? 'shared_mcp' : 'other'
-      if (mcpCallSkipsCard(settings.access, server, ramuName ?? toolName, toolInput))
+      const { server, tool } = claudeMcpCall(toolName, ownServers, mcpServer)
+      if (mcpCallSkipsCard(settings.access, server, tool, toolInput))
         return resolve({ behavior: 'allow', updatedInput: toolInput })
       // A command that only reads inside the workspace needs no card in any mode, as on every other provider.
       if (

@@ -34,6 +34,7 @@ vi.mock('../src/workspace/workspace', () => {
     useRowStoreReader: () => () => store,
   }
 })
+vi.mock('../src/models/LoginPicker', () => ({ LoginPicker: () => null }))
 vi.mock('../src/models/ModelSets', () => ({
   useModelSets: () => ({ initialSettings: { provider: 'codex', model: 'chosen' } }),
 }))
@@ -45,8 +46,8 @@ vi.mock('../src/sidebar/projects/threadSelection', () => ({
 vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (text: string) => text }))
 vi.mock('../src/Menu', () => ({
   Dialog: () => null,
-  useContextMenu: (_name: string, actions: Action[]) => {
-    state.actions = actions
+  useContextMenu: (_name: string, actions: () => Action[]) => {
+    state.actions = actions()
     return { onContextMenu() {}, onKeyDown() {}, menu: null }
   },
 }))
@@ -107,7 +108,7 @@ it('names a thread with AI from the Rename dialog only, not from its own menu it
   expect(keys()).not.toContain('rename-ai')
 })
 
-it('draws exactly the shared menu, for a chat and for a thread, as the phone does', async () => {
+it('draws exactly the shared menu, for a chat and for a thread', async () => {
   const { threadMenu, threadMenuFacts } = await import('@ramu/shared/chat/threadMenu')
   const { IN_APP_CHAT_ID } = await import('@ramu/shared/chat/conversations')
   const chat: Task = { ...task, projectId: 'no-project', channel: { id: IN_APP_CHAT_ID, name: 'Chat', inApp: true } }
@@ -120,7 +121,11 @@ it('draws exactly the shared menu, for a chat and for a thread, as the phone doe
           .replace(/<[^>]+>/g, '')
           .trim(),
       )
-    const model = threadMenu(threadMenuFacts(shown, { viewOnly: false }))
+    const model = threadMenu(threadMenuFacts(shown, { viewOnly: false }), {
+      toolCalls: shown === chat ? 'hidden' : 'shown',
+      started: false,
+      hosts: [],
+    })
       .flat()
       .map((item) => item.label)
     expect(drawn).toEqual(model)

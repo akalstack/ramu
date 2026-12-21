@@ -1131,8 +1131,13 @@ async function main() {
   let pairRequest: AbortController | null = null
   // This computer's own OS, from its own service, for the hosts it connects to as a device.
   let thisDevice: DeviceOs | undefined
+  // The id other devices know it by, which a thread continued from or to it is linked with.
+  let thisHostId: string | undefined
   void runtimeInvoke(runtime, 'background.status')
-    .then((status) => (thisDevice = status.os))
+    .then((status) => {
+      thisDevice = status.os
+      thisHostId = status.hostId
+    })
     .catch(() => {})
   const computers = new ComputerRegistry({
     thisDevice: () => thisDevice,
@@ -1140,6 +1145,7 @@ async function main() {
     ssh,
     deviceName: systemHostName(),
     localName: () => t('This host'),
+    localHostId: () => thisHostId,
     local: runtime,
     follow: (target, sessionIds) =>
       hostSocket(target).subscribe(

@@ -1,5 +1,6 @@
 import { reducedMotion } from '../workspace/panelMotion'
 import { unfoldAround } from '../chat/unfold'
+import { clearView } from './clearView'
 
 /** Lights `target` once with the shared found-flash, restarting it when the same element is found twice. */
 function flash(target: HTMLElement) {
@@ -20,10 +21,10 @@ export function revealFound(
 ) {
   unfoldAround(target)
   const box = target.getBoundingClientRect()
-  const view = scroller?.getBoundingClientRect()
+  const view = scroller && clearView(scroller)
   const visible = !!view && box.top >= view.top + 24 && box.bottom <= view.bottom - 24
   // A long glide through a virtualized list ends early or off target as rows on the way take their real heights.
-  const far = !!view && Math.abs(box.top - view.top) > view.height * 3
+  const far = !!view && Math.abs(box.top - view.top) > (view.bottom - view.top) * 3
   if (visible || far || !scroller || reducedMotion()) {
     target.scrollIntoView({ block: 'center' })
     light(target)

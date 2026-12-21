@@ -28,6 +28,7 @@ import {
   Check,
   ChevronRight,
   Clock,
+  Ellipsis,
   GitBranch,
   GitFork,
   Laptop,
@@ -43,17 +44,15 @@ import {
   Trash2,
   X,
 } from '@/icons'
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useState } from 'react'
 import { NO_PROJECT, type Task, type ThreadInputRequest } from '@ramu/shared/types'
 import { formatCount, t, useLanguage } from '../../i18n'
 import { useContextMenu, type MenuEntry } from '../../Menu'
-import { VIEW_ONLY_WRITE_NOTICE } from '../../composer/viewerAccess'
 import { useHostWriteAccess } from '../../composer/useHostWriteAccess'
 import { errorText } from '../../workspace/TaskPane'
 import { useRowSelect, useRowStoreReader, type WorkspaceApi } from '../../workspace/workspace'
 import { useWaitingMessages } from '../../composer/outbox'
 import { FadeText } from '../../FadeText'
-import { WorkspaceNameDialog } from '../../workspace/WorkspaceNameDialog'
 import { CHAT_THREAD_PADDING, ICON_BUTTON_CLASS, ROW_ACTIONS_CLASS, ROW_ERROR_CLASS } from './constants'
 import { InlineEdit } from './InlineEdit'
 import { RowStateSlot, TaskEnd, useStateIconIsPullRequest } from './TaskStateIcon'
@@ -220,18 +219,6 @@ export function TaskRow({
     onOpen?.()
   }
   const [renaming, setRenaming] = useState(false)
-  const [renamingWorkspace, setRenamingWorkspace] = useState<{
-    host: string
-    openedOn: string
-    workspace: { id: string; name: string }
-  } | null>(null)
-  // Cleared only when there is something to clear: an update that changes nothing still costs a memoized row one more
-  // drawing on its next change.
-  const renameLeftBehind =
-    !!renamingWorkspace && (renamingWorkspace.host !== host.id || renamingWorkspace.openedOn !== activeHost)
-  useEffect(() => {
-    if (renameLeftBehind) setRenamingWorkspace(null)
-  }, [renameLeftBehind])
   const workspaceOf = (ws: WorkspaceApi | null) =>
     task.workspaceId ? ws?.workspaces?.find((entry) => entry.id === task.workspaceId) : undefined
   const workspaceName = useRowSelect((ws) => workspaceOf(ws)?.name)
@@ -365,14 +352,6 @@ export function TaskRow({
     ...(selectable ? { onSelectRow: () => threadSelection.toggle(task.id) } : {}),
     onOpen: open,
     tabOpen,
-    ...(workspaceName !== undefined
-      ? {
-          onRenameWorkspace: () => {
-            const workspace = workspaceOf(store())
-            if (workspace) setRenamingWorkspace({ host: host.id, openedOn: activeHost, workspace })
-          },
-        }
-      : {}),
     sharedWorktree,
     hostName: computer?.name,
   })
@@ -452,6 +431,22 @@ export function TaskRow({
   const goalSession = task.goalState?.sessionId
   const actionButtons = (
     <>
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        className={ICON_BUTTON_CLASS}
+        disabled={unavailable}
+        aria-haspopup="menu"
+        aria-expanded={!!contextMenu.menu}
+        aria-label={isConversation(task) ? t('Chat actions') : t('Thread actions')}
+        title={t('More actions')}
+        onClick={(e) => {
+          e.stopPropagation()
+          contextMenu.openBelow(e.currentTarget)
+        }}
+      >
+        <Ellipsis size={14} />
+      </Button>
       {roomAction(task) && (
         <Button
           variant="ghost"
@@ -872,19 +867,6 @@ export function TaskRow({
         />
       </HoverCard>
       {contextMenu.menu}
-      {renamingWorkspace?.host === host.id && renamingWorkspace.openedOn === activeHost && (
-        <WorkspaceNameDialog
-          key={`${host.id}:${renamingWorkspace.workspace.id}`}
-          workspace={renamingWorkspace.workspace}
-          online={!viewOnly && host.status === 'connected'}
-          onSave={async (name, before) => {
-            if (!canWrite()) throw new Error(t(VIEW_ONLY_WRITE_NOTICE))
-            await host.invoke('workspaces.rename', renamingWorkspace.workspace.id, name, before)
-            await refresh()
-          }}
-          onClose={() => setRenamingWorkspace((current) => (current === renamingWorkspace ? null : current))}
-        />
-      )}
       {error && <div className={ROW_ERROR_CLASS}>{error}</div>}
       {menu.dialogs}
     </>

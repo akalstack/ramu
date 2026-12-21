@@ -337,6 +337,29 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Use {0}': 'Pakai {0}',
   'Set up on {0}: clones {1} into {2}': 'Siapkan di {0}: clone {1} ke {2}',
   'Runs {0} with {1}': 'Menjalankan {0} dengan {1}',
+  'The conversation travels with secrets removed and goes on there as a chat. This chat stays here, and that host may use a different provider account.':
+    'Percakapan ikut dikirim tanpa rahasia dan berlanjut di sana sebagai chat. Chat ini tetap di sini, dan host itu mungkin memakai akun provider lain.',
+  'This chat has no conversation to continue yet.': 'Chat ini belum punya percakapan untuk dilanjutkan.',
+  'This host runs an older Ramu that cannot continue a chat elsewhere. Update Ramu on it first.':
+    'Host ini menjalankan Ramu versi lama yang tidak bisa melanjutkan chat di tempat lain. Perbarui Ramu di host ini dulu.',
+  'Stop this chat first. A running agent cannot move.':
+    'Hentikan chat ini dulu. Agent yang sedang berjalan tidak bisa dipindah.',
+  'Unavailable: chats are turned off on {0}. Turn on Chat in Ramu there, under Settings → Chat apps, first.':
+    'Tidak tersedia: chat dimatikan di {0}. Nyalakan dulu Obrolan di Ramu di sana, di Pengaturan → Aplikasi chat.',
+  'Unavailable: {0} runs an older Ramu that cannot take a chat. Update Ramu there first.':
+    'Tidak tersedia: {0} menjalankan Ramu versi lama yang tidak bisa menerima chat. Perbarui Ramu di sana dulu.',
+  '1 thread it started is still running. It keeps running here and reports to this chat.':
+    '1 thread yang dimulainya masih berjalan. Thread itu tetap berjalan di sini dan melapor ke chat ini.',
+  '{0} threads it started are still running. They keep running here and report to this chat.':
+    '{0} thread yang dimulainya masih berjalan. Semuanya tetap berjalan di sini dan melapor ke chat ini.',
+  'Files in this chat’s own folder stay here. Attach any the chat needs there.':
+    'File di folder chat ini tetap di sini. Lampirkan yang dibutuhkan chat di sana.',
+  'Routines that report to this chat stay here: {0}': 'Rutinitas yang melapor ke chat ini tetap di sini: {0}',
+  'Messages from {0} keep coming to this chat. There it goes on as a chat in Ramu.':
+    'Pesan dari {0} tetap masuk ke chat ini. Di sana percakapan berlanjut sebagai chat di Ramu.',
+  'That chat has no agent.': 'Chat itu belum punya agent.',
+  'That chat is still working.': 'Chat itu masih bekerja.',
+  'That chat has no reply yet.': 'Chat itu belum punya balasan.',
   'with {0}': 'dengan {0}',
   'Add a note': 'Tambahkan catatan',
   'Add a message': 'Tambahkan pesan',
@@ -1129,7 +1152,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Providers & models': 'Provider & model',
   'What Ramu can do': 'Yang bisa dilakukan Ramu',
   'Usage and limits': 'Pemakaian dan batas',
-  'A provider is close to or at its limit': 'Ada provider yang hampir atau sudah mencapai batasnya',
+  '1 login at its limit': '1 login sudah mencapai batasnya',
+  '{0} logins at their limit': '{0} login sudah mencapai batasnya',
+  '1 login close to its limit': '1 login hampir mencapai batasnya',
+  '{0} logins close to their limit': '{0} login hampir mencapai batasnya',
+  '{0} still has a login with room. Choose it in the model picker to keep working.':
+    '{0} masih punya login dengan sisa kuota. Pilih login itu di pemilih model untuk lanjut bekerja.',
   'Provider logins': 'Login provider',
   'Open accounts': 'Buka akun',
   'Open providers': 'Buka provider',
@@ -2033,6 +2061,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Show sidebar': 'Tampilkan sidebar',
   'Hide sidebar': 'Sembunyikan sidebar',
   'Resize sidebar': 'Ubah ukuran sidebar',
+  'Resize Customize sections': 'Ubah ukuran bagian Kustomisasi',
   'Resize pull request list': 'Ubah ukuran daftar pull request',
   'Workspace tabs': 'Tab workspace',
   'Unsaved changes': 'Perubahan belum disimpan',
@@ -3023,7 +3052,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Most access for its threads': 'Akses maksimal untuk thread-nya',
   'Threads this host’s agents start here never get more access, whatever they ask for.':
     'Thread yang dimulai agent host ini di sini tidak pernah mendapat akses lebih, apa pun permintaannya.',
-  'From {0} on {1}': 'Dari {0} di {1}',
   'Started by an agent on {0}': 'Dimulai oleh agent di {0}',
   'on {0}': 'di {0}',
   'Could not start the threads': 'Tidak bisa memulai thread',
@@ -6551,6 +6579,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Asking…': 'Bertanya…',
   'Can add records': 'Bisa menambah catatan',
   'Copy link': 'Salin tautan',
+  'Copy branch name': 'Salin nama branch',
   'Copy thread': 'Salin thread',
   'Copy chat': 'Salin chat',
   'Thread copied': 'Thread tersalin',
@@ -9328,7 +9357,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Every Friday, update dependencies and open a pull request':
     'Setiap Jumat, perbarui dependensi dan buka pull request',
   'Step {0} login': 'Login langkah {0}',
-  'First available ({0})': 'Yang pertama tersedia ({0})',
   'Title model': 'Model judul',
   'Name threads automatically': 'Namai thread otomatis',
   'Gives each new thread a short title from its first exchange. Off keeps the first message as the title; Suggest a name in Rename still works.':
@@ -12085,8 +12113,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Also: {0}': 'Juga: {0}',
   'Any login, chosen by Ramu': 'Login apa saja, dipilih Ramu',
   'This model is already listed with every login.': 'Model ini sudah ada di daftar untuk setiap login.',
-  'Unavailable login': 'Login tidak tersedia',
-  'Model {0} account': 'Akun model {0}',
   'This login is off or removed, so the row is skipped.':
     'Login ini dimatikan atau sudah dihapus, jadi baris ini dilewati.',
   'Skipped at a limit: Ramu never switches to another subscription on its own.':
@@ -12273,7 +12299,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Show Files': 'Tampilkan File',
   'Ask the agent to resolve': 'Minta agen menyelesaikan',
   'Customize sidebar': 'Atur bilah samping',
-  'Back to threads': 'Kembali ke thread',
   'Customize sidebar…': 'Atur bilah samping…',
   'Sidebar items': 'Item bilah samping',
   'Alt+↑ or Alt+↓ to reorder': 'Alt+↑ atau Alt+↓ untuk mengurutkan',
@@ -12307,4 +12332,21 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Background tasks': 'Tugas latar belakang',
   'Close background tasks': 'Tutup tugas latar belakang',
   'Login: {0}': 'Login: {0}',
+  '1 waiting thread is still on another login.': '1 thread yang menunggu masih memakai login lain.',
+  '{0} waiting threads are still on another login.': '{0} thread yang menunggu masih memakai login lain.',
+  'Change login…': 'Ganti login…',
+  'The chat’s login, else the first in Providers. At a limit only an API key takes over, never another subscription.':
+    'Login chat itu, atau yang pertama di Penyedia. Saat batas tercapai hanya kunci API yang menggantikan, tidak pernah langganan lain.',
+  'At its limit': 'Mencapai batas',
+  'Signed out': 'Sudah keluar',
+  'Removed login': 'Login yang dihapus',
+  'No longer on this host': 'Tidak ada lagi di host ini',
+  'This login is off or removed, so Ramu uses any login.': 'Login ini mati atau dihapus, jadi Ramu memakai login apa saja.',
+  'Use any login': 'Pakai login apa saja',
+  'Model {0} login': 'Login model {0}',
+  '{0} login': 'Login {0}',
+  'New threads start on this model': 'Thread baru dimulai dengan model ini',
+  'Continue on {0} with {1}': 'Lanjut di {0} dengan {1}',
+  'Skipped. Ramu keeps its own order.': 'Dilewati. Ramu memakai urutannya sendiri.',
+  'You can change this later in Settings › Models.': 'Anda bisa mengubahnya nanti di Pengaturan › Model.',
 }

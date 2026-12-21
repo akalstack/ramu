@@ -4,11 +4,14 @@ import { LoaderCircle, Paperclip } from '@/icons'
 import type { PortableTool } from '@ramu/shared/toolSync'
 import type { Attachment } from '@ramu/shared/types'
 import {
+  CHAT_BLOCKS,
+  chatStays,
   CONTINUE_HOSTS,
   prepareTargets,
   startTargets,
   type ContinuationPackage,
   type TargetPlan,
+  type TargetProblem,
 } from '@ramu/shared/continuation'
 import { Button } from '@/components/desktop-button'
 import {
@@ -32,12 +35,16 @@ import { HostModelBar } from './HostModelBar'
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
 const anyHost = invokeOn as unknown as Invoke
 
-const problemText = (problem: ContinuationPackage['problem']) =>
+const problemText = (problem: ContinuationPackage['problem'], chat: boolean) =>
   problem === 'no-remote'
     ? t('This project has no Git remote, so another host has nothing to start from. Add a remote and push first.')
     : problem === 'several-repositories'
       ? t('A multi-repository workspace must already exist on that host. This one has no match there yet.')
-      : t('This thread has no conversation to continue yet.')
+      : problem === 'update-host'
+        ? t('This host runs an older Ramu that cannot continue a chat elsewhere. Update Ramu on it first.')
+        : chat
+          ? t('This chat has no conversation to continue yet.')
+          : t('This thread has no conversation to continue yet.')
 
 const ids = () => ({ key: crypto.randomUUID(), cloneId: crypto.randomUUID() })
 
@@ -118,14 +125,19 @@ function MissingTools({
   )
 }
 
-/** Shows what will travel and what stays, sets the project up where it is missing, and starts after one confirmation. */
+/**
+ * Shows what will travel and what stays, sets the project up where it is missing, and starts after one confirmation. A
+ * chat has no project, so it shows only what stays and what it runs on there.
+ */
 export function ContinueOnHostDialog({
   taskId,
   targetId,
+  chat = false,
   onClose,
 }: {
   taskId: string
   targetId: string
+  chat?: boolean
   onClose: () => void
 }) {
   useLanguage()
@@ -137,7 +149,7 @@ export function ContinueOnHostDialog({
   )
   const [targets, setTargets] = useState([targetId])
   const [pack, setPack] = useState<ContinuationPackage | null>(null)
-  const [plans, setPlans] = useState<Record<string, TargetPlan | { error: string }>>({})
+  const [plans, setPlans] = useState<Record<string, TargetPlan | TargetProblem>>({})
   const [named, setNamed] = useState<Record<string, boolean>>({})
   // A host that would commit as another email is chosen only after Continue anyway.
   const [acknowledged, setAcknowledged] = useState<Record<string, boolean>>({})
@@ -166,7 +178,7 @@ export function ContinueOnHostDialog({
 
   useEffect(() => {
     let live = true
-    void prepareTargets(anyHost, { hostId: host.id, taskId }, key.split(',')).then(
+    void prepareTargets(anyHost, { hostId: host.id, taskId }, key.split(','), chat).then(
       (result) => {
         if (!live) return
         setPack(result.pack)
@@ -177,7 +189,7 @@ export function ContinueOnHostDialog({
     return () => {
       live = false
     }
-  }, [host.id, taskId, key])
+  }, [host.id, taskId, key, chat])
 
   const name = (id: string) => available.find((computer) => computer.id === id)?.name ?? ''
   const repo = pack?.repo
@@ -267,16 +279,27 @@ export function ContinueOnHostDialog({
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
-            {t(
-              'The conversation travels with secrets removed, and can quote code and uncommitted content. Files stay here, and that host may use a different provider account.',
-            )}
+            {chat
+              ? t(
+                  'The conversation travels with secrets removed and goes on there as a chat. This chat stays here, and that host may use a different provider account.',
+                )
+              : t(
+                  'The conversation travels with secrets removed, and can quote code and uncommitted content. Files stay here, and that host may use a different provider account.',
+                )}
           </DialogDescription>
         </DialogHeader>
         {!pack && !error && <p className="text-caption text-muted-foreground">{t('Loading…')}</p>}
         {pack && (
           <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-control">
-            {pack.problem && <li className="text-bad">{problemText(pack.problem)}</li>}
-            {pack.running && <li className="text-bad">{t('Stop this thread first. A running agent cannot move.')}</li>}
+            {pack.problem && <li className="text-bad">{problemText(pack.problem, chat)}</li>}
+            {pack.running && (
+              <li className="text-bad">
+                {chat
+                  ? t('Stop this chat first. A running agent cannot move.')
+                  : t('Stop this thread first. A running agent cannot move.')}
+              </li>
+            )}
+            {pack.chat && chatStays(pack.chat).map(({ text, values }) => <li key={text}>{t(text, values)}</li>)}
             {repo && (
               <li>
                 {repo.pushed
@@ -295,7 +318,7 @@ export function ContinueOnHostDialog({
             {pack.queued > 0 && <li>{t('{0} queued messages stay here', { 0: pack.queued })}</li>}
           </ul>
         )}
-        {pack?.repo &&
+        {(pack?.repo || (pack?.chat && !pack.problem)) &&
           targets.map((id) => {
             const plan = plans[id]
             const outcome = outcomes[id]
@@ -307,10 +330,12 @@ export function ContinueOnHostDialog({
                 ) : !plan ? (
                   <p className="m-0 text-muted-foreground">{t('Loading…')}</p>
                 ) : 'error' in plan ? (
-                  <p className="m-0 text-bad">{plan.error}</p>
+                  <p className="m-0 text-bad">
+                    {plan.blocked ? t(CHAT_BLOCKS[plan.blocked], { 0: name(id) }) : plan.error}
+                  </p>
                 ) : (
                   <>
-                    {plan.match?.by === 'name' && !named[id] ? (
+                    {!repo ? null : plan.match?.by === 'name' && !named[id] ? (
                       <p className="m-0 flex flex-wrap items-center gap-2">
                         {t('{0} has the same name but a different remote.', { 0: plan.match.name })}
                         <Button variant="secondary" size="xs" onClick={() => setNamed({ ...named, [id]: true })}>
@@ -323,7 +348,7 @@ export function ContinueOnHostDialog({
                       <p className="m-0 flex flex-wrap items-center gap-2">
                         {t('Set up on {0}: clones {1} into {2}', {
                           0: name(id),
-                          1: pack.repo!.repoName,
+                          1: repo.repoName,
                           2: plan.parent,
                         })}
                         <Button

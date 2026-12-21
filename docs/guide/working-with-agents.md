@@ -6,7 +6,7 @@ How a thread's agent works, how to bring in other models, and how work spreads a
 
 Pick another model while a turn runs and Ramu waits five seconds (**Apply now** or **Cancel**). Idle threads switch at once. When the new model can't resume the old session, Ramu hands it the conversation so far (a **Context handoff**). A change the provider can't take leaves the current model running.
 
-To change the model, effort and login of a chat and the threads under it, open the chat's menu (on the desktop, right-click the chat in the sidebar or open **More actions** in its header; on the phone, long-press the chat or open **Chat details**) and choose **Change model for this chat and its threads…**. In **Select** mode, **Change model…** does the same for the chats and threads you picked. Only threads that are not done are covered: done and archived ones are left out of the list and stay on the model they finished with, while a thread under a done one is still listed. When you picked done threads in **Select** mode, a line says how many were left out.
+To change the model, effort and login of a chat and the threads under it, open the chat's menu (on the desktop, right-click the chat in the sidebar or click its title; on the phone, long-press the chat or open **Chat details**) and choose **Change model for this chat and its threads…**. In **Select** mode, **Change model…** does the same for the chats and threads you picked. Only threads that are not done are covered: done and archived ones are left out of the list and stay on the model they finished with, while a thread under a done one is still listed. When you picked done threads in **Select** mode, a line says how many were left out.
 
 - Each chat and thread has its own row, with its state and its own model, effort and login picker, starting from what it runs now. Threads an agent started on another model or login keep theirs unless you change their row.
 - **Set all to** fills every ticked row with one model, effort and login (**Fill this group** does it for one project); you can still change any row after. Only rows whose choice changed are applied; the rest show **No change**.
@@ -261,7 +261,16 @@ A thread marked done leaves the open threads and moves to **Done**, newest first
 
 A thread you stopped, or whose queue you paused, is treated the same way until you send it a message or resume it: what other threads send it, reports from threads it started, and what Ramu notices by itself (failing checks, review comments, a site that answers again, a command that ended) wait in its paused queue instead of starting a turn. What you send it yourself still reaches it. An archived thread keeps messages and reports from other threads the same way, and nothing Ramu noticed by itself. A failed call's row says a refusal by Ramu's own tools in plain words, such as **Goal is paused; only you can resume it**; open the row for what the tool returned.
 
-A chat's or thread's menu (right-click on the desktop, long-press on the phone, or **⋯** in its header) lists the same actions in the same order on both. A chat has **Rename…**, **Pin**, **Schedule a message…**, **Copy link**, **Clear chat…**, **Archive** and **Delete…**. A thread has no **Clear chat…**, and adds **Pull requests…** (when it works in a repository), **Follow in chat…**, **Mark done** (**Reopen** once done) and **Report a problem…**; on the desktop a thread in a workspace tab also has **Rename workspace…** and **Close workspace**. An archived chat or thread offers **Unarchive** and **Delete…**. A chat app's conversation stays while the app is linked, so it can be cleared but not archived or deleted.
+A chat's or thread's menu is the same wherever you open it: on the desktop, right-click its row, use the row's **⋯**, press the context-menu key or Shift+F10 on it, or click its title; on the phone, long-press it or use **⋯** in its header. From top to bottom:
+
+- **Rename…**, **Rename workspace…** (a thread in its own worktree, on the desktop), **Pin** and **Copy** (the conversation, a link to it, its branch name).
+- **Continue** in a new chat or thread or on another host, and **Merge back** for a fork.
+- **Find in conversation**, **Show tool calls** or **Hide tool calls**, **Agents** and **Aside**. From a row, these open the thread first.
+- **Change model for this chat and its threads…** (a chat), **Pull requests…** (a thread that works in a repository), **Schedule a message…**, **Follow in chat…** and **Report a problem…** (a thread).
+- **Mark done** (**Reopen** once done; a thread), **Archive**, **Stop thread** and **Stop all started threads**, and on the desktop **Close workspace** or **Close tab** while it is open in a tab.
+- **Clear chat…** (a chat) and **Delete…**.
+
+An entry that doesn't apply is left out. An archived chat or thread offers **Unarchive** and **Delete…**, with what only reads it on the desktop. A chat app's conversation stays while the app is linked, so it can be cleared but not archived or deleted. A view-only device can copy, find and read. On the phone, continuing, finding and tool calls are on the thread's own screen.
 
 On the phone, long-press a thread and choose **Select**, then tap more threads. The header marks them done, archives or deletes them, and **×** cancels. Deleting several at once keeps any thread with a background command for its own review.
 
@@ -315,13 +324,13 @@ Agents see the same figures with `storage_status` and free space with `storage_f
 
 **Settings → Projects** (or **Manage projects** in the command menu) lists every project on every linked host, grouped by host with this one first. Each row shows the project's folder, its repositories (named when there are several), how many threads are open in it, and the other names and description agents see when they choose where to work. **Folder missing** marks a project whose folder isn't there now, such as a drive that isn't mounted. A host that isn't connected shows its projects as last seen, dimmed and read only.
 
-Each host has **Add project…** (an existing folder, as from the project switcher) and **New project…** (a name, what you want to build, and where its folder goes; the agent scaffolds it and starts the first thread). Each project's **⋯** has the same entries as its menu beside the project switcher, plus:
+Each host has **Add project…** (an existing folder, as from the project switcher) and **New project…** (a name, what you want to build, and where its folder goes; the agent scaffolds it and starts the first thread). A project's menu is the same on its **⋯** here, on the **⋯** in the title bar, and on its group in the sidebar's **Threads** list (the **⋯** beside **+**, or a right-click). Besides opening the project, starting a thread in it and showing its files:
 
 - **Show its threads** opens the **Threads** list filtered to that project and host.
-- **Manage actions…** shows, hides, orders and edits the project's window bar actions.
+- **Saved commands…** shows, hides, orders and edits the project's window bar actions.
 - **Move up** and **Move down** change the host's project order, which the project switcher and the phone follow.
 
-**Rename**, **Names for Auto…** (other names and a description), the identity, **Connect a repository…**, **Reveal in Finder** (this computer's projects) and **Archive threads** work as they do from the project's menu. Defaults for checkouts, branch names and commits are in **Settings → Git**, and a project's `ramu.json` can set its own along with its test and build commands ([Repository settings](configuration.md#repository-settings)). Project rules are in **Settings → Permissions**.
+**Rename**, **Names for Auto…** (other names and a description), the identity, **Connect a repository…**, **Reveal in Finder** (this computer's projects) and **Archive threads** are there too. Defaults for checkouts, branch names and commits are in **Settings → Git**, and a project's `ramu.json` can set its own along with its test and build commands ([Repository settings](configuration.md#repository-settings)). Project rules are in **Settings → Permissions**.
 
 ### Project icons
 
@@ -372,6 +381,19 @@ The fork nests under its thread in the list and its header says **From ‹title�
 **Continue on ‹host›** (thread menu) copies a stopped thread to another connected host, or up to four with **Also on**. The sheet shows the branch it starts from, what stays behind (uncommitted files, unpushed commits), the project there, and the model and access it runs with, starting from that host's own default model and **Default access** (**Settings → Permissions** there); the access menu beside the model picks another for this thread. The model picker under each host (**Change model** on the phone) offers that host's own models, as the message box does, and the sheet takes a message with files or images attached for the thread's first message. It matches the project by Git remote, or clones it there. **Change…** picks the folder the clone goes in. The conversation travels with secrets removed, and the checkout's files never do; only files you attach go with it. Connectors, skills and MCP servers the thread used (servers it called, skills it opened) that the other host lacks are listed as **Not on ‹host›**, and **Install there** sends them for review on that host ([On your other hosts](connectors.md#on-your-other-hosts)). Both threads stay linked, and **Bring back result** queues the other thread's latest reply in the original.
 
 Hosts whose platform or name the request mentions (such as "mac" or "gpu" for a host named GPU box) are listed first.
+
+### Continue a chat
+
+A chat's menu has the same entry, and the chat arrives as a chat, listed under **Chats** on the other host. A chat has no project, so there is no branch or clone to choose. The sheet shows the model and access it runs with there, takes a first message with attachments, and says what stays on this host:
+
+- **Threads it started** stay and keep reporting to the original chat. When some are still running, the sheet says how many. Continuing never stops or moves them.
+- **Files** in the chat's own folder stay. Attach the ones the chat needs there.
+- **Routines** that report to the chat keep reporting to the original.
+- **Connectors, skills and MCP servers** it used that the other host lacks are listed with **Install there**, as for a thread.
+
+The original chat stays where it is and is not archived. Both link to each other, and **Bring back result** queues the latest reply from there in the original. Like a thread, a chat that is working has to be stopped first. A conversation in a linked chat app goes on as a chat in Ramu, while the app's messages keep coming to the original.
+
+A host where **Chat in Ramu** is off, or whose Ramu is too old to take a chat, shows as unavailable with the reason. A chat has no Git checkpoint, so unlike a thread it can't continue while its own host is offline.
 
 ### When the thread's host is offline
 

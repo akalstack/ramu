@@ -38,7 +38,9 @@ A login shows by its sign-in email, or as Main login or Login 2 where there is n
 
 When a thread hits a limit, Ramu moves it on its own only to a login that uses an API key, then to the next model in your fallback list. It never switches to another subscription login by itself: plan limits are for one person's use, and stacking subscriptions to get around them can break the provider's terms. You can still pick any login yourself. When the original login has room again, the thread switches back. A provider or login turned off is never used.
 
-A row of **Provider fallback** can name one of these logins; see [Usage limits and fallback](working-with-agents.md#usage-limits-and-fallback).
+Wherever a model is set up (model presets and the default model, **Provider fallback**, models for started threads, background and upkeep models, the advisor, the review model, routines and [Getting started](getting-started.md)), a provider with several logins shows the same **Login** picker. It starts on **Any login, chosen by Ramu**: work that belongs to a chat keeps the chat's login, anything else starts on the first login in your order, and at a limit only an API-key login takes over. Below it, each login shows its room, **At its limit until …**, **Signed out** or **Off**. A chosen login that was turned off or removed says so, with **Use any login** beside it. With one login there is no picker. For rows of the fallback order, see also [Usage limits and fallback](working-with-agents.md#usage-limits-and-fallback).
+
+Ramu's own short work, such as thread titles and commit messages, follows the same rule and never moves to another subscription login at a limit.
 
 To switch login, open the model menu under the message box: the **Account** row shows each login's label and how much room it has, and the thread moves over with its conversation. To change the login or model of a chat and the threads under it that are not done at once, each row on its own or all to one choice, use **Change model for this chat and its threads…** from the chat's menu (or **Change model…** in **Select** mode); see [Changing the model](working-with-agents.md#changing-the-model).
 

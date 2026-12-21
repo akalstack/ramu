@@ -58,7 +58,6 @@ it('is one column: name and Search, New, the places, More, the threads, then the
   ].map((part) => html.indexOf(part))
   expect(order.every((at, index) => at > (order[index - 1] ?? -1))).toBe(true)
   expect(html).not.toContain('data-place="artifacts"')
-  expect(html).not.toContain('Back to threads')
 })
 
 it('starts a chat from the New row while chats are on', () => {
@@ -73,11 +72,11 @@ it('counts what waits on the person on its rows, and marks the place on screen',
   expect(html).toMatch(/aria-current="true"[^>]*data-place="needs-you"|data-place="needs-you"[^>]*aria-current="true"/)
 })
 
-it('puts Customize’s own list where the threads are, under a way back', () => {
+it('stays as it is in Customize: the same rows and threads, with Customize selected', () => {
   const html = render('customize')
-  expect(html.indexOf('Back to threads')).toBeGreaterThan(html.indexOf('aria-label="More"'))
-  // The threads stay mounted, hidden, so their filter and scroll survive.
-  expect(html).toContain('data-threads')
+  expect(html).toMatch(/aria-current="true"[^>]*data-place="customize"|data-place="customize"[^>]*aria-current="true"/)
+  const unmarked = (markup: string) => markup.replace(/ (class|aria-current)="[^"]*"/g, '')
+  expect(unmarked(html)).toBe(unmarked(render('threads')))
 })
 
 it('shows the rows the person chose, skipping what it cannot read', () => {
