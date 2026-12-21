@@ -380,6 +380,9 @@ export function AgentTaskPanel({
       </header>
       {!task ? (
         <div className={`${PANEL_BODY_CLASS} agent-panel-list gap-0.5 pt-2`}>
+          {!tasks.length && (
+            <p className="m-0 px-3 py-2 text-caption text-muted-foreground">{translate('No agents yet')}</p>
+          )}
           <AgentRoster
             tasks={tasks}
             live={live}

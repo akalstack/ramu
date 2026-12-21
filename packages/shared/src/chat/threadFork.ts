@@ -10,6 +10,16 @@ export const FORK_GROUP = 'fork:'
 export const forkedFrom = (origin: Pick<ThreadOrigin, 'groupId'> | null | undefined): boolean =>
   !!origin?.groupId.startsWith(FORK_GROUP)
 
+/** The thread on the same host that a fork came from, which Merge back sends its outcome to; null for any other thread. */
+export function mergeTarget(
+  task: Pick<Task, 'startedFrom'> | null | undefined,
+  titleOf: (taskId: string) => string | undefined,
+): { taskId: string; title: string } | null {
+  const origin = task?.startedFrom
+  if (!origin?.taskId || origin.host || !forkedFrom(origin)) return null
+  return { taskId: origin.taskId, title: titleOf(origin.taskId) ?? origin.title ?? '' }
+}
+
 /** How much of the conversation a fork's brief carries: about 6,000 tokens. */
 export const FORK_BRIEF_LIMIT = 24_000
 /** The reply a fork starts from, and the person's first message, each keep this much. */
