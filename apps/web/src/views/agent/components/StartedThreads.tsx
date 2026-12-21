@@ -26,6 +26,7 @@ import {
 } from '@/icons'
 import { messageSender, senderLabel } from '@ramu/shared/chat/messageSender'
 import { IncomingMessage, isLongMessage } from '../../../chat/IncomingMessage'
+import { continuedFrom } from '@ramu/shared/continuation'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import {
   REPORT_ASK_LABELS,
@@ -65,6 +66,8 @@ import { ChatMarkdownImage } from '../../../chat/ChatImage'
 import { t, useLanguage } from '../../../i18n'
 import { useWorkspace } from '../../../workspace/workspace'
 import { useHost } from '../../../workspace/HostProvider'
+import { useHostSelection } from '../../../workspace/HostSelection'
+import { useComputers } from '../../../workspace/computers'
 import { openChannelPerson } from '../../../connectors/ChannelPeople'
 import { openCreatePullRequest } from '../../../git/CreatePullRequestHost'
 import { useHostWriteAccess } from '../../../composer/useHostWriteAccess'
@@ -92,13 +95,33 @@ export function ThreadOriginChip({ taskId }: { taskId: string | undefined }) {
   useLanguage()
   const ws = useWorkspace()
   const origin = ws.tasks.find((task) => task.id === taskId)?.startedFrom
+  const from = continuedFrom(origin)
+  const computers = useComputers()?.computers
+  const { select } = useHostSelection()
   if (!origin) return null
+  // One the person continued here opens its original, on a host this device knows.
+  const original = from && computers?.find((computer) => computer.id === from.hostId || computer.hostId === from.hostId)
+  if (from && original)
+    return (
+      <Button
+        variant="ghost"
+        size="sm"
+        className={`${GHOST_TEXT_BUTTON_CLASS} header-fit max-w-[260px]`}
+        title={threadOriginLabel(origin, t)}
+        onClick={() => select(original.id, { kind: 'task', taskId: from.taskId })}
+      >
+        <GitFork size={13} aria-hidden="true" />
+        <span className="min-w-0 truncate">
+          {t('From {0} on {1}', { '0': origin.title ?? t('another thread'), '1': origin.host ?? original.name })}
+        </span>
+      </Button>
+    )
   // A thread another host's agent started cannot be opened from here: it names that host and its thread there.
   if (origin.host)
     return (
       <span
         className="header-fit inline-flex max-w-[260px] items-center gap-1 text-caption text-muted-foreground"
-        title={t('Started by an agent on {0}', { '0': origin.host })}
+        title={threadOriginLabel(origin, t)}
       >
         <GitFork size={13} aria-hidden="true" />
         <span className="min-w-0 truncate">

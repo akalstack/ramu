@@ -343,6 +343,29 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Use {0}': 'Pakai {0}',
   'Set up on {0}: clones {1} into {2}': 'Siapkan di {0}: clone {1} ke {2}',
   'Runs {0} with {1}': 'Menjalankan {0} dengan {1}',
+  'The conversation travels with secrets removed and goes on there as a chat. This chat stays here, and that host may use a different provider account.':
+    'Percakapan ikut dikirim tanpa rahasia dan berlanjut di sana sebagai chat. Chat ini tetap di sini, dan host itu mungkin memakai akun provider lain.',
+  'This chat has no conversation to continue yet.': 'Chat ini belum punya percakapan untuk dilanjutkan.',
+  'This host runs an older Ramu that cannot continue a chat elsewhere. Update Ramu on it first.':
+    'Host ini menjalankan Ramu versi lama yang tidak bisa melanjutkan chat di tempat lain. Perbarui Ramu di host ini dulu.',
+  'Stop this chat first. A running agent cannot move.':
+    'Hentikan chat ini dulu. Agent yang sedang berjalan tidak bisa dipindah.',
+  'Unavailable: chats are turned off on {0}. Turn on Chat in Ramu there, under Settings → Chat apps, first.':
+    'Tidak tersedia: chat dimatikan di {0}. Nyalakan dulu Obrolan di Ramu di sana, di Pengaturan → Aplikasi chat.',
+  'Unavailable: {0} runs an older Ramu that cannot take a chat. Update Ramu there first.':
+    'Tidak tersedia: {0} menjalankan Ramu versi lama yang tidak bisa menerima chat. Perbarui Ramu di sana dulu.',
+  '1 thread it started is still running. It keeps running here and reports to this chat.':
+    '1 thread yang dimulainya masih berjalan. Thread itu tetap berjalan di sini dan melapor ke chat ini.',
+  '{0} threads it started are still running. They keep running here and report to this chat.':
+    '{0} thread yang dimulainya masih berjalan. Semuanya tetap berjalan di sini dan melapor ke chat ini.',
+  'Files in this chat’s own folder stay here. Attach any the chat needs there.':
+    'File di folder chat ini tetap di sini. Lampirkan yang dibutuhkan chat di sana.',
+  'Routines that report to this chat stay here: {0}': 'Rutinitas yang melapor ke chat ini tetap di sini: {0}',
+  'Messages from {0} keep coming to this chat. There it goes on as a chat in Ramu.':
+    'Pesan dari {0} tetap masuk ke chat ini. Di sana percakapan berlanjut sebagai chat di Ramu.',
+  'That chat has no agent.': 'Chat itu belum punya agent.',
+  'That chat is still working.': 'Chat itu masih bekerja.',
+  'That chat has no reply yet.': 'Chat itu belum punya balasan.',
   'with {0}': 'dengan {0}',
   'Add a note': 'Tambahkan catatan',
   'Add a message': 'Tambahkan pesan',

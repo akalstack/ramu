@@ -26,6 +26,8 @@ import { modelLabel } from '@ramu/shared/providers/modelLabel'
 import {
   continuationGroup,
   matchProject,
+  type ChatLeftBehind,
+  type ContinuationChatStart,
   type ContinuationPackage,
   type ContinuationRepo,
   type ContinuationStart,
@@ -94,7 +96,7 @@ import { askedMessage } from '@ramu/shared/chat/visibleMessage'
 import { threadLinkTaskId } from '@ramu/shared/chat/chatReferences'
 import { linkChips } from '@ramu/shared/chat/linkChips'
 import { isHelperThread, isReadOnlyThread, markHelper, markReadOnly, refuseInHelper } from '../agent/readOnlyThreads'
-import { isConversationThread } from '../workspace/channelThreads'
+import { conversationApp, isConversationThread, markInAppChat } from '../workspace/channelThreads'
 import { ADVISOR_TOOL_DESCRIPTION, ASK_MODEL_TOOL_DESCRIPTION, advisorBrief } from '../agent/advisor'
 import { remoteThreadId, type RemoteRequest, type RemoteStatus, type RemoteThreads } from './remoteThreads'
 import type { DeviceInfo } from '../remote/devices'
@@ -449,6 +451,8 @@ interface Planned extends ThreadRequest {
   routing?: StartRouting
   /** A fork that starts on the provider's own session when its first start runs where the reply was written. */
   fork?: NativeFork
+  /** Starts as one of the person's chats in the app, listed under Chats, rather than as a thread. */
+  chat?: true
 }
 
 export interface StartOptions {
@@ -1492,6 +1496,12 @@ export class ThreadService {
    * them working. Threads started with reportBack false are not linked to it, so they go on as the person's own work.
    */
   async stopChildren(taskId: string): Promise<{ stopped: number }> {
+    const children = this.startedUnder(taskId)
+    return children.length ? this.stopStarted(children, false) : { stopped: 0 }
+  }
+
+  /** The threads this one started, and theirs, on this host. */
+  private startedUnder(taskId: string): string[] {
     const children: string[] = []
     const queue = [taskId]
     while (queue.length) {
@@ -1504,8 +1514,29 @@ export class ThreadService {
           queue.push(id)
         }
     }
-    return children.length ? this.stopStarted(children, false) : { stopped: 0 }
+    return children
   }
+
+  /** What stays here when a chat goes on on another host, for the person to read before it does. */
+  private chatLeftBehind(taskId: string): ChatLeftBehind {
+    const folder = this.workspace.existingThreadFolder(taskId)
+    const app = conversationApp(this.db, taskId)
+    const working = this.startedUnder(taskId).filter((id) => {
+      const session = this.latestSession(id)
+      return session
+        ? ['starting', 'running', 'needs-input'].includes(session.state)
+        : !!this.parkedStart(id) && this.wantsRoom(id)
+    })
+    return {
+      files: !!folder && readdirSync(folder).length > 0,
+      threads: working.length + (this.remote?.workingFor(taskId) ?? 0),
+      routines: this.routinesInto(taskId),
+      ...(app ? { app } : {}),
+    }
+  }
+
+  /** The names of the routines whose runs go into a thread, by the host's own list. */
+  routinesInto: (taskId: string) => string[] = () => []
 
   /** The person changes a parked thread's brief, or the model, effort and access its agent starts with. */
   editParked(taskId: string, edit: { prompt?: string; settings?: AgentSettings }, byPerson = false): ParkedThread {
@@ -4140,7 +4171,10 @@ With continue (the default), a thread with no project moves into this project wh
       .all()
       .filter((entry) => entry.taskId === taskId && !entry.parentId)
       .at(-1)
+    const chat =
+      task.projectId === NO_PROJECT && isConversationThread(this.db, taskId) ? this.chatLeftBehind(taskId) : null
     const base = {
+      ...(chat ? { chat } : {}),
       title: task.title,
       queued: session ? this.agents.queued(session.id).length : 0,
       gitEmail: this.gitEmail({ projectId: task.projectId }),
@@ -4170,6 +4204,8 @@ With continue (the default), a thread with no project moves into this project wh
     )
     const running = ['starting', 'running', 'needs-input'].includes(session.state)
     const shared = { ...base, running, prompt, settings: session.settings }
+    // A device from before chats could go on elsewhere reads this as a refusal; a newer one reads `chat`.
+    if (chat) return { ...shared, repo: null, problem: 'no-remote' }
     const bindings = this.workspace.listBindings(taskId)
     if (bindings.length !== 1) {
       const problem = bindings.length ? 'several-repositories' : 'no-remote'
@@ -4199,6 +4235,18 @@ With continue (the default), a thread with no project moves into this project wh
           ? { projectId: match.projectId }
           : { folder: join(parent, repo.repoName), remote: repo.remoteUrl },
       ),
+    }
+  }
+
+  /** What this host would do with a chat continued here: the model and access it would run with, or why it cannot. */
+  async prepareChat(): Promise<{ settings: AgentSettings; blocked?: 'chats-off' }> {
+    const { defaultAccess, inAppChat } = (await this.invoke('settings.app.get', [])) as Pick<
+      AppPreferences,
+      'defaultAccess' | 'inAppChat'
+    >
+    return {
+      settings: await this.defaultSettings(defaultAccess),
+      ...(inAppChat === false ? { blocked: 'chats-off' as const } : {}),
     }
   }
 
@@ -4504,6 +4552,51 @@ With continue (the default), a thread with no project moves into this project wh
       },
     )
     if (!started) throw new Error('That host could not start the thread.')
+    return started
+  }
+
+  /**
+   * Starts a chat a person sent here from another host, as a chat of this host. Never as a thread: with chats off it is
+   * refused, and a start that fails leaves nothing behind, since a chat exists only with its first message.
+   */
+  async continueChatHere(start: ContinuationChatStart): Promise<StartedThread> {
+    if ((await this.prepareChat()).blocked) throw new Error('Chats are turned off on this host.')
+    const host = clipText(start.from.hostName, 80)
+    const groupId = continuationGroup(start.from.hostId, start.from.taskId, start.key)
+    const [started] = await this.start(
+      [
+        {
+          prompt: [
+            start.prompt,
+            `This chat continues here from ${host}. The files in its folder, the threads it started and the routines that report to it stay on ${host}, and those threads keep reporting to the original chat there.`,
+            ...(start.note ? [`The person added: ${start.note}`] : []),
+          ].join('\n\n'),
+          title: start.from.title,
+          projectId: NO_PROJECT,
+          projectName: 'No project',
+          mode: 'current',
+          chat: true,
+          ...(start.attachments?.length ? { attachments: start.attachments } : {}),
+        },
+      ],
+      {
+        source: null,
+        groupId,
+        sourceHost: { deviceId: '', name: host, thread: clipText(start.from.title, 200) },
+        personsBrief: true,
+        settings: await this.continuationSettings(start.settings),
+        depth: 0,
+      },
+    )
+    if (!started?.taskId || started.error) {
+      if (started?.taskId) {
+        await this.invoke('tasks.delete', [started.taskId, false]).catch(() => {})
+        // Trying again with the same key makes a new chat instead of looking for the deleted one.
+        this.db.prepare('DELETE FROM app_state WHERE key = ?').run(`task-request:thread-start:${groupId}:0`)
+      }
+      throw new Error(started?.error ?? 'That host could not start the chat.')
+    }
+    this.changed()
     return started
   }
 
@@ -5767,6 +5860,8 @@ With continue (the default), a thread with no project moves into this project wh
           options.sourceHost?.name ?? null,
           options.sourceHost?.thread ?? options.sourceTitle ?? null,
         )
+      // Before its agent starts, which reads what kind of thread it works in.
+      if (entry.chat) markInAppChat(this.db, task.id, 'Chat')
       try {
         // A title the agent or the person chose is the thread's name; only untitled threads get a generated one.
         if (entry.title?.trim()) await this.invoke('tasks.rename', [task.id, title])

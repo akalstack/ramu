@@ -2949,6 +2949,7 @@ threads.readPullRequest = async (taskId) => {
   }
 }
 threads.releaseWorktree = (taskId) => releaseThreadWorktrees(taskId, false)
+threads.routinesInto = (taskId) => routines.namesInto(taskId)
 threads.deliveries = {
   delivered: (taskId) => {
     if (lifecycleFacts.read(taskId)?.delivered) return true

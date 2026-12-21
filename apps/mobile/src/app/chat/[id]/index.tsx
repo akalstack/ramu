@@ -9,7 +9,7 @@ import { summaryAliases, turnTopRow } from '../../../runtime/turnTop'
 import { heldBehind, outboxAsQueued, outboxDelivered, sentId, visibleText } from '../../../runtime/transcript'
 import { createRowVisibility } from '../../../runtime/rowVisibility'
 import { goBackOrHome, type ThreadArrival } from '../../../runtime/navigation'
-import { rankHosts } from '@ramu/shared/continuation'
+import { continuedFrom, rankHosts } from '@ramu/shared/continuation'
 import { ThreadInfoSheet } from '../../../components/ThreadInfo'
 import { ConversationLoading, ConversationState } from '../../../components/ConversationState'
 import { ChatStartView } from '../../../components/ChatStartView'
@@ -1712,6 +1712,11 @@ function ChatView({
     continue: { title: tr('Continue'), icon: 'arrow.triangle.branch' },
     more: { title: tr('Tools'), icon: 'wrench.and.screwdriver' },
   }
+  // One the person continued here links to its original, on a host this phone knows.
+  const continuedFromThread = continuedFrom(chat.startedFrom)
+  const continuedOn =
+    continuedFromThread &&
+    store.computers.find((pc) => pc.id === continuedFromThread.hostId || pc.hostId === continuedFromThread.hostId)?.id
   const lastRequest = chat.items.findLast((item) => item.kind === 'user')
   const otherHosts = rankHosts(
     shown.computers.filter((pc) => pc.id !== chat.computerId && pc.status === 'online'),
@@ -2915,13 +2920,19 @@ function ChatView({
                 router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(chat.computerId, taskId) } })
               }
               onOrigin={
-                chat.startedFrom?.taskId
+                continuedOn && continuedFromThread
                   ? () =>
                       router.push({
                         pathname: '/chat/[id]',
-                        params: { id: store.resolveChat(chat.computerId, chat.startedFrom!.taskId!) },
+                        params: { id: store.resolveChat(continuedOn, continuedFromThread.taskId) },
                       })
-                  : undefined
+                  : chat.startedFrom?.taskId
+                    ? () =>
+                        router.push({
+                          pathname: '/chat/[id]',
+                          params: { id: store.resolveChat(chat.computerId, chat.startedFrom!.taskId!) },
+                        })
+                    : undefined
               }
             />
           ) : null}

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { IN_APP_CHAT_ID } from '@ramu/shared/chat/conversations'
 import type { TaskChannel } from '@ramu/shared/types'
 import type { Db } from '../db'
@@ -52,6 +53,26 @@ export function markConversationThread(
   put(db, conversationThreadKey(taskId), place)
   put(db, placeKey(place), taskId)
   if (kept) keepThread(db, taskId)
+}
+
+/** Makes `taskId` one of the person's chats in the app. A chat already marked keeps its place. */
+export function markInAppChat(db: Db, taskId: string, name: string): void {
+  if (isInAppChat(db, taskId)) return
+  markConversationThread(
+    db,
+    taskId,
+    { id: IN_APP_CHAT_ID, name, inApp: true },
+    { channelId: IN_APP_CHAT_ID, conversationId: randomUUID(), thread: '' },
+    false,
+  )
+}
+
+/** The linked chat app a conversation's thread belongs to, by name; null for a chat in the app or any other thread. */
+export function conversationApp(db: Db, taskId: string): string | null {
+  if (!isConversationThread(db, taskId) || isInAppChat(db, taskId)) return null
+  const row = db.prepare('SELECT value FROM app_state WHERE key = ?').get(channelThreadKey(taskId)) as
+    { value: string } | undefined
+  return row ? (JSON.parse(row.value) as TaskChannel).name : null
 }
 
 /** Keeps the owner's direct-message thread, also one made before threads were kept. */

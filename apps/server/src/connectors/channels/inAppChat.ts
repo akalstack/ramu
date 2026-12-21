@@ -1,10 +1,8 @@
-import { randomUUID } from 'node:crypto'
-import { IN_APP_CHAT_ID } from '@ramu/shared/chat/conversations'
 import { translate, type Language } from '@ramu/shared/i18n'
 import { NO_PROJECT } from '@ramu/shared/types'
 import type { Db } from '../../db'
 import type { Workspace } from '../../workspace/workspace'
-import { markConversationThread, openInAppChats } from '../../workspace/channelThreads'
+import { markInAppChat, openInAppChats } from '../../workspace/channelThreads'
 
 /**
  * Chat in Ramu, on unless the person turns it off: the person's chats with Ramu inside the app. Each is a conversation's long-lived thread with no project,
@@ -42,11 +40,17 @@ export class InAppChat {
 
   /**
    * A chat to start: one the person opened and never wrote in, so starting again does not pile up empty chats, or a new
-   * one beside the others. Its first message starts its agent.
+   * one beside the others. Its first message starts its agent. One arriving from another host has a link before its
+   * agent, and is never handed out.
    */
   start(): Promise<string> {
     const unused = openInAppChats(this.db).find(
-      (taskId) => !this.db.prepare('SELECT 1 FROM agent_sessions WHERE task_id = ? LIMIT 1').get(taskId),
+      (taskId) =>
+        !this.db
+          .prepare(
+            'SELECT 1 FROM agent_sessions WHERE task_id = ? UNION SELECT 1 FROM thread_links WHERE target_task_id = ? LIMIT 1',
+          )
+          .get(taskId, taskId),
     )
     if (unused) return Promise.resolve(unused)
     this.making ??= this.create().finally(() => {
@@ -62,13 +66,7 @@ export class InAppChat {
       title: translate(this.language(), 'New chat'),
       mode: 'current',
     })
-    markConversationThread(
-      this.db,
-      task.id,
-      { id: IN_APP_CHAT_ID, name: translate(this.language(), 'Chat'), inApp: true },
-      { channelId: IN_APP_CHAT_ID, conversationId: randomUUID(), thread: '' },
-      false,
-    )
+    markInAppChat(this.db, task.id, translate(this.language(), 'Chat'))
     this.changed()
     return task.id
   }

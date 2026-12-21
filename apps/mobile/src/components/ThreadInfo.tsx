@@ -1,3 +1,4 @@
+import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import { loginDecided } from '@ramu/shared/chat/threadSettings'
 import { severalLogins } from '@ramu/shared/providers/accountLabel'
 import {
@@ -228,9 +229,7 @@ export function ThreadInfoSheet({
             ? row(
                 GitFork,
                 chat.startedFrom.title ?? say('another thread'),
-                chat.startedFrom.host
-                  ? say('Started by an agent on {0}', { 0: chat.startedFrom.host })
-                  : say('Started from'),
+                chat.startedFrom.host ? threadOriginLabel(chat.startedFrom, say) : say('Started from'),
                 then(onOrigin),
               )
             : null}

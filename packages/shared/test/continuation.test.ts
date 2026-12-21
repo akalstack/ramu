@@ -1,6 +1,9 @@
-import { expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { translate } from '../src/i18n'
 import {
   broughtBack,
+  CHAT_BLOCKS,
+  chatStays,
   checkpointBrief,
   continuable,
   type CheckpointCopy,
@@ -9,9 +12,11 @@ import {
   continueOnHost,
   latestReply,
   matchProject,
+  prepareTargets,
   rankHosts,
   startTargets,
   remoteKey,
+  type TargetPlan,
 } from '../src/continuation'
 
 it('treats SSH and HTTPS forms of a remote as one repository', () => {
@@ -43,7 +48,8 @@ it('brings back the last visible reply, not a helper’s', () => {
     { event: { kind: 'text', text: 'helper', agentId: 'x' } },
   ] as never
   expect(latestReply(events)).toBe('second')
-  expect(broughtBack('vps', 'done')).toContain('vps')
+  expect(broughtBack('vps', 'done')).toContain('continued thread on vps')
+  expect(broughtBack('vps', 'done', true)).not.toMatch(/thread|checkout/)
 })
 
 const start = {
@@ -174,6 +180,87 @@ it('stores attached files on each target and starts there with the model picked 
       expect.objectContaining({ attachments: ['vps-file'], settings: expect.objectContaining({ model: 'gpt-5.4' }) }),
     ],
   ])
+})
+
+describe('a chat', () => {
+  const pack = {
+    title: 'Trip',
+    running: false,
+    prompt: 'go',
+    settings: {} as never,
+    queued: 0,
+    repo: null,
+    problem: 'no-remote' as const,
+    chat: { files: false, threads: 0, routines: [] },
+  }
+  const settings = { provider: 'codex', model: 'gpt-5.5', access: 'auto' } as never
+
+  it('starts as a chat with no repository step, and labels the original', async () => {
+    const invoke = vi.fn(async (_host: string, method: string, ..._args: unknown[]) =>
+      method === 'threads.continuationPackage'
+        ? pack
+        : method === 'threads.prepareChat'
+          ? { settings }
+          : { taskId: 'there' },
+    )
+    const read = await prepareTargets(invoke, { hostId: 'a', taskId: 't' }, ['b'], true)
+    expect(read.pack.problem).toBeNull()
+    const outcome = await startTargets(invoke, {
+      pack: read.pack,
+      from: start.from,
+      targets: [
+        { id: 'b', name: 'vps', plan: read.plans.b as TargetPlan, useNamed: false, key: 'key', cloneId: 'clone' },
+      ],
+      note: 'and the hotel',
+    })
+    expect(outcome).toEqual({ b: null })
+    expect(invoke.mock.calls.map(([host, method]) => `${host}:${method}`)).toEqual([
+      'a:threads.continuationPackage',
+      'b:threads.prepareChat',
+      'b:threads.continueChatHere',
+      'a:threads.noteContinued',
+    ])
+    const sent = invoke.mock.calls[2]![2]
+    expect(sent).toEqual({ key: 'key', from: start.from, prompt: 'go', note: 'and the hotel', settings })
+  })
+
+  it('says why a host cannot take it: chats off there, or a Ramu from before', async () => {
+    const invoke = async (host: string, method: string) => {
+      if (method === 'threads.continuationPackage') return pack
+      if (host === 'old') throw new Error('Unknown method threads.prepareChat')
+      if (host === 'away') throw new Error('offline')
+      return { settings, blocked: 'chats-off' }
+    }
+    const { plans } = await prepareTargets(invoke, { hostId: 'a', taskId: 't' }, ['old', 'off', 'away'], true)
+    expect(plans).toMatchObject({
+      old: { blocked: 'too-old' },
+      off: { blocked: 'chats-off' },
+      away: { error: 'offline' },
+    })
+    expect(plans.away).not.toHaveProperty('blocked')
+  })
+
+  it('asks to update a host too old to send its chats, instead of naming a missing remote', async () => {
+    const { chat: _chat, ...old } = pack
+    const read = await prepareTargets(async () => old, { hostId: 'a', taskId: 't' }, ['b'], true)
+    expect(read.pack.problem).toBe('update-host')
+    // A thread with no remote reads as it always has.
+    expect((await prepareTargets(async () => old, { hostId: 'a', taskId: 't' }, ['b'])).pack.problem).toBe('no-remote')
+  })
+
+  it('counts the threads still running first, and is quiet about what does not apply', () => {
+    expect(chatStays(pack.chat)).toEqual([])
+    const lines = chatStays({ files: true, threads: 2, routines: ['Brief', 'Digest'], app: 'Telegram' })
+    expect(lines.map((line) => translate('en', line.text, line.values))).toEqual([
+      '2 threads it started are still running. They keep running here and report to this chat.',
+      'Files in this chat’s own folder stay here. Attach any the chat needs there.',
+      'Routines that report to this chat stay here: Brief, Digest',
+      'Messages from Telegram keep coming to this chat. There it goes on as a chat in Ramu.',
+    ])
+    for (const { text } of [...lines, ...chatStays({ ...pack.chat, threads: 1 })])
+      expect(translate('id', text), text).not.toBe(translate('en', text))
+    for (const text of Object.values(CHAT_BLOCKS)) expect(translate('id', text), text).not.toBe(text)
+  })
 })
 
 const copy = (over: Partial<CheckpointCopy> = {}): CheckpointCopy => ({

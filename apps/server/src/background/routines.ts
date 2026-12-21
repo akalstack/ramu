@@ -1021,6 +1021,13 @@ export class RoutineService {
       .prepare("SELECT 1 FROM routines WHERE state!='completed' AND json_extract(data,'$.targetTaskId')=? LIMIT 1")
       .get(taskId)
   }
+  /** The names of the routines that can still run and send into this thread. */
+  namesInto(taskId: string): string[] {
+    const rows = this.db
+      .prepare("SELECT data FROM routines WHERE state!='completed' AND json_extract(data,'$.targetTaskId')=?")
+      .all(taskId) as { data: string }[]
+    return rows.map((row) => (JSON.parse(row.data) as { name: string }).name)
+  }
   /** Whether a routine started this agent session; its thread belongs to a run. */
   hasSession(sessionId: string): boolean {
     return Boolean(this.db.prepare('SELECT 1 FROM routine_runs WHERE session_id=? LIMIT 1').get(sessionId))
