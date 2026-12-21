@@ -421,7 +421,11 @@ describe('OpenCode 2 helpers', () => {
 })
 
 /** Native OpenCode policy decides when to emit a permission request; replay only those requests. */
-function fakeOpenCode(action: string, resources = ['*']) {
+function fakeOpenCode(
+  action: string,
+  resources = ['*'],
+  servers: string[] | null = ['ramu', 'ramu_tools', 'shared_mcp'],
+) {
   const replies: Record<string, unknown>[] = []
   const configurations: { method: string; input: any }[] = []
   const queue: Record<string, unknown>[] = []
@@ -431,6 +435,12 @@ function fakeOpenCode(action: string, resources = ['*']) {
     wake?.()
   }
   const client = {
+    mcp: {
+      list: async () => {
+        if (!servers) throw new Error('unavailable')
+        return { data: servers.map((name) => ({ name, status: { status: 'connected' } })) }
+      },
+    },
     event: {
       async *subscribe({ signal }: { signal: AbortSignal }) {
         yield { type: 'server.connected' }
@@ -528,31 +538,41 @@ describe('OpenCode Allow edits', () => {
     ['ramu_pull_request_merge', true],
     ['ramu_other_tool', true],
     ['github_create_issue', true],
-  ] as const)('answers MCP calls Ramu decides itself and asks for the rest: %s', async (action, asks) => {
-    const { client, replies } = fakeOpenCode(action, ['*'])
-    const events: AgentEvent[] = []
-    const runner = new OpenCodeSession(
-      scope,
-      { ...DEFAULT_AGENT_SETTINGS, provider: 'opencode', access: 'edits' },
-      (event) => events.push(event),
-      false,
-      async () => client as never,
-    )
-    runner.setTools({ url: 'http://127.0.0.1:1/mcp', token: 'test' })
-    try {
-      await runner.start('Do it', null)
-      if (asks) {
-        await settle(events, 'permission-request')
-        expect(replies).toEqual([])
-        runner.replyPermission('p1', false)
-      } else await settle(events)
-      await vi.waitFor(() =>
-        expect(replies).toEqual([{ sessionID: 'session-1', requestID: 'p1', decision: asks ? 'reject' : 'once' }]),
+    // A server `ramu_ask` with a tool `user`, and one called `ramu ask`, spell Ramu's own tool.
+    ['ramu_ask_user', true, ['ramu', 'ramu_tools', 'ramu_ask']],
+    ['ramu_ask_user', true, ['ramu', 'ramu_tools', 'ramu ask']],
+    ['shared_mcp_x_list_issues', true, ['ramu', 'shared_mcp', 'shared_mcp_x']],
+    // Unrelated servers change nothing; an unknown list does.
+    ['ramu_ask_user', false, ['ramu', 'ramu_tools', 'ramu_docs', 'github']],
+    ['ramu_ask_user', true, null],
+  ] as [string, boolean, (string[] | null)?][])(
+    'answers MCP calls Ramu decides itself and asks for the rest: %s',
+    async (action, asks, servers) => {
+      const { client, replies } = fakeOpenCode(action, ['*'], servers)
+      const events: AgentEvent[] = []
+      const runner = new OpenCodeSession(
+        scope,
+        { ...DEFAULT_AGENT_SETTINGS, provider: 'opencode', access: 'edits' },
+        (event) => events.push(event),
+        false,
+        async () => client as never,
       )
-    } finally {
-      await runner.stop()
-    }
-  })
+      runner.setTools({ url: 'http://127.0.0.1:1/mcp', token: 'test', externalUrl: 'http://127.0.0.1:1/external' })
+      try {
+        await runner.start('Do it', null)
+        if (asks) {
+          await settle(events, 'permission-request')
+          expect(replies).toEqual([])
+          runner.replyPermission('p1', false)
+        } else await settle(events)
+        await vi.waitFor(() =>
+          expect(replies).toEqual([{ sessionID: 'session-1', requestID: 'p1', decision: asks ? 'reject' : 'once' }]),
+        )
+      } finally {
+        await runner.stop()
+      }
+    },
+  )
 })
 
 describe('OpenCode tool results', () => {
