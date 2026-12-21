@@ -373,7 +373,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
             {/* The title bar floats over the transcript, which scrolls beneath it and its soft fade. */}
             <div
               ref={headerSlot}
-              className="chat-header-slot pointer-events-none absolute inset-x-0 top-0 z-10 empty:hidden before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-[calc(var(--pane-bar-h,0px)+16px)] before:bg-linear-to-b before:from-surface before:from-60% before:to-transparent before:content-[''] [&_>_*]:pointer-events-auto"
+              className="chat-header-slot pointer-events-none absolute inset-x-0 top-0 z-10 empty:hidden before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-(--pane-bar-h,0px) before:border-b before:border-(--line) before:bg-surface before:content-[''] [&_>_*]:pointer-events-auto"
             />
             {summaryOpen && visible && <SummaryPane taskId={taskId} overlay />}
             {(showLauncherMain || (editorView && !chatView)) && isWorkspaceCtx(taskId) && (

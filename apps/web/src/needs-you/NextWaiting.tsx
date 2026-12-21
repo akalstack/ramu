@@ -119,7 +119,7 @@ export function NextWaitingButton({ taskId }: { taskId: string }) {
       variant="ghost"
       size="xs"
       round
-      className="flex-none [-webkit-app-region:no-drag]"
+      className="h-(--action-size) flex-none [-webkit-app-region:no-drag]"
       title={
         nextIsChat
           ? t('Open the next chat that needs you. {0} in the message box sends, then moves on.', keys)
