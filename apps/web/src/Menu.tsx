@@ -18,6 +18,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuSubContent,
 } from '@/components/ui/dropdown-menu'
+import { Pill } from '@/components/tone'
 import { Button } from '@/components/desktop-button'
 import { ChevronRight } from '@/icons'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -550,15 +551,6 @@ export function timeAgo(ts: number): string {
 }
 
 /** Every value picker uses the same compact menu, selection mark and trigger. */
-/** A small inline mark after an option's label, such as "Suggested". */
-function OptionTag({ children }: { children: ReactNode }) {
-  return (
-    <span className="shrink-0 rounded-(--radius-xs) bg-hover px-1 text-[11px] leading-4 text-muted-foreground">
-      {children}
-    </span>
-  )
-}
-
 export function Dropdown({
   label,
   value,
@@ -655,7 +647,7 @@ export function Dropdown({
             return hit.tag ? (
               <span className="flex min-w-0 flex-1 items-center gap-1.5">
                 <span className="min-w-0 flex-1 truncate">{hit.label}</span>
-                <OptionTag>{hit.tag}</OptionTag>
+                <Pill>{hit.tag}</Pill>
               </span>
             ) : (
               <span className="min-w-0 flex-1 truncate">{hit.label}</span>
@@ -688,7 +680,7 @@ export function Dropdown({
                     {option.tag ? (
                       <span className="flex min-w-0 items-center gap-2">
                         <span className="min-w-0 flex-1 truncate">{optionLabel}</span>
-                        <OptionTag>{option.tag}</OptionTag>
+                        <Pill>{option.tag}</Pill>
                       </span>
                     ) : option.note ? (
                       <span className="flex max-w-[360px] min-w-0 flex-col items-start! gap-0!">

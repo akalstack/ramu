@@ -926,20 +926,54 @@ export const needLine = (c: Palette, on: boolean) =>
   on ? ({ borderLeftWidth: 2, borderLeftColor: c.need } as const) : null
 export const toneColor = (c: Palette, tone: Tone): string => c[tone]
 
-/** A short state as a rounded pill, washed in its tone's color. */
-export function Pill({ children, tone = 'text2', wash }: { children: ReactNode; tone?: Tone; wash?: string }) {
+/**
+ * The phone's one badge: a short state, tag or trust label as a rounded pill, washed in its tone's color, with an
+ * optional mark. Every badge is drawn here, at the `micro` size; add a tone, never another size or shape. Counts of what
+ * waits on the person are `CountBadge`.
+ */
+export function Pill({
+  children,
+  tone = 'text2',
+  wash,
+  icon: Glyph,
+  shrink = true,
+  label,
+}: {
+  children: ReactNode
+  tone?: Tone
+  wash?: string
+  icon?: Icon
+  /** Whether the words give way, cut with an ellipsis, beside a title that needs the width. */
+  shrink?: boolean
+  /** What a screen reader says, when the badge should be read on its own. */
+  label?: string
+}) {
   const { c } = useTheme()
   return (
     <View
+      accessible={label ? true : undefined}
+      accessibilityLabel={label}
       style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        minWidth: 0,
+        flexShrink: shrink ? 1 : 0,
         paddingHorizontal: 7,
         paddingVertical: 2,
         borderRadius: radius.full,
         backgroundColor: wash ?? toneWash(c, tone),
-        flexShrink: 1,
       }}
     >
-      <T size={font.micro} weight="600" tone={tone} numberOfLines={1} maxFontSizeMultiplier={ROW_FONT_LIMIT}>
+      {Glyph ? <Glyph size={11} color={toneColor(c, tone)} strokeWidth={2.2} /> : null}
+      <T
+        size={font.micro}
+        weight="600"
+        tone={tone}
+        numberOfLines={1}
+        maxFontSizeMultiplier={ROW_FONT_LIMIT}
+        style={{ flexShrink: 1 }}
+      >
         {children}
       </T>
     </View>

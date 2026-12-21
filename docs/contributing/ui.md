@@ -108,7 +108,8 @@ Every block of Markdown or long-form text reads on one scale, `packages/shared/s
 
 - Desktop: render with `MarkdownText` (`apps/web/src/chat/MarkdownText.tsx`). It sets the text in `.ramu-prose` (`apps/web/src/prose.css`) and draws tables, code, rules and task boxes with `chatMarkdownComponents`. Override only what the surface needs (links, images, plugins). Text that `MarkdownText` does not draw, such as the Markdown editor or a hand-drawn diff, spreads `proseProps(density)`. Set a surface's size or colour with a utility on `className`. Don't restyle paragraphs, lists or headings per surface.
 - Phone: render with `Markdown` (`apps/mobile/src/components/Markdown.tsx`) and its `density` prop. The scale follows the in-app text size. The app's native Markdown view draws it with native selection and the Quote, New thread, Ask aside and More menu. A message's text goes through it, never through a selection UI of its own.
-- Type tokens: `text-micro` (counts and badges), `text-caption`, `text-control`, `text-body`, `text-chat`, `text-heading` and `text-hero` follow the font size setting. Don't hard-code pixel sizes. Replies use the full column, as cards, code and tables beside them do.
+- Type tokens: `text-micro`, `text-badge` (badges and counts), `text-caption`, `text-control`, `text-body`, `text-chat`, `text-heading` and `text-hero` follow the font size setting. Don't hard-code pixel sizes. Replies use the full column, as cards, code and tables beside them do.
+- Sizes and colours merge separately: in `cn(…)` the last size wins over other sizes and the last colour over other colours, so `cn('text-badge', 'text-need')` keeps both. `apps/web/src/lib/cn.ts` tells the merge the theme's size names, and `import { cn } from 'cn'` reaches it everywhere. A new `--text-*` in `ui.css` needs its name there; `classMerge.test.ts` fails until it has it.
 - Code: what the machine was given or printed (commands, paths, patterns, output, diffs) is set in the code face (`--mono` on the desktop, `font.mono` on the phone), at the caption step (`--font-code`) or inline code's 0.86 of the text around it (`PROSE.reply.code`). A tool row keeps its verb in the sans and sets its command or path in the code face (`workRowParts` in `packages/shared/src/chat/workRow.ts`); a provider's own title stays in the sans.
 
 ## Motion
@@ -133,6 +134,7 @@ Every visible string goes through `t()` with an Indonesian translation ([Localiz
 
 ## Badges and chips
 
+- Every badge is one shape with one size, weight and height, and only its tone changes. The desktop draws words with `Pill`, `Badge`, `TrustBadge` or `StateBadge` (`BADGE_SHAPE` in `components/tone.tsx`, `text-badge`) and numbers with `CountBadge`; the phone draws every badge with `Pill` (`components/ui.tsx`, `font.micro`). Don't spell a badge's corner, padding or size by hand.
 - A tab, chip or filter that carries the amber needs-you badge shows only that badge, never a second count beside it: two numbers on one control make the person work out which matters.
 - Quote, @, slash and transcript chips sit inline in the message text with a space after them, never on a line of their own, and the phone never adds a newline around one. They look and behave the same on desktop and phone, each in its platform's idiom, so a message reads the same wherever it was written.
 

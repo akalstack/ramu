@@ -1,3 +1,4 @@
+import { BADGE_SHAPE } from '@/components/tone'
 import { BrowserTabFrame, BrowserTabButton, BrowserTabCloseButton } from '@/components/browser-tab-controls'
 import { RowButton } from '@/components/row-button'
 import { LocalInlineAction } from '@/components/inline-action'
@@ -180,7 +181,7 @@ export function ThemePreview({
             </TurnSummary>
             <div className="flex flex-wrap gap-1">
               {STATUS.map(({ label, color, wash }) => (
-                <span key={label} className="rounded-full px-2 py-0.5" style={{ background: wash, color }}>
+                <span key={label} className={BADGE_SHAPE} style={{ background: wash, color }}>
                   {t(label)}
                 </span>
               ))}
