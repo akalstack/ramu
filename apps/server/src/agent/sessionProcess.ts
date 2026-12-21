@@ -293,6 +293,7 @@ export class SessionProcess {
    * messages, the idle process is replaced so the next message runs with the new ones. Running tasks defer it.
    */
   async refreshProviderTools(id: string): Promise<void> {
+    await this.refreshClaudePlugins(id)
     const s = this.host.get(id)
     if (s.parentId || !this.host.preferences() || !this.host.runners.has(id) || this.host.hasRunningTasks(id)) return
     // Servers the person changed in Agent setup are fixed when a runner starts; the next message restarts it on the same
@@ -307,6 +308,26 @@ export class SessionProcess {
     } finally {
       this.host.transitioning.delete(id)
     }
+  }
+
+  /** Marks the running Claude Code threads of a login to read its plugins again before their next turn. */
+  claudePluginsChanged(accountId: string): void {
+    for (const [id, live] of this.host.live)
+      if ((this.host.get(id).settings.accountId ?? 'default') === accountId) live.pluginsChanged = true
+  }
+
+  /** A turn never waits long for this, nor fails by it: the plugins it had stay loaded and its files stay on disk. */
+  private async refreshClaudePlugins(id: string): Promise<void> {
+    const live = this.host.live.get(id)
+    if (!live?.pluginsChanged) return
+    live.pluginsChanged = false
+    let timer: NodeJS.Timeout | undefined
+    const reload = async () => live.query.reloadPlugins()
+    await Promise.race([
+      reload().catch((error: unknown) => console.error('Reloading Claude Code plugins:', error)),
+      new Promise((resolve) => (timer = setTimeout(resolve, 10_000))),
+    ])
+    clearTimeout(timer)
   }
 
   /** Saves the thread's current native session with how much of the thread it has seen, before the thread leaves it. */

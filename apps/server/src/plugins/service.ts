@@ -8,6 +8,7 @@ import { existsSync, watch, type FSWatcher } from 'node:fs'
 import { cp, mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { MIRROR_PROVIDERS } from '@ramu/shared/claudeCodePlugins'
+import { isBuiltInConnector, type InstalledConnector } from '@ramu/shared/builtInConnectors'
 import type { McpConnectorConnection } from '@ramu/shared/mcp'
 import {
   categoryOf,
@@ -135,7 +136,7 @@ export interface PluginHost {
     remove(id: string): Promise<void>
     setEnabled(id: string, enabled: boolean): unknown
     refreshDefinitions(): Promise<void>
-    list(): { id: string; name: string; label: string; skills: { id: string }[]; mcpConnections: { id: string }[] }[]
+    list(): Pick<InstalledConnector, 'id' | 'name' | 'label' | 'installedAt' | 'skills' | 'mcpConnections'>[]
   }
   skills: { list(): ManagedSkill[]; write(skill: ManagedSkill): void; remove(id: string): void }
   mcp: {
@@ -155,6 +156,8 @@ export class PluginService {
   private readonly watchers = new Map<string, FSWatcher>()
   private timer: NodeJS.Timeout | null = null
   private reachCache: Map<string, PluginRecord> | null = null
+  /** Removals under way, by plugin, so a second device asking waits for the first. */
+  private readonly removing = new Map<string, Promise<void>>()
 
   constructor(private readonly host: PluginHost) {
     this.index = new PluginIndex({
@@ -196,6 +199,19 @@ export class PluginService {
     return this.records().find((entry) => entry.name === name)
   }
 
+  /**
+   * The connectors that go with a plugin: each whose definition only it has, and one of Ramu's own that it added. One of
+   * Ramu's own the person had before the plugin stays theirs, also where an older version counted it as the plugin's.
+   */
+  private connectorsOf(record: PluginRecord, connectors = this.host.connectors.list()) {
+    const names = record.extension.connectors.map((connector) => connector.name)
+    return connectors.filter((connector) =>
+      isBuiltInConnector(connector.name)
+        ? record.parts.connectors.includes(connector.id) && (connector.installedAt ?? Infinity) >= record.installedAt
+        : names.includes(connector.name) || record.parts.connectors.includes(connector.id),
+    )
+  }
+
   list(): InstalledPlugin[] {
     const connectors = this.host.connectors.list()
     return this.records().map((record) => ({
@@ -214,9 +230,13 @@ export class PluginService {
       updatedAt: record.updatedAt,
       permissions: record.permissions,
       parts: {
-        connectors: connectors
-          .filter((connector) => record.parts.connectors.includes(connector.id))
-          .map((connector) => ({ id: connector.id, name: connector.name, label: connector.label })),
+        connectors: this.connectorsOf(record, connectors).map((connector) => ({
+          id: connector.id,
+          name: connector.name,
+          label: connector.label,
+          skills: connector.skills.map((skill) => skill.name),
+          servers: connector.mcpConnections.map((server) => server.name),
+        })),
         skills: this.host.skills
           .list()
           .filter((skill) => record.parts.skills.includes(skill.id))
@@ -265,11 +285,9 @@ export class PluginService {
       const map = new Map<string, PluginRecord>()
       const connectors = this.host.connectors.list()
       for (const record of this.records()) {
-        for (const part of [...Object.values(record.parts.mcp), ...record.parts.skills, ...record.parts.connectors])
-          map.set(part, record)
-        for (const connector of connectors.filter((entry) => record.parts.connectors.includes(entry.id)))
-          for (const part of [...connector.skills.map((s) => s.id), ...connector.mcpConnections.map((c) => c.id)])
-            map.set(part, record)
+        for (const part of [...Object.values(record.parts.mcp), ...record.parts.skills]) map.set(part, record)
+        for (const { id, skills, mcpConnections } of this.connectorsOf(record, connectors))
+          for (const part of [id, ...skills.map((s) => s.id), ...mcpConnections.map((c) => c.id)]) map.set(part, record)
       }
       this.reachCache = map
     }
@@ -697,12 +715,15 @@ export class PluginService {
   private async writeConnectors(record: PluginRecord, old: PluginRecord | undefined) {
     await this.host.connectors.refreshDefinitions()
     const ids: string[] = []
+    const own = new Set([...(old ? this.connectorsOf(old) : []), ...this.connectorsOf(record)].map(({ id }) => id))
     for (const connector of record.extension.connectors) {
+      // The person's own connector of that name already does what the plugin needs, and stays theirs.
+      if (this.host.connectors.list().some((entry) => entry.name === connector.name && !own.has(entry.id))) continue
       const added = await this.host.connectors.add(connector.name)
       if (!record.enabled) this.host.connectors.setEnabled(added.id, false)
       ids.push(added.id)
     }
-    for (const id of old?.parts.connectors ?? []) if (!ids.includes(id)) await this.host.connectors.remove(id)
+    for (const id of own) if (!ids.includes(id)) await this.host.connectors.remove(id)
     record.parts.connectors = ids
   }
 
@@ -805,18 +826,61 @@ export class PluginService {
     record.parts.mcp = mcp
   }
 
-  private async removeParts(record: PluginRecord) {
-    for (const id of record.parts.connectors) await this.host.connectors.remove(id).catch(() => {})
-    for (const id of record.parts.skills) this.host.skills.remove(id)
-    for (const id of Object.values(record.parts.mcp)) await Promise.resolve(this.host.mcp.remove(id)).catch(() => {})
+  /** Takes out the parts a plugin added and returns those that would not go. One already gone counts as removed. */
+  private async removeParts(record: PluginRecord): Promise<PluginRecord['parts']> {
+    const left: PluginRecord['parts'] = { connectors: [], skills: [], mcp: {} }
+    const attempt = async (name: string, remove: () => Promise<void> | void, keep: () => void) => {
+      try {
+        await remove()
+      } catch (error) {
+        console.error(`Removing ${name} of ${record.name}:`, error)
+        keep()
+      }
+    }
+    for (const { id, name } of this.connectorsOf(record))
+      await attempt(
+        name,
+        () => this.host.connectors.remove(id),
+        () => left.connectors.push(id),
+      )
+    for (const { id, name } of this.host.skills.list().filter((skill) => record.parts.skills.includes(skill.id)))
+      await attempt(
+        name,
+        () => this.host.skills.remove(id),
+        () => left.skills.push(id),
+      )
+    const servers = new Set(this.host.mcp.connections().map((connection) => connection.id))
+    for (const [name, id] of Object.entries(record.parts.mcp))
+      if (servers.has(id))
+        await attempt(
+          name,
+          () => this.host.mcp.remove(id),
+          () => void (left.mcp[name] = id),
+        )
+    return left
   }
 
-  /** Takes out every connector, skill, server and saved key the plugin added, and its files. */
-  async uninstall(id: string) {
+  /**
+   * Takes out every connector, skill, server and saved key the plugin added, and its files. When a part will not go,
+   * the plugin stays listed with what is left, so removing it again finishes.
+   */
+  uninstall(id: string): Promise<void> {
+    const started = this.removing.get(id)
+    if (started) return started
+    const run = this.remove(id).finally(() => this.removing.delete(id))
+    this.removing.set(id, run)
+    return run
+  }
+
+  private async remove(id: string) {
     const record = this.record(id)
     this.watchers.get(id)?.close()
     this.watchers.delete(id)
-    await this.removeParts(record)
+    const left = await this.removeParts(record)
+    if (left.connectors.length || left.skills.length || Object.keys(left.mcp).length) {
+      this.put({ ...record, parts: left })
+      throw new Error(`Some of ${record.name} could not be removed. Try again to remove the rest.`)
+    }
     this.save(this.records().filter((entry) => entry.id !== id))
     await this.host.connectors.refreshDefinitions().catch(() => {})
     if (!keepsFolder(record)) await rm(record.folder, { recursive: true, force: true }).catch(() => {})
@@ -825,7 +889,7 @@ export class PluginService {
   /** Off keeps everything, but its connectors, skills and servers stop until it is on again. */
   setEnabled(id: string, enabled: boolean): InstalledPlugin {
     const record = this.record(id)
-    for (const connectorId of record.parts.connectors) this.host.connectors.setEnabled(connectorId, enabled)
+    for (const connector of this.connectorsOf(record)) this.host.connectors.setEnabled(connector.id, enabled)
     for (const skill of this.host.skills.list().filter((entry) => record.parts.skills.includes(entry.id)))
       this.host.skills.write({ ...skill, status: enabled ? 'active' : 'disabled', updatedAt: Date.now() })
     for (const connectionId of Object.values(record.parts.mcp)) {

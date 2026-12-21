@@ -1469,6 +1469,10 @@ export class AgentService {
     timer.unref?.()
   }
 
+  claudePluginsChanged(accountId: string): void {
+    this.parts.process.claudePluginsChanged(accountId)
+  }
+
   async reloadMcp(id: string): Promise<void> {
     this.get(id)
     const runner = this.parts.registry.runners.get(id)

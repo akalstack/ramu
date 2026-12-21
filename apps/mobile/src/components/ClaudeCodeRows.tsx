@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { View } from 'react-native'
 import {
   claudeCodeArgs,
@@ -6,19 +6,21 @@ import {
   claudeCodeLine,
   claudeCodeRows,
   type ClaudeCodeAction,
+  type ClaudeCodeInstalledPlugin,
   type ClaudeCodePlugins,
 } from '@ramu/shared/claudeCodePlugins'
 import type { InstalledPlugin } from '@ramu/shared/plugins'
+import { claudeCodePluginRemoval, type PluginRemoval } from '@ramu/shared/pluginRemoval'
 import type { PluginReviews, ReviewAsk } from '@ramu/shared/pluginReviews'
 import { displayName } from '@ramu/shared/browseCatalog'
 import { useSay } from '../i18n'
 import { messageOf } from '../runtime/customize'
-import { saysChanged } from '../runtime/hostSubscription'
 import { useStore } from '../runtime/store'
 import { font, space } from '../theme'
 import { CatalogRow, Rows } from './PluginBrowse'
 import { ActionError } from './Screen'
 import { ClaudeCodeDetailBody } from './ClaudeCodeDetail'
+import { PluginRemoveBody, PluginRowMenu, removalTitle } from './PluginRemoveSheet'
 import { PluginReviewBody } from './PluginSheets'
 import { Button, Card, Row, RowAction, SectionLabel, Sheet, T } from './ui'
 
@@ -29,38 +31,36 @@ import { Button, Card, Row, RowAction, SectionLabel, Sheet, T } from './ui'
  */
 export function ClaudeCodeRows({
   hostId,
+  state,
+  copies,
   canAdminister,
   query,
   ramu,
   reviews,
+  onRemoved,
+  load,
 }: {
   hostId: string
+  state: ClaudeCodePlugins
+  /** Ramu's own plugins, among them what the other providers got from Claude Code's. */
+  copies: readonly InstalledPlugin[]
   canAdminister: boolean
   query: string
   /** The names Ramu's own catalogue lists, null until it is read. */
   ramu: readonly string[] | null
   reviews: PluginReviews
+  onRemoved: (removal: PluginRemoval) => void
+  load: () => void
 }) {
   const say = useSay()
   const store = useStore()
-  const runtime = useRef(store)
-  runtime.current = store
-  const [state, setState] = useState<ClaudeCodePlugins | null>(null)
   const [pending, setPending] = useState<ClaudeCodeAction | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [openId, setOpenId] = useState<string | null>(null)
   const [review, setReview] = useState<ReviewAsk | null>(null)
-  const load = useCallback(() => {
-    void runtime.current.invoke(hostId, 'claudePlugins.list').then(setState, () => setState(null))
-  }, [hostId])
-  useEffect(() => {
-    load()
-    return runtime.current.subscribe(hostId, (...[channel]) => {
-      if (saysChanged(channel, 'connectors:changed')) load()
-    })
-  }, [hostId, load])
-  if (!state?.available) return null
+  const [menu, setMenu] = useState<{ id: string; removal: PluginRemoval } | null>(null)
+  const [removing, setRemoving] = useState<PluginRemoval | null>(null)
   const text = query.trim().toLowerCase()
   const matches = (...values: (string | null)[]) => !text || values.some((value) => value?.toLowerCase().includes(text))
   const listed = claudeCodeRows(state, ramu)
@@ -73,7 +73,7 @@ export function ClaudeCodeRows({
     if (!pending || busy) return
     setBusy(true)
     setError('')
-    void runtime.current
+    void store
       .invoke(hostId, 'claudePlugins.run', pending)
       .then(() => {
         setPending(null)
@@ -86,6 +86,24 @@ export function ClaudeCodeRows({
     setError('')
     setPending(action)
   }
+  /** What removing a plugin takes out; null where this device or its host cannot remove one. */
+  const removalOf = (plugin: ClaudeCodeInstalledPlugin) =>
+    canAdminister
+      ? claudeCodePluginRemoval(plugin, copies.find((copy) => copy.claudeCodeId === plugin.id) ?? null)
+      : null
+  const menuOf = (plugin: ClaudeCodeInstalledPlugin) => {
+    const removal = removalOf(plugin)
+    return removal ? () => setMenu({ id: plugin.id, removal }) : undefined
+  }
+  const openRemoval = openPlugin && removalOf(openPlugin)
+  const shut = () => {
+    if (removing) setRemoving(null)
+    else if (review) setReview(null)
+    else {
+      setMenu(null)
+      setOpenId(null)
+    }
+  }
   const rows = [
     ...installed.map((plugin) => (
       <CatalogRow
@@ -96,6 +114,7 @@ export function ClaudeCodeRows({
         meta={plugin.marketplace}
         muted={plugin.enabled === false}
         onPress={() => setOpenId(plugin.id)}
+        onMenu={menuOf(plugin)}
       />
     )),
     ...offers.map((plugin) => (
@@ -133,11 +152,37 @@ export function ClaudeCodeRows({
       ) : null}
       {rows.length ? <Rows>{rows}</Rows> : null}
       <Sheet
-        open={!!review || !!openPlugin}
-        onClose={() => (review ? setReview(null) : setOpenId(null))}
-        title={displayName(review?.name ?? openPlugin?.name ?? '')}
+        open={!!removing || !!review || !!menu || !!openPlugin}
+        onClose={shut}
+        title={
+          removing
+            ? removalTitle(removing, say)
+            : displayName(review?.name ?? menu?.removal.name ?? openPlugin?.name ?? '')
+        }
       >
-        {review ? (
+        {removing ? (
+          <PluginRemoveBody
+            hostId={hostId}
+            removal={removing}
+            onDone={() => {
+              onRemoved(removing)
+              setRemoving(null)
+              setOpenId(null)
+            }}
+            onCancel={() => setRemoving(null)}
+          />
+        ) : menu ? (
+          <PluginRowMenu
+            onDetails={() => {
+              setOpenId(menu.id)
+              setMenu(null)
+            }}
+            onRemove={() => {
+              setRemoving(menu.removal)
+              setMenu(null)
+            }}
+          />
+        ) : review ? (
           <PluginReviewBody
             key={review.key}
             hostId={hostId}
@@ -155,6 +200,7 @@ export function ClaudeCodeRows({
             plugin={openPlugin}
             canAdminister={canAdminister}
             onReview={setReview}
+            onRemove={openRemoval ? () => setRemoving(openRemoval) : undefined}
             onChanged={load}
           />
         ) : null}

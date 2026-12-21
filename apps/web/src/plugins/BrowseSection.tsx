@@ -9,6 +9,14 @@ import {
   type PluginListing,
 } from '@ramu/shared/plugins'
 import { installAsk, PluginReviews, type ReviewAsk } from '@ramu/shared/pluginReviews'
+import { claudeCodeRows, type ClaudeCodePlugins } from '@ramu/shared/claudeCodePlugins'
+import {
+  claudeCodePluginRemoval,
+  claudeCodeWithout,
+  listingsWithout,
+  pluginRemoval,
+  type PluginRemoval,
+} from '@ramu/shared/pluginRemoval'
 import type { ConnectorListing, InstalledConnector } from '@ramu/shared/builtInConnectors'
 import type { DirectorySkill, ManagedSkill, Project } from '@ramu/shared/types'
 import { LoadingLine } from '@/components/loading-line'
@@ -41,6 +49,7 @@ import { PluginDetail } from './PluginDetail'
 import { PluginReviewDialog } from './PluginReviewDialog'
 import { TrustBadge } from './TrustBadge'
 import { ClaudeCodeGroup } from './ClaudeCodeGroup'
+import { PluginRemoveDialog, pluginRowMenu } from './PluginRemoveDialog'
 import { onHostChanges } from '../workspace/hostChanges'
 
 type Suggestion = PluginListing & { file: string; projectId: string; projectName: string }
@@ -80,6 +89,9 @@ export function BrowseSection({
   const [busy, setBusy] = useState<string | null>(null)
   const [review, setReview] = useState<ReviewAsk | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
+  const [removing, setRemoving] = useState<PluginRemoval | null>(null)
+  /** Claude Code's own plugins; undefined until they are read, null where there are none to read. */
+  const [claude, setClaude] = useState<ClaudeCodePlugins | null | undefined>(undefined)
   const reviews = useMemo(
     () =>
       new PluginReviews({
@@ -97,6 +109,10 @@ export function BrowseSection({
         setError(errorText(reason))
       })
       void invoke('plugins.installed').then(setInstalled, () => {})
+      void invoke('claudePlugins.list').then(
+        (state) => setClaude(state.available ? state : null),
+        () => setClaude(null),
+      )
       void invoke('connectors.available').then(setConnectors, () => {})
       void invoke('connectors.list').then(setAddedConnectors, () => {})
       void invoke('mcpConnectors.status').then(
@@ -202,8 +218,60 @@ export function BrowseSection({
     void invoke('plugins.dismissSuggestion', entry.projectId, entry.name).catch(() => {})
   }
   const openPlugin = installed.find((entry) => entry.id === openId) ?? null
-  // A Claude Code plugin added for other providers is managed from the Claude Code group, not listed twice.
-  const mine = installed.filter((entry) => !entry.claudeCodeId)
+  const claudeRows = claude ? claudeCodeRows(claude, names) : null
+  // A Claude Code plugin added for other providers is managed from the Claude Code group, not listed twice. One that
+  // group does not show, because Claude Code lost it or signed out, is managed here.
+  const mine = installed.filter(
+    (entry) =>
+      !entry.claudeCodeId ||
+      (claude !== undefined && !claudeRows?.installed.some((plugin) => plugin.id === entry.claudeCodeId)),
+  )
+  // A search answers from the catalogue, so only what the catalogue no longer lists is added to its results.
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  const mineShown = query
+    ? mine.filter(
+        (entry) =>
+          !names?.includes(entry.name) &&
+          words.every((word) => `${entry.name} ${entry.description}`.toLowerCase().includes(word)),
+      )
+    : mine
+  /** What Claude Code has under a name only Ramu's own entry shows. */
+  const claudeBehind = (name: string) => claudeRows?.behind.find((plugin) => plugin.name === name)
+  /** A Claude Code plugin behind a copy goes with it, since nothing else here can remove it. */
+  const removalOf = (plugin: InstalledPlugin) => {
+    const behind = claudeRows?.behind.find((entry) => entry.id === plugin.claudeCodeId)
+    return (behind && claudeCodePluginRemoval(behind, plugin)) ?? pluginRemoval(plugin)
+  }
+  const installedMenu = (plugin: InstalledPlugin) =>
+    pluginRowMenu(
+      plugin.name,
+      () => setOpenId(plugin.id),
+      () => setRemoving(removalOf(plugin)),
+    )
+  const catalogueMenu = (item: BrowseItem) => {
+    if (item.kind !== 'plugin') return undefined
+    const have = installed.find((entry) => entry.name === item.name)
+    if (have) return installedMenu(have)
+    const behind = claudeBehind(item.name)
+    const removal = behind && claudeCodePluginRemoval(behind, null)
+    return removal
+      ? pluginRowMenu(
+          item.name,
+          () => openItem(item),
+          () => setRemoving(removal),
+        )
+      : undefined
+  }
+  const removed = (done: PluginRemoval) => {
+    setInstalled((list) =>
+      list.filter((entry) => entry.id !== done.target && (!entry.claudeCodeId || entry.claudeCodeId !== done.target)),
+    )
+    if (done.method === 'plugins.uninstall' || done.ramu.length) setListings((list) => listingsWithout(list, done.name))
+    if (done.claudeCode) setClaude((state) => state && claudeCodeWithout(state, done))
+    setRemoving(null)
+    setOpenId(null)
+    load()
+  }
   const kindLabel = (item: BrowseItem) =>
     item.kind === 'plugin'
       ? t('Plugin')
@@ -306,11 +374,11 @@ export function BrowseSection({
           </ExtensionGrid>
         </>
       )}
-      {mine.length > 0 && !query && kind !== 'connector' && kind !== 'mcp' && kind !== 'skill' && (
+      {mineShown.length > 0 && kind !== 'connector' && kind !== 'mcp' && kind !== 'skill' && (
         <>
-          <SectionTitle title={t('Installed plugins')} count={mine.length} />
+          <SectionTitle title={t('Installed plugins')} count={mineShown.length} />
           <ExtensionGrid label={t('Installed plugins')}>
-            {mine.map((entry) => (
+            {mineShown.map((entry) => (
               <ExtensionItem
                 key={entry.id}
                 name={entry.name}
@@ -325,13 +393,23 @@ export function BrowseSection({
                   </span>
                 }
                 onOpen={() => setOpenId(entry.id)}
+                menu={installedMenu(entry)}
               />
             ))}
           </ExtensionGrid>
         </>
       )}
-      {kind !== 'connector' && kind !== 'mcp' && kind !== 'skill' && (
-        <ClaudeCodeGroup query={query} ramu={names} reviews={reviews} />
+      {claude && kind !== 'connector' && kind !== 'mcp' && kind !== 'skill' && (
+        <ClaudeCodeGroup
+          state={claude}
+          copies={installed}
+          query={query}
+          ramu={names}
+          reviews={reviews}
+          removing={!!removing}
+          onRemove={setRemoving}
+          load={load}
+        />
       )}
       <SectionTitle title={query ? t('Results') : t('Catalogue')} count={shown.length} />
       {listings === null ? (
@@ -355,6 +433,7 @@ export function BrowseSection({
                 </span>
               }
               onOpen={() => openItem(item)}
+              menu={catalogueMenu(item)}
               onAhead={
                 item.kind === 'plugin' && !item.installed && !item.refusal
                   ? () => reviews.ahead(askFor(item.name))
@@ -392,17 +471,18 @@ export function BrowseSection({
           }}
         />
       )}
-      {openPlugin && !review && (
+      {removing && (
+        <PluginRemoveDialog removal={removing} onDone={() => removed(removing)} onCancel={() => setRemoving(null)} />
+      )}
+      {openPlugin && !review && !removing && (
         <PluginDetail
           plugin={openPlugin}
           projects={projects}
           reviews={reviews}
           onReview={setReview}
           onClose={() => setOpenId(null)}
-          onChanged={(next) => {
-            if (!next) setOpenId(null)
-            load()
-          }}
+          onRemove={() => setRemoving(removalOf(openPlugin))}
+          onChanged={load}
         />
       )}
     </div>

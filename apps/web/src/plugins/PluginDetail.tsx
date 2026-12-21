@@ -47,21 +47,23 @@ export function PluginDetail({
   reviews,
   onChanged,
   onReview,
+  onRemove,
   onClose,
 }: {
   plugin: InstalledPlugin
   projects: readonly Project[]
   reviews: PluginReviews
-  onChanged: (plugin: InstalledPlugin | null) => void
+  onChanged: () => void
   /** An update's permission screen, opened from Update. */
   onReview: (ask: ReviewAsk) => void
+  /** The confirmation that names what removing it takes out. */
+  onRemove: () => void
   onClose: () => void
 }) {
   useLanguage()
   const { invoke } = useHost()
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [removing, setRemoving] = useState(false)
   const act = <T,>(key: string, run: () => Promise<T>, then: (value: T) => void) => {
     setBusy(key)
     setError(null)
@@ -76,28 +78,6 @@ export function PluginDetail({
       },
     )
   }
-  if (removing)
-    return (
-      <Dialog
-        title={t('Uninstall {name}?', { name: displayName(plugin.name) })}
-        confirmLabel={t('Uninstall')}
-        danger
-        busy={busy === 'remove'}
-        error={error}
-        onConfirm={() =>
-          act(
-            'remove',
-            () => invoke('plugins.uninstall', plugin.id),
-            () => onChanged(null),
-          )
-        }
-        onCancel={() => setRemoving(false)}
-      >
-        <p className="m-0 text-control text-foreground">
-          {t('Its connectors, skills, MCP servers and routine templates are removed, with the keys it saved.')}
-        </p>
-      </Dialog>
-    )
   const parts = installedParts(plugin)
   return (
     <Dialog
@@ -108,8 +88,8 @@ export function PluginDetail({
       onConfirm={onClose}
       onCancel={onClose}
       footerLeading={
-        <Button size="sm" variant="ghost" className="hover:text-bad" onClick={() => setRemoving(true)}>
-          {t('Uninstall')}
+        <Button size="sm" variant="ghost" className="hover:text-bad" onClick={onRemove}>
+          {t('Remove')}
         </Button>
       }
     >

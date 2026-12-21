@@ -30,12 +30,15 @@ export function ClaudeCodeDetailBody({
   plugin,
   canAdminister,
   onReview,
+  onRemove,
   onChanged,
 }: {
   hostId: string
   plugin: ClaudeCodeInstalledPlugin
   canAdminister: boolean
   onReview: (ask: ReviewAsk) => void
+  /** The confirmation that names what removing it takes out; absent where it cannot be removed. */
+  onRemove: (() => void) | undefined
   onChanged: () => void
 }) {
   const say = useSay()
@@ -180,9 +183,12 @@ export function ClaudeCodeDetailBody({
           ) : null}
         </View>
       ) : null}
-      {mirror && canAdminister ? (
+      {canAdminister && (mirror || onRemove) ? (
         <SheetGroup>
-          <SheetOption title={say('Stop using on other providers')} danger disabled={busy} onPress={stop} />
+          {mirror ? (
+            <SheetOption title={say('Stop using on other providers')} danger disabled={busy} onPress={stop} />
+          ) : null}
+          {onRemove ? <SheetOption title={say('Remove')} danger disabled={busy} onPress={onRemove} /> : null}
         </SheetGroup>
       ) : null}
     </View>

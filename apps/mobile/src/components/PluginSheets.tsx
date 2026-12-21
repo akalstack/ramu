@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Alert, useWindowDimensions, View } from 'react-native'
+import { useWindowDimensions, View } from 'react-native'
 import { ACTING_KINDS, displayName, installedParts, reviewKinds } from '@ramu/shared/browseCatalog'
 import {
   PERMISSION_LABEL,
@@ -340,14 +340,16 @@ export function PluginDetailBody({
   canAdminister,
   onChanged,
   onReview,
+  onRemove,
 }: {
   hostId: string
   plugin: InstalledPlugin
   projects: readonly Project[]
   canAdminister: boolean
-  /** Null once it is uninstalled. */
-  onChanged: (plugin: InstalledPlugin | null) => void
+  onChanged: (plugin: InstalledPlugin) => void
   onReview: (ask: ReviewAsk) => void
+  /** The confirmation that names what removing it takes out. */
+  onRemove: () => void
 }) {
   const say = useSay()
   const store = useStore()
@@ -368,24 +370,6 @@ export function PluginDetailBody({
     )
   }
   const frozen = !canAdminister || busy !== null
-  const uninstall = () =>
-    Alert.alert(
-      say('Uninstall {name}?', { name: displayName(plugin.name) }),
-      say('Its connectors, skills, MCP servers and routine templates are removed, with the keys it saved.'),
-      [
-        { text: say('Cancel'), style: 'cancel' },
-        {
-          text: say('Uninstall'),
-          style: 'destructive',
-          onPress: () =>
-            act(
-              'remove',
-              () => store.invoke(hostId, 'plugins.uninstall', plugin.id),
-              () => onChanged(null),
-            ),
-        },
-      ],
-    )
   const parts = installedParts(plugin)
   return (
     <View style={{ paddingBottom: space.l }}>
@@ -482,10 +466,9 @@ export function PluginDetailBody({
       {parts.length ? <PartRows title={say('What it added')} parts={parts} /> : null}
       {canAdminister ? (
         <SheetGroup>
-          <SheetOption title={say('Uninstall')} danger disabled={busy !== null} onPress={uninstall} />
+          <SheetOption title={say('Remove')} danger disabled={busy !== null} onPress={onRemove} />
         </SheetGroup>
       ) : null}
-      {busy === 'remove' ? <LoadingLine /> : null}
     </View>
   )
 }

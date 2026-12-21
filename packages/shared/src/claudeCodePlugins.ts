@@ -49,6 +49,18 @@ export interface ClaudeCodeInstalledPlugin {
   mirror: ClaudeCodeMirror | null
   /** Why the plugin cannot be added for other providers: its name is not one Ramu can use, or it has nothing to map. */
   unshareable: 'name' | 'empty' | null
+  /** What removing it from Claude Code can do here; absent on older hosts, which cannot remove it. */
+  removal?: ClaudeCodeRemoval
+}
+
+/** Claude Code installs one plugin for the login, for single projects, or by an organisation's rules, also at once. */
+export interface ClaudeCodeRemoval {
+  /** The command that removes it for the login; null when it is not installed there, or an organisation set it. */
+  command: string | null
+  /** Projects that keep it whatever the login does: each names it in its own settings. */
+  projects: { path: string; command: string }[]
+  /** An organisation's settings on this host put it there. */
+  managed: boolean
 }
 
 export interface ClaudeCodeOffer {
@@ -79,7 +91,10 @@ export interface ClaudeCodePlugins {
 
 /** The commands the host runs, by what was asked. */
 export type ClaudeCodeAction =
-  { kind: 'install'; id: string } | { kind: 'enable'; id: string } | { kind: 'disable'; id: string }
+  | { kind: 'install'; id: string }
+  | { kind: 'enable'; id: string }
+  | { kind: 'disable'; id: string }
+  | { kind: 'uninstall'; id: string }
 
 /** The providers that get a mirrored plugin's parts: Claude Code already has them itself. */
 export const MIRROR_PROVIDERS: readonly AgentProvider[] = AGENT_PROVIDERS.filter(
@@ -134,12 +149,18 @@ const isRamuMarketplace = (source: string) =>
 export function claudeCodeRows(
   state: ClaudeCodePlugins,
   ramu: readonly string[] | null,
-): { installed: ClaudeCodeInstalledPlugin[]; offers: (ClaudeCodeOffer & { marketplace: string })[] } {
+): {
+  installed: ClaudeCodeInstalledPlugin[]
+  offers: (ClaudeCodeOffer & { marketplace: string })[]
+  /** Those Claude Code has that only Ramu's own entry shows, which that entry's menu can remove. */
+  behind: ClaudeCodeInstalledPlugin[]
+} {
   const own = new Set(state.marketplaces.filter((market) => isRamuMarketplace(market.source)).map(({ name }) => name))
   const once = (plugin: { name: string; marketplace: string }) =>
     !own.has(plugin.marketplace) || (ramu !== null && !ramu.includes(plugin.name))
   return {
     installed: state.installed.filter(once),
+    behind: ramu === null ? [] : state.installed.filter((plugin) => !once(plugin)),
     offers: state.marketplaces
       .flatMap((market) => market.plugins.map((plugin) => ({ ...plugin, marketplace: market.name })))
       .filter((plugin) => !plugin.installed && once(plugin)),

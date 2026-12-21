@@ -28,6 +28,7 @@ export function ClaudeCodeDetail({
   plugin,
   reviews,
   onReview,
+  onRemove,
   onChanged,
   onClose,
 }: {
@@ -35,6 +36,8 @@ export function ClaudeCodeDetail({
   reviews: PluginReviews
   /** The permission screen for adding (or updating) the plugin for other providers. */
   onReview: (ask: ReviewAsk) => void
+  /** The confirmation that names what removing it takes out; absent on a host that cannot remove it. */
+  onRemove: (() => void) | undefined
   onChanged: () => void
   onClose: () => void
 }) {
@@ -42,7 +45,7 @@ export function ClaudeCodeDetail({
   const { invoke } = useHost()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [removing, setRemoving] = useState(false)
+  const [stopping, setStopping] = useState(false)
   const { mirror } = plugin
   const act = (run: () => Promise<unknown>, then: () => void) => {
     setBusy(true)
@@ -58,7 +61,7 @@ export function ClaudeCodeDetail({
       },
     )
   }
-  if (removing && mirror)
+  if (stopping && mirror)
     return (
       <Dialog
         title={t('Stop using {name} on other providers?', { name: displayName(plugin.name) })}
@@ -70,12 +73,12 @@ export function ClaudeCodeDetail({
           act(
             () => invoke('plugins.uninstall', mirror.id),
             () => {
-              setRemoving(false)
+              setStopping(false)
               onChanged()
             },
           )
         }
-        onCancel={() => setRemoving(false)}
+        onCancel={() => setStopping(false)}
       >
         <p className="m-0 text-control text-foreground">
           {t('Its skills and MCP servers are taken out of the other providers. Claude Code keeps the plugin as it is.')}
@@ -116,11 +119,11 @@ export function ClaudeCodeDetail({
       onConfirm={onClose}
       onCancel={onClose}
       footerLeading={
-        mirror ? (
-          <Button size="sm" variant="ghost" className="hover:text-bad" onClick={() => setRemoving(true)}>
-            {t('Stop using on other providers')}
+        onRemove && (
+          <Button size="sm" variant="ghost" className="hover:text-bad" onClick={onRemove}>
+            {t('Remove')}
           </Button>
-        ) : undefined
+        )
       }
     >
       <div className="dialog-wide flex min-w-0 flex-col gap-3">
@@ -199,6 +202,11 @@ export function ClaudeCodeDetail({
                   : t('Claude Code and other providers use the same files.')
                 : t('Add it to give Codex, OpenCode, Cursor and Antigravity its skills and MCP servers.')}
             </span>
+            {mirror && (
+              <Button size="sm" variant="ghost" className="flex-none" disabled={busy} onClick={() => setStopping(true)}>
+                {t('Stop using on other providers')}
+              </Button>
+            )}
             {(!mirror || mirror.stale) && (
               <Button
                 size="sm"

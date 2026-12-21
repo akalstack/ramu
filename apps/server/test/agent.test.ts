@@ -4694,6 +4694,30 @@ describe('MCP connection status', () => {
     await expect(svc.reconnectMcp(chat.id, 'pentools-atlassian')).rejects.toThrow('while a Claude session is active')
   })
 
+  it('reads Claude Code’s plugins again before the next turn once they changed, and never fails the turn by it', async () => {
+    const reloadPlugins = vi.fn(async () => {
+      throw new Error('Reload refused')
+    })
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const query: QueryFn = (options) => Object.assign(fakeQuery([])(options), { reloadPlugins })
+    const svc = new AgentService(db, () => {}, query)
+    const chat = svc.start('t', scopeOf(cwd), 'hello', full)
+    await until(() => svc.get(chat.id).state === 'idle')
+    svc.claudePluginsChanged('another-login')
+    await svc.send(chat.id, 'second')
+    await until(() => svc.get(chat.id).state === 'idle')
+    expect(reloadPlugins).not.toHaveBeenCalled()
+    svc.claudePluginsChanged('default')
+    for (const text of ['third', 'fourth']) {
+      await svc.send(chat.id, text)
+      await until(() => svc.get(chat.id).state === 'idle')
+    }
+    expect(reloadPlugins).toHaveBeenCalledTimes(1)
+    expect(JSON.stringify(svc.events(chat.id))).toContain('echo:fourth')
+    logged.mockRestore()
+    svc.stopAll()
+  })
+
   const linearSignIn = () => ({
     authUrl: 'https://mcp.linear.app/authorize?state=s1',
     requiresUserAction: true,

@@ -1,10 +1,21 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { McpConnectorConnection } from '@ramu/shared/mcp'
 import type { ManagedSkill } from '@ramu/shared/types'
-import { claudeCodeFolder, readClaudeCodePlugins } from '../src/plugins/claudeCode'
+import { registerPluginHandlers } from '../src/ipc/handlers/plugins'
+import type { RegisterHandlers } from '../src/ipc/types'
+import { claudeCodeFolder, claudeCodeRemoval, readClaudeCodePlugins } from '../src/plugins/claudeCode'
 import { readPluginFolder } from '../src/plugins/folder'
 import { PluginService } from '../src/plugins/service'
 
@@ -262,5 +273,138 @@ describe('where Claude Code keeps a plugin', () => {
       await import('node:fs/promises').then((fs) => fs.realpath(inside)),
     )
     for (const id of ['out@m', 'link@m', 'rel@m', 'missing@m']) expect(await claudeCodeFolder(config, id)).toBeNull()
+  })
+})
+
+describe('removing a plugin Claude Code has', () => {
+  const id = 'sample@market'
+  let config = ''
+  let ran = ''
+  const installed = () =>
+    (JSON.parse(readFileSync(join(config, 'plugins/installed_plugins.json'), 'utf8')) as { plugins: object }).plugins
+  const entries = (...scopes: string[]) => {
+    const folder = join(config, 'plugins/cache/market/sample/2.1.0')
+    samplePlugin(folder)
+    write(join(config, 'plugins/installed_plugins.json'), {
+      version: 2,
+      plugins: {
+        [id]: scopes.map((scope) => ({
+          scope,
+          version: '2.1.0',
+          installPath: folder,
+          ...(scope === 'user' ? {} : { projectPath: '/work/site' }),
+        })),
+      },
+    })
+    return folder
+  }
+  /** The real handler with this test's own login folder and a stand-in for the `claude` command. */
+  const setup = async (folder: string | null, options: { failing?: boolean } = {}) => {
+    const service = host()
+    if (folder) {
+      const review = await service.plugins.reviewClaudeCode({ id, name: 'sample', folder })
+      await service.plugins.confirm(review.id, { community: true })
+    }
+    const script = join(config, 'claude.cjs')
+    write(
+      script,
+      `#!${process.execPath}
+const fs = require('node:fs')
+const file = process.env.CLAUDE_CONFIG_DIR + '/plugins/installed_plugins.json'
+fs.appendFileSync(${JSON.stringify(ran)}, process.env.CLAUDE_CONFIG_DIR + ' ' + process.argv.slice(2).join(' ') + '\\n')
+if (${options.failing ? 'true' : 'false'}) { console.error('Could not lock the plugin list'); process.exit(1) }
+const state = JSON.parse(fs.readFileSync(file, 'utf8'))
+const kept = state.plugins['${id}'].filter((entry) => entry.scope !== 'user')
+if (kept.length) state.plugins['${id}'] = kept
+else delete state.plugins['${id}']
+fs.writeFileSync(file, JSON.stringify(state))
+`,
+    )
+    chmodSync(script, 0o755)
+    vi.stubEnv('RAMU_CLAUDE_BIN', script)
+    const reloaded: string[] = []
+    const handlers = registerPluginHandlers({
+      host: { canAdministerIntegrations: () => true, send: () => {} },
+      loadPreferences: () => ({}),
+      plugins: service.plugins,
+      agents: { claudePluginsChanged: (account: string) => void reloaded.push(account) },
+    } as unknown as Parameters<RegisterHandlers>[0])
+    const remove = () => handlers['claudePlugins.remove']!.run(id) as Promise<void>
+    return { ...service, remove, reloaded }
+  }
+  const commands = () => (existsSync(ran) ? readFileSync(ran, 'utf8').trim().split('\n') : [])
+
+  beforeEach(() => {
+    config = mkdtempSync(join(root, 'login-'))
+    ran = join(config, 'ran.log')
+    vi.stubEnv('CLAUDE_CONFIG_DIR', config)
+  })
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('uninstalls it for the login and takes Ramu’s copy out of the other providers', async () => {
+    const { plugins, skills, connections, remove, reloaded } = await setup(entries('user'))
+    skills.push({ ...skills[0]!, id: 'mine', name: 'my-own' })
+    await remove()
+    expect(commands()).toEqual([`${config} plugin uninstall ${id}`])
+    expect(installed()).toEqual({})
+    expect(plugins.list()).toEqual([])
+    expect(skills.map((entry) => entry.id)).toEqual(['mine'])
+    expect(connections).toEqual([])
+    // Running Claude Code threads of this login read their plugins again before their next turn.
+    expect(reloaded).toEqual(['default'])
+  })
+
+  it('changes nothing when Claude Code refuses, and finishes from where a failure left it', async () => {
+    const refused = await setup(entries('user'), { failing: true })
+    await expect(refused.remove()).rejects.toThrow('Could not lock the plugin list')
+    expect(refused.plugins.mirrorOf(id)).not.toBeNull()
+    expect(refused.skills).not.toEqual([])
+    expect(Object.keys(installed())).toEqual([id])
+
+    const later = await setup(entries('user'))
+    const uninstall = vi.spyOn(later.plugins, 'uninstall').mockRejectedValueOnce(new Error('Keychain is locked'))
+    await expect(later.remove()).rejects.toThrow('Keychain is locked')
+    expect(installed()).toEqual({})
+    const before = commands().length
+    await later.remove()
+    // Claude Code no longer has it, so only the other providers' parts are left to do.
+    expect(commands()).toHaveLength(before)
+    expect(uninstall).toHaveBeenCalledTimes(2)
+    expect(later.plugins.list()).toEqual([])
+  })
+
+  it('leaves a project’s own install alone and says so when nothing here can go', async () => {
+    const both = await setup(entries('project', 'user'))
+    await both.remove()
+    expect(commands()).toHaveLength(1)
+    expect(installed()).toMatchObject({ [id]: [{ scope: 'project' }] })
+    expect(both.plugins.list()).toEqual([])
+
+    const projectOnly = await setup(null)
+    await expect(projectOnly.remove()).rejects.toThrow('installed for a project')
+    expect(commands()).toHaveLength(1)
+  })
+
+  it('tells what each kind of install allows', async () => {
+    const managed = join(config, 'managed-settings.json')
+    const uninstall = `claude plugin uninstall ${id}`
+    entries('user')
+    expect(await claudeCodeRemoval(config, id, managed)).toEqual({ command: uninstall, projects: [], managed: false })
+    expect(await claudeCodeRemoval(config, 'other@market', managed)).toBeNull()
+    entries('local', 'user')
+    const [listed] = (await readClaudeCodePlugins(config, 'default', undefined, managed)).installed
+    expect(listed).toMatchObject({
+      scope: 'user',
+      removal: {
+        command: uninstall,
+        projects: [{ path: '/work/site', command: `${uninstall} --scope local` }],
+        managed: false,
+      },
+    })
+    entries('project')
+    expect(await claudeCodeRemoval(config, id, managed)).toMatchObject({ command: null, projects: [{}] })
+    write(managed, { enabledPlugins: { [id]: true, 'other@market': false } })
+    entries('user')
+    expect(await claudeCodeRemoval(config, id, managed)).toEqual({ command: null, projects: [], managed: true })
   })
 })

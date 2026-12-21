@@ -55,6 +55,8 @@ export interface InstalledConnector {
   label: string
   description: string
   enabled: boolean
+  /** When it was added; absent on older hosts. */
+  installedAt?: number
   slots: ConnectorSlot[]
   credentials: {
     id: string

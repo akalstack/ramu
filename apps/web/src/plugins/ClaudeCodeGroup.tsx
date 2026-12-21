@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { RefreshCw } from '@/icons'
 import {
   claudeCodeCommand,
@@ -6,17 +6,20 @@ import {
   claudeCodeLine,
   claudeCodeRows,
   type ClaudeCodeAction,
+  type ClaudeCodeInstalledPlugin,
   type ClaudeCodePlugins,
 } from '@ramu/shared/claudeCodePlugins'
+import { claudeCodePluginRemoval, type PluginRemoval } from '@ramu/shared/pluginRemoval'
+import type { InstalledPlugin } from '@ramu/shared/plugins'
 import type { PluginReviews, ReviewAsk } from '@ramu/shared/pluginReviews'
 import { Button } from '@/components/desktop-button'
 import { Badge } from '@/components/ui/badge'
 import { useHost } from '../workspace/HostProvider'
-import { useHostRuntime } from '../workspace/workspace'
 import { errorText } from '../lib/errors'
 import { t, useLanguage } from '../i18n'
 import { ExtensionGrid, ExtensionItem, Quiet, SectionTitle } from '../connectors/parts'
 import { ClaudeCodeDetail } from './ClaudeCodeDetail'
+import { pluginRowMenu } from './PluginRemoveDialog'
 import { PluginReviewDialog } from './PluginReviewDialog'
 
 /**
@@ -25,30 +28,34 @@ import { PluginReviewDialog } from './PluginReviewDialog'
  * only after a click, with the exact command shown first.
  */
 export function ClaudeCodeGroup({
+  state,
+  copies,
   query,
   ramu,
   reviews,
+  removing,
+  onRemove,
+  load,
 }: {
+  state: ClaudeCodePlugins
+  /** Ramu's own plugins, among them what the other providers got from Claude Code's. */
+  copies: readonly InstalledPlugin[]
   query: string
   /** The names Ramu's own catalogue lists, null until it is read. */
   ramu: readonly string[] | null
   reviews: PluginReviews
+  /** A removal's confirmation is open, in place of the details. */
+  removing: boolean
+  onRemove: (removal: PluginRemoval) => void
+  load: () => void
 }) {
   useLanguage()
   const { invoke } = useHost()
-  const { on } = useHostRuntime()
-  const [state, setState] = useState<ClaudeCodePlugins | null>(null)
   const [pending, setPending] = useState<ClaudeCodeAction | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   const [review, setReview] = useState<ReviewAsk | null>(null)
-  const load = useCallback(() => void invoke('claudePlugins.list').then(setState, () => setState(null)), [invoke])
-  useEffect(() => {
-    load()
-    return on('connectors:changed', load)
-  }, [load, on])
-  if (!state?.available) return null
   const text = query.trim().toLowerCase()
   const matches = (...values: (string | null)[]) => !text || values.some((value) => value?.toLowerCase().includes(text))
   const rows = claudeCodeRows(state, ramu)
@@ -56,6 +63,11 @@ export function ClaudeCodeGroup({
   const installed = rows.installed.filter((plugin) => matches(plugin.name, plugin.description))
   const offers = rows.offers.filter((plugin) => matches(plugin.name, plugin.description, plugin.category))
   const openPlugin = state.installed.find((plugin) => plugin.id === openId) ?? null
+  /** Opens the confirmation for a plugin, or nothing on a host that cannot remove one. */
+  const removeOf = (plugin: ClaudeCodeInstalledPlugin) => {
+    const removal = claudeCodePluginRemoval(plugin, copies.find((copy) => copy.claudeCodeId === plugin.id) ?? null)
+    return removal ? () => onRemove(removal) : undefined
+  }
   const args = pending ? claudeCodeArgs(pending) : null
   const run = () => {
     if (!pending || busy) return
@@ -104,6 +116,7 @@ export function ClaudeCodeGroup({
             muted={plugin.enabled === false}
             selected={plugin.id === openId}
             onOpen={() => setOpenId(plugin.id)}
+            menu={pluginRowMenu(plugin.name, () => setOpenId(plugin.id), removeOf(plugin))}
             badge={
               <span className="flex items-center gap-1.5">
                 {plugin.enabled === false && <Badge variant="outline">{t('Off')}</Badge>}
@@ -133,11 +146,12 @@ export function ClaudeCodeGroup({
         ))}
       </ExtensionGrid>
       {installed.length === 0 && offers.length === 0 && <Quiet>{t('Nothing matches.')}</Quiet>}
-      {openPlugin && !review && (
+      {openPlugin && !review && !removing && (
         <ClaudeCodeDetail
           plugin={openPlugin}
           reviews={reviews}
           onReview={setReview}
+          onRemove={removeOf(openPlugin)}
           onChanged={load}
           onClose={() => setOpenId(null)}
         />

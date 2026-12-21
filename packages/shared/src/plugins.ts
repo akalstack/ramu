@@ -599,7 +599,8 @@ export interface InstalledPlugin {
   updatedAt: number
   permissions: PluginPermissions
   parts: {
-    connectors: { id: string; name: string; label: string }[]
+    /** `skills` and `servers` are what the connector itself added, by name; absent on older hosts. */
+    connectors: { id: string; name: string; label: string; skills?: string[]; servers?: string[] }[]
     skills: { id: string; name: string }[]
     mcp: { id: string; name: string }[]
     routines: { id: string; name: string; description: string }[]
