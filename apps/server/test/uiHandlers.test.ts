@@ -30,3 +30,8 @@ it('saves the Explorer and Source control tabs beside the other tabs', () => {
   }
   expect(methods['ui.setTask']!.args.safeParse(['chat', ui]).success).toBe(true)
 })
+
+it("saves a conversation's Aside tab with the layout", () => {
+  const ui = { views: [{ kind: 'aside', id: 'a', sessionId: 'session', taskId: 'thread' }], activeViewId: 'a' }
+  expect(methods['ui.setTask']!.args.safeParse(['chat', ui]).success).toBe(true)
+})

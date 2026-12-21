@@ -1,15 +1,20 @@
-import { useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { pullRequestStage, threadSummary } from '@ramu/shared/chat/threadSummary'
 import { capSources } from '@ramu/shared/chat/threadSources'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
+import { Row, Section } from './summaryParts'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
+import { Pill, type Tone } from '@/components/tone'
 import { GitBranch, GitPullRequest, ListChecks, Plug, Plus, Sparkles, Workflow } from '@/icons'
+import { isConversation } from '@ramu/shared/chat/conversations'
+import { useViewOnly } from '../composer/useViewOnly'
+import { CommitPushButton } from '../git/CommitPushButton'
 import { showPullRequest } from '../git/PullRequestsPage'
 import { useGitChangeCount, useGitChanges } from '../git/useGitChangeCount'
 import { formatLocale, t, useLanguage } from '../i18n'
 import { openChanges, openSources } from './panelOpen'
-import { setSummarySlot } from './summarySlot'
+import { summarySlotRefs } from './summarySlot'
 import { useSourceGroups } from './useSourceCalls'
 import { setSummaryPane, useSummaryPane } from './summaryPane'
 import { useWorkspace } from './workspace'
@@ -67,12 +72,14 @@ export function ThreadSummary({ taskId, panelOpen }: { taskId: string; panelOpen
   )
 }
 
-/** The summary beside the chat: what the thread changed, the threads it started and what it drew on. */
+/** The summary beside the chat: what the thread runs on, what it changed, the threads it started and what it drew on. */
 export function SummaryPane({ taskId, overlay = false }: { taskId: string; overlay?: boolean }) {
   useLanguage()
   const ws = useWorkspace()
+  const viewOnly = useViewOnly()
   const groups = useSourceGroups(taskId)
   const capped = useMemo(() => capSources(groups ?? []), [groups])
+  const [sourcesOpen, setSourcesOpen] = useState(true)
   const task = ws.task(taskId)
   const bindings = (ws.bindings[taskId] ?? []).filter((b) => b.setupState === 'ready' && !b.folderOnly)
   const changes = useGitChanges(taskId, bindings, true)
@@ -82,10 +89,15 @@ export function SummaryPane({ taskId, overlay = false }: { taskId: string; overl
     setSummaryPane(false)
     openSources(ws, taskId)
   }
+  const addSource = () => {
+    setSummaryPane(false)
+    window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'connectors' } }))
+  }
   const pullRequest = task?.pullRequest
   const project = ws.projectOf(taskId)
   const branch = changes.branch ?? task?.branch
   const lines = changes.added > 0 || changes.removed > 0
+  const hasSources = !!groups && groups.length > 0
   return (
     // The chat gives it a column; the card itself floats in it at the top, as the popover did, and is only as tall as it needs.
     <aside
@@ -96,9 +108,14 @@ export function SummaryPane({ taskId, overlay = false }: { taskId: string; overl
       aria-label={t('Thread summary')}
     >
       <div className="pointer-events-auto flex min-h-0 max-h-full flex-col rounded-(--radius-m) bg-popover text-popover-foreground ring-1 ring-foreground/10 shadow-md">
-        <OverlayScrollArea className="min-h-0" contentClassName="px-2 py-2">
-          {/* The thread's agent, usage, goal, origin, commit and push and the like, drawn here by the chat (see summarySlot). */}
-          <div ref={setSummarySlot} className="summary-controls flex flex-col empty:hidden" />
+        <OverlayScrollArea className="min-h-0" contentClassName="flex flex-col gap-3 px-2 py-3">
+          {/* The thread's agent, goal and origin are drawn here by the chat, which holds their state (see summarySlot). */}
+          <Section label={t('Agent')} bodyRef={summarySlotRefs.agent} />
+          <Section
+            label={t('Goal')}
+            bodyRef={summarySlotRefs.goal}
+            bodyClassName="[&_.goal-chip]:w-full [&_.goal-chip]:justify-start [&_.goal-chip_>_svg:last-child]:ml-auto"
+          />
           {(bindings.length > 0 || pullRequest) && (
             <Section label={t('Changes')}>
               <Row
@@ -134,104 +151,70 @@ export function SummaryPane({ taskId, overlay = false }: { taskId: string; overl
                   <span className="min-w-0 truncate">
                     #{pullRequest.number} {pullRequest.title}
                   </span>
-                  <span className="ml-auto flex-none text-muted-foreground">{t(pullRequestStage(pullRequest))}</span>
+                  <Pill className="ml-auto" tone={STAGE_TONE[pullRequestStage(pullRequest)] ?? 'neutral'}>
+                    {t(pullRequestStage(pullRequest))}
+                  </Pill>
                 </Row>
               )}
+              {!task || isConversation(task) || viewOnly ? null : <CommitPushButton taskId={taskId} summary />}
             </Section>
           )}
           {summary.total > 0 && (
             <Section label={t('Started threads')}>
-              <p className="m-0 flex items-center gap-2.5 px-2 py-2 text-[length:var(--font-chat)]">
-                <Workflow size={14} className="flex-none text-muted-foreground" aria-hidden="true" />
+              <p className="m-0 flex h-8 items-center gap-2.5 px-2 text-[length:var(--font-chat)]">
+                <Workflow size={16} className="flex-none text-muted-foreground" aria-hidden="true" />
                 <span className="min-w-0 truncate tabular-nums">{threadLine}</span>
               </p>
             </Section>
           )}
-          <Section
-            label={t('Sources')}
-            action={
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="size-5 text-muted-foreground"
-                aria-label={t('Add a source')}
-                title={t('Add a source')}
-                onClick={() => {
-                  setSummaryPane(false)
-                  window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'connectors' } }))
-                }}
-              >
-                <Plus />
-              </Button>
-            }
-          >
-            {!groups ? (
-              <p className="m-0 px-2 py-1.5 text-caption text-muted-foreground">{t('Loading…')}</p>
-            ) : groups.length === 0 ? (
-              <p className="m-0 px-2 py-1.5 text-caption text-muted-foreground">{t('No sources used yet')}</p>
-            ) : (
-              <>
-                {capped.shown.map((group) => (
-                  <Row key={group.key} icon={group.kind === 'skill' ? <Sparkles /> : <Plug />} onClick={openAll}>
-                    <span className="min-w-0 truncate">{group.kind === 'skill' ? t('Skills') : group.label}</span>
-                    <span
-                      className="ml-auto flex-none tabular-nums text-muted-foreground"
-                      aria-label={t('{0} calls', { '0': group.count })}
-                    >
-                      {group.count}
-                    </span>
-                  </Row>
-                ))}
-                {capped.hidden > 0 && (
-                  <Row icon={<span className="size-4" aria-hidden="true" />} onClick={openAll}>
-                    <span className="text-muted-foreground">{t('View all')}</span>
-                  </Row>
-                )}
-              </>
-            )}
-          </Section>
+          <Section label={t('Origin')} bodyRef={summarySlotRefs.origin} />
+          {!groups ? null : !hasSources ? (
+            // Nothing used yet: no section, just the way to add one.
+            <div className="flex flex-col">
+              <Row icon={<Plus />} onClick={addSource}>
+                <span className="min-w-0 truncate text-muted-foreground">{t('Add a source')}</span>
+              </Row>
+            </div>
+          ) : (
+            <Section
+              label={t('Sources')}
+              collapsed={!sourcesOpen}
+              onToggle={() => setSourcesOpen((open) => !open)}
+              action={
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  className="text-muted-foreground"
+                  aria-label={t('Add a source')}
+                  title={t('Add a source')}
+                  onClick={addSource}
+                >
+                  <Plus />
+                </Button>
+              }
+            >
+              {capped.shown.map((group) => (
+                <Row key={group.key} icon={group.kind === 'skill' ? <Sparkles /> : <Plug />} onClick={openAll}>
+                  <span className="min-w-0 truncate">{group.kind === 'skill' ? t('Skills') : group.label}</span>
+                  <span
+                    className="ml-auto flex-none tabular-nums text-muted-foreground"
+                    aria-label={t('{0} calls', { '0': group.count })}
+                  >
+                    {group.count}
+                  </span>
+                </Row>
+              ))}
+              {capped.hidden > 0 && (
+                <Row icon={<span className="size-4" aria-hidden="true" />} onClick={openAll}>
+                  <span className="text-muted-foreground">{t('View all')}</span>
+                </Row>
+              )}
+            </Section>
+          )}
         </OverlayScrollArea>
       </div>
     </aside>
   )
 }
 
-/** A titled group in the card. One whose content is empty (a goal this thread does not have) is not drawn. */
-export function Section({ label, action, children }: { label: string; action?: ReactNode; children: ReactNode }) {
-  return (
-    <section aria-label={label} className="flex flex-col py-1 [&:not(:has(.section-body_>_*))]:hidden">
-      <div className="flex items-center justify-between pr-1">
-        <h3 className="m-0 px-2 pt-2 pb-1 text-caption font-medium text-muted-foreground">{label}</h3>
-        {action}
-      </div>
-      <div className="section-body flex flex-col items-stretch gap-0.5 [&_>_.header-fit]:self-start [&_>_*]:max-w-full">
-        {children}
-      </div>
-    </section>
-  )
-}
-
-export function Row({
-  icon,
-  onClick,
-  pressed,
-  children,
-}: {
-  icon: ReactNode
-  onClick: () => void
-  /** Set for a row that toggles something open beside the chat. */
-  pressed?: boolean
-  children: ReactNode
-}) {
-  return (
-    <Button
-      variant="ghost"
-      aria-pressed={pressed}
-      className="h-9 w-full justify-start gap-2.5 px-2 text-[length:var(--font-chat)] font-normal [&_svg]:size-4 [&_svg]:text-muted-foreground"
-      onClick={onClick}
-    >
-      {icon}
-      {children}
-    </Button>
-  )
-}
+const STAGE_TONE: Record<string, Tone> = { Open: 'ok', Merged: 'accent', Closed: 'bad', Draft: 'neutral' }

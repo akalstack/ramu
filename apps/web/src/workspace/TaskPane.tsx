@@ -40,6 +40,7 @@ import {
   Plus,
   ListTree,
   Maximize2,
+  MessageCircleDashed,
   Minimize2,
   Monitor,
   Smartphone,
@@ -81,6 +82,8 @@ import { PanelLauncher } from './PanelLauncher'
 import { openFiles, openSourceControl, openSources } from './panelOpen'
 import { SourcesTab } from './SourcesTab'
 import { openScreen } from '../chat/screenTabs'
+import { AsideTab } from './AsideTab'
+import { openAside } from '../chat/asideTabs'
 import { openComputer } from '../chat/openComputer'
 import { HideWorkspaceButton } from './HideWorkspaceButton'
 import { PaneBanner } from '../components/pane-banner'
@@ -634,7 +637,10 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                         if (item === 'files') openFiles(ws, taskId)
                         else if (item === 'changes') openSourceControl(ws, taskId)
                         else if (item === 'sources') openSources(ws, taskId)
-                        else if (item === 'terminal') showTerminal()
+                        else if (item === 'aside') {
+                          const chat = focusedChat
+                          if (chat) openAside(ws, taskId, chat.sessionId)
+                        } else if (item === 'terminal') showTerminal()
                         else if (item === 'browser')
                           if (url) ws.openView(taskId, { kind: 'browser', url })
                           else openBrowser(ws, taskId, NEW_TAB)
@@ -670,6 +676,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                           v.kind === 'explorer' ||
                           v.kind === 'scm' ||
                           v.kind === 'sources' ||
+                          v.kind === 'aside' ||
                           binding?.setupState === 'ready'
                         return (
                           <div
@@ -701,6 +708,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                                   )}
                                   {v.kind === 'scm' && <ChangesTab />}
                                   {v.kind === 'sources' && <SourcesTab taskId={taskId} />}
+                                  {v.kind === 'aside' && <AsideTab view={v} />}
                                   {v.kind === 'review' && <ChangeReviewTab view={v} visible={shown} />}
                                   {v.kind === 'checkout' && <CheckoutChangesTab taskId={v.taskId} />}
                                   {v.kind === 'browser' && <BrowserView taskId={taskId} view={v} visible={shown} />}
@@ -1071,6 +1079,7 @@ function ViewIcon({ kind, path }: { kind: ViewDescriptor['kind']; path?: string 
   if (kind === 'explorer') return <Files size={13} className="kind" />
   if (kind === 'scm') return <FileDiff size={13} className="kind" />
   if (kind === 'sources') return <Plug size={13} className="kind" />
+  if (kind === 'aside') return <MessageCircleDashed size={13} className="kind" />
   return path ? <FileIcon path={path} size={13} className="kind file-kind" /> : <FileText size={13} className="kind" />
 }
 
@@ -1120,6 +1129,20 @@ function ViewLabel({
   if (v.kind === 'explorer') return <>{t('Files')}</>
   if (v.kind === 'scm') return <>{t('Changes')}</>
   if (v.kind === 'sources') return <>{t('Sources')}</>
+  if (v.kind === 'aside') {
+    // With several chats' asides open, each says whose it is.
+    const title = all.filter((other) => other.kind === 'aside').length > 1 ? ws.task(v.taskId ?? '')?.title : undefined
+    return (
+      <>
+        {t('Aside')}
+        {title && (
+          <span className="tab-repo text-muted-foreground text-caption" title={title}>
+            {title}
+          </span>
+        )}
+      </>
+    )
+  }
   if (v.kind === 'screen') return v.screen === 'device' ? <DeviceLabel taskId={taskId} /> : <>{t('Computer')}</>
   if (v.kind === 'review' || v.kind === 'checkout')
     return (
