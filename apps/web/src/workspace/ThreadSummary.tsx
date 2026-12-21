@@ -100,15 +100,16 @@ export function SummaryPane({ taskId, overlay = false }: { taskId: string; overl
     sources: <SourceRows taskId={taskId} />,
   }
   return (
-    // The chat gives it a column; the card itself floats in it at the top, as the popover did, and is only as tall as it needs.
+    // The chat gives it a column, so nothing runs under the card: an outline sets it apart, with no shadow. It is only as
+    // tall as it needs, with the same gap above as beside it.
     <aside
       className={cn(
-        'summary-pane flex h-full w-[332px] flex-none flex-col items-stretch min-h-0 pb-2 pt-1 pr-2',
+        'summary-pane flex h-full w-[332px] flex-none flex-col items-stretch min-h-0 pt-2 pr-2 pb-2',
         overlay && 'pointer-events-none absolute inset-y-0 top-(--pane-bar-h,0px) right-0 z-10',
       )}
       aria-label={t('Thread summary')}
     >
-      <div className="pointer-events-auto flex min-h-0 max-h-full flex-col rounded-(--radius-m) bg-popover text-popover-foreground ring-1 ring-foreground/10 shadow-md">
+      <div className="pointer-events-auto flex min-h-0 max-h-full flex-col rounded-(--radius-m) bg-popover text-popover-foreground ring-1 ring-foreground/10">
         <OverlayScrollArea className="min-h-0" contentClassName="flex flex-col">
           {SUMMARY_GROUPS.map((group) => (
             <SummaryGroup key={group.name} label={t(group.name)}>
