@@ -133,7 +133,7 @@ const pullRequestReviewPreferences = z.object({
   step: fallbackStep.nullable().default(null),
 })
 export const appPreferences = z.object({
-  defaultCheckoutMode: checkoutModeSchema.default('worktree'),
+  defaultCheckoutMode: checkoutModeSchema.default('current'),
   worktreeBranchNaming: branchNamingSchema.default('fixed'),
   worktreeBranchPrefix: branchPrefixSchema.default('ramu/'),
   worktreeBranchInstructions: branchInstructionsSchema.default(''),

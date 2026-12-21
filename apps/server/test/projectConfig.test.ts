@@ -109,6 +109,22 @@ it('layers repository actions and branch defaults through the API without execut
     branchNaming: 'fixed',
     branchInstructions: 'Global instructions',
   })
+  // The project's own choice wins over the host's in either direction, and without one the host's saved choice holds.
+  const checkoutFor = async (workspaceConfig: object) => {
+    writeFileSync(join(root, 'ramu.json'), JSON.stringify({ workspace: workspaceConfig }))
+    const options = (await dispatcher.invoke('tasks.workspaceOptions', [project.id])) as { defaultCheckoutMode: string }
+    return options.defaultCheckoutMode
+  }
+  const savedConfig = readFileSync(join(root, 'ramu.json'), 'utf8')
+  expect(await checkoutFor({})).toBe('current')
+  workspace.setAppState('app-preferences', {
+    ...DEFAULT_APP_PREFERENCES,
+    worktreeBranchInstructions: 'Global instructions',
+    defaultCheckoutMode: 'worktree',
+  })
+  expect(await checkoutFor({ defaultCheckoutMode: 'current' })).toBe('current')
+  expect(await checkoutFor({})).toBe('worktree')
+  writeFileSync(join(root, 'ramu.json'), savedConfig)
   expect(dispatcher.invoke('projects.actions', [project.id])).toEqual([{ ...action, source: 'ramu.json' }])
   expect(workspace.listTasks()).toEqual([])
   expect(existsSync(join(root, 'should-not-exist'))).toBe(false)

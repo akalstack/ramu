@@ -137,7 +137,6 @@ import type { SettingsSnapshot } from '@ramu/shared/settingsCompatibility'
 import { registerBackgroundTerminalTools } from './agent/backgroundTerminalTools'
 import { ResourceTools } from './agent/resourceTools'
 import { CommandWakes } from './agent/commandWakes'
-import { adoptWorktreeDefault } from './workspace/checkoutDefault'
 import { registerBackgroundWaitTools } from './agent/backgroundWaitTools'
 import { registerUserTerminalTools } from './agent/userTerminalTools'
 import { acceptOffer } from './toolSync'
@@ -842,7 +841,6 @@ setFolderEnvironment((cwd) => {
 })
 configureMcpSharing(() => workspace.getAppState<McpSharing>(MCP_SHARING_KEY, {}))
 workspace.settingsStore = new SettingsStore(userData)
-adoptWorktreeDefault(workspace)
 const fake = process.env.RAMU_FAKE_AGENT === '1' ? await import('./providers/fakeAgent') : null
 const browserAccessEpochs = new Map<string, number>()
 /** A thread whose outcome goes to the chat that started or follows it; that chat's reply is what tells the person. */

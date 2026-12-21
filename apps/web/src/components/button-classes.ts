@@ -21,6 +21,19 @@ export const CHIP_CLASS =
 /** A chip on the start screens, beside the message box: no fill until hovered or open, so the box leads. */
 export const START_CHIP_CLASS = `chip-btn ${CHIP_CLASS} rounded-(--radius-full)! bg-transparent! shadow-none hover:bg-hover! aria-expanded:bg-hover! [&.on]:bg-hover! [&.on]:text-foreground [&.on]:shadow-none [&_svg]:text-muted-foreground`
 
+/**
+ * One height and text line for everything in the status bar, words and buttons alike, so they share a centre line. The
+ * bar leaves 27px under its hairline, so an odd height sits with the same gap above and below.
+ */
+export const STATUS_ITEM_CLASS =
+  'inline-flex h-[21px] min-h-[21px] flex-none items-center gap-1.5 border-0 px-1.5 py-0 leading-[18px]'
+
+/**
+ * A button in the status bar. Its focus ring is drawn inside, since one outside would run over the bar's edges, its
+ * text weighs the same as the words beside it, and its corner is the small one: 8px at this height reads as a capsule.
+ */
+export const STATUS_BUTTON_CLASS = `text-caption ${STATUS_ITEM_CLASS} rounded-(--radius-xs) bg-transparent font-normal text-muted-foreground hover:bg-fill-hover hover:text-foreground focus-visible:bg-fill-hover focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-inset aria-expanded:bg-fill-hover aria-expanded:text-foreground aria-pressed:bg-fill-hover aria-pressed:text-foreground [&_svg:not([class*='size-'])]:size-3.5`
+
 /** The quiet button with caption-size text, for chat toolbars and cards. */
 export const GHOST_TEXT_BUTTON_CLASS = `${GHOST_BUTTON_CLASS} small text-caption`
 

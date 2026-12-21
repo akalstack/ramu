@@ -4996,8 +4996,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Membawa commit-nya ke branch saat ini. Jika konflik, merge tetap terbuka untuk diselesaikan di sini.',
   'New threads & worktrees': 'Thread baru & worktree',
   'Default workspace for new threads': 'Workspace default untuk thread baru',
-  'A new worktree gives each thread its own branch and files, so threads working at the same time never mix changes. Each draft can override this default.':
-    'Worktree baru memberi tiap thread branch dan file sendiri, jadi thread yang jalan bersamaan tidak saling mencampur perubahan. Tiap draf bisa mengganti default ini.',
+  'Current checkout: threads work in the project’s own folder and share it with the other threads there. Separate worktree: each thread gets its own branch and files, so threads working at the same time never mix changes. Each draft can override this default.':
+    'Checkout saat ini: thread bekerja di folder proyek itu sendiri dan berbagi dengan thread lain di sana. Worktree terpisah: tiap thread punya branch dan file sendiri, jadi thread yang jalan bersamaan tidak saling mencampur perubahan. Tiap draf bisa mengganti default ini.',
   'Branch prefix': 'Awalan branch',
   'Invalid Git branch prefix': 'Awalan branch Git tidak valid',
   'Use default': 'Gunakan default',
