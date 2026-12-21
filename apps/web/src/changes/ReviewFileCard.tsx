@@ -1,5 +1,4 @@
 import { ChevronDown, ChevronRight, ChevronUp, ExternalLink, MessageSquarePlus } from '@/icons'
-import { CountBadge } from '@/components/count-badge'
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeFile, ChangeReview, ReviewComment } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'

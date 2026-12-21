@@ -24,6 +24,7 @@ import { useWorkspace } from '../workspace/workspace'
 import { ChangedFilesList } from './ChangedFilesList'
 import { changeRows } from './changeRows'
 import { ChangeReviewTab } from './ChangeReviewTab'
+import { compactHeader } from './headerLayout'
 import { ChangesHeader, type ChangesScope, type ScopeChoice } from './ChangesHeader'
 import { CommitList } from './CommitList'
 import { ConflictSection } from './ConflictSection'
@@ -387,6 +388,7 @@ function RepositoryChanges({
         filesShown={listOpen}
         onToggleFiles={() => showFiles(!listOpen)}
         onSearch={search}
+        compact={compactHeader(width)}
         inlineOnly={current === 'uncommitted' && width < (filesShown && !narrow ? SPLIT_PX : NARROW_PX)}
         onRefresh={() => {
           void refresh()
