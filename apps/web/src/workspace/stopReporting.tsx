@@ -46,24 +46,24 @@ export function reportBackEntries(task: Task, invoke: typeof ramu.invoke, canWri
 }
 
 /**
- * The same part for a thread of any host's list: `ws` is that host's store as read when the menu is drawn, so a row
- * does not follow every change to the list.
+ * The same part for a thread of any host's list: `store` reads that host's store as the menu opens, so a row does not
+ * follow every change to the list.
  */
 export function useFollowMenu(
-  task: Task | undefined,
-  ws: Pick<WorkspaceApi, 'tasks' | 'projectOf'> | null,
+  task: Task,
+  store: () => Pick<WorkspaceApi, 'tasks' | 'projectOf'> | null,
   invoke: typeof ramu.invoke,
-): { entries: MenuEntry[]; dialog: ReactNode } {
+): { entries: () => MenuEntry[]; dialog: ReactNode } {
   const { canWrite, viewOnly } = useHostWriteAccess()
   const [picking, setPicking] = useState(false)
   const [picked, setPicked] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // A chat is the one reported to, so it has no reports of its own to send elsewhere.
-  if (!task || !ws || viewOnly || isConversation(task)) return { entries: [], dialog: null }
-  const targets = followTargets(task, ws.tasks)
+  if (viewOnly || isConversation(task)) return { entries: () => [], dialog: null }
   const follow = (followerId: string) => invoke('threads.follow', task.id, followerId)
-  const entries: MenuEntry[] = [
+  const targetsNow = () => followTargets(task, store()?.tasks ?? [])
+  const entries = (targets = targetsNow()): MenuEntry[] => [
     ...reportBackEntries(task, invoke, canWrite),
     ...(reportsBackTo(task).length ? [] : [{ key: 'follow-sep', separator: true as const }]),
     {
@@ -124,14 +124,14 @@ export function useFollowMenu(
         value={picked}
         placeholder={t('Pick a thread')}
         searchPlaceholder={t('Search threads…')}
-        options={targets.threads.map((entry) => ({
+        options={targetsNow().threads.map((entry) => ({
           value: entry.id,
           label: entry.title,
-          ...(ws.projectOf(entry.id)?.name ? { detail: ws.projectOf(entry.id)!.name } : {}),
+          ...(store()?.projectOf(entry.id)?.name ? { detail: store()!.projectOf(entry.id)!.name } : {}),
         }))}
         onChange={setPicked}
       />
     </Dialog>
   ) : null
-  return { entries, dialog }
+  return { entries: () => entries(), dialog }
 }

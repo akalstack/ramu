@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
@@ -48,6 +49,29 @@ it('starts a thread in the group’s project from a labelled + that does not fol
   // The + is not inside the fold button, so its press never reaches it.
   const fold = find(tree, (element) => element.props['aria-expanded'] === true)!
   expect(find(fold, (element) => element.props['aria-label'] === 'New thread in geometry')).toBeNull()
+})
+
+it('opens the project’s menu from a ⋯ beside the + and from a right-click, without folding the group', () => {
+  const folds = vi.fn()
+  const menu = { open: false, onContextMenu: vi.fn(), onKeyDown: vi.fn(), openBelow: vi.fn() }
+  const tree = head({ onToggle: folds, menu })
+  const dots = find(tree, (element) => element.props['aria-label'] === 'Actions for geometry')!
+  const button = {}
+  ;(dots.props.onClick as (event: unknown) => void)({ currentTarget: button })
+  expect(menu.openBelow).toHaveBeenCalledWith(button)
+  expect(folds).not.toHaveBeenCalled()
+  const fold = find(tree, (element) => element.props['aria-expanded'] === true)!
+  expect(find(fold, (element) => element.props['aria-label'] === 'Actions for geometry')).toBeNull()
+  // Right-click, the context-menu key and Shift+F10 anywhere on the heading reach it.
+  expect(tree.props).toMatchObject({ onContextMenu: menu.onContextMenu, onKeyDown: menu.onKeyDown })
+})
+
+it('draws the shared project menu everywhere a project has one', () => {
+  const source = (path: string) => readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8')
+  expect(source('navigation/SidebarThreads.tsx')).toContain('<ProjectMenuAt project={')
+  expect(source('settings/ProjectSettings.tsx')).toContain('useProjectMenu(project, { leave })')
+  // The title bar's ⋯ and the sidebar's both draw `useProjectMenu(project)`, with nothing added.
+  expect(source('workspace/ProjectActions.tsx').match(/= useProjectMenu\(project\)/g)).toHaveLength(2)
 })
 
 it('leaves the + out for a group with no project to start in, and keeps aria-expanded right', () => {

@@ -3044,9 +3044,9 @@ for (const os of ['ios', 'android']) {
         'Pull requests…',
         'Schedule a message…',
         'Follow in chat…',
+        'Report a problem…',
         'Mark done',
         'Archive',
-        'Report a problem…',
         'Delete…',
       ],
     )

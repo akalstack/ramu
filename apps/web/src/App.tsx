@@ -51,8 +51,7 @@ import type { PaletteMode } from './palette/sources'
 import { invoke, invokerFor, ramu } from './ipc'
 import { useHeldShells, useUnseenTerminalOutput } from './workspace/terminalActivity'
 import { Menu, useContextMenu, type MenuEntry } from './Menu'
-import { titleMenu } from './workspace/titleMenu'
-import { useTitleMenuParts } from './workspace/titleMenuSlot'
+import { useThreadHeading } from './workspace/threadScreen'
 import { ProtectedSyncDialog } from './git/ProtectedSyncDialog'
 import { useAutoFetch } from './git/GitControls'
 import { isGitBusy, useGitBusy, withGitBackground } from './git/gitBusy'
@@ -1031,7 +1030,7 @@ function ThreadMenuArea({
   children,
 }: {
   task: Task | undefined
-  children: (onContextMenu?: (event: MouseEvent<HTMLElement>) => void, menu?: MenuEntry[]) => ReactNode
+  children: (onContextMenu?: (event: MouseEvent<HTMLElement>) => void, menu?: () => MenuEntry[]) => ReactNode
 }) {
   if (!task) return children()
   return <OpenThreadMenu task={task} render={children} />
@@ -1042,12 +1041,12 @@ function OpenThreadMenu({
   render,
 }: {
   task: Task
-  render: (onContextMenu: (event: MouseEvent<HTMLElement>) => void, menu: MenuEntry[]) => ReactNode
+  render: (onContextMenu: (event: MouseEvent<HTMLElement>) => void, menu: () => MenuEntry[]) => ReactNode
 }) {
   const menu = useOpenThreadMenu(task)
-  // The thread's actions with the conversation's (find, continue…), the same on the title and under a right-click.
-  const parts = useTitleMenuParts(task.id)
-  const entries = titleMenu(menu.entries, parts?.view ?? [], parts?.tail ?? [])
+  // The same menu as the thread's row, under one quiet line of what the thread runs on while the summary has no room.
+  const heading = useThreadHeading(task.id)
+  const entries = () => [...(heading ? [{ key: 'about', heading }] : []), ...menu.entries()]
   const contextMenu = useContextMenu(isConversation(task) ? t('Chat actions') : t('Thread actions'), entries)
   return (
     <>

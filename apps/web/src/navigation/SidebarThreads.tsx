@@ -13,7 +13,7 @@ import { ChevronRight, ListFilter } from '@/icons'
 import { ProjectFolderHead } from './ProjectFolderHead'
 import { formatKeys } from '../commands'
 import { t, useLanguage } from '../i18n'
-import { Menu, type MenuEntry } from '../Menu'
+import { Menu, useContextMenu, type MenuEntry } from '../Menu'
 import { openThread } from './openThread'
 import { CHAT_THREAD_PADDING, ICON_BUTTON_CLASS } from '../sidebar/projects/constants'
 import { TaskRow } from '../sidebar/projects/TaskRow'
@@ -24,7 +24,8 @@ import { useComputers } from '../workspace/computers'
 import { SidebarChats, useChatThreadsFolded, useInAppChatHosts } from './SidebarChats'
 import { useHost } from '../workspace/HostProvider'
 import { useHostSelection } from '../workspace/HostSelection'
-import { HostScope, useWorkspace } from '../workspace/workspace'
+import { ProjectMenuAt } from '../workspace/ProjectActions'
+import { HostScope, HostStore, useWorkspace } from '../workspace/workspace'
 import { useHostThreads, type HostThreads } from '../work/hostThreads'
 import { ownHostId } from '../hosts'
 import { showsHost } from '@ramu/shared/chat/threadRowFact'
@@ -557,10 +558,18 @@ function ProjectFolder({ folderKey, tasks, ...props }: ListProps & { folderKey: 
   // The thread on screen keeps its project open, as a folded chat does.
   const holdsSelected = tasks.some((task) => task.id === props.selected)
   const shown = !folded || holdsSelected || !!props.query.trim()
-  const { select } = useHostSelection()
+  const { activeHost, select } = useHostSelection()
+  const connected = useComputers()?.computers.find((computer) => computer.id === source?.host)?.status === 'connected'
   // The group is one project on one host, so "+" starts there; a group with no project has nothing to start in.
   const project = source && threadProjectIcon(source.projects, first.projectId)
   const onNewThread = source && project ? () => select(source.host, { kind: 'new', projectId: project.id }) : undefined
+  const own = project && source.projects.find((entry) => entry.id === project.id)
+  // Another host's project acts once its store has loaded and while it is connected, as its rows do.
+  const usable = !!own && !!source?.store && (source.host === activeHost || connected)
+  const context = useContextMenu(name, [])
+  // The menu's own hooks run from the first time it opens, so a closed one costs the list nothing.
+  const [menuUsed, setMenuUsed] = useState(false)
+  if (context.at && !menuUsed) setMenuUsed(true)
   const head = (
     <ProjectFolderHead
       name={name}
@@ -568,6 +577,7 @@ function ProjectFolder({ folderKey, tasks, ...props }: ListProps & { folderKey: 
       shown={shown}
       onToggle={() => setFolded(shown)}
       onNewThread={onNewThread}
+      {...(usable ? { menu: { ...context, open: !!context.at } } : {})}
     />
   )
   return (
@@ -578,6 +588,11 @@ function ProjectFolder({ folderKey, tasks, ...props }: ListProps & { folderKey: 
         </HostScope>
       ) : (
         head
+      )}
+      {menuUsed && usable && (
+        <HostStore host={source.host}>
+          <ProjectMenuAt project={own} at={context.at} />
+        </HostStore>
       )}
       {shown && <ThreadRows tasks={tasks} shown={PROJECT_THREADS_SHOWN} depth={1} inProject {...props} />}
     </div>
