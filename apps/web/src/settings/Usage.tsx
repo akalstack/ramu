@@ -24,6 +24,7 @@ import {
 export { usageTone } from '@ramu/shared/usage/presentation'
 import { t, useLanguage, formatLocale } from '../i18n'
 import { Button } from '@/components/desktop-button'
+import { STATUS_BUTTON_CLASS } from '@/components/button-classes'
 import { InlineLink } from '@/components/inline-action'
 import { MarkedBar } from '@/components/meter'
 import { cn } from 'cn'
@@ -641,7 +642,7 @@ export function UsageMeter() {
       <Button
         type="button"
         variant="ghost"
-        className="usage-meter h-[22px] min-h-[22px] flex-none gap-3 px-1.5 text-caption font-normal hover:bg-hover dark:hover:bg-hover aria-expanded:bg-hover active:not-aria-[haspopup]:translate-y-0"
+        className={`${STATUS_BUTTON_CLASS} gap-3`}
         aria-haspopup="dialog"
         aria-label={t('Plan usage. {0}', { '0': label })}
         onClick={() => showUsage('limits')}

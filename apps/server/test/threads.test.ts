@@ -1611,6 +1611,20 @@ describe('thread_start', () => {
   })
 })
 
+describe('the checkout an agent chooses for a thread it starts', () => {
+  it.each([
+    ['current', undefined, 'current'],
+    ['current', 'worktree', 'worktree'],
+    ['worktree', undefined, 'worktree'],
+    ['worktree', 'current', 'current'],
+  ] as const)('with the default %s, checkout %s starts it in %s', async (byDefault, checkout, mode) => {
+    checkoutDefault = byDefault
+    await callerIn(api, 'full', 'worktree')
+    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Add the dueDate index', checkout }] })
+    expect(ws.getTask(out.started[0].threadId).mode).toBe(mode)
+  })
+})
+
 describe('a thread that would share a busy checkout', () => {
   it('gets its own worktree when another thread works in the project checkout, and says so', async () => {
     await callerIn(api, 'full', 'worktree')

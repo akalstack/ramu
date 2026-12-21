@@ -4,6 +4,7 @@ import { errorText } from '../lib/errors'
 import { useEffect, useState, type ReactNode } from 'react'
 import { CheckCircle2, CircleAlert, Clock, Download, LoaderCircle, RefreshCw } from '@/icons'
 import { Button } from '@/components/desktop-button'
+import { STATUS_BUTTON_CLASS } from '@/components/button-classes'
 import { Switch } from '@/components/ui/switch'
 import {
   APP_AUTO_UPDATE,
@@ -364,13 +365,12 @@ export function AppUpdateButton() {
       setBusy(false)
     }
   }
-  const className = 'app-update-button h-[22px] min-h-[22px] gap-[5px] p-[0_6px] text-caption text-muted-foreground'
   if (!APP_AUTO_UPDATE || state.supported === false)
     return (
       <Button
         variant="ghost"
         size="sm"
-        className={className}
+        className={STATUS_BUTTON_CLASS}
         nativeButton={false}
         render={
           <a
@@ -396,7 +396,7 @@ export function AppUpdateButton() {
       <Button
         variant="ghost"
         size="sm"
-        className={className}
+        className={STATUS_BUTTON_CLASS}
         disabled={!state.nativeReady || busy}
         title={t(
           'Ramu {0} is ready. It installs on its own once nothing is running and you step away, or restart now. Running threads resume after the restart.',
@@ -413,7 +413,7 @@ export function AppUpdateButton() {
     <Button
       variant="ghost"
       size="sm"
-      className={className}
+      className={STATUS_BUTTON_CLASS}
       disabled={downloading}
       title={t('Ramu {0}', { '0': release.version })}
       onClick={() => void run('updates.download')}

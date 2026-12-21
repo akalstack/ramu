@@ -23,6 +23,7 @@ import { ProviderSetupTerminal } from './models/ProviderSetupTerminal'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { SeparatorOverlay, usePanelRef, type Layout, type PanelSize } from 'react-resizable-panels'
 import { Button } from '@/components/desktop-button'
+import { STATUS_ITEM_CLASS } from '@/components/button-classes'
 import { ChevronDown, Monitor, PanelLeftClose, PanelLeftOpen, PanelRight } from '@/icons'
 import {
   Fragment,
@@ -1146,6 +1147,9 @@ function TaskHeader({ starting, tools }: { starting: boolean | 'chat'; tools?: R
   )
 }
 
+const STATUS_BAR_CLASS =
+  'status-bar flex h-7 min-w-0 flex-none items-center gap-0.5 border-t border-(--line) bg-transparent px-1.5 text-caption text-muted-foreground tabular-nums'
+
 /** `appOnly` on Work and Needs you: those pages belong to no thread, so the last thread's checkout stays off. */
 function StatusBar({ appOnly }: { appOnly: boolean }) {
   useLanguage()
@@ -1192,7 +1196,7 @@ function StatusBar({ appOnly }: { appOnly: boolean }) {
 
   if (!binding || !taskId)
     return (
-      <footer className="status-bar [&_.strong]:text-muted-foreground [&_>_.strong]:flex-none [&_.path]:min-w-0 [&_.path]:overflow-hidden [&_.path]:text-ellipsis [&_.path]:whitespace-nowrap [&_>_.status-project]:max-w-[220px] [&_>_.status-project]:min-w-0 [&_>_.status-project]:overflow-hidden [&_>_.status-project]:text-ellipsis [&_>_.status-project]:whitespace-nowrap [&_>_.status-project]:flex-none [&_>_.status-project]:inline-flex [&_>_.status-project]:items-center [&_>_.status-project]:h-[22px] [&_>_.status-project]:p-[0_6px] [&_>_.status-project]:leading-[18px] [&_.status-checkout]:inline-flex [&_.status-checkout]:items-center [&_.status-checkout]:h-[22px] [&_.status-checkout]:p-[0_6px] [&_.status-checkout]:leading-[18px] tabular-nums flex items-center text-caption flex-none text-muted-foreground min-w-0 h-7 bg-transparent gap-0.5 p-[0_6px] [border-top:1px_solid_var(--line)]">
+      <footer className={STATUS_BAR_CLASS}>
         <UsageMeter />
         <span className="grow flex-1 min-w-0 text-left" />
         {/* What comes and goes (the update, the running label) sits left of the fixed icons, so they never move. */}
@@ -1202,11 +1206,13 @@ function StatusBar({ appOnly }: { appOnly: boolean }) {
     )
   const project = ws.projectOf(taskId)
   return (
-    <footer className="status-bar [&_.strong]:text-muted-foreground [&_>_.strong]:flex-none [&_.path]:min-w-0 [&_.path]:overflow-hidden [&_.path]:text-ellipsis [&_.path]:whitespace-nowrap [&_>_.status-project]:max-w-[220px] [&_>_.status-project]:min-w-0 [&_>_.status-project]:overflow-hidden [&_>_.status-project]:text-ellipsis [&_>_.status-project]:whitespace-nowrap [&_>_.status-project]:flex-none [&_>_.status-project]:inline-flex [&_>_.status-project]:items-center [&_>_.status-project]:h-[22px] [&_>_.status-project]:p-[0_6px] [&_>_.status-project]:leading-[18px] [&_.status-checkout]:inline-flex [&_.status-checkout]:items-center [&_.status-checkout]:h-[22px] [&_.status-checkout]:p-[0_6px] [&_.status-checkout]:leading-[18px] tabular-nums flex items-center text-caption flex-none text-muted-foreground min-w-0 h-7 bg-transparent gap-0.5 p-[0_6px] [border-top:1px_solid_var(--line)]">
+    <footer className={STATUS_BAR_CLASS}>
       <UsageMeter />
-      <span className="strong inline-flex items-center gap-1.5 font-semibold status-project" title={project?.name}>
+      <span className={`${STATUS_ITEM_CLASS} max-w-[220px] min-w-0 font-semibold`} title={project?.name}>
         {project && <ProjectIcon project={project} size={14} />}
-        {project && project.name !== binding.repoName ? `${project.name} / ${binding.repoName}` : binding.repoName}
+        <span className="min-w-0 truncate">
+          {project && project.name !== binding.repoName ? `${project.name} / ${binding.repoName}` : binding.repoName}
+        </span>
       </span>
       <CheckoutSwitcher taskId={taskId} isolated={binding.mode !== 'current'} path={binding.cwd} />
       <span className="grow flex-1 min-w-0 text-left" />

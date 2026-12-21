@@ -69,7 +69,9 @@ export const projectConfigSchema = z
       .object({
         defaultCheckoutMode: checkoutModeSchema
           .optional()
-          .describe('Whether new threads use the current checkout or a new worktree.'),
+          .describe(
+            'Where new threads work: `current` is the project’s own checkout, `worktree` gives each thread its own branch and files. Without it, the host’s setting applies (`current` unless changed).',
+          ),
         branchPrefix: branchPrefixSchema.optional().describe('Prefix for new branches, such as `feat/`.'),
         branchNaming: z
           .union([

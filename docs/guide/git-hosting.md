@@ -159,6 +159,6 @@ The card at the top holds the next step (**Ask the agent to resolve**, **Stage r
 
 ## Branches and worktrees
 
-**Settings → Git → New threads & worktrees** sets whether new threads use the current checkout or a new worktree, and how branches are named. By default every thread gets its own worktree, so threads never mix uncommitted changes. A new worktree starts from the remote's freshly fetched default branch, or the checkout's branch when offline; `ramu.json` can change this ([Repository settings](configuration.md#repository-settings)). The thread header shows its branch, or **Shared checkout**.
+**Settings → Git → New threads & worktrees** sets whether new threads use the current checkout or a new worktree, and how branches are named. By default a new thread works in the project's current checkout, on the branch it has out, and shares it with the other threads there. Choose **Separate worktree** to give every thread its own branch and files, so threads never mix uncommitted changes, or pick it for one thread in its message box. Changing the default leaves existing threads where they are. A new worktree starts from the remote's freshly fetched default branch, or the checkout's branch when offline; `ramu.json` can change this ([Repository settings](configuration.md#repository-settings)). The thread header shows its branch, or **Shared checkout**.
 
 The branch button switches branches. Branches checked out in another worktree are listed under **In other worktrees** and can't be chosen, since Git checks out a branch in one worktree at a time.

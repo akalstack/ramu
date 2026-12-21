@@ -1,47 +1,30 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it } from 'vitest'
 import { DEFAULT_APP_PREFERENCES } from '@ramu/shared/types'
-import { adoptWorktreeDefault, WORKTREE_DEFAULT_KEY } from '../src/workspace/checkoutDefault'
 import { SettingsStore } from '../src/settings/settingsStore'
 
-function state(initial: Record<string, unknown>) {
-  const values = new Map(Object.entries(initial))
-  return {
-    values,
-    getAppState: <T>(key: string, fallback: T) => (values.has(key) ? (values.get(key) as T) : fallback),
-    setAppState: (key: string, value: unknown) => void values.set(key, value),
-  }
-}
+let dir: string
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'ramu-checkout-default-'))
+})
+afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
-it('gives new threads their own worktree on a fresh host', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ramu-checkout-default-'))
-  try {
-    expect(new SettingsStore(dir).preferences().defaultCheckoutMode).toBe('worktree')
-    expect(DEFAULT_APP_PREFERENCES.defaultCheckoutMode).toBe('worktree')
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
+it('starts new threads in the current checkout on a fresh host', () => {
+  const store = new SettingsStore(dir)
+  expect(store.preferences().defaultCheckoutMode).toBe('current')
+  expect(DEFAULT_APP_PREFERENCES.defaultCheckoutMode).toBe('current')
+  store.close()
 })
 
-it('moves a host saved with the old shared-checkout default to worktrees once, then keeps a later choice', () => {
-  const host = state({
-    'app-preferences': { ...DEFAULT_APP_PREFERENCES, defaultCheckoutMode: 'current', fontSize: 15 },
-  })
-  expect(adoptWorktreeDefault(host)).toBe(true)
-  expect(host.values.get('app-preferences')).toMatchObject({ defaultCheckoutMode: 'worktree', fontSize: 15 })
-  expect(host.values.get(WORKTREE_DEFAULT_KEY)).toBe(true)
-
-  // The person chose the shared checkout again afterwards: it stays.
-  host.setAppState('app-preferences', { ...DEFAULT_APP_PREFERENCES, defaultCheckoutMode: 'current' })
-  expect(adoptWorktreeDefault(host)).toBe(false)
-  expect(host.values.get('app-preferences')).toMatchObject({ defaultCheckoutMode: 'current' })
-})
-
-it('only marks the move on a host with nothing saved or already on worktrees', () => {
-  const fresh = state({})
-  expect(adoptWorktreeDefault(fresh)).toBe(false)
-  expect(fresh.values.has('app-preferences')).toBe(false)
-  expect(fresh.values.get(WORKTREE_DEFAULT_KEY)).toBe(true)
+it.each(['worktree', 'current'] as const)('keeps a saved %s across restarts and other saves', (saved) => {
+  writeFileSync(join(dir, 'settings.json'), JSON.stringify({ ...DEFAULT_APP_PREFERENCES, defaultCheckoutMode: saved }))
+  const store = new SettingsStore(dir)
+  expect(store.preferences().defaultCheckoutMode).toBe(saved)
+  store.set({ ...store.preferences(), language: 'id' })
+  store.close()
+  const restarted = new SettingsStore(dir)
+  expect(restarted.preferences()).toMatchObject({ defaultCheckoutMode: saved, language: 'id' })
+  restarted.close()
 })

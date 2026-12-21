@@ -916,7 +916,7 @@ const thread = z.object({
     .enum(['default', 'current', 'worktree'])
     .optional()
     .describe(
-      "current shares the project's checkout only while no other thread works there; otherwise the thread gets its own worktree and the result says so.",
+      "Where it works; leave it out for the project's default. worktree gives it its own branch and files: choose it for work that runs beside other work, is risky, or is meant for its own pull request. current shares the project's checkout only while no other thread works there; otherwise the thread gets its own worktree and the result says so.",
     ),
   branch: z.string().min(1).max(120).optional(),
   bringChanges: z.boolean().optional(),
