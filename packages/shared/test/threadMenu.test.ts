@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { IN_APP_CHAT_ID } from '../src/chat/conversations'
 import {
+  foldThreadMenu,
   stoppableStarted,
   threadMenu,
   threadMenuFacts,
@@ -22,10 +23,10 @@ const owner = { viewOnly: false }
 describe('the one chat and thread menu', () => {
   it('gives a chat what a conversation needs, with Clear chat… and Delete… set apart', () => {
     expect(labels(threadMenuFacts(chat, owner))).toEqual([
-      ['Change model for this chat and its threads…'],
-      ['Rename…', 'Pin', 'Schedule a message…', 'Copy chat'],
-      ['Clear chat…', 'Archive'],
-      ['Delete…'],
+      ['Rename…', 'Pin', 'Copy chat'],
+      ['Change model for this chat and its threads…', 'Schedule a message…'],
+      ['Archive'],
+      ['Clear chat…', 'Delete…'],
     ])
     expect(labels(threadMenuFacts(chat, { viewOnly: false, changeModel: false })).flat()).not.toContain(
       'Change model for this chat and its threads…',
@@ -57,8 +58,9 @@ describe('the one chat and thread menu', () => {
 
   it('gives a thread its work actions, Pull requests… only with a repository', () => {
     expect(labels(threadMenuFacts(task({}), owner))).toEqual([
-      ['Rename…', 'Pin', 'Copy thread', 'Pull requests…', 'Schedule a message…', 'Follow in chat…'],
-      ['Mark done', 'Archive', 'Report a problem…'],
+      ['Rename…', 'Pin', 'Copy thread'],
+      ['Pull requests…', 'Schedule a message…', 'Follow in chat…', 'Report a problem…'],
+      ['Mark done', 'Archive'],
       ['Delete…'],
     ])
     expect(labels(threadMenuFacts(task({ projectId: NO_PROJECT }), owner)).flat()).not.toContain('Pull requests…')
@@ -79,16 +81,9 @@ describe('the one chat and thread menu', () => {
   it('adds the desktop’s workspace actions and the list’s Select where they apply', () => {
     expect(labels(threadMenuFacts(task({}), { viewOnly: false, list: true, workspace: true, tabOpen: true }))).toEqual([
       ['Select'],
-      [
-        'Rename…',
-        'Rename workspace…',
-        'Pin',
-        'Copy thread',
-        'Pull requests…',
-        'Schedule a message…',
-        'Follow in chat…',
-      ],
-      ['Mark done', 'Archive', 'Close workspace', 'Report a problem…'],
+      ['Rename…', 'Rename workspace…', 'Pin', 'Copy thread'],
+      ['Pull requests…', 'Schedule a message…', 'Follow in chat…', 'Report a problem…'],
+      ['Mark done', 'Archive', 'Close workspace'],
       ['Delete…'],
     ])
   })
@@ -100,8 +95,8 @@ describe('the one chat and thread menu', () => {
 
   it('keeps a chat app’s linked conversation: cleared, never archived or deleted', () => {
     expect(labels(threadMenuFacts(telegram, owner))).toEqual([
-      ['Change model for this chat and its threads…'],
-      ['Rename…', 'Pin', 'Schedule a message…', 'Copy chat'],
+      ['Rename…', 'Pin', 'Copy chat'],
+      ['Change model for this chat and its threads…', 'Schedule a message…'],
       ['Clear chat…'],
     ])
     // Once its app is unlinked it is an ordinary conversation that can go.
@@ -112,9 +107,10 @@ describe('the one chat and thread menu', () => {
 
   it('gives a view-only device only what it can do: copy, and close the tab', () => {
     expect(labels(threadMenuFacts(task({}), { viewOnly: true, list: true }))).toEqual([['Copy thread']])
-    expect(labels(threadMenuFacts(chat, { viewOnly: true, tabOpen: true }))).toEqual([['Copy chat', 'Close tab']])
+    expect(labels(threadMenuFacts(chat, { viewOnly: true, tabOpen: true }))).toEqual([['Copy chat'], ['Close tab']])
     expect(labels(threadMenuFacts(task({}), { viewOnly: true, tabOpen: true }))).toEqual([
-      ['Copy thread', 'Close workspace'],
+      ['Copy thread'],
+      ['Close workspace'],
     ])
   })
 
@@ -124,7 +120,19 @@ describe('the one chat and thread menu', () => {
       threadMenuFacts(task({ pinnedAt: 1, doneAt: 1 }), owner),
       threadMenuFacts(task({ status: 'archived' }), owner),
       threadMenuFacts(chat, owner),
-    ].flatMap((facts) => threadMenu(facts).flat())
+    ].flatMap((facts) =>
+      (['shown', 'hidden'] as const).flatMap((toolCalls) =>
+        ['one', 'several'].flatMap((hosts) =>
+          threadMenu(facts, {
+            toolCalls,
+            started: true,
+            hosts: hosts === 'one' ? ['Mini'] : ['Mini', 'Studio'],
+            mergeTarget: 'Source',
+            branch: 'main',
+          }).flat(),
+        ),
+      ),
+    )
     expect(every.filter((item) => !Object.hasOwn(indonesian, item.label)).map((item) => item.label)).toEqual([])
   })
 
@@ -155,6 +163,40 @@ describe('the one chat and thread menu', () => {
     expect(flat).toEqual(
       expect.arrayContaining(['Rename workspace…', 'Close workspace', 'Mark done', 'Follow in chat…']),
     )
+  })
+})
+
+describe('the menu with the conversation’s own actions', () => {
+  const conversation = { toolCalls: 'shown' as const, started: true, hosts: ['Mini'], branch: 'main' }
+  const actions = (facts: ThreadMenuFacts, more = {}) =>
+    threadMenu(facts, { ...conversation, ...more }).map((group) => group.map((item) => item.action))
+
+  it('leaves out what does not apply rather than greying it out', () => {
+    const facts = threadMenuFacts(task({}), owner)
+    expect(actions(facts)[1]).toEqual(['continue', 'continue-host'])
+    expect(actions(facts, { hosts: [] })[1]).toEqual(['continue'])
+    expect(actions(facts, { started: false }).flat()).not.toContain('continue')
+    expect(actions(facts, { mergeTarget: 'Source' })[1]).toEqual(['continue', 'continue-host', 'merge-back'])
+  })
+
+  it('keeps an archived thread readable, then offers to bring it back or delete it', () => {
+    expect(actions(threadMenuFacts(task({ status: 'archived' }), owner))).toEqual([
+      ['copy', 'copy-link', 'copy-branch'],
+      ['continue', 'continue-host'],
+      ['find', 'tool-calls', 'agents', 'aside'],
+      ['archive'],
+      ['delete'],
+    ])
+  })
+
+  it('folds three or more entries that belong together, where the first of them stood', () => {
+    const [organise, onward] = threadMenu(threadMenuFacts(task({}), owner), conversation)
+    expect(foldThreadMenu(organise!).map((entry) => ('items' in entry ? entry.label : entry.action))).toEqual([
+      'rename',
+      'pin',
+      'Copy',
+    ])
+    expect(foldThreadMenu(onward!)).toEqual(onward)
   })
 })
 

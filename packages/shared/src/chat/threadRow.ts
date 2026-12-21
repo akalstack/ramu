@@ -49,6 +49,8 @@ export interface ThreadPlace {
   provider?: AgentProvider
   /** The model and effort, or the provider's own name where no model is known. */
   model?: string
+  /** A login the agent named, where shown. */
+  login?: string
   host?: string
   /** Where the work is, only while it is not delivered. */
   branch?: string
@@ -63,6 +65,7 @@ export function threadPlace(
     provider?: AgentProvider
     model?: string
     effort?: ReasoningEffort | null
+    login?: string
     host?: string
     branch?: string
     delivery?: ReportDelivery | null
@@ -75,6 +78,7 @@ export function threadPlace(
     ...(input.project && projectShown(input.project, input.here) ? { project: input.project.name! } : {}),
     ...(input.provider ? { provider: input.provider } : {}),
     ...(model ? { model } : {}),
+    ...(input.login ? { login: input.login } : {}),
     ...(input.host ? { host: input.host } : {}),
     ...(input.branch && !delivered ? { branch: input.branch } : {}),
   }

@@ -314,28 +314,39 @@ describe('Codex app-server wire adapter', () => {
       http.close()
     }
   })
-  it('answers MCP approvals Ramu decides itself in Allow edits, and asks for the rest', async () => {
-    const events: AgentEvent[] = []
-    const runner = createCodexRunner(
-      scope,
-      { ...DEFAULT_AGENT_SETTINGS, provider: 'codex', access: 'edits' },
-      (event) => events.push(event),
-    )
-    try {
-      await runner.start('edits gate', null)
-      await vi.waitFor(() => expect(events.filter((event) => event.kind === 'elicitation')).toHaveLength(2))
-      // Ramu's own answers are written as they are decided, which can trail the questions on a slow machine.
-      await vi.waitFor(() => {
-        for (const id of [921, 922, 923])
-          expect(messages().find((message) => message.id === id)?.result, String(id)).toMatchObject({
-            action: 'accept',
-          })
-      })
-      for (const id of [924, 925]) expect(messages().some((message) => message.id === id && message.result)).toBe(false)
-    } finally {
-      await runner.stop()
-    }
-  })
+  it.each([
+    ['with connectors', { externalUrl: 'http://127.0.0.1:1/external' }, [921, 922, 923], [924, 925]],
+    // A `shared_mcp` or `ramu` from the person's or project's config.toml, which Ramu did not register.
+    ['without connectors', {}, [921, 923], [922, 924, 925]],
+    ['without Ramu’s servers', null, [], [921, 922, 923, 924, 925]],
+  ] as const)(
+    'answers MCP approvals Ramu decides itself in Allow edits, and asks for the rest: %s',
+    async (_when, own, accepted, asked) => {
+      const events: AgentEvent[] = []
+      const runner = createCodexRunner(
+        scope,
+        { ...DEFAULT_AGENT_SETTINGS, provider: 'codex', access: 'edits' },
+        (event) => events.push(event),
+      )
+      if (own) runner.setTools!({ url: 'http://127.0.0.1:1/mcp', token: 'test', ...own })
+      try {
+        await runner.start('edits gate', null)
+        await vi.waitFor(() =>
+          expect(events.filter((event) => event.kind === 'elicitation')).toHaveLength(asked.length),
+        )
+        // Ramu's own answers are written as they are decided, which can trail the questions on a slow machine.
+        await vi.waitFor(() => {
+          for (const id of accepted)
+            expect(messages().find((message) => message.id === id)?.result, String(id)).toMatchObject({
+              action: 'accept',
+            })
+        })
+        for (const id of asked) expect(messages().some((message) => message.id === id && message.result)).toBe(false)
+      } finally {
+        await runner.stop()
+      }
+    },
+  )
   it('starts each streamed message from empty once the previous one with that id completed', async () => {
     const events: AgentEvent[] = []
     const runner = createCodexRunner(scope, { ...DEFAULT_AGENT_SETTINGS, provider: 'codex', access: 'full' }, (event) =>

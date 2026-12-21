@@ -201,6 +201,13 @@ export class RemoteThreads {
       .all(taskId) as unknown as Row[]
   }
 
+  /** How many threads this thread started on linked hosts have not reported yet, so they still work. */
+  workingFor(taskId: string): number {
+    return this.startedBy(taskId).filter(
+      (row) => row.state === 'pending' || (row.state === 'started' && row.reported === null),
+    ).length
+  }
+
   /** What the chat's Explorer shows of the threads `taskId` started on linked hosts. */
   touchedBy(taskId: string): TouchedRemote[] {
     const hosts = this.hosts.list()

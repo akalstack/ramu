@@ -43,7 +43,8 @@ import { providerAdapter } from '../src/providers/adapters'
 import { threadStarter } from '@ramu/shared/workThreads'
 import { WorkCards } from '../src/background/workCards'
 import { AdmissionQueue } from '../src/background/admission'
-import { markConversationThread } from '../src/workspace/channelThreads'
+import { isInAppChat, markConversationThread, markInAppChat, openInAppChats } from '../src/workspace/channelThreads'
+import { continuedFrom } from '@ramu/shared/continuation'
 import { transcriptOf } from '../src/agent/handoff'
 import type { ReadJob } from '../src/agent/readQueries'
 import { checkoutTurnEnded, checkoutTurnStarted } from '../src/background/checkoutWork'
@@ -85,6 +86,8 @@ let doneImpact: {
 let calls: string[]
 /** This host's Default access; Auto here, as on a host whose person changed it. */
 let hostDefaultAccess: AgentSettings['access']
+let hostChats: boolean
+let failStart: boolean
 let goals: { id: string; objective: string }[]
 let goalMode: 'auto' | 'manual'
 /** Goals the agent service holds, by session. */
@@ -135,6 +138,8 @@ let startedLater: { id: string; taskId: string; title: string }[] = []
 let openQuestions: Map<string, unknown[]>
 let questionCards: Record<string, unknown>[]
 let usageReadings: UsageReading[]
+/** A settings change of the person's that waits for a turn to end, by session. */
+let heldSettings: Map<string, AgentSettings>
 let answered: { id: string; requestId: string; answers: Record<string, string>; note?: string }[]
 /** What the paired host answers about its projects and room, when a test changes it. */
 let hostProjects: Record<string, unknown> | null = null
@@ -177,6 +182,7 @@ beforeEach(async () => {
   waiting = new Map()
   questionCards = []
   usageReadings = []
+  heldSettings = new Map()
   hostProjects = null
   answered = []
   events = new Map()
@@ -197,6 +203,8 @@ beforeEach(async () => {
   doneImpact = { commands: 0, helpers: 0, computer: false, browserTabs: 0, servers: 0, turn: false }
   calls = []
   hostDefaultAccess = 'auto'
+  hostChats = true
+  failStart = false
   goals = []
   goalMode = 'auto'
   sessionGoals = new Map()
@@ -222,6 +230,7 @@ beforeEach(async () => {
   let started = 0
   checkoutDefault = 'current'
   const agents = {
+    waitingSettings: (id: string) => heldSettings.get(id) ?? null,
     get: (id: string) => {
       const found = sessions.get(id)
       if (!found) throw new Error(`Unknown session ${id}`)
@@ -305,6 +314,7 @@ beforeEach(async () => {
       sessionGoals.set(id, { ...(sessionGoals.get(id) as ChatGoal), status: 'active', resumedBy: by })
     }),
     queued: (id: string) => waiting.get(id) ?? [],
+    all: () => [...sessions.values()],
     continuationPrompt: (id: string) => `Transcript of ${id}`,
     context: () => null,
     catalog: async () => catalogs,
@@ -364,8 +374,11 @@ beforeEach(async () => {
         defaultStepId: 'b',
         sets: [{ id: 's', steps: [{ id: 'b', provider: 'codex', model: 'gpt-5.5', effort: 'high' }] }],
       }
-    if (method === 'settings.app.get') return { defaultAutoFallback: true, defaultAccess: hostDefaultAccess }
+    if (method === 'settings.app.get')
+      return { defaultAutoFallback: true, defaultAccess: hostDefaultAccess, inAppChat: hostChats }
+    if (method === 'tasks.delete') return ws.deleteTask(args[0] as string, false)
     if (method === 'agent.start') {
+      if (failStart) throw new Error('No login')
       const [taskId, prompt, settings] = args as [string, string, AgentSettings]
       startedWith = args.slice(3)
       const info = session(`started-${++started}`, taskId, settings)
@@ -1573,6 +1586,97 @@ describe('thread_start', () => {
     expect(startedWith).toEqual([])
   })
 
+  describe('a chat that goes on on another host', () => {
+    const inApp = async (title = 'Trip planning') => {
+      const task = await ws.createTask({ projectId: NO_PROJECT, title, mode: 'current' })
+      markInAppChat(db, task.id, 'Chat')
+      return task
+    }
+    const start = {
+      key: '7d7f3f0e-6a53-4a55-9d0a-0f6f5a3f1c11',
+      from: { hostId: 'laptop', hostName: 'Laptop', taskId: 'orig', title: 'Trip planning' },
+      prompt: 'Transcript',
+      settings: DEFAULT_AGENT_SETTINGS,
+    }
+
+    it('leaves with secrets removed and no repository, and names what stays without touching it', async () => {
+      const chat = await inApp()
+      session('chat', chat.id)
+      sessions.get('chat')!.state = 'idle'
+      const secret = `ghp_${'a1B2c3D4e5'.repeat(4)}`
+      vi.spyOn(service['agents'], 'continuationPrompt').mockResolvedValue(`Use ${secret} there`)
+      const out = await tools('chat').call('thread_start', {
+        threads: [
+          { prompt: 'Write the API part', project: 'api', reportBack: true },
+          { prompt: 'Check the dates', project: 'api', reportBack: true },
+        ],
+      })
+      const [first, second] = out.started.map((entry: { threadId: string }) => entry.threadId) as string[]
+      sessions.get('started-2')!.state = 'idle'
+      service.routinesInto = (taskId) => (taskId === chat.id ? ['Morning brief'] : [])
+      writeFileSync(join(ws.agentScope(chat.id).cwd, 'notes.md'), 'x')
+      const pack = await service.continuationPackage(chat.id)
+      expect(pack).toMatchObject({
+        repo: null,
+        // What a phone from before this reads: a refusal, as today.
+        problem: 'no-remote',
+        running: false,
+        chat: { files: true, threads: 1, routines: ['Morning brief'] },
+      })
+      expect(pack.prompt).not.toContain(secret)
+      expect(interrupted).toEqual([])
+      expect(sessions.get('started-1')!.state).toBe('running')
+      for (const id of [first!, second!]) expect(ws.getTask(id).startedFrom?.taskId ?? chat.id).toBe(chat.id)
+      expect(ws.getTask(chat.id).status).not.toBe('archived')
+    })
+
+    it('says a working chat is running, and a thread carries nothing about chats', async () => {
+      const chat = await inApp()
+      session('chat', chat.id)
+      sessions.get('chat')!.state = 'running'
+      expect((await service.continuationPackage(chat.id)).running).toBe(true)
+      await callerIn(api)
+      const pack = await service.continuationPackage(sessions.get('caller')!.taskId)
+      expect(pack).not.toHaveProperty('chat')
+    })
+
+    it('arrives as a chat linked to its original, once however often the start is sent', async () => {
+      const { taskId } = await service.continueChatHere({ ...start, note: 'Now the hotel' })
+      const task = ws.getTask(taskId)
+      expect(task).toMatchObject({ projectId: NO_PROJECT, title: 'Trip planning' })
+      expect(isInAppChat(db, taskId)).toBe(true)
+      expect(ws.listBindings(taskId)).toEqual([])
+      const link = db.prepare('SELECT group_id AS groupId FROM thread_links WHERE target_task_id = ?').get(taskId)
+      expect(continuedFrom(link as { groupId: string })).toEqual({ hostId: 'laptop', taskId: 'orig' })
+      const brief = (events.get('started-1')![0] as { text: string }).text
+      expect(brief).toMatch(/^Transcript/)
+      expect(brief).toContain('stay on Laptop')
+      expect(brief).toContain('The person added: Now the hotel')
+      expect((await service.continueChatHere({ ...start, note: 'Now the hotel' })).taskId).toBe(taskId)
+      expect(calls.filter((call) => call === 'agent.start')).toHaveLength(1)
+    })
+
+    it('is refused with chats off, before anything is made', async () => {
+      hostChats = false
+      expect(await service.prepareChat()).toMatchObject({ blocked: 'chats-off' })
+      await expect(service.continueChatHere(start)).rejects.toThrow(/turned off/)
+      expect(calls).not.toContain('tasks.create')
+      hostChats = true
+      expect(await service.prepareChat()).toEqual({
+        settings: expect.objectContaining({ provider: 'codex', access: 'auto' }),
+      })
+    })
+
+    it('leaves no empty chat when its agent cannot start, and the same try works after', async () => {
+      failStart = true
+      await expect(service.continueChatHere(start)).rejects.toThrow('No login')
+      expect(openInAppChats(db)).toEqual([])
+      failStart = false
+      const { taskId } = await service.continueChatHere(start)
+      expect(openInAppChats(db)).toEqual([taskId])
+    })
+  })
+
   it('continues a thread in a new worktree with its conversation and every uncommitted change, new files too', async () => {
     await callerIn(api, 'edits')
     writeFileSync(join(apiRoot, 'schema.ts'), "export const fields = ['dueDate']\n")
@@ -1902,6 +2006,19 @@ describe('Review before pull requests', () => {
     expect(await call('review_before_pull_request', {})).toMatchObject({ skipped: true })
     writeFileSync(join(apiRoot, 'schema.ts'), 'export const fields = ["dueDate"]\n')
     expect(await call('review_before_pull_request', {})).toMatchObject({ reviewing: review.id })
+  })
+
+  it('runs the review on the login its model names', async () => {
+    ws.setAppState('app-preferences', {
+      threadsStartThreads: true,
+      pullRequestReview: {
+        enabled: true,
+        step: { id: 'r', provider: 'codex', model: '', effort: null, accountId: 'work' },
+      },
+    })
+    const out = await (await reviewer()).call('review_before_pull_request', {})
+    const started = [...sessions.values()].find((entry) => entry.taskId === out.reviewing)!
+    expect(started.settings).toMatchObject({ provider: 'codex', accountId: 'work' })
   })
 
   it('still reviews when agents may not start threads', async () => {
@@ -5051,5 +5168,70 @@ describe('thread_start login selection', () => {
         threads: [{ prompt: 'Add the dueDate filter' }],
       }),
     ).rejects.toThrow(/not allowed for threads agents start/)
+  })
+
+  const login = (accountId?: string) => {
+    const caller = sessions.get('caller')!
+    const { accountId: _old, ...settings } = caller.settings
+    sessions.set('caller', { ...caller, settings: { ...settings, ...(accountId ? { accountId } : {}) } })
+  }
+  const start = async (prompt: string, input: Record<string, unknown> = {}) =>
+    (await tools('caller').call('thread_start', { threads: [{ prompt, checkout: 'worktree' }], ...input })).started[0]
+
+  it('starts on the login the chat is on now when none is named, also after it changes and when the model is routed', async () => {
+    await callerIn(api)
+    // The provider's selected login is another one than the chat's.
+    const selected = {
+      ...providerBinaries,
+      'claude-code': { ...providerBinaries['claude-code'], accountId: 'work' },
+    }
+    ws.setAppState('app-preferences', { providerBinaries: selected })
+    // Settings that name no login run on the default one, so the started thread names it.
+    expect(await start('Add the dueDate column')).toMatchObject({ provider: 'claude-code', accountId: 'default' })
+    expect(sessions.get('started-1')!.settings.accountId).toBe('default')
+
+    login('work')
+    const routed = await start('Add the dueDate index')
+    expect(routed).toMatchObject({ provider: 'claude-code', accountId: 'work' })
+    expect(routed.namedLogin).toBeUndefined()
+    expect(await start('Add the dueDate filter', { model: 'opus' })).toMatchObject({ accountId: 'work' })
+    expect(await start('@opus\nAdd the dueDate sort')).toMatchObject({ accountId: 'work' })
+    // Another provider keeps a login of its own.
+    expect((await start('Add the dueDate label', { model: 'gpt-5.5' })).accountId).toBeUndefined()
+
+    // Picked while the chat's turn runs: it counts at once, though that turn ends on the earlier login.
+    heldSettings.set('caller', { ...sessions.get('caller')!.settings, accountId: 'default' })
+    expect(await start('Add the dueDate badge')).toMatchObject({ accountId: 'default' })
+  })
+
+  it('marks a login the agent named that is not the chat’s own, so the card shows it', async () => {
+    await callerIn(api)
+    ws.setAppState('app-preferences', { providerBinaries })
+    expect(await start('Review auth', { model: 'opus', login: 'Work' })).toMatchObject({
+      accountId: 'work',
+      namedLogin: { provider: 'claude-code', accountId: 'work' },
+    })
+    login('work')
+    expect((await start('Review billing', { model: 'opus', login: 'Work' })).namedLogin).toBeUndefined()
+    expect(await start('Review search', { login: 'Personal' })).toMatchObject({
+      namedLogin: { provider: 'claude-code', accountId: 'default' },
+    })
+  })
+
+  it('gives a waiting thread moved back to the chat’s provider the login the chat is on now', async () => {
+    const admission = new AdmissionQueue({
+      pressure: () => ({ memory: true, cpu: false }),
+      running: () => 0,
+      limit: () => 4,
+    })
+    service.admission = admission
+    await callerIn(api)
+    ws.setAppState('app-preferences', { providerBinaries })
+    const { threadId } = await start('Wait for room', { model: 'gpt-5.5' })
+    expect(service.parked(threadId)!.settings).toMatchObject({ provider: 'codex' })
+    login('work')
+    await tools('caller').call('thread_update', { threadId, model: 'opus' })
+    expect(service.parked(threadId)!.settings).toMatchObject({ provider: 'claude-code', accountId: 'work' })
+    admission.stop()
   })
 })

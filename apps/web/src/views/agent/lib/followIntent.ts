@@ -86,13 +86,14 @@ export function scrolled(intent: FollowIntent, top: number, gap: number, now: nu
 export const awayFromEnd = (intent: FollowIntent, gap: number) => intent.released && gap > END_PX
 
 /**
- * Where a shown view goes when its height changes from `previous` to `height`, as the message box grows or shrinks a
- * line or the tray comes and goes below it. Following, the last line stays on the box's edge, set in the frame that
- * resized so it moves once and never bounces; let go, the lines being read stay where they are (undefined).
+ * Where a shown view goes when its room for messages changes from `previous` to `room`: the window resized, or the
+ * message box over its foot grew or shrank a line or its tray came or went. Following, the last line stays on the box's
+ * edge, set in the frame that resized so it moves once and never bounces; let go, the lines being read stay where they
+ * are (undefined). `contentHeight` is what scrolls, without the space kept for the box.
  */
-export function resized(intent: FollowIntent, previous: number, height: number, scrollHeight: number) {
-  if (!previous || !height || previous === height || intent.released) return undefined
-  const top = Math.max(0, scrollHeight - height)
+export function resized(intent: FollowIntent, previous: number, room: number, contentHeight: number) {
+  if (!previous || !room || previous === room || intent.released) return undefined
+  const top = Math.max(0, contentHeight - room)
   intent.lastTop = top
   return top
 }

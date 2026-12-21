@@ -45,6 +45,7 @@ export function useThreadPlace(input: {
   provider?: AgentProvider
   model?: string
   effort?: ReasoningEffort | string | null
+  login?: string
   projectName?: string
   host?: string
   branch?: string
@@ -69,6 +70,7 @@ export function useThreadPlace(input: {
       provider: input.provider,
       model: input.model,
       effort: input.effort as ReasoningEffort | null | undefined,
+      login: input.login,
       host: input.host,
       branch: input.branch,
       delivery: input.delivery,
@@ -175,6 +177,7 @@ export function ThreadRow({
 
 /** The place line: the project's icon and name, then the provider's mark and the model, where it runs and the branch. */
 function ThreadPlaceLine({ place, project }: { place: ThreadPlace; project?: PlaceProject }) {
+  const say = useSay()
   const parts: ReactNode[] = [
     place.project && project ? (
       <View key="project" style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, maxWidth: '100%' }}>
@@ -205,7 +208,8 @@ function ThreadPlaceLine({ place, project }: { place: ThreadPlace; project?: Pla
         {place.model}
       </T>
     ) : null,
-    place.host ? <PlaceWords key="host">{place.host}</PlaceWords> : null,
+    place.login ? <PlaceWords key="login">{say('Login: {0}', { 0: place.login })}</PlaceWords> : null,
+    place.host ? <PlaceWords key="host">{say('on {0}', { '0': place.host })}</PlaceWords> : null,
     place.branch ? (
       <T key="branch" size={font.caption} tone="text2" mono numberOfLines={1} style={{ flexShrink: 1 }}>
         {place.branch}

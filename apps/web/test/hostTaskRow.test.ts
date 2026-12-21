@@ -54,10 +54,11 @@ vi.mock('../src/workspace/workspace', () => ({
   useRowStoreReader: () => () => state.store,
 }))
 vi.mock('../src/composer/outbox', () => ({ useWaitingMessages: () => state.waiting }))
+vi.mock('../src/models/LoginPicker', () => ({ LoginPicker: () => null }))
 vi.mock('../src/models/ModelSets', () => ({ useModelSets: () => ({ initialSettings: DEFAULT_AGENT_SETTINGS }) }))
 vi.mock('../src/Menu', () => ({
-  useContextMenu: (_name: string, items: typeof state.menu) => {
-    state.menu = items
+  useContextMenu: (_name: string, items: () => typeof state.menu) => {
+    state.menu = items()
     return {}
   },
   Dialog: () => null,
@@ -183,7 +184,8 @@ it('offers a shared-workspace rename only for a known workspace on its connected
   const isolated = { ...task, mode: 'worktree' as const, workspaceId: 'w' }
   state.store = { ...remoteStore(), workspaces: [{ id: 'w', projectId: 'p', name: 'Shared checkout' }] }
   TaskRow({ task: isolated })
-  expect(state.menu.find((entry) => entry.key === 'rename-workspace')?.disabled).toBe(false)
+  expect(state.menu.find((entry) => entry.key === 'rename-workspace')).toMatchObject({ key: 'rename-workspace' })
+  expect(state.menu.find((entry) => entry.key === 'rename-workspace')?.disabled).toBeUndefined()
   state.host.status = 'offline'
   TaskRow({ task: isolated })
   expect(state.menu.find((entry) => entry.key === 'rename-workspace')?.disabled).toBe(true)

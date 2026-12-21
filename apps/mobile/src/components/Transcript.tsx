@@ -6,7 +6,8 @@ import { cardAgent, leadProvider, startedView, threadNote, type ThreadNoteEvent 
 import { reportHeading, startedHeading } from '@ramu/shared/chat/threadRow'
 import { ramuMessageShown } from '@ramu/shared/chat/ramuMessages'
 import { inlineMedia } from '@ramu/shared/chat/agentContent'
-import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
+import { threadsOnEarlierLogin } from '@ramu/shared/chat/bulkModelChange'
+import { changedLogin, sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
 import { toolOutput } from '@ramu/shared/chat/toolLog'
 import { keepsOpen, OpenMemory } from '@ramu/shared/chat/openFolds'
 import { openKeysOf } from '../runtime/openFolds'
@@ -294,6 +295,7 @@ import { playableMedia } from '@ramu/shared/playableMedia'
 import { MemoryTurnLine } from './MemoryTurnLine'
 import { LearningTurnLine } from './LearningReviews'
 import { SplitCard } from './SplitCard'
+import { BulkModelSheet, type BulkModelSheetTarget } from './BulkModelSheet'
 import { RoutineCard } from './RoutineCard'
 import { ActionPlaceButton, actionAnswerLabel, OpenThreadViewer } from './ActionPlaceButton'
 import { useOpenThread } from './paneContext'
@@ -1609,6 +1611,10 @@ function StartedThreadRow({
   const { c } = useTheme()
   const [expanded, setExpanded] = useState(false)
   const agent = cardAgent(cardTask(live), thread)
+  const mention = useAccountLabel(chat.computerId, 'mention')
+  // A login the agent named is shown, on the one the thread is on now.
+  const named = thread.namedLogin?.provider === agent.provider ? thread.namedLogin : undefined
+  const login = (named && mention(named.provider, live?.accountId ?? named.accountId)) || undefined
   const lifecycle = live ? threadLifecycle(live, live.goal ?? live.goalState, live.lifecycle) : null
   const delivery = reportDelivery({}, say, lifecycle ? { lifecycle } : null)
   const prs = reportPullRequests(live)
@@ -1620,8 +1626,9 @@ function StartedThreadRow({
     provider: agent.provider,
     model: agent.model,
     effort: agent.effort,
+    login,
     projectName: noProject ? undefined : thread.projectName,
-    host: thread.host ? say('on {0}', { '0': thread.host }) : undefined,
+    host: thread.host || undefined,
     delivery: delivery?.state,
     here: chat,
   })
@@ -1980,7 +1987,7 @@ function ThreadReportCard({
     provider: agent.provider,
     model: agent.model,
     effort: agent.effort,
-    host: report.host ? say('on {0}', { '0': report.host }) : undefined,
+    host: report.host || undefined,
     branch: report.branch,
     delivery: delivery?.state,
     here: chat,
@@ -2103,6 +2110,71 @@ function ThreadNoteRow({ event, chat }: { event: ThreadNoteEvent; chat: Chat }) 
   )
 }
 
+/** The newest settings line of a transcript, inside a finished turn's folded steps too. */
+const newestSettingsNote = (items: readonly TranscriptItem[]): string | undefined =>
+  items
+    .flatMap((item) => (item.kind === 'summary' ? item.items : [item]))
+    .findLast((item) => item.kind === 'note' && !!item.settings && !item.pending && !item.held)?.id
+
+/**
+ * As on the desktop, under the line that says the person changed a chat's login: the threads it started before that
+ * still wait on another one, with a button that opens the change sheet on them. Nothing moves until they apply it.
+ */
+function WaitingThreadsLogin({
+  chat,
+  noteId,
+  settings,
+  at,
+}: {
+  chat: Chat
+  noteId: string
+  settings: import('@ramu/shared/types').AgentSettings
+  at: number | undefined
+}) {
+  const say = useSay()
+  const store = useStore()
+  const [target, setTarget] = useState<BulkModelSheetTarget | null>(null)
+  const [open, setOpen] = useState(false)
+  const viewer = store.computers.some((pc) => pc.id === chat.computerId && pc.access === 'viewer')
+  const newest = newestSettingsNote(chat.items) === noteId
+  const move = useMemo(
+    () =>
+      newest && !viewer
+        ? threadsOnEarlierLogin(
+            chat,
+            { settings, ...(at ? { at } : {}) },
+            store.chats,
+            (entry) => entry.computerId,
+            (entry) => entry.taskId,
+          )
+        : null,
+    [newest, viewer, chat, settings, at, store.chats],
+  )
+  return (
+    <>
+      {move ? (
+        <View style={{ alignItems: 'center', marginTop: 2 }}>
+          <T size={font.caption} tone="text2" style={{ textAlign: 'center' }}>
+            {move.taskIds.length === 1
+              ? say('1 waiting thread is still on another login.')
+              : say('{0} waiting threads are still on another login.', { 0: move.taskIds.length })}
+          </T>
+          <Button
+            kind="link"
+            size="sm"
+            title={say('Change login…')}
+            onPress={() => {
+              setTarget({ kind: 'chat', chat, move })
+              setOpen(true)
+            }}
+          />
+        </View>
+      ) : null}
+      {target ? <BulkModelSheet target={target} open={open} onClose={() => setOpen(false)} /> : null}
+    </>
+  )
+}
+
 function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' }>; chat: Chat }) {
   const mention = useAccountLabel(chat.computerId, 'mention')
   const say = useSay()
@@ -2110,6 +2182,7 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
   const store = useStore()
   const [undoing, setUndoing] = useState(false)
   const cancelPending = useContext(CancelPendingSettings)
+  const loginChange = item.chosen && item.settings && changedLogin(item.settings, item.previous) ? item.settings : null
   // As on the desktop: a settings change can be undone, restoring the previous settings for the next message.
   const configure = (settings: import('@ramu/shared/types').AgentSettings, when?: 'now') => {
     setUndoing(true)
@@ -2227,7 +2300,7 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
   return (
     <View
       // One element for the screen reader, unless it holds buttons, which that would hide from it.
-      accessible={!undo && !item.pending && !item.held}
+      accessible={!undo && !item.pending && !item.held && !loginChange}
       accessibilityRole="text"
       style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, marginVertical: space.s }}
     >
@@ -2286,6 +2359,9 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
               />
             ) : null}
           </View>
+        ) : null}
+        {loginChange ? (
+          <WaitingThreadsLogin chat={chat} noteId={item.id} settings={loginChange} at={item.chosen?.at} />
         ) : null}
         {undo ? (
           <Button

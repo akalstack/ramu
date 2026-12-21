@@ -12,6 +12,7 @@ import {
 import { LegendList, type LegendListRef, type MaintainScrollAtEndOptions } from '@legendapp/list/react'
 import { attachNestedWheelLatch } from '../../../chat/wheelLatch'
 import { t as translate, useLanguage } from '../../../i18n'
+import { clearView } from '../../../lib/clearView'
 import { reducedMotion, scrollMotion } from '../../../workspace/panelMotion'
 import { NEAR_BOTTOM_PX } from '../constants'
 import { revealShift } from '@ramu/shared/chat/disclosureReveal'
@@ -60,7 +61,8 @@ const EARLIER_WITHIN = 1
  * panel beside it. Both are turns spaced alike.
  */
 const LAYOUT = {
-  thread: { viewport: TRANSCRIPT_VIEWPORT_CLASS, column: TRANSCRIPT_COLUMN_CLASS },
+  // The chat's title bar floats over the view's top, as the message box does over its foot.
+  thread: { viewport: `${TRANSCRIPT_VIEWPORT_CLASS} scroll-pt-(--pane-bar-h)`, column: TRANSCRIPT_COLUMN_CLASS },
   panel: { viewport: PANEL_TRANSCRIPT_CLASS, column: 'min-w-0' },
 }
 
@@ -121,6 +123,7 @@ export function TranscriptList({
 }) {
   useLanguage()
   const list = useRef<LegendListRef | null>(null)
+  const endSpace = useRef<HTMLDivElement>(null)
   const [opening] = useState(() => transcriptOpening(rows, initial))
   const intent = useRef({ ...newFollowIntent(), released: !opening.end })
   const [following, setFollowing] = useState(opening.end)
@@ -228,7 +231,9 @@ export function TranscriptList({
         const drift = now - was
         const bottom = opening ? opened() : undefined
         const left =
-          bottom === undefined ? 0 : revealShift(was - view.top, bottom - drift - view.top, viewport.clientHeight)
+          bottom === undefined
+            ? 0
+            : revealShift(was - view.top, bottom - drift - view.top, clearView(viewport).bottom - view.top)
         const glide = glideStep(left, time - last, reduced)
         last = time
         const from = viewport.scrollTop
@@ -289,23 +294,28 @@ export function TranscriptList({
       pressed(state, performance.now())
     }
     // Heard after that scroll, before the frame is painted, so the view never shows where the browser put it. It is the
-    // one thing that moves the view as it resizes, so the message box growing a line moves the transcript once.
-    let height = viewport.clientHeight
+    // one thing that moves the view as it resizes or as the message box over its foot does, which the space after the
+    // last row follows, so the box growing a line moves the transcript once.
+    const spaceBelow = () => endSpace.current?.offsetHeight ?? 0
+    let room = viewport.clientHeight - spaceBelow()
     const visibility = new ResizeObserver(() => {
-      const previous = height
-      height = viewport.clientHeight
+      const previous = room
+      const height = viewport.clientHeight
+      const below = spaceBelow()
+      room = height - below
       // A list drawn hidden lands where it opens by itself once shown.
       if (!landed.current) return
       const place = measured(state, height)
       if (place === 'end') void list.current?.scrollToEnd({ animated: false })
       else if (place !== undefined) viewport.scrollTop = place
       else {
-        const top = resized(state, previous, height, viewport.scrollHeight)
+        const top = resized(state, previous, room, viewport.scrollHeight - below)
         if (top !== undefined) viewport.scrollTop = top
       }
       if (place !== undefined) sync()
     })
     visibility.observe(viewport)
+    if (endSpace.current) visibility.observe(endSpace.current)
     const listen = { capture: true, passive: true }
     const detachLatch = attachNestedWheelLatch(viewport)
     document.addEventListener('wheel', onWheel, listen)
@@ -462,7 +472,7 @@ export function TranscriptList({
         }
         onStartReachedThreshold={EARLIER_WITHIN}
         ListHeaderComponent={<div className="pt-[calc(var(--pane-bar-h,0px)+12px)]">{header}</div>}
-        ListFooterComponent={<div className={TRANSCRIPT_END_SPACE_CLASS} />}
+        ListFooterComponent={<div ref={endSpace} className={TRANSCRIPT_END_SPACE_CLASS} />}
         contentContainerClassName={place.column}
         role="region"
         tabIndex={0}

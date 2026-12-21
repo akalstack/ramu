@@ -71,6 +71,7 @@ import {
   type RoutineFailoverStatus,
 } from '@ramu/shared/types'
 import { AgentControls } from '../chat/AgentControls'
+import { LoginPicker } from '../models/LoginPicker'
 import { routineAgent } from '@ramu/shared/chat/threadProviders'
 import { ProviderIcon } from '../models/ProviderIcon'
 import { useModelSets } from '../models/ModelSets'
@@ -1608,6 +1609,21 @@ function RoutineEditor({
                   settings={input.settings}
                   onChange={(settings) => setInput({ ...input, settings })}
                   disabled={busy}
+                  showLogin={false}
+                  trailing={
+                    <LoginPicker
+                      label={t('Login')}
+                      provider={input.settings.provider}
+                      model={input.settings.model}
+                      accountId={input.settings.accountId}
+                      disabled={busy}
+                      onChange={(accountId) => {
+                        const { accountId: _old, ...settings } = input.settings
+                        setInput({ ...input, settings: accountId ? { ...settings, accountId } : settings })
+                      }}
+                      className="w-[230px]"
+                    />
+                  }
                 />
               </div>
             )}

@@ -7,7 +7,7 @@ type Option = { value: string; label: unknown }
 const state = vi.hoisted(() => ({
   combobox: undefined as { value: string; options: Option[]; onChange: (value: string) => void } | undefined,
   dropdowns: [] as { label: string; value: string; options: Option[]; onChange: (value: string) => void }[],
-  logins: null as null | { order: string[]; current: string; name: (id: string) => string },
+  login: undefined as { accountId?: string; onChange: (id: string | undefined) => void } | undefined,
 }))
 vi.mock('../src/i18n', () => ({ t: (value: string) => value, useLanguage() {} }))
 vi.mock('@/components/combobox', () => ({
@@ -38,13 +38,19 @@ vi.mock('../src/models/ModelSets', () => ({
 vi.mock('../src/models/modelOptions', () => ({
   modelOption: (model: { name: string }, value: string) => ({ value, label: model.name }),
 }))
-vi.mock('../src/models/AccountPicker', () => ({ useLoginChoices: () => state.logins }))
+vi.mock('../src/models/LoginPicker', () => ({
+  LoginPicker: (props: NonNullable<typeof state.login>) => {
+    state.login = props
+    return null
+  },
+}))
 vi.mock('../src/settings/AppSettings', () => ({ useAppSettings: () => ({ preferences: { visibleModels: {} } }) }))
 const { ModelChoice } = await import('../src/settings/ModelChoice')
 
 const render = (value: ModelChoiceValue) => {
   state.combobox = undefined
   state.dropdowns = []
+  state.login = undefined
   const onChange = vi.fn()
   renderToStaticMarkup(createElement(ModelChoice, { label: 'Writing model', value, onChange }))
   return onChange
@@ -67,15 +73,17 @@ it('offers the thread’s model and the default model before every visible model
   expect(state.combobox!.value).toBe('default')
 })
 
-it('chooses the login a chosen model runs on when its provider has several', () => {
-  state.logins = { order: ['default', 'work'], current: 'default', name: (id) => id }
+it('sets up the login a chosen model runs on, any login while it names none', () => {
   const chosen = { provider: 'claude-code' as const, model: 'opus', effort: 'high' as const }
-  const onChange = render(chosen)
-  const account = state.dropdowns.find((dropdown) => dropdown.label === 'Account')!
-  expect(account.options.map((option) => option.value)).toEqual(['default', 'work'])
-  account.onChange('work')
+  let onChange = render(chosen)
+  expect(state.login!.accountId).toBeUndefined()
+  state.login!.onChange('work')
   expect(onChange).toHaveBeenLastCalledWith({ ...chosen, accountId: 'work' })
+  onChange = render({ ...chosen, accountId: 'work' })
+  expect(state.login!.accountId).toBe('work')
+  state.login!.onChange(undefined)
+  expect(onChange).toHaveBeenLastCalledWith(chosen)
   // The thread's own model brings the thread's own login, so there is no login to choose.
   render(null)
-  expect(state.dropdowns.find((dropdown) => dropdown.label === 'Account')).toBeUndefined()
+  expect(state.login).toBeUndefined()
 })

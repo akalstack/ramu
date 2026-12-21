@@ -25,6 +25,7 @@ import {
 } from '@/icons'
 import { messageSender, senderLabel } from '@ramu/shared/chat/messageSender'
 import { IncomingMessage, isLongMessage } from '../../../chat/IncomingMessage'
+import { continuedFrom } from '@ramu/shared/continuation'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import {
   REPORT_ASK_LABELS,
@@ -67,10 +68,13 @@ import { t, useLanguage } from '../../../i18n'
 import { useWorkspace } from '../../../workspace/workspace'
 import { Row } from '../../../workspace/summaryParts'
 import { useHost } from '../../../workspace/HostProvider'
+import { useHostSelection } from '../../../workspace/HostSelection'
+import { useComputers } from '../../../workspace/computers'
 import { openChannelPerson } from '../../../connectors/ChannelPeople'
 import { openCreatePullRequest } from '../../../git/CreatePullRequestHost'
 import { useHostWriteAccess } from '../../../composer/useHostWriteAccess'
 import { notifyError } from '../../../chat/Notifications'
+import { useAccountLabel } from '../../../settings/accountNames'
 import { errorText } from '../../../lib/errors'
 import { ICON_BUTTON_CLASS } from '../styles'
 import { Menu } from '../../../Menu'
@@ -94,22 +98,27 @@ export function ThreadOriginRow({ taskId }: { taskId: string | undefined }) {
   useLanguage()
   const ws = useWorkspace()
   const origin = ws.tasks.find((task) => task.id === taskId)?.startedFrom
+  const from = continuedFrom(origin)
+  const computers = useComputers()?.computers
+  const { select } = useHostSelection()
   if (!origin) return null
   const title = origin.title ?? t('another thread')
+  // One the person continued here opens its original, on a host this device knows.
+  const original = from && computers?.find((computer) => computer.id === from.hostId || computer.hostId === from.hostId)
   // A thread another host's agent started cannot be opened from here: it names that host and its thread there.
   const starter = origin.host ? undefined : origin.taskId
-  if (!origin.host && !starter) return null
+  if (!origin.host && !original && !starter) return null
+  const open =
+    from && original
+      ? () => select(original.id, { kind: 'task', taskId: from.taskId })
+      : starter
+        ? () => ws.openTask(starter)
+        : undefined
+  const host = origin.host ?? original?.name
   return (
-    <Row
-      quiet
-      icon={<GitFork aria-hidden="true" />}
-      title={threadOriginLabel(origin, t)}
-      onClick={starter ? () => ws.openTask(starter) : undefined}
-    >
+    <Row quiet icon={<GitFork aria-hidden="true" />} title={threadOriginLabel(origin, t)} onClick={open}>
       <span className="min-w-0 truncate">
-        {origin.host
-          ? t('Started from {0} on {1}', { '0': title, '1': origin.host })
-          : t('Started from {0}', { '0': title })}
+        {host ? t('Started from {0} on {1}', { '0': title, '1': host }) : t('Started from {0}', { '0': title })}
       </span>
     </Row>
   )
@@ -238,6 +247,7 @@ const LONG_REASON = 90
 function StartedRow({ thread, review, shrunk }: { thread: StartedThread; review: boolean; shrunk: boolean }) {
   const ws = useWorkspace()
   const { viewOnly } = useHostWriteAccess()
+  const labelAccount = useAccountLabel('mention')
   const [open, setOpen] = useState(false)
   const task = thread.taskId && !thread.host ? ws.tasks.find((each) => each.id === thread.taskId) : undefined
   const view = startedView(thread, task, task?.goalState, t)
@@ -264,14 +274,18 @@ function StartedRow({ thread, review, shrunk }: { thread: StartedThread; review:
   const live: ReportLive | null = task ? { lifecycle: threadLifecycle(task, task.goalState, task.lifecycle) } : null
   const delivery = reportDelivery({}, t, live)
   const noProject = thread.projectName === 'No project'
+  // A login the agent named is shown, on the one the thread is on now.
+  const named = thread.namedLogin?.provider === agent.provider ? thread.namedLogin : undefined
+  const login = (named && labelAccount(named.provider, task?.accountId ?? named.accountId)) || undefined
   const { place, project } = useThreadPlace({
     task,
     name,
     provider: agent.provider,
     model: agent.model,
     effort: agent.effort,
+    login,
     projectName: noProject ? undefined : thread.projectName,
-    host: thread.host ? t('on {0}', { '0': thread.host }) : undefined,
+    host: thread.host || undefined,
     delivery: delivery?.state,
   })
   const reporting = !!task && !viewOnly && !!parentThreadId(task)
@@ -415,6 +429,7 @@ function useThreadPlace(input: {
   provider?: AgentProvider
   model?: string
   effort?: ReasoningEffort | null
+  login?: string
   projectName?: string
   host?: string
   branch?: string
@@ -434,6 +449,7 @@ function useThreadPlace(input: {
       provider: input.provider,
       model: input.model,
       effort: input.effort,
+      login: input.login,
       host: input.host,
       branch: input.branch,
       delivery: input.delivery,
@@ -771,7 +787,7 @@ function ThreadReportRow({
     provider: agent.provider,
     model: agent.model,
     effort: agent.effort,
-    host: report.host ? t('on {0}', { '0': report.host }) : undefined,
+    host: report.host || undefined,
     branch: report.branch,
     delivery: delivery?.state,
     here,

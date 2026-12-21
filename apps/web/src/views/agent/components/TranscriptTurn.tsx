@@ -7,7 +7,7 @@ import { outcomeHeadline, toolCountsLine, turnOutcome, workingHeadline } from '@
 import type { ChatGoal } from '@ramu/shared/types'
 import { GoalDone, GoalNote } from '../../../chat/GoalBar'
 import { TurnChanges } from '../../../Changes'
-import { agentOf, blockAt, blockIndex, groupAgentRuns, movedOn, relativize } from '../lib/blocks'
+import { agentOf, blockAt, blockIndex, groupAgentRuns, movedOn, newestSettings, relativize } from '../lib/blocks'
 import { formatDuration } from '../lib/format'
 import { isLiveText } from '../lib/liveText'
 import type { Turn, TranscriptContext } from '../types'
@@ -121,7 +121,7 @@ function TranscriptBlock({
             questionStates={ctx.questionStates}
             askedQuestions={ctx.askedQuestions}
             interactive={ctx.interactive}
-            latest={latest}
+            latest={latest || (b.event.kind === 'settings' && newestSettings(index, ctx.blocks))}
             answered={answered}
             forkSeq={ctx.canFork && b.event.kind === 'text' ? ctx.eventSequences.get(b.event) : undefined}
             inChat={ctx.chat}

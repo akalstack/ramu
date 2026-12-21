@@ -17,6 +17,7 @@ export function McpSignIn({
   connectionId,
   label,
   disabled,
+  said,
   onDone,
 }: {
   hostId: string
@@ -24,6 +25,8 @@ export function McpSignIn({
   /** The button's words, such as "Sign in to Linear". */
   label: string
   disabled?: boolean
+  /** The failure the screen around it already explains, in the host's words, so it is not said twice. */
+  said?: string
   onDone: () => void
 }) {
   const say = useSay()
@@ -107,7 +110,7 @@ export function McpSignIn({
           </View>
         </>
       )}
-      {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
+      {error && error !== said ? <ActionError size={font.caption}>{error}</ActionError> : null}
     </View>
   )
 }

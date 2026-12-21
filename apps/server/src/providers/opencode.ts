@@ -4,6 +4,7 @@ import { streamShare } from '../agent/streamShare'
 import { runnable } from './windowsCommand'
 import { openCodeRamuName, ramuTool } from '@ramu/shared/chat/ramuTools'
 import { mcpCallSkipsCard, selfGatedRamuTool, type McpCallServer } from '../agent/toolApprovals'
+import { couldBeAnother, registeredServer } from '../agent/ownServers'
 import { ownedEnvironment, trackProcess } from '../agent/processOwners'
 import { exitReason, recordOutput } from './exitReason'
 import { addTokens } from './turnTokens'
@@ -131,7 +132,8 @@ export function openCodePermissions(access?: AgentSettings['access']) {
 
 /**
  * The MCP tool an OpenCode permission request is for: OpenCode names it `<server>_<tool>`. A `ramu_` name could belong
- * to another server whose name starts with ramu, so it only counts for a tool Ramu knows.
+ * to another server whose name starts with ramu, so it only counts for a tool Ramu knows, and only once no other loaded
+ * server fits it (see nameIsOurs).
  */
 export function openCodeMcpCall(action: string): { server: McpCallServer; tool: string } {
   const shared = /^shared_mcp_(.+)$/.exec(action)?.[1]
@@ -201,6 +203,8 @@ const commandFailed = (tool: string | undefined, metadata: Wire | undefined) => 
 }
 /** How long OpenCode's event stream may take to connect before the thread says so instead of waiting forever. */
 const SUBSCRIBE_TIMEOUT_MS = 10_000
+/** How long OpenCode may take to name its MCP servers before a call that looks like Ramu's asks instead. */
+const MCP_LIST_TIMEOUT_MS = 5_000
 const toolText = (content: unknown): string =>
   Array.isArray(content)
     ? content
@@ -387,6 +391,22 @@ export class OpenCodeSession implements AgentRunner {
         status: server.status.status === 'needs_auth' ? 'needs-auth' : server.status.status,
         ...('error' in server.status ? { error: server.status.error } : {}),
       })),
+    }
+  }
+
+  /** Whether no other server OpenCode loaded fits this tool name. When it cannot say, the person is asked. */
+  private async nameIsOurs(action: string): Promise<boolean> {
+    try {
+      const { data } = await this.client!.mcp.list(
+        { location: { directory: this.scope.cwd } },
+        { signal: AbortSignal.timeout(MCP_LIST_TIMEOUT_MS) },
+      )
+      return !couldBeAnother(
+        action,
+        data.map((server) => server.name),
+      )
+    } catch {
+      return false
     }
   }
 
@@ -783,44 +803,48 @@ export class OpenCodeSession implements AgentRunner {
           d.resources[0] !== '*'
             ? (d.resources[0] as string)
             : undefined
+        const answer = () =>
+          void this.client?.permission
+            .reply({
+              sessionID: this.sessionId,
+              requestID: d.id,
+              decision: this.readOnly ? 'reject' : 'once',
+            } as never)
+            .catch(() => {})
+        const ask = () => {
+          this.permissions.add(d.id)
+          if (shellCommand) this.commands.set(d.id, shellCommand)
+          this.emit({
+            kind: 'permission-request',
+            requestId: d.id,
+            toolName: d.action,
+            title: d.message || `Allow ${d.action}?`,
+            detail: (d.resources ?? []).join('\n'),
+            ...(d.resources?.length && !d.resources.includes('*')
+              ? {
+                  approvalKey: permissionKey(d.action, d.resources),
+                  approvalCommand: shellCommand,
+                }
+              : {}),
+          })
+          this.emit({ kind: 'state', state: 'needs-input' })
+        }
+        if (this.readOnly) return answer()
         // OpenCode --auto approves asks once; explicit denies never reach this event.
         // Forms/questions remain interactive. Auto and full access approve too.
-        if (
-          this.settings.access === 'full' ||
-          this.settings.access === 'auto' ||
-          this.readOnly ||
-          // The calls Ramu decides on the host need no card, the same way for every provider.
-          (!!this.connection &&
-            (({ server, tool }) => mcpCallSkipsCard(this.settings.access, server, tool))(openCodeMcpCall(d.action)))
-        ) {
-          const answer = () =>
-            void this.client?.permission
-              .reply({
-                sessionID: this.sessionId,
-                requestID: d.id,
-                decision: this.readOnly ? 'reject' : 'once',
-              } as never)
-              .catch(() => {})
-          if (this.readOnly) answer()
-          else whenRoom(this.gate, shellCommand, undefined, answer)
-          return
-        }
-        this.permissions.add(d.id)
-        if (shellCommand) this.commands.set(d.id, shellCommand)
-        this.emit({
-          kind: 'permission-request',
-          requestId: d.id,
-          toolName: d.action,
-          title: d.message || `Allow ${d.action}?`,
-          detail: (d.resources ?? []).join('\n'),
-          ...(d.resources?.length && !d.resources.includes('*')
-            ? {
-                approvalKey: permissionKey(d.action, d.resources),
-                approvalCommand: shellCommand,
-              }
-            : {}),
+        if (this.settings.access === 'full' || this.settings.access === 'auto')
+          return void whenRoom(this.gate, shellCommand, undefined, answer)
+        // The calls Ramu decides on the host need no card, the same way for every provider.
+        const { server, tool } = openCodeMcpCall(d.action)
+        if (!registeredServer(this.connection, server) || !mcpCallSkipsCard(this.settings.access, server, tool))
+          return ask()
+        const turn = this.turn
+        void this.nameIsOurs(d.action).then((ours) => {
+          if (this.stopped || this.turn !== turn) return
+          if (ours) answer()
+          else ask()
         })
-        return this.emit({ kind: 'state', state: 'needs-input' })
+        return
       }
       case 'form.created': {
         const questions = formQuestions(d.form)

@@ -97,7 +97,10 @@ const mcpSignature = (server: DiscoveredMcpServer) =>
  * repositories added to a project would otherwise lose theirs. The first definition of a name wins (working folder
  * first), a server with the same command or URL under another name is skipped, and `reserved` names are never taken.
  */
-export function discoverMcpServers(scope: AgentScope, reserved: string[] = []): Record<string, DiscoveredMcpServer> {
+export function discoverMcpServers(
+  scope: AgentScope,
+  reserved: (name: string) => boolean = () => false,
+): Record<string, DiscoveredMcpServer> {
   const found: Record<string, DiscoveredMcpServer> = {},
     seen = new Set<string>()
   for (const dir of new Set([scope.cwd, ...scope.additionalDirs, ...scope.covers])) {
@@ -109,7 +112,7 @@ export function discoverMcpServers(scope: AgentScope, reserved: string[] = []): 
     }
     if (!servers || typeof servers !== 'object') continue
     for (const [name, server] of Object.entries(servers)) {
-      if (reserved.includes(name) || name in found || !server || typeof server !== 'object') continue
+      if (reserved(name) || name in found || !server || typeof server !== 'object') continue
       const config = server as DiscoveredMcpServer,
         signature = mcpSignature(config)
       if (typeof config.url !== 'string' && typeof config.command !== 'string') continue

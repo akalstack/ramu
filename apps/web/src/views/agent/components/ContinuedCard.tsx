@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ArrowUpRight } from '@/icons'
 import { broughtBack, latestReply } from '@ramu/shared/continuation'
+import { isConversation } from '@ramu/shared/chat/conversations'
 import type { AgentEvent } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { offerThreadUndo } from '../../../sidebar/projects/threadUndo'
@@ -12,6 +13,7 @@ import { sendToThread } from '../../../composer/sendToThread'
 import { useHost, useHostConnection } from '../../../workspace/HostProvider'
 import { useHostSelection } from '../../../workspace/HostSelection'
 import { useComputers } from '../../../workspace/computers'
+import { useWorkspaceActions } from '../../../workspace/workspace'
 
 /** Links the original to its continuation. Nothing comes back or gets archived unless the person asks. */
 export function ContinuedCard({
@@ -31,19 +33,22 @@ export function ContinuedCard({
   const target =
     useComputers()?.computers.find((computer) => computer.id === event.hostId || computer.hostId === event.hostId)
       ?.id ?? event.hostId
+  const ws = useWorkspaceActions()
   const [busy, setBusy] = useState(false)
   const bringBack = async () => {
     setBusy(true)
+    const own = taskId ? ws.task(taskId) : undefined
+    const chat = !!own && isConversation(own)
     try {
       const sessions = await invokeOn(target, 'agent.list', event.taskId)
       const session = sessions.at(-1)
-      if (!session) throw new Error(t('That thread has no agent.'))
+      if (!session) throw new Error(chat ? t('That chat has no agent.') : t('That thread has no agent.'))
       if (['starting', 'running', 'needs-input'].includes(session.state))
-        throw new Error(t('That thread is still working.'))
+        throw new Error(chat ? t('That chat is still working.') : t('That thread is still working.'))
       const { events } = await invokeOn(target, 'agent.tail', session.id)
       const reply = latestReply(events)
-      if (!reply) throw new Error(t('That thread has no reply yet.'))
-      sendToThread(id, name, sessionId, broughtBack(event.host, reply), taskId)
+      if (!reply) throw new Error(chat ? t('That chat has no reply yet.') : t('That thread has no reply yet.'))
+      sendToThread(id, name, sessionId, broughtBack(event.host, reply, chat), taskId)
     } catch (error) {
       notifyError(errorText(error))
     } finally {

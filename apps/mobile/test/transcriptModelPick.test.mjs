@@ -20,3 +20,19 @@ test('a change that sends a limited thread back to work says so, translated', ()
   assert.equal(note.detail, RETRY_ON_CHOICE)
   assert.equal(note.detailIsCopy, true)
 })
+
+test('a change the person made is told from one Ramu made at a limit, with when, also once folded', () => {
+  const work = { ...before, accountId: 'work' }
+  const change = (settings, previous, reason, at) => ({ kind: 'settings', settings, previous, reason, at })
+  const noteOf = (...events) => transcript([user, ...events]).find((row) => row.kind === 'note' && row.settings)
+  assert.deepEqual(noteOf(change(work, before, 'Changed conversation settings', 7)).chosen, { at: 7 })
+  assert.equal(noteOf(change(work, before, 'Limit reached — continuing on another login', 7)).chosen, undefined)
+  // The login, then the model, with nothing said between: one line from the earlier login to the new one.
+  const folded = noteOf(
+    change(work, before, 'Changed conversation settings', 7),
+    change({ ...work, model: 'b' }, work, 'Changed conversation settings', 8),
+  )
+  assert.equal(folded.previous.accountId, undefined)
+  assert.equal(folded.settings.accountId, 'work')
+  assert.deepEqual(folded.chosen, { at: 8 })
+})

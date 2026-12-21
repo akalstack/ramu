@@ -77,7 +77,7 @@ it('never follows a redirect or sends credentials to a different origin', async 
         body: '{}',
         headers: { authorization: 'Bearer service-test-key' },
       }),
-    ).rejects.toThrow('redirected')
+    ).rejects.toMatchObject({ kind: 'wrong-address', statusCode: 307 })
     dispatcher.assertNoPendingInterceptors()
   } finally {
     await dispatcher.close()

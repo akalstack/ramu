@@ -2622,6 +2622,7 @@ const connectors: ConnectorService = new ConnectorService({
     remove: (id) => getMcpConnector().remove(id),
     setSecret: (id, kind, name, value) => getMcpConnector().setSecret(id, kind, name, value),
     splitFor: (id, identity) => getMcpConnector().splitFor(id, identity),
+    needsSignIn: (id) => getMcpConnector().needsSignIn(id),
   },
   identityOf: (projectId) =>
     identities.settings().identities.length >= 2 && projectId ? (identities.forProject(projectId)?.id ?? null) : null,
@@ -2942,6 +2943,7 @@ threads.readPullRequest = async (taskId) => {
   }
 }
 threads.releaseWorktree = (taskId) => releaseThreadWorktrees(taskId, false)
+threads.routinesInto = (taskId) => routines.namesInto(taskId)
 threads.deliveries = {
   delivered: (taskId) => {
     if (lifecycleFacts.read(taskId)?.delivered) return true
@@ -3199,6 +3201,7 @@ const connectorTriggers = new ConnectorTriggers(routines, {
     }
   },
 })
+threads.identity = () => ({ id: hostId, name: hostNames.display() })
 threads.gitEmail = (place) =>
   place.projectId !== undefined
     ? identities.email(place.projectId === NO_PROJECT ? null : place.projectId)
@@ -3758,6 +3761,7 @@ async function performInvoke(
     } else throw new Error(`Unknown method ${method}`)
   } else if (method === 'background.status')
     value = {
+      hostId,
       running: true,
       hostname: hostNames.display(),
       platform: process.platform,
@@ -4329,7 +4333,7 @@ const mcpHttp = createServer(async (req, res) => {
     'agent_models',
     {
       description:
-        "List this host's providers, their current models (with the handles thread_start's model takes, at most eight per provider, default first), and their enabled logins (id, display name, default, apiKey, and remaining usage room per window when known) for thread_start's login; subagent is what your own sub-agent tool takes for a model delegate runs natively. query narrows models by name, handle or provider. A provider marked unavailable cannot run a thread now. host lists another host's models instead, for model on thread_start with that host.",
+        "List this host's providers, their current models (with the handles thread_start's model takes, at most eight per provider, default first), and their enabled logins (id, display name, current for the login this thread is on now, which threads you start use by themselves, default for the provider's selected one, apiKey, and remaining usage room per window when known) for thread_start's login; subagent is what your own sub-agent tool takes for a model delegate runs natively. query narrows models by name, handle or provider. A provider marked unavailable cannot run a thread now. host lists another host's models instead, for model on thread_start with that host.",
       inputSchema: { query: z.string().max(80).optional(), host: z.string().min(1).max(100).optional() },
     },
     async ({ query, host }, extra) => {
@@ -4337,7 +4341,7 @@ const mcpHttp = createServer(async (req, res) => {
         return result(
           host
             ? await threads.modelsOn(host, query, { sessionId: source.id, signal: extra.signal })
-            : await agents.agentModels(query, source.taskId),
+            : await agents.agentModels(query, source.taskId, threads.currentSettings(agents.get(source.id))),
         )
       } catch (error) {
         return {

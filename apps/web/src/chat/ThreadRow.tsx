@@ -128,6 +128,7 @@ function ThreadPlaceLine({ place, project }: { place: ThreadPlace; project?: { i
     ) : (
       place.model
     ),
+    place.login ? t('Login: {0}', { 0: place.login }) : '',
     place.host ? t('on {0}', { '0': place.host }) : '',
     place.branch ? (
       <span key="branch" className="font-mono">

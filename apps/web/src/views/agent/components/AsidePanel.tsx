@@ -23,16 +23,19 @@ import { resolveWorkModel, withWorkModel } from '@ramu/shared/providers/workMode
 import { useAppSettings } from '../../../settings/AppSettings'
 import { errorText } from '../../../lib/errors'
 import { useHost } from '../../../workspace/HostProvider'
+import { composerInset } from '../lib/composerInset'
 import { type AsideTarget } from '../types'
 import { ChatStatus } from '../../../chat/ChatMotion'
 import { AssistantText } from './AssistantText'
 import {
   GHOST_TEXT_BUTTON_CLASS,
   ICON_BUTTON_CLASS,
+  COMPOSER_OVER_CLASS,
   PANEL_BODY_CLASS,
   PANEL_HEADER_CLASS,
   PANEL_LABEL_CLASS,
   PANEL_TITLE_CLASS,
+  UNDER_COMPOSER_CLASS,
 } from '../styles'
 import { Message, MessageContent } from '@/components/ui/message'
 import { UserBubble } from './UserMessage'
@@ -252,128 +255,135 @@ export function AsidePanel({
           </Button>
         )}
       </header>
-      <div ref={body} className={PANEL_BODY_CLASS}>
-        {messages.map((message, index) =>
-          message.role === 'user' ? (
-            <div key={message.id} className="flex flex-col gap-2">
-              {message.quote && <blockquote className={QUOTE_CLASS}>{message.quote}</blockquote>}
-              <Message align="end">
-                <MessageContent className="items-end">
-                  {message.attachments?.length ? (
-                    <span className="flex max-w-full flex-wrap justify-end gap-1">
-                      {message.attachments.map((file) => (
-                        <span
-                          key={file.id}
-                          className="inline-flex min-w-0 max-w-full items-center gap-1 text-caption text-muted-foreground"
-                        >
-                          <Paperclip size={12} className="flex-none" />
-                          <span className="truncate">{file.name}</span>
-                        </span>
-                      ))}
-                    </span>
-                  ) : null}
-                  <UserBubble>{message.text}</UserBubble>
-                </MessageContent>
-              </Message>
-            </div>
-          ) : (
-            <div
-              key={message.id}
-              className={`aside-answer flex flex-col gap-0.5${message.error ? ' error text-bad' : ''}`}
-            >
-              {message.error ? (
-                <div className="flex flex-col items-start gap-1">
-                  <p className="error text-bad small text-caption m-0">{message.text}</p>
-                  {!readOnly && index === messages.length - 1 && (
-                    <Button variant="ghost" size="sm" className={GHOST_TEXT_BUTTON_CLASS} onClick={retry}>
-                      <RotateCcw size={12} />
-                      {translate('Try again')}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div
+          ref={body}
+          className={`${PANEL_BODY_CLASS} ${UNDER_COMPOSER_CLASS} pb-[calc(var(--composer-inset,0px)+28px)]`}
+        >
+          {messages.map((message, index) =>
+            message.role === 'user' ? (
+              <div key={message.id} className="flex flex-col gap-2">
+                {message.quote && <blockquote className={QUOTE_CLASS}>{message.quote}</blockquote>}
+                <Message align="end">
+                  <MessageContent className="items-end">
+                    {message.attachments?.length ? (
+                      <span className="flex max-w-full flex-wrap justify-end gap-1">
+                        {message.attachments.map((file) => (
+                          <span
+                            key={file.id}
+                            className="inline-flex min-w-0 max-w-full items-center gap-1 text-caption text-muted-foreground"
+                          >
+                            <Paperclip size={12} className="flex-none" />
+                            <span className="truncate">{file.name}</span>
+                          </span>
+                        ))}
+                      </span>
+                    ) : null}
+                    <UserBubble>{message.text}</UserBubble>
+                  </MessageContent>
+                </Message>
+              </div>
+            ) : (
+              <div
+                key={message.id}
+                className={`aside-answer flex flex-col gap-0.5${message.error ? ' error text-bad' : ''}`}
+              >
+                {message.error ? (
+                  <div className="flex flex-col items-start gap-1">
+                    <p className="error text-bad small text-caption m-0">{message.text}</p>
+                    {!readOnly && index === messages.length - 1 && (
+                      <Button variant="ghost" size="sm" className={GHOST_TEXT_BUTTON_CLASS} onClick={retry}>
+                        <RotateCcw size={12} />
+                        {translate('Try again')}
+                      </Button>
+                    )}
+                  </div>
+                ) : (
+                  <AssistantText
+                    event={{ kind: 'text', text: message.text, at: message.at }}
+                    generating={false}
+                    actions={false}
+                    taskId={taskId}
+                  />
+                )}
+                {!message.error && (
+                  // One action per answer: the question and its answer go into the thread's message, where the person
+                  // can trim them before sending.
+                  <div className="aside-answer-actions [&_.ghost.small]:text-muted-foreground [&_.ghost.small]:gap-[5px] flex items-center ml-[-8px]">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className={GHOST_TEXT_BUTTON_CLASS}
+                      disabled={readOnly}
+                      title={
+                        chat
+                          ? translate('Adds this question and answer to your message in the chat. Nothing is sent.')
+                          : translate('Adds this question and answer to your message in the thread. Nothing is sent.')
+                      }
+                      onClick={() => onQuote(asideExchange(messages[index - 1]?.text ?? '', message.text))}
+                    >
+                      <Quote size={12} />
+                      {translate('Add to message')}
                     </Button>
-                  )}
-                </div>
-              ) : (
-                <AssistantText
-                  event={{ kind: 'text', text: message.text, at: message.at }}
-                  generating={false}
-                  actions={false}
-                  taskId={taskId}
-                />
-              )}
-              {!message.error && (
-                // One action per answer: the question and its answer go into the thread's message, where the person
-                // can trim them before sending.
-                <div className="aside-answer-actions [&_.ghost.small]:text-muted-foreground [&_.ghost.small]:gap-[5px] flex items-center ml-[-8px]">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className={GHOST_TEXT_BUTTON_CLASS}
-                    disabled={readOnly}
-                    title={
-                      chat
-                        ? translate('Adds this question and answer to your message in the chat. Nothing is sent.')
-                        : translate('Adds this question and answer to your message in the thread. Nothing is sent.')
-                    }
-                    onClick={() => onQuote(asideExchange(messages[index - 1]?.text ?? '', message.text))}
-                  >
-                    <Quote size={12} />
-                    {translate('Add to message')}
-                  </Button>
-                </div>
-              )}
-            </div>
-          ),
-        )}
-        {waiting && <ChatStatus label={translate('Thinking aside')} />}
-        {!messages.length && !passage && (
-          <p className="muted text-muted-foreground small text-caption">
-            {chat
-              ? translate('Ask without interrupting the chat. Replies stay in this aside.')
-              : translate('Ask without interrupting the thread. Replies stay in this aside.')}
-          </p>
-        )}
-        {passage && (
-          <blockquote className={`${QUOTE_CLASS} relative pr-8`}>
-            <span className={PANEL_LABEL_CLASS}>
-              {open.from === 'user'
-                ? translate('You wrote')
-                : chat
-                  ? translate('From the chat')
-                  : translate('From the thread')}
-            </span>
-            {passage}
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className={`${ICON_BUTTON_CLASS} absolute top-1 right-1`}
-              aria-label={translate('Remove quote')}
-              onClick={() => setPassage('')}
-            >
-              <X size={12} />
-            </Button>
-          </blockquote>
-        )}
-      </div>
-      {readOnly && (
-        <p role="status" className="px-3 text-caption text-muted-foreground">
-          {translate(VIEW_ONLY_WRITE_NOTICE)}
-        </p>
-      )}
-      {error && <p className="error text-bad small text-caption aside-error m-[0_14px_6px]">{error}</p>}
-      {/* The thread's own composer, with its files and a model of its own, without the queue an aside has no use for. */}
-      <div ref={composer} className="aside-composer flex-none min-w-0 p-[0_10px_10px]">
-        <Composer
-          value={draft}
-          scopeId={taskId}
-          onChange={setDraft}
-          onSubmit={() => ask(draft, files)}
-          placeholder={messages.length ? translate('Follow up…') : translate('Ask about this…')}
-          submitLabel={translate('Ask aside')}
-          disabled={readOnly || waiting}
-          attachments={files}
-          onAttachmentsChange={readOnly ? undefined : setFiles}
-          allowEmpty={files.length > 0}
-          controls={<ModelBar settings={answering} onChange={setPicked} disabled={readOnly || waiting} />}
-        />
+                  </div>
+                )}
+              </div>
+            ),
+          )}
+          {waiting && <ChatStatus label={translate('Thinking aside')} />}
+          {!messages.length && !passage && (
+            <p className="muted text-muted-foreground small text-caption">
+              {chat
+                ? translate('Ask without interrupting the chat. Replies stay in this aside.')
+                : translate('Ask without interrupting the thread. Replies stay in this aside.')}
+            </p>
+          )}
+          {passage && (
+            <blockquote className={`${QUOTE_CLASS} relative pr-8`}>
+              <span className={PANEL_LABEL_CLASS}>
+                {open.from === 'user'
+                  ? translate('You wrote')
+                  : chat
+                    ? translate('From the chat')
+                    : translate('From the thread')}
+              </span>
+              {passage}
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                className={`${ICON_BUTTON_CLASS} absolute top-1 right-1`}
+                aria-label={translate('Remove quote')}
+                onClick={() => setPassage('')}
+              >
+                <X size={12} />
+              </Button>
+            </blockquote>
+          )}
+        </div>
+        <div ref={composerInset} className={COMPOSER_OVER_CLASS}>
+          {readOnly && (
+            <p role="status" className="px-0.5 text-caption text-muted-foreground">
+              {translate(VIEW_ONLY_WRITE_NOTICE)}
+            </p>
+          )}
+          {error && <p className="error text-bad small text-caption aside-error m-[0_4px_6px]">{error}</p>}
+          {/* The thread's own composer, with its files and a model of its own, without the queue an aside has no use for. */}
+          <div ref={composer} className="aside-composer min-w-0 pb-2.5">
+            <Composer
+              value={draft}
+              scopeId={taskId}
+              onChange={setDraft}
+              onSubmit={() => ask(draft, files)}
+              placeholder={messages.length ? translate('Follow up…') : translate('Ask about this…')}
+              submitLabel={translate('Ask aside')}
+              disabled={readOnly || waiting}
+              attachments={files}
+              onAttachmentsChange={readOnly ? undefined : setFiles}
+              allowEmpty={files.length > 0}
+              controls={<ModelBar settings={answering} onChange={setPicked} disabled={readOnly || waiting} />}
+            />
+          </div>
+        </div>
       </div>
     </aside>
   )
