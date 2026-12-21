@@ -277,6 +277,8 @@ export interface Task {
   accountId?: string
   /** The usage limit that keeps a thread whose agent has done nothing yet from starting; absent once it works. */
   startLimit?: import('../chat/startLimit').StartLimit
+  /** The model and login a thread with work done is held on by a usage limit; `startLimit` covers one without. */
+  heldOn?: import('../chat/startLimit').LimitChoice
   /** Where a usage limit moved it before its agent did anything, while it is still there. */
   startMove?: import('../chat/startLimit').StartMove
   /** Unresolved requests from main sessions, including forwarded helper input. */

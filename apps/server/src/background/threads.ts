@@ -1,6 +1,7 @@
 import { pullRequestHolds, type PullRequestRead } from '@ramu/shared/threadCleanup'
 import { PROJECT_CONFIG_SCHEMA_URL } from '@ramu/shared/projectConfig'
 import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
+import { bulkModelChoiceFromSettings, mergeBulkModelChoice } from '@ramu/shared/chat/bulkModelChange'
 import { reportKind } from '@ramu/shared/chat/threadReports'
 import { reportTurn, type TurnMessage } from '@ramu/shared/chat/turnOrigin'
 import { questionStates } from '@ramu/shared/chat/questions'
@@ -5032,15 +5033,17 @@ With continue (the default), a thread with no project moves into this project wh
   }
 
   /**
-   * What a thread started from `caller` begins with: its settings, on the login it is on now. A login the person picked
-   * while its turn runs counts at once, though that turn ends on the earlier one. The default login is named too, since
-   * settings that name none start on the login selected for the provider, which may be another one.
+   * What a thread started from `caller` begins with: its settings, on the model and login it is on now. What the person
+   * picked while its turn runs counts at once, though that turn ends on the earlier choice. The default login is named
+   * too, since settings that name none start on the login selected for the provider, which may be another one.
    */
   currentSettings(caller: Pick<AgentSessionInfo, 'id' | 'settings'>): AgentSettings {
     const own = caller.settings
     const waiting = this.agents.waitingSettings(caller.id)
-    const accountId = waiting?.provider === own.provider ? waiting.accountId : own.accountId
-    return { ...own, accountId: accountId ?? 'default' }
+    if (!waiting) return { ...own, accountId: own.accountId ?? 'default' }
+    const settings = mergeBulkModelChoice(own, bulkModelChoiceFromSettings(waiting))
+    // On another provider with no login named, the chat itself moves to the one selected for it.
+    return settings.accountId || settings.provider !== own.provider ? settings : { ...settings, accountId: 'default' }
   }
 
   /** The login the chat that started a thread is on now, for the provider given; undefined when it runs on another. */

@@ -8,19 +8,30 @@ import { limitedStartNote } from './threadStatus'
 
 type LimitWindow = Pick<UsageReading, 'window' | 'scope'>
 
+/** A model on one named login, for a chat or thread at a limit to continue on. */
+export type LimitChoice = BulkModelChoice & { accountId: string }
+
+/** Whether `to` is only another login of the same provider, so a thread keeps its own model there. */
+export const loginOnly = (on: LimitChoice, to: LimitChoice): boolean =>
+  on.provider === to.provider && on.accountId !== to.accountId
+
+/** Where `to` takes a thread that runs on `on`. */
+export const followChoice = (on: LimitChoice, to: LimitChoice): LimitChoice =>
+  loginOnly(on, to) ? { ...on, accountId: to.accountId } : to
+
 /** The usage limit a thread waits on before its agent has done anything. */
 export interface StartLimit {
   /** The model and login it would start on, which are at the limit. */
-  on: BulkModelChoice & { accountId: string }
+  on: LimitChoice
   /** When it lifts; null when the provider did not say. */
   until: number | null
   /** Which limit it is; absent when the provider only refused the thread. */
   limit?: LimitWindow
   /**
-   * Another login of the same provider that has room. Ramu never takes it by itself, since going
-   * from one subscription to the next at a limit is the person's choice: a client offers it as a button.
+   * The best place with room, for a client to offer as a button. Ramu does not take it by itself: it is another
+   * subscription login, or the person chose to wait.
    */
-  moveTo?: string
+  moveTo?: LimitChoice
   /** No row of the fallback order can ever take over on this host, so the person needs to choose one. */
   noFallback?: true
 }
@@ -64,10 +75,11 @@ export function startMoveLine(move: StartMove, window: string | null, login: str
   return { text: `Moved to {0}: ${why.text}`, values: { ...why.values, 0: to } }
 }
 
-/** Threads one press moves to another login: `items` is what `agent.configureBulk` takes. */
-export interface LoginMove {
-  provider: AgentProvider
-  accountId: string
+/** Threads one press moves together: `items` is what `agent.configureBulk` takes. */
+export interface LimitMove {
+  /** What the first of them runs on now. */
+  on: LimitChoice
+  to: LimitChoice
   items: BulkModelItemRequest[]
 }
 
@@ -79,18 +91,20 @@ const startedBy = (task: LimitedTask) => task.startedFrom?.taskId ?? null
  * The moves a card of started threads offers: one for each login its threads wait on, taking every thread of the same
  * starter that waits on that login too. `all` are the tasks of the card's own host.
  */
-export function loginMoves<T extends LimitedTask>(
+export function limitMoves<T extends LimitedTask>(
   shown: readonly T[],
   all: readonly T[],
   idOf: (task: T) => string = (task) => task.id,
-): LoginMove[] {
-  const moves = new Map<string, LoginMove>()
+): LimitMove[] {
+  const moves = new Map<string, LimitMove>()
   for (const task of shown) {
     const limit = task.startLimit
     if (!limit?.moveTo) continue
-    const key = ({ on }: StartLimit) => `${on.provider}:${on.accountId}`
+    // Threads going to another login go together whatever their models; to another model, only those offered the same.
+    const key = ({ on, moveTo: to }: StartLimit) =>
+      `${on.provider}:${on.accountId}:${!to || loginOnly(on, to) ? '' : `${to.provider}:${to.model}:${to.accountId}`}`
     if (moves.has(key(limit))) continue
-    const accountId = limit.moveTo
+    const to = limit.moveTo
     const starter = startedBy(task)
     const waiting = all.filter(
       (other) =>
@@ -99,17 +113,28 @@ export function loginMoves<T extends LimitedTask>(
         (idOf(other) === idOf(task) || (starter !== null && startedBy(other) === starter)),
     )
     moves.set(key(limit), {
-      provider: limit.on.provider,
-      accountId,
-      // One button, one place: each keeps its own model on the login the button names.
-      items: waiting.map((other) => ({ taskId: idOf(other), choice: { ...other.startLimit!.on, accountId } })),
+      on: limit.on,
+      to,
+      // One button, one place, though the login each was offered first may differ.
+      items: waiting.map((other) => ({ taskId: idOf(other), choice: followChoice(other.startLimit!.on, to) })),
     })
   }
   return [...moves.values()]
 }
 
-/** The button's words; `login` is the login's name, or null where names are hidden. */
-export function loginMoveLabel(count: number, login: string | null): StartLine {
+/**
+ * What a move is called: the login's name, or null where names are hidden; a move to another model is called by that
+ * model, with the login where the host has several to name.
+ */
+export const moveName = (move: Pick<LimitMove, 'on' | 'to'>, model: string, login: string | null): string | null =>
+  loginOnly(move.on, move.to) ? login : [model, login].filter(Boolean).join(' · ')
+
+/** The button that moves a chat at its limit. */
+export const chatMoveLabel = (name: string | null): StartLine =>
+  name ? { text: 'Switch to {0}', values: { 0: name } } : { text: 'Switch to another login' }
+
+/** The button's words; `login` is what `moveName` says. */
+export function limitMoveLabel(count: number, login: string | null): StartLine {
   if (count > 1)
     return login
       ? { text: 'Move {0} threads to {1}', values: { 0: count, 1: login } }

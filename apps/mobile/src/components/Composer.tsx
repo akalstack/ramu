@@ -5,7 +5,7 @@ import { Glass } from './Glass'
 import { glimpsedFile, oneLine, queuedText } from '@ramu/shared/chat/queueActions'
 import { useAttachmentThumbnail } from './useAttachmentThumbnail'
 import { isModelListed } from '@ramu/shared/providers/modelVisibility'
-import { choosesSpeed, isOver, loginReadings, peakFor } from '@ramu/shared/providers/routing'
+import { choosesSpeed, isOver, limitedLast, loginReadings, peakFor } from '@ramu/shared/providers/routing'
 import { effortName } from '@ramu/shared/providers/providers'
 import { ProviderRouteChip, useNextRoute } from './ProviderRouteChip'
 import { useAccountUsage } from '../runtime/useAccountUsage'
@@ -272,13 +272,6 @@ export function ModelChip({
       ),
     [catalog, visible, saved.provider, saved.model],
   )
-  const providers = useMemo(
-    () =>
-      (Object.keys(providerNames) as AgentProvider[])
-        .map((p) => ({ provider: p, count: models.filter((m) => m.provider === p).length }))
-        .filter((p) => p.count),
-    [models],
-  )
   const { c } = useTheme()
   const [open, setOpen] = useState(false)
   const [provider, setProvider] = useState<AgentProvider | null>(null)
@@ -354,12 +347,37 @@ export function ModelChip({
       Platform.OS === 'ios' ? 450 : 0,
     )
   }
+  // A limit can cover one group of a provider's models, so each row says whether its own is out.
+  const usage = useAccountUsage(hostId, open && store.isOnline(hostId))
+  const binaries = store.appPreferences[hostId]?.providerBinaries
+  const { provider: onProvider } = value
+  const onLogin = value.settings?.accountId
+  const atLimit = useCallback(
+    (m: Pick<ModelRow, 'provider' | 'model'>) => {
+      const own = loginReadings(usage, m.provider, m.provider === onProvider ? onLogin : undefined, binaries)
+      return isOver(peakFor(own, m.provider, m.model), null)
+    },
+    [usage, onProvider, onLogin, binaries],
+  )
+  // A provider with nothing left comes after the others.
+  const providers = useMemo(() => {
+    const listed = (Object.keys(providerNames) as AgentProvider[]).flatMap((p) =>
+      models.filter((m) => m.provider === p),
+    )
+    return [...new Set(limitedLast(listed, atLimit).map((m) => m.provider))].map((p) => ({
+      provider: p,
+      count: models.filter((m) => m.provider === p).length,
+    }))
+  }, [models, atLimit])
   // One provider's models, or with a query and no provider every model that matches, across providers.
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase()
     if (!provider && !needle) return []
-    return models.filter((m) => (!provider || m.provider === provider) && (!needle || matchesWords(m.search, needle)))
-  }, [models, provider, query])
+    return limitedLast(
+      models.filter((m) => (!provider || m.provider === provider) && (!needle || matchesWords(m.search, needle))),
+      atLimit,
+    )
+  }, [models, provider, query, atLimit])
   const title = choosingAccount ? say('Account') : provider ? providerNames[provider] : say('Model')
   const back =
     provider || choosingAccount
@@ -377,17 +395,6 @@ export function ModelChip({
     placeholder: provider
       ? say('Search {0} {1} models', { 0: providerCount, 1: providerNames[provider] })
       : say('Search {0} models', { 0: providerCount }),
-  }
-  // A limit can cover one group of a provider's models, so each row says whether its own is out.
-  const usage = useAccountUsage(hostId, open && !offline)
-  const atLimit = (m: ModelRow) => {
-    const own = loginReadings(
-      usage,
-      m.provider,
-      m.provider === value.provider ? value.settings?.accountId : undefined,
-      store.appPreferences[hostId]?.providerBinaries,
-    )
-    return isOver(peakFor(own, m.provider, m.model), null)
   }
   const [limit, setLimit] = useState(MODEL_PAGE)
   useEffect(() => setLimit(MODEL_PAGE), [provider, query])
@@ -581,7 +588,10 @@ export function ModelChip({
                 {/* Models straight away, as on the desktop: each provider's first few, with the rest one tap further. */}
                 {(inSteps ? [] : providers).map((p) => {
                   const own = models.filter((m) => m.provider === p.provider)
-                  const top = [...own.filter((m) => m === first), ...own.filter((m) => m !== first)]
+                  const top = [
+                    ...own.filter((m) => m === first),
+                    ...limitedLast(own, atLimit).filter((m) => m !== first),
+                  ]
                     .slice(0, MODELS_PER_PROVIDER)
                     // One picked from the full list or a search still shows as selected here.
                     .concat(own.filter((m) => m === current))
@@ -1447,6 +1457,11 @@ export function Composer({
   }, [text, draftKey])
   // Where the next message goes when a usage limit would move it to the fallback, as the desktop's route chip says.
   const routeChat = store.chat
+  // A model or login picked at a limit takes along the held threads ticked in the limit tray.
+  const followLimitMove = useRef<((next: ModelChoice) => void) | null>(null)
+  const setFollowLimitMove = useCallback((take: ((next: ModelChoice) => void) | null) => {
+    followLimitMove.current = take
+  }, [])
   const nextRoute = useNextRoute(routeChat)
   const has = text.trim().length > 0 || attachments.length > 0 || context.length > 0 || !!extraContent
   // The predicted next message is the empty box's placeholder: Send sends it as it is, as Enter does on the desktop, and
@@ -1718,7 +1733,7 @@ export function Composer({
           {header}
         </View>
       ) : null}
-      {limited && chatId ? <LimitTray chatId={chatId} /> : null}
+      {limited && chatId ? <LimitTray chatId={chatId} follow={setFollowLimitMove} /> : null}
       {activity}
       {!activity && (
         <GoalQueueTray
@@ -1976,7 +1991,10 @@ export function Composer({
                 />
                 <ModelChip
                   value={model}
-                  onChange={onModel}
+                  onChange={(next) => {
+                    followLimitMove.current?.(next)
+                    onModel(next)
+                  }}
                   computerId={computerId}
                   limited={limited}
                   loginPending={loginPending}

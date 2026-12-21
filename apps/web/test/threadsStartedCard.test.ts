@@ -10,6 +10,11 @@ vi.mock('../src/settings/accountNames', () => ({
 }))
 vi.mock('../src/settings/Usage', () => ({ windowLabel: () => '5-hour' }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
+vi.mock('../src/models/ModelSets', () => ({
+  useModelSets: () => ({ catalogs: [] }),
+  modelDisplayName: (id: string) => id,
+}))
+vi.mock('@/components/app-toaster', () => ({ notify: { add: vi.fn() } }))
 vi.mock('../src/chat/MarkdownText', () => ({ MarkdownText: () => null }))
 vi.mock('../src/i18n', () => ({
   useLanguage() {},
@@ -26,7 +31,7 @@ const limited = (id: string, extra: object = {}) => ({
     on: { provider: 'claude-code', model: 'opus', effort: null, accountId: 'default' },
     until: new Date(2026, 11, 21, 15, 30).getTime(),
     limit: { window: 'five_hour' },
-    moveTo: 'work',
+    moveTo: { provider: 'claude-code', model: 'opus', effort: null, accountId: 'work' },
     ...extra,
   },
 })
@@ -232,6 +237,7 @@ it('says until when a login is at its limit, with one button that moves every th
   expect(card).toMatch(/At its limit until [^<]*3:30/)
   // The other thread on that login moves too, wherever its card is.
   expect(card).toContain('Move 2 threads to Work')
+  expect(card).toContain('Choose another…')
   expect(draw('limited-1', 'limited-2').match(/data-login-move/g)).toHaveLength(1)
 })
 

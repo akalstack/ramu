@@ -208,7 +208,11 @@ it.each(['codex', 'opencode'] as const)(
     order(provider)
     usage.update([full(provider)])
     refuses.set(`${provider}:default`, 'nothing')
-    const offered = { on: { provider, model: 'main', accountId: 'default' }, until: RESET, moveTo: 'work' }
+    const offered = {
+      on: { provider, model: 'main', accountId: 'default' },
+      until: RESET,
+      moveTo: { accountId: 'work' },
+    }
     expect(service.startLimit(settings(provider), 't')).toMatchObject(offered)
 
     const session = await begin(settings(provider))
@@ -239,10 +243,14 @@ it('waits on its model when the person chose to wait, and offers the login its c
   prefs.providerBinaries.codex!.accounts!.push({ id: 'team', name: 'Team' })
   usage.update([full('codex')])
   const waits = settings('codex', { autoFallback: false })
-  expect(service.startLimit(waits, 't')).toMatchObject({ moveTo: 'work' })
-  expect(service.startLimit(waits, 't', { prefer: 'team' })).toMatchObject({ moveTo: 'team' })
+  expect(service.startLimit(waits, 't')).toMatchObject({ moveTo: { provider: 'codex', accountId: 'work' } })
+  expect(service.startLimit(waits, 't', { prefer: 'team' })).toMatchObject({
+    moveTo: { provider: 'codex', accountId: 'team' },
+  })
   usage.update([full('codex', 'team')])
-  expect(service.startLimit(waits, 't', { prefer: 'team' })).toMatchObject({ moveTo: 'work' })
+  expect(service.startLimit(waits, 't', { prefer: 'team' })).toMatchObject({
+    moveTo: { provider: 'codex', accountId: 'work' },
+  })
 })
 
 it('skips logins that are off or signed out, for a move and for a row of the order alike', async () => {
@@ -250,6 +258,11 @@ it('skips logins that are off or signed out, for a move and for a row of the ord
   usage.update([full('codex')])
   prefs.providerBinaries.codex!.accounts![0]!.enabled = false
   service.signedOutLogins = () => new Set(['cursor:default'])
+  // Ramu takes no other subscription login on the row's provider, but the person may.
+  expect(service.startLimit(settings('codex'), 't')).toMatchObject({
+    moveTo: { provider: 'cursor', accountId: 'work' },
+  })
+  service.signedOutLogins = () => new Set(['cursor:default', 'cursor:work'])
   const limit = service.startLimit(settings('codex'), 't')
   expect(limit).toMatchObject({ until: RESET, limit: { window: 'five_hour' }, noFallback: true })
   expect(limit).not.toHaveProperty('moveTo')
@@ -280,4 +293,28 @@ it('a held thread that has not begun goes as soon as a row it may use has room',
   expect(waits.check(session.id, catalogs)).toBeTypeOf('number')
   order('codex', 'cursor')
   expect(waits.check(session.id, catalogs)).toBe('go')
+})
+
+it('offers a chat held at a limit the best place with room, and nothing while it is not held', async () => {
+  order('codex', 'cursor')
+  usage.update([full('codex')])
+  refuses.set('codex:default', 'worked')
+  const waits = settings('codex', { autoFallback: false })
+  const session = await begin(waits)
+  await until(() => !!service.providerWait(session.id))
+  expect(await service.nextRoute(session.id)).toMatchObject({
+    state: 'stays',
+    choice: { provider: 'codex', model: 'main', accountId: 'work' },
+  })
+  // With its other login full too, the next row of the order.
+  usage.update([full('codex'), full('codex', 'work')])
+  expect((await service.nextRoute(session.id)).choice).toMatchObject({ provider: 'cursor', accountId: 'default' })
+  expect(await service.configureForBulk(session.id, settings('cursor'))).toMatchObject({
+    changed: true,
+    previous: { provider: 'codex' },
+    applied: { provider: 'cursor' },
+  })
+  await until(() => service.get(session.id).state === 'idle' && !service.providerWait(session.id))
+  expect(starts.at(-1)).toMatchObject({ provider: 'cursor' })
+  expect(await service.nextRoute(session.id)).not.toHaveProperty('choice')
 })

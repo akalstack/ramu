@@ -10,6 +10,7 @@ import {
   mergeBulkModelChoice,
   previewBulkModelItem,
   summarizeBulkModelResults,
+  threadsHeldWith,
   threadsOnEarlierLogin,
   validateBulkAccountOnConfig,
   type BulkModelChoice,
@@ -132,8 +133,8 @@ describe('threads left on the login a chat was moved from', () => {
     // One that already worked keeps its login; its own limit notice covers it.
     const worked = waits('worked', { startSettings: undefined, status: 'idle', waitingUntil: 99 })
     expect(find([waits('parked'), held, worked])).toEqual({
-      provider: 'claude-code',
-      accountId: 'work',
+      on: expect.objectContaining({ provider: 'claude-code', accountId: 'default' }),
+      to: expect.objectContaining({ provider: 'claude-code', accountId: 'work' }),
       items: [
         { taskId: 'parked', choice: expect.objectContaining({ accountId: 'work' }) },
         { taskId: 'held', choice: { ...on, accountId: 'work' } },
@@ -153,6 +154,28 @@ describe('threads left on the login a chat was moved from', () => {
         waits('unrelated', { reportsTo: undefined }),
       ]),
     ).toBeNull()
+  })
+})
+
+describe('threads a limit holds with their chat', () => {
+  it('are those on its login, apart by whether their agents have done anything', () => {
+    const on = { provider: 'claude-code' as const, model: 'opus', effort: null, accountId: 'default' }
+    const chat = chatTask('chat', { accountId: 'default' })
+    const under = (id: string, extra: Partial<Task>) => task(id, { reportsTo: 'chat', ...extra })
+    const all = [
+      chat,
+      under('unbegun', { startLimit: { on, until: 9 } }),
+      under('begun', { heldOn: on }),
+      under('other-login', { startLimit: { on: { ...on, accountId: 'work' }, until: 9 } }),
+      under('other-provider', { heldOn: { ...on, provider: 'codex' } }),
+      under('free', {}),
+      under('done', { heldOn: on, doneAt: 4 }),
+      task('unrelated', { heldOn: on }),
+    ]
+    expect(threadsHeldWith(chat, { provider: 'claude-code' }, all, () => 'local')).toEqual({
+      unbegun: [{ taskId: 'unbegun', on }],
+      begun: [{ taskId: 'begun', on }],
+    })
   })
 })
 

@@ -3,7 +3,7 @@ import { Textarea } from '@/components/desktop-input'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Clock, Gauge, PenLine, X } from '@/icons'
 import { limitedStartNote } from '@ramu/shared/chat/threadStatus'
-import { loginMoves } from '@ramu/shared/chat/startLimit'
+import { limitMoves } from '@ramu/shared/chat/startLimit'
 import { ownPeak } from '@ramu/shared/providers/routing'
 import type { AgentSettings, MessageOrigin, ParkedThread, Task } from '@ramu/shared/types'
 import { messageSender } from '@ramu/shared/chat/messageSender'
@@ -24,7 +24,9 @@ import { HostNotes } from './HostNotes'
 import { notifyError } from './Notifications'
 import { UserMessage } from '../views/agent/components/UserMessage'
 import { RamuEventRow } from '../views/agent/components/RamuEventRow'
-import { ChooseFallback, LoginMoves } from '../views/agent/components/LoginMoves'
+import { openNearbyModels } from '../models/LimitMove'
+import { useHostWriteAccess } from '../composer/useHostWriteAccess'
+import { ChooseFallback, LimitMoves } from '../views/agent/components/LimitMoves'
 import { ThreadMessageCard } from '../views/agent/components/StartedThreads'
 import { composerInset } from '../views/agent/lib/composerInset'
 import { COMPOSER_OVER_CLASS, UNDER_COMPOSER_CLASS } from '../views/agent/styles'
@@ -380,6 +382,7 @@ function StartLimitNote({ settings, task }: { settings: AgentSettings; task: Tas
   const { preferences } = useAppSettings()
   const { catalogs } = useModelSets()
   const { tasks } = useWorkspace()
+  const { viewOnly } = useHostWriteAccess()
   const peak = ownPeak(all.length ? all : selected, settings, preferences.providerBinaries, catalogs)
   if (peak?.status !== 'limited') return null
   const resets = peak.resetsAt
@@ -395,7 +398,12 @@ function StartLimitNote({ settings, task }: { settings: AgentSettings; task: Tas
       <span className="min-w-0 flex-1">
         {t(head!.text, head!.values)}. {t(then!.text)}
       </span>
-      <LoginMoves moves={loginMoves([task], tasks)} />
+      <LimitMoves moves={limitMoves([task], tasks)} />
+      {!viewOnly && (
+        <Button variant="ghost" size="xs" onClick={(event) => openNearbyModels(event.currentTarget)}>
+          {t('Choose another…')}
+        </Button>
+      )}
       {task.startLimit?.noFallback && <ChooseFallback />}
     </div>
   )

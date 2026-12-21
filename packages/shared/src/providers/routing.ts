@@ -8,7 +8,14 @@ import type {
   SwitchThreshold,
   UsageReading,
 } from '../types'
-import { providerName, providerAccountOrder, usableAccountId, type ProviderConfiguration } from './providers'
+import {
+  providerEnabled,
+  providerName,
+  providerAccountOrder,
+  usableAccountId,
+  type ProviderConfiguration,
+} from './providers'
+import type { LimitChoice } from '../chat/startLimit'
 import { usageAppliesTo } from '@ramu/shared/providers/usageScope'
 import { usageLeftPercent } from '@ramu/shared/usage/presentation'
 
@@ -386,4 +393,94 @@ export function nextAccount(
     return account
   }
   return null
+}
+
+/**
+ * The best place for the person to continue on in one press at a limit: the first row of the fallback order that has
+ * room. Unlike a switch Ramu makes itself, it may be another subscription login, so a client only offers it. A row for
+ * the thread's own provider that names no login stands for the thread's own model on another login, and a login billed
+ * per use comes first, as it does in `planRoute`. `prefer` is a login of the thread's provider to offer before others.
+ */
+export function limitChoice(
+  settings: Pick<AgentSettings, 'provider' | 'model' | 'effort' | 'accountId' | 'serviceTier'>,
+  order: FallbackStep[],
+  context: RouteContext & Required<Pick<RouteContext, 'accounts'>>,
+  prefer?: string,
+): LimitChoice | null {
+  const now = context.now ?? Date.now()
+  const { configuration, usage } = context.accounts
+  const { provider } = settings
+  const model =
+    resolveStep({ id: '', provider, model: settings.model, effort: null }, context.catalogs)?.model ?? settings.model
+  const own = settings.accountId ?? providerAccountOrder(configuration, provider)[0] ?? 'default'
+  const billed = (accountId: string) => !!context.apiKeyLogins?.has(accountKey(provider, accountId))
+  const hasRoom = (on: AgentProvider, runs: string, accountId: string) =>
+    providerEnabled(configuration, on) &&
+    !context.blocked?.has(on) &&
+    providerAccountOrder(configuration, on).includes(accountId) &&
+    !context.signedOut?.has(accountKey(on, accountId)) &&
+    !(on === provider && accountId === own && runs === model) &&
+    !isOver(
+      peakFor(
+        usage.filter((reading) => (reading.accountId ?? 'default') === accountId),
+        on,
+        runs,
+        now,
+      ),
+      context.switchAt,
+    )
+  const ownModel = (logins: string[]): LimitChoice | null => {
+    const accountId = logins.find(
+      (id) => id !== own && !context.attemptedAccounts?.has(accountKey(provider, id)) && hasRoom(provider, model, id),
+    )
+    if (!accountId) return null
+    const serviceTier = settings.serviceTier ?? 'standard'
+    return { provider, model: settings.model, effort: settings.effort, serviceTier, accountId }
+  }
+  const logins = [...new Set([...(prefer ? [prefer] : []), ...providerAccountOrder(configuration, provider)])]
+  if (!namesLogins(order, provider)) {
+    const takesOver = ownModel(logins.filter(billed))
+    if (takesOver) return takesOver
+  }
+  for (const entry of order) {
+    const step = resolveStep(entry, context.catalogs)
+    if (!step) continue
+    const tried = !!context.attempted?.has(step.accountId ? rowKey(step) : stepKey(step))
+    const candidates = step.accountId
+      ? [step.accountId]
+      : step.provider === provider
+        ? [own]
+        : providerAccountOrder(configuration, step.provider)
+    const accountId = tried ? undefined : candidates.find((id) => hasRoom(step.provider, step.model, id))
+    if (accountId)
+      return {
+        provider: step.provider,
+        model: step.model,
+        effort: step.effort,
+        serviceTier: step.serviceTier ?? 'standard',
+        accountId,
+      }
+    const another = step.provider === provider && !step.accountId ? ownModel(logins) : null
+    if (another) return another
+  }
+  return ownModel(logins)
+}
+
+/**
+ * Picker rows with those at their limit last: within each provider, and a provider with nothing left after the others.
+ * The order is otherwise kept.
+ */
+export function limitedLast<T extends { provider: AgentProvider }>(
+  rows: readonly T[],
+  limited: (row: T) => boolean,
+): T[] {
+  const groups = new Map<AgentProvider, { room: T[]; out: T[] }>()
+  for (const row of rows) {
+    const group = groups.get(row.provider) ?? { room: [], out: [] }
+    groups.set(row.provider, group)
+    group[limited(row) ? 'out' : 'room'].push(row)
+  }
+  return [...groups.values()]
+    .sort((a, b) => Number(!a.room.length) - Number(!b.room.length))
+    .flatMap(({ room, out }) => [...room, ...out])
 }

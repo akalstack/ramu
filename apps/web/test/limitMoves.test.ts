@@ -13,6 +13,11 @@ vi.mock('../src/i18n', () => ({
   t: (text: string, values?: Record<string, string>) =>
     text.replace(/\{(\d)\}/g, (_, at: string) => String(values?.[at])),
 }))
+vi.mock('../src/models/ModelSets', () => ({
+  useModelSets: () => ({ catalogs: [] }),
+  modelDisplayName: (id: string) => id,
+}))
+vi.mock('@/components/app-toaster', () => ({ notify: { add: vi.fn() } }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/composer/useHostWriteAccess', () => ({
   useHostWriteAccess: () => ({ canWrite: () => true, viewOnly: false }),
@@ -42,7 +47,7 @@ const waits = (id: string) =>
   }) as unknown as Task
 
 it('offers one button that moves every waiting thread to the chat’s login, and nothing when none is behind', async () => {
-  const { EarlierLoginMove } = await import('../src/views/agent/components/LoginMoves')
+  const { EarlierLoginMove } = await import('../src/views/agent/components/LimitMoves')
   const draw = (...threads: Task[]) => {
     tasks.splice(0, tasks.length, chat, ...threads)
     return renderToStaticMarkup(createElement(EarlierLoginMove, { taskId: 'chat', settings, at: 5 }))

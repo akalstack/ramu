@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { holdStatus, holdWaitText, limitedStartNote, roomAction, roomActionLabel } from '@ramu/shared/chat/threadStatus'
-import { loginMoves } from '@ramu/shared/chat/startLimit'
+import { limitMoves } from '@ramu/shared/chat/startLimit'
 import type { AgentSettings, ParkedThread, UsageReading } from '@ramu/shared/types'
 import { usageWindow } from '@ramu/shared/usage/presentation'
 import { ArrowUp, ChevronsUp, CircleSlash, Clock, Hourglass, Pencil, Play, X } from '../icons'
@@ -12,7 +12,7 @@ import type { Chat } from '../runtime/types'
 import { font, slopFor, space, useTheme } from '../theme'
 import { offerThreadUndo } from './ChatActions'
 import type { ModelChoice } from './Composer'
-import { ChooseFallback, LoginMoves } from './LoginMoves'
+import { ChooseAnother, ChooseFallback, LimitMoves } from './LimitMoves'
 import { useNearLimit } from './PlanUsage'
 import { IncomingRow, UserBubble } from './Transcript'
 import { messageSender } from '@ramu/shared/chat/messageSender'
@@ -329,14 +329,15 @@ export function WaitingChip({
               {limitLine(limited, parked!.settings.autoFallback, say, store.language)}
             </T>
           ) : null}
-          <LoginMoves
+          <LimitMoves
             computerId={chat.computerId}
-            moves={loginMoves(
+            moves={limitMoves(
               [chat],
               store.chats.filter((entry) => entry.computerId === chat.computerId),
               (entry) => entry.taskId,
             )}
           />
+          {chat.startLimit ? <ChooseAnother computerId={chat.computerId} chats={[chat]} /> : null}
           {chat.startLimit?.noFallback ? <ChooseFallback /> : null}
         </View>
         {action || movable || cancellable ? (

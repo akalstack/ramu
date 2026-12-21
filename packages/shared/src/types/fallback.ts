@@ -49,7 +49,7 @@ export const DEFAULT_FALLBACK_PREFERENCES: FallbackPreferences = { switchAt: nul
  * Where a thread's next message would run, derived by the host from the same routing the send uses.
  * `unknown` means routing cannot be determined (no preferences or readings yet); clients must not guess.
  */
-export type NextMessageRoute =
+export type NextMessageRoute = (
   | { state: 'unknown' }
   | { state: 'stays' }
   | {
@@ -61,3 +61,10 @@ export type NextMessageRoute =
       /** The person chose to keep the current provider, so the switch will not happen until released. */
       held: 'message' | 'chat' | null
     }
+) & {
+  /**
+   * While a usage limit holds the thread: the best place with room for the person to continue on in one press. It may be
+   * another subscription login, which Ramu never takes by itself.
+   */
+  choice?: import('../chat/startLimit').LimitChoice
+}

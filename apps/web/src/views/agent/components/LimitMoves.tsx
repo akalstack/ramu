@@ -1,21 +1,20 @@
 import { useMemo, useState } from 'react'
 import { threadsOnEarlierLogin } from '@ramu/shared/chat/bulkModelChange'
 import {
-  loginMoveLabel,
+  limitMoveLabel,
   startLimitLine,
   startMoveLine,
-  type LoginMove,
+  type LimitMove,
   type StartLimit,
   type StartMove,
 } from '@ramu/shared/chat/startLimit'
-import type { AgentSettings, UsageReading } from '@ramu/shared/types'
+import type { AgentSettings, Task, UsageReading } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
-import { notifyError } from '../../../chat/Notifications'
+import { BulkModelDialog } from '../../../chat/LazyBulkModelDialog'
 import { useHostWriteAccess } from '../../../composer/useHostWriteAccess'
 import { t, useLanguage } from '../../../i18n'
-import { errorText } from '../../../lib/errors'
 import { resumeTime } from '../../../models/limitCopy'
-import { useAccountLabel } from '../../../settings/accountNames'
+import { useMoveItems, useMoveName } from '../../../models/moveItems'
 import { windowLabel } from '../../../settings/Usage'
 import { useHost } from '../../../workspace/HostProvider'
 import { useWorkspace } from '../../../workspace/workspace'
@@ -35,45 +34,61 @@ export function startMoveWords(move: StartMove, login: string | null): string {
 }
 
 /**
- * One button for each login threads wait on: it moves every one of them to the login it names, which Ramu never does by
- * itself. Nothing shows on a device that may only view the host.
+ * One button for each place waiting threads can go: it moves every one of them there, which Ramu does not do by itself
+ * (another subscription login, or a model the person chose to wait on). Nothing shows on a device that may only view
+ * the host.
  */
-export function LoginMoves({ moves }: { moves: LoginMove[] }) {
+export function LimitMoves({ moves }: { moves: LimitMove[] }) {
   useLanguage()
-  const { invoke } = useHost()
   const { canWrite, viewOnly } = useHostWriteAccess()
-  const labelAccount = useAccountLabel('mention')
+  const moveItems = useMoveItems()
+  const nameOf = useMoveName()
   const [busy, setBusy] = useState(false)
   if (viewOnly) return null
-  const apply = (move: LoginMove, label: string) => {
-    if (!canWrite()) return
-    setBusy(true)
-    void invoke('agent.configureBulk', move.items)
-      .then(({ results }) => {
-        // One that started meanwhile, or is on that login already, needs nothing said.
-        const refused = results.find((result) => result.status === 'skipped' && result.reason !== 'unchanged')
-        if (refused) notifyError(t(refused.message ?? 'Something went wrong'), label)
-      })
-      .catch((error: unknown) => notifyError(errorText(error), label))
-      .finally(() => setBusy(false))
-  }
   return moves.map((move) => {
-    const words = loginMoveLabel(move.items.length, labelAccount(move.provider, move.accountId))
+    const words = limitMoveLabel(move.items.length, nameOf(move))
     const label = t(words.text, words.values)
     return (
       <Button
-        key={`${move.provider}:${move.accountId}:${move.items[0]?.taskId}`}
+        key={`${move.to.provider}:${move.to.model}:${move.to.accountId}:${move.items[0]?.taskId}`}
         variant="secondary"
         size="xs"
         className="min-w-0 max-w-full"
         disabled={busy}
-        onClick={() => apply(move, label)}
+        onClick={() => {
+          if (!canWrite()) return
+          setBusy(true)
+          void moveItems(move.items, label).finally(() => setBusy(false))
+        }}
         data-login-move=""
       >
         <span className="truncate">{label}</span>
       </Button>
     )
   })
+}
+
+/** Any other model or login for threads a limit holds: the table that changes several threads at once. */
+export function ChooseAnother({ tasks }: { tasks: Task[] }) {
+  useLanguage()
+  const { id: hostId } = useHost()
+  const { viewOnly } = useHostWriteAccess()
+  const [picked, setPicked] = useState<Task[] | null>(null)
+  if (viewOnly || (!tasks.length && !picked)) return null
+  return (
+    <>
+      <Button variant="ghost" size="xs" onClick={() => setPicked(tasks)}>
+        {t('Choose another…')}
+      </Button>
+      {/* The threads it opened on stay, though they stop waiting once moved. */}
+      {picked && (
+        <BulkModelDialog
+          target={{ kind: 'selection', items: picked.map((task) => ({ hostId, task })) }}
+          onClose={() => setPicked(null)}
+        />
+      )}
+    </>
+  )
 }
 
 /** Opens the fallback order in Settings, for a thread no row of it can ever take over. */
@@ -114,5 +129,5 @@ export function EarlierLoginMove({
     () => (chat ? threadsOnEarlierLogin(chat, { settings, ...(at ? { at } : {}) }, tasks, () => hostId) : null),
     [chat, settings, at, tasks, hostId],
   )
-  return move && <LoginMoves moves={[move]} />
+  return move && <LimitMoves moves={[move]} />
 }

@@ -12,7 +12,7 @@ import {
 } from '@ramu/shared/chat/threadCard'
 import { ramuMessageShown } from '@ramu/shared/chat/ramuMessages'
 import { inlineMedia } from '@ramu/shared/chat/agentContent'
-import { loginMoves } from '@ramu/shared/chat/startLimit'
+import { limitMoves } from '@ramu/shared/chat/startLimit'
 import { changedLogin, sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
 import { toolOutput } from '@ramu/shared/chat/toolLog'
 import { keepsOpen, OpenMemory } from '@ramu/shared/chat/openFolds'
@@ -201,7 +201,14 @@ import {
   startedLive,
 } from '../runtime/startedThreads'
 import { useAccountLabel } from '../runtime/accountNames'
-import { ChooseFallback, EarlierLoginMove, LoginMoves, startLimitWords, startMoveWords } from './LoginMoves'
+import {
+  ChooseAnother,
+  ChooseFallback,
+  EarlierLoginMove,
+  LimitMoves,
+  startLimitWords,
+  startMoveWords,
+} from './LimitMoves'
 import {
   providerNames,
   type Chat,
@@ -1538,14 +1545,15 @@ function StartedThreadsCard({
       </View>
       <CardActions>
         {single && single.live ? <ReviewChanges thread={single.live} filled /> : null}
-        <LoginMoves
+        <LimitMoves
           computerId={chat.computerId}
-          moves={loginMoves(
+          moves={limitMoves(
             shown,
             store.chats.filter((entry) => entry.computerId === chat.computerId),
             (entry) => entry.taskId,
           )}
         />
+        <ChooseAnother computerId={chat.computerId} chats={shown.filter((entry) => entry.startLimit)} />
         {shown.some((entry) => entry.startLimit?.noFallback) ? <ChooseFallback /> : null}
         {canAct && undone ? (
           <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.s, paddingVertical: space.m }}>

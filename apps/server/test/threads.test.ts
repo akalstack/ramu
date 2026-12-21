@@ -5230,6 +5230,26 @@ describe('thread_start login selection', () => {
     expect(await start('Add the dueDate badge')).toMatchObject({ accountId: 'default' })
   })
 
+  it.each([
+    ['account', { accountId: 'work' }],
+    ['model', { model: 'sonnet', effort: 'medium' }],
+    ['provider', { provider: 'codex', model: 'gpt-5.5', effort: 'low', accountId: 'codex-work' }],
+  ] as const)('later threads follow a change of %s, made at rest or while a turn runs', async (_kind, change) => {
+    await callerIn(api)
+    ws.setAppState('app-preferences', { providerBinaries })
+    const now = service.currentSettings(sessions.get('caller')!)
+    const next = { ...now, ...change } as AgentSettings
+    // Waiting for the turn to end.
+    heldSettings.set('caller', next)
+    expect(service.currentSettings(sessions.get('caller')!)).toEqual({ ...next, serviceTier: 'standard' })
+    // Applied, by the person or by a limit.
+    heldSettings.delete('caller')
+    sessions.set('caller', { ...sessions.get('caller')!, provider: next.provider, settings: next })
+    expect(service.currentSettings(sessions.get('caller')!)).toEqual(next)
+    const started = await start('Add the dueDate column', { model: next.provider === 'codex' ? 'gpt-5.5' : 'opus' })
+    expect(started).toMatchObject({ provider: next.provider, accountId: next.accountId })
+  })
+
   it('marks a login the agent named that is not the chat’s own, so the card shows it', async () => {
     await callerIn(api)
     ws.setAppState('app-preferences', { providerBinaries })

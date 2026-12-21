@@ -12,6 +12,8 @@ import {
   accountKey,
   defaultOrder,
   isOver,
+  limitChoice,
+  limitedLast,
   loginPeak,
   nearLimit,
   nearestEffort,
@@ -523,5 +525,65 @@ describe('the usage a picker shows for a provider', () => {
     // The default login turned off: the picker reads the login a thread moves to.
     const off = { 'claude-code': { ...config['claude-code']!, defaultAccountEnabled: false } } as ProviderConfiguration
     expect(loginPeak(usage, 'claude-code', 'default', off, now)?.usedPercent).toBe(20)
+  })
+})
+
+describe('the choice offered at a limit', () => {
+  const configuration: ProviderConfiguration = {
+    'claude-code': { binary: '', accounts: [{ id: 'work', name: 'Work' }] },
+    codex: { binary: '', accounts: [{ id: 'team', name: 'Team' }] },
+  }
+  const full = (provider: UsageReading['provider'], accountId = 'default') =>
+    reading({ provider, accountId, usedPercent: 100, status: 'limited', resetsAt: NOW + 1000 })
+  const chat = { provider: 'claude-code' as const, model: 'claude-opus', effort: 'high' as const }
+  const offer = (
+    order: FallbackStep[],
+    usage: UsageReading[],
+    extra: Partial<Parameters<typeof limitChoice>[2]> = {},
+  ) =>
+    limitChoice(chat, order, {
+      usage,
+      accounts: { configuration, usage },
+      catalogs,
+      switchAt: null,
+      now: NOW,
+      ...extra,
+    })
+  const claudeFirst = [step('claude-code', 'claude-opus'), step('codex', 'gpt-sol')]
+
+  it('follows the order, with a row of the chat’s own provider meaning its own model on another login', () => {
+    const usage = [full('claude-code')]
+    expect(offer(claudeFirst, usage)).toMatchObject({ model: 'claude-opus', effort: 'high', accountId: 'work' })
+    expect(offer(claudeFirst.toReversed(), usage)).toMatchObject({ provider: 'codex', accountId: 'default' })
+    // The chat has tried its own row already, which says nothing about another login.
+    expect(offer(claudeFirst, usage, { attempted: new Set(['claude-code:claude-opus']) })).toMatchObject({
+      accountId: 'work',
+    })
+  })
+
+  it('offers a row naming another subscription login, and an API-key login before any row', () => {
+    const pinned = [{ ...step('codex', 'gpt-sol'), accountId: 'team' }]
+    expect(offer(pinned, [full('claude-code')])).toMatchObject({ provider: 'codex', accountId: 'team' })
+    expect(
+      offer(claudeFirst.toReversed(), [full('claude-code')], { apiKeyLogins: new Set(['claude-code:work']) }),
+    ).toMatchObject({ provider: 'claude-code', accountId: 'work' })
+  })
+
+  it('skips what is full, signed out or blocked, down to nothing', () => {
+    const usage = [full('claude-code'), full('codex')]
+    expect(offer(claudeFirst, usage, { signedOut: new Set(['claude-code:work']) })).toMatchObject({ accountId: 'team' })
+    expect(offer(claudeFirst, [...usage, full('claude-code', 'work')], { blocked: new Set(['codex']) })).toBeNull()
+  })
+
+  it('keeps picker rows in order with those at their limit last, and a full provider after the others', () => {
+    const rows = [
+      { provider: 'claude-code' as const, id: 'opus' },
+      { provider: 'claude-code' as const, id: 'sonnet' },
+      { provider: 'codex' as const, id: 'gpt' },
+    ]
+    const ids = (...limited: string[]) => limitedLast(rows, (row) => limited.includes(row.id)).map((row) => row.id)
+    expect(ids()).toEqual(['opus', 'sonnet', 'gpt'])
+    expect(ids('opus')).toEqual(['sonnet', 'opus', 'gpt'])
+    expect(ids('opus', 'sonnet')).toEqual(['gpt', 'opus', 'sonnet'])
   })
 })

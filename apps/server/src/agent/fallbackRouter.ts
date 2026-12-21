@@ -30,6 +30,7 @@ import {
   limitReason,
   nextStep,
   nextAccount,
+  limitChoice,
   namesLogins,
   triedKeys,
   rowKey,
@@ -41,7 +42,7 @@ import {
   type RouteDecision,
   type RouteContext,
 } from '@ramu/shared/providers/routing'
-import { RETRY_ON_CHOICE } from '@ramu/shared/chat/settingsChanges'
+import { RETRY_ON_CHOICE, sameRoute } from '@ramu/shared/chat/settingsChanges'
 import { connectionsUsed } from '../connectors/mcp/sessionTools'
 import { WRITING_STATES } from './constants'
 import { LIMIT_CONTINUATION } from './providerWait'
@@ -477,6 +478,24 @@ export class FallbackRouter {
     const routing = this.routing(s.settings, s.taskId)
     if (!routing) return { state: 'unknown' }
     const catalogs = await this.host.catalog()
+    const wait = this.host.providerWait(id)
+    const choice =
+      wait && wait.cause !== 'network'
+        ? limitChoice(s.settings, this.startOrder(catalogs, routing.prefs, s.taskId), {
+            ...this.knownContext(routing, catalogs),
+            attempted: this.attempted.get(id),
+            attemptedAccounts: this.attemptedAccounts.get(id),
+          })
+        : null
+    return { ...(await this.nextSend(s, routing, catalogs)), ...(choice ? { choice } : {}) }
+  }
+
+  private async nextSend(
+    s: AgentSessionInfo,
+    routing: NonNullable<ReturnType<FallbackRouter['routing']>>,
+    catalogs: ProviderCatalog[],
+  ): Promise<NextMessageRoute> {
+    const { id } = s
     const policy = this.policyOf(catalogs, routing.prefs)
     const decision = planRoute(s.settings, policy.order, {
       usage: routing.usage,
@@ -640,7 +659,7 @@ export class FallbackRouter {
   private knownContext(
     routing: NonNullable<ReturnType<FallbackRouter['routing']>>,
     catalogs: ProviderCatalog[],
-  ): RouteContext {
+  ): RouteContext & Required<Pick<RouteContext, 'accounts'>> {
     return {
       usage: routing.usage,
       accounts: routing.accounts,
@@ -653,7 +672,7 @@ export class FallbackRouter {
   }
 
   /**
-   * The usage limit that keeps a thread from starting, with the login the person can move it to in one press. Null when
+   * The usage limit that keeps a thread from starting, with where the person can move it in one press. Null when
    * its login has room, or when it moves by itself once it starts. `held` is a thread the provider already refused, with
    * when it tries again; `prefer` is the login its starter is on, offered first.
    */
@@ -683,25 +702,17 @@ export class FallbackRouter {
     if (!held && this.startRoute(settings, taskId)) return null
     // Every window that is full holds it, so the last one to reset does.
     const last = [...hit].sort((a, b) => (b.resetsAt ?? Infinity) - (a.resetsAt ?? Infinity))[0]
-    const signedOut = this.host.signedOutLogins()
-    const to = supportsProviderAccounts(provider)
-      ? [prefer, ...order].find(
-          (accountId) =>
-            !!accountId &&
-            accountId !== own &&
-            order.includes(accountId) &&
-            !signedOut.has(accountKey(provider, accountId)) &&
-            !isOver(peakFor(readingsOf(accountId), provider, model), routing.prefs.fallback.switchAt),
-        )
-      : undefined
+    const rows = this.startOrder(catalogs, routing.prefs, taskId)
+    const known = this.knownContext(routing, catalogs)
+    const to = limitChoice(settings, rows, known, prefer)
     // Asked with nothing else at a limit: when even then no row takes over, none ever will on this host.
     const never =
       !to &&
       settings.autoFallback &&
       !!last &&
       !!catalogs.length &&
-      !planRoute({ ...settings, accountId: own }, this.startOrder(catalogs, routing.prefs, taskId), {
-        ...this.knownContext(routing, catalogs),
+      !planRoute({ ...settings, accountId: own }, rows, {
+        ...known,
         usage: [last],
         accounts: { configuration, usage: [last] },
       })
@@ -1139,9 +1150,6 @@ export class FallbackRouter {
     }
   }
 }
-
-const sameRoute = (a: AgentSettings, b: AgentSettings) =>
-  a.provider === b.provider && a.model === b.model && (a.accountId || 'default') === (b.accountId || 'default')
 
 /**
  * The settings a thread had before usage limits moved it, and when the latest of those moves happened. Null when the

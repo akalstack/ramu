@@ -3772,6 +3772,7 @@ for (const os of ['ios', 'android']) {
         loginReadings: () => [],
         peakFor: () => undefined,
         isOver: () => false,
+        limitedLast: (rows) => rows,
       },
       '@ramu/shared/providers/providers': { effortName: (effort) => effort },
     })
@@ -17080,4 +17081,99 @@ test('a row arranges by its leading handle at once, or by its title after a hold
   assert.deepEqual(moves, [['a', 'b']])
   assert.deepEqual(locks, [true, false])
   assert.equal(rows()[0].props.lifted, false)
+})
+
+test('a chat at its limit moves in one press, with the held threads that are ticked', async () => {
+  const provider = { providerName: (id) => id }
+  const startLimit = load('../../../packages/shared/src/chat/startLimit.ts', 'ios', {
+    '../providers/providers': provider,
+    './threadStatus': { limitedStartNote: () => [] },
+  })
+  const on = { provider: 'claude-code', model: 'opus', effort: null, accountId: 'default' }
+  const choice = { provider: 'codex', model: 'gpt', effort: null, accountId: 'default' }
+  const outer = hookHarness()
+  const inner = hookHarness()
+  let hooks = outer
+  const moved = []
+  const picked = []
+  const chat = {
+    ...on,
+    id: 'a:chat',
+    taskId: 'chat',
+    computerId: 'a',
+    sessionId: 's',
+    effort: '',
+    settings: { access: 'full', autoFallback: false },
+    items: [{ kind: 'note', wait: true, limit: { retryAt: Date.now() + 60_000, guessed: false } }],
+  }
+  const { LimitTray } = load('components/LimitTray.tsx', 'ios', {
+    react: new Proxy({}, { get: (_, key) => hooks.react[key] }),
+    './ui': new Proxy({}, { get: (_, key) => String(key) }),
+    './ComposerNotice': { ComposerNotice: 'ComposerNotice' },
+    './Composer': { ModelChip: 'ModelChip' },
+    './ChoiceOption': { Option: 'Option' },
+    './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+    './LimitMoves': {
+      useMoveItems: () => async (items) => void moved.push(items),
+      useMoveName: () => () => 'GPT',
+    },
+    './ProviderRouteChip': { useNextRoute: () => ({ choice }) },
+    '../runtime/modelPick': modelPick,
+    '../runtime/limitTray': {
+      limitWaitOf: (items) => items[0].limit,
+      limitTrayModel: () => ({ title: 'limitReached', detail: 'limitAutoKnown', autoResume: { value: true } }),
+      autoResumeMenu: () => [],
+    },
+    '../runtime/store': {
+      useStore: () => ({
+        chats: [chat],
+        computers: [{ id: 'a' }],
+        appPreferences: {},
+        isOnline: () => true,
+        setModel: async (...args) => void picked.push(args),
+      }),
+    },
+    '../i18n': {
+      fill: (text) => text,
+      useT: () => new Proxy({}, { get: (_, key) => String(key) }),
+      useSay: () => (text, values) => text.replace('{0}', values?.[0] ?? ''),
+    },
+    '@ramu/shared/chat/limitPolicy': { autoResumeOverride: (value) => value },
+    '@ramu/shared/chat/startLimit': startLimit,
+    '@ramu/shared/chat/bulkModelChange': {
+      threadsHeldWith: () => ({
+        unbegun: [
+          { taskId: 'new-1', on },
+          { taskId: 'new-2', on },
+        ],
+        begun: [{ taskId: 'worked', on }],
+      }),
+    },
+  })
+  let follows = null
+  const rows = nodes(outer.render(() => LimitTray({ chatId: 'a:chat', follow: (take) => (follows = take) }))).find(
+    (node) => node.type?.name === 'LimitMoveRows',
+  )
+  hooks = inner
+  const render = () => nodes(inner.render(() => rows.type(rows.props)))
+  const button = (title) => render().find((node) => node.type === 'Button' && node.props.title === title)
+  const ticks = () => render().filter((node) => node.type === 'Option')
+  const last = () => moved.at(-1).map((item) => item.taskId)
+
+  assert.deepEqual([...ticks().map((tick) => tick.props.selected)], [true, false], 'work done stays unless ticked')
+  button('Switch to GPT').props.onPress()
+  assert.deepEqual([...last()], ['chat', 'new-1', 'new-2'])
+  await new Promise((resolve) => setTimeout(resolve))
+  ticks()[0].props.onPress()
+  ticks()[1].props.onPress()
+  const chip = () => render().find((node) => node.type === 'ModelChip')
+  button('Choose another…').props.onPress()
+  assert.equal(chip().props.open, true, 'the model picker opens')
+  chip().props.onChange({ provider: 'codex', model: 'gpt', effort: 'high' })
+  assert.deepEqual([...last()], ['worked'], 'the chat itself changes as any pick does')
+  assert.equal(picked.length, 1)
+  follows({ provider: 'claude-code', model: 'opus', effort: 'low' })
+  assert.equal(moved.length, 2, 'a change of effort alone moves nothing')
+  outer.dispose()
+  inner.dispose()
 })
