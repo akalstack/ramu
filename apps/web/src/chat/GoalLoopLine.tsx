@@ -12,6 +12,7 @@ export function GoalLoopLine({ goal }: { goal: ChatGoal }) {
     ...(loop.tokens ? [t('{0} tokens', { '0': loop.tokens })] : []),
     ...(loop.time ? [loop.time] : []),
   ]
+  if (!parts.length && !loop.reason) return null
   return (
     <span className="goal-loop flex min-w-0 flex-col gap-0.5 text-caption text-muted-foreground">
       {parts.length > 0 && <span>{parts.join(' · ')}</span>}

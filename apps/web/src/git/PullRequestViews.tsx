@@ -8,7 +8,7 @@ import {
 } from '@ramu/shared/pullRequestViews'
 import { Bookmark, BookmarkCheck } from '@/icons'
 import { Input } from '@/components/desktop-input'
-import { CHIP_CLASS } from '@/components/button-classes'
+import { TOOLBAR_CONTROL_CLASS } from '@/components/button-classes'
 import { cn } from 'cn'
 import { afterMenuCloses, Dialog, Menu, type MenuEntry } from '../Menu'
 import { t } from '../i18n'
@@ -99,7 +99,7 @@ export function PullRequestViewsMenu({
       <Menu
         standard
         label={t('Saved views')}
-        className={cn(CHIP_CLASS, 'max-w-44', active && 'bg-(--selected) text-foreground')}
+        className={cn(TOOLBAR_CONTROL_CLASS, 'max-w-44', active && 'bg-(--selected) text-foreground')}
         icon={
           <>
             {active ? <BookmarkCheck size={13} /> : <Bookmark size={13} />}

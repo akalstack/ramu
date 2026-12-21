@@ -15953,6 +15953,7 @@ test('phone pull request screen exposes a one-tap Finish review shortcut from Ov
     react: hooks.react,
     '@ramu/shared/pullRequests': pullRequests,
     '@ramu/shared/pullRequestRoles': roles,
+    '@ramu/shared/pullRequestState': sharedModule('pullRequestState'),
     '@ramu/shared/pullRequestReadiness': readiness,
     '@ramu/shared/pullRequestSupport': support,
     '@ramu/shared/forgeLinks': forgeLinks,

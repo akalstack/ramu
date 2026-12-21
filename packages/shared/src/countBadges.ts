@@ -1,5 +1,6 @@
 import type { NeedsYouModel } from './needsYou'
-import { pullRequestNeedsYou, type MergedPullRequestRow } from './pullRequests'
+import { pullRequestNeedsYou } from './pullRequestCategories'
+import type { MergedPullRequestRow } from './pullRequests'
 
 /*
  * Who counts what, on the desktop rail and the phone's tabs, so nothing is counted twice:

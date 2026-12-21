@@ -36,18 +36,19 @@ Settings lists each repository's source, or what is missing. Turning the setting
 
 ### The Pull requests page
 
-**Pull requests** (⌘3 on the desktop, a tab on the phone) lists the pull requests of every project's repositories across your hosts. A pull request several hosts have is listed once. With several hosts, each row names its host.
+**Pull requests** (⌘3 on the desktop, a tab on the phone) lists the pull requests of every project's repositories across your hosts. A pull request several hosts have is listed once. When the list spans several hosts, each row names its host.
 
 - **Tabs:** **Needs you**, **Yours**, **To review**, **All open** and **Closed**.
-- **Rows:** state, project and repository, lines changed, labels, checks, stage, open review threads, author and the thread working on it.
+- **Groups:** each open pull request is in exactly one section, by what it needs: **Needs your review**, **Yours to fix**, **Ready to merge**, **Waiting on others** or **Drafts**. The list can also group by repository or not at all.
+- **Rows:** the title first, then the repository, number, author and age. A row shows its [status](#pull-request-status) unless its section already says it, plus its reviewers, open conversations, lines changed and the thread working on it where there is room.
 - **Search** matches number, title, author, branches, project, repository, labels and reviewers. **Sort** by **Recently updated** or **Closest to merging**.
 - **Saved views:** **Views** in the page header (in the header menu on the phone) saves what the list shows now (filter, repository, search, sort, grouping and whether drafts show) under a name. Pick a saved view to switch to it; while the list matches one, its name shows and you can rename or delete it. Views are kept on the host, so the desktop and phone signed in to it share them; the phone uses the views of the first host that is online.
 - Pull requests that involve you in repositories no project holds are listed too, on every service you are signed in to: on GitHub and GitLab the ones you opened, are assigned or are asked to review; on Azure DevOps the ones you created or review in your organizations; on Bitbucket the ones you opened anywhere, and review requests in your 20 most recently changed repositories. You can review, comment and merge them; **Clone … as a project** or **Use existing clone in …** lets threads work on them. **Review with agent** does that in one step.
 - Repositories that need a sign-in are named at the top, with the fix.
 
-Opening a pull request shows three tabs, on the desktop and the phone:
+Opening a pull request shows its title, its [status](#pull-request-status), author and branches. On the desktop a details block follows, with **Reviewers**, **Assignees**, **Labels** and **Milestone** in one list, each added to or changed the same way; empty ones are hidden when you can't edit them. Below are three tabs, on the desktop and the phone:
 
-- **Overview:** where it stands (checks, reviews, conflicts, unresolved conversations), the next step (such as **Merge…**, **Fix failing checks** or **Review with agent**), its description, a timeline and its review threads.
+- **Overview:** what still holds the pull request (checks, reviews, conflicts, unresolved conversations), with everything already settled on one line, the next step (such as **Merge…**, **Fix failing checks** or **Review with agent**), its description, a timeline and its review threads.
 - **Files changed:** each file's diff with review comments on its lines. Choose **+** on a line (tap on the phone) to comment. Comments stay pending until **Finish review** submits them as a comment, approval or request for changes. The diff stays as it was read: when new commits are pushed while you review, **2 new commits · Load** appears in its toolbar (on the phone, above the files) and the diff changes only when you choose **Load**. An approval or request for changes waits until you have loaded them, and Ramu refuses one made on an older head, so you never approve code you didn't see. On GitHub, **Viewed** on a file is your own viewed mark there: ticking it in Ramu marks it on GitHub, ticks made on GitHub show in Ramu, and a file that changed since you marked it reads as not viewed again. Other services keep Viewed in Ramu, on the pull request's host, so every device shows the same ticks. Ticking a file moves on to the next unviewed one; on the phone each file opens full screen with previous, next and **Viewed**.
 - **Guide:** an optional review guide. **Write the guide** asks an agent (the thread's model, or the writing model in **Settings → Models**) for an ordered tour: what the pull request does, the files to read closely first and why, and the mechanical changes last. Each stop opens **Files changed** at its file and line (at its file on the phone). The guide is kept on the host for the commit it was written at; after new commits it says so, and **Write again for the latest commit** writes a new one.
 
@@ -55,7 +56,19 @@ On the desktop, clicking a pull request link anywhere in Ramu opens it on this p
 
 A thread is linked to the pull requests it works on. Right-click the thread and choose **Pull requests…** to link or remove one. Agents use `pull_request_link` and `pull_request_unlink`. A connected deploy platform such as Vercel or Netlify ([Deploying an app](deploy.md)) reports its preview as a check.
 
-Each pull request has one stage, shown the same everywhere: **Replies ready**, **Agent working**, **Has conflicts**, **Checks failing**, **Changes requested**, **Draft**, **Checks running**, **Waiting on review**, **Ready to merge**, **Merged** or **Closed**. A pull request waiting on people says on whom, such as "needs 1 more approval from @payments-team" or "2 conversations to resolve", read from the service's own rules.
+#### Pull request status
+
+Each pull request has one status, the same in the list, on its page and on the phone. When several things hold it, the status is the one to act on first and the page lists the rest. Its colour says who moves next:
+
+| Colour | Statuses |
+| --- | --- |
+| Red: something is broken | **Has conflicts**, **Checks failed** |
+| Amber: a person needs to act | **Review requested**, **Re-review requested**, **New commits**, new replies, **Replies ready**, **Changes requested**, conversations to resolve, **Behind its base branch** |
+| Green | **Ready to merge** |
+| Violet | **Merged** |
+| Grey: nothing for you to do | **Waiting on review**, **Waiting on author**, **Waiting on stack**, **Checks running**, **Agent working**, **In the merge queue**, **Blocked**, **Auto-merge on**, **Draft**, **Closed** |
+
+An approved pull request of yours with open conversations is under **Yours to fix**, not **Ready to merge**; someone else's waits on its author. A pull request waiting on people says on whom, such as "needs 1 more approval from @payments-team" or "2 conversations to resolve", read from the service's own rules.
 
 Actions on a pull request:
 

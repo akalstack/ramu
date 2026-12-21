@@ -5,8 +5,8 @@ import { Menu, type MenuEntry } from '../Menu'
 import { Button } from './desktop-button'
 
 /**
- * One action with its alternatives beside it (Start a thread in the issue's project, or in another): the
- * main button does the usual thing and the chevron opens a menu of the others. Both halves share the look.
+ * One action with its alternatives beside it (Start a thread in the issue's project, or in another): the main button
+ * does the usual thing and the chevron, past a hairline gap, opens a menu of the others. Both halves share the look.
  */
 export function SplitButton({
   children,
@@ -26,22 +26,19 @@ export function SplitButton({
   items: MenuEntry[]
 }) {
   return (
-    <ButtonGroup className="gap-px">
+    // The group's own end corner is the row's, not a control's.
+    <ButtonGroup className="gap-px [&>[data-slot]:not(:has(~[data-slot]))]:rounded-r-(--radius-control)!">
       <Button variant={variant} disabled={disabled} title={title} className="rounded-r-none" onClick={onClick}>
         {children}
       </Button>
       <Menu
-        standard
+        variant={variant}
         label={menuLabel}
         align="end"
         items={items}
         disabled={!items.length}
         menuClassName="max-h-[60vh] overflow-auto"
-        className={
-          variant === 'default'
-            ? 'primary inline-flex min-h-7 items-center rounded-l-none rounded-r-(--radius-control) border-transparent bg-primary px-1.5 text-primary-foreground hover:bg-primary-hover hover:text-primary-foreground aria-expanded:bg-primary-hover'
-            : 'inline-flex min-h-7 items-center rounded-l-none rounded-r-(--radius-control) border-transparent bg-hover px-1.5 text-foreground hover:bg-fill-hover aria-expanded:bg-fill-hover'
-        }
+        className="w-7 flex-none rounded-l-none px-0"
         icon={<ChevronDown size={14} aria-hidden="true" />}
       />
     </ButtonGroup>

@@ -162,28 +162,29 @@ test('a pull request headline keeps long branches and labels on the screen', asy
   })
   const tree = deep(
     PullRequestHeadline({
-      pr: {
-        number: 98765,
-        title: WORST.conflict,
-        state: 'open',
-        draft: false,
-        baseBranch: 'main',
-        headBranch: WORST.branch,
-        author: 'J',
-        fork: false,
-        checks: 'success',
-        mergeable: 'clean',
-        openThreads: 0,
-        requestedReviewers: [],
-        additions: 1234567,
-        deletions: 0,
-        updatedAt: 0,
-        labels: [WORST.label, WORST.emojiLabel, 'a'],
+      row: {
+        stage: 'review-required',
+        pr: {
+          number: 98765,
+          title: WORST.conflict,
+          state: 'open',
+          draft: false,
+          baseBranch: 'main',
+          headBranch: WORST.branch,
+          author: 'J',
+          fork: false,
+          checks: 'success',
+          mergeable: 'clean',
+          openThreads: 0,
+          requestedReviewers: [],
+          additions: 1234567,
+          deletions: 0,
+          updatedAt: 0,
+          labels: [WORST.label, WORST.emojiLabel, 'a'],
+        },
       },
       service: 'github',
-      stage: 'review',
       computerId: 'mac',
-      threadTaskId: 'task',
     }),
   )
   const words = tree.filter((node) => isT(node))

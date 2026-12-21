@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { CornerDownRight } from '@/icons'
 import { Button } from '@/components/desktop-button'
-import { Textarea } from '@/components/ui/textarea'
+import { Textarea } from '@/components/desktop-input'
 import { t, useLanguage } from '../i18n'
 
 /**
@@ -60,23 +60,18 @@ export function ThreadReply({
         }}
         aria-label={t('Reply to this thread')}
         placeholder={t('Reply. Markdown works.')}
-        className="min-h-16 text-control"
+        className="min-h-16!"
       />
       <div className="flex flex-wrap justify-end gap-1.5">
-        <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => setOpen(false)}>
+        <Button variant="ghost" disabled={busy !== null} onClick={() => setOpen(false)}>
           {t('Cancel')}
         </Button>
         {resolvable && onStatus && !resolved && (
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={busy !== null || !body.trim()}
-            onClick={() => void send(true)}
-          >
+          <Button variant="secondary" disabled={busy !== null || !body.trim()} onClick={() => void send(true)}>
             {t('Reply and resolve')}
           </Button>
         )}
-        <Button size="sm" disabled={busy !== null || !body.trim()} onClick={() => void send(false)}>
+        <Button disabled={busy !== null || !body.trim()} onClick={() => void send(false)}>
           {busy === 'reply' ? t('Posting…') : t('Reply')}
         </Button>
       </div>

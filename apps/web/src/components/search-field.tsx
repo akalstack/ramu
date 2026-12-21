@@ -6,14 +6,14 @@ import { Input } from './desktop-input'
 import { t } from '../i18n'
 
 /**
- * The toolbar field takes the filter chips' fill, so a search and the dropdowns beside it read as one row. The global
+ * The toolbar field takes the toolbar controls' fill, so a search and the dropdowns beside it read as one row. The global
  * field rules in styles.css set every input's fill outside a layer, so these win with `!`.
  */
 const SMALL_INPUT = 'bg-hover! hover:bg-fill-hover! focus:bg-fill-hover!'
 
 /**
  * A filter field with its search mark, a clear button once it has text, and Escape to clear it. Both sizes take the
- * fields' corner; `size="sm"` is the chip-height field that sits in a row of filter chips. `shortcut` shows the key that
+ * fields' corner; `size="sm"` is the 28px field that sits in a row of toolbar controls. `shortcut` shows the key that
  * focuses it while it is empty, at the same inset on the right as the search mark on the left.
  */
 export function SearchField({

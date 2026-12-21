@@ -3,6 +3,15 @@ import { badgeText, needsYouThreadKeys, pullRequestCounts, pullRequestsWaitingEl
 import type { MergedPullRequestRow } from '../src/pullRequests'
 import type { NeedsYouChat } from '../src/needsYou'
 
+/** What the service reports of a pull request in each stage. */
+const REPORTED: Record<string, object> = {
+  'checks-failing': { checks: 'failure' },
+  'changes-requested': { reviewDecision: 'changes-requested' },
+  'checks-pending': { checks: 'pending' },
+  'review-required': { reviewDecision: 'review-required' },
+  ready: { reviewDecision: 'approved' },
+}
+
 const row = (
   number: number,
   fields: { group?: string; stage?: string; state?: string; host?: string; taskId?: string } = {},
@@ -11,10 +20,17 @@ const row = (
     host: fields.host ?? 'mac',
     threads: fields.taskId ? [{ taskId: fields.taskId, title: 't' }] : [],
   }
+  const stage = fields.stage ?? 'checks-pending'
   return {
     ...source,
-    pr: { number, state: fields.state ?? 'open', group: fields.group ?? 'mine' },
-    stage: fields.stage ?? 'checks-pending',
+    pr: {
+      number,
+      state: fields.state ?? 'open',
+      group: fields.group ?? 'mine',
+      requestedReviewers: [],
+      ...REPORTED[stage],
+    },
+    stage,
     sources: [source],
   } as unknown as MergedPullRequestRow
 }

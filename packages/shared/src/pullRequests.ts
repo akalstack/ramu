@@ -146,7 +146,7 @@ export function pullRequestWaitingLine(
 export type PullRequestTone = 'ok' | 'warn' | 'bad' | 'muted' | 'accent'
 
 export const PULL_REQUEST_REVIEW_STAGE_TONE: Record<PullRequestReviewStage, PullRequestTone> = {
-  reviewing: 'accent',
+  reviewing: 'muted',
   'review-sent': 'muted',
   approved: 'ok',
   'changes-requested': 'warn',
@@ -508,6 +508,8 @@ export interface PullRequestRow {
   outside: boolean
   /** The hosting service it lives on. */
   service: ForgeService
+  /** Stacked on another open pull request, so it merges only after that one does. */
+  stacked?: boolean
 }
 
 /** Each hosting service's own name, as people know it. */
@@ -523,11 +525,22 @@ export function pullRequestRef(service: ForgeService, number: number): string {
   return `${service === 'gitlab' || service === 'azure' ? '!' : '#'}${number}`
 }
 
+/** The open pull requests of one repository that are stacked on another open one: their base is that one's branch. */
+export function stackedPullRequests(
+  pullRequests: readonly Pick<PullRequestSummary, 'url' | 'state' | 'fork' | 'headBranch' | 'baseBranch'>[],
+): Set<string> {
+  const open = pullRequests.filter((pr) => pr.state === 'open')
+  // A fork's branch can share its name with a base branch here without being it.
+  const heads = new Set(open.filter((pr) => !pr.fork).map((pr) => pr.headBranch))
+  return new Set(open.filter((pr) => heads.has(pr.baseBranch)).map((pr) => pr.url))
+}
+
 /** Every repository's pull requests as one list, newest change first. */
 export function pullRequestRows(repositories: RepositoryPullRequests[]): PullRequestRow[] {
   return repositories
-    .flatMap((repo) =>
-      repo.pullRequests.map((pr) => ({
+    .flatMap((repo) => {
+      const stacked = stackedPullRequests(repo.pullRequests)
+      return repo.pullRequests.map((pr) => ({
         pr,
         stage: pullRequestStage(pr, repo.local[pr.url]),
         projectId: repo.projectId,
@@ -538,8 +551,9 @@ export function pullRequestRows(repositories: RepositoryPullRequests[]): PullReq
         outside: !!repo.outside,
         // A list without a service is GitHub's, as the type documents.
         service: repo.service ?? 'github',
-      })),
-    )
+        ...(stacked.has(pr.url) ? { stacked: true } : {}),
+      }))
+    })
     .sort((a, b) => b.pr.updatedAt - a.pr.updatedAt)
 }
 
@@ -595,33 +609,6 @@ export function mergedPullRequestRows(
  */
 export const pullRequestRepoKey = (entry: { service?: ForgeService; projectName: string; repoName: string }) =>
   [entry.service ?? 'github', entry.projectName, entry.repoName].join('\n')
-
-/**
- * Whether the next step on an open pull request is the person's: a review someone asked of them that they have not
- * reviewed yet (or that had new activity since their review, or whose post-review activity is unknown), or one of
- * their own that is ready to merge, has replies drafted, or is blocked on conflicts, failing checks or requested changes.
- */
-export function pullRequestNeedsYou(row: Pick<PullRequestRow, 'pr' | 'stage'>): boolean {
-  if (row.pr.state !== 'open') return false
-  if (row.pr.group === 'review') {
-    if (row.stage === 'replies-ready') return true
-    const followUp = pullRequestReviewFollowUp(row.pr)
-    return !followUp || followUp.kind !== 'waiting'
-  }
-  return (
-    row.pr.group === 'mine' &&
-    (stageNeedsYou(row.stage) || row.stage === 'checks-failing' || row.stage === 'changes-requested')
-  )
-}
-
-export function inPullRequestFilter(row: Pick<PullRequestRow, 'pr' | 'stage'>, filter: PullRequestFilter): boolean {
-  if (filter === 'closed') return row.pr.state !== 'open'
-  if (row.pr.state !== 'open') return false
-  if (filter === 'needs-you') return pullRequestNeedsYou(row)
-  if (filter === 'mine') return row.pr.group === 'mine'
-  if (filter === 'review') return row.pr.group === 'review'
-  return true
-}
 
 /** The search on the Pull requests page also matches the project and repository a row came from. */
 export function matchesPullRequestRow(row: PullRequestRow, search: string): boolean {
@@ -776,86 +763,6 @@ export function patchRows(patch: string): PatchRow[] {
     else rows.push({ kind: 'context', text: line.slice(1), old: oldLine++, new: newLine++ })
   }
   return rows
-}
-
-/** The one thing to do next on a pull request, which its Overview offers first, as GitHub's Overview page does. */
-export type PullRequestNextStep =
-  | 'merge'
-  | 'fix-checks'
-  | 'resolve-conflicts'
-  | 'update-branch'
-  | 'address-comments'
-  | 'send-replies'
-  | 'mark-ready'
-  | 'review'
-  | 'wait-checks'
-  | 'wait-review'
-  | 'wait-agent'
-  | 'none'
-
-/**
- * What comes next, most pressing first: on one's own pull request the fixes are one's own (failing checks, requested
- * changes, conflicts); on someone else's, the review is.
- */
-export function pullRequestNextStep(
-  pr: Pick<PullRequestSummary, 'state' | 'draft' | 'mergeable' | 'checks' | 'viewerReview' | 'group' | 'updatedAt'>,
-  stage: PullRequestStage,
-  mine: boolean,
-): PullRequestNextStep {
-  const step = nextStep(pr, stage, mine)
-  if (step !== 'review') return step
-  const followUp = pullRequestReviewFollowUp(pr)
-  if (followUp && (followUp.kind === 're-requested' || followUp.kind === 'commits' || followUp.kind === 'replies'))
-    return 'review'
-  // Already reviewed as it stands: what comes next is its author's, or another reviewer's.
-  return pr.viewerReview?.current ? 'wait-review' : step
-}
-
-/**
- * The person reviewed someone else's pull request as it stands, and it still waits on review: a review sent as a
- * comment decides nothing, and an approval may not be the only one needed. Post-review activity (a re-request, new
- * commits or new replies) means their review is needed again.
- */
-export const reviewedByYou = (
-  pr: Pick<PullRequestSummary, 'group' | 'viewerReview'> & Partial<Pick<PullRequestSummary, 'updatedAt'>>,
-  stage: PullRequestStage,
-): boolean => {
-  if (stage !== 'review-required' || pr.group === 'mine' || !pr.viewerReview?.current) return false
-  const followUp = pullRequestReviewFollowUp({
-    group: pr.group,
-    viewerReview: pr.viewerReview,
-    updatedAt: pr.updatedAt ?? 0,
-  })
-  return !followUp || followUp.kind === 'waiting' || followUp.kind === 'unknown'
-}
-
-function nextStep(
-  pr: Pick<PullRequestSummary, 'state' | 'draft' | 'mergeable' | 'checks'>,
-  stage: PullRequestStage,
-  mine: boolean,
-): PullRequestNextStep {
-  if (pr.state !== 'open') return 'none'
-  switch (stage) {
-    case 'replies-ready':
-      return 'send-replies'
-    case 'agent-working':
-      return 'wait-agent'
-    case 'conflicts':
-      return mine ? 'resolve-conflicts' : 'review'
-    case 'checks-failing':
-      return mine ? 'fix-checks' : 'review'
-    case 'changes-requested':
-      return mine ? 'address-comments' : 'wait-review'
-    case 'draft':
-      return mine ? 'mark-ready' : 'none'
-    case 'checks-pending':
-      return 'wait-checks'
-    case 'ready':
-      return 'merge'
-    default:
-      if (pr.mergeable === 'behind') return 'update-branch'
-      return mine ? 'wait-review' : 'review'
-  }
 }
 
 /** How Merge is offered: now, through the service's own automatic merge once it allows one, or not at all. */

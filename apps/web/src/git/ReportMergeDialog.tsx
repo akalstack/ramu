@@ -38,7 +38,7 @@ export function ReportMergeDialog({
       onCancel={onClose}
     >
       {held.wait ? <MergeWaitNotice wait={held.wait} onCancel={held.cancel} onRetry={held.retry} /> : null}
-      {!waiting && <MergeBlock form={form} draft={false} bare />}
+      {!waiting && <MergeBlock form={form} button="none" />}
     </Dialog>
   )
 }
