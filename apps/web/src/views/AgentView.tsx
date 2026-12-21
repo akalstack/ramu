@@ -286,6 +286,7 @@ export const AgentView = memo(function AgentView({
   const events = useDeferredRequests(sourceEvents, draft.subscribe)
   /** The sent message being edited in place. The composer and its draft are left alone. */
   const [editing, setEditing] = useState<MessageEdit | null>(null)
+  const [scrollButtonSlot, setScrollButtonSlot] = useState<HTMLDivElement | null>(null)
   // Messages shown the moment they are sent, until the host echoes them; a failed one waits for Retry, Edit or Remove.
   const [submissions, setSubmissions] = useState<Submission[]>(() =>
     loadUnsentSubmissions(draftStore(host.id), view.sessionId),
@@ -1702,6 +1703,7 @@ export const AgentView = memo(function AgentView({
                                 working={working}
                                 scrollToEnd={scrollToEnd}
                                 onViewport={attach}
+                                jumpSlot={scrollButtonSlot}
                                 conversation={chatKey}
                                 onEarlier={hiddenTurns > 0 ? showEarlierTurns : undefined}
                               />
@@ -1738,6 +1740,11 @@ export const AgentView = memo(function AgentView({
                   </ThreadAgents.Provider>
                 </ShowQuote.Provider>
                 <div ref={composerInset} className={COMPOSER_DOCK_CLASS}>
+                  <div
+                    ref={setScrollButtonSlot}
+                    data-scroll-to-latest-slot=""
+                    className="pointer-events-none! relative mx-auto h-0 w-full max-w-(--chat-column-width)"
+                  />
                   <ComposerStack>
                     <ComputerGrantDialog state={computerActivity} />
                     <ConfirmStopDialog
