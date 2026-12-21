@@ -33,6 +33,20 @@ export function newComposerKey(host: string, projectId: string | null, draftCont
   return `${host}:new:${projectId ?? 'none'}${draftContext ? `:files:${encodeURIComponent(draftContext)}` : ''}`
 }
 
+/**
+ * The host last used for a new chat on this phone. Kept with the drafts but not as a `pref-device:` choice, which the
+ * account's backup would carry to another phone.
+ */
+export const NEW_CHAT_HOST_KEY = 'new-chat-host'
+
+/** The drafts left once a host is removed: its own go, and new chats forget it. */
+export const draftsWithoutHost = (drafts: Record<string, string>, host: string): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(drafts).filter(
+      ([key, value]) => !key.startsWith(`${host}:`) && !(key === NEW_CHAT_HOST_KEY && value === host),
+    ),
+  )
+
 export function addExplorerFile(
   state: {
     computers: { id: string; status: string }[]
