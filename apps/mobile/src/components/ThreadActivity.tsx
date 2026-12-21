@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { helperActive } from '@ramu/shared/chat/helperPresentation'
 import { failed } from '../runtime/feedback'
@@ -6,22 +6,18 @@ import { mobileThreadActivity } from '../runtime/threadActivity'
 import type { ActivityKind } from '@ramu/shared/chat/threadActivity'
 import { goalChipView } from '../runtime/goalChip'
 import type { Chat } from '../runtime/types'
+import { chipRow } from '../runtime/chipRow'
+import { afterDismissals } from '../runtime/presentation'
 import { useLatestStore, useStoreValue } from '../runtime/store'
 import { useSay } from '../i18n'
 import { space } from '../theme'
 import { ClampedText, Sheet, T, type Icon } from './ui'
-import { ActivityPill } from './ActivityPill'
+import { ActivityPill, type RowChip } from './ActivityPill'
 import { StatusGlyph } from './StatusGlyph'
 import { OverflowRow } from './OverflowRow'
 import { ActivityList, ActivityRow, OfflineCard, WorkingSheet } from './ActivitySheets'
 import { WorkingLine } from './WorkingLine'
 import { Ellipsis, Hand, Hourglass, ListOrdered, Loader, Target, Users, WifiOff } from '../icons'
-
-/** Pills the activity row shows before gathering the rest under "N more": enough for the usual goal, queue and agents. */
-const MAX_PILLS = 4
-
-/** The desktop's chip order: what needs the person, the goal, the agents, then (after the tools) the queue. */
-const PILL_ORDER: ActivityKind[] = ['connection', 'input', 'provider', 'goal', 'helpers', 'working', 'queue']
 
 const KIND_ICON: Record<ActivityKind | 'more', Icon> = {
   connection: WifiOff,
@@ -44,9 +40,7 @@ import { showError } from '../runtime/toast'
 import { LimitTray } from './LimitTray'
 export function ThreadActivity({
   chat,
-  actions = [],
-  leading,
-  children,
+  tools = [],
   inlineStatus,
   onEditQueued,
   onShowRequest,
@@ -64,12 +58,10 @@ export function ThreadActivity({
   onShowGoal?: () => boolean
   /** Takes a queued message back into the composer to change it. */
   onEditQueued?: QueuedEdit
-  children?: ReactNode
   /** The screen shows the turn's status at the end of the transcript, as the desktop does, so the row leaves it out. */
   inlineStatus?: boolean
-  /** Status pills (computer, browser) that sit first in the row and manage their own visibility. */
-  leading?: ReactNode
-  actions?: { label: string; icon: Icon; onPress(): void }[]
+  /** The thread's tools in use (browser, computer, what it keeps running), each a chip among the row's own. */
+  tools?: RowChip[]
 }) {
   // Only what it draws, for this thread's host; a tap reads the store as it is then.
   const latest = useLatestStore()
@@ -90,8 +82,8 @@ export function ThreadActivity({
   const everyHelper = activity.groups.flatMap((group) => group.agents)
   const waitingAgents = activity.helpers.some((task) => helperActive(task) && task.waitingFor === 'input')
   /** Whether a sheet still has something to show: answered questions, a cleared goal or finished agents leave none. */
-  const present = (kind: ActivityKind | 'more'): boolean =>
-    kind === 'working' || kind === 'more'
+  const present = (kind: ActivityKind): boolean =>
+    kind === 'working'
       ? true
       : kind === 'connection'
         ? !online
@@ -104,16 +96,9 @@ export function ThreadActivity({
               : kind === 'queue'
                 ? !!queued.length
                 : activity.model.primary === 'provider' || activity.model.secondary.includes('provider')
-  // A sheet whose last item went (the last question answered, the goal cleared, the queue sent) closes by itself,
-  // rather than staying open on nothing.
-  const emptied = opened !== null && !present(opened)
-  useEffect(() => {
-    if (emptied) setOpened(null)
-  }, [emptied])
   const primary = activity.model.primary
   // The goal is a compact chip: its status glyph, "Goal" and one word for a state that is not running.
   const goalChip = activity.model.goalState ? goalChipView(activity.model.goalState) : null
-  if (!primary && !actions.length && !children && !leading) return null
   const label = (kind: ActivityKind | 'more'): string =>
     ({
       connection: connecting ? say('Connecting…') : say('Offline'),
@@ -139,70 +124,93 @@ export function ThreadActivity({
           : kind === 'provider'
             ? say('Resumes on its own when the limit resets')
             : null
-  const primaryKind: ActivityKind | 'more' = primary ?? 'more'
-  // Each thing keeps its own pill, most urgent first, as the desktop's chips do: a goal, the queue and the agents stay in
-  // view. Only past MAX_PILLS does the rest gather under one "N more" pill, which opens all of them.
-  // In the desktop's order: what needs the person first, then the goal and the agents, then the thread's tools (browser,
-  // computer, servers and terminals, passed in), and the queue last.
-  const ordered = [
+  const openKind = (kind: ActivityKind | 'more', back: boolean) => {
+    setFromMore(back)
+    setOpened(kind)
+  }
+  const goalNeedsYou = goalChip?.status === 'needs-you'
+  const own = [
     ...new Set<ActivityKind>([
       ...(primary && primary !== 'working' ? [primary] : []),
       ...activity.model.secondary.filter((kind) => kind !== 'working'),
     ]),
   ]
     // As the desktop's chip: agents at work. Finished ones are in the conversation, where each was started.
-    .filter((kind) => kind !== 'helpers' || runningAgents > 0)
-    .sort((a, b) => PILL_ORDER.indexOf(a) - PILL_ORDER.indexOf(b))
-  const folded = ordered.length > MAX_PILLS ? ordered.length - (MAX_PILLS - 1) : 0
-  // The working line before these pills says what the agent is doing, compaction included.
-  const kinds: (ActivityKind | 'more')[] = folded ? [...ordered.slice(0, MAX_PILLS - 1), 'more'] : ordered
-  const goalNeedsYou = goalChip?.status === 'needs-you'
-  const pill = (kind: ActivityKind | 'more') => (
-    <ActivityPill
-      key={kind}
-      icon={KIND_ICON[kind]}
-      lead={kind === 'goal' && goalChip ? <StatusGlyph status={goalChip.status} size={12} label={null} /> : undefined}
-      accessibilityLabel={kind === 'goal' && chat.goal ? `${label(kind)}: ${chat.goal.objective}` : undefined}
-      label={kind === 'more' ? say('{0} more', { 0: folded }) : label(kind)}
-      count={kind === 'queue' ? queued.length : undefined}
-      state={
+    .filter((kind): kind is Exclude<ActivityKind, 'working'> => kind !== 'helpers' || runningAgents > 0)
+    .map((kind): RowChip => ({
+      key: kind,
+      place: kind,
+      needsYou:
+        kind === 'connection' ||
+        kind === 'input' ||
+        (kind === 'goal' && goalNeedsYou) ||
+        // What an agent asks is the questions chip's; its own chip stands in only when no request came with it.
+        (kind === 'helpers' && waitingAgents && !activity.requests.length),
+      icon: KIND_ICON[kind],
+      lead: kind === 'goal' && goalChip ? <StatusGlyph status={goalChip.status} size={12} label={null} /> : undefined,
+      accessibilityLabel: kind === 'goal' && chat.goal ? `${label(kind)}: ${chat.goal.objective}` : undefined,
+      label: label(kind),
+      detail: detailOf(kind),
+      count: kind === 'queue' ? queued.length : undefined,
+      state:
         kind === 'input' || (kind === 'helpers' && waitingAgents) || (kind === 'goal' && goalNeedsYou)
           ? 'needs-you'
           : kind === 'helpers' && runningAgents
             ? 'live'
-            : undefined
-      }
+            : undefined,
       // A goal waiting on the person wears the same amber as anything else that does.
-      tone={
-        kind === 'connection' ? 'off' : kind === 'provider' || (kind === 'goal' && goalNeedsYou) ? 'attention' : 'quiet'
-      }
-      emphasis={kind === primaryKind}
-      onPress={() => {
+      tone:
+        kind === 'connection'
+          ? 'off'
+          : kind === 'provider' || (kind === 'goal' && goalNeedsYou)
+            ? 'attention'
+            : 'quiet',
+      emphasis: kind === primary,
+      onPress: () => {
         if (kind === 'input' && onShowRequest?.()) return
         if (kind === 'goal' && onShowGoal?.()) return
-        setFromMore(false)
-        setOpened(kind)
-      }}
-    />
-  )
+        openKind(kind, false)
+      },
+    }))
+  // The working line before the chips says what the agent is doing, compaction included.
+  const { shown, folded } = chipRow([...own, ...tools])
+  // A sheet whose last item went (the last question answered, the goal cleared, the queue sent, nothing left behind
+  // "N more") closes by itself, rather than staying open on nothing.
+  const emptied = opened !== null && !(opened === 'more' ? folded.length : present(opened))
+  useEffect(() => {
+    if (emptied) setOpened(null)
+  }, [emptied])
+  /** Opens what a row behind "N more" stands for: in the same sheet with a way back, or in its own once this one went. */
+  const openFolded = (chip: RowChip) => {
+    const kind = own.find((entry) => entry === chip)?.place as ActivityKind | undefined
+    if (kind && !(kind === 'goal' && onShowGoal)) return openKind(kind, true)
+    setOpened(null)
+    afterDismissals(() => chip.onPress?.())
+  }
   return (
     <>
-      <OverflowRow
-        contentContainerStyle={{ alignItems: 'center', paddingHorizontal: space.s }}
-        accessibilityLabel={say('Thread activity')}
-        style={{ flexGrow: 0, marginTop: space.xs }}
-      >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          {inlineStatus ? null : <WorkingLine chat={chat} onPress={() => setOpened('working')} />}
-          {kinds.filter((kind) => kind !== 'queue' && kind !== 'more').map(pill)}
-          {leading}
-          {children}
-          {actions.map(({ label, icon, onPress }) => (
-            <ActivityPill key={label} icon={icon} label={label} accessibilityLabel={label} iconOnly onPress={onPress} />
-          ))}
-          {kinds.filter((kind) => kind === 'queue' || kind === 'more').map(pill)}
-        </View>
-      </OverflowRow>
+      {shown.length || (primary && !inlineStatus) ? (
+        <OverflowRow
+          contentContainerStyle={{ alignItems: 'center', paddingHorizontal: space.s }}
+          accessibilityLabel={say('Thread activity')}
+          style={{ flexGrow: 0, marginTop: space.xs }}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            {inlineStatus ? null : <WorkingLine chat={chat} onPress={() => setOpened('working')} />}
+            {shown.map(({ key, place: _place, needsYou: _needsYou, detail: _detail, ...pill }) => (
+              <ActivityPill key={key} {...pill} />
+            ))}
+            {folded.length ? (
+              <ActivityPill
+                icon={KIND_ICON.more}
+                label={say('{0} more', { 0: folded.length })}
+                accessibilityLabel={`${say('{0} more', { 0: folded.length })}, ${folded.map((chip) => chip.label).join(', ')}`}
+                onPress={() => openKind('more', false)}
+              />
+            ) : null}
+          </View>
+        </OverflowRow>
+      ) : null}
       <Sheet
         // Summaries and questions open as a sheet over the thread; the agents' long list gets the full screen.
         presentation={opened === 'helpers' ? 'screen' : 'sheet'}
@@ -224,29 +232,19 @@ export function ThreadActivity({
         }
       >
         {opened === 'working' ? <WorkingSheet chat={chat} onDone={() => setOpened(null)} /> : null}
-        {(opened === 'more' || opened === 'connection') && !online ? (
-          <OfflineCard chat={chat} onDone={() => setOpened(null)} />
-        ) : null}
+        {opened === 'connection' && !online ? <OfflineCard chat={chat} onDone={() => setOpened(null)} /> : null}
         {opened === 'more' ? (
-          <View style={{ paddingTop: online ? 0 : space.m }}>
+          <View style={{ paddingTop: space.m }}>
             <ActivityList>
-              {(['input', 'provider', 'goal', 'queue', 'helpers'] as const).filter(present).map((kind) => (
+              {folded.map((chip) => (
                 <ActivityRow
-                  key={kind}
-                  icon={KIND_ICON[kind]}
-                  tone={kind === 'input' || kind === 'provider' ? 'attention' : 'quiet'}
-                  title={label(kind)}
-                  detail={detailOf(kind)}
-                  onPress={() => {
-                    if (kind === 'goal' && onShowGoal) {
-                      setOpened(null)
-                      // Once this sheet has gone: iOS shows no sheet over another.
-                      setTimeout(() => onShowGoal(), 350)
-                      return
-                    }
-                    setFromMore(true)
-                    setOpened(kind)
-                  }}
+                  key={chip.key}
+                  icon={chip.icon}
+                  tone={chip.tone}
+                  title={chip.label}
+                  detail={chip.detail}
+                  actions={chip.trailing}
+                  onPress={chip.onPress ? () => openFolded(chip) : undefined}
                 />
               ))}
             </ActivityList>

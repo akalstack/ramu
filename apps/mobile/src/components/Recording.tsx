@@ -7,65 +7,65 @@ import { useLatestStore, useStoreValue } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { useRecording } from '../runtime/useRecording'
 import { font, radius, slopFor, space, useTheme } from '../theme'
-import { ActivityPill } from './ActivityPill'
+import type { RowChip } from './ActivityPill'
 import AttachmentMedia from './AttachmentMedia'
 import { Card, T } from './ui'
 
 /** Says the agent is recording and what, with its Stop beside it, until it ends. */
-export function RecordingNotice({ chat }: { chat: Chat }) {
+export function useRecordingChip(chat: Chat): RowChip | null {
   const say = useSay()
-  const { c } = useTheme()
   const recording = useRecording(chat.computerId, chat.taskId)
-  const [stopping, setStopping] = useState(false)
-  const latest = useLatestStore()
   const viewOnly = useStoreValue(
-    (store) => store.computers.find((host) => host.id === chat.computerId)?.access === 'viewer',
+    (store) => store.computers?.find((host) => host.id === chat.computerId)?.access === 'viewer',
   )
   if (!recording) return null
-  const label = say('Recording {0}', { 0: recording.name })
+  return {
+    key: 'recording',
+    place: 'recording',
+    icon: CircleDot,
+    label: say('Recording {0}', { 0: recording.name }),
+    tone: 'attention',
+    emphasis: true,
+    trailing: viewOnly ? <View style={{ width: space.s }} /> : <RecordingStop chat={chat} recordingId={recording.id} />,
+  }
+}
+
+function RecordingStop({ chat, recordingId }: { chat: Chat; recordingId: string }) {
+  const say = useSay()
+  const { c } = useTheme()
+  const latest = useLatestStore()
+  const [stopping, setStopping] = useState(false)
   return (
-    <ActivityPill
-      icon={CircleDot}
-      label={label}
-      tone="attention"
-      emphasis
-      trailing={
-        viewOnly ? (
-          <View style={{ width: space.s }} />
-        ) : (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={say('Stop recording')}
-            accessibilityState={{ disabled: stopping }}
-            disabled={stopping}
-            onPress={() => {
-              setStopping(true)
-              void latest()
-                .invoke(chat.computerId, 'recordings.stop', chat.taskId, recording.id)
-                .catch((error) =>
-                  Alert.alert(say('Could not stop recording'), error instanceof Error ? error.message : String(error)),
-                )
-                .finally(() => setStopping(false))
-            }}
-            hitSlop={slopFor(26)}
-            style={{
-              width: 26,
-              height: 26,
-              marginLeft: space.xs,
-              marginRight: 3,
-              borderRadius: radius.full,
-              overflow: 'hidden',
-              alignItems: 'center',
-              justifyContent: 'center',
-              opacity: stopping ? 0.4 : 1,
-            }}
-          >
-            <View style={[StyleSheet.absoluteFill, { backgroundColor: c.bad, opacity: 0.18 }]} />
-            <Square size={10} color={c.bad} fill={c.bad} />
-          </Pressable>
-        )
-      }
-    />
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={say('Stop recording')}
+      accessibilityState={{ disabled: stopping }}
+      disabled={stopping}
+      onPress={() => {
+        setStopping(true)
+        void latest()
+          .invoke(chat.computerId, 'recordings.stop', chat.taskId, recordingId)
+          .catch((error) =>
+            Alert.alert(say('Could not stop recording'), error instanceof Error ? error.message : String(error)),
+          )
+          .finally(() => setStopping(false))
+      }}
+      hitSlop={slopFor(26)}
+      style={{
+        width: 26,
+        height: 26,
+        marginLeft: space.xs,
+        marginRight: 3,
+        borderRadius: radius.full,
+        overflow: 'hidden',
+        alignItems: 'center',
+        justifyContent: 'center',
+        opacity: stopping ? 0.4 : 1,
+      }}
+    >
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: c.bad, opacity: 0.18 }]} />
+      <Square size={10} color={c.bad} fill={c.bad} />
+    </Pressable>
   )
 }
 

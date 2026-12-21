@@ -10,7 +10,7 @@ import type { Chat } from '../runtime/types'
 import { space } from '../theme'
 import { useOpenThread } from './paneContext'
 import { Button, tap } from './ui'
-import { ActivityPill } from './ActivityPill'
+import type { RowChip } from './ActivityPill'
 
 export function useLost() {
   const say = useSay()
@@ -27,7 +27,7 @@ export function useLost() {
 }
 
 /** Starts the thread again on `host` from its checkpoint, opening the new thread once it starts. */
-function useContinueOn(copy: CheckpointCopy, done: () => void) {
+function useContinueOn(taskId: string, done: () => void) {
   const store = useStore()
   const openThread = useOpenThread()
   const [busy, setBusy] = useState(false)
@@ -35,7 +35,7 @@ function useContinueOn(copy: CheckpointCopy, done: () => void) {
     tap()
     setBusy(true)
     void store
-      .invoke(host, 'threads.continueFromCheckpoint', copy.taskId)
+      .invoke(host, 'threads.continueFromCheckpoint', taskId)
       .then(async (started) => {
         await store.refresh(host).catch(() => {})
         done()
@@ -51,7 +51,7 @@ function useContinueOn(copy: CheckpointCopy, done: () => void) {
 export function ContinueActions({ copy, hosts, done }: { copy: CheckpointCopy; hosts: string[]; done: () => void }) {
   const say = useSay()
   const store = useStore()
-  const { busy, start } = useContinueOn(copy, done)
+  const { busy, start } = useContinueOn(copy.taskId, done)
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: space.l }}>
       {hosts.map((host) => {
@@ -76,40 +76,34 @@ export function ContinueActions({ copy, hosts, done }: { copy: CheckpointCopy; h
  * In a thread whose host is offline, a chip in the composer's row: Continue on ‹host›. Tapping it says what continuing
  * loses before it starts, and offers each host that can.
  */
-export function CheckpointNotice({ chat }: { chat: Chat }) {
-  const store = useStore()
-  const offline = !store.isOnline(chat.computerId)
-  const { entries, reload } = useContinuable({ taskId: chat.taskId })
-  const offer = offline ? entries[0] : undefined
-  if (!offer) return null
-  return <CheckpointChip copy={offer.copy} hosts={offer.hosts} done={reload} />
-}
-
-function CheckpointChip({ copy, hosts, done }: { copy: CheckpointCopy; hosts: string[]; done: () => void }) {
+export function useCheckpointChip(chat: Chat): RowChip | null {
   const say = useSay()
   const store = useStore()
   const lost = useLost()
-  const { busy, start } = useContinueOn(copy, done)
+  const { entries, reload } = useContinuable({ taskId: chat.taskId })
+  const { busy, start } = useContinueOn(chat.taskId, reload)
+  const offer = store.isOnline(chat.computerId) ? undefined : entries[0]
+  if (!offer) return null
+  const { copy, hosts } = offer
   const usable = hosts.filter((host) => store.computers.find((pc) => pc.id === host)?.access !== 'viewer')
   const name = (host: string) => store.computers.find((pc) => pc.id === host)?.name ?? host
   const label = hosts.length === 1 ? say('Continue on {0}', { 0: name(hosts[0]!) }) : say('Continue on another host')
-  return (
-    <ActivityPill
-      icon={CloudOff}
-      label={label}
-      tone="off"
-      onPress={
-        busy || !usable.length
-          ? undefined
-          : () =>
-              Alert.alert(label, lost(copy), [
-                ...usable.map((host) => ({
-                  text: say('Continue on {0}', { 0: name(host) }),
-                  onPress: () => start(host),
-                })),
-                { text: say('Cancel'), style: 'cancel' as const },
-              ])
-      }
-    />
-  )
+  return {
+    key: 'continue',
+    place: 'continue',
+    icon: CloudOff,
+    label,
+    tone: 'off',
+    onPress:
+      busy || !usable.length
+        ? undefined
+        : () =>
+            Alert.alert(label, lost(copy), [
+              ...usable.map((host) => ({
+                text: say('Continue on {0}', { 0: name(host) }),
+                onPress: () => start(host),
+              })),
+              { text: say('Cancel'), style: 'cancel' as const },
+            ]),
+  }
 }

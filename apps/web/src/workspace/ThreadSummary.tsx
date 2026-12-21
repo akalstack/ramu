@@ -8,7 +8,7 @@ import {
 } from '@ramu/shared/chat/threadSummary'
 import { capSources } from '@ramu/shared/chat/threadSources'
 import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
-import { pullRequestBadges } from '@ramu/shared/pullRequestState'
+import { taskPullRequestState } from '@ramu/shared/pullRequestState'
 import type { TaskPullRequest } from '@ramu/shared/types'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
@@ -186,20 +186,15 @@ function BranchName({ branch, title }: { branch: string; title: string }) {
   )
 }
 
-/** The thread's pull request with where it is and how its checks went; it opens the pull request. */
+/** The thread's pull request with its status; it opens the pull request. */
 function PullRequestRow({ taskId, pullRequest }: { taskId: string; pullRequest: TaskPullRequest }) {
   useLanguage()
   const ws = useWorkspace()
   const failed = useFailedChecks(taskId, pullRequest)
-  const badges = pullRequestBadges({
-    state: pullRequest.state,
-    draft: pullRequest.draft,
-    checks: pullRequest.checks ?? null,
-    reviewDecision: null,
-    mergeable: 'unknown',
-  })
-  const checks = badges.find((badge) => badge.dimension === 'checks')
-  const lifecycle = badges.find((badge) => badge.dimension === 'lifecycle')!
+  const status = taskPullRequestState(pullRequest)
+  // Its one status, as every other place shows it; failed checks say how many.
+  const shown =
+    failed && status.key === 'checks-failed' ? { ...status, label: '{0} failing', values: { 0: failed } } : status
   return (
     <Row
       icon={<GitPullRequest aria-hidden="true" />}
@@ -207,18 +202,7 @@ function PullRequestRow({ taskId, pullRequest }: { taskId: string; pullRequest: 
         setSummaryPane(false)
         showPullRequest(ws, pullRequest.url, false)
       }}
-      value={
-        <>
-          {checks &&
-            // The title needs the room: the mark says how the checks went, with how many failed, and the tooltip says it.
-            (failed ? (
-              <StateBadge state={{ ...checks, label: String(failed) }} title={t('{0} failing', { 0: failed })} />
-            ) : (
-              <StateBadge state={checks} iconOnly />
-            ))}
-          <StateBadge state={lifecycle} />
-        </>
-      }
+      value={<StateBadge state={shown} />}
     >
       <span className="min-w-0 truncate">
         #{pullRequest.number} {pullRequest.title}
