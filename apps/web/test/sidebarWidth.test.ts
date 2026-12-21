@@ -1,6 +1,13 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { SIDEBAR_WIDTH_RANGE } from '@ramu/shared/types'
-import { dropRailFromSidebarWidth, parseSidebarWidth, SIDEBAR_WIDTH_KEY } from '../src/workspace/panelLayout'
+import {
+  dropRailFromSidebarWidth,
+  parseSidebarWidth,
+  readSize,
+  seedSidebarWidth,
+  SIDEBAR_WIDTH_KEY,
+  writeSize,
+} from '../src/workspace/panelLayout'
 
 const stored = vi.hoisted(() => new Map<string, string>())
 vi.mock('../src/deviceStorage', () => ({
@@ -11,9 +18,16 @@ vi.mock('../src/deviceStorage', () => ({
   },
 }))
 vi.mock('../src/hosts', () => ({ ownHostId: () => 'local' }))
-vi.mock('../src/hostStorage', () => ({ clearOwnHostLayout() {}, hostStorageFor: () => null }))
+const legacy = vi.hoisted(() => new Map<string, string>())
+vi.mock('../src/hostStorage', () => ({
+  clearOwnHostLayout() {},
+  hostStorageFor: () => ({ getItem: (key: string) => legacy.get(key) ?? null }),
+}))
 
-beforeEach(() => stored.clear())
+beforeEach(() => {
+  stored.clear()
+  legacy.clear()
+})
 
 it('takes the former rail out of a saved width once, keeping the list as wide as it was', () => {
   stored.set(SIDEBAR_WIDTH_KEY, '400')
@@ -36,4 +50,20 @@ it('accepts only stored widths inside the sidebar range', () => {
   expect(parseSidebarWidth(String(SIDEBAR_WIDTH_RANGE[1]))).toBe(SIDEBAR_WIDTH_RANGE[1])
   for (const raw of [null, '', 'wide', '1.5', String(SIDEBAR_WIDTH_RANGE[0] - 1), String(SIDEBAR_WIDTH_RANGE[1] + 1)])
     expect(parseSidebarWidth(raw), String(raw)).toBeNull()
+})
+
+it('seeds from a host preference only while no device width is stored, so switching hosts keeps the width', () => {
+  expect(seedSidebarWidth(null, 320)).toBe(320)
+  expect(seedSidebarWidth(null, SIDEBAR_WIDTH_RANGE[1] + 1)).toBeNull()
+  expect(seedSidebarWidth(400, 320)).toBeNull()
+})
+
+it('keeps a split size per computer: written device-wide, read from an older per-host save until then', () => {
+  expect(readSize('workspace-v2.x', 30, 'a')).toBe(30)
+  legacy.set('ramu.layout.workspace-v2.x', '42')
+  expect(readSize('workspace-v2.x', 30, 'a')).toBe(42)
+  writeSize('workspace-v2.x', 55)
+  expect(stored.get('ramu.layout.workspace-v2.x')).toBe('55')
+  // Another host reads the same value: it no longer depends on the host.
+  expect(readSize('workspace-v2.x', 30, 'b')).toBe(55)
 })

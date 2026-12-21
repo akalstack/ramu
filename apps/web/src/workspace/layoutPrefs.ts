@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
+import { deviceStorage } from '../deviceStorage'
 import { hostStorageFor, type HostStorage } from '../hostStorage'
 import { useHost } from './HostProvider'
 
@@ -49,8 +50,23 @@ export const useChatHidden = (id: string) => {
   return [value === 'hidden', (hidden: boolean) => set(hidden ? 'hidden' : 'shown')] as const
 }
 
-/** Whether the file tree beside Files and Changes is folded away, the same in every workspace. */
+const TREE_KEY = key('tree', 'all')
+
+/** The tree's saved state: this computer's own, else one an older version saved under a host. */
+function savedTree(host: string): 'shown' | 'hidden' {
+  const saved = deviceStorage.getItem(TREE_KEY) ?? hostStorageFor(host).getItem(TREE_KEY)
+  return saved === 'hidden' ? 'hidden' : 'shown'
+}
+
+/** Whether the file tree beside Files and Changes is folded away: one choice per computer, in every workspace and host. */
 export const useTreeHidden = () => {
-  const [value, set] = useLayoutPref<'shown' | 'hidden'>('tree', 'all', 'shown', ['shown', 'hidden'])
-  return [value === 'hidden', (hidden: boolean) => set(hidden ? 'hidden' : 'shown')] as const
+  const host = useHost().id
+  const value = useSyncExternalStore(
+    (listener) => deviceStorage.subscribe((changed) => changed === TREE_KEY && listener()),
+    () => savedTree(host),
+  )
+  return [
+    value === 'hidden',
+    (hidden: boolean) => deviceStorage.setItem(TREE_KEY, hidden ? 'hidden' : 'shown'),
+  ] as const
 }

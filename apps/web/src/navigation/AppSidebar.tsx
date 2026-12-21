@@ -180,7 +180,8 @@ export function AppSidebar({
           className="sidebar-scroll-divider pointer-events-none absolute inset-x-0 top-0 z-50 h-px bg-(--line) opacity-0 transition-opacity duration-150 data-[scrolled]:opacity-100"
         />
         <OverlayScrollArea
-          className="min-h-0 min-w-0 flex-1"
+          // The scrollbar floats over the edge here, so the right inset equals the left one and rows reach it.
+          className="min-h-0 min-w-0 flex-1 [&[data-has-overflow-y]_>_[data-slot='scroll-area-viewport']]:pr-0!"
           viewportProps={{ onScroll: (event) => setScrolled(event.currentTarget.scrollTop > 0) }}
         >
           <div className="flex flex-col gap-0.5 px-2 pt-0.5 pb-4">
