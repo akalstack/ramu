@@ -75,8 +75,8 @@ vi.mock('../src/settings/AppSettings', () => ({
   useAppSettings: () => ({ preferences: state.saved, reload: async () => {} }),
   AppSettingsOverride: ({ children }: { children: React.ReactNode }) => children,
 }))
-vi.mock('../src/settings/RoutineSettings', () => ({
-  RoutineSettings: ({ draft, onChange }: { draft: AppPreferences; onChange: (next: AppPreferences) => void }) =>
+vi.mock('../src/settings/NotificationSettings', () => ({
+  NotificationSettings: ({ draft, onChange }: { draft: AppPreferences; onChange: (next: AppPreferences) => void }) =>
     createElement(
       'button',
       { onClick: () => onChange({ ...draft, cleanupArchivedDays: 7 }) },
@@ -92,7 +92,7 @@ vi.mock('../src/models/ModelSets', () => ({
 }))
 
 const { SettingsPanel } = await import('../src/settings/SettingsPanel')
-const panel = () => createElement(SettingsPanel, { onClose: () => {}, initialSection: 'routines' })
+const panel = () => createElement(SettingsPanel, { onClose: () => {}, initialSection: 'notifications' })
 const saved = (patch: Partial<AppPreferences>) => ({ ...structuredClone(DEFAULT_APP_PREFERENCES), ...patch })
 const dialog = () => screen.queryByRole('alertdialog')
 

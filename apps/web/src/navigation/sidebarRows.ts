@@ -6,7 +6,9 @@ import { deviceStorage } from '../deviceStorage'
 export const MOVABLE_PLACES = ['pulls', 'issues', 'routines', 'artifacts', 'customize'] as const
 export type MovablePlace = (typeof MOVABLE_PLACES)[number]
 
-const DEFAULT_ROWS: readonly MovablePlace[] = ['pulls', 'artifacts', 'customize']
+const DEFAULT_ROWS: readonly MovablePlace[] = ['pulls', 'issues', 'customize']
+/** The default before Issues replaced Artifacts. Turning a row off and on again saved it as if chosen. */
+const PREVIOUS_DEFAULT_ROWS: readonly MovablePlace[] = ['pulls', 'artifacts', 'customize']
 /** The places shown, as an array. Older builds saved only this; it is still the whole truth about what is shown. */
 const KEY = 'ramu.sidebar-rows'
 /** The person's order of every movable place, shown or not, so a hidden one returns where it was. */
@@ -42,7 +44,12 @@ export function parseSidebarOrder(raw: string | null): readonly MovablePlace[] {
 /** The places shown as rows, in the person's order; with no saved order this is the default order, as before. */
 export function parseSidebarRows(raw: string | null, order: string | null = null): readonly MovablePlace[] {
   const shown = parseShown(raw)
-  return parseSidebarOrder(order).filter((place) => shown.has(place))
+  const sorted = parseSidebarOrder(order)
+  const isPreviousDefault =
+    shown.size === PREVIOUS_DEFAULT_ROWS.length &&
+    PREVIOUS_DEFAULT_ROWS.every((place) => shown.has(place)) &&
+    sorted.every((place, at) => place === MOVABLE_PLACES[at])
+  return sorted.filter((place) => (isPreviousDefault ? DEFAULT_ROWS.includes(place) : shown.has(place)))
 }
 
 /** `list` with `from` placed where `to` is. */
