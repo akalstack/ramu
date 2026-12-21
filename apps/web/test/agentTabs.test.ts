@@ -72,7 +72,6 @@ import {
 function makeStore(initial: TaskUiState = { views: [], activeViewId: null }) {
   const ws = {
     taskUi: { t: initial } as Record<string, TaskUiState>,
-    ui: { launcher: false },
     workspaceOf: (taskId: string) => taskId,
     openView(taskId: string, view: ViewInput) {
       const state = ws.taskUi[taskId] ?? { views: [], activeViewId: null }

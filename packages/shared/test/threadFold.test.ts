@@ -21,15 +21,29 @@ const ids = (tasks: Task[]) => tasks.map((entry) => entry.id)
 const done = (id: string, at: number) => task(id, { doneAt: at, lastActiveAt: at })
 
 describe('chatThreadList', () => {
-  it('lists live work and keeps done threads behind one row', () => {
-    const list = chatThreadList(
+  it('lists live work, shows a single done thread directly, and folds multiple done threads behind one row', () => {
+    const single = chatThreadList(
       [done('old', 10), task('working', { status: 'running' }), task('question', { status: 'needs-input' })],
       rest,
     )
-    expect(ids(list.live)).toEqual(['question', 'working'])
-    expect(list.doneCount).toBe(1)
-    expect(list.doneOpen).toBe(false)
-    expect(list.done).toEqual([])
+    expect(ids(single.live)).toEqual(['question', 'working'])
+    expect(single.doneCount).toBe(1)
+    expect(single.doneOpen).toBe(true)
+    expect(ids(single.done)).toEqual(['old'])
+
+    const multiple = chatThreadList(
+      [
+        done('older', 10),
+        done('newer', 20),
+        task('working', { status: 'running' }),
+        task('question', { status: 'needs-input' }),
+      ],
+      rest,
+    )
+    expect(ids(multiple.live)).toEqual(['question', 'working'])
+    expect(multiple.doneCount).toBe(2)
+    expect(multiple.doneOpen).toBe(false)
+    expect(multiple.done).toEqual([])
   })
 
   it('shows a chat with only done threads as just its done row', () => {
@@ -140,11 +154,18 @@ describe('chatThreadsUnder', () => {
       ],
     })
     expect(list.doneCount).toBe(1)
-    expect(list.done).toEqual([])
+    expect(rows(list.done)).toEqual(['landed@1'])
     expect(list.count).toBe(9)
     expect(list.attention).toBe(true)
     expect(list.needing).toEqual(['question'])
     expect(list.counts.needsYou).toBe(1)
+  })
+
+  it('shows a single done thread under a chat directly and folds multiple done threads behind one row', () => {
+    const multiple = chatThreadsUnder([done('a', 10), done('b', 20), task('working', { status: 'running' })], under)
+    expect(multiple.doneCount).toBe(2)
+    expect(multiple.doneOpen).toBe(false)
+    expect(multiple.done).toEqual([])
   })
 
   it('opened, lists every unfinished thread: needs you, working, waiting, then finished', () => {
