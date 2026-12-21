@@ -57,7 +57,6 @@ const panel = (command = terminal(), props = {}) =>
       error: null,
       onStop: vi.fn(),
       onOpenTerminal: vi.fn(),
-      onClose: vi.fn(),
       ...props,
     }),
   )

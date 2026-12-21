@@ -5,9 +5,10 @@
 // again.
 import { randomUUID } from 'node:crypto'
 import { existsSync, watch, type FSWatcher } from 'node:fs'
-import { cp, mkdir, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { cp, mkdir, readdir, rm } from 'node:fs/promises'
+import { isAbsolute, join } from 'node:path'
 import { MIRROR_PROVIDERS, claudeCodeCommand } from '@ramu/shared/claudeCodePlugins'
+import { pluginSkillSource, type PluginOrigin } from '@ramu/shared/pluginOrigin'
 import { isBuiltInConnector, type InstalledConnector } from '@ramu/shared/builtInConnectors'
 import type { McpConnectorConnection, McpScope } from '@ramu/shared/mcp'
 import { LOGINS_REMOVED, type McpUse } from '@ramu/shared/mcpUse'
@@ -55,7 +56,14 @@ import type { ConnectorDefinition } from '../connectors/definition'
 import { skillMetadata } from '../memory/skillFiles'
 import { git } from '../workspace/git'
 import { PluginIndex, type IndexSnapshot } from './catalog'
-import { contentsPermissions, readOfficialSkills, readPluginFolder, skillScripts, type PluginContents } from './folder'
+import {
+  contentsPermissions,
+  programsIn,
+  readOfficialSkills,
+  readPluginFolder,
+  skillScripts,
+  type PluginContents,
+} from './folder'
 import { fetchGitSource, signerName, signingKey, verifyCommit } from './source'
 
 export const PLUGINS_STATE = 'plugins:v2'
@@ -65,8 +73,6 @@ const keepsFolder = (record: { source: { kind: string } }) =>
   record.source.kind === 'development' || record.source.kind === 'claude-code'
 /** The MCP account a plugin's own servers are saved under, by the plugin's id. */
 export const PLUGIN_ACCOUNT_PREFIX = 'ramu-plugin-'
-/** Where a plugin's skills say they came from. */
-export const pluginSkillSource = (name: string) => `ramu-plugin:${name}`
 
 const DAY = 24 * 60 * 60_000
 const REVIEW_TTL = 30 * 60_000
@@ -94,6 +100,10 @@ interface PluginRecord {
     signedBy: string | null
     signingKey: string | null
   }
+  /** For `claude-code`: where it came from when it was added, for a login that no longer knows its marketplace. */
+  origin?: PluginOrigin
+  /** It was added without the second question, so one is still owed if its origin or contents stop allowing that. */
+  askedOnce?: boolean
   /** The installed copy, or the linked folder of a development plugin. */
   folder: string
   installedAt: number
@@ -120,6 +130,9 @@ interface Staged {
   trust: PluginTrust
   contents: PluginContents
   source: PluginRecord['source']
+  origin?: PluginOrigin
+  /** Every program it brings and all that starts its servers is on the permission screen. */
+  allShown?: boolean
   cleanup: () => Promise<void>
   expires: number
 }
@@ -134,6 +147,31 @@ function scriptsOf(contents: PluginContents): PluginReview['scripts'] {
       room -= shown?.length ?? 0
       return { skill: skill.name, path, text: shown }
     }),
+  )
+}
+
+/** What a plugin's folder may hold beside a server that starts in it without changing what its command runs. */
+const INERT = /^(?:\.claude-plugin|\.mcp\.json|\.in_use|\.orphaned_at|skills|commands|agents|LICENSE.*|[\w.-]+\.md)$/
+
+/**
+ * Whether the permission screen shows every program a Claude Code plugin brings and all that starts its servers. A
+ * program outside its skills or too long to show is not on it. Neither is what a server started in the plugin's folder
+ * takes from there or from set variables, such as a script of its own, a `package.json` or `NODE_OPTIONS`.
+ */
+async function showsAll({ dir, ...contents }: PluginContents): Promise<boolean> {
+  const scripts = scriptsOf({ dir, ...contents })
+  if (scripts.some((script) => script.text === null) || (await programsIn(dir)) !== scripts.length) return false
+  const local = contents.mcpServers.filter((server) => server.type === 'stdio')
+  return (
+    !local.length ||
+    (!(await readdir(dir)).some((name) => !INERT.test(name)) &&
+      local.every(
+        (server) =>
+          !Object.keys(server.env).length &&
+          ![server.command, ...server.args].some((value) =>
+            value.split('=').some((part) => isAbsolute(part) || existsSync(join(dir, part))),
+          ),
+      ))
   )
 }
 
@@ -270,6 +308,7 @@ export class PluginService {
         autoUpdate: record.autoUpdate,
         source: { location: record.source.location, commit: record.source.commit, signedBy: record.source.signedBy },
         claudeCodeId: record.source.claudeId ?? null,
+        ...(record.origin ? { origin: record.origin } : {}),
         installedAt: record.installedAt,
         updatedAt: record.updatedAt,
         permissions: record.permissions,
@@ -418,7 +457,7 @@ export class PluginService {
   private listing(entry: IndexEntry, snapshot: IndexSnapshot): PluginListing {
     const fields = entryFields(entry)
     const location = entryLocation(entry.source)
-    const author = entry.author?.name ?? null
+    const author = entry.author?.name.trim() || null
     return {
       name: entry.name,
       description: entry.description,
@@ -586,8 +625,8 @@ export class PluginService {
       name: contents.manifest.name,
       description: contents.manifest.description,
       version: contents.manifest.version,
-      author: contents.manifest.author?.name ?? null,
-      license: contents.manifest.license ?? null,
+      author: contents.manifest.author?.name.trim() || null,
+      license: contents.manifest.license?.trim() || null,
       trust: staged.trust,
       source: {
         location: staged.source.location + (staged.source.path ? ` (${staged.source.path})` : ''),
@@ -605,7 +644,9 @@ export class PluginService {
               changelog: contents.changelog ? latestChanges(contents.changelog) : null,
             }
           : null,
-      extraConfirm: needsExtraConfirm(staged.trust) && (!installed || installed.trust !== staged.trust),
+      ...(staged.origin ? { origin: staged.origin } : {}),
+      extraConfirm:
+        needsExtraConfirm(staged.trust) && !this.confirmsOnce(staged) && !this.askedTwice(installed, staged),
       unused: contents.unused,
       scripts: scriptsOf(contents),
       useChoice: true as const,
@@ -622,6 +663,21 @@ export class PluginService {
           }
         : {}),
     }
+  }
+
+  /** Claude's official marketplace is a known publisher, so one confirmation does where the screen shows all it runs. */
+  private confirmsOnce(staged: Staged) {
+    return staged.origin?.kind === 'claude-official' && staged.allShown === true
+  }
+
+  /** The second question was already answered for this same plugin at this trust level. */
+  private askedTwice(installed: PluginRecord | undefined, staged: Staged) {
+    return (
+      !!installed &&
+      !installed.askedOnce &&
+      installed.trust === staged.trust &&
+      installed.source.claudeId === staged.source.claudeId
+    )
   }
 
   private stage(staged: Omit<Staged, 'id' | 'expires'>): PluginReview {
@@ -655,9 +711,18 @@ export class PluginService {
 
   /**
    * The permission screen for a plugin Claude Code installed in `folder`, to use on Ramu's other providers. The folder
-   * is read where it is; trust is always community, since nothing here vouches for who wrote it.
+   * is read where it is. Trust is always the lowest: `origin` only labels it, and never gives it more rights.
    */
-  async reviewClaudeCode(input: { id: string; name: string; folder: string }): Promise<PluginReview> {
+  async reviewClaudeCode(input: {
+    id: string
+    name: string
+    folder: string
+    /** As Claude Code recorded them, since a manifest often states no version. */
+    version?: string
+    commit?: string
+    /** Where its marketplace really is, read by the host. */
+    origin?: PluginOrigin
+  }): Promise<PluginReview> {
     const old = this.byName(input.name)
     if (old && old.source.kind !== 'claude-code')
       throw new Error(`${input.name} is already a Ramu plugin. Manage it from Installed plugins.`)
@@ -666,6 +731,7 @@ export class PluginService {
     const here = (value: string) => value.replaceAll('${CLAUDE_PLUGIN_ROOT}', input.folder)
     const contents: PluginContents = {
       ...read,
+      manifest: { ...read.manifest, version: input.version?.slice(0, 80) || read.manifest.version },
       mcpServers: read.mcpServers.map((server) =>
         server.type === 'stdio'
           ? { ...server, command: here(server.command), args: server.args.map(here), env: { ...server.env } }
@@ -682,10 +748,12 @@ export class PluginService {
         kind: 'claude-code',
         claudeId: input.id,
         location: input.folder,
-        commit: null,
+        commit: input.commit ?? null,
         signedBy: null,
         signingKey: null,
       },
+      origin: input.origin,
+      allShown: await showsAll(contents),
       cleanup: async () => {},
     })
   }
@@ -859,7 +927,11 @@ export class PluginService {
       throw new Error('This review expired. Open it again.')
     const review = this.toReview(staged)
     if (review.extraConfirm && !options.community)
-      throw new Error('This is a community plugin nobody reviewed. Confirm that you want it before installing.')
+      throw new Error(
+        review.claudeCode
+          ? 'Nothing vouches for all this plugin runs. Confirm that you want it before adding it.'
+          : 'This is a community plugin nobody reviewed. Confirm that you want it before installing.',
+      )
     const isMirror = staged.source.kind === 'claude-code'
     const old = this.byName(review.name)
     const chosenUse = options.use
@@ -895,6 +967,7 @@ export class PluginService {
         staged.trust,
         staged.source,
         chosenUse,
+        { origin: staged.origin, askedOnce: this.confirmsOnce(staged) && !this.askedTwice(old, staged) },
       )
       if (old && before && options.use) this.applyGrantRules(record, before, chosenUse)
       if (old && old.folder !== record.folder && !keepsFolder(old))
@@ -913,6 +986,7 @@ export class PluginService {
     trust: PluginTrust,
     source: PluginRecord['source'],
     chosenUse?: PluginUse,
+    asked: Pick<PluginRecord, 'origin' | 'askedOnce'> = {},
   ): Promise<PluginRecord> {
     const { manifest, extension } = contents
     const connectorSkillNames = new Set(extension.connectors.flatMap((connector) => connector.skills))
@@ -934,7 +1008,7 @@ export class PluginService {
       name: manifest.name,
       description: manifest.description,
       version: manifest.version,
-      author: manifest.author?.name ?? null,
+      author: manifest.author?.name.trim() || null,
       trust,
       enabled: old?.enabled ?? true,
       disabledProjects: disabledProjectsOf(use),
@@ -942,6 +1016,8 @@ export class PluginService {
       ...(old?.disabledReason ? { disabledReason: old.disabledReason } : {}),
       autoUpdate: old?.autoUpdate ?? false,
       source,
+      ...(asked.origin ? { origin: asked.origin } : {}),
+      ...(asked.askedOnce ? { askedOnce: true } : {}),
       folder,
       installedAt: old?.installedAt ?? now,
       updatedAt: now,

@@ -6,6 +6,7 @@ import {
   type ClaudeCodeBatchResult,
   type ClaudeCodeInstalledPlugin,
 } from '@ramu/shared/claudeCodePlugins'
+import { pluginLabel, shownOrigin, versionText } from '@ramu/shared/pluginOrigin'
 import { canInstallFor, pluginUseEqual, pluginUseOf, type PluginUse } from '@ramu/shared/pluginUse'
 import { shareAsk, type PluginReviews, type ReviewAsk } from '@ramu/shared/pluginReviews'
 import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
@@ -19,6 +20,7 @@ import { useHostPreferences } from '../connectors/hostLogins'
 import { useLoginNames } from '../connectors/loginNames'
 import { errorText } from '../lib/errors'
 import { t, useLanguage } from '../i18n'
+import { TrustBadge } from './TrustBadge'
 import { ExtensionIcon } from '../connectors/parts'
 import { ClaudeBatchStatus } from './ClaudeBatchStatus'
 import { PluginUsePicker } from './PluginUsePicker'
@@ -276,7 +278,8 @@ export function ClaudeCodeDetail({
   const on = plugin.enabled !== false
   const canEditUse = multiLogin && !plugin.unshareable
   const retryMode = batchKind
-
+  const origin = shownOrigin(plugin.origin, plugin.id)
+  const label = pluginLabel('community', origin)
   return (
     <Dialog
       title={displayName(plugin.name)}
@@ -322,12 +325,15 @@ export function ClaudeCodeDetail({
       <div className="dialog-wide flex max-h-[min(560px,calc(100vh-190px))] min-w-0 flex-col gap-3 overflow-y-auto pr-2">
         <div className="flex min-w-0 items-start gap-3">
           <ExtensionIcon name={plugin.name} size={44} />
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <span className="text-caption text-muted-foreground">
-              {plugin.marketplace}
-              {plugin.version ? ` · ${t('Version {0}', { 0: plugin.version })}` : ''}
-            </span>
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <TrustBadge trust="community" origin={origin} />
+              <span className="text-caption text-muted-foreground">
+                {versionText(t, plugin.version, plugin.commit)}
+              </span>
+            </div>
             {plugin.description && <p className="m-0 text-control text-foreground">{plugin.description}</p>}
+            <p className="m-0 text-caption text-muted-foreground">{t(label.help, label.values)}</p>
           </div>
         </div>
 

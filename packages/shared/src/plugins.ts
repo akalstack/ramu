@@ -3,6 +3,7 @@
 // repository is a Claude Code plugin; Ramu's own parts sit under `extensions["dev.getramu"]`, which other tools ignore.
 // This file holds what every app needs to read: the manifest's shape, how far a plugin is trusted, what it is allowed
 // to do (its permissions) and what an update changes about that.
+import type { PluginOrigin } from './pluginOrigin'
 import { z } from 'zod'
 import type { AgentProvider } from './types'
 import type { PluginUse } from './pluginUse'
@@ -571,7 +572,9 @@ export interface PluginReview {
     widens: boolean
     changelog: string | null
   } | null
-  /** Unreviewed: install asks for a second confirmation. */
+  /** Where a Claude Code plugin comes from; absent for Ramu's own and on older hosts, which sent only `trust`. */
+  origin?: PluginOrigin
+  /** Nobody known vouches for it, or not all it runs is shown: a second confirmation is asked. */
   extraConfirm: boolean
   /** Claude Code parts Ramu doesn't run, such as hooks. */
   unused: string[]
@@ -615,6 +618,8 @@ export interface InstalledPlugin {
   source: { location: string; commit: string | null; signedBy: string | null }
   /** The plugin's id in Claude Code when it was added from there for other providers; absent on older hosts. */
   claudeCodeId?: string | null
+  /** Where that plugin comes from; absent on older hosts. */
+  origin?: PluginOrigin
   installedAt: number
   updatedAt: number
   permissions: PluginPermissions

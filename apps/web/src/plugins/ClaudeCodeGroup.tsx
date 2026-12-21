@@ -6,6 +6,7 @@ import {
   type ClaudeCodePlugins,
 } from '@ramu/shared/claudeCodePlugins'
 import { claudeCodePluginRemoval, type PluginRemoval } from '@ramu/shared/pluginRemoval'
+import { shownOrigin } from '@ramu/shared/pluginOrigin'
 import { claudeOfferAsk, type PluginReviews, type ReviewAsk } from '@ramu/shared/pluginReviews'
 import type { InstalledPlugin } from '@ramu/shared/plugins'
 import type { Project } from '@ramu/shared/types'
@@ -16,6 +17,7 @@ import { ExtensionGrid, ExtensionItem, Quiet, SectionTitle } from '../connectors
 import { ClaudeCodeDetail } from './ClaudeCodeDetail'
 import { pluginRowMenu } from './PluginRemoveDialog'
 import { PluginReviewDialog } from './PluginReviewDialog'
+import { TrustBadge } from './TrustBadge'
 
 /**
  * Browse's Claude Code group: the plugins Claude Code has across signed-in logins on this host, and what its
@@ -94,7 +96,7 @@ export function ClaudeCodeGroup({
                     {t('{0} of {1} logins', { 0: plugin.accounts.length, 1: allAccounts.length })}
                   </span>
                 )}
-                <span className="text-caption text-muted-foreground">{plugin.marketplace}</span>
+                <TrustBadge trust="community" origin={shownOrigin(plugin.origin, plugin.id)} />
               </span>
             }
           />
@@ -104,7 +106,7 @@ export function ClaudeCodeGroup({
             key={offer.id}
             name={offer.name}
             subtitle={offer.description}
-            badge={<span className="text-caption text-muted-foreground">{offer.marketplace}</span>}
+            badge={<TrustBadge trust="community" origin={shownOrigin(offer.origin, offer.id)} />}
             onOpen={() => startOffer(offer)}
             onAhead={() => reviews.ahead(claudeOfferAsk(offer))}
             action={

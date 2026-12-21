@@ -49,6 +49,7 @@ import {
 } from '@ramu/shared/browseCatalog'
 import { PluginDetail } from './PluginDetail'
 import { PluginReviewDialog } from './PluginReviewDialog'
+import { shownOrigin } from '@ramu/shared/pluginOrigin'
 import { TrustBadge } from './TrustBadge'
 import { ClaudeCodeGroup } from './ClaudeCodeGroup'
 import { PluginRemoveDialog, pluginRowMenu } from './PluginRemoveDialog'
@@ -340,7 +341,10 @@ export function BrowseSection({
         {BROWSE_KINDS.map((value) => (
           <ChoiceChip key={value} value={value}>
             {t(BROWSE_KIND_LABEL[value])}
-            <span className="ml-1 text-muted-foreground tabular-nums">{counts[value]}</span>
+            {/* Not counted until the catalogue is read, rather than shown as none. */}
+            {(listings !== null || (value !== 'all' && value !== 'plugin')) && (
+              <span className="ml-1 text-muted-foreground tabular-nums">{counts[value]}</span>
+            )}
           </ChoiceChip>
         ))}
       </ChoiceChips>
@@ -412,7 +416,7 @@ export function BrowseSection({
                       <span className="flex items-center gap-1.5">
                         {entry.update && <Badge variant="secondary">{t('Update')}</Badge>}
                         {!entry.enabled && <Badge variant="outline">{t('Off')}</Badge>}
-                        <TrustBadge trust={entry.trust} />
+                        <TrustBadge trust={entry.trust} origin={shownOrigin(entry.origin, entry.claudeCodeId)} />
                       </span>
                     }
                     onOpen={() => setOpenId(entry.id)}

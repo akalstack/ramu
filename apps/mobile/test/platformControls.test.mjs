@@ -17,7 +17,7 @@ import * as sendJournal from '../src/runtime/sendJournal.ts'
 import * as profileSave from '../src/runtime/profileSave.ts'
 import * as agentTasksModule from '../../../packages/shared/src/chat/agentTasks.ts'
 import * as sharedOutbox from '../../../packages/shared/src/outbox.ts'
-import { appModule } from './tsModule.mjs'
+import { appModule, sharedModule as realSharedModule } from './tsModule.mjs'
 import * as newChatHosts from '../src/runtime/newChatHost.ts'
 import * as turnsModule from '../src/runtime/turns.ts'
 import * as helperPresentation from '../../../packages/shared/src/chat/helperPresentation.ts'
@@ -15751,6 +15751,7 @@ test('managed skills on the phone pin a skill, and restore an earlier revision o
     ...helperModules,
     react: hooks.react,
     'react-native': { Alert: { alert: (...args) => alerts.push(args) } },
+    '@ramu/shared/pluginOrigin': realSharedModule('pluginOrigin'),
     '@ramu/shared/skillControls': skillControls,
     '../i18n': fillingSay,
     '../runtime/store': { useStore: () => store },
@@ -15863,6 +15864,7 @@ test('your own skill edits and removes after confirming; an installed one edits 
     ...helperModules,
     react: hooks.react,
     'react-native': { Alert: { alert: (...args) => alerts.push(args) } },
+    '@ramu/shared/pluginOrigin': realSharedModule('pluginOrigin'),
     '@ramu/shared/skillControls': skillControls,
     '../i18n': fillingSay,
     '../runtime/store': { useStore: () => store },

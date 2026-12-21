@@ -1,5 +1,4 @@
-import { useEffect } from 'react'
-import { SquareTerminal, X } from '@/icons'
+import { SquareTerminal } from '@/icons'
 import type { BackgroundCommand } from '@ramu/shared/chat/backgroundCommands'
 import { Button } from '@/components/desktop-button'
 import { cn } from 'cn'
@@ -9,17 +8,11 @@ import { t, useLanguage } from '../../../i18n'
 import { useHostConnection } from '../../../workspace/HostProvider'
 import { useElapsed } from '../hooks/useElapsed'
 import { formatDuration } from '../lib/format'
-import {
-  GHOST_TEXT_BUTTON_CLASS,
-  ICON_BUTTON_CLASS,
-  PANEL_HEADER_CLASS,
-  PANEL_TITLE_CLASS,
-  SIDE_PANEL_CLASS,
-} from '../styles'
+import { GHOST_TEXT_BUTTON_CLASS, PANEL_HEADER_CLASS, PANEL_TITLE_CLASS } from '../styles'
 
 /**
- * One background command beside the chat, whoever runs it: its state, what it was given, what it prints, and Stop. It
- * stays open once the command ends, with how it ended.
+ * One background command in its workspace tab: its state, what it was given, what it prints, and Stop. It stays open
+ * once the command ends, with how it ended.
  */
 export function CommandPanel({
   command,
@@ -29,7 +22,6 @@ export function CommandPanel({
   readOnly = false,
   onStop,
   onOpenTerminal,
-  onClose,
 }: {
   command: BackgroundCommand
   input: string
@@ -40,24 +32,19 @@ export function CommandPanel({
   onStop: (command: BackgroundCommand, force: boolean) => void
   /** Opens a command Ramu runs in a terminal, with its colours. */
   onOpenTerminal?: () => void
-  onClose: () => void
 }) {
   useLanguage()
   const { offline } = useHostConnection()
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented) onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
   const terminal = command.kind === 'terminal' ? command.terminal : null
   const status = command.kind === 'terminal' ? command.terminal.state : command.task.status
   const running = status === 'running' || status === 'stopping'
   const elapsed = useElapsed(command.startedAt, running && !offline)
   return (
-    <aside className={SIDE_PANEL_CLASS} aria-label={t('Command')}>
-      <header className={cn(PANEL_HEADER_CLASS, 'min-h-14 gap-2.5 py-2')}>
+    <section
+      className="command-tab flex flex-1 min-h-0 min-w-0 flex-col overflow-hidden bg-surface"
+      aria-label={t('Command')}
+    >
+      <header className={cn(PANEL_HEADER_CLASS, 'min-h-14 gap-2.5 border-b border-(--line) py-2')}>
         <span
           className="grid size-7 flex-none place-items-center rounded-(--radius-s) bg-accent text-muted-foreground"
           aria-hidden="true"
@@ -78,16 +65,6 @@ export function CommandPanel({
           </span>
         </span>
         {!readOnly && <CommandStops command={command} stale={stale} onStop={onStop} />}
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className={ICON_BUTTON_CLASS}
-          aria-label={t('Close')}
-          title={t('Close (Esc)')}
-          onClick={onClose}
-        >
-          <X size={14} />
-        </Button>
       </header>
       <div className="flex min-h-0 flex-1 flex-col gap-3 p-3.5">
         {error && (
@@ -122,6 +99,6 @@ export function CommandPanel({
           </Button>
         )}
       </div>
-    </aside>
+    </section>
   )
 }

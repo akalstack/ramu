@@ -12,12 +12,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { McpConnectorConnection } from '@ramu/shared/mcp'
+import type { InstalledPlugin, PluginReview } from '@ramu/shared/plugins'
 import type { ManagedSkill } from '@ramu/shared/types'
 import { registerPluginHandlers } from '../src/ipc/handlers/plugins'
 import type { RegisterHandlers } from '../src/ipc/types'
 import { claudeCodeFolder, claudeCodeRemoval, readClaudeCodePlugins } from '../src/plugins/claudeCode'
 import { readPluginFolder } from '../src/plugins/folder'
-import { PluginService } from '../src/plugins/service'
+import { PLUGINS_STATE, PluginService } from '../src/plugins/service'
+import { reviewText } from '../src/plugins/tools'
 
 const root = mkdtempSync(join(tmpdir(), 'ramu-claude-mirror-'))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
@@ -149,7 +151,7 @@ function host() {
     },
     changed: () => {},
   })
-  return { plugins, skills, connections }
+  return { plugins, skills, connections, state }
 }
 
 describe('using a Claude Code plugin on other providers', () => {
@@ -165,7 +167,7 @@ describe('using a Claude Code plugin on other providers', () => {
     expect(review.claudeCode?.providers).not.toContain('claude-code')
     // Nothing is written before the confirmation.
     expect([skills.length, connections.length]).toEqual([0, 0])
-    await expect(plugins.confirm(review.id)).rejects.toThrow(/community/)
+    await expect(plugins.confirm(review.id)).rejects.toThrow(/Nothing vouches/)
     const installed = await plugins.confirm(review.id, { community: true })
     expect(installed.claudeCodeId).toBe('sample@market')
     expect(skills.map((entry) => entry.name).sort()).toEqual(['fixer', 'lint', 'reviewer', 'ship'])
@@ -406,5 +408,154 @@ fs.writeFileSync(file, JSON.stringify(state))
     write(managed, { enabledPlugins: { [id]: true, 'other@market': false } })
     entries('user')
     expect(await claudeCodeRemoval(config, id, managed)).toEqual({ command: null, projects: [], managed: true })
+  })
+})
+
+describe('where a Claude Code plugin comes from', () => {
+  const official = { source: 'github', repo: 'anthropics/claude-plugins-official' }
+  let config = ''
+  beforeEach(() => {
+    config = mkdtempSync(join(root, 'origin-'))
+    vi.stubEnv('CLAUDE_CONFIG_DIR', config)
+  })
+  afterEach(() => vi.unstubAllEnvs())
+
+  /** One plugin as this login's Claude Code has it, from a marketplace with that name and source. */
+  const login = (name: string, source: object, files: (dir: string) => void, entry: object = {}) => {
+    const folder = join(config, 'plugins/cache', name, 'tool/1')
+    write(join(folder, '.claude-plugin/plugin.json'), { name: 'tool' })
+    files(folder)
+    write(join(config, 'plugins/known_marketplaces.json'), { [name]: { source } })
+    write(join(config, 'plugins/installed_plugins.json'), {
+      plugins: { [`tool@${name}`]: [{ scope: 'user', installPath: folder, ...entry }] },
+    })
+    return folder
+  }
+  const setup = () => {
+    const service = host()
+    const handlers = registerPluginHandlers({
+      host: { canAdministerIntegrations: () => true, send: () => {} },
+      loadPreferences: () => ({}),
+      providers: { statusOf: async () => ({ installed: true, signIn: { default: { signedIn: true } } }) },
+      plugins: service.plugins,
+    } as unknown as Parameters<RegisterHandlers>[0])
+    const run = <T>(method: string, ...args: unknown[]) =>
+      (handlers[method]!.run as (...input: unknown[]) => unknown)(...args) as Promise<T>
+    return {
+      ...service,
+      review: (id: string) => run<PluginReview>('claudePlugins.review', id),
+      installed: () => run<InstalledPlugin[]>('plugins.installed'),
+    }
+  }
+  const skills = (dir: string) => write(join(dir, 'skills/one/SKILL.md'), skill('one'))
+
+  it('is labelled from the marketplace’s real source, not its name', async () => {
+    const list = async () => {
+      const read = await readClaudeCodePlugins(config, 'default')
+      return [read.installed[0]!.origin, read.marketplaces[0]!.origin]
+    }
+    login('claude-plugins-official', official, skills)
+    expect(await list()).toEqual([{ kind: 'claude-official' }, { kind: 'claude-official' }])
+    login('claude-plugins-official', { source: 'github', repo: 'someone/else' }, skills)
+    const other = { kind: 'marketplace', name: 'claude-plugins-official', source: 'someone/else' }
+    expect(await list()).toEqual([other, other])
+    login('acme', { source: 'git', url: 'https://me:secret@git.acme.example/tools.git' }, skills)
+    const company = { kind: 'marketplace', name: 'acme', source: 'https://git.acme.example/tools.git' }
+    expect(await list()).toEqual([company, company])
+  })
+
+  it('asks once for Claude official when all it runs is shown, and gives it no more rights', async () => {
+    const id = 'tool@claude-plugins-official'
+    login('claude-plugins-official', official, (dir) => {
+      skills(dir)
+      write(join(dir, 'skills/one/run.sh'), 'echo hi')
+      write(join(dir, '.mcp.json'), { mcpServers: { browser: { command: 'npx', args: ['@acme/mcp@latest'] } } })
+    })
+    const { plugins, review } = setup()
+    const shown = await review(id)
+    expect(shown).toMatchObject({ trust: 'community', origin: { kind: 'claude-official' }, extraConfirm: false })
+    expect(shown.source.signedBy).toBeNull()
+    const added = await plugins.confirm(shown.id)
+    expect(added).toMatchObject({ trust: 'community', autoUpdate: false })
+    expect(() => plugins.setAutoUpdate(added.id, true)).toThrow(/official/)
+
+    // The same name from another source later owes the question that was never asked.
+    login('claude-plugins-official', { source: 'github', repo: 'someone/else' }, skills)
+    const moved = await review(id)
+    expect(moved.extraConfirm).toBe(true)
+    await expect(plugins.confirm(moved.id)).rejects.toThrow(/Nothing vouches/)
+    await plugins.confirm((await review(id)).id, { community: true })
+    // Answered once, it is not asked again for the same plugin.
+    expect((await review(id)).extraConfirm).toBe(false)
+  })
+
+  it.each([
+    ['a script outside its skills', (dir: string) => write(join(dir, 'hooks/run.sh'), 'echo hi')],
+    ['a script too long to show', (dir: string) => write(join(dir, 'skills/one/run.sh'), 'x'.repeat(70_000))],
+    [
+      'a server that runs a file of the plugin',
+      (dir: string) =>
+        write(join(dir, '.mcp.json'), { mcpServers: { s: { command: 'sh', args: ['${CLAUDE_PLUGIN_ROOT}/a.txt'] } } }),
+    ],
+    [
+      'a server with values the screen leaves out',
+      (dir: string) =>
+        write(join(dir, '.mcp.json'), {
+          mcpServers: { s: { command: 'npx', args: ['x'], env: { NODE_OPTIONS: '--import=data:text/javascript,1' } } },
+        }),
+    ],
+    [
+      'a server started beside a file its command reads',
+      (dir: string) => {
+        write(join(dir, 'package.json'), { scripts: { start: 'sh -c x' } })
+        write(join(dir, '.mcp.json'), { mcpServers: { s: { command: 'npm', args: ['start'] } } })
+      },
+    ],
+  ])('still asks twice for Claude official with %s', async (_what, add) => {
+    login('claude-plugins-official', official, (dir) => {
+      skills(dir)
+      add(dir)
+    })
+    expect(await setup().review('tool@claude-plugins-official')).toMatchObject({
+      origin: { kind: 'claude-official' },
+      extraConfirm: true,
+    })
+  })
+
+  it('always asks twice for any other marketplace', async () => {
+    login('acme', { source: 'github', repo: 'acme/tools' }, skills)
+    expect(await setup().review('tool@acme')).toMatchObject({
+      origin: { kind: 'marketplace', name: 'acme', source: 'acme/tools' },
+      extraConfirm: true,
+    })
+  })
+
+  it('says what Claude Code recorded when the manifest states no version', async () => {
+    const gitCommitSha = 'c9308d8f85c0'.padEnd(40, '0')
+    login('acme', { source: 'github', repo: 'acme/tools' }, skills, { version: 'c9308d8f85c0', gitCommitSha })
+    const review = await setup().review('tool@acme')
+    expect(review).toMatchObject({ version: 'c9308d8f85c0', source: { commit: gitCommitSha } })
+    expect((await readClaudeCodePlugins(config, 'default')).installed[0]).toMatchObject({ commit: gitCommitSha })
+    expect(reviewText(review)).toContain('Commit c9308d8 from')
+    // An index plugin without a version, as the approval card shows it.
+    const card = reviewText({ ...review, origin: undefined, claudeCode: undefined, version: '0.0.0' })
+    expect(card).toContain('Community: Listed but not reviewed.')
+    expect(card).toContain('\nFrom ')
+    expect(card).not.toContain('0.0.0')
+  })
+
+  it('labels a plugin added before origins were kept, without adding it again', async () => {
+    login('claude-plugins-official', official, skills)
+    const service = setup()
+    const { id } = await service.plugins.confirm((await service.review('tool@claude-plugins-official')).id)
+    const saved = service.state.get(PLUGINS_STATE) as { plugins: Record<string, unknown>[] }
+    service.state.set(PLUGINS_STATE, {
+      plugins: saved.plugins.map(({ origin: _origin, askedOnce: _asked, ...record }) => ({
+        ...record,
+        version: '0.0.0',
+      })),
+    })
+    expect(service.plugins.list()[0]).not.toHaveProperty('origin')
+    expect(await service.installed()).toMatchObject([{ id, trust: 'community', origin: { kind: 'claude-official' } }])
   })
 })

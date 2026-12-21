@@ -3,6 +3,7 @@
 // A plugin can also be used by Ramu's other providers: its skills, commands, agents and MCP servers map to Ramu's own
 // skills and MCP connections, while what only Claude Code runs (hooks, language servers, output styles) stays there.
 import { AGENT_PROVIDERS, providerName } from './providers/providers'
+import { githubRepo, type PluginOrigin } from './pluginOrigin'
 import type { AgentProvider } from './types'
 import type { InstalledPlugin } from './plugins'
 
@@ -41,6 +42,10 @@ export interface ClaudeCodeInstalledPlugin {
   name: string
   marketplace: string
   version: string
+  /** The commit Claude Code installed; absent on older hosts and where it kept none. */
+  commit?: string
+  /** Where its marketplace really is; absent on older hosts. */
+  origin?: PluginOrigin
   description: string | null
   scope: string
   /** Absent when Claude Code's settings do not say. */
@@ -82,6 +87,8 @@ export interface ClaudeCodeMarketplace {
   name: string
   /** `owner/repo`, a URL or a folder, as it was added. */
   source: string
+  /** What its plugins' labels say; absent on older hosts. */
+  origin?: PluginOrigin
   plugins: ClaudeCodeOffer[]
 }
 
@@ -160,11 +167,7 @@ export function claudeCodeArgs(action: ClaudeCodeAction): string[] | null {
   return PLUGIN_ID.test(action.id) ? ['plugin', action.kind, action.id] : null
 }
 
-const isRamuMarketplace = (source: string) =>
-  source
-    .toLowerCase()
-    .replace(/^(https:\/\/|ssh:\/\/git@|git@)github\.com[/:]/, '')
-    .replace(/(\.git)?\/?$/, '') === RAMU_CLAUDE_MARKETPLACE
+const isRamuMarketplace = (source: string) => (githubRepo(source) ?? source.toLowerCase()) === RAMU_CLAUDE_MARKETPLACE
 
 /**
  * What Browse's Claude Code group lists: the plugins Claude Code has and those its marketplaces offer. Where Ramu's own
@@ -176,7 +179,7 @@ export function claudeCodeRows(
   ramu: readonly string[] | null,
 ): {
   installed: ClaudeCodeInstalledPlugin[]
-  offers: (ClaudeCodeOffer & { marketplace: string })[]
+  offers: (ClaudeCodeOffer & { marketplace: string; origin?: PluginOrigin })[]
   /** Those Claude Code has that only Ramu's own entry shows, which that entry's menu can remove. */
   behind: ClaudeCodeInstalledPlugin[]
 } {
@@ -187,7 +190,9 @@ export function claudeCodeRows(
     installed: state.installed.filter(once),
     behind: ramu === null ? [] : state.installed.filter((plugin) => !once(plugin)),
     offers: state.marketplaces
-      .flatMap((market) => market.plugins.map((plugin) => ({ ...plugin, marketplace: market.name })))
+      .flatMap((market) =>
+        market.plugins.map((plugin) => ({ ...plugin, marketplace: market.name, origin: market.origin })),
+      )
       .filter((plugin) => !plugin.installed && once(plugin)),
   }
 }

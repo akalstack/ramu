@@ -6,6 +6,7 @@ import {
   type ClaudeCodePlugins,
 } from '@ramu/shared/claudeCodePlugins'
 import type { InstalledPlugin } from '@ramu/shared/plugins'
+import { shownOrigin } from '@ramu/shared/pluginOrigin'
 import { claudeCodePluginRemoval, type PluginRemoval } from '@ramu/shared/pluginRemoval'
 import { claudeOfferAsk, type PluginReviews, type ReviewAsk } from '@ramu/shared/pluginReviews'
 import type { Project } from '@ramu/shared/types'
@@ -89,14 +90,13 @@ export function ClaudeCodeRows({
         name={plugin.name}
         title={displayName(plugin.name)}
         description={claudeCodeLine(plugin, say)}
-        meta={[
-          plugin.marketplace,
+        meta={
           plugin.accounts && allAccounts.length > 1
             ? say('{0} of {1} logins', { 0: plugin.accounts.length, 1: allAccounts.length })
-            : '',
-        ]
-          .filter(Boolean)
-          .join(' · ')}
+            : undefined
+        }
+        trust="community"
+        origin={shownOrigin(plugin.origin, plugin.id)}
         muted={plugin.enabled === false}
         onPress={() => setOpenId(plugin.id)}
         onMenu={menuOf(plugin)}
@@ -108,7 +108,8 @@ export function ClaudeCodeRows({
         name={offer.name}
         title={displayName(offer.name)}
         description={offer.description}
-        meta={offer.marketplace}
+        trust="community"
+        origin={shownOrigin(offer.origin, offer.id)}
         onPress={canAdminister ? () => startOffer(offer) : undefined}
         onPressIn={canAdminister ? () => reviews.ahead(claudeOfferAsk(offer)) : undefined}
         action={

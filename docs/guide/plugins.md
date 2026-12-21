@@ -30,6 +30,17 @@ Every plugin and every connector a plugin adds shows its trust level, in Browse,
 | **Community** | Listed but not reviewed. Installing asks a second time: **Install a community plugin?** |
 | **Development** | A folder on this host, linked with `ramu plugin dev`. |
 
+A plugin Claude Code installed shows where it comes from instead, in Browse's **Claude Code** group, its details and the permission screen:
+
+| Label | What it means |
+| --- | --- |
+| **Claude official** | Its marketplace is Anthropic's official one, the GitHub repository `anthropics/claude-plugins-official`. The author named may be another company, and Ramu has not checked the plugin itself. |
+| **From \<marketplace\>** | Any other marketplace, such as your company's own. Nothing vouches for it. |
+
+The host decides this from the address Claude Code added the marketplace from, never from the marketplace's name or what the plugin says, so another marketplace named `claude-plugins-official` shows **From claude-plugins-official**. The label gives a plugin no extra rights: Ramu checked no signature, and it never updates by itself.
+
+What is not known is left out. A plugin that states no version shows the commit it was installed from (**Commit c9308d8**), or nothing when that is not known either.
+
 Ramu checks signatures before it reads anything. The index's newest commit must be signed by Akalstack's key, which ships inside Ramu. A plugin in another repository must be pinned to a commit (`sha`), and that commit must be signed by the `signingKey` in its entry. An entry without both is listed with the reason it can't be installed.
 
 ## Installing and permissions
@@ -48,6 +59,8 @@ The tools a plugin adds still ask before they run, like any connector or server'
 Browse's **Claude Code** group lists the plugins Claude Code has across every signed-in Claude login on the host (each with its own `CLAUDE_CONFIG_DIR`), and what their marketplaces offer. If one of those marketplaces is Ramu's own index, its plugins show only once in Browse, as Ramu's entry.
 
 Installing or editing a Claude Code plugin uses the same screen as a Ramu plugin. For chosen Claude logins, Ramu runs `claude plugin install` with each login's `CLAUDE_CONFIG_DIR`; for other providers, Ramu adds the parts that work there. Each provider row says briefly what it gets (such as `Skills 5, MCP 1` or `Hooks work only in Claude`). Exact `claude` commands sit in a folded **Commands to run** line and run only after **Install**. Partial failures show which login worked, which failed and why, with **Try again** for just the failed logins.
+
+A plugin from a marketplace nobody known vouches for asks a second time. A **Claude official** one asks once, but only when the screen shows every script and command it brings: scripts outside its skills, files too long to show, servers that run the plugin's own files and servers with preset variables bring the second question back. Nothing runs before you confirm, and Ramu reads the plugin where Claude Code keeps it, so there is no second copy.
 
 | Claude Code part | Other providers get |
 | --- | --- |

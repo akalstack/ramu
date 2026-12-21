@@ -15,8 +15,10 @@ import { providerAccountRows } from '@ramu/shared/providers/providers'
 import { claudeConfigHome } from '../../providers/adapters/claude-code'
 import { providerAccountId, providerBinary, providerEnvironment } from '../../providers/providerBinaries'
 import {
+  claudeCodeFacts,
   claudeCodeFolder,
   claudeCodeOfferFolder,
+  claudeCodeOrigins,
   claudeCodeRemoval,
   readClaudeCodePluginsMulti,
   runClaudeCode,
@@ -80,6 +82,32 @@ export const registerPluginHandlers: RegisterHandlers = (ctx) => {
     }
     throw new Error('Claude Code has no such plugin installed on this host.')
   }
+  /** The folder and origin/version facts Claude Code keeps for a plugin across signed-in logins. */
+  const claudeInstall = async (pluginId: string) => {
+    const logins = await signedInClaudeLogins()
+    const list = logins.length ? logins : [claudeLogin()]
+    for (const login of list) {
+      const folder = await claudeCodeFolder(login.configDir, pluginId)
+      if (folder) return { folder, ...(await claudeCodeFacts(login.configDir, pluginId)) }
+    }
+    throw new Error('Claude Code has no such plugin installed on this host.')
+  }
+  /** Ramu's list, with the origin of each plugin Claude Code has read again, so one added earlier is labelled too. */
+  const installed = async () => {
+    const plugins = service().list()
+    if (!plugins.some((plugin) => plugin.claudeCodeId)) return plugins
+    const logins = await signedInClaudeLogins()
+    const list = logins.length ? logins : [claudeLogin()]
+    const maps = await Promise.all(list.map((login) => claudeCodeOrigins(login.configDir)))
+    return plugins.map((plugin) => {
+      if (!plugin.claudeCodeId) return plugin
+      for (const originOf of maps) {
+        const origin = originOf(plugin.claudeCodeId)
+        if (origin) return { ...plugin, origin }
+      }
+      return plugin
+    })
+  }
   const service = (): PluginService => {
     if (!ctx.plugins) throw new Error('Update this host for plugins')
     return ctx.plugins
@@ -102,7 +130,7 @@ export const registerPluginHandlers: RegisterHandlers = (ctx) => {
   }
   return {
     // `plugins.list` and `plugins.setEnabled` stay as released phones call them (an empty list, a connector's switch).
-    'plugins.installed': { args: z.tuple([]), run: () => service().list() },
+    'plugins.installed': { args: z.tuple([]), run: installed },
     'plugins.listings': {
       args: z.tuple([z.boolean().optional()]),
       run: (fresh?: boolean) => service().listings(fresh === true),
@@ -180,7 +208,7 @@ export const registerPluginHandlers: RegisterHandlers = (ctx) => {
         return plugins.reviewClaudeCode({
           id: pluginId,
           name: claudeCodeName(pluginId),
-          folder: await claudeFolder(pluginId),
+          ...(await claudeInstall(pluginId)),
         })
       },
     },
@@ -464,7 +492,13 @@ export const registerPluginHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id, z.boolean()]),
       run: (pluginId: string, on: boolean) => after(admin().setAutoUpdate(pluginId, on)),
     },
-    'plugins.checkUpdates': { args: z.tuple([]), run: async () => after(await admin().checkUpdates()) },
+    'plugins.checkUpdates': {
+      args: z.tuple([]),
+      run: async () => {
+        await admin().checkUpdates()
+        return after(await installed())
+      },
+    },
     // `ramu plugin dev <folder>`: links a folder on this host while building a plugin.
     'plugins.dev': {
       args: z.tuple([z.string().min(1).max(1000).refine(isAbsolute, 'An absolute folder on the host')]),

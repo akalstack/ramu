@@ -1,13 +1,8 @@
 import { useEffect, useState } from 'react'
 import { ACTING_KINDS, displayName, reviewKinds } from '@ramu/shared/browseCatalog'
 import { claudeCodeProviderNote, type ClaudeCodeBatchResult } from '@ramu/shared/claudeCodePlugins'
-import {
-  PERMISSION_LABEL,
-  TRUST_LABEL,
-  type InstalledPlugin,
-  type PermissionKind,
-  type PluginReview,
-} from '@ramu/shared/plugins'
+import { pluginLabel, secondQuestion, shownOrigin, versionChange } from '@ramu/shared/pluginOrigin'
+import { PERMISSION_LABEL, type InstalledPlugin, type PermissionKind, type PluginReview } from '@ramu/shared/plugins'
 import { canInstallFor, defaultPluginUse, installButtonLabel, type PluginUse } from '@ramu/shared/pluginUse'
 import type { PluginReviews, ReviewAsk } from '@ramu/shared/pluginReviews'
 import type { Project } from '@ramu/shared/types'
@@ -122,7 +117,6 @@ export function PluginReviewDialog({
       },
     )
   }
-
   const confirm = () => {
     if (!review) return
     if (showUsePicker && !allowed.ok) return
@@ -153,11 +147,19 @@ export function PluginReviewDialog({
     )
   }
 
-  if (asking && review)
+  // An older host says only that a Claude Code plugin is one; the row it was opened from knows its marketplace.
+  const origin = shownOrigin(review?.origin ?? ask.origin)
+  if (asking && review) {
+    const question = secondQuestion(review, origin)
+    const values = {
+      name: displayName(review.name),
+      author: review.author ?? t('its author'),
+      marketplace: origin?.kind === 'marketplace' ? origin.name : '',
+    }
     return (
       <Dialog
-        title={review.claudeCode ? t('Use a community plugin?') : t('Install a community plugin?')}
-        confirmLabel={review.claudeCode ? t('Install anyway') : t('Install anyway')}
+        title={t(question.title, values)}
+        confirmLabel={review.claudeCode ? t('Use anyway') : t('Install anyway')}
         danger
         initialFocus="cancel"
         busy={busy}
@@ -165,20 +167,10 @@ export function PluginReviewDialog({
         onConfirm={confirm}
         onCancel={() => setAsking(false)}
       >
-        <p className="m-0 text-control text-foreground">
-          {review.claudeCode
-            ? t(
-                'Nobody has reviewed {name}. It comes from a Claude Code marketplace and Ramu has not checked what it does. Its servers will run on this host for every provider you add it to. Use it only if you trust {author}.',
-                { name: displayName(review.name), author: review.author ?? t('its author') },
-              )
-            : t(
-                'Nobody has reviewed {name}. Its author signed it, but Ramu has not checked what it does. Install it only if you trust {author}.',
-                { name: displayName(review.name), author: review.author ?? t('its author') },
-              )}
-        </p>
+        <p className="m-0 text-control text-foreground">{t(question.text, values)}</p>
       </Dialog>
     )
-
+  }
   // What the list said stands until the review answers; from then on only the review's own words are shown.
   const known = review ?? ask
   const kind = !review
@@ -190,7 +182,15 @@ export function PluginReviewDialog({
         : review.claudeCode
           ? 'share'
           : 'install'
-  const fromVersion = review ? review.update?.fromVersion : ask.fromVersion
+  const source = review ? review.source : ask
+  const version = versionChange(
+    t,
+    review
+      ? { version: review.update?.fromVersion, commit: review.update?.fromCommit }
+      : { version: ask.fromVersion, commit: ask.fromCommit },
+    { version: known.version, commit: source.commit },
+  )
+  const label = known.trust && pluginLabel(known.trust, origin)
   const name = displayName(known.name)
   const confirmLabel = kind === 'update' ? t('Update') : showUsePicker ? installButtonLabel(use, kind, t) : t('Install')
   const disabledReason = !review
@@ -233,24 +233,13 @@ export function PluginReviewDialog({
           <ExtensionIcon name={known.name} size={44} />
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <div className="flex flex-wrap items-center gap-1.5">
-              {known.trust && <TrustBadge trust={known.trust} />}
+              {known.trust && <TrustBadge trust={known.trust} origin={origin} />}
               <span className="text-caption text-muted-foreground">
-                {[
-                  known.version &&
-                    (fromVersion
-                      ? t('{from} → {to}', { from: fromVersion, to: known.version })
-                      : t('Version {0}', { 0: known.version })),
-                  known.author,
-                  review?.license,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
+                {[version, known.author, review?.license].filter(Boolean).join(' · ')}
               </span>
             </div>
             {known.description && <p className="m-0 text-control text-foreground">{known.description}</p>}
-            {known.trust && (
-              <p className="m-0 text-caption text-muted-foreground">{t(TRUST_LABEL[known.trust].help)}</p>
-            )}
+            {label && <p className="m-0 text-caption text-muted-foreground">{t(label.help, label.values)}</p>}
           </div>
         </div>
 

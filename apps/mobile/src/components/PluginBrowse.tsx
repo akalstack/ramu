@@ -27,6 +27,7 @@ import {
   pluginRemoval,
   type PluginRemoval,
 } from '@ramu/shared/pluginRemoval'
+import { shownOrigin, type PluginOrigin } from '@ramu/shared/pluginOrigin'
 import { installAsk, PluginReviews, type ReviewAsk } from '@ramu/shared/pluginReviews'
 import { pluginUseOf, pluginUseSummary } from '@ramu/shared/pluginUse'
 import type { DirectorySkill, ManagedSkill, Project, SkillInstallPreview } from '@ramu/shared/types'
@@ -84,6 +85,7 @@ export function CatalogRow({
   description,
   meta,
   trust,
+  origin,
   muted,
   onPress,
   onPressIn,
@@ -95,6 +97,8 @@ export function CatalogRow({
   description: string
   meta?: string
   trust?: PluginListing['trust']
+  /** For one of Claude Code's plugins, in place of its trust. */
+  origin?: PluginOrigin | null
   muted?: boolean
   onPress?: () => void
   onPressIn?: () => void
@@ -135,7 +139,7 @@ export function CatalogRow({
                   {meta}
                 </T>
               ) : null}
-              {trust ? <TrustPill trust={trust} /> : null}
+              {trust ? <TrustPill trust={trust} origin={origin} /> : null}
             </View>
           ) : null}
         </View>
@@ -440,7 +444,8 @@ export function PluginBrowse({
             key={value}
             small
             label={say(BROWSE_KIND_LABEL[value])}
-            count={counts[value]}
+            // Not counted until the catalogue is read, rather than shown as none.
+            count={listings === null && (value === 'all' || value === 'plugin') ? undefined : counts[value]}
             selected={kind === value}
             onPress={() => filter(setKind, value)}
           />
@@ -531,6 +536,7 @@ export function PluginBrowse({
                 )}
                 meta={[entry.enabled ? '' : say('Off'), entry.update ? say('Update') : ''].filter(Boolean).join(' · ')}
                 trust={entry.trust}
+                origin={shownOrigin(entry.origin, entry.claudeCodeId)}
                 muted={!entry.enabled}
                 onPress={() => setOpen({ kind: 'plugin', id: entry.id })}
                 onMenu={installedMenu(entry)}
