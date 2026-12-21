@@ -9,7 +9,7 @@ import ts from 'typescript'
 const require = createRequire(import.meta.url)
 const palette = { run: 'run', need: 'need', needWash: 'needWash', bad: 'bad', ok: 'ok', text3: 'text3' }
 
-// Loads StatusGlyph with Reanimated and the theme stubbed, so each state's drawing and the ring's loop can be read.
+// Loads StatusGlyph with Reanimated and the theme stubbed, so each state's drawing and the dot's pulse can be read.
 function load({ reduced = false } = {}) {
   const loops = []
   const transpile = (file) =>
@@ -31,20 +31,18 @@ function load({ reduced = false } = {}) {
         'react-native-reanimated': {
           __esModule: true,
           default: { View: 'ReanimatedView' },
-          Easing: { linear: 'linear', ease: 'ease', inOut: (curve) => curve },
           useAnimatedStyle: (style) => style(),
-          withRepeat: (value) => value,
-          withTiming: (value) => value,
         },
         'react-native-svg': { __esModule: true, default: 'Svg', Circle: 'Circle', Path: 'Path' },
         '../i18n': { useSay: () => (text) => `id:${text}` },
         '../runtime/motionPhysics': physics.exports,
         '../theme': { useTheme: () => ({ c: palette }) },
         './Motion': {
-          useReducedMotion: () => reduced,
-          sharedLoop: () => ({ value: { value: 0.25 }, useRunning: (active) => active && loops.push(true) }),
+          usePulse: (active) => {
+            if (active && !reduced) loops.push(true)
+            return { clock: { value: 0.25 }, moving: active && !reduced }
+          },
         },
-        './screenCovered': { useScreenCovered: () => false },
         'react/jsx-runtime': require('react/jsx-runtime'),
       })[id] ?? {},
   })

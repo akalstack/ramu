@@ -5,7 +5,7 @@ import { PULSE } from '@ramu/shared/tokens'
 import { WorkingText } from '../src/views/agent/components/WorkingText'
 
 const at = (now: number, label: string) => {
-  vi.spyOn(performance, 'now').mockReturnValue(now)
+  vi.spyOn(Date, 'now').mockReturnValue(now)
   const html = renderToStaticMarkup(createElement(WorkingText, null, label))
   return [...html.matchAll(/animation:([^;"]+)/g)].map((match) => match[1]!.trim())
 }
