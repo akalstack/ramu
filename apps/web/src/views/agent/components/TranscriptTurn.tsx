@@ -94,6 +94,13 @@ function TranscriptBlock({
             task={b.event}
             live={ctx.live}
             onOpen={() => ctx.onOpenAgent(b.event.kind === 'agent' ? b.event.agentId : null)}
+            onOpenNewTab={
+              ctx.onOpenAgentInNewTab
+                ? () => {
+                    if (b.event.kind === 'agent') ctx.onOpenAgentInNewTab?.(b.event.agentId)
+                  }
+                : undefined
+            }
             onStop={ctx.onStopTask}
             readOnly={ctx.readOnly}
           />
@@ -260,6 +267,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
             tasks={item.map(agentOf)}
             live={ctx.live}
             onOpen={ctx.onOpenAgent}
+            onOpenNewTab={ctx.onOpenAgentInNewTab}
             onStop={ctx.onStopTask}
             readOnly={ctx.readOnly}
           />

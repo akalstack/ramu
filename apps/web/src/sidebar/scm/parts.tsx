@@ -1,16 +1,11 @@
 import type { ReactNode } from 'react'
 import { ChevronRight } from '@/icons'
+import { CountBadge } from '@/components/count-badge'
 import { Button } from '@/components/desktop-button'
-import { CARET, GROUP_TOGGLE, ICON_BUTTON, SCM_COUNT, SUB_TITLE } from './classes'
+import { CARET, GROUP_TOGGLE, ICON_BUTTON, SUB_TITLE } from './classes'
 
 export function Caret({ open }: { open: boolean }) {
   return <ChevronRight size={13} className={open ? `${CARET} open` : CARET} />
-}
-
-/** A group's count; `need` draws it as the amber needs-you badge, which then stands alone with no other count. */
-export function ScmCount({ tone = 'plain', children }: { tone?: 'plain' | 'need'; children: ReactNode }) {
-  // The section's own count colours are more specific, so the amber ones must win outright.
-  return <span className={tone === 'need' ? `${SCM_COUNT} bg-fill! text-need!` : SCM_COUNT}>{children}</span>
 }
 
 /**
@@ -48,7 +43,7 @@ export function ChangeGroupHeader({
       <Button variant="tree" className={GROUP_TOGGLE} aria-expanded={open} onClick={onToggle}>
         <Caret open={open} />
         <span className="min-w-0 truncate">{label}</span>
-        {!!count && <ScmCount tone={tone}>{count}</ScmCount>}
+        <CountBadge count={count} need={tone === 'need'} className="ml-auto" />
       </Button>
       {children}
       {!!count && showAction && (

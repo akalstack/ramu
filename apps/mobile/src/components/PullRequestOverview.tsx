@@ -26,7 +26,7 @@ import { copyText } from '../runtime/feedback'
 import { diffCount } from '../runtime/pullRequestList'
 import { font, radius, space, useTheme } from '../theme'
 import { ago, useSay } from '../i18n'
-import { Card, Divider, T, paletteTone, iconRowDivider } from './ui'
+import { Card, Divider, Pill, T, paletteTone, iconRowDivider } from './ui'
 import { StateBadge } from './PullRequestParts'
 import { PullRequestOwners } from './PullRequestOwners'
 import { Glass } from './Glass'
@@ -142,23 +142,9 @@ export function PullRequestHeadline({
             </T>
           </>
         ) : null}
-        {/* The app's chip look (a quiet fill, no edge), each kept to the line so a long label cannot run off it. */}
+        {/* The app's one badge, each kept to the line so a long label cannot run off it. */}
         {pr.labels?.map((label) => (
-          <View
-            key={label}
-            style={{
-              maxWidth: '100%',
-              flexShrink: 1,
-              paddingHorizontal: 6,
-              paddingVertical: 1,
-              borderRadius: radius.chip,
-              backgroundColor: c.fill,
-            }}
-          >
-            <T size={font.micro} weight="500" tone="text2" numberOfLines={1}>
-              {label}
-            </T>
-          </View>
+          <Pill key={label}>{label}</Pill>
         ))}
       </View>
     </View>

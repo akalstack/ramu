@@ -68,6 +68,7 @@ beforeEach(async () => {
     get: (id: string) => sessions.get(id)!,
     providerWait: (id: string) => (id === 'child' ? wait : null),
     autoResumeOf: () => autoResume,
+    nextRoute: async () => ({ state: 'stays', noFallback: 'signed-out' }),
     isRecoveryPending: () => false,
     hasBlockingQuestions: () => false,
     openQuestions: () => Array.from({ length: questions }),
@@ -215,6 +216,8 @@ describe('a started thread at a usage limit', () => {
     expect(sent).toHaveLength(1)
     expect(sent[0]!.from).toMatchObject({ title: '{0} is waiting at a usage limit' })
     expect(sent[0]!.text).toContain('usage-limited')
+    // The reason the person's screen gives, so the agent does not make up one of its own.
+    expect(sent[0]!.text).toContain('The fallback login is signed out.')
     record({ kind: 'text', text: 'Usage limit reached.' })
     hold(180)
     await pass(120)

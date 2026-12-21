@@ -46,19 +46,24 @@ export function AccountRows({
   if (!selected) return null
   // Several logins are on, so each has a name here: the label, the email or its place.
   const name = (id: string) => label(provider, id, logins[id]) ?? providerName(provider)
-  const options = order.map((id) => (
-    <SheetOption
-      key={id}
-      // No provider gives a picture of its login, so each shows its initial in its own color.
-      leading={<LoginBadge badge={loginBadge(config, provider, id, logins[id], shown)} size={28} />}
-      title={name(id)}
-      help={loginUsageLine(loginUsage(readings, provider, id, model), store.language)}
-      selected={id === selected}
-      onPress={() => {
-        if (id !== selected) onPick(id)
-      }}
-    />
-  ))
+  // The logins at their limit come last, as on the desktop.
+  const limited = (id: string) => Number(!!loginUsage(readings, provider, id, model)?.limited)
+  const options = order
+    .slice()
+    .sort((a, b) => limited(a) - limited(b))
+    .map((id) => (
+      <SheetOption
+        key={id}
+        // No provider gives a picture of its login, so each shows its initial in its own color.
+        leading={<LoginBadge badge={loginBadge(config, provider, id, logins[id], shown)} size={28} />}
+        title={name(id)}
+        help={loginUsageLine(loginUsage(readings, provider, id, model), store.language)}
+        selected={id === selected}
+        onPress={() => {
+          if (id !== selected) onPick(id)
+        }}
+      />
+    ))
   return (
     <SheetGroup
       title={say('{0} account', { '0': providerName(provider) })}

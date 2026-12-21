@@ -44,6 +44,7 @@ export function AgentGroup({
   tasks,
   live,
   onOpen,
+  onOpenNewTab,
   onStop,
   readOnly = false,
   memoryKey,
@@ -51,6 +52,7 @@ export function AgentGroup({
   tasks: AgentTask[]
   live: boolean
   onOpen: (agentId: string) => void
+  onOpenNewTab?: (agentId: string) => void
   readOnly?: boolean
   onStop: (task: AgentTask) => void
   /** Names this group within the app's run, to remember whether the person opened it. */
@@ -128,6 +130,7 @@ export function AgentGroup({
               task={task}
               live={live}
               onOpen={() => onOpen(task.agentId)}
+              onOpenNewTab={onOpenNewTab ? () => onOpenNewTab(task.agentId) : undefined}
               onStop={onStop}
               readOnly={readOnly}
               showModel={!sharedModel}

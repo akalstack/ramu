@@ -43,6 +43,7 @@ import {
   reportPullRequests,
 } from '@ramu/shared/chat/threadReport'
 import { pullRequestRepo, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
+import { startLimitWords, startMoveWords } from './LimitMoves'
 import { cardAgent, leadProvider, startedView } from '@ramu/shared/chat/threadCard'
 import { reportHeading, startedHeading, threadPlace } from '@ramu/shared/chat/threadRow'
 import { cn } from 'cn'
@@ -251,6 +252,12 @@ function StartedRow({ thread, review, shrunk }: { thread: StartedThread; review:
   const [open, setOpen] = useState(false)
   const task = thread.taskId && !thread.host ? ws.tasks.find((each) => each.id === thread.taskId) : undefined
   const view = startedView(thread, task, task?.goalState, t)
+  // A limit that keeps it from starting says more than the line it waits in, and one that moved it says where to.
+  const reason = task?.startLimit ? startLimitWords(task.startLimit) : view.reason
+  const moved =
+    task?.startMove && view.ongoing
+      ? startMoveWords(task.startMove, labelAccount(task.startMove.to.provider, task.startMove.to.accountId))
+      : null
   const routing = thread.routing
     ? [
         thread.routing.model,
@@ -290,7 +297,7 @@ function StartedRow({ thread, review, shrunk }: { thread: StartedThread; review:
   })
   const reporting = !!task && !viewOnly && !!parentThreadId(task)
   const reasonTone = view.phase === 'failed' ? 'text-bad' : view.phase === 'needs-you' ? 'text-need' : 'text-soft'
-  const expandable = !!view.detail || (view.reason?.length ?? 0) > LONG_REASON
+  const expandable = !!view.detail || (reason?.length ?? 0) > LONG_REASON
   const prs = reportPullRequests(task)
   return (
     <div className="group/started rounded-(--radius-s) hover:bg-hover" title={routing || undefined}>
@@ -319,7 +326,12 @@ function StartedRow({ thread, review, shrunk }: { thread: StartedThread; review:
             {task && !parentThreadId(task) && (
               <span className="text-caption text-muted-foreground">{t("Doesn't report back")}</span>
             )}
-            {view.reason &&
+            {moved && (
+              <span className="text-caption text-soft [overflow-wrap:anywhere]" data-started-moved="">
+                {moved}
+              </span>
+            )}
+            {reason &&
               (expandable ? (
                 <Button
                   variant="link"
@@ -331,7 +343,7 @@ function StartedRow({ thread, review, shrunk }: { thread: StartedThread; review:
                   onClick={() => setOpen(!open)}
                   data-started-reason=""
                 >
-                  <span className={cn('min-w-0 [overflow-wrap:anywhere]', !open && 'line-clamp-2')}>{view.reason}</span>
+                  <span className={cn('min-w-0 [overflow-wrap:anywhere]', !open && 'line-clamp-2')}>{reason}</span>
                   <ChevronDown
                     size={12}
                     className={cn('mt-0.5 flex-none transition-transform', open && 'rotate-180')}
@@ -340,7 +352,7 @@ function StartedRow({ thread, review, shrunk }: { thread: StartedThread; review:
                 </Button>
               ) : (
                 <span className={cn('text-caption [overflow-wrap:anywhere]', reasonTone)} data-started-reason="">
-                  {view.reason}
+                  {reason}
                 </span>
               ))}
             {open && view.detail && (

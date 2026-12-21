@@ -43,6 +43,7 @@ import { providerAdapter } from '../src/providers/adapters'
 import { threadStarter } from '@ramu/shared/workThreads'
 import { WorkCards } from '../src/background/workCards'
 import { AdmissionQueue } from '../src/background/admission'
+import { configureProviderBinaries } from '../src/providers/providerBinaries'
 import { isInAppChat, markConversationThread, markInAppChat, openInAppChats } from '../src/workspace/channelThreads'
 import { continuedFrom } from '@ramu/shared/continuation'
 import { transcriptOf } from '../src/agent/handoff'
@@ -310,6 +311,11 @@ beforeEach(async () => {
     providerWait: () => null,
     autoResumeOf: () => true,
     getGoal: (id: string) => sessionGoals.get(id) ?? null,
+    closeGoalForDone: vi.fn((id: string) => {
+      const goal = sessionGoals.get(id) as { status: string } | undefined
+      if (goal && goal.status !== 'completed')
+        sessionGoals.set(id, { ...goal, status: 'paused', pausedBy: 'user', closed: { at: 1, verified: false } })
+    }),
     controlGoal: vi.fn((id: string, _action: string, by?: ChatGoal['resumedBy']) => {
       sessionGoals.set(id, { ...(sessionGoals.get(id) as ChatGoal), status: 'active', resumedBy: by })
     }),
@@ -753,6 +759,31 @@ describe('waiting for room', () => {
     expect(service.startParked(id, 'again')).toBeNull()
     admission.stop()
   })
+})
+
+it('starts on the next login that is on when its own was turned off while it waited', async () => {
+  const admission = new AdmissionQueue({
+    pressure: () => ({ memory: true, cpu: false }),
+    running: () => 0,
+    limit: () => 4,
+  })
+  service.admission = admission
+  await callerIn(api)
+  const id = (await tools('caller').call('thread_start', { threads: [{ prompt: 'Write payment tests' }] })).started[0]
+    .threadId as string
+  service.editParked(id, { settings: { ...service.parked(id)!.settings, provider: 'codex', accountId: 'work' } }, true)
+  const work = (enabled: boolean) =>
+    configureProviderBinaries({
+      codex: { binary: '', accountId: 'default', accounts: [{ id: 'work', name: 'Work', enabled }] },
+    })
+  try {
+    work(false)
+    const session = await service.startParked(id, '')
+    expect(session!.settings).toMatchObject({ provider: 'codex', accountId: 'default' })
+  } finally {
+    configureProviderBinaries({})
+    admission.stop()
+  }
 })
 
 describe('starts the person asked for', () => {
@@ -2972,9 +3003,90 @@ describe('thread_done and thread_unarchive', () => {
     expect(ws.getTask(other.id).doneAt).toBeFalsy()
   })
 
+  it('marks a thread done at once with force when only a stuck wish or a blocked goal is left', async () => {
+    const { other } = await ramuChat()
+    sessions.get('other')!.state = 'running'
+    await tools('chat').call('thread_done', { threadId: other.id })
+    // Its turn ended but a goal check kept it "running": the wish does not stop a forced Mark done.
+    sessions.get('other')!.state = 'idle'
+    sessionGoals.set('other', { id: 'g', status: 'active', objective: 'Ship', createdAt: 1 })
+    expect(await tools('chat').call('thread_done', { threadId: other.id })).toMatchObject({ marking: true })
+    expect(await tools('chat').call('thread_done', { threadId: other.id, force: true })).toMatchObject({ done: true })
+    expect(ws.getTask(other.id).doneAt).toBeTruthy()
+
+    // A goal that is only blocked asks nothing of the person, so it is no reason to wait.
+    await tools('chat').call('thread_reopen', { threadId: other.id })
+    sessionGoals.set('other', { id: 'g', status: 'blocked', objective: 'Ship', createdAt: 1 })
+    expect(await tools('chat').call('thread_done', { threadId: other.id, force: true })).toMatchObject({ done: true })
+    expect(ws.getTask(other.id).doneAt).toBeTruthy()
+  })
+
+  it('closes the goal when a thread calls thread_done, so a goal check starts no turn and the thread lands in Done', async () => {
+    await callerIn(api)
+    approvals.push(true)
+    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
+    const started = out.started[0].threadId as string
+    sessionGoals.set('started-1', { id: 'g', status: 'active', objective: 'Migrate', createdAt: 1 })
+    sessions.get('started-1')!.state = 'running'
+    await tools('started-1').call('thread_done', {})
+    expect(sessionGoals.get('started-1')).toMatchObject({ status: 'paused', closed: expect.anything() })
+    sessions.get('started-1')!.state = 'idle'
+    said('started-1', 1, 'text', 'Migration written.')
+    await service.tick()
+    await service.tick()
+    expect(ws.getTask(started).doneAt).toBeTruthy()
+    expect(service.cancelDone(started)).toBe(false)
+  })
+
+  describe('a merged pull request', () => {
+    const merged = { number: 12, title: 'Migrate', url: 'https://github.com/o/r/pull/12', baseBranch: 'main' }
+    const finished = async () => {
+      await callerIn(api)
+      approvals.push(true)
+      const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
+      sessions.get('started-1')!.state = 'idle'
+      said('started-1', 1, 'text', 'Migration written.')
+      return out.started[0].threadId as string
+    }
+
+    it('marks an idle thread done and tells whoever started it, without waking the thread', async () => {
+      const started = await finished()
+      sessionGoals.set('started-1', { id: 'g', status: 'active', objective: 'Migrate', createdAt: 1 })
+      const before = submitted.length
+      expect(await service.idleAfterMerge('started-1')).toBe(true)
+      await service.doneAfterMerge('started-1', merged)
+      expect(ws.getTask(started).doneAt).toBeTruthy()
+      expect(doneCards.at(-1)).toMatchObject({ taskId: started, reason: 'delivered' })
+      await service.tick()
+      await service.tick()
+      expect(submitted.filter((entry) => entry.id === 'started-1')).toEqual([])
+      const report = submitted.slice(before).find((entry) => entry.id === 'caller')
+      expect(report?.text).toContain('Pull request #12')
+      expect(report?.text).toContain('was merged into main')
+    })
+
+    it('leaves a thread with a queued message, a question or running work to be woken', async () => {
+      await finished()
+      waiting.set('started-1', [{ id: 'm', text: 'One more thing' }] as never)
+      expect(await service.idleAfterMerge('started-1')).toBe(false)
+      waiting.delete('started-1')
+      openQuestions.set('started-1', [{ id: 'q', questions: [] }])
+      expect(await service.idleAfterMerge('started-1')).toBe(false)
+      openQuestions.delete('started-1')
+      doneImpact = { ...doneImpact, servers: 1 }
+      expect(await service.idleAfterMerge('started-1')).toBe(false)
+      doneImpact = { ...doneImpact, servers: 0 }
+      sessions.get('started-1')!.state = 'running'
+      expect(await service.idleAfterMerge('started-1')).toBe(false)
+      sessions.get('started-1')!.state = 'idle'
+      expect(await service.idleAfterMerge('started-1')).toBe(true)
+    })
+  })
+
   it('leaves a thread waiting for the person open until it is answered, and refuses one this thread did not start', async () => {
     const { other } = await ramuChat()
     sessions.get('other')!.state = 'needs-input'
+    openQuestions.set('other', [{ id: 'q', questions: [] }])
     // Even force does not take what the person was asked away from them.
     expect(await tools('chat').call('thread_done', { threadId: other.id, force: true })).toMatchObject({
       marking: true,
@@ -2983,6 +3095,7 @@ describe('thread_done and thread_unarchive', () => {
     })
     expect(ws.getTask(other.id).doneAt).toBeFalsy()
     service.cancelDone(other.id)
+    openQuestions.delete('other')
     sessions.get('other')!.state = 'idle'
     await callerIn(web)
     await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
@@ -5202,6 +5315,26 @@ describe('thread_start login selection', () => {
     // Picked while the chat's turn runs: it counts at once, though that turn ends on the earlier login.
     heldSettings.set('caller', { ...sessions.get('caller')!.settings, accountId: 'default' })
     expect(await start('Add the dueDate badge')).toMatchObject({ accountId: 'default' })
+  })
+
+  it.each([
+    ['account', { accountId: 'work' }],
+    ['model', { model: 'sonnet', effort: 'medium' }],
+    ['provider', { provider: 'codex', model: 'gpt-5.5', effort: 'low', accountId: 'codex-work' }],
+  ] as const)('later threads follow a change of %s, made at rest or while a turn runs', async (_kind, change) => {
+    await callerIn(api)
+    ws.setAppState('app-preferences', { providerBinaries })
+    const now = service.currentSettings(sessions.get('caller')!)
+    const next = { ...now, ...change } as AgentSettings
+    // Waiting for the turn to end.
+    heldSettings.set('caller', next)
+    expect(service.currentSettings(sessions.get('caller')!)).toEqual({ ...next, serviceTier: 'standard' })
+    // Applied, by the person or by a limit.
+    heldSettings.delete('caller')
+    sessions.set('caller', { ...sessions.get('caller')!, provider: next.provider, settings: next })
+    expect(service.currentSettings(sessions.get('caller')!)).toEqual(next)
+    const started = await start('Add the dueDate column', { model: next.provider === 'codex' ? 'gpt-5.5' : 'opus' })
+    expect(started).toMatchObject({ provider: next.provider, accountId: next.accountId })
   })
 
   it('marks a login the agent named that is not the chat’s own, so the card shows it', async () => {

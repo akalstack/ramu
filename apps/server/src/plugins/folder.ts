@@ -391,6 +391,25 @@ export const contentsPermissions = (contents: Pick<PluginContents, 'extension' |
     mcpServers: contents.mcpServers,
   }) satisfies PluginPermissions
 
+/** How many programs a folder holds, in any place; null when it has links, a repository or too many files. */
+export async function programsIn(dir: string): Promise<number | null> {
+  let programs = 0,
+    files = 0
+  const walk = async (folder: string): Promise<boolean> => {
+    for (const entry of await readdir(folder, { withFileTypes: true })) {
+      const path = join(folder, entry.name)
+      if (entry.isDirectory()) {
+        if (entry.name === '.git' || !(await walk(path))) return false
+        continue
+      }
+      if (!entry.isFile() || ++files > FILE_COUNT) return false
+      if (isSkillScript(relative(dir, path).split('\\').join('/'), (await lstat(path)).mode)) programs++
+    }
+    return true
+  }
+  return (await walk(dir)) ? programs : null
+}
+
 /** The paths of a plugin skill's programs, in a stable order. */
 export const skillScripts = (skill: PluginSkill) =>
   Object.keys(skill.files)

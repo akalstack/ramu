@@ -15,6 +15,13 @@ vi.mock('react', async (original) => {
   }
 })
 vi.mock('../src/ipc', () => ({ ramu: {}, invoke: vi.fn(), copyText: vi.fn() }))
+vi.mock('../src/settings/Usage', () => ({ windowLabel: () => '5-hour' }))
+vi.mock('../src/models/ModelSets', () => ({
+  useModelSets: () => ({ catalogs: [] }),
+  modelDisplayName: (id: string) => id,
+}))
+vi.mock('@/components/app-toaster', () => ({ notify: { add: vi.fn() } }))
+vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/chat/MarkdownText', () => ({
   MarkdownText: ({ children }: { children: string }) => createElement('p', null, children),
 }))
@@ -324,4 +331,20 @@ it('draws the report as the started card does: a heading line, then the shared r
   const landed = render({ ...finished, delivery: 'landed', landed: 'origin/main', pushed: true })
   expect(landed).toContain('Merged into main')
   expect(landed).not.toMatch(/data-thread-place[^>]*>.*ramu\/group-the-sidebar/)
+})
+
+it('keeps one neutral card surface across report states, with no coloured edge', () => {
+  const settled = [
+    render({ ...finished, outcome: 'needs-input', detail: 'Which endpoint?' }),
+    render({ ...finished, outcome: 'failed' }),
+    render({ ...finished, outcome: 'interrupted' }),
+    render(finished),
+  ]
+  ui.tasks = [sidebar({ status: 'running', executionState: 'running', lifecycle: undefined })]
+  settled.push(render({ ...finished, outcome: 'needs-input' }))
+  for (const html of settled) {
+    const card = html.match(/<section[^>]*>/)![0]
+    expect(card).toContain('rounded-(--radius-m) bg-fill text-control')
+    expect(card).not.toMatch(/inset_2px|need-wash|accent-wash/)
+  }
 })

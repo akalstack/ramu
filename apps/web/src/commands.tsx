@@ -298,10 +298,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       category: t('Thread'),
       keys: 'mod+alt+a',
       run: () => window.dispatchEvent(new CustomEvent('ramu:chat-panel', { detail: { panel: 'agents' } })),
-      when: () =>
-        [...document.querySelectorAll('.agent-view[data-chat-visible] .agents-chip[aria-pressed]')].some((el) =>
-          el.checkVisibility(),
-        ),
+      when: () => hasVisibleChat(),
     },
     {
       id: 'term.toggle',

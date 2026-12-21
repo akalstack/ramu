@@ -1,20 +1,29 @@
-import { useState } from 'react'
-import { Alert, View } from 'react-native'
+import { useEffect, useState } from 'react'
+import { useWindowDimensions, View } from 'react-native'
 import { ACTING_KINDS, displayName, installedParts, reviewKinds } from '@ramu/shared/browseCatalog'
+import {
+  pluginLabel,
+  secondQuestion,
+  shownOrigin,
+  updateReadyText,
+  versionChange,
+  versionText,
+  type PluginOrigin,
+} from '@ramu/shared/pluginOrigin'
 import {
   PERMISSION_LABEL,
   pluginAppliesIn,
-  TRUST_LABEL,
   type InstalledPlugin,
   type PluginListing,
   type PluginReview,
 } from '@ramu/shared/plugins'
+import { listedParts, updateAsk, type PluginReviews, type ReviewAsk } from '@ramu/shared/pluginReviews'
 import { providerName } from '@ramu/shared/providers/providers'
 import type { Project } from '@ramu/shared/types'
 import { useSay } from '../i18n'
 import { messageOf } from '../runtime/customize'
 import { useStore } from '../runtime/store'
-import { font, space } from '../theme'
+import { font, sheetLayout, space } from '../theme'
 import { ExtensionIcon } from './ExtensionIcon'
 import { LoadingLine } from './LoadingLine'
 import { ActionError } from './Screen'
@@ -27,11 +36,15 @@ import { Button, Card, Row, SectionLabel, T, Toggle } from './ui'
 function PluginHeader({
   name,
   trust,
+  origin,
   facts,
   description,
 }: {
   name: string
-  trust: InstalledPlugin['trust']
+  /** Null while only its name is known. */
+  trust: InstalledPlugin['trust'] | null
+  /** For one of Claude Code's plugins, in place of its trust. */
+  origin?: PluginOrigin | null
   facts: (string | null)[]
   description: string
 }) {
@@ -40,7 +53,7 @@ function PluginHeader({
       <View style={{ flexDirection: 'row', gap: space.m }}>
         <ExtensionIcon name={name} size={44} />
         <View style={{ flex: 1, gap: 4, alignItems: 'flex-start' }}>
-          <TrustPill trust={trust} />
+          {trust ? <TrustPill trust={trust} origin={origin} /> : null}
           <T size={font.caption} tone="text2">
             {facts.filter(Boolean).join(' · ')}
           </T>
@@ -62,28 +75,62 @@ function SourceLine({ text }: { text: string }) {
 const sourceOf = (source: InstalledPlugin['source']) =>
   source.commit ? `${source.location} @ ${source.commit.slice(0, 12)}` : source.location
 
+/** The review an open sheet shows: the one already read at once, else the read it waits for, and why that failed. */
+function useReview(reviews: PluginReviews, ask: ReviewAsk) {
+  const [review, setReview] = useState(() => reviews.peek(ask))
+  const [failed, setFailed] = useState('')
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    let open = true
+    reviews.read(ask).then(
+      (next) => open && setReview(next),
+      (reason: unknown) => open && setFailed(messageOf(reason)),
+    )
+    return () => {
+      open = false
+    }
+  }, [reviews, ask, attempt])
+  const again = () => {
+    setFailed('')
+    setAttempt((count) => count + 1)
+  }
+  return { review, failed, again }
+}
+
+/** The sheet's own title and padding, beside the body it holds. */
+const SHEET_TITLE = 72
+/** The place kept for the source line, three lines of it, so what follows stays put when it comes in. */
+const SOURCE_HEIGHT = 42
+
 /**
  * The permission screen before a plugin is installed, or before an update that changes what it may do: who vouches for
  * it, where it comes from, and kind by kind what it adds. A community plugin asks once more before anything is written.
+ * It opens at once on what the list knows; confirming waits until the permissions of the exact commit are on the screen.
  */
 export function PluginReviewBody({
   hostId,
-  review,
+  ask,
+  reviews,
   onDone,
 }: {
   hostId: string
-  review: PluginReview
+  ask: ReviewAsk
+  reviews: PluginReviews
   onDone: (plugin: InstalledPlugin) => void
 }) {
   const say = useSay()
   const store = useStore()
+  const window = useWindowDimensions()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [asking, setAsking] = useState(false)
+  const { review, failed, again } = useReview(reviews, ask)
   const confirm = () => {
+    if (!review) return
     if (review.extraConfirm && !asking) return setAsking(true)
     setBusy(true)
     setError('')
+    reviews.used(ask)
     void store
       .invoke(hostId, 'plugins.confirm', review.id, review.extraConfirm ? { community: true } : undefined)
       .then(onDone, (reason: unknown) => {
@@ -91,25 +138,126 @@ export function PluginReviewBody({
         setError(messageOf(reason))
       })
   }
+  // What the list said stands until the review answers; from then on only the review's own words are shown.
+  const known = review ?? ask
+  const kind = !review ? ask.kind : review.update ? 'update' : review.claudeCode ? 'share' : 'install'
+  // An older host says only that a Claude Code plugin is one; the row it was opened from knows its marketplace.
+  const origin = shownOrigin(review?.origin ?? ask.origin)
+  const label = known.trust && pluginLabel(known.trust, origin)
+  const source = review ? review.source : ask
+  const version = versionChange(
+    say,
+    review
+      ? { version: review.update?.fromVersion, commit: review.update?.fromCommit }
+      : { version: ask.fromVersion, commit: ask.fromCommit },
+    { version: known.version, commit: source.commit },
+  )
+  return (
+    // Opens as tall as a sheet gets, so it does not grow under the thumb when the permissions come in.
+    <View
+      style={{
+        minHeight: window.height * sheetLayout.maxHeightRatio - SHEET_TITLE,
+        paddingBottom: space.l,
+        gap: space.m,
+      }}
+    >
+      <PluginHeader
+        name={known.name}
+        trust={known.trust}
+        origin={origin}
+        facts={[version, known.author, review?.license ?? null]}
+        description={known.description}
+      />
+      {label ? (
+        <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l }}>
+          {say(label.help, label.values)}
+        </T>
+      ) : null}
+      {review ? <Permissions review={review} /> : <Waiting ask={ask} failed={failed} onAgain={again} />}
+      <View style={{ flexGrow: 1 }} />
+      <View style={{ paddingHorizontal: space.l, gap: space.m }}>
+        {asking && review ? (
+          <T tone="need" accessibilityRole="alert">
+            {say(secondQuestion(review, origin).text, {
+              name: displayName(review.name),
+              author: review.author ?? say('its author'),
+              marketplace: origin?.kind === 'marketplace' ? origin.name : '',
+            })}
+          </T>
+        ) : null}
+        {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
+        {review ? null : (
+          <T size={font.caption} tone="text2">
+            {say('You can continue once its permissions are shown.')}
+          </T>
+        )}
+        <Button
+          size="lg"
+          kind={asking ? 'destructive' : 'primary'}
+          title={
+            asking
+              ? kind === 'share'
+                ? say('Use anyway')
+                : say('Install anyway')
+              : kind === 'update'
+                ? say('Update')
+                : kind === 'share'
+                  ? say('Use on other providers')
+                  : say('Install')
+          }
+          busy={busy}
+          disabled={!review}
+          onPress={confirm}
+        />
+      </View>
+    </View>
+  )
+}
+
+/** Where the permissions come in: what the plugin's entry says it adds, with the read's progress or why it failed. */
+function Waiting({ ask, failed, onAgain }: { ask: ReviewAsk; failed: string; onAgain: () => void }) {
+  const say = useSay()
+  return (
+    <>
+      <View style={{ height: SOURCE_HEIGHT }} />
+      <View>
+        <SectionLabel>{ask.kind === 'update' ? say('What changes') : say('What it adds and may do')}</SectionLabel>
+        {failed ? (
+          <View style={{ paddingHorizontal: space.l, gap: space.s, alignItems: 'flex-start' }}>
+            <ActionError size={font.caption}>{failed}</ActionError>
+            <Button kind="secondary" size="sm" title={say('Try again')} onPress={onAgain} />
+          </View>
+        ) : (
+          <View style={{ minHeight: 40 }}>
+            <LoadingLine label={say('Reading its permissions…')} />
+          </View>
+        )}
+      </View>
+      {ask.kind !== 'update' && ask.adds.length ? <PartRows parts={ask.adds} /> : null}
+    </>
+  )
+}
+
+function PartRows({ title, parts }: { title?: string; parts: ReviewAsk['adds'] }) {
+  const say = useSay()
+  return (
+    <SheetGroup title={title}>
+      {parts.map((part) => (
+        <Row key={`${part.kind}:${part.name}`} style={{ paddingVertical: space.s }}>
+          <RowLabel title={part.name} help={say(part.kind)} />
+        </Row>
+      ))}
+    </SheetGroup>
+  )
+}
+
+/** Where a reviewed plugin comes from and, kind by kind, what it may do. */
+function Permissions({ review }: { review: PluginReview }) {
+  const say = useSay()
   const { update } = review
   const kinds = reviewKinds(review)
   return (
-    <View style={{ paddingBottom: space.l, gap: space.m }}>
-      <PluginHeader
-        name={review.name}
-        trust={review.trust}
-        facts={[
-          update
-            ? say('{from} → {to}', { from: update.fromVersion, to: review.version })
-            : say('Version {0}', { 0: review.version }),
-          review.author,
-          review.license,
-        ]}
-        description={review.description}
-      />
-      <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l }}>
-        {say(TRUST_LABEL[review.trust].help)}
-      </T>
+    <>
       <SourceLine
         text={[
           sourceOf(review.source),
@@ -189,39 +337,8 @@ export function PluginReviewBody({
         <T size={font.caption} tone="text2">
           {say('Its tools still ask before they run, as any connector or server does, until you let them.')}
         </T>
-        {asking ? (
-          <T tone="need" accessibilityRole="alert">
-            {review.claudeCode
-              ? say(
-                  'Nobody has reviewed {name}. It comes from a Claude Code marketplace and Ramu has not checked what it does. Its servers will run on this host for every provider you add it to. Use it only if you trust {author}.',
-                  { name: displayName(review.name), author: review.author ?? say('its author') },
-                )
-              : say(
-                  'Nobody has reviewed {name}. Its author signed it, but Ramu has not checked what it does. Install it only if you trust {author}.',
-                  { name: displayName(review.name), author: review.author ?? say('its author') },
-                )}
-          </T>
-        ) : null}
-        {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
-        <Button
-          size="lg"
-          kind={asking ? 'destructive' : 'primary'}
-          title={
-            asking
-              ? review.claudeCode
-                ? say('Use anyway')
-                : say('Install anyway')
-              : update
-                ? say('Update')
-                : review.claudeCode
-                  ? say('Use on other providers')
-                  : say('Install')
-          }
-          busy={busy}
-          onPress={confirm}
-        />
       </View>
-    </View>
+    </>
   )
 }
 
@@ -236,14 +353,16 @@ export function PluginDetailBody({
   canAdminister,
   onChanged,
   onReview,
+  onRemove,
 }: {
   hostId: string
   plugin: InstalledPlugin
   projects: readonly Project[]
   canAdminister: boolean
-  /** Null once it is uninstalled. */
-  onChanged: (plugin: InstalledPlugin | null) => void
-  onReview: (review: PluginReview) => void
+  onChanged: (plugin: InstalledPlugin) => void
+  onReview: (ask: ReviewAsk) => void
+  /** The confirmation that names what removing it takes out. */
+  onRemove: () => void
 }) {
   const say = useSay()
   const store = useStore()
@@ -264,31 +383,14 @@ export function PluginDetailBody({
     )
   }
   const frozen = !canAdminister || busy !== null
-  const uninstall = () =>
-    Alert.alert(
-      say('Uninstall {name}?', { name: displayName(plugin.name) }),
-      say('Its connectors, skills, MCP servers and routine templates are removed, with the keys it saved.'),
-      [
-        { text: say('Cancel'), style: 'cancel' },
-        {
-          text: say('Uninstall'),
-          style: 'destructive',
-          onPress: () =>
-            act(
-              'remove',
-              () => store.invoke(hostId, 'plugins.uninstall', plugin.id),
-              () => onChanged(null),
-            ),
-        },
-      ],
-    )
   const parts = installedParts(plugin)
   return (
     <View style={{ paddingBottom: space.l }}>
       <PluginHeader
         name={plugin.name}
         trust={plugin.trust}
-        facts={[say('Version {0}', { 0: plugin.version }), plugin.author]}
+        origin={shownOrigin(plugin.origin, plugin.claudeCodeId)}
+        facts={[versionText(say, plugin.version, plugin.source.commit), plugin.author]}
         description={plugin.description}
       />
       <View style={{ paddingTop: space.s }}>
@@ -303,7 +405,7 @@ export function PluginDetailBody({
         <SheetGroup>
           <Row style={{ paddingVertical: space.m }}>
             <RowLabel
-              title={say('Version {0} is ready', { 0: plugin.update.version })}
+              title={updateReadyText(say, plugin.update)}
               help={
                 plugin.update.widens
                   ? say('It asks for more than before; review what changes.')
@@ -314,9 +416,8 @@ export function PluginDetailBody({
               <Button
                 size="sm"
                 title={say('Review update')}
-                busy={busy === 'update'}
                 disabled={busy !== null}
-                onPress={() => act('update', () => store.invoke(hostId, 'plugins.reviewUpdate', plugin.id), onReview)}
+                onPress={() => onReview(updateAsk(plugin))}
               />
             ) : null}
           </Row>
@@ -376,21 +477,12 @@ export function PluginDetailBody({
           ))}
         </SheetGroup>
       ) : null}
-      {parts.length ? (
-        <SheetGroup title={say('What it added')}>
-          {parts.map((part) => (
-            <Row key={`${part.kind}:${part.name}`} style={{ paddingVertical: space.s }}>
-              <RowLabel title={part.name} help={say(part.kind)} />
-            </Row>
-          ))}
-        </SheetGroup>
-      ) : null}
+      {parts.length ? <PartRows title={say('What it added')} parts={parts} /> : null}
       {canAdminister ? (
         <SheetGroup>
-          <SheetOption title={say('Uninstall')} danger disabled={busy !== null} onPress={uninstall} />
+          <SheetOption title={say('Remove')} danger disabled={busy !== null} onPress={onRemove} />
         </SheetGroup>
       ) : null}
-      {busy === 'remove' ? <LoadingLine /> : null}
     </View>
   )
 }
@@ -398,34 +490,19 @@ export function PluginDetailBody({
 /** A listed plugin on a device that may not install: what its index entry says it adds, before anything is fetched. */
 export function PluginListingBody({ listing }: { listing: PluginListing }) {
   const say = useSay()
-  const { adds } = listing
-  const rows = [
-    ...(adds.connectors ?? []).map((name) => ({ kind: say('Connector'), name })),
-    ...(adds.skills ? [{ kind: say('Skills'), name: String(adds.skills) }] : []),
-    ...(adds.mcpServers ?? []).map((name) => ({ kind: say('MCP server'), name })),
-    ...(adds.cli ? [{ kind: say('Command-line tool'), name: adds.cli }] : []),
-    ...(adds.routines ?? []).map((name) => ({ kind: say('Routine template'), name })),
-  ]
+  const parts = listedParts(listing)
   return (
     <View style={{ paddingBottom: space.l, gap: space.m }}>
       <PluginHeader
         name={listing.name}
         trust={listing.trust}
-        facts={[listing.version ? say('Version {0}', { 0: listing.version }) : null, listing.author]}
+        facts={[versionText(say, listing.version, listing.commit), listing.author]}
         description={listing.description}
       />
       <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l }}>
-        {listing.refusal ?? say(TRUST_LABEL[listing.trust].help)}
+        {listing.refusal ?? say(pluginLabel(listing.trust).help)}
       </T>
-      {rows.length ? (
-        <SheetGroup title={say('What it adds')}>
-          {rows.map((row) => (
-            <Row key={`${row.kind}:${row.name}`} style={{ paddingVertical: space.s }}>
-              <RowLabel title={row.name} help={row.kind} />
-            </Row>
-          ))}
-        </SheetGroup>
-      ) : null}
+      {parts.length ? <PartRows title={say('What it adds')} parts={parts} /> : null}
     </View>
   )
 }

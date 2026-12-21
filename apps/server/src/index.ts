@@ -406,7 +406,6 @@ const sealKeys = hostSealKey(
   (key, fallback) => workspace.getAppState(key, fallback),
   (key, value) => workspace.setAppState(key, value),
 )
-void sealKeys.secret().catch((error: unknown) => console.error(`The sealing key could not be read: ${String(error)}`))
 const pairingRequests: PairingRequests = new PairingRequests({
   devices,
   hostId,
@@ -762,6 +761,8 @@ const root = process.env.RAMU_WORKTREES ?? join(homedir(), '.ramu', 'worktrees')
 mkdirSync(root, { recursive: true })
 // A folder the person chose holds every worktree; by default a project on another volume gets them on that volume.
 const workspace = new Workspace(db, root, !process.env.RAMU_WORKTREES)
+// Read once the workspace that keeps it exists; earlier, its state is not there to read.
+void sealKeys.secret().catch((error: unknown) => console.error(`The sealing key could not be read: ${String(error)}`))
 // Finished threads whose turn was still running when they were marked done or archived left their empty folder.
 try {
   workspace.removeEmptyFinishedThreadFolders()
@@ -2922,11 +2923,14 @@ threads.quiet.waits = {
   commands: (taskId) => terminals.listBackground(taskId),
 }
 threads.followsPullRequest = (sessionId) => pullRequestWatches.follows(sessionId)
+pullRequestWatches.settlesMerged = (sessionId) => threads.idleAfterMerge(sessionId)
+pullRequestWatches.settleMerged = (sessionId, pr) => threads.doneAfterMerge(sessionId, pr)
 threads.readPullRequest = async (taskId) => {
   try {
     const known = pullRequestIndex.forTask(workspace.getTask(taskId))
     if (known?.state === 'open') return 'open'
-    if (lifecycleFacts.read(taskId)?.delivered?.via === 'pull-request') return 'open'
+    // What the index read of a thread's own pull requests decides; a delivery noted before a merge says nothing then.
+    if (!known && lifecycleFacts.read(taskId)?.delivered?.via === 'pull-request') return 'open'
     if (known) return known.state
     // Nothing linked yet: the pushed branch may still have one the forge knows.
     let read: PullRequestRead = 'none'

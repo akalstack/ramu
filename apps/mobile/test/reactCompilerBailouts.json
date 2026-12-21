@@ -120,7 +120,6 @@
     "Todo: (BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause"
   ],
   "src/components/ClaudeCodeDetail.tsx": ["Todo: Unexpected terminal kind `ternary` for logical test block"],
-  "src/components/ClaudeCodeRows.tsx": ["Refs: Cannot access refs during render"],
   "src/components/CommandSheet.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],

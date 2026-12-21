@@ -47,6 +47,7 @@ vi.mock('../src/settings/AccountProfile', () => ({ SettingsAccountRow: () => nul
 // Asks the host for a permission; no host here lacks one.
 vi.mock('../src/settings/DevicePermissions', () => ({ PermissionNeeded: () => null }))
 
+const { SettingsGroupTitle } = await import('../src/components/settings-row')
 const { SettingsPage } = await import('../src/settings/SettingsPage')
 const { SettingsScopeContext, SettingTitleHosts, useSettingsScope } = await import('../src/settings/SettingsScope')
 const { rememberHostSettings } = await import('../src/settings/settingsLastKnown')
@@ -104,6 +105,19 @@ function Settings() {
     }),
   )
 }
+
+const ProviderFallback = () =>
+  createElement(
+    'div',
+    null,
+    createElement(SettingsGroupTitle, null, 'Another section'),
+    createElement(
+      'div',
+      { 'data-found-section': '', 'data-testid': 'section' },
+      createElement(SettingsGroupTitle, null, 'Provider fallback'),
+      createElement('p', null, 'The rows'),
+    ),
+  )
 
 const chooser = () => screen.findByRole('button', { name: 'Host these settings apply to' })
 async function choose(name: string) {
@@ -201,4 +215,24 @@ it('says once that the host is down and lets the person choose another', async (
   fireEvent.mouseUp(item)
   fireEvent.click(item)
   await waitFor(() => expect(row()).toBe('Editing server'))
+})
+
+it('lights the whole Provider fallback section when a limit’s Set up fallback opens it', async () => {
+  Element.prototype.scrollIntoView = vi.fn()
+  render(
+    createElement(SettingsPage, {
+      section: 'models',
+      target: { title: 'Provider fallback' },
+      onSection: () => {},
+      busy: false,
+      changes: 0,
+      error: null,
+      onCommit: () => {},
+      onClose: () => {},
+      children: createElement(ProviderFallback),
+    }),
+  )
+  const section = screen.getByTestId('section')
+  await waitFor(() => expect(section.classList.contains('found-flash')).toBe(true), { timeout: 3000 })
+  expect(screen.getByText('Another section').classList.contains('found-flash')).toBe(false)
 })

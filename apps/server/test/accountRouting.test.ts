@@ -529,6 +529,7 @@ it('pauses a limit fallback instead of moving a thread onto a login that would l
     draining: new Map<string, Promise<void>>(),
     shutdown: () => false,
     catalogReady: true,
+    unsent: () => null,
     planSwitch: () => ({ resume: null, info: { cause: 'limit', mode: 'full', fromSeq: 1 }, fits: true }),
     halt: () => {},
     record: (_id: string, event: unknown) => events.push(event),

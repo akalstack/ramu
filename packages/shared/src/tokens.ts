@@ -57,8 +57,8 @@ export const MOTION_EASING_CSS = `cubic-bezier(${MOTION.easing.join(', ')})`
 
 /** The five states every thread, check and notification shows with one glyph. */
 /**
- * The one pulse of everything that breathes: an ease-in-out cycle from full opacity down to `minOpacity` and back.
- * `apps/web/src/styles.css` and `index.html` repeat these, which a test holds them to.
+ * The one pulse of everything that breathes: an ease-in-out cycle from full opacity down to `minOpacity` and back,
+ * at the wall clock's phase (`pulse.ts`). `apps/web/src/styles.css` and `index.html` repeat these, which a test holds them to.
  */
 export const PULSE = { periodMs: 2000, minOpacity: 0.45 } as const
 

@@ -330,6 +330,9 @@ export class AgentService {
       freshAccountUsage: (...a) => parts.router.freshAccountUsage(...a),
       pauseQueue: (...a) => parts.dispatcher.pauseQueue(...a),
       planSwitch: (...a) => parts.process.planSwitch(...a),
+      unsent: (...a) => parts.process.unsent(...a),
+      startRoute: (...a) => parts.router.startRoute(...a),
+      knownCatalogs: () => parts.catalogs.knownCatalogs(),
       planTransition: (...a) => parts.process.planTransition(...a),
       pendingEditors: (...a) => parts.registry.pendingEditors(...a),
       policyOf: (...a) => parts.router.policyOf(...a),
@@ -686,6 +689,11 @@ export class AgentService {
   /** A thread Ramu archived once it reported, as a card with Undo where it was asked. */
   threadArchived(sessionId: string, note: Omit<Extract<AgentEvent, { kind: 'thread-archived' }>, 'kind'>): void {
     this.record(sessionId, { kind: 'thread-archived', ...note })
+  }
+
+  /** Closes a goal without verification for a thread that is being marked done, so nothing continues it. */
+  closeGoalForDone(sessionId: string): void {
+    this.parts.goals.closeForDone(sessionId)
   }
 
   /** A thread an agent marked done, as a card with Undo where it was asked. */
@@ -1469,6 +1477,10 @@ export class AgentService {
     timer.unref?.()
   }
 
+  claudePluginsChanged(accountId: string): void {
+    this.parts.process.claudePluginsChanged(accountId)
+  }
+
   async reloadMcp(id: string): Promise<void> {
     this.get(id)
     const runner = this.parts.registry.runners.get(id)
@@ -1563,6 +1575,21 @@ export class AgentService {
         }),
       })),
     }
+  }
+
+  /** What a usage limit does to a thread whose agent has done nothing yet; see `FallbackRouter.startLimit`. */
+  startLimit(...args: Parameters<FallbackRouter['startLimit']>) {
+    return this.parts.router.startLimit(...args)
+  }
+
+  /** Where a usage limit moved a thread before its agent did anything, while it still runs there. */
+  startMove(...args: Parameters<FallbackRouter['startMove']>) {
+    return this.parts.router.startMove(...args)
+  }
+
+  /** The first message of a thread a usage limit stopped before its agent did anything. */
+  unsent(...args: Parameters<SessionProcess['unsent']>) {
+    return this.parts.process.unsent(...args)
   }
 
   /** Whether the session still has a helper or a background command running, after its turn ended. */

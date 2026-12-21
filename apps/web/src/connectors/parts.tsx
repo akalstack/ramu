@@ -1,12 +1,14 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { brandOf } from '@ramu/shared/brands'
 import { displayName } from '@ramu/shared/browseCatalog'
 import { cn } from 'cn'
 import { BrandIcon } from '@/components/brand-icon'
+import { Button } from '@/components/desktop-button'
 import { RowButton } from '@/components/row-button'
-import { Dialog } from '../Menu'
+import { Ellipsis } from '@/icons'
+import { Dialog, useContextMenu, type MenuEntry } from '../Menu'
 import { SearchInput } from '../SearchInput'
-import { useLanguage } from '../i18n'
+import { t, useLanguage } from '../i18n'
 
 /**
  * The square tile beside every connector, skill and server: the brand's mark when Ramu has one, else its first letter,
@@ -41,6 +43,51 @@ export function ExtensionGrid({ children, label }: { children: ReactNode; label:
   )
 }
 
+/** How long the pointer or focus rests on a row before what it opens is read, so passing over a list reads nothing. */
+const REST_MS = 120
+
+/** Handlers that call `run` once the pointer or focus has rested on an element. */
+function useRest(run: (() => void) | undefined) {
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const stop = () => clearTimeout(timer.current)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  if (!run) return {}
+  const start = () => {
+    stop()
+    timer.current = setTimeout(run, REST_MS)
+  }
+  return { onPointerEnter: start, onPointerLeave: stop, onFocus: start, onBlur: stop }
+}
+
+/** A row's menu: a button at its end that shows with the pointer or focus on the row, and a right-click on the row. */
+function useRowMenu(menu: { label: string; items: MenuEntry[] } | undefined) {
+  const context = useContextMenu(menu?.label ?? '', menu?.items ?? [])
+  if (!menu) return { handlers: {}, button: null }
+  return {
+    handlers: { onContextMenu: context.onContextMenu, onKeyDown: context.onKeyDown },
+    button: (
+      <>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className={cn(
+            'opacity-0 group-focus-within/item:opacity-100 group-hover/item:opacity-100 [@media(hover:none)]:opacity-100',
+            context.menu && 'opacity-100',
+          )}
+          aria-haspopup="menu"
+          aria-expanded={!!context.menu}
+          aria-label={menu.label}
+          title={t('More actions')}
+          onClick={(event) => context.openBelow(event.currentTarget)}
+        >
+          <Ellipsis size={14} aria-hidden />
+        </Button>
+        {context.menu}
+      </>
+    ),
+  }
+}
+
 /**
  * One connector, skill or server as one 36px row (docs/contributing/ui.md "One row everywhere"): its tile, name and a quiet line
  * about it, opening its details; the trailing action (Install, Turn on, a state) sits apart from the row so it can be
@@ -56,6 +103,8 @@ export function ExtensionItem({
   muted,
   selected,
   onOpen,
+  onAhead,
+  menu,
 }: {
   name: string
   title?: string
@@ -67,7 +116,13 @@ export function ExtensionItem({
   /** Its details are open beside the list. */
   selected?: boolean
   onOpen?: () => void
+  /** Reads what opening it needs, once the pointer or focus rests on the row. */
+  onAhead?: () => void
+  /** What else can be done with it, such as Remove. */
+  menu?: { label: string; items: MenuEntry[] }
 }) {
+  const rest = useRest(onAhead)
+  const more = useRowMenu(menu)
   const body = (
     <>
       <span className={cn('flex flex-none', muted && 'opacity-55')}>
@@ -89,6 +144,8 @@ export function ExtensionItem({
   )
   return (
     <li
+      {...rest}
+      {...more.handlers}
       className={cn(
         'group/item relative -mx-2 flex h-9 min-w-0 items-center gap-2 rounded-(--radius-row) hover:bg-hover',
         selected && 'bg-(--selected) hover:bg-(--selected)',
@@ -105,7 +162,12 @@ export function ExtensionItem({
       ) : (
         <div className="flex min-w-0 flex-1 items-center gap-2.5 px-2">{body}</div>
       )}
-      {action && <div className="flex flex-none items-center gap-1.5 pr-2">{action}</div>}
+      {(action || more.button) && (
+        <div className="flex flex-none items-center gap-1.5 pr-2">
+          {action}
+          {more.button}
+        </div>
+      )}
     </li>
   )
 }

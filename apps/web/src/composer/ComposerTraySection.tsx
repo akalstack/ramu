@@ -143,6 +143,9 @@ export function TrayRow({
   actions,
   onClick,
   onAuxClick,
+  onContextMenu,
+  onKeyDown,
+  menu,
   disabled,
   label,
 }: {
@@ -155,13 +158,21 @@ export function TrayRow({
   onClick?: (event: MouseEvent<HTMLButtonElement>) => void
   /** A middle click, such as opening a server in the person's own browser. */
   onAuxClick?: (event: MouseEvent<HTMLButtonElement>) => void
+  onContextMenu?: (event: MouseEvent<HTMLLIElement>) => void
+  onKeyDown?: (event: React.KeyboardEvent<HTMLLIElement>) => void
+  menu?: ReactNode
   disabled?: boolean
   /** The row's accessible name when it opens something, such as "Open output". */
   label?: string
 }) {
   const has = (node: ReactNode) => node !== undefined && node !== null && node !== false
   return (
-    <li className="composer-tray-row group/tray-row flex min-h-12 min-w-0 items-center gap-1 rounded-(--radius-s) pr-1.5 hover:bg-(--row-hover) focus-within:bg-(--row-hover)">
+    <li
+      className="composer-tray-row group/tray-row flex min-h-12 min-w-0 items-center gap-1 rounded-(--radius-s) pr-1.5 hover:bg-(--row-hover) focus-within:bg-(--row-hover)"
+      onContextMenu={onContextMenu}
+      onKeyDown={onKeyDown}
+    >
+      {menu}
       <Row
         lines={2}
         className="h-auto min-h-12 w-auto min-w-0 flex-1 rounded-(--radius-s) bg-transparent py-1 hover:bg-transparent [&_.row-title]:line-clamp-3 [&_.row-title]:[overflow-wrap:anywhere] [&_.row-title]:whitespace-normal"

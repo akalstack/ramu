@@ -271,7 +271,7 @@ export interface ChatsLayout<T> {
   shown: boolean
   /** The "Chats" heading, with its fold, "+" and menu, while a shown host keeps chats in the app. */
   heading: boolean
-  /** Where "+", New chat and Start a chat start a chat and Turn off turns chats off: the preferred host when it can. */
+  /** The host the section stands for, where Turn off turns chats off: the preferred one when it keeps them. */
   chatHost: string | null
   /** The quiet "Start a chat" row: chats are on and there is none yet. */
   startRow: boolean
@@ -280,8 +280,8 @@ export interface ChatsLayout<T> {
 }
 
 /**
- * Where a new chat starts: the preferred host when it keeps chats in the app, else the first shown host that does; null
- * while none is known to, so New chat is offered nowhere.
+ * The preferred host when it keeps chats in the app, else the first shown host that does; null while none is known to.
+ * Where a new chat starts is `newChatHost`, which also knows who is online and what was used last.
  */
 export function chatHostOf(
   hosts: readonly string[],

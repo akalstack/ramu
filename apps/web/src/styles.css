@@ -386,9 +386,6 @@ kbd,
   --pulse-period: 2s;
   --pulse-min: 0.45;
 }
-@theme {
-  --animate-pulse: pulse var(--pulse-period) ease-in-out infinite;
-}
 @keyframes pulse {
   50% {
     opacity: var(--pulse-min);
@@ -1446,15 +1443,6 @@ body {
   @apply text-muted-foreground;
 }
 
-/* Agent and aside panels sit inside the chat's own width: a side drawer when there is room, the whole transcript when the chat pane is narrow. */
-@container transcript-frame (max-width: 560px) {
-  .agent-panel {
-    @apply w-full;
-    @apply [border-left:0];
-    @apply [box-shadow:none];
-  }
-}
-
 /* Context window meter in the composer. */
 
 /* Pending questions remain easy to find after their original turn finishes. */
@@ -1694,51 +1682,6 @@ button.ghost.danger-text {
   @apply w-[var(--icon-compact)];
   @apply h-[var(--icon-compact)];
   @apply [stroke-width:2];
-}
-
-/* Agent and aside panels dock beside the transcript (it shrinks, nothing is covered) and are separated by one hairline, no shadow. */
-@container transcript-frame (max-width: 560px) {
-  .transcript-frame > .agent-panel {
-    @apply absolute;
-    @apply inset-0;
-    @apply w-full;
-    @apply [border-left:0];
-  }
-}
-
-/* Agent and aside panels run the full height of the chat, beside the transcript and the message box, which both narrow to make room. */
-@container agent-split (max-width: 560px) {
-  .agent-split > .agent-panel {
-    @apply absolute;
-    @apply inset-0;
-    @apply w-full;
-    @apply [border-left:0];
-  }
-}
-
-/* Narrow chats overlay the dock; shared panel motion animates its surface without moving layout. */
-@container agent-split (max-width: 560px) {
-  .agent-dock {
-    @apply absolute;
-    @apply inset-0;
-    @apply z-6;
-    @apply w-full;
-    @apply [transform:translateX(100%)];
-    @apply [transition:none];
-  }
-  .agent-dock.open {
-    @apply w-full;
-    @apply [transform:none];
-  }
-  .agent-dock > .agent-panel {
-    @apply w-full;
-    @apply [border-left:0];
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .agent-dock {
-    @apply [transition:none];
-  }
 }
 
 /* Transcript text shares one size: messages, tool rows, thinking and tool output all follow the chat size. Sub-agent lines, timestamps and hover meta stay small. */

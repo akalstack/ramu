@@ -1,6 +1,7 @@
 import { pullRequestHolds, type PullRequestRead } from '@ramu/shared/threadCleanup'
 import { PROJECT_CONFIG_SCHEMA_URL } from '@ramu/shared/projectConfig'
 import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
+import { bulkModelChoiceFromSettings, mergeBulkModelChoice } from '@ramu/shared/chat/bulkModelChange'
 import { reportKind } from '@ramu/shared/chat/threadReports'
 import { reportTurn, type TurnMessage } from '@ramu/shared/chat/turnOrigin'
 import { questionStates } from '@ramu/shared/chat/questions'
@@ -89,7 +90,15 @@ import { ownCheckoutFacts } from './checkoutWork'
 import { unpackCheckpoint } from '../workspace/checkpointRefs'
 import { redactSecrets } from '@ramu/shared/secrets'
 import { QuietThreads } from './quietThreads'
-import { MID_WORK, NOT_STARTED, soundsMidWork, threadOutcome, type ThreadOutcome } from './threadOutcome'
+import {
+  interruptedByRestart,
+  MID_WORK,
+  NOT_STARTED,
+  soundsMidWork,
+  threadOutcome,
+  type ThreadOutcome,
+} from './threadOutcome'
+import { readSessionHelperSummary } from '../agent/helperSummaries'
 import { StateWaits, settledForTerminal } from './terminalWait'
 import { shownDone, type ThreadDoneImpact } from '@ramu/shared/chat/threadDone'
 import { threadCandidate } from './threadCandidate'
@@ -628,6 +637,8 @@ function roomReason(wait: AdmissionWait): string {
 
 /** A thread to be marked done once its turn ends, kept so it still is after a restart. */
 const DONE_AFTER_TURN = 'thread-done-after-turn:'
+/** A thread Ramu marked done when its pull request merged, kept so its report says so. */
+const MERGED_REPORT = 'thread-merged-report:'
 /** When a started thread closed itself, and whether its worktree was freed since. */
 const CLOSED_ITSELF = 'thread-closed-itself:'
 /** The last message of a reopened thread when it was reopened: it does not close again before a newer one. */
@@ -756,6 +767,13 @@ interface RoomStart {
   failed?: string
   /** The person picked its model, effort or login while it waited, so no agent changes them. */
   chosen?: true
+}
+
+/** A start whose login was turned off while it waited begins on the next one that is on, as any thread does. */
+function onUsableLogin(taskId: string, start: RoomStart): RoomStart {
+  const args = [...start.args]
+  if (args[2]) args[2] = withUsableLogin(args[2] as AgentSettings, taskId)
+  return { ...start, args }
 }
 
 interface ParkedMessage {
@@ -1078,7 +1096,7 @@ export class ThreadService {
     )
       return
     this.db.prepare('DELETE FROM app_state WHERE key = ?').run(key)
-    void this.launch(taskId, waiting)
+    void this.launch(taskId, onUsableLogin(taskId, waiting))
       .then(() => {
         if (how === 'room') this.tellStarted(taskId)
       })
@@ -1623,7 +1641,7 @@ export class ThreadService {
     this.admission?.leave(taskId)
     const messages = text.trim() ? [...(start.messages ?? []), { text, at: Date.now() }] : start.messages
     const asked = { ...start, ...(messages ? { messages } : {}) }
-    return this.launch(taskId, asked)
+    return this.launch(taskId, onUsableLogin(taskId, asked))
       .catch((error: unknown) => {
         this.keepFailed(taskId, asked, error)
         throw error
@@ -2691,13 +2709,64 @@ With continue (the default), a thread with no project moves into this project wh
     } satisfies DoneAfterTurn)
   }
 
+  /**
+   * Whether a thread whose pull request just merged has nothing left that needs its agent: idle, no queued or
+   * waiting message, no open question or approval, no running helper, command, server or browser. Then Ramu marks it
+   * done itself instead of spending a turn on a notice; any other thread is woken as before.
+   */
+  async idleAfterMerge(sessionId: string): Promise<boolean> {
+    try {
+      const session = this.agents.get(sessionId)
+      if (session.parentId) return false
+      const task = this.workspace.getTask(session.taskId)
+      if (task.status === 'archived' || task.doneAt || task.pinnedAt !== null || this.keptByPerson(task.id))
+        return false
+      if (isConversationThread(this.db, task.id) || this.latestSession(task.id)?.id !== sessionId) return false
+      if (this.workspace.getAppState<DoneAfterTurn | null>(`${DONE_AFTER_TURN}${task.id}`, null)) return false
+      if (session.state !== 'idle' && session.state !== 'restored') return false
+      if (this.agents.isRecoveryPending(sessionId) || this.agents.restarting?.(sessionId)) return false
+      if (this.agents.providerWait?.(sessionId) || interruptedByRestart(this.db, sessionId)) return false
+      if (this.agents.queued(sessionId).length || this.agents.openQuestions(sessionId).length) return false
+      if (this.openRequests(task.id).length) return false
+      if (readSessionHelperSummary(this.db, sessionId).active > 0 || this.agents.commandWakes?.summary({ sessionId }))
+        return false
+      const impact = (await this.invoke('tasks.doneImpact', [task.id])) as ThreadDoneImpact
+      return !(impact.commands || impact.servers || impact.helpers || impact.browserTabs || impact.computer)
+    } catch {
+      return false
+    }
+  }
+
+  /**
+   * Marks a thread done after its last pull request merged, closing its goal without a verification turn, and sends
+   * its report to whoever started it with the merge in it. The merge is kept for the report, which runs at once.
+   */
+  async doneAfterMerge(
+    sessionId: string,
+    pr: { number: string | number; title: string; url: string; baseBranch: string },
+  ): Promise<void> {
+    const task = this.workspace.getTask(this.agents.get(sessionId).taskId)
+    this.workspace.setAppState(`${MERGED_REPORT}${task.id}`, pr)
+    // Closed first, so no check of the goal starts a turn between the merge and the thread landing in Done.
+    this.agents.closeGoalForDone(sessionId)
+    await this.invoke('tasks.done', [task.id, true, false, true])
+    this.workspace.setAppState(`${CLOSED_ITSELF}${task.id}`, { at: Date.now() })
+    this.agents.threadDone(sessionId, { taskId: task.id, title: task.title, reason: 'delivered' })
+    this.changed()
+    this.checkedLinks.clear()
+    if (this.running) this.reportAgain = true
+    else void this.tick().catch((error: unknown) => console.error('Thread report:', error))
+  }
+
   private async doneThread(sessionId: string, threadId: string | undefined, force: boolean) {
     const { caller, task, own } = this.changeable(sessionId, threadId, DONE_ACTION)
     if (task.status === 'archived')
       throw new Error('That thread is archived. thread_unarchive brings it back first, if it should be in Done.')
     if (task.doneAt) return { done: true, threadId: task.id, note: 'It was already done.' }
     const pending = this.workspace.getAppState<DoneAfterTurn | null>(`${DONE_AFTER_TURN}${task.id}`, null)
-    if (pending) return { marking: true, threadId: task.id, note: 'It is marked done when this turn ends.' }
+    // force is the person's confirmed Mark done: a wish that no turn is left to finish must not keep it from landing.
+    if (pending && !force) return { marking: true, threadId: task.id, note: 'It is marked done when this turn ends.' }
+    if (pending) this.cancelDone(task.id)
     // Work in an open pull request is done when it merges or closes (Ramu then moves the thread itself), unless the
     // person asked for it now.
     if (!force && (await this.heldByPullRequest(task)))
@@ -2711,8 +2780,15 @@ With continue (the default), a thread with no project moves into this project wh
       // person's confirmed Mark done does. One waiting for the person stays theirs.
       const target = this.latestSession(task.id)
       const outcome = target ? threadOutcome(this.db, this.agents, target.id).status : null
-      if (outcome === 'needs-input') waitingTurn = target!.id
-      if (outcome === 'running' && !force) runningTurn = target!.id
+      // A blocked goal alone is not a question: nothing is left for the person to answer, so it is marked done now.
+      if (
+        outcome === 'needs-input' &&
+        (this.openRequests(task.id).length || this.agents.openQuestions(target!.id).length)
+      )
+        waitingTurn = target!.id
+      // Idle with a goal or a start still waiting for room is no turn to wait for: marking done ends that hold.
+      const working = !!target && !['idle', 'restored', 'stopped', 'failed'].includes(this.agents.get(target.id).state)
+      if (outcome === 'running' && !force && working) runningTurn = target!.id
       // A thread it started that has finished has nothing to protect: what it left running stops with it.
       const finished =
         outcome === 'completed' &&
@@ -2737,6 +2813,8 @@ With continue (the default), a thread with no project moves into this project wh
     }
     if (own) {
       this.doneAfterTurn(caller.id, task.id)
+      // The goal ends with the thread: left open, its check or continuation would start another turn after this one.
+      this.agents.closeGoalForDone(caller.id)
       this.agents.threadDone(sessionId, { taskId: task.id, title: task.title, afterTurn: true })
       return {
         marking: true,
@@ -3147,6 +3225,8 @@ With continue (the default), a thread with no project moves into this project wh
           drop()
           continue
         }
+        // A goal still open once the wish was made would start another turn: it ends with the thread.
+        this.agents.closeGoalForDone(wish.sessionId)
         status = threadOutcome(this.db, this.agents, wish.sessionId).status
       } catch {
         drop()
@@ -5025,15 +5105,27 @@ With continue (the default), a thread with no project moves into this project wh
   }
 
   /**
-   * What a thread started from `caller` begins with: its settings, on the login it is on now. A login the person picked
-   * while its turn runs counts at once, though that turn ends on the earlier one. The default login is named too, since
-   * settings that name none start on the login selected for the provider, which may be another one.
+   * What a thread started from `caller` begins with: its settings, on the model and login it is on now. What the person
+   * picked while its turn runs counts at once, though that turn ends on the earlier choice. The default login is named
+   * too, since settings that name none start on the login selected for the provider, which may be another one.
    */
   currentSettings(caller: Pick<AgentSessionInfo, 'id' | 'settings'>): AgentSettings {
     const own = caller.settings
     const waiting = this.agents.waitingSettings(caller.id)
-    const accountId = waiting?.provider === own.provider ? waiting.accountId : own.accountId
-    return { ...own, accountId: accountId ?? 'default' }
+    if (!waiting) return { ...own, accountId: own.accountId ?? 'default' }
+    const settings = mergeBulkModelChoice(own, bulkModelChoiceFromSettings(waiting))
+    // On another provider with no login named, the chat itself moves to the one selected for it.
+    return settings.accountId || settings.provider !== own.provider ? settings : { ...settings, accountId: 'default' }
+  }
+
+  /** The login the chat that started a thread is on now, for the provider given; undefined when it runs on another. */
+  starterLogin(taskId: string, provider: AgentProvider): string | undefined {
+    const link = this.db
+      .prepare('SELECT source_task_id AS id FROM thread_links WHERE target_task_id = ?')
+      .get(taskId) as { id: string | null } | undefined
+    const starter = link?.id ? this.latestSession(link.id) : undefined
+    const settings = starter && this.currentSettings(starter)
+    return settings?.provider === provider ? settings.accountId : undefined
   }
 
   /** `base` on the model an agent named by handle (agent_models lists them) and the effort it asked for. */
@@ -7110,6 +7202,10 @@ With continue (the default), a thread with no project moves into this project wh
       }
       const title = this.workspace.getTask(row.targetTaskId).title
       const delivery = await this.delivery(row.targetTaskId)
+      const merged = this.mergedReport(row.targetTaskId)
+      const mergedLine = merged
+        ? `Pull request #${merged.number} “${merged.title.replace(/\s+/g, ' ').slice(0, 200)}” (${merged.url}) was merged into ${merged.baseBranch}; Ramu marked this thread done.`
+        : ''
       const summary = await this.reportSummary(row.targetTaskId)
       const files = FINAL.has(outcome.status) ? await this.filesNote(row.targetTaskId) : ''
       const said = outcome.error && outcome.error !== MID_WORK ? `Error: ${outcome.error}` : (outcome.error ?? '')
@@ -7137,6 +7233,7 @@ With continue (the default), a thread with no project moves into this project wh
             helperAnswer || !latest ? 0 : (answered ?? this.lastReply(target.id, Number.POSITIVE_INFINITY)).length,
           waiting: outcome.status === 'needs-input' ? waitingCounts(this.openRequests(row.targetTaskId)) : null,
         }),
+        mergedLine,
         personChanged
           ? 'The person also wrote in this thread since your request, so what it did may differ from what you asked.'
           : '',
@@ -7147,7 +7244,7 @@ With continue (the default), a thread with no project moves into this project wh
         .filter(Boolean)
         .join('\n\n')
       const status = outcome.status as ThreadReportOutcome
-      const detail = [said, latest ?? ''].filter(Boolean).join('\n\n')
+      const detail = [mergedLine, said, latest ?? ''].filter(Boolean).join('\n\n')
       const reason = outcome.error && outcome.error !== MID_WORK && outcome.error !== NOT_STARTED ? outcome.error : ''
       // A report to a follower is one step further than the reply it carries.
       const hops = this.traffic(row.targetTaskId).hops + ('follower' in row ? 1 : 0)
@@ -7753,10 +7850,26 @@ With continue (the default), a thread with no project moves into this project wh
    */
   private reportSignature(sessionId: string, outcome: { status: ThreadOutcome; error: string | null }, latest: string) {
     const said = createHash('sha256')
-      .update(`${outcome.error ?? ''}\n${latest}`)
+      .update(`${outcome.error ?? ''}\n${latest}${this.mergedReportUrl(sessionId)}`)
       .digest('hex')
       .slice(0, 16)
     return `${sessionId}:${outcome.status}:${said}`
+  }
+
+  private mergedReportUrl(sessionId: string): string {
+    try {
+      const merged = this.mergedReport(this.agents.get(sessionId).taskId)
+      return merged ? `\n${merged.url}` : ''
+    } catch {
+      return ''
+    }
+  }
+
+  /** The merged pull request Ramu closed this thread for, which its report names. */
+  private mergedReport(
+    taskId: string,
+  ): { number: string | number; title: string; url: string; baseBranch: string } | null {
+    return this.workspace.getAppState(`${MERGED_REPORT}${taskId}`, null)
   }
 
   /**

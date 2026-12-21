@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { displayName } from '@ramu/shared/browseCatalog'
 import { claudeCodeAvailability, type ClaudeCodeInstalledPlugin } from '@ramu/shared/claudeCodePlugins'
-import type { PluginReview } from '@ramu/shared/plugins'
+import { pluginLabel, shownOrigin, versionText } from '@ramu/shared/pluginOrigin'
+import { shareAsk, type PluginReviews, type ReviewAsk } from '@ramu/shared/pluginReviews'
 import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
 import { Button } from '@/components/desktop-button'
 import { Switch } from '@/components/ui/switch'
@@ -9,6 +10,7 @@ import { Dialog } from '../Menu'
 import { useHost } from '../workspace/HostProvider'
 import { errorText } from '../lib/errors'
 import { t, useLanguage } from '../i18n'
+import { TrustBadge } from './TrustBadge'
 import { ExtensionIcon } from '../connectors/parts'
 
 /** How each kind of Claude Code part reaches the other providers, as the detail lists it. */
@@ -26,13 +28,18 @@ const PART_ROWS = [
  */
 export function ClaudeCodeDetail({
   plugin,
+  reviews,
   onReview,
+  onRemove,
   onChanged,
   onClose,
 }: {
   plugin: ClaudeCodeInstalledPlugin
+  reviews: PluginReviews
   /** The permission screen for adding (or updating) the plugin for other providers. */
-  onReview: (review: PluginReview) => void
+  onReview: (ask: ReviewAsk) => void
+  /** The confirmation that names what removing it takes out; absent on a host that cannot remove it. */
+  onRemove: (() => void) | undefined
   onChanged: () => void
   onClose: () => void
 }) {
@@ -40,7 +47,7 @@ export function ClaudeCodeDetail({
   const { invoke } = useHost()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [removing, setRemoving] = useState(false)
+  const [stopping, setStopping] = useState(false)
   const { mirror } = plugin
   const act = (run: () => Promise<unknown>, then: () => void) => {
     setBusy(true)
@@ -56,7 +63,7 @@ export function ClaudeCodeDetail({
       },
     )
   }
-  if (removing && mirror)
+  if (stopping && mirror)
     return (
       <Dialog
         title={t('Stop using {name} on other providers?', { name: displayName(plugin.name) })}
@@ -68,12 +75,12 @@ export function ClaudeCodeDetail({
           act(
             () => invoke('plugins.uninstall', mirror.id),
             () => {
-              setRemoving(false)
+              setStopping(false)
               onChanged()
             },
           )
         }
-        onCancel={() => setRemoving(false)}
+        onCancel={() => setStopping(false)}
       >
         <p className="m-0 text-control text-foreground">
           {t('Its skills and MCP servers are taken out of the other providers. Claude Code keeps the plugin as it is.')}
@@ -105,6 +112,8 @@ export function ClaudeCodeDetail({
     return counts.join(' · ') || t('On')
   }
   const on = plugin.enabled !== false
+  const origin = shownOrigin(plugin.origin, plugin.id)
+  const label = pluginLabel('community', origin)
   return (
     <Dialog
       title={displayName(plugin.name)}
@@ -114,22 +123,25 @@ export function ClaudeCodeDetail({
       onConfirm={onClose}
       onCancel={onClose}
       footerLeading={
-        mirror ? (
-          <Button size="sm" variant="ghost" className="hover:text-bad" onClick={() => setRemoving(true)}>
-            {t('Stop using on other providers')}
+        onRemove && (
+          <Button size="sm" variant="ghost" className="hover:text-bad" onClick={onRemove}>
+            {t('Remove')}
           </Button>
-        ) : undefined
+        )
       }
     >
       <div className="dialog-wide flex min-w-0 flex-col gap-3">
         <div className="flex min-w-0 items-start gap-3">
           <ExtensionIcon name={plugin.name} size={44} />
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <span className="text-caption text-muted-foreground">
-              {plugin.marketplace}
-              {plugin.version ? ` · ${t('Version {0}', { 0: plugin.version })}` : ''}
-            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <TrustBadge trust="community" origin={origin} />
+              <span className="text-caption text-muted-foreground">
+                {versionText(t, plugin.version, plugin.commit)}
+              </span>
+            </div>
             {plugin.description && <p className="m-0 text-control text-foreground">{plugin.description}</p>}
+            <p className="m-0 text-caption text-muted-foreground">{t(label.help, label.values)}</p>
           </div>
         </div>
         <div className="flex min-h-9 items-center justify-between gap-3 rounded-(--radius-s) bg-fill px-3 py-1">
@@ -197,16 +209,18 @@ export function ClaudeCodeDetail({
                   : t('Claude Code and other providers use the same files.')
                 : t('Add it to give Codex, OpenCode, Cursor and Antigravity its skills and MCP servers.')}
             </span>
+            {mirror && (
+              <Button size="sm" variant="ghost" className="flex-none" disabled={busy} onClick={() => setStopping(true)}>
+                {t('Stop using on other providers')}
+              </Button>
+            )}
             {(!mirror || mirror.stale) && (
               <Button
                 size="sm"
                 disabled={busy}
-                onClick={() =>
-                  act(
-                    () => invoke('claudePlugins.review', plugin.id).then(onReview),
-                    () => {},
-                  )
-                }
+                onPointerEnter={() => reviews.ahead(shareAsk(plugin))}
+                onFocus={() => reviews.ahead(shareAsk(plugin))}
+                onClick={() => onReview(shareAsk(plugin))}
               >
                 {mirror ? t('Review update') : t('Use on other providers')}
               </Button>

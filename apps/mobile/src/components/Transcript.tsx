@@ -6,7 +6,6 @@ import { cardAgent, leadProvider, startedView, threadNote, type ThreadNoteEvent 
 import { reportHeading, startedHeading } from '@ramu/shared/chat/threadRow'
 import { ramuMessageShown } from '@ramu/shared/chat/ramuMessages'
 import { inlineMedia } from '@ramu/shared/chat/agentContent'
-import { threadsOnEarlierLogin } from '@ramu/shared/chat/bulkModelChange'
 import { changedLogin, sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
 import { toolOutput } from '@ramu/shared/chat/toolLog'
 import { keepsOpen, OpenMemory } from '@ramu/shared/chat/openFolds'
@@ -192,6 +191,7 @@ import {
   startedReported,
 } from '../runtime/startedThreads'
 import { useAccountLabel } from '../runtime/accountNames'
+import { EarlierLoginMove, startLimitWords, startMoveWords } from './LimitMoves'
 import {
   providerNames,
   type Chat,
@@ -295,7 +295,6 @@ import { playableMedia } from '@ramu/shared/playableMedia'
 import { MemoryTurnLine } from './MemoryTurnLine'
 import { LearningTurnLine } from './LearningReviews'
 import { SplitCard } from './SplitCard'
-import { BulkModelSheet, type BulkModelSheetTarget } from './BulkModelSheet'
 import { RoutineCard } from './RoutineCard'
 import { ActionPlaceButton, actionAnswerLabel, OpenThreadViewer } from './ActionPlaceButton'
 import { useOpenThread } from './paneContext'
@@ -1610,8 +1609,15 @@ function StartedThreadRow({
   const say = useSay()
   const { c } = useTheme()
   const [expanded, setExpanded] = useState(false)
+  const { language } = useStore()
   const agent = cardAgent(cardTask(live), thread)
   const mention = useAccountLabel(chat.computerId, 'mention')
+  // A limit that keeps it from starting says more than the line it waits in, and one that moved it says where to.
+  const reason = live?.startLimit ? startLimitWords(live.startLimit, say, language) : view.reason
+  const moved =
+    live?.startMove && view.ongoing
+      ? startMoveWords(live.startMove, mention(live.startMove.to.provider, live.startMove.to.accountId), say, language)
+      : null
   // A login the agent named is shown, on the one the thread is on now.
   const named = thread.namedLogin?.provider === agent.provider ? thread.namedLogin : undefined
   const login = (named && mention(named.provider, live?.accountId ?? named.accountId)) || undefined
@@ -1633,7 +1639,7 @@ function StartedThreadRow({
     here: chat,
   })
   const reasonTone = view.phase === 'failed' ? 'bad' : view.phase === 'needs-you' ? 'need' : 'text2'
-  const expandable = !!view.detail || (view.reason?.length ?? 0) > LONG_STARTED_REASON
+  const expandable = !!view.detail || (reason?.length ?? 0) > LONG_STARTED_REASON
   return (
     <ThreadRow
       glyph={view.glyph}
@@ -1669,7 +1675,12 @@ function StartedThreadRow({
               {say("Doesn't report back")}
             </T>
           ) : null}
-          {view.reason ? (
+          {moved ? (
+            <T size={font.caption} tone="text2">
+              {moved}
+            </T>
+          ) : null}
+          {reason ? (
             <Pressable
               disabled={!expandable}
               onPress={() => {
@@ -1687,7 +1698,7 @@ function StartedThreadRow({
                 numberOfLines={expanded ? undefined : 2}
                 style={{ flexShrink: 1 }}
               >
-                {view.reason}
+                {reason}
               </T>
               {expandable ? (
                 <View style={{ marginTop: 3 }}>
@@ -2116,65 +2127,6 @@ const newestSettingsNote = (items: readonly TranscriptItem[]): string | undefine
     .flatMap((item) => (item.kind === 'summary' ? item.items : [item]))
     .findLast((item) => item.kind === 'note' && !!item.settings && !item.pending && !item.held)?.id
 
-/**
- * As on the desktop, under the line that says the person changed a chat's login: the threads it started before that
- * still wait on another one, with a button that opens the change sheet on them. Nothing moves until they apply it.
- */
-function WaitingThreadsLogin({
-  chat,
-  noteId,
-  settings,
-  at,
-}: {
-  chat: Chat
-  noteId: string
-  settings: import('@ramu/shared/types').AgentSettings
-  at: number | undefined
-}) {
-  const say = useSay()
-  const store = useStore()
-  const [target, setTarget] = useState<BulkModelSheetTarget | null>(null)
-  const [open, setOpen] = useState(false)
-  const viewer = store.computers.some((pc) => pc.id === chat.computerId && pc.access === 'viewer')
-  const newest = newestSettingsNote(chat.items) === noteId
-  const move = useMemo(
-    () =>
-      newest && !viewer
-        ? threadsOnEarlierLogin(
-            chat,
-            { settings, ...(at ? { at } : {}) },
-            store.chats,
-            (entry) => entry.computerId,
-            (entry) => entry.taskId,
-          )
-        : null,
-    [newest, viewer, chat, settings, at, store.chats],
-  )
-  return (
-    <>
-      {move ? (
-        <View style={{ alignItems: 'center', marginTop: 2 }}>
-          <T size={font.caption} tone="text2" style={{ textAlign: 'center' }}>
-            {move.taskIds.length === 1
-              ? say('1 waiting thread is still on another login.')
-              : say('{0} waiting threads are still on another login.', { 0: move.taskIds.length })}
-          </T>
-          <Button
-            kind="link"
-            size="sm"
-            title={say('Change login…')}
-            onPress={() => {
-              setTarget({ kind: 'chat', chat, move })
-              setOpen(true)
-            }}
-          />
-        </View>
-      ) : null}
-      {target ? <BulkModelSheet target={target} open={open} onClose={() => setOpen(false)} /> : null}
-    </>
-  )
-}
-
 function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' }>; chat: Chat }) {
   const mention = useAccountLabel(chat.computerId, 'mention')
   const say = useSay()
@@ -2360,8 +2312,8 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
             ) : null}
           </View>
         ) : null}
-        {loginChange ? (
-          <WaitingThreadsLogin chat={chat} noteId={item.id} settings={loginChange} at={item.chosen?.at} />
+        {loginChange && newestSettingsNote(chat.items) === item.id ? (
+          <EarlierLoginMove chat={chat} settings={loginChange} at={item.chosen?.at} />
         ) : null}
         {undo ? (
           <Button

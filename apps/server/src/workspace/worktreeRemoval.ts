@@ -19,10 +19,26 @@ const ASIDE = '.ramu-removing'
 const busy = new Set<string>()
 let deletions: Promise<void> = Promise.resolve()
 
+/**
+ * Deletes a folder tree. Under Electron, Node's `fs` reads a `.asar` file as a folder (an Electron checkout holds
+ * `default_app.asar`), so a recursive `rm` leaves it behind and fails with ENOTEMPTY on every try. The system `rm`
+ * does not know asar, so it goes first where there is one; `fs` is the fallback.
+ */
+export async function deleteTree(path: string): Promise<void> {
+  if (process.platform !== 'win32') {
+    const gone = await run('rm', ['-rf', '--', path]).then(
+      () => true,
+      () => false,
+    )
+    if (gone && !existsSync(path)) return
+  }
+  await rm(path, { recursive: true, force: true })
+}
+
 /** One at a time, so several removals at once do not swamp the disk. */
 function deleteLater(path: string): void {
   deletions = deletions
-    .then(() => rm(path, { recursive: true, force: true }))
+    .then(() => deleteTree(path))
     .then(() => rmdir(dirname(path)).catch(() => {}))
     .catch((error: unknown) => console.error('Deleting a removed worktree:', error))
 }

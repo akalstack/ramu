@@ -30,11 +30,22 @@ Every plugin and every connector a plugin adds shows its trust level, in Browse,
 | **Community** | Listed but not reviewed. Installing asks a second time: **Install a community plugin?** |
 | **Development** | A folder on this host, linked with `ramu plugin dev`. |
 
+A plugin Claude Code installed shows where it comes from instead, in Browse's **Claude Code** group, its details and the permission screen:
+
+| Label | What it means |
+| --- | --- |
+| **Claude official** | Its marketplace is Anthropic's official one, the GitHub repository `anthropics/claude-plugins-official`. The author named may be another company, and Ramu has not checked the plugin itself. |
+| **From \<marketplace\>** | Any other marketplace, such as your company's own. Nothing vouches for it. |
+
+The host decides this from the address Claude Code added the marketplace from, never from the marketplace's name or what the plugin says, so another marketplace named `claude-plugins-official` shows **From claude-plugins-official**. The label gives a plugin no extra rights: Ramu checked no signature, and it never updates by itself.
+
+What is not known is left out. A plugin that states no version shows the commit it was installed from (**Commit c9308d8**), or nothing when that is not known either.
+
 Ramu checks signatures before it reads anything. The index's newest commit must be signed by Akalstack's key, which ships inside Ramu. A plugin in another repository must be pinned to a commit (`sha`), and that commit must be signed by the `signingKey` in its entry. An entry without both is listed with the reason it can't be installed.
 
 ## The permission screen
 
-Ramu shows the permission screen before it installs a plugin, and again before any update that changes what the plugin may do. It names who vouches for the plugin, the exact source and commit and who signed it, and then, kind by kind:
+Ramu shows the permission screen before it installs a plugin, and again before any update that changes what the plugin may do. The screen opens at once with what the index says about the plugin, and its permissions fill in as the host fetches the plugin and checks its signature. **Install** stays off until the permissions of that exact commit are shown. If the read fails, the screen says why and offers **Try again**. On the desktop, resting the pointer or focus on a plugin reads its permissions ahead; on the phone, touching it does. It names who vouches for the plugin, the exact source and commit and who signed it, and then, kind by kind:
 
 - **Commands it runs without asking:** the read-only CLI commands, such as `fly status`.
 - **Network domains** its servers, CLI, sign-ins and health checks reach.
@@ -48,9 +59,9 @@ The tools a plugin adds still ask before they run, like any connector or server'
 
 ## Claude Code plugins on other providers
 
-Browse's **Claude Code** group lists the plugins Claude Code has on the host, for the Claude login Ramu uses there (its `CLAUDE_CONFIG_DIR`). Each row has one quiet line, such as `Skills 3 · MCP 1 — Claude only · Hooks — Claude only`. Open a plugin to see where it works, provider by provider, and what each part becomes.
+Browse's **Claude Code** group lists the plugins Claude Code has on the host, for the Claude login Ramu uses there (its `CLAUDE_CONFIG_DIR`). Each row has one quiet line, such as `Skills 3 · MCP 1 — Claude only · Hooks — Claude only`. Open a plugin to see where it works, provider by provider, and what each part becomes. The group also lists what the marketplaces Claude Code knows offer. If one of those is Ramu's own index, its plugins show only once in Browse, as Ramu's entry.
 
-**Use on other providers** adds a plugin for Codex, OpenCode, Cursor and Antigravity. It shows the same permission screen as any plugin, with each MCP server's exact command, and always asks twice, because nothing vouches for who wrote it. Nothing runs before you confirm, and Ramu reads the plugin where Claude Code keeps it, so there is no second copy.
+**Use on other providers** adds a plugin for Codex, OpenCode, Cursor and Antigravity. It shows the same permission screen as any plugin, with each MCP server's exact command. A plugin from a marketplace nobody known vouches for asks a second time. A **Claude official** one asks once, but only when the screen shows every script and command it brings: scripts outside its skills, files too long to show, servers that run the plugin's own files and servers with preset variables bring the second question back. Nothing runs before you confirm, and Ramu reads the plugin where Claude Code keeps it, so there is no second copy.
 
 | Claude Code part | Other providers get |
 | --- | --- |
@@ -62,7 +73,9 @@ Browse's **Claude Code** group lists the plugins Claude Code has on the host, fo
 
 Claude Code keeps using its own copy, so these skills and servers go only to the other providers. A skill whose name you already use is skipped, and so is an MCP server that needs values only Claude Code fills in (`${CLAUDE_PLUGIN_DATA}`, `${user_config.*}`). Variables such as `${GITHUB_TOKEN}` are not copied: no secret leaves Claude Code's configuration, so give the server its key in Customize → MCP. The manifest's Ramu fields (`extensions["dev.getramu"]`) are ignored here, so a plugin from a Claude Code marketplace cannot add connectors or command-line tools.
 
-The **On** switch in a plugin's details turns it off or on in Claude Code and for every provider it was added to. **Stop using on other providers** removes the skills and servers from the other providers and leaves Claude Code's plugin alone. When Claude Code updates the plugin, the row says so and **Review update** shows what changes. A plugin added this way is managed from this group, not from Installed plugins.
+The **On** switch in a plugin's details turns it off or on in Claude Code and for every provider it was added to. **Stop using on other providers** removes the skills and servers from the other providers and leaves Claude Code's plugin alone. When Claude Code updates the plugin, the row says so and **Review update** shows what changes. A plugin added this way is managed from this group, not from Installed plugins, unless Claude Code no longer has it.
+
+**Remove** in a plugin's details or in its row's menu uninstalls it from Claude Code for that login and takes its skills and servers out of the other providers. The confirmation names each part and shows the exact command, `claude plugin uninstall <plugin>@<marketplace>`. A project that installed the plugin for itself keeps it, because that choice is in the project's own `.claude` settings; the confirmation gives the command to run in that folder. A plugin your organisation's settings add stays in Claude Code too, and only its parts on the other providers can be removed.
 
 ## Updates
 
@@ -72,7 +85,13 @@ Ramu checks the index once a day, and whenever you press refresh in Browse. A ne
 
 ## Where a plugin applies
 
-A plugin's details have an **On** switch and one switch per project under **Use in projects**. A plugin turned off in a project hides its connectors, skills, MCP servers and commands from that project's threads, and nothing is removed. **Uninstall** removes everything the plugin added, including the keys it saved.
+A plugin's details have an **On** switch and one switch per project under **Use in projects**. A plugin turned off in a project hides its connectors, skills, MCP servers and commands from that project's threads, and nothing is removed.
+
+## Removing a plugin
+
+**Remove** is in every installed plugin's details and in its row's menu: **⋯** or a right-click on the desktop, a long press on the phone. The confirmation names the connectors, skills, MCP servers and routine templates that go, and says when saved keys and sign-ins are deleted with them. A skill, server or connector you already had under the same name stays yours. A command-line tool the plugin uses stays on the host.
+
+If a part cannot be removed, for example because the host's credential store is locked, the dialog says so, and **Try again** removes the rest. Running threads lose the plugin at their next turn. The plugin's row in Browse offers **Install** again at once.
 
 ## Routine templates
 
@@ -88,7 +107,7 @@ ramu plugin dev ./my-plugin   # link the folder to this host; changes reload as 
 ramu plugin check ./my-plugin # problems, the permissions it would ask for, and whether HEAD is signed
 ```
 
-A linked folder shows as **Development** and applies everywhere until you uninstall it. To get a plugin listed, open a pull request on the index with its entry; [Build a plugin](https://getramu.dev/plugins/build) walks through it. Ramu reviews entries from other repositories before it lists them as verified.
+A linked folder shows as **Development** and applies everywhere until you remove it. To get a plugin listed, open a pull request on the index with its entry; [Build a plugin](https://getramu.dev/plugins/build) walks through it. Ramu reviews entries from other repositories before it lists them as verified.
 
 ### The plugin folder
 

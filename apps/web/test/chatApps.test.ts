@@ -33,7 +33,7 @@ vi.mock('../src/settings/SettingsScope', () => ({
 }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'h', invoke: async () => null }) }))
 vi.mock('../src/settings/usePairingOffer', () => ({ useQrImage: () => 'data:image/png;base64,' }))
-vi.mock('../src/Menu', () => ({ Dropdown: 'dropdown' }))
+vi.mock('../src/Menu', () => ({ Dropdown: 'dropdown', useContextMenu: () => ({ menu: null }) }))
 vi.mock('../src/ipc', () => ({ copyText: async () => {}, invoke: async () => {} }))
 
 const { ChannelsSection } = await import('../src/connectors/ChannelsSection')

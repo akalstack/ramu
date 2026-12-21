@@ -6,10 +6,10 @@ import { existsSync } from 'node:fs'
 import { readdir, readFile, realpath } from 'node:fs/promises'
 import { isAbsolute, join, relative } from 'node:path'
 import { z } from 'zod'
+import { marketplaceOrigin, marketplaceSourceText, type PluginOrigin } from '@ramu/shared/pluginOrigin'
 import { PLUGIN_NAME, readMcpServers, type InstalledPlugin } from '@ramu/shared/plugins'
 import {
   MIRROR_PROVIDERS,
-  RAMU_CLAUDE_MARKETPLACE,
   claudeCodeName,
   mappableCounts,
   type ClaudeCodeMirror,
@@ -20,6 +20,7 @@ import {
   type ClaudeCodeMarketplace,
   type ClaudeCodeOffer,
   type ClaudeCodePlugins,
+  type ClaudeCodeRemoval,
 } from '@ramu/shared/claudeCodePlugins'
 
 async function readJson(path: string): Promise<unknown> {
@@ -34,7 +35,13 @@ const installedFile = z.object({
   plugins: z.record(
     z.string(),
     z.array(
-      z.object({ scope: z.string().optional(), version: z.string().optional(), installPath: z.string().optional() }),
+      z.object({
+        scope: z.string().optional(),
+        version: z.string().optional(),
+        gitCommitSha: z.string().optional(),
+        installPath: z.string().optional(),
+        projectPath: z.string().optional(),
+      }),
     ),
   ),
 })
@@ -47,6 +54,7 @@ const marketplacesFile = z.record(
         repo: z.string().optional(),
         url: z.string().optional(),
         path: z.string().optional(),
+        ref: z.unknown().optional(),
       })
       .partial(),
     installLocation: z.string().optional(),
@@ -100,9 +108,88 @@ export async function readPluginParts(
   }
 }
 
-/** The text a marketplace was added from. */
-const sourceText = (source: z.infer<typeof marketplacesFile>[string]['source']) =>
-  source.repo ?? source.url ?? source.path ?? source.source ?? ''
+const COMMIT = /^[0-9a-f]{40}$/
+type InstalledEntry = z.infer<typeof installedFile>['plugins'][string][number]
+
+/** The login's own copy speaks for a plugin that single projects have too. */
+const mainEntry = (entries: InstalledEntry[] | undefined) =>
+  entries?.find((entry) => (entry.scope ?? 'user') === 'user') ?? entries?.[0]
+
+const commitOf = (entry: InstalledEntry) =>
+  entry.gitCommitSha && COMMIT.test(entry.gitCommitSha) ? entry.gitCommitSha : undefined
+
+const marketplaceOf = (id: string) => id.slice(id.lastIndexOf('@') + 1)
+
+/** Where each marketplace the login knows really is, by the name it was added under. */
+export async function claudeCodeOrigins(configDir: string): Promise<(id: string) => PluginOrigin | undefined> {
+  const known = marketplacesFile.safeParse(await readJson(join(configDir, 'plugins', 'known_marketplaces.json')))
+  const origins = new Map(
+    Object.entries(known.success ? known.data : {}).map(([name, { source }]) => [
+      name,
+      marketplaceOrigin(name, source),
+    ]),
+  )
+  return (id) => origins.get(marketplaceOf(id))
+}
+
+/** What Claude Code recorded about a plugin it installed, beside its files: its version, commit and origin. */
+export async function claudeCodeFacts(
+  configDir: string,
+  id: string,
+): Promise<{ version?: string; commit?: string; origin?: PluginOrigin }> {
+  const read = installedFile.safeParse(await readJson(join(configDir, 'plugins', 'installed_plugins.json')))
+  const entry = read.success ? mainEntry(read.data.plugins[id]) : undefined
+  return { version: entry?.version, commit: entry && commitOf(entry), origin: (await claudeCodeOrigins(configDir))(id) }
+}
+
+/** Where Claude Code reads the settings an organisation puts on this computer. */
+const MANAGED_SETTINGS =
+  process.platform === 'darwin'
+    ? '/Library/Application Support/ClaudeCode/managed-settings.json'
+    : process.platform === 'win32'
+      ? 'C:\\Program Files\\ClaudeCode\\managed-settings.json'
+      : '/etc/claude-code/managed-settings.json'
+
+const enabledIn = z.object({ enabledPlugins: z.record(z.string(), z.boolean()).optional() }).loose()
+
+/** The plugins an organisation's settings turn on, which no login can remove. */
+async function managedPlugins(file: string): Promise<Set<string>> {
+  const read = enabledIn.safeParse(await readJson(file))
+  return new Set(
+    Object.entries((read.success && read.data.enabledPlugins) || {}).flatMap(([id, on]) => (on ? [id] : [])),
+  )
+}
+
+/** What can be removed of a plugin, from every place Claude Code has it installed for. */
+function removalOf(
+  id: string,
+  entries: z.infer<typeof installedFile>['plugins'][string],
+  managedIds: ReadonlySet<string>,
+): ClaudeCodeRemoval {
+  const args = claudeCodeArgs({ kind: 'uninstall', id })
+  const managed = managedIds.has(id) || entries.some((entry) => entry.scope === 'managed')
+  return {
+    command:
+      args && !managed && entries.some((entry) => (entry.scope ?? 'user') === 'user') ? claudeCodeCommand(args) : null,
+    projects: entries.flatMap(({ scope, projectPath }) =>
+      args && projectPath && (scope === 'project' || scope === 'local')
+        ? [{ path: projectPath, command: claudeCodeCommand([...args, '--scope', scope]) }]
+        : [],
+    ),
+    managed,
+  }
+}
+
+/** What can be removed of one plugin right now, or null when Claude Code no longer has it. */
+export async function claudeCodeRemoval(
+  configDir: string,
+  id: string,
+  managedSettings = MANAGED_SETTINGS,
+): Promise<ClaudeCodeRemoval | null> {
+  const read = installedFile.safeParse(await readJson(join(configDir, 'plugins', 'installed_plugins.json')))
+  const entries = read.success ? read.data.plugins[id] : undefined
+  return entries?.length ? removalOf(id, entries, await managedPlugins(managedSettings)) : null
+}
 
 /** What Claude Code has for one login, read from `configDir` without running anything. */
 export async function readClaudeCodePlugins(
@@ -110,20 +197,20 @@ export async function readClaudeCodePlugins(
   accountId: string,
   /** Ramu's copy of a plugin for its other providers, by the plugin's Claude Code id. */
   mirrorOf: (claudeId: string) => InstalledPlugin | null = () => null,
+  managedSettings = MANAGED_SETTINGS,
 ): Promise<Omit<ClaudeCodePlugins, 'available'>> {
   const base = join(configDir, 'plugins')
   const installedRaw = installedFile.safeParse(await readJson(join(base, 'installed_plugins.json')))
   const known = marketplacesFile.safeParse(await readJson(join(base, 'known_marketplaces.json')))
-  const settings = z
-    .object({ enabledPlugins: z.record(z.string(), z.boolean()).optional() })
-    .loose()
-    .safeParse(await readJson(join(configDir, 'settings.json')))
+  const originOf = await claudeCodeOrigins(configDir)
+  const settings = enabledIn.safeParse(await readJson(join(configDir, 'settings.json')))
+  const managed = await managedPlugins(managedSettings)
   const enabledPlugins = settings.success ? (settings.data.enabledPlugins ?? {}) : {}
 
   const installedIds = new Set<string>()
   const installed = await Promise.all(
     Object.entries(installedRaw.success ? installedRaw.data.plugins : {}).flatMap(([id, entries]) => {
-      const entry = entries[0]
+      const entry = mainEntry(entries)
       const at = id.lastIndexOf('@')
       if (!entry || at < 1) return []
       installedIds.add(id)
@@ -153,6 +240,8 @@ export async function readClaudeCodePlugins(
             name: claudeCodeName(id),
             marketplace: id.slice(at + 1),
             version: entry.version ?? '',
+            commit: commitOf(entry),
+            origin: originOf(id),
             description: parsed?.success ? (parsed.data.description ?? null) : null,
             scope: entry.scope ?? 'user',
             enabled: id in enabledPlugins ? enabledPlugins[id]! : null,
@@ -163,6 +252,7 @@ export async function readClaudeCodePlugins(
               : counts.skills + counts.mcp === 0
                 ? ('empty' as const)
                 : null,
+            removal: removalOf(id, entries, managed),
           }
         })(),
       ]
@@ -186,16 +276,18 @@ export async function readClaudeCodePlugins(
           command: claudeCodeCommand(['plugin', 'install', id]),
         }
       })
-      return { name, source: sourceText(entry.source), plugins }
+      return {
+        name,
+        source: marketplaceSourceText(entry.source),
+        origin: marketplaceOrigin(name, entry.source),
+        plugins,
+      }
     }),
   )
-  const added = marketplaces.some((market) => market.source.toLowerCase() === RAMU_CLAUDE_MARKETPLACE)
-  const args = claudeCodeArgs({ kind: 'marketplace-add', source: RAMU_CLAUDE_MARKETPLACE })!
   return {
     accountId,
     installed: installed.sort((a, b) => a.name.localeCompare(b.name)),
     marketplaces,
-    addRamu: added ? null : { source: RAMU_CLAUDE_MARKETPLACE, command: claudeCodeCommand(args) },
   }
 }
 
@@ -211,7 +303,7 @@ export function runClaudeCode(
   action: ClaudeCodeAction,
 ): Promise<ClaudeCodeRun> {
   const args = claudeCodeArgs(action)
-  if (!args) return Promise.reject(new Error('That is not a plugin or marketplace Claude Code can add.'))
+  if (!args) return Promise.reject(new Error('That is not a plugin name Claude Code takes.'))
   const command = claudeCodeCommand(args)
   return new Promise((resolve, reject) => {
     execFile(binary, args, { env, timeout: 5 * 60_000, maxBuffer: 1_000_000, windowsHide: true }, (error, out, err) => {
@@ -228,7 +320,8 @@ export function runClaudeCode(
  */
 export async function claudeCodeFolder(configDir: string, id: string): Promise<string | null> {
   const installedRaw = installedFile.safeParse(await readJson(join(configDir, 'plugins', 'installed_plugins.json')))
-  const folder = installedRaw.success ? installedRaw.data.plugins[id]?.[0]?.installPath : undefined
+  const entries = installedRaw.success ? installedRaw.data.plugins[id] : undefined
+  const folder = mainEntry(entries)?.installPath
   if (!folder || !isAbsolute(folder)) return null
   const [real, root] = await Promise.all([
     realpath(folder).catch(() => null),

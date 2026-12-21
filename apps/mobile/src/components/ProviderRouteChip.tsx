@@ -4,6 +4,8 @@ import { ArrowRight, Gauge } from '../icons'
 import type { NextMessageRoute } from '@ramu/shared/types'
 import { providerName } from '@ramu/shared/providers/providers'
 import { useStore } from '../runtime/store'
+import type { LimitChoice } from '@ramu/shared/chat/startLimit'
+import type { NoFallbackReason } from '@ramu/shared/providers/routing'
 import { routeChip, type RouteChip } from '../runtime/providerRoute'
 import type { Chat } from '../runtime/types'
 import { font, space } from '../theme'
@@ -15,7 +17,14 @@ import { SheetGroup, SheetOption } from './SheetOptions'
 const REFRESH_MS = 60_000
 
 /** The host's answer for where the next message goes, asked again when the model changes and every minute. */
-export function useNextRoute(chat: Chat | undefined): { chip: RouteChip; reload: () => void } {
+export function useNextRoute(chat: Chat | undefined): {
+  chip: RouteChip
+  /** Where the person can move a thread held at a usage limit in one press. */
+  choice: LimitChoice | null
+  /** Why no fallback takes over from that limit. */
+  noFallback: NoFallbackReason | null
+  reload: () => void
+} {
   const store = useStore()
   const computerId = chat?.computerId ?? ''
   const sessionId = chat?.sessionId ?? null
@@ -23,6 +32,7 @@ export function useNextRoute(chat: Chat | undefined): { chip: RouteChip; reload:
   const [route, setRoute] = useState<NextMessageRoute | null>(null)
   const provider = chat?.provider
   const model = chat?.model
+  const accountId = chat?.settings?.accountId
   const reload = useCallback(() => {
     if (!sessionId || !online) return setRoute(null)
     void store.invoke(computerId, 'agent.nextRoute', sessionId).then(setRoute, () => setRoute(null))
@@ -32,8 +42,8 @@ export function useNextRoute(chat: Chat | undefined): { chip: RouteChip; reload:
     reload()
     const timer = setInterval(reload, REFRESH_MS)
     return () => clearInterval(timer)
-  }, [reload, provider, model])
-  return { chip: routeChip(route), reload }
+  }, [reload, provider, model, accountId])
+  return { chip: routeChip(route), choice: route?.choice ?? null, noFallback: route?.noFallback ?? null, reload }
 }
 
 /**

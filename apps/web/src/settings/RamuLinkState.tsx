@@ -63,11 +63,7 @@ function OtherRoutes({ status, onChoose }: { status: NetworkStatus; onChoose: (r
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-body font-medium">
               {t(ROUTE_TITLE[option.kind])}
-              {option.recommended ? (
-                <Badge variant="secondary" className="font-normal">
-                  {t('Recommended')}
-                </Badge>
-              ) : null}
+              {option.recommended ? <Badge variant="secondary">{t('Recommended')}</Badge> : null}
             </div>
             <div className="muted text-muted-foreground small text-caption">{t(ROUTE_WHY[option.reason])}</div>
           </div>
