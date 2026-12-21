@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { History } from '@/icons'
 import { providerEnabled, type ProviderStatus } from '@ramu/shared/providers/providers'
 import {
@@ -20,6 +20,7 @@ import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import {
   activeProviders,
+  asksAboutModels,
   providerChoice,
   suggestedFallback,
   withDefaultModel,
@@ -104,6 +105,11 @@ export function Onboarding() {
   const thread = wantsThread && ws.projects.length > 0
   const chatPrompt = typed ?? (ws.projects.length ? t(FIRST_CHAT_EXAMPLES[0]) : '')
 
+  // Read when setup opens, which a later change to the logins does not do again.
+  const providerConfig = useRef(app.preferences.providerBinaries)
+  useEffect(() => {
+    providerConfig.current = app.preferences.providerBinaries
+  }, [app.preferences.providerBinaries])
   const refresh = useCallback(async () => {
     setError('')
     try {
@@ -118,10 +124,13 @@ export function Onboarding() {
   const show = useCallback(
     (always: boolean) =>
       void invoke('firstRun.get')
-        .then((next) => {
+        .then(async (next) => {
           if (!always && !next.needed) return
+          const first = nextShown(next)
+          // Nothing past the first step is done yet, and that one was done with no click.
+          const found = first === 'projects' ? await invoke('providers.status').catch(() => null) : null
           setView(next)
-          setShown(nextShown(next))
+          setShown(found && asksAboutModels(found, providerConfig.current) ? 'provider' : first)
           setOpen(true)
           void refresh()
         })

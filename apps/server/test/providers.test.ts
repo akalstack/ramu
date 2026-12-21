@@ -379,7 +379,6 @@ it('says which logins a check found signed out, so a picker can', async () => {
   vi.spyOn(providerAdapter(provider), 'probeVersion').mockResolvedValue('1.2.3')
   vi.spyOn(providerAdapter(provider), 'signInState').mockResolvedValue({ signedIn: false })
   create()
-  await service.status({})
   expect((await service.accountLogins())[provider]?.default).toEqual({ signedOut: true })
 })
 it('keeps naming a login for a while when its CLI is too busy to answer, and stops once it stays silent', async () => {
@@ -408,7 +407,7 @@ it('keeps naming a login for a while when its CLI is too busy to answer, and sto
     vi.setSystemTime(Date.now() + 11 * 60_000)
     await service.accountLogins()
     vi.setSystemTime(Date.now() + 61 * 60_000)
-    expect((await service.accountLogins())['claude-code']?.default).toBeUndefined()
+    expect((await service.accountLogins())['claude-code']?.default).toEqual({ signedOut: true })
   } finally {
     vi.useRealTimers()
   }

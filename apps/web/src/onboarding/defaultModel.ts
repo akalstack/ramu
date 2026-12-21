@@ -1,5 +1,10 @@
 import { MAX_FALLBACKS } from '@ramu/shared/providers/fallbackRows'
-import type { ProviderStatus } from '@ramu/shared/providers/providers'
+import {
+  providerAccountOrder,
+  providerEnabled,
+  type ProviderConfiguration,
+  type ProviderStatus,
+} from '@ramu/shared/providers/providers'
 import type {
   AgentModel,
   AgentProvider,
@@ -167,6 +172,23 @@ export function withModelStep(
   return placeStep(preferences, choice, name, false)?.preferences ?? preferences
 }
 
+const signedIn = (status: Pick<ProviderStatus, 'signIn'>) =>
+  Object.values(status.signIn ?? {}).some((login) => login.signedIn)
+
+/**
+ * Whether setup has a login or a fallback to choose. An agent signed in before Ramu was installed counts its step as
+ * done, so setup would otherwise open past the only place that asks.
+ */
+export function asksAboutModels(
+  statuses: readonly Pick<ProviderStatus, 'provider' | 'signIn' | 'installed'>[],
+  config: ProviderConfiguration | undefined,
+): boolean {
+  const usable = statuses.filter(
+    (status) => status.installed && providerEnabled(config, status.provider) && signedIn(status),
+  )
+  return usable.length > 1 || usable.some((status) => providerAccountOrder(config, status.provider).length > 1)
+}
+
 /**
  * The model setup suggests for a usage limit: the recommended one of another provider that is signed in. Null when there
  * is none, or when the person's own fallback order already lists one of another provider.
@@ -178,13 +200,9 @@ export function suggestedFallback(
   models: AgentModel[],
   order: readonly FallbackStep[] | undefined,
 ): DefaultModelChoice | null {
-  const signedIn = new Set(
-    statuses
-      .filter((status) => Object.values(status.signIn ?? {}).some((login) => login.signedIn))
-      .map((status) => status.provider),
-  )
-  if (!signedIn.has(lead.provider)) return null
-  const others = offered.filter((provider) => provider !== lead.provider && signedIn.has(provider))
+  const ready = new Set(statuses.filter(signedIn).map((status) => status.provider))
+  if (!ready.has(lead.provider)) return null
+  const others = offered.filter((provider) => provider !== lead.provider && ready.has(provider))
   if (order?.some((step) => others.includes(step.provider)) || (order?.length ?? 0) >= MAX_FALLBACKS) return null
   const choice = others[0] ? providerChoice(lead, others[0], models) : null
   return choice?.model ? choice : null

@@ -12298,7 +12298,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   '1 waiting thread is still on another login.': '1 thread yang menunggu masih memakai login lain.',
   '{0} waiting threads are still on another login.': '{0} thread yang menunggu masih memakai login lain.',
   'Change login…': 'Ganti login…',
-  'Keeps a chat’s own login, else takes the first in your Providers order. At a limit it moves only to an API-key login, never to another subscription.': 'Tetap memakai login chat itu, atau yang pertama dalam urutan Penyedia. Saat batas tercapai hanya pindah ke login kunci API, tidak pernah ke langganan lain.',
+  'The chat’s login, else the first in Providers. At a limit only an API key takes over, never another subscription.':
+    'Login chat itu, atau yang pertama di Penyedia. Saat batas tercapai hanya kunci API yang menggantikan, tidak pernah langganan lain.',
   'At its limit until {0}': 'Mencapai batas sampai {0}',
   'At its limit': 'Mencapai batas',
   'Signed out': 'Sudah keluar',

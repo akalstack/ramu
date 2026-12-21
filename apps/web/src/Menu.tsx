@@ -691,7 +691,7 @@ export function Dropdown({
                         <OptionTag>{option.tag}</OptionTag>
                       </span>
                     ) : option.note ? (
-                      <span className="flex max-w-[300px] min-w-0 flex-col items-start! gap-0!">
+                      <span className="flex max-w-[360px] min-w-0 flex-col items-start! gap-0!">
                         <span className="max-w-full truncate">{optionLabel}</span>
                         <span className="text-caption whitespace-normal text-muted-foreground">{option.note}</span>
                       </span>

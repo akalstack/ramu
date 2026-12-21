@@ -13,7 +13,7 @@ import {
 /** The first choice of every login picker, and what a model saved without an `accountId` means. */
 export const ANY_LOGIN = 'Any login, chosen by Ramu'
 export const ANY_LOGIN_HELP =
-  'Keeps a chat’s own login, else takes the first in your Providers order. At a limit it moves only to an API-key login, never to another subscription.'
+  'The chat’s login, else the first in Providers. At a limit only an API key takes over, never another subscription.'
 
 export interface LoginChoice {
   /** Empty for any login: the setting then stores no `accountId`. */

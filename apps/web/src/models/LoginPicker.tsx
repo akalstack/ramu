@@ -65,11 +65,11 @@ export function LoginPicker({
   return (
     <div
       className={cn(
-        'flex min-w-0 flex-col gap-1 [&_.dropdown-trigger]:w-full [&_.dropdown-trigger]:min-w-0',
+        'flex min-w-0 flex-col gap-1.5 [&_.dropdown-trigger]:w-full [&_.dropdown-trigger]:min-w-0',
         className,
       )}
     >
-      {heading}
+      {heading && <span className="pt-[3px] text-caption text-muted-foreground">{heading}</span>}
       <Dropdown
         label={label}
         // The choices are the host's logins, whatever the setting around them stores.

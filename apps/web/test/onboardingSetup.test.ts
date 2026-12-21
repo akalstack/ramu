@@ -4,6 +4,7 @@ import type { AgentModel, ModelPreferences } from '@ramu/shared/types'
 import { DEFAULT_APP_PREFERENCES } from '@ramu/shared/types'
 import {
   activeProviders,
+  asksAboutModels,
   providerChoice,
   suggestedFallback,
   withDefaultModel,
@@ -149,6 +150,19 @@ describe('onboarding login and fallback', () => {
     // The person's own order already moves to it.
     const own = [{ id: 'a', provider: 'codex' as const, model: 'other', effort: null }]
     expect(suggestedFallback(signedIn, both, choice, all, own)).toBeNull()
+  })
+
+  it('opens on the model step only when there is a login or a fallback to choose', () => {
+    const on = (provider: 'claude-code' | 'codex', signedIn = true) => ({
+      ...status(provider, signedIn),
+      installed: true,
+    })
+    const several = { 'claude-code': { binary: '', accounts: [{ id: 'work' }] } }
+    expect(asksAboutModels([on('claude-code')], undefined)).toBe(false)
+    expect(asksAboutModels([on('claude-code'), on('codex', false)], undefined)).toBe(false)
+    expect(asksAboutModels([on('claude-code'), on('codex')], undefined)).toBe(true)
+    expect(asksAboutModels([on('claude-code')], several)).toBe(true)
+    expect(asksAboutModels([on('claude-code'), on('codex')], { codex: { binary: '', enabled: false } })).toBe(false)
   })
 
   it('writes the same Provider fallback setting, keeping rows already there', () => {

@@ -130,7 +130,7 @@ export function ModelChoice({
             const { accountId: _old, ...rest } = explicit
             onChange(accountId ? { ...rest, accountId } : rest)
           }}
-          className="w-[170px] flex-none text-left"
+          className="w-[220px] flex-none text-left"
         />
       )}
     </span>
