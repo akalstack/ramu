@@ -17,17 +17,20 @@ let asked: { taskId: string; action: ThreadScreenAction; until: number } | null 
 /** Runs an action in a thread that is on screen, or once the thread being opened can take it. */
 export function askThread(taskId: string, action: ThreadScreenAction): void {
   asked = { taskId, action, until: Date.now() + WAIT_MS }
-  answer(taskId)
+  answer(taskId, false)
 }
 
-function answer(taskId: string) {
+function answer(taskId: string, opening: boolean) {
   if (asked?.taskId !== taskId) return
   const { action, until } = asked
   for (const handlers of screens.get(taskId) ?? []) {
     const run = handlers.current[action]
     if (!run) continue
     asked = null
-    if (Date.now() <= until) run()
+    if (Date.now() > until) return
+    // A thread that just came up puts the cursor in its message box as it draws; what was asked for comes after that.
+    if (opening) requestAnimationFrame(() => requestAnimationFrame(() => (handlers.current[action] ?? run)()))
+    else run()
     return
   }
 }
@@ -46,7 +49,7 @@ export function useThreadScreen(taskId: string | undefined, handlers: Handlers):
   }, [taskId])
   useEffect(() => {
     latest.current = handlers
-    if (taskId) answer(taskId)
+    if (taskId) answer(taskId, true)
   })
 }
 

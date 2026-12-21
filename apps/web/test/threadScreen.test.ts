@@ -12,10 +12,14 @@ vi.mock('react', async (original) => ({
 }))
 import { askThread, useThreadScreen } from '../src/workspace/threadScreen'
 
-beforeEach(() => vi.useFakeTimers())
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.stubGlobal('requestAnimationFrame', (run: () => void) => run())
+})
 afterEach(() => {
   cleanups.splice(0).forEach((undo) => undo())
   vi.useRealTimers()
+  vi.unstubAllGlobals()
 })
 
 it('runs at once in the thread on screen, and only there', () => {
