@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Input, Textarea } from '@/components/desktop-input'
 import { BookOpen, ChevronDown, RefreshCw, Sparkle } from '@/icons'
 import type { AgentModel, DirectorySkill, ManagedSkill, Project, SkillInstallPreview } from '@ramu/shared/types'
+import { installsText, skillPlugin } from '@ramu/shared/pluginOrigin'
 import type { ToolAudit } from '@ramu/shared/toolAudit'
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
 import { Button } from '@/components/desktop-button'
@@ -39,8 +40,7 @@ const fromConnector = (skill: ManagedSkill) => skill.installation?.source.starts
 const words = (query: string) => query.toLowerCase().split(/\s+/).filter(Boolean)
 const matches = (skill: ManagedSkill, query: string) =>
   words(query).every((word) => `${skill.name} ${skill.description}`.toLowerCase().includes(word))
-const installs = (count: number) =>
-  t('{0} installs', { '0': new Intl.NumberFormat(formatLocale(), { notation: 'compact' }).format(count) })
+const installs = (count: number) => installsText(t, count, formatLocale())
 
 type Draft = {
   id?: string
@@ -222,7 +222,7 @@ export function SkillsSection({
       key={entry.id}
       name={entry.name}
       icon={<Sparkle size={16} />}
-      subtitle={`${entry.source} · ${installs(entry.installs)}`}
+      subtitle={[entry.source, installs(entry.installs)].filter(Boolean).join(' · ')}
       onOpen={() => setLooking(entry)}
       action={
         <Button
@@ -351,7 +351,7 @@ export function SkillsSection({
           )}
           facts={[
             { label: t('From'), value: looking.source },
-            { label: t('Installs'), value: installs(looking.installs) },
+            ...(looking.installs ? [{ label: t('Installs'), value: installs(looking.installs)! }] : []),
           ]}
           actionLabel={t('Install')}
           onAction={() => {
@@ -514,6 +514,7 @@ function SkillDetail({
   const read = useCallback((path: string) => invoke('skills.fileText', { skillId: skill.id }, path), [invoke, skill.id])
   const bundle = skill.installation ?? skill.bundle
   const connector = fromConnector(skill)
+  const plugin = skillPlugin(skill.installation?.source)
   const chosen = skill.providers?.length
     ? AGENT_PROVIDERS.filter((provider) => skill.providers!.includes(provider))
     : [...AGENT_PROVIDERS]
@@ -555,14 +556,16 @@ function SkillDetail({
       <div className="flex min-w-0 flex-col gap-3">
         {skill.description && <p className="m-0 text-control text-muted-foreground">{skill.description}</p>}
         {skill.installation && (
-          <p className="m-0 truncate text-caption text-muted-foreground" title={skill.installation.source}>
+          <p className="m-0 truncate text-caption text-muted-foreground" title={plugin ?? skill.installation.source}>
             {connector
               ? t('Comes with the {0} connector: it updates, turns off and is removed with it.', {
                   '0': skill.installation.source.slice(7),
                 })
-              : t('From {source}. Update brings in its changes; make a copy to edit it yourself.', {
-                  source: skill.installation.source,
-                })}
+              : plugin
+                ? t('Comes with the {0} plugin: it updates and is removed with it.', { '0': plugin })
+                : t('From {source}. Update brings in its changes; make a copy to edit it yourself.', {
+                    source: skill.installation.source,
+                  })}
           </p>
         )}
         {showFiles ? (
@@ -629,9 +632,11 @@ function SkillDetail({
             <>
               {skill.installation ? (
                 <>
-                  <Button size="sm" variant="secondary" disabled={busy !== null} onClick={() => onUpdate(skill)}>
-                    {t('Check for update')}
-                  </Button>
+                  {!plugin && (
+                    <Button size="sm" variant="secondary" disabled={busy !== null} onClick={() => onUpdate(skill)}>
+                      {t('Check for update')}
+                    </Button>
+                  )}
                   <Button
                     size="sm"
                     variant="ghost"

@@ -197,11 +197,12 @@ describe('Browse’s Claude Code group', () => {
     ])
   })
 
-  it('opens a shared plugin’s screen as community, by its Claude Code id', () => {
+  it('opens a shared plugin’s screen by its Claude Code id, with its marketplace for an origin', () => {
     expect(shareAsk(plugin('alpha', 'other'))).toMatchObject({
       method: 'claudePlugins.review',
       target: 'alpha@other',
       trust: 'community',
+      origin: { kind: 'marketplace', name: 'other' },
       adds: [
         { kind: 'Skill', name: 's' },
         { kind: 'Skill', name: 'c' },

@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { createElement } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ClaudeCodePlugins } from '@ramu/shared/claudeCodePlugins'
+import type { PluginOrigin } from '@ramu/shared/pluginOrigin'
 import type { PluginListing, PluginReview } from '@ramu/shared/plugins'
 
 // Browse opens a plugin's permission screen at once and lets it be confirmed only once the permissions are on it.
@@ -207,4 +208,93 @@ it('opens Use on other providers at once too', async () => {
   expect(screen.getByRole('alertdialog').textContent).toContain('Use Alpha on other providers')
   expect(dialogButton('Use').disabled).toBe(true)
   expect(host.reads.map((read) => read.name)).toEqual(['alpha@other'])
+})
+
+it('says where each Claude Code plugin comes from, and asks again only where the host says so', async () => {
+  const installed = (name: string, origin?: PluginOrigin) => ({
+    id: `${name}@claude-plugins-official`,
+    name,
+    marketplace: 'claude-plugins-official',
+    version: '',
+    description: null,
+    scope: 'user',
+    enabled: true,
+    parts: { skills: ['one'], commands: [], agents: [], mcp: [], claudeOnly: [] },
+    mirror: null,
+    unshareable: null,
+    ...(origin ? { origin } : {}),
+  })
+  const elsewhere = { kind: 'marketplace', name: 'claude-plugins-official', source: 'someone/else' } as const
+  host.claude = {
+    available: true,
+    accountId: 'default',
+    installed: [
+      installed('tracker', { kind: 'claude-official' }),
+      installed('imitation', elsewhere),
+      // An older host names no origin.
+      installed('older'),
+    ],
+    marketplaces: [],
+  } satisfies ClaudeCodePlugins
+  await open()
+  await screen.findByText('Tracker')
+  expect(row('Tracker').textContent).toContain('Claude official')
+  for (const name of ['Imitation', 'Older']) expect(row(name).textContent).toContain('From claude-plugins-official')
+  expect(screen.queryByText('Community')).toBeNull()
+
+  const shared = { version: '0.0.0', trust: 'community', claudeCode: { providers: ['codex'], claudeOnly: [] } } as const
+  const share = (name: string) => {
+    fireEvent.click(screen.getByText(name))
+    fireEvent.click(dialogButton('Use on other providers'))
+  }
+  share('Tracker')
+  await act(async () =>
+    host.reads[0]!.answer({ ...review('r1', 'tracker'), ...shared, origin: { kind: 'claude-official' } }),
+  )
+  const dialog = screen.getByRole('alertdialog')
+  expect(dialog.textContent).toContain('Listed in Anthropic’s official marketplace.')
+  expect(dialog.textContent).not.toMatch(/Community|0\.0\.0/)
+  fireEvent.click(dialogButton('Use'))
+  expect(host.calls).toContainEqual(['plugins.confirm', 'r1', undefined])
+})
+
+it('asks a second question that names the marketplace', async () => {
+  host.claude = {
+    available: true,
+    accountId: 'default',
+    installed: [
+      {
+        id: 'tool@acme',
+        name: 'tool',
+        marketplace: 'acme',
+        version: 'c9308d8f85c0',
+        description: null,
+        scope: 'user',
+        enabled: true,
+        parts: { skills: ['one'], commands: [], agents: [], mcp: [], claudeOnly: [] },
+        mirror: null,
+        unshareable: null,
+        origin: { kind: 'marketplace', name: 'acme', source: 'acme/tools' },
+      },
+    ],
+    marketplaces: [],
+  } satisfies ClaudeCodePlugins
+  await open()
+  fireEvent.click(await screen.findByText('Tool'))
+  expect(screen.getByRole('alertdialog').textContent).toContain('Commit c9308d8')
+  fireEvent.click(dialogButton('Use on other providers'))
+  await act(async () =>
+    host.reads[0]!.answer({
+      ...review('r1', 'tool'),
+      trust: 'community',
+      extraConfirm: true,
+      claudeCode: { providers: ['codex'], claudeOnly: [] },
+      origin: { kind: 'marketplace', name: 'acme', source: 'acme/tools' },
+    }),
+  )
+  fireEvent.click(dialogButton('Use'))
+  expect(screen.getByRole('alertdialog').textContent).toContain('Use a plugin from acme?')
+  expect(count('plugins.confirm')).toBe(0)
+  fireEvent.click(dialogButton('Use anyway'))
+  expect(host.calls).toContainEqual(['plugins.confirm', 'r1', { community: true }])
 })

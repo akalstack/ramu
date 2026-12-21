@@ -5,6 +5,7 @@ import type { AgentModel, ManagedSkill, ReasoningEffort, SkillHelper } from '@ra
 import { SKILL_ACTION_LABELS, learnedByRamu, skillActions, type SkillAction } from '@ramu/shared/skillControls'
 import { findModelByHandle, modelHandle } from '@ramu/shared/chat/modelChoice'
 import { skillHelperEfforts, skillHelperLabel } from '@ramu/shared/chat/skillHelper'
+import { skillPlugin } from '@ramu/shared/pluginOrigin'
 import { modelLabel, modelSearchText } from '@ramu/shared/providers/modelLabel'
 import { effortName, providerName } from '@ramu/shared/providers/providers'
 import { matchesWords } from '@ramu/shared/search/matchWords'
@@ -210,7 +211,9 @@ export function ManagedSkills({
             help={[
               skill.status === 'disabled' ? say('Off') : skill.status === 'archived' ? say('Archived') : null,
               skill.pinned && learnedByRamu(skill) ? say('Pinned') : null,
-              skill.installation && !fromConnector(skill) ? skill.installation.source : null,
+              skill.installation && !fromConnector(skill)
+                ? (skillPlugin(skill.installation.source) ?? skill.installation.source)
+                : null,
               fromConnector(skill) ? say('From {0}', { 0: skill.installation!.source.slice(7) }) : null,
               helperSummary(skill, models, say) || null,
               skill.lastUsedAt
@@ -431,7 +434,11 @@ export function ManagedSkills({
                     ? say('Comes with the {0} connector: it updates, turns off and is removed with it.', {
                         0: current.installation!.source.slice(7),
                       })
-                    : undefined
+                    : skillPlugin(current.installation?.source)
+                      ? say('Comes with the {0} plugin: it updates and is removed with it.', {
+                          0: skillPlugin(current.installation?.source)!,
+                        })
+                      : undefined
               }
             >
               {!learned && !current.installation ? (

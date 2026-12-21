@@ -3,6 +3,7 @@
 // read a review ahead for the plugin under the pointer and keep one already read, so reopening it asks nothing again.
 import { installedParts } from './browseCatalog'
 import type { ClaudeCodeInstalledPlugin } from './claudeCodePlugins'
+import { shownOrigin, type PluginOrigin } from './pluginOrigin'
 import type { InstalledPlugin, PluginListing, PluginReview, PluginTrust } from './plugins'
 
 /** A permission screen someone asked for: the call that reads it, and what is known before it answers. */
@@ -17,10 +18,15 @@ export interface ReviewAsk {
   description: string
   /** Null when only the name is known, as from a link to a plugin the index does not list. */
   trust: PluginTrust | null
+  /** Where a Claude Code plugin comes from, which its label shows in place of `trust`. */
+  origin: PluginOrigin | null
   version: string | null
+  /** Shown for a plugin that states no version. */
+  commit: string | null
   author: string | null
   /** The installed version an update replaces. */
   fromVersion: string | null
+  fromCommit: string | null
   /** What it says it adds, each with the English copy key for its kind. */
   adds: { kind: string; name: string }[]
 }
@@ -43,9 +49,12 @@ export const installAsk = (name: string, listing?: PluginListing): ReviewAsk => 
   name,
   description: listing?.description ?? '',
   trust: listing?.trust ?? null,
+  origin: null,
   version: listing?.version ?? null,
+  commit: listing?.commit ?? null,
   author: listing?.author ?? null,
   fromVersion: null,
+  fromCommit: null,
   adds: listing ? listedParts(listing) : [],
 })
 
@@ -58,13 +67,16 @@ export const updateAsk = (plugin: InstalledPlugin): ReviewAsk => ({
   name: plugin.name,
   description: plugin.description,
   trust: plugin.trust,
+  origin: shownOrigin(plugin.origin, plugin.claudeCodeId),
   version: plugin.update?.version ?? null,
+  commit: null,
   author: plugin.author,
   fromVersion: plugin.version,
+  fromCommit: plugin.source.commit,
   adds: installedParts(plugin),
 })
 
-/** Using a plugin Claude Code has on the other providers, or its new version there. Nobody vouches for those. */
+/** Using a plugin Claude Code has on the other providers, or its new version there. */
 export const shareAsk = (plugin: ClaudeCodeInstalledPlugin): ReviewAsk => ({
   key: `share:${plugin.id}@${plugin.version}:${plugin.mirror ? `${plugin.mirror.id}:${plugin.mirror.stale}` : ''}`,
   kind: 'share',
@@ -73,9 +85,12 @@ export const shareAsk = (plugin: ClaudeCodeInstalledPlugin): ReviewAsk => ({
   name: plugin.name,
   description: plugin.description ?? '',
   trust: 'community',
+  origin: shownOrigin(plugin.origin, plugin.id),
   version: plugin.version || null,
+  commit: plugin.commit ?? null,
   author: null,
   fromVersion: null,
+  fromCommit: null,
   adds: [
     ...[...plugin.parts.skills, ...plugin.parts.commands, ...plugin.parts.agents].map((name) => ({
       kind: 'Skill',

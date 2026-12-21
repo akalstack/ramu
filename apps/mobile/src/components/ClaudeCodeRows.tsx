@@ -10,6 +10,7 @@ import {
   type ClaudeCodePlugins,
 } from '@ramu/shared/claudeCodePlugins'
 import type { InstalledPlugin } from '@ramu/shared/plugins'
+import { shownOrigin } from '@ramu/shared/pluginOrigin'
 import { claudeCodePluginRemoval, type PluginRemoval } from '@ramu/shared/pluginRemoval'
 import type { PluginReviews, ReviewAsk } from '@ramu/shared/pluginReviews'
 import { displayName } from '@ramu/shared/browseCatalog'
@@ -111,7 +112,8 @@ export function ClaudeCodeRows({
         name={plugin.name}
         title={displayName(plugin.name)}
         description={claudeCodeLine(plugin, say)}
-        meta={plugin.marketplace}
+        trust="community"
+        origin={shownOrigin(plugin.origin, plugin.id)}
         muted={plugin.enabled === false}
         onPress={() => setOpenId(plugin.id)}
         onMenu={menuOf(plugin)}
@@ -123,7 +125,8 @@ export function ClaudeCodeRows({
         name={plugin.name}
         title={plugin.name}
         description={plugin.description}
-        meta={plugin.marketplace}
+        trust="community"
+        origin={shownOrigin(plugin.origin, plugin.id)}
         action={
           canAdminister ? (
             <RowAction label={say('Install')} onPress={() => ask({ kind: 'install', id: plugin.id })} />

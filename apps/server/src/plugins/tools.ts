@@ -4,16 +4,21 @@
 import { codeFence } from '@ramu/shared/review/lineDiff'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import { PERMISSION_LABEL, PLUGIN_NAME, shownKinds, TRUST_LABEL, type PluginReview } from '@ramu/shared/plugins'
+import { pluginLabel, versionText } from '@ramu/shared/pluginOrigin'
+import { PERMISSION_LABEL, PLUGIN_NAME, shownKinds, type PluginReview } from '@ramu/shared/plugins'
 import type { PluginService } from './service'
 
 /** The permission screen in plain words, as the approval card shows it. */
 export function reviewText(review: PluginReview): string {
-  const trust = TRUST_LABEL[review.trust]
+  const label = pluginLabel(review.trust, review.origin)
+  const words = (text: string, values: Record<string, string | number> = {}) =>
+    text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ''))
+  const version = versionText(words, review.version)
+  const { location, commit, signedBy } = review.source
   const lines = [
-    `Install the ${review.name} plugin${review.author ? ` by ${review.author}` : ''}? ${trust.title}: ${trust.help}`,
+    `Install the ${review.name} plugin${review.author ? ` by ${review.author}` : ''}? ${words(label.title, label.values)}: ${words(label.help, label.values)}`,
     review.description,
-    `Version ${review.version} from ${review.source.location}${review.source.commit ? ` at ${review.source.commit.slice(0, 12)}` : ''}. ${review.source.signedBy ? `Signed by ${review.source.signedBy}.` : 'Unsigned.'}`,
+    `${version ? `${version} from` : 'From'} ${location}${commit ? ` at ${commit.slice(0, 12)}` : ''}. ${signedBy ? `Signed by ${signedBy}.` : 'Unsigned.'}`,
   ]
   for (const kind of shownKinds(review.permissions))
     lines.push(`${PERMISSION_LABEL[kind]}: ${review.permissions[kind].join(', ')}.`)
