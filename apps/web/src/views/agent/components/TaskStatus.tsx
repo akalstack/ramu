@@ -2,6 +2,7 @@ import { useContext } from 'react'
 import { t, useLanguage } from '../../../i18n'
 import { Bot, CircleCheck, CircleSlash, CircleX, Clock, SquareTerminal } from '@/icons'
 import { ProviderIcon } from '../../../models/ProviderIcon'
+import { Pill } from '@/components/tone'
 import { StatusGlyph } from '@/components/status-glyph'
 import type { StatusKind } from '@ramu/shared/tokens'
 import { providerName } from '../../../chat/AgentControls'
@@ -31,12 +32,9 @@ export function RoleTag({ task }: { task: Pick<AgentTask, 'taskType' | 'agentTyp
   const text = `${t(label)}${detail ? ` · ${t(detail)}` : ''}`
   // A plugin's agent type ("pr-review-toolkit:silent-failure-hunter") is cut short rather than crowding out the row.
   return (
-    <span
-      className="max-w-48 min-w-0 flex-none truncate rounded-(--radius-s) bg-fill px-1.5 text-caption leading-[18px] text-muted-foreground"
-      title={text}
-    >
+    <Pill className="max-w-48" title={text}>
       {text}
-    </span>
+    </Pill>
   )
 }
 

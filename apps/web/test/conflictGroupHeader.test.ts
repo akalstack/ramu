@@ -6,6 +6,7 @@ import { ConflictList } from '../src/sidebar/scm/ConflictList'
 
 vi.mock('../src/i18n', () => ({
   useLanguage() {},
+  formatCount: String,
   t: (text: string, values: Record<string, string | number> = {}) =>
     text.replace(/\{(\w+)\}/g, (_all, key) => String(values[key])),
 }))
@@ -43,8 +44,7 @@ it('draws Conflicts as a foldable group heading with one count and icon-only act
   expect(html).toContain('>Conflicts</span>')
   expect(html).not.toContain('Conflicts (')
   // The amber badge carries the count alone; the resolved count lives only in the stage action's label.
-  expect(html.match(/scm-count[^>]*>(\d+)</g)).toEqual([expect.stringContaining('>2<')])
-  expect(html).toContain('text-need!')
+  expect(html.match(/data-count-badge="need"[^>]*>(\d+)</g)).toEqual([expect.stringContaining('>2<')])
   expect(html).toContain('aria-label="Ask the agent to resolve"')
   expect(html).toContain('data-menu="Accept a side in every conflicted file"')
   expect(html).toContain('aria-label="Stage resolved (1)"')
@@ -57,7 +57,7 @@ it('offers only staging once every file is free of markers, without the amber ba
   expect(html).toContain('aria-label="Stage resolved (2)"')
   expect(html).not.toContain('Ask the agent to resolve')
   expect(html).not.toContain('data-menu')
-  expect(html).not.toContain('text-need!')
+  expect(html).not.toContain('data-count-badge="need"')
 })
 
 it('hides staging while no file is resolved and leaves AI to the banner during a merge', () => {

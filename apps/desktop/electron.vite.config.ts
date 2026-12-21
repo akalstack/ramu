@@ -71,7 +71,13 @@ export default defineConfig({
     },
   },
   renderer: {
-    resolve: { alias: { '@': resolve(web, 'src') } },
+    resolve: {
+      alias: [
+        { find: '@', replacement: resolve(web, 'src') },
+        // The class merge that knows the theme's own sizes; `cn/config` still reaches the package.
+        { find: /^cn$/, replacement: resolve(web, 'src/lib/cn.ts') },
+      ],
+    },
     root: web,
     // A second dev server on another port would share this one's dependency cache and invalidate it, which the
     // window then reports as 504 "Outdated Optimize Dep". Fail instead, so only one dev server runs per checkout.

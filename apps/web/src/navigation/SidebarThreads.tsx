@@ -77,7 +77,7 @@ const matches = (task: Task, projects: Project[], query: string) => {
  * only. With several hosts each row names its host. The field filters both sections by title or project, and the
  * button beside it narrows to what needs the person or runs, or to one host.
  */
-export function SidebarThreads({ onNewThread }: { onNewThread: () => void }) {
+export function SidebarThreads({ onNewThread, onNewChat }: { onNewThread: () => void; onNewChat?: () => void }) {
   useLanguage()
   const computers = useComputers()?.computers ?? []
   const hosts = ramuHosts(computers, ownHostId())
@@ -236,6 +236,7 @@ export function SidebarThreads({ onNewThread }: { onNewThread: () => void }) {
           identityOf={identityOf}
           sort={sort}
           onNewThread={onNewThread}
+          onNewChat={onNewChat}
           waiting={
             <>
               {/* Threads sent from New thread that their host is still making. */}
@@ -309,6 +310,7 @@ function ThreadList({
   identityOf,
   sort,
   onNewThread,
+  onNewChat,
   waiting,
 }: {
   sources: HostThreads[]
@@ -321,6 +323,7 @@ function ThreadList({
   identityOf: (host: string, task: Task) => string | null
   sort: ThreadSort
   onNewThread: () => void
+  onNewChat?: () => void
   /** Threads on their way to a host, which lead the Threads section. */
   waiting: ReactNode
 }) {
@@ -411,8 +414,7 @@ function ThreadList({
       <SidebarChats
         groups={chats.groups}
         hosts={hosts}
-        // Narrowed to one host, its list starts new chats there.
-        preferred={hosts.includes(host.id) ? host.id : (hosts[0] ?? host.id)}
+        onNewChat={onNewChat}
         quiet={quiet}
         sort={sort}
         rows={(rows) => <ChatRows rows={rows} filtering={!!query.trim()} {...props} />}

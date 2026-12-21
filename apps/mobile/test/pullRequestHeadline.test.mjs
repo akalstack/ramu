@@ -33,12 +33,12 @@ function loadHeadline(chats) {
         '../runtime/pullRequestList': { diffCount: (n) => String(n) },
         '../theme': {
           font: { micro: 11, caption: 12, control: 13, heading: 17 },
-          radius: { chip: 6, full: 99 },
+          radius: { full: 99 },
           space: { xs: 4, s: 8, m: 12, l: 16 },
           useTheme: () => ({ c: { line: 'line', line2: 'line2' } }),
         },
         '../i18n': { ago: () => '2h', useSay: () => say },
-        './ui': { T: 'T', iconRowDivider: () => ({}) },
+        './ui': { T: 'T', Pill: 'Pill', iconRowDivider: () => ({}) },
         './PullRequestParts': { StateBadge: 'StateBadge' },
         './PullRequestOwners': { PullRequestOwners: 'PullRequestOwners' },
         './StatusGlyph': { StatusGlyph: 'StatusGlyph' },
@@ -115,7 +115,7 @@ test('the headline leads with its one status, then the title, then quiet details
     detailNodes.some((n) => n.type === 'PullRequestOwners' && n.props.computerId === 'mac' && n.props.pr === pr),
   )
   assert.ok(detailNodes.some((n) => n.type === 'T' && n.props.children === 'Updated 2h'))
-  assert.ok(detailNodes.some((n) => n.type === 'T' && n.props.children === 'ui'))
+  assert.ok(detailNodes.some((n) => n.type === 'Pill' && n.props.children === 'ui'))
 })
 
 test('a branch in the details copies itself on tap and says so to a screen reader', () => {

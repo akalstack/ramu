@@ -4,6 +4,7 @@ import { catalogEntryFor } from '@ramu/shared/settingsCatalog'
 import { sameValue } from '@ramu/shared/settingsCompatibility'
 import { Children, createContext, useContext, type ComponentProps, type ReactNode } from 'react'
 import { cn } from 'cn'
+import { Pill } from './tone'
 import { Field } from '@/components/ui/field'
 import { Button } from './desktop-button'
 import { t } from '../i18n'
@@ -70,9 +71,7 @@ export function SettingsTitle({ children }: { children: ReactNode }) {
       <strong>{children}</strong>
       {setting && <SettingTitleHosts path={setting} />}
       {setting && catalogEntryFor(setting)?.newThreads && (
-        <span className="ml-1.5 inline-flex h-[18px] items-center rounded-(--radius-s) bg-hover px-1.5 align-middle text-micro font-normal text-muted-foreground">
-          {t('New threads')}
-        </span>
+        <Pill className="ml-1.5 align-middle">{t('New threads')}</Pill>
       )}
       {setting && <RowReset path={setting} />}
     </>

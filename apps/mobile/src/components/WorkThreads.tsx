@@ -648,7 +648,13 @@ export function WorkThreads() {
           onPress={() => toggle(setExpanded, chatDoneKey(row.chat))}
         />
       ) : row.kind === 'chats-head' ? (
-        <ChatsHead host={row.host} folded={row.folded} attention={row.attention} chatsWithThreads={chatsPart.chats} />
+        <ChatsHead
+          host={row.host}
+          folded={row.folded}
+          attention={row.attention}
+          chatsWithThreads={chatsPart.chats}
+          onStart={newWork.startChat}
+        />
       ) : row.kind === 'chats-group' ? (
         <ChatAppHead
           group={row.group}
@@ -659,7 +665,7 @@ export function WorkThreads() {
           kind={channelKind(row.group.host, row.group.channelId)}
         />
       ) : row.kind === 'chats-start' ? (
-        <StartChatRow host={row.host} />
+        <StartChatRow onStart={newWork.startChat} />
       ) : row.kind === 'older' ? (
         <Row
           onPress={() => {

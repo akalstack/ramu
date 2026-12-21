@@ -22,9 +22,11 @@ import { useHostSelection } from '../workspace/HostSelection'
 import { RunOnMenu } from '../workspace/RunOnMenu'
 import { StartBar } from '../workspace/StartBar'
 import { ComposerTray } from '../composer/ComposerTray'
+import { StartNotice } from '../composer/StartNotice'
 import { reducedMotion } from '../workspace/panelMotion'
 import type { StartingThread } from '../workspace/startingThreads'
 import { beginChat } from './beginChat'
+import { chatSentOn, pickChatHost, useOpenedChat } from './newChat'
 import { useWorkspace } from '../workspace/workspace'
 import { NEW_CHAT } from '../workspace/workspaceModel'
 import { AgentControls } from './AgentControls'
@@ -93,10 +95,15 @@ export function ChatStart() {
   const box = useRef<HTMLDivElement>(null)
   const starters = chatStarters(ws.tasks, ws.projects, t)
   const { select } = useHostSelection()
-  const inAppOn = useInAppChatHosts((useComputers()?.computers ?? []).map((computer) => computer.id))
+  const computers = useComputers()?.computers ?? []
+  const inAppOn = useInAppChatHosts(computers.map((computer) => computer.id))
+  const missed = useOpenedChat(host.id, !!prompt.trim() || attachments.length > 0)
+  const wanted = computers.find((computer) => computer.id === missed)
+  const missing = wanted && chatHostBlock(wanted.status === 'connected', inAppOn(wanted.id))
 
   /** Starts the chat on another host instead: its screen opens there with the message being written. */
   const runOn = (target: string) => {
+    pickChatHost(target)
     if (target === host.id) return
     if (prompt.trim()) {
       consumeDraft()
@@ -125,6 +132,7 @@ export function ChatStart() {
     moveComposer(() => setPending(opening))
     try {
       await beginChat(ws, host.invoke, opening, { context, onSent: consumeDraft })
+      chatSentOn(host.id)
     } catch (cause) {
       moveComposer(() => {
         setPending(null)
@@ -146,6 +154,13 @@ export function ChatStart() {
             <ChatGreeting />
             <ComposerStack ref={box} className="chat-composer-glide">
               <ComposerTray className="start-chips">
+                {wanted && missing && (
+                  <StartNotice>
+                    {missing === 'offline'
+                      ? t('{0} is offline', { 0: wanted.name })
+                      : t('Chats are off on {0}', { 0: wanted.name })}
+                  </StartNotice>
+                )}
                 <StartBar>
                   {/* The same bar New thread has above its box: the host the chat runs on, offline hosts and those with chats turned off greyed. A chat has no project, so no project chip. */}
                   <RunOnMenu

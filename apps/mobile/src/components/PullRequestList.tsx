@@ -845,7 +845,7 @@ function PullRequestFacts({ row, hostName }: { row: MergedPullRequestRow; hostNa
         ) : null}
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-        <StateBadge state={pullRequestStatusOf(row).badge} size={font.rowSecondary} />
+        <StateBadge state={pullRequestStatusOf(row).badge} />
         <View
           accessible
           accessibilityLabel={say('Open review threads')}
