@@ -9,7 +9,8 @@ import { Row } from '@/components/list-row'
 import { LoadingLine } from '@/components/loading-line'
 import { useLoadState } from '../lib/useLoadState'
 import { SearchField } from '@/components/search-field'
-import { ChevronRight, Folder, FolderOpen, ListFilter } from '@/icons'
+import { ChevronRight, ListFilter } from '@/icons'
+import { ProjectFolderHead } from './ProjectFolderHead'
 import { formatKeys } from '../commands'
 import { t, useLanguage } from '../i18n'
 import { Menu, type MenuEntry } from '../Menu'
@@ -442,6 +443,7 @@ function ThreadRow({
   inChats = false,
   underChat = false,
   namesProject,
+  inProject,
   otherHost,
   sourceOf,
   many,
@@ -456,6 +458,8 @@ function ThreadRow({
   underChat?: boolean
   /** Under a chat whose threads span projects, so the row says which is its own. */
   namesProject?: boolean
+  /** Under its project's group heading, which names the project for it. */
+  inProject?: boolean
   /** Under a chat on another host than its own, so the row says which it runs on. */
   otherHost?: boolean
   summary?: StartedCountPart[]
@@ -495,6 +499,7 @@ function ThreadRow({
         inChats={inChats}
         underChat={underChat}
         namesProject={namesProject}
+        inProject={inProject}
         otherHost={otherHost}
       />
     </HostScope>
@@ -552,17 +557,29 @@ function ProjectFolder({ folderKey, tasks, ...props }: ListProps & { folderKey: 
   // The thread on screen keeps its project open, as a folded chat does.
   const holdsSelected = tasks.some((task) => task.id === props.selected)
   const shown = !folded || holdsSelected || !!props.query.trim()
+  const { select } = useHostSelection()
+  // The group is one project on one host, so "+" starts there; a group with no project has nothing to start in.
+  const project = source && threadProjectIcon(source.projects, first.projectId)
+  const onNewThread = source && project ? () => select(source.host, { kind: 'new', projectId: project.id }) : undefined
+  const head = (
+    <ProjectFolderHead
+      name={name}
+      project={project}
+      shown={shown}
+      onToggle={() => setFolded(shown)}
+      onNewThread={onNewThread}
+    />
+  )
   return (
     <div role="group" aria-label={name} className="flex flex-col gap-0.5">
-      <Row
-        height="nav"
-        lead={shown ? <FolderOpen size={15} aria-hidden /> : <Folder size={15} aria-hidden />}
-        title={name}
-        aria-expanded={shown}
-        className="hover:bg-(--row-hover) [&_.row-title]:text-muted-foreground"
-        onClick={() => setFolded(shown)}
-      />
-      {shown && <ThreadRows tasks={tasks} shown={PROJECT_THREADS_SHOWN} depth={1} {...props} />}
+      {source ? (
+        <HostScope host={source.host} store={source.store}>
+          {head}
+        </HostScope>
+      ) : (
+        head
+      )}
+      {shown && <ThreadRows tasks={tasks} shown={PROJECT_THREADS_SHOWN} depth={1} inProject {...props} />}
     </div>
   )
 }
@@ -579,7 +596,8 @@ function ThreadRows({
   sort,
   onReorder,
   fresh,
-}: ListProps & { tasks: Task[]; shown?: number; depth?: number }) {
+  inProject = false,
+}: ListProps & { tasks: Task[]; shown?: number; depth?: number; inProject?: boolean }) {
   useLanguage()
   const [more, setMore] = useState(false)
   const [doneOpen, setDoneOpen] = useState(false)
@@ -603,6 +621,7 @@ function ThreadRows({
         key={task.id}
         task={task}
         depth={depth}
+        inProject={inProject}
         sourceOf={sourceOf}
         many={many}
         selected={selected}
