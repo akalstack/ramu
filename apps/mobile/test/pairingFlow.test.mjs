@@ -58,7 +58,13 @@ function harness(os, options = {}) {
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 34 }) },
     'expo-router': {
       useLocalSearchParams: () => options.params ?? {},
-      useRouter: () => ({ canDismiss: () => false, replace: (path) => navigation.push(path) }),
+      useRouter: () => ({
+        canGoBack: () => Boolean(options.canGoBack),
+        back: () => navigation.push('back'),
+        canDismiss: () => Boolean(options.canDismiss),
+        dismissAll: () => navigation.push('dismissAll'),
+        replace: (path) => navigation.push(path),
+      }),
     },
     'expo-camera': { CameraView: 'CameraView', useCameraPermissions: () => [{ granted: true }, () => {}] },
     '@ramu/contracts': { normalizePairCode, pairAtFirstReachable, parsePairInput },
@@ -503,4 +509,30 @@ test('a pairing form a link filled in says so, and names what this phone would c
     find(harness('ios').render(), 'T', (props) => props.children === 'A link filled this in'),
     undefined,
   )
+})
+
+test('pairing from Settings closes only the pairing modal in place instead of dismissing the whole stack', async () => {
+  const host = {
+    key: 'studio',
+    name: 'Studio',
+    label: 'Studio',
+    hostId: 'b'.repeat(32),
+    pairedHostId: null,
+    scheme: 'http',
+    routes: [{ url: 'http://192.168.1.4:7788', interfaceName: null }],
+  }
+  const h = harness('ios', {
+    canGoBack: true,
+    canDismiss: true,
+    hosts: [host],
+    store: { pairByRequest: async () => 'studio-id' },
+  })
+  find(
+    h.render(),
+    'Pressable',
+    (props) => props.accessibilityRole === 'button' && props.accessibilityState?.selected === false,
+  ).props.onPress()
+  await find(h.render(), 'GlassButton', (props) => props.primary && props.title === 'nearbyContinue').props.onPress()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.deepEqual(h.navigation, ['back'])
 })

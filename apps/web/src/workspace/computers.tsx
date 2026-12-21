@@ -11,6 +11,7 @@ import { errorText } from '../lib/errors'
 import { notifyError } from '../chat/Notifications'
 import { t, useLanguage } from '../i18n'
 import { ownHostId } from '../hosts'
+import { removeHostData } from '../dataQueries'
 import { useRestartingHosts } from './restartingHosts'
 import { useSyncingHosts } from './hostSync'
 import { connectionState, type ConnectionState } from '@ramu/shared/connection'
@@ -20,8 +21,13 @@ let started = false,
   revision = 0
 const listeners = new Set<() => void>()
 const publishComputers = (value: Computers) => {
+  const previous = computerState
   revision++
   computerState = value
+  if (previous) {
+    const kept = new Set(value.computers.map((computer) => computer.id))
+    for (const computer of previous.computers) if (!kept.has(computer.id)) removeHostData(computer.id)
+  }
   for (const listener of listeners) listener()
 }
 function subscribeComputers(listener: () => void) {
