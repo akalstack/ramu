@@ -1,15 +1,16 @@
 import { useState } from 'react'
 import { PULSE } from '@ramu/shared/tokens'
+import { pulsePhase } from '@ramu/shared/pulse'
 
 /**
  * A label still at work, as on the phone: the label in its own (muted) color crossfades with a copy in the text color
  * over it, so it pulses lighter rather than dimming. The two opacities always add up to one copy: stacked at full
  * opacity, their antialiased edges would add up too and the label would look bold at each peak. Only opacity changes,
- * which the compositor draws without repainting the text. Every label shares one phase, set by the clock, so a new
- * label (the next command) or a re-render continues the pulse instead of restarting it.
+ * which the compositor draws without repainting the text. The delay starts a new label (the next command) at
+ * the wall clock's phase from its first frame, and `lib/pulseClock.ts` then holds it exactly there.
  */
 export function WorkingText({ children }: { children: React.ReactNode }) {
-  const [phase] = useState(() => -(performance.now() % PULSE.periodMs))
+  const [phase] = useState(() => -pulsePhase(Date.now()) * PULSE.periodMs)
   // Never wider than its row: a long command's label is cut with an ellipsis here.
   const line = 'block max-w-full overflow-hidden text-ellipsis whitespace-nowrap'
   const timing = `${PULSE.periodMs}ms ease-in-out ${phase}ms infinite`
