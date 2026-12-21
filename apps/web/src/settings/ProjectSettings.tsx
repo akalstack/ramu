@@ -1,23 +1,20 @@
 import { LoadingLine } from '@/components/loading-line'
 import { useState, type ReactNode } from 'react'
 import { ProjectIcon } from '../components/project-icon'
-import { moveProject } from '@ramu/shared/workspace/projectOrder'
 import type { SettingsMenuId } from '@ramu/shared/settingsMenu'
-import { ArrowDown, ArrowUp, Ellipsis, FolderPlus, ListTree, Sparkles, SquareTerminal } from '@/icons'
+import { Ellipsis, FolderPlus, Sparkles } from '@/icons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/desktop-button'
 import { Input, Textarea } from '@/components/desktop-input'
 import { SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { t, useLanguage } from '../i18n'
-import { Dialog, Menu, type MenuEntry } from '../Menu'
+import { Dialog, Menu } from '../Menu'
 import { ownHostId } from '../hosts'
 import { errorText } from '../lib/errors'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { FinishedWorkChoice } from './FinishedWorkChoice'
 import { newProjectRequest } from '../composer/newProjectDraft'
-import { showThreads } from '../sidebar/threadFilters'
-import { ManageActionsDialog } from '../WindowActions'
 import { useAddProject } from '../workspace/addProject'
 import { StatusDot, statusText, useComputers } from '../workspace/computers'
 import { HostContent } from '../workspace/HostContent'
@@ -125,7 +122,6 @@ function HostProjects({ host, onLeave }: { host: ProjectHost; onLeave?: () => vo
   const addProject = useAddProject(undefined, { stay: true })
   const [creating, setCreating] = useState(false)
   const rows = projectRows(ws.projects, ws.tasks, ws.repos)
-  const order = ws.projects.map((project) => project.id)
   const { shown, more } = usePaged(rows)
   return (
     <>
@@ -150,7 +146,7 @@ function HostProjects({ host, onLeave }: { host: ProjectHost; onLeave?: () => vo
       {rows.length ? (
         <SettingsCardList>
           {shown.map((row) => (
-            <ProjectCard key={row.project.id} row={row} order={order} onLeave={onLeave} />
+            <ProjectCard key={row.project.id} row={row} onLeave={onLeave} />
           ))}
         </SettingsCardList>
       ) : (
@@ -185,60 +181,15 @@ function OfflineHostProjects({ host }: { host: ProjectHost }) {
   )
 }
 
-/** One project of a connected host, with the project's menu and Settings' own entries. */
-function ProjectCard({ row, order, onLeave }: { row: ProjectRow; order: string[]; onLeave?: () => void }) {
+/** One project of a connected host, with the project's menu. */
+function ProjectCard({ row, onLeave }: { row: ProjectRow; onLeave?: () => void }) {
   useLanguage()
-  const host = useHost()
   const { project } = row
-  const [managingActions, setManagingActions] = useState(false)
   const leave = (go: () => void) => {
     onLeave?.()
     go()
   }
-  const moves = ([-1, 1] as const).flatMap((by): MenuEntry[] => {
-    const next = moveProject(order, project.id, by)
-    const label = by < 0 ? t('Move up') : t('Move down')
-    return next
-      ? [
-          {
-            key: by < 0 ? 'move-up' : 'move-down',
-            label: (
-              <>
-                {by < 0 ? <ArrowUp size={14} /> : <ArrowDown size={14} />} {label}
-              </>
-            ),
-            onSelect: () => void menu.act(() => host.invoke('projects.reorder', next), label),
-          },
-        ]
-      : []
-  })
-  const menu = useProjectMenu(project, {
-    leave,
-    show: [
-      {
-        key: 'threads',
-        label: (
-          <>
-            <ListTree size={14} /> {t('Show its threads')}
-          </>
-        ),
-        onSelect: () => leave(() => showThreads({ project: project.name, host: host.id })),
-      },
-    ],
-    manage: [
-      { key: 'settings-sep', separator: true },
-      {
-        key: 'actions',
-        label: (
-          <>
-            <SquareTerminal size={14} /> {t('Manage actions…')}
-          </>
-        ),
-        onSelect: () => setManagingActions(true),
-      },
-      ...moves,
-    ],
-  })
+  const menu = useProjectMenu(project, { leave })
   return (
     <>
       <ProjectCardView
@@ -254,7 +205,6 @@ function ProjectCard({ row, order, onLeave }: { row: ProjectRow; order: string[]
         }
       />
       {menu.dialogs}
-      {managingActions && <ManageActionsDialog projectId={project.id} onClose={() => setManagingActions(false)} />}
     </>
   )
 }

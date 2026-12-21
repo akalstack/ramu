@@ -1514,7 +1514,7 @@ export const AgentView = memo(function AgentView({
               showQuestions={showQuestions}
               onToggleQuestions={() => setShowQuestions((open) => !open)}
               asideMark={asideMarkNow}
-              onToggleAside={aside.toggle}
+              onOpenAside={() => aside.open()}
               readOnly={viewOnly}
               agentCount={tasks.length}
               agentsRunning={runningTasks.length}
@@ -1522,16 +1522,12 @@ export const AgentView = memo(function AgentView({
               agentsLive={live}
               onOpenAgent={setOpenAgent}
               onStopAgent={runStopTask}
-              onToggleAgents={() => setOpenAgent((current) => (current === '*' ? null : '*'))}
               onFind={() => openFind()}
               taskId={session?.taskId}
               canContinue={!!session && events.length > 0}
-              continuing={continuing}
               onContinue={() => setConfirmContinue(true)}
               onContinueOnHost={setContinueHost}
-              mergeTarget={threadFork.mergeTarget?.title}
-              onMergeBack={threadFork.openMerge}
-              forking={threadFork.forking}
+              onMergeBack={threadFork.mergeTarget ? threadFork.openMerge : undefined}
               chat={inChat}
               latestRequest={
                 events.findLast(
