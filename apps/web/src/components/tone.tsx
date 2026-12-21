@@ -35,6 +35,9 @@ export const TONE_TEXT: Record<Tone, string> = {
 export const BADGE_SHAPE =
   'inline-flex h-5 max-w-full min-w-0 flex-none items-center gap-1 rounded-full px-[7px] text-badge leading-none font-semibold whitespace-nowrap'
 
+/** A badge's words, cut with an ellipsis when long; the taller line keeps the clip from cutting the tails of g and y. */
+export const BADGE_WORDS = 'min-w-0 truncate leading-4'
+
 /** The same size for a count: square-ish, with a 6px corner and equal width for one digit. */
 export const BADGE_COUNT_SHAPE =
   'inline-grid h-[18px] min-w-[18px] flex-none place-items-center rounded-[6px] px-[5px] text-badge leading-none font-medium tabular-nums'
@@ -63,7 +66,7 @@ export function Pill({
           {icon}
         </span>
       )}
-      <span className="min-w-0 truncate">{children}</span>
+      <span className={BADGE_WORDS}>{children}</span>
     </span>
   )
 }

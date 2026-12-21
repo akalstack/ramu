@@ -68,6 +68,11 @@ describe('every badge draws the one shape', () => {
     if (colour) expect(drawn.some((name) => name !== 'text-badge' && name.startsWith(colour))).toBe(true)
   })
 
+  it('clips long words on a line tall enough for the tails of g and y', () => {
+    for (const badge of [h(Pill, { children: 'Waiting' }), h(StateBadge, { state: pullRequestStageBadge('ready') })])
+      expect(renderToStaticMarkup(badge)).toMatch(/class="min-w-0 truncate leading-4"/)
+  })
+
   it.each([false, true])('a count keeps its own shared shape (needs the person: %s)', (need) => {
     const drawn = classes(h(CountBadge, { count: 3, need }))
     for (const part of [

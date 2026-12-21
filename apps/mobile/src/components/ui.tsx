@@ -958,6 +958,7 @@ export function Pill({
         alignItems: 'center',
         gap: 4,
         minWidth: 0,
+        maxWidth: '100%',
         flexShrink: shrink ? 1 : 0,
         paddingHorizontal: 7,
         paddingVertical: 2,
