@@ -1,4 +1,4 @@
-import { lazy, Suspense, Fragment, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { collapseReports, earlierReportLines, reportsHeadline } from '@ramu/shared/chat/threadReports'
 import {
   REQUEST_SECTION_LABELS,
@@ -6,7 +6,6 @@ import {
   requestProgress,
   requestSections,
 } from '@ramu/shared/chat/requestReport'
-import { StatusGlyph } from '@/components/status-glyph'
 import {
   ChevronDown,
   CircleAlert,
@@ -34,27 +33,29 @@ import {
   reportStateLabel,
   reportOngoing,
   reportAsk,
-  reportCommit,
   reportDelivery,
   reportPictures,
   reportShow,
   reportState,
   reportWords,
-  shortReport,
   type ReportLive,
-  type ReportTone,
   reportPullRequests,
 } from '@ramu/shared/chat/threadReport'
 import { pullRequestRepo, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
-import { cardAgent, leadProvider, startedView, threadModelWords } from '@ramu/shared/chat/threadCard'
+import { cardAgent, leadProvider, startedView } from '@ramu/shared/chat/threadCard'
+import { reportHeading, startedHeading, threadPlace } from '@ramu/shared/chat/threadRow'
 import { cn } from 'cn'
 import { providerName } from '@ramu/shared/providers/providers'
 import { ProviderIcon } from '../../../models/ProviderIcon'
+import { ThreadRow } from '../../../chat/ThreadRow'
 import type {
   AgentProvider,
   MessageOrigin,
+  ReasoningEffort,
+  ReportDelivery,
   ReportRequest,
   StartedThread,
+  Task,
   ThreadReportOrigin,
   ThreadReportOutcome,
 } from '@ramu/shared/types'
@@ -179,16 +180,14 @@ export function ThreadsStartedCard({ threads, request }: { threads: StartedThrea
     ? requestProgress(tasks.map((task) => threadLifecycle(task, task.goalState, task.lifecycle)))
     : null
   const local = threads.length === 1 ? tasks[0] : undefined
-  const title = request
-    ? request.text
-    : followed
-      ? threads.length === 1
-        ? t('Following a thread')
-        : t('Following {0} threads', { '0': threads.length })
-      : threads.length === 1
-        ? t('Started a thread')
-        : t('Started {0} threads', { '0': threads.length })
+  const heading = startedHeading(threads.length, followed)
+  const title = request ? request.text : t(heading.text, heading.values)
   const single = threads.length === 1
+  // A thread that settled and reports back is told in its report below, so its card shrinks to the row and status.
+  const reported = threads.every((thread) => {
+    const task = thread.taskId && !thread.host ? ws.tasks.find((each) => each.id === thread.taskId) : undefined
+    return !!task && !!parentThreadId(task) && !startedView(thread, task, task.goalState, t).ongoing
+  })
   return (
     <TranscriptCard label={title} data-started-threads="" {...(request ? { 'data-request': '' } : {})}>
       <CardHeader
@@ -206,14 +205,25 @@ export function ThreadsStartedCard({ threads, request }: { threads: StartedThrea
             }
           : {})}
       />
-      <ul className="m-0 flex list-none flex-col gap-1 px-1.5 pt-0 pb-2.5">
+      <ul className="m-0 flex list-none flex-col p-0 pb-1">
         {threads.map((thread, index) => (
-          <StartedRow key={thread.taskId || index} thread={thread} review={!single} />
+          <li key={thread.taskId || index} className="min-w-0">
+            <StartedRow thread={thread} review={!single} shrunk={reported} />
+          </li>
         ))}
       </ul>
-      <StartedThreadsActions threads={threads}>
-        {single && local ? <ReviewChangesButton taskId={local.id} filled /> : null}
-      </StartedThreadsActions>
+      {!reported && (
+        <StartedThreadsActions threads={threads}>
+          {single && local ? (
+            <>
+              <ReviewChangesButton taskId={local.id} filled />
+              <Button variant="secondary" size="xs" onClick={() => ws.openTask(local.id)}>
+                {t('Open thread')}
+              </Button>
+            </>
+          ) : null}
+        </StartedThreadsActions>
+      )}
     </TranscriptCard>
   )
 }
@@ -225,7 +235,7 @@ const LONG_REASON = 90
  * One started thread: its status glyph, its title on up to two lines with the status word beside it, where it runs and
  * on what, why it stands there (opening to the whole story), and in a card of several threads its Review changes.
  */
-function StartedRow({ thread, review }: { thread: StartedThread; review: boolean }) {
+function StartedRow({ thread, review, shrunk }: { thread: StartedThread; review: boolean; shrunk: boolean }) {
   const ws = useWorkspace()
   const { viewOnly } = useHostWriteAccess()
   const [open, setOpen] = useState(false)
@@ -251,109 +261,186 @@ function StartedRow({ thread, review }: { thread: StartedThread; review: boolean
     : ''
   const name = task?.title || thread.title
   const agent = cardAgent(task, thread)
-  const provider = agent.provider
-  const model = threadModelWords({ name, model: agent.model, effort: agent.effort, provider }, t)
-  // One line: where it runs and on what.
-  const meta: ReactNode[] = [
-    thread.projectName === 'No project' ? (
-      <span key="project" className="text-need" data-started-no-project="" title={t('Started without a project')}>
-        {t('No project')}
-      </span>
-    ) : (
-      thread.projectName
-    ),
-    model && provider ? <ProviderMark key="model" provider={provider} words={model} /> : model,
-    thread.host ? t('on {0}', { '0': thread.host }) : '',
-    task && !parentThreadId(task) ? t("Doesn't report back") : '',
-  ].filter(Boolean)
+  const live: ReportLive | null = task ? { lifecycle: threadLifecycle(task, task.goalState, task.lifecycle) } : null
+  const delivery = reportDelivery({}, t, live)
+  const noProject = thread.projectName === 'No project'
+  const { place, project } = useThreadPlace({
+    task,
+    name,
+    provider: agent.provider,
+    model: agent.model,
+    effort: agent.effort,
+    projectName: noProject ? undefined : thread.projectName,
+    host: thread.host ? t('on {0}', { '0': thread.host }) : undefined,
+    delivery: delivery?.state,
+  })
   const reporting = !!task && !viewOnly && !!parentThreadId(task)
-  const words = (
-    <>
-      <span
-        className={cn(
-          'line-clamp-2 [overflow-wrap:anywhere]',
-          view.ongoing ? 'font-semibold text-foreground' : 'font-normal text-muted-foreground',
-        )}
-        data-started-title=""
-      >
-        {name}
-      </span>
-      <span
-        className="block max-w-full truncate text-caption font-normal text-muted-foreground"
-        title={routing || undefined}
-        data-started-meta=""
-      >
-        {meta.map((detail, at) => (
-          <Fragment key={at}>
-            {at ? ' · ' : ''}
-            {detail}
-          </Fragment>
-        ))}
-      </span>
-    </>
-  )
   const reasonTone = view.phase === 'failed' ? 'text-bad' : view.phase === 'needs-you' ? 'text-need' : 'text-soft'
   const expandable = !!view.detail || (view.reason?.length ?? 0) > LONG_REASON
+  const prs = reportPullRequests(task)
   return (
-    <li
-      className="group/started flex min-w-0 gap-2 rounded-(--radius-s) px-2 py-1.5 hover:bg-hover"
-      data-phase={view.phase}
-    >
-      <span className="grid h-5 w-4 flex-none place-items-center" aria-hidden="true">
-        <StatusGlyph status={view.glyph} label={null} />
-      </span>
-      <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
-        <div className="flex w-full min-w-0 items-start gap-2">
-          {task ? (
-            <Button
-              variant="link"
-              className="h-auto min-w-0 flex-1 flex-col items-start gap-0 p-0 text-left whitespace-normal hover:no-underline"
-              title={t('Open thread')}
-              onClick={() => ws.openTask(task.id)}
-            >
-              {words}
-            </Button>
-          ) : (
-            <div className="min-w-0 flex-1">{words}</div>
-          )}
-          {reporting && <ReportingMenu taskId={task.id} name={name} />}
-          <span className={cn('flex-none text-caption font-medium', TONE[view.tone])} data-started-state="">
-            {view.status}
-          </span>
-        </div>
-        {view.reason &&
-          (expandable ? (
-            <Button
-              variant="link"
-              className={cn(
-                'h-auto max-w-full items-start gap-1 p-0 text-left text-caption font-normal whitespace-normal hover:no-underline',
-                reasonTone,
-              )}
-              aria-expanded={open}
-              onClick={() => setOpen(!open)}
-              data-started-reason=""
-            >
-              <span className={cn('min-w-0 [overflow-wrap:anywhere]', !open && 'line-clamp-2')}>{view.reason}</span>
-              <ChevronDown
-                size={12}
-                className={cn('mt-0.5 flex-none transition-transform', open && 'rotate-180')}
-                aria-hidden="true"
-              />
-            </Button>
-          ) : (
-            <span className={cn('text-caption [overflow-wrap:anywhere]', reasonTone)} data-started-reason="">
-              {view.reason}
-            </span>
-          ))}
-        {open && view.detail && (
-          <span className="text-caption text-muted-foreground [overflow-wrap:anywhere]" data-started-detail="">
-            {view.detail}
-          </span>
+    <div className="group/started rounded-(--radius-s) hover:bg-hover" title={routing || undefined}>
+      <ThreadRow
+        glyph={view.glyph}
+        title={name}
+        ongoing={view.ongoing}
+        place={place}
+        project={project}
+        status={{ text: view.status, tone: view.tone }}
+        menu={reporting && <ReportingMenu taskId={task.id} name={name} />}
+        onOpen={task ? () => ws.openTask(task.id) : undefined}
+        phase={view.phase}
+      >
+        {!shrunk && (
+          <>
+            {noProject && (
+              <span
+                className="text-caption text-need"
+                data-started-no-project=""
+                title={t('Started without a project')}
+              >
+                {t('No project')}
+              </span>
+            )}
+            {task && !parentThreadId(task) && (
+              <span className="text-caption text-muted-foreground">{t("Doesn't report back")}</span>
+            )}
+            {view.reason &&
+              (expandable ? (
+                <Button
+                  variant="link"
+                  className={cn(
+                    'h-auto max-w-full items-start gap-1 p-0 text-left text-caption font-normal whitespace-normal hover:no-underline',
+                    reasonTone,
+                  )}
+                  aria-expanded={open}
+                  onClick={() => setOpen(!open)}
+                  data-started-reason=""
+                >
+                  <span className={cn('min-w-0 [overflow-wrap:anywhere]', !open && 'line-clamp-2')}>{view.reason}</span>
+                  <ChevronDown
+                    size={12}
+                    className={cn('mt-0.5 flex-none transition-transform', open && 'rotate-180')}
+                    aria-hidden="true"
+                  />
+                </Button>
+              ) : (
+                <span className={cn('text-caption [overflow-wrap:anywhere]', reasonTone)} data-started-reason="">
+                  {view.reason}
+                </span>
+              ))}
+            {open && view.detail && (
+              <span className="text-caption text-muted-foreground [overflow-wrap:anywhere]" data-started-detail="">
+                {view.detail}
+              </span>
+            )}
+            <DeliveryLines delivery={delivery} prs={prs} />
+            {review && task && <ReviewChangesButton taskId={task.id} filled />}
+          </>
         )}
-        {review && task && <ReviewChangesButton taskId={task.id} filled />}
-      </div>
-    </li>
+      </ThreadRow>
+    </div>
   )
+}
+
+/**
+ * Where a thread's work stands, said once in every thread card: one line with one phrase and the pull request or commit
+ * as a link, or each open pull request's own line (its checks and stage, with the commit) in place of it.
+ */
+function DeliveryLines({
+  delivery,
+  prs,
+}: {
+  delivery: ReturnType<typeof reportDelivery>
+  prs: ReturnType<typeof reportPullRequests>
+}) {
+  const own = prs.length && delivery?.state === 'pull-request'
+  const link = delivery?.link
+  return (
+    <>
+      {delivery && !own && (
+        <CardLine icon={<GitCommitHorizontal />} tone={delivery.tone} data-report-delivery="">
+          <span className="flex-none">{delivery.text}</span>
+          {link && (
+            <>
+              <span aria-hidden="true" className="text-muted-foreground">
+                ·
+              </span>
+              {link.kind === 'url' ? (
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="h-auto flex-none p-0 text-caption"
+                  onClick={() => void openOnThisComputer('app.openExternal', link.url)}
+                >
+                  {link.text}
+                  <ExternalLink data-icon="inline-end" />
+                </Button>
+              ) : (
+                <span className="flex-none font-mono text-muted-foreground" title={link.label}>
+                  {link.text}
+                </span>
+              )}
+            </>
+          )}
+        </CardLine>
+      )}
+      {prs.map((pr, at) => (
+        <CardLine key={pr.url} icon={<GitPullRequest />} tone={pr.tone} data-report-pull-request="">
+          <Button
+            variant="link"
+            size="sm"
+            className="h-auto flex-none p-0 text-caption"
+            onClick={() => void openOnThisComputer('app.openExternal', pr.url)}
+          >
+            #{pr.number}
+            <ExternalLink data-icon="inline-end" />
+          </Button>
+          <span className="min-w-0 truncate">{pr.status.map((key) => t(key)).join(' · ')}</span>
+          {at === 0 && delivery?.commit && (
+            <span className="flex-none font-mono text-muted-foreground" title={delivery.commit.label}>
+              {delivery.commit.text}
+            </span>
+          )}
+        </CardLine>
+      ))}
+    </>
+  )
+}
+
+/** The place line's inputs for a thread: its project (with icon where it is a local one) and what it runs on. */
+function useThreadPlace(input: {
+  task: Task | undefined
+  name: string
+  provider?: AgentProvider
+  model?: string
+  effort?: ReasoningEffort | null
+  projectName?: string
+  host?: string
+  branch?: string
+  delivery?: ReportDelivery | null
+  here?: string
+}) {
+  const ws = useWorkspace()
+  const found = input.task ? ws.projects.find((each) => each.id === input.task!.projectId) : undefined
+  const named = found?.name ?? input.projectName
+  const project = named ? { ...(found ? { id: found.id } : {}), name: named } : undefined
+  const there = ws.task(input.here ?? ws.ui.activeTaskId ?? '')
+  const place = threadPlace(
+    {
+      name: input.name,
+      ...(project ? { project } : {}),
+      here: there ? { projectId: there.projectId } : null,
+      provider: input.provider,
+      model: input.model,
+      effort: input.effort,
+      host: input.host,
+      branch: input.branch,
+      delivery: input.delivery,
+    },
+    t,
+  )
+  return { place, project }
 }
 
 /**
@@ -476,16 +563,6 @@ function ReportingMenu({ taskId, name }: { taskId: string; name: string }) {
   )
 }
 
-/** A thread's provider mark beside the words that name its model or provider. */
-function ProviderMark({ provider, words }: { provider: AgentProvider; words: string }) {
-  return (
-    <span title={providerName(provider)}>
-      <ProviderIcon provider={provider} size={12} className="mr-1 inline-block align-[-2px]" />
-      {words}
-    </span>
-  )
-}
-
 const REPORT_TITLES: Record<ThreadReportOutcome, string> = {
   completed: '{0} finished',
   'needs-input': '{0} is waiting for you',
@@ -514,14 +591,6 @@ export function ThreadMessageCard({
   useLanguage()
   if (from.kind === 'thread-report') return <ThreadReports report={from} at={at} answered={answered} here={here} />
   return <MessageFrom from={from} at={at} />
-}
-
-const TONE: Record<ReportTone, string> = {
-  good: 'text-ok',
-  warn: 'text-need',
-  bad: 'text-bad',
-  muted: 'text-muted-foreground',
-  accent: 'text-[color:light-dark(var(--primary),var(--accent))]',
 }
 
 /** The sending thread's title, as a link to it where it is a thread on this host. */
@@ -674,15 +743,8 @@ function ThreadReportRow({
   const state = REPORT_STATES[stateKey]
   const ongoing = reportOngoing(stateKey, live)
   const delivery = reportDelivery(report, t, live)
-  const commitHash = reportCommit(report)
   const words = reportWords(report)
-  const short = shortReport(report, t)
   const prs = reportPullRequests(task)
-  // An open pull request's own line says it is in one, and carries the commit, so the delivery line says neither again.
-  const where = prs.length && delivery?.state === 'pull-request' ? null : delivery
-  const commit = prs.length ? null : commitHash
-  // Its open pull requests have lines of their own, so the delivery line names one only once none is open.
-  const pullRequest = !prs.length && short.link?.kind === 'url' ? short.link : null
   const [merging, setMerging] = useState<string | null>(null)
   const mergingPr = prs.find((pr) => pr.url === merging)
   const mergeable = viewOnly ? [] : prs.filter((pr) => pr.merge)
@@ -701,22 +763,19 @@ function ThreadReportRow({
   )
   const ask = reportAsk(report, live)
   const createRepo = task && !viewOnly && live ? pullRequestRepo(live.lifecycle) : null
-  const provider = leadProvider(task)
-  const elsewhere = report.host ? t('on {0}', { '0': report.host }) : ''
+  const agent = cardAgent(task, {})
   const reporting = !!task && !viewOnly && reportsHere(task, here)
-  const meta =
-    provider || report.branch || elsewhere ? (
-      <>
-        {provider && <ProviderMark provider={provider} words={providerName(provider)} />}
-        {report.branch && (
-          <>
-            {provider ? ' · ' : ''}
-            <span className="font-mono">{report.branch}</span>
-          </>
-        )}
-        {elsewhere && (provider || report.branch ? ` · ${elsewhere}` : elsewhere)}
-      </>
-    ) : undefined
+  const { place, project } = useThreadPlace({
+    task,
+    name: report.title,
+    provider: agent.provider,
+    model: agent.model,
+    effort: agent.effort,
+    host: report.host ? t('on {0}', { '0': report.host }) : undefined,
+    branch: report.branch,
+    delivery: delivery?.state,
+    here,
+  })
   return (
     <TranscriptCard
       label={title}
@@ -724,108 +783,60 @@ function ThreadReportRow({
       className={grouped ? 'my-0' : undefined}
       data-thread-report={open ? 'open' : show}
     >
-      <CardHeader
-        icon={<StatusGlyph status={REPORT_GLYPHS[stateKey]} label={null} />}
-        stacked
-        muted={!ongoing}
-        title={
-          <span className="flex min-w-0 flex-col items-start">
-            <ThreadLink taskId={report.taskId} host={report.host} title={report.title} wrap />
-            {meta && <span className="max-w-full truncate text-caption font-normal text-muted-foreground">{meta}</span>}
-          </span>
-        }
-        trailing={
-          <span className={`flex-none text-caption font-medium ${TONE[state.tone]}`} data-report-state="">
-            {t(reportStateLabel(report, stateKey))}
-          </span>
-        }
+      {!grouped && <CardHeader icon={<GitFork />} title={t(reportHeading(report))} />}
+      <ThreadRow
+        glyph={REPORT_GLYPHS[stateKey]}
+        title={report.title}
+        ongoing={ongoing}
+        place={place}
+        project={project}
+        status={{ text: t(reportStateLabel(report, stateKey)), tone: state.tone }}
         at={at}
         menu={reporting ? <ReportingMenu taskId={task.id} name={report.title} /> : undefined}
-      />
-      {!folded && (
-        <CardBody>
-          {(where || commit) && (
-            <CardLine icon={<GitCommitHorizontal />} tone={where?.tone ?? 'muted'} data-report-delivery="">
-              {where && <span className="flex-none">{where.text}</span>}
-              {where && commit && (
-                <span aria-hidden="true" className="text-muted-foreground">
-                  ·
-                </span>
-              )}
-              {commit && (
-                <span className="flex-none font-mono text-muted-foreground" title={t('Commit {0}', { 0: commit })}>
-                  {commit.slice(0, 7)}
-                </span>
-              )}
-              {pullRequest && (
-                <Button
-                  variant="link"
-                  size="sm"
-                  className="h-auto flex-none p-0 text-caption"
-                  onClick={() => void openOnThisComputer('app.openExternal', pullRequest.url)}
-                >
-                  {pullRequest.text}
-                  <ExternalLink data-icon="inline-end" />
-                </Button>
-              )}
-            </CardLine>
-          )}
-          {prs.map((pr) => (
-            <CardLine key={pr.url} icon={<GitPullRequest />} tone={pr.tone} data-report-pull-request="">
-              <Button
-                variant="link"
-                size="sm"
-                className="h-auto flex-none p-0 text-caption"
-                onClick={() => void openOnThisComputer('app.openExternal', pr.url)}
+        onOpen={task ? () => ws.openTask(task.id) : undefined}
+        phase={stateKey}
+      >
+        {!folded && (
+          <>
+            <DeliveryLines delivery={delivery} prs={prs} />
+            {words.reason && (
+              <div
+                className={`flex min-w-0 items-start gap-2 text-caption ${report.outcome === 'failed' ? 'text-bad' : 'text-need'}`}
+                role="status"
+                data-report-reason=""
               >
-                #{pr.number}
-                <ExternalLink data-icon="inline-end" />
-              </Button>
-              <span className="min-w-0 truncate">{pr.status.map((key) => t(key)).join(' · ')}</span>
-              {commitHash && pr === prs[0] && (
-                <span className="flex-none font-mono text-muted-foreground" title={t('Commit {0}', { 0: commitHash })}>
-                  {commitHash.slice(0, 7)}
+                <span className="grid h-4 w-4 flex-none place-items-center" aria-hidden="true">
+                  <CircleAlert size={13} />
                 </span>
-              )}
-            </CardLine>
-          ))}
-          {words.reason && (
-            <div
-              className={`flex min-w-0 items-start gap-2 text-caption ${report.outcome === 'failed' ? 'text-bad' : 'text-need'}`}
-              role="status"
-              data-report-reason=""
-            >
-              <span className="grid h-4 w-4 flex-none place-items-center" aria-hidden="true">
-                <CircleAlert size={13} />
-              </span>
-              <span className="min-w-0 flex-1 [overflow-wrap:anywhere] whitespace-pre-wrap">{words.reason}</span>
-            </div>
-          )}
-          {earlierReportLines(report).map((line, index) => (
-            <CardLine key={`earlier-${index}`} icon={<CircleAlert />} tone="muted" data-report-earlier="">
-              <span className="min-w-0 truncate">{t(line.text, line.values)}</span>
-            </CardLine>
-          ))}
-          {message && (
-            <CardFold folded={longMessage && !open} data-report-message="">
-              <MarkdownText className="msg assistant pt-1 text-foreground">{message}</MarkdownText>
-            </CardFold>
-          )}
-          {pictures.length > 0 && (
-            <div className="flex flex-wrap gap-1.5" aria-label={t('Screenshots')}>
-              {pictures.map((picture) => (
-                <ChatMarkdownImage
-                  key={picture.src}
-                  src={picture.src}
-                  alt={picture.alt}
-                  taskId={local ? report.taskId : undefined}
-                  className="block h-16 max-w-28 rounded-(--radius-s) bg-fill object-cover"
-                />
-              ))}
-            </div>
-          )}
-        </CardBody>
-      )}
+                <span className="min-w-0 flex-1 [overflow-wrap:anywhere] whitespace-pre-wrap">{words.reason}</span>
+              </div>
+            )}
+            {earlierReportLines(report).map((line, index) => (
+              <CardLine key={`earlier-${index}`} icon={<CircleAlert />} tone="muted" data-report-earlier="">
+                <span className="min-w-0 truncate">{t(line.text, line.values)}</span>
+              </CardLine>
+            ))}
+            {message && (
+              <CardFold folded={longMessage && !open} data-report-message="">
+                <MarkdownText className="msg assistant pt-1 text-foreground">{message}</MarkdownText>
+              </CardFold>
+            )}
+            {pictures.length > 0 && (
+              <div className="flex flex-wrap gap-1.5" aria-label={t('Screenshots')}>
+                {pictures.map((picture) => (
+                  <ChatMarkdownImage
+                    key={picture.src}
+                    src={picture.src}
+                    alt={picture.alt}
+                    taskId={local ? report.taskId : undefined}
+                    className="block h-16 max-w-28 rounded-(--radius-s) bg-fill object-cover"
+                  />
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </ThreadRow>
       {(task || expandable) && (
         <CardActions more={expandable ? { open, onToggle: () => setOpen(!open) } : undefined}>
           {mergeable.map((pr) => (

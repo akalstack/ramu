@@ -200,7 +200,9 @@ export function startedView(
   if (wait?.on === 'limit') return view('waiting', say('Waiting for usage to reset'))
   if (wait?.on === 'checks')
     return view('waiting', say('Waiting for checks'), wait.names?.length ? wait.names.join(', ') : undefined)
-  if (lifecycle.state === 'delivered' || lifecycle.state === 'verified') {
+  // Where delivered work went is said by the card's delivery line, once; only a verified thread keeps its reason.
+  if (lifecycle.state === 'delivered') return view('finished')
+  if (lifecycle.state === 'verified') {
     const chip = lifecycleChip(lifecycle)
     return view('finished', say(chip.label, chip.values))
   }
