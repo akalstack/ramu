@@ -17,13 +17,17 @@ export function sameAgentSettings(a: AgentSettings, b: AgentSettings): boolean {
 
 /** Reasons the host gives an ordinary change, which the line itself already shows. */
 const PLAIN_REASONS = ['Changed conversation settings', 'Changed settings — continuing the current request']
-/** The line for a change that sends a thread held at a usage limit straight back to work. */
-export const RETRY_ON_CHOICE = 'Trying again on your new choice'
+/** The line for a change that sends a thread held at a usage limit straight back to work on the person's choice. */
+export const RESUME_ON_CHOICE = 'Switched to your choice and resumed'
+/** The line for a change at a usage limit whose new model or login is at its own limit, so the thread waits for it. */
+export const WAIT_ON_CHOICE = 'Switched to your choice · waits for its limit to reset'
+/** Lines of a change the person made at a limit, translated where they are shown. Earlier releases wrote the last one. */
+export const CHOICE_REASONS: readonly string[] = [RESUME_ON_CHOICE, WAIT_ON_CHOICE, 'Trying again on your new choice']
 /** Why settings changed, when that says more than that they did. */
 export const settingsReason = (reason: string): string => (PLAIN_REASONS.includes(reason) ? '' : reason)
 
 /** Whether the person made a change, rather than Ramu at a limit or for a login turned off. */
-export const chosenByPerson = (reason: string): boolean => !settingsReason(reason) || reason === RETRY_ON_CHOICE
+export const chosenByPerson = (reason: string): boolean => !settingsReason(reason) || CHOICE_REASONS.includes(reason)
 
 /** Whether a change moved the chat to another login of the same provider. */
 export const changedLogin = (settings: AgentSettings, previous: AgentSettings | undefined): boolean =>

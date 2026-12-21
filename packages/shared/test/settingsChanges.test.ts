@@ -3,7 +3,8 @@ import {
   changedLogin,
   chosenByPerson,
   foldSettingsChanges,
-  RETRY_ON_CHOICE,
+  RESUME_ON_CHOICE,
+  WAIT_ON_CHOICE,
   sameAgentSettings,
 } from '../src/chat/settingsChanges'
 import { DEFAULT_AGENT_SETTINGS, type AgentSettings } from '../src/types'
@@ -70,7 +71,10 @@ describe('a login the person changed', () => {
     expect(changedLogin(work, { ...opus, provider: 'codex' })).toBe(false)
     expect(changedLogin({ ...opus, accountId: 'default' }, opus)).toBe(false)
     expect(chosenByPerson('Changed conversation settings')).toBe(true)
-    expect(chosenByPerson(RETRY_ON_CHOICE)).toBe(true)
+    expect(chosenByPerson(RESUME_ON_CHOICE)).toBe(true)
+    expect(chosenByPerson(WAIT_ON_CHOICE)).toBe(true)
+    // Written by earlier releases.
+    expect(chosenByPerson('Trying again on your new choice')).toBe(true)
     expect(chosenByPerson('Limit reached — continuing on another login')).toBe(false)
   })
 })

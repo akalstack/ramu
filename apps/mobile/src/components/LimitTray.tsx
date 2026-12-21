@@ -3,6 +3,8 @@ import { View } from 'react-native'
 import { Clock3 } from '../icons'
 import { threadsHeldWith, type BulkModelItemRequest } from '@ramu/shared/chat/bulkModelChange'
 import { autoResumeOverride } from '@ramu/shared/chat/limitPolicy'
+import { limitHolder } from '@ramu/shared/chat/providerWait'
+import { useAccountLabel } from '../runtime/accountNames'
 import { chatMoveLabel, followChoice, type LimitChoice } from '@ramu/shared/chat/startLimit'
 import { noFallbackText } from '@ramu/shared/providers/fallbackRows'
 import { space } from '../theme'
@@ -61,6 +63,7 @@ export function LimitTray({ chatId, follow }: { chatId: string; follow?: LimitFo
   const chat = store.chats.find((entry) => entry.id === chatId)
   const wait = chat ? limitWaitOf(chat.items, chat.doneAt) : null
   const route = useNextRoute(wait && !wait.network ? chat : undefined)
+  const login = useAccountLabel(chat?.computerId, 'mention')
   // A new wait (a new reset time) starts clean; "Still limited" belongs to the try that just failed.
   useEffect(() => setStill(false), [wait?.retryAt])
   if (!chat || !wait) return null
@@ -68,6 +71,14 @@ export function LimitTray({ chatId, follow }: { chatId: string; follow?: LimitFo
     stillLimited: still,
   })
   const time = model.resetAt !== undefined ? timeOf(model.resetAt) : ''
+  // Whose reset it waits for, so a thread moved to the person's choice says it waits on that one.
+  const holder = limitHolder(wait, wait.provider ? login(wait.provider, wait.accountId) : null)
+  const title =
+    holder && model.title === 'limitReached'
+      ? say('{0} limit reached', { 0: holder })
+      : holder && model.title === 'limitStill'
+        ? say('{0} still limited', { 0: holder })
+        : t[model.title]
   const detail = fill(t[model.detail], time)
   const button = model.action === 'resume' ? t.resume : model.action === 'try-again' ? t.tryAgain : t.tryAnyway
   const tryNow = () => {
@@ -86,7 +97,7 @@ export function LimitTray({ chatId, follow }: { chatId: string; follow?: LimitFo
     <>
       <ComposerNotice
         icon={Clock3}
-        title={t[model.title]}
+        title={title}
         detail={why ? `${sends}. ${why}` : sends}
         lines={why ? 2 : 1}
         warn={model.title !== 'limitHasReset'}
@@ -94,7 +105,7 @@ export function LimitTray({ chatId, follow }: { chatId: string; follow?: LimitFo
         onOpen={() => setOpen(true)}
       />
       {wait.network ? null : <LimitMoveRows chat={chat} route={route} follow={follow} />}
-      <Sheet open={open} onClose={() => setOpen(false)} title={t[model.title]}>
+      <Sheet open={open} onClose={() => setOpen(false)} title={title}>
         <T tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
           {`${detail.charAt(0).toUpperCase() + detail.slice(1)} · ${say('new messages are queued')}`}
           {why ? `. ${why}` : ''}

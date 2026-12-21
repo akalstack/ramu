@@ -45,7 +45,7 @@ import {
   type RouteDecision,
   type RouteContext,
 } from '@ramu/shared/providers/routing'
-import { RETRY_ON_CHOICE, sameRoute } from '@ramu/shared/chat/settingsChanges'
+import { RESUME_ON_CHOICE, WAIT_ON_CHOICE, sameRoute } from '@ramu/shared/chat/settingsChanges'
 import { connectionsUsed } from '../connectors/mcp/sessionTools'
 import { WRITING_STATES } from './constants'
 import { LIMIT_CONTINUATION } from './providerWait'
@@ -173,6 +173,10 @@ export class FallbackRouter {
     // A request that names the default login keeps naming it: dropped here, it would read as naming none, and the
     // thread's current login would be filled back in.
     if (accountId && accountId !== 'default') settings = { ...settings, accountId }
+    // A model or login the person picks is theirs: automatic fallback and rerouting leave it alone from then on, and at
+    // a limit the thread waits for that one's reset. Turning fallback back on is a change of their own too.
+    const asked = settings.autoFallback
+    if (!sameRoute(current, settings)) settings = { ...settings, autoFallback: false }
     if (sameSettings(current, settings)) {
       this.dropWaiting(id)
       return {
@@ -189,9 +193,7 @@ export class FallbackRouter {
     const running = WRITING_STATES.includes(s.state)
     const turn =
       (when === 'next' && running) ||
-      (s.state === 'needs-input' &&
-        current.access === settings.access &&
-        current.autoFallback === settings.autoFallback)
+      (s.state === 'needs-input' && current.access === settings.access && current.autoFallback === asked)
     if (when !== 'now' && (turn || this.host.hasNativeWork(id))) {
       if (throwOnRefusal) {
         await this.host.validateSettings(settings)
@@ -229,11 +231,17 @@ export class FallbackRouter {
         applied: settings,
       }
     }
-    // A thread held at a usage limit is waiting on the choice it had: a new model or login is tried at once.
+    // A thread held at a usage limit, or queued to try again, is waiting on the choice it had: the waiting turn goes on
+    // the new model or login at once, or, when that one is at its limit too, waits for its reset instead.
     const unblocks = !!this.host.providerWait(id) && !sameRoute(current, settings)
+    const limited = unblocks && this.choiceLimited(s, settings)
     let updated: AgentSessionInfo
     try {
-      updated = await this.applySettings(id, settings, unblocks ? RETRY_ON_CHOICE : undefined)
+      updated = await this.applySettings(
+        id,
+        settings,
+        unblocks ? (limited ? WAIT_ON_CHOICE : RESUME_ON_CHOICE) : undefined,
+      )
     } catch (error) {
       if (throwOnRefusal || !refusedChange(error)) throw error
       // A refused change is part of the thread's story, shown where it happened rather than beside the composer.
@@ -248,7 +256,8 @@ export class FallbackRouter {
     }
     this.dropWaiting(id)
     this.holds.delete(id)
-    if (unblocks)
+    if (limited) this.host.waitForGoalProvider(id)
+    else if (unblocks)
       void this.host
         .retryLimitNow(id)
         .catch((error: unknown) => this.host.record(id, { kind: 'error', message: settingsFailure(error) }))
@@ -259,6 +268,15 @@ export class FallbackRouter {
       previous: effectiveCurrent,
       applied: updated.settings,
     }
+  }
+
+  /** Whether the usage readings already show the chosen model's login at its limit, so trying it would only meet it. */
+  private choiceLimited(s: AgentSessionInfo, settings: AgentSettings): boolean {
+    const account = this.requestedLogin(s, settings) || providerAccountId(settings.provider) || 'default'
+    const own = (this.routing(settings, s.taskId)?.all ?? []).filter(
+      (reading) => reading.provider === settings.provider && (reading.accountId || 'default') === account,
+    )
+    return isOver(peakFor(own, settings.provider, settings.model, Date.now()), null)
   }
 
   /** A settings change waiting for the turn, or the provider's own sub-agents and background commands, to finish. */

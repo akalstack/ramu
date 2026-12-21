@@ -528,6 +528,7 @@ function load(file, os, given = {}, globals = {}) {
       // A work row's icon, title and tag are the rules both apps share, used as they are.
       if (id === '@ramu/shared/chat/workRow') return sharedModule('chat/workRow')
       if (id === '@ramu/shared/chat/thoughtLine') return sharedModule('chat/thoughtLine')
+      if (id === '@ramu/shared/chat/providerWait') return sharedModule('chat/providerWait')
       if (id === '@ramu/shared/chat/composerTrigger') return composerTriggers
       // Thread and pull request chips, and the pull request stages `#` names, are plain rules, used as they are.
       if (id === '@ramu/shared/chat/linkChips') return sharedModule('chat/linkChips')
