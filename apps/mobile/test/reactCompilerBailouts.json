@@ -119,7 +119,6 @@
   "src/components/CheckoutClashCard.tsx": [
     "Todo: (BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause"
   ],
-  "src/components/ClaudeCodeRows.tsx": ["Refs: Cannot access refs during render"],
   "src/components/CommandSheet.tsx": [
     "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
   ],

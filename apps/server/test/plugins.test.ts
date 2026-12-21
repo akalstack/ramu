@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { McpConnectorConnection } from '@ramu/shared/mcp'
 import type { ManagedSkill } from '@ramu/shared/types'
 import { ConnectorService } from '../src/connectors/service'
@@ -209,7 +209,7 @@ function setup(indexPub?: string) {
     officialRepoUrl: (name) => join(root, name),
     index: { url: index, key: indexPub ?? indexKey.pub },
   })
-  return { plugins, connectors, skills, connections, state }
+  return { plugins, connectors, skills, connections, state, mcp }
 }
 
 describe('plugin index and trust', () => {
@@ -371,6 +371,103 @@ describe('installing', () => {
     expect(connectors.list()).toEqual([])
     expect(skills).toEqual([])
     expect(connections).toEqual([])
+  })
+})
+
+describe('removing', () => {
+  const install = async (host: ReturnType<typeof setup>) =>
+    host.plugins.confirm((await host.plugins.review('vercel')).id)
+
+  it('removes one that is off, that its index no longer lists, or whose parts the person removed already', async () => {
+    if (!haveKeys) return
+    const host = setup()
+    const installed = await install(host)
+    expect(installed.parts.connectors).toMatchObject([{ skills: ['vercel-deploy'], servers: ['vercel'] }])
+    host.plugins.setEnabled(installed.id, false)
+    host.skills.splice(0)
+    await host.connectors.remove(installed.parts.connectors[0]!.id)
+    host.plugins.setEnabled(installed.id, true)
+    vi.spyOn(host.plugins, 'listings').mockResolvedValue([])
+    await host.plugins.uninstall(installed.id)
+    expect(host.plugins.list()).toEqual([])
+    expect([host.connectors.list(), host.skills, host.connections]).toEqual([[], [], []])
+  })
+
+  it('never takes a connector, skill or server the person had', async () => {
+    const host = setup('unused')
+    const theirs = await host.connectors.add('linear')
+    host.skills.push({ ...host.skills[0]!, id: 'mine', name: 'mine' })
+    host.connections.push({ ...host.connections[0]!, id: 'my-server', name: 'my-server' })
+    const folder = mkdtempSync(join(root, 'tracker-'))
+    write(join(folder, '.claude-plugin/plugin.json'), {
+      name: 'tracker',
+      version: '1.0.0',
+      extensions: {
+        'dev.getramu': {
+          connectors: [
+            {
+              name: 'linear',
+              label: 'Linear',
+              description: 'Issues.',
+              key: { id: 'token', label: 'Linear key', env: 'LINEAR_API_KEY', kind: 'token', scope: 'Full account' },
+              servers: {},
+              skills: [],
+            },
+          ],
+        },
+      },
+    })
+    write(join(folder, 'skills/triage/SKILL.md'), skill('triage'))
+    const installed = await host.plugins.dev(folder)
+    expect(installed.parts.connectors).toEqual([])
+    // An older version counted the person's own connector as the plugin's.
+    const state = host.state.get('plugins:v2') as {
+      plugins: { installedAt: number; parts: { connectors: string[] } }[]
+    }
+    state.plugins[0]!.parts.connectors = [theirs.id]
+    state.plugins[0]!.installedAt = Date.now() + 1000
+    expect(host.plugins.list()[0]!.parts.connectors).toEqual([])
+    host.plugins.setEnabled(installed.id, false)
+    expect(host.connectors.list()[0]!.enabled).toBe(true)
+    await host.plugins.uninstall(installed.id)
+    expect(host.plugins.list()).toEqual([])
+    expect(host.connectors.list().map((entry) => entry.id)).toEqual([theirs.id])
+    expect(host.skills.map((entry) => entry.name)).toContain('mine')
+    expect(host.skills.map((entry) => entry.name)).not.toContain('triage')
+    expect(host.connections.map((entry) => entry.id)).toContain('my-server')
+  })
+
+  it('takes a connector only it defines, also one the person added back themselves', async () => {
+    if (!haveKeys) return
+    const host = setup()
+    const installed = await install(host)
+    await host.connectors.remove(installed.parts.connectors[0]!.id)
+    const back = await host.connectors.add('vercel')
+    expect(host.plugins.list()[0]!.parts.connectors.map((entry) => entry.id)).toEqual([back.id])
+    await host.plugins.uninstall(installed.id)
+    expect(host.connectors.list()).toEqual([])
+  })
+
+  it('stays listed with what is left when a part will not go, and finishes when asked again', async () => {
+    if (!haveKeys) return
+    const host = setup()
+    const installed = await install(host)
+    const remove = vi.spyOn(host.mcp, 'remove').mockImplementationOnce(() => {
+      throw new Error('Credentials are locked')
+    })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const attempts = [host.plugins.uninstall(installed.id), host.plugins.uninstall(installed.id)]
+    // Two devices asking at once share one removal.
+    for (const attempt of attempts) await expect(attempt).rejects.toThrow('Try again to remove the rest.')
+    expect(remove).toHaveBeenCalledTimes(1)
+    expect(host.plugins.list()).toMatchObject([
+      { id: installed.id, parts: { connectors: [{ name: 'vercel' }], skills: [] } },
+    ])
+    await host.plugins.uninstall(installed.id)
+    expect(host.plugins.list()).toEqual([])
+    expect([host.connectors.list(), host.skills, host.connections]).toEqual([[], [], []])
+    // Installing it again starts clean.
+    expect((await install(host)).parts.connectors).toHaveLength(1)
   })
 })
 

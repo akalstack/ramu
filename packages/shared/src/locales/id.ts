@@ -2038,6 +2038,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   Unarchive: 'Keluarkan dari arsip',
   'This thread is archived.': 'Thread ini diarsipkan.',
   'This thread is done.': 'Thread ini selesai.',
+  'Done · {time}': 'Selesai · {time}',
   '{count} queued messages held': '{count} pesan antrean ditahan',
   'Unarchive thread': 'Keluarkan thread dari arsip',
   'Archived (': 'Diarsipkan (',
@@ -11547,8 +11548,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'It adds nothing Ramu runs.': 'Plugin ini tidak menambahkan apa pun yang dijalankan Ramu.',
   'It asks for more than before; review what changes.':
     'Plugin ini meminta lebih banyak dari sebelumnya; tinjau apa yang berubah.',
-  'Its connectors, skills, MCP servers and routine templates are removed, with the keys it saved.':
-    'Konektor, skill, server MCP, dan template rutinnya dihapus, beserta kunci yang disimpannya.',
   'Its tools still ask before they run, as any connector or server does, until you let them.':
     'Alatnya tetap bertanya sebelum berjalan, seperti konektor atau server lain, sampai Anda mengizinkannya.',
   'Listed but not reviewed. Read what it adds before you install it.':
@@ -11597,8 +11596,16 @@ export const indonesian: Readonly<Record<string, string>> = {
   Templates: 'Template',
   'This project has {0}.': 'Proyek ini punya {0}.',
   'This update lets it do more': 'Pembaruan ini mengizinkannya melakukan lebih banyak',
-  Uninstall: 'Copot',
-  'Uninstall {name}?': 'Copot {name}?',
+  'Actions for {name}': 'Tindakan untuk {name}',
+  '{name} cannot be removed here': '{name} tidak dapat dihapus di sini',
+  'From Claude Code': 'Dari Claude Code',
+  'From other providers': 'Dari provider lain',
+  'The keys and sign-ins saved for it are deleted.': 'Kunci dan login yang disimpan untuknya dihapus.',
+  'Your organisation added it to Claude Code, so it stays there.':
+    'Organisasi Anda menambahkannya ke Claude Code, jadi plugin ini tetap ada di sana.',
+  'It stays in Claude Code for these projects. To remove it from one, run its command in that folder.':
+    'Plugin ini tetap ada di Claude Code untuk proyek berikut. Untuk menghapusnya dari salah satunya, jalankan perintahnya di folder itu.',
+  'Running threads lose it at their next turn.': 'Thread yang berjalan kehilangan plugin ini pada giliran berikutnya.',
   'Update by itself': 'Perbarui sendiri',
   'Use in projects': 'Gunakan di proyek',
   'Version {0} is ready': 'Versi {0} sudah siap',
@@ -11689,7 +11696,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Agents, {0} in this chat': 'Agent, {0} di obrolan ini',
   'Side questions about this chat': 'Pertanyaan sampingan soal obrolan ini',
   'All agents in this chat': 'Semua agent di obrolan ini',
-  'This chat is done.': 'Obrolan ini selesai.',
   'This chat is archived.': 'Obrolan ini diarsipkan.',
   'Quote in new chat': 'Kutip di obrolan baru',
   'Start a new chat with this quoted': 'Mulai obrolan baru dengan kutipan ini',

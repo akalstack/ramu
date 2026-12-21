@@ -1,14 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { claudeCodeLine, claudeCodeRows, type ClaudeCodePlugins } from '@ramu/shared/claudeCodePlugins'
+import { useState } from 'react'
+import {
+  claudeCodeLine,
+  claudeCodeRows,
+  type ClaudeCodeInstalledPlugin,
+  type ClaudeCodePlugins,
+} from '@ramu/shared/claudeCodePlugins'
 import type { InstalledPlugin } from '@ramu/shared/plugins'
+import { claudeCodePluginRemoval, type PluginRemoval } from '@ramu/shared/pluginRemoval'
 import { claudeOfferAsk, type PluginReviews, type ReviewAsk } from '@ramu/shared/pluginReviews'
 import type { Project } from '@ramu/shared/types'
 import { displayName } from '@ramu/shared/browseCatalog'
 import { useSay } from '../i18n'
-import { saysChanged } from '../runtime/hostSubscription'
-import { useStore } from '../runtime/store'
 import { CatalogRow, Rows } from './PluginBrowse'
 import { ClaudeCodeDetailBody } from './ClaudeCodeDetail'
+import { PluginRemoveBody, PluginRowMenu, removalTitle } from './PluginRemoveSheet'
 import { PluginReviewBody } from './PluginSheets'
 import { RowAction, SectionLabel, Sheet } from './ui'
 
@@ -18,38 +23,33 @@ import { RowAction, SectionLabel, Sheet } from './ui'
  */
 export function ClaudeCodeRows({
   hostId,
+  state,
+  copies,
   canAdminister,
   query,
   ramu,
   projects = [],
-  installedPlugins = [],
   reviews,
+  onRemoved,
+  load,
 }: {
   hostId: string
+  state: ClaudeCodePlugins
+  /** Ramu's own plugins, among them what the other providers got from Claude Code's. */
+  copies: readonly InstalledPlugin[]
   canAdminister: boolean
   query: string
   ramu: readonly string[] | null
   projects?: readonly Project[]
-  installedPlugins?: readonly InstalledPlugin[]
   reviews: PluginReviews
+  onRemoved: (removal: PluginRemoval) => void
+  load: () => void
 }) {
   const say = useSay()
-  const store = useStore()
-  const runtime = useRef(store)
-  runtime.current = store
-  const [state, setState] = useState<ClaudeCodePlugins | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   const [review, setReview] = useState<ReviewAsk | null>(null)
-  const load = useCallback(() => {
-    void runtime.current.invoke(hostId, 'claudePlugins.list').then(setState, () => setState(null))
-  }, [hostId])
-  useEffect(() => {
-    load()
-    return runtime.current.subscribe(hostId, (...[channel]) => {
-      if (saysChanged(channel, 'connectors:changed')) load()
-    })
-  }, [hostId, load])
-  if (!state?.available) return null
+  const [menu, setMenu] = useState<{ id: string; removal: PluginRemoval } | null>(null)
+  const [removing, setRemoving] = useState<PluginRemoval | null>(null)
   const text = query.trim().toLowerCase()
   const matches = (...values: (string | null)[]) => !text || values.some((value) => value?.toLowerCase().includes(text))
   const listed = claudeCodeRows(state, ramu)
@@ -61,9 +61,27 @@ export function ClaudeCodeRows({
   const openPlugin = state.installed.find((plugin) => plugin.id === openId) ?? null
   const allAccounts = state.accounts ?? [state.accountId]
   const mirrorOf = (plugin: (typeof state.installed)[number]) =>
-    plugin.mirror ? (installedPlugins.find((entry) => entry.id === plugin.mirror!.id) ?? null) : null
+    plugin.mirror ? (copies.find((entry) => entry.id === plugin.mirror!.id) ?? null) : null
   const startOffer = (offer: (typeof offers)[number]) => setReview(claudeOfferAsk(offer))
 
+  /** What removing a plugin takes out; null where this device or its host cannot remove one. */
+  const removalOf = (plugin: ClaudeCodeInstalledPlugin) =>
+    canAdminister
+      ? claudeCodePluginRemoval(plugin, copies.find((copy) => copy.claudeCodeId === plugin.id) ?? null)
+      : null
+  const menuOf = (plugin: ClaudeCodeInstalledPlugin) => {
+    const removal = removalOf(plugin)
+    return removal ? () => setMenu({ id: plugin.id, removal }) : undefined
+  }
+  const openRemoval = openPlugin && removalOf(openPlugin)
+  const shut = () => {
+    if (removing) setRemoving(null)
+    else if (review) setReview(null)
+    else {
+      setMenu(null)
+      setOpenId(null)
+    }
+  }
   const rows = [
     ...installed.map((plugin) => (
       <CatalogRow
@@ -81,6 +99,7 @@ export function ClaudeCodeRows({
           .join(' · ')}
         muted={plugin.enabled === false}
         onPress={() => setOpenId(plugin.id)}
+        onMenu={menuOf(plugin)}
       />
     )),
     ...offers.map((offer) => (
@@ -109,11 +128,37 @@ export function ClaudeCodeRows({
       <SectionLabel>{say('Claude Code')}</SectionLabel>
       {rows.length ? <Rows>{rows}</Rows> : null}
       <Sheet
-        open={!!review || !!openPlugin}
-        onClose={() => (review ? setReview(null) : setOpenId(null))}
-        title={displayName(review?.name ?? openPlugin?.name ?? '')}
+        open={!!removing || !!review || !!menu || !!openPlugin}
+        onClose={shut}
+        title={
+          removing
+            ? removalTitle(removing, say)
+            : displayName(review?.name ?? menu?.removal.name ?? openPlugin?.name ?? '')
+        }
       >
-        {review ? (
+        {removing ? (
+          <PluginRemoveBody
+            hostId={hostId}
+            removal={removing}
+            onDone={() => {
+              onRemoved(removing)
+              setRemoving(null)
+              setOpenId(null)
+            }}
+            onCancel={() => setRemoving(null)}
+          />
+        ) : menu ? (
+          <PluginRowMenu
+            onDetails={() => {
+              setOpenId(menu.id)
+              setMenu(null)
+            }}
+            onRemove={() => {
+              setRemoving(menu.removal)
+              setMenu(null)
+            }}
+          />
+        ) : review ? (
           <PluginReviewBody
             key={review.key}
             hostId={hostId}
@@ -136,6 +181,7 @@ export function ClaudeCodeRows({
             projects={projects}
             canAdminister={canAdminister}
             onReview={setReview}
+            onRemove={openRemoval ? () => setRemoving(openRemoval) : undefined}
             onChanged={load}
           />
         ) : null}

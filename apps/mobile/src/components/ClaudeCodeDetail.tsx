@@ -69,6 +69,7 @@ export function ClaudeCodeDetailBody({
   projects = [],
   canAdminister,
   onReview,
+  onRemove,
   onChanged,
 }: {
   hostId: string
@@ -79,6 +80,8 @@ export function ClaudeCodeDetailBody({
   projects?: readonly Project[]
   canAdminister: boolean
   onReview: (ask: ReviewAsk) => void
+  /** The confirmation that names what removing it takes out; absent where it cannot be removed. */
+  onRemove: (() => void) | undefined
   onChanged: () => void
 }) {
   const say = useSay()
@@ -372,14 +375,18 @@ export function ClaudeCodeDetailBody({
           />
         </View>
       ) : null}
-      {(multiLogin || mirror) && canAdminister ? (
+      {canAdminister && (multiLogin || mirror || onRemove) ? (
         <SheetGroup>
-          <SheetOption
-            title={multiLogin ? say('Remove') : say('Stop using on other providers')}
-            danger
-            disabled={busy}
-            onPress={remove}
-          />
+          {multiLogin ? (
+            <SheetOption title={say('Remove')} danger disabled={busy} onPress={remove} />
+          ) : (
+            <>
+              {mirror ? (
+                <SheetOption title={say('Stop using on other providers')} danger disabled={busy} onPress={stop} />
+              ) : null}
+              {onRemove ? <SheetOption title={say('Remove')} danger disabled={busy} onPress={onRemove} /> : null}
+            </>
+          )}
         </SheetGroup>
       ) : null}
     </View>

@@ -59,7 +59,9 @@ Installing or editing a Claude Code plugin uses the same screen as a Ramu plugin
 
 Claude Code keeps using its own copy on the Claude logins where it is installed, so Ramu never loads a plugin twice in a Claude session. A skill whose name you already use is skipped, and so is an MCP server that needs values only Claude Code fills in (`${CLAUDE_PLUGIN_DATA}`, `${user_config.*}`). Variables such as `${GITHUB_TOKEN}` are not copied: no secret leaves Claude Code's configuration, so give the server its key in Customize → MCP. The manifest's Ramu fields (`extensions["dev.getramu"]`) are ignored here, so a plugin from a Claude Code marketplace cannot add connectors or command-line tools.
 
-The **On** switch in a plugin's details turns it off or on across Claude Code logins and every other provider it was added to. When Claude Code updates the plugin, **Review update** shows what changes.
+The **On** switch in a plugin's details turns it off or on across Claude Code logins and every other provider it was added to. When Claude Code updates the plugin, **Review update** shows what changes. **Stop using on other providers** removes the skills and servers from the other providers and leaves Claude Code's plugin alone. A plugin added this way is managed from this group, not from the Ramu list.
+
+**Remove** in a plugin's details or in its row's menu uninstalls it from Claude Code for that login and takes its skills and servers out of the other providers. The confirmation names each part and shows the exact command, `claude plugin uninstall <plugin>@<marketplace>`. A project that installed the plugin for itself keeps it, because that choice is in the project's own `.claude` settings; the confirmation gives the command to run in that folder. A plugin your organisation's settings add stays in Claude Code too, and only its parts on the other providers can be removed.
 
 ## Updates
 
@@ -75,6 +77,16 @@ Existing plugins keep the exact providers and per-project switches they had befo
 
 **Remove** takes the plugin away everywhere it was installed: for a Ramu plugin, its connectors, skills, MCP servers, routine templates and saved keys; for a Claude Code plugin, every Claude login that has it and its copy for other providers, with per-login failure details and **Try again** for any login that failed.
 
+A plugin's details have an **On** switch and one switch per project under **Use in projects**. A plugin turned off in a project hides its connectors, skills, MCP servers and commands from that project's threads, and nothing is removed.
+
+## Removing a plugin
+
+**Remove** is in every installed plugin's details and in its row's menu: **⋯** or a right-click on the desktop, a long press on the phone. The confirmation names the connectors, skills, MCP servers and routine templates that go, and says when saved keys and sign-ins are deleted with them. A skill, server or connector you already had under the same name stays yours. A command-line tool the plugin uses stays on the host.
+
+If a part cannot be removed, for example because the host's credential store is locked, the dialog says so, and **Try again** removes the rest. Running threads lose the plugin at their next turn. The plugin's row in Browse offers **Install** again at once.
+
+When a plugin has been installed for some logins or projects only, **Remove** here takes it away from all of them; to remove it from only some, edit who gets it in its details.
+
 ## Routine templates
 
 **Routines → Templates** opens a new routine on its template list: Ramu's own and those your installed plugins bring. **Use** fills the form, and nothing is saved until you press **Create routine**.
@@ -89,7 +101,7 @@ ramu plugin dev ./my-plugin   # link the folder to this host; changes reload as 
 ramu plugin check ./my-plugin # problems, the permissions it would ask for, and whether HEAD is signed
 ```
 
-A linked folder shows as **Development** and applies everywhere until you uninstall it. To get a plugin listed, open a pull request on the index with its entry; [Build a plugin](https://getramu.dev/plugins/build) walks through it. Ramu reviews entries from other repositories before it lists them as verified.
+A linked folder shows as **Development** and applies everywhere until you remove it. To get a plugin listed, open a pull request on the index with its entry; [Build a plugin](https://getramu.dev/plugins/build) walks through it. Ramu reviews entries from other repositories before it lists them as verified.
 
 ### The plugin folder
 

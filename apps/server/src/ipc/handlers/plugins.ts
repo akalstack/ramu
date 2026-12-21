@@ -17,6 +17,7 @@ import { providerAccountId, providerBinary, providerEnvironment } from '../../pr
 import {
   claudeCodeFolder,
   claudeCodeOfferFolder,
+  claudeCodeRemoval,
   readClaudeCodePluginsMulti,
   runClaudeCode,
   runClaudeCodeBatch,
@@ -143,6 +144,32 @@ export const registerPluginHandlers: RegisterHandlers = (ctx) => {
         const result = await runClaudeCode(providerBinary('claude-code', config), env, action)
         ctx.host.send('connectors:changed', null)
         return result
+      },
+    },
+    // Removes a plugin from Claude Code for this login, and Ramu's copy of it from the other providers. Claude Code goes
+    // first, so a command that fails changes nothing; asked again, it skips what is already gone.
+    'claudePlugins.remove': {
+      args: z.tuple([claudeId]),
+      run: async (pluginId: string) => {
+        const plugins = admin()
+        const { config, env, accountId } = claudeLogin()
+        const removal = await claudeCodeRemoval(env.CLAUDE_CONFIG_DIR || claudeConfigHome(env), pluginId)
+        const copy = plugins.mirrorOf(pluginId)
+        if (removal && !removal.command && !copy)
+          throw new Error(
+            removal.managed
+              ? 'Your organisation added this plugin, so it cannot be removed here.'
+              : 'This plugin is installed for a project. Remove it there.',
+          )
+        try {
+          if (removal?.command) {
+            await runClaudeCode(providerBinary('claude-code', config), env, { kind: 'uninstall', id: pluginId })
+            ctx.agents.claudePluginsChanged(accountId)
+          }
+          if (copy) await plugins.uninstall(copy.id)
+        } finally {
+          changed()
+        }
       },
     },
     // The permission screen for using a Claude Code plugin on Ramu's other providers; plugins.confirm adds it.
@@ -354,6 +381,7 @@ export const registerPluginHandlers: RegisterHandlers = (ctx) => {
           })),
           action,
         )
+        for (const result of results) if (result.ok) ctx.agents.claudePluginsChanged(result.accountId)
         let mirrorError: string | null = null
         const mirror = plugins.mirrorOf(input.id)
         if (mirror) {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Alert, Pressable, useWindowDimensions, View } from 'react-native'
+import { Pressable, useWindowDimensions, View } from 'react-native'
 import { ACTING_KINDS, displayName, installedParts, reviewKinds } from '@ramu/shared/browseCatalog'
 import { claudeCodeProviderNote, type ClaudeCodeBatchResult } from '@ramu/shared/claudeCodePlugins'
 import {
@@ -568,13 +568,16 @@ export function PluginDetailBody({
   canAdminister,
   onChanged,
   onReview,
+  onRemove,
 }: {
   hostId: string
   plugin: InstalledPlugin
   projects: readonly Project[]
   canAdminister: boolean
-  onChanged: (plugin: InstalledPlugin | null) => void
+  onChanged: (plugin: InstalledPlugin) => void
   onReview: (ask: ReviewAsk) => void
+  /** The confirmation that names what removing it takes out. */
+  onRemove: () => void
 }) {
   const say = useSay()
   const store = useStore()
@@ -601,26 +604,6 @@ export function PluginDetailBody({
     )
   }
   const frozen = !canAdminister || busy !== null
-  const remove = () =>
-    Alert.alert(
-      say('Remove {name}?', { name: displayName(plugin.name) }),
-      say(
-        'Removes this plugin everywhere it was installed: its connectors, skills, MCP servers, routine templates and saved keys.',
-      ),
-      [
-        { text: say('Cancel'), style: 'cancel' },
-        {
-          text: say('Remove'),
-          style: 'destructive',
-          onPress: () =>
-            act(
-              'remove',
-              () => store.invoke(hostId, 'plugins.uninstall', plugin.id),
-              () => onChanged(null),
-            ),
-        },
-      ],
-    )
   const parts = installedParts(plugin)
   return (
     <View style={{ paddingBottom: space.l, gap: space.s }}>
@@ -746,10 +729,9 @@ export function PluginDetailBody({
       {parts.length ? <PartRows title={say('What it added')} parts={parts} /> : null}
       {canAdminister ? (
         <SheetGroup>
-          <SheetOption title={say('Remove')} danger disabled={busy !== null} onPress={remove} />
+          <SheetOption title={say('Remove')} danger disabled={busy !== null} onPress={onRemove} />
         </SheetGroup>
       ) : null}
-      {busy === 'remove' ? <LoadingLine /> : null}
     </View>
   )
 }

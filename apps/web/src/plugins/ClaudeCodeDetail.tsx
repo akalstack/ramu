@@ -71,6 +71,7 @@ export function ClaudeCodeDetail({
   projects = [],
   reviews,
   onReview,
+  onRemove,
   onChanged,
   onClose,
 }: {
@@ -82,6 +83,8 @@ export function ClaudeCodeDetail({
   reviews: PluginReviews
   /** The permission screen for adding (or updating) the plugin for other providers. */
   onReview: (ask: ReviewAsk) => void
+  /** The confirmation that names what removing it takes out; absent on a host that cannot remove it. */
+  onRemove: (() => void) | undefined
   onChanged: () => void
   onClose: () => void
 }) {
@@ -286,7 +289,7 @@ export function ClaudeCodeDetail({
       onCancel={onClose}
       footerLeading={
         <>
-          {(multiLogin || mirror) && (
+          {multiLogin ? (
             <Button
               size="sm"
               variant="ghost"
@@ -294,8 +297,21 @@ export function ClaudeCodeDetail({
               disabled={busy}
               onClick={() => setRemoving(true)}
             >
-              {multiLogin ? t('Remove') : t('Stop using on other providers')}
+              {t('Remove')}
             </Button>
+          ) : (
+            <>
+              {onRemove && (
+                <Button size="sm" variant="ghost" className="mr-auto hover:text-bad" disabled={busy} onClick={onRemove}>
+                  {t('Remove')}
+                </Button>
+              )}
+              {mirror && (
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => setRemoving(true)}>
+                  {t('Stop using on other providers')}
+                </Button>
+              )}
+            </>
           )}
           {canEditUse && useDirty && !useAllowed.ok && (
             <span className="text-caption text-muted-foreground">{t(useAllowed.reason)}</span>

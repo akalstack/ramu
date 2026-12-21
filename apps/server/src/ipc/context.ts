@@ -123,7 +123,8 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
   const storedPreferences = () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {})
   // A chat app's thread also has the skills kept to that app.
   const threadTarget = (taskId: string) => {
-    const last = agents.list(taskId).at(-1)
+    // A context before any thread exists has none to name.
+    const last = agents?.list(taskId).at(-1)
     return last ? { provider: last.provider, accountId: last.settings.accountId ?? 'default' } : undefined
   }
   const managedSkills = (taskId: string) =>

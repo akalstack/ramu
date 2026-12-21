@@ -51,14 +51,17 @@ export function PluginDetail({
   reviews,
   onChanged,
   onReview,
+  onRemove,
   onClose,
 }: {
   plugin: InstalledPlugin
   projects: readonly Project[]
   reviews: PluginReviews
-  onChanged: (plugin: InstalledPlugin | null) => void
+  onChanged: () => void
   /** An update's permission screen, opened from Update. */
   onReview: (ask: ReviewAsk) => void
+  /** The confirmation that names what removing it takes out. */
+  onRemove: () => void
   onClose: () => void
 }) {
   useLanguage()
@@ -67,7 +70,6 @@ export function PluginDetail({
   const loginsOf = useLoginNames()
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [removing, setRemoving] = useState(false)
   const savedUse = pluginUseOf(plugin)
   const [draftUse, setDraftUse] = useState<PluginUse>(savedUse)
   const useDirty = !pluginUseEqual(draftUse, savedUse)
@@ -87,33 +89,6 @@ export function PluginDetail({
       },
     )
   }
-
-  if (removing)
-    return (
-      <Dialog
-        title={t('Remove {name}?', { name: displayName(plugin.name) })}
-        confirmLabel={t('Remove')}
-        danger
-        initialFocus="cancel"
-        busy={busy === 'remove'}
-        error={error}
-        onConfirm={() =>
-          act(
-            'remove',
-            () => invoke('plugins.uninstall', plugin.id),
-            () => onChanged(null),
-          )
-        }
-        onCancel={() => setRemoving(false)}
-      >
-        <p className="m-0 text-control text-foreground">
-          {t(
-            'Removes this plugin everywhere it was installed: its connectors, skills, MCP servers, routine templates and saved keys.',
-          )}
-        </p>
-      </Dialog>
-    )
-
   const parts = installedParts(plugin)
   const hasUseChoice = plugin.useChoice === true
 
@@ -123,8 +98,8 @@ export function PluginDetail({
       act(
         'use',
         () => invoke('plugins.setUse', plugin.id, draftUse),
-        (next) => {
-          onChanged(next)
+        () => {
+          onChanged()
           onClose()
         },
       )
@@ -145,7 +120,7 @@ export function PluginDetail({
       onCancel={onClose}
       footerLeading={
         <>
-          <Button size="sm" variant="ghost" className="mr-auto hover:text-bad" onClick={() => setRemoving(true)}>
+          <Button size="sm" variant="ghost" className="mr-auto hover:text-bad" onClick={onRemove}>
             {t('Remove')}
           </Button>
           {hasUseChoice && useDirty && !useAllowed.ok && (

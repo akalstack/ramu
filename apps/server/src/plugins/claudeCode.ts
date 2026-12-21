@@ -20,6 +20,7 @@ import {
   type ClaudeCodeMarketplace,
   type ClaudeCodeOffer,
   type ClaudeCodePlugins,
+  type ClaudeCodeRemoval,
 } from '@ramu/shared/claudeCodePlugins'
 import { pluginUseOf } from '@ramu/shared/pluginUse'
 
@@ -35,7 +36,12 @@ const installedFile = z.object({
   plugins: z.record(
     z.string(),
     z.array(
-      z.object({ scope: z.string().optional(), version: z.string().optional(), installPath: z.string().optional() }),
+      z.object({
+        scope: z.string().optional(),
+        version: z.string().optional(),
+        installPath: z.string().optional(),
+        projectPath: z.string().optional(),
+      }),
     ),
   ),
 })
@@ -114,26 +120,75 @@ export async function readPluginParts(
 const sourceText = (source: z.infer<typeof marketplacesFile>[string]['source']) =>
   source.repo ?? source.url ?? source.path ?? source.source ?? ''
 
+/** Where Claude Code reads the settings an organisation puts on this computer. */
+const MANAGED_SETTINGS =
+  process.platform === 'darwin'
+    ? '/Library/Application Support/ClaudeCode/managed-settings.json'
+    : process.platform === 'win32'
+      ? 'C:\\Program Files\\ClaudeCode\\managed-settings.json'
+      : '/etc/claude-code/managed-settings.json'
+
+const enabledIn = z.object({ enabledPlugins: z.record(z.string(), z.boolean()).optional() }).loose()
+
+/** The plugins an organisation's settings turn on, which no login can remove. */
+async function managedPlugins(file: string): Promise<Set<string>> {
+  const read = enabledIn.safeParse(await readJson(file))
+  return new Set(
+    Object.entries((read.success && read.data.enabledPlugins) || {}).flatMap(([id, on]) => (on ? [id] : [])),
+  )
+}
+
+/** What can be removed of a plugin, from every place Claude Code has it installed for. */
+function removalOf(
+  id: string,
+  entries: z.infer<typeof installedFile>['plugins'][string],
+  managedIds: ReadonlySet<string>,
+): ClaudeCodeRemoval {
+  const args = claudeCodeArgs({ kind: 'uninstall', id })
+  const managed = managedIds.has(id) || entries.some((entry) => entry.scope === 'managed')
+  return {
+    command:
+      args && !managed && entries.some((entry) => (entry.scope ?? 'user') === 'user') ? claudeCodeCommand(args) : null,
+    projects: entries.flatMap(({ scope, projectPath }) =>
+      args && projectPath && (scope === 'project' || scope === 'local')
+        ? [{ path: projectPath, command: claudeCodeCommand([...args, '--scope', scope]) }]
+        : [],
+    ),
+    managed,
+  }
+}
+
+/** What can be removed of one plugin right now, or null when Claude Code no longer has it. */
+export async function claudeCodeRemoval(
+  configDir: string,
+  id: string,
+  managedSettings = MANAGED_SETTINGS,
+): Promise<ClaudeCodeRemoval | null> {
+  const read = installedFile.safeParse(await readJson(join(configDir, 'plugins', 'installed_plugins.json')))
+  const entries = read.success ? read.data.plugins[id] : undefined
+  return entries?.length ? removalOf(id, entries, await managedPlugins(managedSettings)) : null
+}
+
 /** What Claude Code has for one login, read from `configDir` without running anything. */
 export async function readClaudeCodePlugins(
   configDir: string,
   accountId: string,
   /** Ramu's copy of a plugin for its other providers, by the plugin's Claude Code id. */
   mirrorOf: (claudeId: string) => InstalledPlugin | null = () => null,
+  managedSettings = MANAGED_SETTINGS,
 ): Promise<Omit<ClaudeCodePlugins, 'available'>> {
   const base = join(configDir, 'plugins')
   const installedRaw = installedFile.safeParse(await readJson(join(base, 'installed_plugins.json')))
   const known = marketplacesFile.safeParse(await readJson(join(base, 'known_marketplaces.json')))
-  const settings = z
-    .object({ enabledPlugins: z.record(z.string(), z.boolean()).optional() })
-    .loose()
-    .safeParse(await readJson(join(configDir, 'settings.json')))
+  const settings = enabledIn.safeParse(await readJson(join(configDir, 'settings.json')))
+  const managed = await managedPlugins(managedSettings)
   const enabledPlugins = settings.success ? (settings.data.enabledPlugins ?? {}) : {}
 
   const installedIds = new Set<string>()
   const installed = await Promise.all(
     Object.entries(installedRaw.success ? installedRaw.data.plugins : {}).flatMap(([id, entries]) => {
-      const entry = entries[0]
+      // The login's own copy speaks for a plugin that single projects have too.
+      const entry = entries.find((candidate) => (candidate.scope ?? 'user') === 'user') ?? entries[0]
       const at = id.lastIndexOf('@')
       if (!entry || at < 1) return []
       installedIds.add(id)
@@ -177,6 +232,7 @@ export async function readClaudeCodePlugins(
               : counts.skills + counts.mcp === 0
                 ? ('empty' as const)
                 : null,
+            removal: removalOf(id, entries, managed),
           }
         })(),
       ]
@@ -360,7 +416,7 @@ export function runClaudeCode(
   action: ClaudeCodeAction,
 ): Promise<ClaudeCodeRun> {
   const args = claudeCodeArgs(action)
-  if (!args) return Promise.reject(new Error('That is not a plugin or marketplace Claude Code can add.'))
+  if (!args) return Promise.reject(new Error('That is not a plugin name Claude Code takes.'))
   const command = claudeCodeCommand(args)
   return new Promise((resolve, reject) => {
     execFile(binary, args, { env, timeout: 5 * 60_000, maxBuffer: 1_000_000, windowsHide: true }, (error, out, err) => {
@@ -377,7 +433,8 @@ export function runClaudeCode(
  */
 export async function claudeCodeFolder(configDir: string, id: string): Promise<string | null> {
   const installedRaw = installedFile.safeParse(await readJson(join(configDir, 'plugins', 'installed_plugins.json')))
-  const folder = installedRaw.success ? installedRaw.data.plugins[id]?.[0]?.installPath : undefined
+  const entries = installedRaw.success ? installedRaw.data.plugins[id] : undefined
+  const folder = (entries?.find((entry) => (entry.scope ?? 'user') === 'user') ?? entries?.[0])?.installPath
   if (!folder || !isAbsolute(folder)) return null
   const [real, root] = await Promise.all([
     realpath(folder).catch(() => null),
