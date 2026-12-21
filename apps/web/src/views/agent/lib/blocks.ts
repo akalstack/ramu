@@ -177,18 +177,20 @@ function repeatKey(block: Block): string | null {
 }
 
 /** Each list's positions, found once: every block drawn asks for its own, and a long thread has thousands. */
-const positions = new WeakMap<Block[], { of: Map<object, number>; lastSaid: number }>()
+const positions = new WeakMap<Block[], { of: Map<object, number>; lastSaid: number; lastSettings: number }>()
 
 function positionsIn(blocks: Block[]) {
   const known = positions.get(blocks)
   if (known) return known
   const of = new Map<object, number>()
   let lastSaid = -1
+  let lastSettings = -1
   blocks.forEach((block, index) => {
     for (const entry of block.kind === 'tools' ? block.tools : [block]) if (!of.has(entry)) of.set(entry, index)
     if (block.kind === 'tools' || block.event.kind === 'user' || block.event.kind === 'text') lastSaid = index
+    else if (block.event.kind === 'settings') lastSettings = index
   })
-  const found = { of, lastSaid }
+  const found = { of, lastSaid, lastSettings }
   positions.set(blocks, found)
   return found
 }
@@ -199,6 +201,9 @@ export const blockIndex = (block: Block, blocks: Block[]) =>
 
 /** Whether a message, reply or tool call comes after this position. */
 export const movedOn = (index: number, blocks: Block[]) => positionsIn(blocks).lastSaid > index
+
+/** Whether the settings change at this position is the newest one, which the chat still runs on. */
+export const newestSettings = (index: number, blocks: Block[]) => positionsIn(blocks).lastSettings === index
 
 /** When a block happened, if the provider said. */
 export const blockAt = (block: Block): number | undefined =>

@@ -7,6 +7,7 @@ import type { Ordinal } from './i18n'
 import { holdStatus, roomAction, type RoomAction } from './chat/threadStatus'
 import type {
   AgentEvent,
+  AgentProvider,
   AgentSettings,
   ChangeReview,
   ChatGoal,
@@ -823,6 +824,8 @@ export interface WorkSplitPart {
   access: AgentSettings['access'] | null
   model: string | null
   effort: string | null
+  /** The login its agent named for it when that is not the one the starting thread was on, so the card shows it. */
+  namedLogin?: { provider: AgentProvider; accountId: string }
 }
 
 /** Two parallel parts in one project whose branches Git could not merge. */

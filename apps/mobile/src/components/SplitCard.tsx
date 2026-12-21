@@ -7,6 +7,7 @@ import { pullRequestRowDetail } from '@ramu/shared/pullRequests'
 import { splitPartChip, type WorkSplit, type WorkSplitAction, type WorkSplitPart } from '@ramu/shared/workCards'
 import { CircleAlert, CircleCheck, GitPullRequest, Play, Workflow } from '../icons'
 import { useSay } from '../i18n'
+import { useAccountLabel } from '../runtime/accountNames'
 import { useStore, useStoreValue } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import { font, radius, space, useTheme } from '../theme'
@@ -98,6 +99,7 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
       })
       .catch((reason: unknown) => setError(errorText(reason)))
   }, [store, computerId, splitId, online])
+  const labelAccount = useAccountLabel(computerId, 'mention')
   const running = split?.state === 'running'
   useEffect(() => {
     load()
@@ -124,6 +126,10 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
         </T>
       </Card>
     )
+  const loginOf = ({ namedLogin }: WorkSplitPart) => {
+    const login = namedLogin && labelAccount(namedLogin.provider, namedLogin.accountId)
+    return login ? say('Login: {0}', { 0: login }) : ''
+  }
   const jobOf = (id: string) => split.parts.find((part) => part.id === id)?.job ?? id
   const folded = !!split.withdrawn && !unfolded
   // A card with one part shows that thread once, as on the desktop: its job names the card, its actions end it.
@@ -184,6 +190,7 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
               part.needs.length ? say('After {0}', { 0: part.needs.map(jobOf).join(', ') }) : '',
               part.branch ?? '',
               [part.model, part.effort].filter(Boolean).join(' · '),
+              loginOf(part),
               part.access ? say(ACCESS_LABELS[part.access]) : '',
             ]
               .filter(Boolean)

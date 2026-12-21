@@ -70,6 +70,7 @@ import { openChannelPerson } from '../../../connectors/ChannelPeople'
 import { openCreatePullRequest } from '../../../git/CreatePullRequestHost'
 import { useHostWriteAccess } from '../../../composer/useHostWriteAccess'
 import { notifyError } from '../../../chat/Notifications'
+import { useAccountLabel } from '../../../settings/accountNames'
 import { errorText } from '../../../lib/errors'
 import { ICON_BUTTON_CLASS } from '../styles'
 import { Menu } from '../../../Menu'
@@ -228,6 +229,7 @@ const LONG_REASON = 90
 function StartedRow({ thread, review }: { thread: StartedThread; review: boolean }) {
   const ws = useWorkspace()
   const { viewOnly } = useHostWriteAccess()
+  const labelAccount = useAccountLabel('mention')
   const [open, setOpen] = useState(false)
   const task = thread.taskId && !thread.host ? ws.tasks.find((each) => each.id === thread.taskId) : undefined
   const view = startedView(thread, task, task?.goalState, t)
@@ -253,6 +255,9 @@ function StartedRow({ thread, review }: { thread: StartedThread; review: boolean
   const agent = cardAgent(task, thread)
   const provider = agent.provider
   const model = threadModelWords({ name, model: agent.model, effort: agent.effort, provider }, t)
+  // A login the agent named is shown, on the one the thread is on now.
+  const named = thread.namedLogin?.provider === provider ? thread.namedLogin : undefined
+  const login = named && labelAccount(named.provider, task?.accountId ?? named.accountId)
   // One line: where it runs and on what.
   const meta: ReactNode[] = [
     thread.projectName === 'No project' ? (
@@ -263,6 +268,7 @@ function StartedRow({ thread, review }: { thread: StartedThread; review: boolean
       thread.projectName
     ),
     model && provider ? <ProviderMark key="model" provider={provider} words={model} /> : model,
+    login ? t('Login: {0}', { 0: login }) : '',
     thread.host ? t('on {0}', { '0': thread.host }) : '',
     task && !parentThreadId(task) ? t("Doesn't report back") : '',
   ].filter(Boolean)

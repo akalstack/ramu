@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { recommendedSets, isGeneratedModelSet } from '@ramu/shared/providers/modelDefaults'
 import type { AgentModel, ModelPreferences } from '@ramu/shared/types'
-import { activeProviders, providerChoice, withDefaultModel, withModelStep } from '../src/onboarding/defaultModel'
+import { DEFAULT_APP_PREFERENCES } from '@ramu/shared/types'
+import {
+  activeProviders,
+  asksAboutModels,
+  providerChoice,
+  suggestedFallback,
+  withDefaultModel,
+  withModelStep,
+  withSuggestedFallback,
+} from '../src/onboarding/defaultModel'
 
 const model = (id: string, efforts: AgentModel['efforts'], extra: Partial<AgentModel> = {}): AgentModel => ({
   provider: 'claude-code',
@@ -102,5 +111,75 @@ describe('onboarding default model', () => {
   it('saves nothing before a model is known', () => {
     const before = preferences()
     expect(withDefaultModel(before, { provider: 'codex', model: '', effort: null }, '')).toBe(before)
+  })
+})
+
+describe('onboarding login and fallback', () => {
+  const choice = { provider: 'claude-code' as const, model: 'sonnet', effort: 'low' as const }
+
+  it('puts the login on the default step, and any login takes it off again', () => {
+    const named = withDefaultModel(preferences(), { ...choice, accountId: 'work' }, 'x')
+    expect(named.sets[0]!.steps[0]).toMatchObject({ id: 's-low', accountId: 'work' })
+    expect(named.sets[0]!.steps).toHaveLength(3)
+    expect(withDefaultModel(named, { ...choice, accountId: 'work' }, 'x')).toBe(named)
+    expect(withDefaultModel(named, choice, 'x')).toEqual(preferences())
+  })
+
+  it('follows a default model chosen directly in Settings, which wins over the default step', () => {
+    const direct = { ...preferences(), defaultModel: choice }
+    expect(withDefaultModel(direct, choice, 'x')).toBe(direct)
+    expect(withDefaultModel(direct, { ...choice, accountId: 'work' }, 'x').defaultModel?.accountId).toBe('work')
+  })
+
+  const gpt = model('gpt', ['low', 'high'], { provider: 'codex', isDefault: true, defaultEffort: 'low' })
+  const all = [...models, gpt]
+  const status = (provider: 'claude-code' | 'codex', signedIn: boolean) => ({
+    provider,
+    signIn: { default: { signedIn } },
+  })
+  const both = ['claude-code', 'codex'] as const
+
+  it('suggests a model of another signed-in provider, and nothing with one provider signed in', () => {
+    const signedIn = [status('claude-code', true), status('codex', true)]
+    const suggestion = { provider: 'codex', model: 'gpt', effort: 'low' }
+    expect(suggestedFallback(signedIn, both, choice, all, undefined)).toEqual(suggestion)
+    expect(
+      suggestedFallback([status('claude-code', true), status('codex', false)], both, choice, all, undefined),
+    ).toBeNull()
+    expect(suggestedFallback([status('claude-code', true)], ['claude-code'], choice, all, undefined)).toBeNull()
+    // The person's own order already moves to it.
+    const own = [{ id: 'a', provider: 'codex' as const, model: 'other', effort: null }]
+    expect(suggestedFallback(signedIn, both, choice, all, own)).toBeNull()
+  })
+
+  it('opens on the model step only when there is a login or a fallback to choose', () => {
+    const on = (provider: 'claude-code' | 'codex', signedIn = true) => ({
+      ...status(provider, signedIn),
+      installed: true,
+    })
+    const several = { 'claude-code': { binary: '', accounts: [{ id: 'work' }] } }
+    expect(asksAboutModels([on('claude-code')], undefined)).toBe(false)
+    expect(asksAboutModels([on('claude-code'), on('codex', false)], undefined)).toBe(false)
+    expect(asksAboutModels([on('claude-code'), on('codex')], undefined)).toBe(true)
+    expect(asksAboutModels([on('claude-code')], several)).toBe(true)
+    expect(asksAboutModels([on('claude-code'), on('codex')], { codex: { binary: '', enabled: false } })).toBe(false)
+  })
+
+  it('writes the same Provider fallback setting, keeping rows already there', () => {
+    const suggestion = { provider: 'codex' as const, model: 'gpt', effort: 'low' as const }
+    const fresh = withSuggestedFallback(DEFAULT_APP_PREFERENCES, { ...choice, accountId: 'work' }, suggestion)
+    expect(fresh.fallback.order).toEqual([
+      { id: expect.any(String), ...choice },
+      { id: expect.any(String), ...suggestion },
+    ])
+    expect(fresh.fallback.switchAt).toBe(DEFAULT_APP_PREFERENCES.fallback.switchAt)
+    const row = { id: 'mine', provider: 'claude-code' as const, model: 'opus', effort: null }
+    const kept = withSuggestedFallback(
+      { ...DEFAULT_APP_PREFERENCES, defaultAutoFallback: false, fallback: { ...fresh.fallback, order: [row] } },
+      choice,
+      suggestion,
+    )
+    expect(kept.fallback.order!.map((step) => step.model)).toEqual(['opus', 'gpt'])
+    expect(kept.defaultAutoFallback).toBe(true)
   })
 })

@@ -8,7 +8,7 @@ import {
 } from '../src/agent/nativeFeatures'
 
 const chat = (provider: AgentSessionInfo['provider'], parentId?: string) =>
-  ({ provider, ...(parentId ? { parentId } : {}) }) as AgentSessionInfo
+  ({ provider, settings: {}, ...(parentId ? { parentId } : {}) }) as AgentSessionInfo
 const advisor = (provider: AgentSessionInfo['provider']): AppPreferences => ({
   ...DEFAULT_APP_PREFERENCES,
   advisor: { enabled: true, step: { id: 's', provider, model: 'opus', effort: null } },
@@ -22,6 +22,10 @@ describe('native-first provider features', () => {
     expect(nativeAdvisorModel(advisor('claude-code'), chat('claude-code', 'parent'))).toBeNull()
     expect(nativeAdvisorModel(advisor('codex'), chat('codex'))).toBeNull()
     expect(nativeAdvisorModel(DEFAULT_APP_PREFERENCES, chat('claude-code'))).toBeNull()
+    // The provider's own advisor runs on the chat's login, so a step naming another needs Ramu's.
+    const named = advisor('claude-code')
+    named.advisor.step!.accountId = 'work'
+    expect(nativeAdvisorModel(named, chat('claude-code'))).toBeNull()
   })
 
   it("keeps Ramu's questions for async answers and providers without a native question tool", () => {

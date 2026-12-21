@@ -309,6 +309,8 @@ export interface AccountLogin {
   /** The provider's own id for the person signed in, the same on every host (see ProviderSignIn.accountKey). */
   accountKey?: string
   apiKey?: boolean
+  /** A check last found it signed out. Hosts that do not say leave it out. */
+  signedOut?: true
 }
 
 /**
@@ -415,7 +417,11 @@ export const SUBSCRIPTION_TERMS: Partial<Record<AgentProvider, { owner: string; 
 const englishLoginText = (text: string, values: Record<string, string | number> = {}) =>
   text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ''))
 
-const isLoginEnabled = (config: ProviderConfiguration | undefined, provider: AgentProvider, id: string): boolean => {
+export const isLoginEnabled = (
+  config: ProviderConfiguration | undefined,
+  provider: AgentProvider,
+  id: string,
+): boolean => {
   const entry = config?.[provider]
   return id === 'default'
     ? entry?.defaultAccountEnabled !== false
@@ -459,14 +465,16 @@ export interface AgentLoginRoom {
 export interface AgentLoginListing {
   id: string
   name: string
+  /** The login the asking thread is on now. */
+  current?: true
   default?: true
   apiKey?: true
   room?: AgentLoginRoom[]
 }
 
 /**
- * Enabled logins for `provider` as `agent_models` shows them: id, display name, whether it is the default or an API
- * key, and remaining usage room per current window when known.
+ * Enabled logins for `provider` as `agent_models` shows them: id, display name, whether it is the asking thread's
+ * own (`current`), the default or an API key, and remaining usage room per current window when known.
  */
 export function agentProviderLogins(
   provider: AgentProvider,
@@ -475,6 +483,7 @@ export function agentProviderLogins(
   options: {
     logins?: Readonly<Record<string, Record<string, AccountLogin>>>
     apiKeyLogins?: ReadonlySet<string>
+    current?: string
     now?: number
   } = {},
 ): AgentLoginListing[] {
@@ -504,6 +513,7 @@ export function agentProviderLogins(
     return {
       id,
       name,
+      ...(id === options.current ? { current: true as const } : {}),
       ...(id === defaultId ? { default: true as const } : {}),
       ...(info?.apiKey ? { apiKey: true as const } : {}),
       ...(room.length ? { room } : {}),

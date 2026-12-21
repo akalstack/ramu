@@ -375,6 +375,8 @@ export type TranscriptItem = (
       }
       settings?: import('@ramu/shared/types').AgentSettings
       previous?: import('@ramu/shared/types').AgentSettings
+      /** Set when the person made the change rather than Ramu at a limit, with when they did. */
+      chosen?: { at?: number }
       /** A model change waiting for the next send: shown at the end of the chat, with no switch-back action. */
       pending?: boolean
       /** A model change the host holds until the provider's own sub-agents and background commands finish. */
