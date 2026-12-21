@@ -7,6 +7,7 @@ import {
   FileDiff,
   Files,
   FolderOpen,
+  MessageCircleDashed,
   Globe,
   Monitor,
   MoreHorizontal,
@@ -31,11 +32,12 @@ import { DEFAULT_PINS, LAUNCHER_ITEMS, launcherPins, launcherUrl, type LauncherI
 
 const PINS_KEY = 'ramu.panel.launcher-pins'
 
-const ITEMS: Record<LauncherItem, { label: string; icon: ReactNode; keys?: string }> = {
+const ITEMS: Record<LauncherItem, { label: string; icon: ReactNode; keys?: string; hint?: string }> = {
   changes: { label: 'Changes', icon: <FileDiff />, keys: 'ctrl+shift+g' },
   files: { label: 'Files', icon: <Files />, keys: 'mod+shift+e' },
   terminal: { label: 'Terminal', icon: <SquareTerminal />, keys: 'ctrl+`' },
   browser: { label: 'Browser', icon: <Globe />, keys: 'mod+shift+l' },
+  aside: { label: 'Aside', icon: <MessageCircleDashed />, keys: 'mod+shift+a', hint: 'Ask without interrupting' },
   computer: { label: 'Computer', icon: <Monitor />, keys: 'mod+alt+m' },
   device: { label: 'Test device', icon: <Smartphone /> },
   sources: { label: 'Sources', icon: <Plug /> },
@@ -141,6 +143,7 @@ export function PanelLauncher({
         <>
           {ITEMS[item].icon}
           {t(ITEMS[item].label)}
+          {ITEMS[item].hint && <span className="text-caption text-muted-foreground">{t(ITEMS[item].hint)}</span>}
           {pins.includes(item) && <Pin className="text-muted-foreground" aria-label={t('Pinned')} />}
         </>
       ),
@@ -274,7 +277,12 @@ export function PanelLauncher({
                   onClick={() => open(item)}
                 >
                   {ITEMS[item].icon}
-                  {t(ITEMS[item].label)}
+                  <span className="flex w-full min-w-0 flex-col gap-0.5 whitespace-normal">
+                    {t(ITEMS[item].label)}
+                    {ITEMS[item].hint && (
+                      <span className="text-caption font-normal text-muted-foreground">{t(ITEMS[item].hint)}</span>
+                    )}
+                  </span>
                 </Button>
               ))}
             </div>

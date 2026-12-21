@@ -24,7 +24,7 @@
     color: var(--text);
     font-size: var(--prose-size);
     line-height: var(--prose-leading);
-    letter-spacing: -0.008em;
+    letter-spacing: normal;
     overflow-wrap: break-word;
     user-select: text;
   }
@@ -223,7 +223,6 @@
   .ramu-prose :is(td, th):not([data-slot]) {
     border: 1px solid var(--line-2);
     padding: 8px 12px;
-    font-size: 0.9333em;
     vertical-align: top;
   }
   .ramu-prose th:not([data-slot]) {

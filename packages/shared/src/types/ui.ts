@@ -80,6 +80,12 @@ export type ViewDescriptor =
    * thread whose chat is open. A build that does not know this kind leaves it out of its tab strip's content.
    */
   | { kind: 'sources'; id: string }
+  /**
+   * The side chat of one conversation (its Aside), beside it. One per conversation, so opening it again shows the open
+   * tab; `taskId` is the thread it belongs to, which names the tab when several are open. A build that does not know this
+   * kind leaves it out of its tab strip.
+   */
+  | { kind: 'aside'; id: string; sessionId: string; taskId?: string }
   /** Without a repoId the terminal starts where the task's agent runs (the workspace). */
   /** A project action's terminal carries its name and command; the command runs once, right after `runAt`, and not again when the view is restored. */
   | {
