@@ -7,7 +7,7 @@ import { invoke } from '../ipc'
 import { useHost } from '../workspace/HostProvider'
 import { copyImage } from './copyImage'
 import { ImageCanvas } from './ImageCanvas'
-import { ViewerAction, ViewerDialog, ViewerStep } from './ViewerDialog'
+import { ViewerAction, ViewerDialog } from './ViewerDialog'
 import { useContextMenu, type MenuEntry } from '../Menu'
 import { showInWindow } from './windowViewer'
 import { t, useLanguage } from '../i18n'
@@ -159,18 +159,18 @@ function ChatImageViewer({
           src={shown.src}
           alt={shown.alt || t('Image')}
           onSize={setSize}
-          onStep={count > 1 ? step : undefined}
+          navigation={
+            count > 1
+              ? {
+                  index: gallery.index,
+                  count,
+                  previousLabel: t('Previous image'),
+                  nextLabel: t('Next image'),
+                  onStep: step,
+                }
+              : undefined
+          }
         />
-        {count > 1 &&
-          ([-1, 1] as const).map((direction) => (
-            <ViewerStep
-              key={direction}
-              direction={direction}
-              label={t(direction < 0 ? 'Previous image' : 'Next image')}
-              disabled={!gallery.images[gallery.index + direction]}
-              onClick={() => step(direction)}
-            />
-          ))}
       </div>
     </ViewerDialog>
   )

@@ -3,6 +3,7 @@ import { ChevronDown, Minimize2, Minus, Plus, RotateCw } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { Menu } from '../Menu'
 import { t, useLanguage } from '../i18n'
+import { VIEWER_TOOL_CLASS, ViewerNavButton, ViewerToolbar } from './ViewerDialog'
 import {
   fitView,
   keepInFrame,
@@ -15,8 +16,6 @@ import {
   type Size,
 } from './imageView'
 
-const TOOL =
-  'ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover'
 /** Scaled up this far, a picture is being looked at by its pixels, so they are drawn sharp. */
 const PIXELS_FROM = 4
 const PAN_STEP = 60
@@ -55,24 +54,33 @@ function chromeInsets(canvas: HTMLElement): Insets {
   return insets
 }
 
+export interface ImageNavigation {
+  index: number
+  count: number
+  previousLabel: string
+  nextLabel: string
+  onStep: (direction: 1 | -1) => void
+}
+
 /**
  * A picture on a canvas that moves as in Figma: scrolling or dragging pans, a pinch or ⌘/Ctrl and scroll zooms where
- * the pointer is, and the bar at the bottom holds the zoom. It opens fitted and stays so as its frame changes size
- * until it is moved or zoomed. Give it a `key` per picture, so each opens fitted.
+ * the pointer is, and the bar at the bottom holds the zoom (and previous/next arrows when there are multiple items).
+ * It opens fitted and stays so as its frame changes size until it is moved or zoomed. Give it a `key` per picture, so
+ * each opens fitted.
  */
 export function ImageCanvas({
   src,
   alt,
   onSize,
   onError,
-  onStep,
+  navigation,
 }: {
   src: string
   alt: string
   onSize?: (size: Size) => void
   onError?: () => void
-  /** The left and right arrows while the picture is fitted, when there are others to go to. */
-  onStep?: (direction: 1 | -1) => void
+  /** Previous/next controls shown at the ends of the bottom toolbar and wired to the arrow keys while fitted. */
+  navigation?: ImageNavigation
 }) {
   useLanguage()
   const canvasRef = useRef<HTMLDivElement>(null)
@@ -153,8 +161,8 @@ export function ImageCanvas({
     else if (event.key === '+' || event.key === '=') zoom((scale) => stepScale(scale, 1))
     else if (event.key === '-') zoom((scale) => stepScale(scale, -1))
     else if (pan && !moved && pan[0]) {
-      if (!onStep) return
-      onStep(event.key === 'ArrowRight' ? 1 : -1)
+      if (!navigation || navigation.count <= 1) return
+      navigation.onStep(event.key === 'ArrowRight' ? 1 : -1)
     } else if (pan && moved)
       change((current) => ({ ...current, x: current.x + pan[0]! * PAN_STEP, y: current.y + pan[1]! * PAN_STEP }))
     else return
@@ -228,16 +236,23 @@ export function ImageCanvas({
           }
         />
       </div>
-      <div
-        role="toolbar"
-        aria-label={t('Zoom')}
-        data-image-chrome
-        className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-(--radius-m) bg-raised p-1 [box-shadow:var(--shadow-float)]"
-      >
+      <ViewerToolbar label={t('Zoom')}>
+        {navigation && navigation.count > 1 && (
+          <>
+            <ViewerNavButton
+              direction={-1}
+              label={navigation.previousLabel}
+              disabled={navigation.index <= 0}
+              onClick={() => navigation.onStep(-1)}
+            />
+            <span className="mx-1 h-5 w-px bg-line" aria-hidden="true" />
+          </>
+        )}
         <Button
           variant="ghost"
           size="icon-sm"
-          className={TOOL}
+          round
+          className={VIEWER_TOOL_CLASS}
           aria-label={t('Zoom out (-)')}
           title={t('Zoom out (-)')}
           disabled={!view || view.scale <= MIN_SCALE}
@@ -249,7 +264,7 @@ export function ImageCanvas({
           label={t('Zoom: {0}', { '0': percent })}
           disabled={!view}
           align="start"
-          className={`${TOOL} h-8 min-w-[72px] justify-center gap-1 px-2 text-control font-normal tabular-nums`}
+          className={`${VIEWER_TOOL_CLASS} h-7 min-w-[72px] justify-center gap-1 rounded-(--radius-full) px-2 text-control font-normal tabular-nums`}
           icon={
             <>
               <span>{percent}</span>
@@ -268,7 +283,8 @@ export function ImageCanvas({
         <Button
           variant="ghost"
           size="icon-sm"
-          className={TOOL}
+          round
+          className={VIEWER_TOOL_CLASS}
           aria-label={t('Zoom in (+)')}
           title={t('Zoom in (+)')}
           disabled={!view || view.scale >= MAX_SCALE}
@@ -279,7 +295,8 @@ export function ImageCanvas({
         <Button
           variant="ghost"
           size="icon-sm"
-          className={TOOL}
+          round
+          className={VIEWER_TOOL_CLASS}
           aria-label={t('Fit image (0)')}
           title={t('Fit image (0)')}
           disabled={!moved}
@@ -291,7 +308,8 @@ export function ImageCanvas({
         <Button
           variant="ghost"
           size="icon-sm"
-          className={TOOL}
+          round
+          className={VIEWER_TOOL_CLASS}
           aria-label={t('Rotate clockwise')}
           onClick={() => {
             setRotation((current) => (current + 90) % 360)
@@ -300,7 +318,18 @@ export function ImageCanvas({
         >
           <RotateCw size={15} />
         </Button>
-      </div>
+        {navigation && navigation.count > 1 && (
+          <>
+            <span className="mx-1 h-5 w-px bg-line" aria-hidden="true" />
+            <ViewerNavButton
+              direction={1}
+              label={navigation.nextLabel}
+              disabled={navigation.index >= navigation.count - 1}
+              onClick={() => navigation.onStep(1)}
+            />
+          </>
+        )}
+      </ViewerToolbar>
     </div>
   )
 }
