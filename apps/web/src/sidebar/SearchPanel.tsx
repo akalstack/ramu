@@ -6,6 +6,7 @@ import { ipcQueryKeyOn } from '../dataQueries'
 import { FileIcon } from '../editor/FileIcon'
 import { t, useLanguage } from './../i18n'
 import { Badge } from '@/components/ui/badge'
+import { CountBadge } from '@/components/count-badge'
 import { Button } from '@/components/desktop-button'
 import { SearchInput } from '../SearchInput'
 import { CaseSensitive, ChevronRight, Folder, FolderTree, List, RefreshCw, WholeWord, X } from '@/icons'
@@ -320,9 +321,7 @@ function WorkspaceSearch({ taskId }: { taskId: string }) {
               </span>
             )}
           </span>
-          <span className="scm-count ml-auto text-muted-foreground inline-flex items-center justify-center min-w-[18px] h-[18px] p-[0_4px] rounded-(--radius-row) bg-accent text-caption leading-[18px]">
-            {row.matches.length}
-          </span>
+          <CountBadge count={row.matches.length} className="ml-auto" />
         </Button>
       )
     }

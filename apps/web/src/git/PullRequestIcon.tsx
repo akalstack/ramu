@@ -25,7 +25,7 @@ import {
   type PullRequestStateIcon,
 } from '@ramu/shared/pullRequestState'
 import { cn } from 'cn'
-import { BADGE_SHAPE, TONE_TEXT as APP_TONE_TEXT, TONE_WASH, type Tone } from '@/components/tone'
+import { BADGE_SHAPE, BADGE_WORDS, TONE_TEXT as APP_TONE_TEXT, TONE_WASH, type Tone } from '@/components/tone'
 import { t } from '../i18n'
 
 /** Pull request tones are app tones; `muted` is the app's neutral. */
@@ -169,11 +169,7 @@ export function StateBadge({
         aria-hidden="true"
         className={cn('flex-none', state.running && 'animate-pulse motion-reduce:animate-none')}
       />
-      {iconOnly ? (
-        <span className="sr-only">{label(state)}</span>
-      ) : (
-        <span className="min-w-0 truncate">{label(state)}</span>
-      )}
+      {iconOnly ? <span className="sr-only">{label(state)}</span> : <span className={BADGE_WORDS}>{label(state)}</span>}
     </span>
   )
 }

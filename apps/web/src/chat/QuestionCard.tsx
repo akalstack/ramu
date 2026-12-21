@@ -6,6 +6,7 @@ import { questionOptionRows } from '@ramu/shared/questionOptions'
 import { InlineAction } from '@/components/inline-action'
 import { ChevronLeft, ChevronRight, ShieldQuestion } from '@/icons'
 import { ComposerTraySection } from '../composer/ComposerTraySection'
+import { Pill } from '@/components/tone'
 import { Button } from '@/components/desktop-button'
 import {
   ACTION_CANT,
@@ -325,9 +326,7 @@ function QuestionForm({
                     <div className="min-w-0 flex-1">
                       {q.open ? actionAnswerLabel(option.label) : option.label}
                       {q.recommended === option.label && (
-                        <span className="ml-1.5 rounded-(--radius-xs) bg-fill px-1 align-[1px] text-[11px] leading-4 text-muted-foreground">
-                          {t('Recommended')}
-                        </span>
+                        <Pill className="ml-1.5 align-middle">{t('Recommended')}</Pill>
                       )}
                       {option.description && (
                         <QuestionMarkdown taskId={taskId} className="question-option-description">
