@@ -3,6 +3,7 @@ import { CountBadge } from '@/components/count-badge'
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeFile, ChangeReview, ReviewComment } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
+import { CountBadge } from '@/components/count-badge'
 import { Checkbox } from '@/components/desktop-checkbox'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { t, useLanguage } from '../i18n'
@@ -184,22 +185,12 @@ export function ReviewFileCard({
     <section
       id={`review-file-${review.id}-${file.id}`}
       data-file-id={file.id}
-      className={`review-file-card [&.viewed_.review-file-title]:text-muted-foreground relative z-0 isolate flex-none overflow-clip rounded-(--radius-m) bg-surface shadow-[inset_0_0_0_1px_var(--line-2)] [scroll-margin-top:calc(var(--review-banner-height,_0px)_+_12px)] ${viewed ? ' viewed' : ''}`}
+      className={`review-file-card [&.viewed_.review-file-title]:text-muted-foreground relative z-0 isolate flex-none bg-surface [border-bottom:1px_solid_var(--line)] [scroll-margin-top:var(--review-banner-height,_0px)] ${viewed ? ' viewed' : ''}`}
       aria-label={t('Changes to {0}', { '0': file.path })}
     >
       <header
-        className={`review-file-heading [&_>_*]:flex-none [&_.review-file-path]:[flex:0_1_auto] [&_.review-file-path]:min-w-[96px] [&_.review-file-path]:mr-1 [&_.review-file-title]:block [&_.review-file-title]:overflow-hidden [&_.review-file-title]:text-ellipsis [&_.review-file-title]:whitespace-nowrap [&_.review-file-title]:[overflow-wrap:normal] [&_.review-file-title]:text-caption [&_.small]:whitespace-nowrap [&_button.small-icon]:text-muted-foreground [&_button.small-icon]:rounded-(--radius-s) [&_.review-file-comment]:text-muted-foreground [&_.review-file-comment]:rounded-(--radius-s) [&_button.small-icon:hover:not(:disabled)]:text-foreground [&_.review-file-title.file-path]:flex [&_>_button.small:not(.icon)]:flex-initial [&_>_button.small:not(.icon)]:min-w-0 [&_>_button.small:not(.icon)]:overflow-hidden [&_>_button.small:not(.icon)]:text-ellipsis [&_>_button.small:not(.icon)]:whitespace-nowrap sticky top-(--review-banner-height,0px) z-10 flex items-center flex-nowrap gap-1.5 h-[34px] [box-sizing:border-box] p-[0_4px_0_6px] overflow-hidden rounded-t-(--radius-m) bg-sunken text-caption ${collapsed ? '' : '[border-bottom:1px_solid_var(--line)]'}`}
+        className={`review-file-heading [&_>_*]:flex-none [&_.review-file-path]:[flex:0_1_auto] [&_.review-file-path]:min-w-[96px] [&_.review-file-path]:mr-1 [&_.review-file-title]:block [&_.review-file-title]:overflow-hidden [&_.review-file-title]:text-ellipsis [&_.review-file-title]:whitespace-nowrap [&_.review-file-title]:[overflow-wrap:normal] [&_.review-file-title]:text-caption [&_.small]:whitespace-nowrap [&_button.small-icon]:text-muted-foreground [&_button.small-icon]:rounded-(--radius-s) [&_.review-file-comment]:text-muted-foreground [&_.review-file-comment]:rounded-(--radius-s) [&_button.small-icon:hover:not(:disabled)]:text-foreground [&_.review-file-title.file-path]:flex [&_>_button.small:not(.icon)]:flex-initial [&_>_button.small:not(.icon)]:min-w-0 [&_>_button.small:not(.icon)]:overflow-hidden [&_>_button.small:not(.icon)]:text-ellipsis [&_>_button.small:not(.icon)]:whitespace-nowrap sticky top-(--review-banner-height,0px) z-10 flex items-center flex-nowrap gap-1.5 h-[34px] [box-sizing:border-box] p-[0_8px_0_12px] overflow-hidden rounded-none bg-sunken text-caption [border-bottom:1px_solid_var(--line)]`}
       >
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className={ICON_BUTTON_CLASS}
-          aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${file.path}`}
-          aria-expanded={!collapsed}
-          onClick={() => setCollapsed(!collapsed)}
-        >
-          {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
-        </Button>
         <div
           className="review-file-path flex flex-col min-w-0 gap-0.5 [overflow-wrap:anywhere]"
           title={`${file.repoName} · ${file.path}`}
@@ -280,7 +271,7 @@ export function ReviewFileCard({
         >
           <MessageSquarePlus size={14} />
         </Button>
-        <label className="review-viewed [&_[data-slot='checkbox']]:cursor-pointer ml-0.5 inline-flex h-6 items-center gap-1.5 px-2 [border-left:1px_solid_var(--line)] whitespace-nowrap text-muted-foreground cursor-pointer text-caption">
+        <label className="review-viewed [&_[data-slot='checkbox']]:cursor-pointer inline-flex h-6 items-center gap-1.5 px-2 whitespace-nowrap text-muted-foreground cursor-pointer text-caption">
           <Checkbox
             checked={viewed}
             title={`${t('Mark as viewed and go to the next file')} (${formatKeys(VIEWED_KEYS)})`}
@@ -316,6 +307,16 @@ export function ReviewFileCard({
         >
           <ExternalLink size={14} />
         </Button>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className={ICON_BUTTON_CLASS}
+          aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${file.path}`}
+          aria-expanded={!collapsed}
+          onClick={() => setCollapsed(!collapsed)}
+        >
+          {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+        </Button>
       </header>
       {!collapsed && (
         <>
@@ -326,7 +327,7 @@ export function ReviewFileCard({
               value={[source ? 'source' : 'rendered']}
               onValueChange={(next) => next[0] && setSource(next[0] === 'source')}
               aria-label={t('Show the file drawn or as source')}
-              className="px-3 pt-3"
+              className="px-3 py-2"
             >
               <ToggleGroupItem value="rendered">{t('Rendered')}</ToggleGroupItem>
               <ToggleGroupItem value="source">{t('Source')}</ToggleGroupItem>

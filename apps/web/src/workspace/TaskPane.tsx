@@ -48,9 +48,7 @@ import {
   X,
 } from '@/icons'
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
-import { ChangeReviewTab } from '../Changes'
 import { ChangesTab } from '../changes/ChangesTab'
-import { CheckoutChangesTab } from '../changes/CheckoutChangesTab'
 import { PageView } from '../pages/PageView'
 import { type AgentSettings, type AgentSessionInfo, type ViewDescriptor } from '@ramu/shared/types'
 import { formatKeys, type TaskAction } from '../commands'
@@ -706,11 +704,26 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                                       </ColumnRail>
                                     </div>
                                   )}
-                                  {v.kind === 'scm' && <ChangesTab />}
+                                  {v.kind === 'scm' && <ChangesTab visible={shown} />}
                                   {v.kind === 'sources' && <SourcesTab taskId={taskId} />}
                                   {v.kind === 'aside' && <AsideTab view={v} />}
-                                  {v.kind === 'review' && <ChangeReviewTab view={v} visible={shown} />}
-                                  {v.kind === 'checkout' && <CheckoutChangesTab taskId={v.taskId} />}
+                                  {v.kind === 'review' && (
+                                    <ChangesTab
+                                      visible={shown}
+                                      target={{
+                                        taskId: v.taskId,
+                                        review: {
+                                          id: v.reviewId,
+                                          fileId: v.fileId,
+                                          threadId: v.threadId,
+                                          requestId: v.requestId,
+                                        },
+                                      }}
+                                    />
+                                  )}
+                                  {v.kind === 'checkout' && (
+                                    <ChangesTab visible={shown} target={{ taskId: v.taskId }} />
+                                  )}
                                   {v.kind === 'browser' && <BrowserView taskId={taskId} view={v} visible={shown} />}
                                   {v.kind === 'screen' && (
                                     <ScreenView taskId={taskId} screen={v.screen} visible={shown} />

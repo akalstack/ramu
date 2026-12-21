@@ -1057,6 +1057,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Watch off': 'Pemantauan mati',
   'Do not watch this pull request automatically': 'Jangan pantau pull request ini secara otomatis',
   'Watch PR #{0}': 'Pantau PR #{0}',
+  'About watching': 'Tentang pemantauan',
+  'Hide pull request details': 'Sembunyikan detail pull request',
+  'Show pull request details': 'Tampilkan detail pull request',
   'Watch PR #{0} in thread': 'Pantau PR #{0} di thread',
   'New failures and requested changes return to this thread, even with the window closed. You review and push.':
     'Kegagalan baru dan permintaan perubahan masuk ke thread ini, meski jendela ditutup. Kamu yang meninjau dan push.',

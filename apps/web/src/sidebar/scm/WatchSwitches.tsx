@@ -34,16 +34,17 @@ export function WatchSwitches({
     },
   ]
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-1">
       {rows.map((row) => (
         <label key={row.kind} className="flex items-center gap-2">
           <span className="min-w-0 flex-1">
-            <span className="block small">{row.title}</span>
-            <span className={`block text-caption ${row.stopped ? 'text-bad' : 'text-muted-foreground'}`}>
+            <span className="block truncate text-control">{row.title}</span>
+            <span className={`block truncate text-caption ${row.stopped ? 'text-bad' : 'text-muted-foreground'}`}>
               {row.state}
             </span>
           </span>
           <Switch
+            size="sm"
             aria-label={row.title}
             checked={row.on}
             disabled={disabled}
