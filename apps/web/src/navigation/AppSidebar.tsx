@@ -86,8 +86,53 @@ export function AppSidebar({
   const layout = useSidebarLayout()
   const { rows, order } = layout
   const [customizing, setCustomizing] = useState(false)
+  const [scrolled, setScrolled] = useState(false)
   const header = useRef<HTMLDivElement>(null)
   const ownList = current === 'customize'
+  // Part of the scrolling list, so only New stays pinned; while a place's own list is drawn they stay put above it.
+  const places = (
+    <div
+      className={cn('flex flex-col gap-0.5', ownList ? 'flex-none px-2 pb-2' : 'pb-2')}
+      role="group"
+      aria-label={t('Places')}
+    >
+      <PlaceRow
+        place="needs-you"
+        current={current}
+        onPlace={onPlace}
+        description={counts.needsYou > 0 ? t('{0} need you', { 0: counts.needsYou }) : undefined}
+        meta={counts.needsYou > 0 && <CountBadge count={counts.needsYou} need cap />}
+      />
+      {rows.map((place) => {
+        const waiting = place === 'pulls' ? counts.pullRequests : 0
+        return (
+          <PlaceRow
+            key={place}
+            place={place}
+            current={current}
+            onPlace={onPlace}
+            description={waiting ? t('{0} pull requests', { 0: waiting }) : undefined}
+            meta={waiting > 0 && <CountBadge count={waiting} need cap />}
+          />
+        )
+      })}
+      <MorePlaces
+        current={current}
+        rows={rows}
+        order={order}
+        onCustomize={() => setCustomizing(true)}
+        onPlace={onPlace}
+      />
+      <CustomizeSidebar
+        open={customizing}
+        onOpenChange={setCustomizing}
+        anchor={() => header.current}
+        returnFocus={() => header.current?.parentElement?.querySelector<HTMLElement>('.sidebar-more') ?? null}
+        layout={layout}
+        items={PLACES}
+      />
+    </div>
+  )
   return (
     <nav className="app-sidebar flex h-full min-h-0 min-w-0 flex-col" aria-label={t('Sidebar')}>
       <div ref={header} className="@container flex flex-none items-center gap-1 px-2 pb-1">
@@ -98,7 +143,7 @@ export function AppSidebar({
           <Search size={15} strokeWidth={1.6} />
         </TitleButton>
       </div>
-      <div className="flex flex-none flex-col gap-0.5 px-2 pb-2" role="group" aria-label={t('Places')}>
+      <div className="flex-none px-2 pb-2">
         <Row
           height="nav"
           className={cn(ROW_CLASS, 'sidebar-new-thread')}
@@ -111,42 +156,8 @@ export function AppSidebar({
           }
           onClick={onNewChat ?? onNewThread}
         />
-        <PlaceRow
-          place="needs-you"
-          current={current}
-          onPlace={onPlace}
-          description={counts.needsYou > 0 ? t('{0} need you', { 0: counts.needsYou }) : undefined}
-          meta={counts.needsYou > 0 && <CountBadge count={counts.needsYou} need cap />}
-        />
-        {rows.map((place) => {
-          const waiting = place === 'pulls' ? counts.pullRequests : 0
-          return (
-            <PlaceRow
-              key={place}
-              place={place}
-              current={current}
-              onPlace={onPlace}
-              description={waiting ? t('{0} pull requests', { 0: waiting }) : undefined}
-              meta={waiting > 0 && <CountBadge count={waiting} need cap />}
-            />
-          )
-        })}
-        <MorePlaces
-          current={current}
-          rows={rows}
-          order={order}
-          onCustomize={() => setCustomizing(true)}
-          onPlace={onPlace}
-        />
-        <CustomizeSidebar
-          open={customizing}
-          onOpenChange={setCustomizing}
-          anchor={() => header.current}
-          returnFocus={() => header.current?.parentElement?.querySelector<HTMLElement>('.sidebar-more') ?? null}
-          layout={layout}
-          items={PLACES}
-        />
       </div>
+      {ownList && places}
       {ownList && (
         <div className="flex-none px-2">
           <Row
@@ -161,9 +172,23 @@ export function AppSidebar({
       )}
       <div ref={listSlot} className={cn('min-h-0 flex-1 flex-col', ownList ? 'flex' : 'hidden')} />
       {/* Kept mounted while a place's list takes its spot, so the filter and the scroll are where the person left them. */}
-      <OverlayScrollArea className={cn('min-h-0 min-w-0 flex-1', ownList && 'hidden')}>
-        <div className="flex flex-col gap-0.5 px-2 pt-0.5 pb-4">{threads}</div>
-      </OverlayScrollArea>
+      <div className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col', ownList && 'hidden')}>
+        {/* The hairline under the pinned New row shows only once rows have slid under it; it takes no space. */}
+        <div
+          aria-hidden
+          data-scrolled={scrolled || undefined}
+          className="sidebar-scroll-divider pointer-events-none absolute inset-x-0 top-0 z-50 h-px bg-(--line) opacity-0 transition-opacity duration-150 data-[scrolled]:opacity-100"
+        />
+        <OverlayScrollArea
+          className="min-h-0 min-w-0 flex-1"
+          viewportProps={{ onScroll: (event) => setScrolled(event.currentTarget.scrollTop > 0) }}
+        >
+          <div className="flex flex-col gap-0.5 px-2 pt-0.5 pb-4">
+            {!ownList && places}
+            {threads}
+          </div>
+        </OverlayScrollArea>
+      </div>
       <div className="flex-none px-2 pb-2">{footer}</div>
     </nav>
   )
