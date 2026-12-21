@@ -5,6 +5,7 @@ import {
   parseLastKnown,
   rememberLastKnown,
   settingSpread,
+  settingsSaveError,
   type ScopeHost,
   type SettingWritePlan,
 } from '@ramu/shared/settingScopes'
@@ -85,8 +86,9 @@ export function useHostSettings(computerId: string, only = false) {
     },
     failed: (error) => {
       const say = sayRef.current
+      const name = storeRef.current.computers.find((computer) => computer.id === computerId)?.name ?? computerId
       const reason = error instanceof Error ? error.message : String(error)
-      showError(`${say('Could not save')}: ${say(reason)}`, { again: true })
+      showError(settingsSaveError(name, error, say) ?? `${say('Could not save')}: ${say(reason)}`, { again: true })
     },
   }))
 
@@ -253,7 +255,14 @@ export function useHostSettings(computerId: string, only = false) {
   /** Gives one host its own value, as an override or to bring it in line with the others. */
   const setOn = (id: string, values: Values) =>
     void (id === computerId ? saver.save(values) : patchOn(id, values)).catch((error: unknown) =>
-      showError(error instanceof Error ? error.message : String(error)),
+      showError(
+        settingsSaveError(
+          storeRef.current.computers.find((computer) => computer.id === id)?.name ?? id,
+          error,
+          sayRef.current,
+        ) ??
+          (error instanceof Error ? error.message : String(error)),
+      ),
     )
   return {
     state: offlineSettings
