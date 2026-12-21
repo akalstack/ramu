@@ -11,6 +11,7 @@
     --prose-block-gap: var(--prose-reply-block-gap);
     --prose-item-gap: var(--prose-reply-item-gap);
     --prose-heading-gap: var(--prose-reply-heading-gap);
+    --prose-heading-bottom: var(--prose-reply-heading-bottom);
     --prose-heading-leading: var(--prose-reply-heading-leading);
     --prose-code: var(--prose-reply-code);
     --prose-code-leading: var(--prose-reply-code-leading);
@@ -34,6 +35,7 @@
     --prose-block-gap: var(--prose-compact-block-gap);
     --prose-item-gap: var(--prose-compact-item-gap);
     --prose-heading-gap: var(--prose-compact-heading-gap);
+    --prose-heading-bottom: var(--prose-compact-heading-bottom);
     --prose-heading-leading: var(--prose-compact-heading-leading);
     --prose-code: var(--prose-compact-code);
     --prose-code-leading: var(--prose-compact-code-leading);
@@ -50,6 +52,7 @@
     --prose-block-gap: var(--prose-document-block-gap);
     --prose-item-gap: var(--prose-document-item-gap);
     --prose-heading-gap: var(--prose-document-heading-gap);
+    --prose-heading-bottom: var(--prose-document-heading-bottom);
     --prose-heading-leading: var(--prose-document-heading-leading);
     --prose-code: var(--prose-document-code);
     --prose-code-leading: var(--prose-document-code-leading);
@@ -79,7 +82,7 @@
     font-weight: 600;
     line-height: var(--prose-heading-leading);
     letter-spacing: -0.012em;
-    margin: var(--prose-heading-gap) 0 calc(var(--prose-block-gap) / 2);
+    margin: var(--prose-heading-gap) 0 var(--prose-heading-bottom);
   }
   .ramu-prose h1 {
     font-size: var(--prose-h1);
@@ -113,11 +116,23 @@
   .ramu-prose ul {
     list-style: disc;
   }
+  .ramu-prose ul ul {
+    list-style: circle;
+  }
+  .ramu-prose ul ul ul {
+    list-style: square;
+  }
   /* Numbered steps get a wider gutter and room after the number, so "10." lines up with "9." and the text never
      crowds its number; the numbers read a little stronger than bullets, since their order matters. */
   .ramu-prose ol {
     list-style: decimal;
     padding-left: 1.85em;
+  }
+  .ramu-prose ol ol {
+    list-style: lower-alpha;
+  }
+  .ramu-prose ol ol ol {
+    list-style: lower-roman;
   }
   .ramu-prose ol > li::marker {
     color: var(--text-2);
@@ -125,7 +140,7 @@
     font-weight: 500;
   }
   .ramu-prose :is(ul, ol) :is(ul, ol) {
-    margin: var(--prose-item-gap) 0 0;
+    margin: calc(var(--prose-item-gap) * 1.2) 0 calc(var(--prose-item-gap) * 0.4);
   }
   /* The gap goes above each item after the first, as on the phone: margins split above and below would overlap and
      leave half the gap between items. */
@@ -140,7 +155,10 @@
     color: var(--text-2);
   }
   .ramu-prose li > p {
-    margin-bottom: calc(var(--prose-item-gap) / 2);
+    margin-bottom: calc(var(--prose-item-gap) * 0.75);
+  }
+  .ramu-prose li > p:last-child {
+    margin-bottom: 0;
   }
   .ramu-prose :is(ul.contains-task-list, ul[data-type='taskList']) {
     list-style: none;
@@ -161,7 +179,7 @@
 
   .ramu-prose blockquote {
     margin: 0 0 var(--prose-block-gap);
-    padding-left: 1em;
+    padding: 0.1em 0 0.1em 1.05em;
     border-left: 2px solid var(--line-2);
     color: var(--text-2);
   }
@@ -169,12 +187,12 @@
     margin-bottom: 0;
   }
 
-  /* Inline code reads as part of the sentence: smaller, soft, and its padding kept when it wraps. The padding scales
-     with the text, so the tint has room around the letters at every text size instead of hugging them. */
+  /* Inline code reads as part of the sentence: smaller, soft, and its padding kept when it wraps. Compact vertical
+     padding prevents wrapped chips from crowding adjacent lines while horizontal padding keeps room around letters. */
   .ramu-prose :not(pre) > code {
     background: rgb(var(--ink) / 0.06);
     border-radius: var(--radius-xs);
-    padding: 0.15em 0.4em;
+    padding: 0.1em 0.38em;
     color: var(--text);
     font-family: var(--mono);
     font-size: var(--prose-code);
@@ -186,8 +204,8 @@
   .ramu-prose pre:not([data-slot] pre) {
     background: var(--code-bg);
     border-radius: var(--radius-m);
-    margin: 0 0 var(--prose-block-gap);
-    padding: 12px 14px;
+    margin: var(--prose-block-gap) 0;
+    padding: 13px 16px;
     font-family: var(--mono);
     font-size: var(--prose-code);
     line-height: var(--prose-code-leading);
@@ -201,7 +219,7 @@
     font-size: inherit;
   }
   .ramu-prose [data-slot='code-block'] {
-    margin-bottom: var(--prose-block-gap);
+    margin-block: var(--prose-block-gap);
   }
 
   .ramu-prose a {
@@ -236,7 +254,7 @@
   .ramu-prose hr:not([data-slot]) {
     border: 0;
     border-top: 1px solid var(--line);
-    margin: var(--prose-block-gap) 0;
+    margin: calc(var(--prose-block-gap) * 1.35) 0;
   }
 
   .ramu-prose .md-frontmatter {

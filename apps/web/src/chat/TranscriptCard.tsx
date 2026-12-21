@@ -14,7 +14,7 @@ import { timeFormat } from '../views/agent/lib/format'
 export const CARD_CLASS = 'my-2 flex min-w-0 flex-col rounded-(--radius-m) bg-fill text-control'
 
 /** Inner padding, the same for the header, the lines and the folded words, so everything lines up under the title. */
-const PAD = 'px-3'
+const PAD = 'px-3.5'
 
 export function TranscriptCard({
   label,
@@ -112,7 +112,7 @@ export function CardTime({ at }: { at: number }) {
 
 /** The card's lines under its header, indented to the title so every mark sits in the header icon's column. */
 export function CardBody({ children }: { children: ReactNode }) {
-  return <div className={cn('flex min-w-0 flex-col gap-1 pb-2.5', PAD)}>{children}</div>
+  return <div className={cn('flex min-w-0 flex-col gap-1 pb-3', PAD)}>{children}</div>
 }
 
 const LINE_TONE = {

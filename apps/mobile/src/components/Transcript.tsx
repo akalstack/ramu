@@ -951,8 +951,8 @@ export const MessageFooter = memo(function MessageFooter({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: end ? 'flex-end' : 'flex-start',
-        gap: space.xs,
-        marginTop: space.xs,
+        gap: space.s,
+        marginTop: space.s - 2,
         minHeight: 28,
       }}
     >

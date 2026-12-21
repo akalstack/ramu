@@ -52,7 +52,7 @@ export function IncomingMessage({
       data-incoming=""
       {...data}
     >
-      <header className="flex min-h-8 min-w-0 items-center gap-2 px-3 pt-1.5 text-caption text-muted-foreground">
+      <header className="flex min-h-8 min-w-0 items-center gap-2 px-3.5 pt-2.5 text-caption text-muted-foreground">
         <span className="grid size-4 flex-none place-items-center [&>svg]:size-3.5" aria-hidden="true">
           {icon}
         </span>
@@ -63,7 +63,7 @@ export function IncomingMessage({
         {at !== undefined && <CardTime at={at} />}
       </header>
       {(lead || (body && (more !== 'hidden' || open))) && (
-        <div className="flex min-w-0 flex-col gap-1 px-3 pb-2.5 pl-9">
+        <div className="flex min-w-0 flex-col gap-1.5 px-3.5 pb-3 pl-[38px]">
           {lead}
           {body && (more !== 'hidden' || open) && <CardFold folded={more === 'long' && !open}>{body}</CardFold>}
         </div>

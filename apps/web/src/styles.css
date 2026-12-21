@@ -64,8 +64,8 @@
   --font-hero: calc(var(--ui-font-size) + 14px);
   /* Commands, output, paths and diffs: the caption step, about 0.86 of reading text as inline code in a reply is. */
   --font-code: var(--font-caption);
-  /* The reading column: 760-800px of text. */
-  --chat-column-width: 780px;
+  /* The reading column: 760px of text for comfortable line measure. */
+  --chat-column-width: 760px;
   /* Text on the darkened error fill of destructive buttons; a theme does not change it, so it always reads. */
   --bad-ink: #ffffff;
   --brand-mark: #ededf0;
