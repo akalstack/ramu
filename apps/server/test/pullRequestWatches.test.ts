@@ -705,6 +705,61 @@ describe('merge state on a watched pull request', () => {
     expect(enqueue).toHaveBeenCalledTimes(1)
   })
 
+  it('settles a merged pull request without a turn when its thread has nothing else to do', async () => {
+    const settled = vi.fn(async () => {})
+    service.settlesMerged = async () => true
+    service.settleMerged = settled
+    await watch()
+    pr.state = 'merged'
+    await service.pollNow()
+    expect(enqueue).not.toHaveBeenCalled()
+    expect(settled).toHaveBeenCalledWith('session', expect.objectContaining({ url: pr.url }))
+    expect(service.status('/repo', pr.url).sessionId).toBeNull()
+  })
+
+  it('still wakes the thread when it has queued work, or when settling fails', async () => {
+    service.settlesMerged = async () => false
+    await watch()
+    pr.state = 'merged'
+    await service.pollNow()
+    expect(enqueue).toHaveBeenCalledTimes(1)
+
+    service.settlesMerged = async () => true
+    service.settleMerged = async () => {
+      throw new Error('Could not mark done')
+    }
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    pr.state = 'open'
+    pr.url = 'https://github.com/o/r/pull/8'
+    await service.watch('/repo', 'repo', pr.url, 'session')
+    pr.state = 'merged'
+    await service.pollNow()
+    expect(enqueue).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps a thread with two pull requests open until the second merges', async () => {
+    const settled = vi.fn(async () => {})
+    service.settlesMerged = async () => true
+    service.settleMerged = settled
+    const second = { ...pr, number: 8, url: 'https://github.com/o/r/pull/8' }
+    await watch()
+    await service.watch('/repo', 'repo', second.url, 'session')
+    vi.mocked(pullRequestStatus).mockImplementation(async (_cwd, url) => ({
+      availability: 'ready',
+      pullRequest: structuredClone(url === second.url ? second : pr),
+    }))
+    pr.state = 'merged'
+    await service.pollNow()
+    // The first merge only tells the thread, which still has a pull request open.
+    expect(settled).not.toHaveBeenCalled()
+    expect(enqueue).toHaveBeenCalledTimes(1)
+    second.state = 'merged'
+    await service.pollNow()
+    expect(settled).toHaveBeenCalledTimes(1)
+    expect(settled).toHaveBeenCalledWith('session', expect.objectContaining({ url: second.url }))
+    expect(enqueue).toHaveBeenCalledTimes(1)
+  })
+
   it('ends the watch on a merge without telling a stopped thread', async () => {
     await watch()
     session.state = 'stopped'
