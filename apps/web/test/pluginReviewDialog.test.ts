@@ -67,7 +67,10 @@ const invoke = vi.hoisted(() => async (method: string, ...args: unknown[]) => {
   return []
 })
 const on = vi.hoisted(() => () => () => {})
-vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ invoke }) }))
+vi.mock('../src/workspace/HostProvider', () => ({
+  useHost: () => ({ invoke }),
+  useHostConnection: () => ({ offline: false, connecting: false, name: 'This host' }),
+}))
 vi.mock('../src/workspace/workspace', () => ({ useHostRuntime: () => ({ on }) }))
 vi.mock('../src/workspace/hostChanges', () => ({ onHostChanges: () => () => {} }))
 vi.mock('../src/connectors/hostLogins', () => ({ useHostPreferences: () => ({ providerBinaries: {} }) }))

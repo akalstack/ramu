@@ -1241,8 +1241,19 @@ export class PluginService {
       }
       if (noneLeft) {
         for (const connectorId of updated.parts.connectors) this.host.connectors.setEnabled(connectorId, false)
-        for (const skill of this.host.skills.list().filter((entry) => updated.parts.skills.includes(entry.id)))
+        const connectorSkillIds = this.host.connectors
+          .list()
+          .filter((entry) => updated.parts.connectors.includes(entry.id))
+          .flatMap((entry) => entry.skills.map((skill) => skill.id))
+        const allSkillIds = new Set([...updated.parts.skills, ...connectorSkillIds])
+        for (const skill of this.host.skills.list().filter((entry) => allSkillIds.has(entry.id)))
           this.host.skills.write({ ...skill, status: 'disabled', updatedAt: Date.now() })
+        for (const connectionId of this.mcpIdsOf(updated)) {
+          const connection = this.host.mcp.connections().find((entry) => entry.id === connectionId)
+          if (!connection || !connection.enabled) continue
+          const { id: _id, hostId: _hostId, revision: _revision, ...definition } = connection
+          this.host.mcp.save({ ...definition, enabled: false }, connectionId)
+        }
       }
       return updated
     })
