@@ -715,7 +715,7 @@ function Shell() {
       </span>
     )
 
-  const rightShown = paneShown && (!!ui.launcher || (!!ui.activeTaskId && ws.workspaceVisible(ui.activeTaskId)))
+  const rightShown = paneShown && !!ui.activeTaskId && ws.workspaceVisible(ui.activeTaskId)
   const toolButtons = (
     <nav
       key={shownHost}

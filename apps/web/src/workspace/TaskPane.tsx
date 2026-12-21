@@ -37,7 +37,6 @@ import {
   History,
   Files,
   Plug,
-  Plus,
   ListTree,
   Maximize2,
   MessageCircleDashed,
@@ -76,7 +75,7 @@ import { isPreviewable, isWorkspaceCtx, tabOrder, useHostRuntime, useWorkspace }
 import { ColumnRail, ExplorerTab, WorkspaceColumn } from './WorkspaceTools'
 import { panelTabs, treeFor } from './workspaceModel'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
-import { PanelLauncher } from './PanelLauncher'
+import { PanelPlusMenu } from './PanelPlusMenu'
 import { openFiles, openSourceControl, openSources } from './panelOpen'
 import { SourcesTab } from './SourcesTab'
 import { openScreen } from '../chat/screenTabs'
@@ -242,9 +241,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   // The conversation always stays in the main chat pane beside the active workspace view.
   // Explorer and Source control are tabs like the others, so they are on the strip whichever tab is shown.
   const editorView = active && active.kind !== 'agent' ? active : null
-  const launcher = visible && !!ws.ui.launcher
-  // What the pane draws: the New tab page sits in front of every other tab while it is open.
-  const shown = launcher ? null : editorView
+  const shown = editorView
   // A split terminal group is one tab: the tab of its first terminal stands for whichever pane has focus.
   const shownTab =
     shown?.kind === 'terminal'
@@ -258,12 +255,12 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
       : shown
   const terminalShown = visible && shown?.kind === 'terminal'
   terminalShownRef.current = terminalShown
-  const tree = launcher || treeHidden ? null : treeFor(shown)
+  const tree = treeHidden ? null : treeFor(shown)
   // New chat only replaces the conversation: open files, terminals and the rail stay as they were.
-  const tabScroll = useTabScroll(launcher ? 'launcher' : shownTab?.id, true, visible && (!!shown || launcher))
+  const tabScroll = useTabScroll(shownTab?.id, true, visible && !!shown)
   const chatView = composing ? null : active?.kind === 'agent' ? active : editorView ? focusedChat : null
   const showLauncherMain = !editorView && !chatView
-  const editorOpen = !!editorView || launcher
+  const editorOpen = !!editorView
   // Beside a chat that has the window to itself the summary floats over its right edge, so the transcript's scrollbar
   // stays at the window's edge; next to the workspace panel it keeps its own column.
   const overlaySummary = summaryOpen && !editorOpen
@@ -567,27 +564,30 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                       repoName={repoName}
                     />
                   ))}
-                  {launcher && (
-                    <PlaceTab
-                      label={t('New tab')}
-                      icon={<Plus size={13} className="kind" />}
-                      onClose={() => ws.setLauncher(false)}
-                    />
-                  )}
                 </OverlayScrollArea>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground icon p-0 size-(--action-size) flex-none justify-center"
-                  aria-label={t('New tab')}
-                  title={t('New tab')}
-                  aria-pressed={launcher}
-                  onClick={() => ws.setLauncher(true)}
-                >
-                  <Plus />
-                </Button>
+                <PanelPlusMenu
+                  taskId={taskId}
+                  sessionId={focusedChat?.sessionId}
+                  onOpenPlace={(place, alreadyOpen) => {
+                    if (place === 'files') openFiles(ws, taskId)
+                    else if (place === 'changes') openSourceControl(ws, taskId)
+                    else if (place === 'sources') openSources(ws, taskId)
+                    else if (place === 'aside') {
+                      if (focusedChat) openAside(ws, taskId, focusedChat.sessionId)
+                    } else if (place === 'terminal') showTerminal()
+                    else if (place === 'browser') openBrowser(ws, taskId, alreadyOpen ? undefined : NEW_TAB)
+                    else if (place === 'computer') {
+                      if (alreadyOpen) openScreen(ws, taskId, 'computer')
+                      else void openComputer(invoke as never, ws, taskId)
+                    } else openScreen(ws, taskId, 'device')
+                  }}
+                  onOpenUrl={(url) => ws.openView(taskId, { kind: 'browser', url })}
+                  onOpenFile={(file) =>
+                    ws.openView(taskId, { kind: 'file', repoId: file.repoId, path: file.path, preview: false })
+                  }
+                />
                 <div className="flex-1 min-w-0" />
-                {treeFor(shown) && !launcher && (
+                {treeFor(shown) && (
                   <Button
                     variant="ghost"
                     size="icon-sm"
@@ -629,26 +629,6 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
               </div>
               <div className="flex flex-1 min-h-0 min-w-0">
                 <div className="flex flex-1 flex-col min-w-0 min-h-0 overflow-clip">
-                  {launcher && (
-                    <PanelLauncher
-                      taskId={taskId}
-                      visible={launcher}
-                      open={(item, url) => {
-                        if (item === 'files') openFiles(ws, taskId)
-                        else if (item === 'changes') openSourceControl(ws, taskId)
-                        else if (item === 'sources') openSources(ws, taskId)
-                        else if (item === 'aside') {
-                          const chat = focusedChat
-                          if (chat) openAside(ws, taskId, chat.sessionId)
-                        } else if (item === 'terminal') showTerminal()
-                        else if (item === 'browser')
-                          if (url) ws.openView(taskId, { kind: 'browser', url })
-                          else openBrowser(ws, taskId, NEW_TAB)
-                        else if (item === 'computer') void openComputer(invoke as never, ws, taskId)
-                        else openScreen(ws, taskId, 'device')
-                      }}
-                    />
-                  )}
                   <div
                     className="terminal-area flex-1 min-h-0 min-w-0 flex"
                     style={{ display: terminalShown ? 'flex' : 'none' }}
@@ -662,7 +642,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                     {tabs
                       .filter((v) => v.kind !== 'agent' && v.kind !== 'terminal')
                       .map((v) => {
-                        const shown = editorView?.id === v.id && !launcher && visible
+                        const shown = editorView?.id === v.id && visible
                         const repoId = 'repoId' in v ? v.repoId : undefined
                         // A file of a thread this chat started belongs to that thread's checkout.
                         const ownerId =
@@ -750,7 +730,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                         )
                       })}
                   </div>
-                  {!editorView && !launcher && <NoFileOpen />}
+                  {!editorView && <NoFileOpen />}
                 </div>
                 {tree && <WorkspaceColumn tool={tree} shown={shown} />}
               </div>
@@ -780,33 +760,6 @@ function PaneSlot({ host }: { host: HTMLDivElement }) {
     }
   }, [host])
   return <div ref={slot} className="h-full w-full min-w-0 min-h-0" />
-}
-
-/** The tab of a place with nothing of its own open yet: the New tab page, or Files or Changes before a file is picked. */
-function PlaceTab({ label, icon, onClose }: { label: string; icon: ReactNode; onClose: () => void }) {
-  useLanguage()
-  return (
-    <div className="tab-slot relative flex items-center flex-none">
-      <div
-        role="tab"
-        tabIndex={0}
-        aria-selected
-        className="view-tab active flex items-center gap-1.5 cursor-default whitespace-nowrap text-foreground bg-accent text-control h-[27px] rounded-(--radius-s) p-[0_5px_0_9px]"
-        onAuxClick={(event) => event.button === 1 && onClose()}
-      >
-        {icon}
-        {label}
-        <Button
-          variant="secondary"
-          className="tab-close inline-grid place-items-center size-[18px] min-h-[18px] p-0 rounded-(--radius-xs) bg-transparent [border:none] text-muted-foreground hover:bg-accent hover:text-foreground"
-          aria-label={t('Close view')}
-          onClick={onClose}
-        >
-          <X size={12} />
-        </Button>
-      </div>
-    </div>
-  )
 }
 
 /** Restore tab state without constructing editors for tabs the user has not opened. */
