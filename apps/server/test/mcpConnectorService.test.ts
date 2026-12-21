@@ -175,7 +175,7 @@ it('checks HTTP through the isolated connection factory and sanitizes a failed s
   invoke('mcpConnectors.account', { provider: 'codex', accountId: 'a', shareApprovals: true })
   await expect(
     invoke('mcpConnectors.check', connection.id, { provider: 'codex', accountId: 'a', projectId: 'project' }),
-  ).rejects.toThrow('server URL')
+  ).rejects.toThrow('Unable to connect to the external service')
   expect(status().connections[0]?.status).toBe('failed')
   expect(connect).toHaveBeenCalledOnce()
 })

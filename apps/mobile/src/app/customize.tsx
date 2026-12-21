@@ -126,7 +126,17 @@ export default function CustomizeScreen() {
         ) : null}
         {!down && part === 'mcp' ? (
           <>
-            <McpServers key={`McpServers:${selected}`} hostId={selected} ask={asked} onTaken={taken} />
+            <McpServers
+              key={`McpServers:${selected}`}
+              hostId={selected}
+              ask={asked}
+              onTaken={taken}
+              onOpenConnector={(id) => {
+                edge.toTop()
+                setAsk({ section: 'connectors', open: id })
+                setPart('connectors')
+              }}
+            />
             <AgentSetupSettings key={`AgentSetup:mcp:${selected}`} hostId={selected} kind="mcp" />
           </>
         ) : null}

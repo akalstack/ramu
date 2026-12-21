@@ -6,6 +6,8 @@ import { administerRefusal, type AdministerBlock } from '@ramu/shared/devicePerm
 import { mcpServerIsOn, mcpSwitchStep } from '@ramu/shared/mcp'
 import type { McpConnectorConnection, McpConnectorInspection, McpConnectorManagement } from '@ramu/shared/mcp'
 import { RECOMMENDED_MCP_SERVERS, recommendedConnection, serverAddress } from '@ramu/shared/mcpCatalog'
+import { displayName } from '@ramu/shared/browseCatalog'
+import { mcpProblemView, mcpServerHost } from '@ramu/shared/mcpProblem'
 import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
 import { mcpLogins } from '@ramu/shared/toolSync'
 import { Plus } from '../icons'
@@ -29,7 +31,6 @@ import { saysChanged } from '../runtime/hostSubscription'
 type Status = McpConnectorManagement & { canAdminister: boolean; administerBlock?: AdministerBlock }
 type Entry = McpConnectorManagement['connections'][number]
 
-const needsSignIn = (entry: Entry) => entry.status === 'sign-in-required' || entry.status === 'insufficient-permission'
 const definitionOf = ({ id: _id, hostId: _host, revision: _revision, ...definition }: McpConnectorConnection) =>
   definition
 const secretsOf = (connection: McpConnectorConnection) =>
@@ -42,7 +43,16 @@ const secretsOf = (connection: McpConnectorConnection) =>
  * in to through the browser, given its keys, checked, switched off or removed. Adding one takes its command or address,
  * or a pasted JSON config, and the recommended hosted servers add with one tap.
  */
-export function McpServers({ hostId, ask, onTaken }: { hostId: string } & CustomizeRequest) {
+export function McpServers({
+  hostId,
+  ask,
+  onTaken,
+  onOpenConnector,
+}: {
+  hostId: string
+  /** Shows the connector a server came with, where its key and sign-in are. */
+  onOpenConnector: (id: string) => void
+} & CustomizeRequest) {
   const say = useSay()
   const store = useStore()
   const online = store.isOnline(hostId)
@@ -109,7 +119,7 @@ export function McpServers({ hostId, ask, onTaken }: { hostId: string } & Custom
     if (step === 'save') return setEnabled(connection, on)
     const save = () => call('mcpConnectors.save', { ...definitionOf(connection), enabled: true }, connection.id)
     // One that waits for a sign-in opens on it.
-    if (step === 'sign-in') {
+    if (step === 'sign-in' && mcpProblemView(entry, say)?.action === 'sign-in') {
       setOpenId(connection.id)
       if (!connection.enabled) void act(connection.id, save)
       return
@@ -156,8 +166,8 @@ export function McpServers({ hostId, ask, onTaken }: { hostId: string } & Custom
     const agents = [...new Set((entry.granted ?? []).map((login) => login.provider))]
     const enabled = flips[entry.connection.id] ?? entry.connection.enabled
     if (!enabled) return say('Off')
-    if (needsSignIn(entry)) return say('Sign in to use it')
-    if (entry.status === 'failed' || entry.status === 'unsupported') return entry.reason ?? say('Could not connect')
+    const problem = mcpProblemView(entry, say)
+    if (problem) return problem.state
     if (!agents.length) return say('Not on yet')
     return [
       agents.length === AGENT_PROVIDERS.length ? say('On for every agent') : agents.map(providerName).join(', '),
@@ -224,7 +234,10 @@ export function McpServers({ hostId, ask, onTaken }: { hostId: string } & Custom
                   <ExtensionIcon name={connection.name} />
                   <RowLabel
                     title={connection.name}
-                    help={[describe(entry), entry.connector ? say('From {0}', { 0: entry.connector.name }) : '']
+                    help={[
+                      describe(entry),
+                      entry.connector ? say('From {0}', { 0: displayName(entry.connector.name) }) : '',
+                    ]
                       .filter(Boolean)
                       .join(' · ')}
                   />
@@ -288,6 +301,10 @@ export function McpServers({ hostId, ask, onTaken }: { hostId: string } & Custom
             logins={loginsFor(open.connection)}
             onEnabled={(value) => toggle(open, value)}
             onTurnOn={() => void turnOn(open.connection)}
+            onConnector={(id) => {
+              setOpenId(null)
+              onOpenConnector(id)
+            }}
             onChanged={() => void load()}
             onRemove={() =>
               Alert.alert(
@@ -326,6 +343,7 @@ function ServerDetail({
   logins,
   onEnabled,
   onTurnOn,
+  onConnector,
   onChanged,
   onRemove,
 }: {
@@ -340,6 +358,7 @@ function ServerDetail({
   logins: { provider: McpConnectorConnection['providers'][number]; accountId: string }[]
   onEnabled: (enabled: boolean) => void
   onTurnOn: () => void
+  onConnector: (id: string) => void
   onChanged: () => void
   onRemove: () => void
 }) {
@@ -399,22 +418,28 @@ function ServerDetail({
       .then(onChanged, (reason) => showError(messageOf(reason), { again: true }))
   const shown =
     connection.transport.type === 'http'
-      ? connection.transport.url
+      ? mcpServerHost(connection)
       : [connection.transport.command, ...connection.transport.args].join(' ')
   const owned = entry.connector
   const turnedOn = !!entry.granted?.length
+  const problem = mcpProblemView(entry, say)
+  const agents = [...new Set((entry.granted ?? []).map((login) => login.provider))]
+  const missing = connection.providers.filter((provider) => !agents.includes(provider))
+  // Who gets it beyond the agents it is on for, only when there is something to explain.
+  const reach =
+    !enabled || !agents.length
+      ? undefined
+      : problem
+        ? say('{0} get its tools back once this is fixed.', { 0: agents.map(providerName).join(', ') })
+        : missing.length
+          ? say('Not on yet for {0}.', { 0: missing.map(providerName).join(', ') })
+          : undefined
   return (
     <View style={{ paddingBottom: space.l }}>
       <T size={font.caption} tone="text2" mono numberOfLines={3} style={{ paddingHorizontal: space.l }}>
         {shown}
       </T>
-      <SheetGroup
-        footer={
-          !canAdminister
-            ? say(refusal)
-            : say('Offered to {0}', { 0: connection.providers.map(providerName).join(', ') })
-        }
-      >
+      <SheetGroup footer={!canAdminister ? say(refusal) : problem ? undefined : reach}>
         <SheetOption
           title={describe}
           trailing={
@@ -427,6 +452,46 @@ function ServerDetail({
           }
         />
       </SheetGroup>
+      {problem ? (
+        <View style={{ paddingHorizontal: space.l, paddingTop: space.m, gap: space.s }}>
+          <T size={font.caption} tone="text2" accessibilityLiveRegion="polite">
+            {problem.text}
+          </T>
+          {problem.action === 'sign-in' ? (
+            <McpSignIn
+              hostId={hostId}
+              connectionId={connection.id}
+              label={say('Sign in')}
+              disabled={!canAdminister}
+              said={entry.reason}
+              onDone={() => {
+                onChanged()
+                if (!turnedOn && logins.length) onTurnOn()
+              }}
+            />
+          ) : problem.action === 'try-again' ? (
+            <View style={{ flexDirection: 'row' }}>
+              <Button
+                kind="secondary"
+                title={say('Try again')}
+                busy={checking}
+                disabled={!canAdminister}
+                onPress={() => void check()}
+              />
+            </View>
+          ) : problem.action === 'edit' && entry.status === 'failed' ? (
+            // Keys are entered below; the address has no form on the phone.
+            <T size={font.caption} tone="text2">
+              {say('Edit it on the desktop.')}
+            </T>
+          ) : null}
+          {reach && canAdminister ? (
+            <T size={font.caption} tone="text3">
+              {reach}
+            </T>
+          ) : null}
+        </View>
+      ) : null}
       {entry.connector ? null : (
         <WhereItWorks
           place={where.place}
@@ -447,23 +512,7 @@ function ServerDetail({
           onOthers={(id, on) => place(withOthers(connection.scope, id, on))}
         />
       )}
-      {connection.transport.type === 'http' && needsSignIn(entry) ? (
-        <View style={{ paddingHorizontal: space.l, paddingTop: space.m, gap: space.s }}>
-          <T size={font.caption} tone="text2">
-            {say('{name} asks you to sign in with your account.', { name: connection.name })}
-          </T>
-          <McpSignIn
-            hostId={hostId}
-            connectionId={connection.id}
-            label={say('Sign in')}
-            disabled={!canAdminister}
-            onDone={() => {
-              onChanged()
-              if (!turnedOn && logins.length) onTurnOn()
-            }}
-          />
-        </View>
-      ) : enabled && !turnedOn ? (
+      {!problem && enabled && !turnedOn ? (
         <View style={{ paddingHorizontal: space.l, paddingTop: space.m, flexDirection: 'row' }}>
           <Button
             title={working ? say('Turning on…') : say('Turn on')}
@@ -487,11 +536,11 @@ function ServerDetail({
       >
         {tools ? `${say('Tools')} · ${tools.length}` : say('Tools')}
       </SectionLabel>
-      {checkError ? (
+      {checkError && checkError !== entry.reason ? (
         <T size={font.caption} tone="bad" style={{ paddingHorizontal: space.l }} accessibilityLiveRegion="polite">
           {checkError}
         </T>
-      ) : tools ? (
+      ) : problem ? null : tools ? (
         <Card style={{ marginHorizontal: space.l }}>
           {tools.slice(0, 100).map((tool, index) => (
             <View key={tool.name}>
@@ -592,9 +641,16 @@ function ServerDetail({
         </>
       )}
       {owned ? (
-        <Hint>
-          {say('Comes with the {0} connector: it updates, turns off and is removed with it.', { 0: owned.name })}
-        </Hint>
+        <>
+          <Hint>
+            {say('Comes with the {0} connector: it updates, turns off and is removed with it.', {
+              0: displayName(owned.name),
+            })}
+          </Hint>
+          <SheetGroup>
+            <SheetOption title={say('Manage connectors')} onPress={() => onConnector(owned.id)} />
+          </SheetGroup>
+        </>
       ) : (
         <SheetGroup>
           <SheetOption title={say('Remove')} danger disabled={!canAdminister || working} onPress={onRemove} />
