@@ -74,7 +74,14 @@ export function chatThreadList<T extends ChatThreadTask & Partial<Pick<Task, 'pi
     listOrder(
       chatThreadGroups(own)
         .flatMap((group) => group.threads)
-        .filter((task) => !fresh || buckets.get(task) !== 'finished' || task.id === state.selected || fresh(task)),
+        .filter(
+          (task) =>
+            !fresh ||
+            buckets.get(task) !== 'finished' ||
+            task.id === state.selected ||
+            awaitsReview(task) ||
+            fresh(task),
+        ),
       state.sort,
     ),
     buckets,
@@ -104,6 +111,13 @@ export function chatThreadList<T extends ChatThreadTask & Partial<Pick<Task, 'pi
     doneFolds: doneOpen && state.moreDone && !filtering && done.length > doneLimit,
   }
 }
+
+/**
+ * Whether a finished thread still waits on a review: an open pull request of its own. It is not done, so it stays with
+ * the live work whether or not it was opened, and selecting it never moves it.
+ */
+const awaitsReview = (task: ChatThreadTask): boolean =>
+  task.pullRequest?.state === 'open' && task.pullRequest.role !== 'reviewer'
 
 /** Every live thread of a list in the order it shows, those behind Show more included, so a drag can place them all. */
 export const liveThreads = <T extends ChatThreadTask & Partial<Pick<Task, 'pinnedAt' | 'position' | 'createdAt'>>>(
