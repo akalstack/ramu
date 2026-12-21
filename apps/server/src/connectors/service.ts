@@ -85,6 +85,8 @@ export interface ConnectorHost {
     save(input: Omit<McpConnectorConnection, 'id' | 'hostId' | 'revision'>, id?: string): McpConnectorConnection
     remove(id: string): Promise<void> | void
     setSecret(id: string, kind: 'header' | 'env', name: string, value: string): Promise<void>
+    /** Whether the sign-in saved for a connection is known to have ended. */
+    needsSignIn?(id: string): boolean
     /** The connection's account for one identity, made on first use. */
     splitFor?(id: string, identityId: string): McpConnectorConnection
   }
@@ -300,7 +302,9 @@ export class ConnectorService {
           ...account,
           connectionId,
           signedIn:
-            connection?.transport.type === 'http' && !!connection.transport.headerSecretRefs[OAUTH_REFERENCE_NAME],
+            connection?.transport.type === 'http' &&
+            !!connection.transport.headerSecretRefs[OAUTH_REFERENCE_NAME] &&
+            !this.host.mcp.needsSignIn?.(connection.id),
         }
       }),
       ...(plugin ? { plugin } : {}),

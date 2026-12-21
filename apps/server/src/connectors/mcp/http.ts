@@ -2,13 +2,19 @@ import { lookup } from 'node:dns/promises'
 import { BlockList, isIP, type LookupFunction } from 'node:net'
 import { Agent, fetch as request, type Dispatcher } from 'undici'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { StreamableHTTPClientTransport, StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { FetchLike } from '@modelcontextprotocol/sdk/shared/transport.js'
 import type { McpConnectorConnection } from '@ramu/shared/mcp'
 import type { HostSecretReader } from './stdio'
-import { McpConnectorConnectionError } from './errors'
-import { HostOAuthProvider, lockedOAuthRecord, OAUTH_REFERENCE_NAME, type StoredOAuth } from './oauth'
+import { connectionProblem, McpConnectorConnectionError, networkProblem } from './errors'
+import {
+  HostOAuthProvider,
+  isTokenRefresh,
+  lockedOAuthRecord,
+  OAUTH_REFERENCE_NAME,
+  shareTokenRefresh,
+  type StoredOAuth,
+} from './oauth'
 
 const privateV4 = new BlockList()
 for (const [address, prefix] of [
@@ -48,13 +54,21 @@ export function mcpConnectorLookup(allowPrivate: boolean, resolve = lookup): Loo
     void resolve(hostname, { all: true, verbatim: true })
       .then((addresses) => {
         if (!addresses.length || (!allowPrivate && addresses.some((entry) => !isPublicMcpAddress(entry.address))))
-          throw new Error('The server resolves to a private or unsupported network address')
+          throw new McpConnectorConnectionError('private-address')
         const selected = options.family ? addresses.filter((entry) => entry.family === options.family) : addresses
         if (!selected.length) throw new Error('No supported address for the MCP server')
         if (options.all) callback(null, selected)
         else callback(null, selected[0]!.address, selected[0]!.family)
       })
-      .catch(() => callback(new Error('MCP server network access was denied or unavailable'), '', 0))
+      .catch((error: NodeJS.ErrnoException) =>
+        callback(
+          error instanceof McpConnectorConnectionError
+            ? error
+            : Object.assign(new Error('MCP server network access was unavailable'), { code: error.code }),
+          '',
+          0,
+        ),
+      )
   }
 }
 
@@ -65,7 +79,7 @@ export function mcpConnectorHttpFetch(endpoint: string, allowPrivate = false, di
     throw new Error('Use an HTTPS MCP URL without credentials, query parameters or fragments')
   const literal = origin.hostname.replace(/^\[|\]$/g, '')
   if (isIP(literal) && !allowPrivate && !isPublicMcpAddress(literal))
-    throw new Error('Private network access requires host approval')
+    throw new McpConnectorConnectionError('private-address')
   const agent =
     dispatcher ??
     new Agent({
@@ -116,10 +130,13 @@ export function mcpConnectorHttpFetch(endpoint: string, allowPrivate = false, di
       signal: init.signal,
       dispatcher: agent,
       redirect: 'manual',
+    }).catch((error: unknown) => {
+      if (init.signal?.aborted) throw error
+      throw networkProblem(error)
     })
     if (response.status >= 300 && response.status < 400) {
       await response.body?.cancel()
-      throw new Error('The MCP server redirected the request. Review and configure its final URL.')
+      throw new McpConnectorConnectionError('wrong-address', response.status)
     }
     const limit = 4 * 1024 * 1024
     if (Number(response.headers.get('content-length') ?? 0) > limit) {
@@ -150,6 +167,7 @@ export async function connectMcpConnectorHttp(
   connection: McpConnectorConnection,
   signal: AbortSignal,
   secrets?: HostSecretReader,
+  dispatcher?: Dispatcher,
 ): Promise<Client> {
   if (connection.transport.type !== 'http') throw new Error('This connection needs a stdio MCP client')
   signal.throwIfAborted()
@@ -172,8 +190,11 @@ export async function connectMcpConnectorHttp(
       async () => JSON.parse(await store.read(record!)) as StoredOAuth,
       (value) => store.write!(record!, JSON.stringify(value)),
     )
-    // Refresh needs stored tokens; with none, the person has to sign in again rather than a background retry.
-    if (!(await recordStore.load()).tokens) throw new McpConnectorConnectionError('sign-in-required')
+    // Refresh needs stored tokens; with none, or a record this host can no longer read, the person signs in again.
+    const saved = await recordStore.load().catch(() => {
+      throw new McpConnectorConnectionError('sign-in-required', undefined, 'CREDENTIAL_UNREADABLE')
+    })
+    if (!saved.tokens) throw new McpConnectorConnectionError('sign-in-required')
     authProvider = new HostOAuthProvider(recordStore)
   }
   for (const [name, reference] of Object.entries(connection.transport.headerSecretRefs)) {
@@ -185,23 +206,40 @@ export async function connectMcpConnectorHttp(
     )
       throw new Error('This HTTP header is reserved by the MCP transport')
     if (!secrets) throw new Error('Set up a secure host credential store before using authenticated HTTP servers')
-    const value = await secrets.read({
-      hostId: connection.hostId,
-      connectionId: connection.id,
-      serviceAccountId: connection.serviceAccountId,
-      reference,
-    })
+    const value = await secrets
+      .read({
+        hostId: connection.hostId,
+        connectionId: connection.id,
+        serviceAccountId: connection.serviceAccountId,
+        reference,
+      })
+      .catch(() => {
+        // A key this host can no longer read has to be entered again, as one the service refuses does.
+        throw new McpConnectorConnectionError('sign-in-required', undefined, 'CREDENTIAL_UNREADABLE')
+      })
     headers.set(name, value)
     signal.throwIfAborted()
   }
   const network = mcpConnectorHttpFetch(
     connection.transport.url,
     connection.transport.allowPrivateNetwork === true,
-    undefined,
+    dispatcher,
     authProvider !== undefined,
   )
-  const transport = new StreamableHTTPClientTransport(new URL(connection.transport.url), {
-    fetch: network.fetch,
+  const endpoint = new URL(connection.transport.url)
+  const seen: { status?: number; refused?: boolean; refresh?: number } = {}
+  const send = shareTokenRefresh(network.fetch)
+  const fetch: FetchLike = async (input, init) => {
+    const own = new URL(input).href === endpoint.href
+    if (own) seen.refused = false
+    const response = await send(input, init)
+    seen.status = response.status
+    if (own) seen.refused = response.status === 401
+    if (isTokenRefresh(init?.body)) seen.refresh = response.ok ? undefined : response.status
+    return response
+  }
+  const transport = new StreamableHTTPClientTransport(endpoint, {
+    fetch,
     ...(authProvider ? { authProvider } : {}),
     requestInit: { headers, redirect: 'error' },
     reconnectionOptions: {
@@ -226,13 +264,7 @@ export async function connectMcpConnectorHttp(
     return client
   } catch (error) {
     await client.close().catch(() => {})
-    if (error instanceof UnauthorizedError || (error instanceof StreamableHTTPError && error.code === 401))
-      throw new McpConnectorConnectionError('sign-in-required')
-    if (error instanceof StreamableHTTPError && error.code === 403)
-      throw new McpConnectorConnectionError('insufficient-permission')
     // eslint-disable-next-line preserve-caught-error -- upstream causes may contain credentials
-    throw new Error(
-      'The remote MCP server could not complete its handshake. Check the URL, service sign-in and host network policy.',
-    )
+    throw connectionProblem(error, seen)
   }
 }

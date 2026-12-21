@@ -16,6 +16,7 @@ import {
   mcpServerIsOn,
   mcpSwitchStep,
 } from '@ramu/shared/mcp'
+import { mcpProblemView, mcpServerHost, type McpProblemAction } from '@ramu/shared/mcpProblem'
 import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
 import { ProviderIcon } from '../models/ProviderIcon'
 import type { PortableMcpServer, WaitingTool } from '@ramu/shared/toolSync'
@@ -138,13 +139,23 @@ export function McpSection({
       load()
     })
   }, [load, invoke, on, loginsFor])
+  /** Whether the server's own state already says this, in the person's language and with what to do about it. */
+  const told = useCallback(
+    async (id: string, text: string) => {
+      const fresh = await invoke('mcpConnectors.status').catch(() => null)
+      if (fresh) setStatus(fresh)
+      return fresh?.connections.some((entry) => entry.connection.id === id && entry.reason === text) === true
+    },
+    [invoke],
+  )
   const act = async (id: string, work: () => Promise<unknown>) => {
     setBusy(id)
     setError(null)
     try {
       await work()
     } catch (reason) {
-      setError({ id, text: errorText(reason) })
+      const text = errorText(reason)
+      if (!(await told(id, text))) setError({ id, text })
     } finally {
       setBusy(null)
       load()
@@ -216,8 +227,8 @@ export function McpSection({
   const describe = (entry: Entry) => {
     const agents = [...new Set((entry.granted ?? []).map((login) => login.provider))]
     if (entry.status === 'disabled') return t('Off')
-    if (entry.status === 'sign-in-required' || entry.status === 'insufficient-permission') return t('Sign in to use it')
-    if (entry.status === 'failed' || entry.status === 'unsupported') return entry.reason ?? t('Could not connect')
+    const problem = mcpProblemView(entry, t)
+    if (problem) return problem.state
     if (agents.length)
       return [
         agents.length === AGENT_PROVIDERS.length ? t('On for every agent') : agents.map(providerName).join(', '),
@@ -232,7 +243,10 @@ export function McpSection({
     if (busy === connection.id)
       return <RefreshCw size={15} className="animate-spin text-muted-foreground" aria-label={t('Working…')} />
     if (entry.status === 'disabled') return null
-    if (entry.status === 'sign-in-required' || entry.status === 'insufficient-permission')
+    const fix = mcpProblemView(entry, t)?.action
+    // A key or an address is changed in the details, which the row opens.
+    if (fix === 'edit' || fix === 'connector') return null
+    if (fix === 'sign-in')
       return (
         <Button size="sm" variant="outline" disabled={!canAdminister} onClick={() => void signIn(connection)}>
           {t('Sign in')}
@@ -366,6 +380,7 @@ export function McpSection({
             chatApps={chatApps}
             busy={busy}
             error={error?.id === open.connection.id ? error.text : null}
+            told={told}
             canAdminister={canAdminister}
             logins={mcpLogins(preferences, open.connection)}
             onClose={() => setOpenId(null)}
@@ -380,11 +395,13 @@ export function McpSection({
             onEnabled={(enabled) => {
               const { id, hostId: _host, revision: _revision, ...definition } = open.connection
               const step = mcpSwitchStep(open, enabled)
-              if (step === 'sign-in') return void signIn(open.connection)
+              // One that waits for a key has no sign-in page: turning it on tries again and says so.
+              if (step === 'sign-in' && mcpProblemView(open, t)?.action === 'sign-in')
+                return void signIn(open.connection)
               void act(id, async () => {
                 if (step === 'save' || !open.connection.enabled)
                   await invoke('mcpConnectors.save', { ...definition, enabled }, id)
-                if (step === 'turn-on') await invoke('mcpConnectors.turnOn', id, await loginsFor(open.connection))
+                if (step !== 'save') await invoke('mcpConnectors.turnOn', id, await loginsFor(open.connection))
               })
             }}
             onUse={(use) => {
@@ -609,6 +626,7 @@ function ServerDetail({
   chatApps,
   busy,
   error,
+  told,
   canAdminister,
   logins,
   onClose,
@@ -626,6 +644,7 @@ function ServerDetail({
   chatApps: ChatAppChoice[]
   busy: string | null
   error: string | null
+  told: (id: string, text: string) => Promise<boolean>
   canAdminister: boolean
   logins: { provider: AgentProvider; accountId: string }[]
   onClose: () => void
@@ -648,6 +667,7 @@ function ServerDetail({
   const [choices, setChoices] = useState<Record<string, McpConnectorToolChoice>>({})
   const [confirmRemove, setConfirmRemove] = useState(false)
   const granted = entry.granted?.[0]
+  const problem = mcpProblemView(entry, t)
   const check = useCallback(async () => {
     const first = logins[0]
     if (!first) {
@@ -663,15 +683,25 @@ function ServerDetail({
       })
       setTools(inspection.tools)
     } catch (reason) {
-      setCheckError(errorText(reason))
+      const text = errorText(reason)
+      if (!(await told(connection.id, text))) setCheckError(text)
     } finally {
       setChecking(false)
     }
-  }, [invoke, connection, logins])
+  }, [invoke, connection, logins, told])
   useEffect(() => {
     if (connection.enabled && entry.status !== 'sign-in-required') void check()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- checks once when the server's details open
   }, [connection.id])
+  // Signed in again: its tools are read without another press.
+  const waited = useRef(false)
+  useEffect(() => {
+    if (entry.status === 'sign-in-required') waited.current = true
+    else if (waited.current && entry.status === 'not-connected') {
+      waited.current = false
+      if (entry.granted?.length) void check()
+    }
+  }, [entry.status, entry.granted, check])
   // A server copied from another host starts on that host's choices, the rest off.
   const asThere = sync?.asThere[connection.id]
   const current = (name: string, tool: McpConnectorInspection['tools'][number]): McpConnectorToolChoice =>
@@ -689,12 +719,35 @@ function ServerDetail({
     connection.transport.type === 'http'
       ? connection.transport.url
       : [connection.transport.command, ...connection.transport.args].join(' ')
-  // A local command reads by its name; the full path is on hover.
+  // A command reads by its name and an address by its host, the part that fits; the whole is on hover.
   const shown =
     connection.transport.type === 'http'
-      ? full
+      ? mcpServerHost(connection)
       : [connection.transport.command.split(/[\\/]/).pop(), ...connection.transport.args].join(' ')
   const working = busy === connection.id
+  const names = (providers: AgentProvider[]) => providers.map(providerName).join(', ')
+  const missing = connection.providers.filter((provider) => !agents.includes(provider))
+  const usable = missing.filter((provider) => logins.some((login) => login.provider === provider))
+  const off = missing.filter((provider) => !usable.includes(provider))
+  /** Who gets it beyond the agents it is on for, only when there is something to explain. */
+  const reach = !agents.length
+    ? []
+    : problem
+      ? [t('{0} get its tools back once this is fixed.', { 0: names(agents) })]
+      : [
+          usable.length ? t('Not on yet for {0}. Save below turns it on for them.', { 0: names(usable) }) : '',
+          off.length ? t('Also for {0}, once turned on in Settings.', { 0: names(off) }) : '',
+        ].filter(Boolean)
+  const fixes: Record<McpProblemAction, { label: string; run: () => void }> = {
+    'sign-in': { label: t('Sign in'), run: onSignIn },
+    'try-again': { label: t('Try again'), run: () => void check() },
+    edit: { label: t('Edit'), run: onEdit },
+    connector: {
+      label: t('Manage connectors'),
+      run: () => entry.connector && openToolSettings('connectors', entry.connector.id),
+    },
+  }
+  const fix = problem?.action ? fixes[problem.action] : null
   return (
     <aside
       aria-label={displayName(connection.name)}
@@ -706,15 +759,9 @@ function ServerDetail({
           icon={brandOf(connection.name) ? undefined : iconOf(connection)}
           size={32}
         />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <h3 className="m-0 truncate text-[length:var(--font-large)] font-semibold">{displayName(connection.name)}</h3>
-          <p className="m-0 flex min-w-0 items-center gap-1.5 text-caption text-(--text-3)">
-            <span className="truncate font-mono" title={full}>
-              {shown}
-            </span>
-            {entry.connector && <span className="flex-none">· {displayName(entry.connector.name)}</span>}
-          </p>
-        </div>
+        <h3 className="m-0 min-w-0 flex-1 truncate text-[length:var(--font-large)] font-semibold">
+          {displayName(connection.name)}
+        </h3>
         {entry.connector ? (
           // What it runs comes from the connector, so removing or changing it happens there.
           <Button
@@ -752,19 +799,28 @@ function ServerDetail({
           <X size={14} />
         </Button>
       </div>
+      <p className="m-0 flex min-w-0 items-center gap-1.5 text-caption text-(--text-3)">
+        <span className="truncate font-mono" title={full}>
+          {shown}
+        </span>
+        {entry.connector && <span className="flex-none">· {displayName(entry.connector.name)}</span>}
+      </p>
       {!entry.connector && !connection.split && <AvailableOn toolKey={`mcp:${connection.name}`} status={sync} />}
       <div className="flex flex-col gap-1.5 rounded-(--radius-row) px-2.5 py-2 shadow-[inset_0_0_0_1px_var(--line)]">
         <div className="flex min-h-[22px] items-center gap-2">
           <span className="flex min-w-0 flex-1 items-center gap-1.5 text-control text-foreground">
             {connection.enabled &&
+              !problem &&
               agents.map((provider) => <ProviderIcon key={provider} provider={provider} size={13} />)}
             {!connection.enabled
               ? t('Off')
-              : agents.length
-                ? agents.length === AGENT_PROVIDERS.length
-                  ? t('On for every agent')
-                  : t('On for {0}', { '0': agents.map(providerName).join(', ') })
-                : t('Not on yet')}
+              : problem
+                ? problem.state
+                : agents.length
+                  ? agents.length === AGENT_PROVIDERS.length
+                    ? t('On for every agent')
+                    : t('On for {0}', { '0': agents.map(providerName).join(', ') })
+                  : t('Not on yet')}
           </span>
           <Switch
             aria-label={t('Use {name}', { name: connection.name })}
@@ -773,9 +829,28 @@ function ServerDetail({
             onCheckedChange={onEnabled}
           />
         </div>
-        <span className="text-caption text-(--text-3)">
-          {t('Offered to {0}', { '0': connection.providers.map(providerName).join(', ') })}
-        </span>
+        {problem && (
+          <div role="status" className="flex items-center justify-between gap-3 pb-1 text-caption">
+            <span className="min-w-0 text-muted-foreground">{problem.text}</span>
+            {fix && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="flex-none"
+                disabled={!canAdminister || checking || working}
+                onClick={fix.run}
+              >
+                {fix.label}
+              </Button>
+            )}
+          </div>
+        )}
+        {connection.enabled &&
+          reach.map((line) => (
+            <span key={line} className="text-caption text-(--text-3)">
+              {line}
+            </span>
+          ))}
         {entry.connector ? null : connection.scope.projectIds.length > 1 ? (
           <span className="text-caption text-(--text-3)">
             {t('Used in {0} projects. Change them with Edit.', { 0: connection.scope.projectIds.length })}
@@ -794,17 +869,6 @@ function ServerDetail({
         )}
       </div>
       {onPasteAddress && <PasteSignInAddress onSubmit={onPasteAddress} />}
-      {connection.transport.type === 'http' &&
-        (entry.status === 'sign-in-required' || entry.status === 'insufficient-permission') && (
-          <div className="flex items-center justify-between gap-3 rounded-(--radius-row) px-2.5 py-2 text-caption shadow-[inset_0_0_0_1px_var(--line)]">
-            <span className="text-muted-foreground">
-              {t('{name} asks you to sign in with your account.', { name: connection.name })}
-            </span>
-            <Button size="sm" variant="outline" disabled={!canAdminister} onClick={onSignIn}>
-              {t('Sign in')}
-            </Button>
-          </div>
-        )}
       <div className="mt-0.5 flex items-center gap-2">
         <span className="text-caption font-semibold text-(--text-3)">{t('Tools')}</span>
         {tools && <span className="text-micro font-medium text-(--text-3) tabular-nums">{tools.length}</span>}
@@ -818,7 +882,7 @@ function ServerDetail({
         <p role="alert" className="m-0 text-caption text-bad">
           {checkError}
         </p>
-      ) : !tools ? (
+      ) : problem ? null : !tools ? (
         <p className="m-0 text-caption text-(--text-3)">
           {checking ? t('Connecting…') : t('Check the connection to see its tools.')}
         </p>

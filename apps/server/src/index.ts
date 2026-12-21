@@ -2622,6 +2622,7 @@ const connectors: ConnectorService = new ConnectorService({
     remove: (id) => getMcpConnector().remove(id),
     setSecret: (id, kind, name, value) => getMcpConnector().setSecret(id, kind, name, value),
     splitFor: (id, identity) => getMcpConnector().splitFor(id, identity),
+    needsSignIn: (id) => getMcpConnector().needsSignIn(id),
   },
   identityOf: (projectId) =>
     identities.settings().identities.length >= 2 && projectId ? (identities.forProject(projectId)?.id ?? null) : null,
