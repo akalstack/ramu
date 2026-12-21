@@ -85,6 +85,14 @@ export function viewKey(v: ViewInput | ViewDescriptor): string {
     case 'aside':
       // One per conversation.
       return `aside:${v.sessionId}`
+    case 'agents':
+      // One shared Agents tab per conversation; an agent opened in its own tab gets one per agent.
+      return v.dedicated && v.agentId && v.agentId !== '*'
+        ? `agents:${v.sessionId}:${v.agentId}`
+        : `agents:${v.sessionId}`
+    case 'command':
+      // One command output tab per conversation.
+      return `command:${v.sessionId}`
     case 'terminal':
       // Several terminals per repository are allowed.
       return `terminal:${crypto.randomUUID()}`
@@ -127,6 +135,39 @@ export function withoutDuplicateChats(state: TaskUiState): TaskUiState {
     activeViewId: to(state.activeViewId) ?? null,
     activeAgentViewId: to(state.activeAgentViewId),
   }
+}
+
+/**
+ * The tab active before opening `next`, so closing an Agents or Command tab returns to what was there before.
+ * When the tab is already active, its saved return target stays unchanged.
+ */
+export function nextReturnViewId(
+  state: TaskUiState,
+  next: ViewDescriptor,
+  existing: ViewDescriptor | undefined,
+): string | null | undefined {
+  if (next.kind !== 'agents' && next.kind !== 'command') return undefined
+  if (existing && (existing.kind === 'agents' || existing.kind === 'command') && state.activeViewId === existing.id) {
+    return existing.returnViewId
+  }
+  return state.views.some((view) => view.id === state.activeViewId) ? state.activeViewId : null
+}
+
+/**
+ * The active tab after closing `closedIds`: for an active Agents or Command tab, returns to the tab that was active
+ * before it opened (or closes the panel if none was), falling back to the adjacent tab if that one is gone.
+ */
+export function activeViewAfterClose(state: TaskUiState, closedIds: ReadonlySet<string>): string | null {
+  if (!closedIds.has(state.activeViewId ?? '')) return state.activeViewId
+  const ordered = tabOrder(state.views)
+  const index = ordered.findIndex((view) => view.id === state.activeViewId)
+  const closing = ordered[index]
+  const remaining = tabOrder(state.views.filter((view) => !closedIds.has(view.id)))
+  if (closing && (closing.kind === 'agents' || closing.kind === 'command') && closing.returnViewId !== undefined) {
+    if (closing.returnViewId === null) return null
+    if (remaining.some((view) => view.id === closing.returnViewId)) return closing.returnViewId
+  }
+  return remaining[Math.max(0, Math.min(index, remaining.length - 1))]?.id ?? null
 }
 
 /**
@@ -347,6 +388,8 @@ const VIEW_KINDS: ReadonlySet<string> = new Set<ViewDescriptor['kind']>([
   'scm',
   'sources',
   'aside',
+  'agents',
+  'command',
 ])
 
 /**

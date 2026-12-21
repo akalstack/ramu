@@ -81,6 +81,8 @@ import {
   effectiveTaskUi,
   effectiveBindings,
   focus,
+  activeViewAfterClose,
+  nextReturnViewId,
   isPreviewable,
   activeAfterRefresh,
   isProjectCtx,
@@ -89,7 +91,6 @@ import {
   projectCtx,
   savedSidebar,
   startsInThreads,
-  tabOrder,
   viewKey,
   workspaceOfTask,
   worktreeCtx,
@@ -1067,13 +1068,8 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       }
       for (const [owner, ids] of owners) {
         updateTaskUi(owner, (state) => {
-          const ordered = tabOrder(state.views)
-          const index = ordered.findIndex((view) => view.id === state.activeViewId)
           const views = state.views.filter((view) => !ids.has(view.id))
-          const remaining = tabOrder(views)
-          const activeViewId = ids.has(state.activeViewId ?? '')
-            ? (remaining[Math.max(0, Math.min(index, remaining.length - 1))]?.id ?? null)
-            : state.activeViewId
+          const activeViewId = activeViewAfterClose(state, ids)
           return {
             ...state,
             views,
@@ -1257,27 +1253,31 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         const desc: ViewDescriptor =
           previous?.kind === 'review' && view.kind === 'review'
             ? { ...previous, ...view }
-            : previous?.kind === 'agent' && view.kind === 'agent'
-              ? {
-                  ...previous,
-                  sourceSeq: view.sourceSeq,
-                  sourceRequestId: view.sourceRequestId,
-                  focusRequestId: view.focusRequestId,
-                }
-              : previous && previous.kind === 'file' && view.kind === 'file'
-                ? {
-                    ...previous,
-                    ...(view.selection ? { selection: view.selection } : {}),
-                    preview: !!previous.preview && preview,
-                  }
-                : previous && isPreviewable(previous)
-                  ? { ...previous, preview: !!previous.preview && preview }
-                  : (previous ??
-                    ({
-                      ...view,
-                      ...(isPreviewable(view) ? { preview } : {}),
-                      id: crypto.randomUUID(),
-                    } as ViewDescriptor))
+            : previous?.kind === 'agents' && view.kind === 'agents'
+              ? { ...previous, ...view }
+              : previous?.kind === 'command' && view.kind === 'command'
+                ? { ...previous, ...view }
+                : previous?.kind === 'agent' && view.kind === 'agent'
+                  ? {
+                      ...previous,
+                      sourceSeq: view.sourceSeq,
+                      sourceRequestId: view.sourceRequestId,
+                      focusRequestId: view.focusRequestId,
+                    }
+                  : previous && previous.kind === 'file' && view.kind === 'file'
+                    ? {
+                        ...previous,
+                        ...(view.selection ? { selection: view.selection } : {}),
+                        preview: !!previous.preview && preview,
+                      }
+                    : previous && isPreviewable(previous)
+                      ? { ...previous, preview: !!previous.preview && preview }
+                      : (previous ??
+                        ({
+                          ...view,
+                          ...(isPreviewable(view) ? { preview } : {}),
+                          id: crypto.randomUUID(),
+                        } as ViewDescriptor))
         if (desc.kind === 'browser' && view.kind === 'browser') {
           if (view.url && !view.tabId) requestBrowserNavigation(desc.id, taskId, view.url)
           else if (view.tabId && previous) requestBrowserTab(desc.id, view.tabId)
@@ -1286,8 +1286,13 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         if (owner !== taskId) updateTaskUi(taskId, (own) => ({ ...own, activeViewId: desc.id }))
         updateTaskUi(owner, (s) => {
           const twin = previous ? undefined : openChat(s.views, desc)
-          const shown: ViewDescriptor = twin ? { ...desc, id: twin.id } : desc
-          const existing = s.views.find((v) => v.id === shown.id)
+          const base: ViewDescriptor = twin ? { ...desc, id: twin.id } : desc
+          const existing = s.views.find((v) => v.id === base.id)
+          const returnViewId = nextReturnViewId(s, base, existing)
+          const shown: ViewDescriptor =
+            (base.kind === 'agents' || base.kind === 'command') && returnViewId !== undefined
+              ? { ...base, returnViewId }
+              : base
           // The new preview replaces the previous one, unless that one has unsaved edits.
           const keep = s.views.filter(
             (entry) =>

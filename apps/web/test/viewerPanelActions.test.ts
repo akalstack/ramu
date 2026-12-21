@@ -466,7 +466,18 @@ it('lists a long agent history in the tray as the phone does: at work first, fiv
   expect(section.title).toBe('Agents')
   expect(section.live).toBe(true)
   expect(section.needsYou).toBe(false)
-  const rows = (node: ReactNode) => nodes(node).filter((props) => typeof props.title === 'string' && 'lead' in props)
+  const drawnRows = (node: ReactNode): Record<string, unknown>[] => {
+    if (Array.isArray(node)) return node.flatMap(drawnRows)
+    if (!isValidElement<{ children?: ReactNode }>(node)) return []
+    if (typeof node.type === 'function' && node.type.name === 'AgentChipRow')
+      return drawnRows((node.type as (props: unknown) => ReactNode)(node.props))
+    const props = node.props as Record<string, unknown>
+    return [
+      ...(typeof props.title === 'string' && 'lead' in props ? [props] : []),
+      ...drawnRows(props.children as ReactNode),
+    ]
+  }
+  const rows = drawnRows
   expect(rows(tree).map((props) => props.title)).toEqual(['Working', 'Done 6', 'Done 5', 'Done 4', 'Done 3', 'Done 2'])
   const earlier = nodes(tree).find((props) => 'aria-expanded' in props)!
   expect(earlier['aria-expanded']).toBe(false)

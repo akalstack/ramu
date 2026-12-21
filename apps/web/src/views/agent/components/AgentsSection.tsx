@@ -12,35 +12,38 @@ import {
 } from '@ramu/shared/chat/helperPresentation'
 import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../../../i18n'
+import { useContextMenu } from '../../../Menu'
 import { HelperAvatar, ModelTag, RoleTag } from './TaskStatus'
 
-/**
- * The thread's sub-agents, in the composer tray while any is at work, listed as the phone lists them (see
- * helperRoster): those at work with Stop, then the newest finished, and older ones under "Earlier agents" however many
- * the thread has had. Opening a row shows its conversation; the list button opens them all beside the chat.
- */
-export function AgentsSection({
-  agents,
+function AgentChipRow({
+  task,
+  stoppable,
   onOpen,
-  onOpenAll,
+  onOpenNewTab,
   onStop,
-  readOnly,
 }: {
-  agents: AgentTask[]
-  onOpen: (agentId: string) => void
-  onOpenAll?: () => void
-  onStop: (task: AgentTask) => void
-  readOnly?: boolean
+  task: AgentTask
+  stoppable: boolean
+  onOpen: () => void
+  onOpenNewTab?: () => void
+  onStop: () => void
 }) {
-  useLanguage()
-  const [showEarlier, setShowEarlier] = useState(false)
-  const roster = helperRoster(agents)
-  // One row per agent, as every tray card draws them: its state, its name, what it is doing with its model under it, and
-  // Stop in the row's trailing slot.
-  const stoppable = !readOnly && agents.some(helperActive)
-  const row = (task: AgentTask) => (
+  const active = stoppable && helperActive(task)
+  const context = useContextMenu(t('Agent {0}', { '0': task.name }), [
+    { key: 'open', label: t('Open'), onSelect: onOpen },
+    ...(onOpenNewTab ? [{ key: 'new-tab', label: t('Open in new tab'), onSelect: onOpenNewTab }] : []),
+    ...(active
+      ? [
+          { key: 'sep', separator: true as const },
+          { key: 'stop', label: t('Stop'), onSelect: onStop },
+        ]
+      : []),
+  ])
+  return (
     <TrayRow
-      key={task.agentId}
+      onContextMenu={context.onContextMenu}
+      onKeyDown={context.onKeyDown}
+      menu={context.menu}
       lead={<HelperAvatar task={task} status={helperGlyph(task, task.status, false)} />}
       title={task.name}
       detail={
@@ -53,15 +56,52 @@ export function AgentsSection({
           {(helperRole(task).role !== 'subagent' || helperRole(task).detail) && <RoleTag task={task} />}
         </span>
       }
-      onClick={() => onOpen(task.agentId)}
+      onClick={onOpen}
       actions={
-        stoppable &&
-        helperActive(task) && (
-          <Button variant="ghost" size="sm" aria-label={t('Stop {0}', { 0: task.name })} onClick={() => onStop(task)}>
+        active && (
+          <Button variant="ghost" size="sm" aria-label={t('Stop {0}', { 0: task.name })} onClick={onStop}>
             {t('Stop')}
           </Button>
         )
       }
+    />
+  )
+}
+
+/**
+ * The thread's sub-agents, in the composer tray while any is at work, listed as the phone lists them (see
+ * helperRoster): those at work with Stop, then the newest finished, and older ones under "Earlier agents" however many
+ * the thread has had. Opening a row shows its conversation; the list button opens them all in the Agents tab.
+ */
+export function AgentsSection({
+  agents,
+  onOpen,
+  onOpenNewTab,
+  onOpenAll,
+  onStop,
+  readOnly,
+}: {
+  agents: AgentTask[]
+  onOpen: (agentId: string) => void
+  onOpenNewTab?: (agentId: string) => void
+  onOpenAll?: () => void
+  onStop: (task: AgentTask) => void
+  readOnly?: boolean
+}) {
+  useLanguage()
+  const [showEarlier, setShowEarlier] = useState(false)
+  const roster = helperRoster(agents)
+  // One row per agent, as every tray card draws them: its state, its name, what it is doing with its model under it, and
+  // Stop in the row's trailing slot.
+  const stoppable = !readOnly && agents.some(helperActive)
+  const row = (task: AgentTask) => (
+    <AgentChipRow
+      key={task.agentId}
+      task={task}
+      stoppable={stoppable}
+      onOpen={() => onOpen(task.agentId)}
+      onOpenNewTab={onOpenNewTab ? () => onOpenNewTab(task.agentId) : undefined}
+      onStop={() => onStop(task)}
     />
   )
   const total = roster.running.length + roster.recent.length + roster.earlier.length

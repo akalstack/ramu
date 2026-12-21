@@ -12337,4 +12337,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Continue on {0} with {1}': 'Lanjut di {0} dengan {1}',
   'Skipped. Ramu keeps its own order.': 'Dilewati. Ramu memakai urutannya sendiri.',
   'You can change this later in Settings › Models.': 'Anda bisa mengubahnya nanti di Pengaturan › Model.',
+  'Open this thread to view its agents.': 'Buka thread ini untuk melihat agennya.',
+  'Open this thread to view command output.': 'Buka thread ini untuk melihat keluaran perintah.',
+  'This agent is no longer in this thread.': 'Agen ini sudah tidak ada di thread ini.',
+  'Sub-agents and helpers started by this thread appear here.':
+    'Sub-agen dan pembantu yang dimulai oleh thread ini tampil di sini.',
+  'This command is no longer running or its output is no longer available.':
+    'Perintah ini sudah tidak berjalan atau keluarannya tidak lagi tersedia.',
+  'Back to {0}': 'Kembali ke {0}',
+  'Open in new tab': 'Buka di tab baru',
 }
