@@ -264,7 +264,7 @@ export async function connectMcpConnectorHttp(
     return client
   } catch (error) {
     await client.close().catch(() => {})
-    // eslint-disable-next-line preserve-caught-error -- upstream causes may contain credentials
+    // Without its cause: that may contain credentials.
     throw connectionProblem(error, seen)
   }
 }

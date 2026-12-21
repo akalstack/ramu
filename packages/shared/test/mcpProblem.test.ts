@@ -87,7 +87,7 @@ it('has an Indonesian text for each sentence and state', () => {
   }
   for (const kind of KINDS)
     for (const change of [{}, { connector: jira }])
-      for (const refs of [{}, { 'mcp-oauth': 'r' }, { Authorization: 'r' }])
+      for (const refs of [{}, { 'mcp-oauth': 'r' }, { Authorization: 'r' }] as Record<string, string>[])
         mcpProblemView(
           entry({ status: kind === 'sign-in-required' ? kind : 'failed', problem: { kind }, ...change }, refs),
           note,

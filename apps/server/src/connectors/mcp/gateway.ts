@@ -138,7 +138,7 @@ export class ExternalMcpGateway {
       const result = await entry.client
         .listTools(cursor ? { cursor } : {}, { signal, timeout: 15_000 })
         .catch((error: unknown) => {
-          // eslint-disable-next-line preserve-caught-error -- upstream causes may contain credentials
+          // Without its cause: that may contain credentials.
           if (connection.transport.type !== 'http')
             throw new Error('Unable to read external tools. Check the connection.')
           let problem = connectionProblem(error)
