@@ -459,14 +459,16 @@ export function WorkThreads() {
     // Finished threads keep their one section in every arrangement, as the desktop lists them in recent mode too.
     const pushDone = (gap: number) => {
       if (done.length) {
-        const closed = collapsed.has(DONE_KEY)
+        const older = olderDone.reduce((sum, host) => sum + host.count, 0)
+        // A single done thread shows on its own, since a "1 done" row takes the same room and hides it.
+        const folds = done.length + older > 1
+        const closed = folds && collapsed.has(DONE_KEY)
         const all = expanded.has(DONE_KEY)
         const shown = closed ? [] : all ? done : done.slice(0, DONE_PAGE)
-        const older = olderDone.reduce((sum, host) => sum + host.count, 0)
         group(
           'done',
           [
-            { key: 'head', kind: 'done', count: done.length + older, closed } as HomeRow,
+            ...(folds ? [{ key: 'head', kind: 'done', count: done.length + older, closed } as HomeRow] : []),
             // Finished helpers sit under the finished thread that started them, as in the sections above.
             ...nestUnderParents(shown, threadKey, parentKey).map(
               ({ thread: chat, depth }) => ({ key: chat.id, kind: 'chat', chat, depth }) as HomeRow,

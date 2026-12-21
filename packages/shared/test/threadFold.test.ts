@@ -21,15 +21,33 @@ const ids = (tasks: Task[]) => tasks.map((entry) => entry.id)
 const done = (id: string, at: number) => task(id, { doneAt: at, lastActiveAt: at })
 
 describe('chatThreadList', () => {
-  it('lists live work and keeps done threads behind one row', () => {
+  it('lists live work and keeps multiple done threads behind one row', () => {
     const list = chatThreadList(
-      [done('old', 10), task('working', { status: 'running' }), task('question', { status: 'needs-input' })],
+      [
+        done('older', 5),
+        done('old', 10),
+        task('working', { status: 'running' }),
+        task('question', { status: 'needs-input' }),
+      ],
       rest,
     )
     expect(ids(list.live)).toEqual(['question', 'working'])
-    expect(list.doneCount).toBe(1)
+    expect(list.doneCount).toBe(2)
     expect(list.doneOpen).toBe(false)
     expect(list.done).toEqual([])
+  })
+
+  it('shows a single done thread directly instead of hiding it behind a 1 done row', () => {
+    const alone = chatThreadList([done('only', 10)], rest)
+    expect(alone.live).toEqual([])
+    expect(alone.doneCount).toBe(1)
+    expect(alone.doneOpen).toBe(true)
+    expect(ids(alone.done)).toEqual(['only'])
+    const withLive = chatThreadList([done('only', 10), task('working', { status: 'running' })], rest)
+    expect(ids(withLive.live)).toEqual(['working'])
+    expect(withLive.doneCount).toBe(1)
+    expect(withLive.doneOpen).toBe(true)
+    expect(ids(withLive.done)).toEqual(['only'])
   })
 
   it('shows a chat with only done threads as just its done row', () => {
@@ -140,7 +158,7 @@ describe('chatThreadsUnder', () => {
       ],
     })
     expect(list.doneCount).toBe(1)
-    expect(list.done).toEqual([])
+    expect(rows(list.done)).toEqual(['landed@1'])
     expect(list.count).toBe(9)
     expect(list.attention).toBe(true)
     expect(list.needing).toEqual(['question'])
@@ -230,6 +248,7 @@ describe('finished threads already opened', () => {
     const list = chatThreadList(threads, { ...rest, fresh: (entry) => entry.id === 'new' })
     expect(ids(list.live)).toEqual(['working', 'new'])
     expect(list.doneCount).toBe(1)
+    expect(ids(list.done)).toEqual(['seen'])
     expect(ids(chatThreadList(threads, { ...rest, doneOpen: true, fresh: () => false }).done)).toEqual(['new', 'seen'])
   })
 
@@ -250,6 +269,17 @@ describe('finished threads already opened', () => {
       expect(ids(list.live).includes('plain')).toBe(selected === 'plain')
       expect(list.doneCount).toBe(selected === 'plain' ? 1 : 2)
     }
+  })
+
+  it('keeps the only finished thread visible when unfocused instead of hiding it', () => {
+    const only = [finished('check', 50)]
+    const focused = chatThreadList(only, { ...rest, selected: 'check', fresh: () => false })
+    expect(ids(focused.live)).toEqual(['check'])
+    expect(focused.doneCount).toBe(0)
+    const unfocused = chatThreadList(only, { ...rest, selected: 'other', fresh: () => false })
+    expect(unfocused.doneCount).toBe(1)
+    expect(unfocused.doneOpen).toBe(true)
+    expect(ids(unfocused.done)).toEqual(['check'])
   })
 
   it('keep the thread on screen with the live work, so the done count counts only done threads', () => {

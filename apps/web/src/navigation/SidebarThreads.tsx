@@ -665,7 +665,8 @@ function ThreadRows({
       ? quiet('live-more', t('Show {0} more', { 0: list.liveHidden }), () => setMore(true))
       : list.liveFolds && quiet('live-less', t('Show less'), () => setMore(false)),
     // While filtering, the done matches list with the rest, so the row that folds them has nothing to do.
-    list.doneCount > 0 &&
+    // A single done thread shows on its own, since a "1 done" row takes the same room and hides it.
+    list.doneCount > 1 &&
       !filtering &&
       quiet('done', t('{0} done', { 0: list.doneCount }), () => setDoneOpen(!list.doneOpen), list.doneOpen),
     ...list.done.map((task) => thread(task, true)),
@@ -915,7 +916,7 @@ function ChatWithThreads({
               onClick={() => setAllOpen(!under.more?.open)}
             />
           )}
-          {under.doneCount > 0 && !filtering && (
+          {under.doneCount > 1 && !filtering && (
             <QuietRow
               underChat
               title={t('{0} done', { 0: under.doneCount })}
