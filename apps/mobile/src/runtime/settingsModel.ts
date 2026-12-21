@@ -18,7 +18,6 @@ import {
 } from '@ramu/shared/settingsMenu'
 import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
 import { PROVIDER_SWITCH_LABELS, TASK_SIZE_LABELS } from '@ramu/shared/startedThreads'
-import { countryChoices } from '@ramu/shared/countries'
 import { REPORTS_TOGETHER_CHOICES } from '@ramu/shared/reportGathering'
 import type { AgentProvider, ProviderSwitch, TaskSize } from '@ramu/shared/types'
 import {
@@ -783,25 +782,6 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           emptyLabel: 'Automatic',
           withId: true,
           when: { path: 'pullRequestReview.enabled', equals: true },
-        },
-      ],
-    },
-  ],
-  routines: [
-    {
-      title: 'Working days',
-      rows: [
-        {
-          kind: 'choice',
-          path: 'holidayCountry',
-          title: 'Holiday country',
-          help: 'Routines that run on working days skip this country’s public holidays.',
-          words: 'holiday public holidays country region working days weekday routine schedule skip',
-          // Named in English here: the phone may have no way to name a region in its own language.
-          options: [
-            { value: null, label: 'Automatic (from this computer’s region)' },
-            ...countryChoices('en').map(({ code, name }) => ({ value: code, label: name })),
-          ],
         },
       ],
     },

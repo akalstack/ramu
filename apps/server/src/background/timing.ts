@@ -2,10 +2,6 @@ import { DateTime } from 'luxon'
 import { z } from 'zod'
 import { MIN_TIMING_MINUTES, UNTIL_DONE_MS, type TimingRule } from '@ramu/shared/types'
 
-/** Whether a `yyyy-MM-dd` date is a public holiday where the person lives. */
-export type HolidayCheck = (date: string) => boolean
-const noHolidays: HolidayCheck = () => false
-
 const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
 const weekday = z.number().int().min(1).max(7)
 const instant = z
@@ -50,6 +46,7 @@ export const timingRuleSchema = z
     lastWorkingDay: z.boolean().optional(),
     months: z.array(z.number().int().min(1).max(12)).max(12).optional(),
     workingDays: z.boolean().optional(),
+    // Older routines and agents still send this; it is accepted and ignored.
     skipHolidays: z.boolean().optional(),
     exceptWeekdays: z.array(weekday).max(7).optional(),
     exceptDates: z
@@ -90,24 +87,21 @@ function at(day: DateTime, time: string): DateTime {
   return candidate
 }
 const isWeekend = (day: DateTime) => day.weekday > 5
-function lastWorkingDayOf(day: DateTime, holiday: HolidayCheck, skipHolidays: boolean): number {
+function lastWorkingDayOf(day: DateTime): number {
   let last = day.endOf('month').startOf('day')
-  while (isWeekend(last) || (skipHolidays && holiday(isoDate(last)))) last = last.minus({ days: 1 })
+  while (isWeekend(last)) last = last.minus({ days: 1 })
   return last.day
 }
 
-/** Whether a day passes the rule's filters that apply to every unit: working days, holidays and exceptions. */
-/** "Every working day" skips public holidays too, unless the rule says otherwise. */
-const skipsHolidays = (rule: TimingRule) => rule.skipHolidays ?? Boolean(rule.workingDays)
-function dayAllowed(rule: TimingRule, day: DateTime, holiday: HolidayCheck): boolean {
+/** Whether a day passes the rule's filters that apply to every unit: working days and exceptions. */
+function dayAllowed(rule: TimingRule, day: DateTime): boolean {
   if (rule.workingDays && isWeekend(day)) return false
-  if (skipsHolidays(rule) && holiday(isoDate(day))) return false
   if (rule.exceptWeekdays?.includes(day.weekday)) return false
   if (rule.exceptDates?.includes(isoDate(day))) return false
   return true
 }
 
-function monthDayMatches(rule: TimingRule, day: DateTime, start: DateTime, holiday: HolidayCheck): boolean {
+function monthDayMatches(rule: TimingRule, day: DateTime, start: DateTime): boolean {
   const named = rule.monthDays?.length || rule.nthWeekdays?.length || rule.lastWorkingDay
   if (!named) return day.day === start.day
   if (rule.monthDays?.some((d) => d === day.day || (d === -1 && day.day === day.daysInMonth))) return true
@@ -118,12 +112,12 @@ function monthDayMatches(rule: TimingRule, day: DateTime, start: DateTime, holid
     )
   )
     return true
-  return Boolean(rule.lastWorkingDay && day.day === lastWorkingDayOf(day, holiday, skipsHolidays(rule)))
+  return Boolean(rule.lastWorkingDay && day.day === lastWorkingDayOf(day))
 }
 
 /** Whether a calendar day (day, week, month or year repeats) is one the rule fires on. */
-function dayMatches(rule: TimingRule, day: DateTime, start: DateTime, holiday: HolidayCheck): boolean {
-  if (!dayAllowed(rule, day, holiday)) return false
+function dayMatches(rule: TimingRule, day: DateTime, start: DateTime): boolean {
+  if (!dayAllowed(rule, day)) return false
   const { unit, count } = rule.every
   if (unit === 'day') return Math.round(day.diff(start, 'days').days) % count === 0
   if (unit === 'week') {
@@ -135,11 +129,11 @@ function dayMatches(rule: TimingRule, day: DateTime, start: DateTime, holiday: H
   if (unit === 'month') {
     if (months % count !== 0) return false
     if (rule.months?.length && !rule.months.includes(day.month)) return false
-    return monthDayMatches(rule, day, start, holiday)
+    return monthDayMatches(rule, day, start)
   }
   if ((day.year - start.year) % count !== 0) return false
   if (!(rule.months?.length ? rule.months : [start.month]).includes(day.month)) return false
-  return monthDayMatches(rule, day, start, holiday)
+  return monthDayMatches(rule, day, start)
 }
 
 function timesOn(rule: TimingRule, day: DateTime): string[] {
@@ -155,7 +149,7 @@ function endOf(rule: TimingRule, startMs: number): number {
 }
 
 /** The next time strictly after `after`, ignoring `limit`. */
-function nextRaw(rule: TimingRule, zone: string, after: number, holiday: HolidayCheck): number | null {
+function nextRaw(rule: TimingRule, zone: string, after: number): number | null {
   const startAt = DateTime.fromISO(rule.start, { setZone: true }).setZone(zone)
   const startMs = startAt.toMillis()
   const end = endOf(rule, startMs)
@@ -163,12 +157,12 @@ function nextRaw(rule: TimingRule, zone: string, after: number, holiday: Holiday
   if (unit === 'minute' || unit === 'hour') {
     const step = count * (unit === 'minute' ? 60_000 : 3_600_000)
     let k = Math.max(0, Math.floor((after - startMs) / step) + 1)
-    // Skipped days (weekends, holidays, exceptions) are walked over a step at a time, bounded like the calendar search.
+    // Skipped days (weekends, exceptions) are walked over a step at a time, bounded like the calendar search.
     for (let tries = 0; tries < 200_000; tries++, k++) {
       const candidate = startMs + k * step
       if (candidate > end) return null
       if (candidate <= after) continue
-      if (dayAllowed(rule, DateTime.fromMillis(candidate, { zone }), holiday)) return candidate
+      if (dayAllowed(rule, DateTime.fromMillis(candidate, { zone }))) return candidate
     }
     return null
   }
@@ -176,7 +170,7 @@ function nextRaw(rule: TimingRule, zone: string, after: number, holiday: Holiday
   const from = DateTime.fromMillis(Math.max(after, startMs - 1), { zone }).startOf('day')
   for (let offset = 0; offset < SEARCH_DAYS; offset++) {
     const day = from.plus({ days: offset })
-    if (!dayMatches(rule, day, start, holiday)) continue
+    if (!dayMatches(rule, day, start)) continue
     for (const time of timesOn(rule, day)) {
       const candidate = at(day, time).toMillis()
       if (candidate > end) return null
@@ -190,18 +184,13 @@ function nextRaw(rule: TimingRule, zone: string, after: number, holiday: Holiday
  * The rule's next time strictly after `after`, or null when it has ended. Calendar repeats keep wall-clock time in
  * `zone` across DST; a `limit` counts every time from the rule's start.
  */
-export function nextTiming(
-  rule: TimingRule,
-  zone: string,
-  after: number,
-  holiday: HolidayCheck = noHolidays,
-): number | null {
-  const next = nextRaw(rule, zone, after, holiday)
+export function nextTiming(rule: TimingRule, zone: string, after: number): number | null {
+  const next = nextRaw(rule, zone, after)
   if (next === null || !rule.limit) return next
   let seen = 0,
     cursor = DateTime.fromISO(rule.start).toMillis() - 1
   while (seen < rule.limit) {
-    const at = nextRaw(rule, zone, cursor, holiday)
+    const at = nextRaw(rule, zone, cursor)
     if (at === null) return null
     if (at >= next) return next
     seen++
@@ -211,16 +200,10 @@ export function nextTiming(
 }
 
 /** The next `count` times after `after`, for saying a rule back with its next times. */
-export function upcomingTimings(
-  rule: TimingRule,
-  zone: string,
-  after: number,
-  count = 3,
-  holiday: HolidayCheck = noHolidays,
-): number[] {
+export function upcomingTimings(rule: TimingRule, zone: string, after: number, count = 3): number[] {
   const result: number[] = []
   for (let i = 0; i < count; i++) {
-    const at = nextTiming(rule, zone, after, holiday)
+    const at = nextTiming(rule, zone, after)
     if (at === null) break
     result.push(at)
     after = at
@@ -236,9 +219,8 @@ export function nextTimingEvent(
   rule: TimingRule,
   zone: string,
   after: number,
-  holiday: HolidayCheck = noHolidays,
 ): { at: number; occurrence: number; headsUp: number | null } | null {
-  const next = nextTiming(rule, zone, after, holiday)
+  const next = nextTiming(rule, zone, after)
   if (next === null) return null
   let best: { at: number; occurrence: number; headsUp: number | null } = { at: next, occurrence: next, headsUp: null }
   const offsets = rule.headsUp ?? []
@@ -251,7 +233,7 @@ export function nextTimingEvent(
       const notice = occurrence - minutes * 60_000
       if (notice > after && notice < best.at) best = { at: notice, occurrence, headsUp: minutes }
     }
-    occurrence = nextTiming(rule, zone, occurrence, holiday)
+    occurrence = nextTiming(rule, zone, occurrence)
   }
   return best
 }

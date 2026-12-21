@@ -98,7 +98,6 @@ export const SEARCH_CASES: SearchCase[] = [
   id('pintasan', 'Keyboard shortcuts'),
   id('mata uang', 'Currency'),
   id('notifikasi', 'Also notify me when threads finish', ...QUIET, 'Reach me on'),
-  id('hari libur', 'Holiday country'),
   id('panggilan', 'Preferred nickname'),
   // Page names
   q('notifications', 'Also notify me when threads finish', ...QUIET, 'Reach me on'),

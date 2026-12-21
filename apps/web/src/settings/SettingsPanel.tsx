@@ -63,7 +63,6 @@ import { AgentSetup, type SetupView } from './AgentSetup'
 import { openToolSettings, toolPageOf } from '../connectors/openToolSettings'
 import { ChannelsSection } from '../connectors/ChannelsSection'
 import { settingsLinkSection } from '@ramu/shared/settingsCatalog'
-import { RoutineSettings } from './RoutineSettings'
 import { IdentitySettings } from './Identities'
 import { AccountSettings } from './AccountSettings'
 import { AboutSettings } from './AboutSettings'
@@ -491,7 +490,6 @@ export function SettingsPanel({
                     />
                   )}
                   {page === 'chat-apps' && <ChannelsSection draft={draftProps} />}
-                  {page === 'routines' && <RoutineSettings draft={appDraft} onChange={setAppDraft} />}
                   {page === 'notifications' && <NotificationSettings {...draftProps} />}
                   {page === 'identities' && <IdentitySettings />}
                   {page === 'system' && <SystemSettings {...draftProps} />}
