@@ -546,6 +546,8 @@ export interface PluginListing {
   /** Why it can't be installed, such as a missing signing key. */
   refusal: string | null
   installed: boolean
+  /** The commit Install would review: the index's own, or the one its entry pins. Absent on older hosts. */
+  commit?: string | null
 }
 
 /** One install or update waiting for the person's decision, with everything the permission screen shows. */
@@ -597,7 +599,8 @@ export interface InstalledPlugin {
   updatedAt: number
   permissions: PluginPermissions
   parts: {
-    connectors: { id: string; name: string; label: string }[]
+    /** `skills` and `servers` are what the connector itself added, by name; absent on older hosts. */
+    connectors: { id: string; name: string; label: string; skills?: string[]; servers?: string[] }[]
     skills: { id: string; name: string }[]
     mcp: { id: string; name: string }[]
     routines: { id: string; name: string; description: string }[]

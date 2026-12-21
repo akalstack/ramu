@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Alert, View } from 'react-native'
 import { displayName } from '@ramu/shared/browseCatalog'
 import { claudeCodeAvailability, type ClaudeCodeInstalledPlugin } from '@ramu/shared/claudeCodePlugins'
-import type { PluginReview } from '@ramu/shared/plugins'
+import { shareAsk, type ReviewAsk } from '@ramu/shared/pluginReviews'
 import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
 import { useSay } from '../i18n'
 import { messageOf } from '../runtime/customize'
@@ -30,12 +30,15 @@ export function ClaudeCodeDetailBody({
   plugin,
   canAdminister,
   onReview,
+  onRemove,
   onChanged,
 }: {
   hostId: string
   plugin: ClaudeCodeInstalledPlugin
   canAdminister: boolean
-  onReview: (review: PluginReview) => void
+  onReview: (ask: ReviewAsk) => void
+  /** The confirmation that names what removing it takes out; absent where it cannot be removed. */
+  onRemove: (() => void) | undefined
   onChanged: () => void
 }) {
   const say = useSay()
@@ -174,20 +177,18 @@ export function ClaudeCodeDetailBody({
             <Button
               size="lg"
               title={mirror ? say('Review update') : say('Use on other providers')}
-              busy={busy}
-              onPress={() =>
-                act(
-                  () => store.invoke(hostId, 'claudePlugins.review', plugin.id).then(onReview),
-                  () => {},
-                )
-              }
+              disabled={busy}
+              onPress={() => onReview(shareAsk(plugin))}
             />
           ) : null}
         </View>
       ) : null}
-      {mirror && canAdminister ? (
+      {canAdminister && (mirror || onRemove) ? (
         <SheetGroup>
-          <SheetOption title={say('Stop using on other providers')} danger disabled={busy} onPress={stop} />
+          {mirror ? (
+            <SheetOption title={say('Stop using on other providers')} danger disabled={busy} onPress={stop} />
+          ) : null}
+          {onRemove ? <SheetOption title={say('Remove')} danger disabled={busy} onPress={onRemove} /> : null}
         </SheetGroup>
       ) : null}
     </View>

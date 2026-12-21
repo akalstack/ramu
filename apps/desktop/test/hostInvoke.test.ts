@@ -129,6 +129,7 @@ describe('isHostInvokeAllowed', () => {
       'plugins.review',
       'plugins.confirm',
       'plugins.uninstall',
+      'claudePlugins.remove',
       'plugins.turnOn',
     ])
       expect(isHostInvokeAllowed(method), method).toBe(true)

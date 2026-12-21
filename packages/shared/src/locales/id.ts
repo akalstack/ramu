@@ -11528,8 +11528,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Plugins Claude Code has on this host. Adding one runs the claude command shown, only when you click.':
     'Plugin yang dimiliki Claude Code di host ini. Menambahkan plugin menjalankan perintah claude yang ditampilkan, hanya saat Anda mengklik.',
   'Runs on this host:': 'Dijalankan di host ini:',
-  'Add marketplace': 'Tambah marketplace',
-  'Ramu plugins for Claude Code': 'Plugin Ramu untuk Claude Code',
+  'Reading its permissions…': 'Membaca izinnya…',
+  'You can continue once its permissions are shown.': 'Anda bisa melanjutkan setelah izinnya ditampilkan.',
   'Add it to give Codex, OpenCode, Cursor and Antigravity its skills and MCP servers.': 'Tambahkan agar Codex, OpenCode, Cursor, dan Antigravity mendapat skill dan server MCP-nya.',
   'Claude Code and other providers use the same files.': 'Claude Code dan provider lain memakai file yang sama.',
   'Claude Code keeps its own copy. These providers get the skills and servers above: {0}.': 'Claude Code tetap memakai salinannya sendiri. Provider ini mendapat skill dan server di atas: {0}.',
@@ -11567,8 +11567,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'It adds nothing Ramu runs.': 'Plugin ini tidak menambahkan apa pun yang dijalankan Ramu.',
   'It asks for more than before; review what changes.':
     'Plugin ini meminta lebih banyak dari sebelumnya; tinjau apa yang berubah.',
-  'Its connectors, skills, MCP servers and routine templates are removed, with the keys it saved.':
-    'Konektor, skill, server MCP, dan template rutinnya dihapus, beserta kunci yang disimpannya.',
   'Its tools still ask before they run, as any connector or server does, until you let them.':
     'Alatnya tetap bertanya sebelum berjalan, seperti konektor atau server lain, sampai Anda mengizinkannya.',
   'Listed but not reviewed. Read what it adds before you install it.':
@@ -11617,8 +11615,16 @@ export const indonesian: Readonly<Record<string, string>> = {
   Templates: 'Template',
   'This project has {0}.': 'Proyek ini punya {0}.',
   'This update lets it do more': 'Pembaruan ini mengizinkannya melakukan lebih banyak',
-  Uninstall: 'Copot',
-  'Uninstall {name}?': 'Copot {name}?',
+  'Actions for {name}': 'Tindakan untuk {name}',
+  '{name} cannot be removed here': '{name} tidak dapat dihapus di sini',
+  'From Claude Code': 'Dari Claude Code',
+  'From other providers': 'Dari provider lain',
+  'The keys and sign-ins saved for it are deleted.': 'Kunci dan login yang disimpan untuknya dihapus.',
+  'Your organisation added it to Claude Code, so it stays there.':
+    'Organisasi Anda menambahkannya ke Claude Code, jadi plugin ini tetap ada di sana.',
+  'It stays in Claude Code for these projects. To remove it from one, run its command in that folder.':
+    'Plugin ini tetap ada di Claude Code untuk proyek berikut. Untuk menghapusnya dari salah satunya, jalankan perintahnya di folder itu.',
+  'Running threads lose it at their next turn.': 'Thread yang berjalan kehilangan plugin ini pada giliran berikutnya.',
   'Update by itself': 'Perbarui sendiri',
   'Use in projects': 'Gunakan di proyek',
   'Version {0} is ready': 'Versi {0} sudah siap',

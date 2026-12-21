@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View } from 'react-native'
 import {
   BROWSE_KIND_LABEL,
@@ -18,8 +18,16 @@ import {
   type InstalledPlugin,
   type PluginCategory,
   type PluginListing,
-  type PluginReview,
 } from '@ramu/shared/plugins'
+import { claudeCodeRows, type ClaudeCodeInstalledPlugin, type ClaudeCodePlugins } from '@ramu/shared/claudeCodePlugins'
+import {
+  claudeCodePluginRemoval,
+  claudeCodeWithout,
+  listingsWithout,
+  pluginRemoval,
+  type PluginRemoval,
+} from '@ramu/shared/pluginRemoval'
+import { installAsk, PluginReviews, type ReviewAsk } from '@ramu/shared/pluginReviews'
 import type { DirectorySkill, ManagedSkill, Project, SkillInstallPreview } from '@ramu/shared/types'
 import { X } from '../icons'
 import { useSay } from '../i18n'
@@ -29,6 +37,7 @@ import { font, space } from '../theme'
 import { BottomSearch } from './BottomSearch'
 import { ExtensionIcon, EXTENSION_ROW_DIVIDER } from './ExtensionIcon'
 import { LoadingLine } from './LoadingLine'
+import { PluginRemoveBody, PluginRowMenu, removalTitle } from './PluginRemoveSheet'
 import { PluginDetailBody, PluginListingBody, PluginReviewBody } from './PluginSheets'
 import { ActionError } from './Screen'
 import { RowLabel } from './SettingRows'
@@ -36,7 +45,7 @@ import { SheetGroup, SheetOption } from './SheetOptions'
 import { SkillInstallSheet } from './SkillInstallSheet'
 import { TrustPill } from './TrustPill'
 import { ClaudeCodeRows } from './ClaudeCodeRows'
-import { Button, Card, Chip, Divider, IconButton, Pill, Row, RowAction, SectionLabel, Sheet, T } from './ui'
+import { Button, Card, Chip, Divider, IconButton, Pill, Row, RowAction, SectionLabel, Sheet, T, tap } from './ui'
 import { saysChanged } from '../runtime/hostSubscription'
 
 /** Where Browse sends the person for what another part of Customize adds or changes. */
@@ -46,9 +55,13 @@ export type CustomizeAsk =
 type Suggestion = PluginListing & { file: string; projectId: string; projectName: string }
 type Open =
   | { kind: 'category' }
-  | { kind: 'review'; review: PluginReview }
+  | { kind: 'review'; ask: ReviewAsk }
   | { kind: 'plugin'; id: string }
   | { kind: 'listing'; name: string }
+  /** A long-pressed row's actions. */
+  | { kind: 'menu'; name: string; details: () => void; removal: PluginRemoval }
+  /** `back` is what the sheet showed before, for Cancel. */
+  | { kind: 'remove'; removal: PluginRemoval; back: Open | null }
 
 /** What another part of Customize answers for Browse: the thing to open, or one to add. */
 export type CustomizeRequest = { ask: CustomizeAsk | null; onTaken: () => void }
@@ -72,6 +85,8 @@ export function CatalogRow({
   trust,
   muted,
   onPress,
+  onPressIn,
+  onMenu,
   action,
 }: {
   name: string
@@ -81,11 +96,29 @@ export function CatalogRow({
   trust?: PluginListing['trust']
   muted?: boolean
   onPress?: () => void
+  onPressIn?: () => void
+  /** What else can be done with it, opened by a long press. */
+  onMenu?: () => void
   action?: React.ReactNode
 }) {
+  const say = useSay()
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', paddingRight: action ? space.l : 0 }}>
-      <Row style={{ flex: 1, paddingVertical: space.m, opacity: muted ? 0.6 : 1 }} onPress={onPress}>
+      <Row
+        style={{ flex: 1, paddingVertical: space.m, opacity: muted ? 0.6 : 1 }}
+        onPress={onPress}
+        onPressIn={onPressIn}
+        onLongPress={
+          onMenu &&
+          (() => {
+            tap()
+            onMenu()
+          })
+        }
+        delayLongPress={350}
+        accessibilityActions={onMenu ? [{ name: 'menu', label: say('More actions') }] : undefined}
+        onAccessibilityAction={onMenu}
+      >
         <ExtensionIcon name={name} />
         <View style={{ flex: 1, gap: 3 }}>
           <T numberOfLines={1}>{title}</T>
@@ -126,7 +159,7 @@ export function Rows({ children }: { children: React.ReactNode[] }) {
 
 /**
  * Customize → Browse on the phone, as on the desktop: one catalogue of plugins, connectors, MCP servers and skills with
- * one search, kinds and categories. Plugins install, update and uninstall here through their permission screen; a
+ * one search, kinds and categories. Plugins install, update and are removed here through their permission screen; a
  * connector or server opens its own part of Customize, so each thing is added the one way it always is.
  */
 export function PluginBrowse({
@@ -157,12 +190,23 @@ export function PluginBrowse({
   const [ownSkills, setOwnSkills] = useState<ManagedSkill[]>([])
   const [projects, setProjects] = useState<Project[]>([])
   const [suggestions, setSuggestions] = useState<Suggestion[]>([])
+  /** Claude Code's own plugins; undefined until they are read, null where there are none to read. */
+  const [claude, setClaude] = useState<ClaudeCodePlugins | null | undefined>(undefined)
   const [open, setOpen] = useState<Open | null>(null)
   const [preview, setPreview] = useState<SkillInstallPreview | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState('')
   const runtime = useRef(store)
   runtime.current = store
+  const reviews = useMemo(
+    () =>
+      new PluginReviews({
+        read: (ask) => runtime.current.invoke(hostId, ask.method, ask.target),
+        drop: (id) => void runtime.current.invoke(hostId, 'plugins.cancel', id).catch(() => {}),
+      }),
+    [hostId],
+  )
+  useEffect(() => () => reviews.clear(), [reviews])
   const fail = (reason: unknown) => setError(messageOf(reason))
   const load = useCallback(
     (fresh = false) => {
@@ -172,6 +216,10 @@ export function PluginBrowse({
         setError(messageOf(reason))
       })
       void invoke(hostId, 'plugins.installed').then(setInstalled, () => {})
+      void invoke(hostId, 'claudePlugins.list').then(
+        (state) => setClaude(state.available ? state : null),
+        () => setClaude(null),
+      )
       void invoke(hostId, 'connectors.available').then(setConnectors, () => {})
       void invoke(hostId, 'connectors.list').then(setAdded, () => {})
       void invoke(hostId, 'mcpConnectors.status').then(
@@ -242,27 +290,17 @@ export function PluginBrowse({
   })
   const shown = filterBrowse(items, { query, kind, category })
   const counts = browseCounts(items, { query, category })
-  const startInstall = (name: string) => {
-    if (busy) return
-    setBusy(`plugin:${name}`)
-    setError('')
-    void store.invoke(hostId, 'plugins.review', name).then(
-      (review) => {
-        setBusy(null)
-        setOpen({ kind: 'review', review })
-      },
-      (reason: unknown) => {
-        setBusy(null)
-        fail(reason)
-      },
-    )
-  }
   const openPlugin = (name: string) => {
     const have = installed.find((entry) => entry.name === name)
     if (have) return setOpen({ kind: 'plugin', id: have.id })
     const listing = listings?.find((entry) => entry.name === name)
-    if (canAdminister && !listing?.refusal) startInstall(name)
+    if (canAdminister && !listing?.refusal) setOpen({ kind: 'review', ask: installAsk(name, listing) })
     else if (listing) setOpen({ kind: 'listing', name })
+  }
+  /** Reads a plugin's permissions as the finger goes down, before the tap opens them. */
+  const ahead = (name: string) => {
+    const listing = listings?.find((entry) => entry.name === name)
+    if (canAdminister && listing && !listing.installed && !listing.refusal) reviews.ahead(installAsk(name, listing))
   }
   const stageSkill = (item: BrowseItem) => {
     if (busy || !item.source) return
@@ -289,9 +327,15 @@ export function PluginBrowse({
     const may = item.kind === 'skill' ? canWriteSkills : canAdminister
     const press = openItem(item)
     if (!may || !press || item.refusal) return undefined
-    const working = busy === (item.kind === 'plugin' ? `plugin:${item.name}` : item.key)
+    const working = busy === item.key
     const label = item.kind === 'connector' ? say('Sign in') : item.kind === 'mcp' ? say('Add') : say('Install')
-    return <RowAction label={working ? say('Reading…') : label} onPress={press} />
+    return (
+      <RowAction
+        label={working ? say('Reading…') : label}
+        onPress={press}
+        onPressIn={item.kind === 'plugin' ? () => ahead(item.name) : undefined}
+      />
+    )
   }
   const dismiss = (entry: Suggestion) => {
     setSuggestions((list) => list.filter((other) => other !== entry))
@@ -312,23 +356,71 @@ export function PluginBrowse({
       },
     )
   }
-  const close = () => {
-    // A review left without deciding drops what the host fetched for it.
-    if (open?.kind === 'review') void store.invoke(hostId, 'plugins.cancel', open.review.id).catch(() => {})
-    setOpen(null)
+  const close = () => setOpen(null)
+  const names = listings?.map((entry) => entry.name) ?? null
+  const claudeRows = claude ? claudeCodeRows(claude, names) : null
+  // A Claude Code plugin added for other providers is managed from the Claude Code rows, not listed twice. One those
+  // rows do not show, because Claude Code lost it or signed out, is managed here.
+  const mine = installed.filter(
+    (entry) =>
+      !entry.claudeCodeId ||
+      (claude !== undefined && !claudeRows?.installed.some((plugin) => plugin.id === entry.claudeCodeId)),
+  )
+  // A search answers from the catalogue, so only what the catalogue no longer lists is added to its results.
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  const mineShown = query
+    ? mine.filter(
+        (entry) =>
+          !names?.includes(entry.name) &&
+          words.every((word) => `${entry.name} ${entry.description}`.toLowerCase().includes(word)),
+      )
+    : mine
+  /** A Claude Code plugin behind a copy goes with it, since nothing else here can remove it. */
+  const removalOf = (plugin: InstalledPlugin) => {
+    const behind = claudeRows?.behind.find((entry) => entry.id === plugin.claudeCodeId)
+    return (behind && claudeCodePluginRemoval(behind, plugin)) ?? pluginRemoval(plugin)
   }
-  // A Claude Code plugin added for other providers is managed from the Claude Code rows, not listed twice.
-  const mine = installed.filter((entry) => !entry.claudeCodeId)
+  const installedMenu = (plugin: InstalledPlugin) =>
+    canAdminister
+      ? () =>
+          setOpen({
+            kind: 'menu',
+            name: plugin.name,
+            details: () => setOpen({ kind: 'plugin', id: plugin.id }),
+            removal: removalOf(plugin),
+          })
+      : undefined
+  const catalogueMenu = (item: BrowseItem) => {
+    if (item.kind !== 'plugin' || !canAdminister) return undefined
+    const have = installed.find((entry) => entry.name === item.name)
+    if (have) return installedMenu(have)
+    const behind: ClaudeCodeInstalledPlugin | undefined = claudeRows?.behind.find((entry) => entry.name === item.name)
+    const removal = behind && claudeCodePluginRemoval(behind, null)
+    return removal
+      ? () => setOpen({ kind: 'menu', name: item.name, details: () => openPlugin(item.name), removal })
+      : undefined
+  }
+  const removed = (done: PluginRemoval) => {
+    setInstalled((list) =>
+      list.filter((entry) => entry.id !== done.target && (!entry.claudeCodeId || entry.claudeCodeId !== done.target)),
+    )
+    if (done.method === 'plugins.uninstall' || done.ramu.length) setListings((list) => listingsWithout(list, done.name))
+    if (done.claudeCode) setClaude((state) => state && claudeCodeWithout(state, done))
+    setOpen(null)
+    load()
+  }
   const openInstalled = open?.kind === 'plugin' ? installed.find((entry) => entry.id === open.id) : undefined
   const openListing = open?.kind === 'listing' ? listings?.find((entry) => entry.name === open.name) : undefined
   const title =
     open?.kind === 'category'
       ? say('Category')
       : open?.kind === 'review'
-        ? open.review.update
-          ? say('Update {name}', { name: displayName(open.review.name) })
-          : say('Install {name}', { name: displayName(open.review.name) })
-        : displayName(openInstalled?.name ?? openListing?.name ?? '')
+        ? open.ask.kind === 'update'
+          ? say('Update {name}', { name: displayName(open.ask.name) })
+          : say('Install {name}', { name: displayName(open.ask.name) })
+        : open?.kind === 'remove'
+          ? removalTitle(open.removal, say)
+          : displayName((open?.kind === 'menu' ? open.name : openInstalled?.name) ?? openListing?.name ?? '')
   const filter = <T,>(set: (value: T) => void, value: T) => {
     set(value)
     setLimit(PAGE)
@@ -386,6 +478,7 @@ export function PluginBrowse({
                 description={say('{project} has {file}', { project: entry.projectName, file: entry.file })}
                 trust={entry.trust}
                 onPress={() => openPlugin(entry.name)}
+                onPressIn={() => ahead(entry.name)}
                 action={
                   <IconButton
                     icon={X}
@@ -398,11 +491,11 @@ export function PluginBrowse({
           </Rows>
         </>
       ) : null}
-      {mine.length && !query && (kind === 'all' || kind === 'plugin') ? (
+      {mineShown.length && (kind === 'all' || kind === 'plugin') ? (
         <>
           <SectionLabel>{say('Installed plugins')}</SectionLabel>
           <Rows>
-            {mine.map((entry) => (
+            {mineShown.map((entry) => (
               <CatalogRow
                 key={entry.id}
                 name={entry.name}
@@ -412,13 +505,24 @@ export function PluginBrowse({
                 trust={entry.trust}
                 muted={!entry.enabled}
                 onPress={() => setOpen({ kind: 'plugin', id: entry.id })}
+                onMenu={installedMenu(entry)}
               />
             ))}
           </Rows>
         </>
       ) : null}
-      {kind === 'all' || kind === 'plugin' ? (
-        <ClaudeCodeRows hostId={hostId} canAdminister={canAdminister} query={query} />
+      {claude && (kind === 'all' || kind === 'plugin') ? (
+        <ClaudeCodeRows
+          hostId={hostId}
+          state={claude}
+          copies={installed}
+          canAdminister={canAdminister}
+          query={query}
+          ramu={names}
+          reviews={reviews}
+          onRemoved={removed}
+          load={load}
+        />
       ) : null}
       <SectionLabel>{query ? say('Results') : say('Catalogue')}</SectionLabel>
       {listings === null ? (
@@ -441,6 +545,8 @@ export function PluginBrowse({
               trust={item.trust}
               muted={!!item.refusal}
               onPress={openItem(item)}
+              onMenu={catalogueMenu(item)}
+              onPressIn={item.kind === 'plugin' ? () => ahead(item.name) : undefined}
               action={action(item)}
             />
           ))}
@@ -468,15 +574,28 @@ export function PluginBrowse({
           </SheetGroup>
         ) : open?.kind === 'review' ? (
           <PluginReviewBody
-            key={open.review.id}
+            key={open.ask.key}
             hostId={hostId}
-            review={open.review}
+            ask={open.ask}
+            reviews={reviews}
             onDone={(plugin) => {
               setSuggestions((list) => list.filter((entry) => entry.name !== plugin.name))
               setInstalled((list) => [...list.filter((entry) => entry.id !== plugin.id), plugin])
               setOpen({ kind: 'plugin', id: plugin.id })
               load()
             }}
+          />
+        ) : open?.kind === 'menu' ? (
+          <PluginRowMenu
+            onDetails={open.details}
+            onRemove={() => setOpen({ kind: 'remove', removal: open.removal, back: null })}
+          />
+        ) : open?.kind === 'remove' ? (
+          <PluginRemoveBody
+            hostId={hostId}
+            removal={open.removal}
+            onDone={() => removed(open.removal)}
+            onCancel={() => setOpen(open.back)}
           />
         ) : openInstalled ? (
           <PluginDetailBody
@@ -485,10 +604,16 @@ export function PluginBrowse({
             plugin={openInstalled}
             projects={projects}
             canAdminister={canAdminister}
-            onReview={(review) => setOpen({ kind: 'review', review })}
+            onReview={(ask) => setOpen({ kind: 'review', ask })}
+            onRemove={() =>
+              setOpen({
+                kind: 'remove',
+                removal: removalOf(openInstalled),
+                back: { kind: 'plugin', id: openInstalled.id },
+              })
+            }
             onChanged={(plugin) => {
-              if (plugin) setInstalled((list) => list.map((entry) => (entry.id === plugin.id ? plugin : entry)))
-              else setOpen(null)
+              setInstalled((list) => list.map((entry) => (entry.id === plugin.id ? plugin : entry)))
               load()
             }}
           />
