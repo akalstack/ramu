@@ -282,3 +282,25 @@ it("offers Don't report back only on a report from a thread that still reports h
   ui.tasks = [sidebar({ followedBy: [{ taskId: 'chat', title: 'Chat' }] })]
   expect(draw('chat')).toContain(menu)
 })
+
+it('names an open pull request once, with the commit on its line, and offers Merge only when it can merge now', () => {
+  const pullRequest = (stage: string, checks: string) =>
+    ({
+      repoId: 'r',
+      number: 251,
+      title: 'Change',
+      url: 'https://github.com/o/r/pull/251',
+      state: 'open',
+      draft: false,
+      stage,
+      checks,
+    }) as never
+  ui.tasks = [sidebar({ pullRequest: pullRequest('checks-pending', 'pending') })]
+  const running = render({ ...finished, delivery: 'pull-request' })
+  expect(running).not.toContain('In a pull request')
+  expect(running).toMatch(/data-report-pull-request="">.*Checks running.*4d7899f/)
+  expect(running).not.toContain('data-report-merge')
+  ui.tasks = [sidebar({ pullRequest: pullRequest('ready', 'success') })]
+  expect(render({ ...finished, delivery: 'pull-request' })).toContain('data-report-merge')
+  expect(running).not.toMatch(/bg-accent|accent-wash|inset_2px/)
+})

@@ -209,14 +209,13 @@ export function reportState(report: Report, live?: ReportLive | null): ReportSta
 }
 
 /**
- * The wash a report card takes, so one whose thread still goes or owes an answer never reads like a finished one; null
- * once it has settled.
+ * Whether the card's thread still goes or owes an answer, so its title reads at full strength and a settled one's reads
+ * muted; the card's background is the same either way.
  */
-export function reportWash(state: ReportState, live?: ReportLive | null): 'accent' | 'need' | null {
-  if (state === 'needs-you') return 'need'
-  if (state === 'working') return 'accent'
+export function reportOngoing(state: ReportState, live?: ReportLive | null): boolean {
+  if (state === 'needs-you' || state === 'working') return true
   const now = live?.lifecycle.state
-  return state === 'waiting' && (now === 'waiting' || now === 'queued') ? 'accent' : null
+  return state === 'waiting' && (now === 'waiting' || now === 'queued')
 }
 
 /**
@@ -300,7 +299,7 @@ export interface ReportPullRequest {
   /** Its checks and stage, as English translation keys. */
   status: string[]
   tone: ReportTone
-  /** Whether the card offers Merge; the merge form itself says what still blocks it. */
+  /** Whether the card offers Merge: only once the pull request can merge now, never while checks run or fail. */
   merge: boolean
   /** It cannot merge yet, so the form starts on leaving it to merge once it can. */
   whenReady: boolean
@@ -323,7 +322,7 @@ export function reportPullRequests(thread: { pullRequest?: TaskPullRequest | nul
         url: pr.url,
         status: checks && checks !== stage ? [checks, stage] : [stage],
         tone: pr.stage === 'ready' ? 'good' : pr.stage === 'conflicts' || pr.checks === 'failure' ? 'bad' : 'muted',
-        merge: !pr.draft && pr.stage !== 'conflicts',
+        merge: pr.stage === 'ready',
         whenReady: pr.stage === 'checks-pending' || pr.stage === 'checks-failing',
       }
     })

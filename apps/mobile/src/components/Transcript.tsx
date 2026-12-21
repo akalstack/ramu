@@ -20,7 +20,7 @@ import {
   REPORT_GLYPHS,
   REPORT_STATES,
   reportStateLabel,
-  reportWash,
+  reportOngoing,
   reportAsk,
   reportCommit,
   reportDelivery,
@@ -1931,9 +1931,12 @@ function ThreadReportCard({
   const mergeable = viewOnly ? [] : prs.filter((pr) => pr.merge)
   const stateKey = reportState(report, live)
   const state = REPORT_STATES[stateKey]
-  const wash = reportWash(stateKey, live)
-  const where = reportDelivery(report, say, live)
-  const commit = reportCommit(report)
+  const ongoing = reportOngoing(stateKey, live)
+  const delivery = reportDelivery(report, say, live)
+  const commitHash = reportCommit(report)
+  // An open pull request's own line says it is in one, and carries the commit, so the delivery line says neither again.
+  const where = prs.length && delivery?.state === 'pull-request' ? null : delivery
+  const commit = prs.length ? null : commitHash
   const words = reportWords(report)
   const short = shortReport(report, say)
   const pullRequest = short.link?.kind === 'url' ? short.link : null
@@ -1973,13 +1976,13 @@ function ThreadReportCard({
     .filter(Boolean)
     .join(' · ')
   return (
-    <TranscriptCard label={title} style={grouped ? { marginVertical: 0 } : undefined} wash={wash}>
+    <TranscriptCard label={title} style={grouped ? { marginVertical: 0 } : undefined}>
       <CardHeader
         icon={<StatusGlyph status={REPORT_GLYPHS[stateKey]} label={null} />}
         title={report.title}
         meta={meta || undefined}
         mark={provider}
-        muted={!wash}
+        muted={!ongoing}
         trailing={
           <T size={font.caption} weight="600" tone={cardTone(state.tone)}>
             {say(reportStateLabel(report, stateKey))}
@@ -2025,7 +2028,7 @@ function ThreadReportCard({
               style={{ minHeight: 32, justifyContent: 'center', paddingLeft: 16 + space.s }}
             >
               <T size={font.caption} tone="accent">
-                {`#${pr.number} · ${pr.status.map((key) => say(key)).join(' · ')}`}
+                {`#${pr.number} · ${pr.status.map((key) => say(key)).join(' · ')}${commitHash && pr === prs[0] ? ` · ${commitHash.slice(0, 7)}` : ''}`}
               </T>
             </TouchRow>
           ))}
@@ -3435,7 +3438,7 @@ function ThreadQuestionCard({
   const first = questionPreview(item.dependsOn || item.questions[0]?.question || '')
   const provider = leadProvider(cardTask(asking))
   return (
-    <TranscriptCard label={say('{0} asks', { 0: item.title })} wash={item.open ? 'need' : null}>
+    <TranscriptCard label={say('{0} asks', { 0: item.title })}>
       <CardHeader
         icon={<MessageCircleQuestion size={14} color={c.text2} />}
         title={item.title}

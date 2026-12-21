@@ -32,7 +32,7 @@ import {
   REPORT_GLYPHS,
   REPORT_STATES,
   reportStateLabel,
-  reportWash,
+  reportOngoing,
   reportAsk,
   reportCommit,
   reportDelivery,
@@ -679,12 +679,15 @@ function ThreadReportRow({
   const live: ReportLive | null = task ? { lifecycle: threadLifecycle(task, task.goalState, task.lifecycle) } : null
   const stateKey = reportState(report, live)
   const state = REPORT_STATES[stateKey]
-  const wash = reportWash(stateKey, live)
-  const where = reportDelivery(report, t, live)
-  const commit = reportCommit(report)
+  const ongoing = reportOngoing(stateKey, live)
+  const delivery = reportDelivery(report, t, live)
+  const commitHash = reportCommit(report)
   const words = reportWords(report)
   const short = shortReport(report, t)
   const prs = reportPullRequests(task)
+  // An open pull request's own line says it is in one, and carries the commit, so the delivery line says neither again.
+  const where = prs.length && delivery?.state === 'pull-request' ? null : delivery
+  const commit = prs.length ? null : commitHash
   // Its open pull requests have lines of their own, so the delivery line names one only once none is open.
   const pullRequest = !prs.length && short.link?.kind === 'url' ? short.link : null
   const [merging, setMerging] = useState<string | null>(null)
@@ -726,13 +729,12 @@ function ThreadReportRow({
       label={title}
       role="note"
       className={grouped ? 'my-0' : undefined}
-      wash={wash}
       data-thread-report={open ? 'open' : show}
     >
       <CardHeader
         icon={<StatusGlyph status={REPORT_GLYPHS[stateKey]} label={null} />}
         stacked
-        muted={!wash}
+        muted={!ongoing}
         title={
           <span className="flex min-w-0 flex-col items-start">
             <ThreadLink taskId={report.taskId} host={report.host} title={report.title} wrap />
@@ -787,6 +789,11 @@ function ThreadReportRow({
                 <ExternalLink data-icon="inline-end" />
               </Button>
               <span className="min-w-0 truncate">{pr.status.map((key) => t(key)).join(' · ')}</span>
+              {commitHash && pr === prs[0] && (
+                <span className="flex-none font-mono text-muted-foreground" title={t('Commit {0}', { 0: commitHash })}>
+                  {commitHash.slice(0, 7)}
+                </span>
+              )}
             </CardLine>
           ))}
           {words.reason && (
