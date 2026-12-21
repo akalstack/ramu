@@ -1,6 +1,6 @@
 import type { AgentProvider, UsageReading } from './types'
 import type { ProviderConfiguration } from './providers/providers'
-import { usageTone } from './usage/presentation'
+import { usageTone } from '@ramu/shared/usage/presentation'
 
 // A login's percentage is the same quota seen from every host, so percentages never add up: each login appears once,
 // with its newest reading. Ramu's account ids are local to a host; the provider's own account id, else the sign-in
