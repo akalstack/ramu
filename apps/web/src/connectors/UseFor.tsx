@@ -8,9 +8,9 @@ import type { AgentProvider, ChannelsSummary, Project } from '@ramu/shared/types
 import { Button } from '@/components/desktop-button'
 import { CHIP_CLASS } from '@/components/button-classes'
 import { Dropdown } from '../Menu'
-import { everyLogin, FOUND_PLACE, toggleLogin, type McpLoginChoice } from '@ramu/shared/mcpUse'
+import { everyLogin, FOUND_PLACE, tidyLogins, toggleLogin, type McpLoginChoice } from '@ramu/shared/mcpUse'
 import { t, useLanguage } from '../i18n'
-import type { LoginNames } from './hostLogins'
+import type { LoginNames } from './loginNames'
 
 /**
  * Where a skill or server is used: `''` for every thread, a project id, or `CHAT_APPS_PLACE` for only the chat apps in
@@ -160,7 +160,7 @@ export function UseFor({
   placeLocked?: string
 }) {
   useLanguage()
-  const every = value.providers.length === AGENT_PROVIDERS.length
+  const every = value.providers.length === AGENT_PROVIDERS.length && !tidyLogins(value.providers, value.logins)
   const inChatApps = value.place === CHAT_APPS_PLACE
   const alsoIn = chatApps.filter((app) => value.channels.includes(app.id)).map((app) => app.name)
   return (

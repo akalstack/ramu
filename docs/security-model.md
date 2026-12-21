@@ -105,7 +105,7 @@ One table in `packages/shared/src/autonomy.ts` decides, for every Ramu tool, whe
 - **Importing copies names and addresses, never values.** `connectors/mcp/declared.ts` reads the servers in agents' own files, masks anything that could be a key before it leaves the host, and names the headers and variables a server needs. An address or command that seems to hold a key can't be imported. The person enters the values, which go to the credential store and are never shown again. The original files are only read.
 - **The host enforces who uses a server.** `connectors/mcp/policy.ts` checks the agent, the login and the place each time a session's servers are built and again on every tool call, for threads, routines and helpers of every provider. A login that wasn't chosen doesn't see the server. Removing a login never widens the choice: a server left with nobody turns off.
 - **Approvals don't spread.** Importing a server approves nothing. A login added to one gets its tools on **Ask**, whatever another login may run without asking.
-- **Not covered:** a server in an agent's own settings is loaded by that agent, outside Ramu's choice and approval cards. The server's details name the agents this is true for.
+- **Not covered:** a server in an agent's own settings is loaded by that agent, outside Ramu's choice and approval cards, and a repository's `.mcp.json` reaches every agent working there until it is imported. The server's details name the agents this is true for.
 
 ## Outward actions
 

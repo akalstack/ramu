@@ -15,7 +15,7 @@ import { ProviderIcon } from '../models/ProviderIcon'
 import { Dialog } from '../Menu'
 import { t } from '../i18n'
 import { LoginChips, type ChatAppChoice } from './UseFor'
-import type { LoginNames } from './hostLogins'
+import type { LoginNames } from './loginNames'
 
 export type Definition = Omit<McpConnectorConnection, 'id' | 'hostId' | 'revision'>
 /** A server's headers or variables, by name: each value is written to the host's credential store and never read back. */

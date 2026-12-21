@@ -11,7 +11,7 @@ import { t, useLanguage } from '../i18n'
 import { ramu } from '../ipc'
 import { ProviderIcon } from '../models/ProviderIcon'
 import { useAdminister } from '../settings/administerNote'
-import type { LoginNames } from './hostLogins'
+import type { LoginNames } from './loginNames'
 import { EVERY_USE, UseFor, type ChatAppChoice, type UseChoice } from './UseFor'
 
 /** Claude's own help page on connectors, which says where to manage them. Other agents have no such page to point to. */

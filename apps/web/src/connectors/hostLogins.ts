@@ -1,11 +1,8 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { DEFAULT_APP_PREFERENCES, type AgentProvider, type AppPreferences } from '@ramu/shared/types'
 import { mcpLogins } from '@ramu/shared/toolSync'
-import { AGENT_PROVIDERS, providerAccountRows, providerName } from '@ramu/shared/providers/providers'
 import type { McpLoginChoice } from '@ramu/shared/mcpUse'
-import { useAccountLabel } from '../settings/accountNames'
-import { useAccountLogins } from '../settings/Usage'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { ownHostId } from '../hosts'
 import { useOptionalAppSettings } from '../settings/AppSettings'
@@ -38,27 +35,5 @@ export function useHostLogins() {
         connection,
       ),
     [id, invoke, own],
-  )
-}
-
-/** The logins a person can choose between, named as every login picker names them; agents with one login are left out. */
-export type LoginNames = Partial<Record<AgentProvider, { id: string; name: string }[]>>
-
-export function useLoginNames(): LoginNames {
-  const config = useHostPreferences().providerBinaries
-  const several = useMemo(
-    () => AGENT_PROVIDERS.filter((provider) => providerAccountRows(config, provider).length > 1),
-    [config],
-  )
-  const signedIn = useAccountLogins(several.length > 0)
-  const label = useAccountLabel('picker')
-  return Object.fromEntries(
-    several.map((provider) => [
-      provider,
-      providerAccountRows(config, provider).map((id) => ({
-        id,
-        name: label(provider, id, signedIn[provider]?.[id], config) ?? providerName(provider),
-      })),
-    ]),
   )
 }

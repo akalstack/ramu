@@ -5345,7 +5345,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Shared before with every agent and login': 'Sebelumnya dibagikan ke semua agent dan login',
   'Shared before with every agent in 1 project': 'Sebelumnya dibagikan ke semua agent di 1 proyek',
   'Shared before with every agent in {count} projects': 'Sebelumnya dibagikan ke semua agent di {count} proyek',
-  'Also in the settings of {0} itself, which loads its own copy whatever you choose here. Ramu does not add a second one there.': 'Juga ada di pengaturan {0} sendiri, yang memuat salinannya sendiri apa pun pilihanmu di sini. Ramu tidak menambahkan yang kedua di sana.',
+  'Also in the settings of {0}, and loaded from there whatever you choose here. Ramu does not add a second copy.': 'Juga ada di pengaturan {0}, dan dimuat dari sana apa pun pilihanmu di sini. Ramu tidak menambahkan salinan kedua.',
   '{0} projects': '{0} proyek',
   'Importing does not connect or run anything. Review its tools when you connect.':
     'Impor tidak menghubungkan atau menjalankan apa pun. Tinjau alatnya saat kamu menghubungkan.',

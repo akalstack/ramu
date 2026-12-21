@@ -78,7 +78,7 @@ A switch moves at once and goes back with the reason if the host refuses. Changi
 - Removing a login from Ramu takes it out of the choice. When that leaves nobody, the server turns off and says so instead of going to every login.
 - An agent that has the same server in its own settings goes on loading its own copy there, on every login, and Ramu doesn't add a second one. The server's details say when that is so; take it out of that agent's settings to let the choice decide.
 
-**Shared before.** Servers an earlier Ramu passed from one agent's settings to all of them keep working as they did, and show once in the list as **Shared before**, with **Import** and **Stop sharing**. Nothing new is shared that way.
+**Shared before.** Servers an earlier Ramu passed from one agent's settings to all of them keep working as they did, and show once in the list as **Shared before**, with **Import** and **Stop sharing**. A server you add to an agent's settings now stays with that agent until you import it. A repository's own `.mcp.json` still reaches every agent working there; importing a server from it lets you choose.
 
 An older host shows its servers without the login choice or **Import** until Ramu is updated there.
 

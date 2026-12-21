@@ -185,7 +185,7 @@ export const sharedBeforeText = (shared: NonNullable<FoundMcpServer['shared']>, 
 export function ownCopyText(server: Pick<FoundMcpServer, 'own'> | undefined, t: Translate): string | null {
   if (!server?.own.length) return null
   return t(
-    'Also in the settings of {0} itself, which loads its own copy whatever you choose here. Ramu does not add a second one there.',
+    'Also in the settings of {0}, and loaded from there whatever you choose here. Ramu does not add a second copy.',
     { 0: server.own.map(providerName).join(', ') },
   )
 }

@@ -72,10 +72,11 @@ export function McpImport({
                 help={[
                   failed[server.key] ? say(failed[server.key]!) : '',
                   server.connectionId ? say('Imported') : server.blocked ? say(server.blocked) : '',
-                  server.address,
-                  say('In {places}', { places: foundInText(server, say) }),
+                  // Before the address, whose length may leave no room for more.
                   say('Agents: {0}', { 0: server.agents.map(providerName).join(', ') }),
                   server.keys.length && !server.connectionId ? say('Needs {0}', { 0: server.keys.join(', ') }) : '',
+                  server.address,
+                  say('In {places}', { places: foundInText(server, say) }),
                 ]
                   .filter(Boolean)
                   .join(' · ')}

@@ -31,7 +31,7 @@ import { PasteSignInAddress } from './PasteSignInAddress'
 import { ServerAccounts } from './ServerAccounts'
 import { UseFor, type ChatAppChoice, type UseChoice } from './UseFor'
 import { ExtensionIcon } from './parts'
-import type { LoginNames } from './hostLogins'
+import type { LoginNames } from './loginNames'
 
 type Entry = McpConnectorManagement['connections'][number]
 
@@ -310,6 +310,15 @@ export function McpServerDetail({
         </Button>
       </div>
       {!entry.connector && !connection.split && <AvailableOn toolKey={`mcp:${connection.name}`} status={sync} />}
+      {!!entry.needs?.length && (
+        <NeededKeys
+          connection={connection}
+          needs={entry.needs}
+          disabled={!canAdminister || busy !== null}
+          onAct={onAct}
+          {...(connection.transport.type === 'http' ? { onSignIn } : {})}
+        />
+      )}
       <div className="flex flex-col gap-1.5 rounded-(--radius-row) px-2.5 py-2 shadow-[inset_0_0_0_1px_var(--line)]">
         <div className="flex min-h-[22px] items-center gap-2">
           <span className="flex min-w-0 flex-1 items-center gap-1.5 text-control text-foreground">
@@ -384,15 +393,6 @@ export function McpServerDetail({
             {t('Stop sharing')}
           </Button>
         </div>
-      )}
-      {!!entry.needs?.length && (
-        <NeededKeys
-          connection={connection}
-          needs={entry.needs}
-          disabled={!canAdminister || busy !== null}
-          onAct={onAct}
-          {...(connection.transport.type === 'http' ? { onSignIn } : {})}
-        />
       )}
       {signingIn && (
         <div className="flex items-center justify-between gap-3 text-caption text-muted-foreground">
