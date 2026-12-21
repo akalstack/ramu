@@ -4,7 +4,7 @@ import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js'
 import { toolDeploy } from '@ramu/shared/deployActions'
 import type { McpConnectorConnection } from '@ramu/shared/mcp'
 import { McpConnectorPolicy, mcpConnectorCatalogRevision, type ExternalMcpSession } from './policy'
-import { McpConnectorConnectionError } from './errors'
+import { connectionProblem, McpConnectorConnectionError } from './errors'
 
 export interface ExternalMcpCall {
   id: string
@@ -33,6 +33,8 @@ export interface ExternalMcpGatewayHost {
   connect(connection: McpConnectorConnection, session: ExternalMcpSession, signal: AbortSignal): Promise<Client>
   /** Persist before sending a write. Records omit arguments, results, URLs and credentials. */
   record(call: ExternalMcpCall): void
+  /** Told what a connection attempt or tool listing found: why the server cannot be used, or null once it answers. */
+  found?(connection: McpConnectorConnection, failure: McpConnectorConnectionError | null): void
   /**
    * Asks the person. A production deploy comes here even when the tool is set to Allow: it asks outside Full access,
    * and offers nothing lasting.
@@ -85,6 +87,12 @@ export class ExternalMcpGateway {
     return combined
   }
 
+  /** A session that was closed or stopped says nothing about the server; one that ran out of time does. */
+  private failed(connection: McpConnectorConnection, error: unknown, signal: AbortSignal) {
+    const ended = signal.aborted && (signal.reason as Error | undefined)?.name !== 'TimeoutError'
+    if (!ended && error instanceof McpConnectorConnectionError) this.host.found?.(connection, error)
+  }
+
   private async connect(connection: McpConnectorConnection, signal: AbortSignal) {
     const existing = this.connections.get(connection.id)
     if (existing?.revision === connection.revision) return existing
@@ -96,6 +104,7 @@ export class ExternalMcpGateway {
     try {
       client = await this.host.connect(connection, structuredClone(this.session), signal)
     } catch (error) {
+      this.failed(connection, error, signal)
       if (error instanceof McpConnectorConnectionError) throw error
       // eslint-disable-next-line preserve-caught-error -- upstream causes may contain credentials
       throw new Error('Unable to connect to the external service. Check its setup and sign-in.')
@@ -126,9 +135,23 @@ export class ExternalMcpGateway {
     const cursors = new Set<string>()
     let cursor: string | undefined
     for (let page = 0; page < 20; page++) {
-      const result = await entry.client.listTools(cursor ? { cursor } : {}, { signal, timeout: 15_000 }).catch(() => {
-        throw new Error('Unable to read external tools. Check the connection.')
-      })
+      const result = await entry.client
+        .listTools(cursor ? { cursor } : {}, { signal, timeout: 15_000 })
+        .catch((error: unknown) => {
+          // Without its cause: that may contain credentials.
+          if (connection.transport.type !== 'http')
+            throw new Error('Unable to read external tools. Check the connection.')
+          let problem = connectionProblem(error)
+          if (problem.kind === 'wrong-address') {
+            // It answered at this address before, so not found means the service ended the session. The next call
+            // starts a new one.
+            problem = new McpConnectorConnectionError('service-unavailable', problem.statusCode)
+            if (this.connections.get(connection.id) === entry) this.connections.delete(connection.id)
+            void entry.client.close().catch(() => {})
+          }
+          this.failed(connection, problem, signal)
+          throw problem
+        })
       for (const tool of result.tools) {
         if (names.has(tool.name)) throw new Error('Upstream returned duplicate tool names')
         names.add(tool.name)
@@ -137,6 +160,7 @@ export class ExternalMcpGateway {
       if (tools.length > 2000 || Buffer.byteLength(JSON.stringify(tools)) > 2 * 1024 * 1024)
         throw new Error('Upstream catalog exceeds MCP connector limits')
       if (!result.nextCursor) {
+        this.host.found?.(connection, null)
         // Stable ordering avoids invalidating grants just because pages were reordered.
         tools.sort((a, b) => a.name.localeCompare(b.name))
         const revision = mcpConnectorCatalogRevision(tools)

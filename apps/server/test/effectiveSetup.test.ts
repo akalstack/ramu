@@ -187,3 +187,13 @@ it('reports, per server, whether the MCP tools a skill asks for are ready for th
   expect(plain.requires).toBeUndefined()
   expect(plain.reason).not.toContain("aren't ready")
 })
+
+it('says that a shared server could not be reached, rather than that nobody checked it', () => {
+  const { items } = buildSetupSnapshot(
+    base({ connections: [{ name: 'Shared docs', status: 'not-checked', unreachable: true }] }),
+  )
+  expect(items.find((item) => item.name === 'Shared docs')).toMatchObject({
+    state: 'omitted',
+    reason: expect.stringContaining('could not be reached'),
+  })
+})
