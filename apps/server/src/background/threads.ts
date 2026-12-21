@@ -28,6 +28,7 @@ import {
   matchProject,
   type ChatLeftBehind,
   type ContinuationChatStart,
+  type ContinuationHost,
   type ContinuationPackage,
   type ContinuationRepo,
   type ContinuationStart,
@@ -4175,6 +4176,7 @@ With continue (the default), a thread with no project moves into this project wh
       task.projectId === NO_PROJECT && isConversationThread(this.db, taskId) ? this.chatLeftBehind(taskId) : null
     const base = {
       ...(chat ? { chat } : {}),
+      ...this.named(),
       title: task.title,
       queued: session ? this.agents.queued(session.id).length : 0,
       gitEmail: this.gitEmail({ projectId: task.projectId }),
@@ -4226,6 +4228,7 @@ With continue (the default), a thread with no project moves into this project wh
     const parent = this.workspace.newProjectParent()
     const { defaultAccess } = (await this.invoke('settings.app.get', [])) as Pick<AppPreferences, 'defaultAccess'>
     return {
+      ...this.named(),
       match,
       settings: await this.defaultSettings(defaultAccess),
       parent,
@@ -4239,12 +4242,13 @@ With continue (the default), a thread with no project moves into this project wh
   }
 
   /** What this host would do with a chat continued here: the model and access it would run with, or why it cannot. */
-  async prepareChat(): Promise<{ settings: AgentSettings; blocked?: 'chats-off' }> {
+  async prepareChat(): Promise<{ settings: AgentSettings; blocked?: 'chats-off'; host?: ContinuationHost }> {
     const { defaultAccess, inAppChat } = (await this.invoke('settings.app.get', [])) as Pick<
       AppPreferences,
       'defaultAccess' | 'inAppChat'
     >
     return {
+      ...this.named(),
       settings: await this.defaultSettings(defaultAccess),
       ...(inAppChat === false ? { blocked: 'chats-off' as const } : {}),
     }
@@ -4258,6 +4262,14 @@ With continue (the default), a thread with no project moves into this project wh
     const { defaultAccess } = (await this.invoke('settings.app.get', [])) as Pick<AppPreferences, 'defaultAccess'>
     const access = requested.access in ACCESS_RANK ? requested.access : defaultAccess
     return this.settingsForHost(requested, access, 'full')
+  }
+
+  /** This host as every device knows it, for the links between a conversation here and where it went on. */
+  identity: () => ContinuationHost | null = () => null
+
+  private named(): { host?: ContinuationHost } {
+    const host = this.identity()
+    return host ? { host } : {}
   }
 
   /** The Git author email a thread commits as on this host, for a project or for where a clone would land. */

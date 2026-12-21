@@ -224,6 +224,33 @@ describe('a chat', () => {
     expect(sent).toEqual({ key: 'key', from: start.from, prompt: 'go', note: 'and the hotel', settings })
   })
 
+  it('links both ends by the ids and names the hosts give themselves, not this device’s own', async () => {
+    const invoke = vi.fn(async (_host: string, _method: string, ..._args: unknown[]) => ({ taskId: 'there' }))
+    await startTargets(invoke, {
+      pack: { ...pack, problem: null, host: { id: 'mac-id', name: 'Dewi’s Mac' } },
+      from: { ...start.from, hostId: 'local', hostName: 'This host' },
+      targets: [
+        {
+          id: 'saved-1',
+          name: 'vps',
+          plan: { match: null, parent: '', settings, host: { id: 'vps-id', name: 'studio' } },
+          useNamed: false,
+          key: 'key',
+          cloneId: 'clone',
+        },
+      ],
+      note: '',
+    })
+    expect(invoke.mock.calls).toEqual([
+      [
+        'saved-1',
+        'threads.continueChatHere',
+        expect.objectContaining({ from: expect.objectContaining({ hostId: 'mac-id', hostName: 'Dewi’s Mac' }) }),
+      ],
+      ['local', 'threads.noteContinued', 't', expect.objectContaining({ hostId: 'vps-id', host: 'studio' })],
+    ])
+  })
+
   it('says why a host cannot take it: chats off there, or a Ramu from before', async () => {
     const invoke = async (host: string, method: string) => {
       if (method === 'threads.continuationPackage') return pack

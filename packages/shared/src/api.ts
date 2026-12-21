@@ -1392,13 +1392,18 @@ export interface RamuMethods extends ArtifactMethods {
    * where a clone would go.
    */
   'threads.prepareContinuation'(repo: Pick<import('./continuation').ContinuationRepo, 'remoteUrl' | 'repoName'>): {
+    host?: import('./continuation').ContinuationHost
     match: import('./continuation').ContinuationMatch | null
     settings: AgentSettings
     parent: string
   }
   'threads.continueHere'(start: import('./continuation').ContinuationStart): StartedThread
   /** The model and access a chat continued here would run with, and why this host cannot take it when it cannot. */
-  'threads.prepareChat'(): { settings: AgentSettings; blocked?: 'chats-off' }
+  'threads.prepareChat'(): {
+    settings: AgentSettings
+    blocked?: 'chats-off'
+    host?: import('./continuation').ContinuationHost
+  }
   /** Starts a chat a person sent here from another host, listed under Chats. */
   'threads.continueChatHere'(start: import('./continuation').ContinuationChatStart): StartedThread
   /** Where another host clones a project from: its one repository's remote. Null without one or with several. */

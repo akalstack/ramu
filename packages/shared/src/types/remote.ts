@@ -1,4 +1,6 @@
 export interface BackgroundStatus {
+  /** The host's own id, as devices that paired with it know it; absent from an older host. */
+  hostId?: string
   /** The computer's own name, offered as the default label when another device pairs with it. */ hostname?: string
   platform?: string
   protocol?: number

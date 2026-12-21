@@ -3207,6 +3207,7 @@ const connectorTriggers = new ConnectorTriggers(routines, {
     }
   },
 })
+threads.identity = () => ({ id: hostId, name: hostNames.display() })
 threads.gitEmail = (place) =>
   place.projectId !== undefined
     ? identities.email(place.projectId === NO_PROJECT ? null : place.projectId)
@@ -3766,6 +3767,7 @@ async function performInvoke(
     } else throw new Error(`Unknown method ${method}`)
   } else if (method === 'background.status')
     value = {
+      hostId,
       running: true,
       hostname: hostNames.display(),
       platform: process.platform,

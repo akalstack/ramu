@@ -18,6 +18,12 @@ export interface ContinuationRepo {
   pushed: boolean
 }
 
+/** A host as it names itself, the same on every device; a device's own id for it (`local`) means nothing elsewhere. */
+export interface ContinuationHost {
+  id: string
+  name: string
+}
+
 /** What stays on this host when one of its chats goes on on another. */
 export interface ChatLeftBehind {
   /** The chat's own folder holds files. */
@@ -31,6 +37,8 @@ export interface ChatLeftBehind {
 }
 
 export interface ContinuationPackage {
+  /** Absent from an older host. */
+  host?: ContinuationHost
   /** Set for a chat, which has no repository and goes on as a chat. Absent from a host too old to send one. */
   chat?: ChatLeftBehind
   title: string
@@ -132,19 +140,21 @@ type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<un
 /** Starts on the other host, a chat as a chat, then tells the original. A lost label leaves the started thread standing; it is retried. */
 export async function continueOnHost(
   invoke: Invoke,
-  target: { id: string; name: string },
+  target: { id: string; name: string; host?: ContinuationHost },
   start: ContinuationStart | ContinuationChatStart,
+  /** This device's own id for the original's host, which `start.from` names for every device. */
+  original = start.from.hostId,
 ): Promise<{ taskId: string }> {
   const method = 'projectId' in start ? 'threads.continueHere' : 'threads.continueChatHere'
   const started = (await invoke(target.id, method, start)) as { taskId: string; error?: string }
   if (!started.taskId) throw new Error(started.error ?? 'That host could not start the thread.')
   const event: ContinuedEvent = {
-    hostId: target.id,
-    host: target.name,
+    hostId: target.host?.id ?? target.id,
+    host: target.host?.name ?? target.name,
     taskId: started.taskId,
     title: start.from.title,
   }
-  const note = () => invoke(start.from.hostId, 'threads.noteContinued', start.from.taskId, event)
+  const note = () => invoke(original, 'threads.noteContinued', start.from.taskId, event)
   await note().catch(() => note().catch(() => {}))
   return started
 }
@@ -197,6 +207,8 @@ export function rankHosts<T extends HostChoice>(hosts: readonly T[], request: st
 export const CONTINUE_HOSTS = 4
 
 export interface TargetPlan {
+  /** Absent from an older host. */
+  host?: ContinuationHost
   match: ContinuationMatch | null
   /** That host's own default model, or the one the person picked from its models; that host checks it again. */
   settings: AgentSettings
@@ -222,10 +234,10 @@ export interface TargetProblem {
 
 async function prepareChatTarget(invoke: Invoke, id: string): Promise<TargetPlan | TargetProblem> {
   try {
-    const plan = (await invoke(id, 'threads.prepareChat')) as { settings: AgentSettings; blocked?: 'chats-off' }
-    return plan.blocked
-      ? { error: plan.blocked, blocked: plan.blocked }
-      : { match: null, settings: plan.settings, parent: '' }
+    const plan = (await invoke(id, 'threads.prepareChat')) as Pick<TargetPlan, 'settings' | 'host'> & {
+      blocked?: 'chats-off'
+    }
+    return plan.blocked ? { error: plan.blocked, blocked: plan.blocked } : { match: null, parent: '', ...plan }
   } catch (error) {
     if (isUnknownMethodError(error)) return { error: 'too-old', blocked: 'too-old' }
     throw error
@@ -302,7 +314,7 @@ export async function startTargets(
     attach?: (hostId: string) => Promise<string[]>
   },
 ): Promise<Record<string, string | null>> {
-  const repo = input.pack.repo
+  const { repo, host } = input.pack
   if (!repo && !input.pack.chat) throw new Error('This thread has nothing another host can start from.')
   const outcomes = await Promise.all(
     input.targets.map(async (target): Promise<[string, string | null]> => {
@@ -318,16 +330,17 @@ export async function startTargets(
         const attachments = (await input.attach?.(target.id)) ?? []
         await continueOnHost(
           invoke,
-          { id: target.id, name: target.name },
+          { id: target.id, name: target.name, host: target.plan.host },
           {
             key: target.key,
-            from: input.from,
+            from: { ...input.from, ...(host ? { hostId: host.id, hostName: host.name } : {}) },
             ...place,
             prompt: input.pack.prompt,
             ...(input.note.trim() ? { note: input.note.trim() } : {}),
             settings: target.plan.settings,
             ...(attachments.length ? { attachments } : {}),
           },
+          input.from.hostId,
         )
         return [target.id, null]
       } catch (error) {
