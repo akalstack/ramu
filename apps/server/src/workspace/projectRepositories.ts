@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { repositoryIdentity } from '@ramu/shared/repositoryIdentity'
 import type { Project, Repository } from '@ramu/shared/types'
 import { git } from './git'
@@ -22,7 +23,10 @@ export class ProjectRepositories {
   private async of(root: string): Promise<string | null> {
     const held = this.known.get(root)
     if (held && this.now() - held.at < FRESH_MS) return held.identity
-    const identity = await this.remote(root).then(repositoryIdentity, () => null)
+    const identity = await this.remote(root).then(repositoryIdentity, () =>
+      // A folder that is away (a drive not mounted) says nothing about its remote, so what it last said stands.
+      existsSync(root) ? null : (held?.identity ?? null),
+    )
     this.known.set(root, { at: this.now(), identity })
     return identity
   }

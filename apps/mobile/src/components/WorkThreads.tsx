@@ -55,7 +55,7 @@ import { Button, Chip, Row, SectionLabel, Sheet, T } from './ui'
 import { TouchRow } from './TouchRow'
 import { FirstRunCard } from './FirstRunCard'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { inProject, projectChoices } from '../runtime/threadProjects'
+import { chosenProject, projectChoices, threadsInProject } from '../runtime/threadProjects'
 import { rowGoal } from '../runtime/rowGoal'
 import { Nothing } from './NeedsYouParts'
 import { TopFade } from './Glass'
@@ -281,14 +281,11 @@ export function WorkThreads() {
   const projectList = useMemo(() => projectChoices(onHosts, projects), [onHosts, projects])
   // A project no longer listed (its threads gone, or another host picked) stops narrowing the list.
   const shownProject = project !== null && projectList.includes(project) ? project : null
-  const scoped = useMemo(
-    () => onHosts.filter((x) => inProject(x, projects, shownProject)),
-    [onHosts, projects, shownProject],
+  const scoped = useMemo(() => threadsInProject(onHosts, projects, shownProject), [onHosts, projects, shownProject])
+  const settingsProject = useMemo(
+    () => chosenProject(projects, shownProject, selected),
+    [projects, shownProject, selected],
   )
-  const settingsProject = useMemo(() => {
-    const named = shownProject === null ? [] : projects.filter((entry) => entry.name === shownProject)
-    return named.find((entry) => entry.computerId === selected) ?? named[0] ?? null
-  }, [projects, shownProject, selected])
   const mine = useMemo(() => {
     return scoped.filter((x) => filter === 'all' || x.status === filter).sort((a, b) => b.lastActiveAt - a.lastActiveAt)
   }, [scoped, filter])

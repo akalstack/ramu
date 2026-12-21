@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import type { Project, Repository } from '@ramu/shared/types'
 import { ProjectRepositories } from '../src/workspace/projectRepositories'
@@ -46,4 +49,25 @@ it('says which repository a project is a checkout of, and nothing for one withou
   now = 11 * 60_000
   remotes['/work/app'] = 'git@github.com:acme/renamed.git'
   expect((await repositories.label([project('app')]))[0]?.repository).toBe('github.com/acme/renamed')
+})
+
+it('keeps the repository a folder named while the folder is away, and drops it once the remote is gone', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'ramu-repository-'))
+  let now = 0
+  let remote: string | null = 'git@github.com:acme/garden.git'
+  const repositories = new ProjectRepositories(
+    () => [{ id: 'r', projectId: 'garden', name: 'garden', root } as Repository],
+    () => (remote ? Promise.resolve(remote) : Promise.reject(new Error('No such remote'))),
+    () => now,
+  )
+  const label = async () => (await repositories.label([project('garden')]))[0]?.repository
+  expect(await label()).toBe('github.com/acme/garden')
+  remote = null
+  rmSync(root, { recursive: true })
+  now = 11 * 60_000
+  expect(await label()).toBe('github.com/acme/garden')
+  mkdirSync(root)
+  now = 22 * 60_000
+  expect(await label()).toBeUndefined()
+  rmSync(root, { recursive: true })
 })

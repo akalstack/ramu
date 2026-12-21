@@ -37,6 +37,9 @@ it('finds the same project on another host by its repository, else by a name onl
     { id: 'b:site-2', name: 'site' },
   ]
   expect(sameProjectOn({ name: 'ramu', repository: 'github.com/akalstack/ramu' }, there)?.id).toBe('b:ramu')
+  // Of several there of that repository, the one of its name.
+  const second = { id: 'b:second', name: 'ramu', repository: 'github.com/akalstack/ramu' }
+  expect(sameProjectOn({ name: 'ramu', repository: second.repository }, [...there, second])?.id).toBe('b:second')
   expect(sameProjectOn({ name: 'notes' }, there)?.id).toBe('b:notes')
   // Two projects share the name, so neither is picked for the person.
   expect(sameProjectOn({ name: 'site' }, there)).toBeUndefined()

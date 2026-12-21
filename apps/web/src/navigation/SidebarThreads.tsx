@@ -1,6 +1,14 @@
 import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { cn } from 'cn'
-import type { Computer, Project, Task } from '@ramu/shared/types'
+import { NO_PROJECT, type Computer, type Project, type Task } from '@ramu/shared/types'
+import { shortHostName } from '@ramu/shared/hostLabel'
+import {
+  isGroupNamed,
+  projectGroupDetails,
+  projectGroupOf,
+  projectGroups,
+  type ProjectGroup,
+} from '@ramu/shared/projectGroups'
 import { chatsLayout, chatsSection, groupRows, isUnwrittenChat, withTheirChats } from '@ramu/shared/chat/conversations'
 import { showsThread } from '@ramu/shared/sections'
 import { workGroup } from '@ramu/shared/workGroups'
@@ -46,7 +54,9 @@ import { errorText, isOlderServiceError } from '../lib/errors'
 import { invokerFor } from '../ipc'
 import { startedSplit, type StartedCountPart } from '@ramu/shared/chat/startedThreads'
 import { useFinishedUnopened } from './finishedThreads'
-import { SidebarThreadsSection, useSectionFolded } from './SidebarThreadsSection'
+import { useProjectFolded } from './projectFolds'
+import { projectStart } from './projectStart'
+import { SidebarThreadsSection } from './SidebarThreadsSection'
 import { setThreadFilters, useThreadFilters, type ThreadShow } from '../sidebar/threadFilters'
 import { PendingThreadsSection, SendingThreadRow } from '../composer/WaitingThreads'
 import { identityChoices, threadIdentity } from '@ramu/shared/identities'
@@ -60,6 +70,9 @@ const SHOW_LABELS: Record<ThreadShow, string> = {
   'needs-you': 'Needs you',
   running: 'Running',
 }
+
+/** One project as the sidebar lists it, with its copy on each shown host. */
+type SidebarProjectGroup = ProjectGroup<{ host: string; project: Project }>
 
 /** Whether a thread matches the sidebar's filter by its title, project or chat app; everything does while it is empty. */
 const matches = (task: Task, projects: Project[], query: string) => {
@@ -90,11 +103,19 @@ export function SidebarThreads({ onNewThread }: { onNewThread: () => void }) {
   const shownHosts = sources.map((source) => source.host)
   const inAppOn = useInAppChatHosts(shownHosts)
   const chatsOn = shownHosts.some((id) => inAppOn(id) === true)
-  const projectNames = [
-    ...new Set(sources.flatMap((source) => source.projects.map((entry) => entry.name)).filter(Boolean)),
-  ].sort((a, b) => a.localeCompare(b))
-  // A project no shown host has any more cannot narrow the list either.
-  const onlyProject = project && projectNames.includes(project) ? project : null
+  // This computer's projects come first, so a group carries the name and icon it has here.
+  const projects = projectGroups(
+    sources.flatMap((source) => source.projects.map((entry) => ({ host: source.host, project: entry }))),
+  )
+  const projectNames = [...new Set(projects.map((group) => group.name).filter(Boolean))].sort((a, b) =>
+    a.localeCompare(b),
+  )
+  // A project no shown host has any more cannot narrow the list either. The name asked for may be another host's for a
+  // project listed under its name here.
+  const onlyGroup = project
+    ? (projects.find((group) => group.name === project) ?? projects.find((group) => isGroupNamed(group, project)))
+    : undefined
+  const onlyProject = onlyGroup?.name ?? null
   const identities = useHostsIdentities(sources.map((source) => source.host))
   const identityNames = identityChoices(identities)
   // An identity no shown host has any more cannot narrow the list either.
@@ -230,7 +251,8 @@ export function SidebarThreads({ onNewThread }: { onNewThread: () => void }) {
           many={many}
           query={query}
           show={show}
-          project={onlyProject}
+          projects={projects}
+          project={onlyGroup ? project : null}
           identity={onlyIdentity}
           identityOf={identityOf}
           sort={sort}
@@ -303,6 +325,7 @@ function ThreadList({
   many,
   query,
   show,
+  projects,
   project,
   identity,
   identityOf,
@@ -314,6 +337,8 @@ function ThreadList({
   many: boolean
   query: string
   show: ThreadShow
+  projects: SidebarProjectGroup[]
+  /** The name the list is narrowed to, which may be any host's for a group's project. */
   project: string | null
   identity: string | null
   /** The identity a thread acts as on its host, by name; null where the host has one identity. */
@@ -331,6 +356,7 @@ function ThreadList({
   const sourceOf = new Map<string, HostThreads>()
   const listed: Task[] = []
   for (const source of sources) for (const task of source.tasks) sourceOf.set(task.id, source)
+  const groupOf = projectGroupOf(projects)
   // All hosts at once: a chat keeps the threads it started on another host.
   listed.push(
     ...withTheirChats(
@@ -338,9 +364,10 @@ function ThreadList({
       sources.flatMap((source) => source.tasks.filter((task) => !isArchivedThread(task))),
       (task) => {
         const source = sourceOf.get(task.id)!
+        const group = project ? groupOf(source.host, task.projectId) : undefined
         return (
           matches(task, source.projects, query) &&
-          (!project || source.projects.find((entry) => entry.id === task.projectId)?.name === project) &&
+          (!project || (!!group && isGroupNamed(group, project))) &&
           (!identity || identityOf(source.host, task) === identity) &&
           (show === 'all' || workGroup(task, task.goalState) === show)
         )
@@ -423,7 +450,7 @@ function ThreadList({
         onNewThread={onNewThread}
       >
         {waiting}
-        <ProjectThreads tasks={rest} {...props} />
+        <ProjectThreads tasks={rest} sources={sources} projects={projects} {...props} />
       </SidebarThreadsSection>
     </>
   )
@@ -514,21 +541,36 @@ const PROJECT_THREADS_SHOWN = 5
  * its threads one level in, capped, the rest behind Show more. A hand-sorted list stays one flat list, since a drag
  * places every thread against all the others.
  */
-function ProjectThreads({ tasks, ...props }: ListProps & { tasks: Task[] }) {
+function ProjectThreads({
+  tasks,
+  sources,
+  projects,
+  ...props
+}: ListProps & { tasks: Task[]; sources: HostThreads[]; projects: SidebarProjectGroup[] }) {
   useLanguage()
+  const computers = useComputers()?.computers
   const { sourceOf, many, selected, open, onReorder } = props
   if (onReorder) return <ThreadRows tasks={tasks} {...props} />
   const live = tasks.filter((task) => task.status !== 'archived')
   const pinned = live.filter((task) => task.pinnedAt).sort((a, b) => b.pinnedAt! - a.pinnedAt!)
-  const groups = new Map<string, Task[]>()
+  const groupOf = projectGroupOf(projects)
+  const folders = new Map<string, { project?: SidebarProjectGroup; tasks: Task[] }>()
   for (const task of live) {
     if (task.pinnedAt) continue
-    const key = `${sourceOf.get(task.id)?.host ?? ''}\n${task.projectId}`
-    groups.set(key, [...(groups.get(key) ?? []), task])
+    const host = sourceOf.get(task.id)?.host ?? ''
+    const project = groupOf(host, task.projectId)
+    // Work outside any project is one group wherever it runs; a project its host no longer names stays on its own.
+    const key = project?.key ?? (task.projectId === NO_PROJECT ? NO_PROJECT : `${host}\n${task.projectId}`)
+    const folder = folders.get(key)
+    if (folder) folder.tasks.push(task)
+    else folders.set(key, { project, tasks: [task] })
   }
+  const latest = (list: Task[]) => Math.max(...list.map((task) => task.lastActiveAt))
   // The project holding the most recent work leads.
-  const ordered = [...groups.entries()].sort(
-    (a, b) => Math.max(...b[1].map((task) => task.lastActiveAt)) - Math.max(...a[1].map((task) => task.lastActiveAt)),
+  const ordered = [...folders.entries()].sort((a, b) => latest(b[1].tasks) - latest(a[1].tasks))
+  const details = projectGroupDetails(
+    ordered.flatMap(([, folder]) => folder.project ?? []),
+    (host) => shortHostName(computers?.find((computer) => computer.id === host)?.name ?? host),
   )
   return (
     <>
@@ -540,40 +582,84 @@ function ProjectThreads({ tasks, ...props }: ListProps & { tasks: Task[] }) {
           ))}
         </div>
       )}
-      {ordered.map(([key, group]) => (
-        <ProjectFolder key={key} folderKey={key} tasks={group} {...props} />
+      {ordered.map(([key, folder]) => (
+        <ProjectFolder
+          key={key}
+          folderKey={key}
+          project={folder.project}
+          detail={folder.project && details.get(key)}
+          tasks={folder.tasks}
+          sources={sources}
+          {...props}
+        />
       ))}
     </>
   )
 }
 
-/** One project: its folder row, which folds its threads away, and the threads under it. */
-function ProjectFolder({ folderKey, tasks, ...props }: ListProps & { folderKey: string; tasks: Task[] }) {
+/** One project on every host that has it: its folder row, which folds its threads away, and the threads under it. */
+function ProjectFolder({
+  folderKey,
+  project,
+  detail,
+  tasks,
+  sources,
+  ...props
+}: ListProps & {
+  folderKey: string
+  /** Absent for threads outside any project, or in one their host no longer names. */
+  project?: SidebarProjectGroup
+  detail?: string
+  tasks: Task[]
+  sources: HostThreads[]
+}) {
   useLanguage()
-  const [folded, setFolded] = useSectionFolded(`ramu.project-folded:${folderKey}`)
-  const first = tasks[0]!
-  const source = props.sourceOf.get(first.id)
-  const name = (source && threadProjectName(source.projects, first.projectId)) ?? t('No project')
+  const computers = useComputers()?.computers
+  const places = project
+    ? project.members.map((member) => ({ host: member.host, projectId: member.project.id }))
+    : [...new Set(tasks.map((task) => props.sourceOf.get(task.id)?.host ?? ''))].map((host) => ({
+        host,
+        projectId: tasks[0]!.projectId,
+      }))
+  const [folded, setFolded] = useProjectFolded(folderKey, places)
+  const name = project?.name ?? t('No project')
   // The thread on screen keeps its project open, as a folded chat does.
   const holdsSelected = tasks.some((task) => task.id === props.selected)
   const shown = !folded || holdsSelected || !!props.query.trim()
   const { select } = useHostSelection()
-  // The group is one project on one host, so "+" starts there; a group with no project has nothing to start in.
-  const project = source && threadProjectIcon(source.projects, first.projectId)
-  const onNewThread = source && project ? () => select(source.host, { kind: 'new', projectId: project.id }) : undefined
+  const onNewThread =
+    project &&
+    (() => {
+      const start = projectStart(project.members, {
+        own: ownHostId(),
+        connected: (host) => computers?.find((computer) => computer.id === host)?.status === 'connected',
+        latest: (member) =>
+          Math.max(
+            0,
+            ...(sources.find((source) => source.host === member.host)?.tasks ?? [])
+              .filter((task) => task.projectId === member.project.id)
+              .map((task) => task.lastActiveAt),
+          ),
+      })
+      if (start) select(start.host, { kind: 'new', projectId: start.project.id })
+    })
+  // The heading draws the icon the project has on its first host, this computer when it is there.
+  const lead = project?.members[0]
+  const leadSource = lead && sources.find((source) => source.host === lead.host)
   const head = (
     <ProjectFolderHead
       name={name}
-      project={project}
+      detail={detail}
+      project={lead?.project}
       shown={shown}
       onToggle={() => setFolded(shown)}
       onNewThread={onNewThread}
     />
   )
   return (
-    <div role="group" aria-label={name} className="flex flex-col gap-0.5">
-      {source ? (
-        <HostScope host={source.host} store={source.store}>
+    <div role="group" aria-label={detail ? `${name} · ${detail}` : name} className="flex flex-col gap-0.5">
+      {leadSource ? (
+        <HostScope host={leadSource.host} store={leadSource.store}>
           {head}
         </HostScope>
       ) : (

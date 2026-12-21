@@ -32,18 +32,16 @@ export function projectGroupKey(host: string, project: { id: string; repository?
 }
 
 /**
- * The project on another host that is the same work as `current`: the same repository by its remote, else the one
- * project there with its name. Undefined when that host has neither, or several projects share the name.
+ * The project on another host that is the same work as `current`: the same repository by its remote (the one of its
+ * name when that host has several), else the one project there with its name. Undefined when that host has neither, or several projects share the name.
  */
 export function sameProjectOn<P extends { id: string; name: string; repository?: string | null }>(
   current: Pick<P, 'name' | 'repository'> | undefined,
   projects: readonly P[],
 ): P | undefined {
   if (!current) return undefined
-  const byRepository = current.repository
-    ? projects.find((project) => project.repository === current.repository)
-    : undefined
-  if (byRepository) return byRepository
+  const same = current.repository ? projects.filter((project) => project.repository === current.repository) : []
+  if (same.length) return same.find((project) => project.name === current.name) ?? same[0]
   const named = projects.filter((project) => project.name === current.name)
   return named.length === 1 ? named[0] : undefined
 }

@@ -14,19 +14,22 @@ import { ICON_BUTTON_CLASS } from '../sidebar/projects/constants'
  */
 export function ProjectFolderHead({
   name,
+  detail,
   project,
   shown,
   onToggle,
   onNewThread,
 }: {
   name: string
+  /** What tells it from another group of the same name: its hosts, repository or folder. */
+  detail?: string
   /** The project whose icon leads; none for a group outside any project, which keeps a folder. */
   project?: { id: string; name: string }
   shown: boolean
   onToggle: () => void
   onNewThread?: () => void
 }) {
-  const label = t('New thread in {0}', { 0: name })
+  const label = t('New thread in {0}', { 0: detail ? `${name} · ${detail}` : name })
   // The mark steps aside for the chevron while hovered or focused, and stays aside while the group is folded.
   const markAside = 'group-hover/folder:opacity-0 group-focus-within/folder:opacity-0'
   const chevronIn = 'group-hover/folder:opacity-100 group-focus-within/folder:opacity-100'
@@ -55,6 +58,8 @@ export function ProjectFolderHead({
           </span>
         }
         title={name}
+        reason={detail}
+        tooltip={detail}
         aria-expanded={shown}
         className={cn('hover:bg-(--row-hover) [&_.row-title]:text-muted-foreground', onNewThread && 'pr-8')}
         onClick={onToggle}

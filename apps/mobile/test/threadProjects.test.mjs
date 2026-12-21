@@ -1,11 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { inProject, projectChoices, threadProjectName } from '../src/runtime/threadProjects.ts'
+import { chosenProject, projectChoices, threadsInProject } from '../src/runtime/threadProjects.ts'
 
+const repository = 'github.com/acme/garden'
 const projects = [
-  { computerId: 'mac', id: 'p1', name: 'Ramu' },
-  { computerId: 'server', id: 'p9', name: 'Ramu' },
+  { computerId: 'server', id: 'p9', name: 'garden-app', repository },
+  { computerId: 'mac', id: 'p1', name: 'Garden', repository },
   { computerId: 'mac', id: 'p2', name: 'Blog' },
+  { computerId: 'server', id: 'p4', name: 'Blog' },
   { computerId: 'mac', id: 'p3', name: 'Unused' },
 ]
 const chats = [
@@ -17,15 +19,18 @@ const chats = [
   { computerId: 'server', projectId: 'p2' },
 ]
 
-test('the project filter offers each project with threads once by name, alphabetically', () => {
-  assert.deepEqual(projectChoices(chats, projects), ['Blog', 'Ramu'])
-  assert.equal(threadProjectName(chats[4], projects), undefined)
+test('the project filter offers a repository on several hosts once, whatever each host calls it', () => {
+  assert.deepEqual(projectChoices(chats, projects), ['Blog', 'Garden'])
+  assert.deepEqual(projectChoices(chats, [...projects].reverse()), ['Blog', 'Garden'])
 })
 
-test('a project by name lists its threads on every host; none chosen lists every thread', () => {
-  assert.deepEqual(
-    chats.filter((chat) => inProject(chat, projects, 'Ramu')),
-    [chats[0], chats[1]],
-  )
-  assert.equal(chats.filter((chat) => inProject(chat, projects, null)).length, chats.length)
+test('a chosen project lists its threads on every host; none chosen lists every thread', () => {
+  assert.deepEqual(threadsInProject(chats, projects, 'Garden'), [chats[0], chats[1]])
+  assert.deepEqual(threadsInProject(chats, projects, null), chats)
+})
+
+test('its settings open on the host in view when it has the project', () => {
+  assert.equal(chosenProject(projects, 'Garden', 'server')?.id, 'p9')
+  assert.equal(chosenProject(projects, 'Garden', 'elsewhere')?.id, 'p1')
+  assert.equal(chosenProject(projects, null, 'mac'), null)
 })
