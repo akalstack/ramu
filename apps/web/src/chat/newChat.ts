@@ -80,10 +80,11 @@ export function useStartChat(): (() => void) | undefined {
       here: own,
     })
   // A host that was removed is forgotten, so pairing it again later does not bring new chats back to it.
-  const pairedIds = computers ? listed.join('\n') : null
+  const pairedIds = computers ? hosts.join('\n') : null
   useEffect(() => {
     const remembered = deviceStorage.getItem(HOST_KEY)
-    if (pairedIds && remembered && !pairedIds.split('\n').includes(remembered)) deviceStorage.removeItem(HOST_KEY)
+    if (pairedIds !== null && remembered && !pairedIds.split('\n').includes(remembered))
+      deviceStorage.removeItem(HOST_KEY)
   }, [pairedIds])
   if (!where()) return undefined
   return () => {

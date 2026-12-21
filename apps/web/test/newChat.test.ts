@@ -127,3 +127,10 @@ it('forgets a host that was removed, even if it is paired again', () => {
   state.status.mini = 'connected'
   expect(press()).toBe('mac')
 })
+
+it('forgets the last remote host when no paired computers remain', () => {
+  pickChatHost('mini')
+  state.status = {}
+  expect(press()).toBe('mac')
+  expect(state.memory.get(KEY)).toBeUndefined()
+})
