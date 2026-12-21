@@ -955,6 +955,27 @@ export interface RamuMethods extends ArtifactMethods {
   'claudePlugins.run'(action: import('./claudeCodePlugins').ClaudeCodeAction): { command: string; output: string }
   /** The permission screen for using a Claude Code plugin on Ramu's other providers; `plugins.confirm` adds it. */
   'claudePlugins.review'(id: string): import('./plugins').PluginReview
+  /** The permission screen for a Claude Code marketplace offer before installing it. */
+  'claudePlugins.reviewOffer'(id: string): import('./plugins').PluginReview
+  /** Installs a Claude Code plugin on chosen Claude logins and mirrors it for chosen other providers. */
+  'claudePlugins.install'(input: {
+    id: string
+    use: import('./pluginUse').PluginUse
+    community?: boolean
+    accounts?: string[]
+  }): import('./claudeCodePlugins').ClaudeCodeBatchResult
+  /** Updates which Claude logins, other providers and projects get a Claude Code plugin. */
+  'claudePlugins.setUse'(input: {
+    id: string
+    use: import('./pluginUse').PluginUse
+    community?: boolean
+    claudeAccounts?: string[]
+  }): import('./claudeCodePlugins').ClaudeCodeBatchResult
+  /** Removes a Claude Code plugin from all (or specified) Claude logins and removes its mirror. */
+  'claudePlugins.uninstall'(input: {
+    id: string
+    accounts?: string[]
+  }): import('./claudeCodePlugins').ClaudeCodeBatchResult
   /** Turns a Claude Code plugin on or off everywhere: Claude Code's own setting and Ramu's copy for other providers. */
   'claudePlugins.setEnabled'(id: string, enabled: boolean): void
   /** Fetches and checks a listed plugin and returns its permission screen; nothing is installed yet. */
@@ -963,7 +984,12 @@ export interface RamuMethods extends ArtifactMethods {
   'plugins.reviewUpdate'(id: string): import('./plugins').PluginReview
   'plugins.cancel'(reviewId: string): void
   /** Installs what a review showed; a community plugin needs `community`, set by its second confirmation. */
-  'plugins.confirm'(reviewId: string, options?: { community?: boolean }): import('./plugins').InstalledPlugin
+  'plugins.confirm'(
+    reviewId: string,
+    options?: { community?: boolean; use?: import('./pluginUse').PluginUse },
+  ): import('./plugins').InstalledPlugin
+  /** Changes which providers, logins and projects get an installed plugin. */
+  'plugins.setUse'(id: string, use: import('./pluginUse').PluginUse): import('./plugins').InstalledPlugin
   /** Takes out every connector, skill, server and key the plugin added. */
   'plugins.uninstall'(id: string): void
   /** Off keeps the plugin, but its connectors, skills and servers stop until it is on again. */

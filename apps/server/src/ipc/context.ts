@@ -122,10 +122,15 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
     for (const store of [bitbucket, azure, gitlab]) store.forIdentity = (cwd, keys) => identities.forCheckout(cwd, keys)
   const storedPreferences = () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {})
   // A chat app's thread also has the skills kept to that app.
+  const threadTarget = (taskId: string) => {
+    const last = agents.list(taskId).at(-1)
+    return last ? { provider: last.provider, accountId: last.settings.accountId ?? 'default' } : undefined
+  }
   const managedSkills = (taskId: string) =>
     learning?.catalog(
       workspace.projectIdOf(taskId),
       workspace.getAppState<{ id?: string } | null>(channelThreadKey(taskId), null)?.id ?? null,
+      threadTarget(taskId),
     ) ?? []
   // Memories that match the message ride along with it, so recall does not depend on the agent thinking to search.
   const memoryHint = (ws: Workspace, taskId: string, prompt: string) => {
@@ -231,10 +236,16 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
   let catalogConfiguration = JSON.stringify(loadPreferences().providerBinaries)
   /** A login removed from Ramu leaves every server's login choice, with its approvals. */
   const dropRemovedLogins = (preferences: AppPreferences) => {
+    const known = (provider: AgentProvider) => providerAccountRows(preferences.providerBinaries, provider)
     try {
-      services.getMcpConnector?.().keepLogins((provider) => providerAccountRows(preferences.providerBinaries, provider))
+      services.getMcpConnector?.().keepLogins(known)
     } catch {
       // Unreadable MCP connector configuration is reported in Customize; it must not stop a settings change.
+    }
+    try {
+      services.plugins?.keepLogins(known)
+    } catch {
+      // Must not stop a settings change.
     }
   }
   const preferencesChanged = (preferences: AppPreferences) => {

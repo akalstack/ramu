@@ -231,7 +231,7 @@ export class McpConnectorPolicy {
    * Where a server is used, chosen by the host owner apart from what it runs: its revision and the tools each login was
    * given stay, and the approvals made for its whole earlier scope follow it. A narrower approval keeps its own scope.
    */
-  setScope(connectionId: string, input: McpScope) {
+  setScope(connectionId: string, input: McpScope, options?: { keepGrantScope?: boolean }) {
     const parsed = scope.parse(input)
     const value: McpScope = {
       projectIds: [...new Set(parsed.projectIds)],
@@ -241,11 +241,16 @@ export class McpConnectorPolicy {
     const previous = this.connection(connectionId)
     const before = canonical(previous.scope)
     const connection = { ...previous, scope: value }
+    const widens =
+      !previous.scope.hostWide &&
+      (value.hostWide || value.projectIds.some((projectId) => !previous.scope.projectIds.includes(projectId)))
     this.commit({
       ...this.state,
       connections: this.state.connections.map((entry) => (entry.id === connectionId ? connection : entry)),
       grants: this.state.grants.map((entry) =>
-        entry.connectionId === connectionId && canonical(entry.scope) === before ? { ...entry, scope: value } : entry,
+        entry.connectionId === connectionId && canonical(entry.scope) === before && !(options?.keepGrantScope && widens)
+          ? { ...entry, scope: value }
+          : entry,
       ),
     })
     return structuredClone(connection)
@@ -255,12 +260,12 @@ export class McpConnectorPolicy {
    * Who uses a server and where, chosen by the host owner apart from what it runs. Its revision stays, so logins that
    * keep it keep their tools; a login it is widened to has no approval until its tools are turned on for it.
    */
-  setUse(connectionId: string, input: McpUse) {
+  setUse(connectionId: string, input: McpUse, options?: { keepGrantScope?: boolean }) {
     const parsed = mcpConnectorUse.parse(input)
     const providers = [...new Set(parsed.providers)]
     const chosen = tidyLogins(providers, parsed.logins)
     this.assertUsable({ enabled: this.connection(connectionId).enabled, providers, logins: chosen })
-    const { logins: _before, ...previous } = this.setScope(connectionId, parsed.scope)
+    const { logins: _before, ...previous } = this.setScope(connectionId, parsed.scope, options)
     const connection = { ...previous, providers, ...(chosen ? { logins: chosen } : {}) }
     this.commit({
       ...this.state,

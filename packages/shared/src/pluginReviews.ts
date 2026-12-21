@@ -2,17 +2,21 @@
 // say what the plugin may do, so the screen opens on what the list already knows and the permissions fill in. Both apps
 // read a review ahead for the plugin under the pointer and keep one already read, so reopening it asks nothing again.
 import { installedParts } from './browseCatalog'
-import type { ClaudeCodeInstalledPlugin } from './claudeCodePlugins'
+import type { ClaudeCodeInstalledPlugin, ClaudeCodeOffer } from './claudeCodePlugins'
 import type { InstalledPlugin, PluginListing, PluginReview, PluginTrust } from './plugins'
 
 /** A permission screen someone asked for: the call that reads it, and what is known before it answers. */
 export interface ReviewAsk {
   /** Names exactly what is reviewed: another commit, version or installed state is another key. */
   key: string
-  kind: 'install' | 'update' | 'share'
-  method: 'plugins.review' | 'plugins.reviewUpdate' | 'claudePlugins.review'
+  kind: 'install' | 'update' | 'share' | 'claude-install'
+  method: 'plugins.review' | 'plugins.reviewUpdate' | 'claudePlugins.review' | 'claudePlugins.reviewOffer'
   /** The plugin's name or id, as the method takes it. */
   target: string
+  /** Set when installing or editing a Claude Code plugin. */
+  claudeCodeId?: string
+  /** Commands previewed before anything runs for a Claude Code plugin. */
+  commands?: string[]
   name: string
   description: string
   /** Null when only the name is known, as from a link to a plugin the index does not list. */
@@ -70,6 +74,7 @@ export const shareAsk = (plugin: ClaudeCodeInstalledPlugin): ReviewAsk => ({
   kind: 'share',
   method: 'claudePlugins.review',
   target: plugin.id,
+  claudeCodeId: plugin.id,
   name: plugin.name,
   description: plugin.description ?? '',
   trust: 'community',
@@ -83,6 +88,23 @@ export const shareAsk = (plugin: ClaudeCodeInstalledPlugin): ReviewAsk => ({
     })),
     ...plugin.parts.mcp.map((name) => ({ kind: 'MCP server', name })),
   ],
+})
+
+/** Installing a plugin offered by a Claude Code marketplace, using the same dialog as Ramu's plugins. */
+export const claudeOfferAsk = (offer: ClaudeCodeOffer & { marketplace: string }): ReviewAsk => ({
+  key: `claude-install:${offer.id}`,
+  kind: 'claude-install',
+  method: 'claudePlugins.reviewOffer',
+  target: offer.id,
+  claudeCodeId: offer.id,
+  commands: [offer.command],
+  name: offer.name,
+  description: offer.description,
+  trust: 'community',
+  version: null,
+  author: offer.marketplace,
+  fromVersion: null,
+  adds: [],
 })
 
 /** The host drops a review after 30 minutes; one kept here is read again well before that. */

@@ -9,6 +9,7 @@ import {
   type PluginListing,
 } from '@ramu/shared/plugins'
 import { installAsk, PluginReviews, type ReviewAsk } from '@ramu/shared/pluginReviews'
+import { pluginUseOf, pluginUseSummary } from '@ramu/shared/pluginUse'
 import type { ConnectorListing, InstalledConnector } from '@ramu/shared/builtInConnectors'
 import type { DirectorySkill, ManagedSkill, Project } from '@ramu/shared/types'
 import { LoadingLine } from '@/components/loading-line'
@@ -17,6 +18,7 @@ import { Badge } from '@/components/ui/badge'
 import { ChipMenu } from '@/components/chip-menu'
 import { ChoiceChip, ChoiceChips } from '@/components/choice-group'
 import { useHost } from '../workspace/HostProvider'
+import { useHostPreferences } from '../connectors/hostLogins'
 import { useHostRuntime } from '../workspace/workspace'
 import { errorText } from '../lib/errors'
 import { t, useLanguage } from '../i18n'
@@ -64,6 +66,7 @@ export function BrowseSection({
   useLanguage()
   const { invoke } = useHost()
   const { on } = useHostRuntime()
+  const config = useHostPreferences().providerBinaries
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState<BrowseKind>('all')
   const [category, setCategory] = useState<PluginCategory | 'all'>('all')
@@ -272,7 +275,22 @@ export function BrowseSection({
           </ChoiceChip>
         ))}
       </ChoiceChips>
-      {error && <Quiet alert>{error}</Quiet>}
+      {error && (
+        <div className="flex items-center justify-between gap-2 px-2 py-2" role="alert">
+          <span className="min-w-0 text-caption break-words text-bad">{error}</span>
+          <Button
+            size="xs"
+            variant="secondary"
+            onClick={() => {
+              setError(null)
+              setListings(null)
+              load(true)
+            }}
+          >
+            {t('Try again')}
+          </Button>
+        </div>
+      )}
       {suggestions.length > 0 && !query && (
         <>
           <SectionTitle title={t('Suggested for your projects')} />
@@ -314,7 +332,7 @@ export function BrowseSection({
               <ExtensionItem
                 key={entry.id}
                 name={entry.name}
-                subtitle={entry.description}
+                subtitle={pluginUseSummary(pluginUseOf(entry), config, projects, t)}
                 muted={!entry.enabled}
                 selected={entry.id === openId}
                 badge={
@@ -331,7 +349,13 @@ export function BrowseSection({
         </>
       )}
       {kind !== 'connector' && kind !== 'mcp' && kind !== 'skill' && (
-        <ClaudeCodeGroup query={query} ramu={names} reviews={reviews} />
+        <ClaudeCodeGroup
+          query={query}
+          ramu={names}
+          projects={projects}
+          installedPlugins={installed}
+          reviews={reviews}
+        />
       )}
       <SectionTitle title={query ? t('Results') : t('Catalogue')} count={shown.length} />
       {listings === null ? (
@@ -383,12 +407,13 @@ export function BrowseSection({
           key={review.key}
           ask={review}
           reviews={reviews}
+          projects={projects}
           onCancel={() => setReview(null)}
           onDone={(plugin) => {
             setReview(null)
-            setSuggestions((list) => list.filter((entry) => entry.name !== plugin.name))
+            if (plugin) setSuggestions((list) => list.filter((entry) => entry.name !== plugin.name))
             load()
-            setOpenId(plugin.id)
+            if (plugin) setOpenId(plugin.id)
           }}
         />
       )}

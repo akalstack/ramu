@@ -11,6 +11,7 @@ import {
   MIRROR_PROVIDERS,
   claudeCodeName,
   mappableCounts,
+  type ClaudeCodeLoginResult,
   type ClaudeCodeMirror,
   type ClaudeCodeParts,
   claudeCodeArgs,
@@ -20,6 +21,7 @@ import {
   type ClaudeCodeOffer,
   type ClaudeCodePlugins,
 } from '@ramu/shared/claudeCodePlugins'
+import { pluginUseOf } from '@ramu/shared/pluginUse'
 
 async function readJson(path: string): Promise<unknown> {
   try {
@@ -53,7 +55,16 @@ const marketplacesFile = z.record(
 )
 const catalog = z.object({
   plugins: z
-    .array(z.object({ name: z.string(), description: z.string().optional(), category: z.string().optional() }).loose())
+    .array(
+      z
+        .object({
+          name: z.string(),
+          description: z.string().optional(),
+          category: z.string().optional(),
+          source: z.unknown().optional(),
+        })
+        .loose(),
+    )
     .max(2000),
 })
 const manifest = z.object({ description: z.string().optional(), mcpServers: z.unknown().optional() }).loose()
@@ -141,7 +152,9 @@ export async function readClaudeCodePlugins(
                 id: copy.id,
                 enabled: copy.enabled,
                 stale: copy.source.location !== folder,
-                providers: [...MIRROR_PROVIDERS],
+                providers: copy
+                  ? pluginUseOf(copy).providers.filter((provider) => provider !== 'claude-code')
+                  : [...MIRROR_PROVIDERS],
                 skills: copy.parts.skills.length,
                 mcp: copy.parts.mcp.length,
               }
@@ -155,6 +168,8 @@ export async function readClaudeCodePlugins(
             description: parsed?.success ? (parsed.data.description ?? null) : null,
             scope: entry.scope ?? 'user',
             enabled: id in enabledPlugins ? enabledPlugins[id]! : null,
+            accounts: [accountId],
+            enabledByAccount: { [accountId]: id in enabledPlugins ? enabledPlugins[id]! : null },
             parts,
             mirror,
             unshareable: !PLUGIN_NAME.test(claudeCodeName(id))
@@ -193,6 +208,144 @@ export async function readClaudeCodePlugins(
     installed: installed.sort((a, b) => a.name.localeCompare(b.name)),
     marketplaces,
   }
+}
+
+/**
+ * Reads Claude Code plugins across every signed-in Claude login on this host, merging installed plugins so each row
+ * names every login that has it. Marketplaces are unioned across logins; an offer counts as installed once any login
+ * has it (with the installed entry carrying the exact list of logins).
+ */
+export async function readClaudeCodePluginsMulti(
+  logins: readonly { accountId: string; configDir: string }[],
+  mirrorOf: (claudeId: string) => InstalledPlugin | null = () => null,
+): Promise<Omit<ClaudeCodePlugins, 'available'>> {
+  if (!logins.length) return { accountId: 'default', accounts: [], multiLogin: true, installed: [], marketplaces: [] }
+  const reads = await Promise.all(
+    logins.map((login) => readClaudeCodePlugins(login.configDir, login.accountId, mirrorOf)),
+  )
+  const installedMap = new Map<string, ClaudeCodePlugins['installed'][number]>()
+  const marketplaceMap = new Map<string, ClaudeCodeMarketplace>()
+  for (const read of reads) {
+    for (const plugin of read.installed) {
+      const existing = installedMap.get(plugin.id)
+      if (!existing) {
+        installedMap.set(plugin.id, {
+          ...plugin,
+          accounts: [...(plugin.accounts ?? [read.accountId])],
+          enabledByAccount: { ...(plugin.enabledByAccount ?? { [read.accountId]: plugin.enabled }) },
+        })
+      } else {
+        const accounts = [...new Set([...(existing.accounts ?? []), ...(plugin.accounts ?? [read.accountId])])]
+        const enabledByAccount = {
+          ...(existing.enabledByAccount ?? {}),
+          ...(plugin.enabledByAccount ?? { [read.accountId]: plugin.enabled }),
+        }
+        const enabledValues = Object.values(enabledByAccount).filter((v): v is boolean => v !== null)
+        installedMap.set(plugin.id, {
+          ...existing,
+          accounts,
+          enabledByAccount,
+          enabled: enabledValues.length ? enabledValues.some(Boolean) : existing.enabled,
+          // Keep non-empty parts if the primary login had a stale or missing folder.
+          parts:
+            existing.parts.skills.length +
+              existing.parts.commands.length +
+              existing.parts.agents.length +
+              existing.parts.mcp.length >
+            0
+              ? existing.parts
+              : plugin.parts,
+        })
+      }
+    }
+    for (const market of read.marketplaces) {
+      const existing = marketplaceMap.get(market.name)
+      if (!existing) {
+        marketplaceMap.set(market.name, { ...market, plugins: market.plugins.map((p) => ({ ...p })) })
+        continue
+      }
+      const byId = new Map(existing.plugins.map((p) => [p.id, p]))
+      for (const offer of market.plugins) {
+        const prior = byId.get(offer.id)
+        if (!prior) existing.plugins.push({ ...offer })
+        else if (offer.installed) prior.installed = true
+      }
+    }
+  }
+  for (const market of marketplaceMap.values())
+    for (const offer of market.plugins) offer.installed = installedMap.has(offer.id)
+  return {
+    accountId: logins[0]!.accountId,
+    accounts: logins.map((login) => login.accountId),
+    multiLogin: true,
+    installed: [...installedMap.values()].sort((a, b) => a.name.localeCompare(b.name)),
+    marketplaces: [...marketplaceMap.values()],
+  }
+}
+
+/**
+ * Finds a marketplace offer's local folder inside the login's marketplace checkout, if its entry uses a local relative
+ * source (`./plugins/...`). Stays strictly inside the marketplace folder so a crafted marketplace file cannot read
+ * elsewhere on disk.
+ */
+export async function claudeCodeOfferFolder(
+  configDir: string,
+  id: string,
+): Promise<{ folder: string | null; description: string; marketplace: string }> {
+  const at = id.lastIndexOf('@')
+  const name = at > 0 ? id.slice(0, at) : id
+  const marketplace = at > 0 ? id.slice(at + 1) : ''
+  const known = marketplacesFile.safeParse(await readJson(join(configDir, 'plugins', 'known_marketplaces.json')))
+  const entry = known.success ? known.data[marketplace] : undefined
+  const location = entry?.installLocation
+  if (!location || !isAbsolute(location)) return { folder: null, description: '', marketplace }
+  const parsed = catalog.safeParse(await readJson(join(location, '.claude-plugin', 'marketplace.json')))
+  const plugin = parsed.success ? parsed.data.plugins.find((item) => item.name === name) : undefined
+  const description = plugin?.description ?? ''
+  if (!plugin || typeof plugin.source !== 'string') return { folder: null, description, marketplace }
+  const clean = plugin.source.replace(/^\.\//, '')
+  if (!clean || clean.split('/').some((part) => !part || part === '..' || part === '.'))
+    return { folder: null, description, marketplace }
+  const [real, root] = await Promise.all([
+    realpath(join(location, clean)).catch(() => null),
+    realpath(location).catch(() => null),
+  ])
+  if (!real || !root) return { folder: null, description, marketplace }
+  const inside = relative(root, real)
+  return {
+    folder: inside && !inside.startsWith('..') && !isAbsolute(inside) ? real : null,
+    description,
+    marketplace,
+  }
+}
+
+/**
+ * Runs a `claude plugin` command for each requested login using that login's own environment (`CLAUDE_CONFIG_DIR`).
+ * Never stops on the first failure: returns every login's outcome so the caller can show partial failures plainly and
+ * retry only the logins that failed.
+ */
+export async function runClaudeCodeBatch(
+  logins: readonly { accountId: string; binary: string; env: NodeJS.ProcessEnv }[],
+  action: ClaudeCodeAction,
+  runner: typeof runClaudeCode = runClaudeCode,
+): Promise<ClaudeCodeLoginResult[]> {
+  const args = claudeCodeArgs(action)
+  const fallbackCommand = args ? claudeCodeCommand(args) : `claude plugin ${action.kind} ${action.id}`
+  const results: ClaudeCodeLoginResult[] = []
+  for (const login of logins) {
+    try {
+      const ran = await runner(login.binary, login.env, action)
+      results.push({ accountId: login.accountId, ok: true, command: ran.command, output: ran.output })
+    } catch (error) {
+      results.push({
+        accountId: login.accountId,
+        ok: false,
+        command: fallbackCommand,
+        error: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }
+  return results
 }
 
 export interface ClaudeCodeRun {

@@ -1,44 +1,36 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { View } from 'react-native'
-import {
-  claudeCodeArgs,
-  claudeCodeCommand,
-  claudeCodeLine,
-  claudeCodeRows,
-  type ClaudeCodeAction,
-  type ClaudeCodePlugins,
-} from '@ramu/shared/claudeCodePlugins'
+import { claudeCodeLine, claudeCodeRows, type ClaudeCodePlugins } from '@ramu/shared/claudeCodePlugins'
 import type { InstalledPlugin } from '@ramu/shared/plugins'
-import type { PluginReviews, ReviewAsk } from '@ramu/shared/pluginReviews'
+import { claudeOfferAsk, type PluginReviews, type ReviewAsk } from '@ramu/shared/pluginReviews'
+import type { Project } from '@ramu/shared/types'
 import { displayName } from '@ramu/shared/browseCatalog'
 import { useSay } from '../i18n'
-import { messageOf } from '../runtime/customize'
 import { saysChanged } from '../runtime/hostSubscription'
 import { useStore } from '../runtime/store'
-import { font, space } from '../theme'
 import { CatalogRow, Rows } from './PluginBrowse'
-import { ActionError } from './Screen'
 import { ClaudeCodeDetailBody } from './ClaudeCodeDetail'
 import { PluginReviewBody } from './PluginSheets'
-import { Button, Card, Row, RowAction, SectionLabel, Sheet, T } from './ui'
+import { RowAction, SectionLabel, Sheet } from './ui'
 
 /**
- * Browse's Claude Code group on the phone, as on the desktop: what Claude Code has on the host, hidden where it is
- * missing or signed out, or has nothing to list. Installing runs the `claude plugin` command only after a tap on Run,
- * with the command shown first.
+ * Browse's Claude Code group on the phone: both installed plugins and marketplace offers use the same review and
+ * detail sheets as Ramu's plugins.
  */
 export function ClaudeCodeRows({
   hostId,
   canAdminister,
   query,
   ramu,
+  projects = [],
+  installedPlugins = [],
   reviews,
 }: {
   hostId: string
   canAdminister: boolean
   query: string
-  /** The names Ramu's own catalogue lists, null until it is read. */
   ramu: readonly string[] | null
+  projects?: readonly Project[]
+  installedPlugins?: readonly InstalledPlugin[]
   reviews: PluginReviews
 }) {
   const say = useSay()
@@ -46,9 +38,6 @@ export function ClaudeCodeRows({
   const runtime = useRef(store)
   runtime.current = store
   const [state, setState] = useState<ClaudeCodePlugins | null>(null)
-  const [pending, setPending] = useState<ClaudeCodeAction | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
   const [openId, setOpenId] = useState<string | null>(null)
   const [review, setReview] = useState<ReviewAsk | null>(null)
   const load = useCallback(() => {
@@ -65,27 +54,16 @@ export function ClaudeCodeRows({
   const matches = (...values: (string | null)[]) => !text || values.some((value) => value?.toLowerCase().includes(text))
   const listed = claudeCodeRows(state, ramu)
   if (!listed.installed.length && !listed.offers.length) return null
-  const installed = listed.installed.filter((plugin) => matches(plugin.name, plugin.description))
-  const offers = listed.offers.filter((plugin) => matches(plugin.name, plugin.description, plugin.category))
+  const installed = listed.installed.filter((plugin) => matches(plugin.name, plugin.description, plugin.marketplace))
+  const offers = listed.offers.filter((offer) =>
+    matches(offer.name, offer.description, offer.category, offer.marketplace),
+  )
   const openPlugin = state.installed.find((plugin) => plugin.id === openId) ?? null
-  const args = pending ? claudeCodeArgs(pending) : null
-  const run = () => {
-    if (!pending || busy) return
-    setBusy(true)
-    setError('')
-    void runtime.current
-      .invoke(hostId, 'claudePlugins.run', pending)
-      .then(() => {
-        setPending(null)
-        load()
-      })
-      .catch((reason: unknown) => setError(messageOf(reason)))
-      .finally(() => setBusy(false))
-  }
-  const ask = (action: ClaudeCodeAction) => {
-    setError('')
-    setPending(action)
-  }
+  const allAccounts = state.accounts ?? [state.accountId]
+  const mirrorOf = (plugin: (typeof state.installed)[number]) =>
+    plugin.mirror ? (installedPlugins.find((entry) => entry.id === plugin.mirror!.id) ?? null) : null
+  const startOffer = (offer: (typeof offers)[number]) => setReview(claudeOfferAsk(offer))
+
   const rows = [
     ...installed.map((plugin) => (
       <CatalogRow
@@ -93,21 +71,34 @@ export function ClaudeCodeRows({
         name={plugin.name}
         title={displayName(plugin.name)}
         description={claudeCodeLine(plugin, say)}
-        meta={plugin.marketplace}
+        meta={[
+          plugin.marketplace,
+          plugin.accounts && allAccounts.length > 1
+            ? say('{0} of {1} logins', { 0: plugin.accounts.length, 1: allAccounts.length })
+            : '',
+        ]
+          .filter(Boolean)
+          .join(' · ')}
         muted={plugin.enabled === false}
         onPress={() => setOpenId(plugin.id)}
       />
     )),
-    ...offers.map((plugin) => (
+    ...offers.map((offer) => (
       <CatalogRow
-        key={plugin.id}
-        name={plugin.name}
-        title={plugin.name}
-        description={plugin.description}
-        meta={plugin.marketplace}
+        key={offer.id}
+        name={offer.name}
+        title={displayName(offer.name)}
+        description={offer.description}
+        meta={offer.marketplace}
+        onPress={canAdminister ? () => startOffer(offer) : undefined}
+        onPressIn={canAdminister ? () => reviews.ahead(claudeOfferAsk(offer)) : undefined}
         action={
           canAdminister ? (
-            <RowAction label={say('Install')} onPress={() => ask({ kind: 'install', id: plugin.id })} />
+            <RowAction
+              label={say('Install')}
+              onPress={() => startOffer(offer)}
+              onPressIn={() => reviews.ahead(claudeOfferAsk(offer))}
+            />
           ) : undefined
         }
       />
@@ -116,21 +107,6 @@ export function ClaudeCodeRows({
   return (
     <>
       <SectionLabel>{say('Claude Code')}</SectionLabel>
-      {error ? <ActionError style={{ paddingHorizontal: space.l, paddingTop: space.s }}>{error}</ActionError> : null}
-      {args ? (
-        <Card style={{ marginHorizontal: space.l, marginBottom: space.s }}>
-          <Row style={{ paddingVertical: space.m, gap: space.s }}>
-            <View style={{ flex: 1, gap: 3 }}>
-              <T size={font.caption} tone="text2">
-                {say('Runs on this host:')}
-              </T>
-              <T size={font.caption}>{claudeCodeCommand(args)}</T>
-            </View>
-            <Button kind="ghost" size="sm" title={say('Cancel')} disabled={busy} onPress={() => setPending(null)} />
-            <Button size="sm" title={say('Run')} busy={busy} disabled={busy} onPress={run} />
-          </Row>
-        </Card>
-      ) : null}
       {rows.length ? <Rows>{rows}</Rows> : null}
       <Sheet
         open={!!review || !!openPlugin}
@@ -143,7 +119,8 @@ export function ClaudeCodeRows({
             hostId={hostId}
             ask={review}
             reviews={reviews}
-            onDone={(_plugin: InstalledPlugin) => {
+            projects={projects}
+            onDone={() => {
               setReview(null)
               load()
             }}
@@ -153,6 +130,10 @@ export function ClaudeCodeRows({
             key={openPlugin.id}
             hostId={hostId}
             plugin={openPlugin}
+            mirrorPlugin={mirrorOf(openPlugin)}
+            allClaudeAccounts={allAccounts}
+            multiLogin={state.multiLogin === true}
+            projects={projects}
             canAdminister={canAdminister}
             onReview={setReview}
             onChanged={load}

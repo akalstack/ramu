@@ -20,6 +20,7 @@ import {
   type PluginListing,
 } from '@ramu/shared/plugins'
 import { installAsk, PluginReviews, type ReviewAsk } from '@ramu/shared/pluginReviews'
+import { pluginUseOf, pluginUseSummary } from '@ramu/shared/pluginUse'
 import type { DirectorySkill, ManagedSkill, Project, SkillInstallPreview } from '@ramu/shared/types'
 import { X } from '../icons'
 import { useSay } from '../i18n'
@@ -380,7 +381,29 @@ export function PluginBrowse({
           />
         ) : null}
       </View>
-      {error ? <ActionError style={{ paddingHorizontal: space.l, paddingTop: space.s }}>{error}</ActionError> : null}
+      {error ? (
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: space.s,
+            paddingHorizontal: space.l,
+            paddingTop: space.s,
+          }}
+        >
+          <ActionError style={{ flex: 1 }}>{error}</ActionError>
+          <Button
+            size="sm"
+            kind="secondary"
+            title={say('Try again')}
+            onPress={() => {
+              setError('')
+              setListings(null)
+              load(true)
+            }}
+          />
+        </View>
+      ) : null}
       {suggestions.length && !query ? (
         <>
           <SectionLabel>{say('Suggested for your projects')}</SectionLabel>
@@ -415,7 +438,12 @@ export function PluginBrowse({
                 key={entry.id}
                 name={entry.name}
                 title={displayName(entry.name)}
-                description={entry.description}
+                description={pluginUseSummary(
+                  pluginUseOf(entry),
+                  store.appPreferences[hostId]?.providerBinaries,
+                  projects,
+                  say,
+                )}
                 meta={[entry.enabled ? '' : say('Off'), entry.update ? say('Update') : ''].filter(Boolean).join(' · ')}
                 trust={entry.trust}
                 muted={!entry.enabled}
@@ -431,6 +459,8 @@ export function PluginBrowse({
           canAdminister={canAdminister}
           query={query}
           ramu={listings?.map((entry) => entry.name) ?? null}
+          projects={projects}
+          installedPlugins={installed}
           reviews={reviews}
         />
       ) : null}
@@ -487,10 +517,13 @@ export function PluginBrowse({
             hostId={hostId}
             ask={open.ask}
             reviews={reviews}
+            projects={projects}
             onDone={(plugin) => {
-              setSuggestions((list) => list.filter((entry) => entry.name !== plugin.name))
-              setInstalled((list) => [...list.filter((entry) => entry.id !== plugin.id), plugin])
-              setOpen({ kind: 'plugin', id: plugin.id })
+              if (plugin) {
+                setSuggestions((list) => list.filter((entry) => entry.name !== plugin.name))
+                setInstalled((list) => [...list.filter((entry) => entry.id !== plugin.id), plugin])
+                setOpen({ kind: 'plugin', id: plugin.id })
+              } else setOpen(null)
               load()
             }}
           />

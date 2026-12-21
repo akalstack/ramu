@@ -483,6 +483,7 @@ export function Dialog({
   onCancel,
   cancellable = true,
   closable = !cancellable,
+  initialFocus,
 }: {
   title: string
   children?: ReactNode
@@ -491,6 +492,8 @@ export function Dialog({
   cancellable?: boolean
   /** A close button at the corner, as a details dialog has; on by default where there is no Cancel. */
   closable?: boolean
+  /** Which footer button starts with focus when the dialog opens. */
+  initialFocus?: 'confirm' | 'cancel'
   extraActions?: ReactNode
   footerLeading?: ReactNode
   confirmDisabled?: boolean
@@ -501,6 +504,18 @@ export function Dialog({
   onCancel: () => void
 }) {
   useLanguage()
+  const confirmRef = useRef<HTMLButtonElement>(null)
+  const cancelRef = useRef<HTMLButtonElement>(null)
+  const pendingConfirmFocus = useRef(initialFocus === 'confirm')
+  useEffect(() => {
+    if (initialFocus !== 'confirm') {
+      pendingConfirmFocus.current = false
+      return
+    }
+    if (!pendingConfirmFocus.current || confirmDisabled || busy) return
+    pendingConfirmFocus.current = false
+    confirmRef.current?.focus()
+  }, [initialFocus, confirmDisabled, busy])
   return (
     <ShadcnDialog
       open
@@ -516,6 +531,13 @@ export function Dialog({
         role="alertdialog"
         showCloseButton={closable}
         aria-describedby={undefined}
+        initialFocus={
+          initialFocus === 'confirm' && !confirmDisabled
+            ? () => confirmRef.current
+            : initialFocus === 'cancel' && cancellable
+              ? () => cancelRef.current
+              : undefined
+        }
       >
         <DialogTitle className={closable ? 'pr-8' : undefined}>{title}</DialogTitle>
         <div className="dialog-body [&_p]:m-[0_0_8px] text-muted-foreground text-[length:var(--ui-font-size)]">
@@ -529,12 +551,13 @@ export function Dialog({
         <div className="dialog-actions flex flex-wrap items-center justify-end gap-2 mt-3.5">
           {footerLeading}
           {cancellable && (
-            <Button variant="outline" className="whitespace-nowrap" onClick={onCancel} disabled={busy}>
+            <Button ref={cancelRef} variant="outline" className="whitespace-nowrap" onClick={onCancel} disabled={busy}>
               {t('Cancel')}
             </Button>
           )}
           {extraActions}
           <Button
+            ref={confirmRef}
             variant={danger ? 'destructive' : 'default'}
             className="whitespace-nowrap"
             onClick={onConfirm}

@@ -14,7 +14,7 @@ const { installAsk, PluginReviews } = sharedModule('pluginReviews')
 
 const box = ({ children, title }) => createElement('div', null, title, children)
 const parts = {
-  'react-native': { Alert: {}, View: box, useWindowDimensions: () => ({ width: 390, height: 844 }) },
+  'react-native': { Alert: {}, Pressable: box, View: box, useWindowDimensions: () => ({ width: 390, height: 844 }) },
   '../i18n': {
     useSay:
       () =>
@@ -22,10 +22,13 @@ const parts = {
         text.replace(/\{(\w+)\}/g, (_, key) => String(values[key])),
   },
   '../runtime/customize': { messageOf: (reason) => reason.message },
-  '../runtime/store': { useStore: () => ({}) },
+  '../runtime/accountNames': { useAccountLabel: () => () => undefined },
+  '../runtime/store': { useStore: () => ({ appPreferences: {} }) },
   '../theme': { font: {}, space: {}, sheetLayout: { maxHeightRatio: 0.8 } },
+  './ClaudeBatchStatus': { ClaudeBatchStatus: () => null },
   './ExtensionIcon': { ExtensionIcon: () => null },
   './LoadingLine': { LoadingLine: ({ label }) => label },
+  './PluginUsePicker': { PluginUsePicker: () => createElement('div', null, 'All providers, all logins, all projects') },
   './Screen': { ActionError: box },
   './SettingRows': { RowLabel: ({ title, help }) => `${help}: ${title}` },
   './SheetOptions': { SheetGroup: box, SheetOption: box },
@@ -91,7 +94,23 @@ test('the permission sheet opens on what the list knows, with Install off until 
 
   await reviews.read(ask)
   const read = draw(reviews)
-  assert.match(read, /api\.acme\.com/)
+  assert.match(read, /Network domains ▸/)
+  assert.match(read, /Source ▸/)
   assert.match(read, /<button>Install<\/button>/)
   assert.doesNotMatch(read, /You can continue once/)
+})
+
+test('never folds commands, secrets or scripts on the phone sheet', async () => {
+  const scripted = {
+    ...review,
+    permissions: { ...none, commands: ['acme ls'], secrets: ['Acme token'], network: ['api.acme.com'] },
+    scripts: [{ skill: 'deploy', path: 'run.sh', text: 'echo hi' }],
+  }
+  const reviews = new PluginReviews({ read: async () => scripted, drop: () => {} })
+  await reviews.read(ask)
+  const html = draw(reviews)
+  assert.match(html, /acme ls/)
+  assert.match(html, /Acme token/)
+  assert.match(html, /echo hi/)
+  assert.match(html, /Network domains ▸/)
 })

@@ -7,11 +7,20 @@ import {
   claudeCodeArgs,
   claudeCodeName,
   type ClaudeCodeAction,
+  type ClaudeCodeBatchResult,
   type ClaudeCodePlugins,
 } from '@ramu/shared/claudeCodePlugins'
+import { pluginUseSchema, type PluginUse } from '@ramu/shared/pluginUse'
+import { providerAccountRows } from '@ramu/shared/providers/providers'
 import { claudeConfigHome } from '../../providers/adapters/claude-code'
 import { providerAccountId, providerBinary, providerEnvironment } from '../../providers/providerBinaries'
-import { claudeCodeFolder, readClaudeCodePlugins, runClaudeCode } from '../../plugins/claudeCode'
+import {
+  claudeCodeFolder,
+  claudeCodeOfferFolder,
+  readClaudeCodePluginsMulti,
+  runClaudeCode,
+  runClaudeCodeBatch,
+} from '../../plugins/claudeCode'
 import { BUILT_IN_ROUTINE_TEMPLATES, type RoutineTemplate } from '@ramu/shared/routineTemplates'
 import type { PluginService } from '../../plugins/service'
 import type { RegisterHandlers } from '../types'
@@ -23,20 +32,52 @@ const id = z.uuid()
  * administer integrations, as connectors do.
  */
 export const registerPluginHandlers: RegisterHandlers = (ctx) => {
-  /** The environment of the login Claude Code runs on here, so its plugins are that login's own. */
-  const claudeLogin = () => {
+  /** The environment of one Claude login on this host, with its own `CLAUDE_CONFIG_DIR`. */
+  const claudeLoginFor = (accountId: string) => {
     const config = ctx.loadPreferences().providerBinaries ?? {}
-    const accountId = providerAccountId('claude-code')
-    return { config, accountId, env: providerEnvironment('claude-code', config, accountId) }
+    const env = providerEnvironment('claude-code', config, accountId)
+    return { config, accountId, env, configDir: env.CLAUDE_CONFIG_DIR || claudeConfigHome(env) }
   }
-  const claudeAction = z.object({ kind: z.literal('install'), id: z.string().min(1).max(200) }).strict()
+  /** The environment of the login Claude Code runs on here, so its plugins are that login's own. */
+  const claudeLogin = () => claudeLoginFor(providerAccountId('claude-code'))
+  /** Every signed-in Claude login on this host. */
+  const signedInClaudeLogins = async () => {
+    const config = ctx.loadPreferences().providerBinaries ?? {}
+    const status = await ctx.providers.statusOf('claude-code', config)
+    if (!status.installed) return []
+    const rows = providerAccountRows(config, 'claude-code')
+    const signed = rows.filter((accountId) => status.signIn?.[accountId]?.signedIn === true)
+    return signed.map((accountId) => claudeLoginFor(accountId))
+  }
+  /** Which Claude logins a `PluginUse` selects out of the signed-in ones. */
+  const chosenClaudeLogins = (
+    available: ReturnType<typeof claudeLoginFor>[],
+    use: PluginUse,
+    onlyAccounts?: readonly string[],
+  ) => {
+    if (onlyAccounts?.length) return available.filter((login) => onlyAccounts.includes(login.accountId))
+    if (!use.providers.includes('claude-code')) return []
+    const chosen = use.logins?.['claude-code']
+    return chosen === undefined ? available : available.filter((login) => chosen.includes(login.accountId))
+  }
+  const claudeAction = z.object({ kind: z.enum(['install', 'uninstall']), id: z.string().min(1).max(200) }).strict()
   const claudeId = z.string().min(3).max(200)
-  /** The folder Claude Code keeps a plugin in for this login, or why Ramu cannot use it. */
-  const claudeFolder = async (pluginId: string) => {
-    const { env } = claudeLogin()
-    const folder = await claudeCodeFolder(env.CLAUDE_CONFIG_DIR || claudeConfigHome(env), pluginId)
-    if (!folder) throw new Error('Claude Code has no such plugin installed on this host.')
-    return folder
+  /** The folder Claude Code keeps a plugin in across signed-in logins, or why Ramu cannot use it. */
+  const claudeFolder = async (pluginId: string, preferredAccounts?: readonly string[]) => {
+    const logins = await signedInClaudeLogins()
+    const ordered = preferredAccounts?.length
+      ? [
+          ...logins.filter((login) => preferredAccounts.includes(login.accountId)),
+          ...logins.filter((login) => !preferredAccounts.includes(login.accountId)),
+        ]
+      : logins.length
+        ? logins
+        : [claudeLogin()]
+    for (const login of ordered) {
+      const folder = await claudeCodeFolder(login.configDir, pluginId)
+      if (folder) return folder
+    }
+    throw new Error('Claude Code has no such plugin installed on this host.')
   }
   const service = (): PluginService => {
     if (!ctx.plugins) throw new Error('Update this host for plugins')
@@ -65,20 +106,25 @@ export const registerPluginHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([z.boolean().optional()]),
       run: (fresh?: boolean) => service().listings(fresh === true),
     },
-    // Claude Code's own plugins on this host, shown only where it is installed and signed in.
+    // Claude Code's own plugins across all signed-in Claude logins on this host.
     'claudePlugins.list': {
       args: z.tuple([]),
       run: async (): Promise<ClaudeCodePlugins> => {
-        const empty = { available: false, accountId: 'default', installed: [], marketplaces: [] }
+        const empty = {
+          available: false,
+          accountId: 'default',
+          accounts: [],
+          multiLogin: true as const,
+          installed: [],
+          marketplaces: [],
+        }
         try {
-          const { config, accountId, env } = claudeLogin()
-          const status = await ctx.providers.statusOf('claude-code', config)
-          if (!status.installed || status.signIn?.[accountId]?.signedIn !== true) return empty
+          const logins = await signedInClaudeLogins()
+          if (!logins.length) return empty
           return {
             available: true,
-            ...(await readClaudeCodePlugins(
-              env.CLAUDE_CONFIG_DIR || claudeConfigHome(env),
-              accountId,
+            ...(await readClaudeCodePluginsMulti(
+              logins.map((login) => ({ accountId: login.accountId, configDir: login.configDir })),
               (pluginId) => ctx.plugins?.mirrorOf(pluginId) ?? null,
             )),
           }
@@ -111,15 +157,238 @@ export const registerPluginHandlers: RegisterHandlers = (ctx) => {
         })
       },
     },
-    // One switch for every provider: Claude Code's own setting and Ramu's copy for the others.
+    // The permission screen for a Claude Code marketplace offer before installing it.
+    'claudePlugins.reviewOffer': {
+      args: z.tuple([claudeId]),
+      run: async (pluginId: string) => {
+        const plugins = admin()
+        const logins = await signedInClaudeLogins()
+        const list = logins.length ? logins : [claudeLogin()]
+        const multi = await readClaudeCodePluginsMulti(
+          list.map((login) => ({ accountId: login.accountId, configDir: login.configDir })),
+          (id) => plugins.mirrorOf(id),
+        )
+        const installedAccounts = multi.installed.find((item) => item.id === pluginId)?.accounts ?? []
+        let offer = { folder: null as string | null, description: '', marketplace: pluginId.split('@')[1] ?? '' }
+        for (const login of list) {
+          const found = await claudeCodeOfferFolder(login.configDir, pluginId)
+          if (found.folder) {
+            offer = found
+            break
+          }
+          if (found.description && !offer.description) offer = found
+        }
+        return plugins.reviewClaudeCodeOffer({
+          id: pluginId,
+          name: claudeCodeName(pluginId),
+          folder: offer.folder,
+          description: offer.description,
+          marketplace: offer.marketplace,
+          installedAccounts,
+        })
+      },
+    },
+    // Installs a Claude Code plugin for chosen Claude logins and mirrors it for chosen other providers.
+    'claudePlugins.install': {
+      args: z.tuple([
+        z
+          .object({
+            id: claudeId,
+            use: pluginUseSchema,
+            community: z.boolean().optional(),
+            accounts: z.array(z.string().min(1).max(120)).max(200).optional(),
+          })
+          .strict(),
+      ]),
+      run: async (input: {
+        id: string
+        use: PluginUse
+        community?: boolean
+        accounts?: string[]
+      }): Promise<ClaudeCodeBatchResult> => {
+        const plugins = admin()
+        if (!input.community)
+          throw new Error('This is a community plugin nobody reviewed. Confirm that you want it before installing.')
+        const action: ClaudeCodeAction = { kind: 'install', id: input.id }
+        if (!claudeCodeArgs(action)) throw new Error('That is not a plugin Claude Code can add.')
+        const available = await signedInClaudeLogins()
+        const targets = chosenClaudeLogins(available, input.use, input.accounts)
+        const results = await runClaudeCodeBatch(
+          targets.map((login) => ({
+            accountId: login.accountId,
+            binary: providerBinary('claude-code', login.config),
+            env: login.env,
+          })),
+          action,
+        )
+        let mirror = null
+        let mirrorError: string | null = null
+        const otherProviders = input.use.providers.filter((provider) => provider !== 'claude-code')
+        if (otherProviders.length > 0) {
+          try {
+            const folder = await claudeFolder(
+              input.id,
+              results.filter((entry) => entry.ok).map((entry) => entry.accountId),
+            )
+            mirror = await plugins.upsertClaudeCodeMirror({
+              claudeId: input.id,
+              name: claudeCodeName(input.id),
+              folder,
+              use: input.use,
+            })
+          } catch (error) {
+            mirrorError = error instanceof Error ? error.message : String(error)
+          }
+        }
+        return after({ results, mirror, mirrorError })
+      },
+    },
+    // Updates which Claude logins, other providers and projects get a Claude Code plugin.
+    'claudePlugins.setUse': {
+      args: z.tuple([
+        z
+          .object({
+            id: claudeId,
+            use: pluginUseSchema,
+            community: z.boolean().optional(),
+            claudeAccounts: z.array(z.string().min(1).max(120)).max(200).optional(),
+          })
+          .strict(),
+      ]),
+      run: async (input: {
+        id: string
+        use: PluginUse
+        community?: boolean
+        claudeAccounts?: string[]
+      }): Promise<ClaudeCodeBatchResult> => {
+        const plugins = admin()
+        const available = await signedInClaudeLogins()
+        const current = await readClaudeCodePluginsMulti(
+          available.map((login) => ({ accountId: login.accountId, configDir: login.configDir })),
+          (id) => plugins.mirrorOf(id),
+        )
+        const installedOn = new Set(current.installed.find((item) => item.id === input.id)?.accounts ?? [])
+        const wanted = new Set(chosenClaudeLogins(available, input.use).map((login) => login.accountId))
+        const toInstall = input.claudeAccounts?.length
+          ? available.filter((login) => input.claudeAccounts!.includes(login.accountId) && wanted.has(login.accountId))
+          : available.filter((login) => wanted.has(login.accountId) && !installedOn.has(login.accountId))
+        const toRemove = input.claudeAccounts?.length
+          ? available.filter((login) => input.claudeAccounts!.includes(login.accountId) && !wanted.has(login.accountId))
+          : available.filter((login) => !wanted.has(login.accountId) && installedOn.has(login.accountId))
+        if (toInstall.length > 0 && !input.community)
+          throw new Error('This is a community plugin nobody reviewed. Confirm that you want it before installing.')
+        const installResults = toInstall.length
+          ? await runClaudeCodeBatch(
+              toInstall.map((login) => ({
+                accountId: login.accountId,
+                binary: providerBinary('claude-code', login.config),
+                env: login.env,
+              })),
+              { kind: 'install', id: input.id },
+            )
+          : []
+        const removeResults = toRemove.length
+          ? await runClaudeCodeBatch(
+              toRemove.map((login) => ({
+                accountId: login.accountId,
+                binary: providerBinary('claude-code', login.config),
+                env: login.env,
+              })),
+              { kind: 'uninstall', id: input.id },
+            )
+          : []
+        const results = [...installResults, ...removeResults]
+        let mirror = plugins.mirrorOf(input.id)
+        let mirrorError: string | null = null
+        try {
+          const otherProviders = input.use.providers.filter((provider) => provider !== 'claude-code')
+          if (!otherProviders.length || (!input.use.projects.all && !input.use.projects.ids.length)) {
+            if (mirror) await plugins.uninstall(mirror.id)
+            mirror = null
+          } else {
+            const folder = await claudeFolder(input.id, [
+              ...installedOn,
+              ...installResults.filter((r) => r.ok).map((r) => r.accountId),
+            ])
+            mirror = await plugins.upsertClaudeCodeMirror({
+              claudeId: input.id,
+              name: claudeCodeName(input.id),
+              folder,
+              use: input.use,
+            })
+          }
+        } catch (error) {
+          mirrorError = error instanceof Error ? error.message : String(error)
+        }
+        return after({ results, mirror, mirrorError })
+      },
+    },
+    // Removes a Claude Code plugin from every Claude login it was installed on (or just those named) and its mirror.
+    'claudePlugins.uninstall': {
+      args: z.tuple([
+        z
+          .object({
+            id: claudeId,
+            accounts: z.array(z.string().min(1).max(120)).max(200).optional(),
+          })
+          .strict(),
+      ]),
+      run: async (input: { id: string; accounts?: string[] }): Promise<ClaudeCodeBatchResult> => {
+        const plugins = admin()
+        const action: ClaudeCodeAction = { kind: 'uninstall', id: input.id }
+        if (!claudeCodeArgs(action)) throw new Error('That is not a plugin Claude Code can remove.')
+        const available = await signedInClaudeLogins()
+        const current = await readClaudeCodePluginsMulti(
+          available.map((login) => ({ accountId: login.accountId, configDir: login.configDir })),
+          (id) => plugins.mirrorOf(id),
+        )
+        const installedOn = current.installed.find((item) => item.id === input.id)?.accounts ?? []
+        const targets = input.accounts?.length
+          ? available.filter((login) => input.accounts!.includes(login.accountId))
+          : available.filter((login) => installedOn.includes(login.accountId))
+        const results = await runClaudeCodeBatch(
+          targets.map((login) => ({
+            accountId: login.accountId,
+            binary: providerBinary('claude-code', login.config),
+            env: login.env,
+          })),
+          action,
+        )
+        let mirrorError: string | null = null
+        const mirror = plugins.mirrorOf(input.id)
+        if (mirror) {
+          try {
+            await plugins.uninstall(mirror.id)
+          } catch (error) {
+            mirrorError = error instanceof Error ? error.message : String(error)
+          }
+        }
+        return after({ results, mirror: null, mirrorError })
+      },
+    },
+    // One switch for every provider: Claude Code's own setting across logins where it is installed and Ramu's copy.
     'claudePlugins.setEnabled': {
       args: z.tuple([claudeId, z.boolean()]),
       run: async (pluginId: string, enabled: boolean) => {
         const plugins = admin()
         const action: ClaudeCodeAction = { kind: enabled ? 'enable' : 'disable', id: pluginId }
         if (!claudeCodeArgs(action)) throw new Error('That is not a plugin Claude Code can switch.')
-        const { config, env } = claudeLogin()
-        await runClaudeCode(providerBinary('claude-code', config), env, action)
+        const available = await signedInClaudeLogins()
+        const logins = available.length ? available : [claudeLogin()]
+        const multi = await readClaudeCodePluginsMulti(
+          logins.map((login) => ({ accountId: login.accountId, configDir: login.configDir })),
+          (id) => plugins.mirrorOf(id),
+        )
+        const installedOn = multi.installed.find((item) => item.id === pluginId)?.accounts ?? []
+        const targets = installedOn.length ? logins.filter((login) => installedOn.includes(login.accountId)) : logins
+        await runClaudeCodeBatch(
+          targets.map((login) => ({
+            accountId: login.accountId,
+            binary: providerBinary('claude-code', login.config),
+            env: login.env,
+          })),
+          action,
+        )
         const copy = plugins.mirrorOf(pluginId)
         if (copy) plugins.setEnabled(copy.id, enabled)
         changed()
@@ -129,9 +398,22 @@ export const registerPluginHandlers: RegisterHandlers = (ctx) => {
     'plugins.reviewUpdate': { args: z.tuple([id]), run: (pluginId: string) => admin().reviewUpdate(pluginId) },
     'plugins.cancel': { args: z.tuple([id]), run: (reviewId: string) => admin().cancel(reviewId) },
     'plugins.confirm': {
-      args: z.tuple([id, z.object({ community: z.boolean().optional() }).strict().optional()]),
-      run: async (reviewId: string, options?: { community?: boolean }) =>
+      args: z.tuple([
+        id,
+        z
+          .object({
+            community: z.boolean().optional(),
+            use: pluginUseSchema.optional(),
+          })
+          .strict()
+          .optional(),
+      ]),
+      run: async (reviewId: string, options?: { community?: boolean; use?: PluginUse }) =>
         after(await admin().confirm(reviewId, options ?? {})),
+    },
+    'plugins.setUse': {
+      args: z.tuple([id, pluginUseSchema]),
+      run: (pluginId: string, use: PluginUse) => after(admin().setUse(pluginId, use)),
     },
     'plugins.uninstall': {
       args: z.tuple([id]),

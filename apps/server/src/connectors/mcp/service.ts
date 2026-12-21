@@ -686,12 +686,18 @@ export class McpConnectorService {
    * Who uses a server and where; every thread's next list or call reads it. A server's accounts for single identities
    * are the same server, so they follow it.
    */
-  setUse(connectionId: string, use: McpUse) {
-    const connection = this.policy.setUse(connectionId, use)
+  setUse(connectionId: string, use: McpUse, options?: { keepGrantScope?: boolean }) {
+    const connection = this.policy.setUse(connectionId, use, options)
     for (const split of this.policy.snapshot().connections.filter((entry) => entry.split?.base === connectionId))
-      this.policy.setUse(split.id, use)
+      this.policy.setUse(split.id, use, options)
     this.changed()
     return connection
+  }
+
+  /** Drops every approval grant on a connection without removing the server itself. */
+  revokeConnection(connectionId: string) {
+    this.policy.revokeConnection(connectionId)
+    this.changed()
   }
 
   /** Forgets logins that were removed from a provider: see `McpConnectorPolicy.keepLogins`. */

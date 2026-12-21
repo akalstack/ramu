@@ -2693,13 +2693,16 @@ const plugins: PluginService = new PluginService({
     save: (input, id) => getMcpConnector().save(input, id),
     remove: (id) => getMcpConnector().remove(id),
     setSecret: (id, kind, name, value) => getMcpConnector().setSecret(id, kind, name, value),
+    setUse: (id, use, options) => getMcpConnector().setUse(id, use, options),
+    revokeConnection: (id) => getMcpConnector().revokeConnection(id),
   },
+  projects: () => workspace.listProjects().map((project) => project.id),
   changed: () => {
     send('memory:changed', {})
     send('connectors:changed', null)
   },
 })
-learning.skillReaches = (skillId, projectId) => plugins.reaches(skillId, projectId)
+learning.skillReaches = (skillId, projectId, target) => plugins.reaches(skillId, projectId, target)
 connectors.start()
 plugins.start()
 /** The file names at the root of a project's repositories, for the plugins they point to. */
@@ -2973,7 +2976,14 @@ threads.admission = admission
 threads.hostResources = () => resources.host()
 // The skills a thread can run with @name are the ones its composer offers: Ramu's own first, then its folders'.
 threads.skillNamed = (taskId, name) => {
-  const managed = learning.helperSkill(workspace.projectIdOf(taskId), name, threadChatApp(db, taskId)?.id ?? null)
+  const last = agents.list(taskId).at(-1)
+  const target = last ? { provider: last.provider, accountId: last.settings.accountId ?? 'default' } : undefined
+  const managed = learning.helperSkill(
+    workspace.projectIdOf(taskId),
+    name,
+    threadChatApp(db, taskId)?.id ?? null,
+    target,
+  )
   if (managed) return { name: managed.name, content: managed.content, ...helperFields(managed) }
   const found = discoverSkills(workspace.agentScope(taskId)).find((skill) => skill.name === name)
   return found ? folderHelperSkill(found.path, found.name) : null
@@ -4212,7 +4222,8 @@ const mcpHttp = createServer(async (req, res) => {
     registerPluginCliTools(
       server,
       {
-        clis: () => plugins.clis(pluginProject),
+        clis: () =>
+          plugins.clis(pluginProject, { provider: source.provider, accountId: source.settings.accountId ?? 'default' }),
         environment: (connector) => connectors.environment(connector, pluginProject),
       },
       source,
