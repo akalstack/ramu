@@ -82,6 +82,7 @@ beforeEach(async () => {
   projectId = (await ws.addProjectFromFolder(repo)).project.id
   let started = 0
   const agents = {
+    waitingSettings: () => null,
     get: (id: string) => {
       const found = sessions.get(id)
       if (!found) throw new Error(`Unknown session ${id}`)

@@ -10,6 +10,7 @@ import { choosesSpeed } from '../providers/routing'
 import { isDoneThread } from '../doneThreads'
 import { nestUnderParents, parentThreadId } from '../workThreads'
 import { chatsSection } from './conversations'
+import { threadLifecycle, type LifecycleTask } from './threadLifecycle'
 
 /** Only the model and login fields a bulk model change alters; access, autoFallback and autoResume stay each item's own. */
 export interface BulkModelChoice {
@@ -289,6 +290,50 @@ export function collectChatScopeTasks<T extends ScopeTask>(
       isRoot: false,
     })),
   ]
+}
+
+type WaitingTask = ScopeTask &
+  LifecycleTask &
+  Pick<Task, 'createdAt'> &
+  Partial<Pick<Task, 'accountId' | 'startSettings' | 'goalState' | 'lifecycle'>>
+
+/** Threads the bulk model dialog opens with: only these ticked, each set to the chat's login on its own model. */
+export interface BulkLoginMove {
+  taskIds: string[]
+  accountId: string
+}
+
+/**
+ * The threads under a chat that still wait on a login the chat left: started before the person changed it, on the same
+ * provider, and waiting to start or held at a usage limit. Null when there are none, and for hosts too old to say
+ * which login a thread is on. Only the chat's own host counts, since a login belongs to one host.
+ */
+export function threadsOnEarlierLogin<T extends WaitingTask>(
+  chat: T,
+  now: { settings: Pick<AgentSettings, 'provider' | 'accountId'>; at?: number },
+  allTasks: readonly T[],
+  hostOf: (task: T) => string,
+  idOf: (task: T) => string = (task) => task.id,
+): BulkLoginMove | null {
+  const accountId = normalizedAccount(now.settings.accountId)
+  const behind = new Set(
+    allTasks.filter(
+      (task) =>
+        hostOf(task) === hostOf(chat) &&
+        idOf(task) !== idOf(chat) &&
+        bulkModelCovers(task) &&
+        !!task.accountId &&
+        task.accountId !== accountId &&
+        (task.startSettings?.provider ?? task.providers?.at(-1)) === now.settings.provider &&
+        (now.at === undefined || task.createdAt <= now.at) &&
+        (!!task.startSettings || threadLifecycle(task, task.goalState, task.lifecycle).waiting?.on === 'limit'),
+    ),
+  )
+  if (!behind.size) return null
+  const taskIds = collectChatScopeTasks(chat, allTasks, hostOf, 'chat-and-threads', idOf)
+    .filter((item) => behind.has(item.task))
+    .map((item) => item.taskId)
+  return taskIds.length ? { taskIds, accountId } : null
 }
 
 /** Whether a session or task state means a turn is active and changes must apply from the next turn rather than mid-turn. */

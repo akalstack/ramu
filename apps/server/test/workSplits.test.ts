@@ -181,6 +181,7 @@ beforeEach(async () => {
   web = await project(root, 'web', { 'src/order-page.tsx': 'export const Page = () => null\n' })
   mobile = await project(root, 'mobile', { 'app/Order.swift': 'struct Order {}\n' })
   const agents = {
+    waitingSettings: () => null,
     get: (id: string) => {
       const found = sessions.get(id)
       if (!found) throw new Error(`Unknown session ${id}`)

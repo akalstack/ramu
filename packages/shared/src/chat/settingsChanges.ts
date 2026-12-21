@@ -22,6 +22,15 @@ export const RETRY_ON_CHOICE = 'Trying again on your new choice'
 /** Why settings changed, when that says more than that they did. */
 export const settingsReason = (reason: string): string => (PLAIN_REASONS.includes(reason) ? '' : reason)
 
+/** Whether the person made a change, rather than Ramu at a limit or for a login turned off. */
+export const chosenByPerson = (reason: string): boolean => !settingsReason(reason) || reason === RETRY_ON_CHOICE
+
+/** Whether a change moved the chat to another login of the same provider. */
+export const changedLogin = (settings: AgentSettings, previous: AgentSettings | undefined): boolean =>
+  !!previous &&
+  previous.provider === settings.provider &&
+  (previous.accountId ?? 'default') !== (settings.accountId ?? 'default')
+
 /**
  * Settings changes with nothing said between them read as one: from the first one's earlier settings to the last
  * one's. A change that ends where it began (switching back, trying a login and returning) leaves no line at all, so

@@ -171,6 +171,13 @@ describe('listing and resolving logins for agents', () => {
     ])
   })
 
+  it('marks the login the asking thread is on now beside the default', () => {
+    expect(agentProviderLogins('claude-code', multi, [], { current: 'work' })).toEqual([
+      { id: 'default', name: 'Personal', default: true },
+      { id: 'work', name: 'Work', current: true },
+    ])
+  })
+
   it('resolves by id, custom name, display name or email, and refuses disabled, restricted, wrong-provider or unknown logins', () => {
     const logins = { 'claude-code': { default: { email: 'me@example.com' } } }
     expect(resolveProviderLogin('Work', 'claude-code', multi, { logins })).toEqual({

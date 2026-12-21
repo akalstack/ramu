@@ -250,8 +250,8 @@ export class FallbackRouter {
     }
   }
 
-  /** A settings change waiting for the provider's own sub-agents and background commands to finish. */
-  private waitingSettings(id: string): AgentSettings | null {
+  /** A settings change waiting for the turn, or the provider's own sub-agents and background commands, to finish. */
+  waitingSettings(id: string): AgentSettings | null {
     return this.host.latestEvent(id, 'settings-waiting')?.settings ?? null
   }
 

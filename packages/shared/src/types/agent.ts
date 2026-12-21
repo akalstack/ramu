@@ -1037,6 +1037,8 @@ export interface StartedThread {
   effort?: ReasoningEffort | null
   /** The login id it starts on when chosen or non-default. */
   accountId?: string
+  /** The login its agent named for it when that is not the one the starting thread was on, so the card shows it. */
+  namedLogin?: { provider: AgentProvider; accountId: string }
 }
 
 /**

@@ -12290,4 +12290,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'A finished thread always shows its unread dot. Turn this on to also get a notification, a push to your phone or a direct message. Questions, approvals and failures always notify.': 'Thread yang selesai selalu menampilkan titik belum dibaca. Aktifkan ini agar Anda juga mendapat notifikasi, push ke ponsel, atau pesan langsung. Pertanyaan, persetujuan, dan kegagalan selalu memberi tahu.',
   'Background tasks': 'Tugas latar belakang',
   'Close background tasks': 'Tutup tugas latar belakang',
+  'Login: {0}': 'Login: {0}',
+  '1 waiting thread is still on another login.': '1 thread yang menunggu masih memakai login lain.',
+  '{0} waiting threads are still on another login.': '{0} thread yang menunggu masih memakai login lain.',
+  'Change login…': 'Ganti login…',
 }
