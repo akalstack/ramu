@@ -21,8 +21,8 @@ import { LifecycleChip } from './LifecycleChip'
 import { FoldingGroup, SheetGroup, SheetOption } from './SheetOptions'
 import type { ArtifactInfo } from '@ramu/shared/artifacts'
 import { planProgress } from '@ramu/shared/chat/planSteps'
-import { pullRequestStage, SUMMARY_GROUPS, SUMMARY_SHOWN, type SummaryRowName } from '@ramu/shared/chat/threadSummary'
-import { pullRequestBadges } from '@ramu/shared/pullRequestState'
+import { SUMMARY_GROUPS, SUMMARY_SHOWN, type SummaryRowName } from '@ramu/shared/chat/threadSummary'
+import { taskPullRequestState } from '@ramu/shared/pullRequestState'
 import { PlanSteps } from './PlanSteps'
 import { StateBadge } from './PullRequestParts'
 import type { ThreadSources } from '@ramu/shared/chat/threadSources'
@@ -160,21 +160,12 @@ function ProgressGroup({ chat }: { chat: Chat }) {
   )
 }
 
-/** The lines the thread changed with its branch, and its pull request with how its checks went. */
+/** The lines the thread changed with its branch, and its pull request with its status. */
 function ChangesGroup({ chat, place, onReview }: { chat: Chat; place: string; onReview?: () => void }) {
   const say = useSay()
   const store = useStore()
   const changes = useThreadChanges(store.invoke, store.isOnline(chat.computerId), chat)
   const pr = chat.pullRequest
-  const checks =
-    pr &&
-    pullRequestBadges({
-      state: pr.state,
-      draft: pr.draft,
-      checks: pr.checks ?? null,
-      reviewDecision: null,
-      mergeable: 'unknown',
-    }).find((badge) => badge.dimension === 'checks')
   if (!changes && !pr) return null
   return (
     <FoldingGroup foldKey="info-changes" title={say('Changes')}>
@@ -206,8 +197,7 @@ function ChangesGroup({ chat, place, onReview }: { chat: Chat; place: string; on
           key="pull-request"
           icon={GitPullRequest}
           title={`#${pr.number} ${pr.title}`}
-          help={say(pullRequestStage(pr))}
-          trailing={checks ? <StateBadge state={checks} /> : undefined}
+          trailing={<StateBadge state={taskPullRequestState(pr)} />}
           onPress={() => void Linking.openURL(pr.url)}
         />
       ) : null}

@@ -116,7 +116,16 @@ afterEach(cleanup)
 
 function everything() {
   Object.assign(state.task, {
-    pullRequest: { repoId: 'r', number: 241, title: 'Tidy', url: 'u', state: 'open', draft: false, checks: 'failure' },
+    pullRequest: {
+      repoId: 'r',
+      number: 241,
+      title: 'Tidy',
+      url: 'u',
+      state: 'open',
+      draft: false,
+      stage: 'checks-failing',
+      checks: 'failure',
+    },
   })
   state.others = [
     { id: 'c', title: 'Finished', status: 'idle', doneAt: 5, startedFrom: origin, createdAt: 1 },
@@ -158,11 +167,14 @@ it('keeps the end of a long branch and shortens large counts, with both whole on
   expect(screen.getByTitle('108,644 lines added, 1,944 lines removed')).toBeTruthy()
 })
 
-it('says how the checks went beside the pull request’s state', async () => {
+it('says how many checks failed as the pull request’s one status, and any other status in its own words', async () => {
   everything()
   await show()
-  expect(text('pull-request')).toBe('#241 Tidy2Open')
-  expect(screen.getByTitle('2 failing')).toBeTruthy()
+  expect(text('pull-request')).toBe('#241 Tidy2 failing')
+  cleanup()
+  Object.assign(state.task.pullRequest as object, { stage: 'conflicts' })
+  await show()
+  expect(text('pull-request')).toBe('#241 TidyHas conflicts')
 })
 
 it('lists the latest three results of this thread, and the rest behind View all', async () => {

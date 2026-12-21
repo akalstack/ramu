@@ -8819,7 +8819,7 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
         ],
       },
     ],
-    pullRequest: { number: 241, title: 'Tidy', url: 'u', state: 'open', draft: false, checks: 'failure' },
+    pullRequest: { number: 241, title: 'Tidy', url: 'u', state: 'open', draft: false, stage: 'checks-failing' },
   }
   const shown = await draw(full, newer, {
     changes: { added: 3, removed: 1 },
@@ -8842,7 +8842,8 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
     ['Helper'],
     ['Linear'],
   ])
-  assert.ok(nodes(shown[1]).find((node) => node.props?.title === '#241 Tidy').props.trailing, 'its checks show')
+  const { trailing } = nodes(shown[1]).find((node) => node.props?.title === '#241 Tidy').props
+  assert.equal(trailing.props.state.key, 'checks-failed')
 })
 
 test('the agents pill counts agents at work and its card lists a long history as the desktop does', () => {
