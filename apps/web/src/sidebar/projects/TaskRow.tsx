@@ -56,7 +56,7 @@ import { FadeText } from '../../FadeText'
 import { WorkspaceNameDialog } from '../../workspace/WorkspaceNameDialog'
 import { CHAT_THREAD_PADDING, ICON_BUTTON_CLASS, ROW_ACTIONS_CLASS, ROW_ERROR_CLASS } from './constants'
 import { InlineEdit } from './InlineEdit'
-import { RowStateSlot, TaskEnd } from './TaskStateIcon'
+import { RowStateSlot, TaskEnd, useStateIconIsPullRequest } from './TaskStateIcon'
 import { rowWaits } from './WaitedThreads'
 import type { WaitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
 import type { StartedCountPart } from '@ramu/shared/chat/startedThreads'
@@ -286,7 +286,8 @@ export function TaskRow({
   const pullIcon = task.pullRequest && (
     <PullRequestIcon pr={task.pullRequest} state={taskPullRequestState(task.pullRequest)} size={12} tinted />
   )
-  const pullMark = pullIcon && task.pullRequest && (
+  const leadsWithPullRequest = useStateIconIsPullRequest(task, unread, done)
+  const pullMark = !leadsWithPullRequest && pullIcon && task.pullRequest && (
     <span
       className="mode-icon flex-none inline-flex items-center gap-0.5"
       role="img"
@@ -696,7 +697,7 @@ export function TaskRow({
                   title={pullLabel!}
                   aria-label={pullLabel!}
                 >
-                  {pullIcon}
+                  {!leadsWithPullRequest && pullIcon}
                   <span className="flex-none tabular-nums" aria-hidden="true">
                     #{fact.pullRequest.number}
                   </span>
