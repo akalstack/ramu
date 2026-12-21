@@ -286,6 +286,10 @@ export class PullRequestWatchService {
   liveRoot: (root: string) => boolean = () => false
   /** Supplied by the host: whether a merge when checks pass is held for this pull request, which merges it itself. */
   holdsMerge: (url: string) => boolean = () => false
+  /** Supplied by the host: whether a thread has nothing left to do once its pull request merged, so it needs no turn. */
+  settlesMerged: (sessionId: string) => Promise<boolean> = () => Promise.resolve(false)
+  /** Supplied by the host: marks such a thread done and reports it to whoever started it. */
+  settleMerged: (sessionId: string, pr: PullRequestInfo) => Promise<void> = () => Promise.resolve()
 
   constructor(
     private readonly db: Db,
@@ -1001,7 +1005,7 @@ export class PullRequestWatchService {
         const { pullRequest: pr, availability } = await pending
         if (availability !== 'ready') continue
         if (pr?.state === 'merged') {
-          this.endMerged(watch, pr)
+          await this.endMerged(watch, pr)
           continue
         }
         if (!pr || pr.state !== 'open') {
@@ -1144,10 +1148,18 @@ export class PullRequestWatchService {
    * the watch's end share a transaction, so a restart neither repeats nor loses it. A thread that can no longer take
    * messages (stopped, archived, moved) is not told.
    */
-  private endMerged(watch: Watch, pr: PullRequestInfo): void {
+  private async endMerged(watch: Watch, pr: PullRequestInfo): Promise<void> {
+    // A thread with nothing else to do is marked done and reports itself: a turn to say so would only cost tokens and
+    // hold a place in line. Its other pull requests, watched or linked, are still its work.
+    const settle =
+      !this.stopping &&
+      this.valid(watch) &&
+      !this.list().some((entry) => entry.id !== watch.id && entry.sessionId === watch.sessionId) &&
+      !this.otherOpenLinks(watch, pr) &&
+      (await this.settlesMerged(watch.sessionId).catch(() => false))
     this.db.exec('BEGIN IMMEDIATE')
     try {
-      if (!this.stopping && this.valid(watch))
+      if (!settle && !this.stopping && this.valid(watch))
         this.agents.enqueueBackground(
           watch.sessionId,
           mergedPrompt(pr),
@@ -1166,6 +1178,32 @@ export class PullRequestWatchService {
       throw error
     }
     this.changed()
+    if (!settle) return
+    try {
+      await this.settleMerged(watch.sessionId, pr)
+    } catch (error) {
+      // Marking it done failed: the thread is told after all, so the merge is never lost.
+      console.error('A merged pull request could not close its thread:', error)
+      if (this.valid(watch))
+        this.agents.enqueueBackground(
+          watch.sessionId,
+          mergedPrompt(pr),
+          { cwd: watch.cwd, branch: watch.branch },
+          ramuMessage('Pull request {0} was merged', { '0': watch.url }),
+          true,
+          `merged:${watch.url}`,
+        )
+    }
+  }
+
+  /** Whether the watching thread has another pull request, linked to it, that is still open. */
+  private otherOpenLinks(watch: Watch, pr: PullRequestInfo): boolean {
+    try {
+      const task = this.workspace.getTask(this.agents.get(watch.sessionId).taskId)
+      return (this.index?.linksOf(task) ?? []).some((link) => link.url !== pr.url && link.state === 'open')
+    } catch {
+      return false
+    }
   }
 
   /**

@@ -311,6 +311,11 @@ beforeEach(async () => {
     providerWait: () => null,
     autoResumeOf: () => true,
     getGoal: (id: string) => sessionGoals.get(id) ?? null,
+    closeGoalForDone: vi.fn((id: string) => {
+      const goal = sessionGoals.get(id) as { status: string } | undefined
+      if (goal && goal.status !== 'completed')
+        sessionGoals.set(id, { ...goal, status: 'paused', pausedBy: 'user', closed: { at: 1, verified: false } })
+    }),
     controlGoal: vi.fn((id: string, _action: string, by?: ChatGoal['resumedBy']) => {
       sessionGoals.set(id, { ...(sessionGoals.get(id) as ChatGoal), status: 'active', resumedBy: by })
     }),
@@ -2998,9 +3003,90 @@ describe('thread_done and thread_unarchive', () => {
     expect(ws.getTask(other.id).doneAt).toBeFalsy()
   })
 
+  it('marks a thread done at once with force when only a stuck wish or a blocked goal is left', async () => {
+    const { other } = await ramuChat()
+    sessions.get('other')!.state = 'running'
+    await tools('chat').call('thread_done', { threadId: other.id })
+    // Its turn ended but a goal check kept it "running": the wish does not stop a forced Mark done.
+    sessions.get('other')!.state = 'idle'
+    sessionGoals.set('other', { id: 'g', status: 'active', objective: 'Ship', createdAt: 1 })
+    expect(await tools('chat').call('thread_done', { threadId: other.id })).toMatchObject({ marking: true })
+    expect(await tools('chat').call('thread_done', { threadId: other.id, force: true })).toMatchObject({ done: true })
+    expect(ws.getTask(other.id).doneAt).toBeTruthy()
+
+    // A goal that is only blocked asks nothing of the person, so it is no reason to wait.
+    await tools('chat').call('thread_reopen', { threadId: other.id })
+    sessionGoals.set('other', { id: 'g', status: 'blocked', objective: 'Ship', createdAt: 1 })
+    expect(await tools('chat').call('thread_done', { threadId: other.id, force: true })).toMatchObject({ done: true })
+    expect(ws.getTask(other.id).doneAt).toBeTruthy()
+  })
+
+  it('closes the goal when a thread calls thread_done, so a goal check starts no turn and the thread lands in Done', async () => {
+    await callerIn(api)
+    approvals.push(true)
+    const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
+    const started = out.started[0].threadId as string
+    sessionGoals.set('started-1', { id: 'g', status: 'active', objective: 'Migrate', createdAt: 1 })
+    sessions.get('started-1')!.state = 'running'
+    await tools('started-1').call('thread_done', {})
+    expect(sessionGoals.get('started-1')).toMatchObject({ status: 'paused', closed: expect.anything() })
+    sessions.get('started-1')!.state = 'idle'
+    said('started-1', 1, 'text', 'Migration written.')
+    await service.tick()
+    await service.tick()
+    expect(ws.getTask(started).doneAt).toBeTruthy()
+    expect(service.cancelDone(started)).toBe(false)
+  })
+
+  describe('a merged pull request', () => {
+    const merged = { number: 12, title: 'Migrate', url: 'https://github.com/o/r/pull/12', baseBranch: 'main' }
+    const finished = async () => {
+      await callerIn(api)
+      approvals.push(true)
+      const out = await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
+      sessions.get('started-1')!.state = 'idle'
+      said('started-1', 1, 'text', 'Migration written.')
+      return out.started[0].threadId as string
+    }
+
+    it('marks an idle thread done and tells whoever started it, without waking the thread', async () => {
+      const started = await finished()
+      sessionGoals.set('started-1', { id: 'g', status: 'active', objective: 'Migrate', createdAt: 1 })
+      const before = submitted.length
+      expect(await service.idleAfterMerge('started-1')).toBe(true)
+      await service.doneAfterMerge('started-1', merged)
+      expect(ws.getTask(started).doneAt).toBeTruthy()
+      expect(doneCards.at(-1)).toMatchObject({ taskId: started, reason: 'delivered' })
+      await service.tick()
+      await service.tick()
+      expect(submitted.filter((entry) => entry.id === 'started-1')).toEqual([])
+      const report = submitted.slice(before).find((entry) => entry.id === 'caller')
+      expect(report?.text).toContain('Pull request #12')
+      expect(report?.text).toContain('was merged into main')
+    })
+
+    it('leaves a thread with a queued message, a question or running work to be woken', async () => {
+      await finished()
+      waiting.set('started-1', [{ id: 'm', text: 'One more thing' }] as never)
+      expect(await service.idleAfterMerge('started-1')).toBe(false)
+      waiting.delete('started-1')
+      openQuestions.set('started-1', [{ id: 'q', questions: [] }])
+      expect(await service.idleAfterMerge('started-1')).toBe(false)
+      openQuestions.delete('started-1')
+      doneImpact = { ...doneImpact, servers: 1 }
+      expect(await service.idleAfterMerge('started-1')).toBe(false)
+      doneImpact = { ...doneImpact, servers: 0 }
+      sessions.get('started-1')!.state = 'running'
+      expect(await service.idleAfterMerge('started-1')).toBe(false)
+      sessions.get('started-1')!.state = 'idle'
+      expect(await service.idleAfterMerge('started-1')).toBe(true)
+    })
+  })
+
   it('leaves a thread waiting for the person open until it is answered, and refuses one this thread did not start', async () => {
     const { other } = await ramuChat()
     sessions.get('other')!.state = 'needs-input'
+    openQuestions.set('other', [{ id: 'q', questions: [] }])
     // Even force does not take what the person was asked away from them.
     expect(await tools('chat').call('thread_done', { threadId: other.id, force: true })).toMatchObject({
       marking: true,
@@ -3009,6 +3095,7 @@ describe('thread_done and thread_unarchive', () => {
     })
     expect(ws.getTask(other.id).doneAt).toBeFalsy()
     service.cancelDone(other.id)
+    openQuestions.delete('other')
     sessions.get('other')!.state = 'idle'
     await callerIn(web)
     await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
