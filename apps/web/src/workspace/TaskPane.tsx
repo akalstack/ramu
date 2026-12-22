@@ -414,6 +414,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                 thread={{
                   // This computer's copy of the first message, with its attachments, until the host's reaches it.
                   text: startingThread?.text ?? hostStart?.prompt ?? '',
+                  from: startingThread ? undefined : hostStart?.from,
                   attachments: startingThread?.attachments ?? [],
                   sentAt: startingThread?.sentAt ?? hostStart?.at ?? Date.now(),
                   status: !hostStart

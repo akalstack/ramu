@@ -1004,6 +1004,8 @@ export interface McpConnection {
  */
 export interface PendingThreadStart {
   prompt: string
+  /** Who wrote it when the person did not: the thread whose agent started this one, or Ramu. Absent from older hosts. */
+  from?: MessageOrigin
   /** What the agent starts on, for the thread's message box until it runs. */
   settings?: AgentSettings
   state: 'setting-up' | 'starting' | 'failed'
