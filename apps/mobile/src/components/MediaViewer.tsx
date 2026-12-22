@@ -4,7 +4,7 @@ import { Modal, ScrollView, View } from 'react-native'
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { FileQuestion, Share } from '../icons'
 import { useSay } from '../i18n'
-import { mediaKind, type MediaKind } from '@ramu/shared/mediaFile'
+import { isDocumentKind, mediaKind, type MediaKind } from '@ramu/shared/mediaFile'
 import { openMedia, type MediaRequest, type MediaSource } from '../runtime/mediaSource'
 import { keepDataUrl, keepDownload, keepMedia, shareMedia } from '../runtime/mediaKeep'
 import { failed } from '../runtime/feedback'
@@ -223,7 +223,7 @@ export function MediaBody({
         <MediaPlayer uri={uri} kind={kind} name={request.name} />
       </View>
     )
-  if (kind === 'pdf') return <PdfView uri={uri} name={request.name} onShare={share} />
+  if (isDocumentKind(kind)) return <PdfView kind={kind} uri={uri} name={request.name} onShare={share} />
   return (
     <ScrollView
       maximumZoomScale={5}

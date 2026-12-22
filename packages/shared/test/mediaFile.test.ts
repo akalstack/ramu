@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mediaKind, mediaTypeOfName } from '../src/mediaFile'
+import { isOldOfficeFile, mediaKind, mediaTypeOfName } from '../src/mediaFile'
 
 describe('mediaKind', () => {
   it('knows every type the desktop previews, by name', () => {
@@ -20,6 +20,7 @@ describe('mediaKind', () => {
   it('prefers the type an attachment carries, and falls back to the name for a generic one', () => {
     expect(mediaKind('recording', 'video/mp4')).toBe('video')
     expect(mediaKind('report', 'application/pdf')).toBe('pdf')
+    expect(mediaKind('report', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')).toBe('word')
     expect(mediaKind('clip.mp4', 'application/octet-stream')).toBe('video')
   })
 
@@ -28,4 +29,16 @@ describe('mediaKind', () => {
     expect(mediaKind('data.bin', 'application/zip')).toBeNull()
     expect(mediaTypeOfName('x.unknown')).toBeNull()
   })
+})
+
+describe('Word and Excel files', () => {
+  it('are documents of their own kind, whatever the case of the name', () => {
+    for (const name of ['a.docx', 'b.DOCM', 'c.doc']) expect(mediaKind(name), name).toBe('word')
+    for (const name of ['a.xlsx', 'b.XLSM', 'c.xls']) expect(mediaKind(name), name).toBe('sheet')
+  })
+  it('tells the old formats from the ones Ramu can read', () => {
+    for (const name of ['a.doc', 'b.XLS']) expect(isOldOfficeFile(name), name).toBe(true)
+    for (const name of ['a.docx', 'b.xlsx', 'doc', 'notes.md']) expect(isOldOfficeFile(name), name).toBe(false)
+  })
+  it('leaves CSV as text', () => expect(mediaKind('a.csv')).toBeNull())
 })

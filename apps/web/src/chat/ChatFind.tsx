@@ -1,9 +1,6 @@
-import { cn } from 'cn'
 import { t, useLanguage } from '../i18n'
-import { Button } from '@/components/desktop-button'
-import { ChevronDown, ChevronUp, X } from '@/icons'
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import { SearchInput } from '../SearchInput'
+import { FindBar } from './FindBar'
 import { scrollMotion } from '../workspace/panelMotion'
 import { releaseFollow } from '../views/agent/hooks/useTranscriptScroll'
 import { unfoldAround } from './unfold'
@@ -146,72 +143,19 @@ export function ChatFind({
     if (count) setCurrent((value) => (value + delta + count) % count)
   }
   return (
-    <div
-      className={cn(
-        'chat-find-bar absolute top-2 right-3 z-5 flex items-center gap-1 w-[420px] max-w-[calc(100%_-_24px)] m-0 p-1 rounded-(--radius-m) bg-raised [box-shadow:var(--shadow-float)] [animation:fade-only_120ms_var(--ease)] [&_.search-input]:flex-1 [&_.search-input]:min-w-0 [&_.search-input]:bg-transparent! [&_.search-input]:border-transparent! [&_.search-input]:ring-0! [&_.search-input]:shadow-none',
-        className,
-      )}
-      role="search"
-    >
-      <SearchInput
-        ref={input}
-        aria-label={t('Find in conversation')}
-        placeholder={t('Find in conversation')}
-        value={query}
-        onChange={(event) => {
-          setQuery(event.target.value)
-          setCurrent(0)
-        }}
-        onClear={() => setQuery('')}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') {
-            event.preventDefault()
-            step(event.shiftKey ? -1 : 1)
-          } else if (event.key === 'Escape') {
-            event.preventDefault()
-            event.stopPropagation()
-            onClose()
-          }
-        }}
-      />
-      <span
-        className="chat-find-count min-w-[44px] text-right whitespace-nowrap muted text-muted-foreground small text-caption"
-        aria-live="polite"
-      >
-        {query.trim() ? (count ? t('{0} of {1}', { '0': current + 1, '1': count }) : t('No results')) : ''}
-      </span>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
-        aria-label={t('Previous match')}
-        title={t('Previous (⇧Enter)')}
-        disabled={!count}
-        onClick={() => step(-1)}
-      >
-        <ChevronUp size={14} />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
-        aria-label={t('Next match')}
-        title={t('Next (Enter)')}
-        disabled={!count}
-        onClick={() => step(1)}
-      >
-        <ChevronDown size={14} />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
-        aria-label={t('Close find')}
-        title={t('Close (Esc)')}
-        onClick={onClose}
-      >
-        <X size={14} />
-      </Button>
-    </div>
+    <FindBar
+      label={t('Find in conversation')}
+      field={input}
+      query={query}
+      count={count}
+      current={current}
+      onQuery={(value) => {
+        setQuery(value)
+        setCurrent(0)
+      }}
+      onStep={step}
+      onClose={onClose}
+      className={className}
+    />
   )
 }
