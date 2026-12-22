@@ -22,14 +22,14 @@ const trustCounts = Object.fromEntries(
   title="Plugins"
   description="Plugins give Ramu's agents more to work with: connectors, skills, MCP servers, safe CLI commands and routine templates, signed and shown with their permissions before anything installs."
 >
-  <section class="plugins-hero">
+  <section>
     <p class="eyebrow">Plugins</p>
     <h1>Give your agents more to work with.</h1>
-    <p class="plugins-lede">
+    <p class="lead">
       One install adds a service's connector, skills, MCP servers, safe commands and routine templates,
       for every agent. Every plugin is signed, and Ramu shows what it may do before anything installs.
     </p>
-    <div class="hero-actions">
+    <div class="actions">
       <LinkButton tone="primary" href="/#download">Download Ramu</LinkButton>
       <LinkButton href="/plugins/build">Build a plugin</LinkButton>
     </div>
@@ -54,7 +54,6 @@ const trustCounts = Object.fromEntries(
           TRUST_ORDER.map((trust) => (
             <button
               type="button"
-             
               aria-pressed="false"
               data-trust={trust}
               title={TRUST_LABEL[trust].help}
@@ -123,10 +122,10 @@ const trustCounts = Object.fromEntries(
     </div>
   </section>
 
-  <section class="plugins-trust" aria-labelledby="trust-title">
-    <div class="section-head">
+  <section class="part" aria-labelledby="trust-title">
+    <div>
       <h2 id="trust-title">Know who vouches for each plugin.</h2>
-      <p>
+      <p class="lead">
         Ramu installs only from its own index, <a href={INDEX_URL}>akalstack/ramu-plugins</a>, and checks signatures
         before it reads a file. Plugins are data, not code inside Ramu: each part lands where it always lives, and its
         tools still ask before they run.

@@ -1,0 +1,14 @@
+---
+import { LinkButton } from '@/components/site-button'
+import Base from '@/layouts/base.astro'
+---
+
+<Base title="Page not found · Ramu" description="This page doesn’t exist." unlisted>
+  <h1>This page doesn’t exist.</h1>
+  <p class="lead">The address may be mistyped, or the page has moved.</p>
+  <div class="actions">
+    <LinkButton tone="primary" href="/">Go to the home page</LinkButton>
+    <a href="/docs">Read the docs</a>
+    <a href="/plugins">Browse plugins</a>
+  </div>
+</Base>

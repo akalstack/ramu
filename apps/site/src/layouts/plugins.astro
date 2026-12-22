@@ -1,7 +1,6 @@
 ---
-import Footer from '@/components/footer.astro'
-import Header from '@/components/header.astro'
-import '@/styles/global.css'
+import '@/styles/plugins.css'
+import Base from '@/layouts/base.astro'
 
 interface Props {
   title: string
@@ -9,35 +8,8 @@ interface Props {
 }
 
 const { title, description } = Astro.props
-const path = Astro.url.pathname.replace(/\/$/, '') || '/'
-const canonical = new URL(path, Astro.site)
-const fullTitle = `${title} · Ramu`
 ---
 
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#131315" />
-    <title>{fullTitle}</title>
-    <meta name="description" content={description} />
-    <link rel="canonical" href={canonical} />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Ramu" />
-    <meta property="og:title" content={fullTitle} />
-    <meta property="og:description" content={description} />
-    <meta property="og:url" content={canonical} />
-    <meta property="og:image" content={new URL('/og.png', Astro.site).href} />
-  </head>
-  <body>
-    <a class="skip" href="#content">Skip to content</a>
-    <Header />
-    <main class="plugins-page" id="content">
-      <slot />
-    </main>
-    <Footer />
-  </body>
-</html>
+<Base title={`${title} · Ramu`} description={description}>
+  <slot />
+</Base>

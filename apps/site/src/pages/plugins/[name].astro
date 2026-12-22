@@ -41,7 +41,7 @@ const nothingAdded =
 ---
 
 <Layout title={`${plugin.title} plugin`} description={plugin.description}>
-  <section class="plugin-page">
+  <section>
     <a class="plugin-back" href="/plugins"><Icon name="back" size={15} /> All plugins</a>
 
     <header class="plugin-head">
@@ -51,7 +51,7 @@ const nothingAdded =
           <h1>{plugin.title}</h1>
           <TrustBadge trust={plugin.trust} />
         </div>
-        <p class="plugin-head-desc">{plugin.description}</p>
+        <p class="lead">{plugin.description}</p>
         <p class="plugin-head-meta">
           <code>{plugin.name}</code>
           {plugin.author && <span>by {plugin.author}</span>}
@@ -68,7 +68,7 @@ const nothingAdded =
           </p>
         ) : (
           <>
-            <div class="hero-actions">
+            <div class="actions">
               <LinkButton tone="primary" href={pluginLink(plugin.name)}>
                 Open in Ramu
               </LinkButton>
