@@ -299,7 +299,7 @@ export interface ReportPullRequest {
   /** Its checks and stage, as English translation keys. */
   status: string[]
   tone: ReportTone
-  /** Whether the card offers Merge; the merge form itself says what still blocks it. */
+  /** Whether the card offers Merge: only once the pull request can merge now, never while checks run or fail. */
   merge: boolean
   /** It cannot merge yet, so the form starts on leaving it to merge once it can. */
   whenReady: boolean
@@ -322,7 +322,7 @@ export function reportPullRequests(thread: { pullRequest?: TaskPullRequest | nul
         url: pr.url,
         status: checks && checks !== stage ? [checks, stage] : [stage],
         tone: pr.stage === 'ready' ? 'good' : pr.stage === 'conflicts' || pr.checks === 'failure' ? 'bad' : 'muted',
-        merge: !pr.draft && pr.stage !== 'conflicts',
+        merge: pr.stage === 'ready',
         whenReady: pr.stage === 'checks-pending' || pr.stage === 'checks-failing',
       }
     })

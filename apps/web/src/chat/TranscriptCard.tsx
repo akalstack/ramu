@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import { ChevronDown } from '@/icons'
@@ -152,17 +152,48 @@ export function CardLine({
   )
 }
 
-/** Words that fold: clamped with a fade until the card's Show more opens them. */
+/** The tallest a folded card's words stand, in pixels, before the fold ends on the last whole line that fits. */
+const FOLD_MAX = 72
+
+/**
+ * Words that fold: they end on a whole block or line, never through one, with a short fade, until the card's Show more
+ * opens them. The height snaps to the last block that fits whole, or its last whole line when one block is longer.
+ */
 export function CardFold({
   folded,
   children,
   ...data
 }: { folded: boolean; children: ReactNode } & Record<`data-${string}`, string | undefined>) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const box = ref.current
+    if (!box) return
+    box.style.maxHeight = ''
+    if (!folded) return
+    const top = box.getBoundingClientRect().top
+    let root: Element = box
+    while (root.children.length === 1) root = root.children[0]!
+    let fit = 0
+    for (const block of Array.from(root.children)) {
+      const bottom = block.getBoundingClientRect().bottom - top
+      if (bottom <= FOLD_MAX) fit = bottom
+      else {
+        // A block that does not fit whole: keep its whole lines only, unless nothing fit before it.
+        if (!fit) {
+          const line = parseFloat(getComputedStyle(block).lineHeight) || 20
+          fit = Math.max(line, Math.floor((FOLD_MAX - (block.getBoundingClientRect().top - top)) / line) * line)
+        }
+        break
+      }
+    }
+    if (fit) box.style.maxHeight = `${Math.ceil(fit)}px`
+  }, [folded, children])
   return (
     <div
+      ref={ref}
       className={
         folded
-          ? 'max-h-[4.5rem] overflow-hidden [mask-image:linear-gradient(to_bottom,black_55%,transparent)]'
+          ? 'max-h-[4.5rem] overflow-hidden [mask-image:linear-gradient(to_bottom,black_calc(100%-0.75rem),transparent)]'
           : 'max-h-[360px] overflow-y-auto'
       }
       {...data}
