@@ -329,6 +329,7 @@ it('sends the threads a thread waits on with their titles and where they stand, 
         ]),
       awaitsApproval: () => false,
       startStopped: () => false,
+      pendingStart: () => null,
       parked: () => null,
     },
     lifecycleFacts: {
@@ -398,6 +399,7 @@ it('lists a thread whose agent has not started with what it starts on, never the
       waitedOn: () => new Map(),
       awaitsApproval: () => false,
       startStopped: () => false,
+      pendingStart: () => null,
       parked: (taskId: string) =>
         taskId === 'parked'
           ? { prompt: 'Fix it', settings: starts, messages: [], waiting: { kind: 'room', position: 1 } }
