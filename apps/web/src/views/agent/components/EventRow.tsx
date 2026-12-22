@@ -1,6 +1,6 @@
 import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
 import { RecordingCard } from '../../../chat/RecordingCard'
-import { ThreadsStartedCard } from './StartedThreads'
+import { ThreadsStartedCard, type ThreadNews } from './StartedThreads'
 import { WorkSplitEvent } from '../../../ramu/SplitCard'
 import { ReviewDraftCard } from './ReviewDraftCard'
 import { CommandNote } from '../../../chat/CommandNote'
@@ -22,7 +22,7 @@ import { failedResult } from '@ramu/shared/chat/turnResult'
 import { compactionLabel, compactionCounts, compactionSizes } from '@ramu/shared/chat/compaction'
 import { changedLogin, CHOICE_REASONS, chosenByPerson, settingsReason } from '@ramu/shared/chat/settingsChanges'
 import { ArrowRightLeft, CircleAlert, Minimize2, RotateCcw, Settings2, Undo2 } from '@/icons'
-import type { Attachment, AgentEvent, AgentQuestion } from '@ramu/shared/types'
+import type { Attachment, AgentEvent, AgentQuestion, ThreadReportOrigin } from '@ramu/shared/types'
 import { RoutineChatCard } from '../../../routines/RoutinesPage'
 import { useHost } from '../../../workspace/HostProvider'
 import { errorText } from '../../../workspace/TaskPane'
@@ -63,7 +63,8 @@ export function EventRow({
   live,
   generating = false,
   fresh = false,
-  answered = false,
+  news,
+  reports,
   assistantActions = false,
   outcomes,
   resolutions,
@@ -92,8 +93,10 @@ export function EventRow({
   generating?: boolean
   /** Arrived while the chat was open: a reply writes out from its first word, however much came at once. */
   fresh?: boolean
-  /** A report from another thread that the agent answered since, shown folded to its result. */
-  answered?: boolean
+  /** What came back from the threads this row started, which its rows show. */
+  news?: ThreadNews
+  /** The reports of this message still to draw here, when a started row above shows the others. */
+  reports?: readonly ThreadReportOrigin[]
   assistantActions?: boolean
   outcomes: Map<string, string>
   resolutions?: ReadonlyMap<string, RequestResolution>
@@ -198,14 +201,21 @@ export function EventRow({
     case 'routine':
       return <RoutineChatCard routine={e.routine} />
     case 'threads-started':
-      return <ThreadsStartedCard threads={e.threads} {...(e.request ? { request: e.request } : {})} />
+      return (
+        <ThreadsStartedCard
+          threads={e.threads}
+          news={news}
+          here={taskId}
+          {...(e.request ? { request: e.request } : {})}
+        />
+      )
     case 'thread-archived':
     case 'thread-done':
       return <ThreadArchivedCard event={e} />
     case 'thread-room-started':
       return <ThreadStartedLaterNote event={e} />
     case 'thread-question':
-      return <ThreadQuestionCard event={e} />
+      return <ThreadQuestionCard event={e} here={taskId} />
     case 'work-split':
       return <WorkSplitEvent splitId={e.splitId} />
     case 'pull-request-writes':
@@ -309,7 +319,7 @@ export function EventRow({
       return (
         <UserEntry
           event={e}
-          answered={answered}
+          reports={reports}
           taskId={taskId}
           latest={latest}
           askedQuestions={askedQuestions}

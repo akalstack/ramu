@@ -1,8 +1,6 @@
 // Stop, Undo, Unfollow and Don't report back on the card listing the threads a thread's agent started. No React Native in here, so it is
 // unit tested.
 import type { StartedThread, Task } from '@ramu/shared/types'
-import type { ReportAsk, reportDelivery, reportPullRequests } from '@ramu/shared/chat/threadReport'
-import type { ThreadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { parentThreadId } from '@ramu/shared/workThreads'
 
 type Live = Pick<Task, 'status' | 'doneAt' | 'followedBy' | 'hold'> & { computerId: string; taskId: string }
@@ -49,32 +47,3 @@ export const reportsBack = (live: Pick<Task, 'startedFrom'> | undefined) => !!li
 
 /** The host takes at most this many threads in one Stop (threads.stopStarted). */
 export const STOP_STARTED_MAX = 8
-
-/**
- * Whether a started thread's card shrinks to its heading, row and status: it settled and reports back, so its report
- * says the rest.
- */
-export const startedReported = (live: Pick<Task, 'startedFrom'> | undefined, ongoing: boolean) =>
-  reportsBack(live) && !ongoing
-
-/**
- * What a card's delivery and pull request lines show, so where the work stands is said once: an open pull request's own
- * line replaces a 'pull-request' delivery line and carries the commit; the delivery line then keeps no commit of its own.
- */
-export function deliveryLines(
-  delivery: ReturnType<typeof reportDelivery>,
-  prs: ReturnType<typeof reportPullRequests>,
-): { line: NonNullable<ReturnType<typeof reportDelivery>> | null; commit: string | null } {
-  if (!delivery) return { line: null, commit: null }
-  const commit = delivery.commit?.text ?? null
-  if (!prs.length) return { line: delivery, commit: null }
-  if (delivery.state === 'pull-request') return { line: null, commit }
-  const { link, ...rest } = delivery
-  return { line: link?.kind === 'commit' ? rest : delivery, commit }
-}
-
-/** What a started thread asks of the person, by the same rule a report's next step follows: from its live wait. */
-export function startedAsk(lifecycle: Pick<ThreadLifecycle, 'waiting'> | undefined): ReportAsk | null {
-  const wait = lifecycle?.waiting
-  return wait?.on === 'person' ? (wait.why === 'approval' ? 'approval' : wait.why === 'input' ? 'input' : null) : null
-}

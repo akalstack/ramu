@@ -347,7 +347,7 @@ export const AgentView = memo(function AgentView({
   const [questionDockOpen, setQuestionDockOpen] = useState(true)
   const [questionFocus, setQuestionFocus] = useState<{ requestId: string; at: number } | null>(null)
   const openQuestion = (requestId: string) => setQuestionFocus({ requestId, at: Date.now() })
-  const { results, blocks, goalNotes, latestAssistant, latestReport, requests } = model
+  const { results, blocks, goalNotes, latestAssistant, reports, requests } = model
   const { claim: claimArrival, fresh: freshArrival } = useTranscriptArrival(eventSequences, hydrating)
   const steadySequences = useSteadySequences(eventSequences)
   const live = session ? LIVE.includes(session.state) : false
@@ -1291,7 +1291,7 @@ export const AgentView = memo(function AgentView({
     helpersWorking: !!waitingOn?.length,
     waitingOn,
     latestAssistant,
-    latestReport,
+    reports,
     hasSourceSeq: !!view.sourceSeq,
     eventSequences,
     onBackground: session?.provider === 'claude-code' && live ? onBackground : undefined,

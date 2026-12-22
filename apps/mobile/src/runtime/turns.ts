@@ -34,40 +34,6 @@ export function endedOnError(items: TranscriptItem[], id: string): boolean {
 }
 
 /**
- * A report from another thread that the agent answered since: a reply follows it before the next message. The newest
- * report stays open even then, so only a report with a newer one after it counts.
- */
-export function reportAnswered(items: TranscriptItem[], id: string): boolean {
-  let answered = answeredRows.get(items)
-  if (!answered) {
-    answered = answeredIn(items)
-    answeredRows.set(items, answered)
-  }
-  return answered.has(id)
-}
-
-/** Each report row asks; read once for a thread's rows rather than once per report drawn. */
-const answeredRows = new WeakMap<readonly TranscriptItem[], ReadonlySet<string>>()
-
-/** The ids `reportAnswered` holds for, read from the end: whether a later report and a reply before the next message. */
-function answeredIn(items: readonly TranscriptItem[]): ReadonlySet<string> {
-  const answered = new Set<string>()
-  let laterReport = false
-  let reply = false
-  for (let index = items.length - 1; index >= 0; index--) {
-    const item = items[index]!
-    // An id seen again earlier is asked about at its first place, as `findIndex` reads it.
-    if (laterReport && reply) answered.add(item.id)
-    else answered.delete(item.id)
-    if (item.kind === 'user') {
-      reply = false
-      if (item.from?.kind === 'thread-report') laterReport = true
-    } else if (item.kind === 'text') reply = true
-  }
-  return answered
-}
-
-/**
  * Whether the rows drawn show the thread's running turn. A message sent from here that the host has not echoed yet
  * makes the thread busy before its turn has rows: until then the turn above it is over, so its answer is not streaming
  * and keeps its time and Copy, instead of dropping them for a moment and moving the chat.

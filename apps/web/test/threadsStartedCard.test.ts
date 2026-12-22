@@ -1,14 +1,20 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { translate } from '@ramu/shared/i18n'
 import { ThreadsStartedCard } from '../src/views/agent/components/StartedThreads'
 
+/** Whether every row is drawn opened. */
+const fold = vi.hoisted(() => ({ open: false }))
+vi.mock('../src/chat/FoldPanel', () => ({
+  FoldPanel: ({ children }: { children: unknown }) => (fold.open ? createElement('div', {}, children as string) : null),
+}))
 vi.mock('../src/ipc', () => ({ ramu: {} }))
 vi.mock('../src/settings/accountNames', () => ({
   useAccountLabel: () => (_provider: string, accountId?: string) => (accountId === 'work' ? 'Work' : 'Personal'),
 }))
 vi.mock('../src/settings/Usage', () => ({ windowLabel: () => '5-hour' }))
+vi.mock('../src/views/agent/components/OpenThreadQuestion', () => ({ OpenThreadQuestion: () => null }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/models/ModelSets', () => ({
   useModelSets: () => ({ catalogs: [] }),
@@ -104,6 +110,10 @@ vi.mock('../src/composer/useHostWriteAccess', () => ({
   useHostWriteAccess: () => ({ canWrite: () => true, viewOnly: false }),
 }))
 
+beforeEach(() => {
+  fold.open = true
+})
+
 it('makes a thread on this host one row that opens it and says how it is doing', () => {
   const html = renderToStaticMarkup(
     createElement(ThreadsStartedCard, {
@@ -119,15 +129,14 @@ it('makes a thread on this host one row that opens it and says how it is doing',
       ],
     }),
   )
-  expect(html).toContain('Started a thread')
+  expect(html).not.toContain('Started a thread')
   expect(html).toContain('<button')
   // The running glyph, the title, the status word beside it, and one line on where and on what it runs.
   expect(html).toContain('data-status="running"')
-  expect(html).toContain('data-phase="working"')
   expect(html).toMatch(/data-thread-place[^>]*>.*ramu.*Sonnet/)
   expect(html).toContain('title="Claude"')
   expect(html).toContain('Sonnet · Medium')
-  expect(html).toMatch(/data-thread-status[^>]*>Working</)
+  expect(html).toMatch(/data-row-state[^>]*>Working</)
   // Started by an agent on its own: Stop and Undo sit on the card.
   expect(html).toContain('>Stop<')
   expect(html).toContain('>Undo<')
@@ -141,7 +150,7 @@ it('says a thread no longer reports back, and offers no menu to stop it', () => 
   )
   expect(html).toMatch(/data-thread-place[^>]*>.*ramu/)
   expect(html).toContain('Doesn&#x27;t report back')
-  expect(html).toMatch(/data-thread-status[^>]*>Working</)
+  expect(html).toMatch(/data-row-state[^>]*>Working</)
   expect(html).not.toContain('Actions for')
 })
 
@@ -155,21 +164,22 @@ it('lists a thread on another host without an open button, with its host and wai
     }),
   )
   expect(html).toContain('Started 2 threads')
-  expect(html).not.toContain('<button')
+  expect(html).not.toContain('title="Open thread"')
   expect(html).toMatch(/data-thread-place[^>]*>.*ramu.*on studio</)
-  expect(html).toMatch(/data-started-reason[^>]*>Waiting for studio</)
-  expect(html).toMatch(/text-bad[^>]*data-thread-status[^>]*>Failed</)
+  expect(html).toMatch(/data-row-note[^>]*>Waiting for studio</)
+  expect(html).toMatch(/text-bad[^>]*data-row-state[^>]*>Failed</)
   expect(html).toContain('No provider signed in')
   expect(html).toContain('data-status="failed"')
 })
 
 it('says why a thread waits in plain words, keeping what holds the room for a press', () => {
+  fold.open = false
   const html = renderToStaticMarkup(
     createElement(ThreadsStartedCard, {
       threads: [{ taskId: 'waiting-1', title: 'Fix popover wrapping', projectName: 'ramu' }],
     }),
   )
-  expect(html).toMatch(/data-thread-status[^>]*>Waiting</)
+  expect(html).toMatch(/data-row-state[^>]*>Waiting</)
   expect(html).toContain('Waiting for a free slot')
   expect(html).toContain('aria-expanded="false"')
   expect(html).not.toContain('3 agents working')
@@ -236,7 +246,7 @@ it('keeps to which limit a thread waits on and its reset, with the buttons besid
       }),
     )
   const card = draw('limited-1', 'stuck')
-  expect(card.match(/Claude 5-hour limit reached, resets/g)).toHaveLength(2)
+  expect(card.match(/data-row-note="">Claude 5-hour limit reached, resets/g)).toHaveLength(2)
   expect(card).not.toContain('data-login-move')
   expect(card).not.toContain('Choose another…')
   expect(card).not.toContain('Set up fallback')
@@ -247,4 +257,25 @@ it('says where a limit moved a thread and why', () => {
     createElement(ThreadsStartedCard, { threads: [{ taskId: 'moved', title: 'Moved on', projectName: 'app' }] }),
   )
   expect(card).toMatch(/Moved to Codex: Claude 5-hour limit reached/)
+})
+
+it('holds the report of a thread that came back on its own row, which changes in place', () => {
+  fold.open = false
+  const threads = [{ taskId: 'elsewhere', title: 'Build', projectName: 'ramu', host: 'studio' }]
+  const report = {
+    kind: 'thread-report' as const,
+    taskId: 'elsewhere',
+    title: 'Build',
+    host: 'studio',
+    outcome: 'completed' as const,
+    detail: 'Built it.',
+  }
+  const draw = () =>
+    renderToStaticMarkup(
+      createElement(ThreadsStartedCard, { threads, news: new Map([['studio:elsewhere', { report, at: 5 }]]) }),
+    )
+  expect(renderToStaticMarkup(createElement(ThreadsStartedCard, { threads }))).toMatch(/data-row-state[^>]*>Working</)
+  expect(draw()).toMatch(/data-row-state[^>]*>Finished</)
+  expect(draw().match(/data-thread-row=/g)).toHaveLength(1)
+  expect(draw()).not.toContain('Built it.')
 })

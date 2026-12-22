@@ -7,6 +7,7 @@ import { helperGroups } from '@ramu/shared/chat/helperPresentation'
 import { providerWaitState, type ProviderWaitState } from '@ramu/shared/chat/providerWait'
 import type { QuestionState } from '@ramu/shared/chat/questions'
 import { ramuToolMayHaveCard } from '@ramu/shared/chat/ramuTools'
+import { placeReports, reportEntry, type ReportPlaces } from '@ramu/shared/chat/reportPlaces'
 import { SEGMENT_BREAK, type MatchedApproval, type RequestResolution } from '@ramu/shared/chat/resolvedApprovals'
 import { TURN_OUTPUT_KINDS, automaticMessage } from '@ramu/shared/chat/turnResult'
 import {
@@ -59,7 +60,8 @@ export interface TranscriptModel {
   /** The newest result, when no message came after it. */
   lastResult: AgentEvent | undefined
   latestAssistant: Block | undefined
-  latestReport: Block | undefined
+  /** Where each report and question of a started thread is drawn. */
+  reports: ReportPlaces<Block>
   /** What decides whether the next update can extend the newest turn instead of reading everything again. */
   facts: ModelFacts
 }
@@ -197,17 +199,19 @@ function build(
         : events.filter((event): event is RequestEvent => REQUESTS.has(event.kind)),
     lastResult: was && keeps(of('result', 'user')) ? was.lastResult : lastResultOf(events),
     latestAssistant: blocks.findLast((block) => block.kind === 'event' && block.event.kind === 'text'),
-    // Extending the newest turn adds no message, so the newest report stays where it was.
-    latestReport:
-      was && extended
-        ? was.latestReport
-        : blocks.findLast(
-            (block) =>
-              block.kind === 'event' && block.event.kind === 'user' && block.event.from?.kind === 'thread-report',
-          ),
+    // Extending the newest turn adds no message or card, so every report stays where it was.
+    reports: was && extended ? was.reports : reportsOf(blocks),
     facts: was && extended ? was.facts : factsOf(events),
   }
 }
+
+const reportsOf = (blocks: readonly Block[]) =>
+  placeReports(
+    blocks.flatMap((block) => {
+      const entry = block.kind === 'event' ? reportEntry(block, block.event) : null
+      return entry ? [entry] : []
+    }),
+  )
 
 /** How many items at the start are the same objects in both lists. */
 function sharedPrefix<T>(previous: readonly T[], next: readonly T[]): number {

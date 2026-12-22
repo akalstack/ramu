@@ -24,6 +24,8 @@ import {
 } from '@/icons'
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { AgentEvent, AgentQuestion, AgentTask } from '@ramu/shared/types'
+import type { ChatBlock } from '@ramu/shared/chat/chatFolding'
+import { placeReports } from '@ramu/shared/chat/reportPlaces'
 import type { GoalChange } from '@ramu/shared/chat/goalHistory'
 import {
   effectiveStatus,
@@ -67,6 +69,7 @@ const NONE = {
   questionStates: new Map<string, QuestionState>(),
   askedQuestions: new Map<string, AgentQuestion[]>(),
   goalNotes: new Map<AgentEvent, GoalChange>(),
+  reports: placeReports<ChatBlock>([]),
   eventSequences: new Map<AgentEvent, number>(),
   interactive: { revisions: new Map<string, InteractiveRevision>(), updates: new Map<string, InteractiveUpdate>() },
 } satisfies Partial<TranscriptContext>
@@ -226,7 +229,6 @@ export function AgentTaskPanel({
       stopped: status === 'stopped',
       helpersWorking: false,
       latestAssistant: own.findLast((block) => block.kind === 'event' && block.event.kind === 'text'),
-      latestReport: undefined,
       hasSourceSeq: false,
       onBackground: undefined,
       onOpenAgent: (id) => onSelect(id, task?.agentId),
