@@ -40,7 +40,6 @@ function TranscriptBlock({
   finished,
   assistantActions,
   latest = false,
-  answered = false,
   toolEntries,
   thoughts,
   children,
@@ -52,8 +51,6 @@ function TranscriptBlock({
   finished: boolean
   assistantActions: boolean
   latest?: boolean
-  /** A report the agent has answered since, which folds to its result line. */
-  answered?: boolean
   toolEntries?: ToolEntry[]
   /** Thoughts back to back that this block, the first of them, stands for: their words, and the blocks themselves. */
   thoughts?: { text: string; blocks: Block[] }
@@ -71,7 +68,8 @@ function TranscriptBlock({
   return (
     <div ref={row} data-block-index={index}>
       {children ??
-        (b.kind === 'tools' ? (
+        // The asking thread's own row above shows it.
+        (ctx.reports.asked.has(b) ? null : b.kind === 'tools' ? (
           <ToolGroup
             tools={b.tools}
             entries={toolEntries}
@@ -129,7 +127,8 @@ function TranscriptBlock({
             askedQuestions={ctx.askedQuestions}
             interactive={ctx.interactive}
             latest={latest || (b.event.kind === 'settings' && newestSettings(index, ctx.blocks))}
-            answered={answered}
+            news={ctx.reports.rows.get(b)}
+            reports={ctx.reports.left.get(b)}
             forkSeq={ctx.canFork && b.event.kind === 'text' ? ctx.eventSequences.get(b.event) : undefined}
             inChat={ctx.chat}
             onEdit={
@@ -218,17 +217,6 @@ export const TranscriptTurn = memo(function TranscriptTurn({
   const folded = parts.flatMap((part) => part.folded)
   const kept = parts.flatMap((part) => [...part.kept, ...part.after])
   const answer = parts.flatMap((part) => part.answer)
-  // A report the agent replied to after it (the turn's opening message or one steered in) folds to its result line once
-  // the turn is done, unless it is the newest report.
-  const replies = turn.items
-    .filter((block) => block.kind === 'event' && block.event.kind === 'text')
-    .map((block) => blockIndex(block, blocks))
-  const answered = (b: Block) =>
-    finished &&
-    b !== ctx.latestReport &&
-    b.kind === 'event' &&
-    b.event.kind === 'user' &&
-    replies.some((index) => index > blockIndex(b, blocks))
   const renderBlock = (
     b: Block,
     latest = false,
@@ -246,7 +234,6 @@ export const TranscriptTurn = memo(function TranscriptTurn({
       finished={finished}
       assistantActions={finished && answer.includes(b)}
       latest={latest}
-      answered={answered(b)}
     />
   )
   // Several sub-agents in a row read as one line with a summary, expanding to a line per agent. `answers` marks the

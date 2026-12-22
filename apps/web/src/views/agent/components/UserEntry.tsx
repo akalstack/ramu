@@ -1,5 +1,6 @@
 import { messageSender } from '@ramu/shared/chat/messageSender'
 import { ramuMessageShown } from '@ramu/shared/chat/ramuMessages'
+import type { ThreadReportOrigin } from '@ramu/shared/types'
 import { RamuEventRow } from './RamuEventRow'
 import { ThreadMessageCard } from './StartedThreads'
 import { UserMessage } from './UserMessage'
@@ -7,25 +8,27 @@ import { CopyButton } from './CopyButton'
 import { MessageActions } from './MessageActions'
 
 type Props = React.ComponentProps<typeof UserMessage> & {
-  /** A report from another thread that the agent answered since, shown folded to its result. */
-  answered?: boolean
+  /** The reports of this message still to draw here, when a started thread's own row shows the others. */
+  reports?: readonly ThreadReportOrigin[]
 }
 
 /**
  * A message the thread received, from whoever sent it. Waiting and delivered messages are both drawn here, so one takes
  * its final layout as it appears, and only the row under it (`actions`) changes when the agent takes it.
  */
-export function UserEntry({ answered = false, ...props }: Props) {
+export function UserEntry({ reports, ...props }: Props) {
   const { event: e, actions } = props
   const sender = messageSender(e.from)
   // Written for the agent: nothing is drawn, so nothing goes under it either.
   if (e.from?.kind === 'ramu' && !ramuMessageShown(e.from)) return null
+  // Every report in it is on the row of the thread that sent it.
+  if (reports && !reports.length) return null
   if (e.from && (e.from.kind === 'ramu' || sender.kind !== 'person')) {
     const card =
       e.from.kind === 'ramu' ? (
         <RamuEventRow from={e.from} at={e.at} />
       ) : (
-        <ThreadMessageCard from={e.from} at={e.at} answered={answered} here={props.taskId} />
+        <ThreadMessageCard from={e.from} at={e.at} reports={reports} here={props.taskId} />
       )
     // One that joined a running turn waited with a status row under it; it keeps a row of that height once delivered.
     const row =

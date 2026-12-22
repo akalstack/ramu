@@ -1,28 +1,10 @@
 // What a thread's row says on a card, the same on the desktop and the phone: the heading line above it, the place
 // line under its title (project, then what it runs on) and the branch only while the work is not delivered.
-import type { AgentProvider, ReasoningEffort, ReportDelivery, ThreadReportOrigin } from '../types'
+import type { AgentProvider, ReasoningEffort, ReportDelivery } from '../types'
 import { NO_PROJECT } from '../types'
 import { threadModelWords } from './threadCard'
 
 type Say = (text: string, values?: Record<string, string>) => string
-
-/** The heading above a report's thread row, one phrase per way it ended. */
-export function reportHeading(report: Pick<ThreadReportOrigin, 'outcome' | 'midWork' | 'unconfirmed'>): string {
-  if (report.unconfirmed) return 'Thread status unconfirmed'
-  if (report.midWork) return 'Thread stopped mid-work'
-  switch (report.outcome) {
-    case 'completed':
-      return 'Thread finished'
-    case 'needs-input':
-      return 'Thread needs you'
-    case 'failed':
-      return 'Thread failed'
-    case 'interrupted':
-      return 'Thread interrupted'
-    case 'cancelled':
-      return 'Thread stopped'
-  }
-}
 
 /** The heading above the threads an agent started or the chat follows. */
 export function startedHeading(count: number, followed: boolean): { text: string; values?: Record<string, string> } {

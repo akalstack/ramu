@@ -3,6 +3,7 @@ import type { AgentEvent, ChatGoal } from '@ramu/shared/types'
 import type { TranscriptContext, Turn } from '../types'
 import { blockIndex, movedOn, newestSettings } from './blocks'
 import { isLiveText } from './liveText'
+import { sameValue } from '../../../lib/shareValues'
 
 /** What a transcript turn is drawn from. */
 export interface TurnProps {
@@ -57,7 +58,13 @@ const OWN_ENTRIES: Partial<{
     ),
   statusGroup: (turn, a, b) => !holds(turn, a) && !holds(turn, b),
   latestAssistant: (turn, a, b) => !ownBlocks(turn).some((block) => block === a || block === b),
-  latestReport: (turn, a, b) => !ownBlocks(turn).some((block) => block === a || block === b),
+  reports: (turn, a, b) =>
+    ownBlocks(turn).every(
+      (block) =>
+        sameValue([...(a.rows.get(block) ?? [])], [...(b.rows.get(block) ?? [])]) &&
+        sameValue(a.left.get(block), b.left.get(block)) &&
+        a.asked.has(block) === b.asked.has(block),
+    ),
   waitingOn: (_turn, a, b) =>
     a === b ||
     (!!a &&

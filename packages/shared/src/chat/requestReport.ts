@@ -11,7 +11,7 @@ export type RequestSection = 'needs-you' | 'landed' | 'done' | 'skipped'
 export const REQUEST_SECTIONS: readonly RequestSection[] = ['needs-you', 'landed', 'done', 'skipped']
 
 /** Each section's heading, as English translation keys. */
-export const REQUEST_SECTION_LABELS: Record<RequestSection, string> = {
+const REQUEST_SECTION_LABELS: Record<RequestSection, string> = {
   'needs-you': 'Needs you',
   landed: 'Delivered',
   done: 'Done',

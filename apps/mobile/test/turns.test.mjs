@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { transcript } from '../src/runtime/transcript.ts'
-import { endedOnError, foldTurns, formatDuration, groupTools, reportAnswered } from '../src/runtime/turns.ts'
+import { endedOnError, foldTurns, formatDuration, groupTools } from '../src/runtime/turns.ts'
 
 const tool = (id, at, isError = false) => [
   { kind: 'tool-use', toolUseId: id, name: 'Bash', title: `run ${id}`, summary: id, toolKind: 'execute', at },
@@ -838,27 +838,6 @@ test('a drafted review leaves a card that opens the pull request, in view after 
   )
 })
 
-test('a report the agent answered folds once a newer report came, and the newest stays open', () => {
-  const report = (taskId, at) => ({
-    kind: 'user',
-    text: 'Report',
-    at,
-    from: { kind: 'thread-report', taskId, title: taskId, outcome: 'completed' },
-  })
-  const rows = transcript([
-    report('first', 1_000),
-    { kind: 'text', text: 'Noted, pushing.', at: 2_000 },
-    report('unanswered', 3_000),
-    { kind: 'user', text: 'and?', at: 4_000 },
-    report('newest', 5_000),
-    { kind: 'text', text: 'All done.', at: 6_000 },
-  ])
-  const id = (taskId) => rows.find((row) => row.from?.taskId === taskId).id
-  assert.equal(reportAnswered(rows, id('first')), true)
-  assert.equal(reportAnswered(rows, id('unanswered')), false)
-  assert.equal(reportAnswered(rows, id('newest')), false)
-})
-
 test("a turn's answer stays visible under the fold when a report card or a tool arrives after it", () => {
   const report = (at, steered = false) => ({
     kind: 'user',
@@ -1158,27 +1137,6 @@ test('folding again keeps the rows of turns that did not change, and folds as a 
     }
   }
   assert.ok(kept > 100, `${kept} summary rows kept`)
-})
-
-test('whether a report was answered reads the same for every row, asked once per list', () => {
-  // As it was asked of each row: its own place, a later report, and a reply before the next message.
-  const reference = (items, id) => {
-    const index = items.findIndex((item) => item.id === id)
-    if (index < 0) return false
-    const later = items.slice(index + 1)
-    if (!later.some((item) => item.kind === 'user' && item.from?.kind === 'thread-report')) return false
-    const next = later.findIndex((item) => item.kind === 'user')
-    return (next < 0 ? later : later.slice(0, next)).some((item) => item.kind === 'text')
-  }
-  for (const seed of [7, 8, 9]) {
-    const { steps } = growingThread(seed)
-    for (const items of steps) {
-      // Ids repeat in real lists (a tool row is named by its call); the first place counts.
-      const withRepeat = items.length > 3 ? [...items, { ...items[1] }] : items
-      for (const item of withRepeat) assert.equal(reportAnswered(withRepeat, item.id), reference(withRepeat, item.id))
-      assert.equal(reportAnswered(withRepeat, 'missing'), false)
-    }
-  }
 })
 
 test('a finished command closing one turn and a failed call opening the next read as one group of work', () => {
