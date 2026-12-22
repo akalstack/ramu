@@ -57,6 +57,7 @@ import { useBackgroundWork } from '../../../runtime/backgroundWork'
 import { useChat, useLatestStore, useStoreFields, useStoreValue, type OutboxItem } from '../../../runtime/store'
 import { scrollBusy } from '../../../runtime/scrollBusy'
 import { useDelayedStatus } from '../../../runtime/useDelayedStatus'
+import { useLoadingDelay } from '../../../runtime/useLoadState'
 
 import { rowsShowRun } from '../../../runtime/turns'
 import { threadRows } from '../../../runtime/threadRows'
@@ -129,10 +130,10 @@ import {
   CancelPendingSettings,
   ApprovalsAboveComposer,
   MessageMenuProvider,
-  openRowsOf,
   TranscriptListRow,
   type ItemMeta,
 } from '../../../components/Transcript'
+import { openRowsOf } from '../../../components/openRows'
 import { foldAll, turnFoldStep, type TurnMark } from '@ramu/shared/chat/openFolds'
 import { newestTurn, openKeysOf, turnRows } from '../../../runtime/openFolds'
 import { NextWaitingPill } from '../../../components/NextWaiting'
@@ -289,7 +290,7 @@ function ChatView({
   const listed = useChat(id)
   // A thread waiting for room (or for the thread it starts after) shows its brief, and messages wait with it.
   const parked = useParkedThread(listed)
-  const hostStart = useHostStart(listed)
+  const hostStart = useHostStart(listed, !!parked.data)
   // Until its agent starts, every part of the screen names what it starts on, never the default provider.
   const chat = useMemo(
     () => listed && shownChat(listed, parked.data, hostStart.data),
@@ -1254,12 +1255,14 @@ function ChatView({
     space.s,
     nextShown || syncShown || reconnectShown || (jump?.chat === id && !!jump.reading),
   )
+  const missing = missingThread(listedOn.status, listedOn.read, lookup)
+  // A thread the phone is only just reading, such as one started a moment ago, says so once that takes a moment.
+  const missingSlow = useLoadingDelay(!chat && missing === 'loading')
   useEffect(() => {
     applyEndInset(measuredComposer.current, pillRow)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only the pill row changing moves the end here
   }, [pillRow])
   if (!chat) {
-    const missing = missingThread(listedOn.status, listedOn.read, lookup)
     return (
       <Screen>
         <Header
@@ -1271,7 +1274,7 @@ function ChatView({
                 : (listedOn.name ?? '')
           }
         />
-        {missing === 'missing' || missing === 'deleted' ? null : (
+        {missing === 'missing' || missing === 'deleted' || (missing === 'loading' && !missingSlow) ? null : (
           <ConversationState state={missing} hostName={listedOn.name ?? ''} />
         )}
       </Screen>
@@ -2210,11 +2213,7 @@ function ChatView({
                               onRemove={(index) => void parked.unqueue(index)}
                             />
                           ) : hostStart.data ? (
-                            <StartingBrief
-                              start={hostStart.data}
-                              computerId={chat.computerId}
-                              onRetry={hostStart.retry}
-                            />
+                            <StartingBrief start={hostStart.data} chat={chat} onRetry={hostStart.retry} />
                           ) : pending.length ? null : emptyChat ? (
                             <ChatStartView
                               computerId={chat.computerId}
@@ -2222,7 +2221,8 @@ function ChatView({
                             />
                           ) : (
                             <ConversationState
-                              state={loadState}
+                              // Its agent is about to run, so it is not an empty thread.
+                              state={loadState === 'empty' && chat.startSettings ? 'loading' : loadState}
                               error={openError}
                               hostName={hostName}
                               onRetry={retryOpening}

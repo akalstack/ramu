@@ -4,7 +4,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Input, Textarea } from '@/components/desktop-input'
 import { ListDetail } from '@/components/list-detail'
 import { showRoutine } from './routineLinks'
-import { TranscriptCard } from '../chat/TranscriptCard'
+import { TranscriptRow } from '../chat/TranscriptRow'
 import { LoadingLine } from '@/components/loading-line'
 import { useLoadState } from '../lib/useLoadState'
 import { errorText } from '../lib/errors'
@@ -130,7 +130,7 @@ import { ConnectorFields, ReminderTiming, RoutineScope, useTriggerStates } from 
 import { asksWhichTimes, filterRoutines, untimedRule } from '@ramu/shared/routineTriggers'
 import { isWait, waitLabel } from '@ramu/shared/routineWaits'
 import { BrandIcon } from '@/components/brand-icon'
-import { onHostChanges } from '../workspace/hostChanges'
+import { onRoutineChanges } from '../workspace/hostChanges'
 import { onHostEvent } from '../workspace/workspace'
 
 export function formatRoutineTime(at: number | null, zone: string): string {
@@ -158,7 +158,7 @@ export function useRoutines() {
   }, [invoke])
   useEffect(() => {
     void reload().catch((e) => notifyError(errorText(e), 'Routines'))
-    return onHostChanges(on, ['background:changed'], () => void reload().catch(() => {}))
+    return onRoutineChanges(on, () => void reload().catch(() => {}))
   }, [reload, on])
   return { routines, runs, failover, reload, loading }
 }
@@ -1079,9 +1079,8 @@ function OtherHostRoutines({
   const known = loaded || offline
   useEffect(() => {
     if (offline) return
-    return onHostChanges(
+    return onRoutineChanges(
       (channel, listener) => onHostEvent(host, channel, listener),
-      ['background:changed'],
       () => void reload().catch(() => {}),
     )
   }, [host, offline, reload])
@@ -1959,47 +1958,39 @@ export function RoutineChatCard({ routine }: { routine: Routine }) {
   const ws = useWorkspace()
   const open = () => showRoutine(ws, routine.id)
   return (
-    <TranscriptCard label={routine.name} className="px-3 py-2.5">
-      <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
-        <div className="flex min-w-[min(100%,18rem)] flex-1 items-start gap-2">
-          <span className="grid size-4 flex-none place-items-center mt-0.5 text-muted-foreground" aria-hidden="true">
-            <CalendarClock size={16} />
+    <TranscriptRow
+      label={routine.name}
+      icon={<CalendarClock />}
+      state={routine.state === 'paused' ? { text: t('Paused'), tone: 'muted' } : undefined}
+      title={routine.name}
+      note={
+        isWait(routine) ? waitLabel(routine, t, formatLocale()) : formatRoutineTime(routine.nextRunAt, routine.timezone)
+      }
+      ongoing={routine.state !== 'paused'}
+      actions={
+        <Button variant="ghost" size="xs" title={t('Open routine')} onClick={open}>
+          {t('Open')}
+        </Button>
+      }
+      memoryKey={`routine:${routine.id}`}
+    >
+      <div className="flex min-w-0 flex-col gap-0.5 text-caption text-muted-foreground">
+        <span>
+          {routine.rule.kind === 'webhook'
+            ? t('When a request arrives')
+            : routine.rule.kind === 'forge' || routine.rule.kind === 'checks'
+              ? describeRule(routine.rule, t, String)
+              : `${routine.rule.kind === 'once' ? t('Runs once') : t(routine.rule.kind)} · ${routine.timezone}`}
+        </span>
+        <span>{t(KIND_TAGS[routineKind(routine)])}</span>
+        {routine.destination?.title && (
+          <span className="truncate">
+            {t(routine.destination.kind === 'chat' ? 'Runs in chat {0}' : 'Runs in thread {0}', {
+              0: routine.destination.title,
+            })}
           </span>
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-caption text-muted-foreground">
-            <div className="flex items-center gap-2 text-control font-medium text-foreground">
-              <span className="min-w-0 truncate">{routine.name}</span>
-              {routine.state === 'paused' && (
-                <span className="flex-none text-caption font-normal text-muted-foreground">{t('Paused')}</span>
-              )}
-            </div>
-            <span>
-              {routine.rule.kind === 'webhook'
-                ? t('When a request arrives')
-                : routine.rule.kind === 'forge' || routine.rule.kind === 'checks'
-                  ? describeRule(routine.rule, t, String)
-                  : `${routine.rule.kind === 'once' ? t('Runs once') : t(routine.rule.kind)} · ${routine.timezone}`}
-            </span>
-            <span>{t(KIND_TAGS[routineKind(routine)])}</span>
-            {routine.destination?.title && (
-              <span className="truncate">
-                {t(routine.destination.kind === 'chat' ? 'Runs in chat {0}' : 'Runs in thread {0}', {
-                  0: routine.destination.title,
-                })}
-              </span>
-            )}
-            <span className="text-foreground">
-              {isWait(routine)
-                ? waitLabel(routine, t, formatLocale())
-                : formatRoutineTime(routine.nextRunAt, routine.timezone)}
-            </span>
-          </div>
-        </div>
-        <div className="flex-none ml-auto">
-          <Button variant="secondary" size="xs" onClick={open}>
-            {t('Open routine')}
-          </Button>
-        </div>
+        )}
       </div>
-    </TranscriptCard>
+    </TranscriptRow>
   )
 }

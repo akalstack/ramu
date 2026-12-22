@@ -37,6 +37,7 @@ import {
   type ChangeElsewhere,
   type ChangeFile,
   type ChangeReview,
+  type ReviewListChanges,
   type ReviewComment,
   type ReviewFileState,
   type ReviewBranchState,
@@ -452,7 +453,7 @@ export class ReviewService {
         .prepare('UPDATE change_reviews SET data=?, contents_removed_at=? WHERE id=? AND contents_removed_at IS NULL')
         .run(summary, at, id).changes
       // Writing `data` dropped the summary; the record is its own summary now.
-      this.db.prepare('INSERT OR REPLACE INTO change_review_summaries (id, summary) VALUES (?, ?)').run(id, summary)
+      this.keepSummary(id, summary)
       this.db.exec('COMMIT')
       return changed > 0
     } catch (error) {
@@ -514,7 +515,7 @@ export class ReviewService {
     const row = this.db.prepare('SELECT data FROM change_reviews WHERE id=?').get(id) as { data: string } | undefined
     if (!row) throw new Error('Unknown change review')
     const summary = summaryOf(JSON.parse(row.data) as ChangeReview)
-    this.db.prepare('INSERT OR REPLACE INTO change_review_summaries (id, summary) VALUES (?, ?)').run(id, summary)
+    this.keepSummary(id, summary)
     return summary
   }
   /** Reviews newest first as lists show them, without file contents; `where` filters `change_reviews r`. */
@@ -532,18 +533,78 @@ export class ReviewService {
     // The list of every thread leaves out deleted ones: nothing shows them, and they would be most of what is sent.
     const stored = sessionId ? this.stored(sessionId) : this.summaries('WHERE r.task_id IN (SELECT id FROM tasks)', [])
     const reviews = stored.filter((review) => review.files.length > 0)
-    const missing = reviews.find(
-      (r) =>
-        !r.contentsRemovedAt &&
-        !this.uncounted.has(r.id) &&
-        r.files.some((f) => !f.binary && f.addedLines === undefined),
-    )
-    // A review whose lines could not be counted is not read in full again at every list.
-    if (!this.stopping && missing)
-      void this.details(missing.id).catch(() => {
-        if (this.uncounted.size < 1000) this.uncounted.add(missing.id)
-      })
+    this.countLines(reviews.find((review) => this.needsCount(review))?.id)
     return reviews
+  }
+  /** What `changes` last knew of each review of a listed thread; a written review is dropped and read again. */
+  private readonly listed = new Map<string, { revision: number; shown: boolean; uncounted: boolean }>()
+  /** Reviews that left the list, such as with a deleted thread, and when. */
+  private readonly unlisted = new Map<string, number>()
+  private listRevision = 0
+  /** Tells a client's revision from one an earlier run of this service gave. */
+  private readonly listRun = randomUUID()
+  /**
+   * The list of every thread's reviews as what differs from `since`, the revision a client's last read returned;
+   * everything when that is missing or came from another run. Thousands of saved turns are then sent once, not after
+   * each turn of any thread.
+   */
+  changes(since?: string): ReviewListChanges {
+    const [run, at] = since?.split(':') ?? []
+    const from = run === this.listRun && /^\d+$/.test(at ?? '') ? Number(at) : null
+    const ids = (
+      this.db
+        .prepare(
+          'SELECT id FROM change_reviews WHERE task_id IN (SELECT id FROM tasks) ORDER BY created_at DESC, rowid DESC',
+        )
+        .all() as { id: string }[]
+    ).map((row) => row.id)
+    const current = new Set(ids)
+    const next = this.listRevision + 1
+    for (const id of this.listed.keys())
+      if (!current.has(id)) {
+        this.listed.delete(id)
+        this.unlisted.set(id, next)
+      }
+    const summaryRow = this.db.prepare('SELECT summary FROM change_review_summaries WHERE id=?')
+    const read = (id: string): ChangeReview => {
+      const row = summaryRow.get(id) as { summary: string } | undefined
+      const summary = row?.summary ?? this.summarize(id)
+      return JSON.parse(summary) as ChangeReview
+    }
+    const reviews: ChangeReview[] = []
+    const removed: string[] = []
+    for (const id of ids) {
+      let known = this.listed.get(id)
+      let review: ChangeReview | undefined
+      if (!known) {
+        review = read(id)
+        known = { revision: next, shown: review.files.length > 0, uncounted: this.needsCount(review) }
+        this.listed.set(id, known)
+        this.unlisted.delete(id)
+      }
+      if (from !== null && known.revision <= from) continue
+      if (known.shown) reviews.push(review ?? read(id))
+      else if (from !== null) removed.push(id)
+    }
+    if (from !== null) for (const [id, left] of this.unlisted) if (left > from) removed.push(id)
+    this.listRevision = next
+    this.countLines(ids.find((id) => this.listed.get(id)?.uncounted && !this.uncounted.has(id)))
+    return { revision: `${this.listRun}:${next}`, full: from === null, reviews, removed }
+  }
+  private needsCount(review: ChangeReview): boolean {
+    return (
+      !review.contentsRemovedAt &&
+      review.files.length > 0 &&
+      !this.uncounted.has(review.id) &&
+      review.files.some((file) => !file.binary && file.addedLines === undefined)
+    )
+  }
+  /** Counts one review's lines behind the list; one that could not be counted is not read in full again each time. */
+  private countLines(id: string | undefined): void {
+    if (this.stopping || !id) return
+    void this.details(id).catch(() => {
+      if (this.uncounted.size < 1000) this.uncounted.add(id)
+    })
   }
   /** The newest finished capture of a session's turns, empty ones included: its id, changed paths and last event. */
   lastTurn(sessionId: string): { id: string; paths: string[]; endSeq: number } | null {
@@ -634,9 +695,12 @@ export class ReviewService {
     this.changed()
   }
   private saveSummary(review: ChangeReview): void {
-    this.db
-      .prepare('INSERT OR REPLACE INTO change_review_summaries (id, summary) VALUES (?, ?)')
-      .run(review.id, summaryOf(review))
+    this.keepSummary(review.id, summaryOf(review))
+  }
+  /** Every write of a summary, so a client's next `changes` read brings it. */
+  private keepSummary(id: string, summary: string): void {
+    this.db.prepare('INSERT OR REPLACE INTO change_review_summaries (id, summary) VALUES (?, ?)').run(id, summary)
+    this.listed.delete(id)
   }
   async begin(taskId: string, scope: AgentScope, known?: SnapshotFile[]): Promise<string> {
     const bindings = this.workspace.listBindings(taskId)

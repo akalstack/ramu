@@ -7,7 +7,6 @@ import { t } from '../i18n'
 
 /*
  * Parts of a card that asks the person something. The approval itself is `ApprovalCard` (approval-card.tsx); these
- * carry its facts, code and details, and `RequestCardDone` is the one quiet line a request leaves once answered.
  */
 
 /** One fact about the request as a small chip: the project, the checkout, the model. */
@@ -57,32 +56,6 @@ export function RequestDetails({ children }: { children: ReactNode }) {
           {children}
         </div>
       )}
-    </div>
-  )
-}
-
-/** A request once answered: one quiet line, with what it did and any follow-up action. */
-export function RequestCardDone({
-  icon,
-  children,
-  title,
-  actions,
-  ...rest
-}: {
-  icon: ReactNode
-  children: ReactNode
-  title?: string
-  actions?: ReactNode
-} & Omit<React.HTMLAttributes<HTMLDivElement>, 'children' | 'title'>) {
-  return (
-    <div className="flex min-w-0 items-center gap-2 text-caption text-muted-foreground" role="status" {...rest}>
-      <span className="flex flex-none" aria-hidden>
-        {icon}
-      </span>
-      <span className="min-w-0 truncate" title={title}>
-        {children}
-      </span>
-      {actions}
     </div>
   )
 }

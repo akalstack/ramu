@@ -172,9 +172,9 @@ export function formatBudgetLines(results, { runner, headroom }) {
 
 /**
  * A connection to the service's socket. `subscription`, when given, is sent as the phone sends it, and every event
- * frame is counted.
+ * frame is counted and given to `onEvent`.
  */
-export function connect(socketPath, subscription) {
+export function connect(socketPath, subscription, onEvent) {
   return new Promise((resolveConnection, reject) => {
     const socket = new WebSocket(`ws+unix://${socketPath}:/socket`)
     const waits = new Map()
@@ -195,6 +195,7 @@ export function connect(socketPath, subscription) {
         const kind = frame.payload?.event?.kind
         const name = kind ? `${frame.channel} ${kind}` : frame.channel
         counts.channels[name] = (counts.channels[name] ?? 0) + 1
+        onEvent?.(frame.channel, frame.payload)
       }
       if (frame.t === 'ready') {
         const invoke = (method, ...params) =>

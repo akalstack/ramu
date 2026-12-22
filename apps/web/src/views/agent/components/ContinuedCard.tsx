@@ -8,6 +8,7 @@ import { offerThreadUndo } from '../../../sidebar/projects/threadUndo'
 import { notifyError } from '../../../chat/Notifications'
 import { t, useLanguage } from '../../../i18n'
 import { invokeOn } from '../../../ipc'
+import { TranscriptRow } from '../../../chat/TranscriptRow'
 import { errorText } from '../../../lib/errors'
 import { sendToThread } from '../../../composer/sendToThread'
 import { useHost, useHostConnection } from '../../../workspace/HostProvider'
@@ -64,25 +65,31 @@ export function ContinuedCard({
     )
   }
   return (
-    <div className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground" role="status">
-      <ArrowUpRight size={14} aria-hidden="true" />
-      <span className="min-w-0 flex-1">{t('Continued on {0}', { 0: event.host })}</span>
-      <Button
-        variant="ghost"
-        size="xs"
-        disabled={!event.taskId}
-        onClick={() => select(target, { kind: 'task', taskId: event.taskId })}
-      >
-        {t('Open')}
-      </Button>
-      <Button variant="ghost" size="xs" disabled={busy || !event.taskId} onClick={() => void bringBack()}>
-        {t('Bring back result')}
-      </Button>
-      {taskId && (
-        <Button variant="ghost" size="xs" onClick={archive}>
-          {t('Archive')}
-        </Button>
-      )}
-    </div>
+    <TranscriptRow
+      label={t('Continued on {0}', { 0: event.host })}
+      role="status"
+      icon={<ArrowUpRight />}
+      title={t('Continued on {0}', { 0: event.host })}
+      actions={
+        <>
+          <Button
+            variant="ghost"
+            size="xs"
+            disabled={!event.taskId}
+            onClick={() => select(target, { kind: 'task', taskId: event.taskId })}
+          >
+            {t('Open')}
+          </Button>
+          <Button variant="ghost" size="xs" disabled={busy || !event.taskId} onClick={() => void bringBack()}>
+            {t('Bring back result')}
+          </Button>
+          {taskId && (
+            <Button variant="ghost" size="xs" onClick={archive}>
+              {t('Archive')}
+            </Button>
+          )}
+        </>
+      }
+    />
   )
 }

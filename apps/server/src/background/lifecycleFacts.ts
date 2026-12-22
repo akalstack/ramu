@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import type { LifecycleFacts } from '@ramu/shared/chat/threadLifecycle'
 import type { AgentEvent, AgentSessionInfo, ForgeStatus, Task } from '@ramu/shared/types'
-import { checkCallCommand, observedChecks } from '@ramu/shared/workCards'
+import { observedChecks } from '@ramu/shared/workCards'
 import type { AgentService } from '../agent'
 import { git } from '../workspace/git'
 import type { Workspace } from '../workspace/workspace'
@@ -110,9 +110,7 @@ export class LifecycleFactsService {
    * nothing either way. Only that they passed is kept, never which ran: `checks` stays empty.
    */
   private verified(mains: readonly AgentSessionInfo[]): LifecycleFacts['verified'] {
-    const events: AgentEvent[] = mains.flatMap((session) =>
-      this.host.agents.checkTrail(session.id, (call) => checkCallCommand(call) !== null),
-    )
+    const events: AgentEvent[] = mains.flatMap((session) => this.host.agents.checkTrail(session.id))
     const checks = observedChecks(events)
     const blocking = checks.some((check) => ['failed', 'stale', 'running'].includes(check.verdict))
     return !blocking && checks.some((check) => check.verdict === 'passed') ? { checks: [] } : undefined

@@ -398,52 +398,62 @@ test('a helper that ended after the last message keeps the work it reported on i
   assert.equal(threadFacts(build, 's1').facts.turnStartedAt, 10_000)
 })
 
-test('appending to a long thread costs its new turns, not its length', () => {
-  const time = (turns) => {
-    let now = 0
-    const at = () => (now += 1_000)
-    const t = thread()
-    for (let n = 0; n < turns; n++) plainTurn(t, at, n)
-    t.build()
-    t.add({ kind: 'user', text: 'next', at: at() })
+/** A thread of `turns` finished turns and one at work, with `append`, which adds a call and its result and builds. */
+function liveThread(turns, wrap = (event) => event) {
+  let now = 0
+  const at = () => (now += 1_000)
+  const t = thread()
+  const add = t.add
+  t.add = (event) => add(wrap(event))
+  for (let n = 0; n < turns; n++) plainTurn(t, at, n)
+  t.build()
+  t.add({ kind: 'user', text: 'next', at: at() })
+  t.build(true)
+  let k = 0
+  const append = () => {
+    const id = `live-${k++}`
+    t.add({ kind: 'tool-use', toolUseId: id, name: 'Bash', title: 'ls', summary: 'ls', toolKind: 'execute', at: at() })
+    t.add({ kind: 'tool-result', toolUseId: id, summary: 'ok', isError: false, at: at() })
     t.build(true)
-    // Warm up, then time appends of a few events each, as live updates arrive.
-    let k = 0
-    const append = () => {
-      const id = `live-${k++}`
-      t.add({
-        kind: 'tool-use',
-        toolUseId: id,
-        name: 'Bash',
-        title: 'ls',
-        summary: 'ls',
-        toolKind: 'execute',
-        at: at(),
-      })
-      t.add({ kind: 'tool-result', toolUseId: id, summary: 'ok', isError: false, at: at() })
-      t.build(true)
-    }
-    for (let n = 0; n < 5; n++) append()
-    const started = performance.now()
-    for (let n = 0; n < 20; n++) append()
-    const appendMs = (performance.now() - started) / 20
-    const fullStarted = performance.now()
-    for (let n = 0; n < 5; n++) t.full(true)
-    return { events: t.rows.size, appendMs, fullMs: (performance.now() - fullStarted) / 5 }
   }
-  const small = time(60)
-  const large = time(300)
-  // 5,000 events: an append rebuilds the turn at work, a small part of the full build, and about what it costs on a
-  // thread a fifth the size.
+  // Warm up.
+  for (let n = 0; n < 5; n++) append()
+  return { t, append }
+}
+
+const timed = (run) => {
+  const started = performance.now()
+  run()
+  return performance.now() - started
+}
+
+test('appending to a long thread costs its new turns, not its length', () => {
+  // Counted rather than timed, since one pause of a busy machine outweighs many appends: every event notes its reads.
+  const read = new Set()
+  const watched = (event) => new Proxy(event, { get: (target, key) => (read.add(target), target[key]) })
+  const measure = (turns) => {
+    const { t, append } = liveThread(turns, watched)
+    let most = 0
+    for (let n = 0; n < 20; n++) {
+      read.clear()
+      append()
+      most = Math.max(most, read.size)
+    }
+    return { events: t.rows.size, most }
+  }
+  const small = measure(60)
+  const large = measure(300)
+  // 5,000 events: an append reads the turn at work, as many events as on a thread a fifth the size.
   assert.ok(large.events >= 5_000, `${large.events} events`)
-  assert.ok(
-    large.appendMs < large.fullMs / 4,
-    `append ${large.appendMs.toFixed(3)}ms, full ${large.fullMs.toFixed(3)}ms`,
-  )
-  assert.ok(
-    large.appendMs < small.appendMs * 3 + 0.5,
-    `append at ${large.events} events ${large.appendMs.toFixed(3)}ms, at ${small.events} ${small.appendMs.toFixed(3)}ms`,
-  )
+  assert.ok(small.most > 0 && small.most < 100, `an append read ${small.most} events`)
+  assert.equal(large.most, small.most, `an append read ${large.most} events of ${large.events}`)
+
+  // Work on the rows reads no event, so time bounds it too: a median append and the fastest full build, which a pause
+  // cannot move.
+  const { t, append } = liveThread(300)
+  const appendMs = Array.from({ length: 21 }, () => timed(append)).sort((a, b) => a - b)[10]
+  const fullMs = Math.min(...Array.from({ length: 5 }, () => timed(() => t.full(true))))
+  assert.ok(appendMs < fullMs / 4, `append ${appendMs.toFixed(3)}ms, full ${fullMs.toFixed(3)}ms`)
 })
 
 test('rewriting the event that decided whether the turn before carried on rebuilds that turn too', () => {

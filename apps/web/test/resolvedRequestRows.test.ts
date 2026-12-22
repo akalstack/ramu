@@ -1,3 +1,4 @@
+import { rowText } from './rowText'
 import { createElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
@@ -55,7 +56,8 @@ it('settles a submitted MCP form to one line that opens to its message and what 
     pending: false,
   }
   const closed = draw('elicitation:e1', false, createElement(ElicitationCard, props))
-  expect(closed).toContain('Submitted · Linear: Pick the team that owns this issue')
+  expect(rowText(closed)).toContain('Submitted · Linear')
+  expect(rowText(closed)).toContain('Pick the team that owns this issue')
   expect(closed).toContain('aria-expanded="false"')
   expect(closed).not.toContain('<fieldset')
   const opened = draw('elicitation:e1', true, createElement(ElicitationCard, props))
@@ -76,7 +78,7 @@ it('opens a declined form to the fields it asked for, with no values', () => {
       pending: false,
     }),
   )
-  expect(opened).toContain('Declined · Linear')
+  expect(rowText(opened)).toContain('Declined · Linear')
   expect(opened).toContain('>Fields<')
   expect(opened).not.toContain('Engineering')
 })
@@ -92,7 +94,7 @@ it('settles a secret request to one line that opens to why and where, never a va
   }
   const props = { sessionId: 's', request, pending: false, outcome: 'saved-env' }
   const closed = draw('secret:k1', false, createElement(SecretRequestCard, props))
-  expect(closed).toContain('Saved and kept as VERCEL_TOKEN · Vercel token')
+  expect(rowText(closed)).toContain('Saved and kept as VERCEL_TOKEN · Vercel token')
   expect(closed).not.toContain('type="password"')
   const opened = draw('secret:k1', true, createElement(SecretRequestCard, props))
   expect(opened).toContain('Deploys the preview')
@@ -117,7 +119,7 @@ const settingsCard = (overrides: Partial<Card> = {}): Card => ({
 it('settles an applied settings change to one line with Undo, opening to what changed and why', () => {
   state.card = settingsCard()
   const closed = draw('settings-change:c1', false, createElement(SettingsChangeCard, { cardId: 'c1' }))
-  expect(closed).toContain('Applied · Change a setting: Reduce motion')
+  expect(rowText(closed)).toContain('Applied · Change a setting: Reduce motion')
   expect(closed).toContain('>Undo<')
   expect(closed).not.toContain('You asked for a quieter screen')
   const opened = draw('settings-change:c1', true, createElement(SettingsChangeCard, { cardId: 'c1' }))
@@ -126,9 +128,10 @@ it('settles an applied settings change to one line with Undo, opening to what ch
   expect(opened).toContain('>On<')
 })
 
-it('keeps a waiting settings change as its full card with Apply', () => {
+it('shows what a waiting settings change would do beside Apply, without opening it', () => {
   state.card = settingsCard({ state: 'waiting' })
   const html = draw('settings-change:c1', false, createElement(SettingsChangeCard, { cardId: 'c1' }))
   expect(html).toContain('>Apply<')
-  expect(html).not.toContain('data-slot="collapsible"')
+  expect(html).toContain('aria-expanded="false"')
+  expect(html).toContain('Off →')
 })

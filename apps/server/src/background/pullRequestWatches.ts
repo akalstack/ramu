@@ -35,6 +35,7 @@ import { fingerprint } from './inputGate'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { coversPath } from '../agent/covers'
 import { limiter } from '../eachLimited'
+import { RepeatedFailures } from './repeatedFailures'
 
 const KEY = 'pull-request-watches'
 const INTERVAL = 60_000
@@ -72,6 +73,11 @@ const SETTING: Record<PullRequestAutomation, 'fixChecksUntilGreen' | 'addressRev
 const SEEN_LIMIT = 2_000
 /** A watch on a repository whose changes arrive as live updates is read on these only as a safety net. */
 const LIVE_SAFETY_MS = 10 * 60_000
+/**
+ * Review threads and merge queue history are read again when the pull request says it changed. This bounds what that
+ * misses, such as a thread being resolved; a removal from the queue stops a merge, so it is looked for sooner.
+ */
+const DETAILS_KEPT_MS = { threads: 5 * 60_000, queue: 2 * 60_000 }
 /** Watched pull requests read at once; each read is a service call. */
 const WATCH_READS = 4
 /**
@@ -280,6 +286,9 @@ export class PullRequestWatchService {
   private readonly urgent = new Set<string>()
   /** Set when a service rate limits the reads beyond status and checks, so those keep going meanwhile. */
   private extrasPausedUntil = 0
+  /** What each watched pull request's further reads returned, and the change of it they were read at. */
+  private readonly details = new Map<string, { changedAt: string; at: number; value: Promise<unknown> }>()
+  private readonly failures = new RepeatedFailures('Pull request watch')
   /** Watches whose pull request still had checks running when last read; a thread following one waits for them. */
   private readonly checksRunning = new Set<string>()
   /** Supplied by the host: whether a repository root's pull request changes arrive as live updates. */
@@ -816,7 +825,7 @@ export class PullRequestWatchService {
    * followed up. While drafted replies wait to be sent, new comments wait too, so the agent is not interrupted.
    */
   private async pollReviews(watch: Watch, pr: PullRequestInfo): Promise<void> {
-    const threads = await reviewThreads(watch.cwd, watch.url)
+    const threads = await this.detail('threads', watch, pr, () => reviewThreads(watch.cwd, watch.url))
     const current = this.list().find((entry) => entry.id === watch.id)
     if (!current) return
     if (!current.seen) {
@@ -920,6 +929,30 @@ export class PullRequestWatchService {
     return last
   }
 
+  /**
+   * A further read of a pull request, kept while the pull request itself says nothing changed. Each costs GitHub's
+   * tighter hourly limit, and a poll of twenty pull requests a minute took half of it by itself.
+   */
+  private detail<T>(
+    kind: keyof typeof DETAILS_KEPT_MS,
+    watch: Watch,
+    pr: PullRequestInfo,
+    read: () => Promise<T>,
+  ): Promise<T> {
+    if (!pr.updatedAt) return read()
+    const key = `${watch.url} ${watch.connectionId ?? ''} ${kind}`
+    const changedAt = `${pr.updatedAt} ${pr.headCommit ?? ''}`
+    const kept = this.details.get(key)
+    if (kept?.changedAt === changedAt && Date.now() - kept.at < DETAILS_KEPT_MS[kind]) return kept.value as Promise<T>
+    const value = read()
+    const entry = { changedAt, at: Date.now(), value }
+    this.details.set(key, entry)
+    value.catch(() => {
+      if (this.details.get(key) === entry) this.details.delete(key)
+    })
+    return value
+  }
+
   /** The pull requests this poll leaves alone: the resting ones, and those past the number read at once. */
   private resting(urgent: Set<string>, now: number): Set<string> {
     const due = new Map<string, number>()
@@ -984,6 +1017,10 @@ export class PullRequestWatchService {
     const statuses = new Map<string, ReturnType<typeof pullRequestStatus>>()
     const urgent = new Set(this.urgent)
     this.urgent.clear()
+    const watched = new Set(this.list().map((watch) => watch.url))
+    // A live update may be about what the pull request's own time of change does not show.
+    for (const key of this.details.keys())
+      if (urgent.size || !watched.has(key.slice(0, key.indexOf(' ')))) this.details.delete(key)
     const now = Date.now()
     const rests = this.resting(urgent, now)
     const statusKey = (watch: Watch) => `${watch.url}|${watch.connectionId ?? ''}`
@@ -1039,16 +1076,17 @@ export class PullRequestWatchService {
           await this.pollReviews(watch, pr).catch((error: unknown) => {
             // Review threads can cost a tighter limit (GitHub's GraphQL); checks are still read and fixed.
             if (!isRateLimit(error)) throw error
-            console.error('Pull request watch:', watch.url, error)
+            this.failures.failed(watch.url, error)
             this.extrasPausedUntil = Date.now() + RATE_LIMIT_PAUSE
           })
         await this.pollChecks(watch, pr)
         await this.pollGreen(watch, pr)
         if ((watch.role ?? 'author') === 'author' && Date.now() >= this.extrasPausedUntil)
           await this.pollMergeState(watch, pr)
+        if (Date.now() >= this.extrasPausedUntil) this.failures.worked(watch.url)
       } catch (error) {
         // Authentication, connectivity and log failures are retried on the next poll, independently per watch.
-        console.error('Pull request watch:', watch.url, error)
+        this.failures.failed(watch.url, error)
         // A rate limit pauses every watch for a while instead of retrying each one every minute.
         if (isRateLimit(error)) this.nextPoll = Date.now() + RATE_LIMIT_PAUSE
         if (this.nextPoll > Date.now() + INTERVAL) return
@@ -1143,7 +1181,7 @@ export class PullRequestWatchService {
       if (this.list().find((entry) => entry.id === watch.id)?.delivered.conflicts !== signature)
         await this.deliver(watch, 'conflicts', signature, conflictsPrompt(pr), false, 'Merge conflict on {0}')
     }
-    const removal = await mergeQueueRemoval(watch.cwd, pr.url).catch(() => null)
+    const removal = await this.detail('queue', watch, pr, () => mergeQueueRemoval(watch.cwd, pr.url)).catch(() => null)
     const current = this.list().find((entry) => entry.id === watch.id)
     if (!current) return
     if (current.since === undefined) {

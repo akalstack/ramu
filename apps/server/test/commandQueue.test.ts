@@ -33,6 +33,29 @@ const settled = async <T>(promise: Promise<T>) => {
 }
 
 describe('CommandQueue', () => {
+  it('announces those waiting when the figures they show move, not at each check that changed nothing', async () => {
+    const changed = vi.fn()
+    let limit = 1
+    const queue = new CommandQueue(() => limit, changed)
+    const first = await queue.acquire(owner('a'))
+    const second = queue.acquire(owner('b'))
+    const third = queue.acquire(owner('c'))
+    changed.mockClear()
+    queue.pump()
+    queue.pump()
+    expect(changed).not.toHaveBeenCalled()
+    limit = 0
+    queue.pump()
+    expect(changed).toHaveBeenCalledTimes(1)
+    limit = 1
+    queue.pump()
+    changed.mockClear()
+    queue.release(first.id)
+    await second
+    expect(changed).toHaveBeenCalled()
+    expect(await settled(third)).toBe(false)
+  })
+
   it('lets a caller hold a place in the app line for a command that is not an app launch', async () => {
     const queue = new CommandQueue(() => 2)
     const suite = await queue.acquire(owner('lander'))

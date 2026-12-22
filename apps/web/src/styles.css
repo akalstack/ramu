@@ -1694,7 +1694,6 @@ button.ghost.danger-text {
   .tool-card-title,
   .tool-card .tool-output,
   .thinking-body:not([data-density='compact']),
-  .compaction-separator,
   .turn-summary-body
 ) {
   @apply text-chat;
@@ -1704,22 +1703,6 @@ button.ghost.danger-text {
 @media (prefers-reduced-motion: reduce) {
   .goal-summary .caret {
     @apply [transition:none];
-  }
-}
-
-/* Files a turn changed: one quiet surface like Work's thread list, hairlines between parts only. */
-.chat-changes-expand svg {
-  @apply [transition:transform_150ms_var(--ease)];
-}
-.chat-changes-expand svg.expanded {
-  @apply [transform:rotate(180deg)];
-}
-@container (max-width: 480px) {
-  .chat-changes-heading {
-    @apply flex-wrap;
-  }
-  .chat-changes-actions {
-    @apply ml-auto;
   }
 }
 

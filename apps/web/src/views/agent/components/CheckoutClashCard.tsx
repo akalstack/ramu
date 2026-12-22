@@ -4,6 +4,7 @@ import type { AgentEvent } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { notifyError } from '../../../chat/Notifications'
 import { t, useLanguage } from '../../../i18n'
+import { TranscriptRow } from '../../../chat/TranscriptRow'
 import { errorText } from '../../../lib/errors'
 import { useHost } from '../../../workspace/HostProvider'
 import { useWorkspace } from '../../../workspace/workspace'
@@ -40,23 +41,32 @@ export function CheckoutClashCard({
       setMoving(false)
     }
   }
+  const words = t('“{0}” is also editing {1} in this checkout. Each thread keeps only its own changes.', {
+    0: title,
+    1: file,
+  })
   return (
-    <div className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground" role="status">
-      <GitFork size={14} aria-hidden="true" className="flex-none" />
-      <span className="min-w-0 flex-1" title={event.path}>
-        {t('“{0}” is also editing {1} in this checkout. Each thread keeps only its own changes.', {
-          0: title,
-          1: file,
-        })}
-      </span>
-      <Button variant="ghost" size="xs" onClick={() => ws.openTask(event.taskId)}>
-        {t('Open thread')}
-      </Button>
-      {!readOnly && (
-        <Button variant="ghost" size="xs" disabled={moving} onClick={() => void move()}>
-          {t('Move to a new worktree')}
-        </Button>
-      )}
-    </div>
+    <TranscriptRow
+      label={words}
+      role="status"
+      icon={<GitFork />}
+      title={words}
+      titleText={event.path}
+      memoryKey={`checkout-clash:${event.taskId}:${event.path}`}
+      actions={
+        <>
+          <Button variant="ghost" size="xs" onClick={() => ws.openTask(event.taskId)}>
+            {t('Open thread')}
+          </Button>
+          {!readOnly && (
+            <Button variant="ghost" size="xs" disabled={moving} onClick={() => void move()}>
+              {t('Move to a new worktree')}
+            </Button>
+          )}
+        </>
+      }
+    >
+      <p className="m-0 text-caption text-muted-foreground [overflow-wrap:anywhere]">{words}</p>
+    </TranscriptRow>
   )
 }

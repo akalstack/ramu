@@ -224,7 +224,7 @@ export function threadOps({
       const executionState = stopped ? 'stopped' : main?.state
       // A thread whose agent has not started yet runs on what its parked start says, so its row, header and pickers
       // name that provider rather than the default one.
-      const startSettings = main ? undefined : threads?.parked(task.id)?.settings
+      const startSettings = main ? undefined : (threads?.parked(task.id) ?? threads?.pendingStart(task.id))?.settings
       // The thread's cast: each session (the main agent and its helpers) at its creation, plus every provider a
       // session handed off between, with the main agent's provider leading.
       const providers = threadProviders(

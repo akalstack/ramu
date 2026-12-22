@@ -4,8 +4,7 @@ import { Settings2 } from '@/icons'
 import { SETTINGS_MENU } from '@ramu/shared/settingsMenu'
 import { readableSettingValue, type SettingsChangeCard as Card } from '@ramu/shared/settingsChanges'
 import { Button } from '@/components/desktop-button'
-import { CardActions, CardBody, CardHeader, TranscriptCard } from '../chat/TranscriptCard'
-import { RESOLVED_TEXT_CLASS, ResolvedRequestRow, ResolvedSection } from '../views/agent/components/ResolvedRequestRow'
+import { TranscriptRow } from '../chat/TranscriptRow'
 import { t, useLanguage } from '../i18n'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { errorText } from '../workspace/TaskPane'
@@ -79,103 +78,61 @@ function ChangeCard({ card, onChange }: { card: Card; onChange: () => void }) {
       ))}
     </ul>
   )
-  // Decided and nothing went wrong: one line like a tool row, opening to what changed and why.
-  if (card.state !== 'waiting' && !problem)
-    return (
-      <ResolvedRequestRow
-        openKey={`settings-change:${card.id}`}
-        icon={<Settings2 size={13} className={card.state === 'applied' ? 'text-ok' : undefined} />}
-        text={`${STATE_LABEL[card.state]()} · ${heading}: ${card.rows.map((row) => t(row.title)).join(', ')}`}
-        actions={
+  const waiting = card.state === 'waiting'
+  return (
+    <TranscriptRow
+      label={`${heading}: ${STATE_LABEL[card.state]()}`}
+      {...(waiting ? { glyph: 'needs-you' as const } : { icon: <Settings2 /> })}
+      state={{
+        text: STATE_LABEL[card.state](),
+        tone: waiting ? 'warn' : card.state === 'applied' ? 'good' : 'muted',
+      }}
+      title={`${heading}: ${card.rows.map((row) => t(row.title)).join(', ')}`}
+      ongoing={waiting}
+      line={problem ? { text: problem, tone: 'bad', preview: true } : undefined}
+      memoryKey={`settings-change:${card.id}`}
+      actions={
+        waiting ? (
+          <>
+            <Button
+              variant="ghost"
+              size="xs"
+              disabled={busy}
+              onClick={() => void run(() => invoke('settings.changeCard.dismiss', card.id))}
+            >
+              {t('Dismiss')}
+            </Button>
+            <Button
+              size="xs"
+              variant="default"
+              disabled={busy}
+              onClick={() => void run(() => invoke('settings.changeCard.apply', card.id))}
+            >
+              {t('Apply')}
+            </Button>
+          </>
+        ) : (
           card.state === 'applied' && (
             <Button
               variant="ghost"
               size="xs"
-              className="flex-none"
               disabled={busy}
               onClick={() => void run(() => invoke('settings.changeCard.undo', card.id))}
             >
               {t('Undo')}
             </Button>
           )
-        }
-      >
-        <ResolvedSection label={t('Why')} first>
-          <p className={RESOLVED_TEXT_CLASS}>{card.reason}</p>
-        </ResolvedSection>
-        <ResolvedSection label={t('Changes')}>{changes}</ResolvedSection>
-        <ResolvedSection>
-          <Button variant="ghost" size="xs" className="px-1.5" onClick={openSettings}>
-            {t('Open in Settings')}
-          </Button>
-        </ResolvedSection>
-      </ResolvedRequestRow>
-    )
-  return (
-    <TranscriptCard label={t('Settings changes')}>
-      <CardHeader
-        icon={<Settings2 />}
-        title={heading}
-        trailing={
-          <span
-            className={
-              card.state === 'waiting'
-                ? 'flex-none text-caption font-medium text-need'
-                : 'flex-none text-caption text-muted-foreground'
-            }
-          >
-            {STATE_LABEL[card.state]()}
-          </span>
-        }
-      />
-      <CardBody>
-        <div className="flex min-w-0 flex-col gap-1.5 pl-6">
-          <p className="m-0 text-caption text-muted-foreground [overflow-wrap:anywhere]">{card.reason}</p>
-          {changes}
-          {problem && (
-            <p role="alert" className="m-0 text-caption text-bad [overflow-wrap:anywhere] whitespace-pre-wrap">
-              {problem}
-            </p>
-          )}
-        </div>
-      </CardBody>
-      <CardActions align="end">
-        {card.state === 'waiting' && (
-          <Button
-            variant="ghost"
-            size="xs"
-            disabled={busy}
-            onClick={() => void run(() => invoke('settings.changeCard.dismiss', card.id))}
-          >
-            {t('Dismiss')}
-          </Button>
-        )}
-        {(card.state === 'waiting' || problem) && (
-          <Button variant="ghost" size="xs" disabled={busy} onClick={openSettings}>
-            {t('Open in Settings')}
-          </Button>
-        )}
-        {card.state === 'applied' && (
-          <Button
-            variant="secondary"
-            size="xs"
-            disabled={busy}
-            onClick={() => void run(() => invoke('settings.changeCard.undo', card.id))}
-          >
-            {t('Undo')}
-          </Button>
-        )}
-        {card.state === 'waiting' && (
-          <Button
-            size="xs"
-            variant="default"
-            disabled={busy}
-            onClick={() => void run(() => invoke('settings.changeCard.apply', card.id))}
-          >
-            {t('Apply')}
-          </Button>
-        )}
-      </CardActions>
-    </TranscriptCard>
+        )
+      }
+      // What Apply would change is read before it is pressed.
+      below={waiting ? changes : undefined}
+    >
+      <p className="m-0 text-caption text-muted-foreground [overflow-wrap:anywhere]">{card.reason}</p>
+      {!waiting && changes}
+      {problem && <p className="m-0 text-caption text-bad [overflow-wrap:anywhere] whitespace-pre-wrap">{problem}</p>}
+      <Button variant="ghost" size="xs" className="-ml-2" onClick={openSettings}>
+        {t('Open in Settings')}
+      </Button>
+    </TranscriptRow>
   )
 }

@@ -6,8 +6,8 @@ import { CircleAlert, CloudOff, RotateCcw } from '@/icons'
 import { t, useLanguage } from '../i18n'
 
 /**
- * What a conversation pane shows while it has no messages to draw: the chat's own shape while it loads, why it could
- * not load with Retry, or that its host is away.
+ * What a conversation pane shows while it has no messages to draw, always in the middle of the pane: that it loads (once
+ * that takes a moment), why it could not load with Retry, or that its host is away.
  */
 export function ConversationState({
   state,
@@ -38,7 +38,7 @@ export function ConversationState({
     )
   if (state === 'loading')
     return (
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-6 pt-6" data-conversation-state="loading">
+      <div className="flex min-h-0 flex-1 items-center justify-center p-6" data-conversation-state="loading">
         <LoadingLine label={t('Loading conversation')} />
       </div>
     )

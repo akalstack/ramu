@@ -326,6 +326,9 @@ function load(file, os, given = {}, globals = {}) {
       if (id.endsWith('/i18n') && id in mocks && !mocks[id].useSay) return { ...mocks[id], useSay: () => english }
       if (id.endsWith('/i18n') && !(id in mocks)) return { useT: () => ({}), useSay: () => english, ago: () => '' }
       if (id in mocks) return mocks[id]
+      // Loaded with the same React as the component, so a row's open state lives where the test keeps its states.
+      if (id === './openRows')
+        return load('components/openRows.ts', os, overrides.react ? { react: overrides.react } : {})
       if (id.endsWith('/hostSubscription')) return hostSubscription
       // Re-reading on a host's events has its own tests (hostChanges.test.mjs).
       if (id.endsWith('/useHostChanges')) return { useHostChanges() {} }
@@ -601,7 +604,10 @@ function load(file, os, given = {}, globals = {}) {
 }
 function nodes(tree) {
   if (!tree || typeof tree !== 'object') return []
-  return [tree, ...[tree.props?.children, tree.props?.footer].flat(Infinity).flatMap(nodes)]
+  const { children, footer, actions, below } = tree.props ?? {}
+  // A transcript row takes its buttons and what always shows under it as props.
+  const parts = tree.type === 'TranscriptRow' ? [children, actions, below] : [children, footer]
+  return [tree, ...parts.flat(Infinity).flatMap(nodes)]
 }
 /** A chip the row above the composer takes, as the pill it is drawn as. */
 const pillOf = (chip) => (chip ? { type: 'ActivityPill', props: chip } : null)
@@ -6869,7 +6875,7 @@ test('a waiting question in the transcript is answered in a sheet that sends the
     nodes(tree).filter((node) => node.type?.name === 'QuestionForm' && !nodes(sheet()).includes(node)).length,
     0,
   )
-  find(tree, 'Button').props.onPress()
+  find(tree, 'RowAction').props.onPress()
   tree = view.invoke(prompt)
   assert.equal(sheet().props.open, true)
   const formOf = () => view.invoke(nodes(sheet()).find((node) => node.type?.name === 'QuestionForm'))
@@ -6905,7 +6911,7 @@ test('questions the agent marked as separate each send their own answer from the
     ],
   })
   let tree = view.invoke(prompt)
-  find(tree, 'Button').props.onPress()
+  find(tree, 'RowAction').props.onPress()
   tree = view.invoke(prompt)
   const form = () => view.invoke(nodes(find(tree, 'Sheet')).find((node) => node.type?.name === 'QuestionForm'))
   const sendButtons = () => nodes(form()).filter((node) => node.props?.title === 'Send answer')
@@ -7115,13 +7121,11 @@ test('mobile resolved approval rows expand on tap, copy the full target, and ren
   }
   const slotTree = renderBlock(standaloneItem)
   const cardEl = nodes(slotTree).find((node) => node.type?.name === 'PermissionCard') ?? slotTree
-  let cardTree = typeof cardEl.type === 'function' ? hooks.render(() => cardEl.type(cardEl.props)) : cardEl
-  const row = find(cardTree, 'ResolvedRow')
-  assert.equal(row.props.open, false)
+  const cardTree = typeof cardEl.type === 'function' ? hooks.render(() => cardEl.type(cardEl.props)) : cardEl
+  const row = find(cardTree, 'TranscriptRow')
   assert.match(row.props.label, /^Denied · /)
-  row.props.onOpenChange(true)
-  cardTree = typeof cardEl.type === 'function' ? hooks.render(() => cardEl.type(cardEl.props)) : cardEl
-  assert.equal(find(cardTree, 'ResolvedRow').props.open, true)
+  assert.deepEqual({ ...row.props.state }, { text: 'Denied', tone: 'bad' })
+  assert.equal(row.props.memoryKey, 'approval:perm-1')
   const detailEl = nodes(cardTree).find((node) => node.type?.name === 'ResolvedApprovalDetailView')
   const detailTree = hooks.render(() => detailEl.type(detailEl.props))
   const detailTexts = nodes(detailTree)
@@ -7228,7 +7232,7 @@ test('mobile settled forms, secrets and questions are one row that opens to thei
       const at = tree
       tree = hooks.render(() => at.type(at.props))
     }
-    return find(tree, 'ResolvedRow')
+    return find(tree, 'TranscriptRow')
   }
   const textOf = (tree) =>
     nodes(tree)
@@ -7258,10 +7262,8 @@ test('mobile settled forms, secrets and questions are one row that opens to thei
     },
   })
   assert.equal(form.props.label, 'Submitted · Linear: Pick the team')
-  assert.equal(form.props.open, false)
   assert.match(textOf(form.props.children), /Sent \| Team: Engineering/)
-  form.props.onOpenChange(true)
-  assert.equal(openMemory.get('elicitation:e1'), true)
+  assert.equal(form.props.memoryKey, 'elicitation:e1')
 
   const secret = rowOf({
     kind: 'secret',
@@ -7292,28 +7294,6 @@ test('mobile settled forms, secrets and questions are one row that opens to thei
   })
   assert.equal(question.props.label, 'Asked a question · Answered · Which target?')
   assert.ok(nodes(question.props.children).some((node) => node.type?.name === 'QuestionHistoryEntry'))
-})
-
-test('the phone’s settled row toggles open on tap and announces its state', () => {
-  const hooks = hookHarness()
-  const { ResolvedRow } = load('components/ResolvedRow.tsx', 'ios', {
-    react: { ...require('react'), useState: hooks.react.useState },
-    './ui': { T: 'T', tap() {} },
-    './Motion': { Collapse: 'Collapse', Disclosure: 'Disclosure' },
-  })
-  const props = { icon: 'icon', label: 'Applied · Change a setting: Reduce motion', action: 'Undo', children: 'detail' }
-  let tree = hooks.render(() => ResolvedRow(props))
-  const press = find(tree, 'Pressable')
-  assert.equal(press.props.accessibilityRole, 'button')
-  assert.equal(press.props.accessibilityLabel, props.label)
-  assert.equal(press.props.accessibilityState.expanded, false)
-  assert.equal(find(tree, 'Collapse').props.open, false)
-  // The action stays on the line beside the toggle, outside what opens.
-  assert.ok(nodes(tree).some((node) => [node.props?.children].flat().includes('Undo') && node.type === 'View'))
-  press.props.onPress()
-  tree = hooks.render(() => ResolvedRow(props))
-  assert.equal(find(tree, 'Pressable').props.accessibilityState.expanded, true)
-  assert.equal(find(tree, 'Collapse').props.open, true)
 })
 
 for (const os of ['ios', 'android']) {
@@ -9026,11 +9006,11 @@ test('several agents in the transcript start as one closed line, and a finished 
 
 test('a transcript row opens in place, keeps that choice when the list reuses it, and always shows its line', () => {
   const hooks = hookHarness()
+  const chat = new openFolds.OpenMemory()
   const { TranscriptRow } = load('components/TranscriptRow.tsx', 'ios', {
-    react: hooks.react,
+    react: { ...require('react'), ...hooks.react, useContext: () => chat },
     './Motion': { Collapse: 'Collapse', Disclosure: 'Disclosure' },
-    './TranscriptCard': { cardTone: (tone) => tone },
-    './ui': { T: 'T', tap() {} },
+    './ui': { T: 'T', tap() {}, paletteTone: (tone) => tone },
   })
   const props = {
     label: 'Fix it, Failed',
@@ -9056,6 +9036,124 @@ test('a transcript row opens in place, keeps that choice when the list reuses it
   assert.equal(pressed, 1)
   assert.equal(row(plain).props.accessibilityState, undefined)
   hooks.dispose()
+})
+
+/** A card that reads itself from its host, drawn once its answer has arrived. */
+async function readCard(file, name, answer) {
+  const hooks = hookHarness()
+  const store = {
+    language: 'en',
+    subscribe: () => () => {},
+    invoke: async () => answer,
+  }
+  const shared = (path) => import(`../../../packages/shared/src/${path}.ts`)
+  const loaded = load(file, 'ios', {
+    react: hooks.react,
+    '../runtime/store': { useStore: () => store },
+    '@ramu/shared/pullRequestWriteText': await shared('pullRequestWriteText'),
+    '@ramu/shared/settingsMenu': await shared('settingsMenu'),
+    '@ramu/shared/settingsChanges': await shared('settingsChanges'),
+  })
+  const draw = () => hooks.render(() => loaded[name]({ computerId: 'host', cardId: 'c' }))
+  draw()
+  await settle()
+  return { tree: draw(), dispose: hooks.dispose }
+}
+const actionsOf = (part) =>
+  nodes({ props: { children: part } })
+    .filter((node) => node.type === 'RowAction')
+    .map((node) => node.props.label)
+
+test('a pull request write shows its words and choices while it waits, and folds to one row with Undo once posted', async () => {
+  const write = (rest) => ({
+    id: 'c',
+    sessionId: 's',
+    repoId: 'r',
+    url: 'https://github.com/o/r/pull/42',
+    number: 42,
+    title: 'Fix it',
+    service: 'github',
+    account: 'sam',
+    createdAt: 1,
+    items: [{ id: 'a', write: { kind: 'comment', body: 'Ready.' }, decision: false, at: 1, ...rest }],
+  })
+  const rowOf = async (rest) => {
+    const { tree, dispose } = await readCard(
+      'components/PullRequestWritesCard.tsx',
+      'PullRequestWritesCard',
+      write(rest),
+    )
+    const item = nodes(tree).find((node) => node.type?.name === 'WriteRow')
+    dispose()
+    return item.type(item.props)
+  }
+  const waiting = await rowOf({ state: 'waiting' })
+  assert.equal(waiting.type, 'TranscriptRow')
+  assert.equal(waiting.props.glyph, 'needs-you')
+  assert.ok(nodes({ props: { children: waiting.props.below } }).some((node) => node.props?.text === 'Ready.'))
+  assert.deepEqual(actionsOf(waiting.props.below), ['Dismiss', 'Edit', 'Post', 'Open'])
+
+  const failed = await rowOf({ state: 'failed', error: 'GitHub refused the request' })
+  assert.equal(failed.props.alert, true)
+  assert.ok(
+    nodes({ props: { children: failed.props.below } }).some(
+      (node) => node.props?.children === 'GitHub refused the request',
+    ),
+  )
+  assert.ok(actionsOf(failed.props.below).includes('Try again'))
+
+  const posted = await rowOf({ state: 'posted', undoable: true })
+  assert.deepEqual({ ...posted.props.state }, { text: 'Posted', tone: 'good' })
+  assert.deepEqual(actionsOf(posted.props.actions), ['Undo'])
+  assert.equal(posted.props.below, undefined)
+  assert.ok(nodes({ props: { children: posted.props.children } }).some((node) => node.props?.text === 'Ready.'))
+})
+
+test('a proposed setting shows what Apply would change, and folds to one row with Undo once applied', async () => {
+  const rowOf = async (state, error) => {
+    const { tree, dispose } = await readCard('components/SettingsChangeCard.tsx', 'SettingsChangeCard', {
+      id: 'c',
+      reason: 'You asked for less motion',
+      rows: [{ path: 'appearance.motion', section: 'appearance', title: 'Reduce motion', before: false, value: true }],
+      state,
+      error,
+    })
+    dispose()
+    return tree
+  }
+  const waiting = await rowOf('waiting')
+  assert.equal(waiting.props.title, 'Change a setting: Reduce motion')
+  assert.deepEqual(actionsOf(waiting.props.below), ['Dismiss', 'Apply'])
+  assert.equal(waiting.props.actions, null)
+  const applied = await rowOf('applied')
+  assert.deepEqual(actionsOf(applied.props.actions), ['Undo'])
+  assert.equal(applied.props.below, undefined)
+  // Why it could not be undone is read without opening the row.
+  const stuck = await rowOf('applied', 'The setting changed since')
+  assert.ok(
+    nodes({ props: { children: stuck.props.below } }).some(
+      (node) => node.props?.children === 'The setting changed since',
+    ),
+  )
+})
+
+test('a message from another thread is one row that opens only when its line cannot hold it', () => {
+  const { IncomingMessage } = load('components/IncomingMessage.tsx', 'ios', {
+    './TranscriptRow': {
+      ...load('components/TranscriptRow.tsx', 'ios'),
+      TranscriptRow: 'TranscriptRow',
+      RowAction: 'RowAction',
+    },
+  })
+  const row = (text) => IncomingMessage({ label: 'Tidy the settings', text, at: 1 })
+  const short = row('Rebased on main.')
+  assert.equal(short.props.line.text, 'Rebased on main.')
+  assert.equal(short.props.children, null)
+  const long = row('The build is red.\n\nPlease look before the release.')
+  assert.equal(long.props.line.text, 'The build is red.')
+  // The opened row says all of it, so its first line gives way.
+  assert.equal(long.props.line.preview, true)
+  assert.match(long.props.children.props.text, /before the release/)
 })
 
 test('an activity sheet closes by itself once its last item is gone, such as a cleared goal', () => {
@@ -9470,10 +9568,10 @@ test('a recording shows as it happens and stops just itself, its card says how i
     chat,
     recording: { name: 'iPhone 17', endedBy: 'turned', seconds: 2, frames: 1, peakFps: 1, error: 'No video' },
   })
-  const texts = nodes(card).flatMap((node) => [node.props?.children, node.props?.title])
+  const texts = [card.props.title, card.props.note, card.props.line.text]
   assert.ok(texts.includes('Recording of iPhone 17'))
   assert.ok(texts.includes('No video'))
-  assert.ok(texts.includes('2s · 1 frame · up to 1 frames a second · Stopped when the screen turned'))
+  assert.ok(texts.includes('Stopped when the screen turned · 2s'))
 })
 
 test('a test device’s pill is named as the desktop’s chip, never as a computer, and stops it', async () => {
@@ -15321,8 +15419,7 @@ test('a learned turn offers Undo, says what Undo left because it changed since, 
       }),
     )
   const tree = render()
-  const texts = nodes(tree).map((node) => [node.props?.children].flat().join(''))
-  assert.ok(texts.includes('Learned 1 note · 1 new skill'))
+  assert.equal(tree.props.title, 'Learned 1 note · 1 new skill')
   const actions = nodes(tree).filter((node) => node.type === 'Button')
   for (const action of ['Apply', 'Dismiss']) assert.ok(!actions.some((node) => node.props.title === action))
   actions.find((node) => node.props.title === 'Undo').props.onPress()
@@ -17553,7 +17650,7 @@ test('a chat at its limit moves in one press, with the held threads that are tic
   ticks()[0].props.onPress()
   ticks()[1].props.onPress()
   const chip = () => render().find((node) => node.type === 'ModelChip')
-  button('Choose another…').props.onPress()
+  button('Switch model…').props.onPress()
   assert.equal(chip().props.open, true, 'the model picker opens')
   chip().props.onChange({ provider: 'codex', model: 'gpt', effort: 'high' })
   assert.deepEqual([...last()], ['worked'], 'the chat itself changes as any pick does')

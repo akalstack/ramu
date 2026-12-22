@@ -19,28 +19,61 @@ const ASIDE = '.ramu-removing'
 const busy = new Set<string>()
 let deletions: Promise<void> = Promise.resolve()
 
+/** Asides queued for deletion, so a later pass does not queue one again while it waits its turn. */
+const queued = new Set<string>()
+/** Asides whose deletion failed, how often, and when each may be tried again. A restart starts over. */
+const failed = new Map<string, { tries: number; retryAt: number }>()
+const MAX_TRIES = 5
+const FIRST_RETRY_MS = 10 * 60_000
+
 /**
  * Deletes a folder tree. Under Electron, Node's `fs` reads a `.asar` file as a folder (an Electron checkout holds
  * `default_app.asar`), so a recursive `rm` leaves it behind and fails with ENOTEMPTY on every try. The system `rm`
- * does not know asar, so it goes first where there is one; `fs` is the fallback.
+ * does not know asar, so it goes first where there is one; `fs` is the fallback. Files in a folder that cannot be
+ * written, as a Go module cache is kept, go once the folder can.
  */
 export async function deleteTree(path: string): Promise<void> {
   if (process.platform !== 'win32') {
-    const gone = await run('rm', ['-rf', '--', path]).then(
-      () => true,
-      () => false,
-    )
-    if (gone && !existsSync(path)) return
+    const gone = () =>
+      run('rm', ['-rf', '--', path]).then(
+        () => !existsSync(path),
+        () => false,
+      )
+    if (await gone()) return
+    await run('chmod', ['-R', 'u+rwX', path]).catch(() => {})
+    if (await gone()) return
   }
   await rm(path, { recursive: true, force: true })
 }
 
+/** One line of an error: a deletion's own message and stack repeat the path many times over. */
+const shortError = (error: unknown) =>
+  (error as NodeJS.ErrnoException | null)?.code ?? String((error as Error | null)?.message ?? error).split('\n')[0]
+
 /** One at a time, so several removals at once do not swamp the disk. */
-function deleteLater(path: string): void {
+function deleteLater(path: string, now = Date.now()): void {
+  if (queued.has(path)) return
+  queued.add(path)
   deletions = deletions
     .then(() => deleteTree(path))
-    .then(() => rmdir(dirname(path)).catch(() => {}))
-    .catch((error: unknown) => console.error('Deleting a removed worktree:', error))
+    .then(() => {
+      failed.delete(path)
+      return rmdir(dirname(path)).catch(() => {})
+    })
+    .catch((error: unknown) => {
+      const tries = (failed.get(path)?.tries ?? 0) + 1
+      const wait = FIRST_RETRY_MS * 3 ** (tries - 1)
+      failed.set(path, { tries, retryAt: now + wait })
+      const next = tries < MAX_TRIES ? `next try in ${Math.round(wait / 60_000)} min` : 'left until Ramu restarts'
+      console.error(`Could not delete the removed worktree ${basename(path)} (${shortError(error)}); ${next}.`)
+    })
+    .finally(() => queued.delete(path))
+}
+
+/** Whether an aside that failed before may be tried now; one that keeps failing is left until a restart. */
+function due(path: string, now: number): boolean {
+  const last = failed.get(path)
+  return !last || (last.tries < MAX_TRIES && now >= last.retryAt)
 }
 
 /** Waits for the deletions under way, for tests. */
@@ -197,9 +230,11 @@ export async function finishRemovals(roots: readonly string[], now = Date.now())
     if ((await lstat(holding).catch(() => null))?.isDirectory()) {
       for (const name of await readdir(holding)) {
         const aside = join(await realpath(holding), name)
-        if (busy.has(aside) || removingElsewhere(name)) continue
-        await unregister(aside).catch((error: unknown) => console.error('Forgetting a removed worktree:', error))
-        deleteLater(aside)
+        if (busy.has(aside) || removingElsewhere(name) || queued.has(aside) || !due(aside, now)) continue
+        await unregister(aside).catch((error: unknown) =>
+          console.error(`Could not make Git forget the removed worktree ${name} (${shortError(error)}).`),
+        )
+        deleteLater(aside, now)
       }
       await rmdir(holding).catch(() => {})
     }

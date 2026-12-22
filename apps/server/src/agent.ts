@@ -4,7 +4,6 @@ import { recordOwnWork, storedCostRows, type OwnWorkUse, type StoredCostRow } fr
 import type { ReadJob } from './agent/readQueries'
 import { commandOutput } from './agent/commandOutput'
 import { mcpRequest, mcpServerDetails } from './agent/mcpStatus'
-import { latestTasks } from '@ramu/shared/chat/agentTasks'
 import { agentModelList } from '@ramu/shared/chat/modelChoice'
 import { agentProviderLogins, type AccountLogin } from '@ramu/shared/providers/providers'
 import type { ActivityRow } from '@ramu/shared/usageAcrossHosts'
@@ -1012,22 +1011,9 @@ export class AgentService {
   all() {
     const sessions = this.parts.store.all()
     const byId = new Map(sessions.map((session) => [session.id, session]))
-    // CROSS JOIN keeps sessions first, so each one seeks its helpers by kind instead of scanning every transcript.
-    const native = this.db
-      .prepare(
-        `SELECT e.session_id, e.event FROM agent_sessions s CROSS JOIN agent_events e ON e.session_id = s.id
-         WHERE json_extract(e.event,'$.kind')='agent' ORDER BY e.seq`,
-      )
-      .all() as { session_id: string; event: string }[]
-    const byParent = new Map<string, AgentEvent[]>()
-    for (const row of native) {
-      const events = byParent.get(row.session_id) ?? []
-      events.push(JSON.parse(row.event) as AgentEvent)
-      byParent.set(row.session_id, events)
-    }
     const rows: AgentSessionInfo[] = []
-    for (const { parentId, task } of [...byParent].flatMap(([parentId, events]) =>
-      latestTasks(events).map((task) => ({ parentId, task })),
+    for (const { parentId, task } of [...this.parts.store.helpersBySession()].flatMap(([parentId, tasks]) =>
+      tasks.map((task) => ({ parentId, task })),
     )) {
       const parent = byId.get(parentId)
       if (

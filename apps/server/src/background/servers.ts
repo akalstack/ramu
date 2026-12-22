@@ -157,6 +157,8 @@ async function readDaemons(): Promise<RunningDaemon[]> {
   const found: RunningDaemon[] = []
   for (const line of stdout.split('\n')) {
     const match = /^\s*(\d+)\s+(\S+)\s+(.*)$/.exec(line)
+    // Each line carries a whole environment here; the few that name an owner are the only ones worth matching.
+    if (darwin && match && !ownerFromEnvironment(match[3]!)) continue
     const daemon = match && buildDaemon(match[3]!)
     const cpu = match && cpuSeconds(match[2]!)
     if (!match || !daemon || cpu === null) continue

@@ -1,16 +1,16 @@
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
 import type { ReportTone } from '@ramu/shared/chat/threadReport'
 import type { StatusKind } from '@ramu/shared/tokens'
 import { ago } from '../i18n'
 import { font, radius, space, useTheme } from '../theme'
 import { Collapse, Disclosure } from './Motion'
+import { useRememberedOpen } from './openRows'
 import { StatusGlyph } from './StatusGlyph'
-import { cardTone } from './TranscriptCard'
-import { T, tap } from './ui'
+import { paletteTone, T, tap, type Tone } from './ui'
 
-/** Rows the person opened or closed, so the choice outlasts the row being recycled. It lasts while the app runs. */
-const chosenOpen = new Map<string, boolean>()
+/** A report's tone as the phone's colour roles. */
+export const cardTone = (tone: ReportTone): Tone => paletteTone(tone === 'good' ? 'ok' : tone)
 
 /** Where the words under a row's title start: past its mark. */
 const INDENT = 16 + space.s
@@ -28,6 +28,7 @@ export function TranscriptRow({
   icon,
   state,
   title,
+  titleLines = 1,
   note,
   aside,
   at,
@@ -48,13 +49,17 @@ export function TranscriptRow({
   glyph?: StatusKind
   icon?: ReactNode
   state?: { text: string; tone: ReportTone }
-  title: string
+  /** Words, or what draws them when they carry a mark, such as a model with its provider's. */
+  title: ReactNode
+  /** How many lines the title may take: more than one only for what the person has to read to answer. */
+  titleLines?: number
   note?: string
   /** A pull request or counts, beside the state. */
   aside?: ReactNode
   at?: number
   ongoing?: boolean
-  line?: { text: string; tone: ReportTone }
+  /** One line under the row. A `preview` says the start of what the row opens to, so it gives way to it. */
+  line?: { text: string; tone: ReportTone; preview?: boolean }
   actions?: ReactNode
   /** Always shown under the row: a form to answer, or a preview that is the point of the card. */
   below?: ReactNode
@@ -68,24 +73,16 @@ export function TranscriptRow({
   alert?: boolean
 }) {
   const { c } = useTheme()
-  // The list reuses a row for another item, which brings that item's own choice with it.
-  const remembered = (memoryKey ? chosenOpen.get(memoryKey) : undefined) ?? startsOpen
-  const [chosen, setChosen] = useState({ key: memoryKey, open: remembered })
-  const open = chosen.key === memoryKey ? chosen.open : remembered
+  const [open, setOpen] = useRememberedOpen(memoryKey, startsOpen)
   const foldable = !!children
-  const press = foldable
-    ? () => {
-        if (memoryKey) chosenOpen.set(memoryKey, !open)
-        setChosen({ key: memoryKey, open: !open })
-      }
-    : onPress
+  const press = foldable ? () => setOpen(!open) : onPress
   const second = !!state || !!note || !!aside || at !== undefined
   return (
     <View accessibilityRole={alert ? 'alert' : undefined}>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <Pressable
           accessibilityRole={press ? 'button' : undefined}
-          accessibilityLabel={label}
+          accessibilityLabel={note && !label.includes(note) ? `${label}, ${note}` : label}
           accessibilityHint={hint}
           accessibilityState={foldable ? { expanded: open } : undefined}
           disabled={!press && !onLongPress}
@@ -99,7 +96,8 @@ export function TranscriptRow({
           style={({ pressed }) => ({
             flex: 1,
             minWidth: 0,
-            minHeight: 44,
+            // A notice with nothing to press takes only its words' height.
+            minHeight: press || onLongPress ? 44 : 32,
             justifyContent: 'center',
             gap: 2,
             paddingVertical: space.xs,
@@ -111,15 +109,19 @@ export function TranscriptRow({
             <View style={{ width: 16, height: 16, alignItems: 'center', justifyContent: 'center' }}>
               {glyph ? <StatusGlyph status={glyph} label={null} /> : icon}
             </View>
-            <T
-              size={font.cardTitle}
-              weight={ongoing ? '600' : '400'}
-              tone={ongoing ? 'text' : 'text2'}
-              numberOfLines={1}
-              style={{ flexShrink: 1 }}
-            >
-              {title}
-            </T>
+            {typeof title === 'string' ? (
+              <T
+                size={font.cardTitle}
+                weight={ongoing ? '600' : '400'}
+                tone={ongoing ? 'text' : 'text2'}
+                numberOfLines={titleLines}
+                style={{ flexShrink: 1 }}
+              >
+                {title}
+              </T>
+            ) : (
+              <View style={{ flexShrink: 1, minWidth: 0 }}>{title}</View>
+            )}
             {foldable ? <Disclosure open={open} size={13} color={c.text3} /> : null}
           </View>
           {second ? (
@@ -149,7 +151,7 @@ export function TranscriptRow({
         </Pressable>
         {actions ? <View style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 0 }}>{actions}</View> : null}
       </View>
-      {line ? (
+      {line && !(line.preview && foldable && open) ? (
         <T
           size={font.caption}
           tone={cardTone(line.tone)}
@@ -225,6 +227,7 @@ export function TranscriptRowGroup({
 /** One of a row's actions: words alone, 44pt tall for a finger; `primary` is filled, for what is asked of the person. */
 export function RowAction({
   label,
+  spoken = label,
   onPress,
   hint,
   tone = 'text2',
@@ -233,6 +236,8 @@ export function RowAction({
   expanded,
 }: {
   label: string
+  /** What a screen reader says, where the words alone are too short. */
+  spoken?: string
   onPress: () => void
   hint?: string
   tone?: 'text2' | 'need'
@@ -244,7 +249,7 @@ export function RowAction({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={spoken}
       accessibilityHint={hint}
       accessibilityState={{ disabled: busy, ...(expanded === undefined ? {} : { expanded }) }}
       disabled={busy}
@@ -278,4 +283,40 @@ export function RowAction({
       </View>
     </Pressable>
   )
+}
+
+/** The choices a row asks for, under it: a phone's row has room beside its title for one or two, not a decision's. */
+export function RowActions({ children }: { children: ReactNode }) {
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        marginLeft: -space.s,
+        marginVertical: -space.xs,
+      }}
+    >
+      {children}
+    </View>
+  )
+}
+
+/** A plain line in what a row opens to. */
+export function RowText({ children, tone = 'text2' }: { children: ReactNode; tone?: Tone }) {
+  return (
+    <T size={font.caption} tone={tone} selectable>
+      {children}
+    </T>
+  )
+}
+
+/** A first line longer than this may be cut on the row, so the row opens to all of it. */
+const ONE_LINE = 48
+
+/** Words shown as a row's line and, when that cannot hold them, in full once opened. */
+export function rowPreview(words: string) {
+  const text = words.trim()
+  const first = text.split('\n')[0] ?? ''
+  return { first, more: text.includes('\n') || first.length > ONE_LINE }
 }

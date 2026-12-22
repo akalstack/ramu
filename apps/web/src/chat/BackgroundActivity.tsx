@@ -63,8 +63,8 @@ export function BackgroundActivity({ pinned }: { pinned?: ReactNode }) {
       on('memory:changed', () => {
         void refresh()
       }),
-      on('background:changed', () => {
-        void refresh()
+      on('background:changed', (change) => {
+        if (change?.scope !== 'reviews') void refresh()
       }),
       on('background:connection', ({ connected }) => {
         ++revision

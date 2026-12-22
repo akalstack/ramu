@@ -1,3 +1,4 @@
+import { RepeatedFailures } from './repeatedFailures'
 import { eachLimited } from '../eachLimited'
 import type {
   PullRequestDraftBatch,
@@ -114,6 +115,9 @@ export class PullRequestIndex {
   watched: () => boolean = () => true
   /** Supplied by the host: whether a repository root's pull request changes arrive as live updates. */
   liveRoot: (root: string) => boolean = () => false
+
+  private readonly listFailures = new RepeatedFailures('Pull request list')
+  private readonly elsewhereFailures = new RepeatedFailures('Pull requests elsewhere')
 
   constructor(
     private readonly workspace: Workspace,
@@ -623,10 +627,16 @@ export class PullRequestIndex {
         const retryAt = this.involvedRetryAt.get(root)
         if (!force && retryAt && now < retryAt) return cached ?? null
         if (cached && !(force && cached.at < startedAt) && now - cached.at < STALE) return cached
-        return this.searchInvolved(root).catch((error: unknown) => {
-          console.error('Pull requests elsewhere:', error)
-          return cached ?? null
-        })
+        return this.searchInvolved(root).then(
+          (result) => {
+            this.elsewhereFailures.worked(root)
+            return result
+          },
+          (error: unknown) => {
+            this.elsewhereFailures.failed(root, error)
+            return cached ?? null
+          },
+        )
       }),
     )
     for (const [index, root] of [...roots.values()].entries()) {
@@ -699,8 +709,9 @@ export class PullRequestIndex {
           organizations.filter((name): name is string => !!name),
           [...bitbucket.filter((name): name is string => !!name), ...outside],
         )
+        this.elsewhereFailures.worked('')
       } catch (error) {
-        console.error('Pull requests elsewhere:', error)
+        this.elsewhereFailures.failed('', error)
         return []
       }
     }
@@ -1032,7 +1043,10 @@ export class PullRequestIndex {
     })
     await eachLimited(remaining, OVERVIEW_READS, async ([repoId, root]) => {
       if (this.stopping) return
-      await this.read(repoId, root).catch((error) => console.error('Pull request list:', error))
+      await this.read(repoId, root).then(
+        () => this.listFailures.worked(root),
+        (error: unknown) => this.listFailures.failed(root, error),
+      )
     })
   }
 

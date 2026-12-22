@@ -403,7 +403,7 @@ function StartLimitNote({ settings, task }: { settings: AgentSettings; task: Tas
       <LimitMoves moves={limitMoves([task], tasks)} />
       {!viewOnly && (
         <Button variant="ghost" size="xs" onClick={(event) => openNearbyModels(event.currentTarget)}>
-          {t('Choose another…')}
+          {t('Switch model…')}
         </Button>
       )}
       {noFallback && !viewOnly && <SetUpFallback />}

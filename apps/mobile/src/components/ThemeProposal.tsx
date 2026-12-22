@@ -8,7 +8,7 @@ import { font, radius, space, useTheme } from '../theme'
 import { keepCarriedPictures, withPhoneTones } from '../theme/pictures'
 import { T } from './ui'
 import { Palette } from '../icons'
-import { CardAction, CardActions, CardBody, CardHeader, TranscriptCard } from './TranscriptCard'
+import { RowAction, RowActions, TranscriptRow } from './TranscriptRow'
 
 const SWATCHES = ['window', 'canvas', 'raised', 'primary', 'accent', 'ok', 'warn', 'bad'] as const
 
@@ -83,10 +83,14 @@ export function ThemeProposal({
   const variant = parsed.theme[scheme]
   const extras = [parsed.theme.backgrounds?.phone && t('Background'), parsed.theme.icons && t('Icons')].filter(Boolean)
   return (
-    <TranscriptCard label={parsed.theme.name}>
-      <CardHeader icon={<Palette size={16} color={c.text2} />} title={parsed.theme.name} />
-      <CardBody>
-        <View style={{ paddingLeft: 16 + space.s, gap: space.s }}>
+    <TranscriptRow
+      label={parsed.theme.name}
+      icon={<Palette size={16} color={c.text2} />}
+      title={parsed.theme.name}
+      note={extras.join(' · ')}
+      ongoing
+      below={
+        <View style={{ gap: space.s }}>
           <View style={{ flexDirection: 'row', gap: 4 }} accessibilityElementsHidden importantForAccessibility="no">
             {SWATCHES.map((role) => (
               <View
@@ -102,45 +106,40 @@ export function ThemeProposal({
               />
             ))}
           </View>
-          {extras.length ? (
-            <T size={font.caption} tone="text2">
-              {extras.join(' · ')}
-            </T>
-          ) : null}
           <T size={font.caption} tone={notice ? 'bad' : 'text2'} accessibilityLiveRegion="polite">
             {notice ||
               (previewing
                 ? t('Previewing on the whole app. Reply to change it.')
                 : t('Drafted by the agent. Nothing changes until you keep it.'))}
           </T>
+          {previewing ? (
+            <RowActions>
+              <RowAction label={t('Revert')} onPress={() => tryTheme(null)} />
+              <RowAction
+                label={t('Keep theme')}
+                primary
+                onPress={() => {
+                  const issues = keepTheme(ready)
+                  setNotice(issues.map((issue) => issue.message).join(' '))
+                }}
+              />
+            </RowActions>
+          ) : (
+            <RowActions>
+              <RowAction
+                label={t('Themes')}
+                onPress={() => router.push({ pathname: '/settings/[section]', params: { section: 'appearance' } })}
+              />
+              <RowAction
+                label={busy ? t('Preparing…') : t('Preview theme')}
+                primary
+                busy={busy}
+                onPress={() => void preview()}
+              />
+            </RowActions>
+          )}
         </View>
-      </CardBody>
-      {previewing ? (
-        <CardActions align="end">
-          <CardAction label={t('Revert')} onPress={() => tryTheme(null)} />
-          <CardAction
-            label={t('Keep theme')}
-            primary
-            onPress={() => {
-              const issues = keepTheme(ready)
-              setNotice(issues.map((issue) => issue.message).join(' '))
-            }}
-          />
-        </CardActions>
-      ) : (
-        <CardActions align="end">
-          <CardAction
-            label={t('Themes')}
-            onPress={() => router.push({ pathname: '/settings/[section]', params: { section: 'appearance' } })}
-          />
-          <CardAction
-            label={busy ? t('Preparing…') : t('Preview theme')}
-            primary
-            busy={busy}
-            onPress={() => void preview()}
-          />
-        </CardActions>
-      )}
-    </TranscriptCard>
+      }
+    />
   )
 }
