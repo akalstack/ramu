@@ -4,12 +4,14 @@ import Constants from 'expo-constants'
 import { useNavigationContainerRef, useRouter } from 'expo-router'
 import { useStore } from '../runtime/store'
 import { pushHref, pushTarget } from '../runtime/pushTarget'
+import { foregroundNotificationBehavior } from '../runtime/foregroundNotification'
 import { focusedStack, threadOpening } from '../runtime/threadOpening'
 import { useAppPresence } from '../runtime/threadViewing'
 import { afterDismissals, closeSurfaces } from '../runtime/presentation'
 /**
- * Refresh the originating computer before opening a push deep link. Foreground SSE supplies the toast, and while the app
- * is open its hosts hear so, sending no push and leaving desktops without system notifications.
+ * Present foreground push notifications unless the person is already looking at that thread (or one of its detail
+ * screens), and refresh the originating computer before opening a push deep link. While the app is open its hosts
+ * still hear so, leaving desktops without duplicate system notifications.
  */
 export function PushRouting() {
   const store = useStore(),
@@ -32,12 +34,15 @@ export function PushRouting() {
     void import('expo-notifications')
       .then(async (module) => {
         module.setNotificationHandler({
-          handleNotification: async () => ({
-            shouldShowBanner: false,
-            shouldShowList: false,
-            shouldPlaySound: false,
-            shouldSetBadge: false,
-          }),
+          handleNotification: async (notification) => {
+            const { store, navigation } = runtime.current
+            return foregroundNotificationBehavior({
+              data: notification.request.content.data,
+              knownComputers: store.computers.map((c) => c.id),
+              focusedStack: focusedStack(navigation.isReady() ? navigation.getRootState() : undefined),
+              resolveChat: store.resolveChat,
+            })
+          },
         })
         const route = async (response: import('expo-notifications').NotificationResponse) => {
           const { store, router, navigation } = runtime.current

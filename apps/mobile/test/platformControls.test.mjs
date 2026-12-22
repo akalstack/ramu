@@ -11840,7 +11840,8 @@ for (const os of ['ios', 'android']) {
       stack = [{ name: '(tabs)' }]
     let reads = 0,
       cleared = 0,
-      listener
+      listener,
+      handler
     const response = {
       actionIdentifier: 'default',
       notification: {
@@ -11862,7 +11863,9 @@ for (const os of ['ios', 'android']) {
         react: hooks.react,
         'expo-constants': { default: { appOwnership: 'standalone' } },
         'expo-notifications': {
-          setNotificationHandler() {},
+          setNotificationHandler(value) {
+            handler = value
+          },
           addNotificationResponseReceivedListener: (callback) => {
             listener = callback
             return { remove() {} }
@@ -11886,6 +11889,13 @@ for (const os of ['ios', 'android']) {
         },
         '../runtime/store': { useStore: () => store },
         '../runtime/threadOpening': threadOpening,
+        '../runtime/foregroundNotification': {
+          foregroundNotificationBehavior: ({ data, focusedStack: routes, resolveChat }) => {
+            const top = routes.at(-1)
+            const same = top?.params?.id === resolveChat(data.computerId, data.taskId)
+            return { shouldShowBanner: !same, shouldShowList: !same, shouldPlaySound: !same, shouldSetBadge: false }
+          },
+        },
         '../runtime/pushTarget': {
           pushTarget: (data, known) => (known.includes(data.computerId) ? { kind: 'thread', ...data } : null),
         },
@@ -11900,6 +11910,16 @@ for (const os of ['ios', 'android']) {
     store.computers = [{ id: 'host' }]
     hooks.render(PushRouting)
     await settle()
+    assert.deepEqual(
+      await handler.handleNotification(response.notification),
+      {
+        shouldShowBanner: false,
+        shouldShowList: false,
+        shouldPlaySound: false,
+        shouldSetBadge: false,
+      },
+      'the thread already on screen suppresses the foreground banner',
+    )
     listener(response)
     await settle()
     assert.equal(reads, 1)
@@ -11912,6 +11932,16 @@ for (const os of ['ios', 'android']) {
     await settle()
     assert.equal(navigations.length, 1, 'a later tap for the thread already on screen does not stack another copy')
     stack.pop()
+    assert.deepEqual(
+      await handler.handleNotification(response.notification),
+      {
+        shouldShowBanner: true,
+        shouldShowList: true,
+        shouldPlaySound: true,
+        shouldSetBadge: false,
+      },
+      'leaving the thread lets foreground banners show again',
+    )
     now += 3000
     listener(response)
     await settle()
