@@ -5,6 +5,7 @@
 import { AGENT_PROVIDERS, providerName } from './providers/providers'
 import { githubRepo, type PluginOrigin } from './pluginOrigin'
 import type { AgentProvider } from './types'
+import type { InstalledPlugin } from './plugins'
 
 /** Ramu's own index, which Claude Code can also have as a marketplace. */
 const RAMU_CLAUDE_MARKETPLACE = 'akalstack/ramu-plugins'
@@ -49,6 +50,10 @@ export interface ClaudeCodeInstalledPlugin {
   scope: string
   /** Absent when Claude Code's settings do not say. */
   enabled: boolean | null
+  /** Claude login ids that have this plugin installed. Absent on older hosts (implies `accountId`). */
+  accounts?: string[]
+  /** Per-login enabled state from each login's settings. */
+  enabledByAccount?: Record<string, boolean | null>
   parts: ClaudeCodeParts
   /** Set once the plugin was added for Ramu's other providers. */
   mirror: ClaudeCodeMirror | null
@@ -92,16 +97,36 @@ export interface ClaudeCodePlugins {
   available: boolean
   /** The login whose plugins these are. */
   accountId: string
+  /** Every signed-in Claude login checked on this host. Absent on older hosts. */
+  accounts?: string[]
+  /** True when the host supports multi-login install, edit and remove. Absent on older hosts. */
+  multiLogin?: true
   installed: ClaudeCodeInstalledPlugin[]
   marketplaces: ClaudeCodeMarketplace[]
+}
+
+/** Outcome of running a `claude plugin` command for one Claude login. */
+export interface ClaudeCodeLoginResult {
+  accountId: string
+  ok: boolean
+  command: string
+  output?: string
+  error?: string
+}
+
+/** Outcome of installing, editing or removing a Claude Code plugin across logins and other providers. */
+export interface ClaudeCodeBatchResult {
+  results: ClaudeCodeLoginResult[]
+  mirror?: InstalledPlugin | null
+  mirrorError?: string | null
 }
 
 /** The commands the host runs, by what was asked. */
 export type ClaudeCodeAction =
   | { kind: 'install'; id: string }
+  | { kind: 'uninstall'; id: string }
   | { kind: 'enable'; id: string }
   | { kind: 'disable'; id: string }
-  | { kind: 'uninstall'; id: string }
 
 /** The providers that get a mirrored plugin's parts: Claude Code already has them itself. */
 export const MIRROR_PROVIDERS: readonly AgentProvider[] = AGENT_PROVIDERS.filter(
@@ -177,10 +202,31 @@ export const claudeCodeCommand = (args: readonly string[]) => ['claude', ...args
 /** What `say` turns into the reader's language; both apps pass their own, so this stays pure. */
 export type ClaudeCodeSay = (text: string, params?: Record<string, string | number>) => string
 
-/**
- * The one quiet line under a plugin: what its parts add where it works, then what only Claude Code has. A plugin not
- * added for other providers says Claude only, so the person sees what Use on other providers would change.
- */
+/** Brief note beside each provider row saying what it gets from a Claude Code plugin. */
+export function claudeCodeProviderNote(
+  counts: { skills: number; mcp: number },
+  claudeOnly: readonly string[],
+  provider: AgentProvider,
+  say: ClaudeCodeSay,
+): string {
+  const parts = [
+    ...(counts.skills ? [say('Skills {count}', { count: counts.skills })] : []),
+    ...(counts.mcp ? [say('MCP {count}', { count: counts.mcp })] : []),
+  ]
+  if (provider === 'claude-code') {
+    const only = claudeOnly.length
+      ? say('{parts} work only in Claude', { parts: claudeOnly.map((part) => say(part)).join(', ') })
+      : ''
+    return [...parts, only].filter(Boolean).join(' · ') || say('Claude Code')
+  }
+  if (!parts.length)
+    return claudeOnly.length
+      ? say('{parts} work only in Claude', { parts: claudeOnly.map((p) => say(p)).join(', ') })
+      : say('Nothing to add')
+  return parts.join(', ')
+}
+
+/** The one quiet line under a plugin: what its parts add where it works, then what only Claude Code has. */
 export function claudeCodeLine(
   plugin: Pick<ClaudeCodeInstalledPlugin, 'enabled' | 'parts' | 'mirror'>,
   say: ClaudeCodeSay,

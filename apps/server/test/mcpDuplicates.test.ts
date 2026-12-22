@@ -1,27 +1,53 @@
 import { expect, it } from 'vitest'
-import type { ProjectSetup } from '@ramu/shared/mcp'
-import { allowedConnections, chooseDuplicate, duplicateConnectionIds } from '../src/connectors/mcp/duplicates'
+import type { McpConnectorConnection } from '@ramu/shared/mcp'
+import {
+  allowedConnections,
+  chooseDuplicate,
+  duplicateConnectionIds,
+  hiddenConnections,
+} from '../src/connectors/mcp/duplicates'
 import { buildSetupSnapshot } from '../src/agent/effectiveSetup'
 
-const server = (managedConnectionId: string | undefined, nativeProviders: string[]) =>
-  ({ managedConnectionId, nativeProviders }) as unknown as ProjectSetup['mcp'][number]
-
-it('finds only shared connections whose server this provider already loads', () => {
-  const setup = {
-    mcp: [server('a', ['codex']), server('b', ['claude-code']), server(undefined, ['codex'])],
-  } as ProjectSetup
-  expect([...duplicateConnectionIds(setup, 'codex')]).toEqual(['a'])
+const remote = (id: string, url: string): Pick<McpConnectorConnection, 'id' | 'transport'> => ({
+  id,
+  transport: { type: 'http', url, headerSecretRefs: {} },
 })
 
-it('keeps a chat’s choices per chat and restores both copies', () => {
-  let choices = chooseDuplicate({}, 's1', 'a', 'native')
-  choices = chooseDuplicate(choices, 's1', 'b', 'native')
-  choices = chooseDuplicate(choices, 's2', 'a', 'native')
-  expect(allowedConnections(choices, 's1', [{ id: 'a' }, { id: 'b' }, { id: 'c' }])).toEqual(['c'])
-  expect(allowedConnections(choices, 's3', [{ id: 'a' }])).toBeUndefined()
-  choices = chooseDuplicate(choices, 's1', 'a', 'both')
-  choices = chooseDuplicate(choices, 's1', 'b', 'both')
-  expect(choices).toEqual({ s2: ['a'] })
+it('finds only managed servers the agent already loads, whatever the trailing slash or command path', () => {
+  const connections = [
+    remote('a', 'https://docs.example/mcp'),
+    remote('b', 'https://other.example/mcp'),
+    {
+      id: 'c',
+      transport: {
+        type: 'stdio' as const,
+        command: '/usr/local/bin/npx',
+        args: ['-y', 'x'],
+        cwd: '/',
+        envSecretRefs: {},
+      },
+    },
+  ]
+  const native = [
+    { transport: { type: 'http' as const, url: 'https://docs.example/mcp/' } },
+    { transport: { type: 'stdio' as const, command: 'npx', args: ['-y', 'x'] } },
+    { transport: { type: 'stdio' as const, command: 'npx', args: ['-y', 'y'] } },
+  ]
+  expect([...duplicateConnectionIds(connections, native)]).toEqual(['a', 'c'])
+})
+
+it('gives a session one copy unless the chat chose both, and leaves servers from before that rule alone', () => {
+  const twice = new Set(['a', 'old'])
+  expect(hiddenConnections({}, 's1', twice, ['old'])).toEqual(['a'])
+  let choices = chooseDuplicate({}, 's1', 'a', 'both')
+  expect(hiddenConnections(choices, 's1', twice, ['old'])).toEqual([])
+  expect(hiddenConnections(choices, 's2', twice, ['old'])).toEqual(['a'])
+  choices = chooseDuplicate(choices, 's1', 'old', 'native')
+  expect(hiddenConnections(choices, 's1', twice, ['old'])).toEqual(['old'])
+  choices = chooseDuplicate(choices, 's1', 'a', 'native')
+  expect(hiddenConnections(choices, 's1', twice, ['old']).sort()).toEqual(['a', 'old'])
+  expect(allowedConnections(['a'], [{ id: 'a' }, { id: 'b' }])).toEqual(['b'])
+  expect(allowedConnections([], [{ id: 'a' }])).toBeUndefined()
 })
 
 it('tells a thread about a duplicate and what it chose, without hiding the item', () => {

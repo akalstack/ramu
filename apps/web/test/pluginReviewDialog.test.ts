@@ -48,6 +48,7 @@ const review = (id: string, name: string) =>
     extraConfirm: false,
     unused: [],
     scripts: [],
+    useChoice: true,
   }) as unknown as PluginReview
 
 const host = vi.hoisted(() => ({
@@ -67,9 +68,14 @@ const invoke = vi.hoisted(() => async (method: string, ...args: unknown[]) => {
   return []
 })
 const on = vi.hoisted(() => () => () => {})
-vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ invoke }) }))
+vi.mock('../src/workspace/HostProvider', () => ({
+  useHost: () => ({ invoke }),
+  useHostConnection: () => ({ offline: false, connecting: false, name: 'This host' }),
+}))
 vi.mock('../src/workspace/workspace', () => ({ useHostRuntime: () => ({ on }) }))
 vi.mock('../src/workspace/hostChanges', () => ({ onHostChanges: () => () => {} }))
+vi.mock('../src/connectors/hostLogins', () => ({ useHostPreferences: () => ({ providerBinaries: {} }) }))
+vi.mock('../src/connectors/loginNames', () => ({ useLoginNames: () => ({}) }))
 vi.mock('../src/connectors/openToolSettings', () => ({}))
 vi.mock('../src/i18n', () => ({
   t: (text: string, values?: Record<string, string | number>) =>
@@ -110,12 +116,18 @@ it('opens at once on what the list knows, with Install off until the permissions
   expect(count('plugins.confirm')).toBe(0)
 
   await act(async () => host.reads[0]!.answer(review('r1', 'acme')))
-  expect(dialog.textContent).toContain('api.vercel.com')
+  expect(dialog.textContent).toContain('vercel ls')
+  expect(dialog.textContent).toContain('All providers, all logins, all projects')
   expect(dialog.textContent).toContain(commit.slice(0, 12))
   expect(dialog.textContent).not.toContain('You can continue once')
-  expect(dialogButton('Install').disabled).toBe(false)
-  fireEvent.click(dialogButton('Install'))
-  expect(host.calls).toContainEqual(['plugins.confirm', 'r1', undefined])
+  const installBtn = dialogButton('Install for all providers')
+  expect(installBtn.disabled).toBe(false)
+  fireEvent.click(installBtn)
+  expect(host.calls).toContainEqual([
+    'plugins.confirm',
+    'r1',
+    { use: { providers: ['claude-code', 'codex', 'opencode', 'cursor', 'antigravity'], projects: { all: true } } },
+  ])
 })
 
 it('says why a read failed and reads again from the screen, still without letting it be confirmed', async () => {
@@ -128,7 +140,7 @@ it('says why a read failed and reads again from the screen, still without lettin
   expect(screen.queryByRole('alert')).toBeNull()
   expect(host.reads).toHaveLength(2)
   await act(async () => host.reads[1]!.answer(review('r2', 'acme')))
-  expect(dialogButton('Install').disabled).toBe(false)
+  expect(dialogButton('Install for all providers').disabled).toBe(false)
 })
 
 it('reads ahead where the pointer rests, not where it passes, and opens that review ready', async () => {
@@ -140,11 +152,11 @@ it('reads ahead where the pointer rests, not where it passes, and opens that rev
   expect(host.reads[0]!.name).toBe('acme')
   await act(async () => host.reads[0]!.answer(review('r1', 'acme')))
   installRow('acme')
-  expect(dialogButton('Install').disabled).toBe(false)
+  expect(dialogButton('Install for all providers').disabled).toBe(false)
   // Closed and opened again, the same commit is not read twice.
   fireEvent.click(dialogButton('Cancel'))
   installRow('acme')
-  expect(dialogButton('Install').disabled).toBe(false)
+  expect(dialogButton('Install for all providers').disabled).toBe(false)
   expect(host.reads).toHaveLength(1)
 })
 
@@ -205,9 +217,60 @@ it('opens Use on other providers at once too', async () => {
   await open()
   fireEvent.click(await screen.findByText('Alpha'))
   fireEvent.click(dialogButton('Use on other providers'))
-  expect(screen.getByRole('alertdialog').textContent).toContain('Use Alpha on other providers')
-  expect(dialogButton('Use').disabled).toBe(true)
+  expect(screen.getByRole('alertdialog').textContent).toContain('Install Alpha')
+  expect(dialogButton('Install').disabled).toBe(true)
   expect(host.reads.map((read) => read.name)).toEqual(['alpha@other'])
+})
+
+it('hides the who-gets-it picker when an older host sends no useChoice', async () => {
+  await open()
+  installRow('acme')
+  const legacy = { ...review('r-old', 'acme'), useChoice: undefined }
+  await act(async () => host.reads[0]!.answer(legacy))
+  const dialog = screen.getByRole('alertdialog')
+  expect(dialog.textContent).not.toContain('Who gets it')
+  expect(dialogButton('Install').disabled).toBe(false)
+})
+
+it('starts focus on Cancel for community plugins and on Install for official plugins', async () => {
+  await open()
+  installRow('acme')
+  await act(async () => host.reads[0]!.answer({ ...review('r-comm', 'acme'), extraConfirm: true, trust: 'community' }))
+  await waitFor(() => expect(document.activeElement?.textContent).toBe('Cancel'))
+  fireEvent.click(dialogButton('Cancel'))
+  installRow('globex-cli')
+  await act(async () => host.reads[1]!.answer(review('r-off', 'globex-cli')))
+  await waitFor(() => expect(document.activeElement?.textContent).toBe('Install for all providers'))
+})
+
+it('never folds commands, secrets or scripts and keeps other kinds in folded rows with counts', async () => {
+  await open()
+  installRow('acme')
+  await act(async () =>
+    host.reads[0]!.answer({
+      ...review('r-sec', 'acme'),
+      permissions: {
+        connectors: ['Vercel'],
+        skills: ['deploy', 'logs'],
+        mcpServers: [],
+        network: ['api.vercel.com'],
+        commands: ['vercel ls'],
+        cli: [],
+        secrets: ['Vercel token'],
+        routines: [],
+      },
+      scripts: [{ skill: 'deploy', path: 'run.sh', text: 'echo hi' }],
+    }),
+  )
+  const dialog = screen.getByRole('alertdialog')
+  // Commands, secrets and scripts are directly visible without expanding.
+  expect(dialog.textContent).toContain('vercel ls')
+  expect(dialog.textContent).toContain('Vercel token')
+  expect(dialog.textContent).toContain('echo hi')
+  // Foldable kinds live inside closed <details> elements.
+  const closed = [...dialog.querySelectorAll('details:not([open])')].map((el) => el.textContent)
+  expect(closed.some((text) => text?.includes('Source'))).toBe(true)
+  expect(closed.some((text) => text?.includes('Skills') && text?.includes('2'))).toBe(true)
 })
 
 it('says where each Claude Code plugin comes from, and asks again only where the host says so', async () => {
@@ -249,12 +312,17 @@ it('says where each Claude Code plugin comes from, and asks again only where the
   }
   share('Tracker')
   await act(async () =>
-    host.reads[0]!.answer({ ...review('r1', 'tracker'), ...shared, origin: { kind: 'claude-official' } }),
+    host.reads[0]!.answer({
+      ...review('r1', 'tracker'),
+      ...shared,
+      origin: { kind: 'claude-official' },
+      useChoice: undefined,
+    }),
   )
   const dialog = screen.getByRole('alertdialog')
   expect(dialog.textContent).toContain('Listed in Anthropic’s official marketplace.')
   expect(dialog.textContent).not.toMatch(/Community|0\.0\.0/)
-  fireEvent.click(dialogButton('Use'))
+  fireEvent.click(dialogButton('Install'))
   expect(host.calls).toContainEqual(['plugins.confirm', 'r1', undefined])
 })
 
@@ -290,9 +358,10 @@ it('asks a second question that names the marketplace', async () => {
       extraConfirm: true,
       claudeCode: { providers: ['codex'], claudeOnly: [] },
       origin: { kind: 'marketplace', name: 'acme', source: 'acme/tools' },
+      useChoice: undefined,
     }),
   )
-  fireEvent.click(dialogButton('Use'))
+  fireEvent.click(dialogButton('Install'))
   expect(screen.getByRole('alertdialog').textContent).toContain('Use a plugin from acme?')
   expect(count('plugins.confirm')).toBe(0)
   fireEvent.click(dialogButton('Use anyway'))

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { NetworkStatus } from '@ramu/shared/types'
 import { workspaceVisible } from '../../workspace/workspaceLifetime'
 import { errorText } from '../../lib/errors'
-import { useSettingsInvoke } from '../SettingsScope'
+import { useRemembered, useSettingsInvoke } from '../SettingsScope'
 
 /**
  * Polls while the screen is open: pairing happens on another device, so nothing here would otherwise know it finished.
@@ -10,7 +10,7 @@ import { useSettingsInvoke } from '../SettingsScope'
  */
 export function useNetworkStatus(interval: number) {
   const invoke = useSettingsInvoke()
-  const [status, setStatus] = useState<NetworkStatus | null>(null)
+  const [status, setStatus] = useRemembered<NetworkStatus | null>('network:status', null)
   const [error, setError] = useState<string | null>(null)
   const loading = useRef(false)
   const reload = useCallback(async () => {
@@ -24,7 +24,7 @@ export function useNetworkStatus(interval: number) {
     } finally {
       loading.current = false
     }
-  }, [invoke])
+  }, [invoke, setStatus])
   useEffect(() => {
     void reload()
     const id = window.setInterval(() => void reload(), interval)

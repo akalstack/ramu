@@ -11,6 +11,7 @@ import type { RegisterHandlers } from '../src/ipc/types'
  */
 const OPEN = new Set([
   'mcpConnectors.status',
+  'mcpConnectors.found',
   'plugins.installed',
   'claudePlugins.list',
   'plugins.listings',

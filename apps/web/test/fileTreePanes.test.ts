@@ -13,9 +13,20 @@ vi.mock('../src/workspace/workspace', () => ({
     ui: { activeTaskId: 't1', sidebar: 'explorer' },
     bindings: { t1: [{ repoId: 'r1', repoName: 'garden', cwd: '/garden', setupState: 'ready' }] },
     binding: () => undefined,
+    task: () => undefined,
     workspaceOf: (taskId: string) => taskId,
     openView: vi.fn(),
   }),
+}))
+vi.mock('../src/workspace/panelTarget', () => ({
+  useChatPanelTarget: () => ({
+    isChat: false,
+    showPicker: false,
+    options: [],
+    target: { kind: 'chat', value: 't1', contextId: 't1', label: 'This chat' },
+    setTarget: vi.fn(),
+  }),
+  terminalTargetTitle: () => undefined,
 }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'local', invoke: vi.fn(async () => []) }) }))
 vi.mock('../src/git/reviews', () => ({ openReview: vi.fn(), useReviews: () => ({ reviews: [] }) }))
@@ -243,4 +254,12 @@ it('restores the sizes and folds an older version stored', async () => {
   expect(sections(view.container)).toEqual({ a: ['open', 600], b: ['open', 200], c: ['open', 200] })
   // Once this version saves its own, those win.
   expect(localStorage.getItem('ramu.sections.new')).toBe('{"c":false}')
+})
+
+it('omits the Changed files section completely when there is no repository', async () => {
+  const view = await show(
+    createElement(FileTree, { taskId: 't1', tab: 'files', hasRepo: false, unchanged: true, changed: null }),
+  )
+  expect(Object.keys(sections(view.container))).toEqual(['All files', 'Scratchpad'])
+  expect(view.queryByRole('region', { name: 'Changed files' })).toBeNull()
 })

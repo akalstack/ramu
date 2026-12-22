@@ -2609,7 +2609,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     forget: async (id) => {
       clearTimeout(reconnectTimers.current.get(id))
       reconnectTimers.current.delete(id)
-      await invoke(id, 'notifications.unregister').catch(() => {})
+      // Unregister push best-effort only if already live, so forgetting an offline or connecting host never hangs.
+      const liveConnection = connections.current.get(id)
+      if (liveConnection?.live && !liveConnection.controller.signal.aborted) {
+        let timer: ReturnType<typeof setTimeout> | undefined
+        await Promise.race([
+          liveConnection.client.invoke('notifications.unregister').catch(() => {}),
+          new Promise<void>((resolve) => {
+            timer = setTimeout(resolve, 1500)
+          }),
+        ]).finally(() => clearTimeout(timer))
+      }
       const current = ref.current
       const computers = current.computers.filter((c) => c.id !== id)
       const next = {

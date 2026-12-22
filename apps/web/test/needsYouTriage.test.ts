@@ -10,9 +10,48 @@ vi.mock('../src/i18n', () => ({
 
 vi.mock('../src/workspace/computers', () => ({ StatusDot: () => null, statusText: () => '' }))
 vi.mock('../src/Menu', () => ({ timeAgo: () => '1m' }))
+vi.mock('../src/lib/errors', () => ({ errorText: (error: unknown) => String(error) }))
+vi.mock('../src/chat/Notifications', () => ({ notifyError: () => {} }))
+vi.mock('../src/composer/useViewOnly', () => ({ useViewOnly: () => false }))
+vi.mock('../src/workspace/HostProvider', () => ({
+  HostProvider: ({ children }: { children: unknown }) => children,
+}))
+vi.mock('../src/workspace/HostSelection', () => ({ useHostSelection: () => ({ select: () => {} }) }))
+vi.mock('../src/ipc', () => ({ invokeOn: async () => {} }))
+vi.mock('../src/needs-you/PendingInput', () => ({ PaneApproval: () => null }))
+vi.mock('../src/needs-you/HeldThreads', () => ({ HeldThreads: () => null }))
+vi.mock('../src/needs-you/LearningReviews', () => ({ LearningReviewDetail: () => null }))
+vi.mock('../src/needs-you/StrandedThreads', () => ({ StrandedThreads: () => null }))
+vi.mock('../src/needs-you/Reminders', () => ({ Reminders: () => null }))
+
+const triageState = {
+  rows: [] as unknown[],
+}
+vi.mock('../src/needs-you/useNeedsYouItems', () => ({
+  useNeedsYouItems: () => ({
+    computers: { computers: [{ id: 'local', name: 'This host', status: 'connected' }] },
+    hosts: [{ id: 'local', data: { agents: [] } }],
+    rows: triageState.rows,
+    held: [],
+    stranded: [],
+    reminders: [],
+    model: { learningReviews: [] },
+  }),
+}))
+vi.mock('../src/needs-you/Brief', () => ({
+  BriefDetail: () => null,
+  useBriefRows: () => ({
+    lastSeen: [],
+    content: () => ({ title: 'This host is almost out of disk space', detail: '15 GB free of 228 GB' }),
+    where: () => 'repo',
+    keyOf: (row: { kind: string }) => row.kind,
+  }),
+}))
 
 const { ApprovalCard } = await import('../src/components/approval-card')
 const { BRIEF_TONE_TEXT, NeedsYouDetail, NeedsYouMark, NeedsYouRow } = await import('../src/needs-you/NeedsYouParts')
+const { ItemPane } = await import('../src/needs-you/NeedsYouPage')
+const { useTriageItems } = await import('../src/needs-you/triageItems')
 
 describe('Needs you triage', () => {
   it('labels an approval with the keys the inbox binds, and none on Always', () => {
@@ -61,5 +100,66 @@ describe('Needs you triage', () => {
     expect(mark).toContain('--accent-wash')
     expect(mark).not.toContain('need')
     expect(BRIEF_TONE_TEXT.warn).toBe('text-muted-foreground')
+  })
+
+  it('omits Open thread for host-level low-disk items and keeps it for thread items', () => {
+    triageState.rows = [
+      {
+        kind: 'low-disk',
+        disk: {
+          computerId: 'local',
+          low: { freeBytes: 15e9, totalBytes: 228e9, safeBytes: 0, critical: false },
+        },
+      },
+      {
+        kind: 'low-memory',
+        memory: {
+          computerId: 'local',
+          low: { usedBytes: 15e9, totalBytes: 16e9, freeBytes: 1e9, idleThreads: [] },
+        },
+      },
+      {
+        kind: 'overloaded',
+        busy: {
+          computerId: 'local',
+          overload: { kind: 'other', cpuPercent: 95 },
+          title: '',
+        },
+      },
+      {
+        kind: 'failure',
+        chat: { computerId: 'local', taskId: 'task-1', status: 'failed', lastActiveAt: 1 },
+      },
+    ]
+    const items = useTriageItems().groups.flatMap((group) => group.items)
+    const byId = new Map(items.map((item) => [item.id, item]))
+    expect(byId.get('row:low-disk')?.open).toBeUndefined()
+    expect(byId.get('row:low-memory')?.open).toBeUndefined()
+    expect(byId.get('row:overloaded')?.open).toBeUndefined()
+    expect(typeof byId.get('row:failure')?.open).toBe('function')
+
+    const diskPane = renderToStaticMarkup(
+      createElement(ItemPane, {
+        viewOnly: false,
+        item: {
+          ...byId.get('row:low-disk')!,
+          detail: createElement(NeedsYouRow, {
+            title: 'This host is almost out of disk space',
+            meta: '15 GB free of 228 GB',
+            actions: createElement('button', null, 'Free up space'),
+          }),
+        },
+      }),
+    )
+    expect(diskPane).toContain('Free up space')
+    expect(diskPane).not.toContain('Open thread')
+
+    const threadPane = renderToStaticMarkup(
+      createElement(ItemPane, {
+        viewOnly: false,
+        item: byId.get('row:failure')!,
+      }),
+    )
+    expect(threadPane).toContain('Open thread')
   })
 })

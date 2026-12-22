@@ -76,7 +76,7 @@ it('imports a declared remote server as a definition without secrets, connecting
     setup('projects.setup', project.id) as { mcp: { name: string; managedConnectionId?: string }[] }
   ).mcp.find((entry) => entry.name === 'tracker')!
   expect(again.managedConnectionId).toBe(connection.id)
-  expect(() => setup('mcpConnectors.import', project.id, declared.key)).toThrow('already connected')
+  expect(() => setup('mcpConnectors.import', project.id, declared.key)).toThrow('already imported')
   await mcp('mcpConnectors.remove', connection.id)
   expect(workspace.getAppState<Record<string, boolean>>(MCP_SHARING_KEY, {})[declared.key]).toBeUndefined()
 })
@@ -103,12 +103,18 @@ it('stops sharing the declared copy at the first approval and gives it back when
     scope: connection.scope,
     tools: [{ name: 'inspect_environment', action: 'read', approval: 'connection' }],
   })
-  expect(sharing()).toBe(false)
+  // The choice stays written down, but the declared copy is no longer the one agents get.
+  const shown = () =>
+    (setup('projects.setup', project.id) as { mcp: { key: string; shared: boolean }[] }).mcp.find(
+      (entry) => entry.key === declared.key,
+    )!.shared
+  expect(shown()).toBe(false)
   await mcp('mcpConnectors.remove', connection.id)
   expect(sharing()).toBe(true)
+  expect(shown()).toBe(true)
 })
 
-it('imports a local command with its folder, refuses a relative one, and needs the host administrator', () => {
+it('imports a local command with its folder, completes a relative one from it, and needs the host administrator', () => {
   const absolute = fixture({
     local: { command: process.execPath, args: ['server.js'], env: { API_KEY: 'secret-key' } },
   })
@@ -129,7 +135,9 @@ it('imports a local command with its folder, refuses a relative one, and needs t
   const rel = (
     relative.setup('projects.setup', relative.project.id) as { mcp: { key: string; name: string }[] }
   ).mcp.find((item) => item.name === 'local')
-  expect(() => relative.setup('mcpConnectors.import', relative.project.id, rel!.key)).toThrow('relative')
+  expect(relative.setup('mcpConnectors.import', relative.project.id, rel!.key)).toMatchObject({
+    transport: { command: join(relative.root, 'bin/server'), cwd: relative.root },
+  })
 
   const paired = fixture({ remote: { type: 'http', url: 'https://remote.example/mcp' } })
   const key = mcpServerKey({ type: 'http', url: 'https://remote.example/mcp' })

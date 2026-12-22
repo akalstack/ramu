@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react'
 import {
   Dimensions,
   Keyboard,
@@ -207,15 +207,18 @@ function NativePadding({
 
 /** Shared floating input surface for threads and side questions. Keep keyboard lift and safe-area padding in one place. */
 export function ComposerDock({
+  ref,
   children,
   onLayout,
 }: {
+  ref?: Ref<ComponentRef<typeof View>>
   children: ReactNode
   onLayout?: (event: LayoutChangeEvent) => void
 }) {
   const insets = useSafeAreaInsets()
   return (
     <View
+      ref={ref}
       onLayout={onLayout}
       style={{
         position: 'absolute',

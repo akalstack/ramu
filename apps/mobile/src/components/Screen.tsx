@@ -3,7 +3,6 @@ import { boundedRevealOffset, type ScrollMetrics } from '../runtime/revealOffset
 import { LegendList, type LegendListProps, type LegendListRef } from '@legendapp/list/react-native'
 import { KeyboardAwareLegendList } from '@legendapp/list/keyboard'
 import { backHistory, goBackOrHome, screenTitles } from '../runtime/navigation'
-import { nativeMenu } from '../runtime/headerMenu'
 import {
   Children,
   createContext,
@@ -43,7 +42,7 @@ import { Stack, useFocusEffect, useNavigation, useRoute, useRouter } from 'expo-
 import { ScrollViewMarker } from 'react-native-screens/experimental'
 import { ArrowLeft, ChevronLeft, MoreHorizontal, X } from '../icons'
 import { control, font, radius, space, useTheme } from '../theme'
-import { Glass, TopFade, floatingChrome } from './Glass'
+import { Glass, floatingChrome } from './Glass'
 import { Button, IconButton, T, tap, type Icon } from './ui'
 import { useReadableColumn } from './ReadableColumn'
 import { useSay } from '../i18n'
@@ -302,10 +301,53 @@ export function PageKeyboardLegendList<T>({
   ref,
   recycleItems = false,
   fullWidth,
+  webEndInset,
   ...props
-}: ComponentProps<typeof KeyboardAwareLegendList<T>> & Readable & { ref?: Ref<LegendListRef> }) {
+}: ComponentProps<typeof KeyboardAwareLegendList<T>> &
+  Readable & {
+    ref?: Ref<LegendListRef>
+    /**
+     * Web-only numeric end inset matching `contentInsetEndAdjustment`: `KeyboardChatScrollView` applies its inset via
+     * iOS `contentInset` / Android `contentInsetBottom` which react-native-web ignores, so web renders `LegendList`
+     * directly with its built-in trailing spacer.
+     */
+    webEndInset?: number
+  }) {
   const { c } = useTheme()
   const readable = useReadableProps(props as LegendListProps<T>, !props.horizontal && !fullWidth)
+  if (Platform.OS === 'web') {
+    const {
+      applyWorkaroundForContentInsetHitTestBug: _hitTest,
+      automaticallyAdjustsScrollIndicatorInsets: _autoIndicator,
+      contentInsetAdjustmentBehavior: _insetBehavior,
+      contentInsetEndAdjustment,
+      freeze: _freeze,
+      keyboardDismissMode: _dismissMode,
+      keyboardLiftBehavior: _lift,
+      keyboardOffset: _offset,
+      keyboardShouldPersistTaps: _persistTaps,
+      onEndVisible: _endVisible,
+      scrollIndicatorInsets: _indicatorInsets,
+      scrollsToTop: _scrollsToTop,
+      ...webProps
+    } = props
+    const endSpace = webEndInset ?? contentInsetEndAdjustment?.value ?? 0
+    // @legendapp/list's web bundle accepts numeric `contentInsetEndAdjustment` and renders the trailing spacer inside the scroll container.
+    const webListProps = {
+      ...webProps,
+      ...readable,
+      contentInsetEndAdjustment: endSpace,
+    } as LegendListProps<T>
+    return (
+      <LegendList
+        {...webListProps}
+        ref={ref}
+        alignItemsAtEnd={!!props.alignItemsAtEnd && !!props.data?.length}
+        recycleItems={recycleItems}
+        style={[{ backgroundColor: c.page }, props.style]}
+      />
+    )
+  }
   // Not in `PrimaryScroll`: the keyboard-aware list puts the keyboard library's clipping view around its scroll view,
   // and the native marker only finds a scroll view that is its direct child. It found none here, so it set no edge
   // effect, and a debug build aborted on its "Failed to find ScrollView" assertion.
@@ -372,44 +414,6 @@ export function HeaderMenu({ label, onPress }: { label: string; actions: HeaderM
   return <HeaderButton icon={MoreHorizontal} label={label} onPress={onPress} />
 }
 
-/**
- * A floating header's actions menu on iOS: UIKit's own menu opens from the button, as the toolbar menu does on the screens
- * with a native bar, instead of a sheet. The menu only anchors to the button; nothing else takes its touches.
- */
-function FloatingMenu({ label, actions }: { label: string; actions: HeaderMenuAction[] }) {
-  const { c } = useTheme()
-  const menu = nativeMenu(actions)
-  return (
-    <MenuView
-      actions={menu.actions}
-      onPressAction={({ nativeEvent }) => menu.run(nativeEvent.event)}
-      style={{ width: BAR, height: BAR }}
-    >
-      <View
-        accessible
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        style={{ width: BAR, height: BAR, alignItems: 'center', justifyContent: 'center' }}
-      >
-        <MoreHorizontal size={21} color={c.text} strokeWidth={1.9} />
-      </View>
-    </MenuView>
-  )
-}
-
-/** The right-hand items of a floating header: a `HeaderMenu` opens UIKit's menu on iOS and keeps its own action elsewhere. */
-function floatingItems(children: ReactNode): ReactNode[] {
-  return Children.toArray(children).flatMap<ReactNode>((child) => {
-    if (!isValidElement(child)) return [child]
-    if (child.type === Fragment) return floatingItems((child.props as { children?: ReactNode }).children)
-    if (Platform.OS === 'ios' && child.type === HeaderMenu) {
-      const props = child.props as { label: string; actions: HeaderMenuAction[] }
-      return [<FloatingMenu key={props.label} label={props.label} actions={props.actions} />]
-    }
-    return [child]
-  })
-}
-
 /** Groups bar buttons into one glass capsule, like the trailing items of an iOS 26 navigation bar. */
 function ButtonGroup({ children }: { children: ReactNode }) {
   if (!floatingChrome) return <View style={{ flexDirection: 'row', alignItems: 'center' }}>{children}</View>
@@ -466,113 +470,6 @@ function AndroidBack() {
   )
 }
 
-/** How far down a screen with a floating header starts its content: the status bar, the buttons and a little air. */
-export function useFloatingHeaderInset() {
-  const insets = useSafeAreaInsets()
-  return insets.top + BAR + space.s
-}
-
-/**
- * Round Back, the title and the actions floating over the screen, like the controls of a phone camera. Each is its own
- * glass shape with full rounding, and the header takes no room: the page scrolls beneath it, softened by a fade that
- * only shows once something has moved under it. Only the fade's opacity changes, so nothing moves.
- */
-function FloatingHeader({
-  title,
-  subtitle,
-  left,
-  right,
-  back,
-  scrolled,
-  onTitlePress,
-}: {
-  title?: ReactNode
-  subtitle?: ReactNode
-  left?: ReactNode
-  right?: ReactNode
-  back: boolean
-  scrolled: boolean
-  onTitlePress?: () => void
-}) {
-  const say = useSay()
-  const router = useRouter()
-  const insets = useSafeAreaInsets()
-  const { c } = useTheme()
-  const leading =
-    left ??
-    (back ? (
-      Platform.OS === 'android' ? (
-        <AndroidBack />
-      ) : (
-        <HeaderButton icon={ChevronLeft} label={say('Back')} onPress={() => goBackOrHome(router)} />
-      )
-    ) : null)
-  const named = typeof title === 'string' || !!title || !!subtitle
-  return (
-    // No height of its own, and above the content that follows it.
-    <View pointerEvents="box-none" style={{ height: 0, zIndex: 10, elevation: 10 }}>
-      <Stack.Screen options={{ headerShown: false }} />
-      <TopFade visible={scrolled} color={c.page} />
-      <View
-        pointerEvents="box-none"
-        style={{
-          position: 'absolute',
-          top: insets.top,
-          left: 0,
-          right: 0,
-          height: BAR + space.s,
-          paddingHorizontal: space.l,
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: space.s,
-        }}
-      >
-        {leading ? (
-          <Glass floating interactive radius={radius.full} style={{ width: BAR, height: BAR }}>
-            {leading}
-          </Glass>
-        ) : null}
-        <View pointerEvents="box-none" style={{ flex: 1, alignItems: 'center', minWidth: 0 }}>
-          {named ? (
-            <Pressable
-              accessibilityRole={onTitlePress ? 'button' : undefined}
-              disabled={!onTitlePress}
-              onPress={onTitlePress}
-              style={{ maxWidth: '100%' }}
-            >
-              <Glass floating radius={radius.full}>
-                <View
-                  style={{ minHeight: BAR, justifyContent: 'center', paddingHorizontal: space.l, maxWidth: '100%' }}
-                >
-                  {typeof title === 'string' ? (
-                    <T size={font.control} weight="600" numberOfLines={1}>
-                      {title}
-                    </T>
-                  ) : (
-                    title
-                  )}
-                  {typeof subtitle === 'string' ? (
-                    <T size={font.caption} tone="text2" numberOfLines={1}>
-                      {subtitle}
-                    </T>
-                  ) : (
-                    subtitle
-                  )}
-                </View>
-              </Glass>
-            </Pressable>
-          ) : null}
-        </View>
-        {right && Children.count(right) ? (
-          <Glass floating interactive radius={radius.full} style={{ height: BAR }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', height: BAR }}>{floatingItems(right)}</View>
-          </Glass>
-        ) : null}
-      </View>
-    </View>
-  )
-}
-
 /** How many buttons a header's right side holds, looking through fragments and plain wrappers. */
 function countItems(children: ReactNode): number {
   return Children.toArray(children).reduce<number>((total, child) => {
@@ -601,8 +498,6 @@ export function Header({
   scrolled,
   search = false,
   onTitlePress,
-  floating = false,
-  underlap = false,
 }: {
   title?: ReactNode
   subtitle?: ReactNode
@@ -622,13 +517,6 @@ export function Header({
   search?: boolean
   /** What tapping the title opens, such as a thread's details; otherwise a long title is shown whole. */
   onTitlePress?: () => void
-  /**
-   * No bar: a round Back, the title and the actions float over the screen, which scrolls under them. The screen starts
-   * its content `useFloatingHeaderInset()` down; the header itself takes no room.
-   */
-  floating?: boolean
-  /** A compact native bar that is transparent, so the screen's content scrolls beneath it; the screen insets its own content. */
-  underlap?: boolean
 }) {
   const say = useSay()
   const router = useRouter()
@@ -731,19 +619,6 @@ export function Header({
         </Stack.Toolbar.Button>,
       ]
     })
-  if (floating) {
-    return (
-      <FloatingHeader
-        title={title}
-        subtitle={subtitle}
-        left={left}
-        right={right}
-        back={back}
-        scrolled={scrolled ?? true}
-        onTitlePress={onTitlePress}
-      />
-    )
-  }
   // Keep the native bar and native back button. The title is a leading toolbar item, not UIKit's centered titleView.
   if (!inPane && Platform.OS === 'ios' && align !== 'center' && (!large || subtitle)) {
     // Reserve the window margins, the back button and each trailing button with the spacing UIKit keeps around it; a
@@ -757,27 +632,23 @@ export function Header({
         <Stack.Screen
           options={{
             headerShown: true,
-            headerTransparent: underlap,
+            headerTransparent: false,
             // The tab stacks start their first screen with a large title (`tabRootHeaderOptions`); a compact bar turns it off.
             headerLargeTitle: false,
             // UIKit's own Back stays, so holding it lists the earlier screens; the title it shows there is this one.
             title: label,
             headerBackVisible: back && !modal,
             headerBackButtonDisplayMode: 'minimal',
-            headerStyle: { backgroundColor: underlap ? 'transparent' : headerSurface },
+            headerStyle: { backgroundColor: headerSurface },
             scrollEdgeEffects: scrollEdges,
             headerTintColor: c.text,
             headerShadowVisible: false,
           }}
         />
         <Stack.Header
-          transparent={underlap}
-          style={{
-            backgroundColor: underlap ? 'transparent' : headerSurface,
-            color: c.text,
-            shadowColor: 'transparent',
-          }}
-          largeStyle={{ backgroundColor: underlap ? 'transparent' : headerSurface, shadowColor: 'transparent' }}
+          transparent={false}
+          style={{ backgroundColor: headerSurface, color: c.text, shadowColor: 'transparent' }}
+          largeStyle={{ backgroundColor: headerSurface, shadowColor: 'transparent' }}
         />
         {/* The title is drawn as the leading item below; an empty title view keeps UIKit from centering it again. */}
         <Stack.Title asChild>
@@ -845,7 +716,7 @@ export function Header({
                   onPress={onTitlePress}
                   style={{ alignItems: 'flex-start', maxWidth: 260 }}
                 >
-                  <T size={font.heading} weight="600" numberOfLines={1}>
+                  <T size={font.control} weight="600" numberOfLines={2} style={{ lineHeight: 16 }}>
                     {title}
                   </T>
                   {typeof subtitle === 'string' ? (
@@ -883,7 +754,7 @@ export function Header({
   }
   if (!inPane && Platform.OS === 'ios') {
     // iOS 26 large titles require a transparent native bar; their scroll view supplies the native edge treatment.
-    const barOver = !!large || scrollEdge || underlap
+    const barOver = !!large || scrollEdge
     // Centered between the round Back and the trailing buttons, so each extra button narrows the title.
     const centeredWidth = Math.max(96, Math.min(280, width - 2 * (BAR + 24) - Math.max(0, countItems(right) - 1) * 52))
     const background =
@@ -974,7 +845,7 @@ export function Header({
       />
     ) : null)
   return (
-    <View style={{ paddingTop: insets.top + space.s, paddingBottom: space.s }}>
+    <View style={{ paddingTop: insets.top + space.s, paddingBottom: space.s, backgroundColor: headerSurface }}>
       {inPane ? <Stack.Screen options={{ headerShown: false }} /> : null}
       <View
         style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.l, gap: space.s }}
@@ -984,10 +855,15 @@ export function Header({
           accessibilityRole={onTitlePress ? 'button' : undefined}
           disabled={!onTitlePress}
           onPress={onTitlePress}
-          style={{ flex: 1, paddingHorizontal: leading ? 2 : space.xs, justifyContent: 'center' }}
+          style={{ flex: 1, minWidth: 0, paddingHorizontal: leading ? 2 : space.xs, justifyContent: 'center' }}
         >
           {typeof title === 'string' ? (
-            <T size={font.heading} weight="600" numberOfLines={1}>
+            <T
+              size={subtitle ? font.control : font.heading}
+              weight="600"
+              numberOfLines={subtitle ? 2 : 1}
+              style={subtitle ? { lineHeight: 16 } : undefined}
+            >
               {title}
             </T>
           ) : (

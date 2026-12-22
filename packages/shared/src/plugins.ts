@@ -6,6 +6,7 @@
 import type { PluginOrigin } from './pluginOrigin'
 import { z } from 'zod'
 import type { AgentProvider } from './types'
+import type { PluginUse } from './pluginUse'
 
 /** Ramu's index. Its commits are signed with Akalstack's key, which ships in Ramu. */
 export const RAMU_PLUGIN_INDEX = 'https://github.com/akalstack/ramu-plugins'
@@ -580,7 +581,20 @@ export interface PluginReview {
   /** Every script its skills bring, to read before installing; `text` is null for a binary or very long one. */
   scripts: { skill: string; path: string; text: string | null }[]
   /** Set when this adds a plugin Claude Code installed to Ramu's other providers. */
-  claudeCode?: { providers: AgentProvider[]; claudeOnly: string[] }
+  claudeCode?: {
+    providers: AgentProvider[]
+    claudeOnly: string[]
+    /** The `claude plugin` commands that will run for chosen Claude logins. */
+    commands?: string[]
+    /** Claude login ids that already have this plugin installed. */
+    installedAccounts?: string[]
+    /** True when reviewing a marketplace offer not yet installed in Claude Code. */
+    offer?: boolean
+    /** Counts of parts read from the plugin folder, so each provider row can say what it gets. */
+    counts?: { skills: number; mcp: number }
+  }
+  /** True when the host accepts a `PluginUse` choice on confirm. Absent on older hosts. */
+  useChoice?: true
 }
 
 /** A plugin installed on this host. */
@@ -594,6 +608,12 @@ export interface InstalledPlugin {
   enabled: boolean
   /** Projects it is turned off in; it applies to every other project. */
   disabledProjects: string[]
+  /** Providers, logins and projects that get this plugin. Absent on older hosts. */
+  use?: PluginUse
+  /** True when the host supports editing `use`. Absent on older hosts. */
+  useChoice?: true
+  /** Why the plugin turned itself off, such as removed logins leaving nobody. */
+  disabledReason?: string
   autoUpdate: boolean
   source: { location: string; commit: string | null; signedBy: string | null }
   /** The plugin's id in Claude Code when it was added from there for other providers; absent on older hosts. */
@@ -620,12 +640,6 @@ export interface PluginOwner {
   name: string
   trust: PluginTrust
 }
-
-/** Whether an installed plugin applies in a project (null is a thread with no project, which follows the plugin). */
-export const pluginAppliesIn = (
-  plugin: Pick<InstalledPlugin, 'enabled' | 'disabledProjects'>,
-  projectId: string | null,
-) => plugin.enabled && (projectId === null || !plugin.disabledProjects.includes(projectId))
 
 /**
  * The plugins a project's files suggest, from the file names its root holds. Each plugin names its own signals in its

@@ -183,7 +183,6 @@ type Api = {
   activateView(taskId: string, viewId: string): void
   closeView(taskId: string, viewId: string): void
   taskUi: Record<string, { views: ViewDescriptor[]; activeViewId: string | null } | undefined>
-  ui: { launcher?: boolean }
 }
 
 /** The shared Agents tab of the conversation, if open. */
@@ -194,9 +193,9 @@ export function agentsTab(ws: Pick<Api, 'taskUi'>, taskId: string, sessionId: st
 }
 
 /** Whether the conversation's shared Agents tab is currently on screen. */
-export function agentsTabShowing(ws: Pick<Api, 'taskUi' | 'ui'>, taskId: string, sessionId: string): boolean {
+export function agentsTabShowing(ws: Pick<Api, 'taskUi'>, taskId: string, sessionId: string): boolean {
   const tab = agentsTab(ws, taskId, sessionId)
-  return !!tab && ws.taskUi[taskId]?.activeViewId === tab.id && !ws.ui.launcher
+  return !!tab && ws.taskUi[taskId]?.activeViewId === tab.id
 }
 
 /**
@@ -230,7 +229,7 @@ export function openAgentsTab(
 /** Toggle Agents tab: closes it while it is on screen, otherwise opens or focuses it on the list. */
 export function toggleAgentsTab(ws: Api, taskId: string, sessionId: string) {
   const tab = agentsTab(ws, taskId, sessionId)
-  if (tab && ws.taskUi[taskId]?.activeViewId === tab.id && !ws.ui.launcher) ws.closeView(taskId, tab.id)
+  if (tab && ws.taskUi[taskId]?.activeViewId === tab.id) ws.closeView(taskId, tab.id)
   else openAgentsTab(ws, taskId, sessionId, '*')
 }
 

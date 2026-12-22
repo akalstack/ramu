@@ -25,6 +25,9 @@ type Ctx = {
   ws: ReturnType<typeof useWorkspace>
   hostId: string
   taskId: string
+  viewTaskId?: string
+  readOnly?: boolean
+  terminalTitle?: string
   binding: RepositoryBinding
   /** The right-clicked entry, and the whole selection when it is part of a multi-selection. */
   target: DirEntry
@@ -61,6 +64,9 @@ export function explorerMenuEntries({
   ws,
   hostId,
   taskId,
+  viewTaskId = taskId,
+  readOnly = false,
+  terminalTitle,
   binding,
   target,
   targets,
@@ -155,7 +161,7 @@ export function explorerMenuEntries({
             </>
           ),
           keys: KEYS.delete,
-          disabled: busy,
+          disabled: busy || readOnly,
           danger: true,
           onSelect: () => deletePicked(target),
         },
@@ -171,7 +177,7 @@ export function explorerMenuEntries({
                     {t('New file…')}
                   </>
                 ),
-                disabled: busy,
+                disabled: busy || readOnly,
                 onSelect: () => begin({ type: 'create', parent: target.path, kind: 'file' }),
               },
               {
@@ -182,7 +188,7 @@ export function explorerMenuEntries({
                     {t('New folder…')}
                   </>
                 ),
-                disabled: busy,
+                disabled: busy || readOnly,
                 onSelect: () => begin({ type: 'create', parent: target.path, kind: 'dir' }),
               },
               {
@@ -194,7 +200,12 @@ export function explorerMenuEntries({
                     {binding.folderOnly ? 'folder' : t('repository')}
                   </>
                 ),
-                onSelect: () => ws.openView(taskId, { kind: 'terminal', repoId: binding.repoId }),
+                onSelect: () =>
+                  ws.openView(viewTaskId, {
+                    kind: 'terminal',
+                    repoId: binding.repoId,
+                    ...(viewTaskId !== taskId ? { taskId, title: terminalTitle ?? binding.repoName } : {}),
+                  }),
               },
             ]
           : [
@@ -206,7 +217,14 @@ export function explorerMenuEntries({
                     {t('Open file')}
                   </>
                 ),
-                onSelect: () => ws.openView(taskId, { kind: 'file', repoId: binding.repoId, path: target.path }),
+                onSelect: () =>
+                  ws.openView(viewTaskId, {
+                    kind: 'file',
+                    repoId: binding.repoId,
+                    path: target.path,
+                    ...(viewTaskId !== taskId ? { taskId } : {}),
+                    ...(readOnly ? { readOnly: true } : {}),
+                  }),
               },
             ]),
         { key: 'separator-edit', separator: true as const },

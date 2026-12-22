@@ -97,12 +97,40 @@ export function ViewerAction({
   )
 }
 
+/** Shared look for buttons inside a viewer's floating bottom toolbar. */
+export const VIEWER_TOOL_CLASS =
+  'ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover'
+
+/** Floating bottom-centre capsule toolbar shared by the image canvas and multi-attachment previews. */
+export function ViewerToolbar({
+  label,
+  className,
+  children,
+}: {
+  label: string
+  className?: string
+  children: ReactNode
+}) {
+  return (
+    <div
+      role="toolbar"
+      aria-label={label}
+      data-image-chrome
+      className={cn(
+        'absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-(--radius-full) bg-raised p-1 [box-shadow:var(--shadow-float)]',
+        className,
+      )}
+    >
+      {children}
+    </div>
+  )
+}
+
 /**
- * The round arrow at either side of a viewer that steps to the one before or after, solid and lifted by its shadow so it
- * reads over light and dark pictures. It has no border: the button's clear one would leave a gap inside the shadow's
- * ring, which read as two rings.
+ * Previous or next button inside the viewer's bottom toolbar. Stays visible and disabled at the ends so the toolbar
+ * width does not shift as you step through items.
  */
-export function ViewerStep({
+export function ViewerNavButton({
   direction,
   label,
   disabled,
@@ -115,18 +143,16 @@ export function ViewerStep({
 }) {
   return (
     <Button
-      data-image-chrome
       variant="ghost"
-      className={cn(
-        'absolute top-1/2 size-[30px] min-h-[30px] -translate-y-1/2 rounded-(--radius-full) border-0 bg-raised p-0 text-foreground shadow-(--shadow-float) transition-[opacity,background-color] hover:bg-[color-mix(in_srgb,var(--raised),var(--text)_8%)] hover:text-foreground disabled:pointer-events-none disabled:opacity-0 [&_svg]:size-4',
-        direction < 0 ? 'left-3' : 'right-3',
-      )}
+      size="icon-sm"
+      round
+      className={VIEWER_TOOL_CLASS}
       aria-label={label}
       title={label}
       disabled={disabled}
       onClick={onClick}
     >
-      {direction < 0 ? <ChevronLeft /> : <ChevronRight />}
+      {direction < 0 ? <ChevronLeft size={15} /> : <ChevronRight size={15} />}
     </Button>
   )
 }

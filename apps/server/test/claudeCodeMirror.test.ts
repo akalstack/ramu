@@ -436,6 +436,7 @@ describe('where a Claude Code plugin comes from', () => {
     const handlers = registerPluginHandlers({
       host: { canAdministerIntegrations: () => true, send: () => {} },
       loadPreferences: () => ({}),
+      providers: { statusOf: async () => ({ installed: true, signIn: { default: { signedIn: true } } }) },
       plugins: service.plugins,
     } as unknown as Parameters<RegisterHandlers>[0])
     const run = <T>(method: string, ...args: unknown[]) =>
