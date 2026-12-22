@@ -1,8 +1,6 @@
-/* The home page. One flat field of Ramu's violet at each end and plain dark between them. Nothing sits in a card: only
+/* The home page. Dark from top to bottom; Ramu's violet belongs to the drawings, not to backgrounds. Nothing sits in a card: only
    the app's window and the phone have a frame, because they are things. */
 .home {
-  --field: #5f4bdb;
-  --on-field: #e9e5ff;
   --max: 1240px;
   --display: var(--brand);
   --sans: var(--brand);
@@ -26,29 +24,10 @@
   padding-inline: var(--pad);
 }
 
-/* The header sits on the field, then takes the page's dark once the field scrolls away. */
 .home .nav {
-  background: var(--field);
+  background: #0e0e10;
   border: 0;
   backdrop-filter: none;
-}
-@supports (animation-timeline: scroll()) {
-  .home .nav {
-    /* Through a variable, because the build folds a plain timeline into the shorthand, which browsers then refuse. */
-    --timeline: scroll();
-    animation: leave-field 1ms linear both;
-    animation-timeline: var(--timeline);
-    animation-range: 640px 800px;
-  }
-}
-@keyframes leave-field {
-  to {
-    background: #0e0e10;
-  }
-}
-/* The mark's own violet would vanish on the field. */
-.home .nav .brand circle {
-  fill: #cbc4ff;
 }
 .home .nav-links,
 .home .nav-links a {
@@ -62,8 +41,7 @@
 .field {
   position: relative;
   overflow: hidden;
-  background: var(--field);
-  color: var(--on-field);
+  color: var(--soft);
 }
 .field a:not(.light) {
   color: #fff;
@@ -229,8 +207,8 @@
 .home .closing {
   margin-top: clamp(120px, 16vw, 220px);
   padding-block: clamp(72px, 9vw, 130px) clamp(56px, 6vw, 88px);
+  background: #16132a;
 }
-.closing .lead,
 .closing h3 {
   color: #fff;
 }
@@ -247,7 +225,7 @@
 .ways code {
   padding: 3px 7px;
   border-radius: 6px;
-  background: #4a38bd;
+  background: #2a2450;
   color: #fff;
   font-size: 13px;
   overflow-wrap: anywhere;
@@ -282,7 +260,7 @@
   .hero .stems {
     right: -90px;
     width: 340px;
-    opacity: 0.55;
+    opacity: 0.3;
   }
 }
 @media (max-width: 760px) {
