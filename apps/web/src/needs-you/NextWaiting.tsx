@@ -3,7 +3,7 @@ import { isHostRow } from '@ramu/shared/needsYou'
 import {
   NEEDS_YOU_ORDER,
   nextWaiting,
-  nextWaitingPhrase,
+  nextWaitingCompactPhrase,
   waitingThreads,
   type NeedsYouPlace,
   type WaitingThread,
@@ -11,7 +11,7 @@ import {
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { Button } from '@/components/desktop-button'
 import { ArrowRight } from '@/icons'
-import { formatKeys } from '../commands'
+import { formatKeys, NEXT_NEEDS_YOU_KEYS, useShortcutOverrides } from '../shortcutOverrides'
 import { t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
 import { useHostSelection } from '../workspace/HostSelection'
@@ -19,23 +19,59 @@ import type { useNeedsYouItems } from './useNeedsYouItems'
 
 type Items = ReturnType<typeof useNeedsYouItems>
 
-/** The threads Needs you's items are about, each with its place; items no thread opens for are left out. */
+/** The threads Needs you's items are about, each with its place, wait time and title; host-only items are left out. */
 function waitingEntries(items: Items): (WaitingThread & { place: NeedsYouPlace })[] {
+  const titles = new Map(
+    items.hosts.flatMap(({ id, data }) => (data?.tasks ?? []).map((task) => [`${id}:${task.id}`, task.title] as const)),
+  )
   const rows = NEEDS_YOU_ORDER.flatMap((place) =>
     items.groups[place].flatMap((row) =>
-      isHostRow(row) ? [] : [{ host: row.chat.computerId, taskId: row.chat.taskId, place }],
+      isHostRow(row)
+        ? []
+        : [
+            {
+              host: row.chat.computerId,
+              taskId: row.chat.taskId,
+              place,
+              title: titles.get(`${row.chat.computerId}:${row.chat.taskId}`),
+              waitingSince: row.chat.lastActiveAt,
+            },
+          ],
     ),
   )
   const notices = (place: NeedsYouPlace, list: Items['reminders']) =>
-    list.flatMap(({ host, notice }) => (notice.taskId ? [{ host, taskId: notice.taskId, place }] : []))
+    list.flatMap(({ host, notice }) =>
+      notice.taskId
+        ? [
+            {
+              host,
+              taskId: notice.taskId,
+              place,
+              title: titles.get(`${host}:${notice.taskId}`) ?? notice.title,
+              waitingSince: notice.at,
+            },
+          ]
+        : [],
+    )
   const chats = new Set(
     items.hosts.flatMap(({ id, data }) => (data?.tasks ?? []).filter(isConversation).map((task) => `${id}:${task.id}`)),
   )
   return [
     ...rows,
-    ...items.held.map(({ host, held }) => ({ host, taskId: held.taskId, place: 'held' as const })),
+    ...items.held.map(({ host, held }) => ({
+      host,
+      taskId: held.taskId,
+      place: 'held' as const,
+      title: titles.get(`${host}:${held.taskId}`) ?? held.title,
+      waitingSince: held.at,
+    })),
     ...notices('reminders', items.reminders),
   ].map((entry) => ({ ...entry, chat: chats.has(`${entry.host}:${entry.taskId}`) }))
+}
+
+/** The waiting threads across hosts in Needs you order (oldest waiting first within each group). */
+export function waitingOrderFromItems(items: Items): WaitingThread[] {
+  return waitingThreads(waitingEntries(items))
 }
 
 const OrderCtx = createContext<readonly WaitingThread[]>([])
@@ -44,15 +80,27 @@ const sameOrder = (a: readonly WaitingThread[], b: readonly WaitingThread[]) =>
   a.length === b.length &&
   a.every(
     (entry, index) =>
-      entry.host === b[index]?.host && entry.taskId === b[index]?.taskId && entry.chat === b[index]?.chat,
+      entry.host === b[index]?.host &&
+      entry.taskId === b[index]?.taskId &&
+      entry.chat === b[index]?.chat &&
+      entry.title === b[index]?.title &&
+      entry.waitingSince === b[index]?.waitingSince,
   )
 
 /**
  * The threads waiting on the person, from the shell's one read of Needs you, for every thread's Next waiting. The value
  * changes only when the order does, so a thread does not redraw each time the shell does.
  */
-export function WaitingThreadsProvider({ items, children }: { items: Items; children: ReactNode }) {
-  const order = waitingThreads(waitingEntries(items))
+export function WaitingThreadsProvider({
+  items,
+  order: precomputed,
+  children,
+}: {
+  items: Items
+  order?: readonly WaitingThread[]
+  children: ReactNode
+}) {
+  const order = precomputed ?? waitingOrderFromItems(items)
   const shared = useRef(order)
   if (!sameOrder(shared.current, order)) shared.current = order
   return <OrderCtx.Provider value={shared.current}>{children}</OrderCtx.Provider>
@@ -60,14 +108,15 @@ export function WaitingThreadsProvider({ items, children }: { items: Items; chil
 
 /**
  * The step from the thread on screen to the next thread that waits on the person, across hosts, in Needs you's order:
- * whether this one still waits, how many others do (and how many of those are chats), whether the next one is a chat,
- * and `go` to open it (null when nothing else waits).
+ * whether this one still waits, how many others do (and how many of those are chats), the next waiting thread, and
+ * `go` to open it (null when nothing else waits).
  */
 export function useNextWaiting(taskId: string | null | undefined): {
   waits: boolean
   others: number
   chats: number
   nextIsChat: boolean
+  next: WaitingThread | null
   go: (() => void) | null
 } {
   const order = useContext(OrderCtx)
@@ -85,13 +134,13 @@ export function useNextWaiting(taskId: string | null | undefined): {
     others,
     chats,
     nextIsChat: !!next?.chat,
+    next,
     go: next ? () => select(next.host, { kind: 'task', taskId: next.taskId }) : null,
   }
 }
 
 /**
- * ⌘Enter's handler in a thread's message box: send, then open the next thread that waits on the person. None while
- * nothing else waits, so ⌘Enter just sends.
+ * Composer handler: send, then open the next thread that waits on the person. None while nothing else waits.
  */
 export function sendThenNext<Context>(
   go: (() => void) | null,
@@ -105,30 +154,42 @@ export function sendThenNext<Context>(
 }
 
 /**
- * In a thread's header, once the thread on screen no longer waits on the person and others do: open the next one,
- * saying how many wait.
+ * Floating pill just above the composer (right side) when at least one other thread needs you. Floats in the same
+ * zero-height slot as ScrollToLatestButton so showing or hiding it never shifts layout or collides with trays, banners
+ * or the scroll-to-latest button.
  */
-export function NextWaitingButton({ taskId }: { taskId: string }) {
+export function NextWaitingPill({ taskId }: { taskId: string }) {
   useLanguage()
-  const { waits, others, chats, nextIsChat, go } = useNextWaiting(taskId)
-  if (waits || !go) return null
-  const label = nextWaitingPhrase(others, chats)
-  const keys = { 0: formatKeys('mod+enter') }
+  const { others, next, go } = useNextWaiting(taskId)
+  const [overrides] = useShortcutOverrides()
+  if (!go || !next || others <= 0) return null
+  const label = nextWaitingCompactPhrase(others)
+  const keys = 'task.nextNeedsYou' in overrides ? overrides['task.nextNeedsYou'] : NEXT_NEEDS_YOU_KEYS
+  const formattedKeys = keys ? formatKeys(keys) : null
+  const tooltip = next.title
+    ? formattedKeys
+      ? t('Next: {0} ({1})', { 0: next.title, 1: formattedKeys })
+      : t('Next: {0}', { 0: next.title })
+    : formattedKeys
+      ? t('Go to next thread that needs you ({0})', { 0: formattedKeys })
+      : t('Go to next thread that needs you')
   return (
     <Button
-      variant="ghost"
+      variant="secondary"
       size="xs"
       round
-      className="h-(--action-size) flex-none [-webkit-app-region:no-drag]"
-      title={
-        nextIsChat
-          ? t('Open the next chat that needs you. {0} in the message box sends, then moves on.', keys)
-          : t('Open the next thread that needs you. {0} in the message box sends, then moves on.', keys)
-      }
-      onClick={go}
+      data-next-waiting=""
+      title={tooltip}
+      aria-label={next.title ? `${t(label.text, label.values)} — ${next.title}` : t(label.text, label.values)}
+      onClick={(event) => {
+        event.currentTarget.blur()
+        go()
+      }}
+      className="pointer-events-auto absolute inset-e-0 bottom-2 h-[30px] max-w-full [[data-scroll-to-latest-slot]:has([data-active='true'])_&]:max-w-[calc(50%-23px)] gap-1.5 rounded-full border border-(--line-2) px-2.5 text-caption font-medium [background:var(--float-bg)] [-webkit-backdrop-filter:var(--float-blur)] [backdrop-filter:var(--float-blur)] text-foreground [&:hover:not(:disabled)]:[background:linear-gradient(var(--hover),var(--hover)),var(--float-bg)] hover:text-foreground active:translate-y-0 transition-[background-color,opacity,transform] duration-(--enter-duration) ease-(--ease)"
     >
-      {t(label.text, label.values)}
-      <ArrowRight data-icon="inline-end" />
+      <span className="size-1.5 flex-none rounded-full bg-need" aria-hidden="true" />
+      <span className="min-w-0 truncate tabular-nums">{t(label.text, label.values)}</span>
+      <ArrowRight size={13} className="flex-none text-muted-foreground" aria-hidden="true" />
     </Button>
   )
 }

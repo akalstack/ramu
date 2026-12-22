@@ -110,33 +110,53 @@ export interface WaitingThread {
   taskId: string
   /** It is a chat (`isConversation`), so what leads to it calls it one. */
   chat?: boolean
+  /** The thread's title, when known, for hover tooltips. */
+  title?: string
+  /** When the thread started waiting (ms since epoch), so oldest waiting goes first within a group. */
+  waitingSince?: number
 }
 
 const threadKey = (thread: WaitingThread) => `${thread.host}:${thread.taskId}`
 
 /**
  * The threads Needs you's items are about, in the order Needs you draws them (Decide, Failed, Ready for review,
- * each in Needs you's one order) and each once under its most urgent item. `items` are in their order within a
- * place; an item no thread can be opened for (a host's memory) is left out by the caller.
+ * each in Needs you's one order) and each once under its most urgent item. Within a place, oldest waiting goes first
+ * when `waitingSince` is supplied; an item no thread can be opened for (a host's memory) is left out by the caller.
  */
 export function waitingThreads(items: readonly (WaitingThread & { place: NeedsYouPlace })[]): WaitingThread[] {
   const rank = (place: NeedsYouPlace) =>
     TRIAGE_ORDER.indexOf(TRIAGE_OF_PLACE[place]) * NEEDS_YOU_ORDER.length + NEEDS_YOU_ORDER.indexOf(place)
   const seen = new Set<string>()
   return [...items]
-    .sort((a, b) => rank(a.place) - rank(b.place))
-    .flatMap(({ host, taskId, chat }) => {
+    .sort((a, b) => {
+      const byPlace = rank(a.place) - rank(b.place)
+      if (byPlace !== 0) return byPlace
+      if (a.waitingSince !== undefined && b.waitingSince !== undefined && a.waitingSince !== b.waitingSince) {
+        return a.waitingSince - b.waitingSince
+      }
+      return 0
+    })
+    .flatMap(({ host, taskId, chat, title, waitingSince }) => {
       const key = threadKey({ host, taskId })
       if (seen.has(key)) return []
       seen.add(key)
-      return [{ host, taskId, ...(chat ? { chat } : {}) }]
+      return [
+        {
+          host,
+          taskId,
+          ...(chat ? { chat } : {}),
+          ...(title ? { title } : {}),
+          ...(waitingSince !== undefined ? { waitingSince } : {}),
+        },
+      ]
     })
 }
 
 /**
  * The step from the thread on screen to the next one that waits on the person: whether the one on screen still waits,
- * how many others do (and how many of those are chats), and which of them comes next. Next is the one after it in Waiting's order, or, once it was dealt
- * with, the one that moved up into its place (`lastIndex`, where it was last seen in `order`).
+ * how many others do (and how many of those are chats), and which of them comes next. Next skips the current thread
+ * and wraps back to the first waiting thread after the end, or, once the current thread was dealt with, picks the one
+ * that moved up into its place (`lastIndex`, where it was last seen in `order`).
  */
 export function nextWaiting(
   order: readonly WaitingThread[],
@@ -146,7 +166,7 @@ export function nextWaiting(
   const key = current ? threadKey(current) : null
   const at = key === null ? -1 : order.findIndex((thread) => threadKey(thread) === key)
   const others = order.filter((_, index) => index !== at)
-  const id = adjacentItem(others.map(threadKey), key, 1, at >= 0 ? at : lastIndex)
+  const id = adjacentItem(others.map(threadKey), key, 1, at >= 0 ? at : lastIndex, { wrap: true })
   return {
     waits: at >= 0,
     others: others.length,
@@ -155,7 +175,7 @@ export function nextWaiting(
   }
 }
 
-/** What Next says: how many others wait on the person, named threads, chats or both, as they are. */
+/** What Next says on mobile: how many others wait on the person, named threads, chats or both, as they are. */
 export function nextWaitingPhrase(others: number, chats: number): { text: string; values?: Record<string, number> } {
   if (chats === 0)
     return others === 1
@@ -166,4 +186,9 @@ export function nextWaitingPhrase(others: number, chats: number): { text: string
       ? { text: 'Next: 1 chat needs you' }
       : { text: 'Next: {0} chats need you', values: { 0: others } }
   return { text: 'Next: {0} chats and threads need you', values: { 0: others } }
+}
+
+/** Compact pill label on desktop: how many other threads need you ("1 needs you · Next", "2 need you · Next"). */
+export function nextWaitingCompactPhrase(others: number): { text: string; values?: Record<string, number> } {
+  return others === 1 ? { text: '1 needs you · Next' } : { text: '{0} need you · Next', values: { 0: others } }
 }

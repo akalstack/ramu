@@ -13,6 +13,12 @@ export const SHORTCUT_OVERRIDES_KEY = 'ramu.shortcuts'
 /** Review changes: the shown thread's, or in a chat those of the threads it started. */
 export const REVIEW_KEYS = 'mod+d'
 
+/** Jump to the next thread that needs you, skipping the current one. */
+export const NEXT_NEEDS_YOU_KEYS = 'mod+alt+n'
+
+/** Send the composer's message and jump to the next thread that needs you. */
+export const SEND_AND_NEXT_KEYS = 'mod+shift+enter'
+
 /** A key string as this keyboard labels it, such as ⌘D or Ctrl+D. */
 export function formatKeys(keys: string): string {
   const sym: Record<string, string> = navigator.userAgent.includes('Mac')

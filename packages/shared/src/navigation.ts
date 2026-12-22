@@ -7,11 +7,15 @@ export function adjacentItem(
   current: string | null,
   delta: 1 | -1,
   lastIndex: number | null = null,
+  options?: { wrap?: boolean },
 ): string | null {
   if (!ids.length) return null
+  const wrap = options?.wrap ?? false
+  const atIndex = (index: number) =>
+    wrap ? ((index % ids.length) + ids.length) % ids.length : Math.min(Math.max(index, 0), ids.length - 1)
   const at = current === null ? -1 : ids.indexOf(current)
-  if (at >= 0) return ids[Math.min(Math.max(at + delta, 0), ids.length - 1)] ?? null
+  if (at >= 0) return ids[atIndex(at + delta)] ?? null
   if (lastIndex === null) return ids[delta === 1 ? 0 : ids.length - 1] ?? null
   const next = delta === 1 ? lastIndex : lastIndex - 1
-  return ids[Math.min(Math.max(next, 0), ids.length - 1)] ?? null
+  return ids[atIndex(next)] ?? null
 }

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement, type ComponentProps } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -7,81 +8,160 @@ import { NEEDS_YOU_ORDER, type NeedsYouPlace } from '@ramu/shared/needsYouOrder'
 const state = vi.hoisted(() => ({
   buttons: [] as ComponentProps<'button'>[],
   select: vi.fn(),
+  overrides: {} as Record<string, string | null>,
 }))
 vi.mock('../src/i18n', () => ({
   useLanguage() {},
   t: (text: string, values: Record<string, unknown> = {}) =>
     text.replace(/\{(\w+)\}/g, (_all, key: string) => String(values[key])),
 }))
-vi.mock('../src/commands', () => ({ formatKeys: () => '⌘↩' }))
+vi.mock('../src/shortcutOverrides', () => ({
+  NEXT_NEEDS_YOU_KEYS: 'mod+alt+n',
+  formatKeys: (keys: string) => (keys === 'mod+alt+n' ? '⌥⌘N' : keys),
+  useShortcutOverrides: () => [state.overrides, () => {}],
+}))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'mac' }) }))
 vi.mock('../src/workspace/HostSelection', () => ({ useHostSelection: () => ({ select: state.select }) }))
 vi.mock('@/components/desktop-button', () => ({
-  Button: ({ variant: _v, size: _s, ...props }: ComponentProps<'button'> & { variant?: string; size?: string }) => {
+  Button: ({
+    variant: _v,
+    size: _s,
+    round: _r,
+    ...props
+  }: ComponentProps<'button'> & { variant?: string; size?: string; round?: boolean }) => {
     state.buttons.push(props)
     return createElement('button', props)
   },
 }))
 
-const { NextWaitingButton, WaitingThreadsProvider, sendThenNext } = await import('../src/needs-you/NextWaiting')
+const { NextWaitingPill, WaitingThreadsProvider, sendThenNext, waitingOrderFromItems } =
+  await import('../src/needs-you/NextWaiting')
 
 type Items = ComponentProps<typeof WaitingThreadsProvider>['items']
 
-const question = (host: string, taskId: string) =>
-  ({ kind: 'blocker', chat: { computerId: host, taskId }, blocker: { kind: 'question' } }) as unknown as BriefRow
-const failure = (host: string, taskId: string) =>
-  ({ kind: 'failure', chat: { computerId: host, taskId } }) as unknown as BriefRow
+const question = (host: string, taskId: string, lastActiveAt = 100) =>
+  ({
+    kind: 'blocker',
+    chat: { computerId: host, taskId, lastActiveAt },
+    blocker: { kind: 'question' },
+  }) as unknown as BriefRow
+const failure = (host: string, taskId: string, lastActiveAt = 100) =>
+  ({ kind: 'failure', chat: { computerId: host, taskId, lastActiveAt } }) as unknown as BriefRow
 
 /** Needs you's items as the shell reads them: thread rows by place and threads cleanup held. */
-const items = (rows: Partial<Record<NeedsYouPlace, BriefRow[]>>, held: { host: string; taskId: string }[] = []) =>
+const items = (
+  rows: Partial<Record<NeedsYouPlace, BriefRow[]>>,
+  held: { host: string; taskId: string; title?: string; at?: number }[] = [],
+  tasks: Record<string, { id: string; title: string; projectId?: string; channel?: { id: string } }[]> = {},
+) =>
   ({
     groups: Object.fromEntries(NEEDS_YOU_ORDER.map((place) => [place, rows[place] ?? []])),
-    held: held.map(({ host, taskId }) => ({ host, held: { taskId } })),
+    held: held.map(({ host, taskId, title, at = 100 }) => ({ host, held: { taskId, title, at } })),
     reminders: [],
-    hosts: [{ id: 'mac', data: { tasks: [{ id: 'trip', projectId: 'no-project', channel: { id: 'ramu-chat' } }] } }],
+    hosts: [
+      {
+        id: 'mac',
+        data: {
+          tasks: tasks.mac ?? [
+            { id: 'trip', title: 'Plan trip', projectId: 'no-project', channel: { id: 'ramu-chat' } },
+            { id: 'broke', title: 'Fix CI failure', projectId: 'p' },
+            { id: 'ask', title: 'Review API schema', projectId: 'p' },
+            { id: 'other', title: 'Update billing copy', projectId: 'p' },
+            { id: 'held', title: 'Cleanup branch', projectId: 'p' },
+          ],
+        },
+      },
+      {
+        id: 'studio',
+        data: {
+          tasks: tasks.studio ?? [{ id: 'ask', title: 'Remote studio question', projectId: 'p' }],
+        },
+      },
+    ],
     model: { quiet: [] },
   }) as unknown as Items
 
 const render = (shown: Items, taskId: string) =>
   renderToStaticMarkup(
-    createElement(WaitingThreadsProvider, { items: shown, children: createElement(NextWaitingButton, { taskId }) }),
+    createElement(WaitingThreadsProvider, { items: shown, children: createElement(NextWaitingPill, { taskId }) }),
   )
 
 beforeEach(() => {
   state.buttons = []
+  state.overrides = {}
   vi.clearAllMocks()
 })
 
-it('offers the next waiting thread, with how many others wait, once the thread on screen no longer waits', () => {
-  const shown = items({ failed: [failure('mac', 'broke')], questions: [question('studio', 'ask')] }, [
-    { host: 'mac', taskId: 'held' },
-  ])
+it('shows compact count, next thread title on hover, and opens oldest waiting first across hosts', () => {
+  const shown = items(
+    {
+      failed: [failure('mac', 'broke', 50)],
+      questions: [question('mac', 'other', 300), question('studio', 'ask', 100)],
+    },
+    [{ host: 'mac', taskId: 'held', at: 200 }],
+  )
   const html = render(shown, 'answered')
-  expect(html).toContain('Next: 3 threads need you')
-  expect(html).toContain('⌘↩')
-  // Decide before Failed, across hosts: the question on the other host comes first.
-  state.buttons[0]!.onClick!({} as never)
+  expect(html).toContain('4 need you · Next')
+  expect(state.buttons[0]!.title).toBe('Next: Remote studio question (⌥⌘N)')
+  // Decide before Failed, and oldest waiting first within questions: studio:ask (100) before mac:other (300).
+  const blur = vi.fn()
+  state.buttons[0]!.onClick!({ currentTarget: { blur } } as never)
+  expect(blur).toHaveBeenCalled()
   expect(state.select).toHaveBeenCalledWith('studio', { kind: 'task', taskId: 'ask' })
 })
 
-it('stays hidden while the thread on screen still waits, and when nothing else does', () => {
-  expect(render(items({ questions: [question('mac', 'ask'), question('mac', 'other')] }), 'ask')).toBe('')
-  expect(render(items({ questions: [question('mac', 'ask')] }), 'answered').length).toBeGreaterThan(0)
+it('skips the current thread and hides only when no other thread needs you', () => {
+  // Two threads waiting, currently viewing one of them -> shows 1 other and opens the other.
+  const two = items({ questions: [question('mac', 'ask', 100), question('mac', 'other', 200)] })
+  const html = render(two, 'ask')
+  expect(html).toContain('1 needs you · Next')
+  expect(state.buttons[0]!.title).toBe('Next: Update billing copy (⌥⌘N)')
+  state.buttons[0]!.onClick!({ currentTarget: { blur() {} } } as never)
+  expect(state.select).toHaveBeenCalledWith('mac', { kind: 'task', taskId: 'other' })
+
+  // Only the current thread needs you -> hidden.
+  expect(render(items({ questions: [question('mac', 'ask')] }), 'ask')).toBe('')
+  // Nothing needs you -> hidden.
   expect(render(items({}), 'answered')).toBe('')
-  // The same thread on another host is another thread.
-  expect(render(items({ questions: [question('studio', 'ask')] }), 'ask')).toContain('Next: 1 thread needs you')
+  // The same taskId on another host is another thread.
+  expect(render(items({ questions: [question('studio', 'ask')] }), 'ask')).toContain('1 needs you · Next')
 })
 
-it('calls a waiting chat a chat, in its label and its tooltip', () => {
-  const html = render(items({ questions: [question('mac', 'trip')] }), 'answered')
-  expect(html).toContain('Next: 1 chat needs you')
-  expect(html).toContain('Open the next chat that needs you.')
-  expect(render(items({ questions: [question('mac', 'trip'), question('mac', 'ask')] }), 'answered')).toContain(
-    'Next: 2 chats and threads need you',
-  )
+it('respects custom shortcut overrides in the tooltip', () => {
+  state.overrides = { 'task.nextNeedsYou': null }
+  render(items({ questions: [question('mac', 'ask')] }), 'answered')
+  expect(state.buttons[0]!.title).toBe('Next: Review API schema')
 })
 
-it('sends with ⌘Enter, then moves on; with nothing else waiting it leaves ⌘Enter to plain send', async () => {
+it('orders waitingOrderFromItems oldest waiting first within a place', () => {
+  const shown = items({
+    questions: [question('mac', 'other', 500), question('mac', 'ask', 100), question('studio', 'ask', 250)],
+  })
+  expect(waitingOrderFromItems(shown).map((entry) => `${entry.host}:${entry.taskId}`)).toEqual([
+    'mac:ask',
+    'studio:ask',
+    'mac:other',
+  ])
+})
+
+it('floats above the composer stack without shifting layout or colliding with ScrollToLatestButton', () => {
+  const view = readFileSync(new URL('../src/views/AgentView.tsx', import.meta.url), 'utf8')
+  const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
+  const pill = readFileSync(new URL('../src/needs-you/NextWaiting.tsx', import.meta.url), 'utf8')
+
+  expect(app).not.toContain('NextWaitingButton')
+  const slotIndex = view.indexOf('data-scroll-to-latest-slot=""')
+  const pillIndex = view.indexOf('<NextWaitingPill', slotIndex)
+  const stackIndex = view.indexOf('<ComposerStack>', slotIndex)
+  expect(slotIndex).toBeGreaterThan(-1)
+  expect(pillIndex).toBeGreaterThan(slotIndex)
+  expect(pillIndex).toBeLessThan(stackIndex)
+  // Right-aligned, matching floating height, and shrinks clear of the centered scroll button when active.
+  expect(pill).toContain('inset-e-0 bottom-2 h-[30px]')
+  expect(pill).toContain("[[data-scroll-to-latest-slot]:has([data-active='true'])_&]:max-w-[calc(50%-23px)]")
+})
+
+it('sends and then moves on; with nothing else waiting returns undefined', async () => {
   const calls: string[] = []
   const go = () => calls.push('next')
   const handler = sendThenNext(go, async (context: string) => {

@@ -175,7 +175,7 @@ import { useQueuedEdit } from './agent/hooks/useQueuedEdit'
 import { MESSAGE_ACTION_EVENT, type MessageActionDetail } from './agent/components/MessageQuoteActions'
 import { PendingSettingsChange } from './agent/components/PendingSettingsChange'
 import { PendingSubmission } from './agent/components/PendingSubmission'
-import { sendThenNext, useNextWaiting } from '../needs-you/NextWaiting'
+import { NextWaitingPill, sendThenNext, useNextWaiting } from '../needs-you/NextWaiting'
 import {
   placeSubmissions,
   sentId,
@@ -707,7 +707,7 @@ export const AgentView = memo(function AgentView({
   const supportsSteering = !!session
   const action = supportsSteering ? preferences.busyMessageAction : 'queue'
   const opposite = action === 'queue' ? 'steer' : 'queue'
-  // ⌘Enter steers or queues against a busy agent; otherwise it sends, then opens the next thread that needs the person.
+  // ⌘Enter steers or queues against a busy agent; ⌘⇧Enter sends and moves to the next thread that needs you.
   const nextWaiting = useNextWaiting(session && !session.parentId ? session.taskId : null)
   const { pendingSettings, setPendingSettings, changeSettings } = useModelChange({
     sessionId: view.sessionId,
@@ -1754,7 +1754,9 @@ export const AgentView = memo(function AgentView({
                     ref={setScrollButtonSlot}
                     data-scroll-to-latest-slot=""
                     className="pointer-events-none! relative mx-auto h-0 w-full max-w-(--chat-column-width)"
-                  />
+                  >
+                    {session && !session.parentId && <NextWaitingPill taskId={session.taskId} />}
+                  </div>
                   <ComposerStack>
                     <ComputerGrantDialog state={computerActivity} />
                     <ConfirmStopDialog
@@ -2087,7 +2089,7 @@ export const AgentView = memo(function AgentView({
                               ? undefined
                               : busyAgent && supportsSteering && !hostOffline
                                 ? (context) => send(opposite, context)
-                                : sendThenNext(nextWaiting.go, (context: FileContext[]) => send(action, context))
+                                : undefined
                           }
                           alternateDisabled={!session}
                           alternateLabel={
@@ -2095,8 +2097,14 @@ export const AgentView = memo(function AgentView({
                               ? opposite === 'queue'
                                 ? 'Queue'
                                 : 'Steer'
-                              : 'Send and open the next waiting thread'
+                              : undefined
                           }
+                          onSendAndNext={
+                            queuedEdit.edit
+                              ? undefined
+                              : sendThenNext(nextWaiting.go, (context: FileContext[]) => send(action, context))
+                          }
+                          sendAndNextLabel="Send and go to next thread that needs you"
                           placeholder={
                             !session
                               ? translate('You can write once the conversation loads')
