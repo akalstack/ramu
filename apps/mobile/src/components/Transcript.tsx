@@ -7,7 +7,6 @@ import { ramuMessageShown } from '@ramu/shared/chat/ramuMessages'
 import { inlineMedia } from '@ramu/shared/chat/agentContent'
 import { changedLogin, sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
 import { toolOutput } from '@ramu/shared/chat/toolLog'
-import { keepsOpen, OpenMemory } from '@ramu/shared/chat/openFolds'
 import { openKeysOf } from '../runtime/openFolds'
 import { parseToolPicture } from '@ramu/shared/chat/toolPictures'
 import { copyText, openLink } from '../runtime/feedback'
@@ -76,7 +75,6 @@ import {
   MessageCircleDashed,
   MessageSquareShare,
   GitPullRequest,
-  ChevronRight,
   FileDiff,
   CircleCheck,
   Globe,
@@ -139,7 +137,8 @@ import {
 import { elicitationAnswers, elicitationOutcome, secretFields, secretOutcome } from '@ramu/shared/chat/resolvedRequests'
 import type { ApprovalFact } from '@ramu/shared/types'
 import { FactChip, RequestCard, RequestCode, RequestDetails } from './RequestCard'
-import { ResolvedBox, ResolvedPart, ResolvedRow } from './ResolvedRow'
+import { ResolvedBox, ResolvedPart } from './ResolvedDetail'
+import { RowAction, RowActions, rowPreview, RowText, TranscriptRow } from './TranscriptRow'
 import { pickFolder } from '../runtime/folderPick'
 import { TEXT_SCALE, control, font, radius, space, useTheme } from '../theme'
 import { phoneProse } from '../runtime/prose'
@@ -186,18 +185,10 @@ import {
   tap,
   type Icon,
 } from './ui'
-import { TouchRow } from './TouchRow'
 import type { ElicitationField } from '@ramu/shared/types'
 import { ActivityText, Arrive, Collapse, Disclosure } from './Motion'
-import {
-  CardAction,
-  CardActions,
-  CardBody,
-  CardHeader,
-  IncomingCard,
-  TranscriptCard,
-  isLongMessage,
-} from './TranscriptCard'
+import { IncomingMessage } from './IncomingMessage'
+import { OpenRows, openRowsOf, useKeptOpen, useRememberedOpen } from './openRows'
 import { StartedThreadsCard, ThreadQuestionRow, ThreadReports, type ThreadQuestionItem } from './StartedThreads'
 import { messageSender, senderLabel } from '@ramu/shared/chat/messageSender'
 import { Glow } from './Glow'
@@ -271,45 +262,6 @@ export const CancelPendingSettings = createContext<() => void>(() => {})
  * where it can't, so rows don't offer it.
  */
 const BackgroundTool = createContext<((toolUseId: string) => Promise<void>) | undefined>(undefined)
-
-/**
- * Which rows of each chat the reader opened or closed, for as long as the app runs. A row leaves the list once it
- * scrolls far enough away, and a call becomes a group when the next one joins it, so state kept in the row alone was
- * lost and the row closed again.
- */
-const openRowsByChat = new Map<string, OpenMemory>()
-const OpenRows = createContext<OpenMemory | null>(null)
-
-/** The disclosures open in a chat, which the chat screen folds and opens as its turns move on and Find leads in. */
-export function openRowsOf(chatId: string) {
-  let rows = openRowsByChat.get(chatId)
-  if (!rows) openRowsByChat.set(chatId, (rows = new OpenMemory()))
-  return rows
-}
-
-const silent = () => () => {}
-
-function useRememberedOpen(key: string): [boolean, (open: boolean | ((open: boolean) => boolean)) => void] {
-  const memory = useContext(OpenRows)
-  const [local, setLocal] = useState(false)
-  const read = () => memory?.get(key)
-  const remembered = useSyncExternalStore(memory ? memory.subscribe : silent, read, read)
-  const setOpen = useCallback(
-    (next: boolean | ((open: boolean) => boolean)) => {
-      if (!memory) return setLocal(next)
-      memory.set(key, typeof next === 'function' ? next(memory.get(key) ?? false) : next)
-    },
-    [key, memory],
-  )
-  return [memory ? (remembered ?? false) : local, setOpen]
-}
-
-/** Whether a fold Ramu closes by itself stays open for something the person opened inside it (see `keepsOpen`). */
-function useKeptOpen(own: string, inside: readonly string[]) {
-  const memory = useContext(OpenRows)
-  const kept = () => keepsOpen(memory, own, inside)
-  return useSyncExternalStore(memory ? memory.subscribe : silent, kept, kept)
-}
 
 const NO_KEYS: readonly string[] = []
 
@@ -1021,42 +973,39 @@ function ErrorCard({ message, last, chat, repeats }: { message: string; last: bo
     chat.executionState !== 'starting' &&
     store.isOnline(chat.computerId) &&
     store.computers?.find((host) => host.id === chat.computerId)?.access !== 'viewer'
+  const { first, more } = rowPreview(message)
   return (
     <MessageActions text={message} from="assistant">
-      <View accessibilityRole="alert">
-        <TranscriptCard label={say(title)}>
-          <CardHeader
-            icon={<CircleAlert size={16} color={c.bad} />}
-            title={say(title)}
-            trailing={<RepeatCount count={repeats} />}
-          />
-          <CardBody>
-            {/* Drawn by the Markdown view so its words select with the same native menu as any reply. */}
-            <View style={{ paddingLeft: 16 + space.s }}>
-              <Markdown text={message} density="compact" muted />
-            </View>
-          </CardBody>
-          {canRetry ? (
-            <CardActions align="end">
-              <CardAction
-                label={say('Try again')}
-                icon={RotateCcw}
-                primary
-                onPress={() => {
-                  if (retrying.current) return
-                  retrying.current = true
-                  void store
-                    .invoke(chat.computerId, 'agent.submit', chat.sessionId!, RESUME_PROMPT, 'steer', [], [])
-                    .catch((error) => showError(error instanceof Error ? error.message : String(error)))
-                    .finally(() => {
-                      retrying.current = false
-                    })
-                }}
-              />
-            </CardActions>
-          ) : null}
-        </TranscriptCard>
-      </View>
+      <TranscriptRow
+        label={say(title)}
+        alert
+        icon={<CircleAlert size={16} color={c.bad} />}
+        title={say(title)}
+        aside={repeats && repeats > 1 ? <RepeatCount count={repeats} /> : undefined}
+        ongoing
+        line={{ text: first, tone: 'bad', preview: true }}
+        actions={
+          canRetry ? (
+            <RowAction
+              label={say('Try again')}
+              primary
+              onPress={() => {
+                if (retrying.current) return
+                retrying.current = true
+                void store
+                  .invoke(chat.computerId, 'agent.submit', chat.sessionId!, RESUME_PROMPT, 'steer', [], [])
+                  .catch((error) => showError(error instanceof Error ? error.message : String(error)))
+                  .finally(() => {
+                    retrying.current = false
+                  })
+              }}
+            />
+          ) : null
+        }
+      >
+        {/* Drawn by the Markdown view so its words select with the same native menu as any reply. */}
+        {more ? <Markdown text={message} density="compact" muted /> : null}
+      </TranscriptRow>
     </MessageActions>
   )
 }
@@ -1267,7 +1216,6 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
   }
 }
 
-/** Threads this thread's agent started, as on the desktop: one row each, opening that thread. */
 /** The agent's drafted review or replies are checked and sent from the pull request, which this row opens. */
 function ReviewDraftCard({ item, chat }: { item: Extract<TranscriptItem, { kind: 'review-draft' }>; chat: Chat }) {
   const say = useSay()
@@ -1277,21 +1225,18 @@ function ReviewDraftCard({ item, chat }: { item: Extract<TranscriptItem, { kind:
     item.drafts === 'review'
       ? say('Drafted a review of #{0}', { '0': item.number })
       : say('Drafted replies on #{0}', { '0': item.number })
+  const open = () =>
+    router.push({ pathname: '/chat/[id]/pull-request', params: { id: chat.id, repoId: item.repoId, url: item.url } })
   return (
-    <TranscriptCard label={title}>
-      <CardHeader
-        icon={<GitPullRequest size={16} color={c.text2} />}
-        title={title}
-        meta={say('Open the pull request to check and send it')}
-        trailing={<ChevronRight size={16} color={c.text2} />}
-        onPress={() => {
-          router.push({
-            pathname: '/chat/[id]/pull-request',
-            params: { id: chat.id, repoId: item.repoId, url: item.url },
-          })
-        }}
-      />
-    </TranscriptCard>
+    <TranscriptRow
+      label={title}
+      icon={<GitPullRequest size={16} color={c.text2} />}
+      title={title}
+      note={say('Open the pull request to check and send it')}
+      ongoing
+      onPress={open}
+      actions={<RowAction label={say('Open')} onPress={open} />}
+    />
   )
 }
 
@@ -1357,7 +1302,7 @@ function MessageCard({
     ),
   )
   return (
-    <IncomingCard
+    <IncomingMessage
       label={label}
       icon={
         provider ? (
@@ -1368,7 +1313,6 @@ function MessageCard({
           <Icon size={14} color={c.text2} />
         )
       }
-      sender={label}
       meta={
         thread?.host
           ? say('on {0}', { '0': thread.host })
@@ -1377,10 +1321,8 @@ function MessageCard({
             : undefined
       }
       at={at}
-      onPress={go}
-      hint={go ? say('Open thread') : undefined}
-      body={detail ? <Markdown text={detail} density="compact" /> : undefined}
-      more={isLongMessage(detail) ? 'long' : undefined}
+      onOpen={go}
+      text={detail}
     />
   )
 }
@@ -1417,22 +1359,14 @@ function ThreadNoteRow({ event, chat }: { event: ThreadNoteEvent; chat: Chat }) 
       .catch((error: unknown) => showError(error instanceof Error ? error.message : String(error), { again: true }))
       .finally(() => setBusy(false))
   }
+  const words = say(note.text, note.values)
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: WORK_ROW }}>
-      {provider ? (
-        <View accessible accessibilityLabel={providerNames[provider]}>
-          <ProviderIcon provider={provider} size={14} />
-        </View>
-      ) : (
-        <Icon size={14} color={c.text2} />
-      )}
-      <T size={font.caption} tone="text2" numberOfLines={2} style={{ flex: 1, minWidth: 0 }}>
-        {say(note.text, note.values)}
-      </T>
-      {note.undoable ? (
-        <Button kind="secondary" size="sm" title={say('Undo')} disabled={busy || viewer} onPress={undo} />
-      ) : null}
-    </View>
+    <TranscriptRow
+      label={words}
+      icon={provider ? <ProviderIcon provider={provider} size={14} /> : <Icon size={14} color={c.text2} />}
+      title={words}
+      actions={note.undoable ? <RowAction label={say('Undo')} busy={busy || viewer} onPress={undo} /> : null}
+    />
   )
 }
 
@@ -1538,7 +1472,7 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
         : [say(ACCESS_LABELS[next.access])]
     ).join(' · ')
     change = (
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
         {modelChanged ? (
           <>
             {model(before!)}
@@ -1564,86 +1498,65 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
       </View>
     )
   }
+  const detail = item.detail ? (item.detailIsCopy ? say(item.detail) : item.detail) : ''
+  const { first, more } = rowPreview(detail)
+  const moves = loginChange && newestSettingsNote(chat.items) === item.id
+  const decides = item.held && item.settings && chat.sessionId
   return (
-    <View
-      // One element for the screen reader, unless it holds buttons, which that would hide from it.
-      accessible={!undo && !item.pending && !item.held && !loginChange}
-      accessibilityRole="text"
-      style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, marginVertical: space.s }}
-    >
-      <View style={{ flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: c.line2 }} />
-      <View style={{ maxWidth: '88%', alignItems: 'center', gap: 2 }}>
-        {change ?? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s }}>
-            {Icon ? <Icon size={13} color={item.failed ? c.bad : c.text2} style={{ flexShrink: 0 }} /> : null}
-            <T
-              size={font.caption}
-              tone={item.failed ? 'bad' : 'text2'}
-              numberOfLines={2}
-              style={{ textAlign: 'center', flexShrink: 1 }}
-            >
-              {title}
-            </T>
-            <RepeatCount count={item.repeats} />
-          </View>
-        )}
-        {item.detail ? (
-          <T size={font.caption} tone="text3" style={{ textAlign: 'center' }}>
-            {item.detailIsCopy ? say(item.detail) : item.detail}
-          </T>
-        ) : null}
-        {item.pending ? (
-          <Button
-            kind="link"
-            size="sm"
-            title={say('Cancel')}
-            accessibilityLabel={say('Cancel the model change')}
-            onPress={() => {
-              cancelPending()
-            }}
-            style={{ marginTop: 2 }}
-          />
-        ) : null}
-        {item.held && item.settings && chat.sessionId ? (
-          <View
-            style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.l, marginTop: 2 }}
-          >
-            <Button
-              kind="link"
-              size="sm"
-              title={say('Change now and stop them')}
-              disabled={undoing}
-              onPress={() => configure(item.settings!, 'now')}
-            />
-            {item.previous ? (
-              <Button
-                kind="link"
-                size="sm"
-                title={say('Cancel')}
-                accessibilityLabel={say('Cancel the model change')}
-                disabled={undoing}
-                onPress={() => configure(item.previous!)}
-              />
-            ) : null}
-          </View>
-        ) : null}
-        {loginChange && newestSettingsNote(chat.items) === item.id ? (
-          <EarlierLoginMove chat={chat} settings={loginChange} at={item.chosen?.at} />
-        ) : null}
-        {undo ? (
-          <Button
-            kind="link"
-            size="sm"
-            title={undoing ? say('Switching back…') : say('Switch back')}
-            accessibilityLabel={item.previous ? say('Switch back to {0}', { 0: backTo(item.previous) }) : undefined}
-            disabled={undoing}
+    <TranscriptRow
+      label={item.settings ? `${title}: ${label(item.settings)}` : title}
+      icon={
+        item.settings ? (
+          <Settings2 size={14} color={c.text2} />
+        ) : Icon ? (
+          <Icon size={14} color={item.failed ? c.bad : c.text2} />
+        ) : undefined
+      }
+      title={change ?? title}
+      titleLines={2}
+      aside={item.repeats && item.repeats > 1 ? <RepeatCount count={item.repeats} /> : undefined}
+      ongoing={!!item.failed || !!item.pending || !!item.held}
+      line={first ? { text: first, tone: 'muted', preview: true } : undefined}
+      memoryKey={`note:${item.id}`}
+      actions={
+        item.pending ? (
+          <RowAction label={say('Cancel')} spoken={say('Cancel the model change')} onPress={() => cancelPending()} />
+        ) : undo ? (
+          <RowAction
+            label={undoing ? say('Switching back…') : say('Switch back')}
+            spoken={say('Switch back to {0}', { 0: backTo(item.previous!) })}
+            busy={undoing}
             onPress={undo}
-            style={{ marginTop: 2 }}
           />
-        ) : null}
-      </View>
-      <View style={{ flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: c.line2 }} />
-    </View>
+        ) : null
+      }
+      below={
+        decides || moves ? (
+          <>
+            {decides ? (
+              <RowActions>
+                <RowAction
+                  label={say('Change now and stop them')}
+                  busy={undoing}
+                  onPress={() => configure(item.settings!, 'now')}
+                />
+                {item.previous ? (
+                  <RowAction
+                    label={say('Cancel')}
+                    spoken={say('Cancel the model change')}
+                    busy={undoing}
+                    onPress={() => configure(item.previous!)}
+                  />
+                ) : null}
+              </RowActions>
+            ) : null}
+            {moves ? <EarlierLoginMove chat={chat} settings={loginChange} at={item.chosen?.at} /> : null}
+          </>
+        ) : undefined
+      }
+    >
+      {more ? <RowText>{detail}</RowText> : null}
+    </TranscriptRow>
   )
 }
 
@@ -2185,29 +2098,73 @@ function ToolGroup({
 
 function PlanCard({ item }: { item: Extract<TranscriptItem, { kind: 'plan' }> }) {
   const { c } = useTheme()
-  const language = useAppLanguage()
-  const [open, setOpen] = useState(true)
+  const say = useSay()
+  const done = planDone(item.entries)
+  const all = item.entries.length
   return (
-    <View style={{ gap: space.s }}>
-      <TouchRow
-        height={32}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        onPress={() => {
-          tap()
-          setOpen((value) => !value)
-        }}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}
+    <TranscriptRow
+      label={`${say('Plan')}, ${done}/${all}`}
+      icon={<ListChecks size={14} color={c.text2} />}
+      state={{ text: `${done}/${all}`, tone: done === all ? 'good' : 'accent' }}
+      title={say('Plan')}
+      ongoing={done < all}
+      memoryKey={`plan:${item.id}`}
+      startsOpen
+    >
+      <PlanSteps entries={item.entries} />
+    </TranscriptRow>
+  )
+}
+
+/**
+ * A quiet link beside a work row's line: muted underlined words with no fill or border, and a faint rounded fill only
+ * while pressed. The press area is padded out to 44pt without making the row taller. A press that takes a moment
+ * (`busyLabel`) says so in the same place until it answers.
+ */
+function QuietLink({
+  label,
+  busyLabel,
+  hint,
+  onPress,
+}: {
+  label: string
+  busyLabel?: string
+  hint?: string
+  onPress: () => void | Promise<void>
+}) {
+  const { c } = useTheme()
+  const [busy, setBusy] = useState(false)
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={hint}
+      accessibilityState={{ busy }}
+      disabled={busy}
+      hitSlop={{ top: 14, bottom: 14, left: 10, right: 10 }}
+      onPress={() => {
+        tap()
+        if (!busyLabel) return void onPress()
+        setBusy(true)
+        void Promise.resolve(onPress()).finally(() => setBusy(false))
+      }}
+      style={({ pressed }) => ({
+        flexShrink: 0,
+        paddingHorizontal: 6,
+        paddingVertical: 1,
+        borderRadius: radius.s,
+        backgroundColor: pressed ? c.pressed : undefined,
+      })}
+    >
+      <T
+        size={font.caption}
+        tone="text2"
+        numberOfLines={1}
+        style={busy ? undefined : { textDecorationLine: 'underline' }}
       >
-        <T weight="600" size={font.control} style={{ flex: 1 }}>
-          {translate(language, 'Plan')} · {planDone(item.entries)}/{item.entries.length}
-        </T>
-        <Disclosure open={open} color={c.text2} />
-      </TouchRow>
-      <Collapse open={open}>
-        <PlanSteps entries={item.entries} />
-      </Collapse>
-    </View>
+        {busy && busyLabel ? busyLabel : label}
+      </T>
+    </Pressable>
   )
 }
 
@@ -2378,7 +2335,7 @@ function ToolRow({
             onPress={() => background(item.id)}
           />
         ) : null}
-        {goalTool && openGoal ? <GoalLink onPress={openGoal} /> : null}
+        {goalTool && openGoal ? <QuietLink label={say('Goal')} onPress={openGoal} /> : null}
       </View>
       {open ? null : failed ? (
         <ToolRefusal output={item.detail} />
@@ -2522,7 +2479,6 @@ function AnsweredNote({ requestId, body }: { requestId: string; body: string }) 
 function QuestionHistory({ item, chatId }: { item: QuestionItem; chatId: string }) {
   const { c } = useTheme()
   const say = useSay()
-  const [open, setOpen] = useRememberedOpen(`question:${item.id}`)
   const outcome =
     item.outcome === 'dismissed'
       ? 'Dismissed'
@@ -2535,11 +2491,14 @@ function QuestionHistory({ item, chatId }: { item: QuestionItem; chatId: string 
     item.questions.length === 1 ? say('Asked a question') : say('Asked {0} questions', { 0: item.questions.length })
   const summary = questionPreview(item.questions[0]?.question ?? '')
   return (
-    <ResolvedRow
+    <TranscriptRow
+      label={[count, say(outcome), item.reason, summary].filter(Boolean).join(' · ')}
       icon={<MessageCircleQuestion size={14} color={c.text2} />}
-      label={`${count} · ${say(outcome)}${item.reason ? `: ${item.reason}` : ''}${summary ? ` · ${summary}` : ''}`}
-      open={open}
-      onOpenChange={setOpen}
+      state={{ text: say(outcome), tone: outcome === 'Answered' ? 'good' : 'muted' }}
+      title={summary || count}
+      note={count}
+      line={item.reason ? { text: item.reason, tone: 'muted' } : undefined}
+      memoryKey={`question:${item.id}`}
     >
       <Card style={{ padding: space.m, gap: space.m, backgroundColor: c.fill }}>
         <QuestionFiles chatId={chatId}>
@@ -2552,7 +2511,7 @@ function QuestionHistory({ item, chatId }: { item: QuestionItem; chatId: string 
           ))}
         </QuestionFiles>
       </Card>
-    </ResolvedRow>
+    </TranscriptRow>
   )
 }
 
@@ -2784,7 +2743,6 @@ type QuestionAnswer = ReturnType<typeof useQuestionAnswer>
  */
 function QuestionPrompt({ item, chatId }: { item: QuestionItem; chatId: string }) {
   const say = useSay()
-  const { c } = useTheme()
   const state = useQuestionAnswer(item, chatId)
   const autoKey = `${chatId}:${item.id}`
   const openNow = useOpenQuestion()
@@ -2834,37 +2792,34 @@ function QuestionPrompt({ item, chatId }: { item: QuestionItem; chatId: string }
   const [first, ...rest] = item.questions
   const asked = questionPreview(first?.question ?? '')
   const many = item.questions.length > 1
+  const heading = many ? say('{0} questions for you', { 0: item.questions.length }) : say('Question for you')
   return (
     <>
-      <Card style={{ padding: space.m, gap: space.s, backgroundColor: c.raised2 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-          <MessageCircleQuestion size={14} color={c.need} />
-          <T size={font.caption} weight="600" tone="need" style={{ flex: 1 }}>
-            {many ? say('{0} questions for you', { 0: item.questions.length }) : say('Question for you')}
-          </T>
-        </View>
-        <T size={font.body} numberOfLines={3} style={{ lineHeight: 21 }}>
-          {asked}
-        </T>
-        {rest.length ? (
-          <T size={font.control} tone="text2" numberOfLines={2}>
-            {rest.map((q) => questionPreview(q.question)).join(' · ')}
-          </T>
-        ) : null}
-        <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
-          <Button
-            title={say(state.started ? 'Continue answering' : 'Answer')}
-            accessibilityLabel={`${say(state.started ? 'Continue answering' : 'Answer')}: ${asked}`}
+      <TranscriptRow
+        label={`${asked}, ${heading}`}
+        glyph="needs-you"
+        state={{ text: heading, tone: 'warn' }}
+        title={asked}
+        titleLines={3}
+        ongoing
+        line={
+          rest.length ? { text: rest.map((q) => questionPreview(q.question)).join(' · '), tone: 'muted' } : undefined
+        }
+        onPress={show}
+        actions={
+          <RowAction
+            label={say(state.started ? 'Continue answering' : 'Answer')}
+            spoken={`${say(state.started ? 'Continue answering' : 'Answer')}: ${asked}`}
+            primary
+            tone="need"
             onPress={show}
           />
-        </View>
-      </Card>
+        }
+      />
       <Sheet
         open={open}
         onClose={close}
-        title={
-          many ? say('{0} questions for you', { 0: item.questions.length }) : first?.header || say('Question for you')
-        }
+        title={many ? heading : first?.header || heading}
         scroll={false}
         // Always full height: a question, its choices and a typed answer get the whole screen, not half of it.
         presentation="screen"
@@ -3215,7 +3170,6 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
   const store = useStore()
   const { decide, forgetApproval } = store
   const router = useRouter()
-  const [open, setOpen] = useRememberedOpen(`approval:${item.id}`)
   // A new project's folder: what the host proposed until the person picks another.
   const [parent, setParent] = useState(pickedParents.get(item.id) ?? item.projectLocation?.parent ?? null)
   const stepAside = useContext(StepAside)
@@ -3254,21 +3208,15 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
         ? `${question.replace(/\?$/, '')}: ${view.subject}`
         : view.label
     return (
-      <ResolvedRow
-        icon={allowed ? <Check size={14} color={c.ok} /> : <X size={14} color={denied ? c.bad : c.text2} />}
+      <TranscriptRow
         label={`${say(outcomeInfo.label)} · ${what}`}
-        open={open}
-        onOpenChange={setOpen}
-        action={
+        icon={allowed ? <Check size={14} color={c.ok} /> : <X size={14} color={denied ? c.bad : c.text2} />}
+        state={{ text: say(outcomeInfo.label), tone: allowed ? 'good' : denied ? 'bad' : 'muted' }}
+        title={what}
+        memoryKey={`approval:${item.id}`}
+        actions={
           item.saved ? (
-            <Button
-              kind="link"
-              size="sm"
-              title={say('Forget')}
-              onPress={() => {
-                forgetApproval(chatId, item.id, item.saved!)
-              }}
-            />
+            <RowAction label={say('Forget')} onPress={() => forgetApproval(chatId, item.id, item.saved!)} />
           ) : null
         }
       >
@@ -3287,7 +3235,7 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
           outcome={resolvedOutcome}
           pattern={item.pattern}
         />
-      </ResolvedRow>
+      </TranscriptRow>
     )
   }
   // Saved approvals and wider grants sit behind one quiet Always allow…, as on the desktop.
@@ -3527,11 +3475,11 @@ function FullAccessWhy({ reason }: { reason?: string }) {
   )
 }
 
+/** What a turn changed, as on the desktop: the file or how many, its lines, and View; several files are listed inside. */
 function ChangesCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: 'changes' }>; chatId: string }) {
   const { c } = useTheme()
   const router = useRouter()
   const language = useAppLanguage()
-  const [expanded, setExpanded] = useState(false)
   const say = (text: string, values?: Record<string, string | number>) => translate(language, text, values)
   const open = (file?: { id: string; reviewId: string }) => {
     router.push({
@@ -3541,69 +3489,36 @@ function ChangesCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: '
   }
   const single = item.files.length === 1
   const name = (path: string) => path.split('/').pop() ?? path
-  const visible = expanded ? item.files : item.files.slice(0, 3)
   const stats = (added: number, removed: number) => (
     <T size={font.caption} mono>
       <T size={font.caption} mono tone="ok">{`+${added}`}</T> <T size={font.caption} mono tone="bad">{`−${removed}`}</T>
     </T>
   )
-  // The desktop's end-of-turn card: what changed, its line totals and View changes; several files are listed below.
+  const title = single
+    ? say('Edited {0}', { '0': name(item.files[0]!.path) })
+    : say('Edited {0} files', { '0': item.files.length })
+  const binary = item.files.every((file) => file.binary)
   return (
-    <Card style={{ marginVertical: space.xs }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={say('View changes')}
-        onPress={() => open()}
-        style={({ pressed }) => ({
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: space.s + 2,
-          paddingVertical: space.s,
-          paddingHorizontal: space.m,
-          backgroundColor: pressed ? c.pressed : undefined,
-        })}
-      >
-        <View
-          style={{
-            width: 28,
-            height: 28,
-            borderRadius: radius.s,
-            backgroundColor: c.fill,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          {single ? (
-            <FileIcon path={item.files[0]!.path} size={15} />
-          ) : (
-            <FileDiff size={15} color={c.text2} strokeWidth={1.7} />
-          )}
-        </View>
-        <T size={font.control} weight="500" numberOfLines={1} style={{ flexShrink: 1 }}>
-          {single
-            ? say('Edited {0}', { '0': name(item.files[0]!.path) })
-            : say('Edited {0} files', { '0': item.files.length })}
-        </T>
-        {item.undone ? (
-          <T size={font.caption} tone="text2">
-            {say('Changes undone')}
-          </T>
-        ) : item.files.every((file) => file.binary) ? (
-          <T size={font.caption} tone="text2">
-            {say('Binary')}
-          </T>
+    <TranscriptRow
+      label={title}
+      icon={
+        single ? (
+          <FileIcon path={item.files[0]!.path} size={15} />
         ) : (
-          stats(item.additions, item.deletions)
-        )}
-        <View style={{ flex: 1 }} />
-        <T size={font.caption} weight="600" tone="accent">
-          {say('View')}
-        </T>
-        <ChevronRight size={14} color={c.accent} />
-      </Pressable>
-      {single
-        ? null
-        : visible.map((file) => (
+          <FileDiff size={15} color={c.text2} strokeWidth={1.7} />
+        )
+      }
+      title={title}
+      ongoing={!item.undone}
+      note={item.undone ? say('Changes undone') : binary ? say('Binary') : undefined}
+      aside={item.undone || binary ? undefined : stats(item.additions, item.deletions)}
+      memoryKey={`changes:${item.id}`}
+      onPress={() => open()}
+      actions={<RowAction label={say('View')} spoken={say('View changes')} onPress={() => open()} />}
+    >
+      {single ? null : (
+        <View>
+          {item.files.map((file) => (
             <Pressable
               key={`${file.reviewId}:${file.id}`}
               accessibilityRole="button"
@@ -3613,10 +3528,8 @@ function ChangesCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: '
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: space.s,
-                minHeight: 32,
-                paddingHorizontal: space.m,
-                borderTopWidth: StyleSheet.hairlineWidth,
-                borderTopColor: c.line,
+                minHeight: 36,
+                borderRadius: radius.row,
                 backgroundColor: pressed ? c.pressed : undefined,
               })}
             >
@@ -3633,27 +3546,9 @@ function ChangesCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: '
               )}
             </Pressable>
           ))}
-      {!single && item.files.length > 3 ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => {
-            tap()
-            setExpanded((value) => !value)
-          }}
-          style={{
-            minHeight: 32,
-            justifyContent: 'center',
-            paddingHorizontal: space.m,
-            borderTopWidth: StyleSheet.hairlineWidth,
-            borderTopColor: c.line,
-          }}
-        >
-          <T size={font.control} tone="text2">
-            {expanded ? say('Show fewer files') : say('Show {0} more files', { '0': item.files.length - 3 })}
-          </T>
-        </Pressable>
-      ) : null}
-    </Card>
+        </View>
+      )}
+    </TranscriptRow>
   )
 }
 
@@ -3676,7 +3571,6 @@ function CommandNote({
 }) {
   const { c } = useTheme()
   const say = useSay()
-  const [open, setOpen] = useRememberedOpen(command.id ? `command:${command.id}` : `command-text:${command.text}`)
   const [output, setOutput] = useState(false)
   // Once opened the sheet stays mounted, so it can leave the screen when it closes.
   const outputOpened = useRef(false)
@@ -3689,36 +3583,16 @@ function CommandNote({
         ? say('Command failed')
         : say('Command finished')
   return (
-    <View style={{ gap: space.s }}>
-      <TouchRow
-        height={32}
-        accessibilityRole="button"
-        accessibilityLabel={`${title}: ${commandLine(command.text)}`}
-        accessibilityState={{ expanded: open }}
-        onPress={() => {
-          tap()
-          setOpen((value) => !value)
-        }}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}
+    <>
+      <TranscriptRow
+        label={`${title}: ${commandLine(command.text)}`}
+        icon={<Icon size={14} color={command.state === 'failed' ? c.bad : c.text2} strokeWidth={1.8} />}
+        state={{ text: title, tone: command.state === 'failed' ? 'bad' : 'muted' }}
+        title={commandLine(command.text)}
+        aside={repeats && repeats > 1 ? <RepeatCount count={repeats} /> : undefined}
+        memoryKey={command.id ? `command:${command.id}` : `command-text:${command.text}`}
       >
-        <Icon size={14} color={command.state === 'failed' ? c.bad : c.text2} strokeWidth={1.8} />
-        <T size={font.control} tone={command.state === 'failed' ? 'bad' : 'text2'}>
-          {title}
-        </T>
-        <T size={font.control} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
-          {commandLine(command.text)}
-        </T>
-        {repeats && repeats > 1 ? (
-          <T size={font.caption} tone="text2">
-            {`×${repeats}`}
-          </T>
-        ) : null}
-        <Disclosure open={open} color={c.text2} />
-      </TouchRow>
-      <Collapse open={open}>
-        <View
-          style={{ marginLeft: 14 + space.s, padding: space.s + 2, backgroundColor: c.code, borderRadius: radius.s }}
-        >
+        <View style={{ padding: space.s + 2, backgroundColor: c.code, borderRadius: radius.s }}>
           <T size={font.caption} mono tone="text2" copyable={command.text}>
             {command.text}
           </T>
@@ -3734,7 +3608,7 @@ function CommandNote({
             />
           ) : null}
         </View>
-      </Collapse>
+      </TranscriptRow>
       {command.id && outputOpened.current ? (
         <CommandSheet
           command={{ id: command.id, name: command.text }}
@@ -3743,65 +3617,7 @@ function CommandNote({
           chat={chat}
         />
       ) : null}
-    </View>
-  )
-}
-
-/** The quiet tag on a goal row that opens the thread's goal tray. */
-function GoalLink({ onPress }: { onPress: () => void }) {
-  const say = useSay()
-  return <QuietLink label={say('Goal')} onPress={onPress} />
-}
-
-/**
- * A quiet link beside a work row's line: muted underlined words with no fill or border, and a faint rounded fill only
- * while pressed. The press area is padded out to 44pt without making the row taller. A press that takes a moment
- * (`busyLabel`) says so in the same place until it answers.
- */
-function QuietLink({
-  label,
-  busyLabel,
-  hint,
-  onPress,
-}: {
-  label: string
-  busyLabel?: string
-  hint?: string
-  onPress: () => void | Promise<void>
-}) {
-  const { c } = useTheme()
-  const [busy, setBusy] = useState(false)
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityHint={hint}
-      accessibilityState={{ busy }}
-      disabled={busy}
-      hitSlop={{ top: 14, bottom: 14, left: 10, right: 10 }}
-      onPress={() => {
-        tap()
-        if (!busyLabel) return void onPress()
-        setBusy(true)
-        void Promise.resolve(onPress()).finally(() => setBusy(false))
-      }}
-      style={({ pressed }) => ({
-        flexShrink: 0,
-        paddingHorizontal: 6,
-        paddingVertical: 1,
-        borderRadius: radius.s,
-        backgroundColor: pressed ? c.pressed : undefined,
-      })}
-    >
-      <T
-        size={font.caption}
-        tone="text2"
-        numberOfLines={1}
-        style={busy ? undefined : { textDecorationLine: 'underline' }}
-      >
-        {busy && busyLabel ? busyLabel : label}
-      </T>
-    </Pressable>
+    </>
   )
 }
 
@@ -3809,7 +3625,6 @@ function GoalNote({ item }: { item: Extract<TranscriptItem, { kind: 'note' }> })
   const { c } = useTheme()
   const say = useSay()
   const openGoal = useContext(MessageMenu)?.openGoal
-  const [open, setOpen] = useState(false)
   const type = item.goalNote!
   const warn = type === 'blocked' || type === 'stalled' || type === 'turn-limit'
   const Icon = warn
@@ -3824,77 +3639,36 @@ function GoalNote({ item }: { item: Extract<TranscriptItem, { kind: 'note' }> })
   const color = warn ? c.need : type === 'paused' || type === 'cleared' || type === 'waiting' ? c.text2 : c.accent
   const title = item.titleCopy ? say(item.titleCopy.text, item.titleCopy.values) : say(GOAL_NOTE_LABELS[type])
   return (
-    <View style={{ gap: space.s }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-        <TouchRow
-          height={32}
-          accessibilityRole="button"
-          accessibilityLabel={item.objective ? `${title}: ${item.objective}` : title}
-          accessibilityState={{ expanded: open }}
-          onPress={() => {
-            tap()
-            setOpen((value) => !value)
-          }}
-          style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}
-        >
-          <Icon size={14} color={color} strokeWidth={1.8} />
-          <T size={font.control} tone="text2">
-            {title}
-          </T>
-          <T size={font.control} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
-            {item.objective ?? ''}
-          </T>
-          <Disclosure open={open} color={c.text2} />
-        </TouchRow>
-        {openGoal ? <GoalLink onPress={openGoal} /> : null}
-      </View>
-      <Collapse open={open}>
-        <View style={{ gap: space.s, paddingLeft: 14 + space.s }}>
-          {item.objective ? <ClampedText text={item.objective} /> : null}
-          {item.detail ? <ClampedText text={item.detail} size={font.caption} tone={warn ? 'need' : 'text2'} /> : null}
-        </View>
-      </Collapse>
-    </View>
+    <TranscriptRow
+      label={item.objective ? `${title}: ${item.objective}` : title}
+      icon={<Icon size={14} color={color} strokeWidth={1.8} />}
+      state={{ text: title, tone: warn ? 'warn' : 'muted' }}
+      title={item.objective ?? title}
+      memoryKey={`goal:${item.id}`}
+      actions={openGoal ? <RowAction label={say('Goal')} hint={say('Open goal')} onPress={openGoal} /> : null}
+    >
+      {item.objective ? <ClampedText text={item.objective} /> : null}
+      {item.detail ? <ClampedText text={item.detail} size={font.caption} tone={warn ? 'need' : 'text2'} /> : null}
+    </TranscriptRow>
   )
 }
 
 /** A finished goal, as the desktop shows it: "Goal completed" and its objective on one line, the rest folded below. */
 function GoalDone({ item }: { item: Extract<TranscriptItem, { kind: 'goal' }> }) {
-  const { c } = useTheme()
   const say = useSay()
   const openGoal = useContext(MessageMenu)?.openGoal
-  const [open, setOpen] = useState(false)
   return (
-    <View style={{ gap: space.s }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-        <TouchRow
-          height={32}
-          accessibilityRole="button"
-          accessibilityState={{ expanded: open }}
-          onPress={() => {
-            tap()
-            setOpen((value) => !value)
-          }}
-          style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}
-        >
-          <CircleCheck size={14} color={c.ok} strokeWidth={1.8} />
-          <T size={font.control} tone="text2">
-            {say('Goal completed')}
-          </T>
-          <T size={font.control} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
-            {item.objective}
-          </T>
-          <Disclosure open={open} color={c.text2} />
-        </TouchRow>
-        {openGoal ? <GoalLink onPress={openGoal} /> : null}
-      </View>
-      <Collapse open={open}>
-        <View style={{ gap: space.s, paddingLeft: 14 + space.s }}>
-          <ClampedText text={item.objective} />
-          {item.detail ? <ClampedText text={item.detail} size={font.caption} tone="text2" /> : null}
-        </View>
-      </Collapse>
-    </View>
+    <TranscriptRow
+      label={`${say('Goal completed')}: ${item.objective}`}
+      glyph="done"
+      state={{ text: say('Goal completed'), tone: 'good' }}
+      title={item.objective}
+      memoryKey={`goal:${item.id}`}
+      actions={openGoal ? <RowAction label={say('Goal')} hint={say('Open goal')} onPress={openGoal} /> : null}
+    >
+      <ClampedText text={item.objective} />
+      {item.detail ? <ClampedText text={item.detail} size={font.caption} tone="text2" /> : null}
+    </TranscriptRow>
   )
 }
 
@@ -3906,45 +3680,57 @@ function ElicitationCard({ item, chatId }: { item: Extract<TranscriptItem, { kin
   )
   if (item.outcome) return <ResolvedElicitation item={item} />
   return (
-    <Card style={{ padding: space.m, gap: space.m }}>
-      <T weight="600">{item.request.serverName}</T>
-      <T>{item.request.message}</T>
-      {item.request.mode === 'url' && item.request.url ? (
-        <Button
-          title={say('Open request')}
-          onPress={() => {
-            const url = item.request.url!
-            if (/^https?:\/\//i.test(url)) void openLink(url)
-          }}
-        />
-      ) : null}
-      {item.request.fields.map((f) => (
-        <View key={f.id} style={{ gap: space.s }}>
-          <T>
-            {f.label}
-            {f.required ? ' *' : ''}
-          </T>
-          {f.description ? (
-            <T size={font.caption} tone="text2">
-              {f.description}
-            </T>
+    <TranscriptRow
+      label={`${item.request.serverName}, ${say('Waiting for your input')}`}
+      glyph="needs-you"
+      state={{ text: say('Waiting for your input'), tone: 'warn' }}
+      title={item.request.serverName}
+      ongoing
+      below={
+        <View style={{ gap: space.m }}>
+          <T>{item.request.message}</T>
+          {item.request.mode === 'url' && item.request.url ? (
+            <Button
+              title={say('Open request')}
+              onPress={() => {
+                const url = item.request.url!
+                if (/^https?:\/\//i.test(url)) void openLink(url)
+              }}
+            />
           ) : null}
-          <ElicitationInput
-            field={f}
-            value={answers[f.id] ?? ''}
-            onChange={(v) => setAnswers((old) => ({ ...old, [f.id]: v }))}
-          />
+          {item.request.fields.map((f) => (
+            <View key={f.id} style={{ gap: space.s }}>
+              <T>
+                {f.label}
+                {f.required ? ' *' : ''}
+              </T>
+              {f.description ? (
+                <T size={font.caption} tone="text2">
+                  {f.description}
+                </T>
+              ) : null}
+              <ElicitationInput
+                field={f}
+                value={answers[f.id] ?? ''}
+                onChange={(v) => setAnswers((old) => ({ ...old, [f.id]: v }))}
+              />
+            </View>
+          ))}
+          <View style={{ flexDirection: 'row', gap: space.s }}>
+            <Button
+              kind="secondary"
+              title={say('Decline')}
+              onPress={() => elicitation(chatId, item.id, 'decline', {})}
+            />
+            <Button
+              title={say('Submit')}
+              disabled={item.request.fields.some((f) => f.required && !elicitationAnswered(f, answers[f.id] ?? ''))}
+              onPress={() => elicitation(chatId, item.id, 'accept', answers)}
+            />
+          </View>
         </View>
-      ))}
-      <View style={{ flexDirection: 'row', gap: space.s }}>
-        <Button kind="secondary" title={say('Decline')} onPress={() => elicitation(chatId, item.id, 'decline', {})} />
-        <Button
-          title={say('Submit')}
-          disabled={item.request.fields.some((f) => f.required && !elicitationAnswered(f, answers[f.id] ?? ''))}
-          onPress={() => elicitation(chatId, item.id, 'accept', answers)}
-        />
-      </View>
-    </Card>
+      }
+    />
   )
 }
 
@@ -3961,61 +3747,71 @@ function SecretCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: 's
   const filled = fields.every((_, index) => !!secrets[index]?.trim())
   if (item.outcome) return <ResolvedSecret item={item} />
   return (
-    <Card style={{ padding: space.m, gap: space.m }}>
-      <T weight="600">{item.request.label}</T>
-      <T>{item.request.reason}</T>
-      {[...new Set(fields.flatMap((field) => (field.url ? [field.url] : [])))].map((url) => (
-        <Button
-          key={url}
-          kind="secondary"
-          title={say('Open {0}', { 0: new URL(url).host })}
-          onPress={() => void openLink(url)}
-        />
-      ))}
-      {fields.map((field, index) => (
-        <View key={index} style={{ gap: space.xs }}>
-          {/* With one value the card's title names it; with several each field says which it is. */}
-          {several ? (
-            <T size={font.caption} tone="text2">
-              {field.label}
-            </T>
-          ) : null}
-          <TextField
-            accessibilityLabel={field.label}
-            placeholder={field.placeholder}
-            value={secrets[index] ?? ''}
-            maxLength={64 * 1024}
-            secureTextEntry
-            autoCapitalize="none"
-            autoCorrect={false}
-            textContentType="password"
-            onChangeText={(text) => setSecrets((list) => list.map((entry, i) => (i === index ? text : entry)))}
-          />
+    <TranscriptRow
+      label={`${item.request.label}, ${say('Waiting for your input')}`}
+      glyph="needs-you"
+      state={{ text: say('Waiting for your input'), tone: 'warn' }}
+      title={item.request.label}
+      ongoing
+      below={
+        <View style={{ gap: space.m }}>
+          <T>{item.request.reason}</T>
+          {[...new Set(fields.flatMap((field) => (field.url ? [field.url] : [])))].map((url) => (
+            <Button
+              key={url}
+              kind="secondary"
+              title={say('Open {0}', { 0: new URL(url).host })}
+              onPress={() => void openLink(url)}
+            />
+          ))}
+          {fields.map((field, index) => (
+            <View key={index} style={{ gap: space.xs }}>
+              {/* With one value the card's title names it; with several each field says which it is. */}
+              {several ? (
+                <T size={font.caption} tone="text2">
+                  {field.label}
+                </T>
+              ) : null}
+              <TextField
+                accessibilityLabel={field.label}
+                placeholder={field.placeholder}
+                value={secrets[index] ?? ''}
+                maxLength={64 * 1024}
+                secureTextEntry
+                autoCapitalize="none"
+                autoCorrect={false}
+                textContentType="password"
+                onChangeText={(text) => setSecrets((list) => list.map((entry, i) => (i === index ? text : entry)))}
+              />
+            </View>
+          ))}
+          <T size={font.caption} tone="text2">
+            {say(
+              'The agent gets a private file with the value, never the value itself. The file is deleted after a day.',
+            )}
+          </T>
+          <View style={{ flexDirection: 'row', gap: space.s }}>
+            <Button
+              kind="secondary"
+              title={say('Decline')}
+              onPress={() => answerSecret(chatId, item.id, { type: 'decline' })}
+            />
+            <Button
+              title={several ? say('Save all') : say('Save')}
+              disabled={!filled}
+              onPress={() => {
+                answerSecret(chatId, item.id, {
+                  type: 'save',
+                  secret: secrets[0]!,
+                  ...(several ? { more: secrets.slice(1).map((secret) => ({ secret })) } : {}),
+                })
+                setSecrets(fields.map(() => ''))
+              }}
+            />
+          </View>
         </View>
-      ))}
-      <T size={font.caption} tone="text2">
-        {say('The agent gets a private file with the value, never the value itself. The file is deleted after a day.')}
-      </T>
-      <View style={{ flexDirection: 'row', gap: space.s }}>
-        <Button
-          kind="secondary"
-          title={say('Decline')}
-          onPress={() => answerSecret(chatId, item.id, { type: 'decline' })}
-        />
-        <Button
-          title={several ? say('Save all') : say('Save')}
-          disabled={!filled}
-          onPress={() => {
-            answerSecret(chatId, item.id, {
-              type: 'save',
-              secret: secrets[0]!,
-              ...(several ? { more: secrets.slice(1).map((secret) => ({ secret })) } : {}),
-            })
-            setSecrets(fields.map(() => ''))
-          }}
-        />
-      </View>
-    </Card>
+      }
+    />
   )
 }
 
@@ -4023,15 +3819,16 @@ function SecretCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: 's
 function ResolvedElicitation({ item }: { item: Extract<TranscriptItem, { kind: 'elicitation' }> }) {
   const say = useSay()
   const { c } = useTheme()
-  const [open, setOpen] = useRememberedOpen(`elicitation:${item.id}`)
   const ended = elicitationOutcome(item.outcome)
   const sent = item.outcome === 'answered' ? elicitationAnswers(item.request, item.answers) : []
   return (
-    <ResolvedRow
-      icon={ended.done ? <Check size={14} color={c.ok} /> : <X size={14} color={c.text2} />}
+    <TranscriptRow
       label={`${say(ended.text, ended.values)} · ${item.request.serverName}: ${item.request.message}`}
-      open={open}
-      onOpenChange={setOpen}
+      icon={ended.done ? <Check size={14} color={c.ok} /> : <X size={14} color={c.text2} />}
+      state={{ text: say(ended.text, ended.values), tone: ended.done ? 'good' : 'muted' }}
+      title={item.request.serverName}
+      note={item.request.message}
+      memoryKey={`elicitation:${item.id}`}
     >
       <ResolvedBox>
         <ResolvedPart label={item.request.serverName}>
@@ -4064,7 +3861,7 @@ function ResolvedElicitation({ item }: { item: Extract<TranscriptItem, { kind: '
           </T>
         </ResolvedPart>
       </ResolvedBox>
-    </ResolvedRow>
+    </TranscriptRow>
   )
 }
 
@@ -4072,14 +3869,14 @@ function ResolvedElicitation({ item }: { item: Extract<TranscriptItem, { kind: '
 function ResolvedSecret({ item }: { item: Extract<TranscriptItem, { kind: 'secret' }> }) {
   const say = useSay()
   const { c } = useTheme()
-  const [open, setOpen] = useRememberedOpen(`secret:${item.id}`)
   const ended = secretOutcome(item.request, item.outcome)
   return (
-    <ResolvedRow
-      icon={ended.done ? <KeyRound size={14} color={c.ok} /> : <X size={14} color={c.text2} />}
+    <TranscriptRow
       label={`${say(ended.text, ended.values)} · ${item.request.label}`}
-      open={open}
-      onOpenChange={setOpen}
+      icon={ended.done ? <KeyRound size={14} color={c.ok} /> : <X size={14} color={c.text2} />}
+      state={{ text: say(ended.text, ended.values), tone: ended.done ? 'good' : 'muted' }}
+      title={item.request.label}
+      memoryKey={`secret:${item.id}`}
     >
       <ResolvedBox>
         <ResolvedPart label={say('Reason')}>
@@ -4110,7 +3907,7 @@ function ResolvedSecret({ item }: { item: Extract<TranscriptItem, { kind: 'secre
           </T>
         </ResolvedPart>
       </ResolvedBox>
-    </ResolvedRow>
+    </TranscriptRow>
   )
 }
 
@@ -4237,9 +4034,9 @@ function InteractiveVersionRow({
 }
 
 /**
- * A message Ramu sent the thread by itself (a check failed, a review came, a routine ran), as the desktop's incoming
- * message: "Ramu" or "Routine · <name>", what happened, and the message the agent read one Show more away. A routine's
- * words are the person's own for it, so they show, clamped when long.
+ * A message Ramu sent the thread by itself (a check failed, a review came, a routine ran). A routine's words are the
+ * person's own for it, so they show as an incoming message; anything else is one quiet row saying what happened, which
+ * opens to the instructions the agent read, since they are written for the agent.
  */
 function RamuEventRow({
   from,
@@ -4255,74 +4052,19 @@ function RamuEventRow({
   const detail = from.detail ?? ''
   // Written for the agent: only news the person sees nowhere else shows.
   if (!ramuMessageShown(from)) return null
-  const body = detail ? <Markdown text={detail} density="compact" /> : undefined
   if (sender.kind === 'routine')
-    return (
-      <IncomingCard
-        label={label}
-        icon={<CalendarClock size={14} color={c.text2} />}
-        sender={label}
-        at={at}
-        body={body}
-        more={isLongMessage(detail) ? 'long' : undefined}
-      />
-    )
-  return <RamuNote summary={say(from.title, from.values)} sender={label} detail={detail} />
-}
-
-/**
- * Anything else Ramu sends a thread, as one quiet system line like the compaction divider: what happened, said to the
- * person, with the instructions the agent read behind Details, since they are written for the agent.
- */
-function RamuNote({ summary, sender, detail }: { summary: string; sender: string; detail: string }) {
-  const { c } = useTheme()
-  const say = useSay()
-  const [open, setOpen] = useState(false)
-  const rule = (
-    <View style={{ height: StyleSheet.hairlineWidth, minWidth: space.m, flex: 1, backgroundColor: c.line2 }} />
-  )
+    return <IncomingMessage label={label} icon={<CalendarClock size={14} color={c.text2} />} at={at} text={detail} />
+  const summary = say(from.title, from.values)
   return (
-    <View accessibilityLabel={`${sender}: ${summary}`} style={{ marginVertical: space.s, gap: space.xs }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-        {rule}
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, flexShrink: 1 }}>
-          <BellRing size={13} color={c.text2} />
-          <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
-            {summary}
-          </T>
-          {detail ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ expanded: open }}
-              hitSlop={10}
-              onPress={() => {
-                tap()
-                setOpen((shown) => !shown)
-              }}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: space.xs }}
-            >
-              <T size={font.caption} tone="text2" weight="500">
-                {say('Details')}
-              </T>
-              <ChevronRight size={12} color={c.text2} style={{ transform: [{ rotate: open ? '90deg' : '0deg' }] }} />
-            </Pressable>
-          ) : null}
-        </View>
-        {rule}
-      </View>
-      {open && detail ? (
-        <View
-          style={{
-            borderRadius: radius.m,
-            backgroundColor: c.fill,
-            paddingHorizontal: space.m,
-            paddingVertical: space.s,
-          }}
-        >
-          <Markdown text={detail} density="compact" />
-        </View>
-      ) : null}
-    </View>
+    <TranscriptRow
+      label={`${label}: ${summary}`}
+      icon={<BellRing size={14} color={c.text2} />}
+      title={summary}
+      at={at}
+      memoryKey={at === undefined ? undefined : `ramu:${summary}:${at}`}
+    >
+      {detail ? <Markdown text={detail} density="compact" muted /> : null}
+    </TranscriptRow>
   )
 }
 

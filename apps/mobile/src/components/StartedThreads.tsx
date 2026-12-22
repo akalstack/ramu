@@ -43,8 +43,7 @@ import { Markdown, MarkdownThumbnail } from './Markdown'
 import { ChecksChip } from './PullRequestParts'
 import { ReviewChanges } from './ReviewChanges'
 import { ThreadPlaceLine, useThreadPlace } from './ThreadPlaceLine'
-import { cardTone } from './TranscriptCard'
-import { RowAction, TranscriptRow, TranscriptRowGroup } from './TranscriptRow'
+import { cardTone, RowAction, TranscriptRow, TranscriptRowGroup } from './TranscriptRow'
 import { T, tap } from './ui'
 
 export type ThreadQuestionItem = Extract<TranscriptItem, { kind: 'thread-question' }>

@@ -201,16 +201,23 @@ function WriteRow({
   const open = item.state === 'waiting' || item.state === 'failed'
   const lineComments = item.write.kind === 'review' ? item.write.comments : []
   const merge = item.merge
-  const held = merge?.state === 'waiting'
-  const editor = editing && open && body !== null
+  const merging = merge?.state === 'waiting'
   const rerun = item.rerun
   const rerunLabel = rerun && item.state !== 'dismissed' ? checksRerunLabel(rerun) : null
   const rerunWaits = item.state === 'posted' && rerun?.state === 'waiting'
   const rerunNote = rerun && t(rerun.note.text, rerun.note.values)
+  // Ramu acts on it once the checks get there.
+  const held = merging || rerunWaits
+  const editor = editing && open && body !== null
   const mergeNote = merge && t(merge.note.text, merge.note.values)
-  const heldNote = held ? `${mergeNote} ${t('Ramu merges when the checks pass')}.` : ''
+  const heldNote = merging
+    ? `${mergeNote} ${t('Ramu merges when the checks pass')}.`
+    : rerunWaits
+      ? `${rerunNote} ${t('Keep this computer on until then.')}`
+      : ''
   // Checks that belong to another service are no failure: their row says where to re-run them, quietly.
   const problem = item.error && rerunLabel?.tone !== 'muted' ? (mergeNote ?? rerunNote ?? t(item.error)) : ''
+  const settledNote = !problem && !held && rerunNote
   return (
     <TranscriptRow
       label={words}
@@ -238,36 +245,8 @@ function WriteRow({
       }}
       title={words}
       note={[detail, on].filter(Boolean).join(' · ')}
-      ongoing={open || held || rerunWaits}
-      line={
-        rerunNote && !problem
-          ? {
-              text: (
-                <>
-                  {rerunNote}
-                  {rerunWaits && ` ${t('Keep this computer on until then.')}`}
-                  {rerun?.checks?.map(
-                    ({ name, url }) =>
-                      url && (
-                        <a
-                          key={`${name} ${url}`}
-                          className="ml-2 text-foreground hover:underline"
-                          href={url}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          {t('Open {0}', { '0': name })}
-                        </a>
-                      ),
-                  )}
-                </>
-              ),
-              tone: 'muted',
-            }
-          : held && !problem
-            ? { text: heldNote, tone: 'muted', preview: true }
-            : undefined
-      }
+      ongoing={open || held}
+      line={held && !problem ? { text: heldNote, tone: 'muted', preview: true } : undefined}
       memoryKey={memoryKey}
       startsOpen={open}
       actions={
@@ -291,12 +270,7 @@ function WriteRow({
           )}
           {held && (
             <Button variant="ghost" size="xs" disabled={busy} onClick={onDismiss}>
-              {t('Cancel merge')}
-            </Button>
-          )}
-          {rerunWaits && (
-            <Button variant="ghost" size="xs" disabled={busy} onClick={onDismiss}>
-              {t('Cancel re-run')}
+              {rerunWaits ? t('Cancel re-run') : t('Cancel merge')}
             </Button>
           )}
           {item.state === 'posted' && item.undoable && (
@@ -308,8 +282,27 @@ function WriteRow({
         </>
       }
       below={
-        (problem || editor) && (
+        (problem || editor || settledNote) && (
           <>
+            {settledNote && (
+              <p className="m-0 pb-1 text-caption text-muted-foreground [overflow-wrap:anywhere]">
+                {settledNote}
+                {rerun?.checks?.map(
+                  ({ name, url }) =>
+                    url && (
+                      <a
+                        key={`${name} ${url}`}
+                        className="ml-2 text-foreground hover:underline"
+                        href={url}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {t('Open {0}', { '0': name })}
+                      </a>
+                    ),
+                )}
+              </p>
+            )}
             {problem && <p className="m-0 pb-1 text-caption text-bad [overflow-wrap:anywhere]">{problem}</p>}
             {editor && (
               <Textarea

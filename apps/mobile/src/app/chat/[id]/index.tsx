@@ -130,10 +130,10 @@ import {
   CancelPendingSettings,
   ApprovalsAboveComposer,
   MessageMenuProvider,
-  openRowsOf,
   TranscriptListRow,
   type ItemMeta,
 } from '../../../components/Transcript'
+import { openRowsOf } from '../../../components/openRows'
 import { foldAll, turnFoldStep, type TurnMark } from '@ramu/shared/chat/openFolds'
 import { newestTurn, openKeysOf, turnRows } from '../../../runtime/openFolds'
 import { NextWaitingPill } from '../../../components/NextWaiting'

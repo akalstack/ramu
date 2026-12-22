@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { View } from 'react-native'
 import { Sparkles } from '../icons'
 import type { LearningJob } from '@ramu/shared/types'
 import { readLearningProposal, writesScripts } from '@ramu/shared/learningReviews'
@@ -13,6 +13,7 @@ import { useSay } from '../i18n'
 import { showError, showToast } from '../runtime/toast'
 import { useOpenThread } from './paneContext'
 import { Markdown } from './Markdown'
+import { TranscriptRow } from './TranscriptRow'
 import { Button, SectionLabel, Sheet, T, tap } from './ui'
 import { afterDismissals } from '../runtime/presentation'
 
@@ -262,17 +263,15 @@ export function LearningTurnLine({
     .learning?.jobs.find((entry) => entry.id === jobId)
   const scripts = line.state === 'proposed' && writesScripts(job?.proposal ?? null)
   const actions: Action[] = line.state === 'saved' ? ['undo'] : line.state === 'proposed' ? ['apply', 'dismiss'] : []
+  const words = learningLineText(line, say)
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, marginVertical: space.s }}>
-      <View style={{ flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: c.line2 }} />
-      <View style={{ maxWidth: '78%', alignItems: 'center', gap: 2 }}>
-        <View accessible accessibilityRole="text" style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Sparkles size={12} color={c.text2} />
-          <T size={font.caption} tone={line.state === 'undone' ? 'text3' : 'text2'} style={{ flexShrink: 1 }}>
-            {learningLineText(line, say)}
-          </T>
-        </View>
-        <View style={{ flexDirection: 'row', gap: space.l, marginTop: 2 }}>
+    <TranscriptRow
+      label={words}
+      icon={<Sparkles size={14} color={c.text2} />}
+      title={words}
+      titleLines={2}
+      below={
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.l }}>
           {actions.map((action) => (action === 'apply' && scripts ? null : button(action, jobId)))}
           <LearningDetails
             computerId={computerId}
@@ -280,8 +279,7 @@ export function LearningTurnLine({
             apply={scripts && apply ? () => apply(jobId) : undefined}
           />
         </View>
-      </View>
-      <View style={{ flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: c.line2 }} />
-    </View>
+      }
+    />
   )
 }

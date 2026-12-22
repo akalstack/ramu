@@ -1,4 +1,5 @@
 import { ActionError } from './Screen'
+import { RowAction, RowActions, TranscriptRow } from './TranscriptRow'
 import { offerThreadUndo } from './ChatActions'
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
@@ -525,27 +526,27 @@ export function ContinuedCard({ event, chat }: { event: ContinuedEvent; chat: Ch
       .then(() => offerThreadUndo(store, chat, 'archived'))
       .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)))
   }
+  const words = say('Continued on {0}', { 0: event.host })
   return (
-    <View style={{ gap: space.xs, paddingVertical: space.s }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-        <ArrowUpRight size={14} color={c.text2} />
-        <T size={font.caption} tone="text2" style={{ flex: 1 }}>
-          {say('Continued on {0}', { 0: event.host })}
-        </T>
-      </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
-        <Button
-          size="sm"
-          kind="ghost"
-          title={say('Open')}
-          onPress={() =>
-            router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(target, event.taskId) } })
-          }
-        />
-        <Button size="sm" kind="ghost" title={say('Bring back result')} onPress={() => void bringBack()} />
-        <Button size="sm" kind="ghost" title={say('Archive')} disabled={viewOnly} onPress={archive} />
-      </View>
-      {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
-    </View>
+    <TranscriptRow
+      label={words}
+      icon={<ArrowUpRight size={14} color={c.text2} />}
+      title={words}
+      below={
+        <>
+          <RowActions>
+            <RowAction
+              label={say('Open')}
+              onPress={() =>
+                router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(target, event.taskId) } })
+              }
+            />
+            <RowAction label={say('Bring back result')} onPress={() => void bringBack()} />
+            <RowAction label={say('Archive')} busy={viewOnly} onPress={archive} />
+          </RowActions>
+          {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
+        </>
+      }
+    />
   )
 }
