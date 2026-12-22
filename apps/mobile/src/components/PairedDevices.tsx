@@ -78,13 +78,13 @@ export function PairedDevices({ computerId, name }: { computerId: string; name: 
         {rows.length ? <Divider inset={space.l} /> : null}
         <Row onPress={open}>
           <RowLabel
-            title={access === 'request' ? say('See paired devices') : say('Manage devices')}
+            title={access === 'request' ? say('See paired devices') : say('Manage devices and linked hosts')}
             help={
               access === 'request'
                 ? say('{0} allows this phone once, then you can rename, remove or connect them here.', { 0: name })
                 : !online
                   ? say('Connect to {0} to manage its devices.', { 0: name })
-                  : say('Rename, remove or connect a phone or computer.')
+                  : say('Connect or remove devices, and choose which hosts can start threads here.')
             }
           />
           <ChevronRight size={16} color={c.text2} />

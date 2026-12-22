@@ -1,3 +1,4 @@
+import { HostLinkButton } from './HostLinkButton'
 import { cardTask } from '../runtime/chatSettings'
 import { planDone } from '@ramu/shared/chat/planSteps'
 import { PlanSteps } from './PlanSteps'
@@ -3368,7 +3369,12 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
       actions={
         <>
           {item.hostLink ? (
-            <Button title={say('Continue')} onPress={() => decide(chatId, item.id, 'allow')} />
+            <HostLinkButton
+              name={item.hostLink.name}
+              fromName={item.hostLink.fromName}
+              hostId={chat?.computerId}
+              onLinked={() => decide(chatId, item.id, 'allow')}
+            />
           ) : item.projectLocation ? (
             <Button title={say('Create project')} onPress={createProject} />
           ) : (
@@ -3403,13 +3409,6 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
               )}
             </T>
           ) : null}
-          {item.hostLink ? (
-            <T size={font.caption} tone="text2">
-              {say(
-                'Link it in Ramu on the computer this thread runs on (Settings → Hosts and phones → Linked hosts), then tap Continue.',
-              )}
-            </T>
-          ) : null}
         </>
       }
     >
@@ -3425,7 +3424,7 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
             {summary.removed ? <T size={font.caption} mono tone="bad">{`−${summary.removed}`}</T> : null}
           </View>
         ) : (
-          <T size={font.control} tone="text2" numberOfLines={3}>
+          <T size={font.control} tone="text2" numberOfLines={item.hostLink ? undefined : 3}>
             {plainSummary(summary.text)}
           </T>
         )

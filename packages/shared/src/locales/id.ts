@@ -9103,7 +9103,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'See paired devices': 'Lihat perangkat terpasang',
   '{0} allows this phone once, then you can rename, remove or connect them here.':
     '{0} mengizinkan ponsel ini sekali, lalu kamu bisa mengganti nama, menghapus, atau menghubungkannya di sini.',
-  'Rename, remove or connect a phone or computer.': 'Ganti nama, hapus, atau hubungkan ponsel atau komputer.',
   'Shows a QR code and a one-time code for a phone or computer to pair with {0}.':
     'Menampilkan kode QR dan kode sekali pakai agar ponsel atau komputer bisa dipasangkan dengan {0}.',
   'This phone disconnects at once and must be paired again to reconnect.':
@@ -9185,17 +9184,47 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Follows you to your hosts': 'Ikut kamu ke host-host kamu',
   Linked: 'Tertaut',
   'Not linked': 'Belum tertaut',
+  '1 running thread depends on this link. Turning it off stops its sending host from following it; the thread keeps running where it started.': '1 thread yang berjalan bergantung pada tautan ini. Jika dimatikan, host pengirimnya berhenti mengikutinya; thread tetap berjalan di tempatnya dimulai.',
+  'Agents here can start threads on {0}': 'Agen di sini bisa memulai thread di {0}',
+  'Agents on {0} can start threads here': 'Agen di {0} bisa memulai thread di sini',
+  'Agents on {0} can start threads on {1}': 'Agen di {0} bisa memulai thread di {1}',
+  'Agents on {0} cannot start threads on {1} yet': 'Agen di {0} belum bisa memulai thread di {1}',
+  'Allow Change settings on {0} to change this.': 'Izinkan Ubah pengaturan di {0} untuk mengubah ini.',
+  'Allow Change settings on {0} to manage its linked hosts from here.': 'Izinkan Ubah pengaturan di {0} untuk mengelola host yang ditautkannya dari sini.',
+  'Also let agents on {0} start threads on {1}': 'Izinkan juga agen di {0} memulai thread di {1}',
+  'Asked to be allowed. Answer it on {0}.': 'Meminta izin. Jawab di {0}.',
+  'Change this any time under Settings → Hosts and phones → Linked hosts.': 'Ubah kapan saja di Pengaturan → Host dan ponsel → Host yang ditautkan.',
+  'Choose which hosts can start threads on each other. Outside Full access each start asks you first, and threads never get more access than the receiving host allows.': 'Pilih host mana yang bisa saling memulai thread. Di luar Akses penuh, setiap permulaan bertanya kepadamu dulu, dan thread tidak pernah mendapat akses melebihi yang diizinkan host penerima.',
+  'Connect or remove devices, and choose which hosts can start threads here.': 'Hubungkan atau hapus perangkat, dan pilih host mana yang bisa memulai thread di sini.',
+  'Connect this app to {0} to link this direction.': 'Hubungkan aplikasi ini ke {0} untuk menautkan arah ini.',
+  'Connect to {0} to link it from here.': 'Hubungkan ke {0} untuk menautkannya dari sini.',
+  'Connect to {0} under Settings → Hosts and phones first, then link it.': 'Hubungkan ke {0} dulu di Pengaturan → Host dan ponsel, lalu tautkan.',
+  'Could not link {0}. Make sure both hosts are online, then try again.': 'Tidak bisa menautkan {0}. Pastikan kedua host online, lalu coba lagi.',
+  'Could not save the link in the credential store. Unlock it or restart Ramu, then try again.': 'Tautan tidak bisa disimpan di penyimpanan kredensial. Buka kuncinya atau mulai ulang Ramu, lalu coba lagi.',
+  'Let agents on {0} start threads on {1}?': 'Izinkan agen di {0} memulai thread di {1}?',
+  'Linking was cancelled.': 'Penautan dibatalkan.',
+  'Manage devices and linked hosts': 'Kelola perangkat dan host yang ditautkan',
+  'Needs an update': 'Perlu pembaruan',
+  'No other hosts yet. Add one to this phone, or sign in to your Ramu account on both, then link it here.': 'Belum ada host lain. Tambahkan satu ke ponsel ini, atau masuk ke akun Ramu di keduanya, lalu tautkan di sini.',
+  'SSH connections cannot be linked for agents.': 'Koneksi SSH tidak bisa ditautkan untuk agen.',
+  'This device needs the Change settings permission on {0} to link hosts.': 'Perangkat ini perlu izin Ubah pengaturan di {0} untuk menautkan host.',
+  'Turn off link with {0}?': 'Matikan tautan dengan {0}?',
+  'Turn on network access on {0} so other hosts can reach it, then try again.': 'Nyalakan akses jaringan di {0} agar host lain bisa menjangkaunya, lalu coba lagi.',
+  'Turning off…': 'Mematikan…',
+  'Update Ramu on {0} to link it.': 'Perbarui Ramu di {0} untuk menautkannya.',
+  'View-only access cannot change linked hosts.': 'Akses hanya lihat tidak bisa mengubah host yang ditautkan.',
+  'Your other hosts signed in to {0} ask the first time their agents need this one, and wait until you allow them.': 'Host lainmu yang masuk ke {0} meminta izin saat agennya pertama kali memerlukan host ini, dan menunggu sampai kamu mengizinkannya.',
+  '{0} could not be reached. Make sure it is online, then try again.': '{0} tidak bisa dijangkau. Pastikan sedang online, lalu coba lagi.',
+  '{0} declined the link request.': '{0} menolak permintaan tautan.',
+  '{0} did not approve the link in time. Try again and allow it there.': '{0} tidak menyetujui tautan tepat waktu. Coba lagi dan izinkan di sana.',
+  '{0} does not accept link requests from your Ramu account. Turn that on in its Linked hosts settings, or connect to {0} directly.': '{0} tidak menerima permintaan tautan dari akun Ramu-mu. Nyalakan di pengaturan Host yang ditautkan miliknya, atau hubungkan langsung ke {0}.',
+  '{0} ended this link. Turn it on to link again.': '{0} mengakhiri tautan ini. Nyalakan untuk menautkan lagi.',
+  '{0} is connected over SSH, which other hosts cannot use. Add it by its network address first.': '{0} terhubung lewat SSH, yang tidak bisa dipakai host lain. Tambahkan lewat alamat jaringannya dulu.',
+  '{0} running threads depend on this link. Turning it off stops their sending host from following them; they keep running where they started.': '{0} thread yang berjalan bergantung pada tautan ini. Jika dimatikan, host pengirimnya berhenti mengikutinya; semuanya tetap berjalan di tempatnya dimulai.',
+  '{0} runs an older Ramu. Update Ramu on {0} to view or change its linked hosts from here.': '{0} menjalankan Ramu versi lama. Perbarui Ramu di {0} untuk melihat atau mengubah host yang ditautkannya dari sini.',
+  '{0} runs an older Ramu. Update Ramu on {0}, then try again.': '{0} menjalankan Ramu versi lama. Perbarui Ramu di {0}, lalu coba lagi.',
   'Linking…': 'Menautkan…',
   Link: 'Tautkan',
-  'Added with a code · last seen {0}': 'Ditambahkan dengan kode · terakhir terlihat {0}',
-  'Agents on one host can start and follow threads on another. You approve every start on the host that sends it, and a thread started there gets at most the access that host allows, never more than the thread that asked.':
-    'Agent di satu host bisa memulai dan mengikuti thread di host lain. Kamu menyetujui setiap mulai di host yang mengirimnya, dan thread yang dimulai di sana mendapat akses paling tinggi yang diizinkan host itu, tidak pernah lebih dari thread yang meminta.',
-  'Agents on {0} start threads on {1}': 'Agent di {0} memulai thread di {1}',
-  'Agents on {0} stop starting threads there. Threads already started there keep running. Remove device {1} on that host to end the pairing there too.':
-    'Agent di {0} berhenti memulai thread di sana. Thread yang sudah dimulai di sana tetap berjalan. Hapus perangkat {1} di host itu untuk mengakhiri pairing di sana juga.',
-  'Connect to {0} under Hosts you use to link it': 'Hubungkan ke {0} di Host yang kamu pakai untuk menautkannya',
-  'Link all': 'Tautkan semua',
-  'Linked both ways': 'Tertaut dua arah',
   'No other hosts yet. Add one under Hosts you use, or sign in to your Ramu account on both, then link it here.':
     'Belum ada host lain. Tambahkan di Host yang kamu pakai, atau masuk ke akun Ramu di keduanya, lalu tautkan di sini.',
   'Waiting for {0} to allow it there': 'Menunggu {0} mengizinkannya di sana',
@@ -9204,12 +9233,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Link {0}': 'Tautkan {0}',
   'Waiting for {0} to allow it. There, answer the request under Settings → Hosts and phones.':
     'Menunggu {0} mengizinkannya. Di sana, jawab permintaannya di Pengaturan → Host dan ponsel.',
-  'Link it from Ramu on the computer this thread runs on.': 'Tautkan dari Ramu di komputer tempat thread ini berjalan.',
-  'Linking lasts until you forget it under Settings → Hosts and phones → Linked hosts.':
-    'Tautan bertahan sampai kamu melupakannya di Pengaturan → Host dan ponsel → Host yang ditautkan.',
-  'Link it in Ramu on the computer this thread runs on (Settings → Hosts and phones → Linked hosts), then tap Continue.':
-    'Tautkan di Ramu pada komputer tempat thread ini berjalan (Pengaturan → Host dan ponsel → Host yang ditautkan), lalu ketuk Lanjut.',
-  'Agents on {0} start threads here': 'Agent di {0} memulai thread di sini',
   'Full access without {0}': 'Akses penuh tanpa {0}',
   'It can also use': 'Juga bisa memakai',
   'It can start threads and change files here. Turn off what it should not use; it can ask for it later.':
@@ -11908,8 +11931,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Allow it on {name}, or on a device paired with it, when it shows {code}':
     'Izinkan di {name}, atau di perangkat yang dipasangkan dengannya, saat menampilkan {code}',
   'Let hosts on my Ramu account ask to link': 'Izinkan host di akun Ramu saya meminta tertaut',
-  'Your other hosts signed in to {0} ask the first time their agents need this one, and wait until you allow them. Their threads get at most Allow edits unless you raise it on their card, and every start is still approved on the host that sends it.':
-    'Host lain milikmu yang masuk ke {0} meminta saat agent-nya pertama kali membutuhkan host ini, dan menunggu sampai kamu mengizinkannya. Thread mereka mendapat paling tinggi Edit diizinkan kecuali kamu menaikkannya di kartunya, dan setiap mulai tetap disetujui di host yang mengirimnya.',
   'Your phone and other computers find your hosts, and each pairs once you allow it':
     'Ponsel dan komputer lain menemukan host kamu, dan masing-masing dipasangkan setelah kamu izinkan',
   'Don’t allow': 'Jangan izinkan',

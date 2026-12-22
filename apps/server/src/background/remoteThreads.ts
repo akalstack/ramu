@@ -208,6 +208,16 @@ export class RemoteThreads {
     ).length
   }
 
+  /** How many remote threads on `hostId` are still pending or unreported, so turning off that link asks first. */
+  activeForHost(hostId: string): number {
+    const row = this.db
+      .prepare(
+        "SELECT COUNT(*) AS count FROM remote_threads WHERE host_id = ? AND (state = 'pending' OR (state = 'started' AND reported IS NULL))",
+      )
+      .get(hostId) as { count: number } | undefined
+    return row?.count ?? 0
+  }
+
   /** What the chat's Explorer shows of the threads `taskId` started on linked hosts. */
   touchedBy(taskId: string): TouchedRemote[] {
     const hosts = this.hosts.list()

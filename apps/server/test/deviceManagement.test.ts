@@ -258,3 +258,29 @@ it('gives a device that another device lets in no more than that device holds it
   for (const added of [byCode.id, byRequest.id])
     expect(held(added)).toEqual(atHost.filter((permission) => permission !== 'terminal'))
 })
+
+it('lets a full-access device with settings manage linked hosts while refusing viewers, hosts and devices without settings', async () => {
+  const { devices, pair } = setup()
+  const phone = pair('Ahmad’s iPhone')
+  const viewer = pair('Reviewer', 'viewer')
+  const peerHost = pair('Build box', 'owner', 'host')
+  const allows = (id: string, permission: Parameters<DeviceStore['allows']>[1]) => devices.allows(id, permission)
+
+  for (const method of [
+    'network.agentHosts',
+    'network.addAgentHost',
+    'network.forgetAgentHost',
+    'network.linkAccountHost',
+    'network.revokeAgentHost',
+  ]) {
+    expect(remoteRefusal(phone, method, allows)).toBeNull()
+    expect(remoteRefusal(viewer, method, allows)).toMatch(/viewer/)
+    expect(remoteRefusal(peerHost, method, allows)).toMatch(/paired host may only/)
+  }
+
+  // How much access a linked host's threads get stays with the host itself.
+  expect(DEVICE_MANAGEMENT_METHODS.has('network.setHostAccess')).toBe(false)
+  devices.setState(phone.id, 'settings', 'ask')
+  const refusal = remoteRefusal(phone, 'network.agentHosts', allows)
+  expect(refusal && refusedPermission(refusal)).toBe('settings')
+})

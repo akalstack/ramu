@@ -1256,6 +1256,8 @@ export interface RamuMethods extends ArtifactMethods {
   'network.addAgentHost'(address: string, code: string, name?: string): import('./types').AgentHostSummary[]
   'network.forgetAgentHost'(id: string): import('./types').AgentHostSummary[]
   'network.linkAccountHost'(listedId: string): import('./types').AgentHostSummary[]
+  /** Revokes an incoming host link (either a `kind: 'host'` device or a computer's agent pairing + Agents grant). */
+  'network.revokeAgentHost'(deviceId: string): NetworkStatus
   /** Computers this app is connected to, all at once. Handled by the desktop app itself. */
   'computers.settings.invoke'(id: string, method: string, args: unknown[]): unknown
   'computers.settings.get'(id: string): SettingsSnapshot
@@ -2876,6 +2878,8 @@ export type PushEvents = {
   'pairBack:invites': { invites: import('./types').PairBackInvite[] }
   /** A paired device changed this host's devices. Sent only to apps on the host itself. */
   'devices:changed': import('./types').DeviceChange
+  /** Linked hosts changed on this host (added, forgotten, revoked or renamed). */
+  'agentHosts:changed': null
   /** Paired devices asking for a permission, waiting for the person here. Sent only to apps on the host itself. */
   'permission:requests': { requests: NetworkStatus['permissionRequests'] }
   'notify:inapp': {

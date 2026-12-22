@@ -170,11 +170,14 @@ export function approvalView(event: PermissionEvent): ApprovalView {
               : mcp
                 ? 'tool'
                 : (asked?.icon ?? 'access')
-  const question = brief.question ??
-    asked?.question ?? {
-      text: '{0}',
-      values: { '0': event.title || `Allow ${event.toolName}?` },
-    }
+  const question =
+    brief.question ??
+    (event.hostLink?.fromName
+      ? {
+          text: 'Let agents on {0} start threads on {1}?',
+          values: { '0': event.hostLink.fromName, '1': event.hostLink.name },
+        }
+      : (asked?.question ?? { text: '{0}', values: { '0': event.title || `Allow ${event.toolName}?` } }))
   // The detail repeats a command or file the card already shows; what it says beyond that is the reason.
   const detail = event.detail?.trim() ?? ''
   const rest = [command, brief.file?.path].reduce<string>(

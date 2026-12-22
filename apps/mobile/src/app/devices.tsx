@@ -11,6 +11,7 @@ import type { NetworkStatus, PairingOffer } from '@ramu/shared/types'
 import { shareContent } from '../runtime/feedback'
 import { DeviceIcon } from '../components/DeviceIcon'
 import { HostUnreachable } from '../components/HostUnreachable'
+import { LinkedHosts } from '../components/LinkedHosts'
 import { PermissionNeeded } from '../components/DevicePermissions'
 import { Header, PageScrollView as ScrollView, Screen } from '../components/Screen'
 import { Hint, RowLabel, TextRow } from '../components/SettingRows'
@@ -218,6 +219,12 @@ export default function Devices() {
                 0: host.name,
               })}
             </Hint>
+            <LinkedHosts
+              key={host.id}
+              host={host}
+              status={status}
+              onChanged={() => call(() => invoke(host.id, 'network.status'))}
+            />
           </>
         )}
       </ScrollView>

@@ -28,6 +28,7 @@ vi.mock('../src/chat/MarkdownText', () => ({
   MarkdownText: ({ children }: { children: string }) => createElement('div', null, children),
 }))
 vi.mock('../src/workspace/addProject', () => ({ pickHostFolder: vi.fn() }))
+vi.mock('../src/workspace/computers', () => ({ useComputers: () => null }))
 vi.mock('../src/workspace/HostProvider', () => ({
   useHost: () => ({ id: 'local', isLocal: true, status: 'connected', invoke: vi.fn() }),
 }))
@@ -248,7 +249,10 @@ describe('permission request visibility', () => {
         outcome: undefined,
       }),
     )
-    expect(linkMarkup).toContain('Link {0}')
+    // It names the direction that is missing, and the other one is offered but not chosen.
+    expect(linkMarkup).toContain('Let agents on {0} start threads on {1}?')
+    expect(linkMarkup).toContain('Also let agents on {0} start threads on {1}')
+    expect(linkMarkup).toContain('aria-checked="false"')
     expect(linkMarkup).toContain('Not now')
     expect(linkMarkup).not.toContain('Allow once')
 

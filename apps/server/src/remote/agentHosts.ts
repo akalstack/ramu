@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { forgetHostSocket, runtimeInvoke, runtimePair, runtimeRenew } from '@ramu/client-runtime'
 import type { ListedHostInfo } from '@ramu/shared/account'
+import { findLinkedHost, normalizeHostName } from '@ramu/shared/hostLinks'
 import { requestPairing } from '@ramu/shared/pairRequest'
 import type { AgentHostSummary } from '@ramu/shared/types'
 import { HostCredentialStore, type HostCredentialScope } from '../credentials/store'
@@ -26,6 +27,8 @@ interface AgentHost {
   listedId?: string
   /** Its durable id, from the pairing or, for an older pairing, from what it said since. */
   hostId?: string
+  /** That host turned this link away since: its pairing was removed there. */
+  refused?: true
 }
 
 /** The Ramu account this host is signed in to: its listed hosts, and pairing messages it carries to one of them. */
@@ -62,6 +65,8 @@ export class AgentHostService {
     private readonly account?: AgentHostAccount,
     /** The number to show the person here while a link waits for approval on the other host. */
     private readonly onCode?: (listedId: string, code: string) => void,
+    /** Announced whenever linked hosts change (added, forgotten or renamed), so open apps refresh in place. */
+    private readonly onChanged?: () => void,
   ) {}
 
   /** Links through the account that wait for a person at the other host. */
@@ -80,32 +85,95 @@ export class AgentHostService {
   }
 
   list(): AgentHostSummary[] {
-    return this.index().hosts.map(({ id, name, address, deviceId, expiresAt, addedAt, listedId, hostId }) => ({
-      id,
-      name,
-      address,
-      deviceId,
-      expiresAt,
-      addedAt,
-      ...(listedId ? { listedId } : {}),
-      ...(hostId ? { hostId } : {}),
-    }))
+    return this.index().hosts.map(
+      ({ id, name, address, deviceId, expiresAt, addedAt, listedId, hostId, formerNames, refused }) => ({
+        id,
+        name,
+        address,
+        deviceId,
+        expiresAt,
+        addedAt,
+        ...(listedId ? { listedId } : {}),
+        ...(hostId ? { hostId } : {}),
+        ...(formerNames?.length ? { formerNames } : {}),
+        ...(refused ? { refused } : {}),
+      }),
+    )
   }
 
   /**
-   * The host a name in an agent's words points at: exact name first, then a name it went by before, then a unique name
-   * that contains it.
+   * The host a name or id points at, using the shared host-matching rules: durable `hostId`, link `id`, exact
+   * normalized name (ignoring `.local`), `formerNames`, then an unambiguous partial match. A link the other host ended
+   * is not one, so the person is asked to link again instead of every call failing.
    */
   find(named: string): AgentHostSummary | null {
-    const wanted = named.trim().toLowerCase()
-    const hosts = this.index().hosts
-    const summary = (host: AgentHost) => this.list().find((entry) => entry.id === host.id) ?? null
-    const exact = hosts.filter((host) => host.name.toLowerCase() === wanted || host.id === named)
-    if (exact.length === 1) return summary(exact[0]!)
-    const former = hosts.filter((host) => host.formerNames?.some((name) => name.toLowerCase() === wanted))
-    if (!exact.length && former.length === 1) return summary(former[0]!)
-    const partial = hosts.filter((host) => host.name.toLowerCase().includes(wanted))
-    return partial.length === 1 ? summary(partial[0]!) : null
+    const found = findLinkedHost(named, this.list())
+    return found && !found.refused ? found : null
+  }
+
+  /** Remembers whether the other host still accepts this link, so no screen calls an ended link linked. */
+  private setRefused(id: string, refused: boolean) {
+    const index = this.index()
+    const host = index.hosts.find((entry) => entry.id === id)
+    if (!host || !!host.refused === refused) return
+    this.workspace.setAppState(KEY, {
+      ...index,
+      hosts: index.hosts.map((entry) => {
+        if (entry.id !== id) return entry
+        const { refused: _refused, ...rest } = entry
+        return refused ? { ...rest, refused: true as const } : rest
+      }),
+    })
+    this.onChanged?.()
+  }
+
+  /**
+   * Saves a new pairing. One for a host that is already here (the same durable id, or the same name when either side's
+   * id is unknown) takes that entry's place and id, so its threads stay followed and its old token goes.
+   */
+  private async save(paired: Omit<AgentHost, 'id' | 'credential' | 'addedAt'>, token: string) {
+    const same = (entry: AgentHost) =>
+      entry.hostId && paired.hostId
+        ? entry.hostId === paired.hostId
+        : normalizeHostName(entry.name) === normalizeHostName(paired.name)
+    const index = this.index()
+    const id = index.hosts.find(same)?.id ?? randomUUID()
+    const credential = await this.credentials.put(this.scope(index, { id }), token)
+    // Read again: another host may have been added while this one's token was being stored.
+    const latest = this.index()
+    const replaced = latest.hosts.find((entry) => entry.id === id)
+    const others = latest.hosts.filter((entry) => entry.id !== id)
+    // Two machines may share a name; an agent names one of them, so they stay distinct here.
+    let name = paired.name
+    for (let n = 2; others.some((entry) => normalizeHostName(entry.name) === normalizeHostName(name)); n++)
+      name = `${paired.name.slice(0, NAME_MAX - 4)} ${n}`
+    const formerNames = replaced
+      ? [replaced.name, ...(replaced.formerNames ?? [])]
+          .filter((former, at, all) => former.toLowerCase() !== name.toLowerCase() && all.indexOf(former) === at)
+          .slice(0, FORMER_NAMES_KEPT)
+      : []
+    const listedId = paired.listedId ?? replaced?.listedId
+    const host: AgentHost = {
+      ...paired,
+      id,
+      name,
+      credential,
+      addedAt: Date.now(),
+      ...(listedId ? { listedId } : {}),
+      ...(formerNames.length ? { formerNames } : {}),
+    }
+    this.workspace.setAppState(KEY, { ...latest, hosts: [...others, host] })
+    if (replaced) await this.dropCredential(latest, replaced)
+    await this.claim(id)
+    this.onChanged?.()
+    return this.list().find((entry) => entry.id === id)!
+  }
+
+  /** Closes the connection still open with a link's token, then drops the token itself. */
+  private async dropCredential(index: Index, host: AgentHost) {
+    const token = await this.credentials.read(this.scope(index, host), host.credential).catch(() => null)
+    if (token) forgetHostSocket({ kind: 'http', url: host.address, token })
+    await this.credentials.remove(this.scope(index, host), host.credential).catch(() => {})
   }
 
   /**
@@ -131,31 +199,47 @@ export class AgentHostService {
       ...index,
       hosts: index.hosts.map((entry) => (entry.id === id ? { ...entry, name, formerNames } : entry)),
     })
+    this.onChanged?.()
+  }
+
+  /**
+   * Claims a newly created host pairing on the other host and learns its true name and durable id right away, so the
+   * pairing is never dropped as an unused orphan and matching works by both the chosen alias and the host's own name.
+   */
+  private async claim(id: string): Promise<void> {
+    try {
+      const index = this.index()
+      const host = index.hosts.find((entry) => entry.id === id)
+      if (!host) return
+      const token = await this.credentials.read(this.scope(index, host), host.credential)
+      const answer = await runtimeInvoke({ kind: 'http', url: host.address, token }, 'hostThreads.projects', [], {
+        timeoutMs: 5_000,
+      })
+      if (answer && typeof answer === 'object') {
+        const reported = answer as { hostName?: unknown; hostId?: unknown }
+        if (typeof reported.hostId === 'string' && reported.hostId) this.learnHostId(id, reported.hostId)
+        this.follow(id, reported.hostName)
+      }
+    } catch {
+      // Best-effort: an older or briefly unreachable host keeps the pairing and claims on its first real call.
+    }
   }
 
   async add(address: string, code: string, name?: string): Promise<AgentHostSummary> {
     const trimmed = address.trim()
     if (!/^https?:\/\//i.test(trimmed)) throw new Error('Enter the host’s address, such as http://100.64.0.2:7788.')
     const label = name?.trim().slice(0, 80) || new URL(trimmed).hostname
-    if (this.list().some((host) => host.name.toLowerCase() === label.toLowerCase()))
-      throw new Error(`A host named ${label} is already added. Choose another name.`)
     const paired = await runtimePair(trimmed, code.trim(), `${hostDisplayName()} (agents)`, 'host')
-    const index = this.index()
-    const host = {
-      id: randomUUID(),
-      name: label,
-      address: trimmed,
-      deviceId: paired.deviceId,
-      credential: '',
-      expiresAt: paired.expiresAt ?? null,
-      addedAt: Date.now(),
-      ...(paired.hostId ? { hostId: paired.hostId } : {}),
-    }
-    host.credential = await this.credentials.put(this.scope(index, host), paired.token)
-    // Read again: another host may have been added while this one's token was being stored.
-    const latest = this.index()
-    this.workspace.setAppState(KEY, { ...latest, hosts: [...latest.hosts, host] })
-    return this.list().find((entry) => entry.id === host.id)!
+    return this.save(
+      {
+        name: label,
+        address: trimmed,
+        deviceId: paired.deviceId,
+        expiresAt: paired.expiresAt ?? null,
+        ...(paired.hostId ? { hostId: paired.hostId } : {}),
+      },
+      paired.token,
+    )
   }
 
   /**
@@ -216,8 +300,10 @@ export class AgentHostService {
    */
   private async link(listed: ListedHostInfo, onCode: (code: string) => void): Promise<AgentHostSummary> {
     const account = this.account!
-    const linked = this.index().hosts.find((host) => host.listedId === listed.id)
-    if (linked) return this.list().find((entry) => entry.id === linked.id)!
+    const linked = this.index().hosts.find(
+      (host) => host.listedId === listed.id || (!!listed.hostKey && host.hostId === listed.hostKey),
+    )
+    if (linked && !linked.refused) return this.list().find((entry) => entry.id === linked.id)!
     const label =
       listed.name
         // eslint-disable-next-line no-control-regex -- strips control characters on purpose
@@ -225,8 +311,6 @@ export class AgentHostService {
         .replace(/\s+/g, ' ')
         .trim()
         .slice(0, NAME_MAX) || 'Ramu host'
-    if (this.list().some((host) => host.name.toLowerCase() === label.toLowerCase()))
-      throw new Error(`A host named ${label} is already added. Forget it first to link it through the account.`)
     const signal = AbortSignal.timeout(ACCOUNT_LINK_MS)
     const paired = await requestPairing({
       post: (path, body, aborted) => account.relay(listed.id, path, body, aborted),
@@ -269,23 +353,17 @@ export class AgentHostService {
         break
       }
     }
-    const index = this.index()
-    const host: AgentHost = {
-      id: randomUUID(),
-      name: label,
-      address,
-      deviceId: paired.deviceId,
-      credential: '',
-      expiresAt: paired.expiresAt ?? null,
-      addedAt: Date.now(),
-      listedId: listed.id,
-      hostId: paired.hostId,
-    }
-    host.credential = await this.credentials.put(this.scope(index, host), paired.token)
-    // Read again: another host may have been added while this one's token was being stored.
-    const latest = this.index()
-    this.workspace.setAppState(KEY, { ...latest, hosts: [...latest.hosts, host] })
-    return this.list().find((entry) => entry.id === host.id)!
+    return this.save(
+      {
+        name: label,
+        address,
+        deviceId: paired.deviceId,
+        expiresAt: paired.expiresAt ?? null,
+        listedId: listed.id,
+        hostId: paired.hostId,
+      },
+      paired.token,
+    )
   }
 
   /** Records the durable id an added host reported for itself, for a pairing made before hosts sent it. */
@@ -304,10 +382,8 @@ export class AgentHostService {
     const host = index.hosts.find((entry) => entry.id === id)
     if (!host) return
     this.workspace.setAppState(KEY, { ...index, hosts: index.hosts.filter((entry) => entry.id !== id) })
-    // Close the connection still open with its token, then drop the token itself.
-    const token = await this.credentials.read(this.scope(index, host), host.credential).catch(() => null)
-    if (token) forgetHostSocket({ kind: 'http', url: host.address, token })
-    await this.credentials.remove(this.scope(index, host), host.credential).catch(() => {})
+    await this.dropCredential(index, host)
+    this.onChanged?.()
   }
 
   /** Calls a method the other host allows a host pairing to make. Its answers and refusals are returned as they are. */
@@ -319,7 +395,15 @@ export class AgentHostService {
     const answer = await runtimeInvoke({ kind: 'http', url: host.address, token }, method, args, {
       timeoutMs: 30_000,
       ...(operationKey ? { operationKey } : {}),
+    }).catch((error: unknown) => {
+      if ((error as { status?: number } | null)?.status !== 401) throw error
+      this.setRefused(id, true)
+      throw Object.assign(
+        new Error(`${host.name} no longer accepts this link. The person needs to link it again; only they can.`),
+        { status: 401 },
+      )
     })
+    this.setRefused(id, false)
     // The host names itself in its project list; an older host does not, and keeps the name it was added under.
     if (method === 'hostThreads.projects' && answer && typeof answer === 'object')
       this.follow(id, (answer as { hostName?: unknown }).hostName)

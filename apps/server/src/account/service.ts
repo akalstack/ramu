@@ -878,7 +878,9 @@ export class AccountService {
   async hosts(): Promise<ListedHostInfo[]> {
     if (!this.state().user) return []
     const listed = this.state().listedId
-    return (await this.call<ListedHostInfo[]>('GET', '/api/hosts')).filter((host) => host.id !== listed)
+    return (await this.call<ListedHostInfo[]>('GET', '/api/hosts')).filter(
+      (host) => host.id !== listed && host.hostKey !== this.host.hostId,
+    )
   }
 
   /**
