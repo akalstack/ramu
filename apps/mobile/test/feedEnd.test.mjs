@@ -1,32 +1,31 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { composerInsetHeight, feedEndGap, feedEndInset, pillRowHeight } from '../src/runtime/feedEnd.ts'
+import { readFileSync } from 'node:fs'
+import { feedEndGap, feedEndInset, pillRowHeight } from '../src/runtime/feedEnd.ts'
 
 test('the pill row takes its height and the gap above the box only while a pill shows', () => {
   assert.equal(pillRowHeight(44, 8, true), 52)
   assert.equal(pillRowHeight(44, 8, false), 0)
 })
 
-test('the end inset follows the box and includes the pill row, so the last line clears the pill', () => {
+test('the end inset follows real composer height changes (multiline, chips, trays) and includes the pill row', () => {
   assert.equal(feedEndInset({ composerHeight: 120, pillRow: 0, endGap: 8 }), 128)
   assert.equal(feedEndInset({ composerHeight: 120, pillRow: 52, endGap: 8 }), 180)
-  assert.equal(feedEndInset({ composerHeight: 70, pillRow: 52, endGap: 8 }), 130)
+  // Real height changes (e.g. multiline draft or tray appearing/clearing) move the end inset directly.
+  assert.equal(feedEndInset({ composerHeight: 190, pillRow: 0, endGap: 8 }), 198)
+  assert.equal(feedEndInset({ composerHeight: 96, pillRow: 52, endGap: 8 }), 156)
 })
 
-test('folding the resting composer while scrolled up keeps the expanded composer height reserved for the bottom', () => {
-  // Full composer is 148pt, collapsing toolbar is 44pt -> compact bar is 104pt.
-  assert.equal(composerInsetHeight({ measured: 148, phase: 'shown', collapsedBy: 44, expanded: 148 }), 148)
-  // Mid-collapse and fully hidden keep the expanded 148pt so scrolling back down never hits a short scroll range.
-  assert.equal(composerInsetHeight({ measured: 126, phase: 'collapsing', collapsedBy: 44, expanded: 148 }), 148)
-  assert.equal(composerInsetHeight({ measured: 104, phase: 'hidden', collapsedBy: 44, expanded: 148 }), 148)
-  // Mid-expand stays flat at 148pt without jitter or momentum interruption.
-  assert.equal(composerInsetHeight({ measured: 122, phase: 'expanding', collapsedBy: 44, expanded: 148 }), 148)
-  // Real height changes while folded (chips/headers appearing or disappearing) are tracked accurately.
-  assert.equal(composerInsetHeight({ measured: 134, phase: 'hidden', collapsedBy: 44, expanded: 148 }), 178)
-  assert.equal(composerInsetHeight({ measured: 74, phase: 'hidden', collapsedBy: 44, expanded: 148 }), 118)
-  // Growing above the previous expanded height (e.g. multiline draft) takes effect immediately.
-  assert.equal(composerInsetHeight({ measured: 190, phase: 'expanding', collapsedBy: 44, expanded: 148 }), 190)
-  assert.equal(composerInsetHeight({ measured: 190, phase: 'shown', collapsedBy: 44, expanded: 148 }), 190)
+test('scrolling away from the end keeps the composer expanded and its height unchanged', () => {
+  const screen = readFileSync(new URL('../src/app/chat/[id]/index.tsx', import.meta.url), 'utf8')
+  const composer = readFileSync(new URL('../src/components/Composer.tsx', import.meta.url), 'utf8')
+  // Scrolling away toggles Scroll to latest, never a resting/compact fold on Composer.
+  assert.match(screen, /setAway\(gap > AWAY_GAP\)/)
+  assert.doesNotMatch(screen, /\bresting=|\bonRestPhase=|\bonRestHeight=/)
+  assert.doesNotMatch(composer, /\bCollapsing\b|\bresting\??:/)
+  // Real height changes (onComposerLayout, clearing a multiline draft on send) still update endInset.
+  assert.match(screen, /onClearing=\{onComposerClearing\}/)
+  assert.match(screen, /onLayout=\{\(e\) => onComposerLayout\(e\.nativeEvent\.layout\.height\)\}/)
 })
 
 test('distance from the transcript end accounts for native insets on iOS/Android and web end spacers', () => {

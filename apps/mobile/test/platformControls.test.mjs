@@ -908,6 +908,9 @@ test("the composer's model chip carries the thread's permissions, with no chip o
   const chip = tree.find((node) => node.type?.name === 'ModelChip')
   assert.equal(chip.props.access, true)
   assert.ok(!tree.some((node) => String(node.props?.spoken ?? '').startsWith('Permissions:')))
+  // The controls row stays rendered directly (no resting fold wrapper hiding Attach, ModelChip, or Send).
+  assert.ok(tree.some((node) => node.type === 'IconButton' && node.props?.label === 'Attach'))
+  assert.ok(!tree.some((node) => node.type?.name === 'Collapsing' || node.props?.pointerEvents === 'none'))
   hooks.dispose()
 })
 
