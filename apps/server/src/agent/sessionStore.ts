@@ -767,8 +767,17 @@ export class SessionStore {
            AND json_extract(event, '$.agentId') IS NULL ${which} ORDER BY seq ${order} LIMIT 1`,
         )
         .get(id, kind, from) as Edge | undefined
+    // The first output after `seq`, or the report or notice that woke the agent for it, as `turnStartedAt` reads it.
     const workAfter = (seq: number) =>
-      TURN_OUTPUT_KINDS.map((kind) => find(kind, "AND json_extract(event, '$.at') IS NOT NULL", 'ASC', seq))
+      [
+        ...TURN_OUTPUT_KINDS.map((kind) => find(kind, "AND json_extract(event, '$.at') IS NOT NULL", 'ASC', seq)),
+        find(
+          'user',
+          "AND json_extract(event, '$.at') IS NOT NULL AND json_extract(event, '$.steered') IS NULL AND COALESCE(json_extract(event, '$.from.kind'), 'channel-message') <> 'channel-message'",
+          'ASC',
+          seq,
+        ),
+      ]
         .filter((edge) => edge !== undefined)
         .sort((a, b) => a.seq - b.seq)[0]
     const resumedAfter = (seq: number) => workAfter(seq)?.at ?? null
@@ -788,6 +797,38 @@ export class SessionStore {
       )
       return steer.seq > ran ? steer : null
     }
+    // Whether a held goal keeps the work from carrying on the turn this result closed, as `goalHolds` reads it.
+    const goalHeld = (result: Edge, work: Edge) => {
+      const since = Math.max(
+        find('result', '', 'DESC', result.seq)?.seq ?? 0,
+        find(
+          'user',
+          "AND json_extract(event, '$.steered') IS NULL AND (json_extract(event, '$.from') IS NULL OR json_extract(event, '$.from.kind') = 'channel-message')",
+          'DESC',
+          result.seq,
+        )?.seq ?? 0,
+      )
+      const held = `json_extract(event, '$.goal') IS NOT NULL
+        AND COALESCE(json_extract(event, '$.goal.status'), '') NOT IN ('active', 'completed')`
+      const goals = `FROM agent_events WHERE session_id = ?1 AND json_extract(event, '$.kind') = 'goal'
+        AND json_extract(event, '$.agentId') IS NULL`
+      const row = this.db
+        .prepare(
+          `SELECT
+             (SELECT ${held} ${goals} AND seq < ?3 ORDER BY seq DESC LIMIT 1) AS atResult,
+             (SELECT ${held} ${goals} AND seq < ?2 ORDER BY seq DESC LIMIT 1) AS before,
+             (SELECT 1 ${goals} AND seq > ?2 AND seq < ?3 AND NOT (${held}) LIMIT 1) AS freed,
+             (SELECT 1 ${goals} AND seq > ?3 AND seq < ?4 AND ${held} LIMIT 1) AS heldAfter,
+             (SELECT 1 ${goals} AND seq > ?3 AND seq < ?4
+               AND json_extract(event, '$.goal.status') = 'active' LIMIT 1) AS resumed`,
+        )
+        .get(id, since, result.seq, work.seq) as Record<
+        'atResult' | 'before' | 'freed' | 'heldAfter' | 'resumed',
+        number | null
+      >
+      if (row.heldAfter) return true
+      return !!row.atResult && (!!row.resumed || !row.before || !!row.freed)
+    }
     const carriedOn = (result: Edge, work: Edge) => {
       if (lateSteer(result)) return false
       const row = this.db
@@ -798,20 +839,15 @@ export class SessionStore {
                ORDER BY seq DESC LIMIT 1) AS goal,
              (SELECT 1 FROM agent_events WHERE session_id = ?1 AND seq > ?2 AND seq < ?3
                AND json_extract(event, '$.kind') = 'user' AND json_extract(event, '$.from.continues') = 1 LIMIT 1) AS continues,
-             (SELECT json_extract(event, '$.isError') FROM agent_events WHERE session_id = ?1 AND seq = ?2) AS failed,
-             (SELECT 1 FROM agent_events WHERE session_id = ?1 AND seq > ?2 AND seq < ?3
-               AND json_extract(event, '$.kind') = 'goal' AND json_extract(event, '$.agentId') IS NULL
-               AND json_extract(event, '$.goal') IS NOT NULL
-               AND COALESCE(json_extract(event, '$.goal.status'), '') NOT IN ('active', 'completed') LIMIT 1) AS held`,
+             (SELECT json_extract(event, '$.isError') FROM agent_events WHERE session_id = ?1 AND seq = ?2) AS failed`,
         )
         .get(id, result.seq, work.seq) as {
         goal: string | null
         continues: number | null
         failed: number | null
-        held: number | null
       }
-      // A goal held after the result (paused, blocked, out of turns) and resumed later starts over: the wait was not work.
-      if (row.failed || row.held) return false
+      // A goal held (paused, blocked, out of turns) and resumed later starts over: the wait was not work.
+      if (row.failed || goalHeld(result, work)) return false
       if (row.goal === 'active' || row.continues) return true
       if (result.at === null || work.at === null) return false
       const helpers = this.db

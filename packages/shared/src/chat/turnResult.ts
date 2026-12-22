@@ -39,23 +39,60 @@ export function failureEchoes(events: readonly AgentEvent[]): Set<AgentEvent> {
 /** What the agent shows as work, so a result followed by it means the agent picked the work up again by itself. */
 export const TURN_OUTPUT_KINDS: readonly AgentEvent['kind'][] = ['thinking', 'text', 'content', 'tool-use']
 
+/** Whether a goal save says the goal is held: paused, blocked or out of turns, so nothing works it until resumed. */
+const heldGoal = (event: Extract<AgentEvent, { kind: 'goal' }>) =>
+  !!event.goal && !['active', 'completed'].includes(event.goal.status)
+
+/**
+ * Given each of the thread's own events in order, tells which ones end a turn's chance of being carried on by later
+ * work because its goal was held, so the wait is not counted:
+ * - a result, when a hold that began in its turn still stands. An agent marks its goal blocked with a tool call, so
+ *   that save usually comes before the result. A goal left held since before is not this turn's wait.
+ * - a hold saved after the result.
+ * - a goal made active again after a result that left it held: a resume, however old the hold.
+ */
+function goalHolds(): (event: AgentEvent) => boolean {
+  let held = false
+  let began = false
+  let heldAtResult = false
+  return (event) => {
+    if (event.kind === 'goal') {
+      const now = heldGoal(event)
+      began = now && (began || !held)
+      held = now
+      return now || (heldAtResult && event.goal?.status === 'active')
+    }
+    if (event.kind === 'user' && !event.steered && !automaticMessage(event)) began = false
+    if (event.kind !== 'result') return false
+    const ended = began
+    began = false
+    heldAtResult = held
+    return ended
+  }
+}
+
 /**
  * The results after which a goal carried on by itself: the goal's last save between the result and the next work is
  * active with its turn counted, as `turnStartedAt` reads it. That work is the goal's own next turn, never the turn of a
  * message steered in before the result, which keeps its place (and its "Continued for") in the turn it arrived in.
+ * A goal held at the end of that turn did not carry on, though it is resumed later (`goalHolds`).
  */
 export function goalCarriedOn(events: readonly AgentEvent[]): Set<AgentEvent> {
   const carried = new Set<AgentEvent>()
   let result: AgentEvent | null = null
   let continued = false
+  const holds = goalHolds()
   for (const event of events) {
     if (event.agentId) continue
+    const held = holds(event)
     if (event.kind === 'result') {
-      result = event
+      result = held ? null : event
       continued = false
     } else if (!result) continue
-    else if (event.kind === 'goal') continued = event.goal?.status === 'active' && event.goal.turns > 0
-    else if (event.kind === 'user' && !event.steered) result = null
+    else if (event.kind === 'goal') {
+      continued = event.goal?.status === 'active' && event.goal.turns > 0
+      if (held) result = null
+    } else if (event.kind === 'user' && !event.steered) result = null
     else if (TURN_OUTPUT_KINDS.includes(event.kind) || event.kind === 'earlier-work') {
       if (continued) carried.add(result)
       result = null
@@ -79,8 +116,8 @@ export const CONTINUE_GAP_MS = 10 * 60_000
  * its summary row keep running and the new work reads as "Continued for": a goal still active, a message from Ramu
  * marked as continuing (the commands it waited on ended), or work resumed within `CONTINUE_GAP_MS` of the turn's last
  * work, counting the sub-agents and background commands that ended after its result (a helper reporting back). A
- * person's own message always starts a new turn, as does one steered in too late for the answer and a goal resumed
- * after a hold.
+ * person's own message always starts a new turn, as does one steered in too late for the answer and any work after a
+ * turn whose goal was held (`goalHolds`), however soon it comes.
  */
 export function resumedTurns(events: readonly AgentEvent[]): Set<AgentEvent> {
   const resumed = new Set<AgentEvent>()
@@ -93,6 +130,7 @@ export function resumedTurns(events: readonly AgentEvent[]): Set<AgentEvent> {
   // A message steered in after the turn's last call: its answer was written without it, so the provider runs it as the
   // next turn, which is that message's work, not work picked up by itself.
   let lateSteer = false
+  const holds = goalHolds()
   const decide = (at: number | undefined, continues: boolean) => {
     if (!result) return
     const ended = result.at
@@ -107,12 +145,13 @@ export function resumedTurns(events: readonly AgentEvent[]): Set<AgentEvent> {
   }
   for (const event of events) {
     if (event.agentId) continue
+    const held = holds(event)
     if (event.kind === 'goal') {
       goalActive = event.goal?.status === 'active'
-      // A goal held after the result (paused, blocked, out of turns) and resumed later starts over: the wait was not work.
-      if (result && event.goal && !['active', 'completed'].includes(event.goal.status)) result = null
+      // A goal held (paused, blocked, out of turns) and resumed later starts over: the wait was not work.
+      if (held) result = null
     } else if (event.kind === 'result') {
-      result = resultStopped(event) || lateSteer ? null : event
+      result = resultStopped(event) || lateSteer || held ? null : event
       lateSteer = false
     } else if (event.kind === 'user' && event.steered && !event.joined) lateSteer = true
     else if (event.kind === 'user' && !event.steered) {
