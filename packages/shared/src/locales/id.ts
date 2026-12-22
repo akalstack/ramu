@@ -5545,6 +5545,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Komputer ini perlu diperbarui sebelum dapat membagikan pengaturan ke semua perangkat seluler.',
   'Use inherited setting': 'Pakai pengaturan turunan',
   'Could not save': 'Tidak dapat menyimpan',
+  'Couldn’t save this setting on {0}': 'Tidak dapat menyimpan pengaturan ini di {0}',
   'Applies to desktop and to phones without their own setting.':
     'Berlaku untuk desktop dan ponsel yang tidak punya pengaturan sendiri.',
   'Request headers (write-only)': 'Header permintaan (hanya tulis)',

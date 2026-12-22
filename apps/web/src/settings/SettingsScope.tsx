@@ -28,6 +28,7 @@ import {
   planSettingWrites,
   settingScope,
   settingSpread,
+  settingsSaveError,
   writeStatus,
   writeOutcome,
   type QueuedSettingWrite,
@@ -62,6 +63,9 @@ import { t } from '../i18n'
 
 export type SettingsScope = ReturnType<typeof useSettingsScope>
 export const SettingsScopeContext = createContext<SettingsScope | null>(null)
+/** A host's refusal as the page shows it: a raw validation dump becomes a short sentence naming the host. */
+const failedSettingText = (host: string, reason: unknown) =>
+  settingsSaveError(host, errorText(reason), t) ?? errorText(reason)
 const currentValue = (snapshot: SettingsSnapshot, path: string) =>
   snapshot.settings.find((field) => field.path === path)?.value
 /** A selected host's side of one setting; see `hosts` in `useSettingsScope`. */
@@ -451,10 +455,10 @@ export function useSettingsScope(section: string, host?: string, only?: string) 
                 )
               )
                 throw new Error(t('This host did not save every setting. Reload and check its supported options.'))
-              const reasons = [...new Set(refused.map(({ reason }) => errorText(reason)))]
+              const reasons = [...new Set(refused.map(({ reason }) => failedSettingText(entry.name, reason)))]
               return { target: { ...entry, snapshot, error: reasons.join('\n') || undefined }, unsaved }
             } catch (reason) {
-              return { target: { ...entry, error: errorText(reason) }, unsaved: edits }
+              return { target: { ...entry, error: failedSettingText(entry.name, reason) }, unsaved: edits }
             }
           })(),
         ]
@@ -564,7 +568,7 @@ export function useSettingsScope(section: string, host?: string, only?: string) 
           changed.push({ id: entry.id, edits })
           return { ...entry, snapshot, error: undefined }
         } catch (reason) {
-          return { ...entry, error: errorText(reason) }
+          return { ...entry, error: failedSettingText(entry.name, reason) }
         }
       }),
     )
