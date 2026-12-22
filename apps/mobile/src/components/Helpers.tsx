@@ -437,7 +437,7 @@ export function ReportCard({ item, chat }: { item: Extract<TranscriptItem, { kin
             <RoleTag task={agent} />
           </View>
         ) : null}
-        <Markdown text={item.body} />
+        <Markdown text={item.body} density="compact" />
       </Pressable>
     </Card>
   )

@@ -48,8 +48,8 @@ export function ChatCodeBlock({ source, hint }: { source: string; hint?: string 
     }
   }
   return (
-    <CodeBlock className="mt-1 mb-3 border-transparent bg-(--code-bg) dark:bg-(--code-bg)">
-      <CodeBlockHeader className="border-b border-line px-3.5 py-1.5 pt-1.5">
+    <CodeBlock className="my-3.5 border-transparent bg-(--code-bg) dark:bg-(--code-bg)">
+      <CodeBlockHeader className="border-b border-line px-4 py-1.5 pt-1.5">
         {/* As on the phone: the file the fence names, "Path" for a lone path, or the language, with its file icon. */}
         <CodeBlockTitle
           className="flex min-w-0 items-center gap-1.5 font-normal text-caption text-muted-foreground"
@@ -81,7 +81,7 @@ export function ChatCodeBlock({ source, hint }: { source: string; hint?: string 
           </Button>
         </CodeBlockActions>
       </CodeBlockHeader>
-      <CodeBlockContent className="px-3.5 py-3 text-[length:0.88em] leading-[1.6] text-(--text)">
+      <CodeBlockContent className="px-4 py-3.5 text-[length:0.88em] leading-[1.6] text-(--text)">
         {diff ? (
           <DiffLines source={source} />
         ) : colored === null ? (
@@ -121,7 +121,7 @@ function DiffLines({ source }: { source: string }) {
   const code = rows.map((row) => (row.kind === 'hunk' || row.kind === 'file' ? '' : row.code)).join('\n')
   const colored = useColorizedLines(code)
   return (
-    <span className="-mx-3.5 grid min-w-max" role="table" aria-label={t('Diff')}>
+    <span className="-mx-4 grid min-w-max" role="table" aria-label={t('Diff')}>
       {rows.map((row, index) => (
         <span
           key={index}
@@ -145,12 +145,12 @@ function DiffLines({ source }: { source: string }) {
           </span>
           {(row.kind === 'add' || row.kind === 'del' || row.kind === 'context') && colored?.[index] !== undefined ? (
             <span
-              className="monaco-colorized pr-3.5"
+              className="monaco-colorized pr-4"
               // Monaco's colorizer escapes the source and returns only its own token spans.
               dangerouslySetInnerHTML={{ __html: colored[index] || ' ' }}
             />
           ) : (
-            <span className="pr-3.5">{row.code || ' '}</span>
+            <span className="pr-4">{row.code || ' '}</span>
           )}
         </span>
       ))}

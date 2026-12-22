@@ -826,7 +826,9 @@ function ThreadReportRow({
           ))}
           {message && (
             <CardFold folded={longMessage && !open} data-report-message="">
-              <MarkdownText className="msg assistant pt-1 text-foreground">{message}</MarkdownText>
+              <MarkdownText density="compact" className="msg assistant pt-1 text-foreground">
+                {message}
+              </MarkdownText>
             </CardFold>
           )}
           {pictures.length > 0 && (
@@ -956,7 +958,13 @@ function MessageFrom({ from, at }: { from: Exclude<MessageOrigin, { kind: 'ramu'
             : undefined
       }
       at={at}
-      body={detail ? <MarkdownText className="msg assistant text-foreground">{detail}</MarkdownText> : undefined}
+      body={
+        detail ? (
+          <MarkdownText density="compact" className="msg assistant text-foreground">
+            {detail}
+          </MarkdownText>
+        ) : undefined
+      }
       more={isLongMessage(detail) ? 'long' : undefined}
       data-message-from=""
       data-incoming-kind={from.kind === 'channel-message' ? 'channel' : 'thread'}

@@ -18,8 +18,10 @@ interface ProseScale {
   blockGap: number
   /** Space between list items. */
   itemGap: number
-  /** Space above a heading that follows other content. The space below it is half a block gap. */
+  /** Space above a heading that follows other content. */
   headingGap: number
+  /** Space below a heading, before its paragraph or list. */
+  headingBottom: number
   /** h1 to h6. */
   headings: readonly [number, number, number, number, number, number]
   headingLeading: number
@@ -31,36 +33,39 @@ interface ProseScale {
 export const PROSE: Readonly<Record<ProseDensity, ProseScale>> = {
   reply: {
     size: 'body',
-    leading: 1.62,
-    blockGap: 0.75,
-    itemGap: 0.3,
-    headingGap: 1.45,
+    leading: 1.65,
+    blockGap: 0.85,
+    itemGap: 0.42,
+    headingGap: 1.6,
+    headingBottom: 0.6,
     headings: [1.4, 1.28, 1.14, 1, 1, 1],
-    headingLeading: 1.35,
+    headingLeading: 1.32,
     code: 0.86,
-    codeLeading: 1.5,
+    codeLeading: 1.55,
   },
   compact: {
     size: 'control',
-    leading: 1.5,
-    blockGap: 0.6,
-    itemGap: 0.2,
-    headingGap: 1,
+    leading: 1.55,
+    blockGap: 0.65,
+    itemGap: 0.28,
+    headingGap: 1.15,
+    headingBottom: 0.45,
     headings: [1.15, 1.08, 1, 1, 1, 1],
     headingLeading: 1.35,
     code: 0.9,
-    codeLeading: 1.45,
+    codeLeading: 1.5,
   },
   document: {
     size: 'body',
-    leading: 1.65,
-    blockGap: 0.86,
-    itemGap: 0.25,
-    headingGap: 1.45,
+    leading: 1.68,
+    blockGap: 0.9,
+    itemGap: 0.35,
+    headingGap: 1.6,
+    headingBottom: 0.65,
     headings: [1.6, 1.3, 1.1, 1, 1, 1],
     headingLeading: 1.3,
     code: 0.88,
-    codeLeading: 1.55,
+    codeLeading: 1.6,
   },
 }
 
@@ -79,6 +84,7 @@ export const proseVariables: Readonly<Record<string, string>> = Object.fromEntri
       [name('block-gap'), `${scale.blockGap}em`],
       [name('item-gap'), `${scale.itemGap}em`],
       [name('heading-gap'), `${scale.headingGap}em`],
+      [name('heading-bottom'), `${scale.headingBottom}em`],
       [name('heading-leading'), String(scale.headingLeading)],
       [name('code'), `${scale.code}em`],
       [name('code-leading'), String(scale.codeLeading)],
@@ -93,6 +99,7 @@ export interface ProseMetrics {
   blockGap: number
   itemGap: number
   headingGap: number
+  headingBottom: number
   /** h1 to h6, each with its own line height. */
   headings: readonly { size: number; lineHeight: number }[]
   code: number
@@ -110,6 +117,7 @@ export function proseMetrics(size: number, density: ProseDensity): ProseMetrics 
     blockGap: round(size * scale.blockGap),
     itemGap: round(size * scale.itemGap),
     headingGap: round(size * scale.headingGap),
+    headingBottom: round(size * scale.headingBottom),
     headings: scale.headings.map((step) => {
       const heading = round(size * step)
       return { size: heading, lineHeight: round(heading * scale.headingLeading) }
