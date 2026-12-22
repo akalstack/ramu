@@ -89,6 +89,12 @@ it('lists every part with its project and what it needs, with Start all and Edit
   expect(html).not.toContain('disabled=""')
 })
 
+it('is a card while it waits to be started, and rows once it runs or for a viewer who cannot start it', () => {
+  expect(render(split()).match(/data-asks/g)).toHaveLength(1)
+  expect(render(split(), true)).not.toContain('data-asks')
+  expect(render(split({ state: 'running' }))).not.toContain('data-asks')
+})
+
 it('offers Open, Start anyway and Wait for it for a part that changes a running thread’s files, and holds Start all until chosen', () => {
   const html = render(
     split({

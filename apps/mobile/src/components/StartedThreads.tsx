@@ -18,7 +18,7 @@ import { collapseReports, earlierReportLines, reportsHeadline } from '@ramu/shar
 import { startedHeading } from '@ramu/shared/chat/threadRow'
 import { threadRowPullRequests, threadRowView } from '@ramu/shared/chat/threadRowView'
 import type { MessageOrigin, StartedThread, ThreadReportOrigin } from '@ramu/shared/types'
-import { reportsHere } from '@ramu/shared/workspace/followTargets'
+import { mayReportMore, reportsHere } from '@ramu/shared/workspace/followTargets'
 import { GitFork, MessageCircleQuestion } from '../icons'
 import { useSay } from '../i18n'
 import { useAccountLabel } from '../runtime/accountNames'
@@ -57,14 +57,14 @@ function useChatItems(chat: Chat): readonly TranscriptItem[] {
 }
 
 /**
- * Don't report back on a started thread's row and on its report: asked first, then gone here before the host's list
+ * Don't report back, offered by holding a started thread's row or its report: asked first, then gone here before the host's list
  * says so; a refusal brings it back.
  */
 function useStopReporting(computerId: string) {
   const say = useSay()
   const store = useStore()
   const [letGo, setLetGo] = useState<ReadonlySet<string>>(new Set())
-  /** A card's ⋯ menu as the phone's own sheet: what it does, under the thread's name. */
+  /** The phone's own sheet for one action: what it does, under the thread's name. */
   const offerAction = (name: string, label: string, hint: string, run: () => void) => {
     tap()
     if (Platform.OS === 'ios')
@@ -329,8 +329,12 @@ function ThreadRow({
   const form = question?.open && view.ask === 'input' && live && answerForm ? answerForm(question, live) : null
   const following = !!thread && writable && !!live && !unfollowed && followsStarted(live, chat.taskId)
   const reporting =
-    writable && !!live && !letGo.has(live.taskId) && (report ? reportsHere(live, chat.taskId) : reportsBack(live))
-  const offer = reporting ? () => offerStopReporting(live!.taskId, name) : undefined
+    writable &&
+    !!live &&
+    !!lifecycle &&
+    !letGo.has(live.taskId) &&
+    mayReportMore(live, lifecycle) &&
+    (report ? reportsHere(live, chat.taskId) : reportsBack(live))
   const unfollow = () => {
     setUnfollowed(true)
     void store.invoke(chat.computerId, 'threads.unfollow', live!.taskId, chat.taskId).catch((reason: unknown) => {
@@ -338,6 +342,15 @@ function ThreadRow({
       showError(reason instanceof Error ? reason.message : String(reason), { again: true })
     })
   }
+  // Rarely wanted, so holding the row offers it instead of a button.
+  const hold = following
+    ? {
+        label: say('Unfollow'),
+        run: () => offerAction(name, say('Unfollow'), say('Its reports no longer come to this thread'), unfollow),
+      }
+    : reporting
+      ? { label: say("Don't report back"), run: () => offerStopReporting(live.taskId, name) }
+      : undefined
   const reason = words.reason ?? thread?.error
   const refs = threadRowPullRequests(delivery, prs, say)
   const commit = delivery?.commit ?? (delivery?.link?.kind === 'commit' ? delivery.link : undefined)
@@ -400,7 +413,7 @@ function ThreadRow({
         }
         below={form && answering ? form : undefined}
         memoryKey={`${chat.id}:${thread ? 'start' : report ? `report:${at ?? ''}` : 'asks'}:${threadKey(named)}`}
-        onLongPress={offer}
+        hold={hold}
       >
         <ThreadPlaceLine place={place} project={project} />
         {noProject ? (
@@ -448,21 +461,20 @@ function ThreadRow({
           </View>
         ) : null}
         {live ? (
-          // The actions carry their own touch padding, so their words line up with those above.
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginLeft: -space.s }}>
+          // The actions carry their own touch padding, so their words line up with those above. Each may draw nothing,
+          // so the line takes back the gap above it and an empty one leaves no space.
+          <View
+            style={{
+              flexDirection: 'row',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              marginLeft: -space.s,
+              marginTop: -space.s,
+            }}
+          >
             <ReviewChanges thread={live} />
             {createRepo ? <RowAction label={say('Create pull request')} onPress={() => setCreating(true)} /> : null}
             {foot}
-            {following ? (
-              <RowAction
-                label={say('Unfollow')}
-                onPress={() =>
-                  offerAction(name, say('Unfollow'), say('Its reports no longer come to this thread'), unfollow)
-                }
-              />
-            ) : offer ? (
-              <RowAction label={say("Don't report back")} onPress={offer} />
-            ) : null}
           </View>
         ) : null}
       </TranscriptRow>

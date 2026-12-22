@@ -61,6 +61,7 @@ export function ElicitationCard({
       state={{ text: t('Waiting for your input'), tone: 'warn' }}
       title={request.serverName}
       ongoing
+      asks
       data-elicitation-request={request.requestId}
       data-question-request={request.requestId}
       below={

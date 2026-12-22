@@ -71,7 +71,7 @@ import { useAccountLabel } from '../../../settings/accountNames'
 import { errorText } from '../../../lib/errors'
 import { ICON_BUTTON_CLASS } from '../styles'
 import { Menu } from '../../../Menu'
-import { reportsHere } from '@ramu/shared/workspace/followTargets'
+import { mayReportMore, reportsHere } from '@ramu/shared/workspace/followTargets'
 import { parentThreadId } from '@ramu/shared/workThreads'
 import { stopReporting } from '../../../workspace/stopReporting'
 import { CardLine } from '../../../chat/CardLine'
@@ -324,7 +324,12 @@ export function ThreadRow({
   const mergeable = viewOnly ? [] : prs.filter((pr) => pr.merge)
   const mergingPr = prs.find((pr) => pr.url === merging)
   const createRepo = task && report && !viewOnly && live ? pullRequestRepo(live.lifecycle) : null
-  const reporting = !!task && !viewOnly && (report ? reportsHere(task, here) : !!parentThreadId(task))
+  const reporting =
+    !!task &&
+    !!live &&
+    !viewOnly &&
+    mayReportMore(task, live.lifecycle) &&
+    (report ? reportsHere(task, here) : !!parentThreadId(task))
   const reason = words.reason ?? thread?.error
   const open = task ? () => ws.openTask(task.id) : undefined
   return (

@@ -42,6 +42,7 @@ export function QuestionRow({
         title={summary || count}
         note={summary ? count : undefined}
         ongoing
+        asks
         actions={
           <Button variant="secondary" size="xs" className="text-need" onClick={() => onOpen?.(request.requestId)}>
             {t('Answer')}

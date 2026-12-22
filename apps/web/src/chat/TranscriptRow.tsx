@@ -22,12 +22,15 @@ export const TONE: Record<ReportTone, string> = {
 /** The row's own height, the same as a sub-agent's: a row that changes state or gains an action never moves the rest. */
 const LINE = 'flex min-h-7 min-w-0 items-center gap-2'
 
+/** The plain surface of what waits on the person, so a card in a transcript always means it needs them. */
+const ASKS = 'my-2 rounded-(--radius-m) bg-fill p-1.5'
+
 /**
  * The one compact row every card in a transcript is drawn as, like a started sub-agent's: a status glyph (or the mark
  * of what it is), the state word, a one-line title and quiet words; at the right what belongs to it, its actions and
  * the caret. Everything else is `children`, folded until the row is opened. `line` is what must be read without opening
- * it: a question, or why something failed. The row has no surface of its own; what is still going reads at full
- * strength, what has settled reads quieter.
+ * it: a question, or why something failed. The row has no surface of its own unless it `asks`; what is still going
+ * reads at full strength, what has settled reads quieter.
  */
 export function TranscriptRow({
   label,
@@ -39,6 +42,7 @@ export function TranscriptRow({
   titleText = typeof title === 'string' ? title : undefined,
   note,
   ongoing = false,
+  asks = false,
   line,
   aside,
   actions,
@@ -62,6 +66,8 @@ export function TranscriptRow({
   titleText?: string
   note?: ReactNode
   ongoing?: boolean
+  /** It waits on the person, so it sits on a card until they decide. Inside a group that asks, the group is the card. */
+  asks?: boolean
   /** One quiet line under the title. A `preview` says the start of what the row opens to, so it gives way to it. */
   line?: { text: ReactNode; tone: ReportTone; preview?: boolean }
   /** A pull request, counts, the time. */
@@ -118,7 +124,7 @@ export function TranscriptRow({
   return (
     <Collapsible
       render={<section role={role} aria-label={label} />}
-      className="min-w-0 text-control"
+      className={cn('min-w-0 text-control', asks && ASKS)}
       open={foldable && open}
       onOpenChange={(next) => {
         setOpen(next)
@@ -126,6 +132,7 @@ export function TranscriptRow({
       }}
       data-transcript-card=""
       {...(ongoing ? { 'data-ongoing': '' } : {})}
+      {...(asks ? { 'data-asks': '' } : {})}
       {...data}
     >
       <div className={cn(LINE, 'rounded-(--radius-row) pr-1 hover:bg-hover')}>
@@ -177,6 +184,7 @@ export function TranscriptRowGroup({
   icon,
   title = label,
   note,
+  asks = false,
   actions,
   children,
   ...data
@@ -185,11 +193,20 @@ export function TranscriptRowGroup({
   icon?: ReactNode
   title?: ReactNode
   note?: ReactNode
+  /** Something in it waits on the person, so the group sits on one card. */
+  asks?: boolean
   actions?: ReactNode
   children: ReactNode
 } & Record<`data-${string}`, string | undefined>) {
   return (
-    <section className="min-w-0 text-control" role="group" aria-label={label} data-transcript-card="" {...data}>
+    <section
+      className={cn('min-w-0 text-control', asks && ASKS)}
+      role="group"
+      aria-label={label}
+      data-transcript-card=""
+      {...(asks ? { 'data-asks': '' } : {})}
+      {...data}
+    >
       <div className={cn(LINE, 'pr-1 pl-2 text-muted-foreground')}>
         {icon && (
           <span className="grid w-4 flex-none place-items-center [&>svg]:size-3.5" aria-hidden="true">

@@ -215,6 +215,7 @@ export function SplitCardView({
           ? t('Choose Start anyway or Wait for it first.')
           : t(SPLIT_STATE[split.state])
       }
+      asks={!readOnly && split.state === 'proposed'}
       actions={
         !readOnly &&
         (split.state === 'proposed' ? (
@@ -267,6 +268,7 @@ function ConflictRow({
       title={words}
       titleText={words}
       ongoing={!conflict.choice}
+      asks={!conflict.choice && !readOnly}
       line={
         conflict.choice
           ? {
@@ -361,6 +363,7 @@ function PartRow({
       titleText={chip.title ? `${part.job} · ${t(chip.title.text, chip.title.values)}` : part.job}
       // The open details name it until the part starts.
       note={proposed && !withdrawn ? undefined : project}
+      asks={canEdit && single}
       ongoing={!withdrawn && (proposed || ['running', 'waiting'].includes(part.state))}
       line={part.error ? { text: part.error, tone: 'bad', preview: true } : undefined}
       memoryKey={`split:${splitId}:${part.id}`}

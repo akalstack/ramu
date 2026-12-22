@@ -322,13 +322,18 @@ it("offers Don't report back only on a report from a thread that still reports h
     renderToStaticMarkup(createElement(ThreadMessageCard, { from: finished, at: 1, here }))
   // The action sits in the card's ⋯ menu, never as a button in its action row.
   const menu = 'aria-label="Actions for Group the sidebar"'
-  ui.tasks = [sidebar({ startedFrom: { groupId: 'g', taskId: 'chat', title: 'Chat' } })]
+  const startedFrom = { groupId: 'g', taskId: 'chat', title: 'Chat' }
+  ui.tasks = [sidebar({ startedFrom, status: 'running' })]
   expect(draw('chat')).toContain(menu)
+  expect(draw('chat')).not.toContain('Don&#x27;t report back')
   expect(draw('another')).not.toContain(menu)
   expect(draw()).not.toContain(menu)
-  ui.tasks = [sidebar()]
+  ui.tasks = [sidebar({ status: 'running' })]
   expect(draw('chat')).not.toContain(menu)
-  ui.tasks = [sidebar({ followedBy: [{ taskId: 'chat', title: 'Chat' }] })]
+  // Finished, it has nothing left to report.
+  ui.tasks = [sidebar({ startedFrom })]
+  expect(draw('chat')).not.toContain(menu)
+  ui.tasks = [sidebar({ status: 'running', followedBy: [{ taskId: 'chat', title: 'Chat' }] })]
   expect(draw('chat')).toContain(menu)
 })
 

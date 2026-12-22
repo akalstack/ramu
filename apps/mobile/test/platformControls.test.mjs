@@ -9030,13 +9030,114 @@ test('a transcript row opens in place, keeps that choice when the list reuses it
   assert.equal(open(draw({ memoryKey: 'row-one' })), true)
   assert.equal(open(draw({ memoryKey: 'row-two' })), false)
   assert.equal(open(draw({ memoryKey: 'row-one' })), true)
+  // Only what waits on the person has a surface.
+  assert.equal(draw({}).props.style, undefined)
+  assert.ok(draw({ asks: true }).props.style.backgroundColor)
   // With nothing folded a press does what the row is for, and the row says it neither opens nor closes.
   let pressed = 0
   const plain = draw({ children: undefined, onPress: () => pressed++ })
   row(plain).props.onPress()
   assert.equal(pressed, 1)
   assert.equal(row(plain).props.accessibilityState, undefined)
+  // A rare action is reached by holding the row or from a screen reader's actions, and never drawn on it.
+  assert.equal(row(plain).props.accessibilityActions, undefined)
+  let held = 0
+  const quiet = draw({ hold: { label: "Don't report back", run: () => held++ } })
+  assert.ok(!nodes(quiet).some((node) => node.props?.children === "Don't report back"))
+  assert.equal(row(quiet).props.accessibilityActions[0].label, "Don't report back")
+  row(quiet).props.onLongPress()
+  row(quiet).props.onAccessibilityAction({ nativeEvent: { actionName: 'hold' } })
+  assert.equal(held, 2)
   hooks.dispose()
+})
+
+test("a started thread's row keeps Don't report back and Unfollow behind a hold, asked first, and drops them once it finished", () => {
+  const real = {}
+  for (const path of [
+    'chat/threadCard',
+    'chat/reportPlaces',
+    'chat/threadLifecycle',
+    'chat/threadReport',
+    'chat/threadReports',
+    'chat/threadRow',
+    'chat/threadRowView',
+    'workspace/followTargets',
+  ])
+    real[`@ramu/shared/${path}`] = realSharedModule(path)
+  const startedThreads = appModule('runtime/startedThreads')
+  const asked = []
+  const calls = []
+  const draw = (more) => {
+    const hooks = hookHarness()
+    const live = {
+      id: 'host/t1',
+      computerId: 'host',
+      taskId: 't1',
+      title: 'Tidy up',
+      status: 'running',
+      executionState: 'running',
+      startedFrom: { groupId: 'g', taskId: 'starter', title: 'Plan' },
+      ...more,
+    }
+    const store = {
+      language: 'en',
+      chats: [live],
+      computers: [{ id: 'host', access: 'full' }],
+      invoke: async (...args) => void calls.push(args),
+    }
+    const { StartedThreadsCard } = load('components/StartedThreads.tsx', 'ios', {
+      ...real,
+      react: hooks.react,
+      '../runtime/startedThreads': startedThreads,
+      '../runtime/reportPlaces': { reportPlacesOf: () => ({ rows: new Map(), left: new Map(), asked: new Set() }) },
+      'react-native': {
+        View: 'View',
+        Platform: { OS: 'ios' },
+        Alert: {},
+        ActionSheetIOS: { showActionSheetWithOptions: (sheet, chosen) => asked.push([sheet, chosen]) },
+      },
+      'expo-router': { useRouter: () => ({ push() {} }) },
+      '../i18n': { useSay: () => (text) => text },
+      '../runtime/store': { useStore: () => store, useLatestStore: () => () => store },
+      '../runtime/accountNames': { useAccountLabel: () => () => '' },
+      './ui': { T: 'T', tap() {} },
+      './ThreadPlaceLine': { ThreadPlaceLine: 'ThreadPlaceLine', useThreadPlace: () => ({}) },
+      './TranscriptRow': {
+        cardTone: (tone) => tone,
+        RowAction: 'RowAction',
+        TranscriptRow: 'TranscriptRow',
+        TranscriptRowGroup: 'TranscriptRowGroup',
+      },
+    })
+    const chat = { id: 'host/starter', computerId: 'host', taskId: 'starter', items: [] }
+    const item = { kind: 'threads', id: 'i', threads: [{ taskId: 't1', title: 'Tidy up' }] }
+    const [element] = hooks.render(() => StartedThreadsCard({ item, chat }))
+    const row = find(
+      hooks.render(() => element.type(element.props)),
+      'TranscriptRow',
+    )
+    hooks.dispose()
+    return row
+  }
+  const shown = (row) => nodes(row).flatMap((node) => (node.type === 'RowAction' ? [node.props.label] : []))
+
+  const working = draw({})
+  assert.deepEqual(shown(working), ['Open'])
+  assert.equal(working.props.hold.label, "Don't report back")
+  working.props.hold.run()
+  assert.equal(calls.length, 0)
+  const [sheet, chosen] = asked.at(-1)
+  assert.deepEqual([sheet.title, ...sheet.options], ['Tidy up', "Don't report back", 'Cancel'])
+  chosen(1)
+  assert.equal(calls.length, 0)
+  chosen(0)
+  assert.deepEqual(calls, [['host', 'threads.stopReporting', 't1']])
+
+  const followed = draw({ startedFrom: undefined, followedBy: [{ taskId: 'starter', title: 'Plan' }] })
+  assert.deepEqual(shown(followed), ['Open'])
+  assert.equal(followed.props.hold.label, 'Unfollow')
+
+  assert.equal(draw({ status: 'idle', executionState: 'idle' }).props.hold, undefined)
 })
 
 /** A card that reads itself from its host, drawn once its answer has arrived. */
@@ -9091,6 +9192,7 @@ test('a pull request write shows its words and choices while it waits, and folds
   const waiting = await rowOf({ state: 'waiting' })
   assert.equal(waiting.type, 'TranscriptRow')
   assert.equal(waiting.props.glyph, 'needs-you')
+  assert.equal(waiting.props.asks, true)
   assert.ok(nodes({ props: { children: waiting.props.below } }).some((node) => node.props?.text === 'Ready.'))
   assert.deepEqual(actionsOf(waiting.props.below), ['Dismiss', 'Edit', 'Post', 'Open'])
 
@@ -9106,6 +9208,7 @@ test('a pull request write shows its words and choices while it waits, and folds
   const posted = await rowOf({ state: 'posted', undoable: true })
   assert.deepEqual({ ...posted.props.state }, { text: 'Posted', tone: 'good' })
   assert.deepEqual(actionsOf(posted.props.actions), ['Undo'])
+  assert.equal(posted.props.asks, false)
   assert.equal(posted.props.below, undefined)
   assert.ok(nodes({ props: { children: posted.props.children } }).some((node) => node.props?.text === 'Ready.'))
 })
@@ -9128,6 +9231,7 @@ test('a proposed setting shows what Apply would change, and folds to one row wit
   assert.equal(waiting.props.actions, null)
   const applied = await rowOf('applied')
   assert.deepEqual(actionsOf(applied.props.actions), ['Undo'])
+  assert.deepEqual([waiting.props.asks, applied.props.asks], [true, false])
   assert.equal(applied.props.below, undefined)
   // Why it could not be undone is read without opening the row.
   const stuck = await rowOf('applied', 'The setting changed since')

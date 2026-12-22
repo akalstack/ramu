@@ -2799,6 +2799,7 @@ function QuestionPrompt({ item, chatId }: { item: QuestionItem; chatId: string }
         label={`${asked}, ${heading}`}
         glyph="needs-you"
         state={{ text: heading, tone: 'warn' }}
+        asks
         title={asked}
         titleLines={3}
         ongoing
@@ -3684,6 +3685,7 @@ function ElicitationCard({ item, chatId }: { item: Extract<TranscriptItem, { kin
       label={`${item.request.serverName}, ${say('Waiting for your input')}`}
       glyph="needs-you"
       state={{ text: say('Waiting for your input'), tone: 'warn' }}
+      asks
       title={item.request.serverName}
       ongoing
       below={
@@ -3751,6 +3753,7 @@ function SecretCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: 's
       label={`${item.request.label}, ${say('Waiting for your input')}`}
       glyph="needs-you"
       state={{ text: say('Waiting for your input'), tone: 'warn' }}
+      asks
       title={item.request.label}
       ongoing
       below={

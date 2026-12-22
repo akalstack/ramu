@@ -145,6 +145,7 @@ export function PullRequestWritesCard({ computerId, cardId }: { computerId: stri
       title={name}
       icon={<GitPullRequest size={16} color={c.text2} />}
       note={account}
+      asks={card.items.some((item) => item.state === 'waiting')}
       actions={openPullRequest}
     >
       {rows}
@@ -259,6 +260,7 @@ function WriteRow({
       title={words}
       note={[detail, on].filter(Boolean).join(' · ')}
       ongoing={open || held}
+      asks={!!on && item.state === 'waiting'}
       memoryKey={memoryKey}
       actions={
         !open && item.state === 'posted' && item.undoable ? (
