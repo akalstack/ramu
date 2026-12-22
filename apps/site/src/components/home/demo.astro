@@ -1,0 +1,687 @@
+---
+/* Ramu's window, drawn in HTML and played by src/scripts/demo.ts. What it says is in src/lib/demo.ts. */
+import Brand from '@/components/brand.astro'
+import Icon from '@/components/icon.astro'
+import Glyph from '@/components/home/glyph.astro'
+import { CHECKS, during, FIX, FRAME, MESSAGE, QUESTION, REPLY, STEPS, THREADS } from '@/lib/demo'
+import { PROVIDERS } from '@/lib/site'
+
+const providerOf = (id: string) => PROVIDERS.find((provider) => provider.id === id)!
+const [reminders] = THREADS
+---
+
+<div class="demo" data-demo>
+  <div class="window" role="group" aria-label="Example of a chat in Ramu, with made-up projects">
+    <div class="side" aria-hidden="true">
+      <div class="side-top"><Brand size={16} /></div>
+      <ul class="places">
+        <li><Icon name="inbox" size={14} />Needs you<b class="count" {...during(FRAME.asks, FRAME.answered)}>1</b></li>
+        <li><Icon name="branch" size={14} />Pull requests</li>
+        <li><Icon name="target" size={14} />Issues</li>
+      </ul>
+      <p class="side-title">Chats</p>
+      <p class="side-chat">Shop to-dos</p>
+      <ul class="side-threads">
+        {
+          THREADS.map((thread) => (
+            <li {...during(FRAME.started)}>
+              {thread.phases.map((phase) => (
+                <span {...during(phase.from, phase.until)}>
+                  <Glyph status={phase.glyph} />
+                </span>
+              ))}
+              <span class="cut">{thread.title}</span>
+            </li>
+          ))
+        }
+      </ul>
+      <p class="side-host"><i></i>This computer</p>
+    </div>
+
+    <div class="chat">
+      <p class="bar">Shop to-dos</p>
+      <div class="talk">
+        <p class="bubble" {...during(FRAME.sent)}>{MESSAGE}</p>
+        <p class="reply" {...during(FRAME.started)}>{REPLY}</p>
+        <ul class="threads">
+          {
+            THREADS.map((thread, index) => (
+              <li style={`--i:${index}`} {...during(FRAME.started)}>
+                <div class="row">
+                  {thread.phases.map((phase) => (
+                    <span class="state" data-tone={phase.tone} {...during(phase.from, phase.until)}>
+                      <Glyph status={phase.glyph} />
+                      {phase.text}
+                    </span>
+                  ))}
+                  <span class="row-title cut">{thread.title}</span>
+                  {thread.pullRequest?.phases.map((phase) => (
+                    <span class="row-pr" data-tone={phase.tone} {...during(phase.from, phase.until)}>
+                      #{thread.pullRequest!.number} <span>{phase.text}</span>
+                    </span>
+                  ))}
+                </div>
+                <p class="row-note">
+                  <img src={providerOf(thread.provider).logo} alt="" width="12" height="12" />
+                  {providerOf(thread.provider).name} in {thread.project}
+                </p>
+              </li>
+            ))
+          }
+        </ul>
+        <form class="ask" data-demo-ask {...during(FRAME.asks, FRAME.answered)}>
+          <fieldset>
+            <legend>{QUESTION.text}</legend>
+            {
+              QUESTION.options.map((option, index) => (
+                <label>
+                  <input
+                    type="radio"
+                    name="demo-answer"
+                    value={option}
+                    data-recommended={option === QUESTION.recommended ? '' : undefined}
+                  />
+                  <kbd aria-hidden="true">{index + 1}</kbd>
+                  {option}
+                  {option === QUESTION.recommended && <em>Recommended</em>}
+                </label>
+              ))
+            }
+          </fieldset>
+          <button type="submit" class="act">Send answer</button>
+        </form>
+        <p class="answered" {...during(FRAME.answered)}>
+          You answered: <span data-demo-answer>{QUESTION.recommended}</span>
+        </p>
+      </div>
+      <div class="composer" aria-hidden="true">
+        <p class="typed" {...during(FRAME.write, FRAME.sent)}>{MESSAGE}</p>
+        <p class="placeholder" {...during(FRAME.sent)}>Message Ramu</p>
+        <span class="send"><Icon name="back" size={15} /></span>
+      </div>
+    </div>
+
+    <div class="pull">
+      <p class="bar">Pull request</p>
+      <p class="pull-none" {...during(FRAME.write, FRAME.working)}>None yet. A thread opens one when you ask.</p>
+      <div class="pull-body" {...during(FRAME.working)}>
+        <p class="pull-title">{reminders!.title} <span>#{reminders!.pullRequest!.number}</span></p>
+        {
+          reminders!.pullRequest!.phases.map((phase) => (
+            <p class="pull-state" data-tone={phase.tone} {...during(phase.from, phase.until)}>
+              {phase.text}
+            </p>
+          ))
+        }
+        <ul class="pull-checks">
+          {
+            CHECKS.map((check) => (
+              <li>
+                {check.phases.map((phase) => (
+                  <span class="check" data-tone={phase.tone} {...during(phase.from, phase.until)}>
+                    <Glyph status={phase.glyph} />
+                    <b>{check.name}</b>
+                    {phase.text}
+                  </span>
+                ))}
+              </li>
+            ))
+          }
+          <li>
+            {
+              FIX.map((phase) => (
+                <span class="check" data-tone={phase.tone} {...during(phase.from, phase.until)}>
+                  <Glyph status={phase.glyph} />
+                  <b>{phase.text}</b>
+                </span>
+              ))
+            }
+          </li>
+        </ul>
+        <p class="switch">Fix checks until green <i aria-hidden="true"></i></p>
+        <button type="button" class="act" data-demo-merge {...during(FRAME.green, FRAME.merged)}>Merge</button>
+        <p class="merged" {...during(FRAME.merged)}>Merged by you, just now.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="story">
+    <ol>
+      {
+        STEPS.map((step) => (
+          <li>
+            <button type="button" data-demo-step={step.from} data-demo-settled={step.settled}>
+              <b>{step.title}</b>
+              <span>{step.body}</span>
+            </button>
+          </li>
+        ))
+      }
+    </ol>
+    <button type="button" class="play" data-demo-play>Pause</button>
+  </div>
+</div>
+
+<style>
+  .demo {
+    /* The app's own colours and type, so the window reads as Ramu rather than as this page. */
+    --window: #09090b;
+    --surface: #111113;
+    --bubble: #1c1c20;
+    --text: #e6e6ea;
+    --muted: #a0a0a8;
+    --line: rgb(255 255 255 / 0.07);
+    --run: #9d90ff;
+    --need: #f2b149;
+    --ok: #4cc77a;
+    --bad: #ff6f66;
+    position: relative;
+  }
+  .demo :global([data-off]) {
+    display: none !important;
+  }
+  .window {
+    display: grid;
+    grid-template-columns: 216px minmax(0, 1fr) 304px;
+    height: 520px;
+    overflow: hidden;
+    border-radius: 14px;
+    background: var(--window);
+    box-shadow:
+      0 0 0 1px rgb(255 255 255 / 0.12),
+      0 40px 90px -20px rgb(10 4 50 / 0.65);
+    color: var(--text);
+    font:
+      13px/1.5 -apple-system,
+      BlinkMacSystemFont,
+      'SF Pro Text',
+      'Segoe UI',
+      Roboto,
+      sans-serif;
+  }
+  .window ul {
+    margin: 0;
+  }
+  .cut {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  [data-tone='run'] {
+    color: var(--run);
+  }
+  [data-tone='need'] {
+    color: var(--need);
+  }
+  [data-tone='ok'] {
+    color: var(--ok);
+  }
+  [data-tone='bad'] {
+    color: var(--bad);
+  }
+  [data-tone='muted'] {
+    color: var(--muted);
+  }
+
+  .side {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 14px 10px;
+    color: var(--muted);
+  }
+  .side-top {
+    padding: 0 8px 14px;
+  }
+  .places li {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    height: 30px;
+    padding: 0 8px;
+  }
+  .count {
+    margin-left: auto;
+    padding: 0 6px;
+    border-radius: 9px;
+    background: rgb(242 177 73 / 0.16);
+    color: var(--need);
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .side-title {
+    margin-top: 16px;
+    padding: 0 8px 4px;
+    font-size: 12px;
+  }
+  .side-chat {
+    padding: 6px 8px;
+    border-radius: 10px;
+    background: rgb(255 255 255 / 0.1);
+    color: var(--text);
+    font-weight: 500;
+  }
+  .side-threads {
+    margin: 4px 0 0 14px !important;
+    padding-left: 8px;
+    border-left: 1px solid rgb(255 255 255 / 0.12);
+  }
+  .side-threads li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 30px;
+  }
+  .side-host {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: auto;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+  .side-host i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ok);
+  }
+
+  .chat,
+  .pull {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    background: var(--surface);
+  }
+  .pull {
+    border-left: 1px solid var(--line);
+  }
+  .bar {
+    flex: none;
+    height: 44px;
+    padding: 0 18px;
+    border-bottom: 1px solid var(--line);
+    color: var(--muted);
+    line-height: 44px;
+  }
+  .talk {
+    flex: 1;
+    padding: 22px 24px 0;
+    font-size: 14px;
+  }
+  .bubble {
+    width: fit-content;
+    max-width: 430px;
+    margin-left: auto;
+    padding: 10px 14px;
+    border-radius: 16px 16px 4px;
+    background: var(--bubble);
+  }
+  .reply {
+    margin-top: 20px;
+  }
+  .threads {
+    margin-top: 12px !important;
+  }
+  .threads li {
+    padding: 5px 0;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 13px;
+  }
+  .state {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .row-title {
+    font-weight: 500;
+  }
+  .row-pr {
+    flex: none;
+    margin-left: auto;
+    font-size: 12px;
+  }
+  .row-note {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-left: 22px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .ask {
+    margin: 8px 0 0 22px;
+  }
+  .ask fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .ask legend {
+    padding: 0 0 6px;
+    font-weight: 500;
+  }
+  .ask label {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: fit-content;
+    padding: 3px 0;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .ask input {
+    width: 15px;
+    height: 15px;
+    margin: 0;
+    accent-color: var(--run);
+  }
+  .ask kbd {
+    min-width: 20px;
+    border-radius: 4px;
+    background: rgb(255 255 255 / 0.07);
+    color: var(--muted);
+    font: 500 11px/20px var(--mono);
+    text-align: center;
+  }
+  .ask em {
+    color: var(--muted);
+    font-size: 12px;
+    font-style: normal;
+  }
+  .act {
+    height: 30px;
+    margin-top: 8px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 8px;
+    background: #6a58e8;
+    color: #fff;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 550;
+    cursor: pointer;
+  }
+  .act:hover {
+    background: #5d4be0;
+  }
+  .answered {
+    margin: 2px 0 0 22px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .answered span {
+    color: var(--text);
+  }
+  .composer {
+    position: relative;
+    flex: none;
+    min-height: 84px;
+    margin: 0 18px 18px;
+    padding: 13px 54px 13px 16px;
+    border-radius: 18px;
+    background: #18181b;
+    box-shadow: inset 0 0 0 1px var(--line);
+    font-size: 14px;
+  }
+  /* A new chat's message box sits at the top of the empty pane and drops to its foot once the message is sent. */
+  .demo[data-new] .composer {
+    translate: 0 -270px;
+  }
+  /* The question takes the message box's place, so the window never overflows. */
+  .chat:has(.ask:not([data-off])) .composer {
+    display: none;
+  }
+  .placeholder {
+    color: var(--muted);
+  }
+  .send {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: #6a58e8;
+    color: #fff;
+  }
+  .send :global(svg) {
+    rotate: 90deg;
+  }
+
+  .pull-none,
+  .pull-body {
+    padding: 20px 18px;
+  }
+  .pull-none {
+    color: var(--muted);
+  }
+  .pull-title {
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+  .pull-title span {
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .pull-state {
+    margin-top: 6px;
+    font-weight: 550;
+  }
+  .pull-checks {
+    margin: 18px 0 !important;
+  }
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 30px;
+  }
+  .check b {
+    color: var(--text);
+    font-weight: 400;
+  }
+  .switch {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+  }
+  .switch i {
+    width: 30px;
+    height: 18px;
+    border-radius: 9px;
+    background: radial-gradient(circle at 21px 9px, #fff 6.5px, transparent 7px) #6a58e8;
+  }
+  .pull .act {
+    width: 100%;
+    height: 34px;
+    margin-top: 18px;
+  }
+  .merged {
+    margin-top: 18px;
+    color: var(--run);
+    line-height: 34px;
+  }
+
+  .story {
+    display: flex;
+    align-items: flex-start;
+    gap: 24px;
+    margin-top: 28px;
+  }
+  .story ol {
+    display: grid;
+    flex: 1;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 24px;
+  }
+  .story button {
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .story li button {
+    display: block;
+    width: 100%;
+    padding: 4px 0;
+    font-size: 14.5px;
+  }
+  .story b {
+    display: block;
+    color: inherit;
+    font-family: var(--display);
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .story button:hover b,
+  .story [aria-current] b {
+    color: #fff;
+  }
+  .story [aria-current] {
+    color: var(--text);
+  }
+  .story li b::before {
+    content: '';
+    display: block;
+    width: 12px;
+    height: 12px;
+    margin-bottom: 12px;
+    border-radius: 6px;
+    background: #4a4a55;
+    transform-origin: left;
+    transition:
+      width 0.5s var(--spring),
+      background 0.2s;
+  }
+  .story [aria-current] b::before {
+    width: 44px;
+    background: #7d6cff;
+  }
+  .story .play {
+    min-width: 72px;
+    min-height: 32px;
+    padding: 0;
+    font-size: 14px;
+    text-align: right;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .story .play:hover {
+    color: #fff;
+  }
+  /* Without its script the demo is a picture of the finished story, so nothing in it pretends to work. */
+  :global(html:not(.js)) .play {
+    display: none;
+  }
+  :global(html:not(.js)) .demo button {
+    pointer-events: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .bubble,
+    .reply,
+    .threads li,
+    .ask,
+    .pull-body {
+      transition:
+        opacity 0.25s,
+        translate 0.55s var(--spring);
+      transition-delay: calc(var(--i, 0) * 110ms);
+    }
+    @starting-style {
+      .bubble {
+        opacity: 0;
+        translate: 0 90px;
+      }
+      .reply,
+      .threads li,
+      .ask {
+        opacity: 0;
+        translate: 0 10px;
+      }
+      .pull-body {
+        opacity: 0;
+        translate: 24px 0;
+      }
+    }
+    .composer {
+      transition: translate 0.7s var(--spring);
+    }
+    .demo :global([data-glyph]) {
+      transition: scale 0.5s var(--spring);
+      @starting-style {
+        scale: 0.2;
+      }
+    }
+    :global(html.js) .typed {
+      animation: type 2s steps(48) both;
+    }
+  }
+  @keyframes type {
+    from {
+      clip-path: inset(0 0 50% 0);
+      opacity: 0.2;
+    }
+  }
+
+  @media (max-width: 1060px) {
+    .window {
+      grid-template-columns: minmax(0, 1fr) 290px;
+    }
+    .side {
+      display: none;
+    }
+  }
+  @media (max-width: 760px) {
+    .window {
+      grid-template-columns: minmax(0, 1fr);
+      height: 580px;
+    }
+    /* One pane at a time, as on a narrow window: the chat until the pull request is what matters. */
+    .demo[data-pane='pull'] .chat,
+    .demo:not([data-pane='pull']) .pull {
+      display: none;
+    }
+    .talk {
+      padding: 18px 16px 0;
+    }
+    .row {
+      flex-wrap: wrap;
+      row-gap: 0;
+    }
+    .row-title {
+      flex: 1;
+    }
+    .row-pr {
+      display: none;
+    }
+    .story {
+      flex-direction: column;
+    }
+    .story .play {
+      text-align: left;
+    }
+    .story ol {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      width: 100%;
+    }
+  }
+</style>

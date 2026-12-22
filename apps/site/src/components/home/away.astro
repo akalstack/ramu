@@ -1,0 +1,204 @@
+---
+/* The same question on the phone app's Needs you tab and in a chat app. */
+import Glyph from '@/components/home/glyph.astro'
+import Icon from '@/components/icon.astro'
+import { QUESTION } from '@/lib/demo'
+
+const TABS = [
+  { name: 'Work', icon: 'code' },
+  { name: 'Needs you', icon: 'inbox' },
+  { name: 'Pull requests', icon: 'branch' },
+  { name: 'Issues', icon: 'target' },
+  { name: 'More', icon: 'layers' },
+] as const
+---
+
+<div class="away">
+  <div><slot /></div>
+  <figure class="phone" aria-label="The phone app's Needs you tab, with a question from an agent">
+    <div class="screen">
+      <p class="title">Needs you</p>
+      <p class="from"><Glyph status="needs-you" /> Add yearly plans to pricing</p>
+      <p class="asked">{QUESTION.text}</p>
+      <ul>
+        {
+          QUESTION.options.map((option) => (
+            <li class:list={{ on: option === QUESTION.recommended }}>
+              <i />
+              {option}
+              {option === QUESTION.recommended && <em>Recommended</em>}
+            </li>
+          ))
+        }
+      </ul>
+      <p class="submit">Send answer</p>
+      <p class="from later"><Glyph status="done" /> Fix the cut-off last line on receipts</p>
+      <p class="small">Changes ready for your review</p>
+      <ul class="tabs" aria-hidden="true">
+        {
+          TABS.map((tab) => (
+            <li class:list={{ here: tab.name === 'Needs you' }}>
+              <Icon name={tab.icon} size={22} />
+              {tab.name}
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </figure>
+  <figure class="talk" aria-label="Example conversation with Ramu in a chat app">
+    <p class="me">the booking page is slow on phones. can you look?</p>
+    <p class="them">I started a thread on it in barbershop-booking. I’ll tell you when it’s done.</p>
+    <p class="them">Done. The photos were full size on every screen; they now load at the size shown. The changes are ready to review.</p>
+    <p class="me">thanks, I’ll read it tonight</p>
+    <figcaption>Telegram, Discord, Slack or WhatsApp</figcaption>
+  </figure>
+</div>
+
+<style>
+  .away {
+    display: grid;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    column-gap: clamp(40px, 7vw, 104px);
+  }
+  .phone {
+    width: min(100%, 390px);
+    height: 700px;
+    grid-column: 2;
+    grid-row: 1 / 3;
+    align-self: end;
+    justify-self: end;
+    padding: 12px;
+    border-radius: 58px;
+    background: #34343c;
+  }
+  .screen {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    padding: 52px 24px 18px;
+    border-radius: 46px;
+    background: #000;
+    color: #e6e6ea;
+    --need: #f2b149;
+    --ok: #4cc77a;
+    font:
+      16px/1.4 -apple-system,
+      BlinkMacSystemFont,
+      'SF Pro Text',
+      Roboto,
+      sans-serif;
+  }
+  .title {
+    margin-bottom: 26px;
+    color: #fff;
+    font-size: 33px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .from {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .asked {
+    margin: 10px 0 12px;
+  }
+  .screen li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 42px;
+  }
+  .screen i {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1.5px #75757f;
+  }
+  .screen .on i {
+    box-shadow: inset 0 0 0 6px #8a7bff;
+  }
+  .screen em {
+    margin-left: auto;
+    color: #a0a0a8;
+    font-size: 13px;
+    font-style: normal;
+  }
+  .submit {
+    margin: 14px 0 30px;
+    border-radius: 24px;
+    background: #6a58e8;
+    color: #fff;
+    font-weight: 600;
+    line-height: 48px;
+    text-align: center;
+  }
+  .small {
+    padding-left: 24px;
+    color: #a0a0a8;
+    font-size: 13px;
+  }
+
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    margin: auto -14px 0;
+  }
+  .screen .tabs li {
+    flex-direction: column;
+    gap: 5px;
+    color: #8e8e98;
+    font-size: 10.5px;
+    white-space: nowrap;
+  }
+  .screen .tabs .here {
+    color: #a99eff;
+  }
+  .talk {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    align-self: end;
+    max-width: 560px;
+    margin-top: 56px;
+    font-size: 17px;
+    line-height: 1.4;
+  }
+  .talk p {
+    width: fit-content;
+    max-width: 25em;
+    padding: 12px 18px;
+    border-radius: 22px;
+  }
+  .me {
+    align-self: flex-end;
+    border-bottom-right-radius: 6px !important;
+    background: #6350e0;
+    color: #fff;
+  }
+  .them {
+    border-bottom-left-radius: 6px !important;
+    background: #2a2a30;
+    color: #ececf0;
+  }
+  figcaption {
+    margin-top: 14px;
+    color: var(--muted);
+    font-size: 15px;
+  }
+  @media (max-width: 860px) {
+    .away {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .phone {
+      grid-column: 1;
+      grid-row: auto;
+      height: 680px;
+      margin-top: 56px;
+      justify-self: center;
+    }
+  }
+</style>

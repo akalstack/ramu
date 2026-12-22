@@ -1,6 +1,6 @@
 ---
-import Brand from '@/components/brand.astro'
 import Footer from '@/components/footer.astro'
+import Header from '@/components/header.astro'
 import '@/styles/global.css'
 import { DOC_PAGES } from '@/lib/docs'
 import { REPO } from '@/lib/site'
@@ -33,20 +33,7 @@ const canonical = new URL(path, Astro.site)
   </head>
   <body>
     <a class="skip" href="#content">Skip to content</a>
-    <header class="nav">
-      <div class="nav-inner">
-        <a class="nav-brand" href="/" aria-label="Ramu home">
-          <Brand size={20} />
-        </a>
-        <nav class="nav-links" aria-label="Primary">
-          <a href="/#today">What it does</a>
-          <a href="/plugins">Plugins</a>
-          <a href="/docs" aria-current="page">Docs</a>
-          <a href={REPO}>GitHub</a>
-          <a class="nav-cta" href="/#download">Download</a>
-        </nav>
-      </div>
-    </header>
+    <Header />
     <main class="docs">
       <nav class="docs-nav" aria-label="Docs">
         {

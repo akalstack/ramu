@@ -1,0 +1,42 @@
+---
+/* The app's status mark: colour always comes with a shape. */
+import type { Glyph } from '@/lib/demo'
+
+interface Props {
+  status: Glyph
+}
+const { status } = Astro.props
+---
+
+<svg class="glyph" data-glyph={status} viewBox="0 0 14 14" width="14" height="14" aria-hidden="true">
+  {status === 'running' && <circle cx="7" cy="7" r="3.6" fill="var(--run)" />}
+  {
+    status === 'needs-you' && (
+      <>
+        <circle cx="7" cy="7" r="7" fill="var(--need)" opacity="0.16" />
+        <circle cx="7" cy="7" r="4" fill="var(--need)" />
+      </>
+    )
+  }
+  {status === 'failed' && <circle cx="7" cy="7" r="4" fill="var(--bad)" />}
+  {
+    status === 'done' && (
+      <path
+        d="M3.4 7.2 5.9 9.6 10.6 4.6"
+        fill="none"
+        stroke="var(--ok)"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    )
+  }
+  {status === 'idle' && <circle cx="7" cy="7" r="3.6" fill="none" stroke="var(--muted)" stroke-width="1.5" />}
+</svg>
+
+<style>
+  .glyph {
+    display: block;
+    flex: none;
+  }
+</style>

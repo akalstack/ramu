@@ -1,0 +1,174 @@
+---
+/* One thread's path across two agents: down at a usage limit, back up when the first has room. */
+import { PROVIDERS } from '@/lib/site'
+
+const [first, second] = PROVIDERS
+const LANES = [
+  { provider: first!, note: 'First choice' },
+  { provider: second!, note: 'Next in your list' },
+]
+---
+
+<figure class="lanes">
+  <div class="names">
+    {
+      LANES.map((lane) => (
+        <p>
+          <img src={lane.provider.logo} alt="" width="26" height="26" />
+          <span>
+            <b>{lane.provider.name}</b>
+            {lane.note}
+          </span>
+        </p>
+      ))
+    }
+  </div>
+  <svg
+    viewBox="0 -20 1000 320"
+    role="img"
+    aria-label="A thread runs on Claude Code until its usage limit, moves to Codex, then returns to Claude Code when it has room again"
+  >
+    <path class="rail" d="M30 60H970M30 220H970"></path>
+    <path
+      class="thread"
+      pathLength="1"
+      d="M30 60H262C322 60 342 90 342 140S362 220 422 220H610C670 220 690 190 690 140S710 60 770 60H970"></path>
+    <circle class="stop" cx="262" cy="60" r="11"></circle>
+    <circle class="go" cx="770" cy="60" r="11"></circle>
+  </svg>
+  <figcaption>
+    <p><b>Limit reached</b> The thread moves with its conversation.</p>
+    <p><b>Work goes on</b> Same thread, same branch.</p>
+    <p><b>Room again</b> Your next message goes back to your first choice.</p>
+  </figcaption>
+</figure>
+
+<style>
+  .lanes {
+    display: grid;
+    grid-template-columns: 200px minmax(0, 1fr);
+    margin-top: clamp(40px, 6vw, 72px);
+  }
+  .names {
+    /* Two halves, so each name is level with its lane. */
+    display: grid;
+    grid-template-rows: 1fr 1fr;
+    align-items: center;
+  }
+  .names p {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.35;
+  }
+  .names b {
+    display: block;
+    color: #fff;
+    font-size: 17px;
+  }
+  svg {
+    display: block;
+    width: 100%;
+    overflow: visible;
+  }
+  path {
+    fill: none;
+    stroke-linecap: round;
+  }
+  .rail {
+    stroke: #242429;
+    stroke-width: 44;
+  }
+  .thread {
+    stroke: #7d6cff;
+    stroke-width: 44;
+  }
+  .stop {
+    fill: #ffc15c;
+  }
+  .go {
+    fill: #62e394;
+  }
+  figcaption {
+    display: grid;
+    grid-column: 2;
+    grid-template-columns: 1fr 1fr 1fr;
+    /* Each caption starts under the point it is about. */
+    padding-left: 24%;
+    margin-top: 20px;
+    color: var(--muted);
+  }
+  figcaption p {
+    padding-right: 20px;
+  }
+  figcaption b {
+    display: block;
+    color: #fff;
+    font-size: 17px;
+  }
+
+  /* The thread draws itself as the page scrolls. Browsers without scroll timelines show it drawn. */
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .lanes {
+        view-timeline: --lanes block;
+        /* Through a variable, because the build folds a plain timeline into the shorthand, which browsers then refuse. */
+        --timeline: --lanes;
+      }
+      .thread {
+        stroke-dasharray: 1;
+        animation: draw linear both;
+        animation-timeline: var(--timeline);
+        animation-range: entry 60% cover 55%;
+      }
+      .stop,
+      .go {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: pop linear both;
+        animation-timeline: var(--timeline);
+        animation-range: cover 27% cover 30%;
+      }
+      .go {
+        animation-range: cover 47% cover 50%;
+      }
+    }
+  }
+  @keyframes draw {
+    from {
+      stroke-dashoffset: 1;
+    }
+  }
+  @keyframes pop {
+    from {
+      scale: 0;
+    }
+  }
+
+  @media (max-width: 760px) {
+    .lanes {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 28px;
+    }
+    .names {
+      grid-template: auto / 1fr 1fr;
+    }
+    .rail,
+    .thread {
+      stroke-width: 60;
+    }
+    .stop,
+    .go {
+      r: 17px;
+    }
+    figcaption {
+      grid-column: 1;
+      grid-template-columns: 1fr;
+      gap: 16px;
+      padding: 0;
+      margin-top: 0;
+    }
+  }
+</style>
