@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
+import { View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { savedLine, usedLine, type MemoryNoteRef, type SavedMemoryNote } from '@ramu/shared/chat/memoryUse'
 import type { Memory } from '@ramu/shared/types'
@@ -9,6 +9,7 @@ import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import type { TranscriptItem } from '../runtime/types'
 import { font, space, useTheme } from '../theme'
+import { TranscriptRow } from './TranscriptRow'
 import { Button, Sheet, T, tap } from './ui'
 import { afterDismissals } from '../runtime/presentation'
 
@@ -92,27 +93,7 @@ export function MemoryTurnLine({
 
 function Line({ text, onPress }: { text: string; onPress: () => void }) {
   const { c } = useTheme()
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, marginVertical: space.s }}>
-      <View style={{ flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: c.line2 }} />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={text}
-        hitSlop={8}
-        onPress={() => {
-          tap()
-          onPress()
-        }}
-        style={{ maxWidth: '78%', flexDirection: 'row', alignItems: 'center', gap: 6 }}
-      >
-        <Brain size={12} color={c.text2} />
-        <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
-          {text}
-        </T>
-      </Pressable>
-      <View style={{ flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: c.line2 }} />
-    </View>
-  )
+  return <TranscriptRow label={text} icon={<Brain size={14} color={c.text2} />} title={text} onPress={onPress} />
 }
 
 /** One host action at a time, only where the host can take it. */
