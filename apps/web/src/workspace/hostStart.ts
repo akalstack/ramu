@@ -8,6 +8,14 @@ import { useHost } from './HostProvider'
 const PENDING_POLL_MS = 1500
 
 /**
+ * Whether to ask the host if it is still starting a thread: when the thread has no conversation, and also while its
+ * conversations are being read with none open here, so a thread that just began on a busy host shows its first message
+ * instead of a load until that read ends.
+ */
+export const asksForHostStart = ({ read, sessions, opened }: { read: boolean; sessions: number; opened: number }) =>
+  sessions === 0 && (read || opened === 0)
+
+/**
  * The start of a thread the host began on its own (`thread.begin`) and has not finished: its first message and how far
  * it got. Asked only while the thread has no conversation; `onStarted` runs once the host's agent is running.
  */

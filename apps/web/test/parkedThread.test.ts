@@ -44,6 +44,9 @@ vi.mock('../src/views/agent/components/StartedThreads', () => ({
 vi.mock('@tanstack/react-query', () => ({ useQuery: vi.fn(), useQueryClient: () => ({}) }))
 
 const { ParkedThreadView } = await import('../src/chat/ParkedThread')
+const { UnstartedThread } = await import('../src/chat/UnstartedThread')
+const { asksForHostStart } = await import('../src/workspace/hostStart')
+const { useQuery } = await import('@tanstack/react-query')
 
 const task = { id: 'web', title: 'Show the ETA', createdAt: 1 } as unknown as Task
 const settings = { provider: 'claude-code', model: '' } as ParkedThread['settings']
@@ -92,4 +95,39 @@ it('shows each queued message by who sent it, marked queued with a way to drop i
   expect(html.match(/Queued · sent after the first message/g)).toHaveLength(2)
   expect(html).toContain('aria-label="Drop this waiting message"')
   expect(html).toContain('placeholder="Message this thread. It reads it after the first message when it starts."')
+})
+
+/** The pane of a thread with no conversation, given the host's answer about its parked start (undefined: not yet). */
+const pane = (parked: ParkedThread | null | undefined, loading: boolean, more: Partial<Task> = {}) => {
+  vi.mocked(useQuery).mockReturnValue({ data: parked, isPending: parked === undefined, refetch: vi.fn() } as never)
+  return renderToStaticMarkup(
+    createElement(
+      UnstartedThread,
+      { taskId: 'web', task: { ...task, ...more }, loading, hostName: 'Studio', children: null },
+      createElement('div', { 'data-empty-thread': '' }),
+    ),
+  )
+}
+
+it('shows a queued thread’s first message while its conversations are still being read, not a load', () => {
+  const parked: ParkedThread = { prompt: 'Show the ETA', settings, messages: [], waiting: { kind: 'room' } }
+  const html = pane(parked, true)
+  expect(html).toContain('Show the ETA')
+  expect(html).toContain('waiting for room')
+  expect(html).not.toContain('Loading conversation')
+})
+
+it('says a thread loads until the host answers, and never offers an empty box to one whose agent waits', () => {
+  expect(pane(undefined, true)).toContain('Loading conversation')
+  expect(pane(undefined, false, { startSettings: settings })).toContain('Loading conversation')
+  expect(pane(undefined, false)).toContain('data-empty-thread')
+  expect(pane(null, false)).toContain('data-empty-thread')
+})
+
+it('asks whether the host is starting a new thread without waiting for its conversations to be read', () => {
+  expect(asksForHostStart({ read: false, sessions: 0, opened: 0 })).toBe(true)
+  expect(asksForHostStart({ read: true, sessions: 0, opened: 0 })).toBe(true)
+  // An open or known conversation is past its start.
+  expect(asksForHostStart({ read: false, sessions: 0, opened: 1 })).toBe(false)
+  expect(asksForHostStart({ read: true, sessions: 1, opened: 0 })).toBe(false)
 })
