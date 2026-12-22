@@ -18,6 +18,7 @@ import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime } from '../workspace/workspace'
 import { queryInvokerFor } from './hostQuery'
 import { PullRequestMarkdown } from './PullRequestMarkdown'
+import { CardActions, CardBody, CardHeader, TranscriptCard } from '../chat/TranscriptCard'
 
 const STATE_LABEL = {
   waiting: () => t('Waiting for you'),
@@ -80,62 +81,60 @@ function WritesCard({ card, onChange }: { card: PullRequestWriteCard; onChange: 
     })
 
   return (
-    <section
-      className="m-[12px_0] flex flex-col gap-2 rounded-(--radius-m) bg-fill p-[15px]"
-      aria-label={t('Pull request actions')}
-    >
-      <div className="flex min-w-0 items-center gap-2">
-        <GitPullRequest size={16} className="flex-none" aria-hidden="true" />
-        <a
-          className="min-w-0 flex-1 truncate font-semibold text-foreground"
-          href={card.url}
-          target="_blank"
-          rel="noreferrer"
-        >
-          #{card.number} {card.title}
-        </a>
-      </div>
-      <p className="m-0 text-caption text-muted-foreground">
-        {card.account
-          ? t('Posts on {0} as {1}', { '0': FORGE_NAMES[card.service], '1': card.account })
-          : t('Posts on {0}', { '0': FORGE_NAMES[card.service] })}
-        {card.role === 'reviewer' ? ` · ${t('someone else’s pull request')}` : ''}
-      </p>
-      {card.items.map((item) => (
-        <WriteRow
-          key={item.id}
-          item={item}
-          busy={busy}
-          editing={editing === item.id}
-          text={edits[item.id]}
-          onEdit={() => setEditing(item.id)}
-          onText={(value) => setEdits((current) => ({ ...current, [item.id]: value }))}
-          onPost={() => void post([item.id])}
-          onDismiss={() => void run(() => invoke('forge.dismissWrites', card.id, [item.id]))}
-          onUndo={() => void run(() => invoke('forge.undoWrite', card.id, item.id))}
-        />
-      ))}
-      {error && (
-        <p role="alert" className="m-0 text-caption text-bad [overflow-wrap:anywhere] whitespace-pre-wrap">
-          {error}
-        </p>
-      )}
+    <TranscriptCard label={t('Pull request actions')}>
+      <CardHeader
+        icon={<GitPullRequest />}
+        title={
+          <a className="text-foreground hover:underline" href={card.url} target="_blank" rel="noreferrer">
+            #{card.number} {card.title}
+          </a>
+        }
+        meta={
+          (card.account
+            ? t('Posts on {0} as {1}', { '0': FORGE_NAMES[card.service], '1': card.account })
+            : t('Posts on {0}', { '0': FORGE_NAMES[card.service] })) +
+          (card.role === 'reviewer' ? ` · ${t('someone else’s pull request')}` : '')
+        }
+      />
+      <CardBody>
+        <div className="flex min-w-0 flex-col gap-2 pl-6">
+          {card.items.map((item) => (
+            <WriteRow
+              key={item.id}
+              item={item}
+              busy={busy}
+              editing={editing === item.id}
+              text={edits[item.id]}
+              onEdit={() => setEditing(item.id)}
+              onText={(value) => setEdits((current) => ({ ...current, [item.id]: value }))}
+              onPost={() => void post([item.id])}
+              onDismiss={() => void run(() => invoke('forge.dismissWrites', card.id, [item.id]))}
+              onUndo={() => void run(() => invoke('forge.undoWrite', card.id, item.id))}
+            />
+          ))}
+          {error && (
+            <p role="alert" className="m-0 text-caption text-bad [overflow-wrap:anywhere] whitespace-pre-wrap">
+              {error}
+            </p>
+          )}
+        </div>
+      </CardBody>
       {waiting.length > 1 && (
-        <div className="flex justify-end gap-2 border-t border-line pt-2">
+        <CardActions align="end">
           <Button
             variant="ghost"
-            size="sm"
+            size="xs"
             disabled={busy}
             onClick={() => void run(() => invoke('forge.dismissWrites', card.id))}
           >
             {t('Dismiss all')}
           </Button>
-          <Button size="sm" variant="default" disabled={busy} onClick={() => void post(waiting.map((item) => item.id))}>
+          <Button size="xs" variant="default" disabled={busy} onClick={() => void post(waiting.map((item) => item.id))}>
             {t('Post all')}
           </Button>
-        </div>
+        </CardActions>
       )}
-    </section>
+    </TranscriptCard>
   )
 }
 
@@ -218,28 +217,28 @@ function WriteRow({
         <div className="flex justify-end gap-2">
           {open && (
             <>
-              <Button variant="ghost" size="sm" disabled={busy} onClick={onDismiss}>
+              <Button variant="ghost" size="xs" disabled={busy} onClick={onDismiss}>
                 {t('Dismiss')}
               </Button>
               {editableWrite(item) && !editing && (
-                <Button variant="ghost" size="sm" disabled={busy} onClick={onEdit}>
+                <Button variant="ghost" size="xs" disabled={busy} onClick={onEdit}>
                   {t('Edit')}
                 </Button>
               )}
               {item.retry !== false && (
-                <Button size="sm" variant="default" disabled={busy} onClick={onPost}>
+                <Button size="xs" variant="default" disabled={busy} onClick={onPost}>
                   {item.state === 'failed' ? t('Try again') : t('Post')}
                 </Button>
               )}
             </>
           )}
           {held && (
-            <Button variant="ghost" size="sm" disabled={busy} onClick={onDismiss}>
+            <Button variant="ghost" size="xs" disabled={busy} onClick={onDismiss}>
               {t('Cancel merge')}
             </Button>
           )}
           {item.state === 'posted' && item.undoable && (
-            <Button variant="ghost" size="sm" disabled={busy} onClick={onUndo}>
+            <Button variant="ghost" size="xs" disabled={busy} onClick={onUndo}>
               <Undo2 size={13} aria-hidden="true" />
               {t('Undo')}
             </Button>

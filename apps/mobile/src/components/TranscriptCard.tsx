@@ -269,19 +269,32 @@ export function CardAction({
   )
 }
 
-/** The card's action row at its foot: the actions in order, then Show more at the far end. */
+/**
+ * The card's action row at its foot: the actions in order, then Show more at the far end. `end` puts a decision's
+ * buttons on the right, its main one last, as the desktop does.
+ */
 export function CardActions({
   children,
   more,
+  align = 'start',
 }: {
   children?: ReactNode
   more?: { open: boolean; onToggle: () => void; label?: string }
+  align?: 'start' | 'end'
 }) {
   const say = useSay()
   const { c } = useTheme()
   if (!children && !more) return null
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', paddingHorizontal: space.xs }}>
+    <View
+      style={{
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        justifyContent: align === 'end' ? 'flex-end' : 'flex-start',
+        paddingHorizontal: space.xs,
+      }}
+    >
       {children}
       {more ? (
         <Pressable
