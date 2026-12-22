@@ -124,7 +124,7 @@ export function LimitMoveRow({
         disabled={busy}
         onClick={(event) => openNearbyModels(event.currentTarget)}
       >
-        {t('Choose another…')}
+        {t('Switch model…')}
       </Button>
       {route?.noFallback && <SetUpFallback />}
       {held.unbegun.length > 0 && (

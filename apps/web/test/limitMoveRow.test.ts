@@ -106,8 +106,8 @@ it('takes a thread with work done only when ticked, and leaves the others when u
 it('takes the ticked threads along with a model picked in the picker, which changes the chat itself', async () => {
   state.choice = null
   show()
-  expect(screen.queryByRole('button', { name: /Switch/ })).toBeNull()
-  expect(screen.getByRole('button', { name: 'Choose another…' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /Switch to / })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Switch model…' })).toBeTruthy()
   const { accountId: _none, ...anyLogin } = settings
   follow.current!({ ...anyLogin, provider: 'codex', model: 'gpt' })
   await waitFor(() => expect(moved()).toHaveLength(1))
