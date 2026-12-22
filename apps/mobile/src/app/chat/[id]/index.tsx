@@ -20,16 +20,7 @@ import { shareRows } from '../../../runtime/shareRows'
 import { quoteRow, turnsToReach } from '../../../runtime/quoteRow'
 import { threadChoice } from '../../../runtime/modelPick'
 import { VIEW_ONLY_WRITE_NOTICE } from '../../../runtime/viewerAccess'
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ComponentRef,
-} from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
 import { Alert, AppState, Platform, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Pressable as NativePressable } from 'react-native-gesture-handler'
@@ -97,11 +88,7 @@ import {
   HeaderMenu,
   Screen,
   PageKeyboardLegendList,
-  liquidGlass,
 } from '../../../components/Screen'
-import { HeaderHeightContext } from 'expo-router/react-navigation'
-import { useInDetailPane } from '../../../components/paneContext'
-import { useThreadBar } from '../../../runtime/threadBar'
 import type { LegendListRef } from '@legendapp/list/react-native'
 import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
@@ -455,14 +442,6 @@ function ChatView({
   const [composerHeight, setComposerHeight] = useState(120)
   const measuredComposer = useRef(120)
   const ios = Platform.OS === 'ios'
-  // The native bar floats over the transcript where UIKit keeps it readable; `bar.inset` is what it covers.
-  const bar = useThreadBar({
-    glass: liquidGlass,
-    inPane: useInDetailPane(),
-    // Read from the context, which is empty rather than an error where no navigator draws a header.
-    headerHeight: useContext(HeaderHeightContext) ?? 0,
-    safeTop: insets.top,
-  })
   // Pulling down at the top reads this thread again from the host, the whole of it, as opening it fresh would.
   const [pulling, setPulling] = useState(false)
   const pullToRefresh = () => {
@@ -545,8 +524,7 @@ function ChatView({
           box.measureInWindow((_listX, listTop, _listWidth, listHeight) => {
             const shift = openedShift(
               { top, height },
-              // What the bar covers is not in view.
-              { top: listTop + bar.inset, height: listHeight - bar.inset },
+              { top: listTop, height: listHeight },
               endInset.get() + keyboard.height,
             )
             // Back up to the pressed row undoes a move the list made, so it is not drawn as one.
@@ -564,7 +542,7 @@ function ChatView({
       if (revealing.current) clearTimeout(revealing.current)
       revealing.current = setTimeout(reveal, OPENED_SETTLE_MS)
     },
-    [endInset, keyboard.height, reducedMotion, bar.inset],
+    [endInset, keyboard.height, reducedMotion],
   )
   const [restore, setRestore] = useState<{
     text: string
@@ -1035,7 +1013,7 @@ function ChatView({
         index,
         animated: !reducedMotion,
         viewPosition: 0,
-        viewOffset: bar.inset + space.s + (underFind ? FIND_BAR_HEIGHT + space.s : 0),
+        viewOffset: space.s + (underFind ? FIND_BAR_HEIGHT + space.s : 0),
       })
     } catch {}
   }
@@ -1295,6 +1273,7 @@ function ChatView({
     return (
       <Screen>
         <Header
+          solid
           title={
             missing === 'deleted'
               ? tr('This thread was deleted')
@@ -1948,7 +1927,7 @@ function ChatView({
           <Header
             align="left"
             back
-            underlap={bar.clear}
+            solid
             title={chat.title}
             subtitle={
               chat.projectId !== STANDALONE ? (
@@ -2110,7 +2089,7 @@ function ChatView({
                 if (index < 0) return
                 // A row not laid out yet can refuse to be scrolled to.
                 try {
-                  scroll.current?.scrollToIndex({ index, animated: true, viewPosition: 0, viewOffset: bar.inset })
+                  scroll.current?.scrollToIndex({ index, animated: true, viewPosition: 0 })
                 } catch {}
               },
               // Quote: "> line" blocks appended to the draft, as the desktop's Quote does.
@@ -2244,12 +2223,12 @@ function ChatView({
                       <PageKeyboardLegendList
                         key={chat.id}
                         ref={scroll}
-                        // The list owns its insets: what a see-through header covers is padding above the first row (none
-                        // under a solid one); the message box, the gap over it and the keyboard are its end, which it keeps
+                        // The list owns its insets: the thread's header keeps its own height above it, so the list starts
+                        // under it with none; the message box, the gap over it and the keyboard are its end, which it keeps
                         // in view itself.
                         contentInsetAdjustmentBehavior="never"
                         automaticallyAdjustsScrollIndicatorInsets={false}
-                        scrollIndicatorInsets={{ top: bar.inset, bottom: 0 }}
+                        scrollIndicatorInsets={{ top: 0, bottom: 0 }}
                         contentInsetEndAdjustment={endInset}
                         webEndInset={webEndInset}
                         keyboardOffset={keyboardSlack}
@@ -2347,13 +2326,12 @@ function ChatView({
                             // A thread not started yet has no history to wait for: a pull reads its place again without spinning.
                             <PullRefresh
                               refreshing={pulling && !parked.data && !hostStart.data}
-                              progressViewOffset={bar.inset}
                               onRefresh={pullToRefresh}
                             />
                           ) : undefined
                         }
                         style={{ flex: 1 }}
-                        contentContainerStyle={{ padding: space.l, paddingTop: space.l + bar.inset }}
+                        contentContainerStyle={{ padding: space.l }}
                         onScroll={(event) => {
                           const { contentOffset, contentSize, layoutMeasurement, contentInset } = event.nativeEvent
                           settleReveal()
@@ -2420,7 +2398,7 @@ function ChatView({
                   {finding ? (
                     <ChatFindBar
                       rows={pageRows}
-                      top={bar.inset + space.s}
+                      top={space.s}
                       onJump={jumpToMatch}
                       onClose={() => {
                         setFinding(false)
