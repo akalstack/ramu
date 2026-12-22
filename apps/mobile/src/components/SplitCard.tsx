@@ -1,20 +1,19 @@
-import { ActionError } from './Screen'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Linking, View } from 'react-native'
 import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import { roomActionLabel } from '@ramu/shared/chat/threadStatus'
 import { pullRequestRowDetail } from '@ramu/shared/pullRequests'
 import { splitPartChip, type WorkSplit, type WorkSplitAction, type WorkSplitPart } from '@ramu/shared/workCards'
-import { CircleAlert, CircleCheck, GitPullRequest, Play, Workflow } from '../icons'
+import { CircleAlert, CircleCheck, GitPullRequest, Workflow } from '../icons'
 import { useSay } from '../i18n'
 import { useAccountLabel } from '../runtime/accountNames'
 import { useStore, useStoreValue } from '../runtime/store'
 import { showError } from '../runtime/toast'
-import { font, radius, space, useTheme } from '../theme'
+import { space, useTheme } from '../theme'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { useOpenThread } from './paneContext'
-import { Button, Card, Sheet, T, TextField } from './ui'
-import { CardHeader, TranscriptCard } from './TranscriptCard'
+import { Button, Sheet, TextField } from './ui'
+import { RowAction, RowActions, RowText, TranscriptRow, TranscriptRowGroup } from './TranscriptRow'
 
 const SPLIT_STATE: Record<WorkSplit['state'], string> = {
   proposed: 'Not started',
@@ -22,9 +21,8 @@ const SPLIT_STATE: Record<WorkSplit['state'], string> = {
   done: 'Done',
   stopped: 'Stopped',
 }
-const CHIP_TONE = { neutral: 'text2', accent: 'accent', ok: 'ok', warn: 'need', bad: 'bad' } as const
+const CHIP_TONE = { neutral: 'muted', accent: 'accent', ok: 'good', warn: 'warn', bad: 'bad' } as const
 
-/** A part's state in the desktop's words: Held, Starting, Running, Done, Failed and the rest. */
 /** The part's chip, read with its thread as this phone knows it, so a wait for room says so and offers Start now. */
 function usePartChip(part: WorkSplitPart, computerId: string) {
   const live = useStoreValue((store) =>
@@ -33,41 +31,6 @@ function usePartChip(part: WorkSplitPart, computerId: string) {
       : undefined,
   )
   return splitPartChip(part, live)
-}
-
-function PartChip({ part, computerId }: { part: WorkSplitPart; computerId: string }) {
-  const say = useSay()
-  const chip = usePartChip(part, computerId)
-  return (
-    <T
-      size={font.caption}
-      tone={CHIP_TONE[chip.tone]}
-      accessibilityLabel={chip.title ? say(chip.title.text, chip.title.values) : undefined}
-    >
-      {say(chip.label, chip.values)}
-    </T>
-  )
-}
-
-/** Start now for a part whose thread waits for room, as on the desktop. */
-function PartStartNow({ part, computerId }: { part: WorkSplitPart; computerId: string }) {
-  const say = useSay()
-  const store = useStore()
-  const how = usePartChip(part, computerId).startNow
-  if (!how || !part.taskId) return null
-  return (
-    <Button
-      size="sm"
-      kind="secondary"
-      icon={Play}
-      title={say(roomActionLabel(how))}
-      onPress={() =>
-        void store
-          .invoke(computerId, 'threads.startNow', part.taskId!)
-          .catch((reason: unknown) => showError(errorText(reason)))
-      }
-    />
-  )
 }
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -81,13 +44,10 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
   const say = useSay()
   const { c } = useTheme()
   const store = useStore()
-  const openThread = useOpenThread()
   const [split, setSplit] = useState<WorkSplit | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState<WorkSplitPart | null>(null)
-  // A withdrawn card folds to its title and reason, as on the desktop.
-  const [unfolded, setUnfolded] = useState(false)
   const online = store.isOnline(computerId)
   const writable = online && store.computers.find((pc) => pc.id === computerId)?.access !== 'viewer'
   const load = useCallback(() => {
@@ -119,286 +79,326 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
       .catch((reason: unknown) => showError(errorText(reason)))
       .finally(() => setBusy(false))
   }
-  if (!split)
-    return (
-      <Card style={{ padding: space.m }}>
-        <T size={font.caption} tone="text2">
-          {error ?? say('Loading…')}
-        </T>
-      </Card>
-    )
+  if (!split) {
+    const words = error ?? say('Loading…')
+    return <TranscriptRow label={words} icon={<Workflow size={16} color={c.text2} />} title={words} />
+  }
   const loginOf = ({ namedLogin }: WorkSplitPart) => {
     const login = namedLogin && labelAccount(namedLogin.provider, namedLogin.accountId)
     return login ? say('Login: {0}', { 0: login }) : ''
   }
   const jobOf = (id: string) => split.parts.find((part) => part.id === id)?.job ?? id
-  const folded = !!split.withdrawn && !unfolded
-  // A card with one part shows that thread once, as on the desktop: its job names the card, its actions end it.
-  const single = split.parts.length === 1 ? split.parts[0] : undefined
+  // One part is that part's row alone, as on the desktop: its actions end the whole request.
+  const single = split.parts.length === 1
   const unresolved = split.parts.some((part) => part.match && part.state === 'proposed')
   const working = split.parts.some((part) => part.state === 'running')
   const pulls = (split.mergeOrder ?? [])
     .map((id) => split.parts.find((part) => part.id === id))
     .filter((part): part is WorkSplitPart => !!part?.pullRequest)
-  return (
-    <TranscriptCard label={single ? single.job : split.request}>
-      <CardHeader
+  const withdrawn = !!split.withdrawn
+  const parts = split.parts.map((part) => (
+    <PartRow
+      key={part.id}
+      part={part}
+      splitId={split.id}
+      computerId={computerId}
+      single={single}
+      starts={split.state === 'proposed'}
+      withdrawn={withdrawn}
+      writable={writable && !withdrawn}
+      busy={busy}
+      login={loginOf(part)}
+      jobOf={jobOf}
+      onEdit={() => setEditing(part)}
+      act={act}
+    />
+  ))
+  if (withdrawn) {
+    const title = single ? split.parts[0]!.job : split.request
+    return (
+      <TranscriptRow
+        label={`${say('Withdrawn')} · ${title}`}
         icon={<Workflow size={16} color={c.text2} />}
-        title={single ? single.job : split.request}
-        trailing={
-          single && !split.withdrawn ? (
-            <PartChip part={single} computerId={computerId} />
-          ) : (
-            <T size={font.caption} tone="text2">
-              {say(split.withdrawn ? 'Withdrawn' : SPLIT_STATE[split.state])}
-            </T>
-          )
-        }
-      />
-      <View
-        style={{
-          paddingHorizontal: space.m,
-          paddingLeft: space.m + 16 + space.s,
-          paddingBottom: space.s,
-          gap: space.s,
-        }}
+        state={{ text: say('Withdrawn'), tone: 'muted' }}
+        title={title}
+        line={{ text: split.withdrawn!, tone: 'muted' }}
+        memoryKey={`split:${split.id}`}
       >
-        {split.withdrawn ? (
-          <View style={{ gap: space.xs }}>
-            <T size={font.caption} tone="text2">
-              {say('Withdrawn: {0}', { 0: split.withdrawn })}
-            </T>
-            <Button
-              size="sm"
-              kind="ghost"
-              title={unfolded ? say('Hide parts') : say('Show parts')}
-              onPress={() => setUnfolded((value) => !value)}
-            />
-          </View>
-        ) : null}
-        {(folded ? [] : split.parts).map((part) => (
-          <View
-            key={part.id}
-            style={
-              single
-                ? { gap: space.xs }
-                : { gap: space.xs, borderRadius: radius.m, backgroundColor: c.raised2, padding: space.s }
+        {parts}
+      </TranscriptRow>
+    )
+  }
+  const rest = (
+    <>
+      {split.conflicts.map((conflict) => {
+        const words = say('{0} and {1} conflict in {2}: {3}', {
+          0: jobOf(conflict.parts[0]),
+          1: jobOf(conflict.parts[1]),
+          2: conflict.project,
+          3: conflict.files.join(', '),
+        })
+        return (
+          <TranscriptRow
+            key={conflict.parts.join(':')}
+            label={words}
+            icon={<CircleAlert size={14} color={c.bad} />}
+            title={words}
+            titleLines={4}
+            ongoing={!conflict.choice}
+            line={
+              conflict.choice
+                ? {
+                    text:
+                      conflict.choice === 'rebase'
+                        ? say('{0} rebases on {1}', { 0: jobOf(conflict.parts[1]), 1: jobOf(conflict.parts[0]) })
+                        : say('Kept as separate pull requests'),
+                    tone: 'muted',
+                  }
+                : undefined
             }
-          >
-            {single ? null : (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-                <T numberOfLines={2} style={{ flex: 1 }}>
-                  {part.job}
-                </T>
-                <PartChip part={part} computerId={computerId} />
-              </View>
-            )}
-            <T size={font.caption} tone="text2">
-              {[
-                part.host ? say('{0} on {1}', { 0: part.project.name, 1: part.host }) : part.project.name,
-                part.needs.length ? say('After {0}', { 0: part.needs.map(jobOf).join(', ') }) : '',
-                part.branch ?? '',
-                [part.model, part.effort].filter(Boolean).join(' · '),
-                loginOf(part),
-                part.access ? say(ACCESS_LABELS[part.access]) : '',
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </T>
-            {part.goal ? (
-              <T size={font.caption} tone="text2" numberOfLines={3}>
-                {say('Goal: {0}', { 0: part.goal })}
-              </T>
-            ) : null}
-            {part.error ? <ActionError size={font.caption}>{part.error}</ActionError> : null}
-            {part.match && part.state === 'proposed' ? (
-              <View style={{ gap: space.xs }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-                  <CircleAlert size={14} color={c.need} />
-                  <T size={font.caption} tone="need" style={{ flex: 1 }}>
-                    {part.match.files.length
-                      ? say('Changes the same files as "{0}":', { 0: part.match.job })
-                      : say('A running thread may already do this: {0}', { 0: part.match.job })}
-                    {part.match.files.length ? (
-                      <T size={font.caption} tone="need" mono>
-                        {` ${part.match.files.join(', ')}`}
-                      </T>
-                    ) : null}
-                  </T>
-                </View>
-                {writable ? (
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
-                    <Button
-                      size="sm"
-                      kind="secondary"
-                      title={say('Open')}
-                      onPress={() => openThread(store.resolveChat(computerId, part.match!.taskId))}
-                    />
-                    <Button
-                      size="sm"
-                      kind="secondary"
-                      title={say('Start anyway')}
-                      disabled={busy}
-                      onPress={() => act({ kind: 'start-anyway', partId: part.id })}
-                    />
-                    <Button
-                      size="sm"
-                      title={say('Wait for it')}
-                      disabled={busy}
-                      onPress={() => act({ kind: 'wait-for', partId: part.id })}
-                    />
-                  </View>
-                ) : null}
-              </View>
-            ) : null}
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
-              {part.pullRequest ? (
-                <Button
-                  size="sm"
-                  kind="ghost"
-                  icon={GitPullRequest}
-                  title={pullRequestRowDetail(part.pullRequest, say)}
-                  onPress={() => void Linking.openURL(part.pullRequest!.url).catch(showError)}
-                />
-              ) : null}
-              {writable && part.state === 'proposed' ? (
-                <Button
-                  size="sm"
-                  kind="secondary"
-                  title={say('Edit')}
-                  disabled={busy}
-                  onPress={() => setEditing(part)}
-                />
-              ) : null}
-              {writable && part.state === 'running' ? (
-                <Button
-                  size="sm"
-                  kind="secondary"
-                  title={say('Stop')}
-                  disabled={busy}
-                  // The only part's Stop stops the whole card.
-                  onPress={() => act(single ? { kind: 'stop' } : { kind: 'stop', partId: part.id })}
-                />
-              ) : null}
-              {writable ? <PartStartNow part={part} computerId={computerId} /> : null}
-              {/* A part on another linked host opens from that host. */}
-              {part.taskId && !part.host ? (
-                <Button
-                  size="sm"
-                  kind="secondary"
-                  title={say('Open')}
-                  onPress={() => openThread(store.resolveChat(computerId, part.taskId!))}
-                />
-              ) : null}
-              {writable && single && part.state === 'proposed' && !part.match && split.state === 'proposed' ? (
-                <Button
-                  size="sm"
-                  icon={Play}
-                  title={say('Start')}
-                  disabled={busy}
-                  onPress={() => act({ kind: 'start' })}
-                />
-              ) : null}
-            </View>
-          </View>
-        ))}
-        {(folded ? [] : split.conflicts).map((conflict) => (
-          <View key={conflict.parts.join(':')} style={{ gap: space.xs }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-              <CircleAlert size={14} color={c.bad} />
-              <T size={font.caption} tone="bad" style={{ flex: 1 }}>
-                {say('{0} and {1} conflict in {2}: {3}', {
-                  0: jobOf(conflict.parts[0]),
-                  1: jobOf(conflict.parts[1]),
-                  2: conflict.project,
-                  3: conflict.files.join(', '),
-                })}
-              </T>
-            </View>
-            {conflict.choice ? (
-              <T size={font.caption} tone="text2">
-                {conflict.choice === 'rebase'
-                  ? say('{0} rebases on {1}', { 0: jobOf(conflict.parts[1]), 1: jobOf(conflict.parts[0]) })
-                  : say('Kept as separate pull requests')}
-              </T>
-            ) : writable ? (
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
-                <Button
-                  size="sm"
-                  kind="secondary"
-                  title={say('Rebase on the other')}
-                  disabled={busy}
-                  onPress={() => act({ kind: 'rebase', parts: conflict.parts })}
-                />
-                <Button
-                  size="sm"
-                  kind="secondary"
-                  title={say('Keep both as separate pull requests')}
-                  disabled={busy}
-                  onPress={() => act({ kind: 'keep-both', parts: conflict.parts })}
-                />
-              </View>
-            ) : null}
-          </View>
-        ))}
-        {(folded ? [] : split.clean).map((project) => (
-          <View key={project} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-            <CircleCheck size={14} color={c.ok} />
-            <T size={font.caption} tone="text2">
-              {say('Parallel parts in {0} merge without conflicts', { 0: project })}
-            </T>
-          </View>
-        ))}
-        {pulls.length > 1 ? (
-          <View style={{ gap: space.xs }}>
-            <T size={font.caption} tone="text2">
-              {say('Merge in this order')}
-            </T>
-            {pulls.map((part, index) => (
-              <Button
-                size="sm"
-                key={part.id}
-                kind="ghost"
-                icon={GitPullRequest}
-                title={`${index + 1}. ${part.project.name} #${part.pullRequest!.number}`}
-                onPress={() => void Linking.openURL(part.pullRequest!.url).catch(showError)}
-              />
-            ))}
-          </View>
-        ) : null}
-        {writable && !single && split.state === 'proposed' ? (
-          <View style={{ gap: space.xs }}>
-            {unresolved ? (
-              <T size={font.caption} tone="text2">
-                {say('Choose Start anyway or Wait for it first.')}
-              </T>
-            ) : null}
+            below={
+              !conflict.choice && writable ? (
+                <RowActions>
+                  <RowAction
+                    label={say('Rebase on the other')}
+                    busy={busy}
+                    onPress={() => act({ kind: 'rebase', parts: conflict.parts })}
+                  />
+                  <RowAction
+                    label={say('Keep both as separate pull requests')}
+                    busy={busy}
+                    onPress={() => act({ kind: 'keep-both', parts: conflict.parts })}
+                  />
+                </RowActions>
+              ) : undefined
+            }
+          />
+        )
+      })}
+      {split.clean.map((project) => {
+        const words = say('Parallel parts in {0} merge without conflicts', { 0: project })
+        return (
+          <TranscriptRow
+            key={project}
+            label={words}
+            icon={<CircleCheck size={14} color={c.ok} />}
+            title={words}
+            titleLines={2}
+          />
+        )
+      })}
+      {pulls.length > 1 ? (
+        <TranscriptRow
+          label={say('Merge in this order')}
+          icon={<GitPullRequest size={14} color={c.text2} />}
+          title={say('Merge in this order')}
+          ongoing
+          memoryKey={`split:${split.id}:order`}
+          startsOpen
+        >
+          {pulls.map((part, index) => (
             <Button
               size="sm"
-              title={say('Start all')}
-              disabled={busy || unresolved}
-              onPress={() => act({ kind: 'start' })}
+              key={part.id}
+              kind="ghost"
+              icon={GitPullRequest}
+              title={`${index + 1}. ${part.project.name} #${part.pullRequest!.number}`}
+              onPress={() => void Linking.openURL(part.pullRequest!.url).catch(showError)}
             />
-          </View>
-        ) : null}
-        {writable && !single && split.state === 'running' && working ? (
-          <Button
-            size="sm"
-            kind="secondary"
-            title={say('Stop all')}
-            disabled={busy}
-            onPress={() => act({ kind: 'stop' })}
+          ))}
+        </TranscriptRow>
+      ) : null}
+      <EditSheet
+        part={editing}
+        computerId={computerId}
+        busy={busy}
+        onClose={() => setEditing(null)}
+        onSave={(action) => act(action, () => setEditing(null))}
+      />
+    </>
+  )
+  if (single)
+    return (
+      <>
+        {parts}
+        {rest}
+      </>
+    )
+  return (
+    <TranscriptRowGroup
+      title={split.request}
+      icon={<Workflow size={16} color={c.text2} />}
+      note={
+        writable && split.state === 'proposed' && unresolved
+          ? say('Choose Start anyway or Wait for it first.')
+          : say(SPLIT_STATE[split.state])
+      }
+      actions={
+        writable && split.state === 'proposed' ? (
+          <RowAction
+            label={say('Start all')}
+            primary
+            busy={busy || unresolved}
+            onPress={() => act({ kind: 'start' })}
           />
-        ) : null}
-        <EditSheet
-          part={editing}
-          computerId={computerId}
-          busy={busy}
-          onClose={() => setEditing(null)}
-          onSave={(action) => act(action, () => setEditing(null))}
-        />
-      </View>
-    </TranscriptCard>
+        ) : writable && split.state === 'running' && working ? (
+          <RowAction label={say('Stop all')} busy={busy} onPress={() => act({ kind: 'stop' })} />
+        ) : null
+      }
+    >
+      {parts}
+      {rest}
+    </TranscriptRowGroup>
+  )
+}
+
+/**
+ * One part, with its thread's words as this phone knows it. A running thread that may already do it, and the choice
+ * that asks for, show without opening the row; where and how it runs is folded once it has started.
+ */
+function PartRow({
+  part,
+  splitId,
+  computerId,
+  single,
+  starts,
+  withdrawn,
+  writable,
+  busy,
+  login,
+  jobOf,
+  onEdit,
+  act,
+}: {
+  part: WorkSplitPart
+  splitId: string
+  computerId: string
+  single: boolean
+  /** Nothing of the request has started yet. */
+  starts: boolean
+  withdrawn: boolean
+  writable: boolean
+  busy: boolean
+  login: string
+  jobOf: (id: string) => string
+  onEdit: () => void
+  act: (action: WorkSplitAction) => void
+}) {
+  const say = useSay()
+  const { c } = useTheme()
+  const store = useStore()
+  const openThread = useOpenThread()
+  const chip = usePartChip(part, computerId)
+  const proposed = part.state === 'proposed'
+  const match = proposed ? part.match : null
+  const project = part.host ? say('{0} on {1}', { 0: part.project.name, 1: part.host }) : part.project.name
+  const state = say(chip.label, chip.values)
+  const choices: ReactNode[] = []
+  if (match && writable)
+    choices.push(
+      <RowAction
+        key="match"
+        label={say('Open')}
+        onPress={() => openThread(store.resolveChat(computerId, match.taskId))}
+      />,
+      <RowAction
+        key="anyway"
+        label={say('Start anyway')}
+        busy={busy}
+        onPress={() => act({ kind: 'start-anyway', partId: part.id })}
+      />,
+      <RowAction
+        key="wait"
+        label={say('Wait for it')}
+        primary
+        busy={busy}
+        onPress={() => act({ kind: 'wait-for', partId: part.id })}
+      />,
+    )
+  if (part.pullRequest)
+    choices.push(
+      <RowAction
+        key="pull"
+        label={pullRequestRowDetail(part.pullRequest, say)}
+        onPress={() => void Linking.openURL(part.pullRequest!.url).catch(showError)}
+      />,
+    )
+  if (writable && part.state === 'running')
+    choices.push(
+      <RowAction
+        key="stop"
+        label={say('Stop')}
+        busy={busy}
+        // The only part's Stop stops the whole request.
+        onPress={() => act(single ? { kind: 'stop' } : { kind: 'stop', partId: part.id })}
+      />,
+    )
+  if (writable && chip.startNow && part.taskId)
+    choices.push(
+      <RowAction
+        key="now"
+        label={say(roomActionLabel(chip.startNow))}
+        onPress={() =>
+          void store
+            .invoke(computerId, 'threads.startNow', part.taskId!)
+            .catch((reason: unknown) => showError(errorText(reason)))
+        }
+      />,
+    )
+  return (
+    <TranscriptRow
+      label={[part.job, chip.title ? say(chip.title.text, chip.title.values) : state, project].join(', ')}
+      icon={<Workflow size={14} color={c.text2} />}
+      state={{ text: state, tone: CHIP_TONE[chip.tone] }}
+      title={part.job}
+      titleLines={proposed ? 2 : 1}
+      note={proposed && !withdrawn ? undefined : project}
+      ongoing={!withdrawn && (proposed || part.state === 'running' || part.state === 'waiting')}
+      line={part.error ? { text: part.error, tone: 'bad', preview: true } : undefined}
+      memoryKey={`split:${splitId}:${part.id}`}
+      startsOpen={proposed && !withdrawn}
+      actions={
+        <>
+          {writable && proposed ? <RowAction label={say('Edit')} busy={busy} onPress={onEdit} /> : null}
+          {/* A part on another linked host opens from that host. */}
+          {part.taskId && !part.host ? (
+            <RowAction label={say('Open')} onPress={() => openThread(store.resolveChat(computerId, part.taskId!))} />
+          ) : null}
+          {writable && single && proposed && !match && starts ? (
+            <RowAction label={say('Start')} primary busy={busy} onPress={() => act({ kind: 'start' })} />
+          ) : null}
+        </>
+      }
+      below={
+        match || choices.length ? (
+          <>
+            {match ? (
+              <RowText tone="need">
+                {match.files.length
+                  ? `${say('Changes the same files as "{0}":', { 0: match.job })} ${match.files.join(', ')}`
+                  : say('A running thread may already do this: {0}', { 0: match.job })}
+              </RowText>
+            ) : null}
+            {choices.length ? <RowActions>{choices}</RowActions> : null}
+          </>
+        ) : undefined
+      }
+    >
+      <RowText>
+        {[
+          project,
+          part.needs.length ? say('After {0}', { 0: part.needs.map(jobOf).join(', ') }) : '',
+          part.branch ?? '',
+          [part.model, part.effort].filter(Boolean).join(' · '),
+          login,
+          part.access ? say(ACCESS_LABELS[part.access]) : '',
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+      </RowText>
+      {part.goal ? <RowText>{say('Goal: {0}', { 0: part.goal })}</RowText> : null}
+      {part.error ? <RowText tone="bad">{part.error}</RowText> : null}
+    </TranscriptRow>
   )
 }
 

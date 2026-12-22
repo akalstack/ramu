@@ -1707,22 +1707,6 @@ button.ghost.danger-text {
   }
 }
 
-/* Files a turn changed: one quiet surface like Work's thread list, hairlines between parts only. */
-.chat-changes-expand svg {
-  @apply [transition:transform_150ms_var(--ease)];
-}
-.chat-changes-expand svg.expanded {
-  @apply [transform:rotate(180deg)];
-}
-@container (max-width: 480px) {
-  .chat-changes-heading {
-    @apply flex-wrap;
-  }
-  .chat-changes-actions {
-    @apply ml-auto;
-  }
-}
-
 /* Review changes: the bars on top, a file tree beside the diffs when there is room, the commit dock under them.
    Breakpoints follow the pane (container), not the window, because the tab is usually docked beside a chat. */
 @container (max-width: 720px) {

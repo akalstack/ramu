@@ -1611,8 +1611,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Edited {0}': '{0} diedit',
   'Edited {0} files': '{0} file diedit',
   'Changes undone': 'Perubahan dibatalkan',
-  'Show fewer files': 'Tampilkan lebih sedikit file',
-  'Show {0} more files': 'Tampilkan {0} file lainnya',
   'Undo these changes': 'Batalkan perubahan ini',
   'Undo the selected changes from this turn. Later edits are kept when possible, and thread history stays.':
     'Batalkan perubahan yang dipilih dari giliran ini. Edit setelahnya tetap dipertahankan jika bisa, dan riwayat thread tetap ada.',

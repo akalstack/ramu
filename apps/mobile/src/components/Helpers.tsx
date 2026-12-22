@@ -2,7 +2,7 @@ import { useSay } from '../i18n'
 import { createContext, useCallback, useContext, useState } from 'react'
 import { Alert, AppState, Pressable, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
-import { Bot, ChevronRight, CircleCheck, CircleSlash, CircleX, SquareTerminal } from '../icons'
+import { Bot, ChevronRight, SquareTerminal } from '../icons'
 import {
   helperActions,
   helperActive,
@@ -30,7 +30,7 @@ import { StatusGlyph } from './StatusGlyph'
 import { Markdown } from './Markdown'
 import { Button, Card, Divider, Pill, T, iconRowDivider, tap } from './ui'
 import { ActivityText } from './Motion'
-import { TranscriptRow } from './TranscriptRow'
+import { RowAction, rowPreview, TranscriptRow } from './TranscriptRow'
 
 type Helper = Extract<TranscriptItem, { kind: 'agents' }>['agents'][number]
 /** What a helper is, beside its name: Sub-agent · Explore, Command (as on the desktop). */
@@ -372,50 +372,34 @@ export function HelperRoster({ agents, chat }: { agents: Helper[]; chat: Chat })
   )
 }
 
-const REPORT_ICON = { finished: CircleCheck, failed: CircleX, stopped: CircleSlash } as const
-
 /**
- * What a sub-agent sent back, drawn like its row in the agents card: its model's icon, its name and role,
- * how it ended, then its words. Tapping it opens that agent, as tapping its row does.
+ * What a sub-agent sent back, as one row: its model's icon, its name and role, how it ended and the first line of its
+ * words, which the row opens to. Open leads to that agent.
  */
 export function ReportCard({ item, chat }: { item: Extract<TranscriptItem, { kind: 'report' }>; chat: Chat }) {
-  const { c } = useTheme()
   const { language } = useStore()
   const openHelper = useOpenHelper(chat)
   let agent: Helper | undefined
   for (const entry of chat.items)
     if (entry.kind === 'agents') for (const task of entry.agents) if (task.name === item.name) agent = task
-  const Icon = REPORT_ICON[item.verb as keyof typeof REPORT_ICON]
-  const tint = item.verb === 'failed' ? c.bad : item.verb === 'finished' ? c.ok : c.text2
+  const verb = translate(language, REPORT_STATUS[item.verb] ?? item.verb)
+  const { first, more } = rowPreview(item.body)
   return (
-    <Card>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${item.name}, ${translate(language, REPORT_STATUS[item.verb] ?? item.verb)}`}
-        disabled={!agent}
-        onPress={() => {
-          tap()
-          if (agent) openHelper(agent.agentId ?? agent.id)
-        }}
-        style={({ pressed }) => ({ padding: space.m, gap: space.s, backgroundColor: pressed ? c.pressed : undefined })}
-      >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-          <ProviderIcon provider={agent?.provider ?? chat.provider} size={16} />
-          <T size={font.cardTitle} weight="600" numberOfLines={1} style={{ flex: 1 }}>
-            {item.name}
-          </T>
-          {Icon ? <Icon size={13} color={tint} /> : null}
-          <T size={font.caption} tone={item.verb === 'failed' ? 'bad' : 'text2'}>
-            {translate(language, REPORT_STATUS[item.verb] ?? item.verb)}
-          </T>
-        </View>
-        {agent ? (
-          <View style={{ flexDirection: 'row', paddingLeft: 24 }}>
-            <RoleTag task={agent} />
-          </View>
-        ) : null}
-        <Markdown text={item.body} density="compact" />
-      </Pressable>
-    </Card>
+    <TranscriptRow
+      label={`${item.name}, ${verb}`}
+      icon={<ProviderIcon provider={agent?.provider ?? chat.provider} size={16} />}
+      state={{ text: verb, tone: item.verb === 'failed' ? 'bad' : item.verb === 'finished' ? 'good' : 'muted' }}
+      title={item.name}
+      aside={agent ? <RoleTag task={agent} /> : undefined}
+      line={first ? { text: first, tone: item.verb === 'failed' ? 'bad' : 'muted', preview: true } : undefined}
+      memoryKey={`report:${item.id}`}
+      actions={
+        agent ? (
+          <RowAction label={translate(language, 'Open')} onPress={() => openHelper(agent.agentId ?? agent.id)} />
+        ) : null
+      }
+    >
+      {more ? <Markdown text={item.body} density="compact" /> : null}
+    </TranscriptRow>
   )
 }

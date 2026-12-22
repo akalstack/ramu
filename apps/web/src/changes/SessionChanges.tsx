@@ -1,11 +1,11 @@
 import { FileDiff } from '@/icons'
-import { memo, useMemo, useState } from 'react'
+import { memo, useMemo } from 'react'
 import type { ChangeReview } from '@ramu/shared/types'
 import { turnChanges, type TurnChangeFile } from '@ramu/shared/review/reviewGroups'
-import { ExpandRow } from '@/components/expand-row'
 import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../i18n'
 import { useWorkspace } from '../workspace/workspace'
+import { TranscriptRow } from '../chat/TranscriptRow'
 import { UndoReview } from '../chat/UndoRun'
 import { LineStats } from '../git/LineStats'
 import { openReview } from '../git/reviews'
@@ -14,14 +14,13 @@ import { FilePath } from './FilePath'
 import { CountBadge } from '@/components/count-badge'
 
 /**
- * The files a turn (or one part of it, between steers) changed, as one card however many reviews it recorded: each file
- * once, opening in the newest review that changed it. View changes opens the newest review; Undo walks back from the
+ * The files a turn (or one part of it, between steers) changed, as one row however many reviews it recorded. It opens to
+ * each file once, which opens in the newest review that changed it. View changes opens the newest review; Undo walks back from the
  * newest edits.
  */
 export const TurnChanges = memo(function TurnChanges({ reviews }: { reviews: ChangeReview[] }) {
   useLanguage()
   const ws = useWorkspace()
-  const [expanded, setExpanded] = useState(false)
   const turn = useMemo(() => turnChanges(reviews), [reviews])
   const commentCounts = useMemo(() => {
     const map = new Map<string, number>()
@@ -37,7 +36,6 @@ export const TurnChanges = memo(function TurnChanges({ reviews }: { reviews: Cha
   if (!latest || !turn.files.length) return null
   const files = turn.files
   const single = files.length === 1
-  const visible = expanded ? files : files.slice(0, 3)
   const manyRepos = new Set(files.map((file) => file.repoId)).size > 1
   const stats = (file: TurnChangeFile) => ({ binary: file.binary, addedLines: file.added, removedLines: file.removed })
   const discussions = (file: TurnChangeFile) =>
@@ -47,79 +45,68 @@ export const TurnChanges = memo(function TurnChanges({ reviews }: { reviews: Cha
     return (
       <Button
         variant="ghost"
-        className="chat-change-file"
+        className="h-7 min-h-7 w-full justify-start gap-3 rounded-(--radius-row) px-2 py-0 text-left text-control font-normal"
         title={`${file.repoName}/${file.path}`}
         onClick={() => openReview(ws, { id: file.reviewId, taskId: latest.taskId, fileId: file.fileId })}
       >
-        <FilePath
-          className="chat-change-path flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap"
-          path={manyRepos ? `${file.repoName}/${file.path}` : file.path}
-        />
+        <FilePath className="min-w-0 flex-1 truncate" path={manyRepos ? `${file.repoName}/${file.path}` : file.path} />
         <LineStats files={[stats(file)]} />
         {file.binary && <span className="muted text-muted-foreground small text-caption">{t('Binary')}</span>}
         <CountBadge count={open} title={t('Open discussions')} />
       </Button>
     )
   }
+  const title = single
+    ? t('Edited {0}', { '0': files[0]!.path.split('/').pop()! })
+    : t('Edited {0} files', { '0': files.length })
   return (
-    <section
-      className="chat-changes [&_ul]:[list-style:none] [&_ul]:m-0 [&_ul]:p-0 [&_ul]:[border-top:1px_solid_var(--line)] [&_button.chat-change-file]:flex [&_button.chat-change-file]:items-center [&_button.chat-change-file]:justify-start [&_button.chat-change-file]:w-full [&_button.chat-change-file]:h-full [&_button.chat-change-file]:min-h-8 [&_button.chat-change-file]:p-[0_14px] [&_button.chat-change-file]:gap-3 [&_button.chat-change-file]:[border:0] [&_button.chat-change-file]:[border-radius:0] [&_button.chat-change-file]:bg-transparent [&_button.chat-change-file]:text-foreground [&_button.chat-change-file]:text-left [&_button.chat-change-file]:text-control [&_button.chat-change-file]:font-normal [&_button.chat-change-file:hover:not(:disabled)]:bg-hover m-[12px_0_16px] [border:1px_solid_transparent] rounded-(--radius-m) overflow-hidden bg-card text-control"
-      aria-label={t('Files changed in this turn')}
-    >
-      <div className="chat-changes-heading flex items-center gap-3 p-[12px_12px_12px_14px]">
-        <span
-          className="chat-changes-icon [&_svg]:w-[18px] [&_svg]:h-[18px] flex items-center justify-center flex-none w-[36px] h-[36px] rounded-(--radius-s) bg-fill text-muted-foreground"
-          aria-hidden="true"
-        >
-          <FileDiff size={21} strokeWidth={1.6} />
-        </span>
-        <div className="chat-changes-summary [&_strong]:overflow-hidden [&_strong]:text-ellipsis [&_strong]:whitespace-nowrap [&_strong]:text-foreground [&_strong]:font-medium flex flex-col gap-0.5 flex-1 min-w-0">
-          <strong title={single ? files[0]!.path : undefined}>
-            {single
-              ? t('Edited {0}', { '0': files[0]!.path.split('/').pop()! })
-              : t('Edited {0} files', { '0': files.length })}
-          </strong>
+    <TranscriptRow
+      label={t('Files changed in this turn')}
+      icon={<FileDiff />}
+      title={title}
+      titleText={single ? files[0]!.path : title}
+      note={turn.undone ? t('Changes undone') : undefined}
+      ongoing={!turn.undone}
+      aside={
+        <>
+          {/* Counted per file in the opened row; a lone file has no list to say it in. */}
+          {single && <CountBadge count={discussions(files[0]!)} title={t('Open discussions')} />}
           <LineStats files={files.map(stats)} />
-          {turn.undone && <span className="muted text-muted-foreground small text-caption">{t('Changes undone')}</span>}
-        </div>
-        <div className="chat-changes-actions [&_>_.error]:max-w-[180px] flex items-center gap-1 flex-none">
-          <UndoReview
-            reviewId={(turn.undoNext ?? latest).id}
-            // A run whose contents are no longer kept has nothing to restore from.
-            disabled={!turn.undoNext || !!turn.undoNext.contentsRemovedAt}
-          />
-          <Button
-            size="sm"
-            variant="secondary"
-            className="small"
-            onClick={() => openReview(ws, { id: latest.id, taskId: latest.taskId })}
-          >
+        </>
+      }
+      // The first review stays the first while the turn goes on, so an opened row stays open.
+      memoryKey={`changes:${files[0]!.copies[0]!.reviewId}`}
+      actions={
+        <>
+          <span className="flex items-center gap-1 [&>.error]:max-w-45">
+            <UndoReview
+              reviewId={(turn.undoNext ?? latest).id}
+              // A run whose contents are no longer kept has nothing to restore from.
+              disabled={!turn.undoNext || !!turn.undoNext.contentsRemovedAt}
+            />
+          </span>
+          <Button size="sm" variant="ghost" onClick={() => openReview(ws, { id: latest.id, taskId: latest.taskId })}>
             {t('View changes')}
           </Button>
-        </div>
-      </div>
-      {!single &&
-        (expanded && files.length > 100 ? (
-          <VirtualList
-            items={files}
-            rowHeight={32}
-            itemKey={(file) => file.key}
-            renderItem={renderFile}
-            overlay
-            className="chat-change-list max-h-[320px] [border-top:1px_solid_var(--line)]"
-          />
-        ) : (
-          <ul>
-            {visible.map((file) => (
-              <li key={file.key}>{renderFile(file)}</li>
-            ))}
-          </ul>
-        ))}
-      {!single && files.length > 3 && (
-        <ExpandRow expanded={expanded} onToggle={() => setExpanded((value) => !value)}>
-          {expanded ? t('Show fewer files') : t('Show {0} more files', { '0': files.length - 3 })}
-        </ExpandRow>
+        </>
+      }
+    >
+      {single ? null : files.length > 100 ? (
+        <VirtualList
+          items={files}
+          rowHeight={28}
+          itemKey={(file) => file.key}
+          renderItem={renderFile}
+          overlay
+          className="max-h-[320px] w-full"
+        />
+      ) : (
+        <ul className="m-0 w-full list-none p-0">
+          {files.map((file) => (
+            <li key={file.key}>{renderFile(file)}</li>
+          ))}
+        </ul>
       )}
-    </section>
+    </TranscriptRow>
   )
 })
