@@ -137,13 +137,7 @@ import { foldAll, turnFoldStep, type TurnMark } from '@ramu/shared/chat/openFold
 import { newestTurn, openKeysOf, turnRows } from '../../../runtime/openFolds'
 import { NextWaitingPill } from '../../../components/NextWaiting'
 import { FLOATING_PILL_HEIGHT } from '../../../components/FloatingPill'
-import {
-  composerInsetHeight,
-  feedEndGap,
-  feedEndInset,
-  pillRowHeight,
-  type CollapsingPhase,
-} from '../../../runtime/feedEnd'
+import { feedEndGap, feedEndInset, pillRowHeight } from '../../../runtime/feedEnd'
 import { ApprovalSheet } from '../../../components/ApprovalSheet'
 import { pendingApproval } from '../../../runtime/approvals'
 import { ThreadGoal } from '../../../components/ThreadGoal'
@@ -438,13 +432,7 @@ function ChatView({
   const reducedMotion = useReducedMotion()
   const [away, setAway] = useState(false)
   const [composerHeight, setComposerHeight] = useState(120)
-  const composerDockRef = useRef<ComponentRef<typeof View>>(null)
   const measuredComposer = useRef(120)
-  const restMetrics = useRef<{ phase: CollapsingPhase; height: number; expanded: number }>({
-    phase: 'shown',
-    height: 0,
-    expanded: 120,
-  })
   const ios = Platform.OS === 'ios'
   // Pulling down at the top reads this thread again from the host, the whole of it, as opening it fresh would.
   const [pulling, setPulling] = useState(false)
@@ -457,7 +445,7 @@ function ChatView({
       .finally(() => setPulling(false))
   }
   /**
-   * The list's end, from the composer's expanded height plus any pill row above it and a gap. The
+   * The list's end, from the composer's measured height plus any pill row above it and a gap. The
    * list adds the keyboard itself and keeps its end in view through every change (rows, sizes, the keyboard), so this
    * screen works out no offsets of its own.
    */
@@ -465,15 +453,7 @@ function ChatView({
   const [webEndInset, setWebEndInset] = useState(120 + FEED_END_GAP)
   const [nextShown, setNextShown] = useState(false)
   const applyEndInset = (measured: number, currentPillRow: number) => {
-    const rest = restMetrics.current
-    if (rest.phase === 'shown') rest.expanded = measured
-    const insetComposer = composerInsetHeight({
-      measured,
-      phase: rest.phase,
-      collapsedBy: rest.height,
-      expanded: rest.expanded,
-    })
-    const next = feedEndInset({ composerHeight: insetComposer, pillRow: currentPillRow, endGap: FEED_END_GAP })
+    const next = feedEndInset({ composerHeight: measured, pillRow: currentPillRow, endGap: FEED_END_GAP })
     endInset.set(next)
     if (Platform.OS === 'web') setWebEndInset(next)
   }
@@ -481,23 +461,6 @@ function ChatView({
     measuredComposer.current = height
     setComposerHeight(height)
     applyEndInset(height, pillRow)
-  }
-  const onRestPhase = (phase: CollapsingPhase) => {
-    restMetrics.current.phase = phase
-    applyEndInset(measuredComposer.current, pillRow)
-    if (phase === 'shown' || phase === 'hidden') {
-      // On Fabric, a UI-thread height animation inside Collapsing can settle without re-firing onLayout on its parent.
-      requestAnimationFrame(() => {
-        composerDockRef.current?.measure((_x, _y, _w, height) => {
-          if (height > 0 && Math.abs(height - measuredComposer.current) > 0.5) onComposerLayout(height)
-        })
-      })
-    }
-  }
-  const onRestHeight = (height: number) => {
-    if (height <= 0) return
-    restMetrics.current.height = height
-    applyEndInset(measuredComposer.current, pillRow)
   }
 
   // The step to the next thread waiting, kept by its pill, for a hardware keyboard's Command-Enter.
@@ -2413,7 +2376,7 @@ function ChatView({
                   <KeyboardLift keyboard={keyboard}>
                     <BottomFade height={composerHeight * 0.75} color={c.page} />
                     {/* iOS/web: the glass composer floats over the transcript, which scrolls beneath it. */}
-                    <ComposerDock ref={composerDockRef} onLayout={(e) => onComposerLayout(e.nativeEvent.layout.height)}>
+                    <ComposerDock onLayout={(e) => onComposerLayout(e.nativeEvent.layout.height)}>
                       {chat.status === 'archived' && !viewer ? (
                         // An archived thread takes no messages; it is unarchived first, which is offered right here.
                         <Glass
@@ -2447,10 +2410,7 @@ function ChatView({
                         </Glass>
                       ) : (
                         <Composer
-                          resting={away}
                           onClearing={onComposerClearing}
-                          onRestPhase={onRestPhase}
-                          onRestHeight={onRestHeight}
                           onSendNext={() => nextWaitingGo.current?.()}
                           activity={
                             <>
