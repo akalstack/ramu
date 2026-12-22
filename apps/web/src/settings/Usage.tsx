@@ -24,6 +24,7 @@ import {
 export { usageTone } from '@ramu/shared/usage/presentation'
 import { t, useLanguage, formatLocale } from '../i18n'
 import { Button } from '@/components/desktop-button'
+import { STATUS_BUTTON_CLASS } from '@/components/button-classes'
 import { InlineLink } from '@/components/inline-action'
 import { MarkedBar } from '@/components/meter'
 import { cn } from 'cn'
@@ -315,7 +316,10 @@ function useHostLogins(open: boolean): HostLogins[] | null {
       void Promise.all(
         list.map(async (computer) => {
           const [readings, emails, logins, settings] = await Promise.all([
-            invokeOn(computer.id, 'usage.accounts').catch(() => [] as UsageReading[]),
+            // A host that cannot list every login still reports the ones in use.
+            invokeOn(computer.id, 'usage.accounts')
+              .catch(() => invokeOn(computer.id, 'usage.get'))
+              .catch(() => [] as UsageReading[]),
             invokeOn(computer.id, 'providers.accountEmails').catch(() => ({})),
             invokeOn(computer.id, 'providers.accountLogins').catch(() => ({})),
             invokeOn(computer.id, 'settings.app.get').catch(() => null),
@@ -357,12 +361,12 @@ function useHostLogins(open: boolean): HostLogins[] | null {
  * Where a login is signed in: every host while there are few, otherwise this host or the one using it and a count of
  * the rest, which opens the full list. A login can be signed in on any number of hosts; its row stays the same height.
  */
-function LoginHosts({ where }: { where: LoginRow['where'] }) {
+function LoginHosts({ where, compact }: { where: LoginRow['where']; compact: boolean }) {
   const [expanded, setExpanded] = useState(false)
   const { shown, hidden } = hostLine(where, ownHostId())
   const places = expanded ? [...shown, ...hidden] : shown
   return (
-    <span className="flex min-w-0 flex-col gap-0.5">
+    <span className={cn('flex min-w-0', compact ? 'flex-wrap items-center gap-1.5' : 'flex-col gap-0.5')}>
       {places.map((place) => (
         <Pill key={place.hostId} className="self-start">
           {place.host}
@@ -399,12 +403,14 @@ function ProviderLogins({
   rows,
   chosen,
   multiHost,
+  compact,
 }: {
   provider: AgentProvider
   rows: (LoginRow & { chosen: boolean })[]
   /** The provider was chosen: its section leads the list and says so. */
   chosen: boolean
   multiHost: boolean
+  compact: boolean
 }) {
   useLanguage()
   const withRoom = loginsWithRoom(rows)
@@ -428,20 +434,27 @@ function ProviderLogins({
           return (
             <div
               key={`${row.email ?? ''}:${row.places.map((place) => `${place.hostId}/${place.accountId}`).join(',')}`}
-              className="grid grid-cols-1 items-start gap-x-6 gap-y-2.5 rounded-(--radius-m) bg-fill px-4 py-3.5 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]"
+              className={cn(
+                'grid grid-cols-1 items-start rounded-(--radius-m) bg-fill',
+                compact
+                  ? 'gap-2 px-3 py-2.5'
+                  : 'gap-x-6 gap-y-2.5 px-4 py-3.5 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]',
+              )}
             >
-              <div className="flex min-w-0 flex-col gap-1">
+              <div
+                className={cn('flex min-w-0', compact ? 'flex-wrap items-center gap-x-2 gap-y-1' : 'flex-col gap-1')}
+              >
                 <span className="truncate text-control" title={row.name}>
                   {row.name}
                 </span>
                 {/* The plan and whether it was chosen, as pills like the phone's. */}
                 {(row.chosen || row.plan) && (
-                  <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                  <span className={cn('flex items-center gap-1.5', compact ? 'flex-none' : 'min-w-0 flex-wrap')}>
                     {row.chosen && <Pill tone="accent">{t('Selected')}</Pill>}
                     {row.plan && <Pill>{planName(row.plan)}</Pill>}
                   </span>
                 )}
-                {multiHost && <LoginHosts where={row.where} />}
+                {multiHost && <LoginHosts where={row.where} compact={compact} />}
                 {row.readings.length > 0 && Date.now() - row.newest > STALE_MS && (
                   <span className="text-caption text-need" title={t('Refreshes when this provider next runs.')}>
                     {t('Updated')} {ageText(row.newest)}
@@ -449,10 +462,19 @@ function ProviderLogins({
                 )}
               </div>
               {groups.length ? (
-                <div className="flex min-w-0 flex-col gap-4">
+                <div className={cn('flex min-w-0 flex-col', compact ? 'gap-2.5' : 'gap-4')}>
                   {unscoped && (
                     // Two even columns on desktop so a lone weekly window lines up with the others; stacks on narrow screens.
-                    <div className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
+                    <div
+                      className={cn(
+                        'grid gap-y-3',
+                        !compact
+                          ? 'grid-cols-1 gap-x-6 sm:grid-cols-2'
+                          : unscoped.readings.length > 1
+                            ? 'grid-cols-2 gap-x-4'
+                            : 'grid-cols-1',
+                      )}
+                    >
                       {unscoped.readings.map((reading, index) => (
                         <WindowMeter key={`${reading.window}:${index}`} reading={reading} />
                       ))}
@@ -460,7 +482,12 @@ function ProviderLogins({
                   )}
                   {scoped.length > 0 && (
                     // Each plan group keeps its windows together (shortest first) and flows by group, stacking when narrow.
-                    <div className="grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-2">
+                    <div
+                      className={cn(
+                        'grid gap-y-4',
+                        compact ? 'grid-cols-2 gap-x-4' : 'grid-cols-1 gap-x-6 md:grid-cols-2',
+                      )}
+                    >
                       {scoped.map((group) => (
                         <div key={group.scope} className="flex min-w-0 flex-col gap-2.5">
                           <div className="truncate text-caption font-medium text-foreground" title={group.scope!}>
@@ -555,14 +582,16 @@ export function usePlanLimits(enabled: boolean) {
 
 /**
  * The plan limits `usePlanLimits` read, every plan, or what stands in for them while reading or before any provider
- * ran. A chosen provider or login leads the list and is marked; the others follow it.
+ * ran. A chosen provider or login leads the list and is marked; the others follow it. `compact` fits it in a small card.
  */
 export function PlanLimitList({
   limits,
   chosen,
+  compact = false,
 }: {
   limits: ReturnType<typeof usePlanLimits>
   chosen?: ChosenPlan | null
+  compact?: boolean
 }) {
   useLanguage()
   // A first reading only: once read, the limits stay on screen while they are read again.
@@ -585,7 +614,7 @@ export function PlanLimitList({
   return (
     <>
       {chosenFirst(limits.sections, chosen).map((section) => (
-        <ProviderLogins key={section.provider} {...section} multiHost={limits.multiHost} />
+        <ProviderLogins key={section.provider} {...section} multiHost={limits.multiHost} compact={compact} />
       ))}
     </>
   )
@@ -641,7 +670,7 @@ export function UsageMeter() {
       <Button
         type="button"
         variant="ghost"
-        className="usage-meter h-[22px] min-h-[22px] flex-none gap-3 px-1.5 text-caption font-normal hover:bg-hover dark:hover:bg-hover aria-expanded:bg-hover active:not-aria-[haspopup]:translate-y-0"
+        className={`${STATUS_BUTTON_CLASS} gap-3`}
         aria-haspopup="dialog"
         aria-label={t('Plan usage. {0}', { '0': label })}
         onClick={() => showUsage('limits')}

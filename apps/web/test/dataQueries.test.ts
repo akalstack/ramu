@@ -86,3 +86,32 @@ it('invalidates every domain of one host when none is named', async () => {
   expect(queryClient.getQueryState(ipcQueryKeyOn('studio', 'tasks.list'))?.isInvalidated).toBe(true)
   expect(queryClient.getQueryState(ipcQueryKeyOn('nas', 'tasks.list'))?.isInvalidated).toBe(false)
 })
+
+it('recovers and removes only the affected host’s queries without touching unrelated hosts', async () => {
+  const { ipcQueryKeyOn, queryBelongsToHost, recoverDataOn, removeHostData } = await import('../src/dataQueries')
+  expect(queryBelongsToHost(['host-overview', 'studio'], 'studio')).toBe(true)
+  expect(queryBelongsToHost(['host-overview', 'local'], 'studio')).toBe(false)
+  expect(queryBelongsToHost(['rules', 'local'], 'studio')).toBe(false)
+  expect(queryBelongsToHost(['rules', ''], 'local')).toBe(true)
+  expect(queryBelongsToHost(['rules', ''], 'studio')).toBe(false)
+  expect(queryBelongsToHost(['hosts-footer', 'network.status'], 'local')).toBe(true)
+  expect(queryBelongsToHost(['hosts-footer', 'network.status'], 'studio')).toBe(false)
+  expect(queryBelongsToHost(['resources', 'app'], 'studio')).toBe(false)
+
+  queryClient.setQueryData(['host-overview', 'local'], { tasks: [] })
+  queryClient.setQueryData(['host-overview', 'studio'], { tasks: [] })
+  queryClient.setQueryData(ipcQueryKeyOn('studio', 'tasks.list'), [])
+  queryClient.setQueryData(['hosts-footer', 'network.status'], { devices: [] })
+
+  await recoverDataOn('studio')
+  expect(queryClient.getQueryState(['host-overview', 'studio'])?.isInvalidated).toBe(true)
+  expect(queryClient.getQueryState(ipcQueryKeyOn('studio', 'tasks.list'))?.isInvalidated).toBe(true)
+  expect(queryClient.getQueryState(['host-overview', 'local'])?.isInvalidated).toBe(false)
+  expect(queryClient.getQueryState(['hosts-footer', 'network.status'])?.isInvalidated).toBe(false)
+
+  removeHostData('studio')
+  expect(queryClient.getQueryData(['host-overview', 'studio'])).toBeUndefined()
+  expect(queryClient.getQueryData(ipcQueryKeyOn('studio', 'tasks.list'))).toBeUndefined()
+  expect(queryClient.getQueryData(['host-overview', 'local'])).toEqual({ tasks: [] })
+  expect(queryClient.getQueryData(['hosts-footer', 'network.status'])).toEqual({ devices: [] })
+})

@@ -47,17 +47,19 @@ export function PageTabs<V extends string>({
   value,
   onChange,
   tabs,
+  className,
 }: {
   label: string
   value: V
   onChange: (value: V) => void
   tabs: PageTab<V>[]
+  className?: string
 }) {
   useLanguage()
   return (
     <SegmentedControl
       aria-label={label}
-      className="flex-none"
+      className={cn('flex-none', className)}
       value={[value]}
       onValueChange={(values) => {
         const next = tabs.find((tab) => tab.value === values[0])

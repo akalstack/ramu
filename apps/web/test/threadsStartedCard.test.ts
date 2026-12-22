@@ -5,6 +5,16 @@ import { translate } from '@ramu/shared/i18n'
 import { ThreadsStartedCard } from '../src/views/agent/components/StartedThreads'
 
 vi.mock('../src/ipc', () => ({ ramu: {} }))
+vi.mock('../src/settings/accountNames', () => ({
+  useAccountLabel: () => (_provider: string, accountId?: string) => (accountId === 'work' ? 'Work' : 'Personal'),
+}))
+vi.mock('../src/settings/Usage', () => ({ windowLabel: () => '5-hour' }))
+vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
+vi.mock('../src/models/ModelSets', () => ({
+  useModelSets: () => ({ catalogs: [] }),
+  modelDisplayName: (id: string) => id,
+}))
+vi.mock('@/components/app-toaster', () => ({ notify: { add: vi.fn() } }))
 vi.mock('../src/chat/MarkdownText', () => ({ MarkdownText: () => null }))
 vi.mock('../src/i18n', () => ({
   useLanguage() {},
@@ -12,7 +22,33 @@ vi.mock('../src/i18n', () => ({
   formatCount: (value: number) => String(value),
   t: (text: string, values?: Record<string, string | number | { ordinal: number }>) => translate('en', text, values),
 }))
+const limited = (id: string, extra: object = {}) => ({
+  id,
+  title: `Waits ${id}`,
+  status: 'idle',
+  startedFrom: { groupId: 'g', taskId: 'starter', title: 'Plan the release' },
+  startLimit: {
+    on: { provider: 'claude-code', model: 'opus', effort: null, accountId: 'default' },
+    until: new Date(2026, 11, 21, 15, 30).getTime(),
+    limit: { window: 'five_hour' },
+    moveTo: { provider: 'claude-code', model: 'opus', effort: null, accountId: 'work' },
+    ...extra,
+  },
+})
 const tasks = [
+  limited('limited-1'),
+  limited('limited-2'),
+  { ...limited('stuck', { moveTo: undefined, noFallback: 'limited' }) },
+  {
+    id: 'moved',
+    title: 'Moved on',
+    status: 'running',
+    startMove: {
+      from: { provider: 'claude-code', accountId: 'default' },
+      to: { provider: 'codex', accountId: 'default' },
+      limit: { window: 'five_hour' },
+    },
+  },
   {
     id: 'local-1',
     title: 'Release desktop and mobile, publish iOS',
@@ -167,4 +203,46 @@ it('offers a chat no Review changes for uncommitted work in its checkout, which 
   tasks.pop()
   changes.checkout = { count: 0, added: 0, removed: 0 }
   expect(html).not.toContain('Review changes')
+})
+
+it('names a login the agent chose, and none where the thread follows its chat', () => {
+  const html = renderToStaticMarkup(
+    createElement(ThreadsStartedCard, {
+      threads: [
+        {
+          taskId: 'a',
+          title: 'Review auth',
+          projectName: 'api',
+          provider: 'claude-code',
+          model: 'opus',
+          accountId: 'work',
+          namedLogin: { provider: 'claude-code', accountId: 'work' },
+        },
+        { taskId: 'b', title: 'Review ui', projectName: 'api', provider: 'claude-code', accountId: 'default' },
+      ],
+    }),
+  )
+  expect(html).toContain('Login: Work')
+  expect(html.match(/Login: /g)).toHaveLength(1)
+})
+
+it('keeps to which limit a thread waits on and its reset, with the buttons beside the message box instead', () => {
+  const draw = (...ids: string[]) =>
+    renderToStaticMarkup(
+      createElement(ThreadsStartedCard, {
+        threads: ids.map((taskId) => ({ taskId, title: taskId, projectName: 'app' })),
+      }),
+    )
+  const card = draw('limited-1', 'stuck')
+  expect(card.match(/Claude 5-hour limit reached, resets/g)).toHaveLength(2)
+  expect(card).not.toContain('data-login-move')
+  expect(card).not.toContain('Choose another…')
+  expect(card).not.toContain('Set up fallback')
+})
+
+it('says where a limit moved a thread and why', () => {
+  const card = renderToStaticMarkup(
+    createElement(ThreadsStartedCard, { threads: [{ taskId: 'moved', title: 'Moved on', projectName: 'app' }] }),
+  )
+  expect(card).toMatch(/Moved to Codex: Claude 5-hour limit reached/)
 })

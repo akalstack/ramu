@@ -111,6 +111,7 @@ export interface TranscriptContext {
   onBackground: ((toolUseId: string) => void | Promise<void>) | undefined
   onForgetApproval?: (requestId: string, scope: SavedApprovalScope) => void | Promise<void>
   onOpenAgent: (agentId: string | null) => void
+  onOpenAgentInNewTab?: (agentId: string) => void
   onOpenGoal?: () => void
   readOnly?: boolean
   onStopTask: (task: AgentTask) => void

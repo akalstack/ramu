@@ -1,6 +1,7 @@
 import { cardTask } from '../runtime/chatSettings'
 import { threadQuestionEnd } from '@ramu/shared/chat/threadQuestions'
-import { PLAN_STEPS, planDone } from '@ramu/shared/chat/planSteps'
+import { planDone } from '@ramu/shared/chat/planSteps'
+import { PlanSteps } from './PlanSteps'
 import {
   cardAgent,
   leadProvider,
@@ -11,7 +12,7 @@ import {
 } from '@ramu/shared/chat/threadCard'
 import { ramuMessageShown } from '@ramu/shared/chat/ramuMessages'
 import { inlineMedia } from '@ramu/shared/chat/agentContent'
-import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
+import { changedLogin, sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
 import { toolOutput } from '@ramu/shared/chat/toolLog'
 import { keepsOpen, OpenMemory } from '@ramu/shared/chat/openFolds'
 import { openKeysOf } from '../runtime/openFolds'
@@ -199,6 +200,7 @@ import {
   startedLive,
 } from '../runtime/startedThreads'
 import { useAccountLabel } from '../runtime/accountNames'
+import { EarlierLoginMove, startLimitWords, startMoveWords } from './LimitMoves'
 import {
   providerNames,
   type Chat,
@@ -1526,6 +1528,7 @@ function StartedThreadsCard({
                   : undefined
               }
               onOffer={offer}
+              computerId={chat.computerId}
               actions={live && !single ? <ReviewChanges thread={live} filled /> : null}
             />
           )
@@ -1576,7 +1579,9 @@ function StartedThreadRow({
   onOffer,
   onMenu,
   actions,
+  computerId,
 }: {
+  computerId: string
   /** The ⋯ button at the row's top right: Don't report back, or Unfollow. */
   onMenu?: () => void
   thread: import('@ramu/shared/types').StartedThread
@@ -1591,18 +1596,30 @@ function StartedThreadRow({
   const { c } = useTheme()
   const [expanded, setExpanded] = useState(false)
   const view = startedView(thread, live, live ? (live.goal ?? live.goalState) : undefined, say)
+  const { language } = useStore()
   const agent = cardAgent(cardTask(live), thread)
+  const mention = useAccountLabel(computerId, 'mention')
+  // A limit that keeps it from starting says more than the line it waits in, and one that moved it says where to.
+  const reason = live?.startLimit ? startLimitWords(live.startLimit, say, language) : view.reason
+  const moved =
+    live?.startMove && view.ongoing
+      ? startMoveWords(live.startMove, mention(live.startMove.to.provider, live.startMove.to.accountId), say, language)
+      : null
   const provider = agent.provider
   const model = threadModelWords({ name, model: agent.model, effort: agent.effort, provider }, say)
+  // A login the agent named is shown, on the one the thread is on now.
+  const named = thread.namedLogin?.provider === provider ? thread.namedLogin : undefined
+  const login = named && mention(named.provider, live?.accountId ?? named.accountId)
   const words = [
     model,
+    login ? say('Login: {0}', { 0: login }) : '',
     thread.host ? say('on {0}', { '0': thread.host }) : '',
     live && !reporting ? say("Doesn't report back") : '',
   ]
     .filter(Boolean)
     .join(' · ')
   const reasonTone = view.phase === 'failed' ? 'bad' : view.phase === 'needs-you' ? 'need' : 'text2'
-  const expandable = !!view.detail || (view.reason?.length ?? 0) > LONG_STARTED_REASON
+  const expandable = !!view.detail || (reason?.length ?? 0) > LONG_STARTED_REASON
   return (
     <View
       style={{
@@ -1654,7 +1671,12 @@ function StartedThreadRow({
           </View>
           <ThreadDetails before={thread.projectName} provider={model ? provider : undefined} words={words} lines={1} />
         </Pressable>
-        {view.reason ? (
+        {moved ? (
+          <T size={font.caption} tone="text2">
+            {moved}
+          </T>
+        ) : null}
+        {reason ? (
           <Pressable
             disabled={!expandable}
             onPress={() => {
@@ -1667,7 +1689,7 @@ function StartedThreadRow({
             style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.xs }}
           >
             <T size={font.caption} tone={reasonTone} numberOfLines={expanded ? undefined : 2} style={{ flexShrink: 1 }}>
-              {view.reason}
+              {reason}
             </T>
             {expandable ? (
               <View style={{ marginTop: 3 }}>
@@ -2167,6 +2189,12 @@ function ThreadNoteRow({ event, chat }: { event: ThreadNoteEvent; chat: Chat }) 
   )
 }
 
+/** The newest settings line of a transcript, inside a finished turn's folded steps too. */
+const newestSettingsNote = (items: readonly TranscriptItem[]): string | undefined =>
+  items
+    .flatMap((item) => (item.kind === 'summary' ? item.items : [item]))
+    .findLast((item) => item.kind === 'note' && !!item.settings && !item.pending && !item.held)?.id
+
 function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' }>; chat: Chat }) {
   const mention = useAccountLabel(chat.computerId, 'mention')
   const say = useSay()
@@ -2174,6 +2202,7 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
   const store = useStore()
   const [undoing, setUndoing] = useState(false)
   const cancelPending = useContext(CancelPendingSettings)
+  const loginChange = item.chosen && item.settings && changedLogin(item.settings, item.previous) ? item.settings : null
   // As on the desktop: a settings change can be undone, restoring the previous settings for the next message.
   const configure = (settings: import('@ramu/shared/types').AgentSettings, when?: 'now') => {
     setUndoing(true)
@@ -2291,7 +2320,7 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
   return (
     <View
       // One element for the screen reader, unless it holds buttons, which that would hide from it.
-      accessible={!undo && !item.pending && !item.held}
+      accessible={!undo && !item.pending && !item.held && !loginChange}
       accessibilityRole="text"
       style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, marginVertical: space.s }}
     >
@@ -2350,6 +2379,9 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
               />
             ) : null}
           </View>
+        ) : null}
+        {loginChange && newestSettingsNote(chat.items) === item.id ? (
+          <EarlierLoginMove chat={chat} settings={loginChange} at={item.chosen?.at} />
         ) : null}
         {undo ? (
           <Button
@@ -2926,23 +2958,7 @@ function PlanCard({ item }: { item: Extract<TranscriptItem, { kind: 'plan' }> })
         <Disclosure open={open} color={c.text2} />
       </TouchRow>
       <Collapse open={open}>
-        <View style={{ gap: space.s }}>
-          {item.entries.map((entry, index) => (
-            <View key={index} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.s }}>
-              <View style={{ paddingTop: 1 }}>
-                <StatusGlyph status={PLAN_STEPS[entry.status].glyph} label={null} />
-              </View>
-              <T
-                size={font.control}
-                tone="text2"
-                style={{ flex: 1 }}
-                accessibilityLabel={`${entry.content}, ${translate(language, PLAN_STEPS[entry.status].label)}`}
-              >
-                {entry.content}
-              </T>
-            </View>
-          ))}
-        </View>
+        <PlanSteps entries={item.entries} />
       </Collapse>
     </View>
   )

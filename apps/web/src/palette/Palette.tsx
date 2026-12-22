@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Command, CommandInput, CommandShortcut } from '@/components/ui/command'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Kbd } from '@/components/ui/kbd'
+import { Pill } from '@/components/tone'
 import { ChoiceChip, ChoiceChips } from '@/components/choice-group'
 import { ArrowDown, ArrowUp, CornerDownLeft, Monitor } from '@/icons'
 import { notifyError } from '../chat/Notifications'
@@ -362,13 +363,9 @@ export function Palette({
                 onKeyDown={onKeyDown}
               />
             </div>
-            <span
-              className="inline-flex h-6 flex-none items-center gap-1.5 rounded-(--radius-chip) px-2 text-caption whitespace-nowrap text-(--text-2) shadow-[inset_0_0_0_1px_var(--line)]"
-              title={t('Threads and pull requests come from every connected host')}
-            >
-              <Monitor size={13} aria-hidden="true" />
+            <Pill icon={<Monitor />} title={t('Threads and pull requests come from every connected host')}>
               {t('Every host · {0}', { 0: everywhere.hosts.length })}
-            </span>
+            </Pill>
             <Kbd>esc</Kbd>
           </div>
           <div id="palette-options" role="listbox" aria-label={t('Results')}>

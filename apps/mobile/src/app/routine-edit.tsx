@@ -56,6 +56,7 @@ import { useSay, useT } from '../i18n'
 import { ActionError, GlassButton, Header, PageScrollView, Revealed, Screen } from '../components/Screen'
 import { ReadableColumn } from '../components/ReadableColumn'
 import { ModelChip, type ModelChoice } from '../components/Composer'
+import { LoginRow } from '../components/LoginPicker'
 import { Field, Stepper, StepsField, TimeField, WeekdayPicker } from '../components/RoutineFields'
 import { Button, Row, Segmented, Sheet, T, TextField, Toggle } from '../components/ui'
 import { Disclosure } from '../components/Motion'
@@ -507,7 +508,16 @@ export default function RoutineEdit() {
                       {projectName}
                     </T>
                   </Row>
-                  <ModelChip value={model} computerId={computerId} onChange={chooseModel} />
+                  <ModelChip value={model} computerId={computerId} onChange={chooseModel} logins={false} />
+                </View>
+                <View style={{ marginHorizontal: -space.l }}>
+                  <LoginRow
+                    computerId={computerId}
+                    provider={input.settings.provider}
+                    model={input.settings.model}
+                    accountId={input.settings.accountId}
+                    onChange={(accountId) => patch({ settings: { ...input.settings, accountId } })}
+                  />
                 </View>
               </Field>
             )}

@@ -145,6 +145,11 @@ it('keeps terminal thread methods to this host’s own socket', () => {
   expect(deviceMayInvoke(host, 'terminalThreads.start')).toBe(false)
   expect(deviceMayInvoke(owner, 'threads.continueHere')).toBe(true)
   expect(deviceMayInvoke(host, 'threads.continueHere')).toBe(false)
+  for (const method of ['threads.continuationPackage', 'threads.prepareChat', 'threads.continueChatHere']) {
+    expect(deviceMayInvoke(owner, method)).toBe(true)
+    expect(deviceMayInvoke(host, method)).toBe(false)
+    expect(deviceMayInvoke({ id: 'phone', kind: 'device', role: 'viewer' } as never, method)).toBe(false)
+  }
 })
 
 it('refuses writing tools to a read-only reviewer, even with full access', async () => {

@@ -10,6 +10,9 @@ import {
   mergeBulkModelChoice,
   previewBulkModelItem,
   summarizeBulkModelResults,
+  threadsHeldWith,
+  waitingThreads,
+  threadsOnEarlierLogin,
   validateBulkAccountOnConfig,
   type BulkModelChoice,
   type BulkModelItemResult,
@@ -104,6 +107,76 @@ describe('bulk model change scope and nesting', () => {
     const { items, doneLeftOut } = coveredBulkSelection(picked, (entry) => entry)
     expect(items.map((entry) => entry.id)).toEqual(['a'])
     expect(doneLeftOut).toBe(2)
+  })
+})
+
+describe('threads left on the login a chat was moved from', () => {
+  const chat = chatTask('chat-1', { providers: ['claude-code'], accountId: 'work' })
+  const waits = (id: string, extra: Partial<Task> = {}) =>
+    task(id, {
+      reportsTo: 'chat-1',
+      providers: ['claude-code'],
+      accountId: 'default',
+      startSettings: { ...DEFAULT_AGENT_SETTINGS },
+      ...extra,
+    })
+  const find = (threads: Task[], at = 5) =>
+    threadsOnEarlierLogin(
+      chat,
+      { settings: { provider: 'claude-code', accountId: 'work' }, at },
+      [chat, ...threads],
+      () => 'local',
+    )
+
+  it('moves those waiting to start or refused before they began, each on its own model', () => {
+    const on = { provider: 'claude-code' as const, model: 'sonnet', effort: null, accountId: 'default' }
+    const held = waits('held', { startSettings: undefined, status: 'idle', startLimit: { on, until: 99 } })
+    // One that already worked keeps its login; its own limit notice covers it.
+    const worked = waits('worked', { startSettings: undefined, status: 'idle', waitingUntil: 99 })
+    expect(find([waits('parked'), held, worked])).toEqual({
+      on: expect.objectContaining({ provider: 'claude-code', accountId: 'default' }),
+      to: expect.objectContaining({ provider: 'claude-code', accountId: 'work' }),
+      items: [
+        { taskId: 'parked', choice: expect.objectContaining({ accountId: 'work' }) },
+        { taskId: 'held', choice: { ...on, accountId: 'work' } },
+      ],
+    })
+  })
+
+  it('leaves out threads at work, on that login already, on another provider, done, started later or not the chat’s', () => {
+    expect(
+      find([
+        waits('running', { startSettings: undefined, status: 'running' }),
+        waits('moved', { startSettings: { ...DEFAULT_AGENT_SETTINGS, accountId: 'work' } }),
+        waits('codex', { startSettings: { ...DEFAULT_AGENT_SETTINGS, provider: 'codex' } }),
+        waits('done', { doneAt: 3 }),
+        waits('later', { createdAt: 6 }),
+        waits('older-host', { accountId: undefined }),
+        waits('unrelated', { reportsTo: undefined }),
+      ]),
+    ).toBeNull()
+  })
+})
+
+describe('threads a limit holds with their chat', () => {
+  it('are those on its login, apart by whether their agents have done anything', () => {
+    const on = { provider: 'claude-code' as const, model: 'opus', effort: null, accountId: 'default' }
+    const chat = chatTask('chat', { accountId: 'default' })
+    const under = (id: string, extra: Partial<Task>) => task(id, { reportsTo: 'chat', ...extra })
+    const all = [
+      chat,
+      under('unbegun', { startLimit: { on, until: 9 } }),
+      under('begun', { heldAt: { on, until: 9 } }),
+      under('other-login', { startLimit: { on: { ...on, accountId: 'work' }, until: 9 } }),
+      under('other-provider', { heldAt: { on: { ...on, provider: 'codex' }, until: 9 } }),
+      under('free', {}),
+      under('done', { heldAt: { on, until: 9 }, doneAt: 4 }),
+      task('unrelated', { heldAt: { on, until: 9 } }),
+    ]
+    expect(threadsHeldWith(chat, { provider: 'claude-code' }, all, () => 'local')).toEqual({
+      unbegun: [{ taskId: 'unbegun', on }],
+      begun: [{ taskId: 'begun', on }],
+    })
   })
 })
 
@@ -394,5 +467,33 @@ describe('per-item targets', () => {
     ])
     expect(plan.send).toEqual(['apply', 'running'])
     expect(plan.counts).toEqual({ applied: 2, deferred: 1, unchanged: 1, skipped: 1 })
+  })
+})
+
+describe('the threads a chat has waiting at a limit', () => {
+  const on = { provider: 'claude-code' as const, model: 'opus', effort: null, accountId: 'default' }
+  const chat = chatTask('chat', { accountId: 'default' })
+  const under = (id: string, extra: Partial<Task>) => task(id, { reportsTo: 'chat', ...extra })
+  const all = [
+    chat,
+    under('a', { startLimit: { on, until: 9, noFallback: 'limited' } }),
+    under('b', { heldAt: { on: { ...on, provider: 'codex' }, until: 7, noFallback: 'limited' } }),
+    under('free', {}),
+  ]
+  const find = (tasks: Task[], held?: typeof on) => waitingThreads(chat, tasks, () => 'local', undefined, held)
+
+  it('are found together, with the reason they share', () => {
+    const waiting = find(all)!
+    expect(waiting.unbegun.map((each) => each.id)).toEqual(['a'])
+    expect(waiting.begun.map((each) => each.id)).toEqual(['b'])
+    expect(waiting).toMatchObject({ until: [9, 7], noFallback: 'limited' })
+    expect(find([...all, under('c', { startLimit: { on, until: 9, noFallback: 'off' } })])).not.toHaveProperty(
+      'noFallback',
+    )
+  })
+
+  it('leave out those the chat’s own move takes along, and are none once there is room', () => {
+    expect(find(all, on)!.until).toEqual([7])
+    expect(find([chat, under('free', {})])).toBeNull()
   })
 })

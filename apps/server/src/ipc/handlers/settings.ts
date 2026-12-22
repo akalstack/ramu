@@ -232,12 +232,19 @@ export const registerSettingsHandlers: RegisterHandlers = ({
             })
           : undefined
         const stored = loadPreferences()
-        const preferences = applySettingEdits(
-          appPreferencesSchema,
-          appPreferences,
-          { ...stored, agentBrowser: stored.agentBrowser ?? appPreferences.shape.agentBrowser.parse(undefined) },
-          edits.filter((edit) => !MODEL_PATHS.includes(edit.path)),
-        )
+        let preferences: AppPreferences
+        try {
+          preferences = applySettingEdits(
+            appPreferencesSchema,
+            appPreferences,
+            { ...stored, agentBrowser: stored.agentBrowser ?? appPreferences.shape.agentBrowser.parse(undefined) },
+            edits.filter((edit) => !MODEL_PATHS.includes(edit.path)),
+          )
+        } catch (error) {
+          // The person reads a short sentence; the full validation detail stays in the host log.
+          console.error('Could not save settings:', error)
+          throw error
+        }
         for (const edit of edits) {
           const match =
             /^providerBinaries\.([^.]+)\.(accountId|accounts|accountOrder|defaultAccountEnabled|defaultAccountRemoved|defaultAccountName)$/.exec(

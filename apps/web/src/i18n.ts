@@ -44,6 +44,13 @@ export function formatLocale() {
 export function formatCount(count: number) {
   return new Intl.NumberFormat(formatLocale()).format(count)
 }
+/** A count that must stay short: whole up to 9,999, then "108.6k" ("108,6 rb" in Indonesian). Pair it with the exact one. */
+export function formatShortCount(count: number) {
+  if (count < 10_000) return formatCount(count)
+  return new Intl.NumberFormat(formatLocale(), { notation: 'compact', maximumFractionDigits: 1 })
+    .format(count)
+    .replace('K', 'k')
+}
 export function t(source: string, values?: TranslationValues) {
   return translate(language, source, values)
 }

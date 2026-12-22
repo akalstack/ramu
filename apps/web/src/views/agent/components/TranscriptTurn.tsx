@@ -7,7 +7,7 @@ import { outcomeHeadline, toolCountsLine, turnOutcome, workingHeadline } from '@
 import type { ChatGoal } from '@ramu/shared/types'
 import { GoalDone, GoalNote } from '../../../chat/GoalBar'
 import { TurnChanges } from '../../../Changes'
-import { agentOf, blockAt, blockIndex, groupAgentRuns, movedOn, relativize } from '../lib/blocks'
+import { agentOf, blockAt, blockIndex, groupAgentRuns, movedOn, newestSettings, relativize } from '../lib/blocks'
 import { formatDuration } from '../lib/format'
 import { isLiveText } from '../lib/liveText'
 import type { Turn, TranscriptContext } from '../types'
@@ -94,6 +94,13 @@ function TranscriptBlock({
             task={b.event}
             live={ctx.live}
             onOpen={() => ctx.onOpenAgent(b.event.kind === 'agent' ? b.event.agentId : null)}
+            onOpenNewTab={
+              ctx.onOpenAgentInNewTab
+                ? () => {
+                    if (b.event.kind === 'agent') ctx.onOpenAgentInNewTab?.(b.event.agentId)
+                  }
+                : undefined
+            }
             onStop={ctx.onStopTask}
             readOnly={ctx.readOnly}
           />
@@ -121,7 +128,7 @@ function TranscriptBlock({
             questionStates={ctx.questionStates}
             askedQuestions={ctx.askedQuestions}
             interactive={ctx.interactive}
-            latest={latest}
+            latest={latest || (b.event.kind === 'settings' && newestSettings(index, ctx.blocks))}
             answered={answered}
             forkSeq={ctx.canFork && b.event.kind === 'text' ? ctx.eventSequences.get(b.event) : undefined}
             inChat={ctx.chat}
@@ -260,6 +267,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
             tasks={item.map(agentOf)}
             live={ctx.live}
             onOpen={ctx.onOpenAgent}
+            onOpenNewTab={ctx.onOpenAgentInNewTab}
             onStop={ctx.onStopTask}
             readOnly={ctx.readOnly}
           />

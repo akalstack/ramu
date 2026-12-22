@@ -9,6 +9,9 @@ import type {
   ViewDescriptor,
   WorkspaceUiState,
 } from '@ramu/shared/types'
+import { fuzzy } from '@ramu/shared/fuzzy'
+import { matchesWords } from '@ramu/shared/search/matchWords'
+import { rankTop } from '../palette/sources'
 import { newerTaskSnapshot } from '@ramu/shared/chat/threadStatus'
 import { sameValue } from '../lib/shareValues'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
@@ -85,6 +88,14 @@ export function viewKey(v: ViewInput | ViewDescriptor): string {
     case 'aside':
       // One per conversation.
       return `aside:${v.sessionId}`
+    case 'agents':
+      // One shared Agents tab per conversation; an agent opened in its own tab gets one per agent.
+      return v.dedicated && v.agentId && v.agentId !== '*'
+        ? `agents:${v.sessionId}:${v.agentId}`
+        : `agents:${v.sessionId}`
+    case 'command':
+      // One command output tab per conversation.
+      return `command:${v.sessionId}`
     case 'terminal':
       // Several terminals per repository are allowed.
       return `terminal:${crypto.randomUUID()}`
@@ -130,6 +141,39 @@ export function withoutDuplicateChats(state: TaskUiState): TaskUiState {
 }
 
 /**
+ * The tab active before opening `next`, so closing an Agents or Command tab returns to what was there before.
+ * When the tab is already active, its saved return target stays unchanged.
+ */
+export function nextReturnViewId(
+  state: TaskUiState,
+  next: ViewDescriptor,
+  existing: ViewDescriptor | undefined,
+): string | null | undefined {
+  if (next.kind !== 'agents' && next.kind !== 'command') return undefined
+  if (existing && (existing.kind === 'agents' || existing.kind === 'command') && state.activeViewId === existing.id) {
+    return existing.returnViewId
+  }
+  return state.views.some((view) => view.id === state.activeViewId) ? state.activeViewId : null
+}
+
+/**
+ * The active tab after closing `closedIds`: for an active Agents or Command tab, returns to the tab that was active
+ * before it opened (or closes the panel if none was), falling back to the adjacent tab if that one is gone.
+ */
+export function activeViewAfterClose(state: TaskUiState, closedIds: ReadonlySet<string>): string | null {
+  if (!closedIds.has(state.activeViewId ?? '')) return state.activeViewId
+  const ordered = tabOrder(state.views)
+  const index = ordered.findIndex((view) => view.id === state.activeViewId)
+  const closing = ordered[index]
+  const remaining = tabOrder(state.views.filter((view) => !closedIds.has(view.id)))
+  if (closing && (closing.kind === 'agents' || closing.kind === 'command') && closing.returnViewId !== undefined) {
+    if (closing.returnViewId === null) return null
+    if (remaining.some((view) => view.id === closing.returnViewId)) return closing.returnViewId
+  }
+  return remaining[Math.max(0, Math.min(index, remaining.length - 1))]?.id ?? null
+}
+
+/**
  * The active tab is the main content; the last focused conversation is the one docked beside it. A terminal is a tab
  * like any other, and also the pane its split group focuses.
  */
@@ -169,6 +213,9 @@ export const startsInThreads = (sidebar: WorkspaceUiState['sidebar']): Workspace
  * once its first message is sent, so an unsent one leaves nothing behind.
  */
 export const NEW_CHAT = 'new-chat'
+
+/** Asks the window for a new chat, from places that do not know which host one starts on, such as `/new` in a chat. */
+export const NEW_CHAT_EVENT = 'ramu:new-chat'
 
 /** No project, Auto and a new chat have no project pane to open, so their drafts stay on the start screen. */
 export function composesOnHome(destination: string): boolean {
@@ -304,8 +351,8 @@ export function launcherUrl(text: string): string | null {
   return domain.test(value) ? `https://${value}` : null
 }
 
-/** What the New tab page can open. Pinned ones are its tiles; all are in its list, with their shortcuts. */
-export const LAUNCHER_ITEMS = [
+/** What the workspace panel's `+` menu can open, in display order. */
+export const PANEL_PLACES = [
   'changes',
   'files',
   'terminal',
@@ -315,19 +362,65 @@ export const LAUNCHER_ITEMS = [
   'device',
   'sources',
 ] as const
-export type LauncherItem = (typeof LAUNCHER_ITEMS)[number]
-export const DEFAULT_PINS: readonly LauncherItem[] = ['changes', 'files', 'terminal', 'browser', 'aside']
+export type PanelPlace = (typeof PANEL_PLACES)[number]
 
-/** The tiles a saved choice pins, in the list's order; anything unknown or unreadable falls back to the default. */
-export function launcherPins(saved: string | null): LauncherItem[] {
-  if (saved === null) return [...DEFAULT_PINS]
-  try {
-    const value: unknown = JSON.parse(saved)
-    if (!Array.isArray(value)) return [...DEFAULT_PINS]
-    return LAUNCHER_ITEMS.filter((item) => value.includes(item))
-  } catch {
-    return [...DEFAULT_PINS]
+/** Which places already have an open tab in the workspace panel. */
+export function openPlaceViews(views: readonly ViewDescriptor[], sessionId?: string): ReadonlySet<PanelPlace> {
+  const open = new Set<PanelPlace>()
+  for (const view of views) {
+    if (view.kind === 'scm' || isChangesView(view)) open.add('changes')
+    else if (view.kind === 'explorer') open.add('files')
+    else if (view.kind === 'terminal') open.add('terminal')
+    else if (view.kind === 'browser') open.add('browser')
+    else if (view.kind === 'aside' && (!sessionId || view.sessionId === sessionId)) open.add('aside')
+    else if (view.kind === 'screen') open.add(view.screen)
+    else if (view.kind === 'sources') open.add('sources')
   }
+  return open
+}
+
+/** What an empty workspace panel opens on: Changes when the checkout has uncommitted changes, else Files. */
+export const emptyPanelKind = (hasChanges: boolean): 'scm' | 'explorer' => (hasChanges ? 'scm' : 'explorer')
+
+export type PanelMenuResult =
+  | { key: string; kind: 'url'; url: string }
+  | { key: string; kind: 'place'; place: PanelPlace }
+  | { key: string; kind: 'file'; repoId: string; path: string }
+
+/** Rows shown by the workspace panel's `+` menu for `query`: places when empty, URL + matching places + files when searching. */
+export function panelMenuResults({
+  query,
+  places,
+  files,
+  labelOf,
+}: {
+  query: string
+  places: readonly PanelPlace[]
+  files: readonly { repoId: string; path: string }[]
+  labelOf: (place: PanelPlace) => string
+}): PanelMenuResult[] {
+  const trimmed = query.trim()
+  if (!trimmed) return places.map((place) => ({ key: `place:${place}`, kind: 'place', place }))
+  const url = launcherUrl(trimmed)
+  const matchingPlaces = places.filter((place) => matchesWords(labelOf(place), trimmed))
+  const matchingFiles = rankTop(files, (file) => fuzzy(trimmed, file.path)?.score ?? null, 8).items
+  return [
+    ...(url ? [{ key: `url:${url}`, kind: 'url' as const, url }] : []),
+    ...matchingPlaces.map((place) => ({ key: `place:${place}`, kind: 'place' as const, place })),
+    ...matchingFiles.map((file) => ({
+      key: `file:${file.repoId}:${file.path}`,
+      kind: 'file' as const,
+      repoId: file.repoId,
+      path: file.path,
+    })),
+  ]
+}
+
+/** Drops the legacy `launcher` flag from a saved or resumed workspace layout. */
+export function withoutLauncher(ui: WorkspaceUiState): WorkspaceUiState {
+  if (!('launcher' in ui)) return ui
+  const { launcher: _launcher, ...rest } = ui
+  return rest
 }
 
 const VIEW_KINDS: ReadonlySet<string> = new Set<ViewDescriptor['kind']>([
@@ -347,6 +440,8 @@ const VIEW_KINDS: ReadonlySet<string> = new Set<ViewDescriptor['kind']>([
   'scm',
   'sources',
   'aside',
+  'agents',
+  'command',
 ])
 
 /**

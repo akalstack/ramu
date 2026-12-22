@@ -98,6 +98,8 @@ export function changesThreadSummary(event: AgentEvent): boolean {
   return [
     'state',
     'user',
+    // The list names each thread's login.
+    'settings',
     'provider-wait',
     'goal',
     'queue',

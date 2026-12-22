@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Copy, FilePenLine, FolderDown, FolderOpen, MoreHorizontal, Trash2 } from '@/icons'
+import { CountBadge } from '@/components/count-badge'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
 import { formatSize } from '@ramu/shared/formatSize'
@@ -224,12 +225,12 @@ export function ScratchpadSection({
       }}
       meta={
         <>
-          <span
-            className={`min-w-4 flex-none rounded-(--radius-xs) bg-fill px-1 text-center text-micro tabular-nums ${listing.full ? 'text-need' : 'text-muted-foreground'}`}
+          <CountBadge
+            count={listing.count}
+            need={listing.full}
+            showZero
             aria-label={listing.count === 1 ? t('1 file') : t('{0} files', { 0: listing.count })}
-          >
-            {listing.count.toLocaleString()}
-          </span>
+          />
           {listing.count > 0 && (
             <span
               className={`small text-caption min-w-0 overflow-hidden text-ellipsis ${listing.full ? 'text-need' : 'muted text-muted-foreground'}`}

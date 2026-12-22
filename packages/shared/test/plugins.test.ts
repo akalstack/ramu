@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { pluginAppliesIn } from '../src/pluginUse'
 import {
   diffIsEmpty,
   entryRefusal,
@@ -9,7 +10,6 @@ import {
   permissionDiff,
   permissionsOf,
   ramuFields,
-  pluginAppliesIn,
   pluginJsonSchema,
   PLUGIN_SCHEMA_URL,
   pluginSignals,

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { AGENT_SETTINGS, SETTINGS_CATALOG } from '../src/settingsCatalog'
 import { SETTINGS_MENU } from '../src/settingsMenu'
 import {
@@ -15,9 +15,11 @@ import {
   queuedConflicts,
   queuedEdits,
   patchSettingEdits,
+  refusalNotice,
   rememberLastKnown,
   settingScope,
   settingSpread,
+  settingsSaveError,
   takeSettingWrites,
   writeStatus,
   writeOutcome,
@@ -316,6 +318,32 @@ describe('changes a host refuses', () => {
           async () => {},
         ),
       ).rejects.toThrow(message)
+  })
+
+  it('turns a raw validation dump into a short host message and keeps the detail in the logs', () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const dump = JSON.stringify([
+        {
+          expected: 'string',
+          code: 'invalid_type',
+          path: ['providerBinaries', 'opencode', 'binary'],
+          message: 'Invalid input: expected string, received undefined',
+        },
+      ])
+      expect(settingsSaveError('Ahmads-mini-m4', new Error(dump), t)).toBe(
+        'Couldn’t save this setting on Ahmads-mini-m4',
+      )
+      expect(logged).toHaveBeenCalledTimes(1)
+      expect(logged.mock.calls[0]![0]).toContain('Ahmads-mini-m4')
+      expect(logged.mock.calls[0]![0]).toContain('providerBinaries')
+      expect(settingsSaveError('Ahmads-mini-m4', new Error('Keep at least one provider turned on.'), t)).toBeNull()
+      expect(refusalNotice('Ahmads-mini-m4', [{ path: 'autoPull', reason: dump }], t)).toBe(
+        'Ahmads-mini-m4 didn’t accept a change to Automatic pull, so it was dropped: Couldn’t save this setting on Ahmads-mini-m4',
+      )
+    } finally {
+      logged.mockRestore()
+    }
   })
 
   it('sends the model sets and the picker style as one change, which released hosts accept', () => {

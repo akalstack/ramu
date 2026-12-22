@@ -1,6 +1,6 @@
 import { t, useLanguage } from '../i18n'
 import { Button } from '@/components/desktop-button'
-import { Columns2, Ellipsis, Plus, Rows2, SquareTerminal, X } from '@/icons'
+import { Columns2, Ellipsis, FolderOpen, Plus, Rows2, SquareTerminal, X } from '@/icons'
 import { useEffect, useRef } from 'react'
 import { Menu } from '../Menu'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
@@ -15,7 +15,20 @@ import { VIEW_ONLY_TERMINAL_NOTICE } from '../composer/viewerAccess'
  * A terminal tab of the workspace panel: the panes of the terminal group it shows, with new, split and arrange above
  * them. Every shell stays mounted while another tab is shown, so switching never restarts one.
  */
-export function TerminalPanel({ taskId, visible, shown }: { taskId: string; visible: boolean; shown: boolean }) {
+export function TerminalPanel({
+  taskId,
+  targetTaskId,
+  targetTitle,
+  visible,
+  shown,
+}: {
+  taskId: string
+  /** Folder context where new terminals open when a chat's picker points at a project or worktree. */
+  targetTaskId?: string
+  targetTitle?: string
+  visible: boolean
+  shown: boolean
+}) {
   useLanguage()
   const ws = useWorkspace()
   const runtime = useHostRuntime()
@@ -90,9 +103,22 @@ export function TerminalPanel({ taskId, visible, shown }: { taskId: string; visi
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [taskId, runtime, viewOnly, canWrite] by design; the values it reads beyond these are current as of that run
   }, [taskId, runtime, viewOnly, canWrite])
-  const ready = (ws.bindings[taskId] ?? []).filter((b) => b.setupState === 'ready')
-  const repoLabel = (repoId?: string) => (repoId ? (ws.binding(taskId, repoId)?.repoName ?? 'Terminal') : 'Workspace')
-  const label = (view?: { repoId?: string; title?: string }) => view?.title ?? repoLabel(view?.repoId)
+  const spawnTaskId = targetTaskId ?? taskId
+  const spawnBorrowed = spawnTaskId !== taskId
+  const ready = (ws.bindings[spawnTaskId] ?? []).filter((b) => b.setupState === 'ready')
+  const openIn = (repoId?: string) =>
+    ws.openView(taskId, {
+      kind: 'terminal',
+      repoId,
+      ...(spawnBorrowed ? { taskId: spawnTaskId, title: targetTitle } : {}),
+    })
+  const activeView = terminals.find((view) => view.id === focusedId)
+  const activeFolderLabel =
+    activeView?.taskId && activeView.taskId !== taskId ? (activeView.title ?? ws.titleOf(activeView.taskId)) : undefined
+  const repoLabel = (repoId?: string, ownerId = taskId) =>
+    repoId ? (ws.binding(ownerId, repoId)?.repoName ?? 'Terminal') : 'Workspace'
+  const label = (view?: { repoId?: string; title?: string; taskId?: string }) =>
+    view?.title ?? repoLabel(view?.repoId, view?.taskId ?? taskId)
   const arrange = (layout: TerminalGroup['layout']) => {
     if (activeGroup && state)
       ws.setTerminalPanel(taskId, {
@@ -125,7 +151,7 @@ export function TerminalPanel({ taskId, visible, shown }: { taskId: string; visi
             className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon terminal-add [&:hover:not(:disabled)]:text-foreground"
             aria-label={t('New terminal')}
             title={t('New terminal')}
-            onClick={() => ws.openView(taskId, { kind: 'terminal', repoId: ready[0]?.repoId })}
+            onClick={() => openIn(ready[0]?.repoId)}
           >
             <Plus size={15} />
           </Button>
@@ -143,7 +169,7 @@ export function TerminalPanel({ taskId, visible, shown }: { taskId: string; visi
                     <SquareTerminal size={14} /> {t(' Workspace terminal')}
                   </>
                 ),
-                onSelect: () => ws.openView(taskId, { kind: 'terminal' }),
+                onSelect: () => openIn(),
               },
               ...ready.map((b) => ({
                 key: b.repoId,
@@ -153,10 +179,19 @@ export function TerminalPanel({ taskId, visible, shown }: { taskId: string; visi
                     {b.repoName}
                   </>
                 ),
-                onSelect: () => ws.openView(taskId, { kind: 'terminal', repoId: b.repoId }),
+                onSelect: () => openIn(b.repoId),
               })),
             ]}
           />
+        )}
+        {activeFolderLabel && (
+          <span
+            className="inline-flex min-w-0 items-center gap-1 px-1.5 text-caption text-muted-foreground"
+            title={t('Started in {0}', { 0: activeFolderLabel })}
+          >
+            <FolderOpen size={12} className="flex-none" />
+            <span className="truncate">{activeFolderLabel}</span>
+          </span>
         )}
         <div className="grow flex-1 min-w-0 text-left" />
         <Button
@@ -210,7 +245,7 @@ export function TerminalPanel({ taskId, visible, shown }: { taskId: string; visi
             >
               <TerminalView
                 viewId={view.id}
-                taskId={taskId}
+                taskId={view.taskId ?? taskId}
                 repoId={view.repoId ?? null}
                 backgroundId={view.backgroundId}
                 backgroundTaskId={view.backgroundTaskId}

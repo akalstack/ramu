@@ -18,6 +18,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuSubContent,
 } from '@/components/ui/dropdown-menu'
+import { Pill } from '@/components/tone'
 import { Button } from '@/components/desktop-button'
 import { ChevronRight } from '@/icons'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -41,6 +42,9 @@ export type MenuEntry =
       heading?: undefined
       separator?: undefined
     }
+
+/** A menu's entries, or how to work them out: a function runs only while the menu is open. */
+export type MenuItemsInput = MenuEntry[] | (() => MenuEntry[])
 
 /**
  * Runs `open` once the menu that chose it has closed and handed focus back to its trigger. A popover opened from a menu
@@ -86,6 +90,7 @@ function useHoldScroll(open: boolean) {
  */
 export function Menu({
   standard = false,
+  variant = standard ? 'ghost' : 'secondary',
   label,
   icon,
   items,
@@ -97,9 +102,11 @@ export function Menu({
   onOpen,
 }: {
   standard?: boolean
+  /** The trigger's look, for one that is part of another button. */
+  variant?: 'default' | 'secondary' | 'ghost'
   label: string
   icon: ReactNode
-  items: MenuEntry[]
+  items: MenuItemsInput
   className?: string
   align?: 'start' | 'end'
   header?: ReactNode | ((close: () => void) => ReactNode)
@@ -126,7 +133,7 @@ export function Menu({
   const popup = useRef<HTMLDivElement>(null)
   const trigger = (
     <Button
-      variant={standard ? 'ghost' : 'secondary'}
+      variant={variant}
       disabled={disabled}
       // Its title only names the menu, and the menu trigger's own handlers expect a natively disabled button.
       focusableWhenDisabled={false}
@@ -156,7 +163,7 @@ export function Menu({
           ref={popup}
         >
           {typeof header === 'function' ? header(() => setOpen(false)) : header}
-          <MenuItems items={items} close={() => setOpen(false)} />
+          <MenuItems items={typeof items === 'function' ? items() : items} close={() => setOpen(false)} />
         </PopoverContent>
       </Popover>
     )
@@ -169,8 +176,9 @@ export function Menu({
     </DropdownMenu>
   )
 }
-function StandardMenuItems({ items }: { items: MenuEntry[] }) {
+function StandardMenuItems({ items: input }: { items: MenuItemsInput }) {
   useLanguage()
+  const items = typeof input === 'function' ? input() : input
   // A radio group ticks one item, so each set between separators is its own: a filter and a sort order both show.
   const sets: { key: string; items: MenuEntry[] }[] = []
   for (const it of items)
@@ -234,7 +242,7 @@ function MenuKeys({ keys }: { keys: string }) {
 }
 
 /** Context actions for a row, without a separate three-dot button. */
-export function useContextMenu(label: string, items: MenuEntry[]) {
+export function useContextMenu(label: string, items: MenuItemsInput) {
   useLanguage()
   const [position, setPosition] = useState<{ x: number; y: number } | null>(null)
   const target = useRef<HTMLElement | null>(null)
@@ -266,16 +274,20 @@ export function useContextMenu(label: string, items: MenuEntry[]) {
     const rect = element.getBoundingClientRect()
     setPosition({ x: rect.left, y: rect.bottom + 4 })
   }
-  const menu = position && (
-    <ContextMenu
-      label={label}
-      items={items}
-      point={position}
-      onClose={() => setPosition(null)}
-      returnFocus={() => target.current?.focus()}
-    />
-  )
-  return { onContextMenu, onKeyDown, openBelow, menu }
+  /** Where it is open now, for a surface that draws the menu itself. */
+  const at: ContextMenuPlace | null = position && {
+    point: position,
+    onClose: () => setPosition(null),
+    returnFocus: () => target.current?.focus(),
+  }
+  const menu = at && <ContextMenu label={label} items={items} {...at} />
+  return { onContextMenu, onKeyDown, openBelow, at, menu }
+}
+
+export interface ContextMenuPlace {
+  point: { x: number; y: number }
+  onClose: () => void
+  returnFocus: () => void
 }
 
 /**
@@ -290,7 +302,7 @@ export function ContextMenu({
   returnFocus,
 }: {
   label: string
-  items: MenuEntry[]
+  items: MenuItemsInput
   point: { x: number; y: number }
   onClose: () => void
   returnFocus: () => void
@@ -472,6 +484,7 @@ export function Dialog({
   onCancel,
   cancellable = true,
   closable = !cancellable,
+  initialFocus,
 }: {
   title: string
   children?: ReactNode
@@ -480,6 +493,8 @@ export function Dialog({
   cancellable?: boolean
   /** A close button at the corner, as a details dialog has; on by default where there is no Cancel. */
   closable?: boolean
+  /** Which footer button starts with focus when the dialog opens. */
+  initialFocus?: 'confirm' | 'cancel'
   extraActions?: ReactNode
   footerLeading?: ReactNode
   confirmDisabled?: boolean
@@ -490,6 +505,18 @@ export function Dialog({
   onCancel: () => void
 }) {
   useLanguage()
+  const confirmRef = useRef<HTMLButtonElement>(null)
+  const cancelRef = useRef<HTMLButtonElement>(null)
+  const pendingConfirmFocus = useRef(initialFocus === 'confirm')
+  useEffect(() => {
+    if (initialFocus !== 'confirm') {
+      pendingConfirmFocus.current = false
+      return
+    }
+    if (!pendingConfirmFocus.current || confirmDisabled || busy) return
+    pendingConfirmFocus.current = false
+    confirmRef.current?.focus()
+  }, [initialFocus, confirmDisabled, busy])
   return (
     <ShadcnDialog
       open
@@ -505,6 +532,13 @@ export function Dialog({
         role="alertdialog"
         showCloseButton={closable}
         aria-describedby={undefined}
+        initialFocus={
+          initialFocus === 'confirm' && !confirmDisabled
+            ? () => confirmRef.current
+            : initialFocus === 'cancel' && cancellable
+              ? () => cancelRef.current
+              : undefined
+        }
       >
         <DialogTitle className={closable ? 'pr-8' : undefined}>{title}</DialogTitle>
         <div className="dialog-body [&_p]:m-[0_0_8px] text-muted-foreground text-[length:var(--ui-font-size)]">
@@ -518,12 +552,13 @@ export function Dialog({
         <div className="dialog-actions flex flex-wrap items-center justify-end gap-2 mt-3.5">
           {footerLeading}
           {cancellable && (
-            <Button variant="outline" className="whitespace-nowrap" onClick={onCancel} disabled={busy}>
+            <Button ref={cancelRef} variant="outline" className="whitespace-nowrap" onClick={onCancel} disabled={busy}>
               {t('Cancel')}
             </Button>
           )}
           {extraActions}
           <Button
+            ref={confirmRef}
             variant={danger ? 'destructive' : 'default'}
             className="whitespace-nowrap"
             onClick={onConfirm}
@@ -547,15 +582,6 @@ export function timeAgo(ts: number): string {
 }
 
 /** Every value picker uses the same compact menu, selection mark and trigger. */
-/** A small inline mark after an option's label, such as "Suggested". */
-function OptionTag({ children }: { children: ReactNode }) {
-  return (
-    <span className="shrink-0 rounded-(--radius-xs) bg-hover px-1 text-[11px] leading-4 text-muted-foreground">
-      {children}
-    </span>
-  )
-}
-
 export function Dropdown({
   label,
   value,
@@ -576,7 +602,16 @@ export function Dropdown({
   value: string
   /** `tag` marks one option inline, such as the one Ramu suggests, instead of listing it twice. */
   /** `group` heads the options that share it, which must be next to each other. */
-  options: { value: string; label: string; disabled?: boolean; tag?: string; group?: string; title?: string }[]
+  /** `note` is a quieter line under an option in the list; the closed control shows only its label. */
+  options: {
+    value: string
+    label: string
+    disabled?: boolean
+    tag?: string
+    group?: string
+    title?: string
+    note?: string
+  }[]
   onChange: (value: string) => void
   icon?: ReactNode
   placeholder?: string
@@ -643,7 +678,7 @@ export function Dropdown({
             return hit.tag ? (
               <span className="flex min-w-0 flex-1 items-center gap-1.5">
                 <span className="min-w-0 flex-1 truncate">{hit.label}</span>
-                <OptionTag>{hit.tag}</OptionTag>
+                <Pill>{hit.tag}</Pill>
               </span>
             ) : (
               <span className="min-w-0 flex-1 truncate">{hit.label}</span>
@@ -676,7 +711,12 @@ export function Dropdown({
                     {option.tag ? (
                       <span className="flex min-w-0 items-center gap-2">
                         <span className="min-w-0 flex-1 truncate">{optionLabel}</span>
-                        <OptionTag>{option.tag}</OptionTag>
+                        <Pill>{option.tag}</Pill>
+                      </span>
+                    ) : option.note ? (
+                      <span className="flex max-w-[360px] min-w-0 flex-col items-start! gap-0!">
+                        <span className="max-w-full truncate">{optionLabel}</span>
+                        <span className="text-caption whitespace-normal text-muted-foreground">{option.note}</span>
                       </span>
                     ) : (
                       optionLabel

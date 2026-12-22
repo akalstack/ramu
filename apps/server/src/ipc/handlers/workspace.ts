@@ -39,7 +39,12 @@ import {
 } from '@ramu/shared/workspaceDefaults'
 import { routeProject } from '../../workspace/projectRouter'
 import type { RoutingCandidate } from '@ramu/shared/workspace/projectRouting'
-import type { ContinuationRepo, ContinuationStart, ContinuedEvent } from '@ramu/shared/continuation'
+import type {
+  ContinuationChatStart,
+  ContinuationRepo,
+  ContinuationStart,
+  ContinuedEvent,
+} from '@ramu/shared/continuation'
 import { agentSettings, attachmentIds, id, workModel } from '../schemas'
 import type { RegisterHandlers } from '../types'
 import { threadOps } from '../threadOps'
@@ -106,6 +111,21 @@ const routingCandidate = z.object({
   host: z.string().max(200).optional(),
   aliases: z.array(z.string().max(100)).max(8).optional(),
   description: z.string().max(1000).optional(),
+})
+
+/** What a conversation sent here from another host carries; a thread's also names its project and branch. */
+const continuedChat = z.object({
+  key: z.string().uuid(),
+  from: z.object({
+    hostId: z.string().min(1).max(200),
+    hostName: z.string().min(1).max(200),
+    taskId: id,
+    title: z.string().max(200),
+  }),
+  prompt: z.string().min(1).max(100_000),
+  note: z.string().max(4000).optional(),
+  settings: agentSettings,
+  attachments: attachmentIds,
 })
 
 export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
@@ -301,25 +321,18 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([z.object({ remoteUrl: z.string().min(1).max(2000), repoName: z.string().min(1).max(200) })]),
       run: (repo: Pick<ContinuationRepo, 'remoteUrl' | 'repoName'>) => continuations().prepareContinuation(repo),
     },
+    'threads.prepareChat': {
+      args: z.tuple([]),
+      run: () => continuations().prepareChat(),
+    },
     'threads.continueHere': {
-      args: z.tuple([
-        z.object({
-          key: z.string().uuid(),
-          from: z.object({
-            hostId: z.string().min(1).max(200),
-            hostName: z.string().min(1).max(200),
-            taskId: id,
-            title: z.string().max(200),
-          }),
-          projectId: id,
-          branch: z.string().max(250),
-          prompt: z.string().min(1).max(100_000),
-          note: z.string().max(4000).optional(),
-          settings: agentSettings,
-          attachments: attachmentIds,
-        }),
-      ]),
+      args: z.tuple([continuedChat.extend({ projectId: id, branch: z.string().max(250) })]),
       run: (start: ContinuationStart) => continuations().continueHere(start),
+    },
+    // A call of its own, so a host from before it refuses the chat instead of starting a thread.
+    'threads.continueChatHere': {
+      args: z.tuple([continuedChat]),
+      run: (start: ContinuationChatStart) => continuations().continueChatHere(start),
     },
     'threads.continueInWorktree': {
       args: z.tuple([id, agentSettings.optional()]),

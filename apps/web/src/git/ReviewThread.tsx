@@ -5,7 +5,7 @@ import { supportsPullRequest, threadStatusChoices } from '@ramu/shared/pullReque
 import { ownComment } from '@ramu/shared/pullRequestThreadWrites'
 import type { ForgeService, PullRequestComment, PullRequestThread, PullRequestWrite } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
-import { Textarea } from '@/components/ui/textarea'
+import { Textarea } from '@/components/desktop-input'
 import { cn } from 'cn'
 import { Menu, timeAgo } from '../Menu'
 import { t, useLanguage } from '../i18n'
@@ -23,9 +23,6 @@ export function CommentSourceTag({ comment }: { comment: Pick<PullRequestComment
   )
 }
 
-const TAG =
-  'flex-none rounded-(--radius-chip) px-1.5 shadow-[inset_0_0_0_1px_var(--line)] text-caption text-muted-foreground'
-
 function CommentHead({ comment, actions }: { comment: PullRequestComment; actions?: ReactNode }) {
   return (
     <div className="flex min-w-0 items-center gap-2">
@@ -33,7 +30,7 @@ function CommentHead({ comment, actions }: { comment: PullRequestComment; action
       <span className="min-w-0 truncate text-caption font-semibold text-foreground" title={comment.author ?? undefined}>
         {comment.author ?? t('Someone')}
       </span>
-      {comment.bot && <span className={TAG}>{t('bot')}</span>}
+      {comment.bot && <Pill>{t('bot')}</Pill>}
       <CommentSourceTag comment={comment} />
       {!comment.trusted && <span className="flex-none text-caption text-need">{t('From outside the project')}</span>}
       {comment.createdAt > 0 && (
@@ -170,14 +167,13 @@ export function ReviewThread({
           aria-label={t('Edit comment')}
           autoFocus
           onChange={(event) => setEditing({ id: comment.id, body: event.target.value })}
-          className="min-h-20"
+          className="min-h-20!"
         />
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" size="sm" disabled={changing} onClick={() => setEditing(null)}>
+          <Button variant="ghost" disabled={changing} onClick={() => setEditing(null)}>
             {t('Cancel')}
           </Button>
           <Button
-            size="sm"
             variant="default"
             disabled={changing || !editing.body.trim() || editing.body === comment.body}
             onClick={() =>
@@ -212,8 +208,8 @@ export function ReviewThread({
             {where}
           </span>
           <span className="min-w-0 flex-1 truncate text-caption text-(--text-3)">{summary}</span>
-          {thread.outdated && <span className={TAG}>{t('Outdated')}</span>}
-          {thread.resolved && <span className={TAG}>{t('Resolved')}</span>}
+          {thread.outdated && <Pill>{t('Outdated')}</Pill>}
+          {thread.resolved && <Pill>{t('Resolved')}</Pill>}
         </Button>
         {setStatus && thread.resolvable && (
           <Button

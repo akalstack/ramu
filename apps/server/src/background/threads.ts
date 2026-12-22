@@ -1,6 +1,7 @@
 import { pullRequestHolds, type PullRequestRead } from '@ramu/shared/threadCleanup'
 import { PROJECT_CONFIG_SCHEMA_URL } from '@ramu/shared/projectConfig'
 import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
+import { bulkModelChoiceFromSettings, mergeBulkModelChoice } from '@ramu/shared/chat/bulkModelChange'
 import { reportKind } from '@ramu/shared/chat/threadReports'
 import { reportTurn, type TurnMessage } from '@ramu/shared/chat/turnOrigin'
 import { questionStates } from '@ramu/shared/chat/questions'
@@ -23,9 +24,13 @@ import { clipText } from '@ramu/shared/text'
 import { englishOrdinal } from '@ramu/shared/i18n'
 import { threadStartBrief } from '@ramu/shared/approvalBrief'
 import { modelLabel } from '@ramu/shared/providers/modelLabel'
+import { withWorkModel } from '@ramu/shared/providers/workModel'
 import {
   continuationGroup,
   matchProject,
+  type ChatLeftBehind,
+  type ContinuationChatStart,
+  type ContinuationHost,
   type ContinuationPackage,
   type ContinuationRepo,
   type ContinuationStart,
@@ -85,7 +90,15 @@ import { ownCheckoutFacts } from './checkoutWork'
 import { unpackCheckpoint } from '../workspace/checkpointRefs'
 import { redactSecrets } from '@ramu/shared/secrets'
 import { QuietThreads } from './quietThreads'
-import { MID_WORK, NOT_STARTED, soundsMidWork, threadOutcome, type ThreadOutcome } from './threadOutcome'
+import {
+  interruptedByRestart,
+  MID_WORK,
+  NOT_STARTED,
+  soundsMidWork,
+  threadOutcome,
+  type ThreadOutcome,
+} from './threadOutcome'
+import { readSessionHelperSummary } from '../agent/helperSummaries'
 import { StateWaits, settledForTerminal } from './terminalWait'
 import { shownDone, type ThreadDoneImpact } from '@ramu/shared/chat/threadDone'
 import { threadCandidate } from './threadCandidate'
@@ -94,7 +107,7 @@ import { askedMessage } from '@ramu/shared/chat/visibleMessage'
 import { threadLinkTaskId } from '@ramu/shared/chat/chatReferences'
 import { linkChips } from '@ramu/shared/chat/linkChips'
 import { isHelperThread, isReadOnlyThread, markHelper, markReadOnly, refuseInHelper } from '../agent/readOnlyThreads'
-import { isConversationThread } from '../workspace/channelThreads'
+import { conversationApp, isConversationThread, markInAppChat } from '../workspace/channelThreads'
 import { ADVISOR_TOOL_DESCRIPTION, ASK_MODEL_TOOL_DESCRIPTION, advisorBrief } from '../agent/advisor'
 import { remoteThreadId, type RemoteRequest, type RemoteStatus, type RemoteThreads } from './remoteThreads'
 import type { DeviceInfo } from '../remote/devices'
@@ -215,7 +228,7 @@ const MODEL_CHOICE = {
     .max(120)
     .optional()
     .describe(
-      'A provider login by its display name or id from agent_models, as the default for threads in this call that name none. Leave it out to use the default login.',
+      'A provider login by its display name or id from agent_models, as the default for threads in this call that name none. Leave it out unless the person asks for a specific login: threads on this thread’s provider then use the login this thread is on now, also after the person changed it.',
     ),
 }
 
@@ -431,6 +444,8 @@ export interface ThreadRequest {
 }
 
 interface Planned extends ThreadRequest {
+  /** The login the agent named for it, when the starting thread is not on that one. */
+  namedLogin?: StartedThread['namedLogin']
   /** Start from this branch on the remote; a taken name gets a suffix rather than failing. */
   baseBranch?: string
   projectId: string
@@ -449,6 +464,8 @@ interface Planned extends ThreadRequest {
   routing?: StartRouting
   /** A fork that starts on the provider's own session when its first start runs where the reply was written. */
   fork?: NativeFork
+  /** Starts as one of the person's chats in the app, listed under Chats, rather than as a thread. */
+  chat?: true
 }
 
 export interface StartOptions {
@@ -548,6 +565,12 @@ const WAITING_FOR_APPROVAL =
 const WAITING_FOR_ROOM =
   'Its start waits for room on this host, which runs as many agents as it may or is busy: its agent starts by itself when there is room (a line here says when), or when the person chooses Start now on its card or row. Tell the person it is waiting and its place in line. thread_message reaches it with its brief; do not start it again or check on it.'
 
+/** The login `settings` runs on when it is not the one `own` is on, for a card to show; undefined when it is the same. */
+const otherLogin = (settings: AgentSettings, own: AgentSettings): StartedThread['namedLogin'] =>
+  settings.accountId && (settings.provider !== own.provider || settings.accountId !== (own.accountId ?? 'default'))
+    ? { provider: settings.provider, accountId: settings.accountId }
+    : undefined
+
 /** Why Ramu picked a started thread's model, and the model and effort it starts on, for its row on the card. */
 const routed = (entry: Planned, settings: AgentSettings) => {
   const own = entry.settings ?? settings
@@ -557,6 +580,7 @@ const routed = (entry: Planned, settings: AgentSettings) => {
     ...(own.model ? { model: own.model } : {}),
     ...(own.effort ? { effort: own.effort } : {}),
     ...(own.accountId ? { accountId: own.accountId } : {}),
+    ...(entry.namedLogin ? { namedLogin: entry.namedLogin } : {}),
   }
 }
 
@@ -613,6 +637,8 @@ function roomReason(wait: AdmissionWait): string {
 
 /** A thread to be marked done once its turn ends, kept so it still is after a restart. */
 const DONE_AFTER_TURN = 'thread-done-after-turn:'
+/** A thread Ramu marked done when its pull request merged, kept so its report says so. */
+const MERGED_REPORT = 'thread-merged-report:'
 /** When a started thread closed itself, and whether its worktree was freed since. */
 const CLOSED_ITSELF = 'thread-closed-itself:'
 /** The last message of a reopened thread when it was reopened: it does not close again before a newer one. */
@@ -741,6 +767,13 @@ interface RoomStart {
   failed?: string
   /** The person picked its model, effort or login while it waited, so no agent changes them. */
   chosen?: true
+}
+
+/** A start whose login was turned off while it waited begins on the next one that is on, as any thread does. */
+function onUsableLogin(taskId: string, start: RoomStart): RoomStart {
+  const args = [...start.args]
+  if (args[2]) args[2] = withUsableLogin(args[2] as AgentSettings, taskId)
+  return { ...start, args }
 }
 
 interface ParkedMessage {
@@ -910,13 +943,13 @@ const thread = z.object({
     .max(120)
     .optional()
     .describe(
-      'A provider login by its display name or id from agent_models, for this thread (on this host). Leave it out to use the call login or the default login.',
+      'A provider login by its display name or id from agent_models, for this thread (on this host). Leave it out unless the person asks for a specific login: it then uses the call login, else the login this thread is on now.',
     ),
   checkout: z
     .enum(['default', 'current', 'worktree'])
     .optional()
     .describe(
-      "current shares the project's checkout only while no other thread works there; otherwise the thread gets its own worktree and the result says so.",
+      "Where it works; leave it out for the project's default. worktree gives it its own branch and files: choose it for work that runs beside other work, is risky, or is meant for its own pull request. current shares the project's checkout only while no other thread works there; otherwise the thread gets its own worktree and the result says so.",
     ),
   branch: z.string().min(1).max(120).optional(),
   bringChanges: z.boolean().optional(),
@@ -1063,7 +1096,7 @@ export class ThreadService {
     )
       return
     this.db.prepare('DELETE FROM app_state WHERE key = ?').run(key)
-    void this.launch(taskId, waiting)
+    void this.launch(taskId, onUsableLogin(taskId, waiting))
       .then(() => {
         if (how === 'room') this.tellStarted(taskId)
       })
@@ -1492,6 +1525,12 @@ export class ThreadService {
    * them working. Threads started with reportBack false are not linked to it, so they go on as the person's own work.
    */
   async stopChildren(taskId: string): Promise<{ stopped: number }> {
+    const children = this.startedUnder(taskId)
+    return children.length ? this.stopStarted(children, false) : { stopped: 0 }
+  }
+
+  /** The threads this one started, and theirs, on this host. */
+  private startedUnder(taskId: string): string[] {
     const children: string[] = []
     const queue = [taskId]
     while (queue.length) {
@@ -1504,8 +1543,29 @@ export class ThreadService {
           queue.push(id)
         }
     }
-    return children.length ? this.stopStarted(children, false) : { stopped: 0 }
+    return children
   }
+
+  /** What stays here when a chat goes on on another host, for the person to read before it does. */
+  private chatLeftBehind(taskId: string): ChatLeftBehind {
+    const folder = this.workspace.existingThreadFolder(taskId)
+    const app = conversationApp(this.db, taskId)
+    const working = this.startedUnder(taskId).filter((id) => {
+      const session = this.latestSession(id)
+      return session
+        ? ['starting', 'running', 'needs-input'].includes(session.state)
+        : !!this.parkedStart(id) && this.wantsRoom(id)
+    })
+    return {
+      files: !!folder && readdirSync(folder).length > 0,
+      threads: working.length + (this.remote?.workingFor(taskId) ?? 0),
+      routines: this.routinesInto(taskId),
+      ...(app ? { app } : {}),
+    }
+  }
+
+  /** The names of the routines whose runs go into a thread, by the host's own list. */
+  routinesInto: (taskId: string) => string[] = () => []
 
   /** The person changes a parked thread's brief, or the model, effort and access its agent starts with. */
   editParked(taskId: string, edit: { prompt?: string; settings?: AgentSettings }, byPerson = false): ParkedThread {
@@ -1581,7 +1641,7 @@ export class ThreadService {
     this.admission?.leave(taskId)
     const messages = text.trim() ? [...(start.messages ?? []), { text, at: Date.now() }] : start.messages
     const asked = { ...start, ...(messages ? { messages } : {}) }
-    return this.launch(taskId, asked)
+    return this.launch(taskId, onUsableLogin(taskId, asked))
       .catch((error: unknown) => {
         this.keepFailed(taskId, asked, error)
         throw error
@@ -2649,13 +2709,64 @@ With continue (the default), a thread with no project moves into this project wh
     } satisfies DoneAfterTurn)
   }
 
+  /**
+   * Whether a thread whose pull request just merged has nothing left that needs its agent: idle, no queued or
+   * waiting message, no open question or approval, no running helper, command, server or browser. Then Ramu marks it
+   * done itself instead of spending a turn on a notice; any other thread is woken as before.
+   */
+  async idleAfterMerge(sessionId: string): Promise<boolean> {
+    try {
+      const session = this.agents.get(sessionId)
+      if (session.parentId) return false
+      const task = this.workspace.getTask(session.taskId)
+      if (task.status === 'archived' || task.doneAt || task.pinnedAt !== null || this.keptByPerson(task.id))
+        return false
+      if (isConversationThread(this.db, task.id) || this.latestSession(task.id)?.id !== sessionId) return false
+      if (this.workspace.getAppState<DoneAfterTurn | null>(`${DONE_AFTER_TURN}${task.id}`, null)) return false
+      if (session.state !== 'idle' && session.state !== 'restored') return false
+      if (this.agents.isRecoveryPending(sessionId) || this.agents.restarting?.(sessionId)) return false
+      if (this.agents.providerWait?.(sessionId) || interruptedByRestart(this.db, sessionId)) return false
+      if (this.agents.queued(sessionId).length || this.agents.openQuestions(sessionId).length) return false
+      if (this.openRequests(task.id).length) return false
+      if (readSessionHelperSummary(this.db, sessionId).active > 0 || this.agents.commandWakes?.summary({ sessionId }))
+        return false
+      const impact = (await this.invoke('tasks.doneImpact', [task.id])) as ThreadDoneImpact
+      return !(impact.commands || impact.servers || impact.helpers || impact.browserTabs || impact.computer)
+    } catch {
+      return false
+    }
+  }
+
+  /**
+   * Marks a thread done after its last pull request merged, closing its goal without a verification turn, and sends
+   * its report to whoever started it with the merge in it. The merge is kept for the report, which runs at once.
+   */
+  async doneAfterMerge(
+    sessionId: string,
+    pr: { number: string | number; title: string; url: string; baseBranch: string },
+  ): Promise<void> {
+    const task = this.workspace.getTask(this.agents.get(sessionId).taskId)
+    this.workspace.setAppState(`${MERGED_REPORT}${task.id}`, pr)
+    // Closed first, so no check of the goal starts a turn between the merge and the thread landing in Done.
+    this.agents.closeGoalForDone(sessionId)
+    await this.invoke('tasks.done', [task.id, true, false, true])
+    this.workspace.setAppState(`${CLOSED_ITSELF}${task.id}`, { at: Date.now() })
+    this.agents.threadDone(sessionId, { taskId: task.id, title: task.title, reason: 'delivered' })
+    this.changed()
+    this.checkedLinks.clear()
+    if (this.running) this.reportAgain = true
+    else void this.tick().catch((error: unknown) => console.error('Thread report:', error))
+  }
+
   private async doneThread(sessionId: string, threadId: string | undefined, force: boolean) {
     const { caller, task, own } = this.changeable(sessionId, threadId, DONE_ACTION)
     if (task.status === 'archived')
       throw new Error('That thread is archived. thread_unarchive brings it back first, if it should be in Done.')
     if (task.doneAt) return { done: true, threadId: task.id, note: 'It was already done.' }
     const pending = this.workspace.getAppState<DoneAfterTurn | null>(`${DONE_AFTER_TURN}${task.id}`, null)
-    if (pending) return { marking: true, threadId: task.id, note: 'It is marked done when this turn ends.' }
+    // force is the person's confirmed Mark done: a wish that no turn is left to finish must not keep it from landing.
+    if (pending && !force) return { marking: true, threadId: task.id, note: 'It is marked done when this turn ends.' }
+    if (pending) this.cancelDone(task.id)
     // Work in an open pull request is done when it merges or closes (Ramu then moves the thread itself), unless the
     // person asked for it now.
     if (!force && (await this.heldByPullRequest(task)))
@@ -2669,8 +2780,15 @@ With continue (the default), a thread with no project moves into this project wh
       // person's confirmed Mark done does. One waiting for the person stays theirs.
       const target = this.latestSession(task.id)
       const outcome = target ? threadOutcome(this.db, this.agents, target.id).status : null
-      if (outcome === 'needs-input') waitingTurn = target!.id
-      if (outcome === 'running' && !force) runningTurn = target!.id
+      // A blocked goal alone is not a question: nothing is left for the person to answer, so it is marked done now.
+      if (
+        outcome === 'needs-input' &&
+        (this.openRequests(task.id).length || this.agents.openQuestions(target!.id).length)
+      )
+        waitingTurn = target!.id
+      // Idle with a goal or a start still waiting for room is no turn to wait for: marking done ends that hold.
+      const working = !!target && !['idle', 'restored', 'stopped', 'failed'].includes(this.agents.get(target.id).state)
+      if (outcome === 'running' && !force && working) runningTurn = target!.id
       // A thread it started that has finished has nothing to protect: what it left running stops with it.
       const finished =
         outcome === 'completed' &&
@@ -2695,6 +2813,8 @@ With continue (the default), a thread with no project moves into this project wh
     }
     if (own) {
       this.doneAfterTurn(caller.id, task.id)
+      // The goal ends with the thread: left open, its check or continuation would start another turn after this one.
+      this.agents.closeGoalForDone(caller.id)
       this.agents.threadDone(sessionId, { taskId: task.id, title: task.title, afterTurn: true })
       return {
         marking: true,
@@ -2859,7 +2979,11 @@ With continue (the default), a thread with no project moves into this project wh
       const current = start.args[2] as AgentSettings
       const wanted = input.model || input.effort
       if (wanted && start.chosen) notes.push("The person picked this thread's model, so it keeps their choice.")
-      const settings = wanted && !start.chosen ? await this.localModel(current, input.model, input.effort) : undefined
+      let settings = wanted && !start.chosen ? await this.localModel(current, input.model, input.effort) : undefined
+      // Back on this thread's provider after another one, it has no login of its own there.
+      const own = this.currentSettings(caller)
+      if (settings && !settings.accountId && settings.provider === own.provider)
+        settings = { ...settings, ...(own.accountId ? { accountId: own.accountId } : {}) }
       if (settings && ACCESS_RANK[settings.access] > ACCESS_RANK[caller.settings.access])
         throw new Error('A thread cannot have more access than the one that changes it.')
       if (input.model && settings)
@@ -3101,6 +3225,8 @@ With continue (the default), a thread with no project moves into this project wh
           drop()
           continue
         }
+        // A goal still open once the wish was made would start another turn: it ends with the thread.
+        this.agents.closeGoalForDone(wish.sessionId)
         status = threadOutcome(this.db, this.agents, wish.sessionId).status
       } catch {
         drop()
@@ -3433,15 +3559,12 @@ With continue (the default), a thread with no project moves into this project wh
     )
     const request = call.request?.trim()
     if (!request) throw new Error("With parts, pass request: the person's request in one line, shown on the card.")
-    const placed = await this.partModels(
-      await this.placeParts(parts, { sessionId, signal }),
-      caller.settings,
-      caller.taskId,
-    )
+    const own = this.currentSettings(caller)
+    const placed = await this.partModels(await this.placeParts(parts, { sessionId, signal }), own, caller.taskId)
     const split = await this.splits.propose(
       { taskId: caller.taskId, sessionId },
       { request, parts: placed },
-      caller.settings,
+      own,
       signal,
     )
     return {
@@ -3474,7 +3597,11 @@ With continue (the default), a thread with no project moves into this project wh
       effort?: z.infer<typeof EFFORT>
       login?: string
     } & Pick<SplitPartRequest, 'remote'>,
-  >(parts: T[], base: AgentSettings, taskId?: string): Promise<(T & Pick<SplitPartRequest, 'settings'>)[]> {
+  >(
+    parts: T[],
+    base: AgentSettings,
+    taskId?: string,
+  ): Promise<(T & Pick<SplitPartRequest, 'settings' | 'namedLogin'>)[]> {
     return Promise.all(
       parts.map(async (part) => {
         if (!part.access && !part.model && !part.effort && !part.login) return part
@@ -3485,7 +3612,8 @@ With continue (the default), a thread with no project moves into this project wh
             const resolved = await this.resolveLogin(part.login, settings.provider, taskId)
             settings = { ...settings, accountId: resolved.accountId }
           }
-          return { ...part, settings }
+          const namedLogin = part.login ? otherLogin(settings, base) : undefined
+          return { ...part, settings, ...(namedLogin ? { namedLogin } : {}) }
         }
         if (!part.model) return part
         const wanted = part.model.trim().replace(/^@/, '').toLowerCase()
@@ -4140,7 +4268,11 @@ With continue (the default), a thread with no project moves into this project wh
       .all()
       .filter((entry) => entry.taskId === taskId && !entry.parentId)
       .at(-1)
+    const chat =
+      task.projectId === NO_PROJECT && isConversationThread(this.db, taskId) ? this.chatLeftBehind(taskId) : null
     const base = {
+      ...(chat ? { chat } : {}),
+      ...this.named(),
       title: task.title,
       queued: session ? this.agents.queued(session.id).length : 0,
       gitEmail: this.gitEmail({ projectId: task.projectId }),
@@ -4170,6 +4302,8 @@ With continue (the default), a thread with no project moves into this project wh
     )
     const running = ['starting', 'running', 'needs-input'].includes(session.state)
     const shared = { ...base, running, prompt, settings: session.settings }
+    // A device from before chats could go on elsewhere reads this as a refusal; a newer one reads `chat`.
+    if (chat) return { ...shared, repo: null, problem: 'no-remote' }
     const bindings = this.workspace.listBindings(taskId)
     if (bindings.length !== 1) {
       const problem = bindings.length ? 'several-repositories' : 'no-remote'
@@ -4190,6 +4324,7 @@ With continue (the default), a thread with no project moves into this project wh
     const parent = this.workspace.newProjectParent()
     const { defaultAccess } = (await this.invoke('settings.app.get', [])) as Pick<AppPreferences, 'defaultAccess'>
     return {
+      ...this.named(),
       match,
       settings: await this.defaultSettings(defaultAccess),
       parent,
@@ -4202,6 +4337,19 @@ With continue (the default), a thread with no project moves into this project wh
     }
   }
 
+  /** What this host would do with a chat continued here: the model and access it would run with, or why it cannot. */
+  async prepareChat(): Promise<{ settings: AgentSettings; blocked?: 'chats-off'; host?: ContinuationHost }> {
+    const { defaultAccess, inAppChat } = (await this.invoke('settings.app.get', [])) as Pick<
+      AppPreferences,
+      'defaultAccess' | 'inAppChat'
+    >
+    return {
+      ...this.named(),
+      settings: await this.defaultSettings(defaultAccess),
+      ...(inAppChat === false ? { blocked: 'chats-off' as const } : {}),
+    }
+  }
+
   /**
    * A continued thread runs with the access the person chose on the sheet, else this host's own default, as a thread
    * they start here would. They continue it from an owner device, which may start a thread here with any access.
@@ -4210,6 +4358,14 @@ With continue (the default), a thread with no project moves into this project wh
     const { defaultAccess } = (await this.invoke('settings.app.get', [])) as Pick<AppPreferences, 'defaultAccess'>
     const access = requested.access in ACCESS_RANK ? requested.access : defaultAccess
     return this.settingsForHost(requested, access, 'full')
+  }
+
+  /** This host as every device knows it, for the links between a conversation here and where it went on. */
+  identity: () => ContinuationHost | null = () => null
+
+  private named(): { host?: ContinuationHost } {
+    const host = this.identity()
+    return host ? { host } : {}
   }
 
   /** The Git author email a thread commits as on this host, for a project or for where a clone would land. */
@@ -4371,7 +4527,7 @@ With continue (the default), a thread with no project moves into this project wh
       [{ prompt: brief, title: project.name, projectId: project.id, projectName: project.name, mode: 'current' }],
       {
         source: { taskId: caller.taskId, sessionId },
-        settings: caller.settings,
+        settings: this.currentSettings(caller),
         context: `Started in the new project ${project.name}, created from the thread "${callerTask.title}".`,
         depth: this.depthOf(caller.taskId),
       },
@@ -4507,6 +4663,51 @@ With continue (the default), a thread with no project moves into this project wh
     return started
   }
 
+  /**
+   * Starts a chat a person sent here from another host, as a chat of this host. Never as a thread: with chats off it is
+   * refused, and a start that fails leaves nothing behind, since a chat exists only with its first message.
+   */
+  async continueChatHere(start: ContinuationChatStart): Promise<StartedThread> {
+    if ((await this.prepareChat()).blocked) throw new Error('Chats are turned off on this host.')
+    const host = clipText(start.from.hostName, 80)
+    const groupId = continuationGroup(start.from.hostId, start.from.taskId, start.key)
+    const [started] = await this.start(
+      [
+        {
+          prompt: [
+            start.prompt,
+            `This chat continues here from ${host}. The files in its folder, the threads it started and the routines that report to it stay on ${host}, and those threads keep reporting to the original chat there.`,
+            ...(start.note ? [`The person added: ${start.note}`] : []),
+          ].join('\n\n'),
+          title: start.from.title,
+          projectId: NO_PROJECT,
+          projectName: 'No project',
+          mode: 'current',
+          chat: true,
+          ...(start.attachments?.length ? { attachments: start.attachments } : {}),
+        },
+      ],
+      {
+        source: null,
+        groupId,
+        sourceHost: { deviceId: '', name: host, thread: clipText(start.from.title, 200) },
+        personsBrief: true,
+        settings: await this.continuationSettings(start.settings),
+        depth: 0,
+      },
+    )
+    if (!started?.taskId || started.error) {
+      if (started?.taskId) {
+        await this.invoke('tasks.delete', [started.taskId, false]).catch(() => {})
+        // Trying again with the same key makes a new chat instead of looking for the deleted one.
+        this.db.prepare('DELETE FROM app_state WHERE key = ?').run(`task-request:thread-start:${groupId}:0`)
+      }
+      throw new Error(started?.error ?? 'That host could not start the chat.')
+    }
+    this.changed()
+    return started
+  }
+
   /** Where another host clones this project from: its one repository's publish remote. Null without one. */
   async cloneSource(projectId: string): Promise<{ remoteUrl: string; repoName: string } | null> {
     const repositories = this.workspace.listRepositories(projectId)
@@ -4622,7 +4823,7 @@ With continue (the default), a thread with no project moves into this project wh
     const mentions = !call.model && threads.some((entry) => !entry.skill && BRIEF_MENTION.test(entry.prompt))
     if (!threads.some((entry) => entry.skill) && !mentions) return { threads, skills: [] }
     const models = (await this.agents.catalog()).flatMap((catalog) => catalog.models)
-    const base = { ...caller.settings, ...(call.access ? { access: call.access } : {}) }
+    const base = { ...this.currentSettings(caller), ...(call.access ? { access: call.access } : {}) }
     const skills: SkillRun[] = []
     const out = threads.map((entry) => {
       let found: { skill: HelperSkill; mention?: string } | null = null
@@ -4903,6 +5104,30 @@ With continue (the default), a thread with no project moves into this project wh
     return { title: entry.title?.trim() || clipText(entry.prompt.split('\n')[0]!, 80), model, prompt: entry.prompt }
   }
 
+  /**
+   * What a thread started from `caller` begins with: its settings, on the model and login it is on now. What the person
+   * picked while its turn runs counts at once, though that turn ends on the earlier choice. The default login is named
+   * too, since settings that name none start on the login selected for the provider, which may be another one.
+   */
+  currentSettings(caller: Pick<AgentSessionInfo, 'id' | 'settings'>): AgentSettings {
+    const own = caller.settings
+    const waiting = this.agents.waitingSettings(caller.id)
+    if (!waiting) return { ...own, accountId: own.accountId ?? 'default' }
+    const settings = mergeBulkModelChoice(own, bulkModelChoiceFromSettings(waiting))
+    // On another provider with no login named, the chat itself moves to the one selected for it.
+    return settings.accountId || settings.provider !== own.provider ? settings : { ...settings, accountId: 'default' }
+  }
+
+  /** The login the chat that started a thread is on now, for the provider given; undefined when it runs on another. */
+  starterLogin(taskId: string, provider: AgentProvider): string | undefined {
+    const link = this.db
+      .prepare('SELECT source_task_id AS id FROM thread_links WHERE target_task_id = ?')
+      .get(taskId) as { id: string | null } | undefined
+    const starter = link?.id ? this.latestSession(link.id) : undefined
+    const settings = starter && this.currentSettings(starter)
+    return settings?.provider === provider ? settings.accountId : undefined
+  }
+
   /** `base` on the model an agent named by handle (agent_models lists them) and the effort it asked for. */
   async localModel(base: AgentSettings, handle?: string, effort?: AgentSettings['effort']): Promise<AgentSettings> {
     const models = (await this.agents.catalog()).flatMap((catalog) => catalog.models)
@@ -4993,7 +5218,7 @@ With continue (the default), a thread with no project moves into this project wh
     if (!changes) throw new Error('This thread has no Git checkout to review.')
     if (this.workspace.getAppState<string | null>(reviewKey(caller.taskId), null) === changes)
       return { skipped: true, note: 'This branch was already reviewed as it is now. Open the pull request.' }
-    const settings = await this.reviewSettings(caller.settings, preferences.step)
+    const settings = await this.reviewSettings(this.currentSettings(caller), preferences.step)
     const [planned] = await this.plan(
       [
         {
@@ -5047,8 +5272,8 @@ With continue (the default), a thread with no project moves into this project wh
     refuseInHelper(this.db, caller.taskId)
     const callerTask = this.workspace.getTask(caller.taskId)
     const settings = model
-      ? await this.localModel(caller.settings, model)
-      : await this.reviewSettings(caller.settings, step!)
+      ? await this.localModel(this.currentSettings(caller), model)
+      : await this.reviewSettings(this.currentSettings(caller), step!)
     // A model the agent named on its own provider answers as its sub-agent, which reads this checkout too.
     const native =
       model && subagent !== false
@@ -5117,8 +5342,8 @@ With continue (the default), a thread with no project moves into this project wh
   }
 
   private async reviewSettings(base: AgentSettings, step: FallbackStep | null): Promise<AgentSettings> {
+    if (step) return withWorkModel(base, step)
     const { accountId: _accountId, ...rest } = base
-    if (step) return { ...rest, provider: step.provider, model: step.model, effort: step.effort }
     const catalogs = await this.agents.catalog()
     const other = catalogs.find(
       (catalog) => catalog.provider !== base.provider && !catalog.error && catalog.models.length > 0,
@@ -5301,7 +5526,9 @@ With continue (the default), a thread with no project moves into this project wh
     const caller = this.agents.get(sessionId)
     refuseInHelper(this.db, caller.taskId)
     const callerTask = this.workspace.getTask(caller.taskId)
-    const asked = { ...caller.settings, ...(access ? { access } : {}) }
+    // Another host picks its own login, so it gets this thread's settings as they are.
+    const current = host ? caller.settings : this.currentSettings(caller)
+    const asked = { ...current, ...(access ? { access } : {}) }
     let settings = !host && (model || effort) ? await this.localModel(asked, model, effort) : asked
     if (!host && (model || effort) && login) {
       const resolved = await this.resolveLogin(login, settings.provider, callerTask.id)
@@ -5333,13 +5560,18 @@ With continue (the default), a thread with no project moves into this project wh
         { model, effort },
       )
     const requests = helpers && reportBack ? await this.helperRequests(threads, callerTask, !!model) : threads
-    const routed = await this.routeModels(
-      await this.briefModels(await this.plan(requests, callerTask, settings, signal, true), settings, !!model),
-      settings,
-      !!model,
-      callerTask.id,
-      login,
-    )
+    const routed = (
+      await this.routeModels(
+        await this.briefModels(await this.plan(requests, callerTask, settings, signal, true), settings, !!model),
+        settings,
+        !!model,
+        callerTask.id,
+        login,
+      )
+    ).map((entry) => {
+      const namedLogin = (entry.login ?? login) ? otherLogin(entry.settings ?? settings, current) : undefined
+      return namedLogin ? { ...entry, namedLogin } : entry
+    })
     // A helper on the caller's own provider runs as its own sub-agent, inline in its transcript, when that runtime's
     // sub-agent tool can take the model; the rest start as threads.
     const subagents: NativeHelper[] = []
@@ -5767,6 +5999,8 @@ With continue (the default), a thread with no project moves into this project wh
           options.sourceHost?.name ?? null,
           options.sourceHost?.thread ?? options.sourceTitle ?? null,
         )
+      // Before its agent starts, which reads what kind of thread it works in.
+      if (entry.chat) markInAppChat(this.db, task.id, 'Chat')
       try {
         // A title the agent or the person chose is the thread's name; only untitled threads get a generated one.
         if (entry.title?.trim()) await this.invoke('tasks.rename', [task.id, title])
@@ -6968,6 +7202,10 @@ With continue (the default), a thread with no project moves into this project wh
       }
       const title = this.workspace.getTask(row.targetTaskId).title
       const delivery = await this.delivery(row.targetTaskId)
+      const merged = this.mergedReport(row.targetTaskId)
+      const mergedLine = merged
+        ? `Pull request #${merged.number} “${merged.title.replace(/\s+/g, ' ').slice(0, 200)}” (${merged.url}) was merged into ${merged.baseBranch}; Ramu marked this thread done.`
+        : ''
       const summary = await this.reportSummary(row.targetTaskId)
       const files = FINAL.has(outcome.status) ? await this.filesNote(row.targetTaskId) : ''
       const said = outcome.error && outcome.error !== MID_WORK ? `Error: ${outcome.error}` : (outcome.error ?? '')
@@ -6995,6 +7233,7 @@ With continue (the default), a thread with no project moves into this project wh
             helperAnswer || !latest ? 0 : (answered ?? this.lastReply(target.id, Number.POSITIVE_INFINITY)).length,
           waiting: outcome.status === 'needs-input' ? waitingCounts(this.openRequests(row.targetTaskId)) : null,
         }),
+        mergedLine,
         personChanged
           ? 'The person also wrote in this thread since your request, so what it did may differ from what you asked.'
           : '',
@@ -7005,7 +7244,7 @@ With continue (the default), a thread with no project moves into this project wh
         .filter(Boolean)
         .join('\n\n')
       const status = outcome.status as ThreadReportOutcome
-      const detail = [said, latest ?? ''].filter(Boolean).join('\n\n')
+      const detail = [mergedLine, said, latest ?? ''].filter(Boolean).join('\n\n')
       const reason = outcome.error && outcome.error !== MID_WORK && outcome.error !== NOT_STARTED ? outcome.error : ''
       // A report to a follower is one step further than the reply it carries.
       const hops = this.traffic(row.targetTaskId).hops + ('follower' in row ? 1 : 0)
@@ -7611,10 +7850,26 @@ With continue (the default), a thread with no project moves into this project wh
    */
   private reportSignature(sessionId: string, outcome: { status: ThreadOutcome; error: string | null }, latest: string) {
     const said = createHash('sha256')
-      .update(`${outcome.error ?? ''}\n${latest}`)
+      .update(`${outcome.error ?? ''}\n${latest}${this.mergedReportUrl(sessionId)}`)
       .digest('hex')
       .slice(0, 16)
     return `${sessionId}:${outcome.status}:${said}`
+  }
+
+  private mergedReportUrl(sessionId: string): string {
+    try {
+      const merged = this.mergedReport(this.agents.get(sessionId).taskId)
+      return merged ? `\n${merged.url}` : ''
+    } catch {
+      return ''
+    }
+  }
+
+  /** The merged pull request Ramu closed this thread for, which its report names. */
+  private mergedReport(
+    taskId: string,
+  ): { number: string | number; title: string; url: string; baseBranch: string } | null {
+    return this.workspace.getAppState(`${MERGED_REPORT}${taskId}`, null)
   }
 
   /**

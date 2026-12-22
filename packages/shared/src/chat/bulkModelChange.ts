@@ -1,3 +1,4 @@
+import type { NoFallbackReason } from '../providers/routing'
 import type { AgentProvider, AgentSessionState, AgentSettings, ProviderCatalog, ReasoningEffort, Task } from '../types'
 import {
   AGENT_PROVIDERS,
@@ -10,6 +11,7 @@ import { choosesSpeed } from '../providers/routing'
 import { isDoneThread } from '../doneThreads'
 import { nestUnderParents, parentThreadId } from '../workThreads'
 import { chatsSection } from './conversations'
+import { followChoice, type LimitChoice, type LimitMove } from './startLimit'
 
 /** Only the model and login fields a bulk model change alters; access, autoFallback and autoResume stay each item's own. */
 export interface BulkModelChoice {
@@ -289,6 +291,110 @@ export function collectChatScopeTasks<T extends ScopeTask>(
       isRoot: false,
     })),
   ]
+}
+
+type WaitingTask = ScopeTask &
+  Pick<Task, 'createdAt'> &
+  Partial<Pick<Task, 'accountId' | 'startSettings' | 'startLimit' | 'heldAt'>>
+
+/**
+ * The threads under a chat that have not begun and are still on a login the chat left: started before the person
+ * changed it, on the same provider. One press moves them all. Null when there are none, and for hosts too old to say
+ * which login a thread is on. Only the chat's own host counts, since a login belongs to one host.
+ */
+export function threadsOnEarlierLogin<T extends WaitingTask>(
+  chat: T,
+  now: { settings: Pick<AgentSettings, 'provider' | 'accountId'>; at?: number },
+  allTasks: readonly T[],
+  hostOf: (task: T) => string,
+  idOf: (task: T) => string = (task) => task.id,
+): LimitMove | null {
+  const { provider } = now.settings
+  const accountId = normalizedAccount(now.settings.accountId)
+  const moves = collectChatScopeTasks(chat, allTasks, hostOf, 'chat-and-threads', idOf).flatMap(({ task, taskId }) => {
+    const on = task.startLimit?.on ?? (task.startSettings && bulkModelChoiceFromSettings(task.startSettings))
+    const login = on?.accountId ?? task.accountId
+    return on?.provider === provider &&
+      !!login &&
+      login !== accountId &&
+      hostOf(task) === hostOf(chat) &&
+      taskId !== idOf(chat) &&
+      bulkModelCovers(task) &&
+      (now.at === undefined || task.createdAt <= now.at)
+      ? [{ taskId, on: { ...on, accountId: login } }]
+      : []
+  })
+  const on = moves[0]?.on
+  if (!on) return null
+  const to = { ...on, accountId }
+  return { on, to, items: moves.map((move) => ({ taskId: move.taskId, choice: followChoice(move.on, to) })) }
+}
+
+/** The threads that wait at the chat's own limit, with what each runs on. */
+export interface HeldThreads {
+  /** Their agents have done nothing yet, so moving them hands nothing over. */
+  unbegun: { taskId: string; on: LimitChoice }[]
+  begun: { taskId: string; on: LimitChoice }[]
+}
+
+/**
+ * The threads under a chat that a usage limit holds on the login the chat is on, for the chat's own move to take along.
+ * Only the chat's own host counts; one too old to say what a held thread runs on names none.
+ */
+export function threadsHeldWith<T extends WaitingTask>(
+  chat: T,
+  on: Pick<AgentSettings, 'provider' | 'accountId'>,
+  allTasks: readonly T[],
+  hostOf: (task: T) => string,
+  idOf: (task: T) => string = (task) => task.id,
+): HeldThreads {
+  const login = on.accountId ?? chat.accountId ?? 'default'
+  const held: HeldThreads = { unbegun: [], begun: [] }
+  for (const { task, taskId, isRoot } of collectChatScopeTasks(chat, allTasks, hostOf, 'chat-and-threads', idOf)) {
+    const runs = (task.startLimit ?? task.heldAt)?.on
+    if (isRoot || !runs || hostOf(task) !== hostOf(chat)) continue
+    if (runs.provider !== on.provider || runs.accountId !== login) continue
+    held[task.startLimit ? 'unbegun' : 'begun'].push({ taskId, on: runs })
+  }
+  return held
+}
+
+/** The threads a chat started that a usage limit holds, for its one line about them. */
+export interface WaitingThreads<T> {
+  /** Their agents have done nothing yet, so moving them hands nothing over. */
+  unbegun: T[]
+  begun: T[]
+  /** When each limit resets; null when unknown. */
+  until: (number | null)[]
+  /** Why no fallback takes over, when it is the same for all of them. */
+  noFallback?: NoFallbackReason
+}
+
+/** `movedWith` is what the chat is itself held on: threads there go along with its own move, so they are left out. */
+export function waitingThreads<T extends WaitingTask>(
+  chat: T,
+  allTasks: readonly T[],
+  hostOf: (task: T) => string,
+  idOf: (task: T) => string = (task) => task.id,
+  movedWith?: Pick<AgentSettings, 'provider' | 'accountId'>,
+): WaitingThreads<T> | null {
+  if (!allTasks.some((task) => task.startLimit || task.heldAt)) return null
+  const along = movedWith && threadsHeldWith(chat, movedWith, allTasks, hostOf, idOf)
+  const left = new Set([...(along?.unbegun ?? []), ...(along?.begun ?? [])].map((thread) => thread.taskId))
+  const held = collectChatScopeTasks(chat, allTasks, hostOf, 'chat-and-threads', idOf).flatMap(
+    ({ task, taskId, isRoot }) => {
+      const limit = task.startLimit ?? task.heldAt
+      return limit && !isRoot && !left.has(taskId) && hostOf(task) === hostOf(chat) ? [{ task, limit }] : []
+    },
+  )
+  if (!held.length) return null
+  const [reason, ...others] = [...new Set(held.map(({ limit }) => limit.noFallback))]
+  return {
+    unbegun: held.flatMap(({ task }) => (task.startLimit ? [task] : [])),
+    begun: held.flatMap(({ task }) => (task.startLimit ? [] : [task])),
+    until: held.map(({ limit }) => limit.until),
+    ...(reason && !others.length ? { noFallback: reason } : {}),
+  }
 }
 
 /** Whether a session or task state means a turn is active and changes must apply from the next turn rather than mid-turn. */

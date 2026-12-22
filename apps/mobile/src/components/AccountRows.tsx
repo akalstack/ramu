@@ -25,7 +25,6 @@ export function AccountRows({
   model,
   accountId,
   onPick,
-  fallbackRow,
 }: {
   computerId: string
   provider: AgentProvider
@@ -33,13 +32,6 @@ export function AccountRows({
   model: string
   accountId?: string
   onPick: (accountId: string) => void
-  /** For a row of the fallback order: it may leave the login to Ramu, and may not repeat another row. */
-  fallbackRow?: {
-    onAutomatic: () => void
-    taken: (accountId: string | undefined) => boolean
-    footer?: string
-    disabled?: boolean
-  }
 }) {
   const store = useStore()
   const say = useSay()
@@ -50,48 +42,35 @@ export function AccountRows({
   const readings = useAccountUsage(computerId, several)
   const label = useAccountLabel(computerId, 'picker')
   const shown = useAccountNamesShown('picker')
-  // A row that names no login, or one since turned off, marks none of the others.
-  const selected = fallbackRow ? (accountId ?? '') : threadLogin(config, provider, accountId)
-  // A row naming a login that is gone still needs the list, to be put right.
-  if (selected === null || (!threadLogin(config, provider, accountId) && !(fallbackRow && accountId))) return null
+  const selected = threadLogin(config, provider, accountId)
+  if (!selected) return null
   // Several logins are on, so each has a name here: the label, the email or its place.
   const name = (id: string) => label(provider, id, logins[id]) ?? providerName(provider)
-  const options = order.map((id) => (
-    <SheetOption
-      key={id}
-      // No provider gives a picture of its login, so each shows its initial in its own color.
-      leading={<LoginBadge badge={loginBadge(config, provider, id, logins[id], shown)} size={28} />}
-      title={name(id)}
-      help={loginUsageLine(loginUsage(readings, provider, id, model), store.language)}
-      selected={id === selected}
-      disabled={fallbackRow ? fallbackRow.disabled || fallbackRow.taken(id) : undefined}
-      onPress={() => {
-        if (id !== selected) onPick(id)
-      }}
-    />
-  ))
+  // The logins at their limit come last, as on the desktop.
+  const limited = (id: string) => Number(!!loginUsage(readings, provider, id, model)?.limited)
+  const options = order
+    .slice()
+    .sort((a, b) => limited(a) - limited(b))
+    .map((id) => (
+      <SheetOption
+        key={id}
+        // No provider gives a picture of its login, so each shows its initial in its own color.
+        leading={<LoginBadge badge={loginBadge(config, provider, id, logins[id], shown)} size={28} />}
+        title={name(id)}
+        help={loginUsageLine(loginUsage(readings, provider, id, model), store.language)}
+        selected={id === selected}
+        onPress={() => {
+          if (id !== selected) onPick(id)
+        }}
+      />
+    ))
   return (
     <SheetGroup
       title={say('{0} account', { '0': providerName(provider) })}
       right={<AccountNamesToggle place="picker" />}
-      footer={
-        fallbackRow
-          ? fallbackRow.footer
-          : say('At a usage limit, Ramu switches only to a login with an API key, never to another subscription.')
-      }
+      footer={say('At a usage limit, Ramu switches only to a login with an API key, never to another subscription.')}
     >
-      {fallbackRow
-        ? [
-            <SheetOption
-              key="automatic"
-              title={say('Any login, chosen by Ramu')}
-              selected={!accountId}
-              disabled={fallbackRow.disabled || fallbackRow.taken(undefined)}
-              onPress={fallbackRow.onAutomatic}
-            />,
-            ...options,
-          ]
-        : options}
+      {options}
     </SheetGroup>
   )
 }

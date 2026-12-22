@@ -4,13 +4,6 @@ import { cn } from 'cn'
 import { Button as NativeButton } from '@/components/ui/button'
 import { PRIMARY_ACTION_CLASS } from './button-classes'
 
-/** Teach the class merger that Ramu's semantic text aliases are font sizes, not text colors. */
-function textSizes(className: string) {
-  return className.replace(/\S+/g, (token) =>
-    token.replace(/(^|:)text-(caption|control|body|chat|heading|hero)$/, '$1text-[length:var(--font-$2)]'),
-  )
-}
-
 /**
  * Ghost and outline buttons fill on hover, in every theme and on every surface. The registry's own hovers are a muted
  * fill that matches Ramu's raised surfaces, and in dark mode a half-strength muted fill (ghost) or a fill of the
@@ -67,7 +60,7 @@ const LINK =
 const SIZES: Record<string, string> = {
   lg: "h-auto min-h-8 gap-1.5 px-3 py-0 [&_svg:not([class*='size-'])]:size-(--icon-size)",
   default: "h-auto min-h-7 gap-1.5 px-2.5 py-0 [&_svg:not([class*='size-'])]:size-(--icon-size)",
-  sm: "h-auto min-h-6 gap-1 px-2 py-0 text-[length:var(--font-caption)] leading-4 [&_svg:not([class*='size-'])]:size-(--icon-compact)",
+  sm: "h-auto min-h-6 gap-1 px-2 py-0 text-caption leading-4 [&_svg:not([class*='size-'])]:size-(--icon-compact)",
   icon: "size-8 min-h-8 p-0 [&_svg:not([class*='size-'])]:size-(--icon-size)",
   'icon-sm': "size-7 min-h-7 p-0 [&_svg:not([class*='size-'])]:size-(--icon-size)",
   'icon-xs': "size-6 min-h-6 p-0 [&_svg:not([class*='size-'])]:size-(--icon-compact)",
@@ -152,7 +145,7 @@ export function Button({ className, size, variant: asked = 'secondary', round = 
           : round && !isRow(className)
             ? 'rounded-(--radius-full)'
             : 'rounded-(--radius-control)',
-        'text-[length:var(--font-control)] whitespace-inherit disabled:opacity-40',
+        'text-control whitespace-inherit disabled:opacity-40',
         stillOnPress(className),
         variant === 'tree' ? 'font-normal' : 'font-medium',
         variant !== 'tree' &&
@@ -161,7 +154,7 @@ export function Button({ className, size, variant: asked = 'secondary', round = 
           'transition-[background-color,color,border-color] duration-(--press-duration) ease-(--ease)',
         variant === 'link' || variant === 'tree' ? null : SIZES[size ?? 'default'],
         variant && VARIANTS[variant],
-        typeof className === 'string' ? textSizes(className) : className,
+        className,
         variant === 'ghost' && fillHover(className),
         explained &&
           cn('data-disabled:opacity-40 data-disabled:cursor-default', variant && EXPLAINED_DISABLED[variant]),

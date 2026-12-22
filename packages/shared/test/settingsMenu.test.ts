@@ -13,7 +13,7 @@ describe('settings menu', () => {
   it('has five groups named for what the person is doing there', () => {
     expect(SETTINGS_MENU_GROUPS).toEqual(['You', 'Agents', 'Tools', 'Hosts and devices', 'App'])
     expect(pages('You')).toEqual(['providers', 'account', 'identities', 'memory', 'notifications'])
-    expect(pages('Agents')).toEqual(['models', 'usage', 'threads', 'agent-setup', 'goals', 'review', 'routines'])
+    expect(pages('Agents')).toEqual(['models', 'usage', 'threads', 'agent-setup', 'goals', 'review'])
     expect(pages('Tools')).toEqual([
       'workflows',
       'browser',

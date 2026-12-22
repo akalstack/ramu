@@ -17,7 +17,6 @@ import type { ChatThreadsMore } from '@ramu/shared/chat/threadFold'
 import { collapseRoutineRuns } from '@ramu/shared/chat/routineRuns'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { staysInView, workGroup } from '@ramu/shared/workGroups'
-import { firstNested, nestUnderParents, parentThreadId } from '@ramu/shared/workThreads'
 import { chatAppsToOpen, type ConversationGroup } from '@ramu/shared/chat/conversations'
 import { BackHandler, Platform, Pressable, ScrollView as HScroll, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
@@ -115,13 +114,6 @@ type HomeRow = { key: string } & Position &
       }
     | { kind: 'chats-start'; host: string }
   )
-
-/** A thread's place among one host's threads; a thread only nests under one on its own host. */
-const threadKey = (chat: Chat) => `${chat.computerId}\u0000${chat.taskId}`
-const parentKey = (chat: Chat) => {
-  const parent = parentThreadId(chat)
-  return parent ? `${chat.computerId}\u0000${parent}` : undefined
-}
 
 /** Open threads shown before "Show more"; ones that need you, run or wait for room always show. */
 const OPEN_LIMIT = 10
@@ -459,18 +451,17 @@ export function WorkThreads() {
     // Finished threads keep their one section in every arrangement, as the desktop lists them in recent mode too.
     const pushDone = (gap: number) => {
       if (done.length) {
-        const closed = collapsed.has(DONE_KEY)
+        const older = olderDone.reduce((sum, host) => sum + host.count, 0)
+        // A single done thread shows on its own, since a "1 done" row takes the same room and hides it.
+        const folds = done.length + older > 1
+        const closed = folds && collapsed.has(DONE_KEY)
         const all = expanded.has(DONE_KEY)
         const shown = closed ? [] : all ? done : done.slice(0, DONE_PAGE)
-        const older = olderDone.reduce((sum, host) => sum + host.count, 0)
         group(
           'done',
           [
-            { key: 'head', kind: 'done', count: done.length + older, closed } as HomeRow,
-            // Finished helpers sit under the finished thread that started them, as in the sections above.
-            ...nestUnderParents(shown, threadKey, parentKey).map(
-              ({ thread: chat, depth }) => ({ key: chat.id, kind: 'chat', chat, depth }) as HomeRow,
-            ),
+            ...(folds ? [{ key: 'head', kind: 'done', count: done.length + older, closed } as HomeRow] : []),
+            ...shown.map((chat) => ({ key: chat.id, kind: 'chat', chat }) as HomeRow),
             ...(!closed && done.length > DONE_PAGE
               ? [{ key: 'more', kind: 'more', group: DONE_KEY, hidden: all ? 0 : done.length - DONE_PAGE } as HomeRow]
               : []),
@@ -478,7 +469,7 @@ export function WorkThreads() {
               ? [{ key: 'older', kind: 'older', count: older } as HomeRow]
               : []),
           ],
-          gap,
+          folds ? gap : 0,
         )
       }
     }
@@ -512,35 +503,29 @@ export function WorkThreads() {
     const all = expanded.has(OPEN_KEY)
     // What needs the person, works or waits for room is never folded behind Show more.
     const keep = (chat: Chat) => staysInView(chat, rowGoal(chat))
-    // A thread sits under the thread that started it, as on the desktop.
-    const nested = nestUnderParents(
-      unpinned.filter((chat) => all || shownRuns.has(chat)),
-      threadKey,
-      parentKey,
-    )
-    const shown = all ? nested : firstNested(nested, OPEN_LIMIT, keep)
+    const visible = unpinned.filter((chat) => all || shownRuns.has(chat))
+    const shown = all ? visible : visible.filter((chat, index) => index < OPEN_LIMIT || keep(chat))
     // Folded runs count toward Show more, so it can open them too.
-    const hidden = all ? 0 : nested.length - shown.length + unpinned.filter((chat) => !shownRuns.has(chat)).length
-    // One Threads section, as on the desktop: open threads, then the done ones folded behind one row at its foot.
-    if (nested.length || done.length) out.push({ key: 'label:open', kind: 'label', text: 'Threads' })
-    if (nested.length) {
+    const hidden = all ? 0 : visible.length - shown.length + unpinned.filter((chat) => !shownRuns.has(chat)).length
+    // One flat Threads section, as on the desktop: open threads, then the done ones folded behind one row at its foot.
+    if (visible.length || done.length) out.push({ key: 'label:open', kind: 'label', text: 'Threads' })
+    if (visible.length) {
       group('open', [
         ...shown.map(
-          ({ thread: chat, depth }) =>
+          (chat) =>
             ({
               key: chat.id,
               kind: 'chat',
               chat,
-              depth,
               earlierRuns: all ? undefined : runs.earlierRuns[chat.id],
             }) as HomeRow,
         ),
-        ...(hidden || (all && nested.filter((row) => row.depth === 0).length > OPEN_LIMIT)
+        ...(hidden || (all && visible.length > OPEN_LIMIT)
           ? [{ key: 'more', kind: 'more', group: OPEN_KEY, hidden } as HomeRow]
           : []),
       ])
     }
-    pushDone(nested.length ? space.m : 0)
+    pushDone(visible.length ? space.m : 0)
     return out
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [mount only] by design; the values it reads beyond these are current as of that run
   }, [
@@ -648,7 +633,13 @@ export function WorkThreads() {
           onPress={() => toggle(setExpanded, chatDoneKey(row.chat))}
         />
       ) : row.kind === 'chats-head' ? (
-        <ChatsHead host={row.host} folded={row.folded} attention={row.attention} chatsWithThreads={chatsPart.chats} />
+        <ChatsHead
+          host={row.host}
+          folded={row.folded}
+          attention={row.attention}
+          chatsWithThreads={chatsPart.chats}
+          onStart={newWork.startChat}
+        />
       ) : row.kind === 'chats-group' ? (
         <ChatAppHead
           group={row.group}
@@ -659,7 +650,7 @@ export function WorkThreads() {
           kind={channelKind(row.group.host, row.group.channelId)}
         />
       ) : row.kind === 'chats-start' ? (
-        <StartChatRow host={row.host} />
+        <StartChatRow onStart={newWork.startChat} />
       ) : row.kind === 'older' ? (
         <Row
           onPress={() => {

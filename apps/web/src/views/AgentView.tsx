@@ -13,10 +13,10 @@ import { RecordingNote } from '../chat/RecordingNote'
 import { useRecording } from '../chat/useRecording'
 import { useFollowLiveUse } from '../liveView/useFollowLiveUse'
 import { backgroundCommands, type BackgroundCommand } from '@ramu/shared/chat/backgroundCommands'
-import { toolInputText } from '@ramu/shared/chat/toolLog'
-import { BackgroundCommandsSection, useBackgroundTerminals } from '../chat/BackgroundCommands'
+import { useBackgroundTerminals } from '../chat/BackgroundCommands'
 import { CommandThread } from '../chat/CommandOutput'
-import { ThreadServersSection, useThreadServers } from '../chat/ThreadServers'
+import { RunningSection } from '../chat/RunningSection'
+import { useThreadServers } from '../chat/ThreadServers'
 import { ConfirmStopDialog } from '../chat/ConfirmStopDialog'
 import { helperActive, holdsTurn } from '@ramu/shared/chat/helperPresentation'
 import { useDeferredRequests } from './agent/hooks/useDeferredRequests'
@@ -29,7 +29,7 @@ import { MarkdownLinks } from '../chat/MarkdownText'
 import { ThreadAgents } from './agent/lib/threadAgents'
 import { Archive, CheckCircle2, RotateCcw } from '@/icons'
 import { timeAgo } from '../Menu'
-import { t as translate, useLanguage } from '../i18n'
+import { formatLocale, t as translate, useLanguage } from '../i18n'
 import { Button } from '@/components/desktop-button'
 import { reportedStop } from '@ramu/shared/chat/turnResult'
 import { TranscriptList } from './agent/components/TranscriptList'
@@ -37,7 +37,7 @@ import { SENT_ROW, sentRowKey, turnRowKey, withStatusRow, type TranscriptRow } f
 import type { FileContext } from '@ramu/shared/types'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useHandler, useSameFields } from '../lib/steadyProps'
-import type { Attachment, AgentEvent } from '@ramu/shared/types'
+import type { Attachment, AgentEvent, AgentSettings } from '@ramu/shared/types'
 import { agentActivityLabel, isTurnThinking, latestCall, turnStartedAt } from '@ramu/shared/chat/agentActivity'
 import { turnOutcome, workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import { useReviewChanges, useReviewShortcut } from './agent/reviewChanges'
@@ -74,10 +74,14 @@ import { outbox, useOutbox, type OutboxItem } from '../composer/outbox'
 import { bridge } from '../ipc'
 import { useHostConnection } from '../workspace/HostProvider'
 import { HostWaitNote, ProviderWaitNote } from '../models/ProviderWait'
+import { LimitMoveRow } from '../models/LimitMove'
+import { useLimitRoute } from '../models/useLimitRoute'
+import { useHasWaitingThreads, WaitingThreadsRow } from './agent/components/WaitingThreads'
 import { ComposerTray } from '../composer/ComposerTray'
 import { ComposerStack } from '../composer/ComposerStack'
 import { TrayStack } from '../composer/TrayStack'
-import { limitTrayView } from '@ramu/shared/chat/providerWait'
+import { limitHolder, limitTrayView } from '@ramu/shared/chat/providerWait'
+import { useAccountLabel } from '../settings/accountNames'
 import { useAutoResume } from '../models/useAutoResume'
 import { useLimitRetry } from '../models/useLimitRetry'
 
@@ -88,7 +92,8 @@ import { useTranscriptScroll } from './agent/hooks/useTranscriptScroll'
 import { useTranscriptReach } from './agent/hooks/useTranscriptReach'
 import { useChatFind } from './agent/hooks/useChatFind'
 import { useTurnFolds } from './agent/hooks/useTurnFolds'
-import { useSidePanels } from './agent/hooks/useSidePanels'
+import { useAgentsTab } from './agent/hooks/useAgentsTab'
+import { registerAgentsHost, updateAgentsHost, type AgentsHost } from '../chat/agentTabs'
 import { registerAsideHost, type AsideHost } from '../chat/asideTabs'
 import { useAsides } from './agent/hooks/useAsides'
 import { useAsideTab } from './agent/hooks/useAsideTab'
@@ -99,7 +104,7 @@ import { ContinueOnHostDialog } from './agent/components/ContinueOnHostDialog'
 import { AgentsSection } from './agent/components/AgentsSection'
 import { useModelChange } from './agent/hooks/useModelChange'
 import { useJsonDraft } from '../composer/useJsonDraft'
-import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
+import { sameAgentSettings, sameRoute } from '@ramu/shared/chat/settingsChanges'
 import { useTranscriptModel } from './agent/hooks/useTranscriptModel'
 import { nextTurnDate, openingLanded, pageTurnDate, turnDatesOf, turnSequences } from './agent/lib/derive'
 import { outboxFullError, visibleText } from './agent/lib/messages'
@@ -131,9 +136,11 @@ import {
 } from '@ramu/shared/chat/terminalContext'
 import type { AgentViewDesc, AsideTarget, MessageEdit, TranscriptContext } from './agent/types'
 import { setSummaryPane } from '../workspace/summaryPane'
+import { useInSummary } from '../workspace/summarySlot'
 import { AgentHeader } from './agent/components/AgentHeader'
 import { ContinueChatDialog } from './agent/components/ContinueChatDialog'
 import { NEW_CHAT } from '../workspace/workspaceModel'
+import { openedChatOn } from '../chat/newChat'
 import { notify } from '@/components/app-toaster'
 import { MergeBackDialog } from './agent/components/MergeBackDialog'
 import { StartThreadDialog } from './agent/components/StartThreadDialog'
@@ -150,6 +157,7 @@ import { inQueueTray } from '@ramu/shared/chat/queueHandover'
 import { inConversation } from '@ramu/shared/chat/steerRows'
 import { usePendingSteers } from './agent/hooks/usePendingSteers'
 import { PendingSteer } from './agent/components/PendingSteer'
+import { composerInset } from './agent/lib/composerInset'
 import { COMPOSER_DOCK_CLASS, WORKING_CLASS } from './agent/styles'
 import type { StartingThread } from '../workspace/startingThreads'
 import { useTranscriptArrival } from './agent/hooks/useTranscriptArrival'
@@ -160,8 +168,6 @@ import { holdStatus, holdWaitText } from '@ramu/shared/chat/threadStatus'
 import { useDelayedStatus } from '../lib/useDelayedStatus'
 import { conversationLoad } from '@ramu/shared/chat/conversationLoad'
 import { ConversationState } from '../chat/ConversationState'
-import { CommandPanel } from './agent/components/CommandPanel'
-import { AgentTaskPanel } from './agent/components/AgentTaskPanel'
 import { SelectionActions } from './agent/components/SelectionActions'
 import { EditFromHereDialog } from './agent/components/EditFromHereDialog'
 import { QueuedEditChip } from './agent/components/QueuedEditChip'
@@ -187,22 +193,9 @@ import {
   type SendResult,
 } from './agent/lib/unsentSubmissions'
 
-/** Which side panel a background command opens; a command Ramu runs must not share an id with an agent. */
 /** Device preference: whether a thread's goal strip shows its details. The key is the one the inspector used. */
 
-const panelId = (command: BackgroundCommand) => (command.kind === 'terminal' ? `terminal:${command.id}` : command.id)
-
-/** What a command was given: the command itself and where it runs, or the call that started it. */
-function commandInput(command: BackgroundCommand, events: AgentEvent[]): string {
-  if (command.kind === 'terminal') return `${command.name}\n\n${translate('Folder')}: ${command.terminal.cwd}`
-  const { toolUseId } = command.task
-  const call = toolUseId
-    ? events.find((event) => event.kind === 'tool-use' && event.toolUseId === toolUseId)
-    : undefined
-  return (call?.kind === 'tool-use' && toolInputText(call.input, true)) || command.name
-}
-
-/** A chat with an agent: its transcript, the message box and the side panels for sub-agents and asides. */
+/** A chat with an agent: its transcript, the message box and its actions. */
 
 /** Suggestions each thread got for its latest turn, so opening the thread again shows them without asking again. */
 const shownNextMessages = new Map<string, { at: number; list: string[] }>()
@@ -294,6 +287,7 @@ export const AgentView = memo(function AgentView({
   const events = useDeferredRequests(sourceEvents, draft.subscribe)
   /** The sent message being edited in place. The composer and its draft are left alone. */
   const [editing, setEditing] = useState<MessageEdit | null>(null)
+  const [scrollButtonSlot, setScrollButtonSlot] = useState<HTMLDivElement | null>(null)
   // Messages shown the moment they are sent, until the host echoes them; a failed one waits for Retry, Edit or Remove.
   const [submissions, setSubmissions] = useState<Submission[]>(() =>
     loadUnsentSubmissions(draftStore(host.id), view.sessionId),
@@ -386,28 +380,11 @@ export const AgentView = memo(function AgentView({
   const tasks = useMemo(() => allTasks.filter((task) => task.taskType !== 'local_bash'), [allTasks])
   const compacts = session?.provider === 'claude-code'
   const composerHelpers = useMemo(() => ({ compact: compacts }), [compacts])
-  const { dock, openAgent, panelOpen, setOpenAgent } = useSidePanels({ root, tasks })
+  const agentsTab = useAgentsTab({ taskId: session?.taskId ?? '', sessionId: view.sessionId, root })
   const asides = useAsides(view.sessionId)
   const aside = useAsideTab({ taskId: session?.taskId ?? '', sessionId: view.sessionId, root })
   const setOpenAside = (target: AsideTarget) => aside.open(target)
-  const closePanel = useCallback(() => setOpenAgent(null), [setOpenAgent])
   const asideMarkNow = useAsideMark(host.id, view.sessionId, asides, aside.showing)
-  useEffect(() => {
-    const openHelper = () => {
-      try {
-        const value = JSON.parse(sessionStorage.getItem('ramu.open-helper') ?? 'null')
-        if (value?.parentId === view.sessionId && typeof value.agentId === 'string') {
-          setOpenAgent(value.agentId)
-          sessionStorage.removeItem('ramu.open-helper')
-        }
-      } catch {
-        /* Ignore stale navigation. */
-      }
-    }
-    openHelper()
-    window.addEventListener('ramu:open-helper', openHelper)
-    return () => window.removeEventListener('ramu:open-helper', openHelper)
-  }, [view.sessionId, setOpenAgent])
   const goalEvent = model.goal
   const goal = goalEvent?.kind === 'goal' ? goalEvent.goal : null
   // Read from the live store, so unarchiving brings the composer back at once; only this thread changing redraws.
@@ -420,10 +397,10 @@ export const AgentView = memo(function AgentView({
   // A done thread's goal is paused with it; its bar shows again when the thread is reopened.
   const doneNote = !!threadDoneAt && !viewOnly && !threadArchived
   const liveGoal = goal && goal.status !== 'completed' && !threadDoneAt ? goal : null
-  // The header's goal chip: an open goal, or one that just completed, for a moment.
+  // The summary's goal row: an open goal, or one that just completed, for a moment.
   const shownGoal = useShownGoal(goal, !!threadDoneAt)
   const [goalOpen, setGoalOpen] = useState(false)
-  // The goal chip lives in the summary card, so opening the goal opens the card that holds it.
+  // The goal's row lives in the summary card, so opening the goal opens the card that holds it.
   const toggleGoal = useCallback(
     () =>
       setGoalOpen((current) => {
@@ -450,7 +427,9 @@ export const AgentView = memo(function AgentView({
   const heldSettings = model.held?.settings ?? null
   // The agents working beside the main agent. Commands the agent moved to the background are processes, so they are
   // listed with the background commands instead.
-  const trayAgents = runningTasks
+  // The summary lists them too: while it is on screen they show only there, otherwise as a chip here.
+  const agentsInSummary = useInSummary('agents', visible && tasks.length > 0)
+  const agentsChip = !!session && runningTasks.length > 0 && !agentsInSummary
   const act = async (fn: () => Promise<unknown>, propagate = false) => {
     setError(null)
     try {
@@ -469,17 +448,6 @@ export const AgentView = memo(function AgentView({
     backgroundTerminals.running,
     providerCommands.filter((task) => effectiveStatus(task, live) === 'running'),
   )
-  // The command open beside the chat, found among those that ended too, so it stays open with how it ended, even once
-  // the host no longer lists it.
-  const lastCommand = useRef<BackgroundCommand>(undefined)
-  const openCommand =
-    openAgent === null
-      ? undefined
-      : [
-          ...backgroundCommands(backgroundTerminals.all, providerCommands),
-          ...(lastCommand.current ? [lastCommand.current] : []),
-        ].find((command) => panelId(command) === openAgent)
-  lastCommand.current = openCommand
   const threadServers = useThreadServers(session?.taskId, visible)
   const computerActivity = useComputerActivity(session && !session.parentId ? session.taskId : undefined, visible)
   const recording = useRecording(session?.taskId, visible)
@@ -633,6 +601,7 @@ export const AgentView = memo(function AgentView({
   const turnDates = useMemo(() => turnDatesOf(turns), [turns])
 
   const busyAgent = working || session?.state === 'needs-input'
+  const loginLabel = useAccountLabel('mention')
   // Gone in the frame a sent message appears, not when the host answers, which dropped the view and raised it again.
   const readyRepo =
     thread && !viewOnly && !session?.parentId && !busyAgent && !shownSubmissions.length
@@ -747,7 +716,37 @@ export const AgentView = memo(function AgentView({
     // automatic resume uses it.
     applyNow: busyAgent || !!providerWait,
   })
+  // A choice left for the next message when the thread comes to a usage limit goes now: the turn waiting there takes it.
+  const atWait = !!providerWait && !busyAgent && !viewOnly
+  useEffect(() => {
+    if (atWait && pendingSettings && session && !sameAgentSettings(pendingSettings, session.settings))
+      changeSettings(pendingSettings)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once as the wait begins; a pick during it is sent by changeSettings itself
+  }, [atWait])
+  // A model or login picked while a limit holds the chat takes along the held threads ticked beside its limit line.
+  const followLimitMove = useRef<((next: AgentSettings) => void) | null>(null)
+  const pickSettings = (next: AgentSettings) => {
+    const now = session?.settings
+    if (now && !sameRoute(now, next)) followLimitMove.current?.(next)
+    changeSettings(next)
+  }
+  const atLimit = !!providerWait && !providerWait.network && !!session && !session.parentId
+  const limitRoute = useLimitRoute(
+    atLimit ? view.sessionId : null,
+    [session?.settings.provider, session?.settings.model, session?.settings.accountId, providerWait?.retryAt].join(),
+  )
+  // Threads held with the chat go along with its own move, offered on its line.
+  const movedWith = atLimit && !viewOnly ? session.settings : undefined
+  const waiting = useHasWaitingThreads(host.id, session && !session.parentId ? session.taskId : '', movedWith)
   const context = useContextUsage(view.sessionId)
+  const plan = useMemo(
+    () =>
+      events.findLast(
+        (event): event is Extract<AgentEvent, { kind: 'plan' }> =>
+          event.kind === 'plan' && !('agentId' in event && event.agentId),
+      )?.entries ?? null,
+    [events],
+  )
   const threadCost = useThreadCost(view.sessionId, lastResult)
   const [continueHost, setContinueHost] = useState<string | null>(null)
   const { continuing, confirmContinue, setConfirmContinue, continueInNewChat, canUseWorktree } = useContinueInNewChat({
@@ -810,6 +809,7 @@ export const AgentView = memo(function AgentView({
   const draftIntoNewChat = (text: string) => {
     const project = inChat ? NEW_CHAT : (ws.task(session?.taskId ?? '')?.projectId ?? NO_PROJECT)
     saveDraft(draftKey.newChat(project), text, draftStore(host.id))
+    if (inChat) openedChatOn(host.id)
     ws.newTask(project)
   }
   const quoteIntoNewChat = (text: string) => draftIntoNewChat(withQuote('', text))
@@ -826,6 +826,67 @@ export const AgentView = memo(function AgentView({
       }),
     [view.sessionId, asideSettings],
   )
+  // Agents and background command tabs read this conversation's live data without duplicating streams.
+  const agentsHostActions = useRef<
+    Pick<AgentsHost, 'onStopTask' | 'onStopCommand' | 'onMessageTask'> & {
+      openTerminal: (terminal: (typeof backgroundTerminals.all)[number]) => void
+    }
+  >({
+    onStopTask: () => {},
+    onStopCommand: () => {},
+    onMessageTask: async () => {},
+    openTerminal: () => {},
+  })
+  agentsHostActions.current = {
+    onStopTask: runStopTask,
+    onStopCommand: stopCommand,
+    onMessageTask: (task, text) => act(() => invoke('agent.messageTask', view.sessionId, task.agentId, text), true),
+    openTerminal: backgroundTerminals.open,
+  }
+  const agentsHostData = useMemo<AgentsHost>(
+    () => ({
+      taskId: session?.taskId,
+      provider: session?.provider,
+      cwd: session?.cwd ?? '',
+      live,
+      offline: hostOffline,
+      readOnly: viewOnly,
+      tasks,
+      providerCommands,
+      events,
+      results,
+      backgroundTerminals: {
+        all: backgroundTerminals.all,
+        stale: backgroundTerminals.stale,
+        error: backgroundTerminals.error,
+        open: (terminal) => agentsHostActions.current.openTerminal(terminal),
+      },
+      onStopTask: (task) => agentsHostActions.current.onStopTask(task),
+      onStopCommand: (command, force) => agentsHostActions.current.onStopCommand(command, force),
+      onMessageTask: (task, text) => agentsHostActions.current.onMessageTask(task, text),
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- actions stay fresh through agentsHostActions ref
+    [
+      session?.taskId,
+      session?.provider,
+      session?.cwd,
+      live,
+      hostOffline,
+      viewOnly,
+      tasks,
+      events,
+      results,
+      backgroundTerminals.all,
+      backgroundTerminals.stale,
+      backgroundTerminals.error,
+    ],
+  )
+  const agentsHostRef = useRef(agentsHostData)
+  agentsHostRef.current = agentsHostData
+  useEffect(() => registerAgentsHost(view.sessionId, agentsHostRef.current), [view.sessionId])
+  useEffect(() => {
+    updateAgentsHost(view.sessionId, agentsHostData)
+  }, [view.sessionId, agentsHostData])
   // Quote, Ask aside and Quote in new chat from a message's action row (MessageQuoteActions).
   const messageAction = useRef<(detail: MessageActionDetail) => void>(() => {})
   messageAction.current = ({ action, text, from, seq }) => {
@@ -1181,7 +1242,10 @@ export const AgentView = memo(function AgentView({
     host.invoke('agent.forgetPermission', view.sessionId, requestId, scope).then(() => undefined),
   )
   const onStopTask = useHandler(runStopTask)
-  const onOpenGoal = useHandler(() => setGoalOpen(true))
+  const onOpenGoal = useHandler(() => {
+    setSummaryPane(true)
+    setGoalOpen(true)
+  })
   const onOpenQuestion = useHandler(openQuestion)
   const onReviewAccess = useHandler(() => setMcpOpen(true))
   const onEditMessage = useHandler(editMessage)
@@ -1234,7 +1298,8 @@ export const AgentView = memo(function AgentView({
     onForgetApproval: viewOnly ? undefined : onForgetApproval,
     claimArrival,
     freshArrival,
-    onOpenAgent: setOpenAgent,
+    onOpenAgent: agentsTab.open,
+    onOpenAgentInNewTab: agentsTab.openInNewTab,
     onOpenGoal: shownGoal ? onOpenGoal : undefined,
     onStopTask,
     onOpenQuestion,
@@ -1384,6 +1449,7 @@ export const AgentView = memo(function AgentView({
               <PendingSettingsChange
                 next={pendingSettings}
                 previous={session.settings}
+                applying={!!providerWait}
                 onCancel={() => setPendingSettings(null)}
               />
             ),
@@ -1495,6 +1561,7 @@ export const AgentView = memo(function AgentView({
                   />
                 )
               }
+              plan={threadDoneAt ? null : plan}
               sessionId={view.sessionId}
               cost={threadCost}
               settings={session?.settings}
@@ -1502,24 +1569,21 @@ export const AgentView = memo(function AgentView({
               showQuestions={showQuestions}
               onToggleQuestions={() => setShowQuestions((open) => !open)}
               asideMark={asideMarkNow}
-              onToggleAside={aside.toggle}
+              onOpenAside={() => aside.open()}
               readOnly={viewOnly}
               agentCount={tasks.length}
               agentsRunning={runningTasks.length}
               agentTasks={tasks}
               agentsLive={live}
-              onOpenAgent={setOpenAgent}
+              onOpenAgent={agentsTab.open}
+              onOpenAgentInNewTab={agentsTab.openInNewTab}
               onStopAgent={runStopTask}
-              onToggleAgents={() => setOpenAgent((current) => (current === '*' ? null : '*'))}
               onFind={() => openFind()}
               taskId={session?.taskId}
               canContinue={!!session && events.length > 0}
-              continuing={continuing}
               onContinue={() => setConfirmContinue(true)}
               onContinueOnHost={setContinueHost}
-              mergeTarget={threadFork.mergeTarget?.title}
-              onMergeBack={threadFork.openMerge}
-              forking={threadFork.forking}
+              onMergeBack={threadFork.mergeTarget ? threadFork.openMerge : undefined}
               chat={inChat}
               latestRequest={
                 events.findLast(
@@ -1528,7 +1592,7 @@ export const AgentView = memo(function AgentView({
                 )?.text
               }
             />
-            <div className="agent-split [&_>_.agent-panel]:relative [&_>_.agent-panel]:inset-auto [&_>_.agent-panel]:flex-none [&_>_.agent-panel]:w-[min(440px,_45%)] [&_>_.agent-panel]:h-auto [&_>_.agent-panel]:[box-shadow:none] [&_>_.agent-panel]:[border-left:var(--pane-border-width)_solid_var(--pane-border-color)] relative flex flex-1 min-h-0 min-w-0 [container:agent-split_/_inline-size]">
+            <div className="agent-split relative flex flex-1 min-h-0 min-w-0">
               <div className="agent-main relative flex flex-col [flex:1_1_0] min-w-0 min-h-0">
                 {mcpOpen && (
                   <McpStatusDialog
@@ -1550,6 +1614,8 @@ export const AgentView = memo(function AgentView({
                 )}
                 {finding && (
                   <ChatFind
+                    // The title bar floats over the conversation.
+                    className="top-[calc(var(--pane-bar-h,0px)+8px)]"
                     root={scroller}
                     focusRequest={findRequest}
                     initialQuery={findQuery}
@@ -1598,6 +1664,7 @@ export const AgentView = memo(function AgentView({
                   <ContinueOnHostDialog
                     taskId={session.taskId}
                     targetId={continueHost}
+                    chat={inChat}
                     onClose={() => setContinueHost(null)}
                   />
                 )}
@@ -1612,7 +1679,7 @@ export const AgentView = memo(function AgentView({
                 )}
                 <ShowQuote.Provider value={showSentQuote}>
                   <ThreadAgents.Provider value={allTasks}>
-                    <div className="transcript-frame [&_>_.agent-panel]:relative [&_>_.agent-panel]:inset-auto [&_>_.agent-panel]:flex-none [&_>_.agent-panel]:w-[min(440px,_45%)] [&_>_.agent-panel]:h-auto [&_>_.agent-panel]:[box-shadow:none] [&_>_.agent-panel]:[animation:none] [&_>_.agent-panel]:[border-left:var(--pane-border-width)_solid_var(--pane-border-color)] relative flex-1 min-h-0 min-w-0 flex [container:transcript-frame_/_inline-size] flex-col">
+                    <div className="transcript-frame relative flex-1 min-h-0 min-w-0 flex flex-col">
                       <div
                         className={`transcript relative flex size-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${hydrating && !turns.length && !openingShown ? 'chat-loading' : ''}`}
                       >
@@ -1646,18 +1713,21 @@ export const AgentView = memo(function AgentView({
                                 working={working}
                                 scrollToEnd={scrollToEnd}
                                 onViewport={attach}
+                                jumpSlot={scrollButtonSlot}
                                 conversation={chatKey}
                                 onEarlier={hiddenTurns > 0 ? showEarlierTurns : undefined}
                               />
                             </EventSequences.Provider>
                           </FindingText.Provider>
                         ) : (
-                          <ConversationState
-                            state={loadState}
-                            error={loadError}
-                            hostName={hostName}
-                            onRetry={retryLoad}
-                          />
+                          <div className="flex min-h-0 flex-1 flex-col pb-(--composer-inset)">
+                            <ConversationState
+                              state={loadState}
+                              error={loadError}
+                              hostName={hostName}
+                              onRetry={retryLoad}
+                            />
+                          </div>
                         )}
                         {jumping ? (
                           <ChatSyncStatus label={jumpLoadingText(translate)} />
@@ -1679,7 +1749,12 @@ export const AgentView = memo(function AgentView({
                     </div>
                   </ThreadAgents.Provider>
                 </ShowQuote.Provider>
-                <div className={COMPOSER_DOCK_CLASS}>
+                <div ref={composerInset} className={COMPOSER_DOCK_CLASS}>
+                  <div
+                    ref={setScrollButtonSlot}
+                    data-scroll-to-latest-slot=""
+                    className="pointer-events-none! relative mx-auto h-0 w-full max-w-(--chat-column-width)"
+                  />
                   <ComposerStack>
                     <ComputerGrantDialog state={computerActivity} />
                     <ConfirmStopDialog
@@ -1712,34 +1787,41 @@ export const AgentView = memo(function AgentView({
                     {/* Above the tray, which sits on the message box: between the two it was drawn over. */}
                     {doneNote && (
                       // A done thread holds automatic turns; sending a message or Reopen continues it.
-                      <div className="mx-auto mb-2 flex w-full max-w-(--chat-column-width) items-center gap-2 px-4 text-control text-muted-foreground">
-                        <CheckCircle2 size={14} className="flex-none text-muted-foreground" />
-                        <span className="min-w-0 flex-1 truncate">
-                          {inChat ? translate('This chat is done.') : translate('This thread is done.')}{' '}
-                          <span className="text-muted-foreground">{timeAgo(threadDoneAt)}</span>
-                          {queued.length > 0 && (
-                            <>
-                              {' · '}
-                              {translate('{count} queued messages held', { count: queued.length })}
-                            </>
-                          )}
-                        </span>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() =>
-                            void act(() =>
-                              ws.changeThread(
-                                session!.taskId,
-                                { doneAt: null },
-                                () => invoke('tasks.done', session!.taskId, false),
-                                `${session!.taskId}:done`,
-                              ),
-                            )
-                          }
+                      <div className="mx-auto mb-2 w-full max-w-(--chat-column-width) px-1">
+                        <div
+                          role="status"
+                          className="flex min-h-9 items-center gap-2 rounded-lg border border-border bg-muted/40 py-1 pr-1 pl-3 text-control text-muted-foreground"
                         >
-                          <RotateCcw size={14} /> {translate('Reopen')}
-                        </Button>
+                          <CheckCircle2 size={14} className="flex-none" />
+                          <span
+                            className="min-w-0 flex-1 truncate"
+                            title={new Date(threadDoneAt).toLocaleString(formatLocale())}
+                          >
+                            {translate('Done · {time}', { time: timeAgo(threadDoneAt) })}
+                            {queued.length > 0 && (
+                              <>
+                                {' · '}
+                                {translate('{count} queued messages held', { count: queued.length })}
+                              </>
+                            )}
+                          </span>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              void act(() =>
+                                ws.changeThread(
+                                  session!.taskId,
+                                  { doneAt: null },
+                                  () => invoke('tasks.done', session!.taskId, false),
+                                  `${session!.taskId}:done`,
+                                ),
+                              )
+                            }
+                          >
+                            <RotateCcw size={14} /> {translate('Reopen')}
+                          </Button>
+                        </div>
                       </div>
                     )}
                     {/* An approval waits above the message box, where Enter, A and Esc answer it and typing redirects. */}
@@ -1764,10 +1846,11 @@ export const AgentView = memo(function AgentView({
                     !!computerActivity.session ||
                     !!computerActivity.device ||
                     providerWait ||
+                    waiting ||
                     liveGoal ||
                     queueTray.rows.length > 0 ||
                     trayPending.length > 0 ||
-                    (!!session && trayAgents.length > 0) ||
+                    agentsChip ||
                     dockQuestions.length > 0 ? (
                       <ComposerTray className="chat-tray">
                         {dockQuestions.length > 0 && (
@@ -1786,30 +1869,52 @@ export const AgentView = memo(function AgentView({
                           <RecordingNote taskId={session.taskId} recording={recording} readOnly={viewOnly} />
                         )}
                         {providerWait && (
-                          <ProviderWaitNote retry={limitRetry} autoResume={autoResume} readOnly={viewOnly} />
+                          <ProviderWaitNote
+                            retry={limitRetry}
+                            holder={limitHolder(
+                              providerWait,
+                              providerWait.provider ? loginLabel(providerWait.provider, providerWait.accountId) : null,
+                            )}
+                            autoResume={autoResume}
+                            readOnly={viewOnly}
+                            noFallback={limitRoute?.noFallback}
+                          />
+                        )}
+                        {providerWait && !providerWait.network && session && !session.parentId && (
+                          <LimitMoveRow
+                            taskId={session.taskId}
+                            settings={session.settings}
+                            route={limitRoute}
+                            readOnly={viewOnly}
+                            follow={followLimitMove}
+                          />
+                        )}
+                        {waiting && session && (
+                          <WaitingThreadsRow taskId={session.taskId} movedWith={movedWith} readOnly={viewOnly} />
                         )}
                         {/* One row of chips; what needs the person stays a full row above. */}
                         <TrayStack>
-                          {session && trayAgents.length > 0 && (
+                          {agentsChip && (
                             <AgentsSection
                               agents={tasks}
                               readOnly={viewOnly}
-                              onOpen={(agentId) => setOpenAgent(agentId)}
-                              onOpenAll={helperSelection.selected.length > 0 ? () => setOpenAgent('*') : undefined}
+                              onOpen={(agentId) => agentsTab.open(agentId)}
+                              onOpenNewTab={agentsTab.openInNewTab}
+                              onOpenAll={() => agentsTab.open('*')}
                               onStop={runStopTask}
                             />
                           )}
                           {browserActivity.tabs.length > 0 && <BrowserActivity state={browserActivity} />}
                           {visible && browserActivity.taskId && <OpenAskedBrowser taskId={browserActivity.taskId} />}
                           <ComputerActivity state={computerActivity} />
-                          {threadServers.servers.length > 0 && <ThreadServersSection state={threadServers} />}
-                          {commands.length > 0 && (
-                            <BackgroundCommandsSection
+                          {(threadServers.servers.length > 0 || commands.length > 0) && (
+                            <RunningSection
+                              servers={threadServers}
                               commands={commands}
                               stale={backgroundTerminals.stale}
                               error={backgroundTerminals.error}
                               readOnly={viewOnly}
-                              onOpen={(command) => setOpenAgent(panelId(command))}
+                              onOpen={agentsTab.openCommand}
                               onStop={stopCommand}
                             />
                           )}
@@ -1916,7 +2021,6 @@ export const AgentView = memo(function AgentView({
                                   // At a limit the note above the message box holds Auto-resume; offered here too, it was
                                   // one choice in three places.
                                   autoResume={providerWait ? undefined : autoResume}
-                                  onSession={setSession}
                                 />
                               )}
                               {contentAttachments.map((attachment) => (
@@ -1966,7 +2070,7 @@ export const AgentView = memo(function AgentView({
                                 // A change the host still holds is the person's choice, so the picker keeps naming it.
                                 settings={pendingSettings ?? heldSettings ?? session.settings}
                                 current={session.settings}
-                                onChange={changeSettings}
+                                onChange={pickSettings}
                                 disabled={viewOnly}
                                 running={working}
                                 trailing={<ContextMeter context={context} />}
@@ -2020,47 +2124,6 @@ export const AgentView = memo(function AgentView({
                     )}
                   </ComposerStack>
                 </div>
-              </div>
-              <div
-                ref={dock}
-                className={`agent-dock [&.open]:w-[min(440px,_45cqw)] [&_>_.agent-panel]:relative [&_>_.agent-panel]:inset-auto [&_>_.agent-panel]:w-[min(440px,_45cqw)] [&_>_.agent-panel]:h-full [&_>_.agent-panel]:[box-shadow:none] [&_>_.agent-panel]:[animation:none] [&_>_.agent-panel]:[border-left:var(--pane-border-width)_solid_var(--pane-border-color)] flex-none w-0 min-h-0 overflow-hidden ${panelOpen ? ' open' : ''}`}
-                inert={!panelOpen}
-                aria-hidden={!panelOpen}
-              >
-                {openCommand && (
-                  <CommandPanel
-                    key={openAgent}
-                    command={openCommand}
-                    input={commandInput(openCommand, events)}
-                    stale={backgroundTerminals.stale}
-                    error={backgroundTerminals.error}
-                    readOnly={viewOnly}
-                    onStop={stopCommand}
-                    onOpenTerminal={
-                      openCommand.kind === 'terminal' ? () => backgroundTerminals.open(openCommand.terminal) : undefined
-                    }
-                    onClose={closePanel}
-                  />
-                )}
-                {openAgent && !openCommand && (
-                  <AgentTaskPanel
-                    tasks={tasks}
-                    openId={openAgent}
-                    events={events}
-                    results={results}
-                    cwd={session?.cwd ?? ''}
-                    live={live}
-                    taskId={session?.taskId}
-                    onSelect={setOpenAgent}
-                    onClose={closePanel}
-                    onStop={runStopTask}
-                    readOnly={viewOnly}
-                    sessionId={view.sessionId}
-                    onMessage={(task, text) =>
-                      act(() => invoke('agent.messageTask', view.sessionId, task.agentId, text), true)
-                    }
-                  />
-                )}
               </div>
             </div>
           </div>

@@ -10,8 +10,10 @@ import {
   type RefObject,
 } from 'react'
 import { LegendList, type LegendListRef, type MaintainScrollAtEndOptions } from '@legendapp/list/react'
+import { createPortal } from 'react-dom'
 import { attachNestedWheelLatch } from '../../../chat/wheelLatch'
 import { t as translate, useLanguage } from '../../../i18n'
+import { clearView } from '../../../lib/clearView'
 import { reducedMotion, scrollMotion } from '../../../workspace/panelMotion'
 import { NEAR_BOTTOM_PX } from '../constants'
 import { revealShift } from '@ramu/shared/chat/disclosureReveal'
@@ -60,7 +62,8 @@ const EARLIER_WITHIN = 1
  * panel beside it. Both are turns spaced alike.
  */
 const LAYOUT = {
-  thread: { viewport: TRANSCRIPT_VIEWPORT_CLASS, column: TRANSCRIPT_COLUMN_CLASS },
+  // The chat's title bar floats over the view's top, as the message box does over its foot.
+  thread: { viewport: `${TRANSCRIPT_VIEWPORT_CLASS} scroll-pt-(--pane-bar-h)`, column: TRANSCRIPT_COLUMN_CLASS },
   panel: { viewport: PANEL_TRANSCRIPT_CLASS, column: 'min-w-0' },
 }
 
@@ -93,6 +96,7 @@ export function TranscriptList({
   working,
   scrollToEnd,
   onViewport,
+  jumpSlot,
   layout = 'thread',
   conversation,
   onEarlier,
@@ -110,6 +114,11 @@ export function TranscriptList({
   /** Receives the action that scrolls to the end and follows from there. */
   scrollToEnd?: Ref<() => void>
   onViewport?: (element: HTMLDivElement | null) => void
+  /**
+   * Optional anchor sitting directly above an overlaid composer stack so the scroll-to-latest button tracks the
+   * composer's real top edge and column center without measuring offsets.
+   */
+  jumpSlot?: HTMLElement | null
   layout?: keyof typeof LAYOUT
   /** Names the thread, so what the reader opened in it is kept while the window runs, through switching away and back. */
   conversation?: string
@@ -121,6 +130,7 @@ export function TranscriptList({
 }) {
   useLanguage()
   const list = useRef<LegendListRef | null>(null)
+  const endSpace = useRef<HTMLDivElement>(null)
   const [opening] = useState(() => transcriptOpening(rows, initial))
   const intent = useRef({ ...newFollowIntent(), released: !opening.end })
   const [following, setFollowing] = useState(opening.end)
@@ -228,7 +238,9 @@ export function TranscriptList({
         const drift = now - was
         const bottom = opening ? opened() : undefined
         const left =
-          bottom === undefined ? 0 : revealShift(was - view.top, bottom - drift - view.top, viewport.clientHeight)
+          bottom === undefined
+            ? 0
+            : revealShift(was - view.top, bottom - drift - view.top, clearView(viewport).bottom - view.top)
         const glide = glideStep(left, time - last, reduced)
         last = time
         const from = viewport.scrollTop
@@ -289,23 +301,28 @@ export function TranscriptList({
       pressed(state, performance.now())
     }
     // Heard after that scroll, before the frame is painted, so the view never shows where the browser put it. It is the
-    // one thing that moves the view as it resizes, so the message box growing a line moves the transcript once.
-    let height = viewport.clientHeight
+    // one thing that moves the view as it resizes or as the message box over its foot does, which the space after the
+    // last row follows, so the box growing a line moves the transcript once.
+    const spaceBelow = () => endSpace.current?.offsetHeight ?? 0
+    let room = viewport.clientHeight - spaceBelow()
     const visibility = new ResizeObserver(() => {
-      const previous = height
-      height = viewport.clientHeight
+      const previous = room
+      const height = viewport.clientHeight
+      const below = spaceBelow()
+      room = height - below
       // A list drawn hidden lands where it opens by itself once shown.
       if (!landed.current) return
       const place = measured(state, height)
       if (place === 'end') void list.current?.scrollToEnd({ animated: false })
       else if (place !== undefined) viewport.scrollTop = place
       else {
-        const top = resized(state, previous, height, viewport.scrollHeight)
+        const top = resized(state, previous, room, viewport.scrollHeight - below)
         if (top !== undefined) viewport.scrollTop = top
       }
       if (place !== undefined) sync()
     })
     visibility.observe(viewport)
+    if (endSpace.current) visibility.observe(endSpace.current)
     const listen = { capture: true, passive: true }
     const detachLatch = attachNestedWheelLatch(viewport)
     document.addEventListener('wheel', onWheel, listen)
@@ -461,8 +478,10 @@ export function TranscriptList({
           })
         }
         onStartReachedThreshold={EARLIER_WITHIN}
-        ListHeaderComponent={<div className="pt-[calc(var(--pane-bar-h,0px)+12px)]">{header}</div>}
-        ListFooterComponent={<div className={TRANSCRIPT_END_SPACE_CLASS} />}
+        ListHeaderComponent={
+          <div className={layout === 'panel' ? 'pt-3' : 'pt-[calc(var(--pane-bar-h,0px)+12px)]'}>{header}</div>
+        }
+        ListFooterComponent={<div ref={endSpace} className={TRANSCRIPT_END_SPACE_CLASS} />}
         contentContainerClassName={place.column}
         role="region"
         tabIndex={0}
@@ -470,7 +489,14 @@ export function TranscriptList({
         // Hidden until it has landed where it opens, so the jump there is never seen.
         className={`w-full flex-1 min-h-0 min-w-0 overscroll-contain contain-content ${place.viewport} transition-opacity duration-(--enter-duration) ease-(--ease) ${ready ? '' : 'invisible opacity-0'}`}
       />
-      <ScrollToLatestButton working={working} active={away} onClick={() => toEnd(scrollMotion())} />
+      {jumpSlot === undefined ? (
+        <ScrollToLatestButton working={working} active={away} onClick={() => toEnd(scrollMotion())} />
+      ) : jumpSlot ? (
+        createPortal(
+          <ScrollToLatestButton working={working} active={away} onClick={() => toEnd(scrollMotion())} />,
+          jumpSlot,
+        )
+      ) : null}
     </OpenRows.Provider>
   )
 }

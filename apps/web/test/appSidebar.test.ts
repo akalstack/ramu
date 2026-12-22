@@ -50,15 +50,14 @@ it('is one column: name and Search, New, the places, More, the threads, then the
     '>New thread<',
     'data-place="needs-you"',
     'data-place="pulls"',
-    'data-place="artifacts"',
+    'data-place="issues"',
     'data-place="customize"',
     'aria-label="More"',
     'data-threads',
     'data-footer',
   ].map((part) => html.indexOf(part))
   expect(order.every((at, index) => at > (order[index - 1] ?? -1))).toBe(true)
-  expect(html).not.toContain('data-place="issues"')
-  expect(html).not.toContain('Back to threads')
+  expect(html).not.toContain('data-place="artifacts"')
 })
 
 it('starts a chat from the New row while chats are on', () => {
@@ -73,11 +72,11 @@ it('counts what waits on the person on its rows, and marks the place on screen',
   expect(html).toMatch(/aria-current="true"[^>]*data-place="needs-you"|data-place="needs-you"[^>]*aria-current="true"/)
 })
 
-it('puts Customize’s own list where the threads are, under a way back', () => {
+it('stays as it is in Customize: the same rows and threads, with Customize selected', () => {
   const html = render('customize')
-  expect(html.indexOf('Back to threads')).toBeGreaterThan(html.indexOf('aria-label="More"'))
-  // The threads stay mounted, hidden, so their filter and scroll survive.
-  expect(html).toContain('data-threads')
+  expect(html).toMatch(/aria-current="true"[^>]*data-place="customize"|data-place="customize"[^>]*aria-current="true"/)
+  const unmarked = (markup: string) => markup.replace(/ (class|aria-current)="[^"]*"/g, '')
+  expect(unmarked(html)).toBe(unmarked(render('threads')))
 })
 
 it('shows the rows the person chose, skipping what it cannot read', () => {
@@ -101,10 +100,37 @@ it('keeps old saved rows working and applies the saved order to shown rows and t
   ])
   expect(parseSidebarOrder('nonsense')).toEqual(parseSidebarOrder(null))
   expect(parseSidebarRows('["pulls","artifacts"]', '["artifacts","pulls"]')).toEqual(['artifacts', 'pulls'])
+  saved.rows = '["pulls","artifacts","customize","routines"]'
   saved.order = '["customize","artifacts","pulls"]'
   const html = render()
   expect(html.indexOf('data-place="customize"')).toBeLessThan(html.indexOf('data-place="artifacts"'))
   expect(html.indexOf('data-place="artifacts"')).toBeLessThan(html.indexOf('data-place="pulls"'))
+})
+
+it('lists Pull requests, Issues and Customize by default, with Artifacts in More', () => {
+  expect(parseSidebarRows(null)).toEqual(['pulls', 'issues', 'customize'])
+  const html = render()
+  expect(html).toContain('data-place="issues"')
+  expect(html).not.toContain('data-place="artifacts"')
+})
+
+it('keeps a saved choice, and moves the previous default to the new one', () => {
+  expect(parseSidebarRows('["pulls","artifacts","customize"]')).toEqual(['pulls', 'issues', 'customize'])
+  expect(
+    parseSidebarRows('["customize","pulls","artifacts"]', '["pulls","issues","routines","artifacts","customize"]'),
+  ).toEqual(['pulls', 'issues', 'customize'])
+  expect(parseSidebarRows('["pulls","artifacts","customize"]', '["artifacts","pulls"]')).toEqual([
+    'artifacts',
+    'pulls',
+    'customize',
+  ])
+  expect(parseSidebarRows('["pulls","artifacts"]')).toEqual(['pulls', 'artifacts'])
+  expect(parseSidebarRows('["pulls","artifacts","customize","routines"]')).toEqual([
+    'pulls',
+    'routines',
+    'artifacts',
+    'customize',
+  ])
 })
 
 it('moves an item to where another is', () => {

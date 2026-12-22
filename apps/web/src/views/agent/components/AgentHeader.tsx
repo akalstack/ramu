@@ -4,40 +4,24 @@ import { useComputers } from '../../../workspace/computers'
 import { useHostOverviews } from '../../../workspace/hostOverview'
 import { useHost } from '../../../workspace/HostProvider'
 import { t as translate, useLanguage } from '../../../i18n'
-import { useEffect, useSyncExternalStore } from 'react'
 import { Button } from '@/components/desktop-button'
-import { Bot, ArrowUpRight, Eye, EyeOff, GitFork, GitMerge, MessageCircleDashed, Search, ShieldQuestion } from '@/icons'
-import { formatKeys } from '../../../commands'
+import { ShieldQuestion } from '@/icons'
 import { ProviderIcon } from '../../../models/ProviderIcon'
-import type { MenuEntry } from '../../../Menu'
 import { SessionCheckpointButton } from '../../../chat/SessionCheckpoint'
-import { setToolCallDisplay, useToolCallDisplay } from '../../../chat/toolCallDisplay'
-import { ThreadFollowersChip, ThreadOriginChip } from './StartedThreads'
+import { ThreadFollowersRow, ThreadOriginRow } from './StartedThreads'
 import { ThreadCostLine, useThreadCostLine } from '../../../settings/Usage'
 import { useModelChoiceName } from '../../../settings/ModelChoice'
 import type { ThreadCost } from '@ramu/shared/usageCost'
-import type { AgentSettings, AgentTask } from '@ramu/shared/types'
+import type { AgentEvent, AgentSettings, AgentTask } from '@ramu/shared/types'
 import { LoginBadge, useThreadLoginBadge } from '../../../models/LoginBadge'
 import { AGENT_HEADER_CLASS, GHOST_TEXT_BUTTON_CLASS } from '../styles'
 import { InSummary } from '../../../workspace/summarySlot'
+import { useNarrowForSummary } from '../../../workspace/summaryPane'
 import { Pill } from '@/components/tone'
-import { openModelList } from '../../../models/modelPickerRequest'
 import { AgentRoster } from './AgentRoster'
-import { clearTitleMenu, publishTitleMenu } from '../../../workspace/titleMenuSlot'
-
-/** Below this width the summary card steps aside (see chat.css), so what it holds moves into the title menu. */
-const NARROW = '(max-width: 900px)'
-
-function useNarrow() {
-  return useSyncExternalStore(
-    (listener) => {
-      const query = window.matchMedia(NARROW)
-      query.addEventListener('change', listener)
-      return () => query.removeEventListener('change', listener)
-    },
-    () => window.matchMedia(NARROW).matches,
-  )
-}
+import { ThreadProgressRow, ThreadResults } from './SummaryRows'
+import { Row } from '../../../workspace/summaryParts'
+import { usePublishedHeading, useThreadScreen } from '../../../workspace/threadScreen'
 
 /**
  * What sits above a chat. The row itself holds only what waits on the person (Questions) and the prompt history; the
@@ -47,6 +31,7 @@ function useNarrow() {
 export function AgentHeader({
   history,
   goal,
+  plan = null,
   sessionId,
   cost = null,
   settings,
@@ -54,31 +39,30 @@ export function AgentHeader({
   showQuestions,
   onToggleQuestions,
   asideMark,
-  onToggleAside,
+  onOpenAside,
   readOnly = false,
   agentCount,
   agentsRunning,
   agentTasks,
   agentsLive,
   onOpenAgent,
+  onOpenAgentInNewTab,
   onStopAgent,
-  onToggleAgents,
   onFind,
   taskId,
   canContinue,
-  continuing,
   onContinue,
   onContinueOnHost,
-  mergeTarget,
   onMergeBack,
-  forking = false,
   latestRequest,
   chat = false,
   summary = false,
 }: {
   history?: React.ReactNode
-  /** The thread's goal chip, while it has one to show. */
+  /** The thread's goal row, while it has one to show. */
   goal?: React.ReactNode
+  /** The agent's latest list of steps. */
+  plan?: Extract<AgentEvent, { kind: 'plan' }>['entries'] | null
   sessionId: string
   /** What the thread used so far, shown quietly while the row has room. */
   cost?: ThreadCost | null
@@ -89,7 +73,7 @@ export function AgentHeader({
   onToggleQuestions: () => void
   /** Whether the thread has an aside, and whether an answer in it is unread on this device. */
   asideMark: 'unread' | 'present' | null
-  onToggleAside: () => void
+  onOpenAside: () => void
   readOnly?: boolean
   /** Every helper the thread has had, and how many are at work now. */
   agentCount: number
@@ -97,20 +81,16 @@ export function AgentHeader({
   agentTasks: AgentTask[]
   agentsLive: boolean
   onOpenAgent: (agentId: string) => void
+  onOpenAgentInNewTab?: (agentId: string) => void
   onStopAgent: (task: AgentTask) => void
-  onToggleAgents: () => void
   onFind: () => void
   /** The chat's checkout, for Changes and Commit & push. */
   taskId?: string
   canContinue: boolean
-  continuing: boolean
   onContinue: () => void
   onContinueOnHost: (hostId: string) => void
-  /** The title of the thread this one was forked from, which Merge back sends the fork's outcome to. */
-  mergeTarget?: string
+  /** Sends a fork's outcome to the thread it came from; absent for any other thread. */
   onMergeBack?: () => void
-  /** A Fork from here on one of this thread's replies is starting its thread. */
-  forking?: boolean
   /** The person's latest message, for suggesting a host whose platform it names. */
   latestRequest?: string
   /** One of the person's chats: it has no project, so changes, commits and checkpoints are left out. */
@@ -119,8 +99,7 @@ export function AgentHeader({
   summary?: boolean
 }) {
   useLanguage()
-  const narrow = useNarrow()
-  const toolCalls = useToolCallDisplay(chat ? 'chats' : 'threads')
+  const narrow = useNarrowForSummary()
   const host = useHost()
   const login = useThreadLoginBadge(settings)
   const modelName = useModelChoiceName(settings ?? null)
@@ -134,58 +113,6 @@ export function AgentHeader({
     connected.map((computer, index) => ({ ...computer, resources: overviews[index]?.data?.resources })),
     latestRequest ?? '',
   )
-  const continueItems = [
-    {
-      key: 'continue',
-      disabled: readOnly || continuing,
-      label: (
-        <>
-          <GitFork size={13} /> {chat ? translate('Continue in new chat') : translate('Continue in new thread')}
-        </>
-      ),
-      onSelect: onContinue,
-    },
-    // One entry however many hosts there are: the best match for the latest request, with the others to pick from in
-    // the dialog it opens. A chat stays on its host: there it would arrive as a thread, not a chat.
-    ...otherHosts.slice(0, chat ? 0 : 1).map(({ host: computer, suggested, low }) => ({
-      key: `continue:${computer.id}`,
-      disabled: readOnly,
-      label: (
-        <>
-          <ArrowUpRight size={13} />{' '}
-          {otherHosts.length === 1
-            ? translate('Continue on {0}', { 0: computer.name })
-            : translate('Continue on another host…')}
-          {otherHosts.length === 1 && computer.resources?.platform && (
-            <span className="text-muted-foreground">
-              {' '}
-              · {[computer.resources.platform, ...(computer.resources.testDevices ?? [])].join(', ')}
-            </span>
-          )}
-          {otherHosts.length > 1 && (
-            <span className="text-muted-foreground">
-              {' '}
-              · {computer.name}
-              {suggested ? ` · ${translate('Suggested')}` : ''}
-            </span>
-          )}
-          {low && <span className="text-need"> · {translate('Low memory')}</span>}
-        </>
-      ),
-      onSelect: () => onContinueOnHost(computer.id),
-    })),
-  ]
-  const asideLabel =
-    asideMark === 'unread'
-      ? translate('Aside, new answer')
-      : asideMark === 'present'
-        ? translate('Aside, has questions')
-        : translate('Aside')
-  const agentsLabel = agentsRunning
-    ? translate('Agents, {0} running', { 0: agentsRunning })
-    : chat
-      ? translate('Agents, {0} in this chat', { 0: agentCount })
-      : translate('Agents, {0} in this thread', { 0: agentCount })
   const agentLine = settings
     ? [
         providerName(settings.provider),
@@ -195,113 +122,32 @@ export function AgentHeader({
         .filter(Boolean)
         .join(' · ')
     : ''
-  // Past the card's reach (see NARROW), its agent, usage, agents and aside entries wait in the title menu instead.
-  const narrowEntries: MenuEntry[] = narrow
-    ? [
-        ...(agentLine ? [{ key: 'agent-line', heading: agentLine }] : []),
-        ...(costLine ? [{ key: 'cost-line', heading: costLine.line }] : []),
-        ...(agentCount > 0
-          ? [
-              {
-                key: 'agents',
-                label: (
-                  <>
-                    <Bot size={13} /> {agentsLabel}
-                  </>
-                ),
-                keys: formatKeys('mod+alt+a'),
-                onSelect: onToggleAgents,
-              },
-            ]
-          : []),
-        {
-          key: 'aside',
-          label: (
-            <>
-              <MessageCircleDashed size={13} /> {asideLabel}
-            </>
-          ),
-          keys: formatKeys('mod+shift+a'),
-          onSelect: onToggleAside,
-        },
-      ]
-    : []
-  const view: MenuEntry[] = [
-    // The window's own search finds across Ramu; this one finds in this conversation, so it waits here with ⌘F.
-    {
-      key: 'find',
-      label: (
-        <>
-          <Search size={13} /> {translate('Find in conversation')}
-        </>
-      ),
-      keys: formatKeys('mod+f'),
-      onSelect: onFind,
-    },
-    // The same device choice as Settings › Appearance, here where the person reads, for every chat or every thread at once, as this one is.
-    {
-      key: 'tool-calls',
-      label:
-        toolCalls === 'shown' ? (
-          <>
-            <EyeOff size={13} /> {translate('Hide tool calls')}
-          </>
-        ) : (
-          <>
-            <Eye size={13} /> {translate('Show tool calls')}
-          </>
-        ),
-      onSelect: () => setToolCallDisplay(chat ? 'chats' : 'threads', toolCalls === 'shown' ? 'hidden' : 'shown'),
-    },
-    ...narrowEntries,
-  ]
-  const tail: MenuEntry[] = [
-    ...(mergeTarget !== undefined && onMergeBack && !readOnly
-      ? [
-          {
-            key: 'merge-back',
-            label: (
-              <>
-                <GitMerge size={13} /> {translate('Merge back into {0}', { 0: mergeTarget })}
-              </>
-            ),
-            onSelect: onMergeBack,
-          },
-        ]
-      : []),
-    ...(canContinue ? continueItems : []),
-  ]
-  // What the entries show; the title bar redraws when it changes and not on every token the conversation renders.
-  const signature = JSON.stringify([
-    toolCalls,
-    chat,
-    narrow,
-    agentLine,
-    costLine?.line,
-    agentCount,
-    agentsRunning,
-    asideLabel,
-    mergeTarget,
-    !!onMergeBack,
-    readOnly,
-    canContinue,
-    continuing,
-    forking,
-    otherHosts.map(({ host: computer, suggested, low }) => [computer.id, computer.name, suggested, low]),
-  ])
-  useEffect(() => {
-    if (!summary || !taskId) return
-    publishTitleMenu(taskId, signature, { view, tail })
+  // The menu on the thread's title and on its list row is one menu; what it asks of the conversation runs here.
+  const screen = summary ? taskId : undefined
+  const bestHost = otherHosts[0]?.host.id
+  useThreadScreen(screen, {
+    find: onFind,
+    agents: () => onOpenAgent('*'),
+    aside: onOpenAside,
+    ...(canContinue && !readOnly ? { continue: onContinue } : {}),
+    // The best match for the latest request leads; the dialog lists the others.
+    ...(canContinue && !readOnly && bestHost ? { 'continue-host': () => onContinueOnHost(bestHost) } : {}),
+    ...(onMergeBack && !readOnly ? { 'merge-back': onMergeBack } : {}),
   })
-  useEffect(() => {
-    if (!summary || !taskId) return
-    return () => clearTitleMenu(taskId)
-  }, [summary, taskId])
-  // The chat's own model bar is the picker: open it on its model list rather than build a second one.
-  const changeModel = () => {
-    const trigger = document.querySelector<HTMLElement>('.agent-view .model-bar-trigger')
-    if (trigger) openModelList(trigger)
-  }
+  // Past the card's reach, what it says about the thread waits over the title's menu instead.
+  usePublishedHeading(
+    screen,
+    narrow
+      ? [
+          agentLine,
+          costLine?.line,
+          agentsRunning ? translate('Agents, {0} running', { 0: agentsRunning }) : '',
+          asideMark === 'unread' ? translate('Aside, new answer') : '',
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : '',
+  )
   return (
     <div className={AGENT_HEADER_CLASS}>
       {history}
@@ -309,35 +155,24 @@ export function AgentHeader({
       <InSummary slot="agent" shown={summary}>
         {settings && (
           <>
-            <p className="m-0 flex h-8 items-center gap-2.5 px-2 text-[length:var(--font-chat)]">
-              <ProviderIcon provider={settings.provider} size={16} className="flex-none" />
+            <Row
+              icon={<ProviderIcon provider={settings.provider} size={16} className="flex-none" />}
+              value={login ? <LoginBadge badge={login.badge} name={login.name} size={16} /> : undefined}
+            >
               <span className="min-w-0 truncate" title={agentLine}>
                 {settings.model ? modelName : translate('Default model')}
               </span>
               {effortName(settings.effort) && <Pill>{effortName(settings.effort)}</Pill>}
-              {!readOnly && (
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  className="ml-auto h-6 px-1.5 text-caption text-muted-foreground"
-                  onClick={changeModel}
-                >
-                  {translate('Change')}
-                </Button>
-              )}
-              {login && (
-                <LoginBadge
-                  badge={login.badge}
-                  name={login.name}
-                  size={16}
-                  className={readOnly ? 'ml-auto' : undefined}
-                />
-              )}
-            </p>
+            </Row>
             <ThreadCostLine cost={cost} className="block px-0 pr-2 pb-1 pl-[34px] whitespace-normal" />
-            {!chat && <SessionCheckpointButton sessionId={sessionId} />}
           </>
         )}
+      </InSummary>
+      <InSummary slot="goal" shown={summary}>
+        {goal}
+      </InSummary>
+      <InSummary slot="progress" shown={summary && !!plan}>
+        {plan && <ThreadProgressRow entries={plan} />}
       </InSummary>
       <InSummary slot="agents" shown={summary && agentCount > 0}>
         <AgentRoster
@@ -345,16 +180,20 @@ export function AgentHeader({
           tasks={agentTasks}
           live={agentsLive}
           onOpen={(task) => onOpenAgent(task.agentId)}
+          onOpenNewTab={onOpenAgentInNewTab ? (task) => onOpenAgentInNewTab(task.agentId) : undefined}
           onStop={onStopAgent}
           readOnly={readOnly}
         />
       </InSummary>
-      <InSummary slot="goal" shown={summary}>
-        {goal}
+      <InSummary slot="results" shown={summary && !!taskId}>
+        {taskId && <ThreadResults sessionId={sessionId} taskId={taskId} />}
       </InSummary>
       <InSummary slot="origin" shown={summary}>
-        <ThreadOriginChip taskId={taskId} />
-        <ThreadFollowersChip taskId={taskId} />
+        <ThreadOriginRow taskId={taskId} />
+        <ThreadFollowersRow taskId={taskId} />
+      </InSummary>
+      <InSummary slot="checkpoint" shown={summary && !chat && !!settings}>
+        <SessionCheckpointButton sessionId={sessionId} />
       </InSummary>
       <span className="grow flex-1 min-w-0 text-left" />
       {pendingQuestionCount > 0 && (

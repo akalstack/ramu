@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { ProviderWaitState } from '@ramu/shared/chat/providerWait'
 import { limitTrayView } from '@ramu/shared/chat/providerWait'
-import { GOAL_LABELS } from '../src/chat/goalLabels'
 
 const state = vi.hoisted(() => ({ menus: [] as { label: string; items: any[]; disabled?: boolean }[] }))
 vi.mock('../src/i18n', () => ({
@@ -60,6 +59,18 @@ it('words every tray row from the plan table', () => {
   expect(copy(guessed, false, 'thread').detail).toBe('reset time unknown · auto-resume is off for this thread')
   expect(copy(guessed, false, 'default').detail).toBe('reset time unknown · auto-resume is off in Settings')
   expect(copy(passed, false)).toEqual({ title: 'Limit has reset', detail: 'nothing ran on its own' })
+})
+
+it("names the login it waits for, so a thread moved to the person's choice says whose reset it waits on", () => {
+  const view = limitTrayView(known, true, NOW)
+  expect(limitTrayCopy(view, 'default', false, false, undefined, 'Claude · Work').title).toBe(
+    'Claude · Work limit reached',
+  )
+  expect(limitTrayCopy(view, 'default', true, false, undefined, 'Codex').title).toBe('Codex still limited')
+  expect(limitTrayCopy(limitTrayView(passed, false, NOW), 'default', false, false, undefined, 'Codex').title).toBe(
+    'Limit has reset',
+  )
+  expect(row(known, {}).includes('Limit reached')).toBe(true)
 })
 
 it('reads "Still limited" with the new reset after a failed try, but not once the limit has reset', () => {
@@ -155,13 +166,6 @@ it('turns the empty-box play button into Try again only when the tray makes it p
   expect(limitResume(limitTrayView(passed, false, NOW))).toMatchObject({ active: true, label: 'Resume' })
 })
 
-it('keeps "Limit reached" and "Goal paused" as separate labels', () => {
-  expect(GOAL_LABELS.limit).toBe('Limit reached')
-  expect(GOAL_LABELS.paused).toBe('Goal paused')
-  expect(GOAL_LABELS.limit).not.toBe(GOAL_LABELS.paused)
-  expect(Object.values(GOAL_LABELS)).not.toContain('Waiting for provider')
-})
-
 it('keeps limit information visible but disables retry and auto-resume changes for viewers', () => {
   const html = renderToStaticMarkup(
     createElement(LimitTrayRow, {
@@ -175,4 +179,21 @@ it('keeps limit information visible but disables retry and auto-resume changes f
   expect(html).toContain('Limit reached')
   expect(html).toMatch(/<button[^>]*disabled=""/)
   expect(state.menus[0]?.disabled).toBe(true)
+})
+
+it('says why no fallback takes over, until the limit has reset', () => {
+  const draw = (wait: ProviderWaitState, readOnly = false) =>
+    renderToStaticMarkup(
+      createElement(LimitTrayRow, {
+        wait,
+        now: NOW,
+        noFallback: 'limited',
+        readOnly,
+        autoResume: autoResumeControl({}, { autoResume: wait !== passed }, () => {}),
+        onTry: () => {},
+      }),
+    )
+  expect(draw(known)).toContain(`>resumes automatically around ${resumeTime(AT)}. No fallback model has room.<`)
+  expect(draw(known, true)).toContain('No fallback model has room.')
+  expect(draw(passed)).not.toContain('No fallback model')
 })

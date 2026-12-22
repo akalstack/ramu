@@ -1,19 +1,30 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { pullRequestStage, threadSummary } from '@ramu/shared/chat/threadSummary'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  showsSummaryBranch,
+  SUMMARY_GROUPS,
+  SUMMARY_SHOWN,
+  threadSummary,
+  type SummaryRowName,
+} from '@ramu/shared/chat/threadSummary'
 import { capSources } from '@ramu/shared/chat/threadSources'
+import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
+import { taskPullRequestState } from '@ramu/shared/pullRequestState'
+import type { TaskPullRequest } from '@ramu/shared/types'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
-import { Row, Section } from './summaryParts'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
-import { Pill, type Tone } from '@/components/tone'
+import { StatusGlyph } from '@/components/status-glyph'
 import { GitBranch, GitPullRequest, ListChecks, Plug, Plus, Sparkles, Workflow } from '@/icons'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { useViewOnly } from '../composer/useViewOnly'
 import { CommitPushButton } from '../git/CommitPushButton'
+import { StateBadge } from '../git/PullRequestIcon'
 import { showPullRequest } from '../git/PullRequestsPage'
 import { useGitChangeCount, useGitChanges } from '../git/useGitChangeCount'
-import { formatLocale, t, useLanguage } from '../i18n'
+import { useFailedChecks } from '../git/usePullRequestSupport'
+import { formatCount, formatShortCount, t, useLanguage } from '../i18n'
 import { openChanges, openSources } from './panelOpen'
+import { FoldRow, Row, ShortList, SummaryGroup, SummarySlot } from './summaryParts'
 import { summarySlotRefs } from './summarySlot'
 import { useSourceGroups } from './useSourceCalls'
 import { setSummaryPane, useSummaryPane } from './summaryPane'
@@ -72,150 +83,215 @@ export function ThreadSummary({ taskId, panelOpen }: { taskId: string; panelOpen
   )
 }
 
-/** The summary beside the chat: what the thread runs on, what it changed, the threads it started and what it drew on. */
+/**
+ * The summary beside the chat: what the thread is doing, what came of it and where it belongs, in the order every
+ * device uses (`SUMMARY_GROUPS`). A row that has nothing to say is left out, so a new thread shows little but its agent.
+ */
 export function SummaryPane({ taskId, overlay = false }: { taskId: string; overlay?: boolean }) {
   useLanguage()
-  const ws = useWorkspace()
   const viewOnly = useViewOnly()
-  const groups = useSourceGroups(taskId)
-  const capped = useMemo(() => capSources(groups ?? []), [groups])
-  const [sourcesOpen, setSourcesOpen] = useState(true)
-  const task = ws.task(taskId)
-  const bindings = (ws.bindings[taskId] ?? []).filter((b) => b.setupState === 'ready' && !b.folderOnly)
-  const changes = useGitChanges(taskId, bindings, true)
-  const summary = useMemo(() => threadSummary(taskId, ws.tasks, (entry) => entry.goalState), [taskId, ws.tasks])
-  const threadLine = summary.parts.map((part) => t(part.text, part.values)).join(' · ')
-  const openAll = () => {
-    setSummaryPane(false)
-    openSources(ws, taskId)
+  const task = useWorkspace().task(taskId)
+  // The chat holds the state of the rows with a slot and draws them itself (see summarySlot).
+  const rows: Partial<Record<SummaryRowName, ReactNode>> = {
+    changes: <ChangesRow taskId={taskId} />,
+    'pull-request': task?.pullRequest && <PullRequestRow taskId={taskId} pullRequest={task.pullRequest} />,
+    commit: !task || isConversation(task) || viewOnly ? null : <CommitPushButton taskId={taskId} summary />,
+    threads: <StartedThreadRows taskId={taskId} />,
+    sources: <SourceRows taskId={taskId} />,
   }
-  const addSource = () => {
-    setSummaryPane(false)
-    window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'connectors' } }))
-  }
-  const pullRequest = task?.pullRequest
-  const project = ws.projectOf(taskId)
-  const branch = changes.branch ?? task?.branch
-  const lines = changes.added > 0 || changes.removed > 0
-  const hasSources = !!groups && groups.length > 0
   return (
-    // The chat gives it a column; the card itself floats in it at the top, as the popover did, and is only as tall as it needs.
+    // The chat gives it a column, so nothing runs under the card: an outline sets it apart, with no shadow. It is only as
+    // tall as it needs, with the same gap above as beside it.
     <aside
       className={cn(
-        'summary-pane flex h-full w-[332px] flex-none flex-col items-stretch min-h-0 pb-2 pt-1 pr-2',
+        'summary-pane flex h-full w-[332px] flex-none flex-col items-stretch min-h-0 pt-2 pr-2 pb-2',
         overlay && 'pointer-events-none absolute inset-y-0 top-(--pane-bar-h,0px) right-0 z-10',
       )}
       aria-label={t('Thread summary')}
     >
-      <div className="pointer-events-auto flex min-h-0 max-h-full flex-col rounded-(--radius-m) bg-popover text-popover-foreground ring-1 ring-foreground/10 shadow-md">
-        <OverlayScrollArea className="min-h-0" contentClassName="flex flex-col gap-3 px-2 py-3">
-          {/* The thread's agent, goal and origin are drawn here by the chat, which holds their state (see summarySlot). */}
-          <Section label={t('Agent')} bodyRef={summarySlotRefs.agent} />
-          <Section label={t('Agents')} bodyRef={summarySlotRefs.agents} />
-          <Section
-            label={t('Goal')}
-            bodyRef={summarySlotRefs.goal}
-            bodyClassName="[&_.goal-chip]:w-full [&_.goal-chip]:justify-start [&_.goal-chip_>_svg:last-child]:ml-auto"
-          />
-          {(bindings.length > 0 || pullRequest) && (
-            <Section label={t('Changes')}>
-              <Row
-                icon={<GitBranch />}
-                onClick={() => {
-                  setSummaryPane(false)
-                  openChanges(ws, taskId, changes.statuses)
-                }}
-              >
-                <span className="min-w-0 truncate">
-                  {[project?.name, branch].filter(Boolean).join(' · ') || t('No repository')}
-                </span>
-                {lines ? (
-                  <span
-                    className="ml-auto inline-flex flex-none gap-1 tabular-nums"
-                    aria-label={t('{0} lines added, {1} lines removed', { '0': changes.added, '1': changes.removed })}
-                  >
-                    <span className="text-ok">+{changes.added.toLocaleString(formatLocale())}</span>
-                    <span className="text-bad">−{changes.removed.toLocaleString(formatLocale())}</span>
-                  </span>
-                ) : (
-                  <span className="ml-auto flex-none text-muted-foreground">{t('No changes')}</span>
-                )}
-              </Row>
-              {pullRequest && (
-                <Row
-                  icon={<GitPullRequest />}
-                  onClick={() => {
-                    setSummaryPane(false)
-                    showPullRequest(ws, pullRequest.url, false)
-                  }}
-                >
-                  <span className="min-w-0 truncate">
-                    #{pullRequest.number} {pullRequest.title}
-                  </span>
-                  <Pill className="ml-auto" tone={STAGE_TONE[pullRequestStage(pullRequest)] ?? 'neutral'}>
-                    {t(pullRequestStage(pullRequest))}
-                  </Pill>
-                </Row>
-              )}
-              {!task || isConversation(task) || viewOnly ? null : <CommitPushButton taskId={taskId} summary />}
-            </Section>
-          )}
-          {summary.total > 0 && (
-            <Section label={t('Started threads')}>
-              <p className="m-0 flex h-8 items-center gap-2.5 px-2 text-[length:var(--font-chat)]">
-                <Workflow size={16} className="flex-none text-muted-foreground" aria-hidden="true" />
-                <span className="min-w-0 truncate tabular-nums">{threadLine}</span>
-              </p>
-            </Section>
-          )}
-          <Section label={t('Origin')} bodyRef={summarySlotRefs.origin} />
-          {!groups ? null : !hasSources ? (
-            // Nothing used yet: no section, just the way to add one.
-            <div className="flex flex-col">
-              <Row icon={<Plus />} onClick={addSource}>
-                <span className="min-w-0 truncate text-muted-foreground">{t('Add a source')}</span>
-              </Row>
-            </div>
-          ) : (
-            <Section
-              label={t('Sources')}
-              collapsed={!sourcesOpen}
-              onToggle={() => setSourcesOpen((open) => !open)}
-              action={
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  className="text-muted-foreground"
-                  aria-label={t('Add a source')}
-                  title={t('Add a source')}
-                  onClick={addSource}
-                >
-                  <Plus />
-                </Button>
-              }
-            >
-              {capped.shown.map((group) => (
-                <Row key={group.key} icon={group.kind === 'skill' ? <Sparkles /> : <Plug />} onClick={openAll}>
-                  <span className="min-w-0 truncate">{group.kind === 'skill' ? t('Skills') : group.label}</span>
-                  <span
-                    className="ml-auto flex-none tabular-nums text-muted-foreground"
-                    aria-label={t('{0} calls', { '0': group.count })}
-                  >
-                    {group.count}
-                  </span>
-                </Row>
+      <div className="pointer-events-auto flex min-h-0 max-h-full flex-col rounded-(--radius-m) bg-popover text-popover-foreground ring-1 ring-foreground/10">
+        <OverlayScrollArea className="min-h-0" contentClassName="flex flex-col">
+          {SUMMARY_GROUPS.map((group) => (
+            <SummaryGroup key={group.name} label={t(group.name)}>
+              {group.rows.map((name) => (
+                <SummarySlot key={name} name={name} slotRef={slotRefs[name]} className={SLOT_CLASS[name]}>
+                  {rows[name]}
+                </SummarySlot>
               ))}
-              {capped.hidden > 0 && (
-                <Row icon={<span className="size-4" aria-hidden="true" />} onClick={openAll}>
-                  <span className="text-muted-foreground">{t('View all')}</span>
-                </Row>
-              )}
-            </Section>
-          )}
+            </SummaryGroup>
+          ))}
         </OverlayScrollArea>
       </div>
     </aside>
   )
 }
 
-const STAGE_TONE: Record<string, Tone> = { Open: 'ok', Merged: 'accent', Closed: 'bad', Draft: 'neutral' }
+/** The agents' own rows, which the agents panel draws too, take the card's text size and right edge here. */
+const SLOT_CLASS: Partial<Record<SummaryRowName, string>> = {
+  agents: '[&_.agent-task-row]:pr-2 [&_.row-title]:text-[length:var(--font-chat)] [&_.row-title_span]:font-normal',
+}
+
+const slotRefs: Partial<Record<SummaryRowName, (element: HTMLElement | null) => void>> = summarySlotRefs
+
+/** The thread's branch and how much it changed; it opens Changes. */
+function ChangesRow({ taskId }: { taskId: string }) {
+  useLanguage()
+  const ws = useWorkspace()
+  const task = ws.task(taskId)
+  const bindings = (ws.bindings[taskId] ?? []).filter((b) => b.setupState === 'ready' && !b.folderOnly)
+  const changes = useGitChanges(taskId, bindings, true)
+  const branch = changes.branch ?? task?.branch
+  const lines = changes.added > 0 || changes.removed > 0
+  const pullRequest = !!task?.pullRequest
+  const changed = lines || changes.count > 0
+  if (!bindings.length && !pullRequest) return null
+  if (!showsSummaryBranch({ changed, pullRequest, branch, title: task?.title })) return null
+  const project = ws.projectOf(taskId)?.name
+  const exact = t('{0} lines added, {1} lines removed', {
+    '0': formatCount(changes.added),
+    '1': formatCount(changes.removed),
+  })
+  return (
+    <Row
+      icon={<GitBranch aria-hidden="true" />}
+      onClick={() => {
+        setSummaryPane(false)
+        openChanges(ws, taskId, changes.statuses)
+      }}
+      value={
+        lines ? (
+          <span className="inline-flex gap-1" title={exact} aria-label={exact}>
+            <span className="text-ok">+{formatShortCount(changes.added)}</span>
+            <span className="text-bad">−{formatShortCount(changes.removed)}</span>
+          </span>
+        ) : (
+          !changed && t('No changes')
+        )
+      }
+    >
+      {branch ? (
+        <BranchName branch={branch} title={[project, branch].filter(Boolean).join(' · ')} />
+      ) : (
+        <span className="min-w-0 truncate">{project ?? t('No repository')}</span>
+      )}
+    </Row>
+  )
+}
+
+/** A branch without its folder prefix. One too long is cut at its start: its end tells it apart from its siblings. */
+function BranchName({ branch, title }: { branch: string; title: string }) {
+  return (
+    <span className="min-w-0 truncate text-left [direction:rtl]" title={title}>
+      <bdi dir="ltr">{branch.slice(branch.lastIndexOf('/') + 1)}</bdi>
+    </span>
+  )
+}
+
+/** The thread's pull request with its status; it opens the pull request. */
+function PullRequestRow({ taskId, pullRequest }: { taskId: string; pullRequest: TaskPullRequest }) {
+  useLanguage()
+  const ws = useWorkspace()
+  const failed = useFailedChecks(taskId, pullRequest)
+  const status = taskPullRequestState(pullRequest)
+  // Its one status, as every other place shows it; failed checks say how many.
+  const shown =
+    failed && status.key === 'checks-failed' ? { ...status, label: '{0} failing', values: { 0: failed } } : status
+  return (
+    <Row
+      icon={<GitPullRequest aria-hidden="true" />}
+      onClick={() => {
+        setSummaryPane(false)
+        showPullRequest(ws, pullRequest.url, false)
+      }}
+      value={<StateBadge state={shown} />}
+    >
+      <span className="min-w-0 truncate">
+        #{pullRequest.number} {pullRequest.title}
+      </span>
+    </Row>
+  )
+}
+
+/** The threads this one leads, those that need the person first; the finished ones wait behind View all. */
+function StartedThreadRows({ taskId }: { taskId: string }) {
+  useLanguage()
+  const ws = useWorkspace()
+  const summary = useMemo(() => threadSummary(taskId, ws.tasks, (entry) => entry.goalState), [taskId, ws.tasks])
+  const open = summary.threads.filter(({ group }) => group !== 'done').length
+  return (
+    <ShortList
+      icon={<Workflow aria-hidden="true" />}
+      shown={Math.min(open, SUMMARY_SHOWN)}
+      counts={summary.parts.map((part) => t(part.text, part.values)).join(' · ')}
+      rows={summary.threads.map(({ task, group }) => {
+        const status = threadStatus(task, false, task.goalState)
+        return (
+          <Row
+            key={task.id}
+            quiet={group === 'done' || group === 'idle'}
+            icon={
+              <span className="grid size-4 flex-none place-items-center">
+                <StatusGlyph status={group === 'done' ? 'done' : status ? statusKind(status) : 'idle'} />
+              </span>
+            }
+            title={task.title}
+            onClick={() => ws.openTask(task.id)}
+          >
+            <span className="min-w-0 truncate">{task.title}</span>
+          </Row>
+        )
+      })}
+    />
+  )
+}
+
+/** What the thread drew on, folded to its count. */
+function SourceRows({ taskId }: { taskId: string }) {
+  useLanguage()
+  const ws = useWorkspace()
+  const groups = useSourceGroups(taskId)
+  const capped = useMemo(() => capSources(groups ?? []), [groups])
+  const [open, setOpen] = useState(false)
+  if (!groups?.length) return null
+  const openAll = () => {
+    setSummaryPane(false)
+    openSources(ws, taskId)
+  }
+  return (
+    <>
+      <FoldRow icon={<Plug aria-hidden="true" />} open={open} onToggle={() => setOpen((shown) => !shown)}>
+        {t('Sources')} · {groups.length}
+      </FoldRow>
+      {open && (
+        <>
+          {capped.shown.map((group) => (
+            <Row
+              key={group.key}
+              quiet
+              icon={group.kind === 'skill' ? <Sparkles aria-hidden="true" /> : <Plug aria-hidden="true" />}
+              value={<span aria-label={t('{0} calls', { '0': group.count })}>{group.count}</span>}
+              onClick={openAll}
+            >
+              <span className="min-w-0 truncate">{group.kind === 'skill' ? t('Skills') : group.label}</span>
+            </Row>
+          ))}
+          {capped.hidden > 0 && (
+            <Row quiet icon={<span className="size-4 flex-none" aria-hidden="true" />} onClick={openAll}>
+              {t('View all')}
+            </Row>
+          )}
+          <Row
+            quiet
+            icon={<Plus aria-hidden="true" />}
+            onClick={() => {
+              setSummaryPane(false)
+              window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'connectors' } }))
+            }}
+          >
+            {t('Add a source')}
+          </Row>
+        </>
+      )}
+    </>
+  )
+}

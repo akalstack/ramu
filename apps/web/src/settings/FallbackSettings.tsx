@@ -1,18 +1,17 @@
 import { DragHandle } from '@/components/drag-handle'
-import { SettingsField, SettingTitleHosts, useSettingsInvoke } from './SettingsScope'
+import { SettingsField, SettingsScopeContext, SettingTitleHosts, useSettingsInvoke } from './SettingsScope'
 import { useSettingsField } from './settingsField'
 import { notifyError } from '../chat/Notifications'
 import { rowsNameLogins } from '@ramu/shared/settingsCompatibility'
 import {
   MAX_FALLBACKS,
-  ROW_LOGIN_PROBLEMS,
+  fallbackRowLine,
   isDuplicateRow,
   nextFallbackRow,
-  rowLoginProblem,
+  noFallbackText,
   withFreeLogin,
 } from '@ramu/shared/providers/fallbackRows'
-import { useLoginChoices } from '../models/AccountPicker'
-import { LoginBadge } from '../models/LoginBadge'
+import { LoginPicker } from '../models/LoginPicker'
 import { SettingsGroupTitle, SettingsRow, SettingsTitle } from '@/components/settings-row'
 import { limitChoiceOf, limitChoiceSwitches } from '@ramu/shared/chat/limitPolicy'
 import { isModelListed } from '@ramu/shared/providers/modelVisibility'
@@ -37,7 +36,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useState, type ComponentProps, type ReactNode } from 'react'
 import type {
   AdvisorPreferences,
   PullRequestReviewPreferences,
@@ -56,13 +55,17 @@ import { Combobox } from '@/components/combobox'
 import { useModelLimits } from './modelLimits'
 import { limitLines, usageTone, useAccountLogins, useAccountUsage, useUsage } from './Usage'
 import { usageLeftPercent } from '@ramu/shared/usage/presentation'
-import { defaultOrder } from '@ramu/shared/providers/routing'
+import { defaultOrder, fallbackRowStates, noFallbackOf, type FallbackRowState } from '@ramu/shared/providers/routing'
+import { resumeTime } from '../models/limitCopy'
+import { useHost } from '../workspace/HostProvider'
 
 const newId = () => crypto.randomUUID()
 
 function stepFor(model: AgentModel, previous?: FallbackStep | null): FallbackStep {
   return {
     id: previous?.id ?? newId(),
+    // Another provider's login is not this one's.
+    ...(previous?.accountId && previous.provider === model.provider ? { accountId: previous.accountId } : {}),
     provider: model.provider,
     model: model.id,
     effort: previous?.effort && model.efforts.includes(previous.effort) ? previous.effort : model.defaultEffort,
@@ -202,52 +205,39 @@ function SortableRow({
   )
 }
 
-/**
- * The login a row runs on, for a provider with several: left to Ramu, or one of them, with how much room it has. A login
- * another row already pairs with this model is greyed out, and one Ramu would pass over at a limit says why.
- */
-function RowAccount({
+/** Which login a step runs on. */
+function StepLogin({
   label,
-  chain,
   step,
-  disabled,
   onChange,
+  ...props
 }: {
   label: string
-  chain: FallbackStep[]
   step: FallbackStep
-  disabled?: boolean
   onChange: (step: FallbackStep) => void
-}) {
-  useLanguage()
-  const config = useAppSettings().preferences.providerBinaries
-  const choices = useLoginChoices({ provider: step.provider, model: step.model, accountId: step.accountId })
-  const logins = useAccountLogins(!!step.accountId)[step.provider]
-  const problem = rowLoginProblem(config, step.provider, step.accountId, logins?.[step.accountId ?? ''])
-  // One login leaves nothing to choose, unless the row still names one that is gone.
-  if (!choices && !step.accountId) return null
-  const { accountId: _account, ...unnamed } = step
-  const off = problem === 'off'
+} & Pick<ComponentProps<typeof LoginPicker>, 'taken' | 'disabled'>) {
+  const { accountId, ...unnamed } = step
   return (
-    <div className="flex flex-col gap-1 min-w-0 [&_.dropdown-trigger]:w-full [&_.dropdown-trigger]:min-w-0">
-      <Dropdown
-        label={label}
-        icon={choices && step.accountId && !off ? <LoginBadge badge={choices.badge(step.accountId)} size={14} /> : null}
-        value={step.accountId ?? ''}
-        disabled={disabled}
-        options={[
-          { value: '', label: t('Any login, chosen by Ramu'), disabled: isDuplicateRow(chain, unnamed) },
-          ...(choices?.order ?? []).map((id) => ({
-            value: id,
-            label: [choices!.name(id), choices!.line(id)].filter(Boolean).join(' · '),
-            disabled: isDuplicateRow(chain, { ...step, accountId: id }),
-          })),
-          ...(off && step.accountId ? [{ value: step.accountId, label: t('Unavailable login') }] : []),
-        ]}
-        onChange={(id) => onChange(id ? { ...step, accountId: id } : unnamed)}
-      />
-      {problem && <span className="text-caption text-need">{t(ROW_LOGIN_PROBLEMS[problem])}</span>}
-    </div>
+    <LoginPicker
+      {...props}
+      label={label}
+      provider={step.provider}
+      model={step.model}
+      accountId={accountId}
+      onChange={(id) => onChange(id ? { ...unnamed, accountId: id } : unnamed)}
+    />
+  )
+}
+
+/** What a row can do now. A login that is off or never taken says so under its picker, with what to do (`explained`). */
+function RowState({ row, explained }: { row: FallbackRowState | undefined; explained: boolean }) {
+  useLanguage()
+  if (!row || (explained && (row.state === 'subscription' || row.state === 'off'))) return null
+  const line = fallbackRowLine(row, row.state === 'limited' && row.until ? resumeTime(row.until) : null)
+  return (
+    <span className={`text-caption ${row.state === 'ready' ? 'text-muted-foreground' : 'text-need'}`} data-row-state="">
+      {t(line.text, line.values)}
+    </span>
   )
 }
 
@@ -259,7 +249,9 @@ function OrderEditor({
   onChange,
   onCopy,
   disabled,
+  switchAt,
 }: {
+  switchAt: SwitchThreshold
   title: string
   /** The setting this order is, so its title shows where it stands on each host. */
   setting: string
@@ -275,7 +267,24 @@ function OrderEditor({
   const field = useSettingsField()
   // A host from before rows named a login would drop the choice, so it is not offered there.
   const accounts = !field || rowsNameLogins(field.schema)
-  const readings = useAccountUsage(chain.some((step) => step.accountId))
+  const readings = useAccountUsage()
+  const logins = useAccountLogins()
+  const { id: hostId } = useHost()
+  const scope = useContext(SettingsScopeContext)
+  // Usage and logins are read from the window's own host, so rows edited on another one say nothing about theirs.
+  const states =
+    catalogs.length && (!scope || scope.primaryId === hostId)
+      ? fallbackRowStates(chain, {
+          usage: readings.length ? readings : usage,
+          logins,
+          configuration: config,
+          catalogs,
+          switchAt,
+        })
+      : null
+  // A login's kind is not known until the host has said.
+  const settled = Object.keys(logins).length > 0 || !chain.some((step) => step.accountId)
+  const none = states && settled && !disabled ? noFallbackOf(states) : null
   const replace = (next: FallbackStep) => {
     const free = withFreeLogin(chain, next, config)
     if (free) onChange(chain.map((entry) => (entry.id === free.id ? free : entry)))
@@ -324,7 +333,19 @@ function OrderEditor({
           </Button>
         )}
       </header>
-      {chain.length < 2 && (
+      {none && (
+        <div role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-need">
+          <span className="min-w-0 flex-1">
+            {t(noFallbackText(none))} {t('A thread at its limit waits for the reset.')}
+          </span>
+          {nextRow && (
+            <Button variant="secondary" size="xs" onClick={add}>
+              {t('Add a model')}
+            </Button>
+          )}
+        </div>
+      )}
+      {!none && chain.length < 2 && (
         <p className="muted text-muted-foreground small text-caption fallback-empty m-0">
           {t('Add at least two models. With one, the thread waits at the limit.')}
         </p>
@@ -344,14 +365,15 @@ function OrderEditor({
                   onChange={replace}
                 />
                 {accounts && (
-                  <RowAccount
-                    label={t('Model {0} account', { '0': index + 1 })}
-                    chain={chain}
+                  <StepLogin
+                    label={t('Model {0} login', { '0': index + 1 })}
                     step={step}
+                    taken={(accountId) => isDuplicateRow(chain, { ...step, accountId })}
                     disabled={disabled}
                     onChange={replace}
                   />
                 )}
+                <RowState row={states?.[index]} explained={accounts} />
               </div>
               <UsageHint
                 provider={step.provider}
@@ -459,6 +481,7 @@ export function FallbackSettings({
           setting="fallback.order"
           disabled={busy || off}
           chain={fallback.order ?? defaultOrder(catalogs)}
+          switchAt={fallback.switchAt}
           onChange={(order) => set({ order })}
         />
       </SettingsField>
@@ -546,12 +569,22 @@ export function AdvisorSettings({
             {t('Choose the model used for advice.')}
           </span>
         </span>
-        <StepPicker
-          label={t('Advisor')}
-          step={advisor.step}
-          disabled={busy || !advisor.enabled}
-          onChange={(step) => set({ step })}
-        />
+        <div className="flex min-w-0 max-w-[460px] flex-1 flex-col gap-1.5">
+          <StepPicker
+            label={t('Advisor')}
+            step={advisor.step}
+            disabled={busy || !advisor.enabled}
+            onChange={(step) => set({ step })}
+          />
+          {advisor.step && (
+            <StepLogin
+              label={t('{0} login', { '0': t('Advisor') })}
+              step={advisor.step}
+              disabled={busy || !advisor.enabled}
+              onChange={(step) => set({ step })}
+            />
+          )}
+        </div>
       </SettingsRow>
       {claude && (
         <p className="muted text-muted-foreground small text-caption advisor-claude-note">
@@ -609,12 +642,22 @@ export function PullRequestReviewSettings({
             {t('Empty uses a model from a second signed-in provider, else the thread’s own model.')}
           </span>
         </span>
-        <StepPicker
-          label={t('Review')}
-          step={review.step}
-          disabled={busy || !review.enabled}
-          onChange={(step) => set({ step })}
-        />
+        <div className="flex min-w-0 max-w-[460px] flex-1 flex-col gap-1.5">
+          <StepPicker
+            label={t('Review')}
+            step={review.step}
+            disabled={busy || !review.enabled}
+            onChange={(step) => set({ step })}
+          />
+          {review.step && (
+            <StepLogin
+              label={t('{0} login', { '0': t('Review') })}
+              step={review.step}
+              disabled={busy || !review.enabled}
+              onChange={(step) => set({ step })}
+            />
+          )}
+        </div>
       </SettingsRow>
     </div>
   )

@@ -2,6 +2,37 @@ import type { Task } from '../types/workspace'
 import { parentThreadId } from '../workThreads'
 import { startedCounts, startedGroup, startedSplit, type StartedGroup } from './startedThreads'
 import type { LifecycleGoal, LifecycleTask } from './threadLifecycle'
+import { derivedBranch } from './threadRowFact'
+
+/**
+ * What a thread's summary shows and in what order, the same for every device: what it is doing now, what came of it
+ * and what to do with that, then where it belongs. A row with nothing to say is left out, and so is a group without rows.
+ * What is live and may need a tap or a Stop (commands, servers) has its chip by the message box and is not repeated.
+ */
+export const SUMMARY_GROUPS = [
+  { name: 'Now', rows: ['agent', 'goal', 'progress', 'agents'] },
+  { name: 'Work', rows: ['changes', 'pull-request', 'commit', 'results'] },
+  { name: 'Context', rows: ['threads', 'origin', 'checkpoint', 'sources'] },
+] as const
+
+export type SummaryRowName = (typeof SUMMARY_GROUPS)[number]['rows'][number]
+
+/** How many results or started threads show before the rest wait behind View all. */
+export const SUMMARY_SHOWN = 3
+
+/**
+ * Whether the summary names the thread's branch: it has changes or a pull request, or the branch says something the
+ * title does not. An untouched thread on its default branch, or on the one Ramu named after it, has nothing to open.
+ */
+export const showsSummaryBranch = (thread: {
+  changed: boolean
+  pullRequest: boolean
+  branch?: string | null
+  title?: string
+}): boolean =>
+  thread.changed ||
+  thread.pullRequest ||
+  (!!thread.branch && !/^(main|master)$/.test(thread.branch) && !derivedBranch(thread.branch, thread.title))
 
 type SummaryTask = LifecycleTask &
   Pick<Task, 'id' | 'status' | 'startedFrom' | 'reportsTo' | 'pullRequest'> &
@@ -39,20 +70,22 @@ export interface SummaryPart {
 }
 
 /** What a thread's or chat's summary says about the threads it leads, for the desktop popover and the phone alike. */
-export interface ThreadSummary {
+export interface ThreadSummary<T = unknown> {
   /** Whether any of them asks the person, which marks the summary's button. */
   needsYou: boolean
   /** Counts in the order that matters, then open pull requests, then done: English catalog keys with their numbers. */
   parts: SummaryPart[]
-  /** How many of them there are, done ones included. */
-  total: number
+  /** All of them: those asking the person first, then at work, waiting, stopped and done. */
+  threads: { task: T; group: StartedGroup }[]
 }
+
+const SUMMARY_ORDER: Record<StartedGroup, number> = { 'needs-you': 0, working: 1, waiting: 2, idle: 3, done: 4 }
 
 export function threadSummary<T extends SummaryTask>(
   taskId: string,
   tasks: readonly T[],
   goalOf: (task: T) => LifecycleGoal | null | undefined = () => undefined,
-): ThreadSummary {
+): ThreadSummary<T> {
   const led = threadsOf(taskId, tasks).map((task) => ({ task, group: startedGroup(task, goalOf(task)) }))
   const unfinished = led.flatMap(({ group }) =>
     group === 'done' ? [] : [{ group: group as Exclude<StartedGroup, 'done'> }],
@@ -66,17 +99,6 @@ export function threadSummary<T extends SummaryTask>(
       ...pulls.map((number): SummaryPart => ({ text: '#{0} open', values: { '0': number } })),
       ...(done ? [{ text: '{0} done', values: { '0': done } }] : []),
     ],
-    total: led.length,
+    threads: led.sort((a, b) => SUMMARY_ORDER[a.group] - SUMMARY_ORDER[b.group]),
   }
-}
-
-/** A pull request's stage as the summary words it: an English catalog key. */
-export function pullRequestStage(pullRequest: { draft?: boolean; state: string }): string {
-  return pullRequest.draft
-    ? 'Draft'
-    : pullRequest.state === 'open'
-      ? 'Open'
-      : pullRequest.state === 'merged'
-        ? 'Merged'
-        : 'Closed'
 }

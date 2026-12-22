@@ -5,10 +5,25 @@
 // again.
 import { randomUUID } from 'node:crypto'
 import { existsSync, watch, type FSWatcher } from 'node:fs'
-import { cp, mkdir, rm } from 'node:fs/promises'
-import { join } from 'node:path'
-import { MIRROR_PROVIDERS } from '@ramu/shared/claudeCodePlugins'
-import type { McpConnectorConnection } from '@ramu/shared/mcp'
+import { cp, mkdir, readdir, rm } from 'node:fs/promises'
+import { isAbsolute, join } from 'node:path'
+import { MIRROR_PROVIDERS, claudeCodeCommand } from '@ramu/shared/claudeCodePlugins'
+import { pluginSkillSource, type PluginOrigin } from '@ramu/shared/pluginOrigin'
+import { isBuiltInConnector, type InstalledConnector } from '@ramu/shared/builtInConnectors'
+import type { McpConnectorConnection, McpScope } from '@ramu/shared/mcp'
+import { LOGINS_REMOVED, type McpUse } from '@ramu/shared/mcpUse'
+import {
+  activeProvidersOf,
+  addedProjects,
+  canInstallFor,
+  defaultPluginUse,
+  disabledProjectsOf,
+  pluginAppliesTo,
+  pluginUseOf,
+  pluginUseSchema,
+  tidyPluginUse,
+  type PluginUse,
+} from '@ramu/shared/pluginUse'
 import {
   categoryOf,
   entryFields,
@@ -19,7 +34,6 @@ import {
   mayAutoUpdate,
   needsExtraConfirm,
   permissionDiff,
-  pluginAppliesIn,
   pluginSignals,
   RAMU_INDEX_KEY,
   RAMU_PLUGIN_INDEX,
@@ -36,14 +50,20 @@ import {
   type RamuExtension,
 } from '@ramu/shared/plugins'
 import { skillFileText } from '@ramu/shared/skillBundle'
-import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
-import type { ManagedSkill } from '@ramu/shared/types'
+import type { AgentProvider, ManagedSkill } from '@ramu/shared/types'
 import type { PluginConnectorDefinition } from '../connectors/service'
 import type { ConnectorDefinition } from '../connectors/definition'
 import { skillMetadata } from '../memory/skillFiles'
 import { git } from '../workspace/git'
 import { PluginIndex, type IndexSnapshot } from './catalog'
-import { contentsPermissions, readOfficialSkills, readPluginFolder, skillScripts, type PluginContents } from './folder'
+import {
+  contentsPermissions,
+  programsIn,
+  readOfficialSkills,
+  readPluginFolder,
+  skillScripts,
+  type PluginContents,
+} from './folder'
 import { fetchGitSource, signerName, signingKey, verifyCommit } from './source'
 
 export const PLUGINS_STATE = 'plugins:v2'
@@ -53,8 +73,6 @@ const keepsFolder = (record: { source: { kind: string } }) =>
   record.source.kind === 'development' || record.source.kind === 'claude-code'
 /** The MCP account a plugin's own servers are saved under, by the plugin's id. */
 export const PLUGIN_ACCOUNT_PREFIX = 'ramu-plugin-'
-/** Where a plugin's skills say they came from. */
-export const pluginSkillSource = (name: string) => `ramu-plugin:${name}`
 
 const DAY = 24 * 60 * 60_000
 const REVIEW_TTL = 30 * 60_000
@@ -68,6 +86,8 @@ interface PluginRecord {
   trust: PluginTrust
   enabled: boolean
   disabledProjects: string[]
+  use?: PluginUse
+  disabledReason?: string
   autoUpdate: boolean
   source: {
     kind: 'index' | 'repository' | 'development' | 'claude-code'
@@ -80,6 +100,10 @@ interface PluginRecord {
     signedBy: string | null
     signingKey: string | null
   }
+  /** For `claude-code`: where it came from when it was added, for a login that no longer knows its marketplace. */
+  origin?: PluginOrigin
+  /** It was added without the second question, so one is still owed if its origin or contents stop allowing that. */
+  askedOnce?: boolean
   /** The installed copy, or the linked folder of a development plugin. */
   folder: string
   installedAt: number
@@ -106,6 +130,9 @@ interface Staged {
   trust: PluginTrust
   contents: PluginContents
   source: PluginRecord['source']
+  origin?: PluginOrigin
+  /** Every program it brings and all that starts its servers is on the permission screen. */
+  allShown?: boolean
   cleanup: () => Promise<void>
   expires: number
 }
@@ -123,6 +150,31 @@ function scriptsOf(contents: PluginContents): PluginReview['scripts'] {
   )
 }
 
+/** What a plugin's folder may hold beside a server that starts in it without changing what its command runs. */
+const INERT = /^(?:\.claude-plugin|\.mcp\.json|\.in_use|\.orphaned_at|skills|commands|agents|LICENSE.*|[\w.-]+\.md)$/
+
+/**
+ * Whether the permission screen shows every program a Claude Code plugin brings and all that starts its servers. A
+ * program outside its skills or too long to show is not on it. Neither is what a server started in the plugin's folder
+ * takes from there or from set variables, such as a script of its own, a `package.json` or `NODE_OPTIONS`.
+ */
+async function showsAll({ dir, ...contents }: PluginContents): Promise<boolean> {
+  const scripts = scriptsOf({ dir, ...contents })
+  if (scripts.some((script) => script.text === null) || (await programsIn(dir)) !== scripts.length) return false
+  const local = contents.mcpServers.filter((server) => server.type === 'stdio')
+  return (
+    !local.length ||
+    (!(await readdir(dir)).some((name) => !INERT.test(name)) &&
+      local.every(
+        (server) =>
+          !Object.keys(server.env).length &&
+          ![server.command, ...server.args].some((value) =>
+            value.split('=').some((part) => isAbsolute(part) || existsSync(join(dir, part))),
+          ),
+      ))
+  )
+}
+
 export interface PluginHost {
   /** Ramu's plugin folder: installed copies, index clones and staged downloads. */
   dir: string
@@ -135,7 +187,7 @@ export interface PluginHost {
     remove(id: string): Promise<void>
     setEnabled(id: string, enabled: boolean): unknown
     refreshDefinitions(): Promise<void>
-    list(): { id: string; name: string; label: string; skills: { id: string }[]; mcpConnections: { id: string }[] }[]
+    list(): Pick<InstalledConnector, 'id' | 'name' | 'label' | 'installedAt' | 'skills' | 'mcpConnections'>[]
   }
   skills: { list(): ManagedSkill[]; write(skill: ManagedSkill): void; remove(id: string): void }
   mcp: {
@@ -143,7 +195,10 @@ export interface PluginHost {
     save(input: Omit<McpConnectorConnection, 'id' | 'hostId' | 'revision'>, id?: string): McpConnectorConnection
     remove(id: string): Promise<void> | void
     setSecret(id: string, kind: 'header' | 'env', name: string, value: string): Promise<void>
+    setUse?(id: string, use: McpUse, options?: { keepGrantScope?: boolean }): McpConnectorConnection
+    revokeConnection?(id: string): void
   }
+  projects?(): readonly string[]
   changed(): void
   index?: { url: string; key: string }
   run?: typeof git
@@ -155,6 +210,8 @@ export class PluginService {
   private readonly watchers = new Map<string, FSWatcher>()
   private timer: NodeJS.Timeout | null = null
   private reachCache: Map<string, PluginRecord> | null = null
+  /** Removals under way, by plugin, so a second device asking waits for the first. */
+  private readonly removing = new Map<string, Promise<void>>()
 
   constructor(private readonly host: PluginHost) {
     this.index = new PluginIndex({
@@ -196,41 +253,88 @@ export class PluginService {
     return this.records().find((entry) => entry.name === name)
   }
 
+  private useOf(record: Pick<PluginRecord, 'use' | 'disabledProjects' | 'source'>): PluginUse {
+    return pluginUseOf({
+      use: record.use,
+      disabledProjects: record.disabledProjects,
+      claudeCodeId: record.source.kind === 'claude-code' ? (record.source.claudeId ?? 'mirror') : null,
+    })
+  }
+
+  private cleanUse(raw: PluginUse, isMirror: boolean): PluginUse {
+    const parsed = pluginUseSchema.parse(raw)
+    const tidied = tidyPluginUse({
+      ...parsed,
+      providers: isMirror ? parsed.providers.filter((provider) => provider !== 'claude-code') : parsed.providers,
+    })
+    return tidied
+  }
+
+  private scopeOf(use: PluginUse): McpScope {
+    return use.projects.all
+      ? { hostWide: true, projectIds: [] }
+      : { hostWide: false, projectIds: [...use.projects.ids] }
+  }
+
+  /**
+   * The connectors that go with a plugin: each whose definition only it has, and one of Ramu's own that it added. One of
+   * Ramu's own the person had before the plugin stays theirs, also where an older version counted it as the plugin's.
+   */
+  private connectorsOf(record: PluginRecord, connectors = this.host.connectors.list()) {
+    const names = record.extension.connectors.map((connector) => connector.name)
+    return connectors.filter((connector) =>
+      isBuiltInConnector(connector.name)
+        ? record.parts.connectors.includes(connector.id) && (connector.installedAt ?? Infinity) >= record.installedAt
+        : names.includes(connector.name) || record.parts.connectors.includes(connector.id),
+    )
+  }
+
   list(): InstalledPlugin[] {
     const connectors = this.host.connectors.list()
-    return this.records().map((record) => ({
-      id: record.id,
-      name: record.name,
-      description: record.description,
-      version: record.version,
-      author: record.author,
-      trust: record.trust,
-      enabled: record.enabled,
-      disabledProjects: record.disabledProjects,
-      autoUpdate: record.autoUpdate,
-      source: { location: record.source.location, commit: record.source.commit, signedBy: record.source.signedBy },
-      claudeCodeId: record.source.claudeId ?? null,
-      installedAt: record.installedAt,
-      updatedAt: record.updatedAt,
-      permissions: record.permissions,
-      parts: {
-        connectors: connectors
-          .filter((connector) => record.parts.connectors.includes(connector.id))
-          .map((connector) => ({ id: connector.id, name: connector.name, label: connector.label })),
-        skills: this.host.skills
-          .list()
-          .filter((skill) => record.parts.skills.includes(skill.id))
-          .map((skill) => ({ id: skill.id, name: skill.name })),
-        mcp: Object.entries(record.parts.mcp).map(([name, id]) => ({ id, name })),
-        routines: record.extension.routines.map((routine) => ({
-          id: `${record.name}/${routine.id}`,
-          name: routine.name,
-          description: routine.description,
-        })),
-        cli: record.extension.cli?.binaries[0] ?? null,
-      },
-      update: record.update,
-    }))
+    return this.records().map((record) => {
+      const use = this.useOf(record)
+      return {
+        id: record.id,
+        name: record.name,
+        description: record.description,
+        version: record.version,
+        author: record.author,
+        trust: record.trust,
+        enabled: record.enabled,
+        disabledProjects: disabledProjectsOf(use),
+        use,
+        useChoice: true as const,
+        ...(record.disabledReason ? { disabledReason: record.disabledReason } : {}),
+        autoUpdate: record.autoUpdate,
+        source: { location: record.source.location, commit: record.source.commit, signedBy: record.source.signedBy },
+        claudeCodeId: record.source.claudeId ?? null,
+        ...(record.origin ? { origin: record.origin } : {}),
+        installedAt: record.installedAt,
+        updatedAt: record.updatedAt,
+        permissions: record.permissions,
+        parts: {
+          connectors: this.connectorsOf(record, connectors).map((connector) => ({
+            id: connector.id,
+            name: connector.name,
+            label: connector.label,
+            skills: connector.skills.map((skill) => skill.name),
+            servers: connector.mcpConnections.map((server) => server.name),
+          })),
+          skills: this.host.skills
+            .list()
+            .filter((skill) => record.parts.skills.includes(skill.id))
+            .map((skill) => ({ id: skill.id, name: skill.name })),
+          mcp: Object.entries(record.parts.mcp).map(([name, id]) => ({ id, name })),
+          routines: record.extension.routines.map((routine) => ({
+            id: `${record.name}/${routine.id}`,
+            name: routine.name,
+            description: routine.description,
+          })),
+          cli: record.extension.cli?.binaries[0] ?? null,
+        },
+        update: record.update,
+      }
+    })
   }
 
   // ---- What other services read ----
@@ -265,11 +369,9 @@ export class PluginService {
       const map = new Map<string, PluginRecord>()
       const connectors = this.host.connectors.list()
       for (const record of this.records()) {
-        for (const part of [...Object.values(record.parts.mcp), ...record.parts.skills, ...record.parts.connectors])
-          map.set(part, record)
-        for (const connector of connectors.filter((entry) => record.parts.connectors.includes(entry.id)))
-          for (const part of [...connector.skills.map((s) => s.id), ...connector.mcpConnections.map((c) => c.id)])
-            map.set(part, record)
+        for (const part of [...Object.values(record.parts.mcp), ...record.parts.skills]) map.set(part, record)
+        for (const { id, skills, mcpConnections } of this.connectorsOf(record, connectors))
+          for (const part of [id, ...skills.map((s) => s.id), ...mcpConnections.map((c) => c.id)]) map.set(part, record)
       }
       this.reachCache = map
     }
@@ -277,30 +379,71 @@ export class PluginService {
   }
 
   /**
-   * Whether a part reaches a project: anything not from a plugin does, and a plugin's parts follow the plugin's
-   * per-project switch. MCP connections, connectors and skills are all looked up by their id.
+   * Whether a part reaches a project, provider and login: anything not from a plugin does, and a plugin's parts follow
+   * its `use` choice (or legacy `disabledProjects`). MCP connections, connectors and skills are all looked up by id.
    */
-  reaches(partId: string, projectId: string | null): boolean {
+  reaches(
+    partId: string,
+    projectId: string | null,
+    target?: { provider?: AgentProvider; accountId?: string },
+  ): boolean {
     const record = this.owner(partId)
-    return !record || pluginAppliesIn(record, projectId)
+    if (!record) return true
+    return pluginAppliesTo(
+      {
+        enabled: record.enabled,
+        disabledProjects: record.disabledProjects,
+        use: this.useOf(record),
+        claudeCodeId: record.source.kind === 'claude-code' ? (record.source.claudeId ?? 'mirror') : null,
+      },
+      { projectId, ...target },
+    )
   }
 
-  /** The CLIs of plugins that apply in a project. */
-  clis(projectId: string | null): { plugin: string; cli: PluginCli; connector: string | null }[] {
+  /** The CLIs of plugins that apply in a project (and for a provider/login when supplied). */
+  clis(
+    projectId: string | null,
+    target?: { provider?: AgentProvider; accountId?: string },
+  ): { plugin: string; cli: PluginCli; connector: string | null }[] {
     return this.records().flatMap((record) =>
-      record.extension.cli && pluginAppliesIn(record, projectId)
+      record.extension.cli &&
+      pluginAppliesTo(
+        {
+          enabled: record.enabled,
+          disabledProjects: record.disabledProjects,
+          use: this.useOf(record),
+          claudeCodeId: record.source.kind === 'claude-code' ? (record.source.claudeId ?? 'mirror') : null,
+        },
+        { projectId, ...target },
+      )
         ? [{ plugin: record.name, cli: record.extension.cli, connector: record.extension.cli.connector ?? null }]
         : [],
     )
   }
 
-  /** Routine templates of enabled plugins. */
-  routineTemplates(): { plugin: string; trust: PluginTrust; template: RamuExtension['routines'][number] }[] {
-    return this.records().flatMap((record) =>
-      record.enabled
-        ? record.extension.routines.map((template) => ({ plugin: record.name, trust: record.trust, template }))
-        : [],
-    )
+  /** Routine templates of enabled plugins (filtered by target when supplied). */
+  routineTemplates(target?: {
+    projectId?: string | null
+    provider?: AgentProvider
+    accountId?: string
+  }): { plugin: string; trust: PluginTrust; template: RamuExtension['routines'][number] }[] {
+    return this.records().flatMap((record) => {
+      if (!record.enabled) return []
+      if (
+        target &&
+        !pluginAppliesTo(
+          {
+            enabled: record.enabled,
+            disabledProjects: record.disabledProjects,
+            use: this.useOf(record),
+            claudeCodeId: record.source.kind === 'claude-code' ? (record.source.claudeId ?? 'mirror') : null,
+          },
+          { projectId: target.projectId ?? null, provider: target.provider, accountId: target.accountId },
+        )
+      )
+        return []
+      return record.extension.routines.map((template) => ({ plugin: record.name, trust: record.trust, template }))
+    })
   }
 
   // ---- The index ----
@@ -308,12 +451,13 @@ export class PluginService {
   /** Every plugin the index lists, as Browse shows it; read from the network at most hourly. */
   async listings(fresh = false): Promise<PluginListing[]> {
     const snapshot = await this.index.read({ fresh })
-    return snapshot.entries.map((entry) => this.listing(entry))
+    return snapshot.entries.map((entry) => this.listing(entry, snapshot))
   }
 
-  private listing(entry: IndexEntry): PluginListing {
+  private listing(entry: IndexEntry, snapshot: IndexSnapshot): PluginListing {
     const fields = entryFields(entry)
-    const author = entry.author?.name ?? null
+    const location = entryLocation(entry.source)
+    const author = entry.author?.name.trim() || null
     return {
       name: entry.name,
       description: entry.description,
@@ -326,13 +470,15 @@ export class PluginService {
       adds: fields.adds,
       refusal: entryRefusal(entry),
       installed: !!this.byName(entry.name),
+      commit: location.kind === 'index' ? snapshot.commit : location.commit,
     }
   }
 
   /** A listed plugin from the last index read, without fetching, for suggestion cards. */
   cachedListing(name: string): PluginListing | null {
-    const entry = this.index.cached()?.entries.find((candidate) => candidate.name === name)
-    return entry ? this.listing(entry) : null
+    const snapshot = this.index.cached()
+    const entry = snapshot?.entries.find((candidate) => candidate.name === name)
+    return snapshot && entry ? this.listing(entry, snapshot) : null
   }
 
   /** Plugins whose index entry matches the words, best first, for the agent's plugin_search. */
@@ -366,7 +512,7 @@ export class PluginService {
     if (!snapshot) return []
     const offered = new Set(this.state().offered?.[projectId] ?? [])
     const listings = snapshot.entries.map((entry) => ({
-      ...this.listing(entry),
+      ...this.listing(entry, snapshot),
       signals: entryFields(entry).signals,
     }))
     const found = pluginSignals(files, listings).filter(
@@ -479,8 +625,8 @@ export class PluginService {
       name: contents.manifest.name,
       description: contents.manifest.description,
       version: contents.manifest.version,
-      author: contents.manifest.author?.name ?? null,
-      license: contents.manifest.license ?? null,
+      author: contents.manifest.author?.name.trim() || null,
+      license: contents.manifest.license?.trim() || null,
       trust: staged.trust,
       source: {
         location: staged.source.location + (staged.source.path ? ` (${staged.source.path})` : ''),
@@ -498,13 +644,40 @@ export class PluginService {
               changelog: contents.changelog ? latestChanges(contents.changelog) : null,
             }
           : null,
-      extraConfirm: needsExtraConfirm(staged.trust) && (!installed || installed.trust !== staged.trust),
+      ...(staged.origin ? { origin: staged.origin } : {}),
+      extraConfirm:
+        needsExtraConfirm(staged.trust) && !this.confirmsOnce(staged) && !this.askedTwice(installed, staged),
       unused: contents.unused,
       scripts: scriptsOf(contents),
+      useChoice: true as const,
       ...(staged.source.kind === 'claude-code'
-        ? { claudeCode: { providers: [...MIRROR_PROVIDERS], claudeOnly: contents.claudeOnly } }
+        ? {
+            claudeCode: {
+              providers: [...MIRROR_PROVIDERS],
+              claudeOnly: contents.claudeOnly,
+              counts: { skills: contents.skills.length, mcp: contents.mcpServers.length },
+              ...(staged.source.claudeId
+                ? { commands: [claudeCodeCommand(['plugin', 'install', staged.source.claudeId])] }
+                : {}),
+            },
+          }
         : {}),
     }
+  }
+
+  /** Claude's official marketplace is a known publisher, so one confirmation does where the screen shows all it runs. */
+  private confirmsOnce(staged: Staged) {
+    return staged.origin?.kind === 'claude-official' && staged.allShown === true
+  }
+
+  /** The second question was already answered for this same plugin at this trust level. */
+  private askedTwice(installed: PluginRecord | undefined, staged: Staged) {
+    return (
+      !!installed &&
+      !installed.askedOnce &&
+      installed.trust === staged.trust &&
+      installed.source.claudeId === staged.source.claudeId
+    )
   }
 
   private stage(staged: Omit<Staged, 'id' | 'expires'>): PluginReview {
@@ -538,9 +711,18 @@ export class PluginService {
 
   /**
    * The permission screen for a plugin Claude Code installed in `folder`, to use on Ramu's other providers. The folder
-   * is read where it is; trust is always community, since nothing here vouches for who wrote it.
+   * is read where it is. Trust is always the lowest: `origin` only labels it, and never gives it more rights.
    */
-  async reviewClaudeCode(input: { id: string; name: string; folder: string }): Promise<PluginReview> {
+  async reviewClaudeCode(input: {
+    id: string
+    name: string
+    folder: string
+    /** As Claude Code recorded them, since a manifest often states no version. */
+    version?: string
+    commit?: string
+    /** Where its marketplace really is, read by the host. */
+    origin?: PluginOrigin
+  }): Promise<PluginReview> {
     const old = this.byName(input.name)
     if (old && old.source.kind !== 'claude-code')
       throw new Error(`${input.name} is already a Ramu plugin. Manage it from Installed plugins.`)
@@ -549,6 +731,7 @@ export class PluginService {
     const here = (value: string) => value.replaceAll('${CLAUDE_PLUGIN_ROOT}', input.folder)
     const contents: PluginContents = {
       ...read,
+      manifest: { ...read.manifest, version: input.version?.slice(0, 80) || read.manifest.version },
       mcpServers: read.mcpServers.map((server) =>
         server.type === 'stdio'
           ? { ...server, command: here(server.command), args: server.args.map(here), env: { ...server.env } }
@@ -565,12 +748,160 @@ export class PluginService {
         kind: 'claude-code',
         claudeId: input.id,
         location: input.folder,
+        commit: input.commit ?? null,
+        signedBy: null,
+        signingKey: null,
+      },
+      origin: input.origin,
+      allShown: await showsAll(contents),
+      cleanup: async () => {},
+    })
+  }
+
+  /**
+   * The permission screen for a Claude Code marketplace offer before installing it. Reads the offer's folder when it
+   * lives inside the marketplace checkout; otherwise returns a minimal review with the exact `claude plugin install`
+   * command so nothing runs before confirmation.
+   */
+  async reviewClaudeCodeOffer(input: {
+    id: string
+    name: string
+    folder: string | null
+    description: string
+    marketplace: string
+    installedAccounts: string[]
+  }): Promise<PluginReview> {
+    const command = claudeCodeCommand(['plugin', 'install', input.id])
+    if (input.folder) {
+      try {
+        const read = await readPluginFolder(input.folder, { name: input.name })
+        const here = (value: string) => value.replaceAll('${CLAUDE_PLUGIN_ROOT}', input.folder!)
+        const contents: PluginContents = {
+          ...read,
+          mcpServers: read.mcpServers.map((server) =>
+            server.type === 'stdio'
+              ? { ...server, command: here(server.command), args: server.args.map(here), env: { ...server.env } }
+              : { ...server, url: here(server.url) },
+          ),
+        }
+        const review = this.stage({
+          entry: null,
+          trust: 'community',
+          contents,
+          source: {
+            kind: 'claude-code',
+            claudeId: input.id,
+            location: input.folder,
+            commit: null,
+            signedBy: null,
+            signingKey: null,
+          },
+          cleanup: async () => {},
+        })
+        return {
+          ...review,
+          author: review.author ?? input.marketplace,
+          description: review.description || input.description,
+          claudeCode: {
+            providers: [...MIRROR_PROVIDERS],
+            claudeOnly: contents.claudeOnly,
+            commands: [command],
+            installedAccounts: input.installedAccounts,
+            offer: true,
+            counts: { skills: contents.skills.length, mcp: contents.mcpServers.length },
+          },
+        }
+      } catch {
+        // Fall through to metadata-only review so the person can still install via `claude plugin install`.
+      }
+    }
+    return {
+      id: `offer:${input.id}`,
+      name: input.name,
+      description: input.description,
+      version: '',
+      author: input.marketplace,
+      license: null,
+      trust: 'community',
+      source: { location: input.marketplace, commit: null, signedBy: null },
+      permissions: {
+        connectors: [],
+        skills: [],
+        mcpServers: [],
+        network: [],
+        commands: [],
+        cli: [],
+        secrets: [],
+        routines: [],
+      },
+      update: null,
+      extraConfirm: true,
+      unused: [],
+      scripts: [],
+      useChoice: true,
+      claudeCode: {
+        providers: [...MIRROR_PROVIDERS],
+        claudeOnly: [],
+        commands: [command],
+        installedAccounts: input.installedAccounts,
+        offer: true,
+        counts: { skills: 0, mcp: 0 },
+      },
+    }
+  }
+
+  /**
+   * Installs or updates the Ramu mirror of a Claude Code plugin for non-Claude providers. Claude Code itself is always
+   * excluded from the mirror so a Claude session never loads the plugin twice. Removes any existing mirror when no
+   * non-Claude providers (or no projects) remain chosen.
+   */
+  async upsertClaudeCodeMirror(input: {
+    claudeId: string
+    name: string
+    folder: string
+    use: PluginUse
+  }): Promise<InstalledPlugin | null> {
+    const old = this.records().find((entry) => entry.source.claudeId === input.claudeId) ?? this.byName(input.name)
+    if (old && old.source.kind !== 'claude-code')
+      throw new Error(`${input.name} is already a Ramu plugin. Manage it from Installed plugins.`)
+    const use = this.cleanUse(input.use, true)
+    const active = activeProvidersOf(use)
+    if (!active.length || (!use.projects.all && use.projects.ids.length === 0)) {
+      if (old) await this.uninstall(old.id)
+      return null
+    }
+    const read = await readPluginFolder(input.folder, { name: input.name })
+    const here = (value: string) => value.replaceAll('${CLAUDE_PLUGIN_ROOT}', input.folder)
+    const contents: PluginContents = {
+      ...read,
+      mcpServers: read.mcpServers.map((server) =>
+        server.type === 'stdio'
+          ? { ...server, command: here(server.command), args: server.args.map(here), env: { ...server.env } }
+          : { ...server, url: here(server.url) },
+      ),
+    }
+    if (!contents.skills.length && !contents.mcpServers.length) {
+      if (old) await this.uninstall(old.id)
+      return null
+    }
+    const before = old ? this.useOf(old) : undefined
+    const record = await this.write(
+      old,
+      contents,
+      input.folder,
+      'community',
+      {
+        kind: 'claude-code',
+        claudeId: input.claudeId,
+        location: input.folder,
         commit: null,
         signedBy: null,
         signingKey: null,
       },
-      cleanup: async () => {},
-    })
+      use,
+    )
+    if (old && before) this.applyGrantRules(record, before, use)
+    return this.list().find((entry) => entry.id === record.id) ?? null
   }
 
   /** The mirrored copy of a Claude Code plugin, if the person added it for other providers. */
@@ -589,15 +920,29 @@ export class PluginService {
    * Installs (or updates to) what a review showed. A community plugin needs `community` set, which the second
    * confirmation sets; nothing else installs it.
    */
-  async confirm(reviewId: string, options: { community?: boolean } = {}): Promise<InstalledPlugin> {
+  async confirm(reviewId: string, options: { community?: boolean; use?: PluginUse } = {}): Promise<InstalledPlugin> {
     const staged = this.staged.get(reviewId)
-    if (!staged || staged.expires < Date.now()) throw new Error('This review expired. Open it again.')
+    // A newer index takes the place of the clone an official plugin was reviewed from.
+    if (!staged || staged.expires < Date.now() || !existsSync(staged.contents.dir))
+      throw new Error('This review expired. Open it again.')
     const review = this.toReview(staged)
     if (review.extraConfirm && !options.community)
-      throw new Error('This is a community plugin nobody reviewed. Confirm that you want it before installing.')
+      throw new Error(
+        review.claudeCode
+          ? 'Nothing vouches for all this plugin runs. Confirm that you want it before adding it.'
+          : 'This is a community plugin nobody reviewed. Confirm that you want it before installing.',
+      )
+    const isMirror = staged.source.kind === 'claude-code'
+    const old = this.byName(review.name)
+    const chosenUse = options.use
+      ? this.cleanUse(options.use, isMirror)
+      : old
+        ? this.useOf(old)
+        : this.cleanUse(defaultPluginUse(), isMirror)
+    const allowed = canInstallFor(chosenUse)
+    if (!allowed.ok) throw new Error(allowed.reason)
     this.staged.delete(reviewId)
     try {
-      const old = this.byName(review.name)
       const folder = join(
         this.host.dir,
         'installed',
@@ -614,13 +959,17 @@ export class PluginService {
           filter: (path) => !/[/\\]\.git([/\\]|$)/.test(path),
         })
       }
+      const before = old ? this.useOf(old) : undefined
       const record = await this.write(
         old,
         staged.contents,
         inPlace ? staged.contents.dir : folder,
         staged.trust,
         staged.source,
+        chosenUse,
+        { origin: staged.origin, askedOnce: this.confirmsOnce(staged) && !this.askedTwice(old, staged) },
       )
+      if (old && before && options.use) this.applyGrantRules(record, before, chosenUse)
       if (old && old.folder !== record.folder && !keepsFolder(old))
         await rm(old.folder, { recursive: true, force: true }).catch(() => {})
       return this.list().find((entry) => entry.id === record.id)!
@@ -636,6 +985,8 @@ export class PluginService {
     folder: string,
     trust: PluginTrust,
     source: PluginRecord['source'],
+    chosenUse?: PluginUse,
+    asked: Pick<PluginRecord, 'origin' | 'askedOnce'> = {},
   ): Promise<PluginRecord> {
     const { manifest, extension } = contents
     const connectorSkillNames = new Set(extension.connectors.flatMap((connector) => connector.skills))
@@ -645,18 +996,28 @@ export class PluginService {
       )
       if (other) throw new Error(`The ${other.name} plugin already adds a connector named ${connector.name}.`)
     }
+    const isMirror = source.kind === 'claude-code'
+    const use = chosenUse
+      ? this.cleanUse(chosenUse, isMirror)
+      : old
+        ? this.useOf(old)
+        : this.cleanUse(defaultPluginUse(), isMirror)
     const now = Date.now()
     const record: PluginRecord = {
       id: old?.id ?? randomUUID(),
       name: manifest.name,
       description: manifest.description,
       version: manifest.version,
-      author: manifest.author?.name ?? null,
+      author: manifest.author?.name.trim() || null,
       trust,
       enabled: old?.enabled ?? true,
-      disabledProjects: old?.disabledProjects ?? [],
+      disabledProjects: disabledProjectsOf(use),
+      use,
+      ...(old?.disabledReason ? { disabledReason: old.disabledReason } : {}),
       autoUpdate: old?.autoUpdate ?? false,
       source,
+      ...(asked.origin ? { origin: asked.origin } : {}),
+      ...(asked.askedOnce ? { askedOnce: true } : {}),
       folder,
       installedAt: old?.installedAt ?? now,
       updatedAt: now,
@@ -692,13 +1053,45 @@ export class PluginService {
   private async writeConnectors(record: PluginRecord, old: PluginRecord | undefined) {
     await this.host.connectors.refreshDefinitions()
     const ids: string[] = []
+    const own = new Set([...(old ? this.connectorsOf(old) : []), ...this.connectorsOf(record)].map(({ id }) => id))
     for (const connector of record.extension.connectors) {
+      // The person's own connector of that name already does what the plugin needs, and stays theirs.
+      if (this.host.connectors.list().some((entry) => entry.name === connector.name && !own.has(entry.id))) continue
       const added = await this.host.connectors.add(connector.name)
       if (!record.enabled) this.host.connectors.setEnabled(added.id, false)
       ids.push(added.id)
     }
-    for (const id of old?.parts.connectors ?? []) if (!ids.includes(id)) await this.host.connectors.remove(id)
+    for (const id of own) if (!ids.includes(id)) await this.host.connectors.remove(id)
     record.parts.connectors = ids
+    const use = this.useOf(record)
+    const mcpUse: McpUse = {
+      providers: [...use.providers],
+      ...(use.logins ? { logins: use.logins } : {}),
+      scope: this.scopeOf(use),
+    }
+    for (const connector of this.host.connectors.list().filter((entry) => ids.includes(entry.id))) {
+      for (const skillRef of connector.skills) {
+        const skill = this.host.skills.list().find((entry) => entry.id === skillRef.id)
+        if (skill) this.host.skills.write({ ...skill, providers: [...use.providers], updatedAt: Date.now() })
+      }
+      for (const mcpRef of connector.mcpConnections) {
+        const connection = this.host.mcp.connections().find((entry) => entry.id === mcpRef.id)
+        if (!connection) continue
+        if (this.host.mcp.setUse) this.host.mcp.setUse(mcpRef.id, mcpUse, { keepGrantScope: true })
+        else {
+          const { id: _id, hostId: _hostId, revision: _revision, logins: _oldLogins, ...definition } = connection
+          this.host.mcp.save(
+            {
+              ...definition,
+              providers: mcpUse.providers,
+              ...(mcpUse.logins ? { logins: mcpUse.logins } : {}),
+              scope: mcpUse.scope,
+            },
+            mcpRef.id,
+          )
+        }
+      }
+    }
   }
 
   private writeSkills(record: PluginRecord, contents: PluginContents, connectorSkills: Set<string>) {
@@ -728,8 +1121,7 @@ export class PluginService {
         content: metadata.content,
         pinned: true,
         status: record.enabled ? 'active' : 'disabled',
-        // Claude Code runs a mirrored plugin's skills itself, so only the other providers get them.
-        ...(record.source.kind === 'claude-code' ? { providers: [...MIRROR_PROVIDERS] } : {}),
+        providers: [...this.useOf(record).providers],
         ...(plugin.readOnly ? { readOnly: true } : {}),
         revision: (old?.revision ?? 0) + 1,
         createdAt: old?.createdAt ?? now,
@@ -765,6 +1157,7 @@ export class PluginService {
     )
     const root = (value: string) => value.replaceAll('${CLAUDE_PLUGIN_ROOT}', record.folder)
     const literal = (value: string) => !/\$\{[A-Za-z_]/.test(value)
+    const use = this.useOf(record)
     const mcp: Record<string, string> = {}
     for (const server of contents.mcpServers) {
       const shown = taken.has(server.name) ? `${record.name}-${server.name}` : server.name
@@ -774,8 +1167,9 @@ export class PluginService {
           name: shown,
           serviceAccountId: `${PLUGIN_ACCOUNT_PREFIX}${record.id}`,
           enabled: record.enabled,
-          scope: { hostWide: true, projectIds: [] },
-          providers: record.source.kind === 'claude-code' ? [...MIRROR_PROVIDERS] : [...AGENT_PROVIDERS],
+          scope: this.scopeOf(use),
+          providers: [...use.providers],
+          ...(use.logins ? { logins: use.logins } : {}),
           transport:
             server.type === 'stdio'
               ? {
@@ -800,18 +1194,61 @@ export class PluginService {
     record.parts.mcp = mcp
   }
 
-  private async removeParts(record: PluginRecord) {
-    for (const id of record.parts.connectors) await this.host.connectors.remove(id).catch(() => {})
-    for (const id of record.parts.skills) this.host.skills.remove(id)
-    for (const id of Object.values(record.parts.mcp)) await Promise.resolve(this.host.mcp.remove(id)).catch(() => {})
+  /** Takes out the parts a plugin added and returns those that would not go. One already gone counts as removed. */
+  private async removeParts(record: PluginRecord): Promise<PluginRecord['parts']> {
+    const left: PluginRecord['parts'] = { connectors: [], skills: [], mcp: {} }
+    const attempt = async (name: string, remove: () => Promise<void> | void, keep: () => void) => {
+      try {
+        await remove()
+      } catch (error) {
+        console.error(`Removing ${name} of ${record.name}:`, error)
+        keep()
+      }
+    }
+    for (const { id, name } of this.connectorsOf(record))
+      await attempt(
+        name,
+        () => this.host.connectors.remove(id),
+        () => left.connectors.push(id),
+      )
+    for (const { id, name } of this.host.skills.list().filter((skill) => record.parts.skills.includes(skill.id)))
+      await attempt(
+        name,
+        () => this.host.skills.remove(id),
+        () => left.skills.push(id),
+      )
+    const servers = new Set(this.host.mcp.connections().map((connection) => connection.id))
+    for (const [name, id] of Object.entries(record.parts.mcp))
+      if (servers.has(id))
+        await attempt(
+          name,
+          () => this.host.mcp.remove(id),
+          () => void (left.mcp[name] = id),
+        )
+    return left
   }
 
-  /** Takes out every connector, skill, server and saved key the plugin added, and its files. */
-  async uninstall(id: string) {
+  /**
+   * Takes out every connector, skill, server and saved key the plugin added, and its files. When a part will not go,
+   * the plugin stays listed with what is left, so removing it again finishes.
+   */
+  uninstall(id: string): Promise<void> {
+    const started = this.removing.get(id)
+    if (started) return started
+    const run = this.remove(id).finally(() => this.removing.delete(id))
+    this.removing.set(id, run)
+    return run
+  }
+
+  private async remove(id: string) {
     const record = this.record(id)
     this.watchers.get(id)?.close()
     this.watchers.delete(id)
-    await this.removeParts(record)
+    const left = await this.removeParts(record)
+    if (left.connectors.length || left.skills.length || Object.keys(left.mcp).length) {
+      this.put({ ...record, parts: left })
+      throw new Error(`Some of ${record.name} could not be removed. Try again to remove the rest.`)
+    }
     this.save(this.records().filter((entry) => entry.id !== id))
     await this.host.connectors.refreshDefinitions().catch(() => {})
     if (!keepsFolder(record)) await rm(record.folder, { recursive: true, force: true }).catch(() => {})
@@ -820,7 +1257,9 @@ export class PluginService {
   /** Off keeps everything, but its connectors, skills and servers stop until it is on again. */
   setEnabled(id: string, enabled: boolean): InstalledPlugin {
     const record = this.record(id)
-    for (const connectorId of record.parts.connectors) this.host.connectors.setEnabled(connectorId, enabled)
+    if (enabled && activeProvidersOf(this.useOf(record)).length === 0)
+      throw new Error('Choose who uses this plugin before turning it on.')
+    for (const connector of this.connectorsOf(record)) this.host.connectors.setEnabled(connector.id, enabled)
     for (const skill of this.host.skills.list().filter((entry) => record.parts.skills.includes(entry.id)))
       this.host.skills.write({ ...skill, status: enabled ? 'active' : 'disabled', updatedAt: Date.now() })
     for (const connectionId of Object.values(record.parts.mcp)) {
@@ -829,17 +1268,159 @@ export class PluginService {
       const { id: _id, hostId: _hostId, revision: _revision, ...definition } = connection
       this.host.mcp.save({ ...definition, enabled }, connectionId)
     }
-    this.put({ ...record, enabled })
+    this.put({ ...record, enabled, ...(enabled ? { disabledReason: undefined } : {}) })
     return this.list().find((entry) => entry.id === id)!
+  }
+
+  /** Every MCP connection belonging to a plugin, both its own and those of its connectors. */
+  private mcpIdsOf(record: PluginRecord): string[] {
+    const connectorMcp = this.host.connectors
+      .list()
+      .filter((connector) => record.parts.connectors.includes(connector.id))
+      .flatMap((connector) => connector.mcpConnections.map((entry) => entry.id))
+    return [...new Set([...Object.values(record.parts.mcp), ...connectorMcp])]
+  }
+
+  /**
+   * Ensures adding a project never silently carries tool approvals over. Narrowed scopes keep their existing grant
+   * scopes; un-excluding a project from an "all projects" plugin revokes host-wide grants on its connections.
+   */
+  private applyGrantRules(record: PluginRecord, before: PluginUse, after: PluginUse) {
+    const newlyAdded = addedProjects(before, after, this.host.projects?.() ?? [])
+    if (!newlyAdded.length) return
+    if (before.projects.all && after.projects.all)
+      for (const connectionId of this.mcpIdsOf(record)) this.host.mcp.revokeConnection?.(connectionId)
+  }
+
+  /** Updates every skill and MCP connection owned by a plugin to match its `use` choice. */
+  private syncPartsUse(record: PluginRecord, before: PluginUse, after: PluginUse) {
+    for (const skill of this.host.skills.list().filter((entry) => record.parts.skills.includes(entry.id)))
+      this.host.skills.write({
+        ...skill,
+        providers: [...after.providers],
+        status: record.enabled ? 'active' : 'disabled',
+        updatedAt: Date.now(),
+      })
+    for (const connector of this.host.connectors.list().filter((entry) => record.parts.connectors.includes(entry.id))) {
+      for (const skillRef of connector.skills) {
+        const skill = this.host.skills.list().find((entry) => entry.id === skillRef.id)
+        if (skill)
+          this.host.skills.write({
+            ...skill,
+            providers: [...after.providers],
+            status: record.enabled ? 'active' : 'disabled',
+            updatedAt: Date.now(),
+          })
+      }
+    }
+    const mcpUse: McpUse = {
+      providers: [...after.providers],
+      ...(after.logins ? { logins: after.logins } : {}),
+      scope: this.scopeOf(after),
+    }
+    for (const connectionId of this.mcpIdsOf(record)) {
+      const connection = this.host.mcp.connections().find((entry) => entry.id === connectionId)
+      if (!connection) continue
+      if (this.host.mcp.setUse) this.host.mcp.setUse(connectionId, mcpUse, { keepGrantScope: true })
+      else {
+        const { id: _id, hostId: _hostId, revision: _revision, logins: _oldLogins, ...definition } = connection
+        this.host.mcp.save(
+          {
+            ...definition,
+            providers: mcpUse.providers,
+            ...(mcpUse.logins ? { logins: mcpUse.logins } : {}),
+            scope: mcpUse.scope,
+          },
+          connectionId,
+        )
+      }
+    }
+    this.applyGrantRules(record, before, after)
+  }
+
+  /** Changes which providers, logins and projects get an installed plugin. */
+  setUse(id: string, rawUse: PluginUse): InstalledPlugin {
+    const record = this.record(id)
+    const before = this.useOf(record)
+    const next = this.cleanUse(rawUse, record.source.kind === 'claude-code')
+    const allowed = canInstallFor(next)
+    if (!allowed.ok) throw new Error(allowed.reason)
+    const updated: PluginRecord = {
+      ...record,
+      use: next,
+      disabledProjects: disabledProjectsOf(next),
+      disabledReason: undefined,
+    }
+    this.put(updated)
+    this.syncPartsUse(updated, before, next)
+    return this.list().find((entry) => entry.id === id)!
+  }
+
+  /**
+   * Drops removed logins from every plugin's login choice. An empty list stays empty rather than silently widening to
+   * every login; a plugin left with nobody turns itself off with a clear reason.
+   */
+  keepLogins(known: (provider: AgentProvider) => readonly string[]): boolean {
+    let changed = false
+    const nextRecords = this.records().map((record) => {
+      const use = this.useOf(record)
+      if (!use.logins) return record
+      const entries = Object.entries(use.logins) as [AgentProvider, string[]][]
+      const nextLogins = Object.fromEntries(
+        entries.map(([provider, ids]) => [provider, ids.filter((accountId) => known(provider).includes(accountId))]),
+      ) as NonNullable<PluginUse['logins']>
+      if (!entries.some(([provider, ids]) => nextLogins[provider]!.length !== ids.length)) return record
+      changed = true
+      const nextUse: PluginUse = { ...use, logins: nextLogins }
+      const noneLeft = activeProvidersOf(nextUse).length === 0
+      const updated: PluginRecord = {
+        ...record,
+        use: nextUse,
+        enabled: noneLeft ? false : record.enabled,
+        ...(noneLeft ? { disabledReason: LOGINS_REMOVED } : {}),
+      }
+      if (noneLeft) {
+        for (const connectorId of updated.parts.connectors) this.host.connectors.setEnabled(connectorId, false)
+        const connectorSkillIds = this.host.connectors
+          .list()
+          .filter((entry) => updated.parts.connectors.includes(entry.id))
+          .flatMap((entry) => entry.skills.map((skill) => skill.id))
+        const allSkillIds = new Set([...updated.parts.skills, ...connectorSkillIds])
+        for (const skill of this.host.skills.list().filter((entry) => allSkillIds.has(entry.id)))
+          this.host.skills.write({ ...skill, status: 'disabled', updatedAt: Date.now() })
+        for (const connectionId of this.mcpIdsOf(updated)) {
+          const connection = this.host.mcp.connections().find((entry) => entry.id === connectionId)
+          if (!connection || !connection.enabled) continue
+          const { id: _id, hostId: _hostId, revision: _revision, ...definition } = connection
+          this.host.mcp.save({ ...definition, enabled: false }, connectionId)
+        }
+      }
+      return updated
+    })
+    if (changed) this.save(nextRecords)
+    return changed
   }
 
   /** Turns a plugin off or on again in one project; its parts stop reaching that project's threads. */
   setProjectEnabled(id: string, projectId: string, enabled: boolean): InstalledPlugin {
     const record = this.record(id)
-    const disabledProjects = enabled
-      ? record.disabledProjects.filter((project) => project !== projectId)
-      : [...new Set([...record.disabledProjects, projectId])]
-    this.put({ ...record, disabledProjects })
+    const before = this.useOf(record)
+    let nextProjects: PluginUse['projects']
+    if (before.projects.all) {
+      const excluded = enabled
+        ? (before.projects.excluded ?? []).filter((project) => project !== projectId)
+        : [...new Set([...(before.projects.excluded ?? []), projectId])]
+      nextProjects = excluded.length ? { all: true, excluded } : { all: true }
+    } else {
+      const ids = enabled
+        ? [...new Set([...before.projects.ids, projectId])]
+        : before.projects.ids.filter((project) => project !== projectId)
+      nextProjects = { all: false, ids }
+    }
+    const nextUse: PluginUse = { ...before, projects: nextProjects }
+    const updated: PluginRecord = { ...record, use: nextUse, disabledProjects: disabledProjectsOf(nextUse) }
+    this.put(updated)
+    this.syncPartsUse(updated, before, nextUse)
     return this.list().find((entry) => entry.id === id)!
   }
 

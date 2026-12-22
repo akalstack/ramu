@@ -1,3 +1,4 @@
+import { isUnknownMethodError } from './chat/bulkModelChange'
 import { parseForgeRemote } from './forgeRemote'
 import type { AgentEvent, AgentSettings, Project, ThreadOrigin } from './types'
 
@@ -17,7 +18,29 @@ export interface ContinuationRepo {
   pushed: boolean
 }
 
+/** A host as it names itself, the same on every device; a device's own id for it (`local`) means nothing elsewhere. */
+export interface ContinuationHost {
+  id: string
+  name: string
+}
+
+/** What stays on this host when one of its chats goes on on another. */
+export interface ChatLeftBehind {
+  /** The chat's own folder holds files. */
+  files: boolean
+  /** Threads it started that still work: they stay, keep working and keep reporting to this chat. */
+  threads: number
+  /** The names of the routines whose runs go into this chat. */
+  routines: string[]
+  /** The linked chat app the conversation is in, when it is one's. */
+  app?: string
+}
+
 export interface ContinuationPackage {
+  /** Absent from an older host. */
+  host?: ContinuationHost
+  /** Set for a chat, which has no repository and goes on as a chat. Absent from a host too old to send one. */
+  chat?: ChatLeftBehind
   title: string
   running: boolean
   /** The redacted transcript and request, bounded to what a thread start accepts. */
@@ -25,7 +48,8 @@ export interface ContinuationPackage {
   settings: AgentSettings
   queued: number
   repo: ContinuationRepo | null
-  problem: 'no-agent' | 'no-remote' | 'several-repositories' | null
+  /** `update-host` is what a device reads for a chat whose host is too old to send it. */
+  problem: 'no-agent' | 'no-remote' | 'several-repositories' | 'update-host' | null
   /** The Git author email the thread commits as here; hosts are compared by it, since identity names are per host. */
   gitEmail?: string | null
 }
@@ -48,6 +72,9 @@ export interface ContinuationStart {
   /** Files the person attached for the first message, already stored on the target host by `attachments.add`. */
   attachments?: string[]
 }
+
+/** A chat's start: it has no project and no branch. */
+export type ContinuationChatStart = Omit<ContinuationStart, 'projectId' | 'branch'>
 
 export interface ContinuedEvent {
   hostId: string
@@ -103,26 +130,31 @@ export function latestReply(events: readonly { event: AgentEvent }[]): string | 
   return null
 }
 
-export const broughtBack = (host: string, reply: string) =>
-  `Result from the continued thread on ${host}. It worked in its own checkout there:\n\n${reply}`
+export const broughtBack = (host: string, reply: string, chat = false) =>
+  chat
+    ? `Result from this chat as it went on on ${host}:\n\n${reply}`
+    : `Result from the continued thread on ${host}. It worked in its own checkout there:\n\n${reply}`
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
 
-/** Starts on the other host, then tells the original. A lost label leaves the started thread standing; it is retried. */
+/** Starts on the other host, a chat as a chat, then tells the original. A lost label leaves the started thread standing; it is retried. */
 export async function continueOnHost(
   invoke: Invoke,
-  target: { id: string; name: string },
-  start: ContinuationStart,
+  target: { id: string; name: string; host?: ContinuationHost },
+  start: ContinuationStart | ContinuationChatStart,
+  /** This device's own id for the original's host, which `start.from` names for every device. */
+  original = start.from.hostId,
 ): Promise<{ taskId: string }> {
-  const started = (await invoke(target.id, 'threads.continueHere', start)) as { taskId: string; error?: string }
+  const method = 'projectId' in start ? 'threads.continueHere' : 'threads.continueChatHere'
+  const started = (await invoke(target.id, method, start)) as { taskId: string; error?: string }
   if (!started.taskId) throw new Error(started.error ?? 'That host could not start the thread.')
   const event: ContinuedEvent = {
-    hostId: target.id,
-    host: target.name,
+    hostId: target.host?.id ?? target.id,
+    host: target.host?.name ?? target.name,
     taskId: started.taskId,
     title: start.from.title,
   }
-  const note = () => invoke(start.from.hostId, 'threads.noteContinued', start.from.taskId, event)
+  const note = () => invoke(original, 'threads.noteContinued', start.from.taskId, event)
   await note().catch(() => note().catch(() => {}))
   return started
 }
@@ -175,6 +207,8 @@ export function rankHosts<T extends HostChoice>(hosts: readonly T[], request: st
 export const CONTINUE_HOSTS = 4
 
 export interface TargetPlan {
+  /** Absent from an older host. */
+  host?: ContinuationHost
   match: ContinuationMatch | null
   /** That host's own default model, or the one the person picked from its models; that host checks it again. */
   settings: AgentSettings
@@ -183,17 +217,82 @@ export interface TargetPlan {
   gitEmail?: string | null
 }
 
-/** Reads the package once, then asks every target what it would do. A target that cannot answer says why. */
+/** Why a host cannot take a chat: its chats are turned off, or it is too old to take one. */
+export type ChatBlock = 'chats-off' | 'too-old'
+
+/** The words for each, with the host's name; phrases to translate. */
+export const CHAT_BLOCKS: Record<ChatBlock, string> = {
+  'chats-off':
+    'Unavailable: chats are turned off on {0}. Turn on Chat in Ramu there, under Settings → Chat apps, first.',
+  'too-old': 'Unavailable: {0} runs an older Ramu that cannot take a chat. Update Ramu there first.',
+}
+
+export interface TargetProblem {
+  error: string
+  blocked?: ChatBlock
+}
+
+async function prepareChatTarget(invoke: Invoke, id: string): Promise<TargetPlan | TargetProblem> {
+  try {
+    const plan = (await invoke(id, 'threads.prepareChat')) as Pick<TargetPlan, 'settings' | 'host'> & {
+      blocked?: 'chats-off'
+    }
+    return plan.blocked ? { error: plan.blocked, blocked: plan.blocked } : { match: null, parent: '', ...plan }
+  } catch (error) {
+    if (isUnknownMethodError(error)) return { error: 'too-old', blocked: 'too-old' }
+    throw error
+  }
+}
+
+/** What stays behind when a chat goes on elsewhere, one phrase to translate per line, the running threads first. */
+export function chatStays({ files, threads, routines, app }: ChatLeftBehind): {
+  text: string
+  values?: Record<string, string | number>
+}[] {
+  return [
+    ...(threads === 1
+      ? [{ text: '1 thread it started is still running. It keeps running here and reports to this chat.' }]
+      : threads
+        ? [
+            {
+              text: '{0} threads it started are still running. They keep running here and report to this chat.',
+              values: { 0: threads },
+            },
+          ]
+        : []),
+    ...(files ? [{ text: 'Files in this chat’s own folder stay here. Attach any the chat needs there.' }] : []),
+    ...(routines.length
+      ? [{ text: 'Routines that report to this chat stay here: {0}', values: { 0: routines.join(', ') } }]
+      : []),
+    ...(app
+      ? [
+          {
+            text: 'Messages from {0} keep coming to this chat. There it goes on as a chat in Ramu.',
+            values: { 0: app },
+          },
+        ]
+      : []),
+  ]
+}
+
+/**
+ * Reads the package once, then asks every target what it would do. A target that cannot answer says why. `chat` is what
+ * this device knows the conversation to be, so a host too old to send a chat is told apart from a project with no remote.
+ */
 export async function prepareTargets(
   invoke: Invoke,
   from: { hostId: string; taskId: string },
   targets: readonly string[],
+  chat = false,
 ) {
-  const pack = (await invoke(from.hostId, 'threads.continuationPackage', from.taskId)) as ContinuationPackage
+  const read = (await invoke(from.hostId, 'threads.continuationPackage', from.taskId)) as ContinuationPackage
+  const pack: ContinuationPackage =
+    chat && read.problem !== 'no-agent' ? { ...read, problem: read.chat ? null : 'update-host' } : read
   const plans = await Promise.all(
-    targets.map(async (id): Promise<[string, TargetPlan | { error: string }]> => {
-      if (!pack.repo) return [id, { match: null, settings: pack.settings, parent: '' }]
+    targets.map(async (id): Promise<[string, TargetPlan | TargetProblem]> => {
+      if (!pack.repo && !pack.chat) return [id, { match: null, settings: pack.settings, parent: '' }]
       try {
+        if (pack.chat) return [id, await prepareChatTarget(invoke, id)]
         return [id, (await invoke(id, 'threads.prepareContinuation', pack.repo)) as TargetPlan]
       } catch (error) {
         return [id, { error: error instanceof Error ? error.message : String(error) }]
@@ -215,30 +314,33 @@ export async function startTargets(
     attach?: (hostId: string) => Promise<string[]>
   },
 ): Promise<Record<string, string | null>> {
-  const repo = input.pack.repo
-  if (!repo) throw new Error('This thread has nothing another host can start from.')
+  const { repo, host } = input.pack
+  if (!repo && !input.pack.chat) throw new Error('This thread has nothing another host can start from.')
   const outcomes = await Promise.all(
     input.targets.map(async (target): Promise<[string, string | null]> => {
       try {
         const match = target.plan.match
         const existing = match && (match.by === 'remote' || target.useNamed) ? match.projectId : null
-        const projectId =
-          existing ?? (await cloneForContinuation(invoke, target.id, repo, target.plan.parent, target.cloneId)).id
+        const place = repo && {
+          projectId:
+            existing ?? (await cloneForContinuation(invoke, target.id, repo, target.plan.parent, target.cloneId)).id,
+          branch: repo.pushed ? repo.branch : '',
+        }
         // Attachments live on the host that runs the thread, so each target stores its own copy.
         const attachments = (await input.attach?.(target.id)) ?? []
         await continueOnHost(
           invoke,
-          { id: target.id, name: target.name },
+          { id: target.id, name: target.name, host: target.plan.host },
           {
             key: target.key,
-            from: input.from,
-            projectId,
-            branch: repo.pushed ? repo.branch : '',
+            from: { ...input.from, ...(host ? { hostId: host.id, hostName: host.name } : {}) },
+            ...place,
             prompt: input.pack.prompt,
             ...(input.note.trim() ? { note: input.note.trim() } : {}),
             settings: target.plan.settings,
             ...(attachments.length ? { attachments } : {}),
           },
+          input.from.hostId,
         )
         return [target.id, null]
       } catch (error) {

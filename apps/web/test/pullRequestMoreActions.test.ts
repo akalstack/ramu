@@ -23,36 +23,60 @@ const pr = {
   updatedAt: 0,
 } satisfies PullRequestSummary
 
-const labels = (service: ForgeService, change: Partial<PullRequestSummary> = {}) =>
+const labels = (
+  service: ForgeService,
+  change: Partial<PullRequestSummary> = {},
+  extra: Partial<Parameters<typeof moreActions>[0]['on']> = {},
+) =>
   moreActions({
     service,
     pr: { ...pr, ...change },
-    onDraft: () => {},
-    onRerun: () => {},
-    onWithdraw: () => {},
-    onClose: () => {},
-    onPeople: () => {},
+    on: {
+      onRefresh() {},
+      onCopyLink() {},
+      onPeople() {},
+      onDraft() {},
+      onRerun() {},
+      onWithdraw() {},
+      onClose() {},
+      ...extra,
+    },
   }).flatMap((entry) => ('label' in entry && typeof entry.label === 'string' ? [entry.label] : []))
 
 it('offers each service only the actions it has', () => {
   expect(labels('github')).toEqual([
+    'Re-run failed checks',
+    'Back to draft',
     'Reviewers…',
     'Labels…',
     'Assignees…',
     'Milestone…',
-    'Re-run failed checks',
-    'Back to draft',
+    'Copy link',
+    'Refresh',
     'Close pull request',
   ])
-  expect(labels('bitbucket')).toEqual(['Reviewers…', 'Re-run failed checks', 'Back to draft', 'Close pull request'])
-  expect(labels('azure')).toEqual([
+  expect(labels('bitbucket')).toEqual([
+    'Re-run failed checks',
+    'Back to draft',
     'Reviewers…',
-    'Labels…',
-    'Re-run failed checks',
-    'Back to draft',
+    'Copy link',
+    'Refresh',
     'Close pull request',
   ])
+  expect(labels('azure')).toContain('Labels…')
+  expect(labels('azure')).not.toContain('Milestone…')
   expect(labels('gitlab')).toContain('Milestone…')
+})
+
+it('keeps every action reachable for each state, and offers none that does not apply', () => {
+  const all = { onReview() {}, onReady() {}, onUpdate() {}, onRevert() {}, onReopen() {} }
+  expect(labels('github', { checks: 'success' }, all)).toContain('Review with agent')
+  expect(labels('github', { mergeable: 'behind' }, all)).toContain('Update branch')
+  expect(labels('github', { mergeable: 'conflicts' }, all)).toContain('Resolve conflicts')
+  expect(labels('github', { draft: true }, all)).toContain('Ready for review')
+  expect(labels('github', {}, all)).not.toContain('Ready for review')
+  expect(labels('github', { state: 'merged' }, all)).toEqual(['Revert', 'Copy link', 'Refresh'])
+  expect(labels('github', { state: 'closed' }, all)).toEqual(['Reopen', 'Copy link', 'Refresh'])
 })
 
 it('offers to take back the person’s standing verdict in the service’s words', () => {

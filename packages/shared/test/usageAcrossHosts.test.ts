@@ -2,11 +2,14 @@ import { expect, it } from 'vitest'
 import {
   chosenFirst,
   hostLine,
+  limitsFirst,
+  limitStanding,
   loginRows,
   loginsAcrossHosts,
   loginsWithRoom,
   peakOf,
   providerLoginRows,
+  usageWarning,
 } from '../src/usageAcrossHosts'
 import type { UsageReading } from '../src/types'
 
@@ -208,4 +211,59 @@ it('lists every plan with the chosen one first and marked, its provider leading'
     ['codex', false, ['default']],
   ])
   expect(read({ provider: 'cursor' })).toEqual(read(null))
+})
+
+const first = (readings: UsageReading[]) => peakOf({ readings })
+const login = (
+  standing: 'ok' | 'near' | 'reached' | null,
+  hostIds = ['a'],
+  provider: 'claude-code' | 'codex' = 'claude-code',
+) => ({
+  provider,
+  standing,
+  hostIds,
+})
+
+it('calls a login reached only at its limit, near before that, and nothing once the window has reset', () => {
+  const at = (usedPercent: number, extra: Partial<UsageReading> = {}) =>
+    limitStanding([{ ...reading(undefined, usedPercent, 1), ...extra }], first, 1000)
+  expect([at(69), at(70), at(95), at(100)]).toEqual(['ok', 'near', 'near', 'reached'])
+  expect(at(10, { status: 'limited' })).toBe('reached')
+  expect(at(100, { status: 'limited', resetsAt: 1001 })).toBe('reached')
+  expect(at(100, { status: 'limited', resetsAt: 1000 })).toBeNull()
+  expect(limitStanding([], first, 1000)).toBeNull()
+})
+
+it('warns in the warn tone while logins are close and the bad tone once one is at its limit', () => {
+  expect(usageWarning([login('ok'), login(null)])).toBeNull()
+  expect(usageWarning([login('near'), login('near'), login('ok')])).toMatchObject({ tone: 'warn', reached: 0, near: 2 })
+  expect(usageWarning([login('near'), login('reached')])).toMatchObject({ tone: 'bad', reached: 1, near: 1 })
+})
+
+it('says a provider has room only for another login of it on the same host whose usage is known', () => {
+  const room = (...logins: ReturnType<typeof login>[]) => usageWarning([login('reached'), ...logins])?.withRoom
+  expect(room(login('ok'))).toEqual(['claude-code'])
+  expect(room(login('near'), login('reached'))).toEqual(['claude-code'])
+  expect(room()).toEqual([])
+  expect(room(login('reached'), login(null))).toEqual([])
+  expect(room(login('ok', ['b']))).toEqual([])
+  expect(room(login('ok', ['a'], 'codex'))).toEqual([])
+  expect(usageWarning([login('near'), login('ok')])?.withRoom).toEqual([])
+})
+
+it('lists logins at their limit first, then close ones, leaving the rest in order', () => {
+  const sections = [
+    { provider: 'claude-code', rows: ['ok-1', 'near-1', 'ok-2'] },
+    { provider: 'codex', rows: ['ok-3', 'near-2', 'reached-1'] },
+    { provider: 'cursor', rows: ['unknown'] },
+  ]
+  const ordered = limitsFirst(sections, (row: string) => {
+    const kind = row.split('-')[0]
+    return kind === 'reached' || kind === 'near' || kind === 'ok' ? kind : null
+  })
+  expect(ordered.map((section) => section.rows)).toEqual([
+    ['reached-1', 'near-2', 'ok-3'],
+    ['near-1', 'ok-1', 'ok-2'],
+    ['unknown'],
+  ])
 })

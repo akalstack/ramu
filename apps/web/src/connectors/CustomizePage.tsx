@@ -1,5 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { usePanelRef } from 'react-resizable-panels'
+import { Row } from '@/components/list-row'
+import { PageHeader } from '@/components/page-header'
+import { PageTabs } from '@/components/page-tabs'
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { Blocks, BookOpen, Globe, Plug, type LucideIcon } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import { useHost, useHostConnection } from '../workspace/HostProvider'
@@ -7,7 +12,8 @@ import { useHostSelection } from '../workspace/HostSelection'
 import { HostUnreachable } from '../workspace/HostUnreachable'
 import { invokeUncachedOn } from '../ipc'
 import { useHostRuntime } from '../workspace/workspace'
-import { ListRow, SectionList, useSectionActive } from '../navigation/SectionLayout'
+import { readSize, useLayoutEpoch, writeSize } from '../workspace/panelLayout'
+import { useSectionActive } from '../navigation/SectionLayout'
 import { McpSection } from './McpSection'
 import { BuiltInConnectors } from './BuiltInConnectors'
 import { SkillsSection } from './SkillsSection'
@@ -28,6 +34,13 @@ const PAGES: { id: ToolSettingsSection; label: string; Icon: LucideIcon }[] = [
   { id: 'skills', label: 'Skills', Icon: BookOpen },
 ]
 const ALL: readonly ToolSettingsSection[] = PAGES.map((page) => page.id)
+/** Below this page width the sections are tabs above the content instead of a column beside it. */
+const NARROW_PAGE = 720
+/** The sections' column, in pixels: its width until the person drags it, and how far it goes. */
+const COLUMN_WIDTH = 240
+const COLUMN_RANGE = [200, 360] as const
+const COLUMN_WIDTH_KEY = 'customize-sections'
+
 /** The lists the counts are taken from. */
 const COUNTED = ['connectors.list', 'mcpConnectors.status', 'learning.get', 'plugins.installed'] as const
 
@@ -84,10 +97,28 @@ function useTabCounts(page: ToolSettingsSection) {
   })
 }
 
+/** Whether the page is too narrow for a column beside its content. A hidden page has no width and keeps its last answer. */
+function useNarrowPage() {
+  const root = useRef<HTMLDivElement>(null)
+  const [narrow, setNarrow] = useState(false)
+  useLayoutEffect(() => {
+    const page = root.current
+    if (!page) return
+    const measure = () => {
+      if (page.clientWidth > 0) setNarrow(page.clientWidth < NARROW_PAGE)
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(page)
+    measure()
+    return () => observer.disconnect()
+  }, [])
+  return { root, narrow }
+}
+
 /**
- * Customize: what agents reach beyond their own model. The list column holds Connectors, MCP servers and Skills with
- * each one's count; the center shows the chosen one under its title, with its search and Add actions, opening on
- * whatever a link asked for.
+ * Customize: what agents reach beyond their own model. Browse, Connectors, MCP servers and Skills stand in a column
+ * beside the content, or as tabs above it in a narrow page, each with its count. The content is the chosen one's, with
+ * its search and Add actions, opening on whatever a link asked for.
  */
 export function CustomizePage() {
   useLanguage()
@@ -112,57 +143,109 @@ export function CustomizePage() {
   const item = useMemo(() => (asked?.item ? { id: asked.item } : null), [asked])
   const add = useMemo(() => (asked?.addConnector ? { name: asked.addConnector } : null), [asked])
   const addServer = useMemo(() => (asked?.addServer ? { name: asked.addServer } : null), [asked])
+  const choose = (id: ToolSettingsSection) => {
+    taken()
+    setPage(id)
+  }
+  const { root, narrow } = useNarrowPage()
+  const column = usePanelRef()
+  // Settings → reset layout sizes puts the column back to its first width.
+  const epoch = useLayoutEpoch()
+  useEffect(() => column.current?.resize(readSize(COLUMN_WIDTH_KEY, COLUMN_WIDTH)), [epoch, column])
   return (
-    <>
-      <SectionList label={t('Customize')} title={t('Customize')}>
-        {PAGES.map(({ id, label, Icon }) => (
-          <ListRow
-            key={id}
-            icon={<Icon aria-hidden="true" />}
-            title={t(label)}
-            trailing={
-              counts[id] !== undefined && (
-                <span className="flex-none text-caption text-muted-foreground tabular-nums">{counts[id]}</span>
-              )
-            }
-            selected={page === id}
-            onClick={() => {
-              taken()
-              setPage(id)
+    <div ref={root} className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <PageHeader
+        title={
+          <h1 className="m-0 flex flex-none items-center gap-2 text-control font-semibold">
+            <Blocks size={16} className="text-muted-foreground" aria-hidden="true" />
+            {t('Customize')}
+          </h1>
+        }
+      />
+      {narrow && (
+        <div className="flex flex-none border-b border-(--line) px-6 py-2">
+          <PageTabs
+            label={t('Customize')}
+            value={page}
+            onChange={choose}
+            tabs={PAGES.map(({ id, label }) => ({ value: id, label: t(label), count: counts[id] }))}
+            className="max-w-full flex-initial flex-wrap"
+          />
+        </div>
+      )}
+      <ResizablePanelGroup
+        orientation="horizontal"
+        className="min-h-0 flex-1"
+        onLayoutChanged={(_layout, { isUserInteraction }) => {
+          const width = Math.round(column.current?.getSize().inPixels ?? 0)
+          if (isUserInteraction && width > 0) writeSize(COLUMN_WIDTH_KEY, width)
+        }}
+      >
+        {!narrow && (
+          <ResizablePanel
+            id="sections"
+            panelRef={column}
+            groupResizeBehavior="preserve-pixel-size"
+            minSize={COLUMN_RANGE[0]}
+            maxSize={COLUMN_RANGE[1]}
+            defaultSize={readSize(COLUMN_WIDTH_KEY, COLUMN_WIDTH)}
+          >
+            <nav aria-label={t('Customize')} className="flex h-full flex-col gap-1 overflow-y-auto px-3 pt-3 pb-3">
+              {PAGES.map(({ id, label, Icon }) => (
+                <Row
+                  key={id}
+                  lead={<Icon size={15} aria-hidden="true" />}
+                  title={t(label)}
+                  meta={counts[id]}
+                  selected={page === id}
+                  onClick={() => choose(id)}
+                />
+              ))}
+            </nav>
+          </ResizablePanel>
+        )}
+        {!narrow && (
+          <ResizableHandle
+            aria-label={t('Resize Customize sections')}
+            className="bg-(--line)"
+            onDoubleClick={() => {
+              column.current?.resize(COLUMN_WIDTH)
+              writeSize(COLUMN_WIDTH_KEY, COLUMN_WIDTH)
             }}
           />
-        ))}
-      </SectionList>
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="min-h-0 flex-1 overflow-y-auto scroll-fade-y">
-          <div className="@container mx-auto flex w-full max-w-[920px] min-w-0 flex-col px-8 pt-6 pb-10">
-            {down && (
-              <HostUnreachable
-                hostId={hostId}
-                message={t("{0} is not reachable, so Customize can't be shown.", { 0: connection.name })}
-                onChoose={(host) => select(host, { kind: 'host' })}
-              />
-            )}
-            {!down && <ChangeNotice page={page} />}
-            {!down && page === 'browse' && (
-              <BrowseSection plugin={asked?.plugin ?? null} onTaken={taken} onOpen={setPage} />
-            )}
-            {!down && page === 'connectors' && <BuiltInConnectors open={item} add={add} onTaken={taken} />}
-            {!down && page === 'mcp' && <McpSection open={item} add={addServer} onTaken={taken} />}
-            {!down && page === 'skills' && (
-              <>
-                <SkillsSection
-                  onOpenConnectors={() => setPage('connectors')}
-                  open={item}
-                  install={asked?.installSkill ?? null}
-                  onTaken={taken}
+        )}
+        {/* The same panel in both layouts, so resizing the window never loses the content's search, drafts or scroll. */}
+        <ResizablePanel id="content" minSize={320}>
+          <div className="h-full overflow-y-auto scroll-fade-y">
+            <div className="@container mx-auto flex w-full max-w-[920px] min-w-0 flex-col px-8 pt-6 pb-10">
+              {down && (
+                <HostUnreachable
+                  hostId={hostId}
+                  message={t("{0} is not reachable, so Customize can't be shown.", { 0: connection.name })}
+                  onChoose={(host) => select(host, { kind: 'host' })}
                 />
-                <ProviderFound kind="skills" />
-              </>
-            )}
+              )}
+              {!down && <ChangeNotice page={page} />}
+              {!down && page === 'browse' && (
+                <BrowseSection plugin={asked?.plugin ?? null} onTaken={taken} onOpen={setPage} />
+              )}
+              {!down && page === 'connectors' && <BuiltInConnectors open={item} add={add} onTaken={taken} />}
+              {!down && page === 'mcp' && <McpSection open={item} add={addServer} onTaken={taken} />}
+              {!down && page === 'skills' && (
+                <>
+                  <SkillsSection
+                    onOpenConnectors={() => setPage('connectors')}
+                    open={item}
+                    install={asked?.installSkill ?? null}
+                    onTaken={taken}
+                  />
+                  <ProviderFound kind="skills" />
+                </>
+              )}
+            </div>
           </div>
-        </div>
-      </div>
-    </>
+        </ResizablePanel>
+      </ResizablePanelGroup>
+    </div>
   )
 }

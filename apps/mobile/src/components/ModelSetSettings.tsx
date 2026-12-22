@@ -4,8 +4,8 @@ import { limitChoiceOf, limitChoiceSwitches } from '@ramu/shared/chat/limitPolic
 import { isGeneratedModelSet, recommendedSets } from '@ramu/shared/providers/modelDefaults'
 import { isModelListed } from '@ramu/shared/providers/modelVisibility'
 import { effortName, modelStepLabel, providerName } from '@ramu/shared/providers/providers'
-import { defaultOrder } from '@ramu/shared/providers/routing'
-import { ROW_LOGIN_PROBLEMS, isDuplicateRow, rowLoginProblem, withFreeLogin } from '@ramu/shared/providers/fallbackRows'
+import { defaultOrder, fallbackRowStates, noFallbackOf } from '@ramu/shared/providers/routing'
+import { fallbackRowLine, isDuplicateRow, noFallbackText, withFreeLogin } from '@ramu/shared/providers/fallbackRows'
 import { rowsNameLogins } from '@ramu/shared/settingsCompatibility'
 import type {
   AgentProvider,
@@ -13,6 +13,7 @@ import type {
   ModelPreferences,
   ProviderCatalog,
   ReasoningEffort,
+  SwitchThreshold,
 } from '@ramu/shared/types'
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Plus, RotateCcw, Trash2 } from '../icons'
 import { control, font, space, useTheme } from '../theme'
@@ -42,11 +43,13 @@ import {
 } from '../runtime/modelSets'
 import { useAccountLabel } from '../runtime/accountNames'
 import { useAccountLogins } from '../runtime/useAccountLogins'
-import { AccountRows } from './AccountRows'
+import { useAccountUsage } from '../runtime/useAccountUsage'
+import { resetTime } from './LimitMoves'
+import { LoginRows } from './LoginPicker'
 import { ChoiceRow, Hint, RowLabel } from './SettingRows'
 import { SettingHighlight } from './SettingHighlight'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { Card, Divider, IconButton, Row, SectionLabel, Sheet, T, TextField } from './ui'
+import { Button, Card, Divider, IconButton, Row, SectionLabel, Sheet, T, TextField } from './ui'
 
 type Host = ReturnType<typeof useHostSettings>
 type Step = Pick<FallbackStep, 'provider' | 'model' | 'effort' | 'serviceTier'>
@@ -109,20 +112,31 @@ function FallbackOrder({
   const accounts = rowsNameLogins(
     host.state.status === 'ready' ? host.state.settings.find((s) => s.path === 'fallback.order')?.schema : undefined,
   )
-  const named = [...new Set(chain.flatMap((entry) => (entry.accountId ? [entry.provider] : [])))]
-  const logins = useAccountLogins([computerId], named.length > 0)[computerId] ?? {}
+  const logins = useAccountLogins([computerId])[computerId] ?? {}
+  const usage = useAccountUsage(computerId)
   const label = useAccountLabel(computerId, 'picker')
-  const problemOf = (entry: FallbackStep) =>
-    rowLoginProblem(config, entry.provider, entry.accountId, logins[entry.provider]?.[entry.accountId ?? ''])
-  const detailOf = (entry: FallbackStep) => {
-    const problem = problemOf(entry)
+  // The checks a switch makes at a limit, on what the computer last said of its logins and usage.
+  const states = catalogs.length
+    ? fallbackRowStates(chain, {
+        usage,
+        logins,
+        configuration: config,
+        catalogs,
+        switchAt: (host.read('fallback.switchAt') as SwitchThreshold | undefined) ?? null,
+      })
+    : null
+  // A login's kind is not known until the computer has said.
+  const settled = Object.keys(logins).length > 0 || !chain.some((entry) => entry.accountId)
+  const none = states && settled && !disabled ? noFallbackOf(states) : null
+  const detailOf = (entry: FallbackStep, index: number) => {
+    const row = states?.[index]
     const login =
-      entry.accountId && problem !== 'off'
+      entry.accountId && row?.state !== 'off'
         ? label(entry.provider, entry.accountId, logins[entry.provider]?.[entry.accountId])
         : null
     // The row has one line, so it says only that it is skipped; its sheet says why.
-    const skipped = problem === 'off' ? say('Login off, skipped') : problem ? say('Skipped at a limit') : null
-    return [providerName(entry.provider), login, skipped].filter(Boolean).join(' · ')
+    const line = row && fallbackRowLine(row, row.state === 'limited' && row.until ? resetTime(row.until) : null)
+    return [providerName(entry.provider), login, line && say(line.text, line.values)].filter(Boolean).join(' · ')
   }
   const replace = (next: FallbackStep) => {
     const free = withFreeLogin(chain, next, config)
@@ -130,6 +144,9 @@ function FallbackOrder({
     else Alert.alert(say('Model'), say('This model is already listed with every login.'))
   }
   const added = nextFallback(chain, models, 'next', config)
+  const add = () => {
+    if (added) save([...chain, { ...added, id: correlationId() }])
+  }
   return (
     <SettingHighlight title="Fallback order">
       <SectionLabel>{say('Fallback order')}</SectionLabel>
@@ -138,6 +155,14 @@ function FallbackOrder({
           'Put your best model first. Threads use the highest model with room, move down when it runs out, and move back up once a higher one has room again.',
         )}
       </Hint>
+      {none ? (
+        <View style={{ paddingHorizontal: space.l, paddingTop: space.s, gap: space.s, alignItems: 'flex-start' }}>
+          <T size={font.caption} tone="need">
+            {`${say(noFallbackText(none))} ${say('A thread at its limit waits for the reset.')}`}
+          </T>
+          {added ? <Button kind="secondary" size="sm" title={say('Add a model')} onPress={add} /> : null}
+        </View>
+      ) : null}
       <Card style={{ marginHorizontal: space.l, marginTop: space.s }}>
         {chain.map((entry, index) => (
           <View key={entry.id}>
@@ -146,7 +171,7 @@ function FallbackOrder({
               index={index}
               count={chain.length}
               label={modelStepLabel(entry, catalogs)}
-              detail={detailOf(entry)}
+              detail={detailOf(entry, index)}
               disabled={disabled}
               labels={{
                 open: say('Model {0}', { 0: index + 1 }),
@@ -170,12 +195,10 @@ function FallbackOrder({
               : undefined
           }
           disabled={disabled || !added}
-          onPress={() => {
-            if (added) save([...chain, { ...added, id: correlationId() }])
-          }}
+          onPress={add}
         />
       </Card>
-      {chain.length < 2 ? (
+      {!none && chain.length < 2 ? (
         <Hint>{say('Add at least two models. With one, the thread waits at the limit.')}</Hint>
       ) : null}
       <Sheet
@@ -194,21 +217,17 @@ function FallbackOrder({
             }
           >
             {accounts ? (
-              <AccountRows
+              <LoginRows
                 computerId={computerId}
                 provider={step.provider}
                 model={step.model}
                 accountId={step.accountId}
-                onPick={(accountId) => replace({ ...step, accountId })}
-                fallbackRow={{
-                  onAutomatic: () => {
-                    const { accountId: _account, ...unnamed } = step
-                    replace(unnamed)
-                  },
-                  taken: (accountId) => isDuplicateRow(chain, { ...step, accountId }),
-                  footer: problemOf(step) ? say(ROW_LOGIN_PROBLEMS[problemOf(step)!]) : undefined,
-                  disabled,
+                onChange={(accountId) => {
+                  const { accountId: _account, ...unnamed } = step
+                  replace(accountId ? { ...unnamed, accountId } : unnamed)
                 }}
+                taken={(accountId) => isDuplicateRow(chain, { ...step, accountId })}
+                disabled={disabled}
               />
             ) : null}
           </StepChoices>
@@ -340,6 +359,7 @@ function ModelSets({
             key={set.id}
             value={value}
             setId={set.id}
+            computerId={host.computerId}
             catalogs={catalogs}
             models={models}
             locked={locked}
@@ -356,6 +376,7 @@ function ModelSets({
 function SetEditor({
   value,
   setId,
+  computerId,
   catalogs,
   models,
   locked,
@@ -364,6 +385,7 @@ function SetEditor({
 }: {
   value: ModelPreferences
   setId: string
+  computerId: string
   catalogs: ProviderCatalog[]
   models: PickedModel[]
   locked: boolean
@@ -377,6 +399,14 @@ function SetEditor({
   const [name, setName] = useFollowing(set.name)
   const [editing, setEditing] = useState<string | null>(null)
   const step = set.steps.find((entry) => entry.id === editing)
+  const replaceStep = (next: (typeof set.steps)[number]) =>
+    save(
+      withSetSteps(
+        value,
+        setId,
+        set.steps.map((entry) => (entry.id === next.id ? next : entry)),
+      ),
+    )
   const rename = () => {
     const next = renameModelSet(value, setId, name)
     if (next && name.trim() !== set.name) save(next)
@@ -395,16 +425,20 @@ function SetEditor({
           step={step}
           catalogs={catalogs}
           models={models}
-          onChange={(model, effort) =>
-            save(
-              withSetSteps(
-                value,
-                setId,
-                set.steps.map((entry) => (entry.id === step.id ? setStepFor(model, step, catalogs, effort) : entry)),
-              ),
-            )
-          }
-        />
+          onChange={(model, effort) => replaceStep(setStepFor(model, step, catalogs, effort))}
+        >
+          <LoginRows
+            computerId={computerId}
+            provider={step.provider}
+            model={step.model}
+            accountId={step.accountId}
+            onChange={(accountId) => {
+              const { accountId: _account, ...unnamed } = step
+              replaceStep(accountId ? { ...unnamed, accountId } : unnamed)
+            }}
+            disabled={locked}
+          />
+        </StepChoices>
       </>
     )
   if (automatic)

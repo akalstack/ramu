@@ -59,7 +59,7 @@ The desktop and phone apps encrypt their connection to the host's own key, insid
 
 See [Headless server](guide/remote-hosts.md) for running a host.
 
-**Continue on another host** is a person's action from an owner device; viewers and paired hosts can't call it. The redacted conversation leaves the host and can quote code; the checkout's files don't. The target host uses its own default model and access when it lacks the chosen ones.
+**Continue on another host** is a person's action from an owner device; viewers, paired hosts and agents can't call it, for a thread or a chat. The redacted conversation leaves the host and can quote code; the checkout's files don't. The target host uses its own default model and access when it lacks the chosen ones.
 
 Any process running as your OS user can reach the host's local socket with owner access. `ramu thread` commands are trusted like you: labelled with `--as` and defaulting to **Allow edits**, but not a security boundary. `ramu -p`, `ramu mcp serve` and `ramu acp` use the same socket and default to Allow edits.
 
@@ -95,10 +95,18 @@ One table in `packages/shared/src/autonomy.ts` decides, for every Ramu tool, whe
 | **Ask** | Messages and comments to people, including reviewers and every write on someone else's pull request; merges; public publishing; deleting remote or lasting data (`routine_delete`, `skill_remove`, comment deletes); computer use of the person's apps (outside Full access, and always for helper threads); sign-ins, `sudo`, secrets; any call with `force`. |
 
 - **Handlers still check.** A tier only decides whether the provider's card is needed. `storage_free` removes only measured items inside Ramu's folders and asks before touching unsaved work; production deploys and background commands ask outside Full access; the browser asks before sign-ins and downloads; skill installs show their files first.
+- **Only Ramu's own server gets this.** The table, and Auto's trust in Ramu's tools, apply to the servers Ramu registered for the thread (`ramu`, and `shared_mcp` for connectors), never to a name (`apps/server/src/agent/ownServers.ts`). Claude Code reports which server serves a tool and where it was defined; Codex names the server exactly. OpenCode and Antigravity give only a tool name, so a call asks when another loaded server's name also fits it. Cursor has no approvals to answer. Ramu never adds a configured server called `ramu`, `shared_mcp` or either followed by `_` to a thread, and **Customize** says why; a provider may still load one from its own configuration, where it asks like any other server. Claude's `built_in` mark on a server grants nothing in Ramu.
 - **Per project,** a group can be set to ask, or lose its Undo. What always asks can't be loosened (`cleanOverrides`), and only the person can change it.
 - **Undo activity** is kept on the host (200 entries) under **Done by agents lately**.
 - **Orchestrators** never answer the **Ask** tier for the person.
 - **Loop guard:** threads can start threads four levels deep. `apps/server/src/background/loopGuard.ts` refuses only a runaway: more than 32 starts or 40 messages from one thread or paired host in 10 minutes, or the same brief or message a third time within an hour.
+
+## MCP servers
+
+- **Importing copies names and addresses, never values.** `connectors/mcp/declared.ts` reads the servers in agents' own files, masks anything that could be a key before it leaves the host, and names the headers and variables a server needs. An address or command that seems to hold a key can't be imported. The person enters the values, which go to the credential store and are never shown again. The original files are only read.
+- **The host enforces who uses a server.** `connectors/mcp/policy.ts` checks the agent, the login and the place each time a session's servers are built and again on every tool call, for threads, routines and helpers of every provider. A login that wasn't chosen doesn't see the server. Removing a login never widens the choice: a server left with nobody turns off.
+- **Approvals don't spread.** Importing a server approves nothing. A login added to one gets its tools on **Ask**, whatever another login may run without asking.
+- **Not covered:** a server in an agent's own settings is loaded by that agent, outside Ramu's choice and approval cards, and a repository's `.mcp.json` reaches every agent working there until it is imported. The server's details name the agents this is true for.
 
 ## Outward actions
 

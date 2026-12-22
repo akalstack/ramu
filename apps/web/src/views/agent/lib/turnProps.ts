@@ -1,7 +1,7 @@
 import type { ChatBlock as Block } from '@ramu/shared/chat/chatFolding'
 import type { AgentEvent, ChatGoal } from '@ramu/shared/types'
 import type { TranscriptContext, Turn } from '../types'
-import { blockIndex, movedOn } from './blocks'
+import { blockIndex, movedOn, newestSettings } from './blocks'
 import { isLiveText } from './liveText'
 
 /** What a transcript turn is drawn from. */
@@ -41,7 +41,11 @@ const OWN_ENTRIES: Partial<{
   blocks: (turn, a, b) =>
     ownBlocks(turn).every((block) => {
       const at = blockIndex(block, a)
-      return at === blockIndex(block, b) && movedOn(at, a) === movedOn(at, b)
+      return (
+        at === blockIndex(block, b) &&
+        movedOn(at, a) === movedOn(at, b) &&
+        newestSettings(at, a) === newestSettings(at, b)
+      )
     }),
   results: (turn, a, b) => callsOf(turn).every((tool) => a.get(tool.toolUseId) === b.get(tool.toolUseId)),
   toolApprovals: (turn, a, b) => callsOf(turn).every((tool) => a?.get(tool.toolUseId) === b?.get(tool.toolUseId)),

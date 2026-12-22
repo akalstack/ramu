@@ -11,8 +11,18 @@ import { invoke as invokeOwn } from '../../../ipc'
 import { focusComposer } from '../../../composer/ComposerInput'
 import { t as translate, useLanguage } from '../../../i18n'
 import { Button } from '@/components/desktop-button'
-import { ArrowLeft, Bot, History, MessageSquareOff, Square, SquareTerminal, WifiOff, X, type LucideIcon } from '@/icons'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ArrowLeft,
+  Bot,
+  ExternalLink,
+  History,
+  MessageSquareOff,
+  Square,
+  SquareTerminal,
+  WifiOff,
+  type LucideIcon,
+} from '@/icons'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { AgentEvent, AgentQuestion, AgentTask } from '@ramu/shared/types'
 import type { GoalChange } from '@ramu/shared/chat/goalHistory'
 import {
@@ -34,7 +44,9 @@ import type { ToolResult, TranscriptContext } from '../types'
 import { matchedApprovalsOf, toBlocks } from '../lib/blocks'
 import { resolutionsOf } from '../lib/derive'
 import { toTurns } from '../lib/turns'
-import { HelperIcon, RoleTag, TaskStatusIcon, taskMeta } from './TaskStatus'
+import { RoleTag, TaskStatusIcon, taskMeta } from './TaskStatus'
+import { ProviderIcon } from '../../../models/ProviderIcon'
+import { ThreadProvider } from '../lib/threadAgents'
 import { ActivityText } from '../../../chat/ActivityText'
 import { cn } from 'cn'
 import { AgentRoster } from './AgentRoster'
@@ -45,7 +57,6 @@ import {
   PANEL_BODY_CLASS,
   PANEL_HEADER_CLASS,
   PANEL_TITLE_CLASS,
-  SIDE_PANEL_CLASS,
 } from '../styles'
 import { TranscriptList } from './TranscriptList'
 import type { TranscriptRow } from '../lib/transcriptRows'
@@ -104,16 +115,20 @@ function HelperNotice({ task, onOpenMain }: { task: AgentTask; onOpenMain: () =>
   )
 }
 
-/** One sub-agent's own conversation beside the chat, or the list of all of them. */
+/** One sub-agent's own conversation inside the Agents tab, or the list of all of them. */
 export function AgentTaskPanel({
   tasks,
   openId,
+  dedicated = false,
+  backLabel,
   events,
   results,
   cwd,
   live,
   taskId,
   onSelect,
+  onBack,
+  onOpenNewTab,
   onClose,
   onStop,
   readOnly = false,
@@ -122,12 +137,18 @@ export function AgentTaskPanel({
 }: {
   tasks: AgentTask[]
   openId: string
+  /** True when this agent has its own dedicated tab rather than sharing the thread's Agents tab. */
+  dedicated?: boolean
+  /** Accessible label and tooltip for the back button. */
+  backLabel?: string
   events: AgentEvent[]
   results: Map<string, ToolResult>
   cwd: string
   live: boolean
   taskId?: string
-  onSelect: (id: string | null) => void
+  onSelect: (id: string | null, fromAgent?: string) => void
+  onBack?: () => void
+  onOpenNewTab?: (agentId: string) => void
   onClose: () => void
   readOnly?: boolean
   onStop: (task: AgentTask) => void
@@ -137,22 +158,18 @@ export function AgentTaskPanel({
 }) {
   useLanguage()
   const { offline } = useHostConnection()
+  const threadProvider = useContext(ThreadProvider)
   const task = openId === '*' ? undefined : tasks.find((entry) => entry.agentId === openId)
   const { draft, setDraft, putBack } = usePanelDraft(`agent:${sessionId}:${openId}`)
   const [pending, setPending] = useState<PendingTaskMessage[]>([])
   const sending = useRef(false)
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented) onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
   const actions = task ? helperActions(task, !offline) : { canStop: false, canMessage: false }
   const status = task ? effectiveStatus(task, live) : 'stopped'
   const running = status === 'running' && live
   const working = !offline && !!task && helperActive(task)
   const meta = task ? taskMeta(task, status) : ''
+  const provider = task?.provider ?? threadProvider
+  const resolvedBackLabel = backLabel ?? translate('All agents')
   // Its own output and what you sent it through the main agent, read as a thread: its task opens it as your message
   // would, and its end closes the turn, so it is drawn by the thread's own turns.
   const thread = useMemo(
@@ -212,7 +229,8 @@ export function AgentTaskPanel({
       latestReport: undefined,
       hasSourceSeq: false,
       onBackground: undefined,
-      onOpenAgent: onSelect,
+      onOpenAgent: (id) => onSelect(id, task?.agentId),
+      onOpenAgentInNewTab: onOpenNewTab,
       readOnly,
       onStopTask: onStop,
       onOpenQuestion: nothing,
@@ -232,6 +250,8 @@ export function AgentTaskPanel({
       offline,
       status,
       onSelect,
+      onOpenNewTab,
+      task?.agentId,
       readOnly,
       onStop,
     ],
@@ -286,13 +306,12 @@ export function AgentTaskPanel({
           : []),
       ]
   const panel = useRef<HTMLElement>(null)
-  // Back to the thread, in its own message box: the nearest one around this panel once the panel has gone.
+  // Back to the thread's own message box inside the same pane.
   const openMain = () => {
-    let around = panel.current?.parentElement ?? null
+    const pane = panel.current?.closest('.task-pane') ?? (typeof document === 'undefined' ? null : document)
     onClose()
     requestAnimationFrame(() => {
-      while (around && !around.querySelector('[data-composer-input]')) around = around.parentElement
-      focusComposer(around)
+      focusComposer(pane?.querySelector<HTMLElement>('.main-chat') ?? null)
     })
   }
   const send = async () => {
@@ -312,51 +331,58 @@ export function AgentTaskPanel({
       sending.current = false
     }
   }
+  const missingDedicated = dedicated && openId !== '*' && !task
   return (
-    <aside
+    <section
       ref={panel}
-      className={SIDE_PANEL_CLASS}
+      className="agents-tab flex flex-1 min-h-0 min-w-0 flex-col overflow-hidden bg-surface"
       aria-label={task ? translate('Agent {0}', { '0': task.name }) : translate('Agents')}
     >
-      <header className={cn(PANEL_HEADER_CLASS, task && 'min-h-14 gap-2.5 py-2')}>
-        {task && tasks.length > 1 && (
+      <header className={cn(PANEL_HEADER_CLASS, 'border-b border-(--line)', task ? 'min-h-14 gap-2 py-2' : 'min-h-10')}>
+        {task && (tasks.length > 1 || onBack) && (
           <Button
             variant="ghost"
             size="icon-xs"
             className={ICON_BUTTON_CLASS}
-            aria-label={translate('All agents')}
-            onClick={() => onSelect('*')}
+            aria-label={resolvedBackLabel}
+            title={resolvedBackLabel}
+            onClick={() => (onBack ? onBack() : onSelect('*'))}
           >
             <ArrowLeft size={14} />
           </Button>
         )}
         {task ? (
-          <>
-            <HelperIcon task={task} />
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="flex min-w-0 items-center gap-2">
-                <span className={PANEL_TITLE_CLASS} title={task.name}>
-                  {task.name}
-                </span>
-                <RoleTag task={task} />
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="flex min-w-0 items-center gap-2">
+              <span className={PANEL_TITLE_CLASS} title={task.name}>
+                {task.name}
               </span>
-              <span className="flex min-w-0 items-center gap-1 text-caption text-muted-foreground">
-                <TaskStatusIcon status={status} active={working} />
-                <ActivityText active={status === 'running' && working} className="flex-none">
-                  {offline ? `${translate('Last known')} · ` : ''}
-                  {translate(helperStatusLabel(task))}
-                </ActivityText>
-                {meta && (
-                  <span className="min-w-0 truncate" title={meta}>
-                    · {meta}
-                  </span>
-                )}
-              </span>
+              <RoleTag task={task} />
             </span>
-          </>
+            <span className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
+              <TaskStatusIcon status={status} active={working} />
+              <ActivityText active={status === 'running' && working} className="flex-none">
+                {offline ? `${translate('Last known')} · ` : ''}
+                {translate(helperStatusLabel(task))}
+              </ActivityText>
+              {(provider || meta) && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  {provider && task.taskType !== 'local_bash' && (
+                    <ProviderIcon provider={provider} size={12} className="flex-none" />
+                  )}
+                  {meta && (
+                    <span className="min-w-0 truncate" title={meta}>
+                      {meta}
+                    </span>
+                  )}
+                </>
+              )}
+            </span>
+          </span>
         ) : (
           <>
-            <Bot size={15} />
+            <Bot size={15} className="flex-none text-muted-foreground" aria-hidden="true" />
             <span className={PANEL_TITLE_CLASS}>{translate('Agents')}</span>
             <span className="grow flex-1 min-w-0 text-left" />
           </>
@@ -367,26 +393,44 @@ export function AgentTaskPanel({
             {translate('Stop')}
           </Button>
         )}
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className={ICON_BUTTON_CLASS}
-          aria-label={translate('Close')}
-          title={translate('Close (Esc)')}
-          onClick={onClose}
-        >
-          <X size={14} />
-        </Button>
+        {task && !dedicated && onOpenNewTab && (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className={ICON_BUTTON_CLASS}
+            aria-label={translate('Open in new tab')}
+            title={translate('Open in new tab')}
+            onClick={() => onOpenNewTab(task.agentId)}
+          >
+            <ExternalLink size={13} />
+          </Button>
+        )}
       </header>
       {!task ? (
         <div className={`${PANEL_BODY_CLASS} agent-panel-list gap-0.5 pt-2`}>
-          <AgentRoster
-            tasks={tasks}
-            live={live}
-            onOpen={(entry) => onSelect(entry.agentId)}
-            onStop={onStop}
-            readOnly={readOnly}
-          />
+          {missingDedicated && (
+            <p className="m-0 px-1.5 pb-2 text-caption text-muted-foreground" role="status">
+              {translate('This agent is no longer in this thread.')}
+            </p>
+          )}
+          {tasks.length > 0 ? (
+            <AgentRoster
+              tasks={tasks}
+              live={live}
+              onOpen={(entry) => onSelect(entry.agentId)}
+              onOpenNewTab={onOpenNewTab ? (entry) => onOpenNewTab(entry.agentId) : undefined}
+              onStop={onStop}
+              readOnly={readOnly}
+            />
+          ) : (
+            <div className="flex flex-1 flex-col items-center justify-center gap-1 px-6 py-16 text-center">
+              <Bot size={20} className="text-muted-foreground" aria-hidden="true" />
+              <p className="m-0 mt-1 text-control">{translate('No agents yet')}</p>
+              <p className="m-0 max-w-[300px] text-caption text-muted-foreground">
+                {translate('Sub-agents and helpers started by this thread appear here.')}
+              </p>
+            </div>
+          )}
         </div>
       ) : (
         <>
@@ -427,6 +471,6 @@ export function AgentTaskPanel({
           )}
         </>
       )}
-    </aside>
+    </section>
   )
 }

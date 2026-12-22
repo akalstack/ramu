@@ -955,15 +955,43 @@ export interface RamuMethods extends ArtifactMethods {
   'claudePlugins.run'(action: import('./claudeCodePlugins').ClaudeCodeAction): { command: string; output: string }
   /** The permission screen for using a Claude Code plugin on Ramu's other providers; `plugins.confirm` adds it. */
   'claudePlugins.review'(id: string): import('./plugins').PluginReview
+  /** The permission screen for a Claude Code marketplace offer before installing it. */
+  'claudePlugins.reviewOffer'(id: string): import('./plugins').PluginReview
+  /** Installs a Claude Code plugin on chosen Claude logins and mirrors it for chosen other providers. */
+  'claudePlugins.install'(input: {
+    id: string
+    use: import('./pluginUse').PluginUse
+    community?: boolean
+    accounts?: string[]
+  }): import('./claudeCodePlugins').ClaudeCodeBatchResult
+  /** Updates which Claude logins, other providers and projects get a Claude Code plugin. */
+  'claudePlugins.setUse'(input: {
+    id: string
+    use: import('./pluginUse').PluginUse
+    community?: boolean
+    claudeAccounts?: string[]
+  }): import('./claudeCodePlugins').ClaudeCodeBatchResult
+  /** Removes a Claude Code plugin from all (or specified) Claude logins and removes its mirror. */
+  'claudePlugins.uninstall'(input: {
+    id: string
+    accounts?: string[]
+  }): import('./claudeCodePlugins').ClaudeCodeBatchResult
   /** Turns a Claude Code plugin on or off everywhere: Claude Code's own setting and Ramu's copy for other providers. */
   'claudePlugins.setEnabled'(id: string, enabled: boolean): void
+  /** Removes a plugin from Claude Code's login on the host and Ramu's copy from the other providers. */
+  'claudePlugins.remove'(id: string): void
   /** Fetches and checks a listed plugin and returns its permission screen; nothing is installed yet. */
   'plugins.review'(name: string): import('./plugins').PluginReview
   /** The permission screen for an installed plugin's waiting update: what it changes and its changelog. */
   'plugins.reviewUpdate'(id: string): import('./plugins').PluginReview
   'plugins.cancel'(reviewId: string): void
   /** Installs what a review showed; a community plugin needs `community`, set by its second confirmation. */
-  'plugins.confirm'(reviewId: string, options?: { community?: boolean }): import('./plugins').InstalledPlugin
+  'plugins.confirm'(
+    reviewId: string,
+    options?: { community?: boolean; use?: import('./pluginUse').PluginUse },
+  ): import('./plugins').InstalledPlugin
+  /** Changes which providers, logins and projects get an installed plugin. */
+  'plugins.setUse'(id: string, use: import('./pluginUse').PluginUse): import('./plugins').InstalledPlugin
   /** Takes out every connector, skill, server and key the plugin added. */
   'plugins.uninstall'(id: string): void
   /** Off keeps the plugin, but its connectors, skills and servers stop until it is on again. */
@@ -1392,11 +1420,20 @@ export interface RamuMethods extends ArtifactMethods {
    * where a clone would go.
    */
   'threads.prepareContinuation'(repo: Pick<import('./continuation').ContinuationRepo, 'remoteUrl' | 'repoName'>): {
+    host?: import('./continuation').ContinuationHost
     match: import('./continuation').ContinuationMatch | null
     settings: AgentSettings
     parent: string
   }
   'threads.continueHere'(start: import('./continuation').ContinuationStart): StartedThread
+  /** The model and access a chat continued here would run with, and why this host cannot take it when it cannot. */
+  'threads.prepareChat'(): {
+    settings: AgentSettings
+    blocked?: 'chats-off'
+    host?: import('./continuation').ContinuationHost
+  }
+  /** Starts a chat a person sent here from another host, listed under Chats. */
+  'threads.continueChatHere'(start: import('./continuation').ContinuationChatStart): StartedThread
   /** Where another host clones a project from: its one repository's remote. Null without one or with several. */
   'projects.cloneSource'(projectId: string): { remoteUrl: string; repoName: string } | null
   /** Continue in a new worktree: a linked thread on a new branch with this conversation and the uncommitted changes. */
@@ -1701,6 +1738,8 @@ export interface RamuMethods extends ArtifactMethods {
   ): McpConnectorConnection
   /** Where a server is used (every thread, projects, chat apps and who may use it there); its tool choices stay. */
   'mcpConnectors.setScope'(connectionId: string, scope: McpScope): McpConnectorConnection
+  /** Who uses a server and where, in one step: its agents, their logins and its place. No approval moves to another login. */
+  'mcpConnectors.setUse'(connectionId: string, use: import('./mcpUse').McpUse): McpConnectorConnection
   'mcpConnectors.account'(account: McpConnectorProviderAccount): void
   /** Drops a provider account from shared approvals; its provider login is untouched. */
   'mcpConnectors.removeAccount'(provider: McpConnectorProviderAccount['provider'], accountId: string): void
@@ -1741,9 +1780,19 @@ export interface RamuMethods extends ArtifactMethods {
   'mcpConnectors.splitForIdentity'(connectionId: string, identityId: string): McpConnectorConnection
   'mcpConnectors.remove'(connectionId: string): Promise<void>
   'mcpConnectors.checkCredentialStore'(): Promise<'available' | 'unavailable' | 'not-checked'>
-  /** Copy a declared server's non-secret definition into MCP connector for one project. Connects nothing. */
+  /** The servers declared in the person's own files and in every project, by address, with what each still needs. */
+  'mcpConnectors.found'(): import('./mcpUse').FoundMcpServers
+  /** Stops giving a server from before importing existed to every agent, in every project. Its own agents keep it. */
+  'mcpConnectors.stopSharing'(key: string): void
+  /** Drops an imported server's reminder that a header or variable still needs a value. */
+  'mcpConnectors.dismissNeed'(connectionId: string, name: string): void
+  /**
+   * Copy a declared server's non-secret definition into MCP connector, for who and where `use` says. Connects nothing.
+   * The other two forms are from older apps and import for one project.
+   */
   'mcpConnectors.import'(
     ...args:
+      | [key: string, use: import('./mcpUse').McpUse]
       | [projectId: string, key: string]
       | [key: string, projectId: string, providers: McpConnectorProviderAccount['provider'][]]
   ): McpConnectorConnection

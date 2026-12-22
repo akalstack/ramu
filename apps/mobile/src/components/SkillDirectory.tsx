@@ -2,6 +2,7 @@ import { Spinner } from './Spinner'
 import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import type { DirectorySkill, ManagedSkill, SkillInstallPreview } from '@ramu/shared/types'
+import { installsText } from '@ramu/shared/pluginOrigin'
 import { useSay } from '../i18n'
 import { directoryRows, directorySearch, messageOf } from '../runtime/customize'
 import { useStore } from '../runtime/store'
@@ -72,8 +73,6 @@ export function SkillDirectory({
       .finally(() => setBusy(null))
   }
   const rows = directoryRows(results, popular, have)
-  const installs = (count: number) =>
-    say('{0} installs', { 0: new Intl.NumberFormat(undefined, { notation: 'compact' }).format(count) })
   return (
     <View>
       <SectionLabel>{results ? say('On skills.sh') : say('Popular on skills.sh')}</SectionLabel>
@@ -94,7 +93,10 @@ export function SkillDirectory({
           <View key={entry.id}>
             {index ? <Divider inset={space.l} /> : null}
             <Row style={{ paddingVertical: space.m }}>
-              <RowLabel title={entry.name} help={`${entry.source} · ${installs(entry.installs)}`} />
+              <RowLabel
+                title={entry.name}
+                help={[entry.source, installsText(say, entry.installs)].filter(Boolean).join(' · ')}
+              />
               {writable ? (
                 <RowAction label={busy === entry.id ? say('Reading…') : say('Install')} onPress={() => stage(entry)} />
               ) : null}

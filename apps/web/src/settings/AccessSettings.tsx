@@ -49,7 +49,7 @@ export function ProviderFallbackSettings({
   busy: boolean
 }) {
   return (
-    <div className={`${SETTINGS_FORM_CLASS} mt-8`}>
+    <div className={`${SETTINGS_FORM_CLASS} mt-8`} data-found-section="">
       <SettingsGroupTitle>{t('Provider fallback')}</SettingsGroupTitle>
       <LimitChoiceRow draft={draft} onChange={onChange} busy={busy} />
       <FallbackSettings value={draft} onChange={onChange} busy={busy} />

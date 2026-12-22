@@ -12,7 +12,7 @@ import type {
 } from '@ramu/shared/types'
 import { forgeProblemText, problemOf } from '@ramu/shared/forgeScopes'
 import { pullRequestStage } from '@ramu/shared/pullRequests'
-import { pullRequestStageBadge, pullRequestStateOf } from '@ramu/shared/pullRequestState'
+import { pullRequestStageBadge, pullRequestStatusOf } from '@ramu/shared/pullRequestState'
 import { control, font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
@@ -21,7 +21,7 @@ import { Button, Card, Sheet, T } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { CreatePullRequest } from './CreatePullRequest'
 import { WatchSwitches } from './WatchSwitches'
-import { ChecksLine, PullRequestGlyph, StateBadge, StateBadges } from './PullRequestParts'
+import { ChecksLine, PullRequestGlyph, StateBadge } from './PullRequestParts'
 import { pullRequestCopy } from '../runtime/pullRequestCopy'
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -204,10 +204,10 @@ export function CurrentPullRequest({
         },
     { draftsReady },
   )
-  // The same state its list row and detail show where the service's own list read it; the thread's own read of the
+  // The same status its list row and detail show where the service's own list read it; the thread's own read of the
   // pull request is all there is before that.
-  const state = summary?.url === pr.url ? pullRequestStateOf(summary, { draftsReady }, stage) : null
-  const badge = state ? (state.urgent ?? state.lifecycle) : pullRequestStageBadge(stage)
+  const badge =
+    summary?.url === pr.url ? pullRequestStatusOf({ pr: summary, stage }).badge : pullRequestStageBadge(stage)
   const watchedThread = watch?.sessionId ? watch.threads.find((thread) => thread.id === watch.sessionId) : null
   const canPick = !readOnly && !watching && !!watch && (!!watch.threads.length || !!watch.sessionId)
   const chooseWatch = async (sessionId: string | null) => {
@@ -282,7 +282,7 @@ export function CurrentPullRequest({
           <ChevronRight size={16} color={c.text2} />
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.m, rowGap: 2 }}>
-          {state ? <StateBadges state={state} /> : <StateBadge state={badge} />}
+          <StateBadge state={badge} />
           {pr.checks.length ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               <ChecksLine checks={rolledChecks(pr.checks)} compact />

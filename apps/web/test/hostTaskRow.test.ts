@@ -54,10 +54,11 @@ vi.mock('../src/workspace/workspace', () => ({
   useRowStoreReader: () => () => state.store,
 }))
 vi.mock('../src/composer/outbox', () => ({ useWaitingMessages: () => state.waiting }))
+vi.mock('../src/models/LoginPicker', () => ({ LoginPicker: () => null }))
 vi.mock('../src/models/ModelSets', () => ({ useModelSets: () => ({ initialSettings: DEFAULT_AGENT_SETTINGS }) }))
 vi.mock('../src/Menu', () => ({
-  useContextMenu: (_name: string, items: typeof state.menu) => {
-    state.menu = items
+  useContextMenu: (_name: string, items: () => typeof state.menu) => {
+    state.menu = items()
     return {}
   },
   Dialog: () => null,
@@ -65,7 +66,6 @@ vi.mock('../src/Menu', () => ({
 vi.mock('../src/workspace/TaskPane', () => ({ errorText: String }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/sidebar/projects/TaskStateIcon', () => ({
-  RowStateSlot: () => null,
   useStateIconIsPullRequest: () => false,
   TaskEnd: ({
     children,
@@ -183,7 +183,8 @@ it('offers a shared-workspace rename only for a known workspace on its connected
   const isolated = { ...task, mode: 'worktree' as const, workspaceId: 'w' }
   state.store = { ...remoteStore(), workspaces: [{ id: 'w', projectId: 'p', name: 'Shared checkout' }] }
   TaskRow({ task: isolated })
-  expect(state.menu.find((entry) => entry.key === 'rename-workspace')?.disabled).toBe(false)
+  expect(state.menu.find((entry) => entry.key === 'rename-workspace')).toMatchObject({ key: 'rename-workspace' })
+  expect(state.menu.find((entry) => entry.key === 'rename-workspace')?.disabled).toBeUndefined()
   state.host.status = 'offline'
   TaskRow({ task: isolated })
   expect(state.menu.find((entry) => entry.key === 'rename-workspace')?.disabled).toBe(true)
@@ -318,14 +319,20 @@ it('leaves a thread waiting its turn or on another to its mark, keeping its bran
     expect(html, name).toMatch(/task-detail.*ramu.*task-branch/)
   }
   // Checks and a usage limit still say what holds the thread, beside the branch.
-  for (const [extra, word] of [
-    [{ helperSummary: { active: 1, commands: 1, commandNames: ['pnpm test'] } }, /Checks running · \{0\}/],
-    [{ waitingUntil: Date.now() + 60_000 }, /Limit reached/],
-  ] as [Partial<Task>, RegExp][]) {
+  for (const [extra, word, tone] of [
+    [
+      { helperSummary: { active: 1, commands: 1, commandNames: ['pnpm test'] } },
+      /Checks running · \{0\}/,
+      'text-(--run)',
+    ],
+    [{ waitingUntil: Date.now() + 60_000 }, /Limit reached/, 'text-(--run) opacity-70'],
+  ] as [Partial<Task>, RegExp, string][]) {
     const html = renderToStaticMarkup(
       TaskRow({ task: { ...task, branch, ...extra } as Task, projectName: 'ramu', wide: true }),
     )
-    expect(html).toMatch(new RegExp(`task-branch.*task-state-word[^>]*>[^<]*${word.source}`))
+    expect(html).toMatch(
+      new RegExp(`task-branch.*task-state-word[^"]*${tone.replace(/[()]/g, '\\$&')}[^>]*>[^<]*${word.source}`),
+    )
   }
   const working = renderToStaticMarkup(
     TaskRow({ task: { ...task, branch, status: 'running' }, projectName: 'ramu', wide: true }),

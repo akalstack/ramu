@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { LegendList } from '@legendapp/list/react'
 import type { GitStatusEntry, RepositoryBinding } from '@ramu/shared/types'
+import { gitStateMark } from '@ramu/shared/workspace/gitMarks'
 import { Button } from '@/components/desktop-button'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { Archive, Copy, FileText, Minus, Plus, Undo2 } from '@/icons'
@@ -9,14 +10,24 @@ import { copyText } from '../ipc'
 import { errorText } from '../lib/errors'
 import { useContextMenu } from '../Menu'
 import { FILE_DRAG_TYPE } from '../composer/ComposerSuggestions'
-import { FILE_ROW, FileRowLabel, sharedNames } from '../sidebar/FileRow'
-import { CHANGE_LIST, CHANGE_ROW, ICON_BUTTON } from '../sidebar/scm/classes'
-import { LETTER } from '../sidebar/scm/constants'
+import { TreeRow } from '../sidebar/explorer/TreeRow'
+import { fileEntry, sharedNames } from '../sidebar/FileRow'
+import { CHANGE_ROW, ICON_BUTTON } from '../sidebar/scm/classes'
 import { ChangeGroupHeader } from '../sidebar/scm/parts'
 import { useWorkspace } from '../workspace/workspace'
 import { changeRows, pathsOf, selectRows, type ChangeRow } from './changeRows'
 
 type Item = { key: string; row: ChangeRow } | { key: string; header: 'staged' | 'unstaged'; count: number }
+
+/** Where the changed files sit in their section: `explorer-panel` gives their rows the look of All files below. */
+export const CHANGED_LIST = 'explorer-panel px-2 pb-1'
+
+/** The height of `NoChanges`, all an open section with nothing to list needs. */
+export const NO_CHANGES_PX = 28
+
+export const NoChanges = () => (
+  <p className="m-0 flex h-7 flex-none items-center px-3 text-caption text-muted-foreground">{t('No changes')}</p>
+)
 
 /**
  * The uncommitted files of one repository. A click shows a file's diff; ⌘-click and ⇧-click pick several, which the
@@ -24,6 +35,8 @@ type Item = { key: string; row: ChangeRow } | { key: string; header: 'staged' | 
  */
 export function ChangedFilesList({
   taskId,
+  viewTaskId = taskId,
+  readOnly = false,
   binding,
   entries,
   shown,
@@ -36,6 +49,9 @@ export function ChangedFilesList({
   reportError,
 }: {
   taskId: string
+  /** Where opened file tabs live (differs from `taskId` when browsing another checkout from a chat). */
+  viewTaskId?: string
+  readOnly?: boolean
   binding: RepositoryBinding
   entries: GitStatusEntry[]
   /** The row whose diff is on screen. */
@@ -67,7 +83,7 @@ export function ChangedFilesList({
               key: 'stage',
               label: t('Stage'),
               icon: <Plus size={14} />,
-              disabled: busy,
+              disabled: readOnly || busy,
               run: () => onStage(pathsOf(unstaged), true),
             },
           ]
@@ -78,7 +94,7 @@ export function ChangedFilesList({
               key: 'unstage',
               label: t('Unstage'),
               icon: <Minus size={14} />,
-              disabled: busy,
+              disabled: readOnly || busy,
               run: () => onStage(pathsOf(staged), false),
             },
           ]
@@ -87,7 +103,7 @@ export function ChangedFilesList({
         key: 'stash',
         label: t('Stash selected…'),
         icon: <Archive size={14} />,
-        disabled: busy || !!stashBlocked,
+        disabled: readOnly || busy || !!stashBlocked,
         run: () => onStash(pathsOf(targets, true)),
       },
       ...(unstaged.length
@@ -96,7 +112,7 @@ export function ChangedFilesList({
               key: 'discard',
               label: t('Discard changes…'),
               icon: <Undo2 size={14} />,
-              disabled: busy,
+              disabled: readOnly || busy,
               danger: true,
               run: () => onDiscard(pathsOf(unstaged)),
             },
@@ -130,7 +146,14 @@ export function ChangedFilesList({
             ),
             disabled: single.change === 'deleted',
             onSelect: () =>
-              ws.openView(taskId, { kind: 'file', repoId: binding.repoId, path: single.entry.path, preview: false }),
+              ws.openView(viewTaskId, {
+                kind: 'file',
+                repoId: binding.repoId,
+                path: single.entry.path,
+                preview: false,
+                ...(viewTaskId !== taskId ? { taskId } : {}),
+                ...(readOnly ? { readOnly: true } : {}),
+              }),
           },
           {
             key: 'copy',
@@ -178,50 +201,51 @@ export function ChangedFilesList({
   const renderRow = (row: ChangeRow) => {
     const { entry } = row
     const slash = entry.path.lastIndexOf('/')
-    const active = picked.size > 1 ? picked.has(row.key) : shown === row.key
     return (
-      <div
-        draggable={row.change !== 'deleted'}
-        onDragStart={(event) => {
-          event.dataTransfer.setData(
-            FILE_DRAG_TYPE,
-            JSON.stringify({ repoId: binding.repoId, path: entry.path, kind: 'file' }),
-          )
-          event.dataTransfer.effectAllowed = 'copy'
-        }}
-        className={`${CHANGE_ROW} ${FILE_ROW} pl-2 pr-1 ${active ? 'bg-accent' : ''}`}
-        onContextMenu={(event) => {
-          openMenuFor(row)
-          menu.onContextMenu(event)
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
-            openMenuFor(row)
-            menu.onKeyDown(event)
-          }
-        }}
-      >
-        <Button
-          variant="tree"
-          className="change-name h-full min-h-0 py-0 items-center w-auto flex-1 min-w-0 gap-1.5 px-0 [&:hover:not(:disabled)]:bg-transparent"
+      <div className={`${CHANGE_ROW} relative rounded-(--radius-s)`}>
+        <TreeRow
+          entry={fileEntry(entry.path)}
+          depth={1}
+          repoId={binding.repoId}
+          isOpen={false}
+          isSelected={picked.size <= 1 && shown === row.key}
+          isPicked={picked.size > 1 && picked.has(row.key)}
+          isDropTarget={false}
+          mark={row.change ? gitStateMark(row.change) : undefined}
+          dir={slash > 0 && shared.has(entry.path.slice(slash + 1)) ? entry.path.slice(0, slash) : undefined}
           title={entry.origPath ? `${entry.origPath} → ${entry.path}` : entry.path}
-          aria-pressed={picked.has(row.key)}
-          onClick={(event) => click(row, event)}
-        >
-          <FileRowLabel
-            gutter={false}
-            path={entry.path}
-            name={entry.path.slice(slash + 1)}
-            dir={slash > 0 && shared.has(entry.path.slice(slash + 1)) ? entry.path.slice(0, slash) : undefined}
-          />
-        </Button>
-        <span className="change-actions hidden items-center gap-0.5 flex-none">
+          pressed={picked.has(row.key)}
+          // Keeps room for the buttons drawn over the row, which can't be inside its own button.
+          meta={<span className={`change-actions hidden ${row.staged ? 'w-6' : 'w-12.5'}`} />}
+          handlers={{
+            onClick: (event) => click(row, event),
+            onContextMenu: (event) => {
+              openMenuFor(row)
+              menu.onContextMenu(event)
+            },
+            onContextKey: (event) => {
+              if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+                openMenuFor(row)
+                menu.onKeyDown(event)
+              }
+            },
+            onDragStart: (event) => {
+              if (row.change === 'deleted') return event.preventDefault()
+              event.dataTransfer.setData(
+                FILE_DRAG_TYPE,
+                JSON.stringify({ repoId: binding.repoId, path: entry.path, kind: 'file' }),
+              )
+              event.dataTransfer.effectAllowed = 'copy'
+            },
+          }}
+        />
+        <span className="change-actions absolute inset-y-0 right-6 hidden items-center gap-0.5">
           {!row.staged && (
             <Button
               variant="ghost"
               size="icon-xs"
               className={ICON_BUTTON}
-              disabled={busy}
+              disabled={readOnly || busy}
               aria-label={t('Discard changes to {0}', { '0': entry.path })}
               title={t('Discard changes')}
               onClick={() => onDiscard([entry.path])}
@@ -233,7 +257,7 @@ export function ChangedFilesList({
             variant="ghost"
             size="icon-xs"
             className={ICON_BUTTON}
-            disabled={busy}
+            disabled={readOnly || busy}
             aria-label={row.staged ? t('Unstage {0}', { '0': entry.path }) : t('Stage {0}', { '0': entry.path })}
             title={row.staged ? t('Unstage') : t('Stage')}
             onClick={() => onStage([entry.path], !row.staged)}
@@ -241,19 +265,13 @@ export function ChangedFilesList({
             {row.staged ? <Minus size={13} /> : <Plus size={13} />}
           </Button>
         </span>
-        <span
-          className={`letter tabular-nums font-mono text-caption w-3.5 text-center ${row.change === 'deleted' ? 'text-bad' : row.change === 'added' || row.change === 'untracked' ? 'text-ok' : 'text-need'}`}
-          title={entry.origPath ? t('Renamed') : undefined}
-        >
-          {LETTER[row.change ?? '']}
-        </span>
       </div>
     )
   }
 
-  if (!rows.length) return <p className="m-0 px-3 py-1 text-caption text-muted-foreground">{t('No changes')}</p>
+  if (!rows.length) return <NoChanges />
   return (
-    <div className={`${CHANGE_LIST} flex flex-col h-full min-h-0`}>
+    <div className="flex h-full min-h-0 flex-col">
       {menu.menu}
       {selection.length > 1 && (
         <div className="flex flex-none items-center gap-0.5 px-2 pb-1 text-caption text-muted-foreground">
@@ -276,7 +294,7 @@ export function ChangedFilesList({
           ))}
         </div>
       )}
-      <OverlayScrollArea className="min-h-0 flex-1" contentClassName="px-1 pb-1" viewportRef={setScroller}>
+      <OverlayScrollArea className="min-h-0 flex-1" contentClassName={CHANGED_LIST} viewportRef={setScroller}>
         <LegendList<Item>
           scrollElement={scroller}
           data={items}
@@ -294,7 +312,7 @@ export function ChangedFilesList({
                 count={item.count}
                 actionLabel={item.header === 'staged' ? t('Unstage all') : t('Stage all')}
                 actionIcon={item.header === 'staged' ? <Minus size={13} /> : <Plus size={13} />}
-                busy={busy}
+                busy={readOnly || busy}
                 onAction={() =>
                   onStage(pathsOf(item.header === 'staged' ? staged : unstaged), item.header !== 'staged')
                 }

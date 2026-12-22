@@ -47,7 +47,6 @@ type Api = {
   openView(taskId: string, view: ViewInput): void
   closeView(taskId: string, viewId: string): void
   taskUi: Record<string, { views: ViewDescriptor[]; activeViewId: string | null } | undefined>
-  ui: { launcher?: boolean }
 }
 
 /** Opens the conversation's Aside tab, or shows the one already open, about the passage when there is one. */
@@ -66,12 +65,12 @@ export function asideTab(ws: Pick<Api, 'taskUi'>, taskId: string, sessionId: str
 /** Toggle aside: closes the tab while it is the one on screen, otherwise opens or focuses it. */
 export function toggleAside(ws: Api, taskId: string, sessionId: string) {
   const tab = asideTab(ws, taskId, sessionId)
-  if (tab && ws.taskUi[taskId]?.activeViewId === tab.id && !ws.ui.launcher) ws.closeView(taskId, tab.id)
+  if (tab && ws.taskUi[taskId]?.activeViewId === tab.id) ws.closeView(taskId, tab.id)
   else openAside(ws, taskId, sessionId)
 }
 
 /** Whether the conversation's Aside tab is the one on screen. */
-export function asideShowing(ws: Pick<Api, 'taskUi' | 'ui'>, taskId: string, sessionId: string): boolean {
+export function asideShowing(ws: Pick<Api, 'taskUi'>, taskId: string, sessionId: string): boolean {
   const tab = asideTab(ws, taskId, sessionId)
-  return !!tab && ws.taskUi[taskId]?.activeViewId === tab.id && !ws.ui.launcher
+  return !!tab && ws.taskUi[taskId]?.activeViewId === tab.id
 }

@@ -6,8 +6,27 @@ import { Button } from '@/components/desktop-button'
 import { StatusGlyph } from '@/components/status-glyph'
 import { useRememberedOpen } from '../lib/openRows'
 
+type PlanEntries = Extract<AgentEvent, { kind: 'plan' }>['entries']
+
+/** A plan's steps with their marks. */
+export function PlanSteps({ entries }: { entries: PlanEntries }) {
+  useLanguage()
+  return (
+    <ol className="m-0 flex list-none flex-col gap-2 p-0">
+      {entries.map((entry, i) => (
+        <li key={i} className="flex min-w-0 items-start gap-2 text-muted-foreground">
+          <span className="grid h-5 w-4 flex-none place-items-center">
+            <StatusGlyph status={PLAN_STEPS[entry.status].glyph} label={translate(PLAN_STEPS[entry.status].label)} />
+          </span>
+          <span className="min-w-0 flex-1">{entry.content}</span>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
 /** The agent's plan as a checklist under how far it is; it folds, and stays as the person left it. */
-export function PlanCard({ id, entries }: { id: string; entries: Extract<AgentEvent, { kind: 'plan' }>['entries'] }) {
+export function PlanCard({ id, entries }: { id: string; entries: PlanEntries }) {
   useLanguage()
   const [open, setOpen] = useRememberedOpen(`plan:${id}`, true)
   return (
@@ -28,21 +47,7 @@ export function PlanCard({ id, entries }: { id: string; entries: Extract<AgentEv
           aria-hidden="true"
         />
       </Button>
-      {open && (
-        <ol className="m-0 flex list-none flex-col gap-2 p-0">
-          {entries.map((entry, i) => (
-            <li key={i} className="flex min-w-0 items-start gap-2 text-muted-foreground">
-              <span className="grid h-5 w-4 flex-none place-items-center">
-                <StatusGlyph
-                  status={PLAN_STEPS[entry.status].glyph}
-                  label={translate(PLAN_STEPS[entry.status].label)}
-                />
-              </span>
-              <span className="min-w-0 flex-1">{entry.content}</span>
-            </li>
-          ))}
-        </ol>
-      )}
+      {open && <PlanSteps entries={entries} />}
     </div>
   )
 }

@@ -10,6 +10,7 @@ vi.mock('../src/i18n', async () => {
   const { translate } = await import('@ramu/shared/i18n')
   return {
     useLanguage() {},
+    formatCount: String,
     t: (text: string, values?: import('@ramu/shared/i18n').TranslationValues) => translate('en', text, values),
   }
 })

@@ -34,7 +34,7 @@ import { Row } from '@/components/list-row'
 import { PAGE_EMPTY_CLASS, PageTabs } from '@/components/page-tabs'
 import { PageHeader } from '@/components/page-header'
 import { ChipMenu } from '@/components/chip-menu'
-import { CHIP_CLASS } from '@/components/button-classes'
+import { CHIP_CLASS, TOOLBAR_CONTROL_CLASS } from '@/components/button-classes'
 import { LoadingLine } from '@/components/loading-line'
 import { useLoadState } from '../lib/useLoadState'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
@@ -49,12 +49,10 @@ import {
   PULL_REQUEST_OPEN_FILTERS,
   PULL_REQUEST_SORTS,
   PULL_REQUEST_SORT_LABEL,
-  inPullRequestFilter,
   isCustomizedPullRequestListPrefs,
   matchesPullRequestRow,
   mergedPullRequestRows,
   parsePullRequestListPrefs,
-  pullRequestNeedsYou,
   pullRequestRef,
   pullRequestRepoDisplay,
   pullRequestRepoKey,
@@ -67,7 +65,14 @@ import {
   type PullRequestOpenFilter,
   type PullRequestSort,
 } from '@ramu/shared/pullRequests'
-import { groupPullRequestRows, type PullRequestCategory } from '@ramu/shared/pullRequestCategories'
+import {
+  groupPullRequestRows,
+  inPullRequestFilter,
+  pullRequestNeedsYou,
+  pullRequestRowBadge,
+  type PullRequestCategory,
+  type PullRequestRowGroup,
+} from '@ramu/shared/pullRequestCategories'
 import { cn } from 'cn'
 import { t, useLanguage } from '../i18n'
 import { Dropdown, timeAgo, useContextMenu, type MenuEntry } from '../Menu'
@@ -84,10 +89,10 @@ import { RepositoryAccessNotices } from './RepositoryAccessNotices'
 import { needsAccess } from '@ramu/shared/pullRequestAccess'
 import { queryInvokerFor } from './hostQuery'
 import { errorText } from '../lib/errors'
-import { pullRequestStateOf } from '@ramu/shared/pullRequestState'
+import { pullRequestStatusOf } from '@ramu/shared/pullRequestState'
 import { CommentAvatar } from './CommentAvatar'
-import { ListStateBadges, PullRequestIcon } from './PullRequestIcon'
-import { PullRequestView } from './PullRequestView'
+import { PullRequestIcon, StateWord } from './PullRequestIcon'
+import { PULL_REQUEST_REFRESH, PullRequestView } from './PullRequestView'
 import { SectionHead } from '../sidebar/projects/SectionHead'
 import { identityChoices, threadIdentity } from '@ramu/shared/identities'
 import { useHostsIdentities } from '../workspace/identities'
@@ -204,8 +209,8 @@ const typing = (target: EventTarget | null) =>
 /**
  * Every pull request across the listed hosts' projects in one list, as GitHub's own page shows them across
  * repositories, with what only Ramu knows: the thread working on each one, replies an agent drafted, and the next step
- * that is yours. Open ones are grouped by whose move it is and what is ready by default, one row each ending
- * on its stage in a word. A pull request whose repository several hosts have shows once. Choosing one shows it in full
+ * that is yours. Open ones are grouped by what the person does next, and a row adds its status only where its group
+ * does not say it. A pull request whose repository several hosts have shows once. Choosing one shows it in full
  * beside the list, read from and acted on at the host it is on.
  */
 export function PullRequestsPage() {
@@ -358,6 +363,8 @@ export function PullRequestsPage() {
   const groups = groupPullRequestRows(sorted, prefs.grouping, state === 'closed')
   // Visible rows in the order drawn, which the arrow keys follow (collapsed groups are skipped).
   const rows = groups.flatMap((entry) => (entry.kind !== 'all' && collapsed.has(entry.key) ? [] : entry.rows))
+  // A mark for the computer says something only when the rows are not all on the same one.
+  const spansHosts = new Set(sorted.flatMap((row) => row.sources.map((source) => source.host))).size > 1
   const attention = repositories.filter((repo) => inScope(repo) && needsAccess(repo))
   const reachable = repositories.filter((repo) => repo.availability === 'ready' && !repo.error)
   const loading = lists.some(({ query }) => query.isLoading)
@@ -394,6 +401,8 @@ export function PullRequestsPage() {
     setRefreshing(true)
     try {
       await Promise.all(lists.filter(({ host }) => host.status === 'connected').map(({ refresh }) => refresh()))
+      // The one Refresh reads the open pull request again too.
+      window.dispatchEvent(new Event(PULL_REQUEST_REFRESH))
     } finally {
       setRefreshing(false)
     }
@@ -457,10 +466,10 @@ export function PullRequestsPage() {
     : []
   const rowContext = useContextMenu(t('Pull request actions'), contextItems)
 
-  const row = (entry: MergedPullRequestRow) => {
+  const row = (entry: MergedPullRequestRow, section: PullRequestRowGroup<unknown>['kind']) => {
     const { pr } = entry
     const thread = entry.threads.at(-1)
-    const state = pullRequestStateOf(pr, {}, entry.stage)
+    const badge = pullRequestRowBadge(entry, section)
     const elsewhere = entry.sources.slice(1).map((source) => hostName(source.host))
     const waiting = pullRequestWaitingDetail(entry.stage, pr.waiting, t)
     return (
@@ -476,7 +485,7 @@ export function PullRequestsPage() {
         ]
           .filter(Boolean)
           .join(' · ')}
-        lead={<PullRequestIcon pr={pr} size={15} />}
+        lead={<PullRequestIcon pr={pr} state={pullRequestStatusOf(entry).badge} size={15} tinted />}
         lines={2}
         title={<span className={cn(pr.draft && 'text-muted-foreground')}>{pr.title}</span>}
         reason={
@@ -506,9 +515,9 @@ export function PullRequestsPage() {
               </span>
             )}
             {/* Open review threads beside where it lives, as one more fact about it, not a column of their own. */}
-            {!!pr.openThreads && (
+            {!!pr.openThreads && badge?.key !== 'conversations' && (
               <span
-                className="inline-flex flex-none items-center gap-0.5 text-(--text-3) tabular-nums"
+                className="hidden flex-none items-center gap-0.5 text-(--text-3) tabular-nums @min-[440px]:inline-flex"
                 title={t('Open review threads')}
               >
                 <span aria-hidden="true">·</span>
@@ -536,9 +545,9 @@ export function PullRequestsPage() {
         aside={
           <>
             {prefs.showDiffSize && (
-              /* Its size, in a column of its own so a list of them scans down one column. */
+              /* Its size, in a column of its own so a list of them scans down one column; a narrow list drops it first. */
               <span
-                className="min-w-16 flex-none whitespace-nowrap text-right font-mono text-caption tabular-nums opacity-70"
+                className="hidden min-w-16 flex-none @min-[480px]:inline-block whitespace-nowrap text-right font-mono text-caption tabular-nums opacity-70"
                 title={
                   pr.additions !== undefined && pr.deletions !== undefined
                     ? t('{0} lines added, {1} removed', { '0': pr.additions, '1': pr.deletions })
@@ -553,25 +562,23 @@ export function PullRequestsPage() {
                 )}
               </span>
             )}
-            <span
-              className="inline-flex w-3.5 justify-center text-(--text-3) opacity-70"
-              title={
-                elsewhere.length
-                  ? t('Opens on {0}. Also on {1}', { '0': hostName(entry.host), '1': elsewhere.join(', ') })
-                  : onHost(entry.host)
-              }
-            >
-              <DeviceIcon name={hostName(entry.host)} size={13} />
+            {badge && <StateWord state={badge} title={waiting ?? undefined} className="font-medium" />}
+            {spansHosts && (
+              <span
+                className="inline-flex w-3.5 justify-center text-(--text-3) opacity-70"
+                title={
+                  elsewhere.length
+                    ? t('Opens on {0}. Also on {1}', { '0': hostName(entry.host), '1': elsewhere.join(', ') })
+                    : onHost(entry.host)
+                }
+              >
+                <DeviceIcon name={hostName(entry.host)} size={13} />
+              </span>
+            )}
+            <span className="inline-block min-w-7 text-right text-(--text-3) tabular-nums">
+              {timeAgo(pullRequestRowTime(pr))}
             </span>
           </>
-        }
-        // Where it stands just before its time: its lifecycle, its most urgent other badge and "+N", the same badges its
-        // detail header shows in full, so a list scans down one column of states.
-        meta={
-          <span className="inline-flex items-center gap-2">
-            <ListStateBadges state={state} title={waiting ?? undefined} />
-            <span className="inline-block min-w-7 text-right tabular-nums">{timeAgo(pullRequestRowTime(pr))}</span>
-          </span>
         }
         selected={selected?.pr.url === pr.url}
         onClick={() => {
@@ -758,7 +765,8 @@ export function PullRequestsPage() {
             {/* Nothing to search until a repository has a hosting service. */}
             {(reachable.length > 0 || attention.length > 0) && (
               <div className="flex h-11 flex-none items-center gap-1.5 border-b border-(--line) pr-3 pl-5">
-                <div ref={searchRef} className="min-w-0 flex-1">
+                {/* The search keeps room for a word; the longer pickers give way first in a narrow list. */}
+                <div ref={searchRef} className="min-w-32 flex-1">
                   <SearchField
                     value={search}
                     onChange={setSearch}
@@ -812,7 +820,7 @@ export function PullRequestsPage() {
                         { value: ALL, label: t('All identities') },
                         ...identityNames.map((name) => ({ value: name, label: name })),
                       ]}
-                      className={cn(CHIP_CLASS, 'max-w-32', shownIdentity !== ALL && CHOSEN)}
+                      className={cn(TOOLBAR_CONTROL_CLASS, 'max-w-32', shownIdentity !== ALL && CHOSEN)}
                       onChange={(value) => {
                         setIdentity(value)
                         setSelected(null)
@@ -835,14 +843,19 @@ export function PullRequestsPage() {
                   </div>
                 )}
                 {uniqueRepos.length > 1 && (
-                  <div className="flex flex-none items-center">
+                  <div className="flex min-w-0 shrink-[3] items-center">
                     <Combobox
                       bare
                       label={t('Repository')}
                       searchPlaceholder={t('Search repositories')}
                       value={repoKey}
                       options={repoOptions}
-                      className={cn(CHIP_CLASS, selected ? 'max-w-32' : 'max-w-44', repoKey !== ALL && CHOSEN)}
+                      className={cn(
+                        TOOLBAR_CONTROL_CLASS,
+                        'min-w-14 shrink',
+                        selected ? 'max-w-32' : 'max-w-44',
+                        repoKey !== ALL && CHOSEN,
+                      )}
                       onChange={(value) => {
                         setRepoKey(value)
                         setSelected(null)
@@ -874,7 +887,11 @@ export function PullRequestsPage() {
                 />
               </div>
             )}
-            <div ref={listRef} className="flex min-h-0 flex-1 flex-col overflow-auto px-3 pt-1 pb-3" onKeyDown={move}>
+            <div
+              ref={listRef}
+              className="@container flex min-h-0 flex-1 flex-col overflow-auto px-3 pt-1 pb-3"
+              onKeyDown={move}
+            >
               <div className="flex flex-col gap-1 pt-2">
                 <RepositoryAccessNotices
                   repos={attention}
@@ -890,11 +907,11 @@ export function PullRequestsPage() {
                 />
               </div>
               {load.state === 'first-load' && <LoadingLine />}
-              {groups.map((entry) => {
+              {groups.map((entry, index) => {
                 if (entry.kind === 'all') {
                   return (
                     <div key={entry.key} className="flex flex-col pt-2">
-                      {entry.rows.map(row)}
+                      {entry.rows.map((item) => row(item, entry.kind))}
                     </div>
                   )
                 }
@@ -903,7 +920,7 @@ export function PullRequestsPage() {
                 const isOpen = !collapsed.has(entry.key)
                 const sectionId = `pr-group-${entry.key}`
                 return (
-                  <section key={entry.key} aria-label={label} className="flex flex-col">
+                  <section key={entry.key} aria-label={label} className={cn('flex flex-col', index > 0 && 'pt-3')}>
                     <SectionHead
                       title={label}
                       icon={Icon}
@@ -914,7 +931,7 @@ export function PullRequestsPage() {
                     />
                     {isOpen && (
                       <div id={sectionId} className="flex flex-col">
-                        {entry.rows.map(row)}
+                        {entry.rows.map((item) => row(item, entry.kind))}
                       </div>
                     )}
                   </section>
@@ -955,14 +972,17 @@ export function PullRequestsPage() {
                 }}
                 onConnected={(place) => setSelected({ ...selected, ...place, outside: false })}
                 taskId={projectCtx(selected.projectId)}
+                agentWorking={allRows.find((entry) => entry.pr.url === selected.pr.url)?.stage === 'agent-working'}
                 place={
-                  <PullRequestHost
-                    row={selected}
-                    name={hostName}
-                    where={onHost}
-                    connected={connected}
-                    onChange={(source) => setSelected({ ...selected, ...source })}
-                  />
+                  manyHosts ? (
+                    <PullRequestHost
+                      row={selected}
+                      name={hostName}
+                      where={onHost}
+                      connected={connected}
+                      onChange={(source) => setSelected({ ...selected, ...source })}
+                    />
+                  ) : null
                 }
                 view={{
                   kind: 'pull-request',
@@ -1019,12 +1039,11 @@ function CustomizePullRequests({
         render={
           <Button
             variant="ghost"
-            size="sm"
             aria-label={t('Customize list')}
             title={t('Customize list')}
-            className={cn(CHIP_CLASS, compact && 'px-2', customized && CHOSEN)}
+            className={cn(TOOLBAR_CONTROL_CLASS, compact && 'w-7 justify-center px-0', customized && CHOSEN)}
           >
-            <SlidersHorizontal size={12} aria-hidden="true" />
+            <SlidersHorizontal size={13} aria-hidden="true" />
             {!compact && <span>{t('Customize')}</span>}
           </Button>
         }
@@ -1033,7 +1052,7 @@ function CustomizePullRequests({
         <div className="flex items-center justify-between gap-2">
           <span className="text-control font-semibold text-foreground">{t('Customize')}</span>
           {customized && (
-            <Button variant="ghost" size="xs" className="h-6 px-1.5 text-caption" onClick={onReset}>
+            <Button variant="ghost" size="sm" onClick={onReset}>
               {t('Reset')}
             </Button>
           )}
@@ -1109,7 +1128,7 @@ function PullRequestHost({
   )
   if (choices.length < 2)
     return (
-      <span className={cn(CHIP_CLASS, 'max-w-[220px] bg-hover shadow-none hover:bg-hover')}>
+      <span className={cn(CHIP_CLASS, 'max-w-[220px] hover:bg-hover')}>
         <DeviceIcon name={name(row.host)} size={12} />
         <span className="truncate">{where(row.host)}</span>
       </span>
@@ -1125,7 +1144,7 @@ function PullRequestHost({
         const source = choices.find((entry) => entry.host === host)
         if (source) onChange(source)
       }}
-      className={cn(CHIP_CLASS, 'max-w-[220px] min-h-6 bg-hover shadow-none')}
+      className={cn(TOOLBAR_CONTROL_CLASS, 'max-w-[220px]')}
     />
   )
 }

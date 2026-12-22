@@ -3,7 +3,6 @@ import { Pressable, View } from 'react-native'
 import {
   Bell,
   Brain,
-  CalendarClock,
   Target,
   Globe,
   GitBranch,
@@ -27,14 +26,14 @@ import {
   ChartColumn,
   ChevronDown,
 } from '../icons'
-import { font, radius, space, useTheme } from '../theme'
+import { font, space, useTheme } from '../theme'
 import { ramuGrants, settingsAttention } from '@ramu/shared/grants'
 import { scopeLabel } from '@ramu/shared/settingScopes'
 import { Header } from './Screen'
 import { HostSheet } from './HostChip'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { grantPreferences, useHostGrants } from './GrantSettings'
-import { ConnectionDot, Sheet, T } from './ui'
+import { ConnectionDot, Pill, Sheet, T } from './ui'
 import { useSay, useT } from '../i18n'
 import { useStore, useStoreFields } from '../runtime/store'
 import { useHostSettings } from '../runtime/useHostSettings'
@@ -54,7 +53,6 @@ const icons: Record<SettingsSection, LucideIcon> = {
   usage: ChartColumn,
   'agent-setup': ShieldCheck,
   review: GitPullRequest,
-  routines: CalendarClock,
   identities: UsersRound,
   account: CircleUserRound,
   providers: Cpu,
@@ -89,25 +87,9 @@ export function useSettingsAttention() {
 /** Marks a settings page that changes only this phone, not the host its other pages edit. */
 export function PhoneTag() {
   const say = useSay()
-  const { c } = useTheme()
   return (
-    <View
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 3,
-        height: 20,
-        paddingHorizontal: 6,
-        borderRadius: radius.full,
-        borderWidth: 1,
-        borderColor: c.line,
-        marginLeft: space.xs / 2,
-      }}
-    >
-      <Smartphone size={11} color={c.text3} />
-      <T size={font.caption} weight="500" tone="text3">
-        {say('Phone')}
-      </T>
+    <View style={{ marginLeft: space.xs / 2 }}>
+      <Pill icon={Smartphone}>{say('Phone')}</Pill>
     </View>
   )
 }

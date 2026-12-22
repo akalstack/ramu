@@ -2,21 +2,21 @@ import { useState } from 'react'
 import { helperRoster } from '@ramu/shared/chat/helperPresentation'
 import type { AgentTask } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
+import { Bot } from '@/icons'
+import { FoldRow } from '../../../workspace/summaryParts'
 import { t as translate, useLanguage } from '../../../i18n'
 import { AgentTaskRow } from './AgentTaskRow'
 
-/** Past this many finished agents, the summary keeps them behind one "N done" line. */
-export const SUMMARY_DONE_VISIBLE = 5
-
 /**
  * The agents of a thread as rows, working first, then done, then earlier ones behind a button. The agents panel draws it
- * with headings; the thread summary draws it inline (`inline`), where the working ones need no heading and a long run of
- * finished ones folds behind "N done".
+ * with headings; the thread summary draws it inline (`inline`), where the working ones stand out and the finished ones
+ * fold behind one quiet "N agents done" row.
  */
 export function AgentRoster({
   tasks,
   live,
   onOpen,
+  onOpenNewTab,
   onStop,
   readOnly = false,
   inline = false,
@@ -24,6 +24,7 @@ export function AgentRoster({
   tasks: AgentTask[]
   live: boolean
   onOpen: (task: AgentTask) => void
+  onOpenNewTab?: (task: AgentTask) => void
   onStop: (task: AgentTask) => void
   readOnly?: boolean
   inline?: boolean
@@ -39,33 +40,23 @@ export function AgentRoster({
       live={live}
       wrap
       onOpen={() => onOpen(entry)}
+      onOpenNewTab={onOpenNewTab ? () => onOpenNewTab(entry) : undefined}
       onStop={onStop}
       readOnly={readOnly}
     />
   )
   if (inline) {
-    // The summary lists them all (the roster's cap is for the panel); the oldest still fold away.
+    // The summary lists them all (the roster's cap is for the panel).
     const done = [...roster.recent, ...roster.earlier]
-    const folded = done.length > SUMMARY_DONE_VISIBLE && !showDone
     return (
       <>
         {roster.running.map(row)}
         {done.length > 0 && (
-          <>
-            {done.length > SUMMARY_DONE_VISIBLE && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 justify-start px-2 text-caption text-muted-foreground"
-                aria-expanded={!folded}
-                onClick={() => setShowDone((value) => !value)}
-              >
-                {translate('{0} done', { 0: done.length })}
-              </Button>
-            )}
-            {!folded && done.map(row)}
-          </>
+          <FoldRow icon={<Bot aria-hidden="true" />} open={showDone} onToggle={() => setShowDone((value) => !value)}>
+            {done.length === 1 ? translate('1 agent done') : translate('{0} agents done', { 0: done.length })}
+          </FoldRow>
         )}
+        {showDone && done.map(row)}
       </>
     )
   }

@@ -5,13 +5,13 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
-import { appModule } from './tsModule.mjs'
+import { appModule, sharedModule } from './tsModule.mjs'
 import * as tokens from '../../../packages/shared/src/tokens.ts'
 
 const require = createRequire(import.meta.url)
 // Exercise the native animation boundary without a simulator or animation timers.
 function harness(reduced = false) {
-  const screen = { covered: false }
+  const screen = { covered: false, now: 1_797_000_000_300 }
   const loops = []
   // The shared clocks Motion.tsx keeps, such as the working label's pulse phase.
   const clocks = []
@@ -95,7 +95,13 @@ function harness(reduced = false) {
       sin: 'sin',
       bezier: (...values) => values,
     },
-    useSharedValue: (value) => react.useRef({ value }).current,
+    useSharedValue: (value) =>
+      react.useRef({
+        value,
+        set(next) {
+          this.value = typeof next === 'function' ? next(this.value) : next
+        },
+      }).current,
     makeMutable: (value) => {
       const clock = { value }
       clocks.push(clock)
@@ -105,7 +111,6 @@ function harness(reduced = false) {
       loops.push(value)
       return value
     },
-    withSequence: (first) => first,
     useAnimatedStyle: (style) => style(),
     interpolate: (value) => value,
     Extrapolation: { CLAMP: 'clamp' },
@@ -123,33 +128,35 @@ function harness(reduced = false) {
   }).outputText
   runInNewContext(code, {
     exports: module.exports,
-    Date,
+    Date: { now: () => screen.now },
     setTimeout: () => 0,
     clearTimeout() {},
     require: (id) =>
       id === '@ramu/shared/chat/presentation'
         ? chatPresentation
-        : id === '@ramu/shared/tokens'
-          ? tokens
-          : id === '../runtime/motionPhysics'
-            ? appModule('runtime/motionPhysics')
-            : id === 'react'
-              ? react
-              : id === 'react-native'
-                ? native
-                : id === 'react-native-reanimated'
-                  ? reanimated
-                  : id === 'react-native-worklets'
-                    ? { scheduleOnRN: (run, ...args) => run(...args) }
-                    : id === './screenCovered'
-                      ? { useScreenCovered: () => screen.covered }
-                      : id === './ui'
-                        ? { T: 'T' }
-                        : id === '../theme'
-                          ? { font: {} }
-                          : id === 'react/jsx-runtime'
-                            ? require(id)
-                            : {},
+        : id === '@ramu/shared/pulse'
+          ? sharedModule('pulse')
+          : id === '@ramu/shared/tokens'
+            ? tokens
+            : id === '../runtime/motionPhysics'
+              ? appModule('runtime/motionPhysics')
+              : id === 'react'
+                ? react
+                : id === 'react-native'
+                  ? native
+                  : id === 'react-native-reanimated'
+                    ? reanimated
+                    : id === 'react-native-worklets'
+                      ? { scheduleOnRN: (run, ...args) => run(...args) }
+                      : id === './screenCovered'
+                        ? { useScreenCovered: () => screen.covered }
+                        : id === './ui'
+                          ? { T: 'T' }
+                          : id === '../theme'
+                            ? { font: {} }
+                            : id === 'react/jsx-runtime'
+                              ? require(id)
+                              : {},
   })
   return {
     ...module.exports,
@@ -302,6 +309,29 @@ test('a working label crossfades its muted text with the bright copy, so it neve
   assert.equal(parts()[0].props.style.opacity, 1)
 })
 
+test('one pulse starts at the wall clock’s phase, and later marks and re-renders neither restart nor move it', () => {
+  const h = harness()
+  const use = () => h.render(() => h.usePulse(), {})
+  const first = use()
+  const { pulsePhase } = sharedModule('pulse')
+  // The ramp runs whole passes from the clock's phase, so its repeat lands on the same phase.
+  assert.ok(Math.abs((first.clock.value % 1) - pulsePhase(h.screen.now)) < 1e-6)
+  assert.equal(h.timings.at(-1).duration, Math.round(first.clock.value - 0.15) * tokens.PULSE.periodMs)
+  h.screen.now += 730
+  use()
+  h.remount()
+  const second = use()
+  assert.equal(second.clock, first.clock)
+  assert.equal(h.loops.length, 1)
+})
+
+test('Reduce Motion never starts the pulse', async () => {
+  const h = harness(true)
+  await Promise.resolve()
+  assert.equal(h.render(() => h.usePulse(), {}).moving, false)
+  assert.equal(h.loops.length, 0)
+})
+
 test('a floating control fades in at the shared enter time and leaves a little quicker, from where it is', () => {
   const h = harness()
   const draw = (visible) => h.render(h.Presence, { visible, children: 'Button' })
@@ -327,4 +357,42 @@ test('reduced motion shows and hides a floating control at once', async () => {
   await Promise.resolve()
   h.render(h.Presence, { visible: true, children: 'Button' })
   assert.equal(h.timings.at(-1).duration, 0)
+})
+
+test('Collapsing reports its natural height and collapse/expand phase transitions', () => {
+  const h = harness()
+  const phases = []
+  const heights = []
+  const draw = (hidden) =>
+    h.render(h.Collapsing, {
+      hidden,
+      onPhaseChange: (phase) => phases.push(phase),
+      onNaturalHeight: (height) => heights.push(height),
+      children: 'Controls',
+    })
+  const initial = draw(false)
+  initial.props.children.props.onLayout({ nativeEvent: { layout: { height: 44 } } })
+  assert.deepEqual(heights, [44])
+  assert.deepEqual(phases, [])
+  draw(true)
+  assert.deepEqual(phases, ['collapsing'])
+  h.finish()
+  assert.deepEqual(phases, ['collapsing', 'hidden'])
+  draw(false)
+  assert.deepEqual(phases, ['collapsing', 'hidden', 'expanding'])
+  h.finish()
+  assert.deepEqual(phases, ['collapsing', 'hidden', 'expanding', 'shown'])
+})
+
+test('Collapsing settles immediately under reduced motion', async () => {
+  const h = harness(true)
+  const phases = []
+  const draw = (hidden) =>
+    h.render(h.Collapsing, { hidden, onPhaseChange: (phase) => phases.push(phase), children: 'Controls' })
+  draw(false)
+  await Promise.resolve()
+  draw(true)
+  assert.deepEqual(phases, ['collapsing', 'hidden'])
+  draw(false)
+  assert.deepEqual(phases, ['collapsing', 'hidden', 'expanding', 'shown'])
 })

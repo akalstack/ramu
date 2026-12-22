@@ -1,8 +1,6 @@
-import { pullRequestStateOf, type PullRequestBadge } from './pullRequestState'
+import { pullRequestRowBadge, type PullRequestRowGroup } from './pullRequestCategories'
+import { pullRequestStatusOf, type PullRequestBadge } from './pullRequestState'
 import { pullRequestRef, pullRequestRowTime, type MergedPullRequestRow } from './pullRequests'
-
-/** The leading mark of a row: the pull request's lifecycle, or a conflict on an open one that cannot merge. */
-export type PullRequestRowMark = 'open' | 'draft' | 'merged' | 'closed' | 'conflict'
 
 export type PullRequestReviewerState = 'approved' | 'changes-requested' | 'requested'
 
@@ -11,8 +9,6 @@ export interface PullRequestRowReviewer {
   state: PullRequestReviewerState
 }
 
-/** Most status pills a row's facts line shows; the rest fold into "+N". */
-export const PULL_REQUEST_ROW_PILLS_MAX = 2
 /** Most reviewer faces a row shows; the rest fold into "+N". */
 export const PULL_REQUEST_ROW_REVIEWERS_MAX = 3
 
@@ -20,7 +16,6 @@ export const PULL_REQUEST_ROW_REVIEWERS_MAX = 3
 export interface PullRequestRowModel {
   title: string
   draft: boolean
-  mark: PullRequestRowMark
   /** When it last changed for the person (ms since epoch). */
   time: number
   /** Line two: repository, then number, then the secondary words. */
@@ -28,9 +23,10 @@ export interface PullRequestRowModel {
   ref: string
   author: { login: string; avatarUrl?: string } | null
   stack: { position: number; total: number } | null
-  /** Line three: the status pills (never the lifecycle one, the lead mark says that), most urgent first. */
-  pills: PullRequestBadge[]
-  morePills: PullRequestBadge[]
+  /** Its one status, which colours the lead mark. */
+  status: PullRequestBadge
+  /** The same status as a badge, left out where the section the row lists under already says it. */
+  badge: PullRequestBadge | null
   reviewers: PullRequestRowReviewer[]
   moreReviewers: number
   /** Unresolved review threads; null when there are none or the service does not say. */
@@ -38,12 +34,6 @@ export interface PullRequestRowModel {
   diff: { additions: number; deletions: number } | null
   /** Whether a thread already works on it. */
   linked: boolean
-}
-
-function pullRequestRowMark(pr: Pick<MergedPullRequestRow['pr'], 'state' | 'draft' | 'mergeable'>): PullRequestRowMark {
-  if (pr.state !== 'open') return pr.state
-  if (pr.mergeable === 'conflicts') return 'conflict'
-  return pr.draft ? 'draft' : 'open'
 }
 
 /** Reviewers by what they said: those asking for changes first, then approvals, then those still asked. */
@@ -67,29 +57,28 @@ export function pullRequestRowReviewers(
 }
 
 export function pullRequestRowModel(
-  row: Pick<MergedPullRequestRow, 'pr' | 'stage' | 'repoName' | 'service' | 'threads'>,
-  options: { stack?: { position: number; total: number }; showAuthor?: boolean; showDiffSize?: boolean } = {},
+  row: Pick<MergedPullRequestRow, 'pr' | 'stage' | 'stacked' | 'repoName' | 'service' | 'threads'>,
+  options: {
+    /** The section it lists under; without one the row says its status itself. */
+    section?: PullRequestRowGroup<unknown>['kind']
+    stack?: { position: number; total: number }
+    showAuthor?: boolean
+    showDiffSize?: boolean
+  } = {},
 ): PullRequestRowModel {
   const { pr } = row
-  const state = pullRequestStateOf(pr, {}, row.stage)
-  const [, ...others] = state.badges
-  const urgent = state.urgent
-  const ordered = urgent ? [urgent, ...others.filter((badge) => badge !== urgent)] : others
-  // Passed checks and "waiting on review" are the quiet default; only what says something shows beside the urgent one.
-  const pills = ordered.slice(0, PULL_REQUEST_ROW_PILLS_MAX)
   const reviewers = pullRequestRowReviewers(pr)
   const sized = pr.additions !== undefined && pr.deletions !== undefined
   return {
     title: pr.title,
     draft: pr.draft,
-    mark: pullRequestRowMark(pr),
     time: pullRequestRowTime(pr),
     repo: row.repoName,
     ref: pullRequestRef(row.service, pr.number),
     author: options.showAuthor !== false && pr.author ? { login: pr.author, avatarUrl: pr.authorAvatarUrl } : null,
     stack: options.stack ?? null,
-    pills,
-    morePills: ordered.slice(PULL_REQUEST_ROW_PILLS_MAX),
+    status: pullRequestStatusOf(row).badge,
+    badge: pullRequestRowBadge(row, options.section ?? 'all'),
     reviewers: reviewers.slice(0, PULL_REQUEST_ROW_REVIEWERS_MAX),
     moreReviewers: Math.max(0, reviewers.length - PULL_REQUEST_ROW_REVIEWERS_MAX),
     openThreads: pr.openThreads ? pr.openThreads : null,

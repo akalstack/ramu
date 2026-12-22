@@ -107,6 +107,7 @@ it('names the first few of a dozen reviewers and counts the rest, never hiding w
       taskId: 't',
       repoId: 'r',
       url: 'https://example.com/pull/1',
+      service: 'github',
       canWrite: true,
       opening: null,
       onOpened() {},

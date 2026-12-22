@@ -47,6 +47,7 @@ import { roomAction, waitDuration } from '@ramu/shared/chat/threadStatus'
 import { serverName, serverUrl, type ThreadServer } from '@ramu/shared/servers'
 import type { Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
+import { STATUS_BUTTON_CLASS } from '@/components/button-classes'
 import { HostPicker } from '@/components/host-picker'
 import { MeterLegend, MeterTrack, type LegendEntry } from '@/components/meter'
 import { PageHeader } from '@/components/page-header'
@@ -984,7 +985,7 @@ export function ResourcesStatus() {
   return (
     <Button
       variant="ghost"
-      className="min-w-7 flex-none h-[22px] min-h-[22px] border-0 bg-transparent px-1.5 hover:bg-hover aria-pressed:text-foreground aria-pressed:bg-hover [&_svg]:size-3.5"
+      className={`${STATUS_BUTTON_CLASS} min-w-7`}
       aria-label={t('Resources')}
       aria-pressed={open}
       title={t('Resources')}

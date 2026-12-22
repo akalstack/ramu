@@ -23,7 +23,6 @@ import {
   PULL_REQUEST_GROUPING_LABEL,
   PULL_REQUEST_SORTS,
   PULL_REQUEST_SORT_LABEL,
-  inPullRequestFilter,
   isCustomizedPullRequestListPrefs,
   matchesPullRequestRow,
   mergedPullRequestRows,
@@ -35,7 +34,7 @@ import {
   type PullRequestFilter,
   type PullRequestListPrefs,
 } from '@ramu/shared/pullRequests'
-import { groupPullRequestRows, type PullRequestCategory } from '@ramu/shared/pullRequestCategories'
+import { groupPullRequestRows, inPullRequestFilter, type PullRequestRowGroup } from '@ramu/shared/pullRequestCategories'
 import { needsAccess } from '@ramu/shared/pullRequestAccess'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { copyText } from '../runtime/feedback'
@@ -66,8 +65,8 @@ import {
   offlineHosts,
   pullRequestRepoLabel as repoLabel,
 } from '../runtime/pullRequestList'
-import { pullRequestStateOf } from '@ramu/shared/pullRequestState'
-import { StateBadges } from './PullRequestParts'
+import { pullRequestStatusOf } from '@ramu/shared/pullRequestState'
+import { StateBadge } from './PullRequestParts'
 import { PullRequestListRow, PullRequestRowSkeleton } from './PullRequestListRow'
 import { stackPlaces } from '@ramu/shared/pullRequestStacks'
 import { pullRequestCopy } from '../runtime/pullRequestCopy'
@@ -91,10 +90,12 @@ type Scope = { kind: 'all' } | { kind: 'service'; service: ForgeService } | { ki
 let lastFilter: PullRequestFilter = 'open'
 let lastScope: Scope = { kind: 'all' }
 
+type PullRequestSection = PullRequestRowGroup<unknown>['kind']
+
 /** A list item: a pull request, or a section heading with its count. */
 type ListItem =
-  | { kind: 'row'; row: MergedPullRequestRow; first: boolean }
-  | { kind: 'section'; key: string; section: PullRequestCategory | 'repo'; label: string; count: number }
+  | { kind: 'row'; row: MergedPullRequestRow; section: PullRequestSection; first: boolean }
+  | { kind: 'section'; key: string; section: PullRequestSection; label: string; count: number }
 
 /** Where a pull request opens: its host, project and repository there, and its address. */
 export type PullRequestTarget = { computer: string; project: string; repoId: string; url: string }
@@ -481,10 +482,12 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
   // Group rows the same way as desktop: by what it needs (on Open and Needs you), by repository on any tab, or flat.
   const effectiveGrouping =
     prefs.grouping === 'repo' ? 'repo' : filter === 'open' || filter === 'needs-you' ? prefs.grouping : 'none'
+  // A computer's name says something only when the rows are not all on the same one.
+  const spansHosts = multi && new Set(rows.flatMap((row) => row.sources.map((source) => source.host))).size > 1
   const grouped = groupPullRequestRows(rows, effectiveGrouping, closed)
   const items: ListItem[] = grouped.flatMap((group) =>
     group.kind === 'all'
-      ? group.rows.map((row, index) => ({ kind: 'row' as const, row, first: index === 0 }))
+      ? group.rows.map((row, index) => ({ kind: 'row' as const, row, section: group.kind, first: index === 0 }))
       : [
           {
             kind: 'section' as const,
@@ -493,7 +496,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
             label: group.kind === 'repo' ? group.label : say(group.label),
             count: group.rows.length,
           },
-          ...group.rows.map((row, index) => ({ kind: 'row' as const, row, first: index === 0 })),
+          ...group.rows.map((row, index) => ({ kind: 'row' as const, row, section: group.kind, first: index === 0 })),
         ],
   )
   const list = {
@@ -513,11 +516,12 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
         <View>
           <PullRequestListRow
             row={row}
-            hostName={multi ? name(row.host) : undefined}
+            hostName={spansHosts ? name(row.host) : undefined}
             elsewhere={row.sources.filter((source) => source.host !== row.host).length}
             selected={pane?.openUrl === row.pr.url}
             showAuthor={prefs.showAuthor}
             showDiffSize={prefs.showDiffSize}
+            section={item.section}
             stack={stackPlace.get(row.pr.url)}
             onOpen={() => open(row)}
             onMenu={() => {
@@ -811,8 +815,8 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
 }
 
 /**
- * Everything the 60pt row leaves out, at the top of its detail sheet: where it is and who opened it, then its stage,
- * checks, open review threads, size and labels.
+ * Everything the 60pt row leaves out, at the top of its detail sheet: where it is and who opened it, then its status,
+ * open review threads, size and labels.
  */
 function PullRequestFacts({ row, hostName }: { row: MergedPullRequestRow; hostName?: string }) {
   const say = useSay()
@@ -841,7 +845,7 @@ function PullRequestFacts({ row, hostName }: { row: MergedPullRequestRow; hostNa
         ) : null}
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-        <StateBadges state={pullRequestStateOf(pr, {}, row.stage)} size={font.rowSecondary} />
+        <StateBadge state={pullRequestStatusOf(row).badge} />
         <View
           accessible
           accessibilityLabel={say('Open review threads')}

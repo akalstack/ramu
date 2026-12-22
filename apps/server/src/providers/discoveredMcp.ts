@@ -3,7 +3,7 @@ import type { AgentScope, AgentMcpStatus, McpConnection } from '@ramu/shared/typ
 import { claudeMcpServers } from './claudeMcp'
 import type { DiscoveredMcpServer } from '../context'
 import type { AgentProvider } from '@ramu/shared/types'
-import { accountEnvironment, sharedSessionServers } from '../agent/projectSetup'
+import { accountEnvironment, replacedInProject, sharedSessionServers } from '../agent/projectSetup'
 import { EXTERNAL_MCP_SERVER } from '../connectors/mcp/sessionTools'
 
 type Wire = Record<string, any>
@@ -66,13 +66,23 @@ export function sessionMcpServers(
   // A helper connects Ramu's own server only, which each runtime adds itself.
   if (connection?.helper) return []
   const configDirs = connection?.mcpConfigDirs ?? []
-  const repo = repoMcpServers(scope, configDirs).filter((s) => s.name !== EXTERNAL_MCP_SERVER)
+  const project = projectId ?? connection?.sharingProjectId
+  const repo = repoMcpServers(scope, configDirs).filter(
+    (s) =>
+      s.name !== EXTERNAL_MCP_SERVER &&
+      // Claude reads these files itself; every other provider has them only because Ramu passes them on.
+      (provider === 'claude-code' ||
+        !replacedInProject(
+          s.url ? { type: 'http', url: s.url } : { type: 'stdio', command: s.command ?? '', args: s.args },
+          project,
+        )),
+  )
   const names = new Set(repo.map((s) => s.name))
   const dirs = [...new Set([scope.cwd, ...scope.additionalDirs, ...scope.covers, ...configDirs])]
   return [
     ...repo,
     ...sharedSessionServers(dirs, provider, accountEnvironment(provider, accountId), {
-      projectId: projectId ?? connection?.sharingProjectId,
+      projectId: project,
     })
       .filter((s) => !names.has(s.name) && s.name !== EXTERNAL_MCP_SERVER)
       .map((s): NormalizedMcp => ({

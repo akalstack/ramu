@@ -27,16 +27,15 @@ import Reanimated, {
   makeMutable,
   useAnimatedStyle,
   useSharedValue,
-  type SharedValue,
   withRepeat,
-  withSequence,
   withTiming,
 } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
 import { workRowParts } from '@ramu/shared/chat/workRow'
 import { PROSE } from '@ramu/shared/prose'
 import { TEXT_SCALE, font, useTheme } from '../theme'
-import { EXIT_MS, motionMs, pulseLevel, pulsePhase } from '../runtime/motionPhysics'
+import { pulsePhase } from '@ramu/shared/pulse'
+import { EXIT_MS, motionMs, pulseLevel } from '../runtime/motionPhysics'
 import { ChevronDown, ChevronRight } from '../icons'
 import { useScreenCovered } from './screenCovered'
 import { T } from './ui'
@@ -68,44 +67,37 @@ export function useReducedMotion() {
   return reduced
 }
 
-/**
- * One animation for every mark of a kind, started by its first user and stopped with its last, so marks that appeared
- * at different moments move together.
- */
-export function sharedLoop(start: (value: SharedValue<number>) => void) {
-  const value = makeMutable(0)
-  let users = 0
-  return {
-    value,
-    useRunning(active: boolean) {
-      useEffect(() => {
-        if (!active) return
-        if (users++ === 0) start(value)
-        return () => {
-          if (--users > 0) return
-          cancelAnimation(value)
-          value.value = 0
-        }
-      }, [active])
-    },
+/** The shared pulse's clock, in passes: its fraction is the phase. One for everything on screen that breathes. */
+const pulseClock = makeMutable(0)
+/** An hour of passes in one ramp: a repeat for each pass would lose part of a frame every time and drift off the clock. */
+const PULSE_PASSES = 1800
+let pulsing = 0
+
+/** Runs the clock for one more user, from the wall clock's phase, until the returned function lets go. */
+function holdPulse() {
+  if (pulsing++ === 0) {
+    const from = pulsePhase(Date.now())
+    pulseClock.value = from
+    const ramp = { duration: PULSE_PASSES * PULSE.periodMs, easing: ReEasing.linear }
+    pulseClock.value = withRepeat(withTiming(from + PULSE_PASSES, ramp), -1)
+  }
+  return () => {
+    if (--pulsing === 0) cancelAnimation(pulseClock)
   }
 }
 
 /**
- * The working label's pulse phase, 0 to 1 once every `PULSE.periodMs`, read off the wall clock as the desktop's
- * labels are. Started from 0 instead, it restarted from dark whenever one tool's label gave way to the next, so the
- * glow flashed at the pace tools changed rather than breathing at its own.
+ * The shared pulse on the UI thread, started at the wall clock's phase by its first user and stopped with its last, so
+ * marks and labels that appeared at different moments move together. Draw nothing moving while `moving` is false
+ * (Reduce Motion, a covered screen, or `active` off): the clock may still run for the screen on top.
  */
-const glow = sharedLoop((value) => {
-  const period = PULSE.periodMs
-  const linear = ReEasing.linear
-  const from = pulsePhase(Date.now(), period)
-  value.value = from
-  value.value = withSequence(
-    withTiming(1, { duration: (1 - from) * period, easing: linear }),
-    withRepeat(withSequence(withTiming(0, { duration: 0 }), withTiming(1, { duration: period, easing: linear })), -1),
-  )
-})
+export function usePulse(active = true) {
+  const reduced = useReducedMotion()
+  const covered = useScreenCovered()
+  const moving = active && !reduced && !covered
+  useEffect(() => (moving ? holdPulse() : undefined), [moving])
+  return { clock: pulseClock, moving, reduced }
+}
 
 /**
  * A working label: the muted text with a bright copy over it that breathes in and out. A highlight sweeping across, as
@@ -122,15 +114,11 @@ export function Shimmer({
   size?: number
   style?: StyleProp<TextStyle>
 }) {
-  const reduced = useReducedMotion()
-  const covered = useScreenCovered()
-  glow.useRunning(!reduced && !covered)
-  // The clock keeps going for the screen on top, so a covered label does not follow it at all.
-  const clock = glow.value
-  // `covered` is named as a dependency: a label mounted under another screen must light up once it is uncovered.
-  const lit = useAnimatedStyle(() => ({ opacity: covered ? 0 : pulseLevel(clock.value) }), [covered])
+  const { clock, moving, reduced } = usePulse()
+  // `moving` is named as a dependency: a label mounted under another screen must light up once it is uncovered.
+  const lit = useAnimatedStyle(() => ({ opacity: moving ? pulseLevel(clock.value) : 0 }), [moving])
   // The muted text fades out as the copy fades in: both at full opacity, their edges add up and the label looks bold.
-  const base = useAnimatedStyle(() => ({ opacity: covered ? 1 : 1 - pulseLevel(clock.value) }), [covered])
+  const base = useAnimatedStyle(() => ({ opacity: moving ? 1 - pulseLevel(clock.value) : 1 }), [moving])
   const textStyle = [{ fontVariant: ['tabular-nums' as const] }, style]
   return (
     <View style={{ minWidth: 0 }}>
@@ -476,14 +464,39 @@ export function PressGrow({ pressed, children }: { pressed: boolean; children: R
  * Folds its content away to nothing and back: height and opacity on the UI thread, no re-render per frame. The content
  * keeps its own natural height (measured once it has laid out), so a change in what it holds is followed.
  */
-export function Collapsing({ hidden, children }: { hidden: boolean; children: ReactNode }) {
+export function Collapsing({
+  hidden,
+  onPhaseChange,
+  onNaturalHeight,
+  children,
+}: {
+  hidden: boolean
+  onPhaseChange?: (phase: import('../runtime/feedEnd').CollapsingPhase) => void
+  onNaturalHeight?: (height: number) => void
+  children: ReactNode
+}) {
   const reduced = useReducedMotion()
   const natural = useSharedValue(-1)
   const progress = useSharedValue(hidden ? 0 : 1)
+  const settled = useRef(onPhaseChange)
+  settled.current = onPhaseChange
+  const wasHidden = useRef(hidden)
   useEffect(() => {
-    progress.value = withTiming(hidden ? 0 : 1, {
-      duration: motionMs(hidden ? EXIT_MS : MOTION.enterMs, reduced),
-      easing: ENTER_EASING,
+    const changed = wasHidden.current !== hidden
+    wasHidden.current = hidden
+    const target = hidden ? 'hidden' : 'shown'
+    if (changed) settled.current?.(hidden ? 'collapsing' : 'expanding')
+    const duration = motionMs(hidden ? EXIT_MS : MOTION.enterMs, reduced)
+    if (!changed || duration === 0) {
+      progress.value = hidden ? 0 : 1
+      if (changed) settled.current?.(target)
+      return
+    }
+    const done = (finished?: boolean) => {
+      if (finished) settled.current?.(target)
+    }
+    progress.value = withTiming(hidden ? 0 : 1, { duration, easing: ENTER_EASING }, (finished) => {
+      if (finished) scheduleOnRN(done, finished)
     })
     return () => cancelAnimation(progress)
   }, [hidden, reduced, progress])
@@ -492,7 +505,15 @@ export function Collapsing({ hidden, children }: { hidden: boolean; children: Re
   )
   return (
     <Reanimated.View style={style} pointerEvents={hidden ? 'none' : 'auto'}>
-      <View onLayout={(event) => natural.set(event.nativeEvent.layout.height)}>{children}</View>
+      <View
+        onLayout={(event) => {
+          const height = event.nativeEvent.layout.height
+          natural.set(height)
+          onNaturalHeight?.(height)
+        }}
+      >
+        {children}
+      </View>
     </Reanimated.View>
   )
 }

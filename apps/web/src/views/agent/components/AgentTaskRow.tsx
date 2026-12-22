@@ -17,6 +17,7 @@ import { t as translate, useLanguage } from '../../../i18n'
 import { Button } from '@/components/desktop-button'
 import { Square } from '@/icons'
 import { Row } from '@/components/list-row'
+import { useContextMenu } from '../../../Menu'
 import { providerName } from '../../../chat/AgentControls'
 import { ActivityText } from '../../../chat/ActivityText'
 import { modelDisplayName } from '../../../models/ModelSets'
@@ -36,6 +37,7 @@ export function AgentTaskRow({
   task,
   live,
   onOpen,
+  onOpenNewTab,
   onStop,
   readOnly = false,
   wrap = false,
@@ -44,6 +46,7 @@ export function AgentTaskRow({
   task: AgentTask
   live: boolean
   onOpen: () => void
+  onOpenNewTab?: () => void
   readOnly?: boolean
   onStop: (task: AgentTask) => void
   wrap?: boolean
@@ -91,13 +94,26 @@ export function AgentTaskRow({
   const tone = status === 'failed' ? 'text-bad' : waiting ? 'text-need' : 'text-muted-foreground'
   const stoppable = actions.canStop && !readOnly
   const time = elapsed !== null && elapsed > 0 ? formatDuration(elapsed) : ''
+  const context = useContextMenu(translate('Agent {0}', { '0': task.name }), [
+    { key: 'open', label: translate('Open'), onSelect: onOpen },
+    ...(onOpenNewTab ? [{ key: 'new-tab', label: translate('Open in new tab'), onSelect: onOpenNewTab }] : []),
+    ...(stoppable
+      ? [
+          { key: 'sep', separator: true as const },
+          { key: 'stop', label: translate('Stop'), onSelect: () => onStop(task) },
+        ]
+      : []),
+  ])
   return (
     <div
       className={cn(
         'agent-task-row group/agent flex min-w-0 gap-1 rounded-(--radius-row) pr-1 hover:bg-hover',
         wrap ? 'items-start' : 'items-center',
       )}
+      onContextMenu={context.onContextMenu}
+      onKeyDown={context.onKeyDown}
     >
+      {context.menu}
       <Row
         height="dense"
         lines={wrap ? 2 : 1}

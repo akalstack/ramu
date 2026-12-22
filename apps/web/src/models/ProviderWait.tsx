@@ -1,4 +1,5 @@
 import { ChevronDown, Clock3, RefreshCw, WifiOff } from '@/icons'
+import type { NoFallbackReason } from '@ramu/shared/providers/routing'
 import { limitTrayView, type ProviderWaitState } from '@ramu/shared/chat/providerWait'
 import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../i18n'
@@ -19,8 +20,14 @@ export function LimitTrayRow({
   busy = false,
   onTry,
   readOnly = false,
+  noFallback,
+  holder,
 }: {
+  /** The login it waits for, from `limitHolder`. */
+  holder?: string | null
   readOnly?: boolean
+  /** Why no fallback takes over, as the host says it. */
+  noFallback?: NoFallbackReason
   wait: ProviderWaitState
   autoResume: AutoResumeControl
   now?: number
@@ -30,7 +37,15 @@ export function LimitTrayRow({
 }) {
   useLanguage()
   const view = limitTrayView(wait, autoResume.effective.value, now)
-  const { title, detail } = limitTrayCopy(view, autoResume.effective.source, stillLimited, !!wait.network)
+  const { title, detail } = limitTrayCopy(
+    view,
+    autoResume.effective.source,
+    stillLimited,
+    !!wait.network,
+    noFallback,
+    holder,
+  )
+  const why = noFallback && view.case !== 'reset-off'
   const tooltip = [
     `${title} · ${detail}`,
     wait.reason,
@@ -39,15 +54,20 @@ export function LimitTrayRow({
     .filter(Boolean)
     .join('\n')
   return (
-    <div role="status" title={tooltip} className="provider-wait flex items-center gap-2 min-h-7 px-1 text-caption">
+    <div
+      role="status"
+      title={tooltip}
+      className={`provider-wait flex items-center gap-2 min-h-7 px-1 text-caption ${why ? 'flex-wrap' : ''}`}
+    >
       <Clock3 size={14} className="flex-none text-muted-foreground" aria-hidden="true" />
       <strong className={`flex-none font-medium ${view.case === 'reset-off' ? 'text-foreground' : 'text-need'}`}>
         {title}
       </strong>
-      {/* One line: the detail gives way to the actions and its full text stays in the tooltip. */}
-      <span className="min-w-0 flex-1 truncate text-muted-foreground">
+      {/* One line: the detail gives way to the actions and its full text stays in the tooltip. Why nothing takes over
+          wraps instead, since it is what the person can act on. */}
+      <span className={`flex-1 text-muted-foreground ${why ? 'min-w-56' : 'min-w-0 truncate'}`}>
         {/* The message box says so too, but only until something is typed. */}
-        {detail} · {t('new messages are queued')}
+        {why ? detail : `${detail} · ${t('new messages are queued')}`}
       </span>
       <Button
         variant={view.primary ? 'default' : 'ghost'}
@@ -84,8 +104,13 @@ export function ProviderWaitNote({
   retry,
   autoResume,
   readOnly = false,
+  noFallback,
+  holder,
 }: {
   retry: LimitRetry
+  /** The login it waits for, from `limitHolder`. */
+  holder?: string | null
+  noFallback?: NoFallbackReason
   autoResume: AutoResumeControl
   readOnly?: boolean
 }) {
@@ -93,6 +118,8 @@ export function ProviderWaitNote({
   return (
     <LimitTrayRow
       wait={retry.wait}
+      holder={holder}
+      noFallback={noFallback}
       readOnly={readOnly}
       autoResume={autoResume}
       stillLimited={retry.stillLimited}

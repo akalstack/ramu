@@ -189,7 +189,7 @@ it('refuses a callback once the connection changed or the sign-in was cancelled'
   current = false
   expect((await fetch(`${redirect.origin}/callback?code=abc&state=${state}`)).status).toBe(400)
   expect(changed.completed).toEqual([])
-  expect(changed.failures).toEqual(['The connection changed during sign-in.'])
+  expect(changed.failures).toEqual(['unfinished'])
 
   const cancelled = start()
   const second = await cancelled.sign.begin()
@@ -200,7 +200,7 @@ it('refuses a callback once the connection changed or the sign-in was cancelled'
   }))
   expect(late.status).toBe(400)
   expect(cancelled.completed).toEqual([])
-  expect(cancelled.failures).toEqual(['Sign-in was cancelled.'])
+  expect(cancelled.failures).toEqual(['cancelled'])
 })
 
 const sharedRecord = (initial: StoredOAuth, key = 'connection') => {

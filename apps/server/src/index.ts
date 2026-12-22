@@ -83,10 +83,13 @@ import { canEnterChatId, chatTargetKey } from '@ramu/shared/chat/chatTargets'
 import { CHANNEL_APP_NAMES } from '@ramu/shared/types/channels'
 import {
   accountEnvironment,
+  configureMcpReplacements,
   configureMcpSharing,
   MCP_SHARING_KEY,
+  nativeServers,
   SKILL_SHARING_KEY,
   sharedSessionSkills,
+  type Declared,
   type McpSharing,
   type SkillSharing,
 } from './agent/projectSetup'
@@ -137,7 +140,6 @@ import type { SettingsSnapshot } from '@ramu/shared/settingsCompatibility'
 import { registerBackgroundTerminalTools } from './agent/backgroundTerminalTools'
 import { ResourceTools } from './agent/resourceTools'
 import { CommandWakes } from './agent/commandWakes'
-import { adoptWorktreeDefault } from './workspace/checkoutDefault'
 import { registerBackgroundWaitTools } from './agent/backgroundWaitTools'
 import { registerUserTerminalTools } from './agent/userTerminalTools'
 import { acceptOffer } from './toolSync'
@@ -157,7 +159,14 @@ import { SettingsStore } from './settings/settingsStore'
 import { McpConnectorStorage } from './connectors/mcp/storage'
 import { McpConnectorService } from './connectors/mcp/service'
 import { ExternalSessionTools, hasExternalConnections, type ExternalSessionSource } from './connectors/mcp/sessionTools'
-import { allowedConnections, DUPLICATE_CHOICE_KEY, type DuplicateChoices } from './connectors/mcp/duplicates'
+import {
+  allowedConnections,
+  DUPLICATE_CHOICE_KEY,
+  duplicateConnectionIds,
+  hiddenConnections,
+  type DuplicateChoices,
+} from './connectors/mcp/duplicates'
+import { besideOwnCopy, mcpReplacements, recordSharedBefore } from './connectors/mcp/declared'
 // Independent Node process. Electron windows are clients, never owners of agent lifetimes.
 import { createServer, type ServerResponse } from 'node:http'
 import { createServer as createHttpsServer } from 'node:https'
@@ -288,7 +297,6 @@ import { createDispatcher } from './ipc'
 import { OperationLog, runOnce } from './ipc/operationLog'
 import { threadHolds } from './ipc/threadOps'
 import { RoutineService, routineMatches, routineSchema } from './background/routines'
-import { HolidayList, localeCountry } from './background/holidays'
 import { signalKey } from './providers/modelSignals'
 import { tokenCost } from '@ramu/shared/usageCost'
 import { RoutineFailover } from './background/routineFailover'
@@ -408,7 +416,6 @@ const sealKeys = hostSealKey(
   (key, fallback) => workspace.getAppState(key, fallback),
   (key, value) => workspace.setAppState(key, value),
 )
-void sealKeys.secret().catch((error: unknown) => console.error(`The sealing key could not be read: ${String(error)}`))
 const pairingRequests: PairingRequests = new PairingRequests({
   devices,
   hostId,
@@ -764,6 +771,8 @@ const root = process.env.RAMU_WORKTREES ?? join(homedir(), '.ramu', 'worktrees')
 mkdirSync(root, { recursive: true })
 // A folder the person chose holds every worktree; by default a project on another volume gets them on that volume.
 const workspace = new Workspace(db, root, !process.env.RAMU_WORKTREES)
+// Read once the workspace that keeps it exists; earlier, its state is not there to read.
+void sealKeys.secret().catch((error: unknown) => console.error(`The sealing key could not be read: ${String(error)}`))
 // Finished threads whose turn was still running when they were marked done or archived left their empty folder.
 try {
   workspace.removeEmptyFinishedThreadFolders()
@@ -840,9 +849,7 @@ setFolderEnvironment((cwd) => {
   const projectId = places.projectOf(cwd)
   return projectId ? identities.environment(projectId) : {}
 })
-configureMcpSharing(() => workspace.getAppState<McpSharing>(MCP_SHARING_KEY, {}))
 workspace.settingsStore = new SettingsStore(userData)
-adoptWorktreeDefault(workspace)
 const fake = process.env.RAMU_FAKE_AGENT === '1' ? await import('./providers/fakeAgent') : null
 const browserAccessEpochs = new Map<string, number>()
 /** A thread whose outcome goes to the chat that started or follows it; that chat's reply is what tells the person. */
@@ -1060,6 +1067,7 @@ const agents = new AgentService(
     // A stopped or failed chat (deletion stops it first) keeps no external MCP session or local server running.
     if (event.kind === 'state' && ['failed', 'stopped'].includes(event.state))
       void externalTools.closeSession(sessionId)
+    ownServers.delete(sessionId)
     // Commands the turn said it waits on are held at its end (see CommandWakes); a stopped turn holds none.
     if (event.kind === 'state' && ['starting', 'running'].includes(event.state)) commandWakes.turnStarted(sessionId)
     // The commits a thread makes in the project's own checkout, so its report names them after the checkout moves on.
@@ -2018,12 +2026,6 @@ const routines = new RoutineService(
   changed,
   (run) => void mobilePush.deliverRoutineFailure(run.id).catch(() => {}),
 )
-const holidays = new HolidayList(
-  workspace,
-  () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).holidayCountry ?? localeCountry(),
-  () => routines.refreshTimes(),
-)
-routines.holiday = holidays.check
 routines.identityOf = (projectId) => identities.forProject(projectId)?.id ?? null
 // A reminder is a notice in Needs you and a push to the phone, written by the host with no model call.
 routines.remind = (routine, { occurrence, headsUp }) => {
@@ -2617,6 +2619,42 @@ const getMcpConnector = (): McpConnectorService => {
     throw new Error('MCP connector configuration could not be loaded. Restore valid configuration on this host.')
   }
 }
+const recordShared = () => {
+  try {
+    recordSharedBefore(workspace, {
+      connectionIds: () =>
+        getMcpConnector()
+          .policy.snapshot()
+          .connections.map((connection) => connection.id),
+      threadFolders: () =>
+        (
+          db
+            .prepare(
+              `SELECT DISTINCT t.project_id AS projectId, s.cwd AS path FROM agent_sessions s
+               JOIN tasks t ON t.id = s.task_id WHERE t.status != 'archived'`,
+            )
+            .all() as { projectId: string; path: string }[]
+        ).map((row) => ({ projectId: row.projectId === NO_PROJECT ? null : row.projectId, path: row.path })),
+    })
+  } catch (error) {
+    // Tried again at the next launch; the choices already written down keep applying.
+    console.error('Servers shared before the update could not be recorded:', error)
+  }
+}
+recordShared()
+configureMcpSharing(() => {
+  // A drive that was away at the update may be connected by now.
+  recordShared()
+  return workspace.getAppState<McpSharing>(MCP_SHARING_KEY, {})
+})
+configureMcpReplacements(() => {
+  try {
+    return mcpReplacements(workspace, getMcpConnector())
+  } catch {
+    // Unreadable policy gives out no managed server either, so the declared copies stay.
+    return []
+  }
+})
 const connectors: ConnectorService = new ConnectorService({
   getState: (key, fallback) => workspace.getAppState(key, fallback),
   setState: (key, value) => workspace.setAppState(key, value),
@@ -2631,6 +2669,7 @@ const connectors: ConnectorService = new ConnectorService({
     remove: (id) => getMcpConnector().remove(id),
     setSecret: (id, kind, name, value) => getMcpConnector().setSecret(id, kind, name, value),
     splitFor: (id, identity) => getMcpConnector().splitFor(id, identity),
+    needsSignIn: (id) => getMcpConnector().needsSignIn(id),
   },
   identityOf: (projectId) =>
     identities.settings().identities.length >= 2 && projectId ? (identities.forProject(projectId)?.id ?? null) : null,
@@ -2656,13 +2695,16 @@ const plugins: PluginService = new PluginService({
     save: (input, id) => getMcpConnector().save(input, id),
     remove: (id) => getMcpConnector().remove(id),
     setSecret: (id, kind, name, value) => getMcpConnector().setSecret(id, kind, name, value),
+    setUse: (id, use, options) => getMcpConnector().setUse(id, use, options),
+    revokeConnection: (id) => getMcpConnector().revokeConnection(id),
   },
+  projects: () => workspace.listProjects().map((project) => project.id),
   changed: () => {
     send('memory:changed', {})
     send('connectors:changed', null)
   },
 })
-learning.skillReaches = (skillId, projectId) => plugins.reaches(skillId, projectId)
+learning.skillReaches = (skillId, projectId, target) => plugins.reaches(skillId, projectId, target)
 connectors.start()
 plugins.start()
 /** The file names at the root of a project's repositories, for the plugins they point to. */
@@ -2826,6 +2868,30 @@ const externalTools = new ExternalSessionTools(
     deliver: (sessionId, text, from) => agents.deliverUpdate(sessionId, text, from),
   },
 )
+/** What each session's agent loads from its own files, read when it launches, since that is when the agent reads them. */
+const ownServers = new Map<string, { login: string; servers: Declared[] }>()
+const mcpConfigDirsOf = (session: AgentSessionInfo) => {
+  const projectId = projectOf(session)
+  if (!projectId || projectId === NO_PROJECT) return []
+  const root = workspace.listProjects().find((project) => project.id === projectId)?.root
+  return [
+    ...(root ? [root] : []),
+    ...workspace.listBindings(session.taskId).map((binding) => workspace.getRepository(binding.repoId).root),
+  ]
+}
+const mcpDuplicates = (session: AgentSessionInfo, launching = false) => {
+  const accountId = session.settings.accountId ?? 'default'
+  const login = `${session.provider}:${accountId}`
+  let own = ownServers.get(session.id)
+  if (!own || own.login !== login || launching) {
+    const dirs = [...new Set([session.cwd, ...session.additionalDirs, ...session.covers, ...mcpConfigDirsOf(session)])]
+    own = { login, servers: nativeServers(session.provider, dirs, accountEnvironment(session.provider, accountId)) }
+    ownServers.set(session.id, own)
+  }
+  const duplicates = duplicateConnectionIds(getMcpConnector().policy.snapshot().connections, own.servers)
+  const choices = workspace.getAppState<DuplicateChoices>(DUPLICATE_CHOICE_KEY, {})
+  return { duplicates, hidden: hiddenConnections(choices, session.id, duplicates, besideOwnCopy(workspace)) }
+}
 const externalSource = (session: AgentSessionInfo): ExternalSessionSource => {
   const project = projectOf(session)
   const chatApp = threadChatApp(db, session.taskId)
@@ -2840,12 +2906,8 @@ const externalSource = (session: AgentSessionInfo): ExternalSessionSource => {
     externalToolsAllowed: !session.parentId,
     // Who the thread answers decides what a chat app's servers give it, whatever the thread's own prompt says.
     ...(chatApp ? { chatApp } : {}),
-    // A connection the thread chose to take from the provider's own copy is not offered a second time.
-    connectionIds: allowedConnections(
-      workspace.getAppState<DuplicateChoices>(DUPLICATE_CHOICE_KEY, {}),
-      session.id,
-      getMcpConnector().policy.snapshot().connections,
-    ),
+    // A server the agent loads itself is not offered a second time, unless the thread chose both copies.
+    connectionIds: allowedConnections(mcpDuplicates(session).hidden, getMcpConnector().policy.snapshot().connections),
   }
 }
 // Before a switch or fallback launches, say what the destination login lacks from the thread's setup.
@@ -2916,7 +2978,14 @@ threads.admission = admission
 threads.hostResources = () => resources.host()
 // The skills a thread can run with @name are the ones its composer offers: Ramu's own first, then its folders'.
 threads.skillNamed = (taskId, name) => {
-  const managed = learning.helperSkill(workspace.projectIdOf(taskId), name, threadChatApp(db, taskId)?.id ?? null)
+  const last = agents.list(taskId).at(-1)
+  const target = last ? { provider: last.provider, accountId: last.settings.accountId ?? 'default' } : undefined
+  const managed = learning.helperSkill(
+    workspace.projectIdOf(taskId),
+    name,
+    threadChatApp(db, taskId)?.id ?? null,
+    target,
+  )
   if (managed) return { name: managed.name, content: managed.content, ...helperFields(managed) }
   const found = discoverSkills(workspace.agentScope(taskId)).find((skill) => skill.name === name)
   return found ? folderHelperSkill(found.path, found.name) : null
@@ -2930,11 +2999,14 @@ threads.quiet.waits = {
   commands: (taskId) => terminals.listBackground(taskId),
 }
 threads.followsPullRequest = (sessionId) => pullRequestWatches.follows(sessionId)
+pullRequestWatches.settlesMerged = (sessionId) => threads.idleAfterMerge(sessionId)
+pullRequestWatches.settleMerged = (sessionId, pr) => threads.doneAfterMerge(sessionId, pr)
 threads.readPullRequest = async (taskId) => {
   try {
     const known = pullRequestIndex.forTask(workspace.getTask(taskId))
     if (known?.state === 'open') return 'open'
-    if (lifecycleFacts.read(taskId)?.delivered?.via === 'pull-request') return 'open'
+    // What the index read of a thread's own pull requests decides; a delivery noted before a merge says nothing then.
+    if (!known && lifecycleFacts.read(taskId)?.delivered?.via === 'pull-request') return 'open'
     if (known) return known.state
     // Nothing linked yet: the pushed branch may still have one the forge knows.
     let read: PullRequestRead = 'none'
@@ -2951,6 +3023,7 @@ threads.readPullRequest = async (taskId) => {
   }
 }
 threads.releaseWorktree = (taskId) => releaseThreadWorktrees(taskId, false)
+threads.routinesInto = (taskId) => routines.namesInto(taskId)
 threads.deliveries = {
   delivered: (taskId) => {
     if (lifecycleFacts.read(taskId)?.delivered) return true
@@ -3208,6 +3281,7 @@ const connectorTriggers = new ConnectorTriggers(routines, {
     }
   },
 })
+threads.identity = () => ({ id: hostId, name: hostNames.display() })
 threads.gitEmail = (place) =>
   place.projectId !== undefined
     ? identities.email(place.projectId === NO_PROJECT ? null : place.projectId)
@@ -3316,6 +3390,7 @@ const dispatcher = createDispatcher(
   {
     workspace,
     getMcpConnector,
+    mcpDuplicates: (session) => mcpDuplicates(session),
     threadChatApp: (taskId) => threadChatApp(db, taskId),
     connectors,
     plugins,
@@ -3767,6 +3842,7 @@ async function performInvoke(
     } else throw new Error(`Unknown method ${method}`)
   } else if (method === 'background.status')
     value = {
+      hostId,
       running: true,
       hostname: hostNames.display(),
       platform: process.platform,
@@ -4151,7 +4227,8 @@ const mcpHttp = createServer(async (req, res) => {
     registerPluginCliTools(
       server,
       {
-        clis: () => plugins.clis(pluginProject),
+        clis: () =>
+          plugins.clis(pluginProject, { provider: source.provider, accountId: source.settings.accountId ?? 'default' }),
         environment: (connector) => connectors.environment(connector, pluginProject),
       },
       source,
@@ -4214,7 +4291,7 @@ const mcpHttp = createServer(async (req, res) => {
         }
   const descriptions = {
     routine_create:
-      "Create a routine when the person asks for something standing: a reminder, a repeating job or one that starts on an event. 'Tell me when X' or 'remind me if not by Y' is one wait: routine_create with once and by, with the narrowest trigger. Call routine_list first for the current time and timezone, with context false unless you need project or workspace ids, or a chat to post in. A routine has a message for the person (sent as written at each time, with no model call), a prompt (work for a thread), or both. To post the message into a chat app's group or direct chat instead of reminding the person, add deliver {channel:'whatsapp'|'telegram'|'slack'|'discord', chatId, kind:'group'|'direct', name} copied from routine_list's chatTargets, with a message and no prompt. Telegram, Discord direct messages and WhatsApp contacts cannot all be listed: for one that is missing, ask the person for its id (WhatsApp: the number with country code as '<digits>@s.whatsapp.net'). For any timing the person says, use the rule {kind:'timing', every:{unit:'minute'|'hour'|'day'|'week'|'month'|'year', count}, start (ISO with offset), times ['HH:mm'], weekdays [{day 1-7 (Monday is 1), times?}], monthDays (-1 last), nthWeekdays [{nth 1-5 or -1, day}], lastWorkingDay, months, workingDays (skips weekends and public holidays), skipHolidays, exceptWeekdays, exceptDates ['yyyy-MM-dd'], limit (times in all), end, untilDone (repeats until Done, 24 hours at most), headsUp [minutes before]}. Repeating more often than hourly needs the person to confirm first. Ask once when the time is missing. Defaults to the current thread's project: each run with a prompt starts a new thread there. Set inThisThread to send the prompt into this thread instead. In a chat (this conversation has no project), a routine with a prompt sends into this chat, where its replies reach the person, unless you name a projectId or set inThisThread false for a new thread each run. To start a run for each new issue or pull request on the project's GitHub repositories, use the rule {kind:'forge', event:'issue-opened' or 'pull-request-opened'}, optionally with labels, skipOwn and skipDrafts. To start a run for each CI run that fails (GitHub Actions, GitLab, Bitbucket Pipelines or Azure Pipelines) on the project's default branches and the person's open pull requests, use {kind:'checks'}; targets [{repo:'owner/repo', branch}] (branch null for the default branch) keeps it to those branches, and myPullRequests false leaves pull requests out. A run the CI host never ran (no runner) does not count as a failure. To start one when an issue is assigned to the person in any connected tracker (Jira, Linear, GitHub or GitLab), use {kind:'connector', event:'issue-assigned'}, with tracker:'jira', 'linear', 'github' or 'gitlab' to keep it to one; when their review is requested on GitHub or GitLab, {kind:'connector', event:'review-requested'}; for new mail from a sender or with a subject, {kind:'connector', event:'mail-received', match}. The result says the timing back in words with the next times: confirm to the person in one line with them.",
+      "Create a routine when the person asks for something standing: a reminder, a repeating job or one that starts on an event. 'Tell me when X' or 'remind me if not by Y' is one wait: routine_create with once and by, with the narrowest trigger. Call routine_list first for the current time and timezone, with context false unless you need project or workspace ids, or a chat to post in. A routine has a message for the person (sent as written at each time, with no model call), a prompt (work for a thread), or both. To post the message into a chat app's group or direct chat instead of reminding the person, add deliver {channel:'whatsapp'|'telegram'|'slack'|'discord', chatId, kind:'group'|'direct', name} copied from routine_list's chatTargets, with a message and no prompt. Telegram, Discord direct messages and WhatsApp contacts cannot all be listed: for one that is missing, ask the person for its id (WhatsApp: the number with country code as '<digits>@s.whatsapp.net'). For any timing the person says, use the rule {kind:'timing', every:{unit:'minute'|'hour'|'day'|'week'|'month'|'year', count}, start (ISO with offset), times ['HH:mm'], weekdays [{day 1-7 (Monday is 1), times?}], monthDays (-1 last), nthWeekdays [{nth 1-5 or -1, day}], lastWorkingDay, months, workingDays (skips weekends), exceptWeekdays, exceptDates ['yyyy-MM-dd'], limit (times in all), end, untilDone (repeats until Done, 24 hours at most), headsUp [minutes before]}. Repeating more often than hourly needs the person to confirm first. Ask once when the time is missing. Defaults to the current thread's project: each run with a prompt starts a new thread there. Set inThisThread to send the prompt into this thread instead. In a chat (this conversation has no project), a routine with a prompt sends into this chat, where its replies reach the person, unless you name a projectId or set inThisThread false for a new thread each run. To start a run for each new issue or pull request on the project's GitHub repositories, use the rule {kind:'forge', event:'issue-opened' or 'pull-request-opened'}, optionally with labels, skipOwn and skipDrafts. To start a run for each CI run that fails (GitHub Actions, GitLab, Bitbucket Pipelines or Azure Pipelines) on the project's default branches and the person's open pull requests, use {kind:'checks'}; targets [{repo:'owner/repo', branch}] (branch null for the default branch) keeps it to those branches, and myPullRequests false leaves pull requests out. A run the CI host never ran (no runner) does not count as a failure. To start one when an issue is assigned to the person in any connected tracker (Jira, Linear, GitHub or GitLab), use {kind:'connector', event:'issue-assigned'}, with tracker:'jira', 'linear', 'github' or 'gitlab' to keep it to one; when their review is requested on GitHub or GitLab, {kind:'connector', event:'review-requested'}; for new mail from a sender or with a subject, {kind:'connector', event:'mail-received', match}. The result says the timing back in words with the next times: confirm to the person in one line with them.",
     routine_update:
       'Change a routine by its ID. Pass input for a full replacement ("all from now"; where it runs stays unless you set inThisThread or another projectId), skipNext to skip only its next time, moveNextTo (ISO) to move only its next time (routines with only a message), paused to pause or resume, done when the person marked a reminder done, or snoozeUntil (ISO) to send its message again later. When several routines match what the person said, list them numbered and let the person pick.',
   }
@@ -4338,7 +4415,7 @@ const mcpHttp = createServer(async (req, res) => {
     'agent_models',
     {
       description:
-        "List this host's providers, their current models (with the handles thread_start's model takes, at most eight per provider, default first), and their enabled logins (id, display name, default, apiKey, and remaining usage room per window when known) for thread_start's login; subagent is what your own sub-agent tool takes for a model delegate runs natively. query narrows models by name, handle or provider. A provider marked unavailable cannot run a thread now. host lists another host's models instead, for model on thread_start with that host.",
+        "List this host's providers, their current models (with the handles thread_start's model takes, at most eight per provider, default first), and their enabled logins (id, display name, current for the login this thread is on now, which threads you start use by themselves, default for the provider's selected one, apiKey, and remaining usage room per window when known) for thread_start's login; subagent is what your own sub-agent tool takes for a model delegate runs natively. query narrows models by name, handle or provider. A provider marked unavailable cannot run a thread now. host lists another host's models instead, for model on thread_start with that host.",
       inputSchema: { query: z.string().max(80).optional(), host: z.string().min(1).max(100).optional() },
     },
     async ({ query, host }, extra) => {
@@ -4346,7 +4423,7 @@ const mcpHttp = createServer(async (req, res) => {
         return result(
           host
             ? await threads.modelsOn(host, query, { sessionId: source.id, signal: extra.signal })
-            : await agents.agentModels(query, source.taskId),
+            : await agents.agentModels(query, source.taskId, threads.currentSettings(agents.get(source.id))),
         )
       } catch (error) {
         return {
@@ -4459,14 +4536,7 @@ agents.toolConnection = (session) => {
     ),
   })
   const projectId = projectOf(session)
-  const projectRoot = workspace.listProjects().find((project) => project.id === projectId)?.root
-  const mcpConfigDirs =
-    projectId && projectId !== NO_PROJECT
-      ? [
-          ...(projectRoot ? [projectRoot] : []),
-          ...workspace.listBindings(session.taskId).map((binding) => workspace.getRepository(binding.repoId).root),
-        ]
-      : []
+  const mcpConfigDirs = mcpConfigDirsOf(session)
   const skillsDir = learning.exportDir(
     projectOf(session),
     session.provider,
@@ -4492,6 +4562,7 @@ agents.toolConnection = (session) => {
     ...(skillsDir ? { skillsDir } : {}),
     ...(() => {
       try {
+        mcpDuplicates(session, true)
         return hasExternalConnections(getMcpConnector(), externalSource(session))
           ? { externalUrl: `http://127.0.0.1:${address.port}/mcp/external` }
           : {}
@@ -5032,7 +5103,6 @@ sleepWatch.start()
 const tick = setInterval(() => {
   void agents.resumeInterruptedChats().catch(console.error)
   void afterWake.then(() => routines.tick()).catch(console.error)
-  void holidays.refresh().catch(() => {})
   void forgeTriggers.tick().catch(console.error)
   void connectorTriggers.tick().catch(console.error)
   void checkTriggers.tick().catch(console.error)

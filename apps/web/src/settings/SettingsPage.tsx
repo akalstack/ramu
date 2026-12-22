@@ -18,7 +18,6 @@ import {
   MessageSquare,
   MessagesSquare,
   Brain,
-  CalendarClock,
   Code,
   Bot,
   CircleUser,
@@ -50,7 +49,7 @@ import { useComputers } from '../workspace/computers'
 import { HostUnreachable } from '../workspace/HostUnreachable'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { PermissionNeeded } from './DevicePermissions'
-import { revealFound } from '../lib/revealFound'
+import { flash, revealFound } from '../lib/revealFound'
 import { ARCHIVED_THREADS_EVENT, showArchivedThreads } from '../work/showArchivedThreads'
 
 export const SETTINGS_GROUPS = SETTINGS_MENU_GROUPS
@@ -76,7 +75,6 @@ const SECTION_ICONS: Record<SettingsMenuId, LucideIcon> = {
   skills: BookOpen,
   projects: FolderClosed,
   threads: MessageSquare,
-  routines: CalendarClock,
   browser: Globe,
   computer: MonitorCog,
   devices: Smartphone,
@@ -200,8 +198,15 @@ export function SettingsPage({
     let tries = 0
     const attempt = () => {
       const target = find()
-      if (target) revealFound(target, target.closest<HTMLElement>('.settings-page-content'))
-      else if (++tries < 40) window.requestAnimationFrame(attempt)
+      if (target) {
+        const page = target.closest<HTMLElement>('.settings-page-content')
+        // The title of a whole section lights all of it; one too tall for the page is shown from its title on.
+        const group = target.matches('.settings-group-title')
+          ? target.closest<HTMLElement>('[data-found-section]')
+          : null
+        const fits = !!group && !!page && group.offsetHeight < page.clientHeight
+        revealFound(group && fits ? group : target, page, () => flash(group ?? target))
+      } else if (++tries < 40) window.requestAnimationFrame(attempt)
     }
     window.requestAnimationFrame(attempt)
   }

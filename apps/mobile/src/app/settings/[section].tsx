@@ -610,7 +610,7 @@ export default function SettingsSectionPage() {
   // An every-host page set to one host shows that host's own values and changes it alone.
   const [pageHost, setPageHost] = usePageHost(section?.id, computers)
   const shown = pageHost ?? selected
-  const host = useHostSettings(shown, !!pageHost)
+  const host = useHostSettings(shown, !!pageHost, section?.scope === 'host')
   // Without the host's Change settings permission the rows read only, with a request instead of saves it would refuse.
   const locked = !mayUse(shown, 'settings')
   const { c } = useTheme()

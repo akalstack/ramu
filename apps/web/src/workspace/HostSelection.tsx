@@ -47,6 +47,11 @@ export function HostSelectionProvider({ children }: { children: (activeHost: str
   const own = ownHostId()
   const computers = useComputers()
   const [activeHost, setActiveHost] = useState(own)
+  // A forgotten host stops being active immediately on the same render instead of waiting an effect turn.
+  const effectiveActiveHost =
+    activeHost !== own && computers && !computers.computers.some((computer) => computer.id === activeHost)
+      ? own
+      : activeHost
   const [pending, setPending] = useState<{
     seq: number
     host: string
@@ -56,8 +61,8 @@ export function HostSelectionProvider({ children }: { children: (activeHost: str
   const early = useRef<{ host: string; destination: HostDestination } | null>(null)
   const sequence = useRef(0)
   const refreshing = useRef<number | null>(null)
-  const latest = useRef({ activeHost, computers })
-  latest.current = { activeHost, computers }
+  const latest = useRef({ activeHost: effectiveActiveHost, computers })
+  latest.current = { activeHost: effectiveActiveHost, computers }
 
   const select = useCallback((host: string, destination: HostDestination) => {
     const current = latest.current
@@ -123,13 +128,13 @@ export function HostSelectionProvider({ children }: { children: (activeHost: str
       return
     }
     setPending(null)
-    if (pending.host !== activeHost) setActiveHost(pending.host)
+    if (pending.host !== effectiveActiveHost) setActiveHost(pending.host)
     if (!applyDestination(store, pending.destination)) notifyError(t('Thread not found'))
-  }, [pending, target, activeHost])
+  }, [pending, target, effectiveActiveHost])
 
   // Switching to a host whose store never loads (it went offline) gives up instead of waiting forever.
   useEffect(() => {
-    if (!pending || pending.host === activeHost) return
+    if (!pending || pending.host === effectiveActiveHost) return
     const seq = pending.seq
     const timer = setTimeout(() => {
       setPending((current) => (current?.seq === seq ? null : current))
@@ -137,15 +142,17 @@ export function HostSelectionProvider({ children }: { children: (activeHost: str
       notifyError(t('{name} is not reachable right now.', { name: name ?? pending.host }), t('Hosts'))
     }, SWITCH_TIMEOUT_MS)
     return () => clearTimeout(timer)
-  }, [pending, activeHost])
+  }, [pending, effectiveActiveHost])
 
-  // A host that is forgotten cannot stay on screen.
+  // A host that is forgotten cannot stay on screen or hold a pending switch.
   useEffect(() => {
-    if (activeHost !== own && computers && !computers.computers.some((computer) => computer.id === activeHost))
-      setActiveHost(own)
-  }, [computers, activeHost, own])
+    if (!computers) return
+    if (activeHost !== own && !computers.computers.some((computer) => computer.id === activeHost)) setActiveHost(own)
+    if (pending && pending.host !== own && !computers.computers.some((computer) => computer.id === pending.host))
+      setPending(null)
+  }, [computers, activeHost, own, pending])
 
-  const value = useMemo(() => ({ activeHost, select }), [activeHost, select])
+  const value = useMemo(() => ({ activeHost: effectiveActiveHost, select }), [effectiveActiveHost, select])
   const otherHosts = useCallback(
     (current: string) => ({
       hosts: (computers?.computers ?? [])
@@ -161,7 +168,7 @@ export function HostSelectionProvider({ children }: { children: (activeHost: str
   )
   return (
     <Context.Provider value={value}>
-      <OtherHostThreads.Provider value={otherHosts}>{children(activeHost)}</OtherHostThreads.Provider>
+      <OtherHostThreads.Provider value={otherHosts}>{children(effectiveActiveHost)}</OtherHostThreads.Provider>
     </Context.Provider>
   )
 }

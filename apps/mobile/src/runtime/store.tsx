@@ -49,6 +49,7 @@ import {
   type ComposerSnapshot,
   type ExplorerFileInput,
   type ExplorerDestination,
+  draftsWithoutHost,
 } from './composerDrafts'
 import { createWorkspaceTask, workspaceCreation } from './workspaces'
 import {
@@ -2608,7 +2609,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     forget: async (id) => {
       clearTimeout(reconnectTimers.current.get(id))
       reconnectTimers.current.delete(id)
-      await invoke(id, 'notifications.unregister').catch(() => {})
+      // Unregister push best-effort only if already live, so forgetting an offline or connecting host never hangs.
+      const liveConnection = connections.current.get(id)
+      if (liveConnection?.live && !liveConnection.controller.signal.aborted) {
+        let timer: ReturnType<typeof setTimeout> | undefined
+        await Promise.race([
+          liveConnection.client.invoke('notifications.unregister').catch(() => {}),
+          new Promise<void>((resolve) => {
+            timer = setTimeout(resolve, 1500)
+          }),
+        ]).finally(() => clearTimeout(timer))
+      }
       const current = ref.current
       const computers = current.computers.filter((c) => c.id !== id)
       const next = {
@@ -2618,7 +2629,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         projects: current.projects.filter((p) => p.computerId !== id),
         chats: current.chats.filter((c) => c.computerId !== id),
         outbox: current.outbox.filter((o) => o.computerId !== id),
-        drafts: Object.fromEntries(Object.entries(current.drafts).filter(([key]) => !key.startsWith(`${id}:`))),
+        drafts: draftsWithoutHost(current.drafts, id),
         usage: Object.fromEntries(Object.entries(current.usage).filter(([key]) => key !== id)),
         catalogs: Object.fromEntries(Object.entries(current.catalogs).filter(([key]) => key !== id)),
       }
@@ -2654,7 +2665,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         projects: latest.projects.filter((p) => p.computerId !== id),
         chats: latest.chats.filter((c) => c.computerId !== id),
         outbox: latest.outbox.filter((o) => o.computerId !== id),
-        drafts: Object.fromEntries(Object.entries(latest.drafts).filter(([key]) => !key.startsWith(`${id}:`))),
+        drafts: draftsWithoutHost(latest.drafts, id),
         usage: Object.fromEntries(Object.entries(latest.usage).filter(([key]) => key !== id)),
         catalogs: Object.fromEntries(Object.entries(latest.catalogs).filter(([key]) => key !== id)),
       }))

@@ -22,7 +22,7 @@
   }
 }
 
-/* A running mark breathes: the app's shared pulse. Reduce Motion (system or in-app) leaves it still. The whole glyph
+/* A running mark breathes: the app's shared pulse, held on the wall clock's phase by lib/pulseClock.ts. Reduce Motion (system or in-app) leaves it still. The whole glyph
    fades, opacity only, so the compositor runs it without repainting the window. */
 /* The halo and the drawing share the glyph's one grid cell. The halo spans the drawing's 12 of 14 units (8 inside a
    goal's ring). */
@@ -172,17 +172,4 @@
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation-duration: 160ms;
-}
-
-/* A side panel (the aside, a command, a sub-agent) fades and settles 8px in from the right when it opens, and again when
-   another takes its place. Only opacity and transform move, so a transcript inside is never laid out again. The dock's
-   own width lands at once. */
-@keyframes side-panel-in {
-  from {
-    opacity: 0;
-    transform: translateX(8px);
-  }
-}
-.agent-dock.open > .agent-panel {
-  animation: side-panel-in var(--enter-duration) var(--ease);
 }

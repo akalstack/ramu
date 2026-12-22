@@ -44,7 +44,6 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
   goals: ['goals', 'advisor'],
   review: ['pullRequestReview'],
   notifications: ['notifications'],
-  routines: ['holidayCountry'],
   memory: ['memory'],
   threads: [
     'autoTitles',

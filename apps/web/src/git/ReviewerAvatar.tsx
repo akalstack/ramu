@@ -2,7 +2,7 @@ import { CircleAlert, CircleCheck, Clock, Users } from '@/icons'
 import { cn } from 'cn'
 import { t } from '../i18n'
 import { CommentAvatar } from './CommentAvatar'
-import type { ReviewerStatus } from './pullRequestChips'
+import type { ReviewerStatus } from './reviewerRows'
 
 /** The words for each stand, in a tooltip and for a screen reader: no state is told by its glyph alone. */
 export const REVIEWER_STATUS_TEXT: Record<ReviewerStatus, string> = {

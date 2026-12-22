@@ -86,6 +86,34 @@ export type ViewDescriptor =
    * kind leaves it out of its tab strip.
    */
   | { kind: 'aside'; id: string; sessionId: string; taskId?: string }
+  /**
+   * The sub-agents of one conversation, in the workspace panel beside it. One shared Agents tab per conversation by
+   * default (switching agents replaces what it shows, with Back to the list); `dedicated` gives one agent its own tab.
+   * `agentId` is the agent shown (absent or `'*'` shows the list). `returnViewId` is the tab active before it opened.
+   */
+  | {
+      kind: 'agents'
+      id: string
+      sessionId: string
+      taskId?: string
+      agentId?: string
+      dedicated?: boolean
+      returnViewId?: string | null
+    }
+  /**
+   * A background command's output (its input, state, output, Stop and Open in terminal), beside the conversation.
+   * `returnViewId` is the tab active before it opened.
+   */
+  | {
+      kind: 'command'
+      id: string
+      sessionId: string
+      taskId?: string
+      commandId: string
+      commandKind: 'terminal' | 'provider'
+      name?: string
+      returnViewId?: string | null
+    }
   /** Without a repoId the terminal starts where the task's agent runs (the workspace). */
   /** A project action's terminal carries its name and command; the command runs once, right after `runAt`, and not again when the view is restored. */
   | {
@@ -98,6 +126,8 @@ export type ViewDescriptor =
       backgroundId?: string
       /** The thread that owns `backgroundId`: the panel shows the workspace's terminals, but a command is its thread's. */
       backgroundTaskId?: string
+      /** The context (project or thread worktree) this terminal started in, when opened from a chat's picker. */
+      taskId?: string
     }
 
 export interface TaskUiState {
@@ -159,6 +189,4 @@ export interface WorkspaceUiState {
   collapsed?: string[]
   /** What the right-side toggle hid (tool panel and/or workspace), restored when it is toggled back. */
   hiddenRight?: { tool: 'explorer' | 'search' | 'scm' | null; workspace: boolean }
-  /** The workspace panel shows its New tab page (search and what to open), in front of its other tabs. Not saved. */
-  launcher?: boolean
 }

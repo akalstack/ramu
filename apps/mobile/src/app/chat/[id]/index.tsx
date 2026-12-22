@@ -9,7 +9,7 @@ import { summaryAliases, turnTopRow } from '../../../runtime/turnTop'
 import { heldBehind, outboxAsQueued, outboxDelivered, sentId, visibleText } from '../../../runtime/transcript'
 import { createRowVisibility } from '../../../runtime/rowVisibility'
 import { goBackOrHome, type ThreadArrival } from '../../../runtime/navigation'
-import { rankHosts } from '@ramu/shared/continuation'
+import { continuedFrom, rankHosts } from '@ramu/shared/continuation'
 import { ThreadInfoSheet } from '../../../components/ThreadInfo'
 import { ConversationLoading, ConversationState } from '../../../components/ConversationState'
 import { ChatStartView } from '../../../components/ChatStartView'
@@ -80,34 +80,23 @@ import { handOverAside } from '../../../runtime/asideQuestion'
 import { commitAndPush, pushBranch } from '../../../runtime/gitQuick'
 import { chooseCommitBranch } from '../../../runtime/commitBranchPrompt'
 import { STANDALONE, providerNames } from '../../../runtime/types'
-import {
-  Header,
-  HeaderButton,
-  HeaderMenu,
-  Screen,
-  PageKeyboardLegendList,
-  useFloatingHeaderInset,
-} from '../../../components/Screen'
+import { Header, HeaderButton, HeaderMenu, Screen, PageKeyboardLegendList } from '../../../components/Screen'
 import type { LegendListRef } from '@legendapp/list/react-native'
 import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
 import { SheetGroup, SheetOption } from '../../../components/SheetOptions'
-import { ThreadActivity } from '../../../components/ThreadActivity'
+import { ThreadChips } from '../../../components/ThreadChips'
 import { SyncLine, WORKING_LINE_HEIGHT, WorkingLine } from '../../../components/WorkingLine'
 import { endLine, holdsReadingRow, openedShift } from '../../../runtime/chatViewport'
 import { LoadingDots } from '../../../components/LoadingDots'
-import { BackgroundTerminals } from '../../../components/BackgroundTerminals'
-import { ThreadServers } from '../../../components/ThreadServers'
 import { BrowserActivity } from '../../../components/BrowserActivity'
-import { BrowserNotice, useThreadBrowserTabs } from '../../../components/BrowserNotice'
+import { useThreadBrowserTabs } from '../../../components/BrowserNotice'
 import { useThreadToolActivity } from '../../../runtime/useThreadToolActivity'
 import { ComputerActivity } from '../../../components/ComputerActivity'
 import { OpenThreadViewer } from '../../../components/ActionPlaceButton'
 import { OpenHostPage } from '../../../components/LinkMenu'
 import { presentSurface } from '../../../runtime/presentation'
 import { threadViewerParam, type ThreadViewer } from '../../../runtime/actionPlace'
-import { RecordingNotice } from '../../../components/Recording'
-import { ComputerUseNotice } from '../../../components/ComputerUseNotice'
 import { translate, type TranslationValues } from '@ramu/shared/i18n'
 import { commentSends, pendingComments } from '@ramu/shared/review/pendingComments'
 import { PendingReviewComments } from '../../../components/PendingReviewComments'
@@ -130,7 +119,6 @@ import {
   WaitingChip,
 } from '../../../components/ParkedThread'
 import { ContinueOnHostSheet } from '../../../components/ContinueOnHost'
-import { CheckpointNotice } from '../../../components/ContinueFromCheckpoint'
 import type { Chat, TranscriptItem } from '../../../runtime/types'
 import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
 import { firstSentenceTitle } from '@ramu/shared/text'
@@ -147,11 +135,15 @@ import {
 } from '../../../components/Transcript'
 import { foldAll, turnFoldStep, type TurnMark } from '@ramu/shared/chat/openFolds'
 import { newestTurn, openKeysOf, turnRows } from '../../../runtime/openFolds'
-import { AsideNotice } from '../../../components/AsideNotice'
 import { NextWaitingPill } from '../../../components/NextWaiting'
 import { FLOATING_PILL_HEIGHT } from '../../../components/FloatingPill'
-import { feedEndInset, pillRowHeight } from '../../../runtime/feedEnd'
-import { nativeThreadHeader, threadHeaderInset } from '../../../runtime/threadHeader'
+import {
+  composerInsetHeight,
+  feedEndGap,
+  feedEndInset,
+  pillRowHeight,
+  type CollapsingPhase,
+} from '../../../runtime/feedEnd'
 import { ApprovalSheet } from '../../../components/ApprovalSheet'
 import { pendingApproval } from '../../../runtime/approvals'
 import { ThreadGoal } from '../../../components/ThreadGoal'
@@ -167,7 +159,7 @@ import { rowEmphasis, rowStateWord } from '@ramu/shared/chat/threadRowFact'
 import { ImageGalleryProvider } from '../../../components/ImageGallery'
 import { RunCommandProvider } from '../../../runtime/runCommand'
 import { Button, ConnectionDot, SHEET_SETTLE_MS, Sheet, T, tap } from '../../../components/ui'
-import { BottomFade, Glass, TopFade } from '../../../components/Glass'
+import { BottomFade, Glass } from '../../../components/Glass'
 import { ComposerDock, KeyboardLift, useKeyboardHeight } from '../../../components/Keyboard'
 import { useSendScroll } from '../../../components/sendScroll'
 import { OutboxFooter, outboxDelivering } from '../../../components/Outbox'
@@ -445,16 +437,14 @@ function ChatView({
   }, [])
   const reducedMotion = useReducedMotion()
   const [away, setAway] = useState(false)
-  const [scrolled, setScrolled] = useState(false)
-  // The header floats over the transcript, which starts below it and scrolls under it.
-  // (iOS: the native bar, transparent, so the transcript scrolls under it like Home's; elsewhere the floating header.)
-  const nativeBar = nativeThreadHeader(Platform.OS)
-  const headerInset = threadHeaderInset({
-    native: nativeBar,
-    safeTop: insets.top,
-    floatingInset: useFloatingHeaderInset(),
-  })
   const [composerHeight, setComposerHeight] = useState(120)
+  const composerDockRef = useRef<ComponentRef<typeof View>>(null)
+  const measuredComposer = useRef(120)
+  const restMetrics = useRef<{ phase: CollapsingPhase; height: number; expanded: number }>({
+    phase: 'shown',
+    height: 0,
+    expanded: 120,
+  })
   const ios = Platform.OS === 'ios'
   // Pulling down at the top reads this thread again from the host, the whole of it, as opening it fresh would.
   const [pulling, setPulling] = useState(false)
@@ -467,15 +457,47 @@ function ChatView({
       .finally(() => setPulling(false))
   }
   /**
-   * The list's end, from the composer's measured height: the message box and a gap above it. The
+   * The list's end, from the composer's expanded height plus any pill row above it and a gap. The
    * list adds the keyboard itself and keeps its end in view through every change (rows, sizes, the keyboard), so this
    * screen works out no offsets of its own.
    */
   const endInset = useSharedValue(120 + FEED_END_GAP)
+  const [webEndInset, setWebEndInset] = useState(120 + FEED_END_GAP)
   const [nextShown, setNextShown] = useState(false)
+  const applyEndInset = (measured: number, currentPillRow: number) => {
+    const rest = restMetrics.current
+    if (rest.phase === 'shown') rest.expanded = measured
+    const insetComposer = composerInsetHeight({
+      measured,
+      phase: rest.phase,
+      collapsedBy: rest.height,
+      expanded: rest.expanded,
+    })
+    const next = feedEndInset({ composerHeight: insetComposer, pillRow: currentPillRow, endGap: FEED_END_GAP })
+    endInset.set(next)
+    if (Platform.OS === 'web') setWebEndInset(next)
+  }
   const onComposerLayout = (height: number) => {
+    measuredComposer.current = height
     setComposerHeight(height)
-    endInset.set(feedEndInset({ composerHeight: height, pillRow, endGap: FEED_END_GAP }))
+    applyEndInset(height, pillRow)
+  }
+  const onRestPhase = (phase: CollapsingPhase) => {
+    restMetrics.current.phase = phase
+    applyEndInset(measuredComposer.current, pillRow)
+    if (phase === 'shown' || phase === 'hidden') {
+      // On Fabric, a UI-thread height animation inside Collapsing can settle without re-firing onLayout on its parent.
+      requestAnimationFrame(() => {
+        composerDockRef.current?.measure((_x, _y, _w, height) => {
+          if (height > 0 && Math.abs(height - measuredComposer.current) > 0.5) onComposerLayout(height)
+        })
+      })
+    }
+  }
+  const onRestHeight = (height: number) => {
+    if (height <= 0) return
+    restMetrics.current.height = height
+    applyEndInset(measuredComposer.current, pillRow)
   }
 
   // The step to the next thread waiting, kept by its pill, for a hardware keyboard's Command-Enter.
@@ -483,7 +505,11 @@ function ChatView({
   // Send empties a box of several lines: the end moves down with it at once, not a few frames later when the box has
   // measured itself, which moved the conversation up for the new message and then down for the smaller box.
   const onComposerClearing = (shrinkBy: number) => {
-    if (shrinkBy > 0) endInset.set(Math.max(FEED_END_GAP, endInset.get() - shrinkBy))
+    if (shrinkBy > 0) {
+      const next = Math.max(pillRow + FEED_END_GAP, endInset.get() - shrinkBy)
+      endInset.set(next)
+      if (Platform.OS === 'web') setWebEndInset(next)
+    }
   }
   // The message box's home-indicator padding hides behind the keys, so the keyboard covers that much less of the list
   // (KeyboardLift lifts the box by the same amount). Android reports the keys without the navigation bar.
@@ -602,16 +628,15 @@ function ChatView({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- opens once for the link the thread was opened with
   }, [])
-  // A server from the Servers sheet, opened as a tab in the thread's browser once the viewer is up.
+  // A server from the Running sheet, opened as a tab in the thread's browser once the viewer is up.
   const [pageToOpen, setPageToOpen] = useState<string | null>(null)
-  const [serversFor, setServersFor] = useState<string | null>(null)
   // A web link's "Open in Ramu browser": the thread's browser viewer, with the page in a new tab.
   const openHostPage = useCallback((url: string) => {
     setPageToOpen(url)
     setTool('browser')
   }, [])
   const browserTabs = useThreadBrowserTabs(chat)
-  const [backgroundFor, setBackgroundFor] = useState<string | null>(null)
+  const [runningFor, setRunningFor] = useState<string | null>(null)
   const [actions, setActions] = useState<'closed' | 'menu' | 'rename' | 'follow' | 'change-model'>('closed')
   // The header's menu lists the same chat or thread actions as the long-press sheet and the desktop, from one model.
   const threadMenu = useChatMenu(chat, {
@@ -800,6 +825,15 @@ function ChatView({
   const setStaged = (next: { chatId: string; model: import('../../../components/Composer').ModelChoice } | null) => {
     if (modelDraftKey) store.setDraft(modelDraftKey, next ? JSON.stringify(next.model) : '')
   }
+  // A model left for the next send when the thread comes to a usage limit goes now: the turn waiting there takes it.
+  const atWait = !!chat && !viewOnly && chat.status !== 'running' && !!limitWaitOf(chat.items, chat.doneAt)
+  useEffect(() => {
+    if (!atWait || !staged || !chat) return
+    const { provider, model, effort, settings } = staged.model
+    setStaged(null)
+    void store.setModel(chat.id, provider, model, effort, settings)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once as the wait begins; a pick during it is sent by changeModel itself
+  }, [atWait])
   // New chat blocks animate in; first loads, history pagination and recycled rows do not.
   const openedAt = useRef(Date.now())
   const seen = useRef(new Set<string>())
@@ -1258,7 +1292,7 @@ function ChatView({
     nextShown || syncShown || reconnectShown || (jump?.chat === id && !!jump.reading),
   )
   useEffect(() => {
-    endInset.set(feedEndInset({ composerHeight, pillRow, endGap: FEED_END_GAP }))
+    applyEndInset(measuredComposer.current, pillRow)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only the pill row changing moves the end here
   }, [pillRow])
   if (!chat) {
@@ -1712,6 +1746,11 @@ function ChatView({
     continue: { title: tr('Continue'), icon: 'arrow.triangle.branch' },
     more: { title: tr('Tools'), icon: 'wrench.and.screwdriver' },
   }
+  // One the person continued here links to its original, on a host this phone knows.
+  const continuedFromThread = continuedFrom(chat.startedFrom)
+  const continuedOn =
+    continuedFromThread &&
+    store.computers.find((pc) => pc.id === continuedFromThread.hostId || pc.hostId === continuedFromThread.hostId)?.id
   const lastRequest = chat.items.findLast((item) => item.kind === 'user')
   const otherHosts = rankHosts(
     shown.computers.filter((pc) => pc.id !== chat.computerId && pc.status === 'online'),
@@ -1836,7 +1875,7 @@ function ChatView({
       label: say_('Background commands'),
       symbol: 'list.bullet.rectangle',
       group: 'more',
-      onPress: () => setBackgroundFor(chat.id),
+      onPress: () => setRunningFor(chat.id),
     },
     ...(chat.taskId
       ? [
@@ -1904,17 +1943,8 @@ function ChatView({
     <RunCommandProvider chat={chat} enabled={computer?.access !== 'viewer' && shown.terminal}>
       <ApprovalsAboveComposer.Provider value>
         <Screen covered={!contentScreenFocused}>
-          {/* The native bar is transparent over the transcript; this fade keeps its title legible once rows move under it. */}
-          {nativeBar ? (
-            <View pointerEvents="none" style={{ height: 0, zIndex: 10, elevation: 10 }}>
-              <TopFade visible={scrolled} color={c.page} />
-            </View>
-          ) : null}
           <Header
-            floating={!nativeBar}
-            underlap={nativeBar}
-            scrolled={scrolled}
-            align={nativeBar ? 'center' : 'left'}
+            align="left"
             back
             title={chat.title}
             subtitle={
@@ -2200,6 +2230,7 @@ function ChatView({
                         automaticallyAdjustsScrollIndicatorInsets={false}
                         scrollIndicatorInsets={{ top: 0, bottom: 0 }}
                         contentInsetEndAdjustment={endInset}
+                        webEndInset={webEndInset}
                         keyboardOffset={keyboardSlack}
                         keyboardLiftBehavior="whenAtEnd"
                         freeze={sendScroll.freeze}
@@ -2303,19 +2334,22 @@ function ChatView({
                           ) : undefined
                         }
                         style={{ flex: 1 }}
-                        contentContainerStyle={{ padding: space.l, paddingTop: space.l + headerInset }}
+                        contentContainerStyle={{ padding: space.l }}
                         onScroll={(event) => {
                           const { contentOffset, contentSize, layoutMeasurement, contentInset } = event.nativeEvent
                           settleReveal()
                           // How far the end is: past the content, the list's own end inset (message box, gap and keyboard).
-                          const gap =
-                            contentSize.height +
-                            (contentInset?.bottom ?? 0) -
-                            contentOffset.y -
-                            layoutMeasurement.height
+                          const gap = feedEndGap({
+                            os: Platform.OS,
+                            contentHeight: contentSize.height,
+                            viewportHeight: layoutMeasurement.height,
+                            scrollOffset: contentOffset.y,
+                            contentInsetBottom: contentInset?.bottom,
+                            endInset: endInset.get(),
+                            keyboardInset: keyboard.height ? Math.max(0, keyboard.height - keyboardSlack) : 0,
+                          })
                           setAway(gap > AWAY_GAP)
                           endGap.current = gap
-                          setScrolled(contentOffset.y > 8)
                         }}
                         scrollEventThrottle={16}
                         onScrollBeginDrag={() => scrollBusy.set(true)}
@@ -2367,7 +2401,7 @@ function ChatView({
                   {finding ? (
                     <ChatFindBar
                       rows={pageRows}
-                      top={headerInset}
+                      top={space.s}
                       onJump={jumpToMatch}
                       onClose={() => {
                         setFinding(false)
@@ -2379,7 +2413,7 @@ function ChatView({
                   <KeyboardLift keyboard={keyboard}>
                     <BottomFade height={composerHeight * 0.75} color={c.page} />
                     {/* iOS/web: the glass composer floats over the transcript, which scrolls beneath it. */}
-                    <ComposerDock onLayout={(e) => onComposerLayout(e.nativeEvent.layout.height)}>
+                    <ComposerDock ref={composerDockRef} onLayout={(e) => onComposerLayout(e.nativeEvent.layout.height)}>
                       {chat.status === 'archived' && !viewer ? (
                         // An archived thread takes no messages; it is unarchived first, which is offered right here.
                         <Glass
@@ -2415,6 +2449,8 @@ function ChatView({
                         <Composer
                           resting={away}
                           onClearing={onComposerClearing}
+                          onRestPhase={onRestPhase}
+                          onRestHeight={onRestHeight}
                           onSendNext={() => nextWaitingGo.current?.()}
                           activity={
                             <>
@@ -2428,7 +2464,8 @@ function ChatView({
                                   {startSwitch}
                                 </T>
                               ) : null}
-                              <ThreadActivity
+                              <ThreadChips
+                                key={`${chat.computerId}:${chat.taskId}`}
                                 inlineStatus
                                 onShowRequest={showRequest}
                                 // The goal chip opens the goal's own sheet.
@@ -2440,50 +2477,21 @@ function ChatView({
                                 // it; it shows again when the thread is reopened.
                                 chat={chat.doneAt ? { ...chat, goal: null } : chat}
                                 onEditQueued={offline ? undefined : editQueued}
-                                leading={
-                                  <>
-                                    <AsideNotice
-                                      chat={chat}
-                                      onOpen={() =>
-                                        router.push({ pathname: '/chat/[id]/aside', params: { id: chat.id } })
-                                      }
-                                    />
-                                    <BrowserNotice
-                                      chat={chat}
-                                      tabs={browserTabs.tabs}
-                                      onOpen={() => setTool('browser')}
-                                    />
-                                    <RecordingNotice chat={chat} />
-                                    <CheckpointNotice chat={chat} />
-                                    <ComputerUseNotice chat={chat} onOpen={setTool} />
-                                  </>
+                                browserTabs={browserTabs.tabs}
+                                terminal={toolActivity.terminal}
+                                runningOpen={runningFor === chat.id}
+                                onRunning={(open) =>
+                                  setRunningFor((current) => (open ? chat.id : current === chat.id ? null : current))
                                 }
-                                actions={[
-                                  ...(toolActivity.terminal
-                                    ? [{ label: tr('Terminal'), icon: SquareTerminal, onPress: openTerminal }]
-                                    : []),
-                                ]}
-                              >
-                                <ThreadServers
-                                  key={`servers:${chat.computerId}:${chat.taskId}`}
-                                  chat={chat}
-                                  open={serversFor === chat.id}
-                                  onOpen={() => setServersFor(chat.id)}
-                                  onClose={() => setServersFor((current) => (current === chat.id ? null : current))}
-                                  onOpenPage={(url) => {
-                                    setPageToOpen(url)
-                                    // iOS presents the browser only once the sheet has gone.
-                                    setTimeout(() => setTool('browser'), 300)
-                                  }}
-                                />
-                                <BackgroundTerminals
-                                  key={`${chat.computerId}:${chat.taskId}`}
-                                  chat={chat}
-                                  open={backgroundFor === chat.id}
-                                  onOpen={() => setBackgroundFor(chat.id)}
-                                  onClose={() => setBackgroundFor((current) => (current === chat.id ? null : current))}
-                                />
-                              </ThreadActivity>
+                                onTool={setTool}
+                                onAside={() => router.push({ pathname: '/chat/[id]/aside', params: { id: chat.id } })}
+                                onTerminal={openTerminal}
+                                onOpenPage={(url) => {
+                                  setPageToOpen(url)
+                                  // iOS presents the browser only once the sheet has gone.
+                                  setTimeout(() => setTool('browser'), 300)
+                                }}
+                              />
                             </>
                           }
                           running={running}
@@ -2914,14 +2922,23 @@ function ChatView({
               onThread={(taskId) =>
                 router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(chat.computerId, taskId) } })
               }
+              onArtifact={(id) =>
+                router.push({ pathname: '/artifact/[computer]/[id]', params: { computer: chat.computerId, id } })
+              }
               onOrigin={
-                chat.startedFrom?.taskId
+                continuedOn && continuedFromThread
                   ? () =>
                       router.push({
                         pathname: '/chat/[id]',
-                        params: { id: store.resolveChat(chat.computerId, chat.startedFrom!.taskId!) },
+                        params: { id: store.resolveChat(continuedOn, continuedFromThread.taskId) },
                       })
-                  : undefined
+                  : chat.startedFrom?.taskId
+                    ? () =>
+                        router.push({
+                          pathname: '/chat/[id]',
+                          params: { id: store.resolveChat(chat.computerId, chat.startedFrom!.taskId!) },
+                        })
+                    : undefined
               }
             />
           ) : null}

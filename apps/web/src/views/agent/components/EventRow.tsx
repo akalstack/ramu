@@ -20,7 +20,7 @@ import { resumeTime } from '../../../models/limitCopy'
 import { AgentContentView } from '../../../chat/AgentContentView'
 import { failedResult } from '@ramu/shared/chat/turnResult'
 import { compactionLabel, compactionCounts, compactionSizes } from '@ramu/shared/chat/compaction'
-import { RETRY_ON_CHOICE, settingsReason } from '@ramu/shared/chat/settingsChanges'
+import { changedLogin, CHOICE_REASONS, chosenByPerson, settingsReason } from '@ramu/shared/chat/settingsChanges'
 import { ArrowRightLeft, CircleAlert, Minimize2, RotateCcw, Settings2, Undo2 } from '@/icons'
 import type { Attachment, AgentEvent, AgentQuestion } from '@ramu/shared/types'
 import { RoutineChatCard } from '../../../routines/RoutinesPage'
@@ -33,6 +33,7 @@ import { questionState, type QuestionState } from '@ramu/shared/chat/questions'
 import type { RequestResolution } from '@ramu/shared/chat/resolvedApprovals'
 import { notifyError } from '../../../chat/Notifications'
 import { SettingsChange, SwitchBackButton } from './SettingsChange'
+import { EarlierLoginMove } from './LimitMoves'
 import { AssistantText } from './AssistantText'
 import { TurnDiff } from './TurnDiff'
 import { EarlierWork } from './EarlierWork'
@@ -265,8 +266,16 @@ export function EventRow({
               )}
             </span>
             {settingsReason(e.reason) && (
-              <small>{e.reason === RETRY_ON_CHOICE ? translate(RETRY_ON_CHOICE) : settingsReason(e.reason)}</small>
+              <small>{CHOICE_REASONS.includes(e.reason) ? translate(e.reason) : settingsReason(e.reason)}</small>
             )}
+            {latest &&
+              live &&
+              !readOnly &&
+              taskId &&
+              chosenByPerson(e.reason) &&
+              changedLogin(e.settings, e.previous) && (
+                <EarlierLoginMove taskId={taskId} settings={e.settings} at={e.at} />
+              )}
             {e.handoff && handoffLine(e.handoffInfo, translate) && (
               <small>{handoffLine(e.handoffInfo, translate)}</small>
             )}

@@ -26,6 +26,7 @@ import {
 } from '@/icons'
 import { messageSender, senderLabel } from '@ramu/shared/chat/messageSender'
 import { IncomingMessage, isLongMessage } from '../../../chat/IncomingMessage'
+import { continuedFrom } from '@ramu/shared/continuation'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import {
   REPORT_ASK_LABELS,
@@ -46,6 +47,7 @@ import {
   reportPullRequests,
 } from '@ramu/shared/chat/threadReport'
 import { pullRequestRepo, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
+import { startLimitWords, startMoveWords } from './LimitMoves'
 import { cardAgent, leadProvider, startedView, threadModelWords } from '@ramu/shared/chat/threadCard'
 import { cn } from 'cn'
 import { providerName } from '@ramu/shared/providers/providers'
@@ -64,13 +66,17 @@ import { MarkdownText } from '../../../chat/MarkdownText'
 import { ChatMarkdownImage } from '../../../chat/ChatImage'
 import { t, useLanguage } from '../../../i18n'
 import { useWorkspace } from '../../../workspace/workspace'
+import { Row } from '../../../workspace/summaryParts'
 import { useHost } from '../../../workspace/HostProvider'
+import { useHostSelection } from '../../../workspace/HostSelection'
+import { useComputers } from '../../../workspace/computers'
 import { openChannelPerson } from '../../../connectors/ChannelPeople'
 import { openCreatePullRequest } from '../../../git/CreatePullRequestHost'
 import { useHostWriteAccess } from '../../../composer/useHostWriteAccess'
 import { notifyError } from '../../../chat/Notifications'
+import { useAccountLabel } from '../../../settings/accountNames'
 import { errorText } from '../../../lib/errors'
-import { GHOST_TEXT_BUTTON_CLASS, ICON_BUTTON_CLASS } from '../styles'
+import { ICON_BUTTON_CLASS } from '../styles'
 import { Menu } from '../../../Menu'
 import { reportsHere } from '@ramu/shared/workspace/followTargets'
 import { parentThreadId } from '@ramu/shared/workThreads'
@@ -87,39 +93,34 @@ const ReportMergeDialog = lazy(() =>
   import('../../../git/ReportMergeDialog').then((module) => ({ default: module.ReportMergeDialog })),
 )
 
-/** The header chip on a thread an agent started: it opens the starting thread. */
-export function ThreadOriginChip({ taskId }: { taskId: string | undefined }) {
+/** Where a thread an agent started came from, in the summary; it opens that thread. */
+export function ThreadOriginRow({ taskId }: { taskId: string | undefined }) {
   useLanguage()
   const ws = useWorkspace()
   const origin = ws.tasks.find((task) => task.id === taskId)?.startedFrom
+  const from = continuedFrom(origin)
+  const computers = useComputers()?.computers
+  const { select } = useHostSelection()
   if (!origin) return null
+  const title = origin.title ?? t('another thread')
+  // One the person continued here opens its original, on a host this device knows.
+  const original = from && computers?.find((computer) => computer.id === from.hostId || computer.hostId === from.hostId)
   // A thread another host's agent started cannot be opened from here: it names that host and its thread there.
-  if (origin.host)
-    return (
-      <span
-        className="header-fit inline-flex max-w-[260px] items-center gap-1 text-caption text-muted-foreground"
-        title={t('Started by an agent on {0}', { '0': origin.host })}
-      >
-        <GitFork size={13} aria-hidden="true" />
-        <span className="min-w-0 truncate">
-          {t('From {0} on {1}', { '0': origin.title ?? t('another thread'), '1': origin.host })}
-        </span>
-      </span>
-    )
-  if (!origin.taskId) return null
-  const starter = origin.taskId
-  const label = t('From {0}', { '0': origin.title ?? t('another thread') })
+  const starter = origin.host ? undefined : origin.taskId
+  if (!origin.host && !original && !starter) return null
+  const open =
+    from && original
+      ? () => select(original.id, { kind: 'task', taskId: from.taskId })
+      : starter
+        ? () => ws.openTask(starter)
+        : undefined
+  const host = origin.host ?? original?.name
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      className={`${GHOST_TEXT_BUTTON_CLASS} header-fit max-w-[260px]`}
-      title={threadOriginLabel(origin, t)}
-      onClick={() => ws.openTask(starter)}
-    >
-      <GitFork size={13} aria-hidden="true" />
-      <span className="min-w-0 truncate">{label}</span>
-    </Button>
+    <Row quiet icon={<GitFork aria-hidden="true" />} title={threadOriginLabel(origin, t)} onClick={open}>
+      <span className="min-w-0 truncate">
+        {host ? t('Started from {0} on {1}', { '0': title, '1': host }) : t('Started from {0}', { '0': title })}
+      </span>
+    </Row>
   )
 }
 
@@ -127,7 +128,7 @@ export function ThreadOriginChip({ taskId }: { taskId: string | undefined }) {
  * A thread follows another it messaged without starting it, so that thread's reports go to it. The person sees that
  * here and can stop it; it follows again only if it messages the thread again.
  */
-export function ThreadFollowersChip({ taskId }: { taskId: string | undefined }) {
+export function ThreadFollowersRow({ taskId }: { taskId: string | undefined }) {
   useLanguage()
   const ws = useWorkspace()
   const { invoke } = useHost()
@@ -135,30 +136,32 @@ export function ThreadFollowersChip({ taskId }: { taskId: string | undefined }) 
   const followers = ws.tasks.find((task) => task.id === taskId)?.followedBy
   if (!taskId || !followers?.length) return null
   const names = followers.map((follower) => follower.title).join(', ')
-  const label = t('{0} is following this thread', { 0: names })
   return (
-    <span
-      className="header-fit inline-flex max-w-[300px] items-center gap-1 text-caption text-muted-foreground"
-      title={label}
+    <Row
+      quiet
+      icon={<Eye aria-hidden="true" />}
+      title={t('{0} is following this thread', { 0: names })}
+      value={
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="-mr-1.5"
+          disabled={busy}
+          aria-label={t('Stop following')}
+          title={t('Stop following: its reports no longer go to {0}', { 0: names })}
+          onClick={() => {
+            setBusy(true)
+            void invoke('threads.unfollow', taskId)
+              .catch((error: unknown) => notifyError(errorText(error), t('Stop following')))
+              .finally(() => setBusy(false))
+          }}
+        >
+          <X />
+        </Button>
+      }
     >
-      <Eye size={13} aria-hidden="true" />
       <span className="min-w-0 truncate">{t('Followed by {0}', { 0: names })}</span>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        disabled={busy}
-        aria-label={t('Stop following')}
-        title={t('Stop following: its reports no longer go to {0}', { 0: names })}
-        onClick={() => {
-          setBusy(true)
-          void invoke('threads.unfollow', taskId)
-            .catch((error: unknown) => notifyError(errorText(error), t('Stop following')))
-            .finally(() => setBusy(false))
-        }}
-      >
-        <X size={12} />
-      </Button>
-    </span>
+    </Row>
   )
 }
 
@@ -235,9 +238,16 @@ const LONG_REASON = 90
 function StartedRow({ thread, review }: { thread: StartedThread; review: boolean }) {
   const ws = useWorkspace()
   const { viewOnly } = useHostWriteAccess()
+  const labelAccount = useAccountLabel('mention')
   const [open, setOpen] = useState(false)
   const task = thread.taskId && !thread.host ? ws.tasks.find((each) => each.id === thread.taskId) : undefined
   const view = startedView(thread, task, task?.goalState, t)
+  // A limit that keeps it from starting says more than the line it waits in, and one that moved it says where to.
+  const reason = task?.startLimit ? startLimitWords(task.startLimit) : view.reason
+  const moved =
+    task?.startMove && view.ongoing
+      ? startMoveWords(task.startMove, labelAccount(task.startMove.to.provider, task.startMove.to.accountId))
+      : null
   const routing = thread.routing
     ? [
         thread.routing.model,
@@ -260,6 +270,9 @@ function StartedRow({ thread, review }: { thread: StartedThread; review: boolean
   const agent = cardAgent(task, thread)
   const provider = agent.provider
   const model = threadModelWords({ name, model: agent.model, effort: agent.effort, provider }, t)
+  // A login the agent named is shown, on the one the thread is on now.
+  const named = thread.namedLogin?.provider === provider ? thread.namedLogin : undefined
+  const login = named && labelAccount(named.provider, task?.accountId ?? named.accountId)
   // One line: where it runs and on what.
   const meta: ReactNode[] = [
     thread.projectName === 'No project' ? (
@@ -270,6 +283,7 @@ function StartedRow({ thread, review }: { thread: StartedThread; review: boolean
       thread.projectName
     ),
     model && provider ? <ProviderMark key="model" provider={provider} words={model} /> : model,
+    login ? t('Login: {0}', { 0: login }) : '',
     thread.host ? t('on {0}', { '0': thread.host }) : '',
     task && !parentThreadId(task) ? t("Doesn't report back") : '',
   ].filter(Boolean)
@@ -300,7 +314,7 @@ function StartedRow({ thread, review }: { thread: StartedThread; review: boolean
     </>
   )
   const reasonTone = view.phase === 'failed' ? 'text-bad' : view.phase === 'needs-you' ? 'text-need' : 'text-soft'
-  const expandable = !!view.detail || (view.reason?.length ?? 0) > LONG_REASON
+  const expandable = !!view.detail || (reason?.length ?? 0) > LONG_REASON
   return (
     <li
       className="group/started flex min-w-0 gap-2 rounded-(--radius-s) px-2 py-1.5 hover:bg-hover"
@@ -328,7 +342,12 @@ function StartedRow({ thread, review }: { thread: StartedThread; review: boolean
             {view.status}
           </span>
         </div>
-        {view.reason &&
+        {moved && (
+          <span className="text-caption text-soft [overflow-wrap:anywhere]" data-started-moved="">
+            {moved}
+          </span>
+        )}
+        {reason &&
           (expandable ? (
             <Button
               variant="link"
@@ -340,7 +359,7 @@ function StartedRow({ thread, review }: { thread: StartedThread; review: boolean
               onClick={() => setOpen(!open)}
               data-started-reason=""
             >
-              <span className={cn('min-w-0 [overflow-wrap:anywhere]', !open && 'line-clamp-2')}>{view.reason}</span>
+              <span className={cn('min-w-0 [overflow-wrap:anywhere]', !open && 'line-clamp-2')}>{reason}</span>
               <ChevronDown
                 size={12}
                 className={cn('mt-0.5 flex-none transition-transform', open && 'rotate-180')}
@@ -349,7 +368,7 @@ function StartedRow({ thread, review }: { thread: StartedThread; review: boolean
             </Button>
           ) : (
             <span className={cn('text-caption [overflow-wrap:anywhere]', reasonTone)} data-started-reason="">
-              {view.reason}
+              {reason}
             </span>
           ))}
         {open && view.detail && (

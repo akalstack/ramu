@@ -211,7 +211,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'git',
     title: 'Default workspace for new threads',
     path: 'defaultCheckoutMode',
-    help: 'A new worktree gives each thread its own branch and files, so threads working at the same time never mix changes. Each draft can override this default.',
+    help: 'Current checkout: threads work in the project’s own folder and share it with the other threads there. Separate worktree: each thread gets its own branch and files, so threads working at the same time never mix changes. Each draft can override this default.',
     words: 'checkout workspace worktree isolation default branch naming prefix',
     options: [
       { value: 'current', label: 'Current checkout' },
@@ -675,13 +675,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     path: 'fallback.order',
     help: 'Best first. A row may name a login with accountId, so one model can be listed once per login. At a limit Ramu takes another login of a provider only when it runs on an API key.',
     words: 'provider model effort chain list order account login',
-  },
-  {
-    section: 'routines',
-    title: 'Holiday country',
-    path: 'holidayCountry',
-    help: 'Routines that run on working days skip this country’s public holidays.',
-    words: 'holiday public holidays country region working days weekday routine schedule skip',
   },
   {
     section: 'review',

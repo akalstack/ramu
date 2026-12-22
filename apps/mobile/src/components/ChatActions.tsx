@@ -6,8 +6,8 @@ import {
   threadStopFacts,
   threadMenu,
   threadMenuFacts,
-  type ThreadMenuAction,
-  type ThreadMenuIcon,
+  type ThreadAction,
+  type ThreadActionIcon,
 } from '@ramu/shared/chat/threadMenu'
 import { threadMarkdown } from '@ramu/shared/chat/threadMarkdown'
 import { chatToolCallDisplayOf, toolCallDisplayOf } from '@ramu/shared/chat/toolCallDisplay'
@@ -317,7 +317,7 @@ export function useChatCommands(chat: Chat) {
 }
 
 /** The phone's drawing of each icon the shared menu names, in the sheet and (as SF Symbols) in the iOS header menu. */
-const MENU_ICONS: Record<ThreadMenuIcon, Icon> = {
+const MENU_ICONS: Record<ThreadActionIcon, Icon> = {
   select: ListChecks,
   rename: Pencil,
   workspace: FolderGit2,
@@ -338,7 +338,7 @@ const MENU_ICONS: Record<ThreadMenuIcon, Icon> = {
   problem: CircleAlert,
   delete: Trash2,
 }
-const MENU_SYMBOLS: Record<ThreadMenuIcon, HeaderMenuAction['icon']> = {
+const MENU_SYMBOLS: Record<ThreadActionIcon, HeaderMenuAction['icon']> = {
   select: 'checklist',
   rename: 'pencil',
   workspace: 'folder',
@@ -361,7 +361,7 @@ const MENU_SYMBOLS: Record<ThreadMenuIcon, HeaderMenuAction['icon']> = {
 }
 
 export interface ChatMenuItem {
-  action: ThreadMenuAction
+  action: ThreadAction
   icon: Icon
   symbol: HeaderMenuAction['icon']
   label: string
@@ -436,7 +436,7 @@ export function useChatMenu(
     )
   }
   const archived = chat.status === 'archived'
-  const actions: Record<ThreadMenuAction, () => void> = {
+  const actions: Record<ThreadAction, () => void> = {
     select: () => {
       close()
       onSelect?.()

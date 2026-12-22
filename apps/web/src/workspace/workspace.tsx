@@ -39,6 +39,7 @@ import {
 import { DONE_PAGE, doneCursor, isDoneThread, threadListOptions } from '@ramu/shared/doneThreads'
 import { NO_PROJECT, type TaskStatus } from '@ramu/shared/types'
 import type {
+  GitStatus,
   Project,
   Repository,
   RepositoryBinding,
@@ -48,6 +49,8 @@ import type {
   WorkspaceUiState,
   WorktreeWorkspace,
 } from '@ramu/shared/types'
+import { queryClient } from '../dataQueries'
+import { repositoryQueryKey } from '../git/repositoryQueryKey'
 import { useHostPreferences } from '../settings/hostPreferences'
 import { bridge, invokerFor } from '../ipc'
 import {
@@ -80,7 +83,10 @@ import {
   composesOnHome,
   effectiveTaskUi,
   effectiveBindings,
+  emptyPanelKind,
   focus,
+  activeViewAfterClose,
+  nextReturnViewId,
   isPreviewable,
   activeAfterRefresh,
   isProjectCtx,
@@ -89,13 +95,13 @@ import {
   projectCtx,
   savedSidebar,
   startsInThreads,
-  tabOrder,
   viewKey,
   workspaceOfTask,
   worktreeCtx,
   type ViewInput,
   openChat,
   withoutDuplicateChats,
+  withoutLauncher,
   keepNewerTasks,
   workspaceToolOf,
   withToolView,
@@ -183,8 +189,6 @@ export interface WorkspaceApi {
   toggleRightPanel(taskId: string): void
   /** A tab of the workspace panel (a file, a change, a terminal…) is showing beside the chat. */
   workspaceVisible(taskId: string): boolean
-  /** Shows or leaves the workspace panel's New tab page. */
-  setLauncher(open: boolean): void
   setTerminalPanel(taskId: string, settings: Partial<Pick<TaskUiState, 'terminalGroups'>>): void
   splitTerminal(taskId: string, direction: 'horizontal' | 'vertical'): void
   unsplitTerminal(taskId: string, terminalId: string): void
@@ -297,6 +301,11 @@ export function useWorkspaceOf(host: string): WorkspaceApi | null {
  */
 export function useWorkspaceTask(host: string, taskId: string): Task | undefined {
   return useSyncExternalStore(subscribePublished, () => (taskId ? published.get(host)?.task(taskId) : undefined))
+}
+
+/** What `select` reads of `host`'s store, drawn again only when that changes: return a primitive or a stored object. */
+export function useWorkspaceSelect<T>(host: string, select: (store: WorkspaceApi | null) => T): T {
+  return useSyncExternalStore(subscribePublished, () => select(published.get(host) ?? null))
 }
 
 /**
@@ -757,7 +766,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         // back to Threads, so the next restore finds the tab and no tool.
         const savedTool = workspaceToolOf(sidebar)
         setUi({
-          ...saved.workspace,
+          ...withoutLauncher(saved.workspace),
           openTaskIds,
           activeTaskId:
             saved.workspace.activeTaskId && known.has(saved.workspace.activeTaskId)
@@ -1067,13 +1076,8 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       }
       for (const [owner, ids] of owners) {
         updateTaskUi(owner, (state) => {
-          const ordered = tabOrder(state.views)
-          const index = ordered.findIndex((view) => view.id === state.activeViewId)
           const views = state.views.filter((view) => !ids.has(view.id))
-          const remaining = tabOrder(views)
-          const activeViewId = ids.has(state.activeViewId ?? '')
-            ? (remaining[Math.max(0, Math.min(index, remaining.length - 1))]?.id ?? null)
-            : state.activeViewId
+          const activeViewId = activeViewAfterClose(state, ids)
           return {
             ...state,
             views,
@@ -1181,7 +1185,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         const taskId = ui.activeTaskId
         if (!tool || !taskId) return setUi((u) => ({ ...u, sidebar }))
         api.openView(taskId, { kind: tool === 'scm' ? 'scm' : 'explorer' })
-        setUi((u) => ({ ...u, sidebar: tool === 'search' ? 'search' : 'projects', launcher: false }))
+        setUi((u) => ({ ...u, sidebar: tool === 'search' ? 'search' : 'projects' }))
       },
       showSection: (sidebar, activeTaskId) => {
         if (activeTaskId !== undefined) setComposing(null)
@@ -1257,37 +1261,45 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         const desc: ViewDescriptor =
           previous?.kind === 'review' && view.kind === 'review'
             ? { ...previous, ...view }
-            : previous?.kind === 'agent' && view.kind === 'agent'
-              ? {
-                  ...previous,
-                  sourceSeq: view.sourceSeq,
-                  sourceRequestId: view.sourceRequestId,
-                  focusRequestId: view.focusRequestId,
-                }
-              : previous && previous.kind === 'file' && view.kind === 'file'
-                ? {
-                    ...previous,
-                    ...(view.selection ? { selection: view.selection } : {}),
-                    preview: !!previous.preview && preview,
-                  }
-                : previous && isPreviewable(previous)
-                  ? { ...previous, preview: !!previous.preview && preview }
-                  : (previous ??
-                    ({
-                      ...view,
-                      ...(isPreviewable(view) ? { preview } : {}),
-                      id: crypto.randomUUID(),
-                    } as ViewDescriptor))
+            : previous?.kind === 'agents' && view.kind === 'agents'
+              ? { ...previous, ...view }
+              : previous?.kind === 'command' && view.kind === 'command'
+                ? { ...previous, ...view }
+                : previous?.kind === 'agent' && view.kind === 'agent'
+                  ? {
+                      ...previous,
+                      sourceSeq: view.sourceSeq,
+                      sourceRequestId: view.sourceRequestId,
+                      focusRequestId: view.focusRequestId,
+                    }
+                  : previous && previous.kind === 'file' && view.kind === 'file'
+                    ? {
+                        ...previous,
+                        ...(view.selection ? { selection: view.selection } : {}),
+                        preview: !!previous.preview && preview,
+                      }
+                    : previous && isPreviewable(previous)
+                      ? { ...previous, preview: !!previous.preview && preview }
+                      : (previous ??
+                        ({
+                          ...view,
+                          ...(isPreviewable(view) ? { preview } : {}),
+                          id: crypto.randomUUID(),
+                        } as ViewDescriptor))
         if (desc.kind === 'browser' && view.kind === 'browser') {
           if (view.url && !view.tabId) requestBrowserNavigation(desc.id, taskId, view.url)
           else if (view.tabId && previous) requestBrowserTab(desc.id, view.tabId)
         }
-        if (desc.kind !== 'agent') setUi((u) => (u.launcher ? { ...u, launcher: false } : u))
         if (owner !== taskId) updateTaskUi(taskId, (own) => ({ ...own, activeViewId: desc.id }))
         updateTaskUi(owner, (s) => {
           const twin = previous ? undefined : openChat(s.views, desc)
-          const shown: ViewDescriptor = twin ? { ...desc, id: twin.id } : desc
-          const existing = s.views.find((v) => v.id === shown.id)
+          const base: ViewDescriptor = twin ? { ...desc, id: twin.id } : desc
+          const existing = s.views.find((v) => v.id === base.id)
+          const returnViewId = nextReturnViewId(s, base, existing)
+          const shown: ViewDescriptor =
+            (base.kind === 'agents' || base.kind === 'command') && returnViewId !== undefined
+              ? { ...base, returnViewId }
+              : base
           // The new preview replaces the previous one, unless that one has unsaved edits.
           const keep = s.views.filter(
             (entry) =>
@@ -1372,30 +1384,31 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         if (!state) return false
         return state.views.some((view) => view.id === state.activeViewId && view.kind !== 'agent')
       },
-      setLauncher: (launcher) => setUi((u) => (!!u.launcher === launcher ? u : { ...u, launcher })),
       hideWorkspace(taskId) {
         api.showChat(taskId)
-        setUi((u) => (u.launcher ? { ...u, launcher: false } : u))
       },
       toggleRightPanel(taskId) {
         const workspace = api.workspaceVisible(taskId)
-        if (workspace || ui.launcher) {
-          if (workspace) api.hideWorkspace(taskId)
-          setUi((u) => ({ ...u, launcher: false, hiddenRight: { tool: null, workspace } }))
+        if (workspace) {
+          api.hideWorkspace(taskId)
+          setUi((u) => ({ ...u, hiddenRight: { tool: null, workspace: true } }))
           return
         }
         // Nothing was recorded (each part was closed on its own): open the workspace.
         const hidden = ui.hiddenRight ?? { tool: null, workspace: true }
         const canRestore = viewsOf(taskId).some((view) => view.kind !== 'agent')
-        // With nothing to bring back, the panel opens on its New tab page, so the toggle always shows something.
-        setUi((u) => ({
-          ...u,
-          launcher: !hidden.tool && !(hidden.workspace && canRestore),
-          hiddenRight: undefined,
-        }))
+        setUi((u) => ({ ...u, hiddenRight: undefined }))
         // A tool hidden by an earlier version comes back as its tab.
         if (hidden.tool) api.setSidebar(hidden.tool)
-        else if (hidden.workspace) api.showWorkspace(taskId)
+        else if (hidden.workspace && canRestore) api.showWorkspace(taskId)
+        else {
+          const hasChanges = (sharedBindings[taskId] ?? []).some((binding) => {
+            if (binding.setupState !== 'ready' || binding.folderOnly) return false
+            const status = queryClient.getQueryData<GitStatus>(repositoryQueryKey(hostId, 'git.status', binding))
+            return !!status?.entries.length
+          })
+          api.openView(taskId, { kind: emptyPanelKind(hasChanges) })
+        }
       },
       showWorkspace(taskId) {
         const editors = viewsOf(taskId).filter((view) => view.kind !== 'agent')
@@ -1409,7 +1422,6 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         const view = viewsOf(taskId).find((v) => v.id === viewId)
         if (!view) return
         if (view.kind === 'agent') updateTaskUi(workspaceOf(taskId), (state) => ({ ...state, activeViewId: null }))
-        else setUi((u) => (u.launcher ? { ...u, launcher: false } : u))
         const owner = view.kind === 'agent' ? taskId : workspaceOf(taskId)
         updateTaskUi(owner, (s) => focus(s, view))
         if (owner !== taskId) updateTaskUi(taskId, (s) => ({ ...s, activeViewId: viewId }))
@@ -1541,7 +1553,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
               'right',
               () => {
                 const current = latestPanelApi.current
-                return !current.workspaceVisible(taskId) && !current.ui.launcher
+                return !current.workspaceVisible(taskId)
               },
             )
           : api.toggleRightPanel(taskId),

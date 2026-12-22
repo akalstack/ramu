@@ -11,7 +11,9 @@ import type { RegisterHandlers } from '../src/ipc/types'
  */
 const OPEN = new Set([
   'mcpConnectors.status',
+  'mcpConnectors.found',
   'plugins.installed',
+  'claudePlugins.list',
   'plugins.listings',
   'plugins.suggestions',
   'plugins.dismissSuggestion',
@@ -28,12 +30,12 @@ const context = {
 
 const guarded = [registerMcpConnectorHandlers, registerPluginHandlers, registerProjectSetupHandlers]
   .flatMap((register) => Object.entries(register(context)))
-  .filter(([method]) => /^(mcpConnectors|plugins)\./.test(method) && !OPEN.has(method))
+  .filter(([method]) => /^(mcpConnectors|plugins|claudePlugins)\./.test(method) && !OPEN.has(method))
 
 describe('connector and plugin administration', () => {
   it('covers the calls another computer can make', () => {
     const methods = guarded.map(([method]) => method)
-    for (const method of ['mcpConnectors.turnOn', 'mcpConnectors.import', 'plugins.confirm', 'plugins.cancel'])
+    for (const method of ['mcpConnectors.turnOn', 'mcpConnectors.import', 'plugins.confirm', 'claudePlugins.remove'])
       expect(methods).toContain(method)
   })
 

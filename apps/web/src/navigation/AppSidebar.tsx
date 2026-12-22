@@ -1,4 +1,4 @@
-import { useRef, useState, type ComponentType, type ReactNode, type Ref } from 'react'
+import { useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { SECTIONS, type Section } from '@ramu/shared/sections'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
@@ -52,8 +52,7 @@ export interface PlaceCounts {
 
 /**
  * The sidebar, one column: Ramu's name with the notification bell and Search, then New and the places as rows, then the
- * person's threads, one list across every host, and the account at the foot. A place with its own list (Customize) puts
- * that list where the threads are, under a row that goes back to them.
+ * person's threads, one list across every host, and the account at the foot. It stays the same whatever place is open.
  */
 export function AppSidebar({
   current,
@@ -62,7 +61,6 @@ export function AppSidebar({
   onNewThread,
   onNewChat,
   onSearch,
-  listSlot,
   threads,
   footer,
 }: {
@@ -76,8 +74,6 @@ export function AppSidebar({
   onNewChat?: () => void
   /** Opens the search across every host, as ⌘K does. */
   onSearch: () => void
-  /** Where a place's own list is drawn. */
-  listSlot?: Ref<HTMLDivElement>
   /** Every host's threads. */
   threads: ReactNode
   footer: ReactNode
@@ -88,14 +84,9 @@ export function AppSidebar({
   const [customizing, setCustomizing] = useState(false)
   const [scrolled, setScrolled] = useState(false)
   const header = useRef<HTMLDivElement>(null)
-  const ownList = current === 'customize'
-  // Part of the scrolling list, so only New stays pinned; while a place's own list is drawn they stay put above it.
+  // Part of the scrolling list, so only New stays pinned.
   const places = (
-    <div
-      className={cn('flex flex-col gap-0.5', ownList ? 'flex-none px-2 pb-2' : 'pb-2')}
-      role="group"
-      aria-label={t('Places')}
-    >
+    <div className="flex flex-col gap-0.5 pb-2" role="group" aria-label={t('Places')}>
       <PlaceRow
         place="needs-you"
         current={current}
@@ -157,22 +148,7 @@ export function AppSidebar({
           onClick={onNewChat ?? onNewThread}
         />
       </div>
-      {ownList && places}
-      {ownList && (
-        <div className="flex-none px-2">
-          <Row
-            height="nav"
-            className={ROW_CLASS}
-            lead={<ArrowLeft size={15} strokeWidth={1.6} />}
-            title={t('Back to threads')}
-            tooltip={`${t('Back to threads')} (${placeKeys('threads')})`}
-            onClick={() => onPlace('threads')}
-          />
-        </div>
-      )}
-      <div ref={listSlot} className={cn('min-h-0 flex-1 flex-col', ownList ? 'flex' : 'hidden')} />
-      {/* Kept mounted while a place's list takes its spot, so the filter and the scroll are where the person left them. */}
-      <div className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col', ownList && 'hidden')}>
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         {/* The hairline under the pinned New row shows only once rows have slid under it; it takes no space. */}
         <div
           aria-hidden
@@ -185,7 +161,7 @@ export function AppSidebar({
           viewportProps={{ onScroll: (event) => setScrolled(event.currentTarget.scrollTop > 0) }}
         >
           <div className="flex flex-col gap-0.5 px-2 pt-0.5 pb-4">
-            {!ownList && places}
+            {places}
             {threads}
           </div>
         </OverlayScrollArea>

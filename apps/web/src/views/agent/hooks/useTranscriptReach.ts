@@ -1,4 +1,5 @@
 import { useCallback, useState, type RefObject } from 'react'
+import { clearView } from '../../../lib/clearView'
 import { releaseFollow } from './useTranscriptScroll'
 
 /** Frames to wait for the list to draw every row; it draws them over a frame or two. */
@@ -67,7 +68,7 @@ export function useTranscriptReach(scroller: RefObject<HTMLElement | null>) {
                 frame = requestAnimationFrame(() =>
                   requestAnimationFrame(() => {
                     const again = !cancelled && (find() ?? (target.isConnected ? target : null))
-                    const view = scroller.current?.getBoundingClientRect()
+                    const view = scroller.current && clearView(scroller.current)
                     const box = again && again.getBoundingClientRect()
                     if (again && box && view && (box.bottom < view.top || box.top > view.bottom))
                       again.scrollIntoView({ block: 'center' })

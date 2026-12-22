@@ -42,7 +42,7 @@ export interface ChatThreadList<T> {
  * Threads split for a sidebar list: live work (needs you, working, waiting, stopped, then finished), then its done
  * threads (marked done, their work landed, or finished and already opened) out of the way behind one row, newest
  * first. Each part lists its first few with the rest behind Show more. A filter shows every match, done ones included,
- * and the thread on screen always shows.
+ * a single done thread shows directly instead of hiding behind "1 done", and the thread on screen always shows.
  */
 export function chatThreadList<T extends ChatThreadTask & Partial<Pick<Task, 'pinnedAt' | 'position' | 'createdAt'>>>(
   threads: readonly T[],
@@ -95,7 +95,10 @@ export function chatThreadList<T extends ChatThreadTask & Partial<Pick<Task, 'pi
   const shows = (list: readonly T[], more: boolean, first: number) =>
     more || filtering || list.slice(first).some((task) => task.id === state.selected)
   const allLive = shows(live, state.moreLive, liveShown)
-  const doneOpen = done.length > 0 && (state.doneOpen || filtering || done.some((task) => task.id === state.selected))
+  // A row that would hold back a single done thread costs as much room as the thread.
+  const doneOpen =
+    done.length > 0 &&
+    (state.doneOpen || filtering || done.length === 1 || done.some((task) => task.id === state.selected))
   const doneLimit = state.doneShown ?? DONE_SHOWN
   const allDone = shows(done, state.moreDone, doneLimit)
   const liveHidden = allLive ? 0 : Math.max(0, live.length - liveShown)

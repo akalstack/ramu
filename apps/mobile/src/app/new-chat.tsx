@@ -3,7 +3,7 @@ import { ScrollView, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { formatChatDate } from '@ramu/shared/chat/chatDates'
-import { chatHostBlock, chatHostOf } from '@ramu/shared/chat/conversations'
+import { chatHostBlock } from '@ramu/shared/chat/conversations'
 import { prefillPrompt } from '@ramu/shared/promptLink'
 import { DEFAULT_AGENT_SETTINGS } from '@ramu/shared/types'
 import { ChatStartView } from '../components/ChatStartView'
@@ -17,19 +17,16 @@ import { Header, Screen } from '../components/Screen'
 import { SheetGroup, SheetOption } from '../components/SheetOptions'
 import { ChatDateLabel } from '../components/Transcript'
 import { TrayButton } from '../components/TrayButton'
-import { Sheet } from '../components/ui'
+import { Sheet, T } from '../components/ui'
 import { useSay, useT } from '../i18n'
 import { Monitor } from '../icons'
 import { attachmentsOf } from '../runtime/attachmentPreviews'
-import { newComposerKey } from '../runtime/composerDrafts'
 import { choiceSettings, draftChoice } from '../runtime/modelPick'
+import { chatSentOn, newChatDraftKey, noteOpenedChat, openedChat, pickChatHost, whereNewChat } from '../runtime/newChat'
 import { startChat } from '../runtime/startChat'
 import { useLatestStore, useStore } from '../runtime/store'
 import { useAgentDraft } from '../runtime/useAgentDraft'
 import { font, space } from '../theme'
-
-/** A new chat's unsent message, kept per host apart from New thread's drafts. */
-const DRAFT_SCOPE = 'new-chat'
 
 /**
  * A new chat before its first message, as on the desktop: the greeting and starting points over the message box.
@@ -44,13 +41,35 @@ export default function NewChatScreen() {
   const latest = useLatestStore()
   const inAppOn = useInAppChat()
   const params = useLocalSearchParams<{ host?: string }>()
-  const [picked, setPicked] = useState(params.host)
   const computers = store.computers.filter((computer) => computer.status !== 'revoked')
   const ids = computers.map((computer) => computer.id)
-  const host = picked && ids.includes(picked) ? picked : (chatHostOf(ids, inAppOn, store.selected) ?? ids[0] ?? '')
+  // The button that opened this screen noted where the chat runs. A link did not: it follows the same rule until the
+  // person writes something or picks a host, and stays put from then on.
+  const [settled, setSettled] = useState(() => {
+    const noted = openedChat()
+    return noted && noted.host === params.host ? noted : null
+  })
+  const at =
+    settled && ids.includes(settled.host)
+      ? settled
+      : (whereNewChat(store, inAppOn, store.selected, params.host ?? null) ?? {
+          host: ids[0] ?? '',
+          missed: null,
+          standIn: false,
+        })
+  const { host, missed, standIn } = at
   const computer = computers.find((entry) => entry.id === host)
   const offline = !store.isOnline(host)
-  const draftKey = newComposerKey(host, DRAFT_SCOPE)
+  const draftKey = newChatDraftKey(host)
+  const begun = !!store.drafts[draftKey]?.trim()
+  useEffect(() => {
+    if (settled?.host === host || !begun) return
+    const next = { host, missed, standIn }
+    noteOpenedChat(latest(), next)
+    setSettled(next)
+  }, [settled, host, missed, standIn, begun, latest])
+  const wanted = computers.find((entry) => entry.id === missed)
+  const missing = wanted && chatHostBlock(store.isOnline(wanted.id), inAppOn(wanted.id))
   const preset = store.defaults[host]
   const agentDraft = useAgentDraft(host, null, draftKey, preset ?? DEFAULT_AGENT_SETTINGS, !!preset)
   const model = draftChoice(agentDraft.settings)
@@ -65,15 +84,16 @@ export default function NewChatScreen() {
   /** The message being written goes along to the other host, above anything already waiting there. */
   const runOn = (next: string) => {
     setPicking(false)
+    pickChatHost(latest(), next)
+    setSettled({ host: next, missed: null, standIn: false })
     if (next === host) return
     const text = latest().drafts[draftKey] ?? ''
     if (text.trim()) {
-      const target = newComposerKey(next, DRAFT_SCOPE)
+      const target = newChatDraftKey(next)
       latest().setDraft(target, prefillPrompt(latest().drafts[target] ?? '', text))
       latest().setDraft(draftKey, '')
     }
     setRestore(undefined)
-    setPicked(next)
   }
 
   return (
@@ -126,7 +146,16 @@ export default function NewChatScreen() {
             }
             header={
               computers.length > 1 ? (
-                <TrayButton icon={Monitor} label={computer?.name ?? t.computers} onPress={() => setPicking(true)} />
+                <>
+                  <TrayButton icon={Monitor} label={computer?.name ?? t.computers} onPress={() => setPicking(true)} />
+                  {wanted && missing ? (
+                    <T size={font.caption} tone="text2" accessibilityLiveRegion="polite" style={{ flexShrink: 1 }}>
+                      {missing === 'offline'
+                        ? say('{0} is offline', { 0: wanted.name })
+                        : say('Chats are off on {0}', { 0: wanted.name })}
+                    </T>
+                  ) : null}
+                </>
               ) : undefined
             }
             model={model}
@@ -138,6 +167,7 @@ export default function NewChatScreen() {
               try {
                 const id = await startChat(latest, host, { text, attachments, context, model: chosen })
                 agentDraft.consume()
+                chatSentOn(latest(), { host, standIn })
                 if (shown.current) router.replace({ pathname: '/chat/[id]', params: { id, started: 'rise' } })
               } catch (error) {
                 setSent(null)

@@ -48,11 +48,16 @@ export const providerBinaries = z
         provider,
         z
           .object({
+            // An entry may hold only settings such as auto-update or enabled before any path was chosen: find the CLI.
             binary: z
-              .string()
-              .trim()
-              .max(4096)
-              .refine((path) => !path.includes('\0'), 'Invalid binary path')
+              .preprocess(
+                (path) => path ?? '',
+                z
+                  .string()
+                  .trim()
+                  .max(4096)
+                  .refine((path) => !path.includes('\0'), 'Invalid binary path'),
+              )
               .meta(personOnly),
             accounts: z
               .array(
@@ -133,7 +138,7 @@ const pullRequestReviewPreferences = z.object({
   step: fallbackStep.nullable().default(null),
 })
 export const appPreferences = z.object({
-  defaultCheckoutMode: checkoutModeSchema.default('worktree'),
+  defaultCheckoutMode: checkoutModeSchema.default('current'),
   worktreeBranchNaming: branchNamingSchema.default('fixed'),
   worktreeBranchPrefix: branchPrefixSchema.default('ramu/'),
   worktreeBranchInstructions: branchInstructionsSchema.default(''),
@@ -205,11 +210,6 @@ export const appPreferences = z.object({
     .default({})
     .meta(personOnly),
   modelCatalogLookups: z.boolean().default(true),
-  holidayCountry: z
-    .string()
-    .regex(/^[A-Z]{2}$/)
-    .nullable()
-    .default(null),
   liveViewDesktop: z.boolean().default(true),
   agentBrowser: z
     .object({

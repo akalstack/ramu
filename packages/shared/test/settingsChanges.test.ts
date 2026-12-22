@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { foldSettingsChanges, sameAgentSettings } from '../src/chat/settingsChanges'
+import {
+  changedLogin,
+  chosenByPerson,
+  foldSettingsChanges,
+  RESUME_ON_CHOICE,
+  WAIT_ON_CHOICE,
+  sameAgentSettings,
+} from '../src/chat/settingsChanges'
 import { DEFAULT_AGENT_SETTINGS, type AgentSettings } from '../src/types'
 
 type Row = { kind: 'text'; text: string } | { kind: 'change'; settings: AgentSettings; previous?: AgentSettings }
@@ -54,5 +61,20 @@ describe('a pending settings choice', () => {
     expect(sameAgentSettings(opus, { ...opus, serviceTier: 'fast' })).toBe(false)
     expect(sameAgentSettings(opus, { ...opus, autoFallback: !opus.autoFallback })).toBe(false)
     expect(sameAgentSettings(opus, work)).toBe(false)
+  })
+})
+
+describe('a login the person changed', () => {
+  it('is another login of the same provider, and not a move Ramu made', () => {
+    expect(changedLogin(work, opus)).toBe(true)
+    expect(changedLogin(work, { ...work, model: 'sonnet' })).toBe(false)
+    expect(changedLogin(work, { ...opus, provider: 'codex' })).toBe(false)
+    expect(changedLogin({ ...opus, accountId: 'default' }, opus)).toBe(false)
+    expect(chosenByPerson('Changed conversation settings')).toBe(true)
+    expect(chosenByPerson(RESUME_ON_CHOICE)).toBe(true)
+    expect(chosenByPerson(WAIT_ON_CHOICE)).toBe(true)
+    // Written by earlier releases.
+    expect(chosenByPerson('Trying again on your new choice')).toBe(true)
+    expect(chosenByPerson('Limit reached — continuing on another login')).toBe(false)
   })
 })
