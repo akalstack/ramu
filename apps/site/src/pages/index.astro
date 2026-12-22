@@ -1,14 +1,19 @@
 ---
-import Brand from '@/components/brand.astro'
 import '@/styles/global.css'
-import Icon from '@/components/icon.astro'
-import { ProviderLogo } from '@/components/provider-logo'
+import '@/styles/home.css'
+import jakarta from '@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2?url'
 import Footer from '@/components/footer.astro'
+import Header from '@/components/header.astro'
+import Away from '@/components/home/away.astro'
+import Computers from '@/components/home/computers.astro'
+import Demo from '@/components/home/demo.astro'
+import Limits from '@/components/home/limits.astro'
+import Pulls from '@/components/home/pulls.astro'
+import Stems from '@/components/home/stems.astro'
 import { LinkButton } from '@/components/site-button'
 import StoreBadges from '@/components/store-badges.astro'
 import { DOWNLOADS, downloadPath, latestRelease, type Release } from '@/lib/downloads'
-import { AKALSTACK, DOCS, FEEDBACK, MOBILE_SETUP, PROVIDERS, RELEASES, REPO, SERVICES } from '@/lib/site'
-import screenshot from '../../../../packaging/flatpak/screenshots/main.png?url'
+import { AKALSTACK, FEEDBACK, MOBILE_SETUP, PROVIDERS, RELEASES, REPO } from '@/lib/site'
 
 // The release the page names when it was built; the script below refreshes it, and /download/* always serves the newest.
 const latest = await fetch('https://api.github.com/repos/akalstack/ramu/releases?per_page=10', {
@@ -28,7 +33,7 @@ const shareDescription =
   'Threads run in parallel across your projects on Claude Code, Codex and more, on your own computers. Free and open source.'
 const ogImage = new URL('/og.png', Astro.site).href
 const ogImageAlt =
-  'Ramu: Tell Ramu. Your agents take it from there. Threads run in parallel on Claude Code, Codex and more, on your own computers.'
+  'Tell Ramu. Your agents take it from there. One chat for every coding agent, on your own computers. Free and open source.'
 
 const structuredData = {
   '@context': 'https://schema.org',
@@ -46,146 +51,103 @@ const structuredData = {
   publisher: { '@type': 'Organization', name: 'Akalstack', url: AKALSTACK, sameAs: ['https://github.com/akalstack'] },
 }
 
-/** The person's path from an idea to a running app, as Ramu runs it today. */
-const PATH = [
-  { title: 'Say what you want', body: 'It asks only what it can’t work out, with a suggested answer, then picks a current stack.' },
-  { title: 'Ramu makes the project', body: 'It runs the framework’s own setup, commits, and sets a goal: build and tests pass.' },
-  { title: 'Watch it take shape', body: 'The app opens in the browser panel once it runs. Questions come as cards.' },
-  { title: 'Deploy to your account', body: 'The agent deploys with your host’s own CLI or MCP server. Outside Full access, production waits for your OK.' },
-  { title: 'Keep changing it', body: 'Each change is committed on a branch. Ask for a pull request; merging ships it when your host deploys from the repo.' },
+const GUIDE = `${REPO}/blob/main/docs/guide`
+
+/** What else a person gets, each with the page that explains it. */
+const MORE = [
+  {
+    title: 'Every day',
+    // The older page's name for this part, which links elsewhere may still use.
+    id: 'path',
+    items: [
+      {
+        title: 'Start from one sentence',
+        body: 'Ramu makes the project with the framework’s own setup and opens the running app beside the chat.',
+        href: '/docs/getting-started',
+      },
+      {
+        title: 'Review file by file',
+        body: 'Tick Viewed and move on. Undo a whole turn, or only the files you don’t want.',
+        href: `${GUIDE}/background-work.md#reviews-and-undo`,
+      },
+      {
+        title: 'A second model reviews',
+        body: 'Have a read-only thread on another model check each branch before its pull request.',
+        href: `${GUIDE}/working-with-agents.md#review-before-pull-requests`,
+      },
+      {
+        title: 'Goals',
+        body: 'Longer work keeps going across turns until the goal is met.',
+        href: `${GUIDE}/goals.md`,
+      },
+      {
+        title: 'Routines',
+        body: 'Jobs that repeat, or start on a webhook, a new issue or a failing check.',
+        href: `${GUIDE}/background-work.md#routines`,
+      },
+    ],
+  },
+  {
+    title: 'Your setup',
+    items: [
+      {
+        title: 'Memory',
+        body: 'Preferences and decisions are kept once and shared by every agent.',
+        href: `${GUIDE}/memory-and-learning.md`,
+      },
+      {
+        title: 'Work and personal, apart',
+        body: 'Git author, logins and accounts follow the project.',
+        href: `${GUIDE}/identities.md`,
+      },
+      {
+        title: 'Plan usage',
+        body: 'Every login’s limits and reset times, across your computers.',
+        href: `${GUIDE}/providers.md#usage`,
+      },
+      {
+        title: 'Approvals you set',
+        body: 'New threads start in Full access. Choose Auto or Ask before edits for work you don’t trust.',
+        href: `${REPO}/blob/main/docs/security-model.md`,
+      },
+      {
+        title: 'Plugins and connectors',
+        body: 'Jira, Linear, Google and Microsoft are built in, beside MCP servers and skills.',
+        href: '/plugins',
+      },
+    ],
+  },
+  {
+    title: 'Beyond the chat',
+    items: [
+      {
+        title: 'Git where you keep it',
+        body: 'Pull requests on GitHub, GitLab, Bitbucket and Azure DevOps.',
+        href: `${GUIDE}/git-hosting.md`,
+      },
+      {
+        title: 'Deploy to your own hosting',
+        body: 'With the platform’s own tools. Outside Full access, production asks you first.',
+        href: `${GUIDE}/deploy.md`,
+      },
+      {
+        title: 'Browsers and devices',
+        body: 'Agents test in a browser, an iOS Simulator or an Android emulator. Watch, or take over.',
+        href: `${GUIDE}/browser-and-computer.md`,
+      },
+      {
+        title: 'Artifacts',
+        body: 'Small apps, reports and charts you keep, and change by asking.',
+        href: `${GUIDE}/artifacts.md`,
+      },
+      {
+        title: 'Scripts and editors',
+        body: 'Ask from a shell with ramu -p, or run Ramu inside an editor such as Zed.',
+        href: `${GUIDE}/agents-and-editors.md`,
+      },
+    ],
+  },
 ]
-
-const REVIEW = [
-  'Changes are recorded per turn; tick Viewed file by file',
-  'Fix checks until green and Address review comments each have their own switch',
-  'Replies to reviewers are drafted for you to send',
-  'Outside Full access, production asks you first, then runs the migration you set',
-]
-
-/** The four things that set Ramu apart, in the order the README lists them too. */
-const WHY = [
-  {
-    icon: 'users',
-    title: 'One chat, many agents',
-    body: 'Say what you want once. Ramu starts a thread for each job, in the right project and on its own branch. They run side by side and report back to the chat.',
-    href: `${REPO}/blob/main/docs/guide/channels.md`,
-  },
-  {
-    icon: 'shuffle',
-    title: 'Limits don’t stop you',
-    body: 'Rank your fallbacks once. When one plan runs out, another picks up with the context, and hands the thread back when your first choice has room.',
-    href: `${REPO}/blob/main/docs/guide/working-with-agents.md#usage-limits-and-fallback`,
-  },
-  {
-    icon: 'branch',
-    title: 'Pull requests looked after',
-    body: 'A thread opens the pull request when you ask, fixes failing checks and pushes, and drafts replies to review comments for you to send. You decide when to merge.',
-    href: `${REPO}/blob/main/docs/guide/git-hosting.md#the-pull-request-watch`,
-  },
-  {
-    icon: 'phone',
-    title: 'From your phone or chat apps',
-    body: 'Answer, review and approve in the iPhone or Android app. From Telegram, Discord, Slack or WhatsApp, ask for work, answer questions and hear what needs you.',
-    href: '/docs/phone',
-  },
-] as const
-
-/** What a person gets from Ramu every day, each with the guide that explains it. */
-const TODAY = [
-  {
-    icon: 'code',
-    title: 'Chats and threads',
-    body: 'A chat answers and hands out work; each task is a thread with its own agent, branch and worktree. Reorder and pin them, and see every project a chat touched.',
-    href: '/docs/threads',
-  },
-  {
-    icon: 'inbox',
-    title: 'Needs you',
-    body: 'One list of the questions and approvals waiting on you, across every computer and your phone.',
-    href: `${REPO}/blob/main/docs/guide/needs-you.md`,
-  },
-  {
-    icon: 'search',
-    title: 'Review file by file',
-    body: 'Read what changed one file at a time and tick Viewed. The desktop and phone share the ticks.',
-    href: `${REPO}/blob/main/docs/guide/background-work.md#reviews-and-undo`,
-  },
-  {
-    icon: 'target',
-    title: 'Goals',
-    body: 'Longer work keeps going across turns. A goal is done only when the agent reports its checks and none failed.',
-    href: `${REPO}/blob/main/docs/guide/goals.md`,
-  },
-  {
-    icon: 'brain',
-    title: 'Memory',
-    body: 'Preferences, decisions and lessons are kept once and shared by every provider, so you don’t repeat yourself.',
-    href: `${REPO}/blob/main/docs/guide/memory-and-learning.md`,
-  },
-  {
-    icon: 'moon',
-    title: 'Routines',
-    body: 'Jobs that repeat or start on an event, such as a webhook, a new issue or a failing check, run on your computer while you’re away.',
-    href: `${REPO}/blob/main/docs/guide/background-work.md#routines`,
-  },
-] as const
-
-const CONTROL = [
-  {
-    icon: 'back',
-    title: 'Undo',
-    body: 'Undo a turn’s changes, or only the files you pick, after seeing the reverse change. Chores outside a project go to Ramu’s trash, and agent actions such as new threads and routines offer Undo.',
-    href: `${REPO}/blob/main/docs/guide/background-work.md#reviews-and-undo`,
-  },
-  {
-    icon: 'id',
-    title: 'Accounts and identities',
-    body: 'Keep work and personal apart: Git author, provider logins and accounts follow the project. With several logins, each thread shows which one it uses, and you can switch a chat and its threads together.',
-    href: `${REPO}/blob/main/docs/guide/identities.md`,
-  },
-  {
-    icon: 'gauge',
-    title: 'Plan usage at a glance',
-    body: 'Every login’s limit windows and reset times, across your computers, grouped by plan. OpenCode and Cursor show a limit once it is reached.',
-    href: `${REPO}/blob/main/docs/guide/providers.md#usage`,
-  },
-] as const
-
-const WORK = [
-  { icon: 'moon', title: 'Leave it running', body: 'Threads, terminals and routines keep going after you close the window.' },
-  { icon: 'users', title: 'A second model reviews', body: 'Turn on Review before pull requests and a read-only thread checks each branch on another model first.' },
-  {
-    icon: 'puzzle',
-    title: 'Customize',
-    body: 'Connectors, MCP servers, skills and signed plugins in one place. Jira, Linear, Google and Microsoft are built in, and skills are read before they install.',
-    href: '/plugins',
-    more: 'Browse plugins',
-  },
-  {
-    icon: 'terminal',
-    title: 'Scripts, agents and editors',
-    body: 'ramu -p answers from a shell or script. ramu mcp serve lets another agent start threads, and ramu acp runs Ramu inside an editor such as Zed.',
-    href: `${REPO}/blob/main/docs/guide/agents-and-editors.md`,
-    more: 'Read the guide',
-  },
-  { icon: 'layers', title: 'Artifacts you keep', body: 'Apps, reports, charts and diagrams made in any thread. Change them by asking, keep their data, export to PDF.' },
-  {
-    icon: 'shield',
-    title: 'Approvals you set',
-    body: 'New threads start in Full access, which runs commands without asking. Pick Auto or Ask before edits for work you don’t trust. Secrets go in masked cards.',
-    href: `${REPO}/blob/main/docs/security-model.md`,
-    more: 'Security model',
-  },
-  { icon: 'globe', title: 'Browser and devices', body: 'Agents drive a browser, your screen, or their own iOS Simulator or Android emulator. Watch or take over.' },
-  { icon: 'code', title: 'Git, done for you', body: 'Branches, worktrees, pull requests and reviews on GitHub, GitLab, Bitbucket and Azure DevOps.' },
-  {
-    icon: 'server',
-    title: 'Any computer, sealed',
-    body: 'Run agents on another machine over your network, Tailscale, SSH or a tunnel, or headless on a server. Desktop and phone connections are encrypted to the host’s own key.',
-    href: `${REPO}/blob/main/docs/guide/remote-hosts.md`,
-    more: 'Remote hosts',
-  },
-] as const
 ---
 
 <!doctype html>
@@ -193,9 +155,13 @@ const WORK = [
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#131315" />
+    <meta name="theme-color" content="#5f4bdb" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    <link rel="preload" href={jakarta} as="font" type="font/woff2" crossorigin />
+    <script is:inline>
+      document.documentElement.classList.add('js')
+    </script>
     <link rel="canonical" href={canonical} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -218,57 +184,39 @@ const WORK = [
     <meta name="twitter:image:alt" content={ogImageAlt} />
     <script type="application/ld+json" set:html={JSON.stringify(structuredData)} />
   </head>
-  <body>
-    <a class="skip" href="#why">Skip to content</a>
+  <body class="home">
+    <a class="skip" href="#content">Skip to content</a>
+    <Header />
 
-    <header class="nav">
-      <div class="nav-inner">
-        <a class="nav-brand" href="#top" aria-label="Ramu home">
-          <Brand size={20} />
-        </a>
-        <nav class="nav-links" aria-label="Primary">
-          <a href="#why">What it does</a>
-          <a href="#path">How it works</a>
-          <a href="#work">Features</a>
-          <a href="#mobile">Mobile</a>
-          <a href="/plugins">Plugins</a>
-          <a href={DOCS}>Docs</a>
-          <a class="nav-cta" href="#download">Download</a>
-        </nav>
-      </div>
-    </header>
-
-    <main>
+    <main id="content">
       <section class="hero" id="top">
-        <div class="sky" aria-hidden="true">
-          <div class="sky-grid"></div>
-          <div class="sky-beams"></div>
-          <i class="sky-orb"></i>
-          <i class="sky-orb"></i>
-          <div class="sky-grain"></div>
+        <div class="field">
+          <Stems />
+          <div class="hero-copy">
+            <h1>Tell Ramu. <span>Your agents take it from there.</span></h1>
+            <p>
+              Say what you want done. Ramu starts a thread for each job, in the right project, on Claude Code, Codex and
+              your other coding agents. All on your own computers.
+            </p>
+            <div class="actions">
+              <LinkButton className="big light" href="#download" data-download-button>Download Ramu</LinkButton>
+              <a href={REPO}>Read the source</a>
+            </div>
+            <p class="fine">
+              Free and open source.{' '}
+              {latest && <a href={latest.notesUrl}>Version {latest.version}</a>}
+            </p>
+          </div>
         </div>
-        <a class="pill" href={latest?.notesUrl ?? RELEASES}>
-          <span class="pill-dot" aria-hidden="true"></span>
-          Free and open source · {latest ? `v${latest.version}` : 'Pre-release'}
-          <span aria-hidden="true">→</span>
-        </a>
-        <h1>Tell Ramu. <span class="grad">Your agents take it from there.</span></h1>
-        <p class="hero-sub">
-          Say what you want and threads run in parallel across your projects, on Claude Code, Codex and your other coding
-          agents, on your own computers. Free and open source, on accounts you own.
-        </p>
-        <div class="hero-actions">
-          <LinkButton tone="primary" href="#download">Download Ramu</LinkButton>
-          <LinkButton href={REPO}>View on GitHub</LinkButton>
-        </div>
-        <div class="works-with">
-          <span>Works with</span>
+        <div class="wrap hero-demo" id="why"><Demo /></div>
+        <div class="wrap works-with">
+          <p>Works with the agents you already use</p>
           <ul>
             {
-              PROVIDERS.map((p) => (
-                <li title={p.name}>
-                  <ProviderLogo provider={p} size={28} />
-                  <span>{p.name}</span>
+              PROVIDERS.map((provider) => (
+                <li>
+                  <img src={provider.logo} alt="" width="26" height="26" />
+                  {provider.name}
                 </li>
               ))
             }
@@ -276,358 +224,136 @@ const WORK = [
         </div>
       </section>
 
-      <section class="section" id="why">
-        <div class="section-head center reveal">
-          <span class="eyebrow">Why Ramu</span>
-          <h2>Less babysitting. More done.</h2>
-        </div>
-        <ul class="why">
+      <section class="wrap part" id="control">
+        <h2>One plan runs out. Another picks up.</h2>
+        <p class="lead">
+          Rank your fallbacks once. At a usage limit the thread moves to the next model with room, and comes back when
+          your first choice has room again. <a href={`${GUIDE}/working-with-agents.md#usage-limits-and-fallback`}
+            >How fallback works</a
+          >
+        </p>
+        <Limits />
+      </section>
+
+      <section class="wrap part" id="review">
+        <h2>Pull requests, looked after.</h2>
+        <p class="lead">
+          Ask for a pull request and its thread keeps watching it. There are two switches, and merging stays with you. <a
+            href={`${GUIDE}/git-hosting.md#the-pull-request-watch`}>How the watch works</a
+          >
+        </p>
+        <Pulls />
+      </section>
+
+      <section class="wrap part" id="mobile">
+        <Away>
+        <h2>Answer from wherever you are.</h2>
+        <p class="lead">
+          The iPhone and Android app has your threads, reviews, pull requests and terminals, and tells you when an agent
+          needs you. Or just message Ramu in a chat app. <a href="/docs/phone">Set up the phone</a>
+          <a href={`${GUIDE}/channels.md`}>Link a chat app</a>
+        </p>
+        </Away>
+      </section>
+
+      <section class="wrap part" id="providers">
+        <h2>Your accounts. Your computers.</h2>
+        <p class="lead">
+          Each agent runs through its own CLI or SDK, signed in with the plan you already pay for. Ramu resells no model
+          access, and you don’t need a Ramu account to use it. <a href={`${GUIDE}/remote-hosts.md`}>Connect a computer</a>
+        </p>
+        <Computers />
+        <p class="aside">
+          Away from home, your phone connects through Ramu Link with a Ramu account, encrypted to the computer itself. Or
+          use your own VPN or tunnel.
+        </p>
+      </section>
+
+      <section class="wrap part" id="work">
+        <h2>And the rest of the job.</h2>
+        <div class="more" id="today">
           {
-            WHY.map((w, i) => (
-              <li class="card reveal" style={`--d:${i * 90}ms`}>
-                <div class={`viz viz-${i}`} aria-hidden="true">
-                  {w.icon === 'users' && (
-                    <>
-                      <span class="viz-prompt">“Sort reminders, receipts and pricing”</span>
-                      <ul class="viz-checks">
-                        <li>barbershop-booking · reminders</li>
-                        <li>warung-pos · receipts</li>
-                        <li>studio-site · pricing</li>
-                      </ul>
-                    </>
-                  )}
-                  {w.icon === 'branch' && (
-                    <ul class="viz-checks">
-                      <li>Failed check fixed and pushed</li>
-                      <li>Checks are green</li>
-                      <li>Replies drafted for you</li>
-                      <li class="viz-done">Merge is yours</li>
-                    </ul>
-                  )}
-                  {w.icon === 'phone' && (
-                    <>
-                      <span class="viz-prompt">“Which plan should be the default?”</span>
-                      <span class="viz-arrow" />
-                      <span class="viz-live">
-                        <i />
-                        Answered from your phone
-                      </span>
-                    </>
-                  )}
-                  {w.icon === 'shuffle' && (
-                    <div class="viz-meters">
-                      <div class="vm vm-a">
-                        <ProviderLogo provider={PROVIDERS[0]!} size={22} />
-                        <span class="vm-track">
-                          <span class="vm-fill" />
-                        </span>
-                        <span class="vm-tag">Limit</span>
-                      </div>
-                      <div class="vm vm-b">
-                        <ProviderLogo provider={PROVIDERS[1]!} size={22} />
-                        <span class="vm-track">
-                          <span class="vm-fill" />
-                        </span>
-                        <span class="vm-tag">Picks up</span>
-                      </div>
-                    </div>
-                  )}
-                </div>
-                <div class="card-body">
-                  <span class="card-icon">
-                    <Icon name={w.icon} />
-                  </span>
-                  <h3>{w.title}</h3>
-                  <p>{w.body}</p>
-                  <a class="tile-more" href={w.href}>
-                    Learn more<span class="sr-only"> about {w.title}</span>
-                  </a>
-                </div>
-              </li>
+            MORE.map((group) => (
+              <div id={group.id}>
+                <h3>{group.title}</h3>
+                <ul>
+                  {group.items.map((item) => (
+                    <li>
+                      <a href={item.href}>{item.title}</a>
+                      <p>{item.body}</p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             ))
           }
-        </ul>
+        </div>
+        <p class="aside">Some features depend on the agent you use.</p>
       </section>
 
-      <section class="section" id="today">
-        <div class="section-head center reveal">
-          <span class="eyebrow">What it does today</span>
-          <h2>Your agents’ work, in one window.</h2>
-        </div>
-        <figure class="shot reveal">
-          <img
-            src={screenshot}
-            width="1600"
-            height="1000"
-            loading="lazy"
-            decoding="async"
-            alt="Ramu's window: one chat has started three threads in three projects, on Claude Code and Codex, with its threads listed under it in the sidebar"
-          />
-        </figure>
-        <ul class="grid">
-          {
-            TODAY.map((item, i) => (
-              <li class="card tile reveal" style={`--d:${(i % 3) * 80}ms`}>
-                <span class="card-icon">
-                  <Icon name={item.icon} />
-                </span>
-                <h3>{item.title}</h3>
-                <p>{item.body}</p>
-                <a class="tile-more" href={item.href}>
-                  Learn more<span class="sr-only"> about {item.title}</span>
-                </a>
-              </li>
-            ))
-          }
-        </ul>
-      </section>
-
-      <section class="services" aria-labelledby="services-title">
-        <p id="services-title" class="services-title">Your agents deploy to your own hosting account. Pull requests on your Git host.</p>
-        <ul class="sr-only">{SERVICES.map((svc) => <li>{svc.name}: {svc.role}</li>)}</ul>
-        <div class="marquee" aria-hidden="true">
-          <div class="marquee-track">
-            {
-              [...SERVICES, ...SERVICES].map((svc) => (
-                <span class="service">
-                  <img src={svc.logo} alt="" width="22" height="22" />
-                  <span>
-                    <b>{svc.name}</b>
-                    <small>{svc.role}</small>
-                  </span>
-                </span>
-              ))
-            }
-          </div>
-        </div>
-      </section>
-
-      <section class="section section-split" id="path">
-        <div class="section-head split-sticky reveal">
-          <span class="eyebrow">How it works</span>
-          <h2>One sentence to a running app.</h2>
-          <p>New to code or shipping daily, it’s the same path. Developers can start at any step.</p>
-        </div>
-        <ol class="timeline">
-          {
-            PATH.map((step, i) => (
-              <li class="reveal" style={`--d:${i * 70}ms`}>
-                <span class="step-num">{i + 1}</span>
-                <div>
-                  <h3>{step.title}</h3>
-                  <p>{step.body}</p>
-                </div>
-              </li>
-            ))
-          }
-        </ol>
-      </section>
-
-      <section class="section section-split" id="safely">
-        <div class="section-head reveal">
-          <span class="eyebrow">Stay in charge</span>
-          <h2>Every change, yours to review.</h2>
-          <p>Ramu works on a branch. Ask for a pull request and see it running before you merge.</p>
-          <ul class="checks">{REVIEW.map((line) => <li>{line}</li>)}</ul>
-        </div>
-        <figure class="pr reveal" aria-label="Example pull request with checks and a preview">
-          <figcaption>
-            <span class="pr-badge">Open</span>
-            <b>Add booking reminders</b>
-            <span class="pr-num">#24</span>
-          </figcaption>
-          <ul class="pr-checks">
-            <li class="ok">CI · build and test<span>Passed</span></li>
-            <li class="ok">Preview deployed<span>barbershop-git-reminders.vercel.app</span></li>
-            <li class="ok">Review comment<span>Reply drafted</span></li>
-            <li class="wait">Production<span>Waits for you</span></li>
-          </ul>
-          <div class="pr-actions">
-            <span class="pr-merge">Merge…</span>
-            <span class="pr-note">Merging is your call</span>
-          </div>
-        </figure>
-      </section>
-
-      <section class="section" id="providers">
-        <div class="section-head center reveal">
-          <span class="eyebrow">Your accounts</span>
-          <h2>Your agents. Your accounts. Their official tools.</h2>
-          <p>
-            Ramu runs each agent through its own CLI or SDK, signed in with the plan you already pay for. Ramu resells no
-            model access, and your agents run on your computers. Keys stay in the computer’s credential store.
-          </p>
-        </div>
-        <ul class="ingredients">
-          {
-            PROVIDERS.map((p, i) => (
-              <li class="reveal" style={`--d:${i * 60}ms`}>
-                <ProviderLogo provider={p} size={40} />
-                <div>
-                  <h3>{p.name}</h3>
-                  <p>{p.signIn}</p>
-                </div>
-              </li>
-            ))
-          }
-        </ul>
-      </section>
-
-      <section class="section" id="control">
-        <div class="section-head center reveal">
-          <span class="eyebrow">Stay in control</span>
-          <h2>Take it back. Keep it apart. Know what’s left.</h2>
-        </div>
-        <ul class="grid">
-          {
-            CONTROL.map((c, i) => (
-              <li class="card tile reveal" style={`--d:${(i % 3) * 80}ms`}>
-                <span class="card-icon">
-                  <Icon name={c.icon} />
-                </span>
-                <h3>{c.title}</h3>
-                <p>{c.body}</p>
-                <a class="tile-more" href={c.href}>
-                  Learn more<span class="sr-only"> about {c.title}</span>
-                </a>
-              </li>
-            ))
-          }
-        </ul>
-      </section>
-
-      <section class="section" id="work">
-        <div class="section-head center reveal">
-          <span class="eyebrow">Features</span>
-          <h2>Everything around the agent, in one window.</h2>
-          <p>Editor, terminals, Git and review beside the thread. Some features depend on the provider.</p>
-        </div>
-        <ul class="grid">
-          {
-            WORK.map((w, i) => (
-              <li class="card tile reveal" style={`--d:${(i % 3) * 80}ms`}>
-                <span class="card-icon">
-                  <Icon name={w.icon} />
-                </span>
-                <h3>{w.title}</h3>
-                <p>{w.body}</p>
-                {'href' in w && (
-                  <a class="tile-more" href={w.href}>
-                    {w.more} →
-                  </a>
-                )}
-              </li>
-            ))
-          }
-        </ul>
-      </section>
-
-      <section class="section section-split" id="review">
-        <div class="section-head reveal">
-          <span class="eyebrow">Review</span>
-          <h2>See what changed. Keep what you like.</h2>
-          <p>Every turn’s changes are recorded. Comment inline to steer the agent, or undo the files you don’t want.</p>
-          <ul class="checks">
-            <li>Tick Viewed and move on to the next file</li>
-            <li>Monaco editor and split terminals</li>
-            <li>Branches, staging, stashes and sync</li>
-            <li>Drafts saved per thread</li>
-          </ul>
-        </div>
-        <figure class="diff reveal" aria-label="Example diff with a review comment">
-          <figcaption>
-            <span>src/middleware/limit.ts</span>
-            <span class="diff-stat"><b class="add">+42</b> <b class="del">−3</b></span>
-          </figcaption>
-          <pre><code><span class="ln ctx"><i>12</i>{'export function limit(opts: LimitOptions) {'}</span><span class="ln del"><i>13</i>{'  const windowMs = 1000'}</span><span class="ln add"><i>13</i>{'  const windowMs = opts.windowMs ?? 60_000'}</span><span class="ln add"><i>14</i>{'  const hits = new Map<string, number[]>()'}</span><span class="ln ctx"><i>15</i>{'  return async (req, res, next) => {'}</span></code></pre>
-          <div class="comment">
-            <b>You</b> Key by API key, not IP. Several customers share one proxy.
-            <div class="comment-actions">
-              <span>Sent to Codex</span>
-              <span class="comment-undo" aria-hidden="true">Undo this file</span>
-            </div>
-          </div>
-        </figure>
-      </section>
-
-      <section class="section" id="mobile">
-        <div class="section-head center reveal">
-          <span class="eyebrow">Mobile</span>
-          <h2>Step away. Stay with the work.</h2>
-          <p>Pair the iOS or Android app with your computer. Follow progress, answer questions and approve from anywhere.</p>
-          <ul class="checks">
-            <li>Work, Needs you, Pull requests and Issues</li>
-            <li>Changes file by file, comments and Git</li>
-            <li>Audio, video and PDFs open in a viewer</li>
-            <li>Live terminals on every paired computer</li>
-            <li>Push notifications when an agent needs you</li>
-          </ul>
-          <StoreBadges />
-          <p class="stores-note">Or <a href={MOBILE_SETUP}>build it from source</a>.</p>
-        </div>
-      </section>
-
-      <section class="section section-split" id="source">
-        <div class="section-head reveal">
-          <span class="eyebrow">Open source</span>
-          <h2>Yours to read, run and change.</h2>
-          <p>MIT licensed: the desktop app, the phone app, and a workspace server you can run headless.</p>
-          <LinkButton className="mt-6" href={REPO}>Browse the source</LinkButton>
-        </div>
-        <div class="terminal reveal" role="img" aria-label="Terminal commands to run Ramu from source">
-          <div class="term-bar" aria-hidden="true"><i></i><i></i><i></i></div>
-          <pre><code><span class="tl"><span class="t-dim">$ </span>git clone {REPO}.git</span><span class="tl"><span class="t-dim">$ </span>cd ramu</span><span class="tl"><span class="t-dim">$ </span>pnpm install --frozen-lockfile</span><span class="tl"><span class="t-dim">$ </span>pnpm dev</span><span class="tl"><span class="t-ok">ready</span> <span class="t-dim">Node 26, pnpm 12.21.0</span></span></code></pre>
-        </div>
-      </section>
-
-      <section class="download" id="download">
-        <div class="download-inner reveal">
-          <img class="download-logo" src="/favicon.svg" alt="" width="64" height="64" />
-          <h2>Bring your next idea to Ramu.</h2>
-          <p>
-            Download the desktop app, connect a provider and say what you want. <a href="/docs/getting-started"
+      <section class="field closing" id="download">
+        <div class="wrap">
+          <h2>Give Ramu something to do.</h2>
+          <p class="lead">
+            Install the desktop app, connect an agent and say what you want. <a href="/docs/getting-started"
               >Getting started</a
-            > takes five minutes.
+            > walks you through it.
           </p>
-          {/* The script below points this at the visitor's computer; without it, the list underneath has every file. */}
-          <div class="hero-actions" id="download-primary-actions">
-            <LinkButton tone="primary" id="download-primary" href={downloadPath('mac-arm64')}>
+          {/* The script points this at the visitor's computer; without it, the list below has every file. */}
+          <div class="actions" id="download-primary">
+            <LinkButton className="big light" href={downloadPath('mac-arm64')} data-download-button>
               Download for macOS
             </LinkButton>
           </div>
-          <p class="download-for" id="download-for">
-            Apple silicon · DMG. On an Intel Mac? <a href={downloadPath('mac-x64')}>Download for Intel</a>.
+          <p class="fine" id="download-for">
+            Apple silicon, DMG. On an Intel Mac? <a href={downloadPath('mac-x64')}>Download for Intel</a>.
           </p>
-          <details class="download-all" id="download-all">
-            <summary>All downloads</summary>
-            <ul>
-              {
-                DOWNLOADS.map((download) => (
-                  <li>
-                    <a href={downloadPath(download.id)} data-download={download.id}>
-                      <span>{download.label}</span>
-                      <span class="download-kind">{download.kind}</span>
-                    </a>
-                  </li>
-                ))
-              }
-            </ul>
-            <a class="download-notes" id="download-notes" href={latest?.notesUrl ?? RELEASES}>
-              {latest ? `Ramu ${latest.version}: release notes and checksums` : 'Release notes and checksums'}
-            </a>
-          </details>
-          <StoreBadges />
-          <p class="download-fine">
-            Or install with <code>brew install --cask akalstack/tap/ramu</code>, or from Ramu's{' '}
-            <a href={`${REPO}/blob/main/docs/guide/install.md`}>APT and DNF repositories</a> or the AUR (<code>ramu-bin</code>), which bring
-            each new release. The desktop app updates itself. Every release lists SHA-256 checksums for its Windows files. The Windows installer isn’t code-signed yet, so Windows asks before running it. See <a href={`${REPO}/blob/main/docs/guide/providers.md`}
-              >provider setup</a
-            >, and ask questions or share feedback in <a href={FEEDBACK}>GitHub Discussions</a>.
-          </p>
-          <p class="download-fine">
-            Windows releases are to be signed with free code signing from <a href="https://about.signpath.io">SignPath.io</a>, certificate by{' '}
-            <a href="https://signpath.org">SignPath Foundation</a>. See the{' '}
-            <a href={`${AKALSTACK}/code-signing`}>code signing policy</a>.
+
+          <div class="ways">
+            <div>
+              <h3>Every download</h3>
+              <ul class="files">
+                {
+                  DOWNLOADS.map((download) => (
+                    <li>
+                      <a href={downloadPath(download.id)} data-download={download.id}>
+                        {download.label.replace(' · ', ', ')}
+                      </a>
+                      {download.kind}
+                    </li>
+                  ))
+                }
+              </ul>
+              <p>
+                <a id="download-notes" href={latest?.notesUrl ?? RELEASES}
+                  >{latest ? `Ramu ${latest.version}: release notes and checksums` : 'Release notes and checksums'}</a
+                >
+              </p>
+            </div>
+            <div>
+              <h3>From a terminal</h3>
+              <p><code>brew install --cask akalstack/tap/ramu</code></p>
+              <p>
+                Or use Ramu’s <a href={`${GUIDE}/install.md`}>APT and DNF repositories</a>, or <code>ramu-bin</code> from the
+                AUR. The desktop app updates itself.
+              </p>
+              <p>
+                The Windows installer isn’t code-signed yet, so Windows asks before running it. Releases are to be signed
+                with free code signing from <a href="https://about.signpath.io">SignPath.io</a>, certificate by <a
+                  href="https://signpath.org">SignPath Foundation</a
+                >. See the <a href={`${AKALSTACK}/code-signing`}>code signing policy</a>.
+              </p>
+            </div>
+            <div>
+              <h3>On your phone</h3>
+              <StoreBadges />
+              <p>Or <a href={MOBILE_SETUP}>build it from source</a>.</p>
+            </div>
+          </div>
+          <p class="fine" id="source">
+            The desktop app, the phone app and the headless server are all MIT licensed. <a href={REPO}
+              >Browse the source</a
+            > or <a href={FEEDBACK}>ask a question</a>.
           </p>
         </div>
       </section>
@@ -635,102 +361,7 @@ const WORK = [
 
     <Footer />
     <script>
-      import {
-        DOWNLOADS,
-        downloadPath,
-        latestRelease,
-        suggestDownload,
-        type Release,
-        type Suggestion,
-        type Visitor,
-      } from '@/lib/downloads'
-
-      type Hints = {
-        platform?: string
-        mobile?: boolean
-        getHighEntropyValues?(hints: string[]): Promise<{ architecture?: string }>
-      }
-      const hints = (navigator as Navigator & { userAgentData?: Hints }).userAgentData
-      const primary = document.getElementById('download-primary') as HTMLAnchorElement | null
-      const actions = document.getElementById('download-primary-actions')
-      const line = document.getElementById('download-for')
-      const all = document.getElementById('download-all') as HTMLDetailsElement | null
-
-      const link = (id: Parameters<typeof downloadPath>[0], text: string) => {
-        const anchor = document.createElement('a')
-        anchor.href = downloadPath(id)
-        anchor.textContent = text
-        return anchor
-      }
-      const show = (suggestion: Suggestion) => {
-        if (!primary || !actions || !line || !all) return
-        line.replaceChildren()
-        if (!suggestion) return
-        if (suggestion.kind === 'phone') {
-          // Nothing here installs on a phone, so drop the button that cannot help. The store badges are below; the
-          // computer downloads stay folded under All downloads instead of filling the screen.
-          actions.hidden = true
-          line.textContent =
-            'Ramu runs on your computer. Get the phone app from your store below; the computer downloads are under All downloads.'
-          return
-        }
-        const download = DOWNLOADS.find((entry) => entry.id === suggestion.id)!
-        actions.hidden = false
-        primary.href = downloadPath(download.id)
-        primary.textContent = `Download for ${{ mac: 'macOS', windows: 'Windows', linux: 'Linux' }[download.os]}`
-        const detail = download.label.split(' · ')[1]
-        line.append(`${detail} · ${download.kind}. `)
-        if (download.id === 'mac-arm64') line.append('On an Intel Mac? ', link('mac-x64', 'Download for Intel'), '.')
-        else if (download.id === 'mac-x64')
-          line.append('On Apple silicon? ', link('mac-arm64', 'Download for Apple silicon'), '.')
-        else if (download.id === 'windows-x64') line.append('Installs for your account and updates itself.')
-        else line.append('Other formats are under All downloads.')
-      }
-
-      const visitor: Visitor = { userAgent: navigator.userAgent, platform: hints?.platform, mobile: hints?.mobile }
-      show(suggestDownload(visitor))
-      // The page was built with the release current then; name the newest one now. GitHub limits anonymous calls, so
-      // a refused or failed request keeps the built text.
-      fetch('https://api.github.com/repos/akalstack/ramu/releases?per_page=10', {
-        headers: { Accept: 'application/vnd.github+json' },
-      })
-        .then((response) => (response.ok ? (response.json() as Promise<Release[]>) : []))
-        .then((releases) => {
-          const latest = latestRelease(releases)
-          const notes = document.getElementById('download-notes') as HTMLAnchorElement | null
-          if (!latest || !notes) return
-          notes.href = latest.notesUrl
-          notes.textContent = `Ramu ${latest.version}: release notes and checksums`
-        })
-        .catch(() => {})
-      // Chromium browsers can say which chip the computer has; Safari and Firefox keep the default.
-      void hints
-        ?.getHighEntropyValues?.(['architecture'])
-        .then(({ architecture }) => show(suggestDownload({ ...visitor, architecture })))
-        .catch(() => {})
-    </script>
-    <script>
-      // Fade sections in as they scroll into view. Without script or with reduced motion, everything stays visible.
-      const items = document.querySelectorAll('.reveal')
-      if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        document.documentElement.classList.add('motion')
-        const io = new IntersectionObserver(
-          (entries) => {
-            for (const entry of entries) {
-              if (!entry.isIntersecting) continue
-              entry.target.classList.add('is-in')
-              io.unobserve(entry.target)
-            }
-          },
-          { rootMargin: '0px 0px -8% 0px' },
-        )
-        items.forEach((el) => io.observe(el))
-      }
-      // The sky's loops cost frames while scrolling the rest of the page; run them only while the hero shows.
-      const sky = document.querySelector('.sky')
-      if (sky && 'IntersectionObserver' in window) {
-        new IntersectionObserver(([entry]) => sky.classList.toggle('is-off', !entry?.isIntersecting)).observe(sky)
-      }
+      import '@/scripts/home'
     </script>
   </body>
 </html>

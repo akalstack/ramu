@@ -29,6 +29,7 @@
     "@base-ui/react": "^1.9.0",
     "@fontsource-variable/geist": "5.3.1",
     "@fontsource-variable/geist-mono": "5.3.1",
+    "@fontsource-variable/plus-jakarta-sans": "5.3.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "catalog:",
     "@types/react": "catalog:",

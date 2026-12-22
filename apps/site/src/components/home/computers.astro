@@ -1,0 +1,139 @@
+---
+/* Where agents run and whose logins they use: a stem from the phone to each computer. */
+import { PROVIDERS } from '@/lib/site'
+
+const provider = (id: string) => PROVIDERS.find((each) => each.id === id)!
+const COMPUTERS = [
+  {
+    name: 'Your laptop',
+    note: 'The desktop app',
+    logins: [
+      { provider: provider('claude'), name: 'Work' },
+      { provider: provider('claude'), name: 'Personal' },
+      { provider: provider('codex'), name: 'Personal' },
+    ],
+  },
+  {
+    name: 'A server at home',
+    note: 'Headless, with ramu serve',
+    logins: [
+      { provider: provider('opencode'), name: 'API key' },
+      { provider: provider('cursor'), name: 'Work' },
+    ],
+  },
+]
+---
+
+<div class="computers">
+  <div class="machine">
+    <span class="dot"></span>
+    <h3>Your phone</h3>
+    <p>Follows, answers, approves. Agents never run here.</p>
+  </div>
+  {
+    COMPUTERS.map((computer) => (
+      <div class="machine host">
+        <span class="dot" />
+        <h3>{computer.name}</h3>
+        <p>{computer.note}</p>
+        <ul>
+          {computer.logins.map((login) => (
+            <li>
+              <img src={login.provider.logo} alt="" width="22" height="22" />
+              <b>{login.provider.name}</b> {login.name}
+            </li>
+          ))}
+        </ul>
+      </div>
+    ))
+  }
+</div>
+
+<style>
+  .computers {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-top: clamp(40px, 6vw, 72px);
+  }
+  .machine {
+    position: relative;
+    padding: 92px 28px 0 0;
+    color: var(--muted);
+  }
+  /* The stem runs under every machine's dot and ends on the last one. */
+  .machine::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 56px;
+    background: #7d6cff;
+  }
+  .machine:first-child::before {
+    border-radius: 28px 0 0 28px;
+  }
+  .machine:last-child::before {
+    width: 56px;
+    border-radius: 0 28px 28px 0;
+  }
+  .dot {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: #fff;
+  }
+  .host .dot {
+    background: #62e394;
+  }
+  h3 {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .machine p {
+    max-width: 28ch;
+    margin-top: 4px;
+  }
+  ul {
+    margin-top: 22px;
+  }
+  li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 38px;
+  }
+  li b {
+    color: #fff;
+    font-weight: 600;
+  }
+  @media (max-width: 760px) {
+    .computers {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .machine {
+      padding: 6px 0 44px 76px;
+    }
+    .machine::before,
+    .machine:last-child::before {
+      width: 48px;
+      height: 100%;
+      border-radius: 0;
+    }
+    .machine:first-child::before {
+      border-radius: 24px 24px 0 0;
+    }
+    .machine:last-child::before {
+      height: 48px;
+      border-radius: 0 0 24px 24px;
+    }
+    .dot {
+      top: 10px;
+      left: 10px;
+    }
+  }
+</style>

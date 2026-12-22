@@ -1,8 +1,7 @@
 ---
-import Brand from '@/components/brand.astro'
 import Footer from '@/components/footer.astro'
+import Header from '@/components/header.astro'
 import '@/styles/global.css'
-import { DOCS, REPO } from '@/lib/site'
 
 interface Props {
   title: string
@@ -35,20 +34,7 @@ const fullTitle = `${title} · Ramu`
   </head>
   <body>
     <a class="skip" href="#content">Skip to content</a>
-    <header class="nav">
-      <div class="nav-inner">
-        <a class="nav-brand" href="/" aria-label="Ramu home">
-          <Brand size={20} />
-        </a>
-        <nav class="nav-links" aria-label="Primary">
-          <a href="/#today">What it does</a>
-          <a href="/plugins" aria-current={path.startsWith('/plugins') ? 'page' : undefined}>Plugins</a>
-          <a href={DOCS}>Docs</a>
-          <a href={REPO}>GitHub</a>
-          <a class="nav-cta" href="/#download">Download</a>
-        </nav>
-      </div>
-    </header>
+    <Header />
     <main class="plugins-page" id="content">
       <slot />
     </main>

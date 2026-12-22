@@ -7,8 +7,19 @@
 @import 'shadcn/tailwind.css';
 @import '@fontsource-variable/geist';
 @import '@fontsource-variable/geist-mono';
+@import '@fontsource-variable/plus-jakarta-sans';
 @import './site.css' layer(components);
 @source "../";
+
+/* Arial, sized to stand in for Plus Jakarta Sans until it loads. */
+@font-face {
+  font-family: 'Plus Jakarta Sans Fallback';
+  src: local('Arial'), local('Liberation Sans'), local('Roboto');
+  size-adjust: 103%;
+  ascent-override: 101%;
+  descent-override: 21.4%;
+  line-gap-override: 0%;
+}
 
 /* shadcn's color and radius names map onto the site's tokens (site.css :root), which keep their own names. */
 @theme inline {

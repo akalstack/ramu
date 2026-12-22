@@ -1,0 +1,309 @@
+/* The home page. One flat field of Ramu's violet at each end and plain dark between them. Nothing sits in a card: only
+   the app's window and the phone have a frame, because they are things. */
+.home {
+  --field: #5f4bdb;
+  --on-field: #e9e5ff;
+  --max: 1240px;
+  --display: var(--brand);
+  --sans: var(--brand);
+  background: #0e0e10;
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.55;
+}
+.home main > section {
+  max-width: none;
+  padding-inline: 0;
+}
+.wrap {
+  width: 100%;
+  max-width: var(--max);
+  margin-inline: auto;
+  padding-inline: var(--pad);
+}
+.home main > .wrap {
+  max-width: var(--max);
+  padding-inline: var(--pad);
+}
+
+/* The header sits on the field, then takes the page's dark once the field scrolls away. */
+.home .nav {
+  background: var(--field);
+  border: 0;
+  backdrop-filter: none;
+}
+@supports (animation-timeline: scroll()) {
+  .home .nav {
+    /* Through a variable, because the build folds a plain timeline into the shorthand, which browsers then refuse. */
+    --timeline: scroll();
+    animation: leave-field 1ms linear both;
+    animation-timeline: var(--timeline);
+    animation-range: 640px 800px;
+  }
+}
+@keyframes leave-field {
+  to {
+    background: #0e0e10;
+  }
+}
+/* The mark's own violet would vanish on the field. */
+.home .nav .brand circle {
+  fill: #cbc4ff;
+}
+.home .nav-links,
+.home .nav-links a {
+  color: #fff;
+}
+.home .nav-links .nav-cta {
+  background: #fff;
+  color: #17132e;
+}
+
+.field {
+  position: relative;
+  overflow: hidden;
+  background: var(--field);
+  color: var(--on-field);
+}
+.field a:not(.light) {
+  color: #fff;
+  text-underline-offset: 3px;
+}
+.field :focus-visible {
+  outline-color: #fff;
+}
+
+/* Browsers give code their own face, which would win over an inherited one. */
+.home code {
+  font-family: var(--mono);
+}
+
+/* Hero */
+.hero .field {
+  padding: clamp(36px, 4vw, 60px) max(var(--pad), calc((100vw - var(--max)) / 2 + var(--pad))) 330px;
+}
+.hero-copy {
+  position: relative;
+  max-width: 760px;
+}
+.hero h1 {
+  color: #fff;
+  font-size: clamp(44px, 6vw, 86px);
+  font-weight: 750;
+  letter-spacing: -0.05em;
+  line-height: 0.98;
+}
+.hero h1 span {
+  display: block;
+}
+.hero-copy > p:not(.fine) {
+  max-width: 35em;
+  margin-top: 28px;
+  font-size: clamp(17px, 1.4vw, 19px);
+}
+.hero .stems {
+  position: absolute;
+  top: clamp(44px, 4.4vw, 68px);
+  right: max(-40px, calc((100vw - var(--max)) / 2 + var(--pad)));
+  width: clamp(360px, 33vw, 460px);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 26px;
+  margin-top: 32px;
+}
+.actions[hidden] {
+  display: none;
+}
+.home .big {
+  min-width: 216px;
+  height: 52px;
+  padding-inline: 26px;
+  border-radius: 26px;
+  font-size: 17px;
+  font-weight: 700;
+}
+.home .light {
+  background: #fff;
+  color: #17132e;
+}
+.home .light:hover {
+  background: #e4dfff;
+}
+.fine {
+  margin-top: 18px;
+  font-size: 14.5px;
+}
+.hero-demo {
+  position: relative;
+  margin-top: -270px;
+}
+.works-with {
+  margin-top: 72px;
+}
+.works-with p {
+  color: var(--muted);
+}
+.works-with ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 40px;
+  margin-top: 16px;
+}
+.works-with li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #fff;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.home li img {
+  flex: none;
+  object-fit: contain;
+}
+
+/* Parts */
+.home .part {
+  padding-top: clamp(100px, 13vw, 180px);
+}
+.home main h2 {
+  max-width: 15em;
+  color: #fff;
+  font-size: clamp(34px, 4.9vw, 68px);
+  font-weight: 750;
+  letter-spacing: -0.045em;
+  line-height: 1.02;
+  text-wrap: balance;
+}
+.lead {
+  max-width: 38em;
+  margin-top: 22px;
+  color: var(--soft);
+  font-size: clamp(17px, 1.4vw, 19px);
+}
+.part .lead a {
+  margin-right: 10px;
+  color: #b9adff;
+  text-underline-offset: 3px;
+}
+.aside {
+  max-width: 44em;
+  margin-top: 40px;
+  color: var(--muted);
+}
+
+.more {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 48px clamp(32px, 5vw, 80px);
+  margin-top: clamp(40px, 6vw, 72px);
+}
+.more h3,
+.ways h3 {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.more li {
+  margin-top: 24px;
+}
+.more li a {
+  color: #fff;
+  font-weight: 650;
+  text-decoration-color: #6d6d78;
+  text-underline-offset: 4px;
+}
+.more li a:hover {
+  text-decoration-color: currentColor;
+}
+.more li p {
+  margin-top: 4px;
+  color: var(--muted);
+}
+
+/* Download */
+.home .closing {
+  margin-top: clamp(120px, 16vw, 220px);
+  padding-block: clamp(72px, 9vw, 130px) clamp(56px, 6vw, 88px);
+}
+.closing .lead,
+.closing h3 {
+  color: #fff;
+}
+.ways {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 48px clamp(32px, 5vw, 80px);
+  margin: clamp(56px, 7vw, 96px) 0 56px;
+  font-size: 15px;
+}
+.ways p {
+  margin-top: 14px;
+}
+.ways code {
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: #4a38bd;
+  color: #fff;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.files li {
+  margin-top: 10px;
+}
+.files a {
+  margin-right: 6px;
+}
+.closing .stores {
+  margin-top: 16px;
+}
+.closing .stores-android,
+.closing .stores-android-title {
+  color: inherit;
+  font-size: 15px;
+}
+.closing .stores-android ol {
+  margin-top: 6px;
+}
+
+.home .footer {
+  margin-top: 0;
+}
+.home .footer-top {
+  border-top: 0;
+  padding-top: 56px;
+}
+
+@media (max-width: 1000px) {
+  .hero .stems {
+    right: -90px;
+    width: 340px;
+    opacity: 0.55;
+  }
+}
+@media (max-width: 760px) {
+  .hero .field {
+    padding-top: 28px;
+    padding-bottom: 500px;
+  }
+  /* On a phone the stems stand between the words and the window instead of beside them. */
+  .hero .stems {
+    top: auto;
+    right: var(--pad);
+    bottom: 490px;
+    width: 250px;
+    translate: 0 100%;
+    opacity: 1;
+  }
+  .hero-demo {
+    margin-top: -240px;
+  }
+  .more,
+  .ways {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,0 +1,67 @@
+---
+/*
+ * Ramu's mark, blown up and repeated: one stem and one dot for each thread in the demo. The dots show the demo threads'
+ * status (src/scripts/demo.ts). Same proportions as the mark in brand.astro.
+ */
+const STEMS = [
+  { path: 'M70 1500V420C70 190 220 70 440 70', dot: [576, 70] },
+  { path: 'M214 1500V452C214 304 300 214 440 214', dot: [576, 214] },
+  { path: 'M358 1500V470C358 402 388 358 440 358', dot: [576, 358] },
+]
+const REST = ['done', 'done', 'running']
+---
+
+<svg class="stems" viewBox="0 0 650 1500" aria-hidden="true">
+  {STEMS.map((stem, index) => <path d={stem.path} pathLength="1" style={`--i:${index}`} />)}
+  {
+    STEMS.map((stem, index) => (
+      <circle cx={stem.dot[0]} cy={stem.dot[1]} r="54" style={`--i:${index}`} data-thread-dot={REST[index]} />
+    ))
+  }
+</svg>
+
+<style>
+  .stems {
+    display: block;
+  }
+  path {
+    fill: none;
+    stroke: #7a69f0;
+    stroke-width: 96;
+    stroke-linecap: round;
+  }
+  circle {
+    fill: #cbc4ff;
+    transform-box: fill-box;
+    transform-origin: center;
+    transition: fill 0.3s;
+  }
+  [data-thread-dot='idle'] {
+    fill: #7a69f0;
+  }
+  [data-thread-dot='needs-you'] {
+    fill: #ffc15c;
+  }
+  [data-thread-dot='done'] {
+    fill: #62e394;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    path {
+      stroke-dasharray: 1;
+      animation: grow 1.1s cubic-bezier(0.3, 0.7, 0.1, 1) calc(var(--i) * 90ms) both;
+    }
+    circle {
+      animation: land 0.8s var(--spring) calc(0.65s + var(--i) * 90ms) both;
+    }
+  }
+  @keyframes grow {
+    from {
+      stroke-dashoffset: 1;
+    }
+  }
+  @keyframes land {
+    from {
+      scale: 0;
+    }
+  }
+</style>
