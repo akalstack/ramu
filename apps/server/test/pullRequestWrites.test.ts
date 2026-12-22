@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentEvent, AgentSessionInfo } from '@ramu/shared/types'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import type { AgentService } from '../src/agent'
 import { PullRequestWrites, isDecision, undoOf, unsupportedWrite } from '../src/background/pullRequestWrites'
+import { ChecksReruns } from '../src/background/checksReruns'
 import * as forge from '../src/workspace/forge'
 import { git } from '../src/workspace/git'
 
@@ -23,6 +24,7 @@ vi.mock('../src/workspace/forge', () => ({
   replyToThread: vi.fn(),
   replyBatch: vi.fn(),
   reactToComment: vi.fn(),
+  rerunChecks: vi.fn(),
 }))
 
 const URL = 'https://github.com/o/r/pull/7'
@@ -413,4 +415,88 @@ it('shows a merge Ramu holds as not merged yet, and stops it on dismiss', async 
   const dismissed = writes.dismiss(card.id, [card.items[0]!.id])
   expect(kept).toBeNull()
   expect(dismissed.items[0]!.state).toBe('dismissed')
+})
+
+const checks = (state: 'failure' | 'pending' | 'success') =>
+  vi.mocked(forge.pullRequestStatus).mockResolvedValue({
+    availability: 'ready',
+    pullRequest: {
+      number: 7,
+      title: 'Fix',
+      url: URL,
+      state: 'open',
+      headCommit: 'aaa',
+      checks: [{ name: 'CI', state, url: 'https://github.com/o/r/actions/runs/1' }],
+    } as never,
+  })
+const rerun = { kind: 'rerun-checks' } as const
+const report = (part: object) =>
+  vi.mocked(forge.rerunChecks).mockResolvedValue({ restarted: 0, later: [], running: 0, refused: [], ...part })
+
+describe('re-running failed checks from a card', () => {
+  let time: number
+  beforeEach(() => {
+    ownPullRequest()
+    session.settings.access = 'full'
+    time = Date.now()
+    vi.spyOn(ws, 'getRepository').mockReturnValue({ root: '/' } as never)
+    const reruns = new ChecksReruns(
+      ws,
+      () => {},
+      async () => {},
+      () => time,
+    )
+    reruns.updated = (changed) => writes.rerunChanged(changed)
+    writes.reruns = reruns
+    checks('failure')
+  })
+
+  it('settles the row and tells the agent when the checks are already running again', async () => {
+    report({ running: 1 })
+    const result = await writes.request('session', URL, rerun)
+    expect(result).toMatchObject({ state: 'posted', held: 'Checks are already running again.' })
+    expect(writes.get(result.cardId)!.items[0]).toMatchObject({ state: 'posted', rerun: { state: 'done' } })
+  })
+
+  it('shows a re-run that waits, takes the same ask once, and stops it on dismiss', async () => {
+    report({ later: ['1:1'] })
+    const result = await writes.request('session', URL, rerun)
+    expect(result.held).toMatch(/^Not re-run yet/)
+    expect(await writes.request('session', URL, rerun)).toMatchObject({ duplicate: true })
+    const item = writes.get(result.cardId)!.items[0]!
+    expect(item).toMatchObject({ state: 'posted', rerun: { state: 'waiting' } })
+    expect(writes.dismiss(result.cardId, [item.id]).items[0]).toMatchObject({ state: 'dismissed' })
+    expect(writes.reruns!.current(URL)).toBeNull()
+  })
+
+  it('re-runs again when the checks failed again, instead of calling it a duplicate', async () => {
+    report({ restarted: 1 })
+    await writes.request('session', URL, rerun)
+    expect((await writes.request('session', URL, rerun)).duplicate).toBeUndefined()
+    expect(forge.rerunChecks).toHaveBeenCalledTimes(2)
+  })
+
+  it('still waits for the person outside Full access', async () => {
+    session.settings.access = 'auto'
+    expect((await writes.request('session', URL, rerun)).state).toBe('waiting')
+    expect(forge.rerunChecks).not.toHaveBeenCalled()
+  })
+
+  it('clears a failed row once the checks run again, one from before this included', async () => {
+    vi.mocked(forge.rerunChecks).mockRejectedValue(new Error('fetch failed'))
+    const { cardId, state, error } = await writes.request('session', URL, rerun)
+    expect({ state, error }).toEqual({ state: 'failed', error: 'fetch failed' })
+    const card = writes.get(cardId)!
+    ws.setAppState('checks-reruns', [])
+    ws.setAppState('pull-request-writes', [
+      { ...card, items: card.items.map(({ rerun: _rerun, ...item }) => ({ ...item, error: 'No run failed' })) },
+    ])
+    writes.followFailedReruns()
+    expect(writes.get(cardId)!.items[0]).toMatchObject({ state: 'failed', error: 'No run failed' })
+    checks('pending')
+    time += 60_000
+    await writes.reruns!.tick()
+    expect(writes.get(cardId)!.items[0]).toMatchObject({ state: 'posted', rerun: { state: 'done' } })
+    expect(writes.get(cardId)!.items[0]!.error).toBeUndefined()
+  })
 })

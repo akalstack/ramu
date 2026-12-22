@@ -1,6 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { errorText } from '../lib/errors'
 import type { ChangeReview } from '@ramu/shared/types'
+import { reviewListReader } from './reviewList'
 import { invoke, invokerFor } from '../ipc'
 import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime } from '../workspace/workspace'
@@ -49,7 +50,7 @@ export function openReview(
 const REVIEWS_SETTLE_MS = 750
 const resources = new Map<
   string,
-  ReturnType<typeof createSharedResource<ChangeReview[]>> & { invalidateSoon: () => void }
+  ReturnType<typeof createSharedResource<ChangeReview[]>> & { invalidateSoon: () => void; reconnected: () => void }
 >()
 /** One cached review list per host, following only that host's events. */
 export function useReviews() {
@@ -57,7 +58,8 @@ export function useReviews() {
   const { on } = useHostRuntime()
   let resource = resources.get(host)
   if (!resource) {
-    const shared = createSharedResource<ChangeReview[]>(() => invokerFor(host)('reviews.list'), [])
+    const reader = reviewListReader(invokerFor(host))
+    const shared = createSharedResource<ChangeReview[]>(reader.load, [])
     let timer: ReturnType<typeof setTimeout> | null = null
     resource = {
       ...shared,
@@ -67,6 +69,10 @@ export function useReviews() {
           shared.invalidate()
         }, REVIEWS_SETTLE_MS)
       },
+      reconnected: () => {
+        reader.reset()
+        shared.invalidate()
+      },
     }
     resources.set(host, resource)
   }
@@ -75,7 +81,7 @@ export function useReviews() {
     (listener: () => void) => {
       const changed = on('background:changed', summaries.invalidateSoon)
       const connection = on('background:connection', ({ connected, resumed }) => {
-        if (connected && !resumed) summaries.invalidate()
+        if (connected && !resumed) summaries.reconnected()
       })
       const off = summaries.subscribe(listener)
       return () => {

@@ -17,19 +17,7 @@ import { clipText } from '@ramu/shared/text'
 import { settingsNames, useModelSets } from './models/ModelSets'
 import { useUsage } from './settings/Usage'
 import { providerName } from '@ramu/shared/providers/providers'
-import {
-  ChevronRight,
-  CircleDot,
-  FolderClosed,
-  FolderPlus,
-  GitBranch,
-  Laptop,
-  Network,
-  Plus,
-  Settings,
-  Sparkles,
-  X,
-} from '@/icons'
+import { ChevronRight, CircleDot, FolderClosed, GitBranch, Laptop, Network, Plus, Settings, X } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { START_CHIP_CLASS } from '@/components/button-classes'
 import { Spinner } from '@/components/ui/spinner'
@@ -98,23 +86,17 @@ import { useAgentDraft } from './composer/useAgentDraft'
 import { clearWorkspaceDraft } from './composer/workspaceDraft'
 import { useHost } from './workspace/HostProvider'
 import { useAddProject } from './workspace/addProject'
+import { openedChatOn } from './chat/newChat'
+import { useInAppChatHosts } from './navigation/SidebarChats'
 import { useHostSelection } from './workspace/HostSelection'
 import { useComputers } from './workspace/computers'
 import { clearDraftDestination, rememberDraftDestination } from './startProject'
 import { partPrompt, routingLabels, type RoutingOutcome } from '@ramu/shared/workspace/projectRouting'
 import { useOtherHostTargets } from './workspace/otherHostTargets'
 import { routedAgentSettings } from '@ramu/shared/workspace/agentDefaults'
-import { PROJECT_NAME } from '@ramu/shared/stacks'
-import { NewProjectFields } from './composer/NewProjectFields'
-import {
-  EMPTY_PROJECT_DRAFT,
-  newProjectRequest,
-  ramuMakesProject,
-  type NewProjectDraft,
-} from './composer/newProjectDraft'
-import { useProjectParent } from './workspace/ProjectParentField'
 import { threadWorkModel } from '@ramu/shared/providers/workModel'
 import { canOpenOffline } from './workspace/selectionRoute'
+import { NEW_CHAT } from './workspace/workspaceModel'
 
 /**
  * The message being written when the person picks another project or host. Each project on each host keeps its own
@@ -171,7 +153,6 @@ function takeThreadRequest(host: string, projectId: string, composing: string | 
 /** A task's title is the first line of what you asked for. */
 
 /** A choice that starts in No project and asks the agent to create the project. */
-const NEW_PROJECT = '__new-project__'
 const ADD_PROJECT = '__add-project__'
 export function titleFrom(prompt: string): string {
   const line = prompt.trim().split('\n')[0]!.trim()
@@ -370,7 +351,6 @@ export function NewThread({
   // the project or turns an existing chat into a thread.
   const pickerAdd = useAddProject(undefined, {
     onAdded: (id) => {
-      setStartingNew(false)
       rememberDraftDestination(id, hostStorageFor(host.id))
       carryMessage()
       onProjectChange(id)
@@ -378,23 +358,14 @@ export function NewThread({
   })
   const [folderOver, setFolderOver] = useState(false)
   const auto = projectId === AUTO_PROJECT
-  // Start something new: the next message starts in No project and asks the agent to create the project.
-  const [startingNew, setStartingNew] = useState(false)
   // The new worktrees' details, opened from the checkout chip.
   const [worktreeDetails, setWorktreeDetails] = useState(false)
-  // A new project starts outside the last chosen one, so nothing of that project (its name, repositories, checkout or
-  // workspace) applies to it.
-  const general = projectId === NO_PROJECT || auto || startingNew
+  const general = projectId === NO_PROJECT || auto
   // Auto drafts share the project-free model and workspace scope until a destination is resolved.
   const scopeProject = general ? NO_PROJECT : projectId
   const [choices, setChoicesState] = useState<RouteCandidate[] | null>(null)
   // The router thought the request starts something new, so No project is offered as the suggestion.
   const [suggestNew, setSuggestNew] = useState(false)
-  // With a name, Ramu creates the project itself and the thread starts in it; without one the agent creates it.
-  const [newProject, setNewProject] = useState<NewProjectDraft>(EMPTY_PROJECT_DRAFT)
-  const projectParent = useProjectParent(host.id)
-  // A project made for a send that then failed is reused by the retry instead of colliding with its own folder.
-  const madeProject = useRef<{ name: string; projectId: string } | null>(null)
   const [routeNote, setRouteNote] = useState<string | null>(null)
   /** The host New thread is getting the project ready on (connecting, checking, cloning); one at a time. */
   const [preparingHost, setPreparingHost] = useState<string | null>(null)
@@ -619,6 +590,18 @@ export function NewThread({
       : null
   }
 
+  const chatsHere = useInAppChatHosts([host.id])(host.id) === true
+  /** Takes the message to a new chat on this host, under anything already waiting there; the person sends it. */
+  const askInChat = () => {
+    const key = draftKey.newChat(NEW_CHAT)
+    const store = draftStore(host.id)
+    saveDraft(key, withRecalled(loadDraft(key, store), prompt), store)
+    setChoices(null)
+    consumeMessage()
+    openedChatOn(host.id)
+    hostSelection.select(host.id, { kind: 'new', projectId: NEW_CHAT })
+  }
+
   const setChoices = (next: RouteCandidate[] | null) => {
     setChoicesState(next)
     saveRouteChoice(draftStore(host.id), prompt, next)
@@ -733,25 +716,11 @@ export function NewThread({
   const creationRequest = useRef<{ fingerprint: string; id: string } | null>(null)
   const send = async (context: FileContext[] = [], picked?: string, loaded = false): Promise<void> => {
     if (sending.current) throw new Error(t('A message is already being sent.'))
-    const startsProject = picked === NEW_PROJECT || startingNew
-    const chosen = startsProject ? NO_PROJECT : picked
-    const namedProject = startingNew ? newProject.name.trim() : ''
-    if (namedProject && !PROJECT_NAME.test(namedProject))
-      throw new Error(t('Use a folder name of letters, digits, dots, dashes or underscores.'))
-    // A named project starts in an empty folder; the agent scaffolds it from this prompt.
-    const newName = ramuMakesProject(newProject) ? namedProject : ''
-    // The agent reads this as the request to make a project; the person sees the same words in the thread.
-    let agentPrompt =
-      startsProject && !newName
-        ? newProjectRequest(startingNew ? newProject : EMPTY_PROJECT_DRAFT, prompt.trim(), projectParent.chosen)
-        : outgoing
     if (needsRepository) throw new Error(t('Add a repository to this project first'))
     const messageTitle =
       title ||
       (context[0] ? titleFrom(t('Discuss {0}', { '0': context[0].path.split(/[\\/]/).pop() ?? context[0].path })) : '')
     if (!messageTitle) throw new Error(t('Add a message or file before starting.'))
-    if (newName && host.status !== 'connected')
-      throw new Error(t('Creating a project needs the host. Send once it is back.'))
     // The host is away: the thread waits on this computer under an id made here, and starts there once it is back.
     if (queues) {
       if (attachments.length) throw new Error(t('Attachments need the host. Remove them, or send once it is back.'))
@@ -806,7 +775,7 @@ export function NewThread({
       text: prompt.trim(),
       attachments,
       sentAt: Date.now(),
-      status: auto && !chosen ? t('Choosing a project…') : t('Starting the agent…'),
+      status: auto && !picked ? t('Choosing a project…') : t('Starting the agent…'),
       settings: agentDraft.settings,
     }
     setPending(opening)
@@ -827,13 +796,11 @@ export function NewThread({
       naming: namingIntent,
       branch: branchChoice,
     }
-    if (startsProject && !auto)
-      target = { ...target, projectId: NO_PROJECT, mode: 'current', workspaceId: undefined, branch: undefined }
     try {
       let sendSettings = await agentDraft.verify()
       if (auto) {
         const revision = ++routeRevision.current
-        let destination = chosen
+        let destination = picked
         if (!destination) {
           const routed = outgoing || messageTitle
           const outcome: RoutingOutcome = await host.invoke('projects.route', routed, sendSettings, {
@@ -858,18 +825,11 @@ export function NewThread({
           }
           setSuggestNew(false)
           if (outcome.kind === 'new') {
-            // Work that needs its own project starts with no project and asks the agent to make it, so the agent
-            // settles the name and stack with the person and a misread request leaves no empty folder behind.
+            // The agent makes a project itself when the work needs one, so a misread request leaves no empty folder.
             destination = NO_PROJECT
-            if (outcome.name)
-              agentPrompt = newProjectRequest(
-                { ...EMPTY_PROJECT_DRAFT, name: outcome.name },
-                prompt.trim(),
-                projectParent.chosen,
-              )
             setRouteNote(
               outcome.name
-                ? t('Starting with no project; the agent will make {0}', { 0: outcome.name })
+                ? t('Starting with no project; the agent makes one if the work needs it')
                 : t('Starting with no project, since it needs none'),
             )
           } else if (outcome.kind === 'resolved') {
@@ -951,31 +911,11 @@ export function NewThread({
         }
         setChoices(null)
       }
-      if (newName) {
-        showStatus(t('Creating {0}…', { '0': newName }))
-        let made = madeProject.current?.name === newName ? madeProject.current : null
-        if (!made) {
-          const { project: createdProject } = await host.invoke('projects.create', {
-            name: newName,
-            ...(projectParent.chosen ? { parent: projectParent.chosen } : {}),
-          })
-          made = madeProject.current = { name: newName, projectId: createdProject.id }
-          await ws.refresh()
-        }
-        target = {
-          projectId: made.projectId,
-          mode: 'current',
-          workspaceId: undefined,
-          branchPrefix: undefined,
-          naming: namingIntent,
-          branch: undefined,
-        }
-      }
       const fingerprint = JSON.stringify([
         host.id,
         target.projectId,
         messageTitle,
-        agentPrompt,
+        outgoing,
         target.mode,
         target.workspaceId,
         target.branchPrefix,
@@ -1003,7 +943,7 @@ export function NewThread({
           threadModel: threadWorkModel(sendSettings),
         },
         undefined,
-        agentPrompt,
+        outgoing,
         sendSettings,
         attachments.map((file) => file.id),
         context,
@@ -1016,9 +956,6 @@ export function NewThread({
       void ws.refresh().catch(() => {})
       created = null
       creationRequest.current = null
-      setStartingNew(false)
-      setNewProject(EMPTY_PROJECT_DRAFT)
-      madeProject.current = null
       clearDraftDestination(hostStorageFor(host.id))
       // The link lets this chat's pull request close the issue; losing it only loses that line.
       if (issue) void host.invoke('forge.linkIssue', task.id, issue).catch(() => {})
@@ -1085,12 +1022,6 @@ export function NewThread({
   const projectOptions = [
     { value: AUTO_PROJECT, label: t('Choose for me') },
     ...ws.projects.map((p) => ({ value: p.id, label: p.name, icon: <ProjectIcon project={p} size={16} /> })),
-    {
-      value: NEW_PROJECT,
-      label: t('New project…'),
-      icon: <FolderPlus size={16} />,
-      title: t('Create a new project from scratch'),
-    },
     {
       value: ADD_PROJECT,
       label: t('Add project…'),
@@ -1190,7 +1121,7 @@ export function NewThread({
         {pending && <StartingTranscript thread={pending} start />}
         {!pending && (
           <>
-            {!general && !startingNew && project ? (
+            {!general && project ? (
               <ProjectIcon project={project} size={54} className="start-mark mb-2" />
             ) : (
               <StartMark
@@ -1198,9 +1129,7 @@ export function NewThread({
               />
             )}
             <h1>
-              {startingNew ? (
-                t('Start something new')
-              ) : general ? (
+              {general ? (
                 t('What needs doing?')
               ) : (
                 <>
@@ -1213,15 +1142,6 @@ export function NewThread({
                 <Button variant="secondary" size="sm" disabled={addProject.busy} onClick={() => void addProject.add()}>
                   <FolderClosed size={14} />
                   {t('Open a folder')}
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  aria-pressed={startingNew}
-                  onClick={() => setStartingNew((on) => !on)}
-                >
-                  <Sparkles size={14} />
-                  {t('Start something new')}
                 </Button>
                 <p className="muted text-muted-foreground small text-caption m-0">{t('or drop a folder here')}</p>
               </div>
@@ -1243,9 +1163,6 @@ export function NewThread({
             : 'start-dock [&_.composer]:relative [&_.composer]:z-1 flex-none flex flex-col gap-2 w-full m-[0_auto] p-[0_20px_22px] max-w-[780px] pb-3.5'
         }
       >
-        {startingNew && !pending && (
-          <NewProjectFields value={newProject} onChange={setNewProject} disabled={busy} location={projectParent} />
-        )}
         {!pending && (
           <QueuedThreads
             hostId={host.id}
@@ -1367,17 +1284,6 @@ export function NewThread({
                           variant="secondary"
                           size="xs"
                           disabled={busy}
-                          title={t('Create a project for it and continue there')}
-                          onClick={() => void send([], NEW_PROJECT).catch((e) => setError(errorText(e)))}
-                        >
-                          {t('New project')}
-                        </Button>
-                      )}
-                      {!choices.some((choice) => choice.reason) && (
-                        <Button
-                          variant="secondary"
-                          size="xs"
-                          disabled={busy}
                           title={t('Something new that needs no project yet')}
                           onClick={() => void send([], NO_PROJECT).catch((e) => setError(errorText(e)))}
                         >
@@ -1385,6 +1291,22 @@ export function NewThread({
                           {suggestNew ? <span className="text-muted-foreground"> · {t('Suggested')}</span> : null}
                         </Button>
                       )}
+                      {/* A chat's first message carries only its words over, so a message with files or an issue stays here. */}
+                      {!choices.some((choice) => choice.reason) &&
+                        chatsHere &&
+                        !attachments.length &&
+                        !issue &&
+                        !trackedIssue && (
+                          <Button
+                            variant="secondary"
+                            size="xs"
+                            disabled={busy}
+                            title={t('Talk it through with Ramu first; it can start the threads')}
+                            onClick={askInChat}
+                          >
+                            {t('Ask in a chat')}
+                          </Button>
+                        )}
                       {choices.map((choice) => (
                         <Button
                           key={choice.projectId}
@@ -1449,16 +1371,14 @@ export function NewThread({
                 <Combobox
                   label={t('Project')}
                   searchPlaceholder={t('Search projects…')}
-                  value={startingNew ? NEW_PROJECT : auto ? AUTO_PROJECT : (project?.id ?? NO_PROJECT)}
-                  // A chosen project shows its own icon; Auto, No project and a new one the folder.
-                  icon={!auto && !startingNew && project ? undefined : <FolderClosed size={13} />}
+                  value={auto ? AUTO_PROJECT : (project?.id ?? NO_PROJECT)}
+                  // A chosen project shows its own icon; Auto and No project the folder.
+                  icon={!auto && project ? undefined : <FolderClosed size={13} />}
                   bare
                   className={`${CHIP} max-w-[220px]`}
                   options={projectOptions}
                   onChange={(id) => {
-                    if (id === NEW_PROJECT) return setStartingNew(true)
                     if (id === ADD_PROJECT) return void pickerAdd.add()
-                    setStartingNew(false)
                     // The pick survives a restart with the draft, until that draft is sent.
                     rememberDraftDestination(id, hostStorageFor(host.id))
                     carryMessage()
@@ -1594,13 +1514,11 @@ export function NewThread({
             placeholder={
               pending
                 ? t('Reply to the agent')
-                : startingNew
-                  ? t('Describe what to build')
-                  : needsRepository
-                    ? t('Add a repository to this project first')
-                    : queues
-                      ? t('Message · starts when {0} is back', { '0': currentHostName })
-                      : t('Message the agent')
+                : needsRepository
+                  ? t('Add a repository to this project first')
+                  : queues
+                    ? t('Message · starts when {0} is back', { '0': currentHostName })
+                    : t('Message the agent')
             }
             submitLabel={t('Start thread')}
           />

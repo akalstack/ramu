@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, ExternalLink, MessageSquare, RefreshCw, User
 import { Button } from '@/components/desktop-button'
 import { StatusGlyph } from '@/components/status-glyph'
 import type { StatusKind } from '@ramu/shared/tokens'
-import type { PullRequestSummary } from '@ramu/shared/types'
+import type { ChecksRerun, PullRequestSummary } from '@ramu/shared/types'
 import type { PullRequestNextStep } from '@ramu/shared/pullRequestState'
 import {
   READINESS_ACTION,
@@ -64,6 +64,8 @@ export function PullRequestReadiness({
   merge,
   notice,
   onRerunChecks,
+  rerun,
+  onCancelRerun,
   onViewChecks,
   onRequestReviewers,
   onViewConversations,
@@ -79,6 +81,9 @@ export function PullRequestReadiness({
   notice?: ReactNode
   /** Re-runs failed checks on the hosting service when supported. */
   onRerunChecks?: () => void
+  /** A re-run waiting for its run to end, or why it stopped. */
+  rerun?: ChecksRerun | null
+  onCancelRerun?: () => void
   /** Opens the service's checks view so CI logs are one click away. */
   onViewChecks?: () => void
   /** Opens the reviewers picker directly when nobody has been asked yet. */
@@ -105,7 +110,12 @@ export function PullRequestReadiness({
     if (row.key === 'checks')
       return (
         <>
-          {pr.checks === 'failure' && onRerunChecks && (
+          {rerun?.state === 'waiting' && onCancelRerun && (
+            <Button variant="ghost" size="xs" disabled={busy} onClick={onCancelRerun}>
+              {t('Cancel re-run')}
+            </Button>
+          )}
+          {pr.checks === 'failure' && rerun?.state !== 'waiting' && onRerunChecks && (
             <Button variant="ghost" size="xs" disabled={busy} onClick={onRerunChecks}>
               <RefreshCw size={12} aria-hidden="true" />
               {t('Re-run')}
@@ -163,6 +173,12 @@ export function PullRequestReadiness({
           </li>
         )}
       </ul>
+      {rerun && (
+        <p role="status" className="m-0 text-caption text-muted-foreground [overflow-wrap:anywhere]">
+          {t(rerun.note.text, rerun.note.values)}
+          {rerun.state === 'waiting' && ` ${t('Keep this computer on until then.')}`}
+        </p>
+      )}
       {notice}
       {(action || note) && (
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 border-t border-(--line) pt-2.5">

@@ -6,11 +6,10 @@ import { useSay } from '../i18n'
 import { useLatestStore, useStoreValue } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { useRecording } from '../runtime/useRecording'
-import { font, radius, slopFor, space, useTheme } from '../theme'
+import { radius, slopFor, space, useTheme } from '../theme'
 import type { RowChip } from './ActivityPill'
 import AttachmentMedia from './AttachmentMedia'
-import { T } from './ui'
-import { CardBody, CardHeader, CardLine, TranscriptCard } from './TranscriptCard'
+import { RowText, TranscriptRow } from './TranscriptRow'
 
 /** Says the agent is recording and what, with its Stop beside it, until it ends. */
 export function useRecordingChip(chat: Chat): RowChip | null {
@@ -82,26 +81,18 @@ export function RecordingCard({ recording, chat }: { recording: ThreadRecording;
         say('up to {0} frames a second', { 0: recording.peakFps }),
       ]
     : []
+  const title = say('Recording of {0}', { 0: recording.name })
   return (
-    <TranscriptCard label={say('Recording of {0}', { 0: recording.name })}>
-      <CardHeader
-        icon={<Clapperboard size={16} color={c.text2} />}
-        title={say('Recording of {0}', { 0: recording.name })}
-        muted
-      />
-      <CardBody>
-        <View style={{ paddingLeft: 16 + space.s, gap: space.s }}>
-          {recording.video ? <AttachmentMedia file={recording.video} computerId={chat.computerId} /> : null}
-          {recording.error ? (
-            <T size={font.caption} tone="bad">
-              {say(recording.error)}
-            </T>
-          ) : null}
-        </View>
-        {facts.length || ended ? (
-          <CardLine>{[...facts, ended && say(ended)].filter(Boolean).join(' · ')}</CardLine>
-        ) : null}
-      </CardBody>
-    </TranscriptCard>
+    <TranscriptRow
+      label={title}
+      icon={<Clapperboard size={16} color={c.text2} />}
+      title={title}
+      note={[ended && say(ended), facts[0]].filter(Boolean).join(' · ')}
+      memoryKey={`recording:${recording.id}`}
+      line={recording.error ? { text: say(recording.error), tone: 'bad' } : undefined}
+      below={recording.video ? <AttachmentMedia file={recording.video} computerId={chat.computerId} /> : undefined}
+    >
+      {facts.length ? <RowText>{facts.join(' · ')}</RowText> : null}
+    </TranscriptRow>
   )
 }

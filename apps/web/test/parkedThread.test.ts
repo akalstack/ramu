@@ -119,7 +119,9 @@ it('shows a queued thread’s first message while its conversations are still be
 
 it('says a thread loads until the host answers, and never offers an empty box to one whose agent waits', () => {
   expect(pane(undefined, true)).toContain('Loading conversation')
-  expect(pane(undefined, false, { startSettings: settings })).toContain('Loading conversation')
+  // Null too: one that left the line is starting, and its start is on its way.
+  for (const parked of [undefined, null])
+    expect(pane(parked, false, { startSettings: settings })).toContain('Loading conversation')
   expect(pane(undefined, false)).toContain('data-empty-thread')
   expect(pane(null, false)).toContain('data-empty-thread')
 })

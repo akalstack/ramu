@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -13,7 +14,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { deleteTree, finishRemovals, removalsSettled, removeWorktree } from '../src/workspace/worktreeRemoval'
 
 let tmp: string
@@ -128,6 +129,43 @@ describe('removing a worktree', () => {
     git(repo, 'worktree', 'add', '-q', registered, 'registered')
   })
 
+  it.skipIf(process.platform !== 'darwin')(
+    'waits longer after each failure, then leaves one it cannot delete',
+    async () => {
+      const stuck = join(root, '.ramu-removing', 'stuck')
+      mkdirSync(stuck, { recursive: true })
+      writeFileSync(join(stuck, 'kept'), 'x')
+      // The person's own lock on a file: neither `rm` nor making the folder writable gets past it.
+      execFileSync('/usr/bin/chflags', ['uchg', join(stuck, 'kept')])
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const minute = 60_000
+        let now = Date.now()
+        const pass = async (after: number) => {
+          now += after
+          await Promise.all([finishRemovals([root], now), finishRemovals([root], now)])
+          await removalsSettled()
+          return log.mock.calls.length
+        }
+        expect(await pass(0)).toBe(1)
+        expect(await pass(9 * minute)).toBe(1)
+        expect(await pass(minute)).toBe(2)
+        expect(await pass(29 * minute)).toBe(2)
+        expect(await pass(minute)).toBe(3)
+        expect(await pass(90 * minute)).toBe(4)
+        expect(await pass(270 * minute)).toBe(5)
+        expect(await pass(7 * 24 * 60 * minute)).toBe(5)
+        for (const [line, ...rest] of log.mock.calls) {
+          expect(rest).toEqual([])
+          expect(String(line)).toMatch(/^Could not delete the removed worktree stuck \(\w+\); .+\.$/)
+        }
+      } finally {
+        log.mockRestore()
+        execFileSync('/usr/bin/chflags', ['nouchg', join(stuck, 'kept')])
+      }
+    },
+  )
+
   it('drops only empty folders, and only once they are old', async () => {
     const old = join(root, 'project', 'old')
     const fresh = join(root, 'other', 'fresh')
@@ -144,6 +182,15 @@ describe('removing a worktree', () => {
 })
 
 describe('deleteTree', () => {
+  it.skipIf(process.platform === 'win32')('deletes files in folders kept read-only', async () => {
+    const dir = join(tmp, 'modules', 'cache')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'go.mod'), 'x')
+    chmodSync(dir, 0o555)
+    await deleteTree(join(tmp, 'modules'))
+    expect(existsSync(join(tmp, 'modules'))).toBe(false)
+  })
+
   it('deletes nested folders including an .asar file, and a path already gone', async () => {
     const dir = join(tmp, 'electron', 'Resources')
     mkdirSync(dir, { recursive: true })

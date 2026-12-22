@@ -28,6 +28,6 @@ New threads start in **Full access**, which runs commands without asking. Change
 
 ## 3. Start a thread
 
-**New thread** (⌘N), then say what you want. **Choose for me** picks the project from your message, and **New project** asks what to build, sets it up and keeps going until the build and tests pass. Or say it in a **chat** and Ramu starts the threads for you. Continue with [Threads](/docs/threads).
+**New thread** (⌘N), then say what you want. **Choose for me** picks the project from your message. Or say it in a **chat** and Ramu starts the threads for you. To build something new, just ask: the agent makes the project when it needs one. Continue with [Threads](/docs/threads).
 
 Full guides: [Install and update](https://github.com/akalstack/ramu/blob/main/docs/guide/install.md), [Providers](https://github.com/akalstack/ramu/blob/main/docs/guide/providers.md).

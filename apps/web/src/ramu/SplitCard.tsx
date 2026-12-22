@@ -6,7 +6,6 @@ import { roomActionLabel, type RoomAction } from '@ramu/shared/chat/threadStatus
 import { splitPartChip, type WorkSplit, type WorkSplitAction, type WorkSplitPart } from '@ramu/shared/workCards'
 import { Button } from '@/components/desktop-button'
 import { Input, Textarea } from '@/components/desktop-input'
-import { Pill } from '@/components/tone'
 import {
   ChevronRight,
   CircleAlert,
@@ -31,7 +30,7 @@ import { errorText } from '../lib/errors'
 import { Menu } from '../Menu'
 import { useHost } from '../workspace/HostProvider'
 import { useWorkspace, useWorkspaceTask } from '../workspace/workspace'
-import { CardHeader, TranscriptCard } from '../chat/TranscriptCard'
+import { TranscriptRow, TranscriptRowGroup } from '../chat/TranscriptRow'
 
 const SPLIT_STATE: Record<WorkSplit['state'], string> = {
   proposed: 'Not started',
@@ -40,24 +39,7 @@ const SPLIT_STATE: Record<WorkSplit['state'], string> = {
   stopped: 'Stopped',
 }
 
-/**
- * A part's state as a chip, following its thread live on this host with its sidebar row's words: Waiting for room with
- * its place in line and Start now, Starting, Running, Done, Failed, and Held only while the person decides on a match.
- */
-function PartState({ part }: { part: WorkSplitPart }) {
-  const chip = usePartChip(part)
-  const title = chip.title ? t(chip.title.text, chip.title.values) : undefined
-  return (
-    <Pill
-      tone={chip.tone}
-      className="max-w-[60%] min-w-0"
-      title={title}
-      aria-label={title ?? t(chip.label, chip.values)}
-    >
-      <span className="min-w-0 truncate">{t(chip.label, chip.values)}</span>
-    </Pill>
-  )
-}
+const CHIP_TONE = { neutral: 'muted', accent: 'accent', ok: 'good', warn: 'warn', bad: 'bad' } as const
 
 /** A part's chip, from its thread as this device's store has it right now. */
 function usePartChip(part: WorkSplitPart) {
@@ -67,12 +49,12 @@ function usePartChip(part: WorkSplitPart) {
 }
 
 /** Start now for a part whose thread waits for room, beside its Stop and Open as on its own work card. */
-function StartNow({ taskId, how, size }: { taskId: string; how: RoomAction; size: 'xs' | 'sm' }) {
+function StartNow({ taskId, how }: { taskId: string; how: RoomAction }) {
   const host = useHost()
   return (
     <Button
       variant="ghost"
-      size={size}
+      size="xs"
       title={t('Starts it now, even though this host is busy.')}
       onClick={() =>
         void host
@@ -98,12 +80,10 @@ export function WorkSplitEvent({ splitId }: { splitId: string }) {
   })
   const { canWrite, viewOnly } = useHostWriteAccess()
   const [busy, setBusy] = useState(false)
-  if (!query.data)
-    return (
-      <section className="my-2 rounded-(--radius-m) bg-fill p-[12px_15px] text-caption text-muted-foreground">
-        {query.error ? errorText(query.error) : t('Loading…')}
-      </section>
-    )
+  if (!query.data) {
+    const words = query.error ? errorText(query.error) : t('Loading…')
+    return <TranscriptRow label={words} role="status" icon={<Workflow />} title={words} />
+  }
   const act = async (action: WorkSplitAction) => {
     if (!canWrite()) return false
     setBusy(true)
@@ -122,10 +102,9 @@ export function WorkSplitEvent({ splitId }: { splitId: string }) {
 }
 
 /**
- * One card for a request across projects: a row per part with its project, what it needs and its state, Start all and
- * Edit before anything runs, Reply or Start anyway where a running thread already does a part, conflicts between
- * parallel branches, and at the end the pull requests in their merge order. A card with one part shows that thread
- * once, with its Start or Stop beside its other actions; its Reply and Start anyway settle it on their own.
+ * A request across projects: one row per part with its state, project and next step, under one line with Start all or
+ * Stop all; conflicts between parallel branches; and at the end the pull requests in their merge order. A request with
+ * one part is that part's row alone. A withdrawn one folds to its title and reason.
  */
 export function SplitCardView({
   split,
@@ -140,21 +119,21 @@ export function SplitCardView({
 }) {
   useLanguage()
   const [editing, setEditing] = useState<string | null>(null)
-  // A withdrawn card folds to its title and reason; what it proposed opens on request.
-  const [unfolded, setUnfolded] = useState(false)
-  const folded = !!split.withdrawn && !unfolded
   const jobOf = (id: string) => split.parts.find((part) => part.id === id)?.job ?? id
-  const single = split.parts.length === 1 ? split.parts[0] : null
+  const single = split.parts.length === 1
   const unresolved = split.parts.some((part) => part.match && part.state === 'proposed')
   const working = split.parts.some((part) => part.state === 'running')
   const pulls = split.mergeOrder
     ?.map((id) => split.parts.find((part) => part.id === id))
     .filter((part): part is WorkSplitPart => !!part?.pullRequest)
-  const details = (part: WorkSplitPart) => (
-    <PartDetails
+  const parts = split.parts.map((part) => (
+    <PartRow
+      key={part.id}
       part={part}
-      single={!!single}
+      splitId={split.id}
+      single={single}
       splitState={split.state}
+      withdrawn={!!split.withdrawn}
       busy={busy}
       readOnly={readOnly}
       editing={editing === part.id}
@@ -162,163 +141,184 @@ export function SplitCardView({
       onEdit={(open) => setEditing(open ? part.id : null)}
       onAct={onAct}
     />
-  )
-  return (
-    <TranscriptCard label={split.request} data-split-card="">
-      <CardHeader
+  ))
+  if (split.withdrawn)
+    return (
+      <TranscriptRow
+        label={split.request}
         icon={<Workflow />}
-        title={
-          // The only part's job reads in full; a multi-part request names the card in one line.
-          <span className={single ? 'line-clamp-2 break-words' : 'block truncate'}>
-            {single ? single.job : split.request}
-          </span>
-        }
-        trailing={
-          split.withdrawn ? (
-            <span className="flex-none text-caption text-muted-foreground">{t('Withdrawn')}</span>
-          ) : single ? (
-            <PartState part={single} />
-          ) : (
-            <span className="flex-none text-caption text-muted-foreground">{t(SPLIT_STATE[split.state])}</span>
-          )
-        }
-      />
-      <div className="flex min-w-0 flex-col gap-1.5 px-3 pb-2.5 pl-9">
-        {split.withdrawn && (
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-caption text-muted-foreground">
-            <span className="min-w-0 break-words">{t('Withdrawn: {0}', { 0: split.withdrawn })}</span>
-            <Button
-              variant="ghost"
-              size="xs"
-              className="-ml-2 font-normal"
-              aria-expanded={unfolded}
-              onClick={() => setUnfolded(!unfolded)}
-            >
-              {unfolded ? t('Hide parts') : t('Show parts')}
-              <ChevronRight data-icon="inline-end" className={unfolded ? 'rotate-90' : undefined} />
-            </Button>
-          </div>
-        )}
-        {folded ? null : single ? (
-          details(single)
-        ) : (
-          <ol className="m-0 mt-0.5 flex list-none flex-col gap-2 p-0">
-            {split.parts.map((part) => (
-              <li key={part.id} className="flex min-w-0 flex-col gap-1 rounded-(--radius-s) border border-(--line) p-2">
-                <div className="flex min-w-0 items-center gap-2">
-                  <span className="min-w-0 flex-1 truncate font-medium">{part.job}</span>
-                  <PartState part={part} />
-                </div>
-                {details(part)}
+        state={{ text: t('Withdrawn'), tone: 'muted' }}
+        title={single ? split.parts[0]!.job : split.request}
+        line={{ text: split.withdrawn, tone: 'muted' }}
+        memoryKey={`split:${split.id}`}
+        data-split-card=""
+      >
+        <div className="w-full">{parts}</div>
+      </TranscriptRow>
+    )
+
+  const rest = (
+    <>
+      {split.conflicts.map((conflict) => (
+        <ConflictRow
+          key={conflict.parts.join(':')}
+          conflict={conflict}
+          jobOf={jobOf}
+          busy={busy}
+          readOnly={readOnly}
+          onAct={onAct}
+        />
+      ))}
+      {split.clean.map((project) => (
+        <TranscriptRow
+          key={project}
+          label={project}
+          role="note"
+          icon={<CircleCheck className="text-ok" />}
+          title={t('Parallel parts in {0} merge without conflicts', { 0: project })}
+        />
+      ))}
+      {/* One pull request needs no order; the part's own row links it. */}
+      {pulls && pulls.length > 1 && (
+        <TranscriptRow
+          label={t('Merge in this order')}
+          icon={<GitPullRequest />}
+          title={t('Merge in this order')}
+          ongoing
+          memoryKey={`split:${split.id}:order`}
+          startsOpen
+        >
+          <ol className="m-0 list-decimal pl-5 text-caption">
+            {pulls.map((part) => (
+              <li key={part.id}>
+                <PullRequestLink part={part} named />
               </li>
             ))}
           </ol>
-        )}
-
-        {!folded &&
-          split.conflicts.map((conflict) => (
-            <div
-              key={conflict.parts.join(':')}
-              className="flex min-w-0 items-start gap-2 text-caption text-bad"
-              role="status"
-            >
-              <CircleAlert size={13} className="mt-0.5 flex-none" aria-hidden="true" />
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className="min-w-0">
-                  {t('{0} and {1} conflict in {2}: {3}', {
-                    0: jobOf(conflict.parts[0]),
-                    1: jobOf(conflict.parts[1]),
-                    2: conflict.project,
-                    3: conflict.files.join(', '),
-                  })}
-                </span>
-                {conflict.choice ? (
-                  <span className="text-muted-foreground">
-                    {conflict.choice === 'rebase'
-                      ? t('{0} rebases on {1}', { 0: jobOf(conflict.parts[1]), 1: jobOf(conflict.parts[0]) })
-                      : t('Kept as separate pull requests')}
-                  </span>
-                ) : (
-                  !readOnly && (
-                    <div className="-ml-2 flex flex-wrap items-center gap-1">
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        disabled={busy}
-                        onClick={() => void onAct({ kind: 'rebase', parts: conflict.parts })}
-                      >
-                        {t('Rebase on the other')}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        disabled={busy}
-                        onClick={() => void onAct({ kind: 'keep-both', parts: conflict.parts })}
-                      >
-                        {t('Keep both as separate pull requests')}
-                      </Button>
-                    </div>
-                  )
-                )}
-              </div>
-            </div>
-          ))}
-        {!folded &&
-          split.clean.map((project) => (
-            <div key={project} className="flex items-center gap-2 text-caption text-ok">
-              <CircleCheck size={13} aria-hidden="true" />
-              {t('Parallel parts in {0} merge without conflicts', { 0: project })}
-            </div>
-          ))}
-
-        {/* One pull request needs no order; the part's own row links it. */}
-        {pulls && pulls.length > 1 && (
-          <div>
-            <div className="text-caption text-muted-foreground">{t('Merge in this order')}</div>
-            <ol className="m-0 list-decimal pl-5 text-caption">
-              {pulls.map((part) => (
-                <li key={part.id}>
-                  <PullRequestLink part={part} named />
-                </li>
-              ))}
-            </ol>
-          </div>
-        )}
-
-        {!single && !readOnly && (split.state === 'proposed' || working) && (
-          <div className="mt-0.5 flex flex-wrap items-center justify-end gap-2">
-            {split.state === 'proposed' && unresolved && (
-              <span className="mr-auto min-w-0 text-caption text-muted-foreground">
-                {t('Choose Start anyway or Wait for it first.')}
-              </span>
-            )}
-            {split.state === 'proposed' ? (
-              <Button size="sm" disabled={busy || unresolved} onClick={() => void onAct({ kind: 'start' })}>
-                <Play data-icon="inline-start" />
-                {t('Start all')}
-              </Button>
-            ) : (
-              <Button variant="ghost" size="sm" disabled={busy} onClick={() => void onAct({ kind: 'stop' })}>
-                <Square data-icon="inline-start" />
-                {t('Stop all')}
-              </Button>
-            )}
-          </div>
-        )}
+        </TranscriptRow>
+      )}
+    </>
+  )
+  if (single)
+    return (
+      <div data-split-card="">
+        {parts}
+        {rest}
       </div>
-    </TranscriptCard>
+    )
+  return (
+    <TranscriptRowGroup
+      label={split.request}
+      icon={<Workflow />}
+      note={
+        split.state === 'proposed' && unresolved && !readOnly
+          ? t('Choose Start anyway or Wait for it first.')
+          : t(SPLIT_STATE[split.state])
+      }
+      asks={!readOnly && split.state === 'proposed'}
+      actions={
+        !readOnly &&
+        (split.state === 'proposed' ? (
+          <Button size="xs" disabled={busy || unresolved} onClick={() => void onAct({ kind: 'start' })}>
+            <Play data-icon="inline-start" />
+            {t('Start all')}
+          </Button>
+        ) : (
+          working && (
+            <Button variant="ghost" size="xs" disabled={busy} onClick={() => void onAct({ kind: 'stop' })}>
+              <Square data-icon="inline-start" />
+              {t('Stop all')}
+            </Button>
+          )
+        ))
+      }
+      data-split-card=""
+    >
+      {parts}
+      {rest}
+    </TranscriptRowGroup>
+  )
+}
+
+/** Two parallel branches that change the same lines: it reads in full until the person chooses what happens. */
+function ConflictRow({
+  conflict,
+  jobOf,
+  busy,
+  readOnly,
+  onAct,
+}: {
+  conflict: WorkSplit['conflicts'][number]
+  jobOf: (id: string) => string
+  busy: boolean
+  readOnly: boolean
+  onAct: (action: WorkSplitAction) => Promise<boolean>
+}) {
+  const words = t('{0} and {1} conflict in {2}: {3}', {
+    0: jobOf(conflict.parts[0]),
+    1: jobOf(conflict.parts[1]),
+    2: conflict.project,
+    3: conflict.files.join(', '),
+  })
+  return (
+    <TranscriptRow
+      label={words}
+      role="status"
+      icon={<CircleAlert className="text-bad" />}
+      title={words}
+      titleText={words}
+      ongoing={!conflict.choice}
+      asks={!conflict.choice && !readOnly}
+      line={
+        conflict.choice
+          ? {
+              text:
+                conflict.choice === 'rebase'
+                  ? t('{0} rebases on {1}', { 0: jobOf(conflict.parts[1]), 1: jobOf(conflict.parts[0]) })
+                  : t('Kept as separate pull requests'),
+              tone: 'muted',
+            }
+          : undefined
+      }
+      below={
+        !conflict.choice &&
+        !readOnly && (
+          <div className="-ml-2 flex flex-wrap items-center gap-1">
+            <Button
+              variant="ghost"
+              size="xs"
+              disabled={busy}
+              onClick={() => void onAct({ kind: 'rebase', parts: conflict.parts })}
+            >
+              {t('Rebase on the other')}
+            </Button>
+            <Button
+              variant="ghost"
+              size="xs"
+              disabled={busy}
+              onClick={() => void onAct({ kind: 'keep-both', parts: conflict.parts })}
+            >
+              {t('Keep both as separate pull requests')}
+            </Button>
+          </div>
+        )
+      }
+    >
+      <p className="m-0 text-caption text-muted-foreground [overflow-wrap:anywhere]">{words}</p>
+    </TranscriptRow>
   )
 }
 
 /**
- * Everything under a part's title: its project and needs, an error, the running thread it matched, and one row of
- * actions. Edit and the pull request lead the row; the next step (Reply, Start, Open) ends it, so a long warning or
- * project name wraps above the row instead of pushing a button out of a narrow chat.
+ * One part, following its thread live on this host with its sidebar row's words. What it would run as stays open until
+ * it starts; a running thread that may already do it, and the choice that asks for, always show.
  */
-function PartDetails({
+function PartRow({
   part,
+  splitId,
   single,
   splitState,
+  withdrawn,
   busy,
   readOnly,
   editing,
@@ -327,8 +327,10 @@ function PartDetails({
   onAct,
 }: {
   part: WorkSplitPart
+  splitId: string
   single: boolean
   splitState: WorkSplit['state']
+  withdrawn: boolean
   busy: boolean
   readOnly: boolean
   editing: boolean
@@ -336,26 +338,111 @@ function PartDetails({
   onEdit: (open: boolean) => void
   onAct: (action: WorkSplitAction) => Promise<boolean>
 }) {
-  const size = single ? 'sm' : 'xs'
   const proposed = part.state === 'proposed'
   const matched = !!part.match && proposed
-  const canEdit = !readOnly && proposed
+  const canEdit = !readOnly && proposed && !withdrawn
   const canStop = !readOnly && part.state === 'running'
   // A part on another linked host opens from that host.
   const canOpen = !readOnly && !!part.taskId && !part.host
   const canStart = !readOnly && single && proposed && !matched && splitState === 'proposed'
-  const canSettle = !readOnly && matched
-  const startNow = usePartChip(part).startNow
+  const chip = usePartChip(part)
   const labelAccount = useAccountLabel('mention')
   const login = part.namedLogin && labelAccount(part.namedLogin.provider, part.namedLogin.accountId)
-  const canStartNow = !readOnly && !!startNow && !!part.taskId
-  const hasActions = !!part.pullRequest || canEdit || canStop || canOpen || canStart || canSettle || canStartNow
+  const project = part.host ? t('{0} on {1}', { 0: part.project.name, 1: part.host }) : part.project.name
+  const match = !matched
+    ? ''
+    : part.match!.files.length
+      ? `${t('Changes the same files as "{0}":', { 0: part.match!.job })} ${part.match!.files.join(', ')}`
+      : t('A running thread may already do this: {0}', { 0: part.match!.job })
   return (
-    <>
+    <TranscriptRow
+      label={part.job}
+      icon={<Workflow />}
+      state={{ text: t(chip.label, chip.values), tone: CHIP_TONE[chip.tone] }}
+      title={part.job}
+      titleText={chip.title ? `${part.job} · ${t(chip.title.text, chip.title.values)}` : part.job}
+      // The open details name it until the part starts.
+      note={proposed && !withdrawn ? undefined : project}
+      asks={canEdit && single}
+      ongoing={!withdrawn && (proposed || ['running', 'waiting'].includes(part.state))}
+      line={part.error ? { text: part.error, tone: 'bad', preview: true } : undefined}
+      memoryKey={`split:${splitId}:${part.id}`}
+      startsOpen={proposed && !withdrawn}
+      aside={part.pullRequest && <PullRequestLink part={part} />}
+      actions={
+        <>
+          {canEdit && (
+            <Button variant="ghost" size="xs" aria-expanded={editing} onClick={() => onEdit(!editing)}>
+              <SquarePen data-icon="inline-start" />
+              {t('Edit')}
+            </Button>
+          )}
+          {canStop && (
+            <Button
+              variant="ghost"
+              size="xs"
+              disabled={busy}
+              // The only part's Stop stops the whole request.
+              onClick={() => void onAct(single ? { kind: 'stop' } : { kind: 'stop', partId: part.id })}
+            >
+              <Square data-icon="inline-start" />
+              {t('Stop')}
+            </Button>
+          )}
+          {!readOnly && chip.startNow && part.taskId && <StartNow taskId={part.taskId} how={chip.startNow} />}
+          {canOpen && <OpenThread taskId={part.taskId!} />}
+          {canStart && (
+            <Button variant="default" size="xs" disabled={busy} onClick={() => void onAct({ kind: 'start' })}>
+              <Play data-icon="inline-start" />
+              {t('Start')}
+            </Button>
+          )}
+        </>
+      }
+      below={
+        (matched || editing) && (
+          <>
+            {matched && <p className="m-0 pb-1 text-caption text-need [overflow-wrap:anywhere]">{match}</p>}
+            {matched && !readOnly && (
+              <div className="-ml-2 flex flex-wrap items-center gap-1">
+                <OpenThread taskId={part.match!.taskId} />
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  disabled={busy}
+                  onClick={() => void onAct({ kind: 'start-anyway', partId: part.id })}
+                >
+                  {t('Start anyway')}
+                </Button>
+                <Button
+                  variant="default"
+                  size="xs"
+                  disabled={busy}
+                  onClick={() => void onAct({ kind: 'wait-for', partId: part.id })}
+                >
+                  <Hourglass data-icon="inline-start" />
+                  {t('Wait for it')}
+                </Button>
+              </div>
+            )}
+            {editing && (
+              <EditPart
+                part={part}
+                busy={busy}
+                onCancel={() => onEdit(false)}
+                onSave={(action) =>
+                  void onAct(action).then((done) => {
+                    if (done) onEdit(false)
+                  })
+                }
+              />
+            )}
+          </>
+        )
+      }
+    >
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-caption text-muted-foreground">
-        <span className="min-w-0 truncate">
-          {part.host ? t('{0} on {1}', { 0: part.project.name, 1: part.host }) : part.project.name}
-        </span>
+        <span className="min-w-0 truncate">{project}</span>
         {part.needs.length > 0 && <span>{t('After {0}', { 0: part.needs.map(jobOf).join(', ') })}</span>}
         {part.branch && <span className="min-w-0 truncate font-mono">{part.branch}</span>}
         {part.model && (
@@ -365,95 +452,10 @@ function PartDetails({
         {part.access && <span>{t(ACCESS_LABELS[part.access])}</span>}
       </div>
       {part.goal && (
-        <div className="line-clamp-3 min-w-0 text-caption break-words text-muted-foreground" title={part.goal}>
-          {t('Goal: {0}', { 0: part.goal })}
-        </div>
+        <p className="m-0 text-caption break-words text-muted-foreground">{t('Goal: {0}', { 0: part.goal })}</p>
       )}
-      {part.error && <div className="text-caption break-words text-bad">{part.error}</div>}
-      {matched && (
-        <div className="flex min-w-0 items-start gap-1.5 text-caption text-muted-foreground">
-          <CircleAlert size={13} className="mt-0.5 flex-none text-need" aria-hidden="true" />
-          <span className="min-w-0 flex-1 break-words">
-            {part.match!.files.length ? (
-              <>
-                {t('Changes the same files as "{0}":', { 0: part.match!.job })}{' '}
-                <span className="font-mono">{part.match!.files.join(', ')}</span>
-              </>
-            ) : (
-              t('A running thread may already do this: {0}', { 0: part.match!.job })
-            )}
-          </span>
-        </div>
-      )}
-      {hasActions && (
-        <div className="-ml-1.5 flex min-w-0 flex-wrap items-center gap-1">
-          {part.pullRequest && <PullRequestLink part={part} />}
-          {canEdit && (
-            <Button variant="ghost" size={size} aria-expanded={editing} onClick={() => onEdit(!editing)}>
-              <SquarePen data-icon="inline-start" />
-              {t('Edit')}
-            </Button>
-          )}
-          {canStop && (
-            <Button
-              variant="ghost"
-              size={size}
-              disabled={busy}
-              // The only part's Stop stops the whole card.
-              onClick={() => void onAct(single ? { kind: 'stop' } : { kind: 'stop', partId: part.id })}
-            >
-              <Square data-icon="inline-start" />
-              {t('Stop')}
-            </Button>
-          )}
-          {canStartNow && <StartNow taskId={part.taskId!} how={startNow!} size={size} />}
-          {canOpen && <OpenThread taskId={part.taskId!} size={size} />}
-          {(canSettle || canStart) && (
-            <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
-              {canSettle ? (
-                <>
-                  <OpenThread taskId={part.match!.taskId} size={size} />
-                  <Button
-                    variant="ghost"
-                    size={size}
-                    disabled={busy}
-                    onClick={() => void onAct({ kind: 'start-anyway', partId: part.id })}
-                  >
-                    {t('Start anyway')}
-                  </Button>
-                  <Button
-                    variant="default"
-                    size={size}
-                    disabled={busy}
-                    onClick={() => void onAct({ kind: 'wait-for', partId: part.id })}
-                  >
-                    <Hourglass data-icon="inline-start" />
-                    {t('Wait for it')}
-                  </Button>
-                </>
-              ) : (
-                <Button variant="default" size={size} disabled={busy} onClick={() => void onAct({ kind: 'start' })}>
-                  <Play data-icon="inline-start" />
-                  {t('Start')}
-                </Button>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-      {editing && (
-        <EditPart
-          part={part}
-          busy={busy}
-          onCancel={() => onEdit(false)}
-          onSave={(action) =>
-            void onAct(action).then((done) => {
-              if (done) onEdit(false)
-            })
-          }
-        />
-      )}
-    </>
+      {part.error && <p className="m-0 text-caption break-words text-bad">{part.error}</p>}
+    </TranscriptRow>
   )
 }
 
@@ -475,10 +477,10 @@ function PullRequestLink({ part, named = false }: { part: WorkSplitPart; named?:
   )
 }
 
-function OpenThread({ taskId, size }: { taskId: string; size: 'xs' | 'sm' }) {
+function OpenThread({ taskId }: { taskId: string }) {
   const ws = useWorkspace()
   return (
-    <Button variant="ghost" size={size} className="ml-auto" onClick={() => ws.openTask(taskId)}>
+    <Button variant="ghost" size="xs" onClick={() => ws.openTask(taskId)}>
       {t('Open')}
       <ChevronRight data-icon="inline-end" />
     </Button>

@@ -617,7 +617,7 @@ export async function checkAccess(
 // ---- Pull requests ----
 
 const PR_FIELDS =
-  'number,title,url,state,isDraft,baseRefName,headRefName,headRefOid,mergeable,reviewDecision,statusCheckRollup,author'
+  'number,title,url,state,isDraft,baseRefName,headRefName,headRefOid,mergeable,reviewDecision,statusCheckRollup,author,updatedAt'
 
 interface RawCheck {
   __typename?: string
@@ -641,6 +641,7 @@ interface RawPullRequest {
   baseRefName: string
   headRefName: string
   headRefOid?: string
+  updatedAt?: string
   author?: { login?: string } | null
   /** MERGEABLE, CONFLICTING or UNKNOWN (still being worked out). */
   mergeable?: string
@@ -713,6 +714,7 @@ export function parsePullRequest(raw: RawPullRequest): PullRequestInfo {
     baseBranch: raw.baseRefName,
     headBranch: raw.headRefName,
     headCommit: raw.headRefOid,
+    ...(raw.updatedAt ? { updatedAt: Date.parse(raw.updatedAt) || 0 } : {}),
     ...(raw.author?.login ? { author: raw.author.login } : {}),
     ...(raw.mergeable && MERGEABLE[raw.mergeable] ? { mergeable: MERGEABLE[raw.mergeable] } : {}),
     reviewDecision: REVIEW_DECISION[raw.reviewDecision ?? ''] ?? null,

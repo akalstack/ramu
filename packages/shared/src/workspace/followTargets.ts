@@ -1,3 +1,4 @@
+import { threadUiState, type ThreadLifecycle } from '../chat/threadLifecycle'
 import type { Task } from '../types'
 import { parentThreadId } from '../workThreads'
 
@@ -16,9 +17,27 @@ export function reportsBackTo(task: Reporting): { taskId: string; title: string 
   return out
 }
 
-/** Whether a thread still reports to `here`, so a card of its report there offers Don't report back. */
+/** Whether a thread still reports to `here`. */
 export const reportsHere = (task: Reporting, here: string | undefined) =>
   !!here && reportsBackTo(task).some((entry) => entry.taskId === here)
+
+/**
+ * Whether a thread may have more to report, so stopping its reports still means something. One that finished has not;
+ * its open pull request can still bring it back to work.
+ */
+export const mayReportMore = (task: Pick<Task, 'status' | 'doneAt'>, lifecycle: ThreadLifecycle): boolean =>
+  !task.doneAt &&
+  task.status !== 'archived' &&
+  (threadUiState(lifecycle) !== 'done' || lifecycle.delivered?.via === 'pull-request')
+
+/**
+ * Whether a thread's own menu or details offer Stop reporting back: while it may report more, and for as long as
+ * another thread follows it, since this is what undoes Follow in chat.
+ */
+export const offersStopReporting = (
+  task: Reporting & Pick<Task, 'status' | 'doneAt'>,
+  lifecycle: ThreadLifecycle,
+): boolean => reportsBackTo(task).length > 0 && (!!task.followedBy?.length || mayReportMore(task, lifecycle))
 
 /** Where Follow in chat can send a thread's reports. */
 export interface FollowTargets<T extends Task = Task> {

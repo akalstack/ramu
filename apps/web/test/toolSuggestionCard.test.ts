@@ -1,3 +1,4 @@
+import { rowText } from './rowText'
 import { createElement, type ComponentProps } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -71,22 +72,33 @@ const view = (overrides: Partial<ToolSuggestionView> = {}): ToolSuggestionView =
   ...overrides,
 })
 
-const render = (value: ToolSuggestionView) => {
+const render = (value: ToolSuggestionView, open = false) => {
   state.view = value
-  return renderToStaticMarkup(createElement(ToolSuggestionCard, { cardId: value.card.id }))
+  return renderToStaticMarkup(
+    createElement(
+      OpenRows.Provider,
+      { value: new OpenMemory([[`tool-suggestion:${value.card.id}`, open]]) },
+      createElement(ToolSuggestionCard, { cardId: value.card.id }),
+    ),
+  )
 }
-const labels = () => state.buttons.map((button) => String(button.children))
+/** The row's own buttons, without the one that opens it. */
+const actions = () => state.buttons.filter((button) => typeof button.children === 'string')
+const labels = () => actions().map((button) => String(button.children))
 
-it('offers both ways to turn a tool on, and Not now, on the computer running the host', () => {
-  const html = render(view())
-  expect(labels()).toEqual(['Not now', 'Turn on everywhere', 'Turn on for this project'])
+it('offers the likely way to turn a tool on and Not now on the row, and the other way once opened', () => {
+  render(view())
+  expect(labels()).toEqual(['Not now', 'Turn on for this project'])
+  state.buttons = []
+  const html = render(view(), true)
+  expect(labels()).toEqual(['Not now', 'Turn on for this project', 'Turn on everywhere'])
   expect(html).toContain('Drafts release notes from commits')
   expect(html).toContain('This thread links to github.com.')
 })
 
 it('opens the skill’s install review for this project, through Settings', () => {
   render(view())
-  state.buttons[2]!.onClick?.({} as never)
+  actions()[1]!.onClick?.({} as never)
   expect(state.skillReviews).toEqual([['acme/skills', 'release-notes', 'project-1']])
 })
 
@@ -105,10 +117,10 @@ it('shows a viewer device the card without its buttons', () => {
 
 it('settles to one line once on or hidden, which opens to what the tool does and why', () => {
   const on = render(view({ status: { state: 'on' } }))
-  expect(on).toContain('On · Suggested tool: Release notes')
+  expect(rowText(on)).toMatch(/^On · Release notes/)
   expect(on).toContain('aria-expanded="false"')
-  expect(on).not.toContain('Drafts release notes from commits')
-  expect(state.buttons).toHaveLength(1)
+  expect(on).not.toContain('This thread links to github.com.')
+  expect(labels()).toEqual([])
   state.view = view({ status: { state: 'dismissed' } })
   const opened = renderToStaticMarkup(
     createElement(
@@ -117,7 +129,7 @@ it('settles to one line once on or hidden, which opens to what the tool does and
       createElement(ToolSuggestionCard, { cardId: view().card.id }),
     ),
   )
-  expect(opened).toContain('Hidden for this project · Suggested tool: Release notes')
+  expect(rowText(opened)).toMatch(/^Hidden for this project · Release notes/)
   expect(opened).toContain('aria-expanded="true"')
   expect(opened).toContain('Drafts release notes from commits')
   expect(opened).toContain('This thread links to github.com.')
@@ -145,9 +157,10 @@ it('shows the agent’s own reason, and opens a suggested skill’s review where
         reason: { kind: 'agent', reason: 'It drafts release notes from commits.', scope: 'everywhere' },
       },
     }),
+    true,
   )
   expect(html).toContain('Suggested by the agent: It drafts release notes from commits.')
-  state.buttons[1]!.onClick?.({} as never)
+  actions()[1]!.onClick?.({} as never)
   expect(state.skillReviews).toEqual([['acme/skills', 'release-notes', undefined]])
 })
 

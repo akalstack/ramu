@@ -1,10 +1,10 @@
-import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
 import { RecordingCard } from '../../../chat/RecordingCard'
 import { ThreadsStartedCard, type ThreadNews } from './StartedThreads'
 import { WorkSplitEvent } from '../../../ramu/SplitCard'
 import { ReviewDraftCard } from './ReviewDraftCard'
 import { CommandNote } from '../../../chat/CommandNote'
-import { LocalInlineAction } from '@/components/inline-action'
+import { Button } from '@/components/desktop-button'
+import { TranscriptRow } from '../../../chat/TranscriptRow'
 import { ContinuedCard } from './ContinuedCard'
 import { CheckoutClashCard } from './CheckoutClashCard'
 import { ThemeCard } from '../../../theme/ThemeCard'
@@ -20,19 +20,16 @@ import { resumeTime } from '../../../models/limitCopy'
 import { AgentContentView } from '../../../chat/AgentContentView'
 import { failedResult } from '@ramu/shared/chat/turnResult'
 import { compactionLabel, compactionCounts, compactionSizes } from '@ramu/shared/chat/compaction'
-import { changedLogin, CHOICE_REASONS, chosenByPerson, settingsReason } from '@ramu/shared/chat/settingsChanges'
-import { ArrowRightLeft, CircleAlert, Minimize2, RotateCcw, Settings2, Undo2 } from '@/icons'
+import { changedLogin, chosenByPerson } from '@ramu/shared/chat/settingsChanges'
+import { CircleAlert, Minimize2, RotateCcw, Undo2 } from '@/icons'
 import type { Attachment, AgentEvent, AgentQuestion, ThreadReportOrigin } from '@ramu/shared/types'
 import { RoutineChatCard } from '../../../routines/RoutinesPage'
-import { useHost } from '../../../workspace/HostProvider'
-import { errorText } from '../../../workspace/TaskPane'
 import { ElicitationCard } from '../../../chat/ElicitationCard'
 import { SecretRequestCard } from '../../../chat/SecretRequestCard'
 import { QuestionRow } from '../../../chat/QuestionCard'
 import { questionState, type QuestionState } from '@ramu/shared/chat/questions'
 import type { RequestResolution } from '@ramu/shared/chat/resolvedApprovals'
-import { notifyError } from '../../../chat/Notifications'
-import { SettingsChange, SwitchBackButton } from './SettingsChange'
+import { SettingsRow } from './SettingsRow'
 import { EarlierLoginMove } from './LimitMoves'
 import { AssistantText } from './AssistantText'
 import { TurnDiff } from './TurnDiff'
@@ -41,18 +38,9 @@ import { ThinkingRow } from './ThinkingRow'
 import { UserEntry } from './UserEntry'
 import { PlanCard } from './PlanCard'
 import { PermissionRequestCard } from './PermissionRequestCard'
-import { CONVERSATION_SEPARATOR_CLASS, TURN_END_CLASS } from '../styles'
 import { ErrorNote } from './ErrorNote'
 import { RepeatCount } from './RepeatCount'
-import { handoffLine } from '../handoffLine'
 import { canReviewAccess, omissionsLine } from '../setupOmissions'
-
-const MCP_ATTENTION_LABELS = {
-  'approval-needed': 'Approval needed',
-  'sign-in-required': 'Sign-in required',
-  unsupported: 'Unsupported',
-  'not-checked': 'Not checked',
-} as const
 
 /** Renders one transcript event by kind: messages, separators, plans, permission and question cards, results and errors. */
 export function EventRow({
@@ -124,43 +112,37 @@ export function EventRow({
   inChat?: boolean
 }) {
   useLanguage()
-  const { invoke } = useHost()
   switch (e.kind) {
-    case 'host-slept':
+    case 'host-slept': {
+      const words = translate('The host slept {0}–{1} · work went on when it woke', {
+        '0': resumeTime(e.from),
+        '1': resumeTime(e.to),
+      })
+      return <TranscriptRow label={words} role="status" icon={<RotateCcw />} title={words} data-host-slept="" />
+    }
+    case 'recovery': {
+      const omitted = omissionsLine(e.setupOmissions, 'resume')
       return (
-        <div className={CONVERSATION_SEPARATOR_CLASS} role="status" data-host-slept="">
-          <span className="inline-flex items-center gap-2">
-            <RotateCcw size={14} aria-hidden="true" />
-            {translate('The host slept {0}–{1} · work went on when it woke', {
-              '0': resumeTime(e.from),
-              '1': resumeTime(e.to),
-            })}
-          </span>
-        </div>
+        <TranscriptRow
+          label={translate('Resumed after restart')}
+          role="status"
+          icon={<RotateCcw />}
+          title={translate('Resumed after restart')}
+          aside={<RepeatCount count={repeats} />}
+          line={omitted ? { text: omitted, tone: 'warn', preview: true } : undefined}
+          actions={
+            onReviewAccess &&
+            canReviewAccess(e.setupOmissions) && (
+              <Button variant="ghost" size="xs" onClick={onReviewAccess}>
+                {translate('Review access')}
+              </Button>
+            )
+          }
+        >
+          {omitted && <p className="m-0 text-caption text-muted-foreground">{omitted}</p>}
+        </TranscriptRow>
       )
-    case 'recovery':
-      return (
-        <div className={CONVERSATION_SEPARATOR_CLASS} role="status">
-          <span className="min-w-0">
-            <span className="inline-flex items-center gap-2">
-              <RotateCcw size={14} aria-hidden="true" />
-              {translate('Resumed after restart')}
-              <RepeatCount count={repeats} />
-            </span>
-            {omissionsLine(e.setupOmissions, 'resume') && (
-              <small>
-                {omissionsLine(e.setupOmissions, 'resume')}
-                {onReviewAccess && canReviewAccess(e.setupOmissions) && (
-                  <>
-                    {' '}
-                    <LocalInlineAction onClick={onReviewAccess}>{translate('Review access')}</LocalInlineAction>
-                  </>
-                )}
-              </small>
-            )}
-          </span>
-        </div>
-      )
+    }
     case 'compaction': {
       if (e.state === 'started') return null
       const counts = compactionCounts(e)
@@ -170,32 +152,28 @@ export function EventRow({
         translate('{0} → {1} tokens', { '0': known(counts.before), '1': known(counts.after) }),
         ...(counts.window ? [translate('Context window: {0} tokens', { '0': counts.window })] : []),
       ].join(' · ')
+      const words =
+        e.state === 'completed'
+          ? e.automatic
+            ? sizes
+              ? translate('Compacted automatically · {0} → {1}', { 0: sizes.before, 1: sizes.after })
+              : translate('Compacted automatically')
+            : sizes
+              ? translate('Compacted · {0} → {1}', { 0: sizes.before, 1: sizes.after })
+              : translate('Compacted')
+          : e.state === 'unknown'
+            ? translate('Compaction · {0}', { 0: e.providerStatus ?? 'Unknown status' })
+            : translate(compactionLabel(e))
       return (
-        <div
-          className="compaction-separator my-2.5 flex items-center gap-3 text-control text-muted-foreground"
+        <TranscriptRow
+          label={words}
           role="status"
-        >
-          <span className="h-px min-w-4 flex-1 bg-line" aria-hidden="true" />
-          <span
-            className="inline-flex min-w-0 flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center tabular-nums"
-            title={e.state === 'completed' ? exact : undefined}
-          >
-            <Minimize2 size={14} className="flex-none" aria-hidden="true" />
-            {e.state === 'completed'
-              ? e.automatic
-                ? sizes
-                  ? translate('Compacted automatically · {0} → {1}', { 0: sizes.before, 1: sizes.after })
-                  : translate('Compacted automatically')
-                : sizes
-                  ? translate('Compacted · {0} → {1}', { 0: sizes.before, 1: sizes.after })
-                  : translate('Compacted')
-              : e.state === 'unknown'
-                ? translate('Compaction · {0}', { 0: e.providerStatus ?? 'Unknown status' })
-                : translate(compactionLabel(e))}
-            <RepeatCount count={repeats} />
-          </span>
-          <span className="h-px min-w-4 flex-1 bg-line" aria-hidden="true" />
-        </div>
+          icon={<Minimize2 />}
+          title={words}
+          titleText={e.state === 'completed' ? exact : undefined}
+          aside={<RepeatCount count={repeats} />}
+          data-compaction=""
+        />
       )
     }
     case 'routine':
@@ -231,89 +209,23 @@ export function EventRow({
     case 'tool-suggestion':
       return <ToolSuggestionCard cardId={e.cardId} />
     case 'settings':
-      // The thread's session started over instead of compacting again: one line, as a compaction reads.
-      if (e.handoffInfo?.cause === 'continued')
-        return (
-          <div
-            className="compaction-separator my-2.5 flex items-center gap-3 text-control text-muted-foreground"
-            role="status"
-          >
-            <span className="h-px min-w-4 flex-1 bg-line" aria-hidden="true" />
-            <span className="inline-flex min-w-0 items-center justify-center gap-x-2 text-center">
-              <Minimize2 size={14} className="flex-none" aria-hidden="true" />
-              {translate('Continued in a fresh session')}
-            </span>
-            <span className="h-px min-w-4 flex-1 bg-line" aria-hidden="true" />
-          </div>
-        )
       return (
-        <div className={CONVERSATION_SEPARATOR_CLASS}>
-          <span className="min-w-0">
-            <span className="inline-flex min-w-0 flex-wrap items-center justify-center gap-x-2 gap-y-1">
-              {e.handoff ? (
-                <ArrowRightLeft size={14} className="flex-none" aria-hidden="true" />
-              ) : (
-                <Settings2 size={14} className="flex-none" aria-hidden="true" />
-              )}
-              {e.handoff ? (
-                translate('Context handoff')
-              ) : (
-                <span className="sr-only">{translate('Settings changed')}</span>
-              )}
-              <SettingsChange next={e.settings} previous={e.previous} />
-              {e.previous && live && !sameAgentSettings(e.previous, e.settings) && (
-                <SwitchBackButton
-                  previous={e.previous}
-                  next={e.settings}
-                  title={translate('Go back to the previous model and settings')}
-                  onClick={() =>
-                    // Settings naming no login ran on the default one: name it, or the host keeps the current login.
-                    void invoke('agent.configure', sessionId, { accountId: 'default', ...e.previous! }).catch((error) =>
-                      notifyError(errorText(error), 'Model'),
-                    )
-                  }
-                />
-              )}
-            </span>
-            {settingsReason(e.reason) && (
-              <small>{CHOICE_REASONS.includes(e.reason) ? translate(e.reason) : settingsReason(e.reason)}</small>
-            )}
-            {latest &&
-              live &&
-              !readOnly &&
-              taskId &&
-              chosenByPerson(e.reason) &&
-              changedLogin(e.settings, e.previous) && (
-                <EarlierLoginMove taskId={taskId} settings={e.settings} at={e.at} />
-              )}
-            {e.handoff && handoffLine(e.handoffInfo, translate) && (
-              <small>{handoffLine(e.handoffInfo, translate)}</small>
-            )}
-            {e.mcpAttention && e.mcpAttention.length > 0 && (
-              <small role="status">
-                {translate('MCP connectors are not ready on this login: {servers}.', {
-                  servers: e.mcpAttention
-                    .map((entry) => `${entry.name} (${translate(MCP_ATTENTION_LABELS[entry.status])})`)
-                    .join(', '),
-                })}{' '}
-                <LocalInlineAction onClick={() => window.dispatchEvent(new Event('ramu:mcp-status'))}>
-                  {translate('Review access')}
-                </LocalInlineAction>
-              </small>
-            )}
-            {omissionsLine(e.setupOmissions) && (
-              <small role="status">
-                {omissionsLine(e.setupOmissions)}
-                {onReviewAccess && canReviewAccess(e.setupOmissions) && (
-                  <>
-                    {' '}
-                    <LocalInlineAction onClick={onReviewAccess}>{translate('Review access')}</LocalInlineAction>
-                  </>
-                )}
-              </small>
-            )}
-          </span>
-        </div>
+        <SettingsRow
+          event={e}
+          sessionId={sessionId}
+          live={live}
+          onReviewAccess={onReviewAccess}
+          moveEarlier={
+            latest &&
+            live &&
+            !readOnly &&
+            taskId &&
+            chosenByPerson(e.reason) &&
+            changedLogin(e.settings, e.previous) ? (
+              <EarlierLoginMove taskId={taskId} settings={e.settings} at={e.at} />
+            ) : undefined
+          }
+        />
       )
     case 'user':
       return (
@@ -411,11 +323,14 @@ export function EventRow({
       // The provider's reason, with the step that fixes it, in the same card as any other error.
       if (failedResult(e)) return <ErrorNote message={e.text} onRetry={onRetry} repeats={repeats} />
       return e.isError ? (
-        <div className={`${TURN_END_CLASS} error text-bad`}>
-          <CircleAlert size={13} />
-          {translate('Agent failed')}
-          <RepeatCount count={repeats} />
-        </div>
+        <TranscriptRow
+          label={translate('Agent failed')}
+          role="alert"
+          icon={<CircleAlert className="text-bad" />}
+          title={translate('Agent failed')}
+          aside={<RepeatCount count={repeats} />}
+          ongoing
+        />
       ) : null
     case 'background-terminal-stop':
       return <CommandNote command={e.command} state="stop" repeats={repeats} />
@@ -432,18 +347,10 @@ export function EventRow({
       return <ContinuedCard event={e} sessionId={sessionId} taskId={taskId} />
     case 'checkout-clash':
       return <CheckoutClashCard event={e} sessionId={sessionId} readOnly={readOnly} />
-    case 'file-restore':
-      return (
-        <div className={CONVERSATION_SEPARATOR_CLASS} role="status">
-          <span className="inline-flex items-center gap-2">
-            <Undo2 size={14} aria-hidden="true" />
-            {translate('Restored {0} files · message {1} onward', {
-              '0': e.fileCount,
-              '1': e.userSeq,
-            })}
-          </span>
-        </div>
-      )
+    case 'file-restore': {
+      const words = translate('Restored {0} files · message {1} onward', { '0': e.fileCount, '1': e.userSeq })
+      return <TranscriptRow label={words} role="status" icon={<Undo2 />} title={words} />
+    }
     case 'error':
       return <ErrorNote message={e.message} onRetry={onRetry} repeats={repeats} />
     default:

@@ -9,7 +9,7 @@ import { Input } from '@/components/desktop-input'
 import { t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
 import { errorText } from '../workspace/TaskPane'
-import { REQUEST_CARD_CLASS } from '../views/agent/styles'
+import { TranscriptRow } from './TranscriptRow'
 import { useViewOnly } from '../composer/useViewOnly'
 import { invoke as openOnThisComputer } from '../ipc'
 
@@ -66,89 +66,93 @@ export function SecretRequestCard({
   const open = pending && !viewOnly
   if (!pending) return <ResolvedSecret request={request} outcome={outcome} />
   return (
-    <div className={`${REQUEST_CARD_CLASS} flex flex-col gap-2`} data-question-request={request.requestId}>
-      <div className="flex items-center justify-between gap-3">
-        <strong className="flex items-center gap-1.5">
-          <KeyRound size={14} aria-hidden />
-          {request.label}
-        </strong>
-        <span className="text-muted-foreground text-caption">{t('Waiting for your input')}</span>
-      </div>
-      <p className="whitespace-pre-wrap">{request.reason}</p>
-      {open &&
-        [...new Set(fields.flatMap((field) => (field.url ? [field.url] : [])))].map((url) => (
-          <Button
-            key={url}
-            type="button"
-            variant="secondary"
-            className="self-start"
-            onClick={() => void openOnThisComputer('app.openExternal', url).catch((e) => setError(errorText(e)))}
-          >
-            <ExternalLink size={13} aria-hidden />
-            {t('Open {0}', { 0: new URL(url).host })}
-          </Button>
-        ))}
-      {open && (
-        <form
-          className="flex flex-col gap-2"
-          onSubmit={(event) => {
-            event.preventDefault()
-            if (filled && !busy) void answer(true)
-          }}
-        >
-          {fields.map((field, index) => (
-            <div key={index} className="flex flex-col gap-1.5">
-              {/* With one value the card's title names it; with several each field says which it is. */}
-              {several && (
-                <label htmlFor={`${inputId}-${index}`} className="text-caption text-muted-foreground">
-                  {field.label}
-                </label>
-              )}
-              <Input
-                id={`${inputId}-${index}`}
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-                aria-label={field.label}
-                placeholder={field.placeholder}
-                value={secrets[index] ?? ''}
-                maxLength={64 * 1024}
-                disabled={busy}
-                onChange={(event) => setSecrets((list) => at(list, index, event.target.value))}
-              />
-              {field.envName && isLocal && (
-                <label className="flex items-center gap-2 text-caption">
-                  <Checkbox
-                    checked={!!remember[index]}
+    <TranscriptRow
+      label={request.label}
+      glyph="needs-you"
+      state={{ text: t('Waiting for your input'), tone: 'warn' }}
+      title={request.label}
+      ongoing
+      asks
+      data-question-request={request.requestId}
+      below={
+        <div className="flex flex-col gap-2">
+          <p className="m-0 whitespace-pre-wrap">{request.reason}</p>
+          {open &&
+            [...new Set(fields.flatMap((field) => (field.url ? [field.url] : [])))].map((url) => (
+              <Button
+                key={url}
+                type="button"
+                variant="secondary"
+                className="self-start"
+                onClick={() => void openOnThisComputer('app.openExternal', url).catch((e) => setError(errorText(e)))}
+              >
+                <ExternalLink size={13} aria-hidden />
+                {t('Open {0}', { 0: new URL(url).host })}
+              </Button>
+            ))}
+          {open && (
+            <form
+              className="flex flex-col gap-2"
+              onSubmit={(event) => {
+                event.preventDefault()
+                if (filled && !busy) void answer(true)
+              }}
+            >
+              {fields.map((field, index) => (
+                <div key={index} className="flex flex-col gap-1.5">
+                  {/* With one value the card's title names it; with several each field says which it is. */}
+                  {several && (
+                    <label htmlFor={`${inputId}-${index}`} className="text-caption text-muted-foreground">
+                      {field.label}
+                    </label>
+                  )}
+                  <Input
+                    id={`${inputId}-${index}`}
+                    type="password"
+                    autoComplete="off"
+                    spellCheck={false}
+                    aria-label={field.label}
+                    placeholder={field.placeholder}
+                    value={secrets[index] ?? ''}
+                    maxLength={64 * 1024}
                     disabled={busy}
-                    onCheckedChange={(checked) => setRemember((list) => at(list, index, checked === true))}
+                    onChange={(event) => setSecrets((list) => at(list, index, event.target.value))}
                   />
-                  {t('Keep as {0} for later threads', { 0: field.envName })}
-                </label>
+                  {field.envName && isLocal && (
+                    <label className="flex items-center gap-2 text-caption">
+                      <Checkbox
+                        checked={!!remember[index]}
+                        disabled={busy}
+                        onCheckedChange={(checked) => setRemember((list) => at(list, index, checked === true))}
+                      />
+                      {t('Keep as {0} for later threads', { 0: field.envName })}
+                    </label>
+                  )}
+                </div>
+              ))}
+              <p className="text-muted-foreground text-caption">
+                {t(
+                  'The agent gets a private file with the value, never the value itself. The file is deleted after a day.',
+                )}
+              </p>
+              {error && (
+                <p className="text-bad" role="alert">
+                  {error}
+                </p>
               )}
-            </div>
-          ))}
-          <p className="text-muted-foreground text-caption">
-            {t(
-              'The agent gets a private file with the value, never the value itself. The file is deleted after a day.',
-            )}
-          </p>
-          {error && (
-            <p className="text-bad" role="alert">
-              {error}
-            </p>
+              <div className="flex gap-1.5">
+                <Button type="submit" variant="default" disabled={busy || !filled}>
+                  {several ? t('Save all') : t('Save')}
+                </Button>
+                <Button type="button" variant="secondary" disabled={busy} onClick={() => void answer(false)}>
+                  {t('Decline')}
+                </Button>
+              </div>
+            </form>
           )}
-          <div className="flex gap-1.5">
-            <Button type="submit" variant="default" disabled={busy || !filled}>
-              {several ? t('Save all') : t('Save')}
-            </Button>
-            <Button type="button" variant="secondary" disabled={busy} onClick={() => void answer(false)}>
-              {t('Decline')}
-            </Button>
-          </div>
-        </form>
-      )}
-    </div>
+        </div>
+      }
+    />
   )
 }
 
@@ -160,7 +164,8 @@ function ResolvedSecret({ request, outcome }: { request: SecretRequest; outcome:
       openKey={`secret:${request.requestId}`}
       data={{ 'data-question-request': request.requestId }}
       icon={ended.done ? <KeyRound size={13} className="text-ok" /> : <X size={13} />}
-      text={`${t(ended.text, ended.values)} · ${request.label}`}
+      state={{ text: t(ended.text, ended.values), tone: ended.done ? 'good' : 'muted' }}
+      title={request.label}
     >
       <ResolvedSection label={t('Reason')} first>
         <p className={RESOLVED_TEXT_CLASS}>{request.reason}</p>

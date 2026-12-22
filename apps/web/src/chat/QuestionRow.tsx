@@ -12,6 +12,7 @@ import {
   type QuestionRequest,
   type QuestionState,
 } from '@ramu/shared/chat/questions'
+import { TranscriptRow } from './TranscriptRow'
 import { QuestionMarkdown } from './QuestionMarkdown'
 
 export function QuestionRow({
@@ -34,24 +35,21 @@ export function QuestionRow({
     request.questions.length === 1 ? t('Asked a question') : t('Asked {0} questions', { '0': request.questions.length })
   if (pending)
     return (
-      <Button
-        variant="secondary"
-        type="button"
-        className="question-row [&:is(button).pending]:flex-row [&:is(button).pending]:items-center [&:is(button).pending]:gap-2 [&:is(button).pending]:w-full [&:is(button).pending]:h-auto [&:is(button).pending]:bg-raised [&:is(button).pending]:text-foreground [&:is(button).pending]:font-normal [&:is(button).pending]:text-left [&:is(button).pending]:whitespace-normal [&:is(button).pending:hover]:bg-fill-hover focus:outline-none focus-visible:bg-fill-hover focus:ring-0 focus:[border-color:transparent] [&_.caret]:flex-none [&_.caret]:text-muted-foreground flex flex-col gap-1.5 m-[8px_0] p-[8px_12px] [border:1px_solid_transparent] rounded-(--radius-m) bg-fill pending"
+      <TranscriptRow
+        label={`${count}: ${summary}`}
+        glyph="needs-you"
+        state={{ text: t('Waiting for your answer'), tone: 'warn' }}
+        title={summary || count}
+        note={summary ? count : undefined}
+        ongoing
+        asks
+        actions={
+          <Button variant="secondary" size="xs" className="text-need" onClick={() => onOpen?.(request.requestId)}>
+            {t('Answer')}
+          </Button>
+        }
         data-question-request={request.requestId}
-        onClick={() => onOpen?.(request.requestId)}
-      >
-        <ShieldQuestion size={13} />
-        <span className="question-row-text flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
-          <strong>{count}</strong>
-          <span className="muted text-muted-foreground"> · {summary}</span>
-        </span>
-        <span className="question-row-state flex-none text-need text-caption">{t('Waiting for your answer')}</span>
-        <ChevronRight
-          size={13}
-          className="caret [&.open]:[transform:rotate(90deg)] [:is(.tool-group,_.tool)_>_[data-slot='collapsible-trigger']:is(:hover,_:focus-visible)_&]:opacity-100 [:is(.tool-group,_.tool)[data-open]_>_[data-slot='collapsible-trigger']_>_&]:[transform:rotate(90deg)] text-muted-foreground flex-none [transition:transform_0.15s_var(--ease)]"
-        />
-      </Button>
+      />
     )
   const outcome =
     status.outcome === 'obsolete'
@@ -65,9 +63,10 @@ export function QuestionRow({
     <ResolvedRequestRow
       openKey={`question:${request.requestId}`}
       data={{ 'data-question-request': request.requestId }}
-      className="question-row"
       icon={<ShieldQuestion size={13} />}
-      text={`${count} · ${outcome}${status.reason ? `: ${status.reason}` : ''}${summary ? ` · ${summary}` : ''}`}
+      state={{ text: outcome, tone: status.outcome === 'answered' ? 'good' : 'muted' }}
+      title={summary || count}
+      note={[summary && count, status.reason].filter(Boolean).join(' · ')}
     >
       <ResolvedSection first>
         <dl className="question-row-answers flex flex-col gap-3 m-0">

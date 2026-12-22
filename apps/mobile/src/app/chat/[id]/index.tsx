@@ -150,10 +150,10 @@ import {
   CancelPendingSettings,
   ApprovalsAboveComposer,
   MessageMenuProvider,
-  openRowsOf,
   TranscriptListRow,
   type ItemMeta,
 } from '../../../components/Transcript'
+import { openRowsOf } from '../../../components/openRows'
 import { foldAll, turnFoldStep, type TurnMark } from '@ramu/shared/chat/openFolds'
 import { newestTurn, openKeysOf, turnRows } from '../../../runtime/openFolds'
 import { NextWaitingPill } from '../../../components/NextWaiting'
@@ -310,7 +310,7 @@ function ChatView({
   const listed = useChat(id)
   // A thread waiting for room (or for the thread it starts after) shows its brief, and messages wait with it.
   const parked = useParkedThread(listed)
-  const hostStart = useHostStart(listed)
+  const hostStart = useHostStart(listed, !!parked.data)
   // Until its agent starts, every part of the screen names what it starts on, never the default provider.
   const chat = useMemo(
     () => listed && shownChat(listed, parked.data, hostStart.data),
@@ -2268,11 +2268,7 @@ function ChatView({
                               onRemove={(index) => void parked.unqueue(index)}
                             />
                           ) : hostStart.data ? (
-                            <StartingBrief
-                              start={hostStart.data}
-                              computerId={chat.computerId}
-                              onRetry={hostStart.retry}
-                            />
+                            <StartingBrief start={hostStart.data} chat={chat} onRetry={hostStart.retry} />
                           ) : pending.length ? null : emptyChat ? (
                             <ChatStartView
                               computerId={chat.computerId}
@@ -2280,7 +2276,8 @@ function ChatView({
                             />
                           ) : (
                             <ConversationState
-                              state={loadState}
+                              // Its agent is about to run, so it is not an empty thread.
+                              state={loadState === 'empty' && chat.startSettings ? 'loading' : loadState}
                               error={openError}
                               hostName={hostName}
                               onRetry={retryOpening}

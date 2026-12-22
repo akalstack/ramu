@@ -916,11 +916,13 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
     let disposed = false
     let timer: ReturnType<typeof setTimeout> | undefined
     let request = 0
-    const automation = runtime.on('background:changed', () =>
+    const automation = runtime.on('background:changed', (change) => {
+      // A turn's recorded changes are in no list read here, and they come with every turn of every thread.
+      if (change?.scope === 'reviews') return
       runtime.deliver('refresh', () => {
         void refresh()
-      }),
-    )
+      })
+    })
     // Chats and projects created, renamed, pinned or removed from a paired phone (or another window).
     let pending: ReturnType<typeof setTimeout> | undefined
     // Only threads' own fields changed (done, pinned, archived, renamed): the thread list is read again, not every

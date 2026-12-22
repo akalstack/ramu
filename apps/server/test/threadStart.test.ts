@@ -40,6 +40,7 @@ function table(failAt?: 'create' | 'setup' | 'start') {
     },
   }
   return {
+    base,
     calls,
     run: (...args: unknown[]) => registerThreadStartHandlers(base)['thread.start']!.run(...args) as Promise<any>,
   }
@@ -280,4 +281,16 @@ it('opens the thread already on a pull request instead of making another', async
     'p',
   )
   expect(began).toEqual({ existing: 'old' })
+})
+
+it('reads the start of a thread an agent started, which has no start of its own here', async () => {
+  const { base } = table()
+  const start = { prompt: 'Review it', state: 'setting-up' as const, at: 1 }
+  const methods = registerThreadStartHandlers(
+    base,
+    () => {},
+    (taskId) => (taskId === 'agents' ? start : null),
+  )
+  expect(await methods['thread.pendingStart']!.run('agents')).toEqual(start)
+  expect(await methods['thread.pendingStart']!.run('other')).toBeNull()
 })

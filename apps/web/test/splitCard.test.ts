@@ -89,6 +89,12 @@ it('lists every part with its project and what it needs, with Start all and Edit
   expect(html).not.toContain('disabled=""')
 })
 
+it('is a card while it waits to be started, and rows once it runs or for a viewer who cannot start it', () => {
+  expect(render(split()).match(/data-asks/g)).toHaveLength(1)
+  expect(render(split(), true)).not.toContain('data-asks')
+  expect(render(split({ state: 'running' }))).not.toContain('data-asks')
+})
+
 it('offers Open, Start anyway and Wait for it for a part that changes a running thread’s files, and holds Start all until chosen', () => {
   const html = render(
     split({
@@ -164,10 +170,11 @@ it('shows each part’s state while running, a conflict between parallel parts, 
     }),
   )
   // The same words as the thread rows: Done once pushed with passing checks, Running, and Waiting for its needs.
-  expect(html).toContain('title="Pushed, checks passed"')
+  expect(html).toContain('title="API · Pushed, checks passed"')
   expect(html).toContain('>Done<')
   expect(html.match(/>Running</g)).toHaveLength(2)
-  expect(html).toContain('ramu/add-eta')
+  // Where it runs is behind the row once it has started.
+  expect(html).not.toContain('ramu/add-eta')
   expect(html).toContain('>Waiting<')
   expect(html).toContain('Header and Footer conflict in web: src/order-page.tsx')
   expect(html).toContain('Rebase on the other')
@@ -214,16 +221,16 @@ it('shows a card its agent withdrew with the reason and no actions', () => {
     }),
   )
   expect(html).toContain('>Withdrawn<')
-  expect(html).toContain('Withdrawn: The person asked for one thread instead')
+  expect(html).toContain('The person asked for one thread instead')
   expect(html).not.toContain('>Edit<')
   expect(html).not.toContain('>Start<')
 })
 
-it('folds a withdrawn card with several parts to its reason, with Show parts', () => {
+it('folds a withdrawn card with several parts to its reason', () => {
   const html = render(split({ state: 'stopped', withdrawn: 'Wrong project' }))
-  expect(html).toContain('Withdrawn: Wrong project')
-  expect(html).toMatch(/aria-expanded="false"[^>]*>Show parts/)
-  expect(html).not.toContain('<li')
+  expect(html).toContain('Wrong project')
+  expect(html).toContain('aria-expanded="false"')
+  expect(html).not.toContain('Show the ETA')
   expect(html).not.toContain('Start all')
 })
 
@@ -240,7 +247,7 @@ it('marks a part held for the person as Held, with the running thread it may dup
       ],
     }),
   )
-  expect(html).toContain('title="A running thread may already do this: Add deliveryEta to orders"')
+  expect(html).toContain('title="Add deliveryEta · A running thread may already do this: Add deliveryEta to orders"')
   expect(html).toContain('>Held<')
 })
 
@@ -262,7 +269,7 @@ it('says a part waits for room with its place in line, the sidebar’s words, an
     }),
   )
   live.tasks = {}
-  expect(html).toContain('title="Waiting for room · 2nd in line · 4 of 4 agents running"')
+  expect(html).toContain('title="Header · Waiting for room · 2nd in line · 4 of 4 agents running"')
   expect(html).toContain('>Waiting for room · 2nd<')
   expect(html).toContain('Start now')
   expect(html).toContain('>Failed<')

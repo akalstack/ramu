@@ -1,7 +1,8 @@
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { useState, type ReactNode } from 'react'
 import type { Task } from '@ramu/shared/types'
-import { followTargets, reportsBackTo } from '@ramu/shared/workspace/followTargets'
+import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
+import { followTargets, offersStopReporting, reportsBackTo } from '@ramu/shared/workspace/followTargets'
 import { MessageSquareOff, MessageSquareShare } from '@/icons'
 import { Combobox } from '@/components/combobox'
 import { afterMenuCloses, Dialog, type MenuEntry } from '../Menu'
@@ -22,8 +23,8 @@ export function stopReporting(invoke: typeof ramu.invoke, taskId: string, label:
 
 /** "Reports to ‹thread›" with **Stop reporting back**, in the menu of a thread that reports to a thread on its host. */
 export function reportBackEntries(task: Task, invoke: typeof ramu.invoke, canWrite: () => boolean): MenuEntry[] {
+  if (!offersStopReporting(task, threadLifecycle(task, task.goalState, task.lifecycle))) return []
   const to = reportsBackTo(task)
-  if (!to.length) return []
   return [
     { key: 'reports-sep', separator: true },
     {
@@ -63,9 +64,12 @@ export function useFollowMenu(
   if (viewOnly || isConversation(task)) return { entries: () => [], dialog: null }
   const follow = (followerId: string) => invoke('threads.follow', task.id, followerId)
   const targetsNow = () => followTargets(task, store()?.tasks ?? [])
+  const stopOrSeparator = (): MenuEntry[] => {
+    const stop = reportBackEntries(task, invoke, canWrite)
+    return stop.length ? stop : [{ key: 'follow-sep', separator: true }]
+  }
   const entries = (targets = targetsNow()): MenuEntry[] => [
-    ...reportBackEntries(task, invoke, canWrite),
-    ...(reportsBackTo(task).length ? [] : [{ key: 'follow-sep', separator: true as const }]),
+    ...stopOrSeparator(),
     {
       key: 'follow',
       label: (

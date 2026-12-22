@@ -55,6 +55,7 @@ import type {
   PullMode,
   CommitBranchOptions,
   ChangeReview,
+  ReviewListChanges,
   ChangeFile,
   ReviewBranchState,
   ReviewFileState,
@@ -1043,6 +1044,8 @@ export interface RamuMethods extends ArtifactMethods {
 
   'app.systemLanguages': () => string[]
   'reviews.list'(sessionId?: string): ChangeReview[]
+  /** The same list for every thread, as what changed after `since`: the `revision` the last read returned. */
+  'reviews.changes'(since?: string): ReviewListChanges
   'reviews.get'(id: string): ChangeReview
   'reviews.branches'(id: string): ReviewBranchState[]
   'reviews.inspect'(id: string): ReviewFileState[]
@@ -1509,8 +1512,8 @@ export interface RamuMethods extends ArtifactMethods {
   ): RoutingOutcome
   'projects.setup'(projectId: string | null): ProjectSetup
   /**
-   * A new project folder, as `project_create` makes it: the stack's generator (none writes an empty project),
-   * `ramu.json`, a first commit, then added as a project. `parent` is the host folder it goes in; the usual place
+   * An empty project, as `project_create` makes it: a folder with a Git repository and a first commit, added as a
+   * project. Older apps may send a `stack`, which changes nothing. `parent` is the host folder it goes in; the usual place
    * (`projects.defaultParent`, beside the person's other repositories) when omitted.
    */
   'projects.create'(input: { name: string; stack?: import('./stacks').StackId; parent?: string }): {
@@ -2259,6 +2262,10 @@ export interface RamuMethods extends ArtifactMethods {
   'forge.mergeWait'(taskId: string, repoId: string, url: string): import('./types').MergeWait | null
   /** Stops Ramu holding a merge, or clears why it stopped. */
   'forge.cancelMergeWait'(taskId: string, repoId: string, url: string): void
+  /** The re-run of failed checks waiting for their run to end, or why it stopped; null when there is none. */
+  'forge.checksRerun'(taskId: string, repoId: string, url: string): import('./types').ChecksRerun | null
+  /** Stops waiting to re-run failed checks, or clears why it stopped. */
+  'forge.cancelChecksRerun'(taskId: string, repoId: string, url: string): void
   /**
    * Merge, close, reopen, mark ready or update the branch. Never available to agents. Returns the wait where Ramu
    * holds a merge the service will not.
@@ -2805,7 +2812,8 @@ export type PushEvents = {
   'live:open': { hostId: string; taskId: string }
   /** An artifact was installed as an app on this desktop, or removed. */
   'artifact-apps:changed': Record<string, never>
-  'background:changed': Record<string, never>
+  /** Routines, watches or reviews changed; `scope: 'reviews'` when only a thread's recorded changes did. */
+  'background:changed': { scope?: 'reviews' }
   /** A review's Viewed ticks changed, from any device. */
   'reviews:viewed': { id: string }
   /**

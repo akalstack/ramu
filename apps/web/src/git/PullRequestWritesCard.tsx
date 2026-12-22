@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { GitPullRequest, Undo2 } from '@/icons'
 import type { PullRequestWriteCard, PullRequestWriteItem } from '@ramu/shared/types'
 import { FORGE_NAMES } from '@ramu/shared/pullRequests'
+import { checksRerunLabel } from '@ramu/shared/checksRerun'
 import {
   editableWrite,
   pullRequestWriteBody,
@@ -18,7 +19,7 @@ import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime } from '../workspace/workspace'
 import { queryInvokerFor } from './hostQuery'
 import { PullRequestMarkdown } from './PullRequestMarkdown'
-import { CardActions, CardBody, CardHeader, TranscriptCard } from '../chat/TranscriptCard'
+import { TranscriptRow, TranscriptRowGroup } from '../chat/TranscriptRow'
 
 const STATE_LABEL = {
   waiting: () => t('Waiting for you'),
@@ -27,6 +28,8 @@ const STATE_LABEL = {
   dismissed: () => t('Dismissed'),
   undone: () => t('Undone'),
 }
+
+const RERUN_TONE = { ok: 'good', bad: 'bad', muted: 'muted' } as const
 
 /**
  * The pull request writes an agent asked for in one turn: exactly what goes out, the account it posts as, and Post,
@@ -80,66 +83,94 @@ function WritesCard({ card, onChange }: { card: PullRequestWriteCard; onChange: 
       setEditing(null)
     })
 
+  const link = (
+    <a className="text-foreground hover:underline" href={card.url} target="_blank" rel="noreferrer">
+      #{card.number} {card.title}
+    </a>
+  )
+  const account =
+    (card.account
+      ? t('Posts on {0} as {1}', { '0': FORGE_NAMES[card.service], '1': card.account })
+      : t('Posts on {0}', { '0': FORGE_NAMES[card.service] })) +
+    (card.role === 'reviewer' ? ` · ${t('someone else’s pull request')}` : '')
+  const only = card.items.length === 1
+  const rows = card.items.map((item) => (
+    <WriteRow
+      key={item.id}
+      memoryKey={`pull-request-write:${card.id}:${item.id}`}
+      item={item}
+      on={only && `#${card.number} ${card.title}`}
+      about={
+        only && (
+          <>
+            {link} · {account}
+          </>
+        )
+      }
+      busy={busy}
+      editing={editing === item.id}
+      text={edits[item.id]}
+      onEdit={() => setEditing(item.id)}
+      onText={(value) => setEdits((current) => ({ ...current, [item.id]: value }))}
+      onPost={() => void post([item.id])}
+      onDismiss={() => void run(() => invoke('forge.dismissWrites', card.id, [item.id]))}
+      onUndo={() => void run(() => invoke('forge.undoWrite', card.id, item.id))}
+    />
+  ))
+  const problem = error && (
+    <p role="alert" className="m-0 pb-1 pl-8 text-caption text-bad [overflow-wrap:anywhere] whitespace-pre-wrap">
+      {error}
+    </p>
+  )
+  if (only)
+    return (
+      <>
+        {rows}
+        {problem}
+      </>
+    )
   return (
-    <TranscriptCard label={t('Pull request actions')}>
-      <CardHeader
-        icon={<GitPullRequest />}
-        title={
-          <a className="text-foreground hover:underline" href={card.url} target="_blank" rel="noreferrer">
-            #{card.number} {card.title}
-          </a>
-        }
-        meta={
-          (card.account
-            ? t('Posts on {0} as {1}', { '0': FORGE_NAMES[card.service], '1': card.account })
-            : t('Posts on {0}', { '0': FORGE_NAMES[card.service] })) +
-          (card.role === 'reviewer' ? ` · ${t('someone else’s pull request')}` : '')
-        }
-      />
-      <CardBody>
-        <div className="flex min-w-0 flex-col gap-2 pl-6">
-          {card.items.map((item) => (
-            <WriteRow
-              key={item.id}
-              item={item}
-              busy={busy}
-              editing={editing === item.id}
-              text={edits[item.id]}
-              onEdit={() => setEditing(item.id)}
-              onText={(value) => setEdits((current) => ({ ...current, [item.id]: value }))}
-              onPost={() => void post([item.id])}
-              onDismiss={() => void run(() => invoke('forge.dismissWrites', card.id, [item.id]))}
-              onUndo={() => void run(() => invoke('forge.undoWrite', card.id, item.id))}
-            />
-          ))}
-          {error && (
-            <p role="alert" className="m-0 text-caption text-bad [overflow-wrap:anywhere] whitespace-pre-wrap">
-              {error}
-            </p>
-          )}
-        </div>
-      </CardBody>
-      {waiting.length > 1 && (
-        <CardActions align="end">
-          <Button
-            variant="ghost"
-            size="xs"
-            disabled={busy}
-            onClick={() => void run(() => invoke('forge.dismissWrites', card.id))}
-          >
-            {t('Dismiss all')}
-          </Button>
-          <Button size="xs" variant="default" disabled={busy} onClick={() => void post(waiting.map((item) => item.id))}>
-            {t('Post all')}
-          </Button>
-        </CardActions>
-      )}
-    </TranscriptCard>
+    <TranscriptRowGroup
+      label={t('Pull request actions')}
+      icon={<GitPullRequest />}
+      title={link}
+      note={account}
+      asks={card.items.some((item) => item.state === 'waiting')}
+      actions={
+        waiting.length > 1 && (
+          <>
+            <Button
+              variant="ghost"
+              size="xs"
+              disabled={busy}
+              onClick={() => void run(() => invoke('forge.dismissWrites', card.id))}
+            >
+              {t('Dismiss all')}
+            </Button>
+            <Button
+              size="xs"
+              variant="default"
+              disabled={busy}
+              onClick={() => void post(waiting.map((item) => item.id))}
+            >
+              {t('Post all')}
+            </Button>
+          </>
+        )
+      }
+    >
+      {rows}
+      {problem}
+    </TranscriptRowGroup>
   )
 }
 
+/** One write: its state and what it is, its buttons on the right, and the exact words it posts open until it is settled. */
 function WriteRow({
   item,
+  on,
+  about,
+  memoryKey,
   busy,
   editing,
   text,
@@ -150,6 +181,11 @@ function WriteRow({
   onUndo,
 }: {
   item: PullRequestWriteItem
+  /** The pull request, when no group header above names it. */
+  on: string | false
+  /** Its link and the account it posts as, likewise. */
+  about: ReactNode
+  memoryKey: string
   busy: boolean
   editing: boolean
   text: string | undefined
@@ -160,61 +196,63 @@ function WriteRow({
   onUndo: () => void
 }) {
   const title = pullRequestWriteTitle(item.write)
+  const words = t(title.text, title.values)
   const body = text ?? pullRequestWriteBody(item.write)
   const detail = pullRequestWriteDetail(item.write)
   const open = item.state === 'waiting' || item.state === 'failed'
   const lineComments = item.write.kind === 'review' ? item.write.comments : []
   const merge = item.merge
-  const held = merge?.state === 'waiting'
+  const merging = merge?.state === 'waiting'
+  const rerun = item.rerun
+  const rerunLabel = rerun && item.state !== 'dismissed' ? checksRerunLabel(rerun) : null
+  const rerunWaits = item.state === 'posted' && rerun?.state === 'waiting'
+  const rerunNote = rerun && t(rerun.note.text, rerun.note.values)
+  // Ramu acts on it once the checks get there.
+  const held = merging || rerunWaits
+  const editor = editing && open && body !== null
+  const mergeNote = merge && t(merge.note.text, merge.note.values)
+  const heldNote = merging
+    ? `${mergeNote} ${t('Ramu merges when the checks pass')}.`
+    : rerunWaits
+      ? `${rerunNote} ${t('Keep this computer on until then.')}`
+      : ''
+  // Checks that belong to another service are no failure: their row says where to re-run them, quietly.
+  const problem = item.error && rerunLabel?.tone !== 'muted' ? (mergeNote ?? rerunNote ?? t(item.error)) : ''
+  const settledNote = !problem && !held && rerunNote
   return (
-    <div className="flex flex-col gap-1.5 border-t border-line pt-2">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="font-medium">{t(title.text, title.values)}</span>
-        {detail && <span className="min-w-0 truncate text-caption text-muted-foreground">{detail}</span>}
-        <span
-          className={`ml-auto text-caption ${item.state === 'failed' ? 'text-bad' : item.state === 'posted' && !held ? 'text-ok' : 'text-muted-foreground'}`}
-        >
-          {item.state === 'waiting' && item.decision
+    <TranscriptRow
+      label={words}
+      role={problem ? 'alert' : 'group'}
+      {...(item.state === 'waiting' ? { glyph: 'needs-you' as const } : { icon: <GitPullRequest /> })}
+      state={{
+        text: rerunLabel
+          ? t(rerunLabel.text)
+          : item.state === 'waiting' && item.decision
             ? t('Needs your decision')
             : held
               ? t('Waiting for checks')
               : merge?.state === 'merged'
                 ? t('Merged')
-                : STATE_LABEL[item.state]()}
-        </span>
-      </div>
-      {editing && open && body !== null ? (
-        <Textarea
-          value={body}
-          onChange={(event) => onText(event.target.value)}
-          aria-label={t('Text to post')}
-          className="min-h-24"
-        />
-      ) : (
-        body && <PullRequestMarkdown>{body}</PullRequestMarkdown>
-      )}
-      {lineComments.map((comment) => (
-        <div key={comment.id} className="border-l-2 border-line pl-2">
-          <div className="text-caption text-muted-foreground">
-            {comment.path}:{comment.line}
-          </div>
-          <PullRequestMarkdown className="text-caption">
-            {pullRequestWriteBody({ kind: 'line-comment', comment }) ?? ''}
-          </PullRequestMarkdown>
-        </div>
-      ))}
-      {held && (
-        <p className="m-0 text-caption text-muted-foreground [overflow-wrap:anywhere]">
-          {t(merge.note.text, merge.note.values)} {t('Ramu merges when the checks pass')}.
-        </p>
-      )}
-      {item.error && (
-        <p role="alert" className="m-0 text-caption text-bad [overflow-wrap:anywhere]">
-          {merge ? t(merge.note.text, merge.note.values) : t(item.error)}
-        </p>
-      )}
-      {(open || held || (item.state === 'posted' && item.undoable)) && (
-        <div className="flex justify-end gap-2">
+                : STATE_LABEL[item.state](),
+        tone: rerunLabel
+          ? RERUN_TONE[rerunLabel.tone]
+          : item.state === 'failed'
+            ? 'bad'
+            : item.state === 'waiting'
+              ? 'warn'
+              : item.state === 'posted' && !held
+                ? 'good'
+                : 'muted',
+      }}
+      title={words}
+      note={[detail, on].filter(Boolean).join(' · ')}
+      ongoing={open || held}
+      asks={!!on && item.state === 'waiting'}
+      line={held && !problem ? { text: heldNote, tone: 'muted', preview: true } : undefined}
+      memoryKey={memoryKey}
+      startsOpen={open}
+      actions={
+        <>
           {open && (
             <>
               <Button variant="ghost" size="xs" disabled={busy} onClick={onDismiss}>
@@ -234,7 +272,7 @@ function WriteRow({
           )}
           {held && (
             <Button variant="ghost" size="xs" disabled={busy} onClick={onDismiss}>
-              {t('Cancel merge')}
+              {rerunWaits ? t('Cancel re-run') : t('Cancel merge')}
             </Button>
           )}
           {item.state === 'posted' && item.undoable && (
@@ -243,8 +281,62 @@ function WriteRow({
               {t('Undo')}
             </Button>
           )}
-        </div>
+        </>
+      }
+      below={
+        (problem || editor || settledNote) && (
+          <>
+            {settledNote && (
+              <p className="m-0 pb-1 text-caption text-muted-foreground [overflow-wrap:anywhere]">
+                {settledNote}
+                {rerun?.checks?.map(
+                  ({ name, url }) =>
+                    url && (
+                      <a
+                        key={`${name} ${url}`}
+                        className="ml-2 text-foreground hover:underline"
+                        href={url}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {t('Open {0}', { '0': name })}
+                      </a>
+                    ),
+                )}
+              </p>
+            )}
+            {problem && <p className="m-0 pb-1 text-caption text-bad [overflow-wrap:anywhere]">{problem}</p>}
+            {editor && (
+              <Textarea
+                value={body}
+                onChange={(event) => onText(event.target.value)}
+                aria-label={t('Text to post')}
+                className="min-h-24"
+              />
+            )}
+          </>
+        )
+      }
+    >
+      {(about || (body && !editor) || lineComments.length > 0 || heldNote) && (
+        <>
+          {about && <p className="m-0 text-caption text-muted-foreground [overflow-wrap:anywhere]">{about}</p>}
+          {heldNote && !problem && (
+            <p className="m-0 text-caption text-muted-foreground [overflow-wrap:anywhere]">{heldNote}</p>
+          )}
+          {body && !editor && <PullRequestMarkdown>{body}</PullRequestMarkdown>}
+          {lineComments.map((comment) => (
+            <div key={comment.id}>
+              <div className="text-caption text-muted-foreground">
+                {comment.path}:{comment.line}
+              </div>
+              <PullRequestMarkdown className="text-caption">
+                {pullRequestWriteBody({ kind: 'line-comment', comment }) ?? ''}
+              </PullRequestMarkdown>
+            </div>
+          ))}
+        </>
       )}
-    </div>
+    </TranscriptRow>
   )
 }

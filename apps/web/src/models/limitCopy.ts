@@ -15,7 +15,7 @@ export function resumeTime(retryAt: number): string {
   )
 }
 
-/** The words of one tray row: a bold title and a muted detail, which ends with why no fallback takes over. */
+/** The words of one tray row: a bold title, a muted detail, and an optional secondary note explaining why no fallback takes over. */
 export function limitTrayCopy(
   view: LimitTrayView,
   source: 'thread' | 'default',
@@ -24,49 +24,52 @@ export function limitTrayCopy(
   noFallback?: NoFallbackReason,
   /** The login it waits for, from `limitHolder`, so a thread moved to another choice says whose reset it waits on. */
   holder?: string | null,
-): { title: string; detail: string } {
+): { title: string; detail: string; note?: string } {
   // A dropped connection is tried again whatever auto-resume says, backing off to every 15 minutes.
-  if (network) return { title: t('Connection lost'), detail: t('trying again by itself, every few minutes') }
+  if (network) return { title: t('Connection lost'), detail: t('Retrying every few minutes') }
   const time = view.resetAt ? resumeTime(view.resetAt) : ''
   const off = source === 'thread'
   let detail: string
   switch (view.case) {
     case 'auto-known':
-      detail = t('resumes automatically around {0}', { '0': time })
+      detail = t('Resumes around {0}', { '0': time })
       break
     case 'auto-unknown':
-      detail = t('resuming automatically, checking every few minutes')
+      detail = t('Checking every few minutes')
       break
     case 'off-known':
       detail = off
-        ? t('resets around {0} · auto-resume is off for this thread', { '0': time })
-        : t('resets around {0} · auto-resume is off in Settings', { '0': time })
+        ? t('Resets around {0} · Auto-resume off for this thread', { '0': time })
+        : t('Resets around {0} · Auto-resume off in Settings', { '0': time })
       break
     case 'off-unknown':
       detail = off
-        ? t('reset time unknown · auto-resume is off for this thread')
-        : t('reset time unknown · auto-resume is off in Settings')
+        ? t('Reset time unknown · Auto-resume off for this thread')
+        : t('Reset time unknown · Auto-resume off in Settings')
       break
     case 'reset-off':
-      detail = t('nothing ran on its own')
+      detail = t('Nothing ran automatically')
       break
   }
   if (view.case === 'reset-off') return { title: t('Limit has reset'), detail }
-  const why = noFallback ? `. ${t(noFallbackText(noFallback))}` : ''
+  const note = noFallback ? t(noFallbackText(noFallback)) : undefined
   if (!stillLimited)
-    return { title: holder ? t('{0} limit reached', { 0: holder }) : t('Limit reached'), detail: detail + why }
+    return {
+      title: holder ? t('{0} limit reached', { 0: holder }) : t('Limit reached'),
+      detail,
+      ...(note ? { note } : {}),
+    }
   return {
     title: holder ? t('{0} still limited', { 0: holder }) : t('Still limited'),
-    detail: (view.resetAt ? t('resets around {0}', { '0': time }) : detail) + why,
+    detail: view.resetAt ? t('Resets around {0}', { '0': time }) : detail,
+    ...(note ? { note } : {}),
   }
 }
 
 /** Composer placeholder while the thread is at a usage limit: where a message goes and when it is sent. */
 export function limitPlaceholder(view: LimitTrayView, autoResume: boolean): string {
-  if (!autoResume) return t('Message · queued until you resume')
-  return view.resetAt
-    ? t('Message · sends when the limit resets (around {0})', { 0: resumeTime(view.resetAt) })
-    : t('Message · sends when the limit clears')
+  if (!autoResume) return t('Message (queued until you resume)')
+  return view.resetAt ? t('Message (sends when the limit resets)') : t('Message (sends when the limit clears)')
 }
 
 /**

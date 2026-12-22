@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync } from 'node:fs'
+import { mkdtempSync, readdirSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -16,20 +16,18 @@ beforeEach(() => {
   parent = mkdtempSync(join(tmpdir(), 'ramu-create-'))
 })
 
-it('creates an empty project folder and initializes Git for agent-led scaffolding', async () => {
-  const folder = await createProjectFolder({ parent, name: 'shop' }, { create })
-  expect(folder).toMatchObject({ stack: null, stackName: null, ran: [] })
-  expect(existsSync(join(folder.path, 'package.json'))).toBe(false)
-  expect(existsSync(join(folder.path, 'ramu.json'))).toBe(false)
-  expect(await git(folder.path, ['status', '--porcelain'])).toBe('')
-  expect(await git(folder.path, ['log', '--format=%s'])).toContain('Start shop')
+it('creates an empty project folder with a Git repository and a first commit', async () => {
+  const path = await createProjectFolder({ parent, name: 'shop' }, { create })
+  expect(readdirSync(path)).toEqual(['.git'])
+  expect(await git(path, ['status', '--porcelain'])).toBe('')
+  expect(await git(path, ['log', '--format=%s'])).toContain('Start shop')
 })
 
 it('refuses a name that is not a folder name', async () => {
   await expect(createProjectFolder({ parent, name: '../x' }, { create })).rejects.toThrow(/folder name/)
 })
 
-it('reads commands from an agent-written ramu.json stack for later threads', () => {
+it('reads commands from a ramu.json stack for later threads', () => {
   expect(
     projectFactsText({
       stack: {
@@ -43,10 +41,9 @@ it('reads commands from an agent-written ramu.json stack for later threads', () 
   ).toContain('Quick check: pnpm check')
 })
 
-it('guides the first thread in an empty project to look up the latest stable setup', () => {
-  const guide = projectFactsText({})
-  expect(guide).toContain('latest stable release')
-  expect(guide).toContain('official setup instructions')
-  expect(guide).toContain('quickCheck')
-  expect(guide).toContain('For an existing project, follow its files and configuration instead.')
+it('still reads a stack an older release chose, and tells a project without one nothing', () => {
+  expect(projectFactsText({ stack: { id: 'nextjs', dev: 'npm run dev' } })).toContain(
+    'Stack: Next.js\nRun it: npm run dev',
+  )
+  expect(projectFactsText({})).toBeUndefined()
 })

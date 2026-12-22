@@ -341,6 +341,7 @@ import { IssueWriteBack, writeChoice } from './background/issueWriteBack'
 import { PullRequestDrafts } from './background/pullRequestDrafts'
 import { PullRequestWrites } from './background/pullRequestWrites'
 import { MergeWaits } from './background/mergeWaits'
+import { ChecksReruns } from './background/checksReruns'
 import { registerPullRequestTools } from './background/pullRequestTools'
 import { guardForge } from './ipc/identityGuard'
 import { ThreadService, hostThreadRequest } from './background/threads'
@@ -757,6 +758,8 @@ const send = (channel: string, payload: unknown) => {
   }
 }
 const changed = () => send('background:changed', {})
+/** Something a thread's own row shows changed: clients read the thread list again, not every project and repository. */
+const threadRowsChanged = () => send('workspace:changed', { scope: 'threads' })
 const db = (() => {
   const failure = startFailurePath(userData)
   rmSync(failure, { force: true })
@@ -983,7 +986,7 @@ const chosenHeavyLimit = () => workspace.getAppState<Partial<AppPreferences>>('a
 const room: { limiter?: RoomLimiter } = {}
 const commandQueue = new CommandQueue(
   () => room.limiter?.heavy().limit ?? chosenHeavyLimit() ?? automaticHeavyLimit(availableParallelism()),
-  () => send('workspace:changed', {}),
+  threadRowsChanged,
   Date.now,
   () => appLaunchLimit(totalmem()),
   {
@@ -1837,7 +1840,7 @@ const admission: AdmissionQueue = new AdmissionQueue(
     makeRoom: () => void resources.makeRoom(),
     working: workingThreads,
   },
-  () => send('workspace:changed', {}),
+  threadRowsChanged,
 )
 commandQueue.setSlotFreed(() =>
   queueMicrotask(() => {
@@ -1884,7 +1887,7 @@ const pauser: PressurePauser | null =
         changed: () => send('workspace:changed', {}),
       })
 admissionReady = true
-computer.waitingChanged = () => send('workspace:changed', {})
+computer.waitingChanged = threadRowsChanged
 resources.checked = () => {
   commandQueue.reclaimIdle()
   commandQueue.pump()
@@ -2190,12 +2193,7 @@ const livePullRequests: LivePullRequests = new LivePullRequests({
   statusChanged: () => send('forge:changed', { cwd: '' }),
 })
 // Thread rows show their pull request, so a change there refreshes the thread lists.
-const pullRequestIndex = new PullRequestIndex(
-  workspace,
-  agents,
-  () => send('workspace:changed', {}),
-  join(userData, 'forge-stand-ins'),
-)
+const pullRequestIndex = new PullRequestIndex(workspace, agents, threadRowsChanged, join(userData, 'forge-stand-ins'))
 const lifecycleFacts = new LifecycleFactsService({
   workspace,
   agents,
@@ -2233,11 +2231,8 @@ const checkTriggers = new CheckTriggers(routines, {
   logs: (repo, run) => ciRunLogs(repo.root, run),
   busy: () => admission.heavyLoad(),
 })
-const pullRequestDrafts = new PullRequestDrafts(
-  workspace,
-  agents,
-  () => send('workspace:changed', {}),
-  (repoId) => pullRequestIndex.viewer(repoId),
+const pullRequestDrafts = new PullRequestDrafts(workspace, agents, threadRowsChanged, (repoId) =>
+  pullRequestIndex.viewer(repoId),
 )
 const pullRequestWrites = new PullRequestWrites(
   workspace,
@@ -2245,14 +2240,25 @@ const pullRequestWrites = new PullRequestWrites(
   () => send('workspace:changed', {}),
   (taskId, cwd, action) => guardForge({ identities, workspace, agents }, taskId, cwd, action),
 )
-const mergeWaits = new MergeWaits(
+const mergeWaits = new MergeWaits(workspace, threadRowsChanged, (taskId, cwd, action) =>
+  guardForge({ identities, workspace, agents }, taskId, cwd, action),
+)
+pullRequestWrites.merges = mergeWaits
+mergeWaits.updated = (wait) => pullRequestWrites.held(wait)
+const checksReruns = new ChecksReruns(
   workspace,
   () => send('workspace:changed', {}),
   (taskId, cwd, action) => guardForge({ identities, workspace, agents }, taskId, cwd, action),
 )
-pullRequestWrites.merges = mergeWaits
-mergeWaits.updated = (wait) => pullRequestWrites.held(wait)
-agents.awaitsMerge = (taskId) => mergeWaits.holdsFor(taskId)
+pullRequestWrites.reruns = checksReruns
+checksReruns.updated = (rerun) => pullRequestWrites.rerunChanged(rerun)
+checksReruns.restarted = (place) => {
+  pullRequestIndex.invalidate(place.repoId)
+  void pullRequestIndex.tick()
+}
+pullRequestWrites.followFailedReruns()
+mergeWaits.rerunning = (url) => checksReruns.expected(url)
+agents.awaitsMerge = (taskId) => mergeWaits.holdsFor(taskId) || checksReruns.holdsFor(taskId)
 pullRequestWatches.holdsMerge = (url) => mergeWaits.current(url)?.state === 'waiting'
 mergeWaits.gaveUp = (place, url, note) =>
   pullRequestWatches.mergeGaveUp(
@@ -2322,7 +2328,9 @@ const secretFiles = new SecretFiles(join(userData, 'secret-files'))
 agents.secretFiles = secretFiles
 secretFiles.start()
 routines.recover()
-const reviews = new ReviewService(db, workspace, agents, join(userData, 'reviews'), changed)
+const reviews = new ReviewService(db, workspace, agents, join(userData, 'reviews'), () =>
+  send('background:changed', { scope: 'reviews' }),
+)
 void reviews.recover()
 // Space the review sweep and deleted threads free goes back to the disk a little at a time while no thread is running.
 const freePages = new FreePageReturner(db, () => !workspace.listTasks().some((task) => task.status === 'running'))
@@ -2482,7 +2490,7 @@ rules.identityOf = (projectId) =>
   identities.settings().identities.length >= 2 ? (identities.forProject(projectId)?.id ?? null) : null
 // Brings Claude's path-rule files in line with rules saved or repositories changed while Ramu was not running.
 ruleFiles.sync()
-// The person's rules, then what the project's ramu.json says about its stack, or how to start one from No project.
+// The person's rules, then what the project's ramu.json says about its stack, or what a thread with No project can do.
 agents.rulesInstructions = (session) => {
   const project = projectOf(session)
   const facts =
@@ -3436,6 +3444,7 @@ const dispatcher = createDispatcher(
     pullRequestDrafts,
     pullRequestWrites,
     mergeWaits,
+    checksReruns,
     settingsChanges,
     toolSuggestions: suggestions.service,
     reviews,
@@ -5172,6 +5181,7 @@ const tick = setInterval(() => {
   void connectorTriggers.tick().catch(console.error)
   void checkTriggers.tick().catch(console.error)
   void pullRequestWatches.tick().catch(console.error)
+  void checksReruns.tick().catch(console.error)
   void mergeWaits.tick().catch(console.error)
   void pullRequestIndex.tick().catch(console.error)
   threads.tickRemote()

@@ -85,7 +85,7 @@ An optional `ramu.json` at a project's root (or `.ramu/config.json`) shares team
 }
 ```
 
-`"$schema"` lets your editor complete and check the file against [getramu.dev/schema/ramu.json](https://getramu.dev/schema/ramu.json), generated from the schema Ramu reads it with. Files Ramu writes, such as a new project's scaffolding, include it, and keep a `$schema` you already set.
+`"$schema"` lets your editor complete and check the file against [getramu.dev/schema/ramu.json](https://getramu.dev/schema/ramu.json), generated from the schema Ramu reads it with. Files Ramu writes include it and keep a `$schema` you already set.
 
 - **No version field.** Ramu keeps reading older files: a renamed key keeps working until a later release removes it, and your editor marks it as deprecated with the name to use.
 - **Two addresses.** `https://getramu.dev/schema/ramu.json` always follows the latest format; `https://getramu.dev/schema/v1/ramu.json` stays on format v1, the current one. A v2 comes only with a breaking change, and Ramu then migrates older files itself.
@@ -94,7 +94,7 @@ An optional `ramu.json` at a project's root (or `.ramu/config.json`) shares team
 - **Actions** appear in the project menu and run only when you choose them. **Manage actions** reorders and hides them for this host. `heavy: true` makes agents wait for room before running one, as they do for installs and test suites.
 - **Agent** (`preferredProvider`, `preferredModel`) applies to new threads until you pick another. If it isn't available, Ramu asks you to choose.
 - **Workspace** (`defaultCheckoutMode`, `branchPrefix`, `branchNaming`, `branchInstructions`) and **commit** (`commitStyle`, `commitInstructions`) fields override the host's defaults for this project. `defaultCheckoutMode` is `current` (new threads work in the project's own checkout) or `worktree` (each gets its own branch and files); without it, the host's setting applies, which is `current` unless you changed it.
-- **Stack** says how to run, build and test the project. `id` names one of Ramu's stacks; a framework an agent looked up has a `name` instead. New threads in the project read it, so the agent uses these commands without being told. The agent fills this in when it scaffolds a new project. `"quickCheck"` is a cheap check, such as a type check, that Ramu runs after each goal turn that changed files; `"test"` and `"build"` check goals the same way. All three are read only from the default branch. `"database": true` says the project stores data in Postgres.
+- **Stack** says how to run, build and test the project. `id` names one of Ramu's stacks; any other framework has a `name` instead. New threads in the project read it, so the agent uses these commands without being told. Add it yourself or ask an agent to. `"quickCheck"` is a cheap check, such as a type check, that Ramu runs after each goal turn that changed files; `"test"` and `"build"` check goals the same way. All three are read only from the default branch. `"database": true` says the project stores data in Postgres.
 
 ## About
 

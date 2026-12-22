@@ -1,5 +1,6 @@
 // SQLite metadata store (node:sqlite, built into Node and Electron).
 // Source files stay on disk; only projects, tasks, bindings, sessions and UI state live here.
+import { keepStatements } from './preparedStatements'
 import { DatabaseSync } from 'node:sqlite'
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -117,6 +118,15 @@ CREATE TRIGGER IF NOT EXISTS change_review_summary_stale AFTER UPDATE OF data ON
 CREATE TRIGGER IF NOT EXISTS change_review_summary_delete AFTER DELETE ON change_reviews BEGIN
     DELETE FROM change_review_summaries WHERE id = OLD.id;
   END;`
+
+/**
+ * When each thread was last active and which helpers still run. Queries name these indexes with INDEXED BY and repeat
+ * their conditions word for word, since SQLite uses a partial index only then.
+ */
+const LIST_LOOKUPS = `CREATE INDEX IF NOT EXISTS agent_events_activity ON agent_events(session_id, json_extract(event, '$.at'))
+  WHERE json_extract(event, '$.kind') IN ('user', 'result') AND json_extract(event, '$.steered') IS NULL AND json_extract(event, '$.agentId') IS NULL;
+CREATE INDEX IF NOT EXISTS agent_events_running ON agent_events(session_id)
+  WHERE json_extract(event, '$.kind') = 'agent' AND json_extract(event, '$.status') = 'running';`
 
 const MIGRATIONS: Migration[] = [
   // Every kept artifact gets its own folder, a Git repository with its current version as a commit, since threads now
@@ -284,6 +294,8 @@ DELETE FROM app_state WHERE key IN ('ship-runs', 'ship-activity', 'ship-delivery
   (db) => db.exec('DROP TABLE IF EXISTS chat_follow_ups; DROP TABLE IF EXISTS chat_follow_ups_done'),
   // Public holiday lists are no longer fetched, so the saved ones go.
   (db) => db.exec("DELETE FROM app_state WHERE key LIKE 'holidays:%'"),
+  // What every thread list asks of each transcript, looked up instead of read from every message and helper card.
+  (db) => db.exec(LIST_LOOKUPS),
 ]
 
 function dropOldArtifactKinds(db: Db, table: string, column: string): void {
@@ -727,6 +739,8 @@ CREATE INDEX agent_events_kind ON agent_events(session_id, json_extract(event, '
 CREATE INDEX agent_events_message ON agent_events(session_id, json_extract(event, '$.messageId'));
 CREATE INDEX agent_events_tool ON agent_events(session_id, json_extract(event, '$.toolUseId'), json_extract(event, '$.kind'));
 
+${LIST_LOOKUPS}
+
 CREATE TRIGGER session_search_insert AFTER INSERT ON agent_events BEGIN
     INSERT INTO session_search_fts(rowid, session_id, seq, text) SELECT id, session_id, seq, text FROM session_search_messages WHERE id=new.rowid AND text IS NOT NULL;
   END;
@@ -749,6 +763,7 @@ export type Db = DatabaseSync
 
 export function openDb(path: string, migrations: Migration[] = MIGRATIONS): Db {
   const db = openSchema(path, migrations)
+  keepStatements(db)
   keepBodiesApart(db, path)
   return db
 }

@@ -846,10 +846,10 @@ it('drafts by title, merges when the pipeline succeeds, updates fields and retri
         assignee_ids: [3],
       },
     ])
-    await expect(rerunChecks(fake.dir, mrUrl)).resolves.toBe(1)
+    await expect(rerunChecks(fake.dir, mrUrl)).resolves.toMatchObject({ restarted: 1 })
     expect(fake.calls.at(-1)).toEqual(['POST', '/pipelines/55/retry', undefined])
     pipeline = 'success'
-    await expect(rerunChecks(fake.dir, mrUrl)).resolves.toBe(0)
+    await expect(rerunChecks(fake.dir, mrUrl)).resolves.toMatchObject({ restarted: 0, running: 0 })
     expect(fake.calls.at(-1)?.[1]).toBe('/merge_requests/4')
   } finally {
     fake.done()
@@ -1319,5 +1319,29 @@ it('reads the newest merge train removal and its reason from the system notes', 
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
     rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+it('retries the failed job of a pipeline whose other jobs are still going, and leaves a healthy one alone', async () => {
+  let failed = 'failed'
+  const fake = fakeGitlab((method, path) => {
+    if (path === '/merge_requests/4')
+      return new Response(JSON.stringify({ iid: 4, head_pipeline: { id: 55, status: 'running' } }))
+    if (path.startsWith('/pipelines/55/jobs'))
+      return new Response(
+        JSON.stringify([
+          { id: 1, name: 'lint', status: failed },
+          { id: 2, name: 'mac', status: 'running' },
+        ]),
+      )
+    return method === 'POST' ? new Response('{}') : undefined
+  })
+  try {
+    await expect(rerunChecks(fake.dir, mrUrl)).resolves.toMatchObject({ restarted: 1, later: [] })
+    expect(fake.calls.at(-1)?.slice(0, 2)).toEqual(['POST', '/pipelines/55/retry'])
+    failed = 'success'
+    await expect(rerunChecks(fake.dir, mrUrl)).resolves.toMatchObject({ restarted: 0, running: 1 })
+  } finally {
+    fake.done()
   }
 })

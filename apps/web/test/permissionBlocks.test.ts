@@ -1,3 +1,4 @@
+import { rowText } from './rowText'
 import { createElement, type ComponentProps } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
@@ -52,7 +53,7 @@ describe('permission request visibility', () => {
       const markup = renderToStaticMarkup(
         createElement(PermissionRequestCard, { event, sessionId: 's-1', pending: false, outcome }),
       )
-      expect(markup).toContain(`${label} · `)
+      expect(rowText(markup)).toMatch(new RegExp(`^${label} · `))
       expect(markup).not.toContain('Allow once')
       expect(markup).not.toContain('Deny<')
       expect(markup).not.toContain('role="alert"')
@@ -61,7 +62,7 @@ describe('permission request visibility', () => {
     const raced = renderToStaticMarkup(
       createElement(PermissionRequestCard, { event, sessionId: 's-1', pending: true, outcome: 'expired' }),
     )
-    expect(raced).toContain('Expired · ')
+    expect(rowText(raced)).toMatch(/^Expired · /)
     expect(raced).not.toContain('Allow once')
   })
 
@@ -169,13 +170,13 @@ describe('permission request visibility', () => {
         outcome: 'allowed',
       }),
     )
-    expect(approvedMarkup).toContain('Allowed · git status')
+    expect(rowText(approvedMarkup)).toContain('Allowed · git status')
     expect(approvedMarkup).not.toContain('Allow once')
     // An approval saved for the project says so and can be forgotten.
     const savedMarkup = renderToStaticMarkup(
       createElement(PermissionRequestCard, { event, sessionId: 's-1', pending: false, outcome: 'allowed-project' }),
     )
-    expect(savedMarkup).toContain('Allowed for this project · git status')
+    expect(rowText(savedMarkup)).toContain('Allowed for this project · git status')
     expect(savedMarkup).toContain('Forget')
 
     const pendingMarkup = renderToStaticMarkup(
@@ -220,8 +221,10 @@ describe('permission request visibility', () => {
     ).not.toContain('Always in this thread')
     // Allowed for the rest of the thread says so once answered.
     expect(
-      renderToStaticMarkup(
-        createElement(PermissionRequestCard, { event, sessionId: 's-1', pending: false, outcome: 'allowed-thread' }),
+      rowText(
+        renderToStaticMarkup(
+          createElement(PermissionRequestCard, { event, sessionId: 's-1', pending: false, outcome: 'allowed-thread' }),
+        ),
       ),
     ).toContain('Allowed in this thread · git status')
 
@@ -264,7 +267,7 @@ describe('permission request visibility', () => {
         outcome: 'denied',
       }),
     )
-    expect(deniedMarkup).toContain('Denied · git status')
+    expect(rowText(deniedMarkup)).toContain('Denied · git status')
     expect(deniedMarkup).not.toContain('>Allow<')
   })
 
@@ -303,7 +306,7 @@ describe('permission request visibility', () => {
     const done = renderToStaticMarkup(
       createElement(PermissionRequestCard, { event, sessionId: 's-1', pending: false, outcome: 'allowed' }),
     )
-    expect(done).toContain('Allowed · Start a thread in {0}: Add thread_board tool for agents')
+    expect(rowText(done)).toContain('Allowed · Start a thread in {0}: Add thread_board tool for agents')
   })
 })
 

@@ -111,6 +111,19 @@ describe('merge when checks pass without the service’s auto merge', () => {
     expect(waits.current(url)).toMatchObject({ state: 'failed', retry: true, note: { values: { '0': 'CI' } } })
   })
 
+  it('keeps waiting through a re-run of the failed checks, then merges', async () => {
+    let rerunning = true
+    waits.rerunning = () => rerunning
+    pr = { ...pr, checks: [check('failure')] }
+    expect(await waits.act(place, url, ask)).toMatchObject({ state: 'waiting', note: { text: MERGE_WAIT.checks } })
+    await later()
+    expect(waits.current(url)?.state).toBe('waiting')
+    rerunning = false
+    pr = { ...pr, checks: [check('success')] }
+    await later()
+    expect(merges()).toHaveLength(1)
+  })
+
   it('keeps waiting while branch protection blocks it', async () => {
     pr = { ...pr, checks: [check('success')] }
     options = { ...options, blockers: ['Branch protection is blocking it. Required reviews or checks are missing.'] }

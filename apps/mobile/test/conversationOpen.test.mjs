@@ -49,14 +49,11 @@ test('a thread the phone does not hold is loading until its host has listed its 
   assert.equal(missingThread(undefined, undefined), 'missing')
 })
 
-/** The state view, drawn with stand-ins for the native modules: its tree is plain to read. */
-function conversationState() {
-  const code = ts.transpileModule(
-    readFileSync(new URL('../src/components/ConversationState.tsx', import.meta.url), 'utf8'),
-    {
-      compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
-    },
-  ).outputText
+/** A component, drawn with stand-ins for the native modules: its tree is plain to read. */
+function component(name, more = {}) {
+  const code = ts.transpileModule(readFileSync(new URL(`../src/components/${name}.tsx`, import.meta.url), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
+  }).outputText
   const named = new Proxy({}, { get: (_, key) => String(key) })
   const mocks = {
     'react-native': { View: 'View' },
@@ -75,6 +72,7 @@ function conversationState() {
       space: { s: 8, m: 12, l: 16, xl: 24 },
     },
     './ui': { Button: 'Button', T: 'T' },
+    ...more,
   }
   const module = { exports: {} }
   runInNewContext(code, {
@@ -100,7 +98,7 @@ const find = (node, type) =>
       : [...(node.type === type ? [node] : []), ...find(node.props?.children, type)]
 
 test('the state view says the same as the desktop for each state, with Retry only after a failure', () => {
-  const { ConversationLoading, ConversationState } = conversationState()
+  const { ConversationLoading, ConversationState } = component('ConversationState')
   assert.equal(ConversationState({ state: 'ready', hostName: 'Studio' }), null)
   assert.equal(ConversationState({ state: 'loading', hostName: 'Studio' }).type.name, 'ConversationLoading')
   const loading = ConversationLoading()
@@ -117,4 +115,24 @@ test('the state view says the same as the desktop for each state, with Retry onl
   assert.match(textOf(away), /This conversation opens by itself once the host is back\./)
   assert.equal(find(away, 'Button').length, 0)
   assert.match(textOf(ConversationState({ state: 'empty', hostName: 'Studio' })), /No messages yet/)
+})
+
+test('a thread an agent is starting shows that thread’s message and how the start goes, not an empty thread', () => {
+  const { StartingBrief } = component('StartingThread', {
+    react: { useState: (value) => [value, () => {}], useEffect() {}, useCallback: (call) => call },
+    '../runtime/store': {},
+    './Transcript': { IncomingRow: 'IncomingRow', UserBubble: 'UserBubble' },
+    '@ramu/shared/chat/messageSender': { messageSender: (from) => ({ kind: from ? 'thread' : 'person' }) },
+  })
+  const from = { kind: 'thread-message', title: 'Orders', detail: 'Show the ETA' }
+  const draw = (start) =>
+    StartingBrief({ start: { prompt: 'Show the ETA', at: 1, ...start }, chat: { computerId: 'h' }, onRetry() {} })
+  const agents = draw({ from, state: 'setting-up' })
+  assert.equal(find(agents, 'IncomingRow')[0].props.from, from)
+  assert.equal(find(agents, 'UserBubble').length, 0)
+  assert.match(textOf(agents), /Creating worktrees…/)
+  // The person's own, and any start an older host reports.
+  const own = draw({ state: 'starting' })
+  assert.equal(find(own, 'UserBubble')[0].props.text, 'Show the ETA')
+  assert.match(textOf(own), /Starting the agent…/)
 })

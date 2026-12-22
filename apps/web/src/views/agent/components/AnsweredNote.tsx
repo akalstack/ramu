@@ -47,8 +47,7 @@ function showQuestion(requestId: string) {
   const card = document.querySelector<HTMLElement>(`[data-question-request="${CSS.escape(requestId)}"]`)
   if (!card) return
   // A settled question is one closed line; open it so the answers it leads to are in view.
-  if (card.classList.contains('resolved-request') && !card.hasAttribute('data-open'))
-    card.querySelector<HTMLElement>('[data-slot="collapsible-trigger"]')?.click()
+  card.querySelector<HTMLElement>('[data-slot="collapsible-trigger"][aria-expanded="false"]')?.click()
   card.scrollIntoView({ block: 'center', behavior: scrollMotion() })
   card.animate([{ boxShadow: '0 0 0 2px var(--primary)' }, { boxShadow: '0 0 0 2px transparent' }], {
     duration: 1400,

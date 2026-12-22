@@ -1,4 +1,4 @@
-// IDs and host requirements retained for projects created by older releases. New projects choose a stack in their agent thread.
+// The stack IDs a project's ramu.json may name, with what each needs on the host.
 
 export const STACK_IDS = [
   'static',
@@ -26,7 +26,7 @@ export type StackId = (typeof STACK_IDS)[number]
 /** A new project's folder name: letters, digits, dots, dashes and underscores, starting with a letter or digit. */
 export const PROJECT_NAME = /^[A-Za-z0-9][\w.-]{0,99}$/
 
-/** Metadata retained to read existing project configs and deploy behavior. New projects choose their own stack. */
+/** What Ramu knows about a stack named in a project's ramu.json. */
 export interface Stack {
   id: StackId
   name: string

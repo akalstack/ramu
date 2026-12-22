@@ -161,7 +161,7 @@ export function ChooseAnother({ computerId, chats }: { computerId: string; chats
   if (!mayWrite(store, computerId) || (!chats.length && !picked)) return null
   return (
     <>
-      <Button kind="link" size="sm" title={say('Choose another…')} onPress={() => setPicked(chats)} />
+      <Button kind="link" size="sm" title={say('Switch model…')} onPress={() => setPicked(chats)} />
       <BulkModelSheet
         target={picked ? { kind: 'selection', chats: picked } : null}
         open={!!picked}

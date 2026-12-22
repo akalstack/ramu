@@ -111,6 +111,16 @@ export class CommandQueue {
     return app ? this.appLimit() : this.limit()
   }
 
+  /** How many run and may run, as those waiting were last told. */
+  private announced = ''
+  private figures(): string {
+    return [false, true].map((app) => `${this.runningOf(app)}/${this.limitOf(app)}`).join(' ')
+  }
+  private announce(): void {
+    this.announced = this.figures()
+    this.changed()
+  }
+
   private runningOf(app: boolean): number {
     let count = 0
     for (const slot of this.running.values()) if (slot.app === app) count += 1
@@ -185,7 +195,7 @@ export class CommandQueue {
       const abort = () => {
         if (!this.line.some((entry) => entry.id === id)) return
         this.line = this.line.filter((entry) => entry.id !== id)
-        this.changed()
+        this.announce()
         reject(new Error('Stopped waiting for room.'))
       }
       const thread = chat ? this.line.findIndex((entry) => !entry.chat) : -1
@@ -206,7 +216,7 @@ export class CommandQueue {
         },
       })
       signal?.addEventListener('abort', abort, { once: true })
-      this.changed()
+      this.announce()
     })
   }
 
@@ -322,7 +332,7 @@ export class CommandQueue {
     if (freed) {
       this.pump()
       this.onSlotFreed?.()
-    } else if (dropped.length) this.changed()
+    } else if (dropped.length) this.announce()
   }
 
   /** **Start now**: every heavy command of the thread waiting for room runs at once. */
@@ -344,7 +354,7 @@ export class CommandQueue {
       })
     const chosenIds = new Set(chosen.map((entry) => entry.id))
     this.line = this.line.filter((entry) => !chosenIds.has(entry.id))
-    this.changed()
+    this.announce()
     for (const entry of chosen) entry.admit('start-now', now - entry.since)
     return true
   }
@@ -374,8 +384,8 @@ export class CommandQueue {
     }
     const admittedIds = new Set(admitted.map((item) => item.entry.id))
     this.line = this.line.filter((entry) => !admittedIds.has(entry.id))
-    // Those still waiting show how many run now, so they hear of each change too.
-    if (admitted.length || this.line.length) this.changed()
+    // Those still waiting show how many run now, so they hear of each change too, but not of a check that moved nothing.
+    if (admitted.length || (this.line.length && this.figures() !== this.announced)) this.announce()
     for (const { entry, waitedMs } of admitted) entry.admit('room', waitedMs)
   }
 

@@ -21,7 +21,7 @@ import type { ChatBlock } from '@ramu/shared/chat/chatFolding'
 import { threadKey, type RowNews } from '@ramu/shared/chat/reportPlaces'
 import { threadRowPullRequests, threadRowView } from '@ramu/shared/chat/threadRowView'
 import type { ThreadQuestionEvent } from '@ramu/shared/chat/threadQuestions'
-import { IncomingMessage, isLongMessage } from '../../../chat/IncomingMessage'
+import { IncomingMessage } from '../../../chat/IncomingMessage'
 import { continuedFrom } from '@ramu/shared/continuation'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import {
@@ -71,10 +71,11 @@ import { useAccountLabel } from '../../../settings/accountNames'
 import { errorText } from '../../../lib/errors'
 import { ICON_BUTTON_CLASS } from '../styles'
 import { Menu } from '../../../Menu'
-import { reportsHere } from '@ramu/shared/workspace/followTargets'
+import { mayReportMore, reportsHere } from '@ramu/shared/workspace/followTargets'
 import { parentThreadId } from '@ramu/shared/workThreads'
 import { stopReporting } from '../../../workspace/stopReporting'
-import { CardLine, CardTime } from '../../../chat/TranscriptCard'
+import { CardLine } from '../../../chat/CardLine'
+import { CardTime } from '../../../chat/CardTime'
 import { LineStats } from '../../../git/LineStats'
 import { formatKeys, REVIEW_KEYS, useShortcutOverrides } from '../../../shortcutOverrides'
 import { useThreadChanges } from '../reviewChanges'
@@ -323,7 +324,12 @@ export function ThreadRow({
   const mergeable = viewOnly ? [] : prs.filter((pr) => pr.merge)
   const mergingPr = prs.find((pr) => pr.url === merging)
   const createRepo = task && report && !viewOnly && live ? pullRequestRepo(live.lifecycle) : null
-  const reporting = !!task && !viewOnly && (report ? reportsHere(task, here) : !!parentThreadId(task))
+  const reporting =
+    !!task &&
+    !!live &&
+    !viewOnly &&
+    mayReportMore(task, live.lifecycle) &&
+    (report ? reportsHere(task, here) : !!parentThreadId(task))
   const reason = words.reason ?? thread?.error
   const open = task ? () => ws.openTask(task.id) : undefined
   return (
@@ -792,7 +798,6 @@ function MessageFrom({ from, at }: { from: Exclude<MessageOrigin, { kind: 'ramu'
   )
   const sender = messageSender(from)
   const label = senderLabel(sender as Exclude<typeof sender, { kind: 'person' }>, t)
-  const detail = from.detail ?? ''
   return (
     <IncomingMessage
       label={label}
@@ -827,14 +832,7 @@ function MessageFrom({ from, at }: { from: Exclude<MessageOrigin, { kind: 'ramu'
             : undefined
       }
       at={at}
-      body={
-        detail ? (
-          <MarkdownText density="compact" className="msg assistant text-foreground">
-            {detail}
-          </MarkdownText>
-        ) : undefined
-      }
-      more={isLongMessage(detail) ? 'long' : undefined}
+      text={from.detail ?? ''}
       data-message-from=""
       data-incoming-kind={from.kind === 'channel-message' ? 'channel' : 'thread'}
     />

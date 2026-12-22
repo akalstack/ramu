@@ -1,5 +1,4 @@
 import { pullRequestHolds, type PullRequestRead } from '@ramu/shared/threadCleanup'
-import { PROJECT_CONFIG_SCHEMA_URL } from '@ramu/shared/projectConfig'
 import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
 import { bulkModelChoiceFromSettings, mergeBulkModelChoice } from '@ramu/shared/chat/bulkModelChange'
 import { reportKind } from '@ramu/shared/chat/threadReports'
@@ -53,6 +52,7 @@ import {
   type MessageOrigin,
   type ProviderSwitch,
   type ParkedThread,
+  type PendingThreadStart,
   type ThreadReportOrigin,
   type Project,
   type RepositoryBinding,
@@ -390,7 +390,6 @@ const THREAD_MOVES = 'thread-moves'
 interface ThreadMove {
   projectId: string
   brief: string
-  goal: string
 }
 
 interface LinkRow {
@@ -1416,7 +1415,24 @@ export class ThreadService {
     this.changed()
   }
 
-  private async launch(
+  private async launch(taskId: string, start: RoomStart): Promise<AgentSessionInfo> {
+    // Shown as starting from here, so a thread that waited never reads as empty between its wait and its agent.
+    this.opening.set(taskId, {
+      prompt: String(start.args[1]),
+      ...(start.args[5] ? { from: start.args[5] as MessageOrigin } : {}),
+      settings: start.args[2] as AgentSettings,
+      state: 'starting',
+      at: this.workspace.getTask(taskId).createdAt,
+    })
+    this.changed()
+    try {
+      return await this.startAgent(taskId, start)
+    } finally {
+      this.opening.delete(taskId)
+    }
+  }
+
+  private async startAgent(
     taskId: string,
     { args, goal, after, followers, messages }: RoomStart,
   ): Promise<AgentSessionInfo> {
@@ -1467,6 +1483,14 @@ export class ThreadService {
           ? { kind: 'thread', taskId: start.after.taskId, title: this.lookupTitle(start.after.taskId) }
           : { kind: 'room', ...(position ? { position } : {}) },
     }
+  }
+
+  /** Threads being set up and started here, from their creation until their agent runs or their start fails or waits. */
+  private readonly opening = new Map<string, PendingThreadStart>()
+
+  /** The start of a thread an agent (or Ramu) started, while its worktree is made and its agent starts. */
+  pendingStart(taskId: string): PendingThreadStart | null {
+    return this.opening.get(taskId) ?? null
   }
 
   private updateParked(taskId: string, change: (start: RoomStart) => RoomStart): ParkedThread {
@@ -2112,9 +2136,8 @@ export class ThreadService {
       server.registerTool(
         'project_create',
         {
-          description: `Create and register a new project folder when the person asks to build something that needs its own project. It creates an empty folder and Git repository; you scaffold and configure the project from the person's brief in the thread that continues there. Ask only questions you cannot infer. Outside Full access the person approves the folder and location on a card: the call returns pending at once and their answer arrives as a message with the result; if they decline, do not retry.
-Choose a language and framework that fit the brief and are actively maintained. If the person gives no preference, look up current popularity and maintenance before choosing. Before scaffolding, look up the framework's official setup instructions and current latest stable version; use no beta, release candidate, or nightly. Run its official generator, then write ramu.json (with "$schema": "${PROJECT_CONFIG_SCHEMA_URL}") with working dev, build, test, and quickCheck commands, initialize/finish Git as needed, and verify the commands you record. Do not rely on the old stack catalog or assumed version numbers.
-With continue (the default), a thread with no project moves into this project when the turn ends, but a chat stays a chat: the project is only registered and you offer to start a thread in it; from another project, a linked thread starts there with the brief. In either case, tell the person and end your turn. If they asked to put it live, include that in the brief.`,
+          description: `Create an empty project, a folder with its own Git repository, when the person asks to build something that needs one. Outside Full access the person approves the folder and location on a card: the call returns pending at once and their answer arrives as a message with the result; if they decline, do not retry.
+With continue (the default), a thread with no project moves into this project when the turn ends, but a chat stays a chat: the project is only registered and you offer to start a thread in it; from another project, a linked thread starts there with the brief. In either case, tell the person and end your turn.`,
           inputSchema: {
             name: z.string().regex(PROJECT_NAME).describe('Folder and project name, such as barbershop-booking.'),
             brief: z
@@ -2122,7 +2145,7 @@ With continue (the default), a thread with no project moves into this project wh
               .min(1)
               .max(20_000)
               .describe(
-                'What to build, as a complete brief: the person’s answers, pages, data, and how to tell it is done.',
+                'The person’s request, complete enough to continue from: their words, their answers and anything they attached or asked for.',
               ),
             continue: z.boolean().optional(),
             parent: PARENT_FOLDER,
@@ -4439,7 +4462,7 @@ With continue (the default), a thread with no project moves into this project wh
     }
   }
 
-  /** Creates a project folder; the continuing agent chooses and scaffolds its stack from the complete prompt. */
+  /** Creates an empty project and continues the person's request there. */
   private async createProject(
     sessionId: string,
     input: {
@@ -4458,7 +4481,7 @@ With continue (the default), a thread with no project moves into this project wh
     const asked = await this.askLater(
       sessionId,
       `creating the project ${input.name}`,
-      `Create the empty folder ${input.name} and add it as a project. The agent will scaffold it from the brief.`,
+      `Create the empty folder ${input.name} with a Git repository and add it as a project.`,
       { projectLocation: location },
       {
         tool: 'project_create',
@@ -4485,31 +4508,23 @@ With continue (the default), a thread with no project moves into this project wh
     const usual = this.workspace.newProjectParent()
     // The usual place may be a ~/Projects that does not exist yet; it is made only now that the project is wanted.
     const parent = location.parent === usual ? this.workspace.newProjectParent(true) : location.parent
-    const folder = await createProjectFolder(
+    const path = await createProjectFolder(
       { parent, name: input.name },
       {
         create: async (at, name) => (await this.invoke('folders.create', [at, name])) as string,
       },
     )
-    const { project } = (await this.invoke('folders.addProject', [folder.path])) as {
+    const { project } = (await this.invoke('folders.addProject', [path])) as {
       project: { id: string; name: string }
     }
     const created = {
       projectId: project.id,
       name: project.name,
-      path: folder.path,
-      stack: null,
-      ran: [],
+      path,
     }
     if (input.continue === false)
       return { ...created, next: `Start work there with thread_start and project "${project.name}".` }
-    const brief = [
-      input.brief.trim(),
-      `This is a new, empty project folder created for this brief. Choose a fitting, actively maintained stack; when none is named, look up current popularity and maintenance. Look up the official setup instructions and latest stable release before scaffolding (no beta, release candidate, or nightly). Scaffold the project, write ramu.json (with "$schema": "${PROJECT_CONFIG_SCHEMA_URL}") with working dev, build, test, and quickCheck commands, verify those commands, and commit the result.`,
-    ]
-      .filter(Boolean)
-      .join('\n\n')
-    const goal = clipText(input.brief.trim(), 8000)
+    const brief = input.brief.trim()
     const callerTask = this.workspace.getTask(caller.taskId)
     if (isConversationThread(this.db, caller.taskId))
       return {
@@ -4518,11 +4533,11 @@ With continue (the default), a thread with no project moves into this project wh
       }
     if (callerTask.projectId === NO_PROJECT) {
       // The tool runs inside this thread's turn, so the thread moves once the turn has ended (see moveThreads).
-      this.saveMove(sessionId, { projectId: project.id, brief, goal })
+      this.saveMove(sessionId, { projectId: project.id, brief })
       return {
         ...created,
         thread: { threadId: callerTask.id, movesHere: true },
-        next: 'When this turn ends, this thread moves into the new project and continues there with the brief and a goal. Tell the person in one line, then end your turn.',
+        next: 'When this turn ends, this thread moves into the new project and continues there with the brief. Tell the person in one line, then end your turn.',
       }
     }
     const [started] = await this.start(
@@ -4536,16 +4551,6 @@ With continue (the default), a thread with no project moves into this project wh
     )
     if (!started || started.error)
       return { ...created, thread: started, next: 'The project exists; start a thread there with thread_start.' }
-    const target = this.db
-      .prepare('SELECT target_session_id FROM thread_links WHERE target_task_id = ?')
-      .get(started.taskId) as { target_session_id: string | null } | undefined
-    // The agent fills in the stack's commands in ramu.json while scaffolding; there is no check command yet.
-    if (target?.target_session_id)
-      try {
-        this.agents.setGoal(target.target_session_id, goal, true)
-      } catch {
-        // A thread whose goal could not be set still works on the brief.
-      }
     return {
       ...created,
       thread: { threadId: started.taskId, ...started },
@@ -4601,11 +4606,6 @@ With continue (the default), a thread with no project moves into this project wh
     this.workspace.moveTaskToProject(session.taskId, project.id)
     this.changed()
     if (session.state !== 'idle') return
-    try {
-      this.agents.setGoal(session.id, move.goal, true)
-    } catch {
-      // A thread whose goal could not be set still works on the brief.
-    }
     const earlier = (() => {
       try {
         return readdirSync(before).length
@@ -6003,6 +6003,17 @@ With continue (the default), a thread with no project moves into this project wh
         )
       // Before its agent starts, which reads what kind of thread it works in.
       if (entry.chat) markInAppChat(this.db, task.id, 'Chat')
+      const from = this.startedBy(options, entry.prompt)
+      // Opened while its worktree is made, it shows its first message and how the start goes, not an empty thread.
+      this.opening.set(task.id, {
+        prompt: entry.prompt,
+        ...(from ? { from } : {}),
+        settings: entry.settings ?? options.settings,
+        state: 'setting-up',
+        at: task.createdAt,
+      })
+      this.changed()
+      let prepared: RoomStart | null = null
       try {
         // A title the agent or the person chose is the thread's name; only untitled threads get a generated one.
         if (entry.title?.trim()) await this.invoke('tasks.rename', [task.id, title])
@@ -6020,7 +6031,6 @@ With continue (the default), a thread with no project moves into this project wh
         const goal = entry.readOnly ? undefined : entry.goal?.trim()
         const givenGoal = goal && this.agents.goalPreferences().mode !== 'manual' ? `\n\n${GIVEN_GOAL}` : ''
         const brief = briefOf(entry.prompt, options.context, carried) + givenGoal
-        const from = this.startedBy(options, entry.prompt)
         const start: RoomStart = {
           args: [
             task.id,
@@ -6040,6 +6050,7 @@ With continue (the default), a thread with no project moves into this project wh
           ...(options.requested ? { requested: true as const } : {}),
           order: lineOrder(),
         }
+        prepared = start
         if (options.held) {
           this.workspace.setAppState(`${ROOM_START}${task.id}`, { ...start, approval: true })
           started.push({
@@ -6087,8 +6098,11 @@ With continue (the default), a thread with no project moves into this project wh
         await this.launch(task.id, start)
         started.push({ taskId: task.id, title, projectName: entry.projectName, ...routed(entry, options.settings) })
       } catch (error) {
+        // Its first message stays with why it did not start, for the person to start it again.
+        if (prepared) this.keepFailed(task.id, prepared, error)
         started.push({ taskId: task.id, title, projectName: entry.projectName, error: messageOf(error) })
       } finally {
+        this.opening.delete(task.id)
         // A start that did not take the fork (it failed or queued) must not leave it for a later one.
         if (entry.fork) this.agents.forkOnStart(task.id, null)
       }

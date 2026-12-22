@@ -175,7 +175,7 @@ for (const [name, task] of Object.entries(cases))
     })
 
 it('orders a thread’s menu by use, with Copy and Continue folded once they hold three', () => {
-  expect(words(read(title(cases['a fork']!)))).toEqual([
+  expect(words(read(title({ ...cases['a fork']!, status: 'running' })))).toEqual([
     'Rename…',
     'Rename workspace…',
     'Pin',
@@ -197,6 +197,7 @@ it('orders a thread’s menu by use, with Copy and Continue folded once they hol
     '—',
     'Mark done',
     'Archive',
+    'Stop thread',
     '—',
     'Delete… danger',
   ])

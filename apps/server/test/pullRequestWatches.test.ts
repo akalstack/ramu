@@ -1002,6 +1002,59 @@ describe('fixing checks until green', () => {
   })
 })
 
+describe('what a waiting pull request costs', () => {
+  beforeEach(async () => {
+    pr.checks = [{ name: 'Build', state: 'pending', url: null }]
+    pr.updatedAt = 1_000
+    await service.watch('/repo', 'repo', pr.url, 'session')
+  })
+  const minutes = async (count: number) => {
+    for (let n = 0; n < count; n += 1) {
+      vi.advanceTimersByTime(60_000)
+      await service.tick()
+    }
+  }
+  it('reads review threads and the merge queue again once the pull request changed, else only now and then', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.mocked(reviewThreads).mockClear()
+      vi.mocked(pullRequestStatus).mockClear()
+      await minutes(4)
+      // Checks are still read every minute.
+      expect(pullRequestStatus).toHaveBeenCalledTimes(4)
+      expect(reviewThreads).toHaveBeenCalledTimes(1)
+      expect(mergeQueueRemoval).toHaveBeenCalledTimes(2)
+      pr.updatedAt = 2_000
+      threads = [thread('t', [comment('c', 'reviewer')])]
+      await minutes(1)
+      expect(reviewThreads).toHaveBeenCalledTimes(2)
+      expect(enqueue).toHaveBeenCalledTimes(1)
+      await minutes(5)
+      expect(reviewThreads).toHaveBeenCalledTimes(3)
+      await service.pollNow()
+      expect(reviewThreads).toHaveBeenCalledTimes(4)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it('keeps no failed read, and reads every time where the service does not say when it changed', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      vi.mocked(reviewThreads).mockReset().mockRejectedValueOnce(new Error('No network')).mockResolvedValue([])
+      await minutes(2)
+      expect(reviewThreads).toHaveBeenCalledTimes(2)
+      expect(log.mock.calls).toEqual([[`Pull request watch: ${pr.url} No network`]])
+      delete pr.updatedAt
+      await minutes(3)
+      expect(reviewThreads).toHaveBeenCalledTimes(5)
+    } finally {
+      log.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('switches and scale of the watch', () => {
   beforeEach(() => {
     pr.checks = []
