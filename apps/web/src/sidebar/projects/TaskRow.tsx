@@ -1,6 +1,6 @@
 import { cn } from 'cn'
 import { pullRequestStageDetail } from '@ramu/shared/pullRequests'
-import { taskPullRequestState } from '@ramu/shared/pullRequestState'
+import { pullRequestChecksChip, taskPullRequestState } from '@ramu/shared/pullRequestState'
 import { TONE_TEXT } from '@/components/tone'
 import {
   derivedBranch,
@@ -60,7 +60,7 @@ import { rowWaits } from './WaitedThreads'
 import type { WaitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
 import type { StartedCountPart } from '@ramu/shared/chat/startedThreads'
 import { AgentStack } from './AgentStack'
-import { PullRequestIcon } from '../../git/PullRequestIcon'
+import { ChecksChip, PullRequestIcon } from '../../git/PullRequestIcon'
 import { runThreadAction } from '../../workspace/threadActions'
 import { useThreadMenu } from '../../workspace/threadMenu'
 import { type ThreadPatch } from '@ramu/shared/chat/pendingChanges'
@@ -581,6 +581,7 @@ export function TaskRow({
     inChats,
   })
   const fact = threadRowFact({ pullRequest: task.pullRequest, branch, title: task.title })
+  const hasChecksChip = !!pullRequestChecksChip(fact?.kind === 'pull-request' ? fact.pullRequest : null)
   const placeText = [chip, placeHost].filter(Boolean).join(' · ')
   // A chat's place is its host: its mark sits where a thread's project icon does.
   const HostIcon = HOST_SHAPES[hostShape(undefined, hostName ?? '')]
@@ -649,7 +650,7 @@ export function TaskRow({
     </TaskEnd>
   )
   const wideContent = (
-    <TaskEnd task={task} unread={unread} done={done} timeOnly>
+    <TaskEnd task={task} unread={unread} done={done} timeOnly hidePullRequestState={hasChecksChip}>
       {/* Two lines on every row, as the phone's list reads, so the list keeps one rhythm. The first: the title, then the
           glyph and time (TaskEnd's), whose time the actions replace on hover and focus. The second: its project, then
           one fact (its pull request, else its branch), with its state word and small marks at the end; a chat, which
@@ -690,10 +691,11 @@ export function TaskRow({
                 title={pullLabel!}
                 aria-label={pullLabel!}
               >
-                {!leadsWithPullRequest && pullIcon}
+                {(hasChecksChip || !leadsWithPullRequest) && pullIcon}
                 <span className="flex-none tabular-nums" aria-hidden="true">
                   #{fact.pullRequest.number}
                 </span>
+                <ChecksChip pr={fact.pullRequest} />
                 <OtherPullRequests count={fact.pullRequest.otherCount} />
               </span>
             ) : fact?.kind === 'branch' ? (

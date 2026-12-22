@@ -31,8 +31,8 @@ import { timeAgo } from '../Menu'
 import { readinessLine, readinessTone } from './mcpReadinessView'
 import { AccountIdentityPicker } from './AccountIdentity'
 
-/** `name` is what is shown (the label with the sign-in email, or just one of them); `label` is only a label the person gave. */
-export type LoginRow = { id: string; name: string; label?: string; enabled?: boolean }
+/** `name` is what is shown (the custom label with the sign-in email, or the default name); `defaultName` is the fallback; `label` is only a label the person gave. */
+export type LoginRow = { id: string; name: string; defaultName?: string; label?: string; enabled?: boolean }
 
 export function ProviderLoginRow({
   provider,
@@ -93,7 +93,9 @@ export function ProviderLoginRow({
   const off = row.enabled === false
   // The sign-in detail may be the login's email, masked with the names while they are hidden.
   const namesShown = useAccountNamesShown('accounts')
-  const detail = state?.detail && !namesShown ? maskEmailsIn(state.detail) : state?.detail
+  const rawDetail = state?.detail || state?.email
+  const detail = rawDetail && !namesShown ? maskEmailsIn(rawDetail) : rawDetail
+  const showDetail = detail && detail !== row.name && !row.name.endsWith(` · ${detail}`) && provider !== 'opencode'
   const statusLine =
     phase === 'signing'
       ? t('Signing in…')
@@ -106,12 +108,15 @@ export function ProviderLoginRow({
           : state.signedIn
             ? state.apiKey
               ? `${t('Signed in')} · ${t('API key')}`
-              : `${t('Signed in')}${detail && detail !== row.name && provider !== 'opencode' ? ` · ${detail}` : ''}${state.plan ? ` · ${planName(state.plan)}` : ''}`
+              : `${t('Signed in')}${showDetail ? ` · ${detail}` : ''}${state.plan ? ` · ${planName(state.plan)}` : ''}`
             : // Why it is signed out, when the provider says (an expired or rejected key).
               t(state.detail ?? 'Not signed in')
+  const renameStart = row.label ?? row.defaultName ?? ''
   const finishRename = (value: string) => {
     setRenaming(false)
-    if (value.trim() !== (row.label ?? '')) onRename(value.trim())
+    const next = value.trim()
+    if (!row.label && next === row.defaultName) return
+    if (next !== (row.label ?? '')) onRename(next)
   }
   return (
     <li
@@ -138,17 +143,17 @@ export function ProviderLoginRow({
           <Input
             autoFocus
             aria-label={t('Account name (shown when account is hidden)')}
-            placeholder={t('Name shown when account is hidden')}
+            placeholder={row.defaultName ?? t('Name shown when account is hidden')}
             title={t(
               'Only how Ramu shows this account; its sign-in stays the same. Leave it empty to use the default name.',
             )}
-            defaultValue={row.label ?? ''}
+            defaultValue={renameStart}
             maxLength={ACCOUNT_NAME_MAX}
             onBlur={(event) => finishRename(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter') event.currentTarget.blur()
               if (event.key === 'Escape') {
-                event.currentTarget.value = row.label ?? ''
+                event.currentTarget.value = renameStart
                 event.currentTarget.blur()
               }
             }}

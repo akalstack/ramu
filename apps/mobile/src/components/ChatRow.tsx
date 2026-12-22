@@ -41,7 +41,7 @@ import { sameThread } from '../runtime/shareRows'
 import { useMinute } from '../runtime/useMinute'
 import { threadSelection, useThreadSelection } from '../runtime/threadSelection'
 import { pullRequestStageDetail } from '@ramu/shared/pullRequests'
-import { taskPullRequestState } from '@ramu/shared/pullRequestState'
+import { pullRequestChecksChip, taskPullRequestState } from '@ramu/shared/pullRequestState'
 import {
   rowEmphasis,
   rowStateWord,
@@ -54,7 +54,7 @@ import {
 } from '@ramu/shared/chat/threadRowFact'
 import { NO_PROJECT } from '@ramu/shared/types'
 import { hostShape } from '@ramu/shared/deviceOs'
-import { PullRequestGlyph } from './PullRequestParts'
+import { ChecksChip, PullRequestGlyph } from './PullRequestParts'
 import { ProjectIcon } from './ProjectIcon'
 import { useOpenThread, useThreadPicker } from './paneContext'
 import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
@@ -267,6 +267,7 @@ export const ChatRow = memo(function ChatRow({
   // says more than the title.
   const fact = threadRowFact({ pullRequest: chat.pullRequest, branch: chat.branch, title: chat.title })
   const pr = chat.pullRequest ?? null
+  const hasChecksChip = !!pullRequestChecksChip(fact?.kind === 'pull-request' ? fact.pullRequest : null)
   // Where its pull request stands is the glyph's colour, with the words for VoiceOver.
   const prLabel = pr
     ? say('Pull request #{0}: {1}', { 0: pr.number, 1: pullRequestStageDetail(pr, say) }) +
@@ -373,7 +374,10 @@ export const ChatRow = memo(function ChatRow({
   const GlyphIcon = rowState === 'needs-you' ? CircleHelp : pullState ? GitPullRequest : Check
   const statusMark = chat.pending ? (
     <Clock size={13} color={c.text2} />
-  ) : rowState === 'running' || rowState === 'failed' || rowState === 'held' || rowState === 'waiting-threads' ? (
+  ) : hasChecksChip && pullState ? null : rowState === 'running' ||
+    rowState === 'failed' ||
+    rowState === 'held' ||
+    rowState === 'waiting-threads' ? (
     <StatusGlyph
       status={rowState === 'held' || rowState === 'waiting-threads' ? 'idle' : rowState}
       waiting={rowState === 'waiting-threads'}
@@ -398,15 +402,7 @@ export const ChatRow = memo(function ChatRow({
     >
       <GlyphIcon
         size={14}
-        color={
-          rowState === 'needs-you'
-            ? c.need
-            : rowState === 'checks-failed'
-              ? c.bad
-              : rowState === 'checks-running'
-                ? c.need
-                : c.text2
-        }
+        color={rowState === 'needs-you' ? c.need : rowState === 'checks-failed' ? c.bad : c.text2}
         strokeWidth={rowState === 'done' ? 1.8 : 2}
       />
     </View>
@@ -712,6 +708,7 @@ export const ChatRow = memo(function ChatRow({
                           >
                             {`#${fact.pullRequest.number}`}
                           </T>
+                          <ChecksChip pr={fact.pullRequest} />
                           {fact.pullRequest.otherCount ? (
                             <T size={font.caption} weight="600" tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
                               {`+${fact.pullRequest.otherCount}`}

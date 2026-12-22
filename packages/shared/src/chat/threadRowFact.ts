@@ -142,7 +142,7 @@ export function threadRowState({
   pullRequest,
   done,
 }: {
-  status: { kind: string } | null | undefined
+  status: { kind: string; short?: string } | null | undefined
   waits?: { tone: 'quiet' | 'need' | 'bad' } | null
   pullRequest?: { state: string; stage: string; checks?: string } | null
   /** The thread is marked done. */
@@ -153,7 +153,13 @@ export function threadRowState({
     if (ASKS.has(status.kind)) return 'needs-you'
     if (status.kind === 'failed') return 'failed'
     if (status.kind === 'working' || status.kind === 'goal') return 'running'
-    if (status.kind === 'waiting' || status.kind === 'limit') return 'held'
+    // A thread waiting only on its open pull request's checks defers to the pull request mark/chip below.
+    const waitsOnPrChecks = status.kind === 'waiting' && status.short === 'Waiting for checks'
+    if (
+      (status.kind === 'waiting' || status.kind === 'limit') &&
+      !(waitsOnPrChecks && !done && pullRequest?.state === 'open')
+    )
+      return 'held'
   }
   if (!done && pullRequest?.state === 'open') {
     // Older hosts send no `checks`, only the stage.

@@ -80,7 +80,7 @@ function RowStateGlyph({ task, row }: { task: Task; row: ReturnType<typeof useRo
       : state === 'checks-failed'
         ? ([GitPullRequest, 'text-bad', t('Checks failed')] as const)
         : state === 'checks-running'
-          ? ([GitPullRequest, 'text-warn', t('Checks running')] as const)
+          ? ([GitPullRequest, 'text-muted-foreground', t('Checks running')] as const)
           : ([Check, 'text-muted-foreground opacity-60', t('Done')] as const)
   return (
     <span
@@ -104,6 +104,7 @@ export function TaskEnd({
   unread,
   done,
   timeOnly = false,
+  hidePullRequestState = false,
   word,
   children,
 }: {
@@ -112,6 +113,8 @@ export function TaskEnd({
   done: boolean
   /** The row's own line says what the thread waits for, so the end shows its time rather than saying it twice. */
   timeOnly?: boolean
+  /** The row already shows its pull request checks chip on its own line, so the end skips a second PR mark. */
+  hidePullRequestState?: boolean
   /** A word that takes the age's place, on a one-line row with no other room to say it. */
   word?: ReactNode
   /**
@@ -123,7 +126,8 @@ export function TaskEnd({
   const row = useRowState(task, unread, done)
   const { status, held, waits } = row
   const tone: RowEmphasis = held ? 'ongoing' : rowEmphasis(status, waits)
-  const mark = row.state ? <RowStateGlyph task={task} row={row} /> : null
+  const hidesMark = hidePullRequestState && stateIsPullRequest(row.state)
+  const mark = row.state && !hidesMark ? <RowStateGlyph task={task} row={row} /> : null
   const time = (
     <span className="task-trailing inline-flex min-w-5 flex-none items-center justify-center">
       {/* A working thread says how long its turn has run, as the phone does, instead of a "now" that never moves. */}

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import type { AgentProvider } from '@ramu/shared/types'
 import { planName, providerName, unnamedLogin } from '@ramu/shared/providers/providers'
+import { defaultLoginName } from '@ramu/shared/providers/accountLabel'
 import {
   assumesStandardSeat,
   ALL_COSTS,
@@ -114,24 +115,29 @@ export function CostDashboard() {
     [read, hostReports, filter],
   )
   // Hidden, a login keeps only its place among its provider's, as the plan limits name it; never its raw id.
-  const accountLabel = (account: (typeof accounts)[number]) =>
-    [
+  const hostConfig = host ? store.appPreferences[host]?.providerBinaries : undefined
+  const accountLabel = (account: (typeof accounts)[number]) => {
+    const inConfig =
+      account.accountId === 'default' ||
+      !!hostConfig?.[account.provider]?.accounts?.some((entry) => entry.id === account.accountId)
+    return [
       account.name && reveal
         ? account.name
-        : unnamedLogin(
-            account.accountId === 'default'
-              ? { fallback: 'default' }
-              : {
-                  fallback: 'numbered',
-                  number: accounts.filter((other) => other.provider === account.provider).indexOf(account) + 1,
-                },
-            say,
-            account.billed,
-          ),
+        : inConfig
+          ? defaultLoginName(hostConfig, account.provider, account.accountId, say, account.billed)
+          : unnamedLogin(
+              {
+                fallback: 'numbered',
+                number: accounts.filter((other) => other.provider === account.provider).indexOf(account) + 1,
+              },
+              say,
+              account.billed,
+            ),
       account.plan ? planName(account.plan) : null,
     ]
       .filter(Boolean)
       .join(' · ')
+  }
   // A plan's login is named only beside another of its provider's, and only while names are shown here.
   const namedPlan = (plan: { provider: AgentProvider; name?: string }) =>
     reveal &&

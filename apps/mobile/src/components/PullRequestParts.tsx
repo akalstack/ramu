@@ -23,6 +23,7 @@ import { outsideRepository, pullRequestGlyph } from '@ramu/shared/pullRequests'
 import {
   PULL_REQUEST_GLYPH_TONE,
   linkedPullRequests,
+  pullRequestChecksChip,
   type PullRequestBadge,
   type PullRequestStateIcon,
 } from '@ramu/shared/pullRequestState'
@@ -127,6 +128,23 @@ export function StateBadge({
   const label = say(state.label, state.values)
   return (
     <Pill tone={paletteTone(state.tone)} icon={STATE_ICON[state.icon]} shrink={shrink} label={label}>
+      {label}
+    </Pill>
+  )
+}
+
+/**
+ * A small checks chip beside an open pull request on thread rows: one stable element whose mark, words and tone
+ * change in place as checks move between running, passed and failed. Hidden when merged, closed or absent.
+ */
+export function ChecksChip({ pr }: { pr: Pick<TaskPullRequest, 'state' | 'checks'> | null | undefined }) {
+  const say = useSay()
+  const chip = pullRequestChecksChip(pr)
+  if (!chip) return null
+  const label = say(chip.label)
+  const Icon = chip.state === 'failure' ? CircleX : chip.state === 'success' ? CircleCheck : CircleDot
+  return (
+    <Pill tone={paletteTone(chip.tone)} icon={Icon} shrink={false} label={label}>
       {label}
     </Pill>
   )
