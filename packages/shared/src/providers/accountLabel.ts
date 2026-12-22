@@ -49,6 +49,23 @@ export const severalLogins = (config: ProviderConfiguration | undefined, provide
   providerAccountRows(config, provider).length > 1
 
 /**
+ * A login's default display name from its place in the provider's list ("Main login", "Login 2", or "API key" /
+ * "API key 2" when billed by key). Used in Settings › Providers and whenever account names are hidden.
+ */
+export function defaultLoginName(
+  config: ProviderConfiguration | undefined,
+  provider: AgentProvider,
+  accountId: string | undefined,
+  say: (text: string, values?: Record<string, string | number>) => string,
+  apiKey = false,
+): string {
+  const id = accountId || 'default'
+  if (id === 'default') return unnamedLogin({ fallback: 'default' }, say, apiKey)
+  const number = (config?.[provider]?.accounts ?? []).findIndex((account) => account.id === id) + 2
+  return unnamedLogin({ fallback: 'numbered', number }, say, apiKey)
+}
+
+/**
  * The one way every screen names a provider login, or null where only the provider should show: with a single login
  * there is nothing to tell apart, and a hidden mention leaves the login out. See `AccountPlace` for each place's rules.
  * `say` is the app's translator.
@@ -82,8 +99,7 @@ export function accountLabel({
   // Hidden: only a name the person gave, else the login's place; never its email.
   if (custom) return accountName(config, provider, id, login, say, false)
   if (place === 'mention') return null
-  const number = (config?.[provider]?.accounts ?? []).findIndex((account) => account.id === id) + 2
-  return unnamedLogin(id === 'default' ? { fallback: 'default' } : { fallback: 'numbered', number }, say, login?.apiKey)
+  return defaultLoginName(config, provider, id, say, login?.apiKey)
 }
 
 /** Text a provider reports about a login (such as "Logged in as me@home.com") with each email in it masked. */

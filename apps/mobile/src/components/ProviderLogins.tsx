@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { defaultLoginName } from '@ramu/shared/providers/accountLabel'
 import { useAccountLabel, useAccountNamesShown } from '../runtime/accountNames'
 import { Alert, Linking, Pressable, View } from 'react-native'
 import {
@@ -140,9 +141,13 @@ export function ProviderLogins({
     settings.setAll(edits)
     signIn(id, edits[0]![1] as ProviderAccount[])
   }
-  // Settings always names each login; hidden, by its masked email or its place.
-  const nameOf = (id: string) =>
-    loginLabel(provider, id, { email: status.signIn?.[id]?.email, apiKey: status.signIn?.[id]?.apiKey }, config)!
+  const defaultNameOf = (id: string) => defaultLoginName(config, provider, id, say, status.signIn?.[id]?.apiKey)
+  // Settings always names each login by its custom name (with email when shown) or its default name.
+  const nameOf = (id: string) => {
+    const custom = accountCustomName(config, provider, id)
+    if (!custom) return defaultNameOf(id)
+    return loginLabel(provider, id, { email: status.signIn?.[id]?.email, apiKey: status.signIn?.[id]?.apiKey }, config)!
+  }
   /** Runs once the menu has closed, so an alert or the next sheet is not drawn under it. */
   const after = (run: () => void) => {
     setActing(null)
@@ -187,9 +192,9 @@ export function ProviderLogins({
               ? say('Not signed in')
               : login.apiKey
                 ? `${say('Signed in')} · ${say('API key')}`
-                : // Under a name the person gave, the email still says which sign-in it is; masked while names are hidden.
+                : // Keep the email on the secondary line whenever it is not already in the title; masked while hidden.
                   `${say('Signed in')}${
-                    login.email && accountCustomName(config, provider, id)
+                    login.email && !(namesShown && accountCustomName(config, provider, id))
                       ? ` · ${namesShown ? login.email : maskEmail(login.email)}`
                       : ''
                   }${login.plan ? ` · ${planName(login.plan)}` : ''}`
@@ -313,7 +318,7 @@ export function ProviderLogins({
                 onPress={() => {
                   const id = acting
                   after(() => {
-                    setName(accountCustomName(config, provider, id) ?? '')
+                    setName(accountCustomName(config, provider, id) ?? defaultNameOf(id))
                     setRenaming(id)
                   })
                 }}
@@ -400,14 +405,20 @@ export function ProviderLogins({
             key={renaming}
             current={name}
             label={say('Account name (shown when account is hidden)')}
-            placeholder={say('Name shown when account is hidden')}
+            placeholder={defaultNameOf(renaming)}
             maxLength={ACCOUNT_NAME_MAX}
             allowEmpty
             note={say(
               'Only how Ramu shows this account; its sign-in stays the same. Leave it empty to use the default name.',
             )}
             onSave={async (next) => {
-              apply({ kind: 'rename', id: renaming, name: next })
+              const trimmed = next.trim()
+              const custom = accountCustomName(config, provider, renaming)
+              if (!custom && trimmed === defaultNameOf(renaming)) {
+                setRenaming(null)
+                return
+              }
+              apply({ kind: 'rename', id: renaming, name: trimmed })
               setRenaming(null)
             }}
             onCancel={() => setRenaming(null)}

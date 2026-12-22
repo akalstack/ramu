@@ -1,5 +1,7 @@
 import type { AgentProvider, UsageReading } from '@ramu/shared/types'
 import { planName, providerName, unnamedLogin } from '@ramu/shared/providers/providers'
+import { defaultLoginName } from '@ramu/shared/providers/accountLabel'
+import { useAppSettings } from '../settings/AppSettings'
 import { ALL_COSTS, type CostFilter } from '@ramu/shared/usageCost'
 import { usageLeftPercent, usageTone } from '@ramu/shared/usage/presentation'
 import { ChartColumn } from '@/icons'
@@ -34,6 +36,7 @@ const sameFilter = (a: CostFilter, b: CostFilter) => a.provider === b.provider &
  */
 export function UsageSection({ onClose }: { onClose?: () => void } = {}) {
   useLanguage()
+  const { preferences } = useAppSettings()
   const usage = useCostView()
   const { limits, accounts, filter, change, view } = usage
   const peaks = useProviderPeaks(useVisibleUsage())
@@ -76,18 +79,18 @@ export function UsageSection({ onClose }: { onClose?: () => void } = {}) {
               {own.length > 1 &&
                 own.map((account, index) => {
                   const choice: CostFilter = { provider, accountId: account.accountId }
-                  // A login with no email to go by is numbered, as in Settings, never shown by its raw id.
+                  const config = preferences.providerBinaries
+                  const inConfig =
+                    account.accountId === 'default' ||
+                    !!config?.[provider]?.accounts?.some((entry) => entry.id === account.accountId)
+                  // A login with no email to go by is numbered from its provider order, never shown by its raw id.
                   // Hidden, a login keeps only its place, as the plan limits list names it.
                   const name =
                     account.name && limits.reveal
                       ? account.name
-                      : unnamedLogin(
-                          account.accountId === 'default'
-                            ? { fallback: 'default' }
-                            : { fallback: 'numbered', number: index + 1 },
-                          t,
-                          account.billed,
-                        )
+                      : inConfig
+                        ? defaultLoginName(config, provider, account.accountId, t, account.billed)
+                        : unnamedLogin({ fallback: 'numbered', number: index + 1 }, t, account.billed)
                   return (
                     <ListRow
                       key={account.accountId}
