@@ -41,14 +41,7 @@ export function SwitchBackButton({
       ? translate('Switch back to {0}', { '0': loginName(previous) ?? translate('the earlier login') })
       : translate('Switch back to {0}', { '0': effort ? `${model} ${effort}` : model })
   return (
-    <Button
-      variant="ghost"
-      size="icon-xs"
-      className="separator-action"
-      aria-label={label}
-      title={title}
-      onClick={onClick}
-    >
+    <Button variant="ghost" size="icon-xs" aria-label={label} title={title} onClick={onClick}>
       <RotateCcw aria-hidden="true" />
     </Button>
   )
@@ -79,7 +72,7 @@ export function SettingsChange({ next, previous }: { next: AgentSettings; previo
   )
   if (!previous)
     return (
-      <span className="inline-flex flex-wrap items-center justify-center gap-x-2">
+      <span className="inline-flex items-center gap-x-2 whitespace-nowrap">
         {modelLabel(next)} · {[accessName(next.access), tier(next)].filter(Boolean).join(' · ')}
       </span>
     )
@@ -96,7 +89,7 @@ export function SettingsChange({ next, previous }: { next: AgentSettings; previo
   const sameModel = previous.provider === next.provider && before.model === now.model
   const modelChanged = previous.provider !== next.provider || label(previous) !== label(next)
   return (
-    <span className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+    <span className="inline-flex items-center gap-x-2 whitespace-nowrap">
       {modelChanged && (
         <>
           {modelLabel(previous)}

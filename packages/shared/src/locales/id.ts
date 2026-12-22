@@ -3487,6 +3487,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Commit message for {0}': 'Pesan commit untuk {0}',
   'Commit {0} staged': 'Commit {0} staged',
   'Compare with {0}': 'Bandingkan dengan {0}',
+  'Context window: {0} tokens': 'Jendela konteks: {0} token',
+  'Cancel the change and keep the current model': 'Batalkan perubahan dan tetap pakai model saat ini',
   'Context window: {0} of {1} tokens used{2}': 'Konteks: {0} dari {1} token terpakai{2}',
   'Context {0}% full': 'Konteks terisi {0}%',
   'Copy {0} command': 'Salin perintah {0}',

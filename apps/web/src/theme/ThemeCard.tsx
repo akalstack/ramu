@@ -3,7 +3,7 @@ import { parseTheme, type RamuTheme, type ThemeAssetSources, type ThemeImages } 
 import { Button } from '@/components/desktop-button'
 import { ThemeRecoveryButton } from '@/components/theme-recovery-button'
 import { Palette } from '@/icons'
-import { CardActions, CardBody, CardHeader, TranscriptCard } from '../chat/TranscriptCard'
+import { TranscriptRow } from '../chat/TranscriptRow'
 import { resolvedAppearance } from '../appearance'
 import { t } from '../i18n'
 import { errorText } from '../lib/errors'
@@ -93,15 +93,28 @@ export function ThemeCard({
     parsed.theme.icons && t('{0} icons', { 0: Object.keys(parsed.theme.icons).length }),
   ].filter(Boolean)
   return (
-    <TranscriptCard label={parsed.theme.name}>
-      <CardHeader icon={<Palette />} title={parsed.theme.name} />
-      <CardBody>
-        <div className="flex min-w-0 flex-col gap-2 pl-6">
+    <TranscriptRow
+      label={parsed.theme.name}
+      icon={<Palette />}
+      title={parsed.theme.name}
+      note={extras.join(' · ')}
+      ongoing
+      line={
+        previewing ? undefined : { text: t('Drafted by the agent. Nothing changes until you keep it.'), tone: 'muted' }
+      }
+      actions={
+        !previewing && (
+          <Button variant="secondary" size="xs" disabled={busy} onClick={() => void preview()}>
+            {busy ? t('Preparing…') : t('Preview theme')}
+          </Button>
+        )
+      }
+      below={
+        <div className="flex min-w-0 flex-col gap-2">
           <div className="max-w-[420px]">
             <ThemePreview variant={parsed.theme[appearance]} appearance={appearance} compact />
           </div>
-          {extras.length > 0 && <p className="m-0 text-caption text-muted-foreground">{extras.join(' · ')}</p>}
-          {previewing ? (
+          {previewing && (
             <div
               className="theme-recovery-bar flex items-center justify-end gap-2 rounded-(--radius-s) p-2"
               role="group"
@@ -114,21 +127,10 @@ export function ThemeCard({
                 {t('Keep theme')}
               </ThemeRecoveryButton>
             </div>
-          ) : (
-            <p className="m-0 text-caption text-muted-foreground">
-              {t('Drafted by the agent. Nothing changes until you keep it.')}
-            </p>
           )}
+          {editing && ready && <ThemeEditor imported={ready} onClose={() => setEditing(false)} />}
         </div>
-      </CardBody>
-      {!previewing && (
-        <CardActions align="end">
-          <Button variant="secondary" size="xs" disabled={busy} onClick={() => void preview()}>
-            {busy ? t('Preparing…') : t('Preview theme')}
-          </Button>
-        </CardActions>
-      )}
-      {editing && ready && <ThemeEditor imported={ready} onClose={() => setEditing(false)} />}
-    </TranscriptCard>
+      }
+    />
   )
 }
