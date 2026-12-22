@@ -42,7 +42,7 @@ export function anyStoppable(threads: readonly StartedThread[], chats: readonly 
 export const followsStarted = (live: Pick<Task, 'followedBy'> | undefined, followerTaskId: string | undefined) =>
   !!followerTaskId && !!live?.followedBy?.some((follower) => follower.taskId === followerTaskId)
 
-/** Whether a started thread still reports back to a thread on its host, so its row offers Don't report back. */
+/** Whether a started thread still reports back to a thread on its host, so holding its row can offer Don't report back. */
 export const reportsBack = (live: Pick<Task, 'startedFrom'> | undefined) => !!live && !!parentThreadId(live)
 
 /** The host takes at most this many threads in one Stop (threads.stopStarted). */

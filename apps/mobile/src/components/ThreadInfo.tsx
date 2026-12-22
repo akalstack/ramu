@@ -27,7 +27,7 @@ import { CreatePullRequest } from './CreatePullRequest'
 import { BulkModelSheet } from './BulkModelSheet'
 import { NEXT_ACTION_LABELS, nextAction, pullRequestRepo, type NextAction } from '@ramu/shared/chat/threadLifecycle'
 import { threadStatus } from '@ramu/shared/chat/threadStatus'
-import { reportsBackTo } from '@ramu/shared/workspace/followTargets'
+import { offersStopReporting, reportsBackTo } from '@ramu/shared/workspace/followTargets'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useChatCommands } from './ChatActions'
@@ -248,7 +248,7 @@ export function ThreadInfoSheet({
           {row(IdCard, chat.taskId, conversation ? say('Chat ID') : say('Thread ID'), () => void copyText(chat.taskId))}
         </SheetGroup>
         {/* Where its reports go is read here, so taking it over as the person's own sits beside it. */}
-        {reportsTo.length && !viewOnly ? (
+        {!viewOnly && offersStopReporting(chat, lifecycle) ? (
           <SheetGroup>
             <SheetOption
               key="stop-reporting"

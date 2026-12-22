@@ -55,7 +55,7 @@ export function TranscriptRow({
   memoryKey,
   startsOpen = false,
   onPress,
-  onLongPress,
+  hold,
   hint,
   alert = false,
 }: {
@@ -84,7 +84,8 @@ export function TranscriptRow({
   memoryKey?: string
   startsOpen?: boolean
   onPress?: () => void
-  onLongPress?: () => void
+  /** A rare action, offered when the row is held and named for a screen reader. It never shows on the row. */
+  hold?: { label: string; run: () => void }
   hint?: string
   /** Something went wrong, so a screen reader says it at once. */
   alert?: boolean
@@ -103,8 +104,12 @@ export function TranscriptRow({
           accessibilityLabel={note && !label.includes(note) ? `${label}, ${note}` : label}
           accessibilityHint={hint}
           accessibilityState={foldable ? { expanded: open } : undefined}
-          disabled={!press && !onLongPress}
-          onLongPress={onLongPress}
+          accessibilityActions={hold ? [{ name: 'hold', label: hold.label }] : undefined}
+          onAccessibilityAction={(event) => {
+            if (event.nativeEvent.actionName === 'hold') hold?.run()
+          }}
+          disabled={!press && !hold}
+          onLongPress={hold?.run}
           delayLongPress={350}
           onPress={() => {
             if (!press) return
@@ -115,7 +120,7 @@ export function TranscriptRow({
             flex: 1,
             minWidth: 0,
             // A notice with nothing to press takes only its words' height.
-            minHeight: press || onLongPress ? 44 : 32,
+            minHeight: press || hold ? 44 : 32,
             justifyContent: 'center',
             gap: 2,
             paddingVertical: space.xs,

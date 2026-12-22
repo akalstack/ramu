@@ -9038,7 +9038,105 @@ test('a transcript row opens in place, keeps that choice when the list reuses it
   row(plain).props.onPress()
   assert.equal(pressed, 1)
   assert.equal(row(plain).props.accessibilityState, undefined)
+  // A rare action is reached by holding the row or from a screen reader's actions, and never drawn on it.
+  assert.equal(row(plain).props.accessibilityActions, undefined)
+  let held = 0
+  const quiet = draw({ hold: { label: "Don't report back", run: () => held++ } })
+  assert.ok(!nodes(quiet).some((node) => node.props?.children === "Don't report back"))
+  assert.equal(row(quiet).props.accessibilityActions[0].label, "Don't report back")
+  row(quiet).props.onLongPress()
+  row(quiet).props.onAccessibilityAction({ nativeEvent: { actionName: 'hold' } })
+  assert.equal(held, 2)
   hooks.dispose()
+})
+
+test("a started thread's row keeps Don't report back and Unfollow behind a hold, asked first, and drops them once it finished", () => {
+  const real = {}
+  for (const path of [
+    'chat/threadCard',
+    'chat/reportPlaces',
+    'chat/threadLifecycle',
+    'chat/threadReport',
+    'chat/threadReports',
+    'chat/threadRow',
+    'chat/threadRowView',
+    'workspace/followTargets',
+  ])
+    real[`@ramu/shared/${path}`] = realSharedModule(path)
+  const startedThreads = appModule('runtime/startedThreads')
+  const asked = []
+  const calls = []
+  const draw = (more) => {
+    const hooks = hookHarness()
+    const live = {
+      id: 'host/t1',
+      computerId: 'host',
+      taskId: 't1',
+      title: 'Tidy up',
+      status: 'running',
+      executionState: 'running',
+      startedFrom: { groupId: 'g', taskId: 'starter', title: 'Plan' },
+      ...more,
+    }
+    const store = {
+      language: 'en',
+      chats: [live],
+      computers: [{ id: 'host', access: 'full' }],
+      invoke: async (...args) => void calls.push(args),
+    }
+    const { StartedThreadsCard } = load('components/StartedThreads.tsx', 'ios', {
+      ...real,
+      react: hooks.react,
+      '../runtime/startedThreads': startedThreads,
+      '../runtime/reportPlaces': { reportPlacesOf: () => ({ rows: new Map(), left: new Map(), asked: new Set() }) },
+      'react-native': {
+        View: 'View',
+        Platform: { OS: 'ios' },
+        Alert: {},
+        ActionSheetIOS: { showActionSheetWithOptions: (sheet, chosen) => asked.push([sheet, chosen]) },
+      },
+      'expo-router': { useRouter: () => ({ push() {} }) },
+      '../i18n': { useSay: () => (text) => text },
+      '../runtime/store': { useStore: () => store, useLatestStore: () => () => store },
+      '../runtime/accountNames': { useAccountLabel: () => () => '' },
+      './ui': { T: 'T', tap() {} },
+      './ThreadPlaceLine': { ThreadPlaceLine: 'ThreadPlaceLine', useThreadPlace: () => ({}) },
+      './TranscriptRow': {
+        cardTone: (tone) => tone,
+        RowAction: 'RowAction',
+        TranscriptRow: 'TranscriptRow',
+        TranscriptRowGroup: 'TranscriptRowGroup',
+      },
+    })
+    const chat = { id: 'host/starter', computerId: 'host', taskId: 'starter', items: [] }
+    const item = { kind: 'threads', id: 'i', threads: [{ taskId: 't1', title: 'Tidy up' }] }
+    const [element] = hooks.render(() => StartedThreadsCard({ item, chat }))
+    const row = find(
+      hooks.render(() => element.type(element.props)),
+      'TranscriptRow',
+    )
+    hooks.dispose()
+    return row
+  }
+  const shown = (row) => nodes(row).flatMap((node) => (node.type === 'RowAction' ? [node.props.label] : []))
+
+  const working = draw({})
+  assert.deepEqual(shown(working), ['Open'])
+  assert.equal(working.props.hold.label, "Don't report back")
+  working.props.hold.run()
+  assert.equal(calls.length, 0)
+  const [sheet, chosen] = asked.at(-1)
+  assert.deepEqual([sheet.title, ...sheet.options], ['Tidy up', "Don't report back", 'Cancel'])
+  chosen(1)
+  assert.equal(calls.length, 0)
+  chosen(0)
+  assert.deepEqual(calls, [['host', 'threads.stopReporting', 't1']])
+
+  const followed = draw({ startedFrom: undefined, followedBy: [{ taskId: 'starter', title: 'Plan' }] })
+  assert.deepEqual(shown(followed), ['Open'])
+  assert.equal(followed.props.hold.label, 'Unfollow')
+
+  assert.equal(draw({ status: 'idle', executionState: 'idle' }).props.hold, undefined)
 })
 
 /** A card that reads itself from its host, drawn once its answer has arrived. */
