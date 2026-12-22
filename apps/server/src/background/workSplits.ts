@@ -13,7 +13,6 @@ import type {
 } from '@ramu/shared/types'
 import { NO_PROJECT } from '@ramu/shared/types'
 import {
-  checkCallCommand,
   mergeOrder,
   observedChecks,
   sharedFiles,
@@ -1093,7 +1092,7 @@ export class WorkSplits {
     const events = this.host.agents
       .list(task.id)
       .filter((session) => !session.parentId)
-      .flatMap((session) => this.host.agents.checkTrail(session.id, (call) => checkCallCommand(call) !== null))
+      .flatMap((session) => this.host.agents.checkTrail(session.id))
     const checks = observedChecks(events)
     return (
       checks.some((check) => check.verdict === 'passed') &&

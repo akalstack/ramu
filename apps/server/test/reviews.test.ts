@@ -69,6 +69,34 @@ const human = (text = 'Fix this line') =>
     scope: 'line',
     text,
   })
+describe('the list of reviews as changes', () => {
+  it('sends everything once, then only what changed or left the list', async () => {
+    const first = service.changes()
+    expect(first).toMatchObject({ full: true, removed: [] })
+    expect(first.reviews).toEqual(service.list())
+    expect(service.changes(first.revision)).toMatchObject({ full: false, reviews: [], removed: [] })
+
+    human()
+    const commented = service.changes(first.revision)
+    expect(commented).toMatchObject({ full: false, removed: [] })
+    expect(commented.reviews).toEqual(service.list())
+    // A slower client asking from the older revision still gets the change after another client read it.
+    expect(service.changes(first.revision).reviews).toHaveLength(1)
+
+    // A turn that has changed nothing yet is in no list.
+    const empty = await service.begin(review.taskId, ws.agentScope(review.taskId))
+    expect(service.changes(commented.revision).reviews).toEqual([])
+    db.prepare('DELETE FROM change_reviews WHERE id=?').run(review.id)
+    const gone = service.changes(commented.revision)
+    expect(gone.reviews).toEqual([])
+    expect([...gone.removed].sort()).toEqual([review.id, empty].sort())
+  })
+  it('sends everything to a client whose revision came from another run of the service', () => {
+    const { revision } = service.changes()
+    expect(service.changes(`other:${revision.split(':')[1]}`)).toMatchObject({ full: true, removed: [] })
+    expect(service.changes('nonsense').reviews).toHaveLength(1)
+  })
+})
 describe('saved reviews and live workspaces', () => {
   it('captures a run in a Git checkout from its dirty files and starting commit', async () => {
     const git = (...args: string[]) => execFileSync('git', args, { cwd, stdio: 'ignore' })

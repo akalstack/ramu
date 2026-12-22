@@ -757,6 +757,8 @@ const send = (channel: string, payload: unknown) => {
   }
 }
 const changed = () => send('background:changed', {})
+/** Something a thread's own row shows changed: clients read the thread list again, not every project and repository. */
+const threadRowsChanged = () => send('workspace:changed', { scope: 'threads' })
 const db = (() => {
   const failure = startFailurePath(userData)
   rmSync(failure, { force: true })
@@ -983,7 +985,7 @@ const chosenHeavyLimit = () => workspace.getAppState<Partial<AppPreferences>>('a
 const room: { limiter?: RoomLimiter } = {}
 const commandQueue = new CommandQueue(
   () => room.limiter?.heavy().limit ?? chosenHeavyLimit() ?? automaticHeavyLimit(availableParallelism()),
-  () => send('workspace:changed', {}),
+  threadRowsChanged,
   Date.now,
   () => appLaunchLimit(totalmem()),
   {
@@ -1837,7 +1839,7 @@ const admission: AdmissionQueue = new AdmissionQueue(
     makeRoom: () => void resources.makeRoom(),
     working: workingThreads,
   },
-  () => send('workspace:changed', {}),
+  threadRowsChanged,
 )
 commandQueue.setSlotFreed(() =>
   queueMicrotask(() => {
@@ -1884,7 +1886,7 @@ const pauser: PressurePauser | null =
         changed: () => send('workspace:changed', {}),
       })
 admissionReady = true
-computer.waitingChanged = () => send('workspace:changed', {})
+computer.waitingChanged = threadRowsChanged
 resources.checked = () => {
   commandQueue.reclaimIdle()
   commandQueue.pump()
@@ -2190,12 +2192,7 @@ const livePullRequests: LivePullRequests = new LivePullRequests({
   statusChanged: () => send('forge:changed', { cwd: '' }),
 })
 // Thread rows show their pull request, so a change there refreshes the thread lists.
-const pullRequestIndex = new PullRequestIndex(
-  workspace,
-  agents,
-  () => send('workspace:changed', {}),
-  join(userData, 'forge-stand-ins'),
-)
+const pullRequestIndex = new PullRequestIndex(workspace, agents, threadRowsChanged, join(userData, 'forge-stand-ins'))
 const lifecycleFacts = new LifecycleFactsService({
   workspace,
   agents,
@@ -2233,11 +2230,8 @@ const checkTriggers = new CheckTriggers(routines, {
   logs: (repo, run) => ciRunLogs(repo.root, run),
   busy: () => admission.heavyLoad(),
 })
-const pullRequestDrafts = new PullRequestDrafts(
-  workspace,
-  agents,
-  () => send('workspace:changed', {}),
-  (repoId) => pullRequestIndex.viewer(repoId),
+const pullRequestDrafts = new PullRequestDrafts(workspace, agents, threadRowsChanged, (repoId) =>
+  pullRequestIndex.viewer(repoId),
 )
 const pullRequestWrites = new PullRequestWrites(
   workspace,
@@ -2245,10 +2239,8 @@ const pullRequestWrites = new PullRequestWrites(
   () => send('workspace:changed', {}),
   (taskId, cwd, action) => guardForge({ identities, workspace, agents }, taskId, cwd, action),
 )
-const mergeWaits = new MergeWaits(
-  workspace,
-  () => send('workspace:changed', {}),
-  (taskId, cwd, action) => guardForge({ identities, workspace, agents }, taskId, cwd, action),
+const mergeWaits = new MergeWaits(workspace, threadRowsChanged, (taskId, cwd, action) =>
+  guardForge({ identities, workspace, agents }, taskId, cwd, action),
 )
 pullRequestWrites.merges = mergeWaits
 mergeWaits.updated = (wait) => pullRequestWrites.held(wait)
@@ -2322,7 +2314,9 @@ const secretFiles = new SecretFiles(join(userData, 'secret-files'))
 agents.secretFiles = secretFiles
 secretFiles.start()
 routines.recover()
-const reviews = new ReviewService(db, workspace, agents, join(userData, 'reviews'), changed)
+const reviews = new ReviewService(db, workspace, agents, join(userData, 'reviews'), () =>
+  send('background:changed', { scope: 'reviews' }),
+)
 void reviews.recover()
 // Space the review sweep and deleted threads free goes back to the disk a little at a time while no thread is running.
 const freePages = new FreePageReturner(db, () => !workspace.listTasks().some((task) => task.status === 'running'))

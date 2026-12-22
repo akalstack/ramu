@@ -1,3 +1,4 @@
+import { INSERT_EVENT_SQL } from '../src/agent/eventRevision'
 import { afterEach, expect, it } from 'vitest'
 import { openDb } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
@@ -14,11 +15,8 @@ it('includes helpers, pending asynchronous input and durable usage waits without
   const scope = { cwd: '/tmp', additionalDirs: [], covers: ['/tmp'] }
   const parent = store.createSession(task.id, scope, DEFAULT_AGENT_SETTINGS, 'running')
   const child = store.createSession(task.id, scope, DEFAULT_AGENT_SETTINGS, 'running', parent.id)
-  let seq = 0
   const record = (event: AgentEvent) =>
-    db
-      .prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, ?, ?)')
-      .run(parent.id, ++seq, JSON.stringify(event))
+    db.prepare(INSERT_EVENT_SQL).run(parent.id, parent.id, parent.id, JSON.stringify(event))
   record({
     kind: 'question',
     requestId: 'pending',

@@ -55,6 +55,7 @@ import type {
   PullMode,
   CommitBranchOptions,
   ChangeReview,
+  ReviewListChanges,
   ChangeFile,
   ReviewBranchState,
   ReviewFileState,
@@ -1043,6 +1044,8 @@ export interface RamuMethods extends ArtifactMethods {
 
   'app.systemLanguages': () => string[]
   'reviews.list'(sessionId?: string): ChangeReview[]
+  /** The same list for every thread, as what changed after `since`: the `revision` the last read returned. */
+  'reviews.changes'(since?: string): ReviewListChanges
   'reviews.get'(id: string): ChangeReview
   'reviews.branches'(id: string): ReviewBranchState[]
   'reviews.inspect'(id: string): ReviewFileState[]
@@ -2805,7 +2808,8 @@ export type PushEvents = {
   'live:open': { hostId: string; taskId: string }
   /** An artifact was installed as an app on this desktop, or removed. */
   'artifact-apps:changed': Record<string, never>
-  'background:changed': Record<string, never>
+  /** Routines, watches or reviews changed; `scope: 'reviews'` when only a thread's recorded changes did. */
+  'background:changed': { scope?: 'reviews' }
   /** A review's Viewed ticks changed, from any device. */
   'reviews:viewed': { id: string }
   /**

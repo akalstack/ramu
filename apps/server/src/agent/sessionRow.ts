@@ -24,7 +24,7 @@ export interface SessionRow {
 export const TITLE_SQL = `(SELECT event FROM agent_events e WHERE e.session_id = s.id ORDER BY seq LIMIT 1) AS first_event`
 
 /** Maps a stored session row to the shape the API returns. */
-export function toInfo(r: SessionRow): AgentSessionInfo {
+export function toInfo(r: Omit<SessionRow, 'first_event'>, title: string): AgentSessionInfo {
   return {
     id: r.id,
     taskId: r.task_id,
@@ -42,11 +42,11 @@ export function toInfo(r: SessionRow): AgentSessionInfo {
     providerSessionId: r.provider_session_id,
     parentId: r.parent_session_id ?? null,
     createdAt: r.created_at,
-    title: titleOf(r.first_event),
+    title,
   }
 }
 
-function titleOf(firstEvent: string | null): string {
+export function titleOf(firstEvent: string | null): string {
   const e = firstEvent ? (JSON.parse(firstEvent) as AgentEvent) : null
   const prompt = e?.kind === 'user' ? e.text : e?.kind === 'queue' ? e.messages[0]?.text : ''
   const text = prompt?.split('\n\n<ramu-context>')[0]!.replace(/\s+/g, ' ').trim() ?? ''

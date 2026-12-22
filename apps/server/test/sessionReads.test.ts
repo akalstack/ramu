@@ -4,6 +4,7 @@ import { NEXT_MESSAGE_KINDS, nextMessagePoint } from '@ramu/shared/chat/nextMess
 import { requestOutcomes } from '@ramu/shared/chat/questions'
 import type { AgentEvent } from '@ramu/shared/types'
 import { AgentService } from '../src/agent'
+import { INSERT_EVENT_SQL, UPDATE_EVENT_SQL } from '../src/agent/eventRevision'
 import { openDb, type Db } from '../src/db'
 import { fakeQuery } from '../src/providers/fakeAgent'
 
@@ -136,7 +137,7 @@ it('lists a session’s own helpers without reading transcripts that belong to n
 })
 
 it('reads the checks a thread ran exactly as reading every tool call and result does', async () => {
-  const { checkCallCommand, observedChecks } = await import('@ramu/shared/workCards')
+  const { observedChecks } = await import('@ramu/shared/workCards')
   for (let seed = 1; seed <= 300; seed++) {
     const next = random(seed)
     const pick = <T>(from: readonly T[]) => from[Math.floor(next() * from.length)]!
@@ -165,7 +166,7 @@ it('reads the checks a thread ran exactly as reading every tool call and result 
     }).flat()
     save(`c${seed}`, events)
     const whole = observedChecks(events.filter((event) => event.kind === 'tool-use' || event.kind === 'tool-result'))
-    const trail = svc.checkTrail(`c${seed}`, (call) => checkCallCommand(call) !== null)
+    const trail = svc.checkTrail(`c${seed}`)
     expect(observedChecks(trail), `transcript ${seed}`).toEqual(whole)
     expect(trail.length).toBeLessThanOrEqual(events.length)
   }
@@ -184,4 +185,78 @@ it('a transcript stamp changes when a row is added, edited in place or removed, 
   db.prepare("DELETE FROM agent_events WHERE session_id = 's' AND seq = 1").run()
   expect(svc.eventsStamp('s')).not.toBe(edited)
   expect(svc.eventsStamp('other')).toBe('0:0')
+})
+
+/** Writes as the service does, so every row moves the session's revision. */
+const append = (id: string, event: AgentEvent) => db.prepare(INSERT_EVENT_SQL).run(id, id, id, JSON.stringify(event))
+const edit = (id: string, seq: number, event: AgentEvent) =>
+  db.prepare(UPDATE_EVENT_SQL).run(JSON.stringify(event), id, id, seq)
+
+it('lists what a fresh read lists after messages, helpers, requests and removed turns', () => {
+  const next = random(7)
+  const ids = Array.from({ length: 20 }, (_, index) => `s${index}`)
+  for (const [index, id] of ids.entries()) session(id, `t${index % 15}`, 'running')
+  const at = () => Math.floor(next() * 10_000)
+  for (let step = 0; step < 400; step++) {
+    const id = ids[Math.floor(next() * ids.length)]!
+    const rows = (db.prepare('SELECT count(*) AS n FROM agent_events WHERE session_id = ?').get(id) as { n: number }).n
+    const event = [
+      { kind: 'user', text: `Message ${step}`, at: at() },
+      { kind: 'text', text: `Reply ${step}`, at: at() },
+      { kind: 'agent', agentId: `h${step % 3}`, name: `Helper ${step}`, status: step % 2 ? 'running' : 'completed' },
+      { kind: 'permission-request', requestId: `r${step % 5}`, toolName: 'Bash', title: `Run ${step}` },
+      { kind: 'request-resolved', requestId: `r${step % 5}` },
+    ][Math.floor(next() * 5)] as AgentEvent
+    const choice = next()
+    if (choice < 0.7 || !rows) append(id, event)
+    else if (choice < 0.85) edit(id, 1 + Math.floor(next() * rows), event)
+    else if (choice < 0.95)
+      db.prepare('UPDATE agent_sessions SET state = ? WHERE id = ?').run(next() < 0.5 ? 'idle' : 'restored', id)
+    else {
+      svc.historyTrimmed(id)
+      db.prepare('DELETE FROM agent_events WHERE session_id = ? AND seq = ?').run(id, rows)
+    }
+    if (step % 4) continue
+    const fresh = new AgentService(db, () => {}, fakeQuery)
+    expect(svc.all(), `step ${step}`).toEqual(fresh.all())
+    expect(svc.listByTask(), `step ${step}`).toEqual(fresh.listByTask())
+  }
+})
+
+it('follows the checks of a thread that goes on working as a fresh read does', async () => {
+  const { observedChecks } = await import('@ramu/shared/workCards')
+  const next = random(11)
+  const command = (text: string) => ({ name: 'Bash', input: JSON.stringify({ command: text }) })
+  let calls = 0
+  for (let step = 0; step < 300; step++) {
+    const toolUseId = `call-${calls}`
+    const choice = next()
+    if (choice < 0.5) {
+      calls++
+      append('w', {
+        kind: 'tool-use',
+        toolUseId: `call-${calls}`,
+        summary: '',
+        ...(choice < 0.3 ? command('pnpm test') : choice < 0.4 ? command('ls') : { name: 'Edit', input: '{}' }),
+      } as AgentEvent)
+    } else if (choice < 0.9)
+      append('w', {
+        kind: 'tool-result',
+        toolUseId,
+        isError: next() < 0.3,
+        summary: 'Tests 3 passed',
+        ...(next() < 0.2 ? { content: [{ type: 'diff', path: 'a.ts', oldText: null, newText: 'b' }] } : {}),
+      } as AgentEvent)
+    else {
+      // A call whose input arrives later is written over in place.
+      const row = db
+        .prepare(
+          "SELECT seq, event FROM agent_events WHERE session_id = 'w' AND json_extract(event, '$.kind') = 'tool-use' ORDER BY seq DESC LIMIT 1",
+        )
+        .get() as { seq: number; event: string } | undefined
+      if (row) edit('w', row.seq, { ...JSON.parse(row.event), ...command('pnpm typecheck') })
+    }
+    const fresh = new AgentService(db, () => {}, fakeQuery)
+    expect(observedChecks(svc.checkTrail('w')), `step ${step}`).toEqual(observedChecks(fresh.checkTrail('w')))
+  }
 })

@@ -130,7 +130,7 @@ import { ConnectorFields, ReminderTiming, RoutineScope, useTriggerStates } from 
 import { asksWhichTimes, filterRoutines, untimedRule } from '@ramu/shared/routineTriggers'
 import { isWait, waitLabel } from '@ramu/shared/routineWaits'
 import { BrandIcon } from '@/components/brand-icon'
-import { onHostChanges } from '../workspace/hostChanges'
+import { onRoutineChanges } from '../workspace/hostChanges'
 import { onHostEvent } from '../workspace/workspace'
 
 export function formatRoutineTime(at: number | null, zone: string): string {
@@ -158,7 +158,7 @@ export function useRoutines() {
   }, [invoke])
   useEffect(() => {
     void reload().catch((e) => notifyError(errorText(e), 'Routines'))
-    return onHostChanges(on, ['background:changed'], () => void reload().catch(() => {}))
+    return onRoutineChanges(on, () => void reload().catch(() => {}))
   }, [reload, on])
   return { routines, runs, failover, reload, loading }
 }
@@ -1079,9 +1079,8 @@ function OtherHostRoutines({
   const known = loaded || offline
   useEffect(() => {
     if (offline) return
-    return onHostChanges(
+    return onRoutineChanges(
       (channel, listener) => onHostEvent(host, channel, listener),
-      ['background:changed'],
       () => void reload().catch(() => {}),
     )
   }, [host, offline, reload])

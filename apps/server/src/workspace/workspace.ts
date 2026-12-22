@@ -89,12 +89,13 @@ const PLACE_KEY = 'thread-place:'
 const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generation_state AS titleGenerationState, t.title_source AS titleSource, t.mode, t.workspace_id AS workspaceId, t.status, t.created_at AS createdAt, t.pinned_at AS pinnedAt, t.done_at AS doneAt,
   (SELECT CAST(p.value AS INTEGER) FROM app_state p WHERE p.key = '${PLACE_KEY}' || t.id) AS position,
   t.archived_at AS archivedAt, t.archived_by AS archivedBy,
-  COALESCE((SELECT MAX(COALESCE(json_extract(e.event, '$.at'), s.created_at))
-    FROM agent_sessions s JOIN agent_events e ON e.session_id = s.id
-    WHERE s.task_id = t.id AND s.parent_session_id IS NULL
+  COALESCE((SELECT MAX((SELECT COALESCE(json_extract(e.event, '$.at'), s.created_at)
+      FROM agent_events e INDEXED BY agent_events_activity WHERE e.session_id = s.id
       AND json_extract(e.event, '$.kind') IN ('user', 'result')
       AND json_extract(e.event, '$.steered') IS NULL
-      AND json_extract(e.event, '$.agentId') IS NULL), t.created_at) AS lastActiveAt,
+      AND json_extract(e.event, '$.agentId') IS NULL
+      ORDER BY json_extract(e.event, '$.at') DESC LIMIT 1))
+    FROM agent_sessions s WHERE s.task_id = t.id AND s.parent_session_id IS NULL), t.created_at) AS lastActiveAt,
   (SELECT MIN(w.retryAt) FROM (SELECT (SELECT json_extract(e.event, '$.retryAt') FROM agent_events e
       WHERE e.session_id = s.id AND json_extract(e.event, '$.kind') = 'provider-wait' ORDER BY e.seq DESC LIMIT 1) AS retryAt
     FROM agent_sessions s WHERE s.task_id = t.id AND s.parent_session_id IS NULL) w) AS waitingUntil,

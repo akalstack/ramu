@@ -109,6 +109,7 @@ const viewerMethods = new Set([
   'attachments.chunk',
   'forge.avatar',
   'reviews.list',
+  'reviews.changes',
   'reviews.get',
   'reviews.viewed',
   'reviews.branches',
