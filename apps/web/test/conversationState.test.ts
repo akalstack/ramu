@@ -25,6 +25,13 @@ describe('ConversationState', () => {
     expect(html).toContain('Loading conversation')
   })
 
+  it('keeps every state in the middle of the pane, so moving between them does not jump', () => {
+    for (const state of ['loading', 'empty', 'offline', 'error'] as const)
+      expect(render({ state, hostName: 'Studio' })).toMatch(
+        /^<div[^>]*class="[^"]*flex-1[^"]*items-center justify-center/,
+      )
+  })
+
   it('says why the read failed, with Retry', () => {
     const html = render({ state: 'error', error: 'Permission denied', hostName: 'Studio', onRetry: () => {} })
     expect(html).toContain('role="alert"')

@@ -706,8 +706,12 @@ button.chat-activity-row:hover {
 }
 /* One-line rows (goals, questions, tools) stack tightly instead of taking a full block gap each. */
 .turn
-  > [data-block-index]:has(:is(.chat-activity-row, .tool-group)):not(:has(.msg, .question-card, .agent-group, pre))
-  + [data-block-index]:has(:is(.chat-activity-row, .tool-group)):not(:has(.msg, .question-card, .agent-group, pre)) {
+  > [data-block-index]:has(:is(.chat-activity-row, .tool-group, [data-transcript-card])):not(
+    :has(.msg, .question-card, .agent-group, pre)
+  )
+  + [data-block-index]:has(:is(.chat-activity-row, .tool-group, [data-transcript-card])):not(
+    :has(.msg, .question-card, .agent-group, pre)
+  ) {
   margin-top: -10px;
 }
 .chat-activity-row .caret {

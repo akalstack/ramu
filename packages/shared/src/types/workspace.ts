@@ -268,8 +268,8 @@ export interface Task {
    */
   providers?: AgentProvider[]
   /**
-   * What its agent starts on while it has none yet (it waits for room, for another thread or for the person's
-   * approval), as `threads.parked` reads it. Absent once its agent runs, and from older hosts. Read it with
+   * What its agent starts on while it has none yet: it waits for room, for another thread or for the person's
+   * approval (`threads.parked`), or the thread that started it is still setting it up (`thread.pendingStart`). Absent once its agent runs, and from older hosts. Read it with
    * `threadSettings`, never next to a default.
    */
   startSettings?: AgentSettings

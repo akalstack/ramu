@@ -53,6 +53,7 @@ import {
   type MessageOrigin,
   type ProviderSwitch,
   type ParkedThread,
+  type PendingThreadStart,
   type ThreadReportOrigin,
   type Project,
   type RepositoryBinding,
@@ -1416,7 +1417,24 @@ export class ThreadService {
     this.changed()
   }
 
-  private async launch(
+  private async launch(taskId: string, start: RoomStart): Promise<AgentSessionInfo> {
+    // Shown as starting from here, so a thread that waited never reads as empty between its wait and its agent.
+    this.opening.set(taskId, {
+      prompt: String(start.args[1]),
+      ...(start.args[5] ? { from: start.args[5] as MessageOrigin } : {}),
+      settings: start.args[2] as AgentSettings,
+      state: 'starting',
+      at: this.workspace.getTask(taskId).createdAt,
+    })
+    this.changed()
+    try {
+      return await this.startAgent(taskId, start)
+    } finally {
+      this.opening.delete(taskId)
+    }
+  }
+
+  private async startAgent(
     taskId: string,
     { args, goal, after, followers, messages }: RoomStart,
   ): Promise<AgentSessionInfo> {
@@ -1467,6 +1485,14 @@ export class ThreadService {
           ? { kind: 'thread', taskId: start.after.taskId, title: this.lookupTitle(start.after.taskId) }
           : { kind: 'room', ...(position ? { position } : {}) },
     }
+  }
+
+  /** Threads being set up and started here, from their creation until their agent runs or their start fails or waits. */
+  private readonly opening = new Map<string, PendingThreadStart>()
+
+  /** The start of a thread an agent (or Ramu) started, while its worktree is made and its agent starts. */
+  pendingStart(taskId: string): PendingThreadStart | null {
+    return this.opening.get(taskId) ?? null
   }
 
   private updateParked(taskId: string, change: (start: RoomStart) => RoomStart): ParkedThread {
@@ -6003,6 +6029,17 @@ With continue (the default), a thread with no project moves into this project wh
         )
       // Before its agent starts, which reads what kind of thread it works in.
       if (entry.chat) markInAppChat(this.db, task.id, 'Chat')
+      const from = this.startedBy(options, entry.prompt)
+      // Opened while its worktree is made, it shows its first message and how the start goes, not an empty thread.
+      this.opening.set(task.id, {
+        prompt: entry.prompt,
+        ...(from ? { from } : {}),
+        settings: entry.settings ?? options.settings,
+        state: 'setting-up',
+        at: task.createdAt,
+      })
+      this.changed()
+      let prepared: RoomStart | null = null
       try {
         // A title the agent or the person chose is the thread's name; only untitled threads get a generated one.
         if (entry.title?.trim()) await this.invoke('tasks.rename', [task.id, title])
@@ -6020,7 +6057,6 @@ With continue (the default), a thread with no project moves into this project wh
         const goal = entry.readOnly ? undefined : entry.goal?.trim()
         const givenGoal = goal && this.agents.goalPreferences().mode !== 'manual' ? `\n\n${GIVEN_GOAL}` : ''
         const brief = briefOf(entry.prompt, options.context, carried) + givenGoal
-        const from = this.startedBy(options, entry.prompt)
         const start: RoomStart = {
           args: [
             task.id,
@@ -6040,6 +6076,7 @@ With continue (the default), a thread with no project moves into this project wh
           ...(options.requested ? { requested: true as const } : {}),
           order: lineOrder(),
         }
+        prepared = start
         if (options.held) {
           this.workspace.setAppState(`${ROOM_START}${task.id}`, { ...start, approval: true })
           started.push({
@@ -6087,8 +6124,11 @@ With continue (the default), a thread with no project moves into this project wh
         await this.launch(task.id, start)
         started.push({ taskId: task.id, title, projectName: entry.projectName, ...routed(entry, options.settings) })
       } catch (error) {
+        // Its first message stays with why it did not start, for the person to start it again.
+        if (prepared) this.keepFailed(task.id, prepared, error)
         started.push({ taskId: task.id, title, projectName: entry.projectName, error: messageOf(error) })
       } finally {
+        this.opening.delete(task.id)
         // A start that did not take the fork (it failed or queued) must not leave it for a later one.
         if (entry.fork) this.agents.forkOnStart(task.id, null)
       }

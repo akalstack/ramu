@@ -58,10 +58,6 @@ export const USER_BUBBLE_CLASS =
 export const MSG_CLASS =
   'msg [&.user]:self-end [&.user]:whitespace-pre-wrap [&.user]:max-w-[78%] [&.user]:mt-[18px] [&.user]:w-[fit-content] [&.user]:[background:var(--msg-bubble,var(--sunken))] [&.user]:[--color-muted-foreground:var(--msg-bubble-text-2,var(--text-2))] [&.user]:[--color-text-2:var(--msg-bubble-text-2,var(--text-2))] [&.user]:[--color-text-3:var(--msg-bubble-text-3,var(--text-3))] [&.user]:[border:0] [&.user]:[box-shadow:inset_0_0_0_1px_var(--line)] [&.user]:text-chat [&.user]:leading-[var(--prose-reply-leading)] [&.user]:p-[10px_14px] [&.user]:[border-radius:14px_14px_var(--radius-xs)_14px] [&.user]:tracking-[-0.006em] [&.user]:[color:var(--text)] [&.assistant]:relative [&.meta]:text-caption [&.meta]:text-muted-foreground [&.error]:text-bad [&.assistant:hover_.msg-actions]:opacity-100 [&.user_.muted.small.block]:mt-0.5 [&.user_.muted.small.block]:[color:rgb(var(--ink)_/_0.7)] [.msg-wrap.user_&.user]:max-w-full [.msg-wrap.user_&.user]:mt-3.5 [&.assistant_.msg-actions]:mt-2.5 break-words'
 
-/** A horizontal rule with a centred label. */
-export const CONVERSATION_SEPARATOR_CLASS =
-  "conversation-separator [&::before]:[content:''] [&::before]:h-px [&::before]:flex-1 [&::before]:min-w-4 [&::before]:[background:var(--line)] [&::after]:[content:''] [&::after]:h-px [&::after]:flex-1 [&::after]:min-w-4 [&::after]:[background:var(--line)] [&_small]:block [&_small]:text-muted-foreground [&_small]:text-caption [&_small]:mt-1 [&::before]:mt-[9px] [&::after]:mt-[9px] flex items-start gap-3 m-[12px_0] text-caption text-center text-muted-foreground"
-
 /** Header row of the sub-agent, command and aside panels. */
 export const PANEL_HEADER_CLASS =
   'agent-panel-header [&_>_.small-icon]:flex-none flex items-center gap-1.5 min-h-10 p-[4px_8px_4px_12px] flex-none pr-2 [border-bottom:0]'
@@ -87,10 +83,6 @@ export const SELECTION_ACTION_CLASS =
   'bg-fill hover:bg-fill-hover selection-action [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:0] [&_svg]:text-muted-foreground h-[26px] min-h-[26px] gap-1.5 p-[0_10px] [border:0] rounded-full bg-transparent text-foreground text-control whitespace-nowrap'
 
 /** Quote line inside an aside row. */
-/** A quiet line at the end of a turn; add `error text-bad` for a failure. */
-export const TURN_END_CLASS =
-  'turn-end [&_svg]:text-ok [&_svg]:flex-none [&_svg]:w-3.5 [&_svg]:h-3.5 [&_svg]:p-0.5 [&_svg]:rounded-full [&_svg]:[background:var(--ok-wash)] [&.error_svg]:text-bad [&.error_svg]:[background:var(--bad-wash)] [&.chat-note]:m-[8px_0] [&.chat-note_svg]:text-muted-foreground [&_.muted]:ml-auto [&_.muted]:tabular-nums [&.error]:[border-top:none] [&.error]:text-bad flex items-center text-caption text-muted-foreground gap-2 p-[6px_0_2px] [border-top:1px_solid_var(--line)] mt-1'
-
 /**
  * The toolbar row above a chat, always one line. It hides itself while it holds nothing but its spacer.
  */

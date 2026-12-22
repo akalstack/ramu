@@ -1,4 +1,4 @@
-import { createElement, type ReactNode } from 'react'
+import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { ChecksRerun, PullRequestWriteItem } from '@ramu/shared/types'
@@ -15,10 +15,6 @@ vi.mock('../src/i18n', () => ({
 vi.mock('../src/dataQueries', () => ({ ipcQueryKeyOn: () => [] }))
 vi.mock('../src/git/hostQuery', () => ({ queryInvokerFor: () => vi.fn() }))
 vi.mock('../src/git/PullRequestMarkdown', () => ({ PullRequestMarkdown: () => null }))
-vi.mock('../src/chat/TranscriptCard', () => {
-  const Plain = ({ children }: { children?: ReactNode }) => children
-  return { TranscriptCard: Plain, CardBody: Plain, CardActions: Plain, CardHeader: () => null }
-})
 const { PullRequestWritesCard } = await import('../src/git/PullRequestWritesCard')
 
 const show = (item: Partial<PullRequestWriteItem>) => {
@@ -44,7 +40,7 @@ beforeEach(() => void (state.card = null))
 it('shows checks already running as done, with nothing to press', () => {
   const markup = show({ rerun: rerun({}) })
   expect(markup).toContain('Checks are already running again.')
-  expect(markup).not.toMatch(/text-bad|<button/)
+  expect(markup).not.toMatch(/text-bad|Try again|Dismiss|Cancel/)
 })
 
 it('shows a re-run that waits, with only Cancel', () => {
@@ -69,5 +65,11 @@ it('shows a real failure as failed, with Try again', () => {
   const markup = show({ state: 'failed', error: 'x', rerun: rerun({ state: 'failed', note: { text: 'HTTP 502' } }) })
   expect(markup).toContain('HTTP 502')
   expect(markup).toMatch(/text-bad/)
+  expect(markup).toContain('Try again')
+})
+
+it('shows a failure from a host that does not follow re-runs as before', () => {
+  const markup = show({ state: 'failed', error: 'No run failed' })
+  expect(markup).toContain('No run failed')
   expect(markup).toContain('Try again')
 })

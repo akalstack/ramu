@@ -1,17 +1,14 @@
-import { TOOL_DISCLOSURE_PANEL_CLASS, WORK_ROW_TAG_CLASS } from '../views/agent/styles'
-import { StatusGlyph } from '@/components/status-glyph'
 import { GoalLoopLine } from './GoalLoopLine'
 import { useState } from 'react'
 import { cn } from 'cn'
-import { ChevronRight, CircleAlert, CirclePause, Clock3, Pause, Play, Target, Trash2, X } from '@/icons'
-import { ChatActivityButton } from './ChatActivity'
+import { CircleAlert, CirclePause, Clock3, Pause, Play, Target, Trash2, X } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { ClampedText } from '@/components/clamped-text'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import type { ChatGoal } from '@ramu/shared/types'
 import { goalNoteCopy, type GoalChange, type GoalChangeType } from '@ramu/shared/chat/goalHistory'
 import { t, useLanguage } from '../i18n'
 import { Dialog } from '../Menu'
+import { TranscriptRow } from './TranscriptRow'
 import { resumeTime } from '../models/limitCopy'
 import { goalContinues, goalReason, isLimitHold } from '@ramu/shared/chat/goalHold'
 
@@ -110,37 +107,27 @@ export function GoalPanel({
   )
 }
 
-/** A finished goal sits in the transcript where the work ended, as quiet as the turn's tool rows. */
+/** Opens the goal from its row in the transcript. */
+const openGoalAction = (onOpenGoal: (() => void) | undefined) =>
+  onOpenGoal && (
+    <Button variant="ghost" size="xs" title={t('Open goal')} onClick={onOpenGoal}>
+      {t('Goal')}
+    </Button>
+  )
+
+/** A finished goal sits in the transcript where the work ended. */
 export function GoalDone({ goal, onOpenGoal }: { goal: ChatGoal; onOpenGoal?: () => void }) {
   useLanguage()
   return (
-    <Collapsible
-      className="goal-done chat-activity-disclosure grid grid-cols-[minmax(0,1fr)_auto] items-center [&_.goal-details]:pl-[22px] [&_.goal-details]:text-chat"
-      aria-label={t('Thread goal')}
+    <TranscriptRow
+      label={t('Thread goal')}
+      glyph="done"
+      state={{ text: t('Goal completed'), tone: 'good' }}
+      title={goal.objective}
+      actions={openGoalAction(onOpenGoal)}
     >
-      <CollapsibleTrigger render={<ChatActivityButton />}>
-        <StatusGlyph status="done" label={null} className="goal-icon" />
-        <span className="tool-group-label text-[length:inherit]">{t('Goal completed')}</span>
-        <span
-          className="goal-objective chat-activity-meta flex-initial min-w-0 overflow-hidden text-ellipsis whitespace-nowrap"
-          title={goal.objective}
-        >
-          {goal.objective}
-        </span>
-        <ChevronRight
-          size={14}
-          className="caret [&.open]:[transform:rotate(90deg)] [:is(.tool-group,_.tool)_>_[data-slot='collapsible-trigger']:is(:hover,_:focus-visible)_&]:opacity-100 [:is(.tool-group,_.tool)[data-open]_>_[data-slot='collapsible-trigger']_>_&]:[transform:rotate(90deg)] text-muted-foreground flex-none [transition:transform_0.15s_var(--ease)]"
-        />
-      </CollapsibleTrigger>
-      {onOpenGoal && (
-        <Button variant="ghost" size="sm" className={WORK_ROW_TAG_CLASS} title={t('Open goal')} onClick={onOpenGoal}>
-          {t('Goal')}
-        </Button>
-      )}
-      <CollapsibleContent className={`${TOOL_DISCLOSURE_PANEL_CLASS} col-span-full min-w-0`}>
-        <GoalDetails goal={goal} />
-      </CollapsibleContent>
-    </Collapsible>
+      <GoalDetails goal={goal} />
+    </TranscriptRow>
   )
 }
 
@@ -157,37 +144,19 @@ const NOTE_STYLE: Record<GoalChangeType, { Icon: typeof Target; tone: string }> 
   cleared: { Icon: X, tone: 'text-muted-foreground' },
 }
 
-/** A turning point in a goal's life, left in the transcript where it happened. Same quiet line as a finished goal. */
+/** A turning point in a goal's life, left in the transcript where it happened. */
 export function GoalNote({ change, onOpenGoal }: { change: GoalChange; onOpenGoal?: () => void }) {
   useLanguage()
   const { Icon, tone } = NOTE_STYLE[change.type]
   return (
-    <Collapsible
-      className="goal-note chat-activity-disclosure grid grid-cols-[minmax(0,1fr)_auto] items-center [&_.goal-details]:pl-[22px] [&_.goal-details]:text-chat"
-      aria-label={t('Thread goal')}
+    <TranscriptRow
+      label={t('Thread goal')}
+      icon={<Icon className={tone} />}
+      state={{ text: t(...goalNoteCopy(change)), tone: 'muted' }}
+      title={change.goal.objective}
+      actions={openGoalAction(onOpenGoal)}
     >
-      <CollapsibleTrigger render={<ChatActivityButton />}>
-        <Icon size={14} className={`goal-icon ${tone}`} />
-        <span className="tool-group-label text-[length:inherit]">{t(...goalNoteCopy(change))}</span>
-        <span
-          className="goal-objective chat-activity-meta flex-initial min-w-0 overflow-hidden text-ellipsis whitespace-nowrap"
-          title={change.goal.objective}
-        >
-          {change.goal.objective}
-        </span>
-        <ChevronRight
-          size={14}
-          className="caret flex-none text-muted-foreground [transition:transform_0.15s_var(--ease)] [[data-open]>_[data-slot='collapsible-trigger']_&]:[transform:rotate(90deg)]"
-        />
-      </CollapsibleTrigger>
-      {onOpenGoal && (
-        <Button variant="ghost" size="sm" className={WORK_ROW_TAG_CLASS} title={t('Open goal')} onClick={onOpenGoal}>
-          {t('Goal')}
-        </Button>
-      )}
-      <CollapsibleContent className={`${TOOL_DISCLOSURE_PANEL_CLASS} col-span-full min-w-0`}>
-        <GoalDetails goal={change.goal} />
-      </CollapsibleContent>
-    </Collapsible>
+      <GoalDetails goal={change.goal} />
+    </TranscriptRow>
   )
 }

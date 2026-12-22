@@ -85,6 +85,8 @@ let doneImpact: {
   turn: boolean
 }
 let calls: string[]
+/** Runs as the service makes each call, to read what a client would see meanwhile. */
+let duringCall: ((method: string) => void) | null = null
 /** This host's Default access; Auto here, as on a host whose person changed it. */
 let hostDefaultAccess: AgentSettings['access']
 let hostChats: boolean
@@ -203,6 +205,7 @@ beforeEach(async () => {
   doneCards = []
   doneImpact = { commands: 0, helpers: 0, computer: false, browserTabs: 0, servers: 0, turn: false }
   calls = []
+  duringCall = null
   hostDefaultAccess = 'auto'
   hostChats = true
   failStart = false
@@ -342,6 +345,7 @@ beforeEach(async () => {
   } as unknown as AgentService
   const invoke = async (method: string, args: unknown[]) => {
     calls.push(method)
+    duringCall?.(method)
     if (method === 'tasks.workspaceOptions')
       return {
         defaultCheckoutMode: checkoutDefault,
@@ -528,6 +532,45 @@ describe('waiting for room', () => {
     expect(restarted.queued()).toEqual([])
     admission.stop()
     restarted.stop()
+  })
+
+  it('shows a started thread’s first message and how its start goes until its agent runs', async () => {
+    await callerIn(api)
+    const seen: { during: string; state?: string; prompt?: string; from?: string }[] = []
+    const id = () => ws.listTasks().find((task) => task.title === 'Show the ETA')!.id
+    const note = (during: string) => {
+      const start = service.pendingStart(id())
+      seen.push({
+        during,
+        state: start?.state,
+        prompt: start?.prompt.slice(0, 12),
+        from: start?.from?.kind,
+      })
+    }
+    duringCall = (method) => {
+      if (method === 'tasks.setup' || method === 'agent.start') note(method)
+    }
+    approvals.push(true)
+    const out = await tools('caller').call('thread_start', {
+      threads: [{ title: 'Show the ETA', prompt: 'Show the ETA on the order page', mode: 'worktree' }],
+    })
+    expect(seen).toEqual([
+      { during: 'tasks.setup', state: 'setting-up', prompt: 'Show the ETA', from: 'thread-message' },
+      { during: 'agent.start', state: 'starting', prompt: expect.any(String), from: 'thread-message' },
+    ])
+    expect(service.pendingStart(out.started[0].threadId)).toBeNull()
+  })
+
+  it('keeps the first message of a started thread whose agent could not start, with why', async () => {
+    await callerIn(api)
+    failStart = true
+    await tools('caller').call('thread_start', { threads: [{ title: 'Show the ETA', prompt: 'Show the ETA' }] })
+    const { id } = ws.listTasks().find((task) => task.title === 'Show the ETA')!
+    expect(service.pendingStart(id)).toBeNull()
+    expect(service.parked(id)).toMatchObject({
+      prompt: expect.stringContaining('Show the ETA'),
+      waiting: { kind: 'stopped', reason: 'No login' },
+    })
   })
 
   it('keeps a stopped waiting thread out of the line, says so, and puts it back only when the person asks', async () => {

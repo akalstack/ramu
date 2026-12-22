@@ -28,9 +28,8 @@ import {
 } from '@/icons'
 import { approvalInThread, approvalView, TRANSLATED_FACTS, type ApprovalIcon } from '@ramu/shared/approvalCard'
 import { approvalOutcome } from '@ramu/shared/chat/resolvedApprovals'
-import { FactChip, RequestCardDone, RequestCode, RequestDetails } from '@/components/request-card'
+import { FactChip, RequestCode, RequestDetails } from '@/components/request-card'
 import { ApprovalCard, type ApprovalKeys } from '@/components/approval-card'
-import { StatusGlyph } from '@/components/status-glyph'
 import { GHOST_TEXT_BUTTON_CLASS } from '@/components/button-classes'
 import { ResolvedApprovalDetail } from './ResolvedApprovalDetail'
 import { ResolvedRequestRow } from './ResolvedRequestRow'
@@ -39,6 +38,8 @@ import { pickHostFolder } from '../../../workspace/addProject'
 import { ProviderIcon } from '../../../models/ProviderIcon'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { AgentEvent, ApprovalFact, PermissionScope } from '@ramu/shared/types'
+import type { ReportTone } from '@ramu/shared/chat/threadReport'
+import { TranscriptRow } from '../../../chat/TranscriptRow'
 import { errorText } from '../../../lib/errors'
 import { useHost } from '../../../workspace/HostProvider'
 import { Menu, type MenuEntry } from '../../../Menu'
@@ -197,41 +198,34 @@ export function PermissionRequestCard({
     : view.subject
       ? `${question.replace(/\?$/, '')}: ${view.subject}`
       : view.label
-  const done = (icon: ReactNode, text: string) => (
-    <RequestCardDone data-activity-request={e.requestId} icon={icon} title={view.label}>
-      {text} · {doneSubject}
-    </RequestCardDone>
-  )
-  const resolvedRow = (icon: ReactNode, text: string) => (
+  const resolvedRow = (icon: ReactNode, state: { text: string; tone: ReportTone }) => (
     <ResolvedRequestRow
       openKey={`approval:${e.requestId}`}
       data={{ 'data-activity-request': e.requestId }}
-      className="resolved-approval"
       icon={icon}
-      title={view.label}
-      text={`${text} · ${doneSubject}`}
+      state={state}
+      title={doneSubject}
+      titleText={view.label}
       actions={
-        <>
-          {savedScope && (
-            <div className="flex flex-none items-center gap-1">
-              <Button variant="ghost" size="xs" className="flex-none" disabled={busy} onClick={() => void forget()}>
-                {translate('Forget')}
-              </Button>
-              <Button
-                variant="ghost"
-                size="xs"
-                className="flex-none"
-                onClick={() =>
-                  window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'agent-setup' } }))
-                }
-              >
-                {translate('Manage approvals')}
-              </Button>
-            </div>
-          )}
-          {error && <span className="text-bad">{error}</span>}
-        </>
+        savedScope && (
+          <>
+            <Button variant="ghost" size="xs" className="flex-none" disabled={busy} onClick={() => void forget()}>
+              {translate('Forget')}
+            </Button>
+            <Button
+              variant="ghost"
+              size="xs"
+              className="flex-none"
+              onClick={() =>
+                window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'agent-setup' } }))
+              }
+            >
+              {translate('Manage approvals')}
+            </Button>
+          </>
+        )
       }
+      line={error ? { text: error, tone: 'bad' } : undefined}
     >
       <ResolvedApprovalDetail
         event={e}
@@ -243,13 +237,24 @@ export function PermissionRequestCard({
   )
   // Answered: one expandable line saying what it was and how it ended, opening to its full detail, with Forget for a saved rule.
   if (outcome && outcomeInfo.state === 'allowed')
-    return resolvedRow(<Check size={13} className="text-ok" />, translate(outcomeInfo.label))
+    return resolvedRow(<Check size={13} className="text-ok" />, { text: translate(outcomeInfo.label), tone: 'good' })
   if (!pending || expired || outcome)
-    return resolvedRow(
-      <X size={13} className={outcomeInfo.state === 'denied' ? 'text-bad' : undefined} />,
-      translate(outcomeInfo.label),
+    return resolvedRow(<X size={13} className={outcomeInfo.state === 'denied' ? 'text-bad' : undefined} />, {
+      text: translate(outcomeInfo.label),
+      tone: outcomeInfo.state === 'denied' ? 'bad' : 'muted',
+    })
+  if (docked)
+    return (
+      <TranscriptRow
+        label={view.label}
+        glyph="needs-you"
+        state={{ text: translate('Waiting for you below'), tone: 'warn' }}
+        title={doneSubject}
+        titleText={view.label}
+        ongoing
+        data-activity-request={e.requestId}
+      />
     )
-  if (docked) return done(<StatusGlyph status="needs-you" size={13} label={null} />, translate('Waiting for you below'))
   const Icon = APPROVAL_ICONS[view.icon]
   const always: MenuEntry[] = [
     ...(e.outward && !sensitive

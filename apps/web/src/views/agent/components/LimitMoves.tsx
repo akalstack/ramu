@@ -78,7 +78,7 @@ export function ChooseAnother({ tasks }: { tasks: Task[] }) {
   return (
     <>
       <Button variant="ghost" size="xs" onClick={() => setPicked(tasks)}>
-        {t('Choose another…')}
+        {t('Switch model…')}
       </Button>
       {/* The threads it opened on stay, though they stop waiting once moved. */}
       {picked && (

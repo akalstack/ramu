@@ -2,9 +2,9 @@ import { ThreadProvider } from '../views/agent/lib/threadAgents'
 import { HostNotes } from '../chat/HostNotes'
 import { ChatGreeting, START_COMPOSER_CLASS } from '../chat/ChatStart'
 import { isInAppChat } from '@ramu/shared/chat/conversations'
-import { ParkedThreadView, useParkedThread } from '../chat/ParkedThread'
+import { UnstartedThread } from '../chat/UnstartedThread'
 import { startingThreads, useStartingThread } from './startingThreads'
-import { useHostStart } from './hostStart'
+import { asksForHostStart, useHostStart } from './hostStart'
 import { StartingThreadView } from '../views/agent/components/StartingThread'
 import { ContinueButtons, lostText, useContinuable } from '../work/continueFromCheckpoint'
 import { cachedDataOn, ipcQueryKeyOn, queryClient } from '../dataQueries'
@@ -145,9 +145,14 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   const [retrying, setRetrying] = useState(false)
   const reloadSessions = useRef<() => void>(() => {})
   // A thread the host is starting on its own, such as Review with agent's: its first message and how the start goes.
-  const hostStart = useHostStart(taskId, sessionsLoadedFor === taskId && sessions.length === 0, () =>
-    reloadSessions.current(),
+  const pendingStart = useHostStart(
+    taskId,
+    !isWorkspaceCtx(taskId) &&
+      asksForHostStart({ read: sessionsLoadedFor === taskId, sessions: sessions.length, opened: agentViews.length }),
+    () => reloadSessions.current(),
   )
+  // A thread that never loaded says why instead of a start read earlier.
+  const hostStart = sessionsError && sessionsLoadedFor !== taskId ? null : pendingStart
   const [retryingStart, setRetryingStart] = useState(false)
   const retryStart = async () => {
     setRetryingStart(true)
@@ -409,6 +414,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                 thread={{
                   // This computer's copy of the first message, with its attachments, until the host's reaches it.
                   text: startingThread?.text ?? hostStart?.prompt ?? '',
+                  from: startingThread ? undefined : hostStart?.from,
                   attachments: startingThread?.attachments ?? [],
                   sentAt: startingThread?.sentAt ?? hostStart?.at ?? Date.now(),
                   status: !hostStart
@@ -431,26 +437,26 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                   : {})}
               />
             )}
-            {!startingThread &&
-              !hostStart &&
-              !isWorkspaceCtx(taskId) &&
-              !chatView &&
-              !sessionsError &&
-              sessionsLoadedFor !== taskId && <ConversationState state="loading" hostName={hostName} />}
-            {(showLauncherMain || (editorView && !chatView)) &&
+            {!chatView &&
               !startingThread &&
               !hostStart &&
               !isWorkspaceCtx(taskId) &&
-              sessionsLoadedFor === taskId &&
-              !sessions.length && (
-                <NewChat
+              (sessionsLoadedFor === taskId ? !sessions.length : !sessionsError) && (
+                <UnstartedThread
                   taskId={taskId}
-                  onStarted={(s) => {
-                    setSessions((list) => [...list.filter((x) => x.id !== s.id), s])
-                    ws.openView(taskId, { kind: 'agent', sessionId: s.id })
-                    void ws.refresh()
-                  }}
-                />
+                  task={ws.task(taskId)}
+                  loading={sessionsLoadedFor !== taskId}
+                  hostName={hostName}
+                >
+                  <NewChat
+                    taskId={taskId}
+                    onStarted={(s) => {
+                      setSessions((list) => [...list.filter((x) => x.id !== s.id), s])
+                      ws.openView(taskId, { kind: 'agent', sessionId: s.id })
+                      void ws.refresh()
+                    }}
+                  />
+                </UnstartedThread>
               )}
             {agentViews.map((v) =>
               v.kind === 'agent' ? (
@@ -854,11 +860,7 @@ function NewChat({ taskId, onStarted }: { taskId: string; onStarted: (s: AgentSe
     }
   }
 
-  // A thread whose agent waits (for room, or for the thread it starts after) shows its brief, not an empty box.
-  const parked = useParkedThread(taskId)
   const task = ws.task(taskId)
-  if (parked.data && task) return <ParkedThreadView task={task} parked={parked.data} />
-  if (parked.isPending && task?.hold?.kind === 'room') return null
   // A chat or thread nobody has written in yet: the box waits in the middle under what it is for, not at the bottom of
   // an empty pane.
   const chat = !!task && isInAppChat(task)

@@ -3127,15 +3127,26 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Switching now': 'Sedang beralih',
   'resumes automatically around {0}': 'lanjut otomatis sekitar {0}',
   'resuming automatically, checking every few minutes': 'lanjut otomatis, diperiksa setiap beberapa menit',
+  'Checking every few minutes': 'Memeriksa setiap beberapa menit',
+  'Retrying every few minutes': 'Mencoba lagi setiap beberapa menit',
   'resets around {0} · auto-resume is off for this thread':
     'direset sekitar {0} · lanjut otomatis mati untuk thread ini',
+  'Resets around {0} · Auto-resume off for this thread':
+    'Direset sekitar {0} · Lanjut otomatis mati untuk thread ini',
   'resets around {0} · auto-resume is off in Settings': 'direset sekitar {0} · lanjut otomatis mati di Pengaturan',
+  'Resets around {0} · Auto-resume off in Settings': 'Direset sekitar {0} · Lanjut otomatis mati di Pengaturan',
   'reset time unknown · auto-resume is off for this thread':
     'waktu reset tidak diketahui · lanjut otomatis mati untuk thread ini',
+  'Reset time unknown · Auto-resume off for this thread':
+    'Waktu reset tidak diketahui · Lanjut otomatis mati untuk thread ini',
   'reset time unknown · auto-resume is off in Settings':
     'waktu reset tidak diketahui · lanjut otomatis mati di Pengaturan',
+  'Reset time unknown · Auto-resume off in Settings':
+    'Waktu reset tidak diketahui · Lanjut otomatis mati di Pengaturan',
   'resets around {0}': 'direset sekitar {0}',
+  'Resets around {0}': 'Direset sekitar {0}',
   'nothing ran on its own': 'tidak ada yang berjalan sendiri',
+  'Nothing ran automatically': 'Tidak ada yang berjalan otomatis',
   'You can keep writing. Messages you send now are queued and the wait continues. Stop clears the wait.':
     'Kamu tetap bisa menulis. Pesan yang kamu kirim sekarang masuk antrean dan penantian berlanjut. Stop menghapus penantian.',
   'Try anyway': 'Tetap coba',
@@ -3150,8 +3161,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Use default (on)': 'Pakai bawaan (aktif)',
   'Use default (off)': 'Pakai bawaan (mati)',
   'Message · sends when the limit resets (around {0})': 'Pesan · dikirim saat batas direset (sekitar {0})',
+  'Message (sends when the limit resets)': 'Pesan (dikirim saat batas direset)',
   'Message · sends when the limit clears': 'Pesan · dikirim saat batas pulih',
+  'Message (sends when the limit clears)': 'Pesan (dikirim saat batas pulih)',
   'Message · queued until you resume': 'Pesan · diantrekan sampai kamu melanjutkan',
+  'Message (queued until you resume)': 'Pesan (diantrekan sampai kamu melanjutkan)',
+  'Switch model…': 'Ganti model…',
   'Limit has reset. Nothing ran on its own. Resume to continue.':
     'Batas sudah direset. Tidak ada yang berjalan otomatis. Lanjutkan untuk meneruskan.',
   'Carried events {0}–{1} from {2}': 'Membawa kejadian {0}–{1} dari {2}',
@@ -3472,6 +3487,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Commit message for {0}': 'Pesan commit untuk {0}',
   'Commit {0} staged': 'Commit {0} staged',
   'Compare with {0}': 'Bandingkan dengan {0}',
+  'Context window: {0} tokens': 'Jendela konteks: {0} token',
+  'Cancel the change and keep the current model': 'Batalkan perubahan dan tetap pakai model saat ini',
   'Context window: {0} of {1} tokens used{2}': 'Konteks: {0} dari {1} token terpakai{2}',
   'Context {0}% full': 'Konteks terisi {0}%',
   'Copy {0} command': 'Salin perintah {0}',

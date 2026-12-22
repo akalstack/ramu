@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import type { ReportTone } from '@ramu/shared/chat/threadReport'
 import type { StatusKind } from '@ramu/shared/tokens'
 import { cn } from 'cn'
@@ -6,6 +6,7 @@ import { Button } from '@/components/desktop-button'
 import { StatusGlyph } from '@/components/status-glyph'
 import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { ChevronRight } from '@/icons'
+import { useRememberedOpen } from '../views/agent/lib/openRows'
 import { FoldPanel } from './FoldPanel'
 import { TOOL_DISCLOSURE_PANEL_CLASS } from '../views/agent/styles'
 
@@ -17,9 +18,6 @@ export const TONE: Record<ReportTone, string> = {
   muted: 'text-muted-foreground',
   accent: 'text-[color:light-dark(var(--primary),var(--accent))]',
 }
-
-/** Rows opened or closed by the person, so the choice outlasts the row scrolling out of the virtualized transcript. */
-const chosenOpen = new Map<string, boolean>()
 
 /** The row's own height, the same as a sub-agent's: a row that changes state or gains an action never moves the rest. */
 const LINE = 'flex min-h-7 min-w-0 items-center gap-2'
@@ -55,7 +53,7 @@ export function TranscriptRow({
 }: {
   /** What the row is, for assistive tech. */
   label: string
-  role?: 'group' | 'note' | 'region' | 'alert'
+  role?: 'group' | 'note' | 'region' | 'alert' | 'status'
   glyph?: StatusKind
   /** The mark of what the row is, where it has no status of its own. */
   icon?: ReactNode
@@ -64,7 +62,8 @@ export function TranscriptRow({
   titleText?: string
   note?: ReactNode
   ongoing?: boolean
-  line?: { text: ReactNode; tone: ReportTone }
+  /** One quiet line under the title. A `preview` says the start of what the row opens to, so it gives way to it. */
+  line?: { text: ReactNode; tone: ReportTone; preview?: boolean }
   /** A pull request, counts, the time. */
   aside?: ReactNode
   actions?: ReactNode
@@ -75,12 +74,12 @@ export function TranscriptRow({
   children?: ReactNode
   /** The data the folded part shows, so Find in conversation can look inside it. */
   holds?: unknown
-  /** Remembers whether the person opened it. */
+  /** Names the fold in the conversation, so it stays as the person left it. */
   memoryKey?: string
   startsOpen?: boolean
   onOpenChange?: (open: boolean) => void
 } & Record<`data-${string}`, string | undefined>) {
-  const [open, setOpen] = useState((memoryKey ? chosenOpen.get(memoryKey) : undefined) ?? startsOpen)
+  const [open, setOpen] = useRememberedOpen(memoryKey, startsOpen)
   const foldable = !!children
   const words = (
     <>
@@ -122,7 +121,6 @@ export function TranscriptRow({
       className="min-w-0 text-control"
       open={foldable && open}
       onOpenChange={(next) => {
-        if (memoryKey) chosenOpen.set(memoryKey, next)
         setOpen(next)
         onOpenChange?.(next)
       }}
@@ -149,7 +147,7 @@ export function TranscriptRow({
         {actions && <span className="flex flex-none items-center gap-1 empty:hidden">{actions}</span>}
         {menu}
       </div>
-      {line && (
+      {line && !(line.preview && foldable && open) && (
         <p
           className={cn('m-0 truncate pr-2 pb-1 pl-8 text-caption', TONE[line.tone])}
           title={typeof line.text === 'string' ? line.text : undefined}

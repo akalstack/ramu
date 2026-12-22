@@ -1109,3 +1109,24 @@ it('reads a conflict with the base from the diffstat, which the pull request its
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+it('leaves a pipeline that is already going alone, and reports one Bitbucket would not start', async () => {
+  let state: object = { name: 'IN_PROGRESS' }
+  const fake = fakeBitbucket((method, path) => {
+    if (path === '/pullrequests/3') return new Response(JSON.stringify(listRow))
+    if (method === 'GET' && path.startsWith('/pipelines/?'))
+      return new Response(JSON.stringify({ values: [{ uuid: '{p}', state }] }))
+    if (method === 'POST') return new Response('{"error":{"message":"No access"}}', { status: 403 })
+    return undefined
+  })
+  try {
+    await expect(rerunChecks(fake.dir, prUrl)).resolves.toEqual({ restarted: 0, later: [], running: 1, refused: [] })
+    expect(fake.calls.some((call) => call[0] === 'POST')).toBe(false)
+    state = { name: 'COMPLETED', result: { name: 'FAILED' } }
+    const refused = await rerunChecks(fake.dir, prUrl)
+    expect(refused).toMatchObject({ restarted: 0, running: 0 })
+    expect(refused.refused).toHaveLength(1)
+  } finally {
+    fake.done()
+  }
+})

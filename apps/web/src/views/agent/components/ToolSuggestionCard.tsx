@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Check, Lightbulb } from '@/icons'
+import { Lightbulb } from '@/icons'
 import { RECOMMENDED_MCP_SERVERS, recommendedConnection } from '@ramu/shared/mcpCatalog'
 import type { McpConnectorConnection } from '@ramu/shared/mcp'
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
@@ -19,8 +19,7 @@ import { useHostLogins } from '../../../connectors/hostLogins'
 import { finishSignInFrom, PasteSignInAddress } from '../../../connectors/PasteSignInAddress'
 import { useHost } from '../../../workspace/HostProvider'
 import { useHostRuntime } from '../../../workspace/workspace'
-import { CardActions, CardBody, CardHeader, TranscriptCard } from '../../../chat/TranscriptCard'
-import { RESOLVED_TEXT_CLASS, ResolvedRequestRow, ResolvedSection } from './ResolvedRequestRow'
+import { TranscriptRow } from '../../../chat/TranscriptRow'
 
 /**
  * A tool Ramu suggests from what this thread did: what it does, why, and the way to turn it on here or everywhere.
@@ -134,121 +133,83 @@ function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: ()
     ) : (
       <Lightbulb size={size} className={`flex-none ${className}`} aria-hidden="true" />
     )
-  // Turned on or hidden: one line like a tool row, opening to what the tool does and why it was suggested.
-  if ((status.state === 'on' || status.state === 'dismissed') && !error)
-    return (
-      <ResolvedRequestRow
-        openKey={`tool-suggestion:${card.id}`}
-        icon={status.state === 'on' ? <Check size={13} className="text-ok" /> : icon(13)}
-        text={`${status.state === 'on' ? t('On') : t('Hidden for this project')} · ${t('Suggested tool')}: ${card.title}`}
-      >
-        {card.description && (
-          <ResolvedSection label={card.title} first>
-            <p className={RESOLVED_TEXT_CLASS}>{card.description}</p>
-          </ResolvedSection>
-        )}
-        <ResolvedSection label={t('Why')} first={!card.description}>
-          <p className={RESOLVED_TEXT_CLASS}>{t(reason.text, reason.values)}</p>
-        </ResolvedSection>
-      </ResolvedRequestRow>
-    )
+  const settled = status.state === 'on' || status.state === 'dismissed'
+  const next =
+    status.state === 'sign-in'
+      ? t('Sign in to {0} to finish turning it on.', { 0: card.title })
+      : canAnswer && !canTurnOn && !settled
+        ? elsewhere
+        : ''
+  const scope = (everywhere: boolean, primary: boolean) => (
+    <Button
+      variant={primary ? 'default' : 'secondary'}
+      size="xs"
+      disabled={busy}
+      onClick={() => void turnOn(everywhere ? null : card.projectId)}
+    >
+      {everywhere ? t('Turn on everywhere') : t('Turn on for this project')}
+    </Button>
+  )
+  const choosesScope = canAnswer && canTurnOn && status.state === 'open' && card.tool.kind !== 'plugin'
   return (
-    <TranscriptCard label={t('Suggested tool')}>
-      <CardHeader
-        icon={icon(16)}
-        title={card.title}
-        trailing={
-          <span
-            className={
-              status.state === 'on'
-                ? 'flex flex-none items-center gap-1 text-caption font-medium text-ok'
-                : 'flex flex-none items-center gap-1 text-caption text-muted-foreground'
-            }
-          >
-            {status.state === 'on' && <Check size={13} aria-hidden="true" />}
-            {status.state === 'on'
-              ? t('On')
-              : status.state === 'dismissed'
-                ? t('Hidden for this project')
-                : t('Suggested tool')}
-          </span>
-        }
-      />
-      <CardBody>
-        <div className="flex min-w-0 flex-col gap-1 pl-6">
-          {card.description && <p className="m-0 text-control text-muted-foreground">{card.description}</p>}
-          <p className="m-0 text-caption text-muted-foreground [overflow-wrap:anywhere]">
-            {t(reason.text, reason.values)}
-          </p>
-          {status.state === 'sign-in' && (
-            <p className="m-0 text-caption text-muted-foreground">
-              {t('Sign in to {0} to finish turning it on.', { 0: card.title })}
-            </p>
-          )}
-          {error && (
-            <p role="alert" className="m-0 text-caption text-bad [overflow-wrap:anywhere] whitespace-pre-wrap">
-              {error}
-            </p>
-          )}
-          {canAnswer && !canTurnOn && status.state !== 'on' && status.state !== 'dismissed' && (
-            <p className="m-0 text-caption text-muted-foreground">{elsewhere}</p>
-          )}
-        </div>
-      </CardBody>
-      {canAnswer && (
-        <CardActions align="end">
-          {status.state === 'open' && (
-            <Button
-              variant="ghost"
-              size="xs"
-              disabled={busy}
-              onClick={() => void run(() => invoke('toolSuggestions.dismiss', card.id))}
-            >
-              {t('Not now')}
-            </Button>
-          )}
-          {canTurnOn && status.state === 'open' && card.tool.kind === 'plugin' && (
-            <Button variant="default" size="xs" disabled={busy} onClick={() => openPlugin(card.tool.name)}>
-              {t('Review plugin')}
-            </Button>
-          )}
-          {canTurnOn && status.state === 'open' && card.tool.kind !== 'plugin' && (
-            <>
+    <TranscriptRow
+      label={`${t('Suggested tool')}: ${card.title}`}
+      icon={icon(14)}
+      state={{
+        text:
+          status.state === 'on'
+            ? t('On')
+            : status.state === 'dismissed'
+              ? t('Hidden for this project')
+              : t('Suggested tool'),
+        tone: status.state === 'on' ? 'good' : 'muted',
+      }}
+      title={card.title}
+      note={card.description}
+      ongoing={!settled}
+      line={error ? { text: error, tone: 'bad' } : next ? { text: next, tone: 'muted' } : undefined}
+      memoryKey={`tool-suggestion:${card.id}`}
+      actions={
+        canAnswer && (
+          <>
+            {status.state === 'open' && (
               <Button
-                variant={everywhereFirst ? 'default' : 'secondary'}
+                variant="ghost"
                 size="xs"
                 disabled={busy}
-                onClick={() => void turnOn(null)}
+                onClick={() => void run(() => invoke('toolSuggestions.dismiss', card.id))}
               >
-                {t('Turn on everywhere')}
+                {t('Not now')}
               </Button>
-              <Button
-                variant={everywhereFirst ? 'secondary' : 'default'}
-                size="xs"
-                disabled={busy}
-                onClick={() => void turnOn(card.projectId)}
-              >
-                {t('Turn on for this project')}
+            )}
+            {canTurnOn && status.state === 'open' && card.tool.kind === 'plugin' && (
+              <Button variant="default" size="xs" disabled={busy} onClick={() => openPlugin(card.tool.name)}>
+                {t('Review plugin')}
               </Button>
-            </>
-          )}
-          {canTurnOn && status.state === 'sign-in' && (
-            <Button variant="default" size="xs" disabled={busy} onClick={() => void signIn(status.connectionId)}>
-              {t('Sign in')}
-            </Button>
-          )}
-          {canTurnOn && status.state === 'sign-in' && pasteFor === status.connectionId && (
-            <div className="w-full">
-              <PasteSignInAddress onSubmit={(address) => void run(() => finishSignInFrom(invoke, pasteFor, address))} />
-            </div>
-          )}
-          {canTurnOn && status.state === 'added' && (
-            <Button variant="default" size="xs" disabled={busy} onClick={() => void finish(status.connectionId)}>
-              {t('Turn on')}
-            </Button>
-          )}
-        </CardActions>
-      )}
-    </TranscriptCard>
+            )}
+            {choosesScope && scope(everywhereFirst, true)}
+            {canTurnOn && status.state === 'sign-in' && (
+              <Button variant="default" size="xs" disabled={busy} onClick={() => void signIn(status.connectionId)}>
+                {t('Sign in')}
+              </Button>
+            )}
+            {canTurnOn && status.state === 'added' && (
+              <Button variant="default" size="xs" disabled={busy} onClick={() => void finish(status.connectionId)}>
+                {t('Turn on')}
+              </Button>
+            )}
+          </>
+        )
+      }
+      below={
+        canAnswer && canTurnOn && status.state === 'sign-in' && pasteFor === status.connectionId ? (
+          <PasteSignInAddress onSubmit={(address) => void run(() => finishSignInFrom(invoke, pasteFor, address))} />
+        ) : undefined
+      }
+    >
+      {card.description && <p className="m-0 text-muted-foreground">{card.description}</p>}
+      <p className="m-0 text-caption text-muted-foreground [overflow-wrap:anywhere]">{t(reason.text, reason.values)}</p>
+      {choosesScope && scope(!everywhereFirst, false)}
+    </TranscriptRow>
   )
 }

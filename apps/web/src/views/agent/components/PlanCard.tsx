@@ -1,10 +1,9 @@
 import { t as translate, useLanguage } from '../../../i18n'
-import { ChevronRight } from '@/icons'
+import { ListTodo } from '@/icons'
 import type { AgentEvent } from '@ramu/shared/types'
 import { PLAN_STEPS, planDone } from '@ramu/shared/chat/planSteps'
-import { Button } from '@/components/desktop-button'
 import { StatusGlyph } from '@/components/status-glyph'
-import { useRememberedOpen } from '../lib/openRows'
+import { TranscriptRow } from '../../../chat/TranscriptRow'
 
 type PlanEntries = Extract<AgentEvent, { kind: 'plan' }>['entries']
 
@@ -25,29 +24,21 @@ export function PlanSteps({ entries }: { entries: PlanEntries }) {
   )
 }
 
-/** The agent's plan as a checklist under how far it is; it folds, and stays as the person left it. */
+/** The agent's plan as a checklist under how far it is; it starts open and stays as the person left it. */
 export function PlanCard({ id, entries }: { id: string; entries: PlanEntries }) {
   useLanguage()
-  const [open, setOpen] = useRememberedOpen(`plan:${id}`, true)
+  const done = planDone(entries)
   return (
-    <div className="agent-plan flex min-w-0 flex-col gap-1 text-control">
-      <Button
-        variant="ghost"
-        size="sm"
-        className="w-full justify-between px-0 font-semibold hover:bg-transparent aria-expanded:bg-transparent dark:hover:bg-transparent"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        <span>
-          {translate('Plan')} · {planDone(entries)}/{entries.length}
-        </span>
-        <ChevronRight
-          size={14}
-          className={`text-muted-foreground transition-transform ${open ? 'rotate-90' : ''}`}
-          aria-hidden="true"
-        />
-      </Button>
-      {open && <PlanSteps entries={entries} />}
-    </div>
+    <TranscriptRow
+      label={translate('Plan')}
+      icon={<ListTodo />}
+      state={{ text: `${done}/${entries.length}`, tone: done === entries.length ? 'good' : 'accent' }}
+      title={translate('Plan')}
+      ongoing={done < entries.length}
+      memoryKey={`plan:${id}`}
+      startsOpen
+    >
+      <PlanSteps entries={entries} />
+    </TranscriptRow>
   )
 }

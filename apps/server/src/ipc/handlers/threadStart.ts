@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { threadWorkModel } from '@ramu/shared/providers/workModel'
 import type {
+  MessageOrigin,
   PendingThreadStart,
   PullRequestHandoff,
   PullRequestRevert,
@@ -44,9 +45,14 @@ interface Pending {
  * `thread.begin` answers as soon as the thread exists, so it opens and shows in the thread list at once; setting it up
  * and starting the agent go on here even when the person leaves the screen. Until the agent starts, the thread's first
  * message and any failure are read with `thread.pendingStart`; a failure keeps them, and `thread.retryStart` (or a
- * later successful `tasks.setup`, as Retry setup runs) tries again.
+ * later successful `tasks.setup`, as Retry setup runs) tries again. A thread an agent started reads the same way, through
+ * `agentStart`.
  */
-export function registerThreadStartHandlers(table: MethodTable, changed: () => void = () => {}): MethodTable {
+export function registerThreadStartHandlers(
+  table: MethodTable,
+  changed: () => void = () => {},
+  agentStart: (taskId: string) => PendingThreadStart | null = () => null,
+): MethodTable {
   const part = (name: string) => {
     const method = table[name]
     if (!method) throw new Error(`Missing RPC method ${name}`)
@@ -275,10 +281,11 @@ export function registerThreadStartHandlers(table: MethodTable, changed: () => v
       args: z.tuple([id]),
       run: (taskId: string): PendingThreadStart | null => {
         const entry = pending.get(taskId)
-        if (!entry) return null
+        if (!entry) return agentStart(taskId)
         const settings = agentSettings.safeParse(entry.start[1])
         return {
           prompt: typeof entry.start[0] === 'string' ? entry.start[0] : '',
+          ...(entry.start[4] ? { from: entry.start[4] as MessageOrigin } : {}),
           ...(settings.success ? { settings: settings.data } : {}),
           state: entry.state,
           ...(entry.messageId ? { messageId: entry.messageId } : {}),

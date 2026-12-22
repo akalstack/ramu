@@ -1057,3 +1057,32 @@ it('offers Retry, not a missing permission, when Azure DevOps fails to send the 
     fake.done()
   }
 })
+
+it('re-queues what it can when one build is refused, and counts builds already going', async () => {
+  const build = '0609b952-1397-4640-95ec-e00a01b2c241'
+  let states: Record<string, string> = { e1: 'rejected', e2: 'broken', e3: 'running' }
+  const fake = fakeAzure((method, path) => {
+    if (method === 'GET' && path === pr) return json({ ...listRow, repository: { project: { id: 'p1' } } })
+    if (path.startsWith('/policy/evaluations?'))
+      return json({
+        value: Object.entries(states).map(([evaluationId, status]) => ({
+          evaluationId,
+          status,
+          configuration: { type: { id: build } },
+        })),
+      })
+    if (method === 'PATCH' && path.includes('/e2')) return new Response('{"message":"No access"}', { status: 403 })
+    return undefined
+  })
+  try {
+    const partial = await rerunChecks(fake.dir, prUrl)
+    expect(partial).toMatchObject({ restarted: 1, later: [], running: 1 })
+    expect(partial.refused).toHaveLength(1)
+    states = { e1: 'queued', e2: 'running', e3: 'approved' }
+    const sent = fake.calls.filter((call) => call[0] === 'PATCH').length
+    await expect(rerunChecks(fake.dir, prUrl)).resolves.toEqual({ restarted: 0, later: [], running: 2, refused: [] })
+    expect(fake.calls.filter((call) => call[0] === 'PATCH')).toHaveLength(sent)
+  } finally {
+    fake.done()
+  }
+})
