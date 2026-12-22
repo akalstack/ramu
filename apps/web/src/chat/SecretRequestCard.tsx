@@ -72,6 +72,7 @@ export function SecretRequestCard({
       state={{ text: t('Waiting for your input'), tone: 'warn' }}
       title={request.label}
       ongoing
+      asks
       data-question-request={request.requestId}
       below={
         <div className="flex flex-col gap-2">

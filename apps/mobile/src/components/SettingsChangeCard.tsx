@@ -119,6 +119,7 @@ export function SettingsChangeCard({ computerId, cardId }: { computerId: string;
       title={title}
       titleLines={waiting ? 2 : 1}
       ongoing={waiting}
+      asks={waiting}
       memoryKey={`settings-change:${card.id}`}
       actions={
         card.state === 'applied' ? (

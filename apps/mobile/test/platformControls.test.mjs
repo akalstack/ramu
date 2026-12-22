@@ -9029,6 +9029,9 @@ test('a transcript row opens in place, keeps that choice when the list reuses it
   assert.equal(open(draw({ memoryKey: 'row-one' })), true)
   assert.equal(open(draw({ memoryKey: 'row-two' })), false)
   assert.equal(open(draw({ memoryKey: 'row-one' })), true)
+  // Only what waits on the person has a surface.
+  assert.equal(draw({}).props.style, undefined)
+  assert.ok(draw({ asks: true }).props.style.backgroundColor)
   // With nothing folded a press does what the row is for, and the row says it neither opens nor closes.
   let pressed = 0
   const plain = draw({ children: undefined, onPress: () => pressed++ })
@@ -9090,6 +9093,7 @@ test('a pull request write shows its words and choices while it waits, and folds
   const waiting = await rowOf({ state: 'waiting' })
   assert.equal(waiting.type, 'TranscriptRow')
   assert.equal(waiting.props.glyph, 'needs-you')
+  assert.equal(waiting.props.asks, true)
   assert.ok(nodes({ props: { children: waiting.props.below } }).some((node) => node.props?.text === 'Ready.'))
   assert.deepEqual(actionsOf(waiting.props.below), ['Dismiss', 'Edit', 'Post', 'Open'])
 
@@ -9105,6 +9109,7 @@ test('a pull request write shows its words and choices while it waits, and folds
   const posted = await rowOf({ state: 'posted', undoable: true })
   assert.deepEqual({ ...posted.props.state }, { text: 'Posted', tone: 'good' })
   assert.deepEqual(actionsOf(posted.props.actions), ['Undo'])
+  assert.equal(posted.props.asks, false)
   assert.equal(posted.props.below, undefined)
   assert.ok(nodes({ props: { children: posted.props.children } }).some((node) => node.props?.text === 'Ready.'))
 })
@@ -9127,6 +9132,7 @@ test('a proposed setting shows what Apply would change, and folds to one row wit
   assert.equal(waiting.props.actions, null)
   const applied = await rowOf('applied')
   assert.deepEqual(actionsOf(applied.props.actions), ['Undo'])
+  assert.deepEqual([waiting.props.asks, applied.props.asks], [true, false])
   assert.equal(applied.props.below, undefined)
   // Why it could not be undone is read without opening the row.
   const stuck = await rowOf('applied', 'The setting changed since')

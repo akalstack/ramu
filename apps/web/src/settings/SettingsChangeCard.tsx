@@ -89,6 +89,7 @@ function ChangeCard({ card, onChange }: { card: Card; onChange: () => void }) {
       }}
       title={`${heading}: ${card.rows.map((row) => t(row.title)).join(', ')}`}
       ongoing={waiting}
+      asks={waiting}
       line={problem ? { text: problem, tone: 'bad', preview: true } : undefined}
       memoryKey={`settings-change:${card.id}`}
       actions={

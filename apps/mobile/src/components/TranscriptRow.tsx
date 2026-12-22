@@ -12,6 +12,20 @@ import { paletteTone, T, tap, type Tone } from './ui'
 /** A report's tone as the phone's colour roles. */
 export const cardTone = (tone: ReportTone): Tone => paletteTone(tone === 'good' ? 'ok' : tone)
 
+/** The plain surface of what waits on the person, so a card in a transcript always means it needs them. */
+function useAsksCard(asks: boolean) {
+  const { c } = useTheme()
+  return asks
+    ? {
+        backgroundColor: c.raised2,
+        borderRadius: radius.card,
+        paddingHorizontal: space.m,
+        paddingVertical: space.xs,
+        marginVertical: space.xs,
+      }
+    : undefined
+}
+
 /** Where the words under a row's title start: past its mark. */
 const INDENT = 16 + space.s
 
@@ -19,8 +33,8 @@ const INDENT = 16 + space.s
  * The one compact row every card in a transcript is drawn as, laid out as a sub-agent's row is on the phone: its status
  * glyph (or the mark of what it is), a one-line title and its actions on the first line; the state word and what
  * belongs to it on the second. Everything else is `children`, folded until the row is pressed. `line` is what must be
- * read without opening it: a question, or why something failed. The row has no surface of its own; what is still going
- * reads at full strength, what has settled reads quieter. Without `children`, a press runs `onPress`.
+ * read without opening it: a question, or why something failed. The row has no surface of its own unless it
+ * `asks`; what is still going reads at full strength, what has settled reads quieter. Without `children`, a press runs `onPress`.
  */
 export function TranscriptRow({
   label,
@@ -33,6 +47,7 @@ export function TranscriptRow({
   aside,
   at,
   ongoing = false,
+  asks = false,
   line,
   actions,
   below,
@@ -58,6 +73,8 @@ export function TranscriptRow({
   aside?: ReactNode
   at?: number
   ongoing?: boolean
+  /** It waits on the person, so it sits on a card until they decide. Inside a group that asks, the group is the card. */
+  asks?: boolean
   /** One line under the row. A `preview` says the start of what the row opens to, so it gives way to it. */
   line?: { text: string; tone: ReportTone; preview?: boolean }
   actions?: ReactNode
@@ -74,11 +91,12 @@ export function TranscriptRow({
 }) {
   const { c } = useTheme()
   const [open, setOpen] = useRememberedOpen(memoryKey, startsOpen)
+  const card = useAsksCard(asks)
   const foldable = !!children
   const press = foldable ? () => setOpen(!open) : onPress
   const second = !!state || !!note || !!aside || at !== undefined
   return (
-    <View accessibilityRole={alert ? 'alert' : undefined}>
+    <View accessibilityRole={alert ? 'alert' : undefined} style={card}>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <Pressable
           accessibilityRole={press ? 'button' : undefined}
@@ -191,18 +209,22 @@ export function TranscriptRowGroup({
   title,
   icon,
   note,
+  asks = false,
   actions,
   children,
 }: {
   title: string
   icon?: ReactNode
   note?: string
+  /** Something in it waits on the person, so the group sits on one card. */
+  asks?: boolean
   actions?: ReactNode
   children: ReactNode
 }) {
   const { c } = useTheme()
+  const card = useAsksCard(asks)
   return (
-    <View accessibilityLabel={title}>
+    <View accessibilityLabel={title} style={card}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 44 }}>
         <View style={{ width: 16, alignItems: 'center' }}>{icon}</View>
         <View style={{ flex: 1, minWidth: 0 }}>

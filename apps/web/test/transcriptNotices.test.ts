@@ -76,6 +76,14 @@ it('names the pull request once over several writes, and keeps a failure’s rea
   expect(html).toContain('role="alert"')
 })
 
+it('sits on one card only while something waits on the person, however many writes it lists', () => {
+  const cards = (html: string) => html.match(/data-asks/g)?.length ?? 0
+  expect(cards(writes(item('a')))).toBe(1)
+  expect(cards(writes(item('a'), item('b')))).toBe(1)
+  expect(cards(writes(item('a', { state: 'posted' })))).toBe(0)
+  expect(cards(writes(item('a', { state: 'posted' }), item('b', { state: 'dismissed' })))).toBe(0)
+})
+
 it('opens a long message to all of it, without repeating its first line above', () => {
   const draw = (open: boolean) =>
     renderToStaticMarkup(

@@ -145,6 +145,7 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
             title={words}
             titleLines={4}
             ongoing={!conflict.choice}
+            asks={!conflict.choice && writable}
             line={
               conflict.choice
                 ? {
@@ -233,6 +234,7 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
           ? say('Choose Start anyway or Wait for it first.')
           : say(SPLIT_STATE[split.state])
       }
+      asks={writable && split.state === 'proposed'}
       actions={
         writable && split.state === 'proposed' ? (
           <RowAction
@@ -353,6 +355,7 @@ function PartRow({
       title={part.job}
       titleLines={proposed ? 2 : 1}
       note={proposed && !withdrawn ? undefined : project}
+      asks={single && writable && proposed}
       ongoing={!withdrawn && (proposed || part.state === 'running' || part.state === 'waiting')}
       line={part.error ? { text: part.error, tone: 'bad', preview: true } : undefined}
       memoryKey={`split:${splitId}:${part.id}`}

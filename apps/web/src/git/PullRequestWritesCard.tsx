@@ -132,6 +132,7 @@ function WritesCard({ card, onChange }: { card: PullRequestWriteCard; onChange: 
       icon={<GitPullRequest />}
       title={link}
       note={account}
+      asks={card.items.some((item) => item.state === 'waiting')}
       actions={
         waiting.length > 1 && (
           <>
@@ -229,6 +230,7 @@ function WriteRow({
       title={words}
       note={[detail, on].filter(Boolean).join(' · ')}
       ongoing={open || held}
+      asks={!!on && item.state === 'waiting'}
       line={held && !problem ? { text: heldNote, tone: 'muted', preview: true } : undefined}
       memoryKey={memoryKey}
       startsOpen={open}
