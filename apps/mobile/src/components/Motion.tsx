@@ -464,14 +464,39 @@ export function PressGrow({ pressed, children }: { pressed: boolean; children: R
  * Folds its content away to nothing and back: height and opacity on the UI thread, no re-render per frame. The content
  * keeps its own natural height (measured once it has laid out), so a change in what it holds is followed.
  */
-export function Collapsing({ hidden, children }: { hidden: boolean; children: ReactNode }) {
+export function Collapsing({
+  hidden,
+  onPhaseChange,
+  onNaturalHeight,
+  children,
+}: {
+  hidden: boolean
+  onPhaseChange?: (phase: import('../runtime/feedEnd').CollapsingPhase) => void
+  onNaturalHeight?: (height: number) => void
+  children: ReactNode
+}) {
   const reduced = useReducedMotion()
   const natural = useSharedValue(-1)
   const progress = useSharedValue(hidden ? 0 : 1)
+  const settled = useRef(onPhaseChange)
+  settled.current = onPhaseChange
+  const wasHidden = useRef(hidden)
   useEffect(() => {
-    progress.value = withTiming(hidden ? 0 : 1, {
-      duration: motionMs(hidden ? EXIT_MS : MOTION.enterMs, reduced),
-      easing: ENTER_EASING,
+    const changed = wasHidden.current !== hidden
+    wasHidden.current = hidden
+    const target = hidden ? 'hidden' : 'shown'
+    if (changed) settled.current?.(hidden ? 'collapsing' : 'expanding')
+    const duration = motionMs(hidden ? EXIT_MS : MOTION.enterMs, reduced)
+    if (!changed || duration === 0) {
+      progress.value = hidden ? 0 : 1
+      if (changed) settled.current?.(target)
+      return
+    }
+    const done = (finished?: boolean) => {
+      if (finished) settled.current?.(target)
+    }
+    progress.value = withTiming(hidden ? 0 : 1, { duration, easing: ENTER_EASING }, (finished) => {
+      if (finished) scheduleOnRN(done, finished)
     })
     return () => cancelAnimation(progress)
   }, [hidden, reduced, progress])
@@ -480,7 +505,15 @@ export function Collapsing({ hidden, children }: { hidden: boolean; children: Re
   )
   return (
     <Reanimated.View style={style} pointerEvents={hidden ? 'none' : 'auto'}>
-      <View onLayout={(event) => natural.set(event.nativeEvent.layout.height)}>{children}</View>
+      <View
+        onLayout={(event) => {
+          const height = event.nativeEvent.layout.height
+          natural.set(height)
+          onNaturalHeight?.(height)
+        }}
+      >
+        {children}
+      </View>
     </Reanimated.View>
   )
 }
