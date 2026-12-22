@@ -38,6 +38,7 @@ import { NOT_STARTED, startedWork } from '../background/threadOutcome'
 import { ramuFileHooks } from './ramuFiles'
 import { scratchpadCapHooks } from './scratchpadTools'
 import { commandGate } from './commandGate'
+import { ciWaitHooks } from './ciWaitHooks'
 import { heavyCommandHooks } from './heavyCommandHooks'
 import { projectHeavyCommands } from '../workspace/projectConfig'
 import { claudeLaunchOptions } from './claudeOptions'
@@ -818,6 +819,7 @@ export class SessionProcess {
         hooks: claudeHooks(
           toolOutputHooks((label, text) => toolOutputFiles().save(s.taskId, label, text)),
           readOnly ? readOnlyBashHooks() : undefined,
+          ciWaitHooks(),
           ramuFileHooks(s),
           scratchpad
             ? scratchpadCapHooks(scratchpad, () => this.host.scratchpadFull()?.(s.taskId) ?? Promise.resolve(null))

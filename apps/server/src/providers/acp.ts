@@ -16,6 +16,7 @@ import type { SelectionTransition } from './selectionTransition'
 import { providerBinary, providerEnvironment } from './providerBinaries'
 import { providerAdapter } from './adapters'
 import { createInterface } from 'node:readline'
+import { ciWaitRefusal } from '@ramu/shared/ciWaitCommands'
 import { whenRoom, type CommandGate } from '../agent/commandGate'
 import { AcpEvents, nativeShell } from './acpEvents'
 import type {
@@ -1033,6 +1034,19 @@ class AcpSession implements AgentRunner {
         String(p.toolCall?.toolCallId).startsWith('interaction_')
       const question = interaction || m.method === 'cursor/ask_question'
       this.pending.set(id, { ...m, question })
+      const shellCommand =
+        m.method === 'session/request_permission' &&
+        p.toolCall?.rawInput &&
+        ['execute', 'command', 'Bash', 'bash', 'run_command'].includes(
+          p.toolCall?._meta?.claudeCode?.toolName || p.toolCall.rawInput?._toolName || p.toolCall?.kind || '',
+        )
+          ? nativeShell(p.toolCall.rawInput, undefined)?.command
+          : undefined
+      if (shellCommand && ciWaitRefusal(shellCommand)) {
+        // Never block a turn polling CI; Ramu delivers pull request check results as a message.
+        this.replyPermission(id, false)
+        return
+      }
       if (question && this.readOnly) {
         this.cancelPending()
         this.rpc?.write({ method: 'session/cancel', params: { sessionId: this.sessionId } })

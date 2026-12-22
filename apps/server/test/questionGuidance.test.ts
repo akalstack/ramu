@@ -140,8 +140,10 @@ it('tells only threads that can watch a pull request to wait for it that way', (
     toolSearch: false,
     learning: undefined,
   }
-  expect(sessionGuidance(sections)).not.toContain('gh --watch')
-  expect(sessionGuidance({ ...sections, pullRequests: true })).toContain('gh --watch')
+  expect(sessionGuidance(sections).toLowerCase()).not.toContain('never wait for checks with commands, sleep or --watch')
+  expect(sessionGuidance({ ...sections, pullRequests: true }).toLowerCase()).toContain(
+    'never wait for checks with commands, sleep or --watch',
+  )
 })
 
 it('tells a managing thread how to start, follow and hand off threads, with reportBack false for work nobody waits on', () => {

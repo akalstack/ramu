@@ -348,7 +348,7 @@ export function registerPullRequestTools(
             number: pr.number,
             ...(newBranch ? { branch: newBranch } : {}),
             ...(status.setupError ? { notSet: status.setupError } : {}),
-            note: 'Linked to this thread; failing checks and review comments arrive here. Do not open it again.',
+            note: 'Linked to this thread; failing checks, passing checks and review comments arrive here. End your turn instead of waiting for checks, and do not open it again.',
           }
         }),
     )
@@ -411,7 +411,7 @@ export function registerPullRequestTools(
       'pull_request_stack',
       {
         description:
-          'The stack a pull request belongs to: pull requests built on one another, each based on the head branch of the one below, bottom first, with each layer’s state and checks, the layers a rebase would move (stale), whether the stack can be merged, and the stack rebase or merge running or lately run on it with each layer’s step. Read it before pull_request_stack_rebase or pull_request_stack_merge, and again to follow a merge, which runs on the host for minutes.',
+          'The stack a pull request belongs to: pull requests built on one another, each based on the head branch of the one below, bottom first, with each layer’s state and checks, the layers a rebase would move (stale), whether the stack can be merged, and the stack rebase or merge running or lately run on it with each layer’s step. Read it before pull_request_stack_rebase or pull_request_stack_merge, or once to inspect a stack merge’s status (do not poll it in a loop).',
         inputSchema: { pullRequest: reference },
       },
       ({ pullRequest }) =>
@@ -509,7 +509,7 @@ export function registerPullRequestTools(
       'pull_request_stack_merge',
       {
         description:
-          'Merges a stack bottom-up the way Merge stack does on Ramu’s pull request page: after each merge the next layer is retargeted to the branch the stack lands on, waits for its checks (required checks and the merge queue included), then merges. It runs on the host and answers at once; follow it with pull_request_stack, whose operation says each layer’s step and, once it stops, why (a missing permission comes back named; tell the person which). Outside Full access the person approves first; if they decline, do not retry.',
+          'Merges a stack bottom-up the way Merge stack does on Ramu’s pull request page: after each merge the next layer is retargeted to the branch the stack lands on, waits for its checks (required checks and the merge queue included), then merges. It runs on the host and answers at once; pull_request_stack shows each layer’s step and, once it stops, why (a missing permission comes back named; tell the person which). Do not wait or poll in a loop. Outside Full access the person approves first; if they decline, do not retry.',
         inputSchema: {
           pullRequest: reference.unwrap().describe('A link or number of any pull request in the stack.'),
           method: z
@@ -536,7 +536,7 @@ export function registerPullRequestTools(
           return {
             started: true,
             operation,
-            note: 'Merging runs on the host. Read pull_request_stack to follow it; do not start it again.',
+            note: 'Merging runs on the host. Do not start it again or poll in a loop; end your turn or read pull_request_stack once later to check status.',
           }
         }),
     )
