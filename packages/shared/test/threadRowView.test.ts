@@ -117,10 +117,13 @@ describe('the pull request beside the title', () => {
   const beside = (one: TaskPullRequest) => threadRowPullRequests(null, reportPullRequests({ pullRequest: one }), say)
 
   it('leads with its checks, or with what blocks it', () => {
-    expect(beside(pr({}))[0]).toMatchObject({ text: '#7', status: 'Checks passed' })
+    expect(beside(pr({}))[0]).toMatchObject({ text: '#7', status: 'Checks passed', checks: 'success' })
     expect(beside(pr({ checks: 'pending', stage: 'checks-pending' }))[0]).toMatchObject({ status: 'Checks running' })
-    expect(beside(pr({ stage: 'conflicts' }))[0]).toMatchObject({ tone: 'bad' })
-    expect(beside(pr({ stage: 'conflicts' }))[0]?.status).not.toBe('Checks passed')
+    for (const checks of ['success', 'failure']) {
+      const [conflicts] = beside(pr({ stage: 'conflicts', checks }))
+      expect(conflicts).toMatchObject({ tone: 'bad', status: expect.stringMatching(/conflict/i) })
+      expect(conflicts?.checks).toBeUndefined()
+    }
   })
 
   it('names the merged one, and nothing for a bare commit', () => {

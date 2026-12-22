@@ -123,7 +123,15 @@ export function TranscriptRow({
             {foldable ? <Disclosure open={open} size={13} color={c.text3} /> : null}
           </View>
           {second ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, paddingLeft: INDENT }}>
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: space.s,
+                paddingLeft: INDENT,
+                overflow: 'hidden',
+              }}
+            >
               {state ? (
                 <T size={font.caption} weight="600" tone={cardTone(state.tone)} numberOfLines={1}>
                   {state.text}

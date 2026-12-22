@@ -64,6 +64,7 @@ import { useHostSelection } from '../../../workspace/HostSelection'
 import { useComputers } from '../../../workspace/computers'
 import { openChannelPerson } from '../../../connectors/ChannelPeople'
 import { openCreatePullRequest } from '../../../git/CreatePullRequestHost'
+import { ChecksChip } from '../../../git/PullRequestIcon'
 import { useHostWriteAccess } from '../../../composer/useHostWriteAccess'
 import { notifyError } from '../../../chat/Notifications'
 import { useAccountLabel } from '../../../settings/accountNames'
@@ -350,7 +351,11 @@ export function ThreadRow({
                 data-row-pull-request=""
               >
                 {pr.text}
-                <span className={TONE[pr.tone]}>{pr.status}</span>
+                {pr.checks ? (
+                  <ChecksChip pr={{ state: 'open', checks: pr.checks }} />
+                ) : (
+                  <span className={TONE[pr.tone]}>{pr.status}</span>
+                )}
               </Button>
             ))}
             {at !== undefined && <CardTime at={at} />}

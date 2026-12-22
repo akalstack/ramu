@@ -3,6 +3,7 @@
 import type { StatusKind } from '../tokens'
 import type { StartedThread, ThreadReportOrigin } from '../types'
 import type { ThreadQuestionEvent } from './threadQuestions'
+import { PULL_REQUEST_STAGE_LABEL } from '../pullRequests'
 import { questionPreview } from './questions'
 import { startedView } from './threadCard'
 import { asksPerson, threadLifecycle } from './threadLifecycle'
@@ -116,6 +117,8 @@ export interface ThreadRowPullRequest {
   url: string
   status: string
   tone: ReportTone
+  /** Set when `status` is about its checks, which a row draws as the checks chip instead. */
+  checks?: ReturnType<typeof reportPullRequests>[number]['checks']
   /** Everything known of it, for a hover and a screen reader. */
   label: string
 }
@@ -129,11 +132,13 @@ export function threadRowPullRequests(
   if (prs.length)
     return prs.map((pr) => {
       const words = pr.status.map((key) => say(key))
+      const blocked = pr.status.at(-1) === PULL_REQUEST_STAGE_LABEL.conflicts
       return {
         text: `#${pr.number}`,
         url: pr.url,
-        // What blocks it matters more than checks that passed.
-        status: (pr.tone === 'bad' ? words.at(-1) : words[0]) ?? '',
+        // Conflicts block it whatever its checks say.
+        status: (blocked ? words.at(-1) : words[0]) ?? '',
+        ...(pr.checks && !blocked ? { checks: pr.checks } : {}),
         tone: pr.tone,
         label: [`#${pr.number}`, ...words].join(' · '),
       }

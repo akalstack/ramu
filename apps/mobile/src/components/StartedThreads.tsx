@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { ActionSheetIOS, Alert, Platform, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { cardAgent } from '@ramu/shared/chat/threadCard'
@@ -40,6 +40,7 @@ import { font, space, useTheme } from '../theme'
 import { CreatePullRequest } from './CreatePullRequest'
 import { startLimitWords, startMoveWords } from './LimitMoves'
 import { Markdown, MarkdownThumbnail } from './Markdown'
+import { ChecksChip } from './PullRequestParts'
 import { ReviewChanges } from './ReviewChanges'
 import { ThreadPlaceLine, useThreadPlace } from './ThreadPlaceLine'
 import { cardTone } from './TranscriptCard'
@@ -353,15 +354,20 @@ function ThreadRow({
         ongoing={view.ongoing}
         line={view.line}
         at={at}
+        // Merge is offered only once the checks passed, so beside it the chip would only take the room.
         aside={refs.map((pr) => (
-          <T key={pr.url} size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
+          <Fragment key={pr.url}>
             <T size={font.caption} tone="accent" onPress={() => void openLink(pr.url)}>
               {pr.text}
-            </T>{' '}
-            <T size={font.caption} tone={cardTone(pr.tone)}>
-              {pr.status}
             </T>
-          </T>
+            {mergeable.some((ready) => ready.url === pr.url) ? null : pr.checks ? (
+              <ChecksChip pr={{ state: 'open', checks: pr.checks }} />
+            ) : (
+              <T size={font.caption} tone={cardTone(pr.tone)} numberOfLines={1} style={{ flexShrink: 1 }}>
+                {pr.status}
+              </T>
+            )}
+          </Fragment>
         ))}
         actions={
           <>
