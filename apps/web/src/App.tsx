@@ -183,7 +183,6 @@ export function App({ onReady }: { onReady?: () => void }) {
 
 function ReadyShell({ onReady }: { onReady?: () => void }) {
   useLanguage()
-  const { id: host } = useHost()
 
   useEffect(() => {
     onReady?.()
@@ -192,7 +191,7 @@ function ReadyShell({ onReady }: { onReady?: () => void }) {
     <>
       <Shell />
       <LiveView />
-      <Onboarding key={host} />
+      <Onboarding />
     </>
   )
 }
@@ -713,7 +712,6 @@ function Shell() {
   const rightShown = paneShown && !!ui.activeTaskId && ws.workspaceVisible(ui.activeTaskId)
   const toolButtons = (
     <nav
-      key={shownHost}
       className="workspace-tool-buttons [&_button[aria-pressed=true]]:text-brand [&_button[aria-pressed=true]]:bg-brand-wash [&_.icon]:[transition:background-color_140ms_ease,_color_140ms_ease] [&_>_button]:relative [&_>_button]:overflow-visible flex flex-none items-center ml-auto [-webkit-app-region:no-drag] gap-1"
       aria-label={t('Workspace controls')}
       onKeyDown={(event) => {
@@ -727,7 +725,7 @@ function Shell() {
         next.focus()
       }}
     >
-      <NavigationMemory />
+      <NavigationMemory key={shownHost} />
       <OpenProjectActions />
       {paneShown && ui.activeTaskId && <ThreadSummary taskId={ui.activeTaskId} panelOpen={rightShown} />}
       <Button
@@ -817,9 +815,7 @@ function Shell() {
     </Button>
   )
 
-  const taskHeader = (
-    <TaskHeader key={shownHost} starting={chatStarting ? 'chat' : !!startProject || landing} tools={toolButtons} />
-  )
+  const taskHeader = <TaskHeader starting={chatStarting ? 'chat' : !!startProject || landing} tools={toolButtons} />
 
   return (
     <WaitingThreadsProvider items={needsYouItems}>
@@ -907,15 +903,19 @@ function Shell() {
                 style={{ '--pane-bar-h': 'calc(var(--titlebar-h) - 10px)' } as React.CSSProperties}
               >
                 {!pageShown && !inChatHeader && taskHeader}
-                <div key={`task-area:${shownHost}`} className="task-area relative flex-1 min-h-0 flex">
+                <div className="task-area relative flex-1 min-h-0 flex">
                   <SectionMount section="threads" active={section === 'threads'}>
                     {/* With no thread open the center is a new thread, as in a chat app: the sidebar holds the list.
                         `work`, the old Threads page, opens the same. */}
                     {(landing || ui.sidebar === 'work') &&
                       (chatStarting ? (
-                        <ChatStart />
+                        <ChatStart key={shownHost} />
                       ) : (
-                        <NewThread projectId={ws.composing ?? NO_PROJECT} onProjectChange={(id) => ws.newTask(id)} />
+                        <NewThread
+                          key={shownHost}
+                          projectId={ws.composing ?? NO_PROJECT}
+                          onProjectChange={(id) => ws.newTask(id)}
+                        />
                       ))}
                   </SectionMount>
                   <SectionMount section="needs-you" active={section === 'needs-you'}>
@@ -937,27 +937,26 @@ function Shell() {
                     <PagesPage />
                   </SectionMount>
                   <SectionMount section="customize" active={section === 'customize'}>
-                    <CustomizePage />
+                    <CustomizePage key={shownHost} />
                   </SectionMount>
                   {startProject && !panes.has(startContext!) && (
-                    <NewThread projectId={startProject} onProjectChange={(id) => ws.newTask(id)} />
+                    <NewThread key={shownHost} projectId={startProject} onProjectChange={(id) => ws.newTask(id)} />
                   )}
 
                   {[...panes]
                     .filter(([workspace]) => shownPanes.workspaces.has(workspace))
                     .map(([workspace, taskId]) => (
-                      <TaskPane key={workspace} taskId={taskId} visible={workspace === visiblePane} />
+                      <TaskPane key={`${shownHost}:${workspace}`} taskId={taskId} visible={workspace === visiblePane} />
                     ))}
                   <ResourcesPage />
                 </div>
-                <StatusBar key={`status:${shownHost}`} appOnly={pageShown} />
+                <StatusBar appOnly={pageShown} />
               </main>
             </ResizablePanel>
           </ResizablePanelGroup>
         </div>
         {settingsOpen && (
           <SettingsPanel
-            key={`settings:${shownHost}`}
             initialSection={settingsSection}
             initialTarget={settingsTarget}
             initialHost={settingsHost}
@@ -1137,7 +1136,7 @@ function StatusBar({ appOnly }: { appOnly: boolean }) {
   useLanguage()
 
   const ws = useWorkspace()
-  const { invoke } = useHost()
+  const { id: hostId, invoke } = useHost()
   const taskId = appOnly ? undefined : ws.ui.activeTaskId
   const state = taskId ? ws.taskUi[taskId] : undefined
   const view = state?.views.find((v) => v.id === state.activeViewId)
@@ -1196,7 +1195,12 @@ function StatusBar({ appOnly }: { appOnly: boolean }) {
           {project && project.name !== binding.repoName ? `${project.name} / ${binding.repoName}` : binding.repoName}
         </span>
       </span>
-      <CheckoutSwitcher taskId={taskId} isolated={binding.mode !== 'current'} path={binding.cwd} />
+      <CheckoutSwitcher
+        key={`${hostId}:${taskId}`}
+        taskId={taskId}
+        isolated={binding.mode !== 'current'}
+        path={binding.cwd}
+      />
       <span className="grow flex-1 min-w-0 text-left" />
       {/* What comes and goes (the update, the running label) sits left of the fixed icons, so they never move. */}
       <AppUpdateButton />

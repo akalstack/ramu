@@ -100,11 +100,14 @@ const CURRENT_ENVIRONMENT_SECTIONS: readonly string[] = ['remote', 'skills', 'pr
 export const isCurrentEnvironmentSection = (section: string) => CURRENT_ENVIRONMENT_SECTIONS.includes(section)
 
 /**
- * What each host and kind of page last read, for this window. A page of Settings reads from the host it edits and, on a
- * page of shared settings, from the linked hosts it compares with; shown from here at once and refreshed behind, the
- * page does not blank to "loading" on each change, which on another host lasted a network round trip.
+ * What each host last read, for this window. A page of Settings reads from the host it edits and, on a page of shared
+ * settings, from the linked hosts it compares with; shown from here at once and refreshed behind, the page does not
+ * blank to "loading" on each switch, which on another host lasted a network round trip.
  */
-const lastRead = new Map<string, Target[]>()
+const lastRead = new Map<string, Target>()
+const rememberTargets = (entries: readonly Target[]) => {
+  for (const entry of entries) if (entry.snapshot && !entry.error) lastRead.set(entry.id, entry)
+}
 
 /**
  * The hosts Settings reads and writes. Each setting goes where its scope says (`@ramu/shared/settingScopes`): an
@@ -117,24 +120,34 @@ const lastRead = new Map<string, Target[]>()
 export function useSettingsScope(section: string, host?: string, only?: string) {
   const computers = useComputers()
   const current = computers?.current ?? ''
+  const available = computers?.computers ?? [
+    { id: '', name: t('This host'), local: true, status: 'connected' as const },
+  ]
+  const hasHost = (id: string | null | undefined): id is string =>
+    !!id && available.some((computer) => computer.id === id)
   const scopeOfPage = pageScope(section)
   const single =
     scopeOfPage === 'everywhere' &&
     only !== undefined &&
     !isCurrentEnvironmentSection(section) &&
     (computers?.computers.length ?? 0) > 1 &&
-    !!computers?.computers.some((computer) => computer.id === only)
+    hasHost(only)
   // A device page is this window's own host. Elsewhere the page's own lists (memories, routines, identities) and its
   // `host` settings belong to the host it was opened for, or the one the sidebar shows; settings kept everywhere go to
-  // every host whichever it is, or to the one host the page was set to.
+  // every host whichever it is, or to the one host the page was set to. A host that was forgotten falls back to `current`.
   const target = single
     ? (only ?? current)
     : isCurrentEnvironmentSection(section) || scopeOfPage === 'device'
       ? current
-      : (host ?? computers?.scope ?? current)
+      : hasHost(host)
+        ? host
+        : hasHost(computers?.scope)
+          ? computers!.scope
+          : current
   const compare = !isCurrentEnvironmentSection(section) && !single
-  const readKey = `${target}\n${compare}`
   const [loaded, setLoaded] = useState<Target[]>([])
+  const loadedRef = useRef<Target[]>(loaded)
+  loadedRef.current = loaded
   const confirmedRoles = useRef(new Map<string, boolean>())
   const [loading, setLoading] = useState(true)
   const [revision, setRevision] = useState(0)
@@ -148,91 +161,150 @@ export function useSettingsScope(section: string, host?: string, only?: string) 
   >(null)
   const dirty = useRef(false)
   const connections = JSON.stringify(computers?.computers.map(({ id, name, status }) => ({ id, name, status })) ?? [])
-  const available = computers?.computers ?? [
-    { id: '', name: t('This host'), local: true, status: 'connected' as const },
-  ]
   const connected = (id: string) => available.some((computer) => computer.id === id && computer.status === 'connected')
+  const named = (entry: Target): Target => {
+    const name = available.find((computer) => computer.id === entry.id)?.name
+    return name && name !== entry.name ? { ...entry, name } : entry
+  }
   // The host being edited: saves and switches write here only.
-  const targets = loaded.filter((entry) => entry.id === target)
-  // Linked hosts to compare with. One that left or went offline drops out at once while the rest are read again.
-  const peers = loaded.filter((entry) => entry.id !== target && entry.snapshot && connected(entry.id))
+  const targets = loaded.filter((entry) => entry.id === target).map(named)
+  // Linked hosts to compare with. One that left or went offline drops out at once without re-reading the rest.
+  const peers = loaded.filter((entry) => entry.id !== target && entry.snapshot && connected(entry.id)).map(named)
   const latest = useRef({ targets, peers })
   latest.current = { targets, peers }
   const selected = available.filter(
     (computer) => computer.id === target || (compare && computer.status === 'connected'),
   )
+  // Keyed only on the hosts this page actually reads and their connection states, so adding, removing or renaming
+  // unrelated hosts does not re-read settings or stall Settings actions.
+  const selectedStatusKey = JSON.stringify(selected.map(({ id, status }) => [id, status]))
   const read = (id: string) => (id ? invoke('computers.settings.get', id) : invoke('settings.app.snapshot'))
-  const loadedKey = useRef<string | null>(null)
+  const loadedTarget = useRef<string | null>(null)
+  const loadedRevision = useRef(-1)
   const [stale, setStale] = useState(false)
-  /** Shows newly read or written hosts in place of what was shown for them; other pages read again when shown. */
+  /** Shows newly read or written hosts in place of what was shown for them; other hosts keep their cached reads. */
   const replace = (entries: readonly Target[]) => {
     for (const entry of entries) if (entry.snapshot && !entry.error) rememberHostSettings(entry.id, entry.snapshot)
-    setLoaded((previous) => {
-      const next = previous.map((entry) => entries.find((fresh) => fresh.id === entry.id) ?? entry)
-      lastRead.clear()
-      lastRead.set(readKey, next)
-      return next
-    })
+    rememberTargets(entries)
+    setLoaded((previous) => previous.map((entry) => entries.find((fresh) => fresh.id === entry.id) ?? entry))
   }
   useEffect(() => {
-    if (dirty.current && loadedKey.current === readKey) return
+    const sameTarget = loadedTarget.current === target
+    const explicitReload = loadedRevision.current !== revision
+    if (dirty.current && sameTarget && !explicitReload) return
     let active = true
-    // Any reload keeps showing the current values until the new ones arrive, and a host read before shows what it last
-    // read; only a host never read in this window shows loading.
-    const remembered = loadedKey.current === readKey ? undefined : lastRead.get(readKey)
-    if (remembered) {
-      loadedKey.current = readKey
-      setLoaded(remembered)
+    const fetchOne = async ({ id, name }: { id: string; name: string }): Promise<Target> => {
+      if (available.find((computer) => computer.id === id)?.status !== 'connected') {
+        // A page set to one offline host shows what it last reported here, and its changes wait for it.
+        const known = single && id === target ? lastKnownHostSettings(id) : undefined
+        return known
+          ? { id, name, snapshot: known.value, lastKnownAt: known.at }
+          : { id, name, error: t('This host is offline.') }
+      }
+      try {
+        const snapshot = await read(id)
+        rememberHostSettings(id, snapshot)
+        // This computer's own role is always full access; another host may have paired this device view-only.
+        const viewOnly = id
+          ? await invokeOn(id, 'background.status').then(
+              (status) =>
+                status?.access === undefined ? (confirmedRoles.current.get(id) ?? false) : isViewOnly(status),
+              () => confirmedRoles.current.get(id) ?? false,
+            )
+          : false
+        confirmedRoles.current.set(id, viewOnly)
+        const needsPermission =
+          !!id &&
+          !viewOnly &&
+          (await invokeOn(id, 'device.permissions').then(
+            (view) => !mayUse(view, 'settings', Date.now()),
+            () => false,
+          ))
+        return {
+          id,
+          name,
+          snapshot,
+          ...(viewOnly ? { viewOnly } : {}),
+          ...(needsPermission ? { needsPermission } : {}),
+        }
+      } catch (reason) {
+        return { id, name, error: errorText(reason) }
+      }
+    }
+    const targetConnected = available.find((computer) => computer.id === target)?.status === 'connected'
+    if (sameTarget && !explicitReload) {
+      const held = loadedRef.current
+      const heldTarget = held.find((entry) => entry.id === target)
+      const targetNeedsRead = targetConnected
+        ? !heldTarget?.snapshot || heldTarget.lastKnownAt !== undefined
+        : !heldTarget || (heldTarget.snapshot && heldTarget.lastKnownAt === undefined)
+      const toFetch = selected.filter(({ id }) => {
+        if (id === target) return targetNeedsRead
+        const entry = held.find((item) => item.id === id)
+        return !entry?.snapshot || entry.lastKnownAt !== undefined
+      })
+      const selectedIds = new Set(selected.map((entry) => entry.id))
+      if (!toFetch.length) {
+        // A peer left or disconnected, or `compare` flipped while `target` is already loaded: prune in place without re-fetching.
+        if (held.some((entry) => !selectedIds.has(entry.id)))
+          setLoaded((previous) => previous.filter((entry) => selectedIds.has(entry.id)))
+        return
+      }
+      // Only newly connected peers are missing: read them in the background without stalling `target` or flashing loading.
+      if (targetNeedsRead) {
+        setStale(true)
+        setError(null)
+        setMessage(null)
+      } else if (held.some((entry) => !selectedIds.has(entry.id))) {
+        setLoaded((previous) => previous.filter((entry) => selectedIds.has(entry.id)))
+      }
+      void Promise.all(toFetch.map(fetchOne)).then((fetched) => {
+        if (!active) return
+        rememberTargets(fetched)
+        const byId = new Map(fetched.map((entry) => [entry.id, entry]))
+        if (targetNeedsRead) setStale(false)
+        setLoaded((previous) => {
+          const prevById = new Map(previous.map((entry) => [entry.id, entry]))
+          return selected.flatMap(({ id }) => {
+            const fresh = byId.get(id)
+            const old = prevById.get(id)
+            if (fresh) return [fresh.error && old?.snapshot && connected(id) ? old : fresh]
+            return old ? [old] : []
+          })
+        })
+        if (targetNeedsRead) {
+          setLoading(false)
+          setEdited(new Set())
+        }
+      })
+      return () => {
+        active = false
+      }
+    }
+    // First read, host switch, or explicit reload: show cached values for this host at once while reading fresh ones behind.
+    const cachedTarget = targetConnected ? lastRead.get(target) : undefined
+    const seeded =
+      !sameTarget && cachedTarget
+        ? selected.flatMap(({ id, name }) => {
+            const entry = lastRead.get(id)
+            return entry ? [{ ...entry, name }] : []
+          })
+        : undefined
+    if (seeded?.length) {
+      loadedTarget.current = target
+      setLoaded(seeded)
       setEdited(new Set())
       setLoading(false)
     }
-    const refreshing = loadedKey.current === readKey
+    const refreshing = sameTarget || !!seeded?.length
     if (!refreshing) setLoading(true)
     else setStale(true)
     setError(null)
     setMessage(null)
-    void Promise.all(
-      selected.map(async ({ id, name }): Promise<Target> => {
-        if (available.find((computer) => computer.id === id)?.status !== 'connected') {
-          // A page set to one offline host shows what it last reported here, and its changes wait for it.
-          const known = single && id === target ? lastKnownHostSettings(id) : undefined
-          return known
-            ? { id, name, snapshot: known.value, lastKnownAt: known.at }
-            : { id, name, error: t('This host is offline.') }
-        }
-        try {
-          const snapshot = await read(id)
-          rememberHostSettings(id, snapshot)
-          // This computer's own role is always full access; another host may have paired this device view-only.
-          const viewOnly = id
-            ? await invokeOn(id, 'background.status').then(
-                (status) =>
-                  status?.access === undefined ? (confirmedRoles.current.get(id) ?? false) : isViewOnly(status),
-                () => confirmedRoles.current.get(id) ?? false,
-              )
-            : false
-          confirmedRoles.current.set(id, viewOnly)
-          const needsPermission =
-            !!id &&
-            !viewOnly &&
-            (await invokeOn(id, 'device.permissions').then(
-              (view) => !mayUse(view, 'settings', Date.now()),
-              () => false,
-            ))
-          return {
-            id,
-            name,
-            snapshot,
-            ...(viewOnly ? { viewOnly } : {}),
-            ...(needsPermission ? { needsPermission } : {}),
-          }
-        } catch (reason) {
-          return { id, name, error: errorText(reason) }
-        }
-      }),
-    ).then((next) => {
+    void Promise.all(selected.map(fetchOne)).then((next) => {
       if (active) {
-        loadedKey.current = readKey
+        loadedTarget.current = target
+        loadedRevision.current = revision
         setStale(false)
         setLoaded((previous) => {
           const merged = refreshing
@@ -240,7 +312,7 @@ export function useSettingsScope(section: string, host?: string, only?: string) 
                 entry.error ? (previous.find((old) => old.id === entry.id && old.snapshot) ?? entry) : entry,
               )
             : next
-          lastRead.set(readKey, merged)
+          rememberTargets(merged)
           return merged
         })
         setLoading(false)
@@ -250,8 +322,8 @@ export function useSettingsScope(section: string, host?: string, only?: string) 
     return () => {
       active = false
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [readKey, connections, revision] by design; the values it reads beyond these are current as of that run
-  }, [readKey, connections, revision])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [target, compare, selectedStatusKey, revision] by design; the values it reads beyond these are current as of that run
+  }, [target, compare, selectedStatusKey, revision])
   // A linked host that just joined is read behind the page (`stale`), not waited for.
   const ready = !loading && targets.length > 0 && targets.every((entry) => entry.snapshot && connected(entry.id))
   const primary = targets.find((entry) => entry.snapshot)
@@ -590,8 +662,7 @@ export function useSettingsScope(section: string, host?: string, only?: string) 
           const back = restored.find((item) => item.id === entry.id)
           return back ? { ...entry, snapshot: back.snapshot } : entry
         })
-        lastRead.clear()
-        lastRead.set(readKey, next)
+        rememberTargets(next)
         return next
       })
     }
