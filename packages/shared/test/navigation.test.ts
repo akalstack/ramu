@@ -20,4 +20,9 @@ describe('adjacentItem', () => {
   it('has nothing to move to in an empty list', () => {
     expect(adjacentItem([], 'a', 1)).toBeNull()
   })
+  it('wraps around from the end when asked', () => {
+    expect(adjacentItem(ids, 'c', 1, null, { wrap: true })).toBe('a')
+    expect(adjacentItem(ids, 'a', -1, null, { wrap: true })).toBe('c')
+    expect(adjacentItem(['a', 'b'], 'c', 1, 2, { wrap: true })).toBe('a')
+  })
 })

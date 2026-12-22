@@ -45,6 +45,7 @@ import { findCredentials, replaceCredentials, secretReference, type CredentialMa
 import { SecretEntry, SecretGuard } from './SecretPanel'
 import { stepPromptHistory, type PromptRecall } from '@ramu/shared/chat/promptHistory'
 import { typedPullRequest } from '@ramu/shared/chat/linkChips'
+import { formatKeys, SEND_AND_NEXT_KEYS, useShortcutOverrides } from '../shortcutOverrides'
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024
 
@@ -72,6 +73,8 @@ export function Composer({
   onAlternateSubmit,
   alternateLabel,
   alternateDisabled,
+  onSendAndNext,
+  sendAndNextLabel,
   placeholder,
   nextMessages,
   history,
@@ -101,6 +104,8 @@ export function Composer({
   onAlternateSubmit?: (context: FileContext[]) => void | Promise<void>
   alternateLabel?: string
   alternateDisabled?: boolean
+  onSendAndNext?: (context: FileContext[]) => void | Promise<void>
+  sendAndNextLabel?: string
   placeholder: string
   /** Predicted next messages for an empty box: the first shows as the placeholder and Tab uses it. */
   nextMessages?: string[]
@@ -448,7 +453,11 @@ export function Composer({
     })
   }
   // A draft that looks like it holds a credential waits for the person: save it securely, send it anyway, or edit.
-  const [guard, setGuard] = useState<{ value: string; matches: CredentialMatch[]; alternate: boolean } | null>(null)
+  const [guard, setGuard] = useState<{
+    value: string
+    matches: CredentialMatch[]
+    mode: 'submit' | 'alternate' | 'send-next'
+  } | null>(null)
   const [guardBusy, setGuardBusy] = useState(false)
   const [guardError, setGuardError] = useState<string | null>(null)
   /** The draft the person chose to send as it is. */
@@ -459,13 +468,16 @@ export function Composer({
     setSecretEntry(false)
     setGuard(null)
   }, [scopeKey])
-  const send = async (handler: (context: FileContext[]) => void | Promise<void>, alternate = false) => {
+  const send = async (
+    handler: (context: FileContext[]) => void | Promise<void>,
+    mode: 'submit' | 'alternate' | 'send-next' = 'submit',
+  ) => {
     // Lock immediately: repeated Enter presses can arrive before React renders the disabled button.
     if (viewOnly || submissionPending.current) return
     const matches = sendAsIs.current === value ? [] : findCredentials(value)
     if (matches.length) {
       setGuardError(null)
-      setGuard({ value, matches, alternate })
+      setGuard({ value, matches, mode })
       return
     }
     sendAsIs.current = null
@@ -495,7 +507,10 @@ export function Composer({
   }
   const submit = () => void send(onSubmit)
   const alternate = () => {
-    if (onAlternateSubmit) void send(onAlternateSubmit, true)
+    if (onAlternateSubmit) void send(onAlternateSubmit, 'alternate')
+  }
+  const sendAndNext = () => {
+    if (onSendAndNext) void send(onSendAndNext, 'send-next')
   }
   const saveGuarded = async () => {
     if (!guarding) return
@@ -531,7 +546,8 @@ export function Composer({
     if (!guarding) return
     sendAsIs.current = guarding.value
     setGuard(null)
-    if (guarding.alternate && onAlternateSubmit) void send(onAlternateSubmit, true)
+    if (guarding.mode === 'send-next' && onSendAndNext) void send(onSendAndNext, 'send-next')
+    else if (guarding.mode === 'alternate' && onAlternateSubmit) void send(onAlternateSubmit, 'alternate')
     else void send(onSubmit)
   }
   const editGuarded = () => {
@@ -556,12 +572,18 @@ export function Composer({
       ref.current?.setSelectionRange(at + insertion.length, at + insertion.length)
     })
   }
-  const [modHeld, setModHeld] = useState(false)
+  const [shortcutOverrides] = useShortcutOverrides()
+  const sendAndNextKeys =
+    'composer.sendAndNextThread' in shortcutOverrides
+      ? shortcutOverrides['composer.sendAndNextThread']
+      : SEND_AND_NEXT_KEYS
+  const [heldKeys, setHeldKeys] = useState({ mod: false, shift: false })
   const hasAlternate = !!onAlternateSubmit && !!alternateLabel
+  const hasSendAndNext = !!onSendAndNext && !!sendAndNextLabel
   useEffect(() => {
-    if (!hasAlternate) return setModHeld(false)
-    const sync = (e: KeyboardEvent) => setModHeld(e.metaKey || e.ctrlKey)
-    const clear = () => setModHeld(false)
+    if (!hasAlternate && !hasSendAndNext) return setHeldKeys({ mod: false, shift: false })
+    const sync = (e: KeyboardEvent) => setHeldKeys({ mod: e.metaKey || e.ctrlKey, shift: e.shiftKey })
+    const clear = () => setHeldKeys({ mod: false, shift: false })
     window.addEventListener('keydown', sync)
     window.addEventListener('keyup', sync)
     window.addEventListener('blur', clear)
@@ -570,13 +592,14 @@ export function Composer({
       window.removeEventListener('keyup', sync)
       window.removeEventListener('blur', clear)
     }
-  }, [hasAlternate])
+  }, [hasAlternate, hasSendAndNext])
   const hasPinned = suggestions.pinned.length > 0
   const hasContent = allowEmpty || hasPinned || value.trim().length > 0 || attachments.length > 0
   const canAlternate = !viewOnly && !submitting && !alternateDisabled && !uploading && !dictating && hasContent
   const showStop =
     !submitting && !allowEmpty && !hasPinned && !!stop?.active && !value.trim() && attachments.length === 0
-  const showAlternate = modHeld && hasAlternate
+  const showSendAndNext = heldKeys.mod && heldKeys.shift && hasSendAndNext
+  const showAlternate = !showSendAndNext && heldKeys.mod && hasAlternate
   const showResume =
     !submitting &&
     !allowEmpty &&
@@ -656,6 +679,30 @@ export function Composer({
   }, [])
   const canSendPrediction = !submitting && !disabled && !viewOnly && !uploading && !dictating && !guardBusy
   const canSend = canSendPrediction && hasContent
+  const canSendAndNext = canSend
+  const triggerSendAndNext = () => {
+    if (recording) dictation.session.stop()
+    else if (onSendAndNext) {
+      if (canSendAndNext) sendAndNext()
+    } else if (canSend) {
+      submit()
+    }
+  }
+  const sendAndNextCommandRef = useRef(triggerSendAndNext)
+  sendAndNextCommandRef.current = triggerSendAndNext
+  // The "Send and go to next thread that needs you" command reaches the active composer.
+  useEffect(() => {
+    const onCommand = () => {
+      const root = rootRef.current
+      if (!root || !root.checkVisibility()) return
+      const focused = root.contains(document.activeElement)
+      if (!focused && [...document.querySelectorAll('.composer')].filter((el) => el.checkVisibility()).length > 1)
+        return
+      sendAndNextCommandRef.current()
+    }
+    window.addEventListener('ramu:send-and-next', onCommand)
+    return () => window.removeEventListener('ramu:send-and-next', onCommand)
+  }, [])
   useEffect(() => {
     if (sendingPrediction === null || value !== sendingPrediction) return
     setSendingPrediction(null)
@@ -960,6 +1007,19 @@ export function Composer({
                   return
                 }
               }
+              if (
+                e.key === 'Enter' &&
+                (e.metaKey || e.ctrlKey) &&
+                e.shiftKey &&
+                !e.altKey &&
+                !e.nativeEvent.isComposing &&
+                onSendAndNext
+              ) {
+                e.preventDefault()
+                if (recording) dictation.session.stop()
+                else if (canSendAndNext) sendAndNext()
+                return
+              }
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault()
                 if (recording) dictation.session.stop()
@@ -1035,7 +1095,7 @@ export function Composer({
             variant={showStop || showResume ? 'secondary' : 'default'}
             size="icon-sm"
             className={`send${showStop ? ' stop' : showResume ? ' resume' : ''}`}
-            data-alternate={showAlternate && !showStop && !showResume ? '' : undefined}
+            data-alternate={(showAlternate || showSendAndNext) && !showStop && !showResume ? '' : undefined}
             aria-busy={submitting}
             aria-label={
               submitting
@@ -1053,7 +1113,15 @@ export function Composer({
                   ? t('Stop this turn')
                   : showResume
                     ? t(resume?.title ?? 'Resume where it stopped')
-                    : `${submitTitle ?? t(submitLabel)} (Enter)${onAlternateSubmit && alternateLabel ? ` · ${t(alternateLabel)} (⌘Enter / Ctrl+Enter)` : ''}`
+                    : [
+                        `${submitTitle ?? t(submitLabel)} (Enter)`,
+                        onAlternateSubmit && alternateLabel ? `${t(alternateLabel)} (${formatKeys('mod+enter')})` : '',
+                        onSendAndNext && sendAndNextLabel
+                          ? `${t(sendAndNextLabel)}${sendAndNextKeys ? ` (${formatKeys(sendAndNextKeys)})` : ''}`
+                          : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')
             }
             disabled={viewOnly || (showStop || showResume ? false : !canSend)}
             onClick={
@@ -1061,9 +1129,11 @@ export function Composer({
                 ? stop!.onStop
                 : showResume
                   ? resume!.onResume
-                  : showAlternate && canAlternate
-                    ? alternate
-                    : submit
+                  : showSendAndNext && canSendAndNext
+                    ? sendAndNext
+                    : showAlternate && canAlternate
+                      ? alternate
+                      : submit
             }
           >
             {submitting ? (
@@ -1072,6 +1142,8 @@ export function Composer({
               <Square size={12} fill="currentColor" strokeWidth={0} />
             ) : showResume ? (
               <Play size={13} fill="currentColor" strokeWidth={0} />
+            ) : showSendAndNext ? (
+              <SkipForward key="next" className="send-icon" size={16} strokeWidth={2.25} />
             ) : showAlternate ? (
               alternateLabel === 'Queue' ? (
                 <ListEnd key="queue" className="send-icon" size={16} strokeWidth={2.25} />

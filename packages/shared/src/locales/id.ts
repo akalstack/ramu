@@ -11033,6 +11033,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Open the next chat that needs you. {0} in the message box sends, then moves on.':
     'Buka obrolan berikutnya yang membutuhkanmu. {0} di kotak pesan mengirim, lalu lanjut.',
   'Send and open the next waiting thread': 'Kirim dan buka thread berikutnya yang menunggu',
+  '1 needs you · Next': '1 perlu tindakanmu · Lanjut',
+  '{0} need you · Next': '{0} perlu tindakanmu · Lanjut',
+  'Go to next thread that needs you': 'Buka thread berikutnya yang perlu tindakanmu',
+  'Go to next thread that needs you ({0})': 'Buka thread berikutnya yang perlu tindakanmu ({0})',
+  'Send and go to next thread that needs you': 'Kirim dan buka thread berikutnya yang perlu tindakanmu',
+  'Next: {0}': 'Berikutnya: {0}',
+  'Next: {0} ({1})': 'Berikutnya: {0} ({1})',
   'New chat': 'Obrolan baru',
   'New chat or thread': 'Obrolan atau thread baru',
   'Start a chat': 'Mulai obrolan',

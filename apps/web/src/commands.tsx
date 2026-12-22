@@ -28,14 +28,14 @@ import { sidebarThreads } from './sidebar/projects/threadLists'
 import { listedThreadIds } from './sidebar/projects/ThreadList'
 import { threadAtPlace } from './navigation/threadPlace'
 import { DIFF_STEP_KEYS, VIEWED_KEYS, canMarkViewed, canStepDiff, markDiffViewed, stepDiff } from './git/diffSteps'
-import { formatKeys, REVIEW_KEYS, SYMBOL_CODES } from './shortcutOverrides'
+import { formatKeys, NEXT_NEEDS_YOU_KEYS, REVIEW_KEYS, SEND_AND_NEXT_KEYS, SYMBOL_CODES } from './shortcutOverrides'
 import { setShowAccountNames, showAccountNames } from './settings/accountNames'
 import { openReportProblem } from './problems/reportProblem'
 import { FIRST_RUN_EVENT } from './onboarding/Onboarding'
 
 const isMac = navigator.userAgent.includes('Mac')
 
-export { formatKeys }
+export { formatKeys, NEXT_NEEDS_YOU_KEYS, SEND_AND_NEXT_KEYS }
 
 /** New chat's shortcut, beside New thread's ⌘N. */
 export const NEW_CHAT_KEYS = 'mod+shift+n'
@@ -63,6 +63,8 @@ export interface ShellControls {
   toggleSidebar(): void
   showSearch(): void
   showSidebar?(tab: WorkspaceUiState['sidebar']): void
+  /** Moves to the next thread that needs you, skipping the current thread. */
+  nextNeedsYou?(): void
   /** Moves to a section, putting back what it last showed. */
   showSection?(section: Section): void
   /** ⌘N in the section on screen: a new routine or thread. */
@@ -144,6 +146,14 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       when: () => !!window.ramu?.voice,
     },
     {
+      id: 'composer.sendAndNextThread',
+      title: t('Send and go to next thread that needs you'),
+      category: t('Composer'),
+      keys: SEND_AND_NEXT_KEYS,
+      run: () => window.dispatchEvent(new CustomEvent('ramu:send-and-next')),
+      when: () => !document.activeElement?.closest('.monaco-editor, .xterm') && hasVisibleChat(),
+    },
+    {
       id: 'palette.commands',
       title: t('Show all commands'),
       category: t('View'),
@@ -219,6 +229,14 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       when: () =>
         !document.activeElement?.closest('.monaco-editor, .xterm, .md-preview-pane') &&
         [...document.querySelectorAll('.agent-view')].some((el) => el.checkVisibility()),
+    },
+    {
+      id: 'task.nextNeedsYou',
+      title: t('Go to next thread that needs you'),
+      category: t('Thread'),
+      keys: NEXT_NEEDS_YOU_KEYS,
+      run: () => shell.nextNeedsYou?.(),
+      when: () => !!shell.nextNeedsYou,
     },
     {
       id: 'task.next',

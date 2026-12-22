@@ -5,6 +5,7 @@ import {
   NEEDS_YOU_ORDER,
   needsYouCount,
   nextWaiting,
+  nextWaitingCompactPhrase,
   nextWaitingPhrase,
   placeOfRow,
   rowsByPlace,
@@ -116,5 +117,38 @@ describe('Next waiting', () => {
   it('has nowhere to go when nothing else waits', () => {
     expect(nextWaiting([at('mac', 'ask')], at('mac', 'ask'))).toEqual({ waits: true, others: 0, chats: 0, next: null })
     expect(nextWaiting([], at('mac', 'ask'))).toEqual({ waits: false, others: 0, chats: 0, next: null })
+  })
+
+  it('orders oldest waiting first within each urgency group, preserves titles, skips the current thread and wraps around', () => {
+    const timed = waitingThreads([
+      { ...at('mac', 'newer'), place: 'questions', title: 'Newer question', waitingSince: 300 },
+      { ...at('mac', 'oldest'), place: 'questions', title: 'Oldest question', waitingSince: 100 },
+      { ...at('studio', 'middle'), place: 'questions', title: 'Middle question', waitingSince: 200 },
+      { ...at('mac', 'failed'), place: 'failed', title: 'Old failure', waitingSince: 50 },
+    ])
+    expect(timed.map((entry) => entry.taskId)).toEqual(['oldest', 'middle', 'newer', 'failed'])
+    expect(timed[0]?.title).toBe('Oldest question')
+
+    // From an idle thread, picks the oldest waiting thread.
+    expect(nextWaiting(timed, at('mac', 'idle'))).toMatchObject({
+      waits: false,
+      others: 4,
+      next: { host: 'mac', taskId: 'oldest', title: 'Oldest question' },
+    })
+    // From the oldest waiting thread, skips it and moves to the next oldest.
+    expect(nextWaiting(timed, at('mac', 'oldest'))).toMatchObject({
+      waits: true,
+      others: 3,
+      next: { host: 'studio', taskId: 'middle', title: 'Middle question' },
+    })
+    // From the last waiting thread, wraps back to the oldest waiting thread.
+    expect(nextWaiting(timed, at('mac', 'failed'))).toMatchObject({
+      waits: true,
+      others: 3,
+      next: { host: 'mac', taskId: 'oldest', title: 'Oldest question' },
+    })
+    // Compact pill copy.
+    expect(nextWaitingCompactPhrase(1)).toEqual({ text: '1 needs you · Next' })
+    expect(nextWaitingCompactPhrase(3)).toEqual({ text: '{0} need you · Next', values: { 0: 3 } })
   })
 })
