@@ -14,24 +14,24 @@ const CONTRIBUTING = `${INDEX_URL}/blob/main/CONTRIBUTING.md`
   title="Build a plugin"
   description="Build a Ramu plugin from the template with ramu plugin new, try it with ramu plugin dev, check it with ramu plugin check, and get it listed and verified in Ramu's plugin index."
 >
-  <section class="plugins-hero">
+  <section>
     <p class="eyebrow"><a href="/plugins">Plugins</a> / Build</p>
     <h1>Build a plugin.</h1>
-    <p class="plugins-lede">
+    <p class="lead">
       A plugin is a folder in Claude Code's plugin layout: a manifest, skills and an <code>.mcp.json</code>, with Ramu's
       own fields under <code>extensions["dev.getramu"]</code>, which other tools ignore. The same repository works as a
       Claude Code plugin.
     </p>
-    <div class="hero-actions">
+    <div class="actions">
       <LinkButton tone="primary" href={PLUGIN_TEMPLATE}>Use the template</LinkButton>
       <LinkButton href={GUIDE}>Read the plugin guide</LinkButton>
     </div>
   </section>
 
-  <section class="section section-split build-steps">
-    <div class="section-head split-sticky">
+  <section class="part split">
+    <div class="split-head">
       <h2>From a folder to a listed plugin.</h2>
-      <p>
+      <p class="lead">
         Three commands from Ramu's CLI take a plugin from nothing to checked. The template,{' '}
         <a href={PLUGIN_TEMPLATE}>akalstack/ramu-plugin-template</a>, has a working manifest, a skill and CI that runs
         the same check.
@@ -66,14 +66,14 @@ const CONTRIBUTING = `${INDEX_URL}/blob/main/CONTRIBUTING.md`
     </ol>
   </section>
 
-  <section class="section section-split">
-    <div class="section-head split-sticky">
+  <section class="part split">
+    <div class="split-head">
       <h2>Getting Verified.</h2>
-      <p>
+      <p class="lead">
         A maintainer reviews the exact commit your entry pins, never a branch, and removes the community mark in a signed
         commit. Ask for a review in the pull request that lists your plugin, or in a later one.
       </p>
-      <div class="hero-actions">
+      <div class="actions">
         <LinkButton href={CONTRIBUTING}>Read the checklist</LinkButton>
       </div>
     </div>
@@ -106,10 +106,10 @@ const CONTRIBUTING = `${INDEX_URL}/blob/main/CONTRIBUTING.md`
     </ul>
   </section>
 
-  <section class="plugins-trust" aria-labelledby="levels-title">
-    <div class="section-head">
+  <section class="part" aria-labelledby="levels-title">
+    <div>
       <h2 id="levels-title">Three levels, shown everywhere.</h2>
-      <p>Ramu shows a plugin's level in Browse, on its permission screen, in Connectors and on routine templates.</p>
+      <p class="lead">Ramu shows a plugin's level in Browse, on its permission screen, in Connectors and on routine templates.</p>
     </div>
     <ul class="trust-grid">
       <li>

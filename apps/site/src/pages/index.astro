@@ -1,9 +1,5 @@
 ---
-import '@/styles/global.css'
 import '@/styles/home.css'
-import jakarta from '@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2?url'
-import Footer from '@/components/footer.astro'
-import Header from '@/components/header.astro'
 import Away from '@/components/home/away.astro'
 import Computers from '@/components/home/computers.astro'
 import Demo from '@/components/home/demo.astro'
@@ -12,6 +8,7 @@ import Pulls from '@/components/home/pulls.astro'
 import Stems from '@/components/home/stems.astro'
 import { LinkButton } from '@/components/site-button'
 import StoreBadges from '@/components/store-badges.astro'
+import Base from '@/layouts/base.astro'
 import { DOWNLOADS, downloadPath, latestRelease, type Release } from '@/lib/downloads'
 import { AKALSTACK, FEEDBACK, MOBILE_SETUP, PROVIDERS, RELEASES, REPO } from '@/lib/site'
 
@@ -31,9 +28,6 @@ const canonical = new URL('/', Astro.site)
 const shareTitle = 'Ramu: one chat for every coding agent'
 const shareDescription =
   'Threads run in parallel across your projects on Claude Code, Codex and more, on your own computers. Free and open source.'
-const ogImage = new URL('/og.png', Astro.site).href
-const ogImageAlt =
-  'Tell Ramu. Your agents take it from there. One chat for every coding agent, on your own computers. Free and open source.'
 
 const structuredData = {
   '@context': 'https://schema.org',
@@ -41,7 +35,7 @@ const structuredData = {
   name: 'Ramu',
   description,
   url: canonical.href,
-  image: ogImage,
+  image: new URL('/og.png', Astro.site).href,
   applicationCategory: 'DeveloperApplication',
   operatingSystem: 'macOS, Windows, Linux, iOS, Android',
   license: 'https://opensource.org/licenses/MIT',
@@ -150,218 +144,190 @@ const MORE = [
 ]
 ---
 
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0e0e10" />
-    <title>{title}</title>
-    <meta name="description" content={description} />
-    <link rel="preload" href={jakarta} as="font" type="font/woff2" crossorigin />
+<Base
+  title={title}
+  description={description}
+  share={{ title: shareTitle, description: shareDescription }}
+  wide
+  class="home"
+>
+  <Fragment slot="head">
     <script is:inline>
       document.documentElement.classList.add('js')
     </script>
-    <link rel="canonical" href={canonical} />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Ramu" />
-    <meta property="og:locale" content="en_US" />
-    <meta property="og:url" content={canonical} />
-    <meta property="og:title" content={shareTitle} />
-    <meta property="og:description" content={shareDescription} />
-    <meta property="og:image" content={ogImage} />
-    <meta property="og:image:secure_url" content={ogImage} />
-    <meta property="og:image:type" content="image/png" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content={ogImageAlt} />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content={shareTitle} />
-    <meta name="twitter:description" content={shareDescription} />
-    <meta name="twitter:image" content={ogImage} />
-    <meta name="twitter:image:alt" content={ogImageAlt} />
-    <script type="application/ld+json" set:html={JSON.stringify(structuredData)} />
-  </head>
-  <body class="home">
-    <a class="skip" href="#content">Skip to content</a>
-    <Header />
+    <script type="application/ld+json" is:inline set:html={JSON.stringify(structuredData)} />
+  </Fragment>
 
-    <main id="content">
-      <section class="hero" id="top">
-        <div class="field">
-          <Stems />
-          <div class="hero-copy">
-            <h1>Tell Ramu. <span>Your agents take it from there.</span></h1>
-            <p>
-              Say what you want done. Ramu starts a thread for each job, in the right project, on Claude Code, Codex and
-              your other coding agents. All on your own computers.
-            </p>
-            <div class="actions">
-              <LinkButton className="big light" href="#download" data-download-button>Download Ramu</LinkButton>
-              <a href={REPO}>Read the source</a>
-            </div>
-            <p class="fine">
-              Free and open source.{' '}
-              {latest && <a href={latest.notesUrl}>Version {latest.version}</a>}
-            </p>
-          </div>
+  <section class="hero" id="top">
+    <div class="field">
+      <Stems />
+      <div class="hero-copy">
+        <h1>Tell Ramu. <span>Your agents take it from there.</span></h1>
+        <p>
+          Say what you want done. Ramu starts a thread for each job, in the right project, on Claude Code, Codex and
+          your other coding agents. All on your own computers.
+        </p>
+        <div class="actions">
+          <LinkButton tone="primary" size="big" href="#download" data-download-button>Download Ramu</LinkButton>
+          <a href={REPO}>Read the source</a>
         </div>
-        <div class="wrap hero-demo" id="why"><Demo /></div>
-        <div class="wrap works-with">
-          <p>Works with the agents you already use</p>
-          <ul>
-            {
-              PROVIDERS.map((provider) => (
+        <p class="fine">
+          Free and open source.{' '}
+          {latest && <a href={latest.notesUrl}>Version {latest.version}</a>}
+        </p>
+      </div>
+    </div>
+    <div class="wrap hero-demo" id="why"><Demo /></div>
+    <div class="wrap works-with">
+      <p>Works with the agents you already use</p>
+      <ul>
+        {
+          PROVIDERS.map((provider) => (
+            <li>
+              <img src={provider.logo} alt="" width="26" height="26" />
+              {provider.name}
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </section>
+
+  <section class="wrap part" id="control">
+    <h2>One plan runs out. Another picks up.</h2>
+    <p class="lead">
+      Rank your fallbacks once. At a usage limit the thread moves to the next model with room, and comes back when
+      your first choice has room again. <a href={`${GUIDE}/working-with-agents.md#usage-limits-and-fallback`}
+        >How fallback works</a
+      >
+    </p>
+    <Limits />
+  </section>
+
+  <section class="wrap part" id="review">
+    <h2>Pull requests, looked after.</h2>
+    <p class="lead">
+      Ask for a pull request and its thread keeps watching it. There are two switches, and merging stays with you. <a
+        href={`${GUIDE}/git-hosting.md#the-pull-request-watch`}>How the watch works</a
+      >
+    </p>
+    <Pulls />
+  </section>
+
+  <section class="wrap part" id="mobile">
+    <Away>
+    <h2>Answer from wherever you are.</h2>
+    <p class="lead">
+      The iPhone and Android app has your threads, reviews, pull requests and terminals, and tells you when an agent
+      needs you. Or just message Ramu in a chat app. <a href="/docs/phone">Set up the phone</a>
+      <a href={`${GUIDE}/channels.md`}>Link a chat app</a>
+    </p>
+    </Away>
+  </section>
+
+  <section class="wrap part" id="providers">
+    <h2>Your accounts. Your computers.</h2>
+    <p class="lead">
+      Each agent runs through its own CLI or SDK, signed in with the plan you already pay for. Ramu resells no model
+      access, and you don’t need a Ramu account to use it. <a href={`${GUIDE}/remote-hosts.md`}>Connect a computer</a>
+    </p>
+    <Computers />
+    <p class="aside">
+      Away from home, your phone connects through Ramu Link with a Ramu account, encrypted to the computer itself. Or
+      use your own VPN or tunnel.
+    </p>
+  </section>
+
+  <section class="wrap part" id="work">
+    <h2>And the rest of the job.</h2>
+    <div class="more" id="today">
+      {
+        MORE.map((group) => (
+          <div id={group.id}>
+            <h3>{group.title}</h3>
+            <ul>
+              {group.items.map((item) => (
                 <li>
-                  <img src={provider.logo} alt="" width="26" height="26" />
-                  {provider.name}
+                  <a href={item.href}>{item.title}</a>
+                  <p>{item.body}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))
+      }
+    </div>
+    <p class="aside">Some features depend on the agent you use.</p>
+  </section>
+
+  <section class="field closing" id="download">
+    <div class="wrap">
+      <h2>Give Ramu something to do.</h2>
+      <p class="lead">
+        Install the desktop app, connect an agent and say what you want. <a href="/docs/getting-started"
+          >Getting started</a
+        > walks you through it.
+      </p>
+      {/* The script points this at the visitor's computer; without it, the list below has every file. */}
+      <div class="actions" id="download-primary">
+        <LinkButton tone="primary" size="big" href={downloadPath('mac-arm64')} data-download-button>
+          Download for macOS
+        </LinkButton>
+      </div>
+      <p class="fine" id="download-for">
+        Apple silicon, DMG. On an Intel Mac? <a href={downloadPath('mac-x64')}>Download for Intel</a>.
+      </p>
+
+      <div class="ways">
+        <div>
+          <h3>Every download</h3>
+          <ul class="files">
+            {
+              DOWNLOADS.map((download) => (
+                <li>
+                  <a href={downloadPath(download.id)} data-download={download.id}>
+                    {download.label.replace(' · ', ', ')}
+                  </a>
+                  {download.kind}
                 </li>
               ))
             }
           </ul>
-        </div>
-      </section>
-
-      <section class="wrap part" id="control">
-        <h2>One plan runs out. Another picks up.</h2>
-        <p class="lead">
-          Rank your fallbacks once. At a usage limit the thread moves to the next model with room, and comes back when
-          your first choice has room again. <a href={`${GUIDE}/working-with-agents.md#usage-limits-and-fallback`}
-            >How fallback works</a
-          >
-        </p>
-        <Limits />
-      </section>
-
-      <section class="wrap part" id="review">
-        <h2>Pull requests, looked after.</h2>
-        <p class="lead">
-          Ask for a pull request and its thread keeps watching it. There are two switches, and merging stays with you. <a
-            href={`${GUIDE}/git-hosting.md#the-pull-request-watch`}>How the watch works</a
-          >
-        </p>
-        <Pulls />
-      </section>
-
-      <section class="wrap part" id="mobile">
-        <Away>
-        <h2>Answer from wherever you are.</h2>
-        <p class="lead">
-          The iPhone and Android app has your threads, reviews, pull requests and terminals, and tells you when an agent
-          needs you. Or just message Ramu in a chat app. <a href="/docs/phone">Set up the phone</a>
-          <a href={`${GUIDE}/channels.md`}>Link a chat app</a>
-        </p>
-        </Away>
-      </section>
-
-      <section class="wrap part" id="providers">
-        <h2>Your accounts. Your computers.</h2>
-        <p class="lead">
-          Each agent runs through its own CLI or SDK, signed in with the plan you already pay for. Ramu resells no model
-          access, and you don’t need a Ramu account to use it. <a href={`${GUIDE}/remote-hosts.md`}>Connect a computer</a>
-        </p>
-        <Computers />
-        <p class="aside">
-          Away from home, your phone connects through Ramu Link with a Ramu account, encrypted to the computer itself. Or
-          use your own VPN or tunnel.
-        </p>
-      </section>
-
-      <section class="wrap part" id="work">
-        <h2>And the rest of the job.</h2>
-        <div class="more" id="today">
-          {
-            MORE.map((group) => (
-              <div id={group.id}>
-                <h3>{group.title}</h3>
-                <ul>
-                  {group.items.map((item) => (
-                    <li>
-                      <a href={item.href}>{item.title}</a>
-                      <p>{item.body}</p>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))
-          }
-        </div>
-        <p class="aside">Some features depend on the agent you use.</p>
-      </section>
-
-      <section class="field closing" id="download">
-        <div class="wrap">
-          <h2>Give Ramu something to do.</h2>
-          <p class="lead">
-            Install the desktop app, connect an agent and say what you want. <a href="/docs/getting-started"
-              >Getting started</a
-            > walks you through it.
-          </p>
-          {/* The script points this at the visitor's computer; without it, the list below has every file. */}
-          <div class="actions" id="download-primary">
-            <LinkButton className="big light" href={downloadPath('mac-arm64')} data-download-button>
-              Download for macOS
-            </LinkButton>
-          </div>
-          <p class="fine" id="download-for">
-            Apple silicon, DMG. On an Intel Mac? <a href={downloadPath('mac-x64')}>Download for Intel</a>.
-          </p>
-
-          <div class="ways">
-            <div>
-              <h3>Every download</h3>
-              <ul class="files">
-                {
-                  DOWNLOADS.map((download) => (
-                    <li>
-                      <a href={downloadPath(download.id)} data-download={download.id}>
-                        {download.label.replace(' · ', ', ')}
-                      </a>
-                      {download.kind}
-                    </li>
-                  ))
-                }
-              </ul>
-              <p>
-                <a id="download-notes" href={latest?.notesUrl ?? RELEASES}
-                  >{latest ? `Ramu ${latest.version}: release notes and checksums` : 'Release notes and checksums'}</a
-                >
-              </p>
-            </div>
-            <div>
-              <h3>From a terminal</h3>
-              <p><code>brew install --cask akalstack/tap/ramu</code></p>
-              <p>
-                Or use Ramu’s <a href={`${GUIDE}/install.md`}>APT and DNF repositories</a>, or <code>ramu-bin</code> from the
-                AUR. The desktop app updates itself.
-              </p>
-              <p>
-                The Windows installer isn’t code-signed yet, so Windows asks before running it. Releases are to be signed
-                with free code signing from <a href="https://about.signpath.io">SignPath.io</a>, certificate by <a
-                  href="https://signpath.org">SignPath Foundation</a
-                >. See the <a href={`${AKALSTACK}/code-signing`}>code signing policy</a>.
-              </p>
-            </div>
-            <div>
-              <h3>On your phone</h3>
-              <StoreBadges />
-              <p>Or <a href={MOBILE_SETUP}>build it from source</a>.</p>
-            </div>
-          </div>
-          <p class="fine" id="source">
-            The desktop app, the phone app and the headless server are all MIT licensed. <a href={REPO}
-              >Browse the source</a
-            > or <a href={FEEDBACK}>ask a question</a>.
+          <p>
+            <a id="download-notes" href={latest?.notesUrl ?? RELEASES}
+              >{latest ? `Ramu ${latest.version}: release notes and checksums` : 'Release notes and checksums'}</a
+            >
           </p>
         </div>
-      </section>
-    </main>
+        <div>
+          <h3>From a terminal</h3>
+          <p><code>brew install --cask akalstack/tap/ramu</code></p>
+          <p>
+            Or use Ramu’s <a href={`${GUIDE}/install.md`}>APT and DNF repositories</a>, or <code>ramu-bin</code> from the
+            AUR. The desktop app updates itself.
+          </p>
+          <p>
+            The Windows installer isn’t code-signed yet, so Windows asks before running it. Releases are to be signed
+            with free code signing from <a href="https://about.signpath.io">SignPath.io</a>, certificate by <a
+              href="https://signpath.org">SignPath Foundation</a
+            >. See the <a href={`${AKALSTACK}/code-signing`}>code signing policy</a>.
+          </p>
+        </div>
+        <div>
+          <h3>On your phone</h3>
+          <StoreBadges />
+          <p>Or <a href={MOBILE_SETUP}>build it from source</a>.</p>
+        </div>
+      </div>
+      <p class="fine" id="source">
+        The desktop app, the phone app and the headless server are all MIT licensed. <a href={REPO}
+          >Browse the source</a
+        > or <a href={FEEDBACK}>ask a question</a>.
+      </p>
+    </div>
+  </section>
+</Base>
 
-    <Footer />
-    <script>
-      import '@/scripts/home'
-    </script>
-  </body>
-</html>
+<script>
+  import '@/scripts/home'
+</script>

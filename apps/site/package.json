@@ -27,7 +27,6 @@
     "@astrojs/check": "^0.9.12",
     "@astrojs/react": "^7.1.10",
     "@base-ui/react": "^1.9.0",
-    "@fontsource-variable/geist": "5.3.1",
     "@fontsource-variable/geist-mono": "5.3.1",
     "@fontsource-variable/plus-jakarta-sans": "5.3.1",
     "@tailwindcss/vite": "^4.3.5",

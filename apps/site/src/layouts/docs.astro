@@ -1,7 +1,6 @@
 ---
-import Footer from '@/components/footer.astro'
-import Header from '@/components/header.astro'
-import '@/styles/global.css'
+import '@/styles/docs.css'
+import Base from '@/layouts/base.astro'
 import { DOC_PAGES } from '@/lib/docs'
 import { REPO } from '@/lib/site'
 
@@ -10,45 +9,21 @@ interface Props {
 }
 
 const { title, description } = Astro.props.frontmatter
-const path = Astro.url.pathname.replace(/\/$/, '') || '/'
-const canonical = new URL(path, Astro.site)
+const path = Astro.url.pathname.replace(/\/$/, '')
 ---
 
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#131315" />
-    <title>{`${title} · Ramu docs`}</title>
-    <meta name="description" content={description} />
-    <link rel="canonical" href={canonical} />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <meta property="og:type" content="article" />
-    <meta property="og:site_name" content="Ramu" />
-    <meta property="og:title" content={`${title} · Ramu docs`} />
-    <meta property="og:description" content={description} />
-    <meta property="og:image" content={new URL('/og.png', Astro.site).href} />
-  </head>
-  <body>
-    <a class="skip" href="#content">Skip to content</a>
-    <Header />
-    <main class="docs">
-      <nav class="docs-nav" aria-label="Docs">
-        {
-          DOC_PAGES.map((page) => (
-            <a href={page.href} aria-current={page.href === path ? 'page' : undefined}>
-              {page.title}
-            </a>
-          ))
-        }
-        <a href={`${REPO}/blob/main/docs/README.md#guide`}>All guides ↗</a>
-      </nav>
-      <article class="prose" id="content">
-        <slot />
-      </article>
-    </main>
-    <Footer />
-  </body>
-</html>
+<Base title={`${title} · Ramu docs`} description={description} type="article" class="docs">
+  <nav class="docs-nav" aria-label="Docs">
+    {
+      DOC_PAGES.map((page) => (
+        <a href={page.href} aria-current={page.href === path ? 'page' : undefined}>
+          {page.title}
+        </a>
+      ))
+    }
+    <a href={`${REPO}/blob/main/docs/README.md#guide`}>All guides ↗</a>
+  </nav>
+  <article class="prose">
+    <slot />
+  </article>
+</Base>

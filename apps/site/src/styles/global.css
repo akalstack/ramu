@@ -5,7 +5,6 @@
 @import 'tailwindcss/utilities.css' layer(utilities);
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
-@import '@fontsource-variable/geist';
 @import '@fontsource-variable/geist-mono';
 @import '@fontsource-variable/plus-jakarta-sans';
 @import './site.css' layer(components);
@@ -23,14 +22,11 @@
 
 /* shadcn's color and radius names map onto the site's tokens (site.css :root), which keep their own names. */
 @theme inline {
-  --color-window: var(--window);
-  --color-raised: var(--raised);
   --color-fill: var(--fill);
   --color-fill-hover: var(--fill-hover);
-  --color-primary-hover: var(--primary-hover);
   --color-background: var(--window);
   --color-foreground: var(--text);
-  --color-card: var(--raised-2);
+  --color-card: var(--raised);
   --color-card-foreground: var(--text);
   --color-popover: var(--raised);
   --color-popover-foreground: var(--text);

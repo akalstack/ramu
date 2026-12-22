@@ -2,21 +2,29 @@ import type { ComponentProps } from 'react'
 import { cn } from 'cn'
 import { buttonVariants } from '@/components/ui/button'
 
-/** The site's two button looks, laid over the registry Button: filled purple, or a quiet translucent fill. */
+/** The site's two button looks, laid over the registry Button: solid white, or a quiet translucent fill. */
 const TONES = {
-  primary: 'bg-primary text-primary-foreground hover:bg-primary-hover',
+  primary: 'bg-white text-[#17132e] hover:bg-[#e4dfff]',
   quiet: 'bg-fill text-foreground hover:bg-fill-hover',
 } as const
-
-type Tone = keyof typeof TONES
+const SIZES = {
+  normal: 'h-11 px-[22px] text-[15px]',
+  big: 'h-[52px] min-w-[216px] px-[26px] text-[17px]',
+} as const
 
 /** A call to action that navigates, styled as a button. */
-export function LinkButton({ tone = 'quiet', className, ...props }: ComponentProps<'a'> & { tone?: Tone }) {
+export function LinkButton({
+  tone = 'quiet',
+  size = 'normal',
+  className,
+  ...props
+}: ComponentProps<'a'> & { tone?: keyof typeof TONES; size?: keyof typeof SIZES }) {
   return (
     <a
       className={cn(
         buttonVariants(),
-        'h-[38px] rounded-[var(--radius-row)] px-4 text-[14px] font-[560] no-underline',
+        'rounded-full font-bold no-underline focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-white focus-visible:outline-solid',
+        SIZES[size],
         TONES[tone],
         className,
       )}

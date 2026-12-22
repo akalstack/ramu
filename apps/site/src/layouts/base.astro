@@ -1,0 +1,83 @@
+---
+import '@/styles/global.css'
+import jakarta from '@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2?url'
+import Footer from '@/components/footer.astro'
+import Header from '@/components/header.astro'
+
+/** The shell of every page: head, header, footer and the shared styles. */
+interface Props {
+  title: string
+  description: string
+  /** What link previews show instead, when the page has shorter words for them. */
+  share?: { title: string; description: string }
+  type?: 'website' | 'article'
+  /** A page to use but not to find: search engines skip it, and it names no address of its own. */
+  unlisted?: boolean
+  /** The home page's parts run edge to edge; every other page is one column of the site's width. */
+  wide?: boolean
+  class?: string
+}
+
+const {
+  title,
+  description,
+  share = { title, description },
+  type = 'website',
+  unlisted = false,
+  wide = false,
+  class: className,
+} = Astro.props
+const canonical = new URL(Astro.url.pathname.replace(/\/$/, '') || '/', Astro.site)
+const image = new URL('/og.png', Astro.site).href
+const imageAlt =
+  'Tell Ramu. Your agents take it from there. One chat for every coding agent, on your own computers. Free and open source.'
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0e0e10" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="preload" href={jakarta} as="font" type="font/woff2" crossorigin />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    {
+      unlisted ? (
+        <meta name="robots" content="noindex" />
+      ) : (
+        <>
+          <link rel="canonical" href={canonical} />
+          <meta property="og:type" content={type} />
+          <meta property="og:site_name" content="Ramu" />
+          <meta property="og:locale" content="en_US" />
+          <meta property="og:url" content={canonical} />
+          <meta property="og:title" content={share.title} />
+          <meta property="og:description" content={share.description} />
+          <meta property="og:image" content={image} />
+          <meta property="og:image:secure_url" content={image} />
+          <meta property="og:image:type" content="image/png" />
+          <meta property="og:image:width" content="1200" />
+          <meta property="og:image:height" content="630" />
+          <meta property="og:image:alt" content={imageAlt} />
+          <meta name="twitter:card" content="summary_large_image" />
+          <meta name="twitter:title" content={share.title} />
+          <meta name="twitter:description" content={share.description} />
+          <meta name="twitter:image" content={image} />
+          <meta name="twitter:image:alt" content={imageAlt} />
+        </>
+      )
+    }
+    <slot name="head" />
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <Header />
+    <main id="content" class:list={[!wide && 'page wrap', className]}>
+      <slot />
+    </main>
+    <Footer />
+  </body>
+</html>
