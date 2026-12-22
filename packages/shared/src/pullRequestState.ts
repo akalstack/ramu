@@ -401,3 +401,42 @@ export function linkedPullRequests(pr: TaskPullRequest): { items: LinkedPullRequ
     hidden: Math.max(0, (otherCount ?? 0) - (others?.length ?? 0)),
   }
 }
+
+/** The small checks chip shown beside an open pull request on thread rows and summaries. */
+export interface PullRequestChecksChip {
+  state: 'pending' | 'success' | 'failure'
+  /** English catalog key, the same words as the Pull requests list. */
+  label: 'Checks running' | 'Checks passed' | 'Checks failed'
+  /** Reuses the PR status tones: muted (neutral), ok (quiet/green), bad (red). */
+  tone: PullRequestTone
+}
+
+/**
+ * Maps a thread's pull request check state to the small chip shown beside its number on desktop and phone rows, reusing
+ * the Pull requests list's words and colours. Returns null when the pull request is merged or closed, or when `checks`
+ * is absent (no checks, or an older host).
+ */
+export function pullRequestChecksChip(
+  pr: Pick<TaskPullRequest, 'state' | 'checks'> | null | undefined,
+): PullRequestChecksChip | null {
+  if (!pr || pr.state !== 'open') return null
+  if (pr.checks === 'pending')
+    return {
+      state: 'pending',
+      label: PULL_REQUEST_BADGE['checks-running'].label as 'Checks running',
+      tone: PULL_REQUEST_STATUS_TONE.waiting,
+    }
+  if (pr.checks === 'failure')
+    return {
+      state: 'failure',
+      label: PULL_REQUEST_BADGE['checks-failed'].label as 'Checks failed',
+      tone: PULL_REQUEST_STATUS_TONE['checks-failed'],
+    }
+  if (pr.checks === 'success')
+    return {
+      state: 'success',
+      label: 'Checks passed',
+      tone: PULL_REQUEST_STATUS_TONE.ready,
+    }
+  return null
+}
