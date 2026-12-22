@@ -46,7 +46,7 @@ function RamuNote({ summary, sender, detail, at }: { summary: string; sender: st
   const [open, setOpen] = useState(false)
   return (
     <div
-      className="my-3 flex min-w-0 flex-col gap-1.5"
+      className="my-2 flex min-w-0 flex-col gap-1.5"
       role="note"
       aria-label={`${sender}: ${summary}`}
       data-incoming-kind="ramu"

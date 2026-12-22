@@ -436,6 +436,7 @@ function TaskReport({
       <div className="flex flex-col items-start px-3 pb-2 pl-[50px]">
         <MarkdownText
           ref={body}
+          density="compact"
           className={`msg assistant w-full text-muted-foreground ${
             expanded
               ? ''

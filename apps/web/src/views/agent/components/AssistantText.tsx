@@ -99,7 +99,7 @@ export const AssistantText = memo(function AssistantText({
           </BubbleContent>
         </Bubble>
         {actions && !generating && (
-          <MessageActions latest={latest} className="mt-2">
+          <MessageActions latest={latest} className="mt-2.5">
             <MessageTime at={e.at} />
             <CopyButton text={text} markdown />
             <MessageQuoteActions text={text} chat={inChat} />

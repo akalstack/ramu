@@ -24,19 +24,47 @@ import { deviceStorage } from '../deviceStorage'
 import { ChatProjectPicker } from './ChatProjectPicker'
 import { terminalTargetTitle, useChatPanelTarget } from './panelTarget'
 
-/** The column beside a file or a change: one tree, a filter, the changed files and all files. */
-function WorkspaceTools({ tool, shown }: { tool: 'explorer' | 'scm'; shown: ViewDescriptor | null }) {
-  useLanguage()
+function usePanelTreeTarget() {
   const ws = useWorkspace()
   const taskId = ws.ui.activeTaskId
+  const picker = useChatPanelTarget(taskId)
+  const targetTaskId = picker.showPicker ? picker.target.contextId : taskId
+  const readOnly = picker.showPicker && picker.target.kind === 'worktree' && picker.target.running
+  const terminalTitle = picker.showPicker ? terminalTargetTitle(picker.target) : undefined
+  return { ws, taskId, picker, targetTaskId, readOnly, terminalTitle }
+}
+
+/** The picker row and tree shared by the Files tab and the column beside an open file or change. */
+function PanelPickerRow({ picker }: { picker: ReturnType<typeof useChatPanelTarget> }) {
+  if (!picker.showPicker) return null
+  return (
+    <div className="flex-none px-2 pt-2">
+      <ChatProjectPicker picker={picker} />
+    </div>
+  )
+}
+
+/** The column beside a file or a change: the chat's picker (if any), a filter, the changed files and all files. */
+function WorkspaceTools({ tool, shown }: { tool: 'explorer' | 'scm'; shown: ViewDescriptor | null }) {
+  useLanguage()
+  const { taskId, picker, targetTaskId, readOnly, terminalTitle } = usePanelTreeTarget()
   return (
     <aside
       className="workspace-tools [&_.sidebar-body]:flex-1 [&_.sidebar-body]:min-h-0 [&_.explorer-title]:m-[0_0_4px] [&_.explorer-title]:min-h-7 flex flex-col h-full min-w-0 min-h-0 overflow-hidden"
       aria-label={tool === 'scm' ? t('Changes') : t('Files')}
     >
+      <PanelPickerRow picker={picker} />
       <CachedTool active>
-        {taskId && (
-          <CheckoutTree key={taskId} taskId={taskId} tab={tool === 'scm' ? 'changes' : 'files'} shown={shown} />
+        {taskId && targetTaskId && (
+          <CheckoutTree
+            key={targetTaskId}
+            taskId={targetTaskId}
+            viewTaskId={taskId}
+            readOnly={readOnly}
+            terminalTitle={terminalTitle}
+            tab={tool === 'scm' ? 'changes' : 'files'}
+            shown={shown}
+          />
         )}
       </CachedTool>
     </aside>
@@ -46,20 +74,11 @@ function WorkspaceTools({ tool, shown }: { tool: 'explorer' | 'scm'; shown: View
 /** The Files tab: the file tree, with search in files as a mode of the same tab. */
 export function ExplorerTab() {
   useLanguage()
-  const ws = useWorkspace()
-  const taskId = ws.ui.activeTaskId
-  const picker = useChatPanelTarget(taskId)
-  const targetTaskId = picker.showPicker ? picker.target.contextId : taskId
-  const readOnly = picker.showPicker && picker.target.kind === 'worktree' && picker.target.running
-  const terminalTitle = picker.showPicker ? terminalTargetTitle(picker.target) : undefined
+  const { ws, taskId, picker, targetTaskId, readOnly, terminalTitle } = usePanelTreeTarget()
   const searching = ws.ui.sidebar === 'search'
   return (
     <div className="workspace-tools [&_.sidebar-body]:flex-1 [&_.sidebar-body]:min-h-0 [&_.explorer-title]:m-[0_0_4px] [&_.explorer-title]:min-h-7 [&_.search-title]:m-[0_0_4px] [&_.search-title]:min-h-7 flex flex-col flex-1 h-full min-w-0 min-h-0 overflow-hidden">
-      {picker.showPicker && (
-        <div className="flex-none px-2 pt-2">
-          <ChatProjectPicker picker={picker} />
-        </div>
-      )}
+      <PanelPickerRow picker={picker} />
       {searching && (
         <header className="flex flex-none px-2 pt-2">
           <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => ws.setSidebar('explorer')}>
