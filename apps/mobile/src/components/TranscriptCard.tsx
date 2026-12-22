@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
+import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native'
 import type { ReportTone } from '@ramu/shared/chat/threadReport'
 import type { AgentProvider } from '@ramu/shared/types'
 import { ago, useSay } from '../i18n'
@@ -350,9 +350,7 @@ export function IncomingCard({
       style={{
         marginVertical: space.s,
         borderRadius: radius.card,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: c.line,
-        backgroundColor: c.surface,
+        backgroundColor: c.raised2,
         paddingBottom: more && body ? 0 : space.s,
       }}
     >
