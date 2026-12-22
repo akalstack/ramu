@@ -4,6 +4,7 @@ import { Settings2 } from '@/icons'
 import { SETTINGS_MENU } from '@ramu/shared/settingsMenu'
 import { readableSettingValue, type SettingsChangeCard as Card } from '@ramu/shared/settingsChanges'
 import { Button } from '@/components/desktop-button'
+import { CardActions, CardBody, CardHeader, TranscriptCard } from '../chat/TranscriptCard'
 import { RESOLVED_TEXT_CLASS, ResolvedRequestRow, ResolvedSection } from '../views/agent/components/ResolvedRequestRow'
 import { t, useLanguage } from '../i18n'
 import { ipcQueryKeyOn } from '../dataQueries'
@@ -111,27 +112,38 @@ function ChangeCard({ card, onChange }: { card: Card; onChange: () => void }) {
       </ResolvedRequestRow>
     )
   return (
-    <section
-      className="m-[12px_0] flex flex-col gap-2 rounded-(--radius-m) bg-fill p-[15px]"
-      aria-label={t('Settings changes')}
-    >
-      <div className="flex min-w-0 items-center gap-2">
-        <Settings2 size={16} className="flex-none" aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate font-semibold text-foreground">{heading}</span>
-        <span className="flex-none text-caption text-muted-foreground">{STATE_LABEL[card.state]()}</span>
-      </div>
-      <p className="m-0 text-caption text-muted-foreground [overflow-wrap:anywhere]">{card.reason}</p>
-      {changes}
-      {problem && (
-        <p role="alert" className="m-0 text-caption text-bad [overflow-wrap:anywhere] whitespace-pre-wrap">
-          {problem}
-        </p>
-      )}
-      <div className="flex flex-wrap justify-end gap-1.5">
+    <TranscriptCard label={t('Settings changes')}>
+      <CardHeader
+        icon={<Settings2 />}
+        title={heading}
+        trailing={
+          <span
+            className={
+              card.state === 'waiting'
+                ? 'flex-none text-caption font-medium text-need'
+                : 'flex-none text-caption text-muted-foreground'
+            }
+          >
+            {STATE_LABEL[card.state]()}
+          </span>
+        }
+      />
+      <CardBody>
+        <div className="flex min-w-0 flex-col gap-1.5 pl-6">
+          <p className="m-0 text-caption text-muted-foreground [overflow-wrap:anywhere]">{card.reason}</p>
+          {changes}
+          {problem && (
+            <p role="alert" className="m-0 text-caption text-bad [overflow-wrap:anywhere] whitespace-pre-wrap">
+              {problem}
+            </p>
+          )}
+        </div>
+      </CardBody>
+      <CardActions align="end">
         {card.state === 'waiting' && (
           <Button
             variant="ghost"
-            size="sm"
+            size="xs"
             disabled={busy}
             onClick={() => void run(() => invoke('settings.changeCard.dismiss', card.id))}
           >
@@ -139,14 +151,14 @@ function ChangeCard({ card, onChange }: { card: Card; onChange: () => void }) {
           </Button>
         )}
         {(card.state === 'waiting' || problem) && (
-          <Button variant="ghost" size="sm" disabled={busy} onClick={openSettings}>
+          <Button variant="ghost" size="xs" disabled={busy} onClick={openSettings}>
             {t('Open in Settings')}
           </Button>
         )}
         {card.state === 'applied' && (
           <Button
             variant="secondary"
-            size="sm"
+            size="xs"
             disabled={busy}
             onClick={() => void run(() => invoke('settings.changeCard.undo', card.id))}
           >
@@ -155,7 +167,7 @@ function ChangeCard({ card, onChange }: { card: Card; onChange: () => void }) {
         )}
         {card.state === 'waiting' && (
           <Button
-            size="sm"
+            size="xs"
             variant="default"
             disabled={busy}
             onClick={() => void run(() => invoke('settings.changeCard.apply', card.id))}
@@ -163,7 +175,7 @@ function ChangeCard({ card, onChange }: { card: Card; onChange: () => void }) {
             {t('Apply')}
           </Button>
         )}
-      </div>
-    </section>
+      </CardActions>
+    </TranscriptCard>
   )
 }

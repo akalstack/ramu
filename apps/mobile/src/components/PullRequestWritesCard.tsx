@@ -1,6 +1,6 @@
 import { ActionError } from './Screen'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Pressable, View } from 'react-native'
+import { View } from 'react-native'
 import { GitPullRequest, Undo2 } from '../icons'
 import type { PullRequestWriteCard, PullRequestWriteItem } from '@ramu/shared/types'
 import { FORGE_NAMES } from '@ramu/shared/pullRequests'
@@ -15,7 +15,8 @@ import { font, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { Markdown } from './Markdown'
-import { Button, Card, Divider, T, TextField } from './ui'
+import { Divider, T, TextField } from './ui'
+import { CardAction, CardActions, CardBody, CardHeader, TranscriptCard } from './TranscriptCard'
 import { saysChanged } from '../runtime/hostSubscription'
 
 const STATE_LABEL = {
@@ -101,60 +102,53 @@ export function PullRequestWritesCard({ computerId, cardId }: { computerId: stri
   const waiting = card.items.filter((item) => item.state === 'waiting' || item.state === 'failed')
 
   return (
-    <Card style={{ marginVertical: space.s, padding: space.m, gap: space.s }}>
-      <Pressable
-        accessibilityRole="link"
+    <TranscriptCard label={`#${card.number} ${card.title}`}>
+      <CardHeader
+        icon={<GitPullRequest size={16} color={c.text2} />}
+        title={`#${card.number} ${card.title}`}
+        meta={
+          (card.account
+            ? say('Posts on {0} as {1}', { '0': FORGE_NAMES[card.service], '1': card.account })
+            : say('Posts on {0}', { '0': FORGE_NAMES[card.service] })) +
+          (card.role === 'reviewer' ? ` · ${say('someone else’s pull request')}` : '')
+        }
         onPress={() => void openLink(card.url)}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}
-      >
-        <GitPullRequest size={16} color={c.text} />
-        <T size={font.cardTitle} weight="600" numberOfLines={1} style={{ flex: 1 }}>
-          #{card.number} {card.title}
-        </T>
-      </Pressable>
-      <T size={font.caption} tone="text2">
-        {card.account
-          ? say('Posts on {0} as {1}', { '0': FORGE_NAMES[card.service], '1': card.account })
-          : say('Posts on {0}', { '0': FORGE_NAMES[card.service] })}
-        {card.role === 'reviewer' ? ` · ${say('someone else’s pull request')}` : ''}
-      </T>
-      {card.items.map((item) => (
-        <WriteRow
-          key={item.id}
-          item={item}
-          busy={busy}
-          editing={editing === item.id}
-          text={edits[item.id]}
-          onEdit={() => setEditing(item.id)}
-          onText={(value) => setEdits((current) => ({ ...current, [item.id]: value }))}
-          onPost={() => void post([item.id])}
-          onDismiss={() => void run(() => invoke(computerId, 'forge.dismissWrites', card.id, [item.id]))}
-          onUndo={() => void run(() => invoke(computerId, 'forge.undoWrite', card.id, item.id))}
-        />
-      ))}
-      {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
+      />
+      <CardBody>
+        <View style={{ paddingLeft: 16 + space.s, gap: space.s }}>
+          {card.items.map((item) => (
+            <WriteRow
+              key={item.id}
+              item={item}
+              busy={busy}
+              editing={editing === item.id}
+              text={edits[item.id]}
+              onEdit={() => setEditing(item.id)}
+              onText={(value) => setEdits((current) => ({ ...current, [item.id]: value }))}
+              onPost={() => void post([item.id])}
+              onDismiss={() => void run(() => invoke(computerId, 'forge.dismissWrites', card.id, [item.id]))}
+              onUndo={() => void run(() => invoke(computerId, 'forge.undoWrite', card.id, item.id))}
+            />
+          ))}
+          {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
+        </View>
+      </CardBody>
       {waiting.length > 1 ? (
-        <>
-          <Divider />
-          <View style={{ flexDirection: 'row', gap: space.s }}>
-            <Button
-              size="sm"
-              title={say('Dismiss all')}
-              kind="ghost"
-              disabled={busy}
-              onPress={() => void run(() => invoke(computerId, 'forge.dismissWrites', card.id))}
-            />
-            <Button
-              size="sm"
-              title={say('Post all')}
-              disabled={busy}
-              style={{ flex: 1 }}
-              onPress={() => void post(waiting.map((item) => item.id))}
-            />
-          </View>
-        </>
+        <CardActions align="end">
+          <CardAction
+            label={say('Dismiss all')}
+            busy={busy}
+            onPress={() => void run(() => invoke(computerId, 'forge.dismissWrites', card.id))}
+          />
+          <CardAction
+            label={say('Post all')}
+            primary
+            busy={busy}
+            onPress={() => void post(waiting.map((item) => item.id))}
+          />
+        </CardActions>
       ) : null}
-    </Card>
+    </TranscriptCard>
   )
 }
 
@@ -192,7 +186,7 @@ function WriteRow({
     <View style={{ gap: space.s }}>
       <Divider />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, flexWrap: 'wrap' }}>
-        <T size={font.cardTitle} weight="600">
+        <T size={font.control} weight="600">
           {say(title.text, title.values)}
         </T>
         {detail ? (
@@ -237,27 +231,25 @@ function WriteRow({
           {merge ? say(merge.note.text, merge.note.values) : say(item.error)}
         </ActionError>
       ) : null}
-      {held ? (
-        <Button size="sm" title={say('Cancel merge')} kind="secondary" disabled={busy} onPress={onDismiss} />
-      ) : null}
-      {open ? (
-        <View style={{ flexDirection: 'row', gap: space.s }}>
-          <Button size="sm" title={say('Dismiss')} kind="ghost" disabled={busy} onPress={onDismiss} />
-          {editableWrite(item) && !editing ? (
-            <Button size="sm" title={say('Edit')} kind="secondary" disabled={busy} onPress={onEdit} />
+      {held || open || (item.state === 'posted' && item.undoable) ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', marginRight: -space.s }}>
+          {held ? <CardAction label={say('Cancel merge')} busy={busy} onPress={onDismiss} /> : null}
+          {open ? <CardAction label={say('Dismiss')} busy={busy} onPress={onDismiss} /> : null}
+          {open && editableWrite(item) && !editing ? (
+            <CardAction label={say('Edit')} busy={busy} onPress={onEdit} />
           ) : null}
-          {item.retry === false ? null : (
-            <Button
-              size="sm"
-              title={item.state === 'failed' ? say('Try again') : say('Post')}
-              disabled={busy}
-              style={{ flex: 1 }}
+          {open && item.retry !== false ? (
+            <CardAction
+              label={item.state === 'failed' ? say('Try again') : say('Post')}
+              primary
+              busy={busy}
               onPress={onPost}
             />
-          )}
+          ) : null}
+          {!open && item.state === 'posted' && item.undoable ? (
+            <CardAction label={say('Undo')} icon={Undo2} busy={busy} onPress={onUndo} />
+          ) : null}
         </View>
-      ) : item.state === 'posted' && item.undoable ? (
-        <Button size="sm" title={say('Undo')} icon={Undo2} kind="secondary" disabled={busy} onPress={onUndo} />
       ) : null}
     </View>
   )

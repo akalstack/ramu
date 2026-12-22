@@ -8,7 +8,8 @@ import { readableSettingValue, type SettingsChangeCard as Card } from '@ramu/sha
 import { font, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
-import { Button, Card as Surface, Divider, T } from './ui'
+import { Button, Divider, T } from './ui'
+import { CardAction, CardActions, CardBody, CardHeader, TranscriptCard } from './TranscriptCard'
 import { ResolvedBox, ResolvedPart, ResolvedRow } from './ResolvedRow'
 import { saysChanged } from '../runtime/hostSubscription'
 
@@ -138,56 +139,45 @@ export function SettingsChangeCard({ computerId, cardId }: { computerId: string;
     )
 
   return (
-    <Surface style={{ marginVertical: space.s, padding: space.m, gap: space.s }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-        <Settings2 size={16} color={c.text} />
-        <T size={font.cardTitle} weight="600" numberOfLines={1} style={{ flex: 1 }}>
-          {heading}
-        </T>
-        <T size={font.caption} tone={card.state === 'applied' ? 'ok' : 'text2'}>
-          {say(STATE_LABEL[card.state])}
-        </T>
-      </View>
-      <T size={font.caption} tone="text2">
-        {card.reason}
-      </T>
-      {changes}
-      {problem ? <ActionError size={font.caption}>{problem}</ActionError> : null}
-      {card.state === 'waiting' ? (
-        <View style={{ flexDirection: 'row', gap: space.s, flexWrap: 'wrap' }}>
-          <Button
-            size="sm"
-            title={say('Dismiss')}
-            kind="ghost"
-            disabled={busy}
-            onPress={() => void run('settings.changeCard.dismiss')}
-          />
-          {openSettings ? (
-            <Button size="sm" title={say('Open in Settings')} kind="secondary" disabled={busy} onPress={openSettings} />
-          ) : null}
-          <Button
-            size="sm"
-            title={say('Apply')}
-            disabled={busy}
-            style={{ flex: 1 }}
-            onPress={() => void run('settings.changeCard.apply')}
-          />
+    <TranscriptCard label={say('Settings changes')}>
+      <CardHeader
+        icon={<Settings2 size={16} color={c.text2} />}
+        title={heading}
+        trailing={
+          <T size={font.caption} tone={card.state === 'applied' ? 'ok' : card.state === 'waiting' ? 'need' : 'text2'}>
+            {say(STATE_LABEL[card.state])}
+          </T>
+        }
+      />
+      <CardBody>
+        <View style={{ paddingLeft: 16 + space.s, gap: space.s }}>
+          <T size={font.caption} tone="text2">
+            {card.reason}
+          </T>
+          {changes}
+          {problem ? <ActionError size={font.caption}>{problem}</ActionError> : null}
         </View>
+      </CardBody>
+      {card.state === 'waiting' ? (
+        <CardActions align="end">
+          <CardAction label={say('Dismiss')} busy={busy} onPress={() => void run('settings.changeCard.dismiss')} />
+          {openSettings ? <CardAction label={say('Open in Settings')} busy={busy} onPress={openSettings} /> : null}
+          <CardAction label={say('Apply')} primary busy={busy} onPress={() => void run('settings.changeCard.apply')} />
+        </CardActions>
       ) : card.state === 'applied' ? (
-        <View style={{ flexDirection: 'row', gap: space.s, flexWrap: 'wrap' }}>
+        <CardActions align="end">
           {problem && openSettings ? (
-            <Button size="sm" title={say('Open in Settings')} kind="secondary" disabled={busy} onPress={openSettings} />
+            <CardAction label={say('Open in Settings')} busy={busy} onPress={openSettings} />
           ) : null}
-          <Button
-            size="sm"
-            title={say('Undo')}
+          <CardAction
+            label={say('Undo')}
             icon={Undo2}
-            kind="secondary"
-            disabled={busy}
+            primary
+            busy={busy}
             onPress={() => void run('settings.changeCard.undo')}
           />
-        </View>
+        </CardActions>
       ) : null}
-    </Surface>
+    </TranscriptCard>
   )
 }

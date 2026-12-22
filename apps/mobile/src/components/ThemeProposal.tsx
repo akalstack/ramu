@@ -6,7 +6,9 @@ import { parseTheme, type RamuTheme, type ThemeAssetSources, type ThemeImages } 
 import { useStore } from '../runtime/store'
 import { font, radius, space, useTheme } from '../theme'
 import { keepCarriedPictures, withPhoneTones } from '../theme/pictures'
-import { Button, Card, T } from './ui'
+import { T } from './ui'
+import { Palette } from '../icons'
+import { CardAction, CardActions, CardBody, CardHeader, TranscriptCard } from './TranscriptCard'
 
 const SWATCHES = ['window', 'canvas', 'raised', 'primary', 'accent', 'ok', 'warn', 'bad'] as const
 
@@ -81,64 +83,64 @@ export function ThemeProposal({
   const variant = parsed.theme[scheme]
   const extras = [parsed.theme.backgrounds?.phone && t('Background'), parsed.theme.icons && t('Icons')].filter(Boolean)
   return (
-    <Card style={{ padding: space.m, gap: space.s }}>
-      <T size={font.cardTitle} weight="600" numberOfLines={1}>
-        {parsed.theme.name}
-      </T>
-      <View style={{ flexDirection: 'row', gap: 4 }} accessibilityElementsHidden importantForAccessibility="no">
-        {SWATCHES.map((role) => (
-          <View
-            key={role}
-            style={{
-              width: 18,
-              height: 18,
-              borderRadius: radius.xs,
-              backgroundColor: variant.colors[role],
-              borderWidth: 1,
-              borderColor: c.line2,
-            }}
-          />
-        ))}
-      </View>
-      {extras.length ? (
-        <T size={font.caption} tone="text2">
-          {extras.join(' · ')}
-        </T>
-      ) : null}
-      <T size={font.caption} tone={notice ? 'bad' : 'text2'} accessibilityLiveRegion="polite">
-        {notice ||
-          (previewing
-            ? t('Previewing on the whole app. Reply to change it.')
-            : t('Drafted by the agent. Nothing changes until you keep it.'))}
-      </T>
+    <TranscriptCard label={parsed.theme.name}>
+      <CardHeader icon={<Palette size={16} color={c.text2} />} title={parsed.theme.name} />
+      <CardBody>
+        <View style={{ paddingLeft: 16 + space.s, gap: space.s }}>
+          <View style={{ flexDirection: 'row', gap: 4 }} accessibilityElementsHidden importantForAccessibility="no">
+            {SWATCHES.map((role) => (
+              <View
+                key={role}
+                style={{
+                  width: 18,
+                  height: 18,
+                  borderRadius: radius.xs,
+                  backgroundColor: variant.colors[role],
+                  borderWidth: 1,
+                  borderColor: c.line2,
+                }}
+              />
+            ))}
+          </View>
+          {extras.length ? (
+            <T size={font.caption} tone="text2">
+              {extras.join(' · ')}
+            </T>
+          ) : null}
+          <T size={font.caption} tone={notice ? 'bad' : 'text2'} accessibilityLiveRegion="polite">
+            {notice ||
+              (previewing
+                ? t('Previewing on the whole app. Reply to change it.')
+                : t('Drafted by the agent. Nothing changes until you keep it.'))}
+          </T>
+        </View>
+      </CardBody>
       {previewing ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
-          <Button
-            size="sm"
-            title={t('Keep theme')}
+        <CardActions align="end">
+          <CardAction label={t('Revert')} onPress={() => tryTheme(null)} />
+          <CardAction
+            label={t('Keep theme')}
+            primary
             onPress={() => {
               const issues = keepTheme(ready)
               setNotice(issues.map((issue) => issue.message).join(' '))
             }}
           />
-          <Button size="sm" kind="ghost" title={t('Revert')} onPress={() => tryTheme(null)} />
-        </View>
+        </CardActions>
       ) : (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
-          <Button
-            size="sm"
-            title={busy ? t('Preparing…') : t('Preview theme')}
-            disabled={busy}
-            onPress={() => void preview()}
-          />
-          <Button
-            size="sm"
-            kind="ghost"
-            title={t('Themes')}
+        <CardActions align="end">
+          <CardAction
+            label={t('Themes')}
             onPress={() => router.push({ pathname: '/settings/[section]', params: { section: 'appearance' } })}
           />
-        </View>
+          <CardAction
+            label={busy ? t('Preparing…') : t('Preview theme')}
+            primary
+            busy={busy}
+            onPress={() => void preview()}
+          />
+        </CardActions>
       )}
-    </Card>
+    </TranscriptCard>
   )
 }

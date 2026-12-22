@@ -210,14 +210,22 @@ export function CardFold({
 export function CardActions({
   children,
   more,
+  align = 'start',
 }: {
   children?: ReactNode
   more?: { open: boolean; onToggle: () => void; label?: string }
+  align?: 'start' | 'end'
 }) {
   useLanguage()
   if (!children && !more) return null
   return (
-    <div className="-mt-1 flex min-w-0 flex-wrap items-center gap-1 px-1.5 pb-1.5 empty:hidden" data-card-actions="">
+    <div
+      className={cn(
+        '-mt-1 flex min-w-0 flex-wrap items-center empty:hidden',
+        align === 'end' ? 'justify-end gap-1.5 px-3 pb-2.5' : 'gap-1 px-1.5 pb-1.5',
+      )}
+      data-card-actions=""
+    >
       {children}
       {more && (
         <Button
