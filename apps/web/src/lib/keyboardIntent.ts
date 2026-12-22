@@ -12,7 +12,8 @@ export function isKeyboardAction(event: Pick<KeyboardEvent, 'key'>): boolean {
  */
 export function installKeyboardIntent(
   root: Pick<Element, 'setAttribute' | 'removeAttribute'> = document.documentElement,
-  events: EventTarget = document,
+  // On the window, ahead of the shortcuts, which end the event there.
+  events: EventTarget = window,
 ): void {
   events.addEventListener(
     'keydown',

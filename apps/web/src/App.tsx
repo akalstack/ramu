@@ -16,7 +16,7 @@ import { AppUpdateButton } from './settings/AppUpdates'
 import { animatePanelChange, cancelPanelMotion } from './workspace/panelMotion'
 import { errorText } from './lib/errors'
 import { useSidebarWidth } from './workspace/panelLayout'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { useChatHeaderSlot } from './workspace/chatHeaderSlot'
 import { t, useLanguage } from './i18n'
 import { ProviderSetupTerminal } from './models/ProviderSetupTerminal'
@@ -109,7 +109,7 @@ import { NewThread, newThreadFromLink } from './NewThread'
 import { ChatStart } from './chat/ChatStart'
 import { promptLinkProject, type PromptLink } from '@ramu/shared/promptLink'
 import { BootScreen } from './Brand'
-import { paneFadeIn } from './workspace/paneMotion'
+import { glideColumn, slideIn, slideOut } from './workspace/paneMotion'
 import { useComputers } from './workspace/computers'
 import { useAddProject } from './workspace/addProject'
 import { HostNavigation } from './workspace/HostNavigation'
@@ -305,15 +305,28 @@ function Shell() {
     const sidebar = Math.round(sidebarPanel.current?.getSize().inPixels ?? 0)
     if (sidebar > 0 && sidebar !== currentSidebarWidth.current) setSidebarWidth(sidebar)
   }
+  // The list stays drawn until the sidebar has slid away.
+  const [sidebarDrawn, setSidebarDrawn] = useState(!sidebarCollapsed)
+  if (!sidebarCollapsed && !sidebarDrawn) setSidebarDrawn(true)
+  const sidebarSettled = useRef(false)
   useLayoutEffect(() => {
     const panel = sidebarPanel.current
-    if (!panel) return
-    const toggling = sidebarCollapsed !== panel.isCollapsed()
-    // The sidebar lands in one step and fades in when it comes back; the chat list inside is too heavy to reflow every frame.
-    const fade = toggling && !sidebarCollapsed ? paneFadeIn(document.getElementById('workspace-sidebar')) : undefined
-    if (sidebarCollapsed && !panel.isCollapsed()) panel.collapse()
-    if (!sidebarCollapsed && panel.isCollapsed()) panel.expand()
-    return fade
+    const surface = document.getElementById('workspace-sidebar')
+    if (!panel || !surface) return
+    const opening = !sidebarCollapsed
+    // A divider dragged shut has already moved everything, and the window's first layout moves nothing.
+    const toggling = sidebarCollapsed !== panel.isCollapsed() && sidebarSettled.current
+    sidebarSettled.current = true
+    if (opening && panel.isCollapsed()) panel.expand()
+    if (!opening && !panel.isCollapsed()) panel.collapse()
+    if (!toggling) {
+      if (!opening) setSidebarDrawn(false)
+      return
+    }
+    // The work area lands in one step; the sidebar slides over it and the reading column glides to its new middle.
+    glideColumn((opening ? -expandedWidth : expandedWidth) / 2)
+    if (opening) slideIn([surface], { axis: 'x', distance: -expandedWidth })
+    else slideOut(surface, { axis: 'x', distance: -expandedWidth }, () => flushSync(() => setSidebarDrawn(false)))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [sidebarCollapsed] by design; the values it reads beyond these are current as of that run
   }, [sidebarCollapsed])
   // Settings → reset layout sizes (and any other change of the saved width) applies to the live panel.
@@ -736,7 +749,7 @@ function Shell() {
   const rightShown = paneShown && !!ui.activeTaskId && ws.workspaceVisible(ui.activeTaskId)
   const toolButtons = (
     <nav
-      className="workspace-tool-buttons [&_button[aria-pressed=true]]:text-brand [&_button[aria-pressed=true]]:bg-brand-wash [&_.icon]:[transition:background-color_140ms_ease,_color_140ms_ease] [&_>_button]:relative [&_>_button]:overflow-visible flex flex-none items-center ml-auto [-webkit-app-region:no-drag] gap-1"
+      className="workspace-tool-buttons [&_button[aria-pressed=true]]:text-foreground [&_button[aria-pressed=true]]:bg-(--selected) [&_.icon]:[transition:background-color_140ms_ease,_color_140ms_ease] [&_>_button]:relative [&_>_button]:overflow-visible flex flex-none items-center ml-auto [-webkit-app-region:no-drag] gap-1"
       aria-label={t('Workspace controls')}
       onKeyDown={(event) => {
         const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
@@ -881,7 +894,15 @@ function Shell() {
           {renderSidebar()}
         </SidebarPeek>
         {inChatHeader && createPortal(taskHeader, headerSlot)}
-        <div className="absolute inset-x-0 top-0 z-10 h-(--island-gap) [-webkit-app-region:drag]" />
+        {/* Its own layer over the panel that holds its room, so it slides without its rows laying out again. */}
+        <aside
+          id="workspace-sidebar"
+          className="sidebar absolute inset-y-0 left-0 z-10 flex min-h-0 min-w-0 flex-col overflow-hidden bg-window pt-(--titlebar-h) in-[[data-backdrop]]:bg-transparent"
+          style={{ width: expandedWidth, visibility: sidebarDrawn ? 'visible' : 'hidden' }}
+          inert={sidebarCollapsed}
+        >
+          {sidebarDrawn && sidebar}
+        </aside>
         <div className="flex h-full min-w-0">
           <ResizablePanelGroup
             className="min-w-0 flex-1"
@@ -893,6 +914,8 @@ function Shell() {
             <SeparatorOverlay className="bg-[var(--pane-border-active)] -translate-x-[1.5px]" style={{ width: 4 }} />
             <ResizablePanel
               id="sidebar"
+              // Seen only while the sidebar slides over it, so the work area seems to reach to its edge.
+              className="bg-surface in-[[data-backdrop]]:bg-transparent"
               panelRef={sidebarPanel}
               groupResizeBehavior="preserve-pixel-size"
               collapsible
@@ -901,18 +924,10 @@ function Shell() {
               maxSize={SIDEBAR_WIDTH_RANGE[1]}
               defaultSize={sidebarWidth}
               onResize={onSidebarResize}
-            >
-              <aside
-                id="workspace-sidebar"
-                className="sidebar flex flex-col min-w-0 min-h-0 overflow-hidden mt-[var(--titlebar-h)] h-[calc(100%_-_var(--titlebar-h))] bg-transparent"
-              >
-                {!sidebarCollapsed && sidebar}
-              </aside>
-            </ResizablePanel>
+            />
             {!sidebarCollapsed && (
               <ResizableHandle
                 aria-label={t('Resize sidebar')}
-                className="bg-transparent"
                 onDoubleClick={() => {
                   sidebarPanel.current?.resize(DEFAULT_SIDEBAR_WIDTH)
                   setSidebarWidth(DEFAULT_SIDEBAR_WIDTH)
@@ -920,11 +935,10 @@ function Shell() {
               />
             )}
             <ResizablePanel id="main" minSize={360}>
-              {/* One pixel in from the panel's edge, so the outline drawn around it isn't cut off down its left side. */}
               <main
-                className={`main flex flex-col min-w-0 min-h-0 overflow-hidden ${sidebarCollapsed ? 'ml-(--island-gap)' : 'ml-px'} mr-[var(--island-gap)] bg-surface rounded-(--radius-m) [box-shadow:var(--shadow-1)] mt-[var(--island-gap)] h-[calc(100%_-_2_*_var(--island-gap))]`}
-                // The bar of the chat and of the workspace panel beside it: the window's title bar less the gap above the island.
-                style={{ '--pane-bar-h': 'calc(var(--titlebar-h) - 10px)' } as React.CSSProperties}
+                className="main flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-surface"
+                // The bar of the chat and of the workspace panel beside it stands level with the window's title bar.
+                style={{ '--pane-bar-h': 'var(--titlebar-h)' } as React.CSSProperties}
               >
                 {!pageShown && !inChatHeader && taskHeader}
                 <div className="task-area relative flex-1 min-h-0 flex">
@@ -1083,7 +1097,7 @@ function TaskHeader({ starting, tools }: { starting: boolean | 'chat'; tools?: R
     <ThreadMenuArea task={task}>
       {(onContextMenu, menu) => (
         <header
-          className={`task-header [&_button]:[-webkit-app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_.chat-switch-btn:hover_.header-secondary]:text-muted-foreground [&_.header-center]:flex [&_.header-center]:items-center [&_.header-center]:gap-2 [&_.header-center]:flex-1 [&_.header-center]:min-w-0 [&_.header-center]:overflow-hidden [&::after]:[content:''] [&::after]:flex-1    [&_.header-meta]:shrink-0 [&_.header-meta]:max-w-[25%] [&_.header-meta]:overflow-hidden [&_.header-meta]:text-ellipsis [&_.chat-switch-btn]:justify-start [&_.chat-switch-btn]:w-[fit-content] [&_.chat-switch-btn]:max-w-[none] [&_.chat-switch-btn]:flex-initial [&_.chat-switch-btn_.header-title]:flex-initial [&_.chat-switch-btn_.header-title]:min-w-0 [&_.chat-switch-btn_.header-title]:max-w-[none] [&_.chat-switch-btn_.header-title]:text-left [&_.chat-switch-btn_.header-secondary]:flex-initial [&_.chat-switch-btn_.header-secondary]:min-w-0 [&_.chat-switch-btn_.header-secondary]:max-w-[none] [&_.chat-switch-btn_.header-secondary]:text-left [&:has(.workspace-tool-buttons)::after]:hidden [&_.workspace-tool-buttons]:ml-auto [&_.header-center_>_svg]:flex-none [&_.header-center_.chat-switch-btn]:max-w-full [&_.header-center_.chat-switch-btn]:min-w-0 flex-none flex items-center gap-2.5 p-[0_12px_0_16px] [-webkit-app-region:drag] min-w-0 [border-bottom-color:var(--line)] [border-bottom:0] relative h-(--pane-bar-h) bg-transparent [padding-inline:12px] in-[.no-sidebar]:pl-[calc(var(--collapsed-lead)_-_var(--island-gap))]`}
+          className={`task-header [&_button]:[-webkit-app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_.chat-switch-btn:hover_.header-secondary]:text-muted-foreground [&_.header-center]:flex [&_.header-center]:items-center [&_.header-center]:gap-2 [&_.header-center]:flex-1 [&_.header-center]:min-w-0 [&_.header-center]:overflow-hidden [&::after]:[content:''] [&::after]:flex-1    [&_.header-meta]:shrink-0 [&_.header-meta]:max-w-[25%] [&_.header-meta]:overflow-hidden [&_.header-meta]:text-ellipsis [&_.chat-switch-btn]:justify-start [&_.chat-switch-btn]:w-[fit-content] [&_.chat-switch-btn]:max-w-[none] [&_.chat-switch-btn]:flex-initial [&_.chat-switch-btn_.header-title]:flex-initial [&_.chat-switch-btn_.header-title]:min-w-0 [&_.chat-switch-btn_.header-title]:max-w-[none] [&_.chat-switch-btn_.header-title]:text-left [&_.chat-switch-btn_.header-secondary]:flex-initial [&_.chat-switch-btn_.header-secondary]:min-w-0 [&_.chat-switch-btn_.header-secondary]:max-w-[none] [&_.chat-switch-btn_.header-secondary]:text-left [&:has(.workspace-tool-buttons)::after]:hidden [&_.workspace-tool-buttons]:ml-auto [&_.header-center_>_svg]:flex-none [&_.header-center_.chat-switch-btn]:max-w-full [&_.header-center_.chat-switch-btn]:min-w-0 flex-none flex items-center gap-2.5 p-[0_12px_0_16px] [-webkit-app-region:drag] min-w-0 [border-bottom-color:var(--line)] [border-bottom:0] relative h-(--pane-bar-h) bg-transparent [padding-inline:12px] in-[.no-sidebar]:pl-(--collapsed-lead)`}
           onContextMenu={onContextMenu}
         >
           <div className="header-center">
@@ -1152,7 +1166,7 @@ function TaskHeader({ starting, tools }: { starting: boolean | 'chat'; tools?: R
 }
 
 const STATUS_BAR_CLASS =
-  'status-bar flex h-7 min-w-0 flex-none items-center gap-0.5 border-t border-(--line) bg-transparent px-1.5 text-caption text-muted-foreground tabular-nums'
+  'status-bar flex h-7 min-w-0 flex-none items-center gap-0.5 bg-transparent px-1.5 text-caption text-(--text-3) tabular-nums'
 
 /** `appOnly` on Work and Needs you: those pages belong to no thread, so the last thread's checkout stays off. */
 function StatusBar({ appOnly }: { appOnly: boolean }) {

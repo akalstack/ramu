@@ -50,10 +50,19 @@ export const MOTION = {
   /** A sheet's spring settles in about this long. */
   sheetMs: 300,
   easing: [0.2, 0.8, 0.2, 1] as const,
+  /** The desktop's spring for what moves from one place to another, and its shorter time when something leaves. */
+  springMs: 340,
+  springOutMs: 260,
+  /** The spring (damping 0.86, 23 rad/s) sampled at even steps, for CSS `linear()`. */
+  spring: [
+    0, 0.061, 0.195, 0.352, 0.504, 0.636, 0.743, 0.826, 0.887, 0.931, 0.961, 0.981, 0.993, 1, 1.003, 1.005, 1.005,
+    1.005, 1.004, 1.003, 1,
+  ] as const,
   /** One turn of the running ring. */
   spinMs: 900,
 } as const
 export const MOTION_EASING_CSS = `cubic-bezier(${MOTION.easing.join(', ')})`
+export const MOTION_SPRING_CSS = `linear(${MOTION.spring.join(', ')})`
 
 /** The five states every thread, check and notification shows with one glyph. */
 /**

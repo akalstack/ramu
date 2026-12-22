@@ -20,10 +20,11 @@ describe('the thread header row', () => {
     expect(app).not.toContain('NextWaitingButton')
   })
 
-  it('backs the floating header with an opaque surface and a hairline, so the transcript never shows through', () => {
+  it('backs the floating header with an opaque surface that fades out below it, so the transcript never shows through', () => {
     const pane = source('workspace/TaskPane.tsx')
-    expect(pane).toContain('before:bg-surface')
-    expect(pane).toContain('before:border-b')
-    expect(pane).not.toContain('before:to-transparent')
+    // The bar's own height stays opaque: the fade takes no more than the 16px it reaches past it, and a few of its last.
+    expect(pane).toContain('before:h-[calc(var(--pane-bar-h,0px)+16px)]')
+    expect(pane).toContain('linear-gradient(to_bottom,var(--surface)_calc(100%-22px),transparent)')
+    expect(pane).not.toContain('before:border-b')
   })
 })

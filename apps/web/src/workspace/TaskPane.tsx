@@ -1,3 +1,4 @@
+import { SelectionGlide } from '@/components/selection-glide'
 import { ThreadProvider } from '../views/agent/lib/threadAgents'
 import { HostNotes } from '../chat/HostNotes'
 import { ChatGreeting, START_COMPOSER_CLASS } from '../chat/ChatStart'
@@ -280,12 +281,16 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
       : shown
   const terminalShown = visible && shown?.kind === 'terminal'
   terminalShownRef.current = terminalShown
-  const tree = treeHidden ? null : treeFor(shown)
   // New chat only replaces the conversation: open files, terminals and the rail stay as they were.
   const tabScroll = useTabScroll(shownTab?.id, true, visible && !!shown)
   const chatView = composing ? null : active?.kind === 'agent' ? active : editorView ? focusedChat : null
   const showLauncherMain = !editorView && !chatView
   const editorOpen = !!editorView
+  // The panel keeps drawing its last view until it has slid away (see WorkspaceSplit).
+  const [lastViewId, setLastViewId] = useState(editorView?.id ?? null)
+  if (editorView && editorView.id !== lastViewId) setLastViewId(editorView.id)
+  const drawn = editorView ?? tabs.find((v) => v.id === lastViewId) ?? null
+  const tree = treeHidden ? null : treeFor(drawn)
   // Beside a chat that has the window to itself the summary floats over its right edge, so the transcript's scrollbar
   // stays at the window's edge; next to the workspace panel it keeps its own column.
   const overlaySummary = summaryOpen && !editorOpen
@@ -378,6 +383,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
           <WorkspaceSplit
             id={`${workspaceId}.editor`}
             open={editorOpen}
+            onClosed={() => setLastViewId(null)}
             primaryCollapsed={chatHidden}
             label={t('Resize thread pane')}
             defaultShare={55}
@@ -394,7 +400,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
             {/* The title bar floats over the transcript, which scrolls beneath it and its soft fade. */}
             <div
               ref={headerSlot}
-              className="chat-header-slot pointer-events-none absolute inset-x-0 top-0 z-10 empty:hidden before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-(--pane-bar-h,0px) before:border-b before:border-(--line) before:bg-surface before:content-[''] [&_>_*]:pointer-events-auto"
+              className="chat-header-slot pointer-events-none absolute inset-x-0 top-0 z-10 empty:hidden before:pointer-events-none before:absolute in-data-pane-arriving:before:-right-[100vw] before:inset-x-0 before:top-0 before:h-[calc(var(--pane-bar-h,0px)+16px)] before:bg-[linear-gradient(to_bottom,var(--surface)_calc(100%-22px),transparent)] before:content-[''] [&_>_*]:pointer-events-auto"
             />
             {/* Not mounted when a narrow window leaves it no room, so the chat knows its rows are not on screen. */}
             {summaryOpen && visible && !(overlaySummary && narrow) && <SummaryPane taskId={taskId} overlay />}
@@ -524,7 +530,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
             <div className="workspace-main flex flex-1 flex-col min-w-0 min-h-0 overflow-clip">
               <div
                 className="workspace-tab-toolbar flex items-center flex-none min-w-0 min-h-(--pane-bar-h,40px) gap-1 px-2 py-[calc((var(--pane-bar-h,40px)_-_27px)_/_2)]"
-                style={{ display: editorOpen ? 'flex' : 'none' }}
+                style={{ display: drawn ? 'flex' : 'none' }}
               >
                 <OverlayScrollArea
                   horizontal
@@ -665,19 +671,19 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                 <div className="flex flex-1 flex-col min-w-0 min-h-0 overflow-clip">
                   <div
                     className="terminal-area flex-1 min-h-0 min-w-0 flex"
-                    style={{ display: terminalShown ? 'flex' : 'none' }}
+                    style={{ display: visible && drawn?.kind === 'terminal' ? 'flex' : 'none' }}
                   >
                     <TerminalPanel
                       taskId={workspaceId}
                       targetTaskId={chatTarget.showPicker ? targetContextId : undefined}
                       targetTitle={chatTarget.showPicker && targetContextId !== taskId ? targetTitle : undefined}
                       visible={visible}
-                      shown={terminalShown}
+                      shown={visible && drawn?.kind === 'terminal'}
                     />
                   </div>
                   <div
                     className="editor-area flex-1 min-h-0 min-w-0 flex flex-col"
-                    style={{ display: shown && shown.kind !== 'terminal' ? 'flex' : 'none' }}
+                    style={{ display: drawn && drawn.kind !== 'terminal' ? 'flex' : 'none' }}
                   >
                     {tabs
                       .filter((v) => v.kind !== 'agent' && v.kind !== 'terminal')
@@ -704,7 +710,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                           <div
                             key={v.id}
                             className="view flex-1 min-w-0 min-h-0 flex-col"
-                            style={{ display: shown ? 'flex' : 'none' }}
+                            style={{ display: visible && drawn?.id === v.id ? 'flex' : 'none' }}
                           >
                             {!ready ? (
                               <div className="empty flex flex-1 items-center justify-center text-muted-foreground p-6 text-center">
@@ -774,9 +780,8 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                         )
                       })}
                   </div>
-                  {!editorView && <NoFileOpen />}
                 </div>
-                {tree && <WorkspaceColumn tool={tree} shown={shown} />}
+                {tree && <WorkspaceColumn tool={tree} shown={drawn} />}
               </div>
             </div>
           </div>,
@@ -1034,7 +1039,7 @@ function FileTab({
         data-view-id={view.id}
         tabIndex={active ? 0 : -1}
         aria-selected={active}
-        className={`view-tab bg-transparent [&:not(.active):active]:bg-accent [&:hover_.tab-close]:opacity-100 [&_.tab-title]:max-w-[180px] [&_.tab-repo]:min-w-0 [&_.tab-repo]:max-w-[140px] [&_.tab-repo]:truncate [&:not(.active):hover]:bg-fill-hover [&:not(.active):hover]:text-muted-foreground [&.active]:text-foreground [&.active]:bg-accent [&.active]:[box-shadow:none] [&_.kind:not(.file-kind)]:text-muted-foreground [&_.kind]:flex-none [&.partner]:text-muted-foreground [&.partner]:[box-shadow:inset_0_-2px_0_var(--line-2)] [&.pinned]:font-medium [&.active_.kind:not(.file-kind)]:text-foreground [&.preview_.tab-label]:[font-style:italic] [&.preview_.view-label]:[font-style:italic] [&.preview]:[font-style:italic] [border-color:transparent] [&:hover:not(:disabled)]:[border-color:transparent] [&:focus-visible]:[outline-color:var(--line-2)] [&_.tab-close]:w-[18px] [&_.tab-close]:h-[18px] [&_.tab-close]:min-w-[18px] [&_.tab-close]:min-h-[18px] [&_.tab-close]:p-0 [&_.tab-close]:inline-grid [&_.tab-close]:place-items-center [&_.tab-close]:rounded-(--radius-xs) [&_.tab-close]:bg-transparent [&_.tab-close]:[border:0] [&_.tab-close]:[box-shadow:none] [&_.tab-close]:flex-none [&_.tab-close:hover:not(:disabled)]:bg-accent [&_.tab-close:hover:not(:disabled)]:text-foreground [&_.tab-close_svg]:w-3 [&_.tab-close_svg]:h-3 flex items-center gap-1.5 cursor-default whitespace-nowrap text-muted-foreground text-control [transition:background_0.12s_var(--ease),_color_0.12s_var(--ease)] h-[27px] rounded-(--radius-s) p-[0_5px_0_9px] ${active ? ' active' : ''}${isPreviewable(view) && view.preview ? ' preview' : ''}`}
+        className={`view-tab bg-transparent [&:not(.active):active]:bg-accent [&:hover_.tab-close]:opacity-100 [&_.tab-title]:max-w-[180px] [&_.tab-repo]:min-w-0 [&_.tab-repo]:max-w-[140px] [&_.tab-repo]:truncate [&:not(.active):hover]:bg-fill-hover [&:not(.active):hover]:text-muted-foreground isolate relative [&.active]:text-foreground [&.active]:[box-shadow:none] [&_.kind:not(.file-kind)]:text-muted-foreground [&_.kind]:flex-none [&.partner]:text-muted-foreground [&.partner]:[box-shadow:inset_0_-2px_0_var(--line-2)] [&.pinned]:font-medium [&.active_.kind:not(.file-kind)]:text-foreground [&.preview_.tab-label]:[font-style:italic] [&.preview_.view-label]:[font-style:italic] [&.preview]:[font-style:italic] [border-color:transparent] [&:hover:not(:disabled)]:[border-color:transparent] [&:focus-visible]:[outline-color:var(--line-2)] [&_.tab-close]:w-[18px] [&_.tab-close]:h-[18px] [&_.tab-close]:min-w-[18px] [&_.tab-close]:min-h-[18px] [&_.tab-close]:p-0 [&_.tab-close]:inline-grid [&_.tab-close]:place-items-center [&_.tab-close]:rounded-(--radius-xs) [&_.tab-close]:bg-transparent [&_.tab-close]:[border:0] [&_.tab-close]:[box-shadow:none] [&_.tab-close]:flex-none [&_.tab-close:hover:not(:disabled)]:bg-accent [&_.tab-close:hover:not(:disabled)]:text-foreground [&_.tab-close_svg]:w-3 [&_.tab-close_svg]:h-3 flex items-center gap-1.5 cursor-default whitespace-nowrap text-muted-foreground text-control [transition:background_0.12s_var(--ease),_color_0.12s_var(--ease)] h-[27px] rounded-(--radius-s) p-[0_5px_0_9px] ${active ? ' active' : ''}${isPreviewable(view) && view.preview ? ' preview' : ''}`}
         title={tabTitle}
         onDoubleClick={() => ws.keepView(taskId, view.id)}
         onContextMenu={context.onContextMenu}
@@ -1048,6 +1053,7 @@ function FileTab({
         onClick={activate}
         onAuxClick={(event) => event.button === 1 && close([view])}
       >
+        {active && <SelectionGlide group={`tabs:${taskId}`} className="bg-(--selected)" />}
         {view.kind === 'screen' ? (
           <ScreenIcon screen={view.screen} />
         ) : view.kind === 'agents' ? (

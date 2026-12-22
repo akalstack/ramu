@@ -1,5 +1,7 @@
+import { useLayoutEffect, useRef } from 'react'
 import { cn } from 'cn'
 import type { StatusKind } from '@ramu/shared/tokens'
+import { springFrom } from '../lib/spring'
 import { t, useLanguage } from '../i18n'
 
 /**
@@ -39,6 +41,14 @@ export function StatusGlyph({
   className?: string
 }) {
   useLanguage()
+  const drawing = useRef<SVGSVGElement>(null)
+  const drawn = useRef(status)
+  // A state that changes in place pops in; a glyph that comes on screen with its state does not.
+  useLayoutEffect(() => {
+    if (drawn.current === status) return
+    drawn.current = status
+    if (drawing.current) springFrom(drawing.current, { opacity: 0, y: 3 })
+  }, [status])
   const name = label === undefined ? t(STATUS_LABELS[status]) : label
   const idleColor = held ? 'var(--run)' : 'var(--text-3)'
   return (
@@ -54,6 +64,7 @@ export function StatusGlyph({
       {/* Its size inline: rows' and buttons' icon rules would otherwise size every svg to 16px, which overflows the box and
           draws the glyph below the centre of its row. */}
       <svg
+        ref={drawing}
         viewBox="0 0 14 14"
         width={size}
         height={size}

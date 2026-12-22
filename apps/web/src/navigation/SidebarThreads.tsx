@@ -39,6 +39,7 @@ import {
 } from '@ramu/shared/chat/threadFold'
 import { movedTo, placesByHost, type ThreadSort } from '@ramu/shared/chat/threadOrder'
 import { useThreadSort } from './threadSort'
+import { RowGlide } from './RowGlide'
 import { SortableItem, SortableList } from './SortableList'
 import { notifyError } from '../chat/Notifications'
 import { errorText, isOlderServiceError } from '../lib/errors'
@@ -201,13 +202,15 @@ export function SidebarThreads({ onNewThread, onNewChat }: { onNewThread: () => 
   )
   return (
     <div className="flex flex-col gap-0.5">
-      <div className="flex items-center gap-1 pb-1.5">
+      {/* Plain text until it is pointed at or typed in, so the list below it reads first. */}
+      <div className="group/filter flex items-center gap-1 pb-1">
         <SearchField
           value={query}
           onChange={setQuery}
           label={chatsOn ? t('Filter chats and threads') : t('Filter threads')}
           size="sm"
           className="min-w-0 flex-1"
+          inputClassName="bg-transparent! hover:bg-(--row-hover)! focus:bg-fill!"
         />
         <Menu
           standard
@@ -218,7 +221,13 @@ export function SidebarThreads({ onNewThread, onNewChat }: { onNewThread: () => 
           }
           align="end"
           items={items}
-          className={cn(ICON_BUTTON_CLASS, 'size-7', filtered && 'text-primary')}
+          className={cn(
+            ICON_BUTTON_CLASS,
+            'size-7',
+            filtered
+              ? 'text-primary'
+              : 'opacity-0 transition-opacity group-focus-within/filter:opacity-100 group-hover/filter:opacity-100 aria-expanded:opacity-100',
+          )}
           icon={<ListFilter size={15} />}
         />
       </div>
@@ -407,8 +416,14 @@ function ThreadList({
     onReorder,
     fresh,
   }
+  // What the rows' places follow. While the list is filtered it stands for nothing, so typing never moves a row.
+  const order = quiet
+    ? ''
+    : autoOrder(chats.groups, rest)
+        .map((task) => `${task.id}:${workGroup(task, task.goalState)}`)
+        .join(' ')
   return (
-    <>
+    <RowGlide order={order}>
       <SidebarChats
         groups={chats.groups}
         hosts={hosts}
@@ -426,7 +441,7 @@ function ThreadList({
         {waiting}
         <ThreadRows tasks={rest} {...props} />
       </SidebarThreadsSection>
-    </>
+    </RowGlide>
   )
 }
 
@@ -604,7 +619,7 @@ function QuietRow({
         )
       }
       aria-expanded={opens}
-      className="hover:bg-(--row-hover) [&_.row-title]:text-caption [&_.row-title]:text-muted-foreground"
+      className="quiet-row hover:bg-(--row-hover) [&_.row-title]:text-caption [&_.row-title]:text-(--text-3)"
       style={underChat ? { paddingLeft: `${CHAT_THREAD_PADDING}px` } : undefined}
       onClick={onClick}
     />
