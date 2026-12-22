@@ -1,3 +1,5 @@
+import { placeReports } from '@ramu/shared/chat/reportPlaces'
+import type { ChatBlock } from '@ramu/shared/chat/chatFolding'
 // How much work one streamed update to a long open thread costs, before and after the transcript reads only what
 // changed. Run on its own to see the numbers:
 //   pnpm --filter @ramu/web exec vitest run test/transcriptPerformance.test.ts --silent=false
@@ -109,9 +111,7 @@ function everyLookup(events: AgentEvent[], sequences: Map<AgentEvent, number>) {
     interactive: { revisions: interactiveRevisions(events), updates: interactiveUpdates(events) },
     goalNotes: goalChanges(events),
     latestAssistant: blocks.findLast((b) => b.kind === 'event' && b.event.kind === 'text'),
-    latestReport: blocks.findLast(
-      (b) => b.kind === 'event' && b.event.kind === 'user' && b.event.from?.kind === 'thread-report',
-    ),
+    reports: placeReports<ChatBlock>([]),
   }
   events.filter((e) => e.kind === 'question' || e.kind === 'elicitation' || e.kind === 'secret-request')
   helperGroups(events)
@@ -165,7 +165,7 @@ const contextOf = (
   stopped: false,
   helpersWorking: false,
   latestAssistant: lookups.latestAssistant,
-  latestReport: lookups.latestReport,
+  reports: lookups.reports,
   hasSourceSeq: false,
   eventSequences: sequences,
   onBackground: undefined,

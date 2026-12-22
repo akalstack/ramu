@@ -15,12 +15,14 @@ vi.mock('react', async (original) => {
   }
 })
 vi.mock('../src/ipc', () => ({ ramu: {}, invoke: vi.fn(), copyText: vi.fn() }))
+vi.mock('../src/settings/accountNames', () => ({ useAccountLabel: () => () => 'Work' }))
 vi.mock('../src/settings/Usage', () => ({ windowLabel: () => '5-hour' }))
 vi.mock('../src/models/ModelSets', () => ({
   useModelSets: () => ({ catalogs: [] }),
   modelDisplayName: (id: string) => id,
 }))
 vi.mock('@/components/app-toaster', () => ({ notify: { add: vi.fn() } }))
+vi.mock('../src/views/agent/components/OpenThreadQuestion', () => ({ OpenThreadQuestion: () => null }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/chat/MarkdownText', () => ({
   MarkdownText: ({ children }: { children: string }) => createElement('p', null, children),
@@ -59,8 +61,15 @@ vi.mock('../src/chat/ChatImage', () => ({
   ChatMarkdownImage: ({ src, alt }: { src: string; alt: string }) => createElement('img', { src, alt }),
 }))
 
-const render = (from: Exclude<MessageOrigin, { kind: 'ramu' }>, answered = false) =>
-  renderToStaticMarkup(createElement(ThreadMessageCard, { from, at: 1, answered }))
+const render = (from: Exclude<MessageOrigin, { kind: 'ramu' }>) =>
+  renderToStaticMarkup(createElement(ThreadMessageCard, { from, at: 1 }))
+/** The same with every row opened. */
+const opened = (from: Exclude<MessageOrigin, { kind: 'ramu' }>) => {
+  ui.open = true
+  const html = render(from)
+  ui.open = false
+  return html
+}
 
 /** The sidebar thread as the workspace lists it: resting, with committed work its base does not hold. */
 const sidebar = (more: Partial<Task> = {}) =>
@@ -101,14 +110,18 @@ beforeEach(() => {
   ui.tasks = [sidebar()]
 })
 
-it('folds a report to its title and branch, one state word and where it stands with its commit', () => {
+it('is one row with its state and title, holding the report until it is opened', () => {
   const html = render(finished)
-  expect(html).toContain('aria-label="Group the sidebar finished"')
-  expect(html).toMatch(/data-thread-status="">Finished</)
-  expect(html).toContain('>4d7899f<')
-  expect(html).toMatch(/data-thread-place[^>]*>.*ramu\/group-the-sidebar/)
-  expect(html).toMatch(/data-report-delivery="">.*Not pushed/)
-  expect(html).toContain('Grouped by project.')
+  expect(html).toContain('aria-label="Group the sidebar: Finished"')
+  expect(html).toMatch(/data-row-state="">Finished</)
+  expect(html).toContain('aria-expanded="false"')
+  expect(html).not.toContain('Grouped by project.')
+  expect(html).not.toContain('data-report-delivery')
+  const open = opened(finished)
+  expect(open).toContain('>4d7899f<')
+  expect(open).toMatch(/data-thread-place[^>]*>.*ramu\/group-the-sidebar/)
+  expect(open).toMatch(/data-report-delivery="">.*Not pushed/)
+  expect(open).toContain('Grouped by project.')
 })
 
 it('shows no check history, open or folded, even for a report that carries one', () => {
@@ -116,8 +129,8 @@ it('shows no check history, open or folded, even for a report that carries one',
     ui.open = open
     const html = render(withHistory)
     // A finished thread with an early failed run is done, not failed, and lists neither run nor claim.
-    expect(html).toMatch(/data-thread-status="">Finished</)
-    expect(html).toMatch(/data-report-delivery="">.*Not pushed/)
+    expect(html).toMatch(/data-row-state="">Finished</)
+    expect(html.includes('data-report-delivery')).toBe(open)
     expect(html).not.toContain('data-report-checks')
     expect(html).not.toContain('data-report-check-rows')
     expect(html).not.toContain('typecheck')
@@ -134,8 +147,8 @@ it('says every state with the sidebar’s glyph and one state word in the same p
     render({ ...finished, outcome: 'interrupted' }),
     render(finished),
   ]
-  const words = states.map((html) => /<span class="([^"]*)" data-thread-status="">([^<]*)</.exec(html))
-  expect(words.map((word) => word?.[2])).toEqual(['Needs you', 'Failed', 'Waiting', 'Finished'])
+  const words = states.map((html) => /<span class="([^"]*)" data-row-state="">([^<]*)</.exec(html))
+  expect(words.map((word) => word?.[2])).toEqual(['Needs you', 'Failed', 'Interrupted', 'Finished'])
   // The same word every time; only its tone changes.
   const shape = (classes: string) => classes.replace(/text-(?!caption)\S+/g, '').trim()
   expect(new Set(words.map((word) => shape(word![1]!))).size).toBe(1)
@@ -143,7 +156,7 @@ it('says every state with the sidebar’s glyph and one state word in the same p
   expect(states.every((html) => !html.includes('Not pushed yet'))).toBe(true)
   ui.tasks = [sidebar({ status: 'running', executionState: 'running', lifecycle: undefined })]
   // Started again since it reported: the word sets the live state apart from what the report says.
-  expect(render(finished)).toMatch(/data-thread-status="">Working again</)
+  expect(render(finished)).toMatch(/data-row-state="">Working again</)
 })
 
 it('offers Review request for an approval, nothing once the thread no longer waits, and no base commit as its own', () => {
@@ -166,8 +179,8 @@ it('offers Review request for an approval, nothing once the thread no longer wai
     }),
   ]
   const html = render(waiting)
-  expect(html).toMatch(/data-thread-status="">Needs you</)
-  expect(html).toContain('data-report-ask="approval"')
+  expect(html).toMatch(/data-row-state="">Needs you</)
+  expect(html).toContain('data-row-ask="approval"')
   expect(html).toContain('>Review request<')
   expect(html).not.toContain('>Answer<')
   expect(html).not.toContain('On main')
@@ -175,50 +188,73 @@ it('offers Review request for an approval, nothing once the thread no longer wai
   // The approval was answered and the thread works again: the card says so and asks nothing.
   ui.tasks = [sidebar({ status: 'running', executionState: 'running', lifecycle: undefined })]
   const working = render(waiting)
-  expect(working).toMatch(/data-thread-status="">Working</)
-  expect(working).not.toContain('data-report-ask')
+  expect(working).toMatch(/data-row-state="">Working</)
+  expect(working).not.toContain('data-row-ask')
 })
 
-it('says why it stopped once, as a callout, without an Error: line', () => {
-  const html = render({
+it('says why it failed under the title, and in full once opened, without an Error: line', () => {
+  const failed = {
     ...finished,
-    outcome: 'failed',
+    outcome: 'failed' as const,
     reason: 'Out of disk space',
     detail: 'Error: Out of disk space\n\nI could not write the build.',
-  })
-  expect(html).toMatch(/data-report-reason="">.*Out of disk space/)
-  expect(html).not.toContain('Error:')
-  expect(html.match(/Out of disk space/g)).toHaveLength(1)
-  expect(html).toContain('I could not write the build.')
+  }
+  ui.tasks = []
+  const html = render(failed)
+  expect(html).toMatch(/text-bad[^>]*data-row-line="">Out of disk space</)
+  expect(html).not.toContain('I could not write the build.')
+  const open = opened(failed)
+  expect(open).toMatch(/data-report-reason="">Out of disk space</)
+  expect(open).not.toContain('Error:')
+  expect(open).toContain('I could not write the build.')
 })
 
-it('folds a report the chat already answered to its first line, with one Show more', () => {
-  const html = render({ ...finished, outcome: 'failed', detail: 'Tests failed. ![Error](/tmp/shots/error.png)' }, true)
-  expect(html).toContain('data-thread-report="line"')
-  expect(html).toMatch(/data-thread-status="">Failed</)
-  expect(html).not.toContain('Tests failed.')
+it('shows what it asks under the title with Answer, and its pictures only once opened', () => {
+  const asks = { ...finished, outcome: 'needs-input' as const, detail: 'Which endpoint?\n![Shot](/tmp/shots/a.png)' }
+  ui.tasks = [
+    sidebar({
+      status: 'needs-input',
+      executionState: 'running',
+      lifecycle: undefined,
+      inputSummary: { count: 1, approvals: 0, connectors: 0, requests: [] },
+    }),
+  ]
+  const html = render(asks)
+  expect(html).toMatch(/data-row-line="">Which endpoint\?</)
+  expect(html).toContain('>Answer<')
+  expect(html).toContain('data-ongoing')
   expect(html).not.toContain('<img')
-  expect(html.match(/Show more/g)).toHaveLength(1)
+  expect(opened(asks)).toContain('<img')
 })
 
-it('shows a batch as a card per thread', () => {
+it('shows a batch as one row per thread under one line, and only the reports still to draw here', () => {
+  const batch = { ...finished, also: [{ ...finished, taskId: 'docs', title: 'Update the docs' }] }
+  const html = render(batch)
+  expect(html).toContain('2 threads finished')
+  expect(html.match(/data-thread-row=/g)).toHaveLength(2)
+  const one = renderToStaticMarkup(createElement(ThreadMessageCard, { from: batch, at: 1, reports: [batch.also[0]!] }))
+  expect(one).not.toContain('2 threads finished')
+  expect(one.match(/data-thread-row=/g)).toHaveLength(1)
+  expect(renderToStaticMarkup(createElement(ThreadMessageCard, { from: batch, at: 1, reports: [] }))).toBe('')
+})
+
+it('heads the threads of one request with it, those that need the person first', () => {
   const html = render({
     ...finished,
-    also: [
-      { kind: 'thread-report', taskId: 'api', title: 'Fix the API', outcome: 'needs-input', detail: 'Which one?' },
-    ],
+    request: { id: 'r', text: 'Add dark mode' },
+    also: [{ ...finished, taskId: 'docs', title: 'Update the docs', outcome: 'failed' }],
   })
-  expect(html).toContain('Updates from 2 threads')
-  expect(html).toContain('Which one?')
+  expect(html).toContain('Add dark mode')
+  expect(html).toContain('2 threads settled · 1 needs you')
+  expect(html.indexOf('Update the docs')).toBeLessThan(html.indexOf('Group the sidebar'))
 })
 
-it('shows a report from before its facts were recorded with only its title and state', () => {
+it('shows a report from another host with only its title and state', () => {
   ui.tasks = []
-  const html = render({ kind: 'thread-report', taskId: 'gone', title: 'Old thread', outcome: 'failed' })
-  expect(html).toMatch(/data-thread-status="">Failed</)
+  const html = render({ kind: 'thread-report', taskId: 'x', title: 'Ship it', outcome: 'failed', host: 'studio' })
+  expect(html).toMatch(/data-row-state="">Failed</)
   expect(html).not.toContain('title="Open thread"')
   expect(html).not.toContain('data-report-delivery')
-  expect(html).not.toContain('Open diff')
 })
 
 it('shows a message from Ramu’s chat as an incoming message, not a bubble the person wrote, folding long text', () => {
@@ -298,7 +334,7 @@ it("offers Don't report back only on a report from a thread that still reports h
   expect(draw('chat')).toContain(menu)
 })
 
-it('names an open pull request once, with the commit on its line, and offers Merge only when it can merge now', () => {
+it('names an open pull request beside the title with its checks, and offers Merge only when it can merge now', () => {
   const pullRequest = (stage: string, checks: string) =>
     ({
       repoId: 'r',
@@ -312,39 +348,22 @@ it('names an open pull request once, with the commit on its line, and offers Mer
     }) as never
   ui.tasks = [sidebar({ pullRequest: pullRequest('checks-pending', 'pending') })]
   const running = render({ ...finished, delivery: 'pull-request' })
-  expect(running).not.toContain('In a pull request')
-  expect(running).toMatch(/data-report-pull-request="">.*Checks running.*4d7899f/)
-  expect(running).not.toContain('data-report-merge')
+  expect(running).toMatch(/data-row-pull-request.*#251.*Checks running/)
+  expect(running).not.toContain('data-row-merge')
   ui.tasks = [sidebar({ pullRequest: pullRequest('ready', 'success') })]
-  expect(render({ ...finished, delivery: 'pull-request' })).toContain('data-report-merge')
-  expect(running).not.toMatch(/bg-accent|accent-wash|inset_2px/)
+  expect(render({ ...finished, delivery: 'pull-request' })).toContain('data-row-merge')
+  expect(opened({ ...finished, delivery: 'pull-request' })).not.toContain('In a pull request')
 })
 
-it('draws the report as the started card does: a heading line, then the shared row with status, time and menu in order', () => {
-  ui.tasks = [sidebar({ projectId: 'p1' })]
-  const html = render(finished)
-  expect(html).toMatch(/Thread finished.*data-thread-row/)
-  expect(html).toMatch(/data-thread-status="">Finished<.*<time/)
-  // Delivery is said once and the branch stays in the place line while the work is not delivered.
-  expect(html.match(/data-report-delivery/g)).toHaveLength(1)
-  expect(html).toMatch(/data-thread-place[^>]*>.*ramu\/group-the-sidebar/)
-  const landed = render({ ...finished, delivery: 'landed', landed: 'origin/main', pushed: true })
-  expect(landed).toContain('Merged into main')
-  expect(landed).not.toMatch(/data-thread-place[^>]*>.*ramu\/group-the-sidebar/)
-})
-
-it('keeps one neutral card surface across report states, with no coloured edge', () => {
-  const settled = [
-    render({ ...finished, outcome: 'needs-input', detail: 'Which endpoint?' }),
-    render({ ...finished, outcome: 'failed' }),
-    render({ ...finished, outcome: 'interrupted' }),
-    render(finished),
-  ]
+it('draws every report without a surface or a coloured edge, brighter only while the thread goes on', () => {
+  const settled = render(finished)
   ui.tasks = [sidebar({ status: 'running', executionState: 'running', lifecycle: undefined })]
-  settled.push(render({ ...finished, outcome: 'needs-input' }))
-  for (const html of settled) {
+  const working = render(finished)
+  for (const html of [settled, working]) {
     const card = html.match(/<section[^>]*>/)![0]
-    expect(card).toContain('rounded-(--radius-m) bg-fill text-control')
-    expect(card).not.toMatch(/inset_2px|need-wash|accent-wash/)
+    expect(card).not.toMatch(/bg-|inset_2px|wash/)
   }
+  const title = (html: string) => /<span class="([^"]*)"[^>]*data-row-title/.exec(html)![1]
+  expect(title(working)).toContain('text-foreground')
+  expect(title(settled)).not.toContain('text-foreground')
 })

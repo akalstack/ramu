@@ -29,7 +29,8 @@ import { ProviderIcon } from './Logos'
 import { StatusGlyph } from './StatusGlyph'
 import { Markdown } from './Markdown'
 import { Button, Card, Divider, Pill, T, iconRowDivider, tap } from './ui'
-import { ActivityText, Collapse, Disclosure } from './Motion'
+import { ActivityText } from './Motion'
+import { TranscriptRow } from './TranscriptRow'
 
 type Helper = Extract<TranscriptItem, { kind: 'agents' }>['agents'][number]
 /** What a helper is, beside its name: Sub-agent · Explore, Command (as on the desktop). */
@@ -96,6 +97,7 @@ function HelperRow({
   online,
   onOpen,
   still,
+  bare,
 }: {
   helper: AgentTask & { agentId: string }
   threadProvider: AgentProvider
@@ -103,6 +105,8 @@ function HelperRow({
   onOpen: () => void
   /** In a list of many: nothing moves, and a working agent says so in words. */
   still?: boolean
+  /** In the transcript, where a row stands on the page itself and one that has settled reads quieter. */
+  bare?: boolean
 }) {
   const { c } = useTheme()
   const say = useSay()
@@ -134,9 +138,11 @@ function HelperRow({
         onOpen()
       }}
       style={({ pressed }) => ({
-        paddingHorizontal: space.m,
-        paddingVertical: space.s,
-        minHeight: 52,
+        paddingHorizontal: bare ? 0 : space.m,
+        paddingVertical: bare ? space.xs : space.s,
+        minHeight: bare ? 44 : 52,
+        justifyContent: 'center',
+        borderRadius: bare ? radius.row : 0,
         gap: 3,
         backgroundColor: pressed ? c.pressed : undefined,
       })}
@@ -155,13 +161,19 @@ function HelperRow({
               right: -4,
               bottom: -3,
               borderRadius: radius.full,
-              backgroundColor: c.surface,
+              backgroundColor: bare ? c.page : c.surface,
             }}
           >
             <StatusGlyph status={helperGlyph(helper, helper.status, !online)} size={9} still={still} label={null} />
           </View>
         </View>
-        <T size={font.cardTitle} weight="500" numberOfLines={1} style={{ flex: 1 }}>
+        <T
+          size={font.cardTitle}
+          weight={!bare ? '500' : helperActive(helper) ? '600' : '400'}
+          tone={bare && !helperActive(helper) ? 'text2' : 'text'}
+          numberOfLines={1}
+          style={{ flex: 1 }}
+        >
           {helper.name}
         </T>
         {time ? (
@@ -221,9 +233,6 @@ function useOpenHelper(chat: Chat) {
   }
 }
 
-/** Agent groups the person opened or closed, by thread and group. */
-const chosenOpen = new Map<string, boolean>()
-
 export function Helpers({ item, chat }: { item: Extract<TranscriptItem, { kind: 'agents' }>; chat: Chat }) {
   const { c } = useTheme()
   const store = useStore()
@@ -232,78 +241,46 @@ export function Helpers({ item, chat }: { item: Extract<TranscriptItem, { kind: 
   const openHelper = useOpenHelper(chat)
   const agents = item.agents.map((task) => ({ ...task, agentId: task.agentId ?? task.id }))
   const counts = helperCounts(agents)
-  // As on the desktop: several agents start as one line saying how they stand, so they do not push the conversation
-  // away, and the person's choice is remembered while the app runs, through rows being recycled.
-  const memory = `${chat.id}:${item.id}`
-  const [state, setState] = useState<{ key: string; open: boolean }>(() => ({
-    key: memory,
-    open: chosenOpen.get(memory) ?? helperGroupStartsOpen(agents),
-  }))
-  const open = state.key === memory ? state.open : (chosenOpen.get(memory) ?? helperGroupStartsOpen(agents))
-  const setOpen = (next: boolean) => {
-    chosenOpen.set(memory, next)
-    setState({ key: memory, open: next })
-  }
   const names = [
     counts.active ? say('{0} active', { 0: counts.active }) : '',
     counts.waiting ? say('{0} waiting', { 0: counts.waiting }) : '',
     counts.completed ? say('{0} completed', { 0: counts.completed }) : '',
-    counts.failed ? say('{0} failed', { 0: counts.failed }) : '',
     counts.stopped ? say('{0} stopped', { 0: counts.stopped }) : '',
   ]
     .filter(Boolean)
     .join(' · ')
+  const failed = counts.failed ? say('{0} failed', { 0: counts.failed }) : ''
+  const row = (helper: AgentTask) => (
+    <HelperRow
+      key={helper.agentId}
+      threadProvider={chat.provider}
+      helper={helper}
+      online={online}
+      onOpen={() => openHelper(helper.agentId)}
+      bare
+    />
+  )
   // One sub-agent is its own row: a header naming it again above it said the same thing twice.
-  if (agents.length === 1 && !item.earlier)
-    return (
-      <Card>
-        <HelperRow
-          threadProvider={chat.provider}
-          helper={agents[0]!}
-          online={online}
-          onOpen={() => openHelper(agents[0]!.agentId)}
-        />
-      </Card>
-    )
+  if (agents.length === 1 && !item.earlier) return row(agents[0]!)
+  // One sub-agent is named, as its row is on the desktop; a count is only for a group.
+  const title = `${agents.length === 1 ? agents[0]!.name : say('{0} agents', { 0: counts.total })}${
+    item.earlier ? ` · ${say('Earlier activity')}` : ''
+  }`
+  const note = [online ? '' : say('Last known'), names].filter(Boolean).join(' · ')
+  // As on the desktop: several agents start as one line saying how they stand, so they do not push the conversation away.
   return (
-    <Card>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        onPress={() => {
-          tap()
-          setOpen(!open)
-        }}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, padding: space.m, minHeight: 44 }}
-      >
-        <Bot size={16} color={c.text2} />
-        <View style={{ flex: 1 }}>
-          <T size={font.cardTitle} weight="600">
-            {/* One sub-agent is named, as its card is on the desktop; a count is only for a group. */}
-            {agents.length === 1 ? agents[0]!.name : say('{0} agents', { 0: counts.total })}
-            {item.earlier ? ` · ${say('Earlier activity')}` : ''}
-          </T>
-          <T size={font.caption} tone={counts.failed ? 'bad' : 'text2'}>
-            {!online ? `${say('Last known')} · ` : ''}
-            {names}
-          </T>
-        </View>
-        <Disclosure open={open} color={c.text2} />
-      </Pressable>
-      <Collapse open={open}>
-        {sortHelpers(agents).map((helper) => (
-          <View key={helper.agentId}>
-            <Divider {...HELPER_ROW_DIVIDER} />
-            <HelperRow
-              threadProvider={chat.provider}
-              helper={helper}
-              online={online}
-              onOpen={() => openHelper(helper.agentId)}
-            />
-          </View>
-        ))}
-      </Collapse>
-    </Card>
+    <TranscriptRow
+      label={[title, failed, note].filter(Boolean).join(', ')}
+      icon={<Bot size={16} color={c.text2} />}
+      title={title}
+      state={failed ? { text: failed, tone: 'bad' } : undefined}
+      note={note}
+      ongoing={counts.active + counts.waiting > 0}
+      memoryKey={`${chat.id}:${item.id}`}
+      startsOpen={helperGroupStartsOpen(agents)}
+    >
+      <View>{sortHelpers(agents).map(row)}</View>
+    </TranscriptRow>
   )
 }
 

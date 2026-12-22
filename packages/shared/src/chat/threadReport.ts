@@ -2,7 +2,7 @@ import type { ReportDelivery, TaskPullRequest, ThreadReportOrigin, ThreadReportO
 import { PULL_REQUEST_STAGE_LABEL } from '../pullRequests'
 import type { TranslationValues } from '../i18n'
 import type { StatusKind } from '../tokens'
-import { asksPerson, lifecycleChip, type ThreadLifecycle } from './threadLifecycle'
+import { asksPerson, lifecycleChip, type LifecycleWait, type ThreadLifecycle } from './threadLifecycle'
 
 type Report = ThreadReportOrigin
 type Say = (text: string, values?: TranslationValues) => string
@@ -95,28 +95,6 @@ export function shortReport(reported: Report, say: Say): ShortReport {
   return { result, ...(link ? { link } : {}), points: points.slice(0, 3) }
 }
 
-/**
- * Whether a report asks something of the person: a thread that failed, was stopped or waits on them (a decision or a
- * question). Such a report shows open, with why and what to do, wherever it appears.
- */
-export function reportNeedsYou(report: Report): boolean {
-  if (report.outcome === 'failed' || report.outcome === 'cancelled' || report.outcome === 'needs-input') return true
-  return report.lifecycle?.state === 'waiting' && asksPerson(report.lifecycle.waiting)
-}
-
-/**
- * How much of a report shows before a click: `open` (the result, why, the thread's words and its actions), `short` (the
- * result, where the work went and at most three points) or `line` (the result alone). A report the chat already
- * answered folds to its line unless it is the newest; in a batch, each routine report is one line so all read at once.
- */
-export type ReportShow = 'open' | 'short' | 'line'
-
-export function reportShow(report: Report, place: { answered: boolean; grouped: boolean }): ReportShow {
-  if (place.answered) return 'line'
-  if (reportNeedsYou(report)) return 'open'
-  return place.grouped ? 'line' : 'short'
-}
-
 /** The most pictures a report shows as thumbnails. */
 const REPORT_PICTURES_MAX = 4
 const PICTURE = /\.(?:png|jpe?g|gif|webp)$/i
@@ -178,13 +156,19 @@ export const REPORT_ASK_LABELS: Record<ReportAsk, string> = {
 }
 
 /**
+ * What a live wait asks of the person. A stopped goal (blocked, paused, at its turn limit) asks nothing to answer: its
+ * thread offers Resume goal instead.
+ */
+export const waitAsk = (wait: LifecycleWait | undefined): ReportAsk | null =>
+  wait?.on !== 'person' ? null : wait.why === 'approval' ? 'approval' : wait.why === 'input' ? 'input' : null
+
+/**
  * What the thread asks of the person now: from its live state where known, so a report whose wait has passed offers
  * nothing, else from what the report said when it was sent.
  */
 export function reportAsk(report: Report, live?: ReportLive | null): ReportAsk | null {
   const wait = live ? live.lifecycle.waiting : report.lifecycle?.waiting
-  // A stopped goal (blocked, paused, at its turn limit) asks nothing to answer: its thread offers Resume goal instead.
-  if (wait?.on === 'person') return wait.why === 'approval' ? 'approval' : wait.why === 'input' ? 'input' : null
+  if (wait?.on === 'person') return waitAsk(wait)
   if (live) return null
   return report.outcome === 'needs-input' ? 'input' : null
 }
@@ -318,6 +302,7 @@ export interface ReportPullRequest {
   /** Its checks and stage, as English translation keys. */
   status: string[]
   tone: ReportTone
+  checks?: TaskPullRequest['checks']
   /** Whether the card offers Merge: only once the pull request can merge now, never while checks run or fail. */
   merge: boolean
   /** It cannot merge yet, so the form starts on leaving it to merge once it can. */
@@ -341,6 +326,7 @@ export function reportPullRequests(thread: { pullRequest?: TaskPullRequest | nul
         url: pr.url,
         status: checks && checks !== stage ? [checks, stage] : [stage],
         tone: pr.stage === 'ready' ? 'good' : pr.stage === 'conflicts' || pr.checks === 'failure' ? 'bad' : 'muted',
+        ...(pr.checks ? { checks: pr.checks } : {}),
         merge: pr.stage === 'ready',
         whenReady: pr.stage === 'checks-pending' || pr.stage === 'checks-failing',
       }

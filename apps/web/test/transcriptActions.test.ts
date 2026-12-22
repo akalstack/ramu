@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import type { AgentEvent } from '@ramu/shared/types'
 import type { ChatBlock } from '@ramu/shared/chat/chatFolding'
+import { placeReports } from '@ramu/shared/chat/reportPlaces'
 import type { TranscriptContext, Turn } from '../src/views/agent/types'
 import { TranscriptTurn } from '../src/views/agent/components/TranscriptTurn'
 
@@ -33,20 +34,11 @@ vi.mock('../src/views/agent/components/TurnSummary', () => ({
   TurnRunning: ({ label }: { label: string }) => createElement('div', {}, label),
 }))
 vi.mock('../src/views/agent/components/EventRow', () => ({
-  EventRow: ({
-    event,
-    assistantActions,
-    answered,
-  }: {
-    event: AgentEvent
-    assistantActions: boolean
-    answered?: boolean
-  }) =>
+  EventRow: ({ event, assistantActions }: { event: AgentEvent; assistantActions: boolean }) =>
     createElement(
       'div',
       {},
       event.kind === 'text' || event.kind === 'user' ? event.text : null,
-      answered ? createElement('mark', {}, 'Answered') : null,
       event.kind === 'text' && assistantActions ? createElement('footer', {}, `Actions: ${event.text}`) : null,
       event.kind === 'user' ? createElement('footer', {}, 'User actions') : null,
     ),
@@ -73,7 +65,7 @@ const render = ({
   turnStartedAt = undefined as number | null | undefined,
   clock = {} as Partial<Turn>,
   opening = user,
-  latestReport = undefined as ChatBlock | undefined,
+  reports = placeReports<ChatBlock>([]),
   items = [progress, tools, answer],
 } = {}) => {
   const turn: Turn = { key: 0, user: opening, items, ended, ...clock }
@@ -102,7 +94,7 @@ const render = ({
     helpersWorking,
     waitingOn,
     latestAssistant: answer,
-    latestReport,
+    reports,
     hasSourceSeq: false,
     eventSequences: new Map(),
     onBackground: undefined,
@@ -249,7 +241,7 @@ it('keeps a changes card where its work ended, before a message steered in after
         stopped: false,
         helpersWorking: false,
         latestAssistant: answer,
-        latestReport: undefined,
+        reports: placeReports<ChatBlock>([]),
         hasSourceSeq: false,
         eventSequences: new Map([[steer.kind === 'event' ? steer.event : null!, 10]]),
         onBackground: undefined,
@@ -282,19 +274,11 @@ it('counts a running turn at its top as Working for, then folds into Worked for 
   expect(summary(ended)).toBe('Worked for 3s')
 })
 
-it('folds a report the agent replied to, but keeps the newest report and a running turn open', () => {
-  const report: ChatBlock = {
-    kind: 'event',
-    event: {
-      kind: 'user',
-      text: 'Report',
-      from: { kind: 'thread-report', taskId: 't', title: 'Docs', outcome: 'completed' },
-    },
-  }
-  const newer: ChatBlock = { kind: 'event', event: { kind: 'user', text: 'Newer report' } }
-  expect(render({ ended: true, opening: report, latestReport: newer })).toContain('Answered')
-  expect(render({ ended: true, opening: report, latestReport: report })).not.toContain('Answered')
-  expect(render({ opening: report, latestReport: newer })).not.toContain('Answered')
+it('draws nothing for a question its thread’s own row shows', () => {
+  const question: ChatBlock = { kind: 'event', event: { kind: 'user', text: 'Which one?' } }
+  const asked = { rows: new Map(), left: new Map(), asked: new Set([question]) }
+  expect(render({ ended: true, opening: question })).toContain('Which one?')
+  expect(render({ ended: true, opening: question, reports: asked })).not.toContain('Which one?')
 })
 
 it("keeps the turn's answer outside the fold when a report card arrives after it", () => {

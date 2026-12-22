@@ -4,11 +4,9 @@ import {
   reportAsk,
   reportCommit,
   reportDelivery,
-  reportNeedsYou,
   reportOngoing,
   reportPictures,
   reportPullRequests,
-  reportShow,
   reportState,
   reportWords,
   shortReport,
@@ -97,7 +95,7 @@ describe('shortReport', () => {
     // A finished thread whose old report lists a failed run is still done, and asks nothing.
     const done = { ...base, checks: [{ command: 'pnpm test', verdict: 'failed' }] } as ThreadReportOrigin
     expect(reportState(done)).toBe('done')
-    expect(reportNeedsYou(done)).toBe(false)
+    expect(reportAsk(done)).toBeNull()
   })
 
   it('reads a finished report from before lifecycles as finished, with no link or points', () => {
@@ -112,23 +110,7 @@ describe('shortReport', () => {
   })
 })
 
-describe('how much of a report shows', () => {
-  it('opens a report that needs the person, and keeps routine success short', () => {
-    expect(reportNeedsYou({ ...base, outcome: 'failed' })).toBe(true)
-    expect(reportNeedsYou({ ...base, outcome: 'cancelled' })).toBe(true)
-    expect(reportNeedsYou({ ...base, outcome: 'needs-input' })).toBe(true)
-    expect(
-      reportNeedsYou({ ...base, lifecycle: { state: 'waiting', waiting: { on: 'person', why: 'approval' } } }),
-    ).toBe(true)
-    expect(reportNeedsYou({ ...base, outcome: 'interrupted' })).toBe(false)
-    expect(reportNeedsYou(base)).toBe(false)
-    expect(reportShow({ ...base, outcome: 'failed' }, { answered: false, grouped: true })).toBe('open')
-    expect(reportShow(base, { answered: false, grouped: false })).toBe('short')
-    expect(reportShow(base, { answered: false, grouped: true })).toBe('line')
-    // Once the chat answered it, even a failure folds to its result line.
-    expect(reportShow({ ...base, outcome: 'failed' }, { answered: true, grouped: false })).toBe('line')
-  })
-
+describe('the pictures in a report', () => {
   it('finds the screenshots a report links, each once and at most four', () => {
     const detail = [
       'Before: ![Header before](/tmp/shots/before.png) and after: [after](</tmp/my shots/after.png>).',
