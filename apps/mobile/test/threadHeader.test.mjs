@@ -5,25 +5,32 @@ import { test } from 'node:test'
 const screen = readFileSync(new URL('../src/app/chat/[id]/index.tsx', import.meta.url), 'utf8')
 const header = readFileSync(new URL('../src/components/Screen.tsx', import.meta.url), 'utf8')
 
-test('the thread screen uses the solid opaque left-aligned header with no transparent overlay or TopFade', () => {
-  assert.match(screen, /<Header\s+align="left"\s+back\s+title=\{chat\.title\}/)
-  assert.doesNotMatch(screen, /floating=/)
-  assert.doesNotMatch(screen, /underlap=/)
-  assert.doesNotMatch(screen, /<TopFade\b/)
-  assert.match(screen, /contentContainerStyle=\{\{ padding: space\.l \}\}/)
-  assert.match(screen, /<ChatFindBar[\s\S]*?top=\{space\.s\}/)
+test('the thread screen insets everything at its top by what the see-through bar covers', () => {
+  assert.match(screen, /<Header\s+align="left"\s+back\s+underlap=\{bar\.clear\}\s+title=\{chat\.title\}/)
+  assert.match(screen, /glass: liquidGlass/)
+  assert.doesNotMatch(screen, /floating=|<TopFade\b/)
+  // The first message, the scroll indicator, the pull spinner, Find and every jump start below the bar.
+  assert.match(screen, /paddingTop: space\.l \+ bar\.inset/)
+  assert.match(screen, /scrollIndicatorInsets=\{\{ top: bar\.inset, bottom: 0 \}\}/)
+  assert.match(screen, /progressViewOffset=\{bar\.inset\}/)
+  assert.match(screen, /<ChatFindBar[\s\S]*?top=\{bar\.inset \+ space\.s\}/)
+  assert.match(screen, /viewOffset: bar\.inset \+ space\.s/)
+  assert.match(screen, /viewPosition: 0, viewOffset: bar\.inset \}/)
+  assert.match(screen, /top: listTop \+ bar\.inset, height: listHeight - bar\.inset/)
+  // The end of the transcript still clears the message box.
+  assert.match(screen, /contentInsetEndAdjustment=\{endInset\}/)
 })
 
-test('the thread header uses a solid page background, smaller left-aligned title, and right-aligned actions on every platform', () => {
-  // iOS compact left-aligned bar: opaque page surface, smaller 2-line left-aligned title, trailing actions on right.
+test('the thread header uses smaller left-aligned title, and right-aligned actions on every platform', () => {
+  // iOS compact left-aligned bar: see-through on request, smaller 2-line left-aligned title, trailing actions on right.
   const iosLeft = header.slice(
     header.indexOf("if (!inPane && Platform.OS === 'ios' && align !== 'center'"),
     header.indexOf("if (!inPane && Platform.OS === 'android')"),
   )
-  assert.match(iosLeft, /headerTransparent: false/)
-  assert.match(iosLeft, /backgroundColor: headerSurface/)
+  assert.match(iosLeft, /headerTransparent: underlap/)
+  assert.match(iosLeft, /underlap \? 'transparent' : headerSurface/)
   assert.match(iosLeft, /size=\{font\.control\}/)
-  assert.match(iosLeft, /numberOfLines=\{2\}/)
+  assert.match(iosLeft, /alignItems: 'flex-start'/)
   assert.match(iosLeft, /placement="right"/)
 
   // Android bar: opaque page surface, left-aligned smaller title with subtitle, actions on headerRight.
