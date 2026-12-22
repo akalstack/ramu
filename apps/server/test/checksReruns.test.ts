@@ -101,6 +101,16 @@ describe('asking to re-run failed checks', () => {
     })
   })
 
+  it('offers another try after a partial refusal only while one of the refused runs could still restart', async () => {
+    const old = new Error('Unable to retry this workflow run because it was created over a month ago')
+    report = { restarted: 1, refused: [old] }
+    expect(await reruns.act(place, url)).toMatchObject({ state: 'failed', retry: false })
+    report = { restarted: 1, refused: [old, new Error('HTTP 502')] }
+    const mixed = await reruns.act(place, url)
+    expect(mixed).toMatchObject({ state: 'failed', note: { values: { '2': 'HTTP 502' } } })
+    expect(mixed.retry).toBeUndefined()
+  })
+
   it('keeps a real error a failure that can be tried again, reading the service afresh', async () => {
     vi.mocked(forge.rerunChecks).mockRejectedValueOnce(new Error('fetch failed'))
     const failed = await reruns.act(place, url)

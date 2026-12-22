@@ -13,6 +13,13 @@ const MAX_FAILURES = 3
 const FAILED_FIRST = 60_000
 const FAILED_SLOWEST = 10 * 60_000
 
+/** Runs the service would not restart. `final`: asking again cannot change that for any of them. */
+interface Refused {
+  count: number
+  reason: string
+  final: boolean
+}
+
 interface Kept extends ChecksRerun, PullRequestWaitPlace {
   account: string | null
   head: string | null
@@ -22,7 +29,7 @@ interface Kept extends ChecksRerun, PullRequestWaitPlace {
   /** Runs already restarted for this ask. */
   restarted: number
   /** Runs the service refused when asked, and why. */
-  refused: { count: number; reason: string } | null
+  refused: Refused | null
   failures: number
 }
 
@@ -36,20 +43,24 @@ const outcome = (state: ChecksRerun['state'], text: string, values?: Record<stri
 })
 
 /** Asking GitHub again cannot help once a run is too old or its workflow file is broken. */
+const isFinal = (error: unknown) =>
+  /over a month ago|workflow file may be broken|cannot be retried/i.test(errorText(error))
+
+/** The refusal worth showing: one that another try may get past, if there is one. */
+const mainRefusal = (refused: unknown[]) => refused.find((error) => !isFinal(error)) ?? refused[0]
+
 const refusedBy = (error: unknown): Outcome => {
-  const text = errorText(error)
-  return {
-    ...outcome('failed', text),
-    ...(/over a month ago|workflow file may be broken|cannot be retried/i.test(text) ? { retry: false } : {}),
-  }
+  return { ...outcome('failed', errorText(error)), ...(isFinal(error) ? { retry: false } : {}) }
 }
 
-const partly = (restarted: number, refused: { count: number; reason: string }): Outcome =>
-  outcome('failed', CHECKS_RERUN.partial, {
-    '0': String(restarted),
-    '1': String(restarted + refused.count),
-    '2': refused.reason,
-  })
+const partly = (restarted: number, refused: Refused): Outcome => ({
+  ...outcome(
+    'failed',
+    restarted ? CHECKS_RERUN.partial : refused.reason,
+    restarted ? { '0': String(restarted), '1': String(restarted + refused.count), '2': refused.reason } : undefined,
+  ),
+  ...(refused.final ? { retry: false } : {}),
+})
 
 /** Checks of the hosting service's own CI, by the page each links to. */
 const OWN_CI = /\/actions\/runs\/|\/-\/(jobs|pipelines)\/|\/pipelines\/results\/|\/_build\//
@@ -194,8 +205,9 @@ export class ChecksReruns extends PullRequestWaits<Kept> {
       }
     }
     const { restarted, later, refused, running } = report
-    if (refused.length && !restarted && !later.length) throw refused[0]
-    const turnedDown = refused.length ? { count: refused.length, reason: errorText(refused[0]) } : null
+    if (refused.length && !restarted && !later.length) throw mainRefusal(refused)
+    const main = mainRefusal(refused)
+    const turnedDown = refused.length ? { count: refused.length, reason: errorText(main), final: isFinal(main) } : null
     if (later.length) {
       const [status, account] = await Promise.all([
         forge.pullRequestStatus(place.cwd, url, true).catch(() => null),
@@ -273,14 +285,13 @@ export class ChecksReruns extends PullRequestWaits<Kept> {
             this.keep(kept.url, { ...kept, runs: report.later, restarted, failures: 0 })
           return
         }
-        if (kept.refused)
-          return this.settle(kept, restarted ? partly(restarted, kept.refused) : outcome('failed', kept.refused.reason))
+        if (kept.refused) return this.settle(kept, partly(restarted, kept.refused))
         if (restarted) return this.settle(kept, outcome('done', CHECKS_RERUN.restarted))
         // Restarted by another route, passed after all, or replaced by a newer run.
         const now = failing(pr).length ? null : nothingToRerun(pr, 0)
         return this.settle(kept, now?.state === 'done' ? now : outcome('done', CHECKS_RERUN.nothing))
       }
-      problem = report.refused[0]
+      problem = mainRefusal(report.refused)
     } catch (error) {
       problem = error
     }
@@ -288,7 +299,11 @@ export class ChecksReruns extends PullRequestWaits<Kept> {
     // Asked again a few times first: a restarted run is no longer one of `runs`, so it is never started twice.
     if (kept.failures + 1 < MAX_FAILURES)
       return this.keep(kept.url, { ...kept, restarted, failures: kept.failures + 1 })
-    const refused = { count: kept.runs.length + (kept.refused?.count ?? 0), reason: errorText(problem) }
+    const refused = {
+      count: kept.runs.length + (kept.refused?.count ?? 0),
+      reason: errorText(problem),
+      final: isFinal(problem),
+    }
     this.settle(kept, restarted ? partly(restarted, refused) : refusedBy(problem))
   }
 
