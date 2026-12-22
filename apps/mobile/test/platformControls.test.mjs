@@ -3052,7 +3052,8 @@ for (const os of ['ios', 'android']) {
       [
         'Rename…',
         'Pin',
-        'Copy thread',
+        'Copy link',
+        'Copy conversation as text',
         'Pull requests…',
         'Schedule a message…',
         'Follow in chat…',
@@ -10396,7 +10397,8 @@ for (const os of ['ios', 'android']) {
   test(`${os} viewer thread actions keep copying and refuse retained writes and deletion confirmation`, async () => {
     const hooks = hookHarness(),
       calls = [],
-      alerts = []
+      alerts = [],
+      copied = []
     let store = {
       language: 'en',
       computers: [{ id: 'host', status: 'online', access: 'owner' }],
@@ -10411,6 +10413,7 @@ for (const os of ['ios', 'android']) {
     }
     const { ChatActionsSheet } = load('components/ChatActions.tsx', os, {
       react: hooks.react,
+      'expo-clipboard': { setStringAsync: async (text) => copied.push(text) },
       '../runtime/identities': { useHostIdentities: () => null, projectIdentity: () => null },
       '../runtime/store': { useStore: () => store },
       './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
@@ -10438,7 +10441,12 @@ for (const os of ['ios', 'android']) {
     calls.length = 0
     store = { ...store, computers: [{ id: 'host', status: 'online', access: 'viewer' }] }
     tree = render()
-    assert.ok(row(tree, 'Copy thread'))
+    assert.ok(row(tree, 'Copy conversation as text'))
+    // A link is written here, so it asks the host for nothing.
+    row(tree, 'Copy link').props.onPress()
+    await settle()
+    assert.deepEqual(copied, ['[Thread](ramu-thread:task)'])
+    assert.deepEqual(calls, [])
     for (const label of ['Pin', 'Rename…', 'Archive', 'Delete…']) assert.equal(row(tree, label), undefined)
     pin.props.onPress()
     rename.props.onPress()

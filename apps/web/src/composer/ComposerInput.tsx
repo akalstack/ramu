@@ -313,9 +313,24 @@ type Props = Omit<HTMLAttributes<HTMLDivElement>, 'onChange'> & {
   onFindQuote?: (text: string) => void
   /** The skills a skill chip can name, read when its popover opens. */
   skills?: () => Promise<SkillInfo[]>
+  /** What a pasted text is written as instead, such as a bare thread link as its chip. Null keeps it as it is. */
+  pastedAs?: (text: string) => string | null
 }
 export const ComposerInput = forwardRef<ComposerInputHandle, Props>(function ComposerInput(
-  { value, onChange, placeholder, autoFocus, readOnly, onOpenFile, onFindQuote, skills, onKeyDown, onPaste, ...props },
+  {
+    value,
+    onChange,
+    placeholder,
+    autoFocus,
+    readOnly,
+    onOpenFile,
+    onFindQuote,
+    skills,
+    onKeyDown,
+    onPaste,
+    pastedAs,
+    ...props
+  },
   forwarded,
 ) {
   const root = useRef<HTMLDivElement>(null),
@@ -506,7 +521,8 @@ export const ComposerInput = forwardRef<ComposerInputHandle, Props>(function Com
           onPaste?.(event)
           if (!event.defaultPrevented) {
             event.preventDefault()
-            insert(event.clipboardData.getData('text/plain'))
+            const text = event.clipboardData.getData('text/plain')
+            insert(pastedAs?.(text) ?? text)
           }
         }}
         onCopy={(event) => {

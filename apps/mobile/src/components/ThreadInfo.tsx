@@ -1,3 +1,4 @@
+import { threadChipSource } from '@ramu/shared/chat/linkChips'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import { loginDecided } from '@ramu/shared/chat/threadSettings'
 import { severalLogins } from '@ramu/shared/providers/accountLabel'
@@ -10,6 +11,7 @@ import {
   GitFork,
   GitPullRequest,
   IdCard,
+  Link2,
   MessageCircle,
   MessageSquareOff,
   MessageSquareShare,
@@ -245,6 +247,14 @@ export function ThreadInfoSheet({
             ),
           )}
           {row(CalendarClock, when(chat.createdAt), say('Created'))}
+          {chat.taskId ? (
+            <SheetOption
+              key="copy-link"
+              icon={Link2}
+              title={say('Copy link')}
+              onPress={() => void copyText(threadChipSource(chat.title, chat.taskId))}
+            />
+          ) : null}
           {row(IdCard, chat.taskId, conversation ? say('Chat ID') : say('Thread ID'), () => void copyText(chat.taskId))}
         </SheetGroup>
         {/* Where its reports go is read here, so taking it over as the person's own sits beside it. */}

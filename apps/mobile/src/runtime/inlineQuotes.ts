@@ -1,4 +1,5 @@
 import { atomDeletion, atomTyping, composerDraft } from '@ramu/shared/chat/composerDraft'
+import { pastedThreadLink } from '@ramu/shared/chat/linkChips'
 import { shortQuote } from './nativeMarkdownSource'
 
 // How the phone's message box holds quotes and references inline. A native text field can only show text, so a quote
@@ -79,9 +80,14 @@ export function shownDraft(draft: string): ShownDraft {
  * The draft after the field changed from `shown.text` to `next`. A deletion that touches a quote, a secret or a reference
  * takes it whole (one backspace at its end or after the space behind it takes it, with that space), typing inside a quote
  * or a secret goes after it, and typing right beside a reference keeps a space between them. `caret` (in the new shown
- * text) is set when the field shows something else than `next` and must be redrawn.
+ * text) is set when the field shows something else than `next` and must be redrawn. A bare link to one of `threads` put
+ * in alone becomes that thread's chip.
  */
-export function editShown(shown: ShownDraft, next: string): { draft: string; caret?: number } {
+export function editShown(
+  shown: ShownDraft,
+  next: string,
+  threads: Parameters<typeof pastedThreadLink>[1] = [],
+): { draft: string; caret?: number } {
   const before = shown.text
   const limit = Math.min(before.length, next.length)
   let start = 0
@@ -90,6 +96,7 @@ export function editShown(shown: ShownDraft, next: string): { draft: string; car
   while (tail < limit - start && before[before.length - 1 - tail] === next[next.length - 1 - tail]) tail++
   let end = before.length - tail
   let inserted = next.slice(start, next.length - tail)
+  inserted = pastedThreadLink(inserted, threads) ?? inserted
   let caret: number | undefined
   if (!inserted && end > start) {
     // A field reports a backspace only as one character gone, so that is read as a backspace where it was.
@@ -110,8 +117,9 @@ export function editShown(shown: ShownDraft, next: string): { draft: string; car
     }
     const typed = end === start ? atomTyping(before, shown.atoms, start, inserted) : null
     if (typed) {
+      // The caret goes after the words as shown: a pasted link is written longer than its chip.
+      caret = typed.caret - inserted.length + shownDraft(inserted).text.length
       inserted = typed.text
-      caret = typed.caret
     }
   }
   let draft = ''

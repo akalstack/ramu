@@ -44,7 +44,7 @@ import { dictationBusy } from '@ramu/shared/voice/dictation'
 import { findCredentials, replaceCredentials, secretReference, type CredentialMatch } from '@ramu/shared/secrets'
 import { SecretEntry, SecretGuard } from './SecretPanel'
 import { stepPromptHistory, type PromptRecall } from '@ramu/shared/chat/promptHistory'
-import { typedPullRequest } from '@ramu/shared/chat/linkChips'
+import { pastedThreadLink, typedPullRequest } from '@ramu/shared/chat/linkChips'
 import { formatKeys, SEND_AND_NEXT_KEYS, useShortcutOverrides } from '../shortcutOverrides'
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024
@@ -887,6 +887,7 @@ export function Composer({
                   ? `${predicted}  ·  ${t('Enter to send · Tab to edit')}`
                   : t(placeholder)
             }
+            pastedAs={(text) => pastedThreadLink(text, ws.tasks)}
             onPaste={(event) => {
               if (!onAttachmentsChange) return
               const files = [...event.clipboardData.files]

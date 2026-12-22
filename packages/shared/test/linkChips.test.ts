@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   linkChips,
+  pastedThreadLink,
   pullRequestChipSource,
   pullRequestOptions,
   threadChipSource,
@@ -28,6 +29,21 @@ describe('thread and pull request links', () => {
     expect(threadLinkTaskId('ramu-thread:task-1')).toBe('task-1')
     // A thread with no title yet still names itself.
     expect(threadChipSource('  ', 'task-2')).toBe('[task-2](ramu-thread:task-2)')
+  })
+
+  it('reads a bare thread link pasted alone as that thread’s chip, when the thread is known', () => {
+    const threads = [{ id: 'task-1', title: 'Fix login' }]
+    expect(pastedThreadLink('ramu-thread:task-1', threads)).toBe('[Fix login](ramu-thread:task-1)')
+    expect(pastedThreadLink(' ramu-thread:task-1\n', threads)).toBe(' [Fix login](ramu-thread:task-1)\n')
+    for (const text of [
+      'ramu-thread:task-2',
+      'see ramu-thread:task-1',
+      'ramu-thread:task-1/session/4',
+      '[Mine](ramu-thread:task-1)',
+      'task-1',
+      '',
+    ])
+      expect(pastedThreadLink(text, threads)).toBeNull()
   })
 
   it('writes a pull request as its number and title linked to its page', () => {

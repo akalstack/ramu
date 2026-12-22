@@ -5,7 +5,7 @@ import type { ToolCallDisplay } from './toolCallDisplay'
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 
 /**
- * A thread's conversation as readable Markdown, for "Copy thread": the person's messages and the agent's replies in
+ * A thread's conversation as readable Markdown, for "Copy conversation as text": the person's messages and the agent's replies in
  * order, each under its speaker. With `toolCalls` shown, each tool call is one line naming it, as the transcript's
  * own row does; their inputs and outputs are left out, so nothing is copied that the transcript does not already show
  * in its collapsed form. Anything else the transcript draws (cards, status notes) is left out.

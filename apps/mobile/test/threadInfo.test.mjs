@@ -16,8 +16,9 @@ test('the details sheet says where reports go and offers Stop reporting back; th
   assert.match(info, /offersStopReporting\(chat, lifecycle\) \?/)
   assert.match(info, /say\('Reports to'\)/)
   assert.doesNotMatch(actions, /threads\.stopReporting/)
-  // Rename and Copy link live in the actions menu only, so the two sheets never offer the same thing.
-  assert.doesNotMatch(info, /title=\{say\('Rename'\)\}|title=\{say\('Copy link'\)\}/)
+  // Rename lives in the actions menu only; Copy link sits beside the thread ID here too, which people come to copy.
+  assert.doesNotMatch(info, /title=\{say\('Rename'\)\}/)
+  assert.match(info, /title=\{say\('Copy link'\)\}\s+onPress=\{\(\) => void copyText\(threadChipSource\(/)
 })
 
 test('a chat’s details sheet reads as a chat and lists the threads it started, done ones folded', () => {

@@ -16,6 +16,7 @@ export type ThreadAction =
   | 'rename'
   | 'rename-workspace'
   | 'pin'
+  | 'copy-link'
   | 'copy'
   | 'pull-requests'
   | 'schedule'
@@ -35,7 +36,7 @@ export type ThreadAction =
  * thread's own screen.
  */
 export type ConversationAction =
-  'copy-link' | 'copy-branch' | 'continue' | 'continue-host' | 'merge-back' | 'find' | 'tool-calls' | 'agents' | 'aside'
+  'copy-branch' | 'continue' | 'continue-host' | 'merge-back' | 'find' | 'tool-calls' | 'agents' | 'aside'
 
 export type ThreadMenuAction = ThreadAction | ConversationAction
 
@@ -89,6 +90,7 @@ export type ThreadActionIcon =
   | 'workspace'
   | 'pin'
   | 'unpin'
+  | 'link'
   | 'copy'
   | 'pull-request'
   | 'schedule'
@@ -105,16 +107,7 @@ export type ThreadActionIcon =
   | 'delete'
 
 export type ConversationIcon =
-  | 'link'
-  | 'branch'
-  | 'continue'
-  | 'host'
-  | 'merge'
-  | 'find'
-  | 'show-tool-calls'
-  | 'hide-tool-calls'
-  | 'agents'
-  | 'aside'
+  'branch' | 'continue' | 'host' | 'merge' | 'find' | 'show-tool-calls' | 'hide-tool-calls' | 'agents' | 'aside'
 
 export type ThreadMenuIcon = ThreadActionIcon | ConversationIcon
 
@@ -168,8 +161,10 @@ function item(action: ThreadAction, facts: ThreadMenuFacts): ThreadMenuItem<Thre
       return { action, label: 'Rename workspace…', icon: 'workspace' }
     case 'pin':
       return facts.pinned ? { action, label: 'Unpin', icon: 'unpin' } : { action, label: 'Pin', icon: 'pin' }
+    case 'copy-link':
+      return { action, label: 'Copy link', icon: 'link', folder: 'copy' }
     case 'copy':
-      return { action, label: facts.kind === 'thread' ? 'Copy thread' : 'Copy chat', icon: 'copy', folder: 'copy' }
+      return { action, label: 'Copy conversation as text', icon: 'copy', folder: 'copy' }
     case 'pull-requests':
       return { action, label: 'Pull requests…', icon: 'pull-request' }
     case 'schedule':
@@ -206,8 +201,6 @@ function conversationItem(
   { toolCalls, hosts, mergeTarget }: ConversationFacts,
 ): ThreadMenuItem<ConversationAction, ConversationIcon> {
   switch (action) {
-    case 'copy-link':
-      return { action, label: 'Copy link', icon: 'link', folder: 'copy' }
     case 'copy-branch':
       return { action, label: 'Copy branch name', icon: 'branch', folder: 'copy' }
     case 'continue':
@@ -249,9 +242,10 @@ function groups(facts: ThreadMenuFacts, conversation?: ConversationFacts): Threa
       ...when(act, 'rename' as const),
       ...when(act && thread && facts.workspace, 'rename-workspace' as const),
       ...when(act, 'pin' as const),
+      // A link needs nothing from the host, so every menu has it, before the copy of the whole conversation.
+      'copy-link',
       // On the phone an archived one is brought back before anything else is done with it.
       ...when(conversation || !archived || viewOnly, 'copy' as const),
-      ...when(conversation, 'copy-link' as const),
       ...when(conversation?.branch, 'copy-branch' as const),
     ],
     viewOnly
@@ -284,7 +278,6 @@ function groups(facts: ThreadMenuFacts, conversation?: ConversationFacts): Threa
 }
 
 const CONVERSATION_ACTIONS: ReadonlySet<ThreadMenuAction> = new Set<ConversationAction>([
-  'copy-link',
   'copy-branch',
   'continue',
   'continue-host',

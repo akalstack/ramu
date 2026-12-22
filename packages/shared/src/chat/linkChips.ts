@@ -2,7 +2,7 @@
 // link and any other app reads its words, and the composer and a sent message show it as one chip.
 import { pullRequestLinkKey } from '../browserLinks'
 import { matchesWords } from '../search/matchWords'
-import { threadLink, threadLinkTaskId } from './chatReferences'
+import { parseThreadReference, threadLink, threadLinkTaskId } from './chatReferences'
 
 /** A thread or pull request link in a message, with where it sits; `target` is the thread's id or the pull request's URL. */
 export interface LinkChip {
@@ -41,6 +41,17 @@ const linkWords = (words: string) =>
 /** The thread as a titled Markdown link: what **Copy link** copies and the composer's thread chip sends. */
 export function threadChipSource(title: string, taskId: string): string {
   return `[${linkWords(title) || taskId}](${threadLink(taskId)})`
+}
+
+/**
+ * What pasting `text` writes when it is a bare thread link and nothing else: that thread's chip, with any space around
+ * the link kept (iOS adds some to a paste between words). Null for other text and for a thread not among `threads`.
+ */
+export function pastedThreadLink(text: string, threads: readonly Pick<ThreadOption, 'id' | 'title'>[]): string | null {
+  const link = text.trim()
+  const taskId = /\s/.test(link) ? null : threadLinkTaskId(link)
+  const thread = taskId && !parseThreadReference(link) && threads.find((entry) => entry.id === taskId)
+  return thread ? text.replace(link, () => threadChipSource(thread.title, thread.id)) : null
 }
 
 /** The pull request as `#12 Title` linked to its page: what the composer's pull request chip sends. */

@@ -1166,7 +1166,13 @@ export function Composer({
   // Takes the text as the box shows it, where a quote is a short token, and keeps the draft whole. When a change took a
   // whole quote or reference, the field is drawn again with the caret where the change was; true then.
   const edit = (value: string) => {
-    const next = editShown(fieldNow.current, value)
+    const next = editShown(
+      fieldNow.current,
+      value,
+      latest()
+        .chats.filter((entry) => entry.computerId === pc)
+        .map((entry) => ({ id: entry.taskId, title: entry.title })),
+    )
     save(next.draft)
     if (next.caret === undefined) return false
     setCaret(next.caret)
