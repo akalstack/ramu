@@ -34,8 +34,16 @@ import { useComputers } from '../workspace/computers'
 import { playableMedia } from '@ramu/shared/playableMedia'
 import { notifyError } from '../chat/Notifications'
 import { isModelFile, ModelViewer } from '../interactive/ModelViewer'
+import { isDocumentKind, isOldOfficeFile, mediaKind } from '@ramu/shared/mediaFile'
+import { DocumentView, type DocumentKind } from '../documents/DocumentView'
+import { readFileBytes } from '../documents/fileBytes'
 
 const isImage = (file: Attachment) => file.mimeType.startsWith('image/')
+/** The viewer a PDF, Word or Excel file opens in, or null for any other file. */
+const documentKind = (file: Attachment): DocumentKind | null => {
+  const kind = isOldOfficeFile(file.name) ? null : mediaKind(file.name, file.mimeType)
+  return isDocumentKind(kind) ? kind : null
+}
 /**
  * Only a picture's own bytes, already read on this device, are drawn: the desktop's content policy allows `data:`
  * images and refuses `blob:` ones, which showed the browser's broken-image icon with its alt text.
@@ -77,6 +85,7 @@ function AttachmentPreview({
   useLanguage()
   const host = useHost()
   const file = files[index]!
+  const document = documentKind(file)
   const kept = () => (isImage(file) ? attachmentImage(host.id, file.id) : undefined)
   // A picture already in this window shows at once; only one not seen here waits on the host.
   const [content, setContent] = useState<{
@@ -102,21 +111,25 @@ function AttachmentPreview({
       return
     }
     setContent(null)
-    const load = isModelFile(file)
-      ? Promise.resolve({ model: true as const })
-      : playableMedia(file.mimeType)
-        ? // Streamed from its host by a short-lived address for this one file, so seeking works without a download.
-          host.invoke('attachments.stream', file.id).then(({ path, local }) => {
-            const remote = computers?.computers.find((entry) => entry.id === host.id)?.url
-            const media = host.isLocal && local ? local : remote ? `${remote.replace(/\/+$/, '')}${path}` : local
-            if (!media) throw new Error('No address for this host')
-            return { media }
-          })
-        : isImage(file)
-          ? loadAttachmentImage(host.id, file.id, () => host.invoke('attachments.preview', file.id)).then((image) => ({
-              image,
-            }))
-          : host.invoke('attachments.text', file.id).then((text) => ({ text }))
+    const load = document
+      ? Promise.resolve({})
+      : isModelFile(file)
+        ? Promise.resolve({ model: true as const })
+        : playableMedia(file.mimeType)
+          ? // Streamed from its host by a short-lived address for this one file, so seeking works without a download.
+            host.invoke('attachments.stream', file.id).then(({ path, local }) => {
+              const remote = computers?.computers.find((entry) => entry.id === host.id)?.url
+              const media = host.isLocal && local ? local : remote ? `${remote.replace(/\/+$/, '')}${path}` : local
+              if (!media) throw new Error('No address for this host')
+              return { media }
+            })
+          : isImage(file)
+            ? loadAttachmentImage(host.id, file.id, () => host.invoke('attachments.preview', file.id)).then(
+                (image) => ({
+                  image,
+                }),
+              )
+            : host.invoke('attachments.text', file.id).then((text) => ({ text }))
     void load.then(
       (value) => {
         if (active) setContent(value)
@@ -142,6 +155,16 @@ function AttachmentPreview({
     const next = index + direction
     if (files[next]) onIndexChange(next)
   }
+  const navigation =
+    files.length > 1
+      ? {
+          index,
+          count: files.length,
+          previousLabel: t('Previous attachment'),
+          nextLabel: t('Next attachment'),
+          onStep: step,
+        }
+      : undefined
   const text = content?.text
   const facts = [
     size ? `${size.width} × ${size.height}` : '',
@@ -156,12 +179,12 @@ function AttachmentPreview({
       title={file.name}
       facts={facts}
       // Kept while a picture loads, so going from one to the next does not resize the window.
-      fill={isImage(file) && !loadError}
+      fill={(isImage(file) || !!document) && !loadError}
       // A message that went from sending to sent drew its files again; focus returns to the same file there.
       finalFocus={() =>
         opener?.isConnected
           ? opener
-          : (document.querySelector<HTMLElement>(`[data-attachment-id="${CSS.escape(file.id)}"]`) ?? false)
+          : (window.document.querySelector<HTMLElement>(`[data-attachment-id="${CSS.escape(file.id)}"]`) ?? false)
       }
       onClose={onClose}
       onKeyDown={(event) => {
@@ -186,24 +209,25 @@ function AttachmentPreview({
       }
     >
       <div className="group/viewer relative flex min-h-0 flex-1 flex-col">
-        {content?.image ? (
+        {document && !loadError ? (
+          <DocumentView
+            id={file.id}
+            kind={document}
+            name={file.name}
+            navigation={navigation}
+            load={(signal, onProgress) =>
+              readFileBytes((offset) => host.invoke('attachments.chunk', file.id, offset), { signal, onProgress })
+            }
+            onError={() => setLoadError(true)}
+          />
+        ) : content?.image ? (
           <ImageCanvas
             key={file.id}
             src={content.image}
             alt={file.name}
             onSize={setSize}
             onError={failed}
-            navigation={
-              files.length > 1
-                ? {
-                    index,
-                    count: files.length,
-                    previousLabel: t('Previous attachment'),
-                    nextLabel: t('Next attachment'),
-                    onStep: step,
-                  }
-                : undefined
-            }
+            navigation={navigation}
           />
         ) : content?.text != null ? (
           <pre
@@ -254,7 +278,7 @@ function AttachmentPreview({
             )}
           </div>
         )}
-        {files.length > 1 && !content?.image && (
+        {files.length > 1 && !content?.image && (!document || loadError) && (
           <ViewerToolbar label={t('Attachments')}>
             <ViewerNavButton
               direction={-1}

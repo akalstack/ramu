@@ -24,7 +24,7 @@ import { useHost } from '../workspace/HostProvider'
 import { useOpenFileLink } from '../workspace/useOpenFileLink'
 import type { MarkdownLinkTarget } from '@ramu/shared/workspace/fileLinks'
 import { fileSource } from '@ramu/shared/workspace/explorer'
-import { MediaFileView, isMedia, isSvg } from './MediaFileView'
+import { MediaFileView, isMedia, isSvg, isTable } from './MediaFileView'
 import { deviceStorage } from '../deviceStorage'
 import { codeFontFamily, effectiveTheme, useEffectiveTheme } from '../theme/themes'
 import { editorThemeName } from '../editor/editorTheme'
@@ -56,13 +56,13 @@ function TextFileView({
   taskId,
   view,
   binding,
-  onViewImage,
+  viewer,
 }: {
   taskId: string
   view: FileViewDesc
   binding: RepositoryBinding
-  /** Offered for SVG, which opens as an image by default. */
-  onViewImage?: () => void
+  /** Offered for SVG and CSV, which open as an image or a table by default. */
+  viewer?: { label: string; open: () => void }
 }) {
   useLanguage()
   const { viewOnly: hostViewOnly, canWrite } = useHostWriteAccess()
@@ -425,9 +425,9 @@ function TextFileView({
           {view.path}
         </span>
         {markdown && <MarkdownViewControl mode={mode} onChange={setMode} diagram={diagram} />}
-        {onViewImage && (
-          <Button variant="ghost" size="sm" onClick={onViewImage}>
-            {t('View image')}
+        {viewer && (
+          <Button variant="ghost" size="sm" onClick={viewer.open}>
+            {viewer.label}
           </Button>
         )}
         <Button
@@ -601,19 +601,24 @@ function TextFileView({
   )
 }
 
-/** Images, PDFs, audio and video open in a preview; SVG opens as an image with its source one click away. */
+/** Pictures, documents, audio and video open in a viewer; SVG and CSV do too, with their source one click away. */
 export function FileView(props: { taskId: string; view: FileViewDesc; binding: RepositoryBinding }) {
   const { path, selection } = props.view
   const [source, setSource] = useState(!!selection)
   // Jumping to a line (a finding, a search hit) means the person wants the code.
   useEffect(() => setSource(!!selection), [path, selection])
-  const svg = isSvg(path)
+  const text = isSvg(path) || isTable(path)
   return (
     <WorkspaceAccessBoundary>
-      {isMedia(path) && !(svg && source) ? (
-        <MediaFileView {...props} onViewSource={svg ? () => setSource(true) : undefined} />
+      {(isMedia(path) || isTable(path)) && !(text && source) ? (
+        <MediaFileView {...props} onViewSource={text ? () => setSource(true) : undefined} />
       ) : (
-        <TextFileView {...props} onViewImage={svg ? () => setSource(false) : undefined} />
+        <TextFileView
+          {...props}
+          viewer={
+            text ? { label: isSvg(path) ? t('View image') : t('View table'), open: () => setSource(false) } : undefined
+          }
+        />
       )}
     </WorkspaceAccessBoundary>
   )

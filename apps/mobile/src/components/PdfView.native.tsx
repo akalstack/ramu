@@ -7,10 +7,10 @@ import { Button, T } from './ui'
 import type { PdfViewProps } from './pdfViewProps'
 
 /**
- * A PDF on iPhone is drawn by the system's own PDF viewer inside a web view, reading the phone's copy. Android has no
- * built-in PDF viewer in a web view, so it hands the file to the viewer the person has installed.
+ * A PDF, Word or Excel file on iPhone is drawn by the system's own viewer inside a web view, reading the phone's copy.
+ * Android's web view has none, so it hands the file to an app the person has installed.
  */
-export default function PdfView({ uri, name, onShare }: PdfViewProps) {
+export default function PdfView({ kind, uri, name, onShare }: PdfViewProps) {
   const say = useSay()
   const { c } = useTheme()
   if (Platform.OS === 'android')
@@ -21,7 +21,9 @@ export default function PdfView({ uri, name, onShare }: PdfViewProps) {
           {name}
         </T>
         <T tone="text2" style={{ textAlign: 'center' }}>
-          {say('Open this PDF in a PDF viewer on your phone.')}
+          {kind === 'pdf'
+            ? say('Open this PDF in a PDF viewer on your phone.')
+            : say('Open this file in an app on your phone.')}
         </T>
         <Button title={say('Open in another app')} onPress={onShare} />
       </View>

@@ -11,6 +11,8 @@ Ramu's editor is Monaco: syntax highlighting, find and replace, multiple cursors
 - **Saving** checks for changes on disk first.
 - **Markdown** opens in a rich editor. **Source** shows it in Monaco and **Preview** read-only.
 - **Mermaid diagrams** draw in place in replies, Markdown previews and `.mmd` or `.mermaid` files. **Expand diagram** opens one full size to zoom and pan.
+- **PDF, Word and Excel files** open read-only, from the file list, a link in a reply or an attachment. A PDF has its page number, zoom, **Fit width** and ⌘F to find text, and asks for its password when it has one. A Word file (`.docx`) shows its pages with lists, tables and pictures. An Excel file (`.xlsx`) shows its sheets as tabs, with number formats, merged cells and the rows and columns it keeps in place; charts, comments and text colours are not drawn. Macros never run and nothing in a file loads from the web. A file that changes on disk updates where you were reading. Files up to 100 MB open here; older `.doc` and `.xls` files open in another app, with **Show in folder** on this computer.
+- **CSV and TSV files** open as a table. **View source** shows the text to edit, and **View table** goes back.
 - **Files outside the project**, such as a report an agent wrote to `/tmp`, open and save from a path in a reply. **Files** then shows **Outside the project**, read-only.
 - **Drag and drop:** drop files onto a folder in **Files** to copy them in (on this computer or a remote host), or onto the message box to add them as context (up to 20). Within a project a drag moves; hold Option (Alt on Linux) to copy.
 - **Copy and paste** in **Files** works across folders, projects and hosts, and with your file manager. A cut between hosts copies and keeps the originals.
