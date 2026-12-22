@@ -3424,7 +3424,7 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
             {summary.removed ? <T size={font.caption} mono tone="bad">{`−${summary.removed}`}</T> : null}
           </View>
         ) : (
-          <T size={font.control} tone="text2" numberOfLines={3}>
+          <T size={font.control} tone="text2" numberOfLines={item.hostLink ? undefined : 3}>
             {plainSummary(summary.text)}
           </T>
         )

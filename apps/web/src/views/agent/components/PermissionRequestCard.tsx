@@ -45,6 +45,7 @@ import { Menu, type MenuEntry } from '../../../Menu'
 import { FullAccessWhy } from './FullAccessWhy'
 import { OutwardDetail } from './OutwardDetail'
 import { ownHostId } from '../../../hosts'
+import { cn } from 'cn'
 import type { LinkProgress } from '@ramu/shared/hostLinkFlow'
 import { plainLinkError } from '@ramu/shared/hostLinks'
 import { Checkbox } from '@/components/desktop-checkbox'
@@ -464,7 +465,10 @@ export function PermissionRequestCard({
               {!!summary.removed && <span className="flex-none text-caption text-bad">−{summary.removed}</span>}
             </p>
           ) : summary?.kind === 'text' ? (
-            <MarkdownText density="compact" className="line-clamp-3 text-control text-muted-foreground">
+            <MarkdownText
+              density="compact"
+              className={cn('text-control text-muted-foreground', !e.hostLink && 'line-clamp-3')}
+            >
               {summary.text}
             </MarkdownText>
           ) : null}

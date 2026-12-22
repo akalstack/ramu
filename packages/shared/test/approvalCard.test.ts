@@ -230,3 +230,21 @@ describe('approvalInThread', () => {
     ).toBe(false)
   })
 })
+
+describe('a card that links a host', () => {
+  it('names both hosts in the question, so the missing direction is clear', () => {
+    const event = {
+      kind: 'permission-request' as const,
+      requestId: 'r',
+      toolName: 'linking Studio',
+      detail: 'Agents on Mini cannot start threads on Studio yet.',
+      title: 'Allow linking Studio?',
+    }
+    expect(approvalView({ ...event, hostLink: { name: 'Studio', fromName: 'Mini' } }).question).toEqual({
+      text: 'Let agents on {0} start threads on {1}?',
+      values: { '0': 'Mini', '1': 'Studio' },
+    })
+    // A card from an older host does not say where the agent runs.
+    expect(approvalView({ ...event, hostLink: { name: 'Studio' } }).question.values).toEqual({ '0': event.title })
+  })
+})

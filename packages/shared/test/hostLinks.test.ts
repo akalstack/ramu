@@ -253,7 +253,14 @@ describe('linkedHostRows', () => {
         hosts: [],
         listed: [],
         incoming: [
-          { id: 'mac', name: 'MacBook', role: 'owner', createdAt: 1, agentHost: { id: 'pair', maxAccess: 'edits' } },
+          {
+            id: 'mac',
+            name: 'MacBook',
+            role: 'owner',
+            createdAt: 1,
+            lastSeenAt: null,
+            agentHost: { id: 'pair', maxAccess: 'edits' },
+          },
         ],
       })[0]!.incoming
     expect(row(true)).toMatchObject({ linked: false, canToggle: true, resume: 'mac' })
