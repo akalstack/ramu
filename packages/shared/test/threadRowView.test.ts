@@ -17,7 +17,10 @@ const report = (rest: Partial<ThreadReportOrigin> = {}): ThreadReportOrigin => (
 })
 const question: NonNullable<Input['question']> = {
   open: true,
-  request: { requestId: 'q', questions: [{ header: 'Branch', question: '\n**Which** branch?\nPick one.', options: [], multiSelect: false }] },
+  request: {
+    requestId: 'q',
+    questions: [{ header: 'Branch', question: '\n**Which** branch?\nPick one.', options: [], multiSelect: false }],
+  },
 }
 
 describe('a started thread’s row', () => {

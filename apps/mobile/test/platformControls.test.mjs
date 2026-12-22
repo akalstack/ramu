@@ -8982,6 +8982,7 @@ test('several agents in the transcript start as one closed line, and a finished 
   const store = { language: 'en', isOnline: () => true, computers: [{ id: 'a', status: 'online', access: 'owner' }] }
   const { Helpers } = load('components/Helpers.tsx', 'ios', {
     react: { ...card.react, createContext: require('react').createContext, useContext: () => null },
+    './TranscriptRow': { TranscriptRow: 'TranscriptRow' },
     './ui': { Card: 'Card', Divider: 'Divider', T: 'T', tap() {}, iconRowDivider: () => ({}) },
     '../runtime/store': { useStore: () => store },
   })
@@ -8999,17 +9000,12 @@ test('several agents in the transcript start as one closed line, and a finished 
   ]
   const item = { kind: 'agents', id: 'g', agents }
   const draw = () => card.render(() => Helpers({ item, chat }))
-  let tree = draw()
-  const header = nodes(tree).find((node) => node.props?.accessibilityState)
-  assert.equal(header.props.accessibilityState.expanded, false)
-  assert.ok(nodes(tree).some((node) => [node.props?.children].flat().includes('2 active · 1 completed')))
-  assert.equal(
-    nodes(tree).find((node) => 'open' in (node.props ?? {}) && node.props.children !== undefined).props.open,
-    false,
-  )
-  header.props.onPress()
-  tree = draw()
-  assert.equal(nodes(tree).find((node) => node.props?.accessibilityState).props.accessibilityState.expanded, true)
+  const group = draw()
+  assert.equal(group.type, 'TranscriptRow')
+  assert.equal(group.props.startsOpen, false)
+  assert.equal(group.props.note, '2 active · 1 completed')
+  assert.equal(group.props.ongoing, true)
+  const tree = group.props.children
   // A finished agent's row reads the first line of its report and how long it ran, without a Sub-agent badge.
   const finished = nodes(tree).find((node) => node.props?.helper?.name === 'Find the bug')
   const row = card.render(() => finished.type(finished.props))
@@ -9026,6 +9022,40 @@ test('several agents in the transcript start as one closed line, and a finished 
     'Find the bug, Completed, Found it: a stale cache., Opus 5.5 · High, 49s',
   )
   card.dispose()
+})
+
+test('a transcript row opens in place, keeps that choice when the list reuses it, and always shows its line', () => {
+  const hooks = hookHarness()
+  const { TranscriptRow } = load('components/TranscriptRow.tsx', 'ios', {
+    react: hooks.react,
+    './Motion': { Collapse: 'Collapse', Disclosure: 'Disclosure' },
+    './TranscriptCard': { cardTone: (tone) => tone },
+    './ui': { T: 'T', tap() {} },
+  })
+  const props = {
+    label: 'Fix it, Failed',
+    title: 'Fix it',
+    state: { text: 'Failed', tone: 'bad' },
+    line: { text: 'The disk is full.', tone: 'bad' },
+    children: 'the report',
+  }
+  const draw = (more) => hooks.render(() => TranscriptRow({ ...props, ...more }))
+  const row = (tree) => nodes(tree).find((node) => node.props?.accessibilityLabel === 'Fix it, Failed')
+  const open = (tree) => row(tree).props.accessibilityState.expanded
+  const first = draw({ memoryKey: 'row-one' })
+  assert.equal(open(first), false)
+  assert.ok(nodes(first).some((node) => node.props?.children === 'The disk is full.'))
+  row(first).props.onPress()
+  assert.equal(open(draw({ memoryKey: 'row-one' })), true)
+  assert.equal(open(draw({ memoryKey: 'row-two' })), false)
+  assert.equal(open(draw({ memoryKey: 'row-one' })), true)
+  // With nothing folded a press does what the row is for, and the row says it neither opens nor closes.
+  let pressed = 0
+  const plain = draw({ children: undefined, onPress: () => pressed++ })
+  row(plain).props.onPress()
+  assert.equal(pressed, 1)
+  assert.equal(row(plain).props.accessibilityState, undefined)
+  hooks.dispose()
 })
 
 test('an activity sheet closes by itself once its last item is gone, such as a cleared goal', () => {

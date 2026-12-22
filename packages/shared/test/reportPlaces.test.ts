@@ -25,7 +25,10 @@ const question = (taskId: string): AgentEvent => ({
   taskId,
   title: taskId,
   sessionId: 's',
-  request: { requestId: 'q', questions: [{ header: 'Which', question: 'Which one?', options: [], multiSelect: false }] },
+  request: {
+    requestId: 'q',
+    questions: [{ header: 'Which', question: 'Which one?', options: [], multiSelect: false }],
+  },
   open: true,
 })
 const place = (events: AgentEvent[]) => placeReports(events.flatMap((event) => reportEntry(event, event) ?? []))
