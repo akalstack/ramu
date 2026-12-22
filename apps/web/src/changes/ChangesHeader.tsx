@@ -103,7 +103,7 @@ export function ChangesHeader({
     </Button>
   )
   return (
-    <div className="changes-header flex flex-none flex-nowrap items-center gap-1.5 overflow-hidden px-2 py-1.5 [border-bottom:1px_solid_var(--line)]">
+    <div className="changes-header flex flex-none flex-nowrap items-center gap-1.5 overflow-hidden px-2 py-1.5">
       {repoPicker}
       <Menu
         label={t('Changes shown')}
