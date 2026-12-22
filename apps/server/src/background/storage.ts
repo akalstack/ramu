@@ -28,6 +28,7 @@ import { checkpointCommit, snapshotTree } from '../workspace/checkpointRefs'
 import { git } from '../workspace/git'
 import * as gitCli from '../workspace/git'
 import { folderBytes } from './threadCleanup'
+import type { Claim } from '../workspace/ownership'
 import { finishRemovals, removeWorktree } from '../workspace/worktreeRemoval'
 
 const run = promisify(execFile)
@@ -78,6 +79,10 @@ export interface StorageHost {
   threads(): StorageThread[]
   /** Removes the thread's worktrees and keeps the thread; `force` removes them with changes, already kept in Git. */
   releaseWorktrees(taskId: string, force: boolean): Promise<boolean>
+  /** Whose a worktree is. Other copies of Ramu can share the worktree folders. */
+  worktreeClaim(cwd: string): Promise<Claim>
+  /** Whose a scratchpad folder is, by its name. */
+  scratchpadClaim(name: string): Claim
   emptyTrash(): Promise<void>
   limits(): ReclaimLimits
   /** Attachments a thread that is not finished, or is pinned, kept or working, still shows. */
@@ -249,6 +254,11 @@ export class StorageService {
     return this.host.worktreeRoots?.() ?? [this.host.worktreesRoot]
   }
 
+  /** Another copy of Ramu made one of these, as happens when two copies were given the same records. */
+  private async foreign(cwds: string[]): Promise<boolean> {
+    return (await Promise.all(cwds.map((cwd) => this.host.worktreeClaim(cwd)))).includes('other')
+  }
+
   private roots(): string[] {
     return [
       ...this.worktreeRoots(),
@@ -391,6 +401,7 @@ export class StorageService {
               ? 'landed'
               : 'active'
       const path = commonFolder(cwds)
+      const foreign = await this.foreign(cwds)
       const base = {
         taskId: thread.taskId,
         projectId: thread.projectId,
@@ -407,7 +418,7 @@ export class StorageService {
         path,
         bytes: measured.total,
         work: worst(works),
-        removable: state !== 'active' && !thread.shared && !thread.busy,
+        removable: state !== 'active' && !thread.shared && !thread.busy && !foreign,
         undo: worst(works) === 'saved' ? 'on-remote' : 'kept-in-git',
       })
       add('worktree', measured.total - measured.caches.reduce((sum, cache) => sum + cache.bytes, 0))
@@ -419,7 +430,7 @@ export class StorageService {
           label: `${thread.title} · ${relative(path, cache.path)}`,
           path: cache.path,
           bytes: cache.bytes,
-          removable: true,
+          removable: !foreign,
           undo: 'rebuilt',
         })
         add('build-cache', cache.bytes)
@@ -432,6 +443,8 @@ export class StorageService {
       for (const cwd of await worktreeFolders(root)) leftoverFolders.push({ cwd, root })
     for (const { cwd, root } of leftoverFolders) {
       if (known.has(resolve(cwd))) continue
+      // A folder with no thread here may be another copy's thread at work.
+      const owned = (await this.host.worktreeClaim(cwd)) === 'mine'
       const measured = await this.measureWorktrees([cwd])
       const work = await workOf(cwd)
       const repo = await git(cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir']).catch(() => '')
@@ -444,7 +457,7 @@ export class StorageService {
         bytes: measured.total,
         thread: 'none',
         work,
-        removable: !!repo.trim(),
+        removable: owned && !!repo.trim(),
         undo: work === 'saved' ? 'on-remote' : 'kept-in-git',
       })
       add('worktree', measured.total - measured.caches.reduce((sum, cache) => sum + cache.bytes, 0))
@@ -456,7 +469,7 @@ export class StorageService {
           path: cache.path,
           bytes: cache.bytes,
           thread: 'none',
-          removable: true,
+          removable: owned,
           undo: 'rebuilt',
         })
         add('build-cache', cache.bytes)
@@ -607,7 +620,7 @@ export class StorageService {
 
   /**
    * Each thread's scratchpad, counted with Ramu's other caches; one with a thread that is open stays, and one whose
-   * thread is gone can always go. Returns what they hold together.
+   * thread this copy deleted can always go. One Ramu cannot tell is its own stays. Returns what they hold together.
    */
   private async readScratchpads(items: StorageItem[], add: (category: StorageCategory, bytes: number) => void) {
     const root = this.host.scratchpadRoot
@@ -623,14 +636,16 @@ export class StorageService {
       const path = join(root, name)
       const bytes = measured.get(path) ?? 0
       const thread = threads.get(name)
+      const claim = this.host.scratchpadClaim(name)
+      const owned = claim === 'mine' || (claim === 'unknown' && !!thread)
       // An empty folder of an open thread is just where its agent was told to write.
-      if (!bytes && thread) continue
+      if (!bytes && (thread || !owned)) continue
       total += bytes
       add('caches', bytes)
       items.push({
         id: `scratchpad:${name}`,
         category: 'caches',
-        label: thread?.title ?? 'Scratchpad of a deleted thread',
+        label: thread?.title ?? (owned ? 'Scratchpad of a deleted thread' : 'Scratchpad Ramu cannot tell is its own'),
         path,
         bytes,
         ...(thread
@@ -644,7 +659,7 @@ export class StorageService {
               ...(thread.held || this.now() - thread.lastActiveAt < SCRATCHPAD_KEEP_MS ? { held: true } : {}),
             }
           : { thread: 'none' as const }),
-        removable: !thread || (thread.state !== 'active' && !thread.busy),
+        removable: owned && (!thread || (thread.state !== 'active' && !thread.busy)),
         undo: 'none',
       })
     }
@@ -785,6 +800,8 @@ export class StorageService {
         if (thread && !thread.archived && !thread.done && item.thread !== 'landed')
           return 'skip:Its thread is still open.'
         const cwds = thread ? thread.worktrees.map((tree) => tree.cwd).filter((cwd) => existsSync(cwd)) : [item.path]
+        if (thread ? await this.foreign(cwds) : (await this.host.worktreeClaim(item.path)) !== 'mine')
+          return 'skip:Another copy of Ramu may be using it.'
         const work = worst(await Promise.all(cwds.map(workOf)))
         if (work !== 'saved' && !confirmed) return 'skip:It has work that is not pushed; confirm to remove it.'
         if (work === 'unknown') return 'skip:Git cannot read it, so Ramu leaves it.'
@@ -812,6 +829,9 @@ export class StorageService {
           () => false,
         )
         if (!ignored) return 'skip:Git no longer ignores it.'
+        const claim = await this.host.worktreeClaim(top)
+        if (claim === 'other' || (item.thread === 'none' && claim !== 'mine'))
+          return 'skip:Another copy of Ramu may be using it.'
         await rm(item.path, { recursive: true, force: true })
         return null
       }
@@ -828,6 +848,8 @@ export class StorageService {
         if (thread?.state === 'active') return 'skip:Its thread is still open.'
         if (thread && this.now() - thread.lastActiveAt < SCRATCHPAD_KEEP_MS && !confirmed)
           return 'skip:Its thread finished less than a week ago; confirm to remove its scratchpad.'
+        const claim = this.host.scratchpadClaim(taskId)
+        if (claim === 'other' || (!thread && claim !== 'mine')) return 'skip:Another copy of Ramu may be using it.'
         if (this.host.scratchpadInUse?.(taskId)) return 'skip:A command still runs from it.'
         if (!this.host.removeScratchpad) return 'skip:Ramu does not remove this from here.'
         await this.host.removeScratchpad(taskId)

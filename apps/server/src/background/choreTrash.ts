@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { constants, existsSync } from 'node:fs'
-import { access, cp, lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
+import { access, cp, lstat, mkdir, readFile, readdir, rename, rm, rmdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join, parse, resolve } from 'node:path'
 import { z } from 'zod'
@@ -250,15 +250,14 @@ export class ChoreTrash {
       await rm((JSON.parse(row.value) as StepRecord).dir, { recursive: true, force: true })
       this.db.prepare('DELETE FROM app_state WHERE key = ?').run(row.key)
     }
-    // Date folders whose records are gone, such as after the profile was reset, are still the person's disk space.
+    // Only empty folders go without a record: one holding files may be another copy's trash in a shared folder.
     const dates = await readdir(this.root).catch(() => [])
     for (const name of dates) {
-      const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(name)
-      if (!match) continue
-      const end = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + 1).getTime()
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(name)) continue
       const path = join(this.root, name)
-      if (end <= cutoff || !(await readdir(path).catch(() => ['?'])).length)
-        await rm(path, { recursive: true, force: true })
+      // rmdir refuses a folder with anything in it.
+      for (const step of await readdir(path).catch(() => [])) await rmdir(join(path, step)).catch(() => {})
+      await rmdir(path).catch(() => {})
     }
   }
 

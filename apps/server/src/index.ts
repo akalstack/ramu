@@ -770,7 +770,7 @@ const db = (() => {
 const root = process.env.RAMU_WORKTREES ?? join(homedir(), '.ramu', 'worktrees')
 mkdirSync(root, { recursive: true })
 // A folder the person chose holds every worktree; by default a project on another volume gets them on that volume.
-const workspace = new Workspace(db, root, !process.env.RAMU_WORKTREES)
+const workspace = new Workspace(db, root, !process.env.RAMU_WORKTREES, userData)
 // Read once the workspace that keeps it exists; earlier, its state is not there to read.
 void sealKeys.secret().catch((error: unknown) => console.error(`The sealing key could not be read: ${String(error)}`))
 // Finished threads whose turn was still running when they were marked done or archived left their empty folder.
@@ -1729,6 +1729,8 @@ const storage = new StorageService({
     })
   },
   releaseWorktrees: releaseThreadWorktrees,
+  worktreeClaim: (cwd) => workspace.worktreeClaim(cwd),
+  scratchpadClaim: (name) => workspace.scratchpadClaim(name),
   scratchpadRoot: workspace.scratchpads.root,
   scratchpadThreads: () => {
     const projects = new Map(workspace.listProjects().map((project) => [project.id, project.name]))
@@ -2476,6 +2478,8 @@ const ruleFiles = new RuleFiles({
         workspace.listRepositories(project.id).map((repo) => ({ projectId: project.id, root: repo.root })),
       ),
   claudeHome: claudeConfigHome,
+  written: () => workspace.getAppState<string[]>('rule-files-written', []),
+  wrote: (ids) => workspace.setAppState('rule-files-written', ids),
   identityOf: (projectId) => identities.forProject(projectId)?.id ?? null,
 })
 rules.identityOf = (projectId) =>

@@ -34,8 +34,15 @@ beforeEach(() => {
     { projectId: 'p1', root: repoA },
     { projectId: 'p1', root: repoB },
   ]
+  let written: string[] = []
   files = new RuleFiles(
-    { rules: () => rules.list(), repositories: () => repositories, claudeHome: () => claudeHome },
+    {
+      rules: () => rules.list(),
+      repositories: () => repositories,
+      claudeHome: () => claudeHome,
+      written: () => written,
+      wrote: (ids) => (written = ids),
+    },
     dir,
   )
 })
@@ -156,4 +163,37 @@ it('reports a repository it cannot write and a rules folder that links outside i
   expect(status!.targets[0]!.problem).toMatch(/outside/)
   expect(readdirSync(outside)).toEqual([])
   expect(files.status()).toEqual([status])
+})
+
+it('leaves the rules files another copy of Ramu wrote, and will not write over one', () => {
+  const rule = rules.save(input())
+  files.sync()
+  const path = join(repoA, '.claude', 'rules', readdirSync(join(repoA, '.claude', 'rules'))[0]!)
+  const theirs = readFileSync(path, 'utf8')
+  const other = new RuleFiles(
+    {
+      rules: () => [],
+      repositories: () => repositories,
+      claudeHome: () => claudeHome,
+      written: () => [],
+      wrote: () => {},
+    },
+    dir,
+  )
+  other.sync()
+  expect(readFileSync(path, 'utf8')).toBe(theirs)
+
+  const sameName = new RuleFiles(
+    {
+      rules: () => [{ ...rule, id: 'another-rule', body: 'Theirs.' }],
+      repositories: () => repositories,
+      claudeHome: () => claudeHome,
+      written: () => [],
+      wrote: () => {},
+    },
+    dir,
+  )
+  const [status] = sameName.sync()
+  expect(status!.targets[0]!.problem).toContain('this copy of Ramu did not write it')
+  expect(readFileSync(path, 'utf8')).toBe(theirs)
 })

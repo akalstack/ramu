@@ -36,7 +36,8 @@ import { homedir } from 'node:os'
 import type { Db } from '../db'
 import type { SettingsStore } from '../settings/settingsStore'
 import { loadProjectConfig } from './projectConfig'
-import { removeWorktree } from './worktreeRemoval'
+import { claimOf, ownerName, writeOwner, type Claim } from './ownership'
+import { adminDir, removeWorktree } from './worktreeRemoval'
 import { WorktreeRoots } from './worktreeRoots'
 import * as gitCli from './git'
 import { NO_PROJECT } from '@ramu/shared/types'
@@ -247,6 +248,7 @@ export class Workspace {
   /** Told about each repository a project gains, so threads already working in its folder reach it too. */
   repositoryAdded?: (repo: Repository) => void
   private readonly allocation = new KeyedLock()
+  private readonly owner: string
   /** Where chores and deleted threads with no project put files, so they can be undone. */
   readonly trash: ChoreTrash
   /** Each thread's scratch folder, beside the worktrees and outside every checkout. */
@@ -258,7 +260,10 @@ export class Workspace {
     private readonly worktreesRoot: string,
     /** A project on another volume gets its worktrees on that volume, so dependencies link instead of copying. */
     worktreesByVolume = false,
+    /** This copy's data folder, which names what it makes among other copies sharing `worktreesRoot`. */
+    userData = '',
   ) {
+    this.owner = ownerName(userData)
     this.trash = new ChoreTrash(db)
     this.roots = new WorktreeRoots(worktreesRoot, worktreesByVolume)
     this.scratchpads = new Scratchpads(
@@ -266,7 +271,27 @@ export class Workspace {
       () =>
         this.getAppState<{ scratchpadCapMb?: number }>('app-preferences', {}).scratchpadCapMb ??
         DEFAULT_SCRATCHPAD_CAP_MB,
+      this.owner,
     )
+  }
+
+  /** Whose a scratchpad folder is: by its mark, else by this copy's record of having deleted its thread. */
+  scratchpadClaim(name: string): Claim {
+    const marked = this.scratchpads.claim(name)
+    if (marked !== 'unknown') return marked
+    return this.db.prepare('SELECT 1 FROM deleted_threads WHERE task_id = ?').get(name) ? 'mine' : 'unknown'
+  }
+
+  /** Whose a worktree is: by the mark Git keeps with it, else by this copy having a worktree at that path. */
+  async worktreeClaim(cwd: string): Promise<Claim> {
+    const admin = await adminDir(cwd)
+    const marked = admin ? claimOf(join(admin, 'ramu-owner'), this.owner) : 'unknown'
+    if (marked !== 'unknown') return marked
+    const real = await realpath(cwd).catch(() => cwd)
+    const recorded = this.db
+      .prepare("SELECT 1 FROM bindings WHERE mode = 'worktree' AND setup_state = 'ready' AND cwd IN (?, ?)")
+      .get(cwd, real)
+    return recorded ? 'mine' : 'unknown'
   }
 
   /**
@@ -1500,6 +1525,8 @@ export class Workspace {
             this.setAppState(ownershipKey, oid)
           }
           await gitCli.worktreeAddExistingBranch(repo.root, b.cwd, b.taskBranch!)
+          const admin = await adminDir(b.cwd)
+          if (admin) writeOwner(join(admin, 'ramu-owner'), this.owner)
           if (adopted?.upstream)
             await gitCli
               .git(repo.root, ['branch', `--set-upstream-to=${adopted.upstream}`, '--', b.taskBranch!])

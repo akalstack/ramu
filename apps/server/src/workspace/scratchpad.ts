@@ -10,6 +10,7 @@ import {
   type ScratchpadListing,
 } from '@ramu/shared/workspace/scratchpad'
 import { resolveEntryInRoot, resolveInRoot } from './files'
+import { claimOf, writeOwner, type Claim } from './ownership'
 
 /** Owner only: the agent runs as the host's user, and nobody else on the host reads what it keeps there. */
 const PRIVATE = 0o700
@@ -29,6 +30,8 @@ export class Scratchpads {
     readonly root: string,
     /** The per-thread cap in MB from the person's settings; 0 is none. */
     private readonly capMb: () => number,
+    /** This copy's name, written beside each folder it makes. */
+    private readonly owner = '',
   ) {}
 
   /**
@@ -49,11 +52,22 @@ export class Scratchpads {
   ensure(taskId: string): string {
     mkdirSync(this.root, { recursive: true, mode: PRIVATE })
     const path = this.pathOf(taskId)
-    mkdirSync(path, { recursive: true, mode: PRIVATE })
+    // Only a folder made just now is this copy's to name; one already there may be another copy's.
+    if (mkdirSync(path, { recursive: true, mode: PRIVATE })) writeOwner(this.markOf(taskId), this.owner)
     // mkdir's mode is reduced by the umask and leaves an existing folder as it was.
     chmodSync(this.root, PRIVATE)
     chmodSync(path, PRIVATE)
     return path
+  }
+
+  /** Beside the folder, where emptying the scratchpad cannot take it. */
+  private markOf(taskId: string): string {
+    return `${this.pathOf(taskId)}.owner`
+  }
+
+  /** Who made the folder, by its mark. */
+  claim(taskId: string): Claim {
+    return claimOf(this.markOf(taskId), this.owner)
   }
 
   capBytes(): number {
@@ -114,9 +128,14 @@ export class Scratchpads {
       await rm(join(root, name), { recursive: true, force: true })
   }
 
-  /** Removes the scratchpad with everything in it. Callers make sure nothing runs from it. */
+  /**
+   * Removes the scratchpad with everything in it, unless another copy of Ramu made it. Callers make sure nothing runs
+   * from it, and that it is this copy's to remove.
+   */
   async remove(taskId: string): Promise<void> {
+    if (this.claim(taskId) === 'other') return
     await rm(this.pathOf(taskId), { recursive: true, force: true })
+    await rm(this.markOf(taskId), { force: true })
   }
 
   /**

@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs'
 import { lstat, mkdir, readdir, readFile, realpath, rename, rm, rmdir, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
-import { stopProcess } from '../ramuDaemons'
+import { processAlive, stopProcess } from '../ramuDaemons'
 import { git, unsavedCommits, worktreePaths, worktreeRemove } from './git'
 
 // `git worktree remove` deletes the checkout in place, which takes minutes for a large one. A restart in the middle
@@ -63,7 +63,7 @@ async function rootOf(path: string, roots: readonly string[]) {
 }
 
 /** The folder Git keeps for this linked worktree, or null when `path` is not one. */
-async function adminDir(path: string) {
+export async function adminDir(path: string) {
   const link = await readFile(join(path, '.git'), 'utf8').catch(() => '')
   const dir = /^gitdir: (.+?)\r?\n?$/.exec(link)?.[1]
   return dir ? resolve(path, dir) : null
@@ -132,7 +132,7 @@ export async function removeWorktree(
   if (!discard) await refuseUnsaved(path, admin)
 
   const holding = join(place.root, ASIDE)
-  const aside = join(holding, `${basename(path)}-${randomUUID()}`)
+  const aside = join(holding, `${basename(path)}-pid${process.pid}-${randomUUID()}`)
   busy.add(aside)
   try {
     await mkdir(holding, { recursive: true })
@@ -169,6 +169,12 @@ async function unregister(aside: string) {
   await git(dirname(dirname(admin)), ['worktree', 'remove', '--force', '--', original])
 }
 
+/** Another copy of Ramu, sharing the folder, is still removing this one and may yet put it back. */
+function removingElsewhere(name: string) {
+  const pid = Number(/-pid(\d+)-[0-9a-f-]{36}$/.exec(name)?.[1])
+  return pid > 0 && pid !== process.pid && processAlive(pid)
+}
+
 /** Empty folders older than this are ones no thread is being set up in. */
 const EMPTY_FOR_MS = 60 * 60_000
 
@@ -191,7 +197,7 @@ export async function finishRemovals(roots: readonly string[], now = Date.now())
     if ((await lstat(holding).catch(() => null))?.isDirectory()) {
       for (const name of await readdir(holding)) {
         const aside = join(await realpath(holding), name)
-        if (busy.has(aside)) continue
+        if (busy.has(aside) || removingElsewhere(name)) continue
         await unregister(aside).catch((error: unknown) => console.error('Forgetting a removed worktree:', error))
         deleteLater(aside)
       }

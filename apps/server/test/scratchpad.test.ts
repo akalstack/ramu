@@ -304,6 +304,8 @@ describe('scratchpads in storage', () => {
       attachmentsInUse: async () => new Set(),
       scratchpadRoot: join(dir, 'scratch'),
       scratchpadThreads: () => threads,
+      worktreeClaim: async () => 'mine',
+      scratchpadClaim: (name) => (threads.has(name) ? 'unknown' : 'mine'),
       scratchpadInUse: (taskId) => inUse.has(taskId),
       removeScratchpad: async (taskId) => {
         removed.push(taskId)

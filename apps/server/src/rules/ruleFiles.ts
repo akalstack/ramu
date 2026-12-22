@@ -20,12 +20,17 @@ export interface RuleFilesHost {
   rules(): Rule[]
   repositories(): { projectId: string; root: string }[]
   claudeHome(): string
+  /** Rule ids this copy of Ramu has written files for, kept so it can remove them after the rule is deleted. */
+  written(): readonly string[]
+  wrote(ids: string[]): void
   /** The identity a project acts as, for rules limited to one. */
   identityOf?(projectId: string): string | null
 }
 
 const MANAGED_NAME = /^ramu-[a-z0-9-]+\.md$/
 const MARKER = 'ramu-rule'
+/** Ids remembered, newest last, so years of rules cannot grow the profile without end. */
+const WRITTEN_KEPT = 2000
 
 const slug = (name: string) =>
   name
@@ -101,7 +106,8 @@ const reason = (error: unknown) => (error instanceof Error ? error.message : Str
  * Keeps Claude Code's copies of path rules in step with the saved rules: a project rule as `.claude/rules/ramu-<slug>.md`
  * in each of the project's repositories, a host-wide rule as `ramu-<slug>.md` in Claude's own rules folder. Only files
  * named `ramu-*.md` whose frontmatter carries Ramu's marker are ever rewritten or removed, so the person's own rules files
- * are never touched. The sync is idempotent; a folder it cannot write is reported on the rule, never thrown.
+ * are never touched. Another copy of Ramu writes the same folders, so a file whose rule this copy neither has nor wrote
+ * is left alone too. The sync is idempotent; a folder it cannot write is reported on the rule, never thrown.
  */
 export class RuleFiles {
   private last: RuleFileStatus[] = []
@@ -118,8 +124,10 @@ export class RuleFiles {
 
   /** Writes and removes Ramu's rules files. `alsoClean` names repository roots that just left Ramu, to remove its files there. */
   sync(alsoClean: readonly string[] = []): RuleFileStatus[] {
-    const rules = this.host
-      .rules()
+    const saved = this.host.rules()
+    const written = this.host.written()
+    const known = new Set([...written, ...saved.map((rule) => rule.id)])
+    const rules = saved
       .filter(ruleWritesClaudeFile)
       .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
     const repositories = this.host.repositories()
@@ -165,14 +173,17 @@ export class RuleFiles {
         const wanted = new Map(folder.rules.map((rule) => [names.get(rule.id)!, rule]))
         for (const name of readdirSync(dir)) {
           if (!MANAGED_NAME.test(name) || wanted.has(name)) continue
-          if (managedId(join(dir, name))) rmSync(join(dir, name), { force: true })
+          const id = managedId(join(dir, name))
+          if (id && known.has(id)) rmSync(join(dir, name), { force: true })
         }
         for (const [name, rule] of wanted) {
           const path = join(dir, name)
           try {
             const text = ruleFileText(rule)
-            if (lstatSync(path, { throwIfNoEntry: false }) && managedId(path) === null) {
-              report(rule, name, `${join(display, name)} already exists and Ramu did not write it; rename the rule.`)
+            const there = lstatSync(path, { throwIfNoEntry: false }) ? managedId(path) : undefined
+            if (there === null || (there && !known.has(there))) {
+              const by = there ? 'this copy of Ramu' : 'Ramu'
+              report(rule, name, `${join(display, name)} already exists and ${by} did not write it; rename the rule.`)
               continue
             }
             if (!lstatSync(path, { throwIfNoEntry: false }) || readFileSync(path, 'utf8') !== text)
@@ -186,6 +197,8 @@ export class RuleFiles {
         for (const rule of folder.rules) report(rule, names.get(rule.id)!, reason(error))
       }
     }
+    const added = rules.map((rule) => rule.id).filter((id) => !written.includes(id))
+    if (added.length) this.host.wrote([...written, ...added].slice(-WRITTEN_KEPT))
     this.last = rules.map((rule) => ({ ruleId: rule.id, targets: targets.get(rule.id) ?? [] }))
     return this.last
   }
