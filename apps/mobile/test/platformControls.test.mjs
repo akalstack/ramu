@@ -17809,20 +17809,21 @@ const buttons = (count) =>
     props: {},
   }))
 
-test('the thread bar is see-through only when asked, and otherwise solid', () => {
-  const clear = barParts(barTree({ underlap: true })).options
-  assert.equal(clear.headerTransparent, true)
-  assert.equal(clear.headerStyle.backgroundColor, 'transparent')
-  const solid = barParts(barTree({})).options
-  assert.equal(solid.headerTransparent, false)
-  assert.equal(solid.headerStyle.backgroundColor, 'page')
+test('the thread bar is solid, with no scroll-edge effect over the transcript', () => {
+  const thread = barParts(barTree({ solid: true })).options
+  assert.equal(thread.headerTransparent, false)
+  assert.equal(thread.headerStyle.backgroundColor, 'page')
+  assert.equal(thread.headerShadowVisible, false)
+  assert.equal(thread.scrollEdgeEffects.top, 'hidden')
+  // Other compact bars keep the system's edge.
+  assert.equal(barParts(barTree({})).options.scrollEdgeEffects.top, 'soft')
 })
 
 test('the thread title and its line share the left edge and stay clear of one to three buttons', () => {
   for (const width of [320, 375, 393, 430]) {
     let last = Infinity
     for (const count of [1, 2, 3]) {
-      const { item, column, title, subtitle } = barParts(barTree({ underlap: true, right: buttons(count) }, { width }))
+      const { item, column, title, subtitle } = barParts(barTree({ right: buttons(count) }, { width }))
       // Margins and Back, then at least a 44pt button and its spacing for each trailing one.
       assert.ok(item.props.style.width <= Math.max(48, width - 120 - count * 48), `${width} with ${count}`)
       assert.ok(item.props.style.width < last || item.props.style.width === 48)
@@ -17836,40 +17837,15 @@ test('the thread title and its line share the left edge and stay clear of one to
 })
 
 test('larger text takes one title line and stops growing, so the bar holds both lines', () => {
-  const usual = barParts(barTree({ underlap: true }))
+  const usual = barParts(barTree({}))
   assert.equal(usual.title.props.numberOfLines, 2)
   for (const size of [{ fontScale: 1.35 }, { textSize: 'larger' }, { fontScale: 3 }]) {
-    const { title, subtitle } = barParts(barTree({ underlap: true }, size))
+    const { title, subtitle } = barParts(barTree({}, size))
     assert.equal(title.props.numberOfLines, 1)
     assert.equal(title.props.maxFontSizeMultiplier, 1.2)
     assert.equal(subtitle.props.maxFontSizeMultiplier, 1.2)
   }
   assert.equal(barParts(barTree({}, { textSize: 'larger' })).title.props.style.lineHeight, 19)
-})
-
-test('the transcript keeps a see-through bar clear, and nothing under a solid one', async () => {
-  const bar = async (reduced, props) => {
-    const { useThreadBar } = load('runtime/threadBar.ts', 'ios', {
-      react: { useSyncExternalStore: (_subscribe, read) => read() },
-      'react-native': {
-        AccessibilityInfo: {
-          isReduceTransparencyEnabled: async () => reduced,
-          addEventListener() {},
-        },
-      },
-    })
-    await Promise.resolve()
-    return { ...useThreadBar({ glass: true, inPane: false, headerHeight: 0, safeTop: 59, ...props }) }
-  }
-  assert.deepEqual(await bar(false, {}), { clear: true, inset: 103 })
-  assert.deepEqual(await bar(false, { headerHeight: 113 }), { clear: true, inset: 113 })
-  // Before iOS 26, with Reduce Transparency, and beside the thread list, the bar is solid and takes its own room.
-  for (const [reduced, props] of [
-    [false, { glass: false }],
-    [true, {}],
-    [false, { inPane: true }],
-  ])
-    assert.deepEqual(await bar(reduced, props), { clear: false, inset: 0 })
 })
 
 const rerunOf = (part) => ({ id: 'r', url: '', state: 'done', note: { text: '' }, ...part })

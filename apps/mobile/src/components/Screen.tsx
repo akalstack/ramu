@@ -500,7 +500,7 @@ export function Header({
   scrolled,
   search = false,
   onTitlePress,
-  underlap = false,
+  solid = false,
 }: {
   title?: ReactNode
   subtitle?: ReactNode
@@ -520,11 +520,8 @@ export function Header({
   search?: boolean
   /** What tapping the title opens, such as a thread's details; otherwise a long title is shown whole. */
   onTitlePress?: () => void
-  /**
-   * A compact iOS bar with a leading title that is see-through, so the screen's content passes under UIKit's scroll
-   * edge effect; the screen insets its own content.
-   */
-  underlap?: boolean
+  /** A compact iOS bar with a leading title that ends at a plain edge: no scroll-edge effect over the content. */
+  solid?: boolean
 }) {
   const say = useSay()
   const router = useRouter()
@@ -638,29 +635,28 @@ export function Header({
     const textScale = TEXT_SCALE[textSize] ?? 1
     // Two title lines and the line under them only fit the bar at the usual text size.
     const titleLines = subtitle && (fontScale ?? 1) * textScale > 1.05 ? 1 : 2
-    const barColor = underlap ? 'transparent' : headerSurface
     return (
       <>
         <Stack.Screen
           options={{
             headerShown: true,
-            headerTransparent: underlap,
+            headerTransparent: false,
             // The tab stacks start their first screen with a large title (`tabRootHeaderOptions`); a compact bar turns it off.
             headerLargeTitle: false,
             // UIKit's own Back stays, so holding it lists the earlier screens; the title it shows there is this one.
             title: label,
             headerBackVisible: back && !modal,
             headerBackButtonDisplayMode: 'minimal',
-            headerStyle: { backgroundColor: barColor },
-            scrollEdgeEffects: scrollEdges,
+            headerStyle: { backgroundColor: headerSurface },
+            scrollEdgeEffects: solid ? noScrollEdges : scrollEdges,
             headerTintColor: c.text,
             headerShadowVisible: false,
           }}
         />
         <Stack.Header
-          transparent={underlap}
-          style={{ backgroundColor: barColor, color: c.text, shadowColor: 'transparent' }}
-          largeStyle={{ backgroundColor: barColor, shadowColor: 'transparent' }}
+          transparent={false}
+          style={{ backgroundColor: headerSurface, color: c.text, shadowColor: 'transparent' }}
+          largeStyle={{ backgroundColor: headerSurface, shadowColor: 'transparent' }}
         />
         {/* The title is drawn as the leading item below; an empty title view keeps UIKit from centering it again. */}
         <Stack.Title asChild>

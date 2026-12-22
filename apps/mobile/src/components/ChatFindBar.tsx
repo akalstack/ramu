@@ -22,8 +22,8 @@ export function ChatFindBar({
   onClose,
 }: {
   /**
-   * Where the bar sits in the transcript it searches, measured from the transcript's own top. That top is under the
-   * thread's header when the header is see-through, so it includes what the header covers, and nothing otherwise.
+   * Where the bar sits in the transcript it searches, measured from the transcript's own top, which starts below the
+   * thread's header: never from the screen's edge, which counted the header twice.
    */
   top: number
   rows: readonly (TranscriptItem | { kind: string; id: string })[]
