@@ -55,6 +55,8 @@ const service = (now?: () => number) => {
       threads = threads.filter((item) => item.taskId !== taskId)
       return true
     },
+    worktreeClaim: async () => 'mine',
+    scratchpadClaim: () => 'unknown',
     emptyTrash: async () => {
       emptied++
       rmSync(trash, { recursive: true, force: true })

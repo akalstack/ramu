@@ -1,6 +1,6 @@
 # Running a development build beside the installed Ramu
 
-You can run `pnpm dev`, a built checkout, test runs and screenshot scripts on the same computer as the Ramu you use every day. Each copy needs its own profile. The installed Ramu stops stray copies that share its profile, and Settings names any program holding its port.
+You can run `pnpm dev`, a built checkout, test runs and screenshot scripts on the same computer as the Ramu you use every day. Each copy needs its own profile. `pnpm dev` also keeps worktrees and scratchpads in `~/.ramu/dev` unless `RAMU_WORKTREES` names another folder; other copies share `~/.ramu` unless you set it, except that a fake-agent or headless run, or one whose profile is in a temporary folder, keeps them inside its profile. A copy never removes what another one made there. The installed Ramu stops stray copies that share its profile, and Settings names any program holding its port.
 
 ## One service per profile
 

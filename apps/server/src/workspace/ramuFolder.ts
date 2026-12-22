@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, realpathSync, renameSync, rmdirSync, statSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { NO_PROJECT } from '@ramu/shared/types'
 import type { Db } from '../db'
@@ -21,6 +21,31 @@ export function profileRamuFolder(userData: string, installed: string, env: Node
   if (env.RAMU_FOLDER) return null
   const sandbox = env.RAMU_FAKE_AGENT === '1' || env.RAMU_E2E_HEADLESS === '1'
   return sandbox || resolve(userData) !== resolve(installed) ? join(userData, 'Ramu') : null
+}
+
+const resolved = (path: string) => {
+  try {
+    return realpathSync(path)
+  } catch {
+    return resolve(path)
+  }
+}
+
+/**
+ * The worktrees folder a throwaway profile keeps inside itself, with its scratchpads beside it, or null to use
+ * `RAMU_WORKTREES` or the shared `~/.ramu`. A test, screenshot or smoke run (fake agent, headless, or a profile in a
+ * temporary folder) must not work in the person's folders even when the script that started it forgot to say so.
+ */
+export function profileWorktreesRoot(userData: string, env: NodeJS.ProcessEnv): string | null {
+  if (env.RAMU_WORKTREES) return null
+  // Both as written and with links followed: macOS's temporary folder is reached through `/var` and `/private/var`.
+  const profiles = [resolve(userData), resolved(userData)]
+  const temps = [tmpdir(), '/tmp'].flatMap((temp) => [resolve(temp), resolved(temp)])
+  const throwaway =
+    env.RAMU_FAKE_AGENT === '1' ||
+    env.RAMU_E2E_HEADLESS === '1' ||
+    profiles.some((profile) => temps.some((temp) => profile.startsWith(`${temp}${sep}`)))
+  return throwaway ? join(userData, 'worktrees') : null
 }
 
 /**
