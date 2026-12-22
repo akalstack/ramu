@@ -130,10 +130,11 @@ const SETTINGS_DOMAINS = new Set([
 const READ = /\.(status|get|list|snapshot|catalog)$/
 
 /**
- * Managing this host's devices from another device: list them, rename or remove one, remove the others, connect a new
- * one and answer a nearby device's request. A full-access device needs the settings permission for each, even to list,
- * since a device with a terminal there could do the same with `ramu pair` and `ramu devices`. Every other `network.*`
- * call (how the host is reached, permissions, linked hosts) stays with the host.
+ * Managing this host's devices and linked hosts from another device: list them, rename or remove one, remove the
+ * others, connect a new one, answer a nearby device's request, and manage which hosts' agents work with this host. A
+ * full-access device needs the settings permission for each, even to list, since a device with a terminal there could
+ * do the same with `ramu pair`, `ramu devices` and `ramu hosts`. Every other `network.*` call (how the host is reached,
+ * device permissions and expiry, the most access a linked host's threads get) stays with the host.
  */
 export const DEVICE_MANAGEMENT_METHODS: ReadonlySet<string> = new Set([
   'network.status',
@@ -145,6 +146,11 @@ export const DEVICE_MANAGEMENT_METHODS: ReadonlySet<string> = new Set([
   'network.cancelOffer',
   'network.approveRequest',
   'network.denyRequest',
+  'network.agentHosts',
+  'network.addAgentHost',
+  'network.forgetAgentHost',
+  'network.linkAccountHost',
+  'network.revokeAgentHost',
 ])
 
 /** The permission a call needs from a paired device, or null. Reading status and settings stays open. */

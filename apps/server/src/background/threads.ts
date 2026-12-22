@@ -111,6 +111,7 @@ import { conversationApp, isConversationThread, markInAppChat } from '../workspa
 import { ADVISOR_TOOL_DESCRIPTION, ASK_MODEL_TOOL_DESCRIPTION, advisorBrief } from '../agent/advisor'
 import { remoteThreadId, type RemoteRequest, type RemoteStatus, type RemoteThreads } from './remoteThreads'
 import type { DeviceInfo } from '../remote/devices'
+import { hostDisplayName } from '../remote/hostName'
 import { roomNeeded, type HostResources } from '@ramu/shared/resources'
 import type { SplitPartRequest, ThreadWaiting, WorkSplits } from './workSplits'
 import { ReportGroups, type MemberState } from './reportGroups'
@@ -1675,17 +1676,18 @@ export class ThreadService {
       return null
     })
     if (found) return found
-    const hosts = this.remote?.hosts.list() ?? []
+    const hosts = (this.remote?.hosts.list() ?? []).filter((host) => !host.refused)
     const added = hosts.length ? ` (linked: ${hosts.map((host) => host.name).join(', ')})` : ''
     if (ask && this.remote) {
       const remote = this.remote
+      const fromName = hostDisplayName()
       const declined = `The person chose not to link ${named}. Do not retry.`
       // Only the person can link a host, from their device; the call does not wait for them.
       const asked = await this.askLater(
         ask.sessionId,
         `linking ${named}`,
-        `Agents here cannot start threads on ${named} yet${added}. Link it so they can: ${named} is asked to allow it unless it already does. Outside Full access, every thread they start there asks you first.`,
-        { hostLink: { name: named } },
+        `Agents on ${fromName} cannot start threads on ${named} yet${added}. Link it so they can. Outside Full access, every thread they start there asks you first.`,
+        { hostLink: { name: named, fromName } },
         {
           tool: `linking ${named}`,
           allowed: async () =>
@@ -6656,7 +6658,7 @@ With continue (the default), a thread with no project moves into this project wh
    * there is the agent's call and always asks the person, since the brief leaves this host.
    */
   private async offloadHint(projectName: string): Promise<string> {
-    const hosts = this.remote?.hosts.list() ?? []
+    const hosts = (this.remote?.hosts.list() ?? []).filter((host) => !host.refused)
     if (!hosts.length) return ''
     const wanted = projectName.trim().toLowerCase()
     const answers = await Promise.all(

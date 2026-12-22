@@ -103,6 +103,8 @@ export interface NetworkDevice {
   lifetimeDays?: number | 'never'
   /** What the device runs on, once it described itself. */
   os?: DeviceOs
+  /** Running threads on this host started by this host pairing, when known. */
+  activeThreads?: number
 }
 /** An address this computer has, which another device may reach it on (LAN, VPN, ...). */
 export interface NetworkAddress {
@@ -335,6 +337,12 @@ export interface AgentHostSummary {
   listedId?: string
   /** Its durable id, the one routines name it by; absent until that host has said it. */
   hostId?: string
+  /** Previous names this host went by, so callers matching by an older name still recognise it. */
+  formerNames?: string[]
+  /** The other host turned this link away: its pairing was removed there, so it has to be linked again. */
+  refused?: true
+  /** Running or pending remote threads on this host started from here, when known. */
+  activeThreads?: number
 }
 
 /** What a host is called: the person's choice, or the computer's own name (`systemName`) when `custom` is false. */

@@ -49,6 +49,7 @@ export const HOST_PUSH_CHANNELS = [
   'permission:requests',
   'pairBack:invites',
   'devices:changed',
+  'agentHosts:changed',
   'background:connection',
 ] as const satisfies readonly (keyof PushEvents)[]
 export type HostPushChannel = (typeof HOST_PUSH_CHANNELS)[number]
@@ -109,6 +110,7 @@ const NULL_PAYLOADS = new Set<string>([
   'autonomy:changed',
   'identities:changed',
   'account:changed',
+  'agentHosts:changed',
 ] satisfies { [K in keyof PushEvents]: PushEvents[K] extends null ? K : never }[keyof PushEvents][])
 
 /** Fields a client reads straight away on the busiest channels, with their type. */

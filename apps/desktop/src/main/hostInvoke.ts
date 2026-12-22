@@ -96,6 +96,16 @@ export const isHostInvokeAllowed = (method: unknown): method is string =>
     'providers.accountEmails',
     // What that host calls itself, for Hosts and phones.
     'host.name',
+    // Reading and managing linked hosts on a connected host (the remote host enforces full access + settings).
+    'network.status',
+    'network.pair',
+    'network.cancelOffer',
+    'network.agentHosts',
+    'network.addAgentHost',
+    'network.forgetAgentHost',
+    'network.linkAccountHost',
+    'network.revokeAgentHost',
+    'network.revoke',
     // Keeping that host current: its own Ramu release and its provider CLIs.
     'updates.status',
     'updates.check',

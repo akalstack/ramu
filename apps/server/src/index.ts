@@ -2936,8 +2936,12 @@ agents.setupOmissions = (session, settings) => {
 // Agent-started threads go through the same methods a person's client calls, with the host's own authority. The
 // dispatcher is read only when a thread starts, after it exists.
 // Signed in to the Ramu account, an agent naming a host listed there links it through the account, if that host allows.
-const agentHosts = new AgentHostService(workspace, undefined, account, (listedId, code) =>
-  send('network:linking', { listedId, code }),
+const agentHosts = new AgentHostService(
+  workspace,
+  undefined,
+  account,
+  (listedId, code) => send('network:linking', { listedId, code }),
+  () => send('agentHosts:changed', null),
 )
 toolDelivery.changed = startToolDelivery({ workspace, connectors, getMcpConnector, learning }, agentHosts, () =>
   send('toolSync:changed', null),
@@ -3654,8 +3658,6 @@ async function performInvoke(
   } else if (method === 'device.agentPairing') {
     if (!device) throw new Error('This computer’s agents are already here.')
     value = { code: devices.agentPairingCode(device.id) }
-    // The earlier agent pairing it replaced must not keep an open connection.
-    dropRevoked()
   } else if (method === 'device.rename') {
     // A paired device names itself as this host lists it; this computer has its own name instead.
     if (!device) throw new Error('Rename this host under Settings → Hosts and phones.')
@@ -3806,9 +3808,9 @@ async function performInvoke(
       value = threads.statusForHost(device, z.string().max(100).nullish().parse(args?.[0]))
     // A linked host's thread, kept so this host can continue it if that host goes offline.
     else if (method === 'hostThreads.checkpoint') value = await threadCheckpoints.receive(device, args?.[0])
-    // The host's name rides along, so a host that starts threads here calls it what it calls itself.
+    // The host's name and durable id ride along, so a host that starts threads here calls it what it calls itself.
     else if (method === 'hostThreads.projects')
-      value = { ...threads.projectsForHost(device), hostName: hostNames.display(), room: admission.spare() }
+      value = { ...threads.projectsForHost(device), hostName: hostNames.display(), hostId, room: admission.spare() }
     else if (method === 'hostThreads.models')
       value = await threads.modelsForHost(device, z.string().max(80).nullish().parse(args?.[0]))
     // What the host is using, with only the threads that host started here named.
@@ -4792,7 +4794,32 @@ function stopRemote() {
     old.closeAllConnections()
   }
 }
+/** Counts active threads started on this host by each incoming host pairing device id. */
+function incomingHostActiveThreads(): Map<string, number> {
+  const rows = db
+    .prepare(
+      `SELECT tl.source_device AS deviceId, COUNT(DISTINCT tl.target_task_id) AS count
+       FROM thread_links tl
+       JOIN agent_sessions s ON s.task_id = tl.target_task_id
+       WHERE tl.source_device IS NOT NULL AND s.state IN ('starting', 'running', 'needs-input')
+       GROUP BY tl.source_device`,
+    )
+    .all() as { deviceId: string; count: number }[]
+  return new Map(rows.map((row) => [row.deviceId, row.count]))
+}
+function agentHostsList() {
+  return agentHosts.list().map((host) => {
+    const activeThreads = remoteThreads.activeForHost(host.id)
+    return activeThreads ? { ...host, activeThreads } : host
+  })
+}
 function networkStatus() {
+  const activeByDevice = incomingHostActiveThreads()
+  const panel = devices.panel().map((device) => {
+    const count =
+      (activeByDevice.get(device.id) ?? 0) + (device.agentHost ? (activeByDevice.get(device.agentHost.id) ?? 0) : 0)
+    return count ? { ...device, activeThreads: count } : device
+  })
   return {
     enabled: network.enabled,
     listening: Boolean(remote?.listening),
@@ -4809,7 +4836,7 @@ function networkStatus() {
     error: remoteError,
     errorHolder: remoteHolder,
     addresses: localAddresses(),
-    devices: devices.panel(),
+    devices: panel,
     deviceLifetime: devices.lifetime(),
     offers: devices.offers(),
     requests: pairingRequests.list(),
@@ -4827,6 +4854,20 @@ const deviceChanges = new DeviceChanges(join(userData, 'device-changes.json'), (
   const message = `data: ${JSON.stringify({ channel: 'devices:changed', payload: change })}\n\n`
   for (const client of hostClients) if (!client.destroyed) writeEvent(client, message)
 })
+devices.agentsPaired = () => {
+  // The earlier agent pairing it replaced must not keep an open connection.
+  dropRevoked()
+  send('agentHosts:changed', null)
+}
+/** Ends what lets another host's agents start threads here, and what they asked for. */
+function revokeIncoming(deviceId: string) {
+  devices.stopAgentHost(deviceId)
+  dropRevoked()
+  permissionRequests.clear(deviceId, 'agents')
+  send('device:permissions', {})
+  send('agentHosts:changed', null)
+  return networkStatus()
+}
 const deviceManagement = new RemoteDeviceManagement({
   devices,
   status: networkStatus,
@@ -4846,8 +4887,25 @@ const deviceManagement = new RemoteDeviceManagement({
   removed: (ids) => {
     for (const id of ids) pairBackInvites.forget(id)
     dropRevoked()
+    send('agentHosts:changed', null)
   },
   changes: deviceChanges,
+  agentHosts: {
+    list: () => agentHostsList(),
+    add: async (address, code, name) => {
+      await agentHosts.add(address, code, name)
+      return agentHostsList()
+    },
+    forget: async (id) => {
+      await agentHosts.forget(id)
+      return agentHostsList()
+    },
+    linkAccount: async (listedId) => {
+      await agentHosts.addViaAccount(listedId)
+      return agentHostsList()
+    },
+    revokeIncoming,
+  },
 })
 async function networkMethod(method: string, args: unknown[]) {
   if (method === 'network.status') {
@@ -4873,23 +4931,27 @@ async function networkMethod(method: string, args: unknown[]) {
     const [deviceId, access] = args
     if (typeof deviceId !== 'string' || !isHostAccess(access)) throw new Error('Invalid access')
     devices.setMaxAccess(deviceId, access)
+    send('agentHosts:changed', null)
     return networkStatus()
   }
-  if (method === 'network.agentHosts') return agentHosts.list()
+  if (method === 'network.agentHosts') return agentHostsList()
   if (method === 'network.addAgentHost') {
     const [address, code, name] = z
       .tuple([z.string().min(1).max(500), z.string().min(1).max(40), z.string().max(80).optional()])
       .parse(args)
     await agentHosts.add(address, code, name)
-    return agentHosts.list()
+    return agentHostsList()
   }
   if (method === 'network.linkAccountHost') {
     await agentHosts.addViaAccount(z.uuid().parse(args[0]))
-    return agentHosts.list()
+    return agentHostsList()
   }
   if (method === 'network.forgetAgentHost') {
     await agentHosts.forget(z.string().max(100).parse(args[0]))
-    return agentHosts.list()
+    return agentHostsList()
+  }
+  if (method === 'network.revokeAgentHost') {
+    return revokeIncoming(z.string().min(1).max(100).parse(args[0]))
   }
   if (method === 'network.setDevicePermission') {
     const [deviceId, permission, setting] = z
@@ -4898,6 +4960,7 @@ async function networkMethod(method: string, args: unknown[]) {
     devices.setState(deviceId, permission, setting)
     permissionRequests.clear(deviceId, permission)
     send('device:permissions', {})
+    if (permission === 'agents') send('agentHosts:changed', null)
     return networkStatus()
   }
   if (method === 'network.decidePermission') {
@@ -4909,6 +4972,7 @@ async function networkMethod(method: string, args: unknown[]) {
       if (request.permission === 'agents') devices.agentsSwitchedOff(request.deviceId)
     } else devices.setPermission(request.deviceId, request.permission, grantFor(answer))
     send('device:permissions', {})
+    if (request.permission === 'agents') send('agentHosts:changed', null)
     return networkStatus()
   }
   if (method === 'network.setDefaultPermissions') {

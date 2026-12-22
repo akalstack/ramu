@@ -204,6 +204,8 @@ export class DeviceStore {
   lastProofRefusal: ProofRefusal | null = null
   /** Told of every device that joins, however it did, so the person here hears of it. */
   joined?: (device: DeviceInfo) => void
+  /** A paired computer's agents paired, replacing any earlier pairing of theirs. */
+  agentsPaired?: () => void
 
   /** Checks the proof a bound token needs. A token with no key needs none. */
   private proves(record: DeviceRecord, key: string | undefined, token: string, proof: TokenProof, now: number) {
@@ -396,8 +398,9 @@ export class DeviceStore {
   }
 
   /**
-   * A short-lived code for this device's computer to pair its agents. Replaces any earlier agent pairing of the device,
-   * so turning agents off and on leaves one. The caller has already checked the Agents permission.
+   * A short-lived code for this device's computer to pair its agents. Redeeming it replaces any earlier agent pairing of
+   * the device, so turning agents off and on leaves one; until then the earlier one keeps working, since a code that is
+   * never used must not end a link. The caller has already checked the Agents permission.
    */
   agentPairingCode(id: string, now = Date.now()): string {
     const file = this.read()
@@ -408,7 +411,6 @@ export class DeviceStore {
       throw new Error('A phone or tablet has no agents to pair. Pair the computer they run on.')
     this.write({
       ...file,
-      devices: file.devices.filter((entry) => entry.agentsOf !== id),
       pending: file.pending.filter((offer) => offer.agentsOf !== id),
     })
     const { code, offerId } = this.createCode(now)
@@ -721,13 +723,14 @@ export class DeviceStore {
     }
     this.write({
       ...file,
-      devices: [...file.devices, record],
+      devices: [...file.devices.filter((entry) => !match.agentsOf || entry.agentsOf !== match.agentsOf), record],
       pending: live.filter((p) => p !== match),
       settled: this.settle(file, [match], 'redeemed', now, record.id),
     })
     const paired = strip(record)
     // The agents of a computer already paired here are not someone new.
     if (!match.agentsOf) this.joined?.(paired)
+    else this.agentsPaired?.()
     return paired
   }
 
@@ -872,6 +875,17 @@ export class DeviceStore {
         const agents = all.find((entry) => follows.get(entry.id) === device.id)
         return agents ? { ...device, agentHost: { id: agents.id, maxAccess: agents.maxAccess ?? 'edits' } } : device
       })
+  }
+
+  /**
+   * Stops another host's agents here. A host added with a code is removed. A paired computer stays paired: its Agents
+   * permission goes, which its agents' pairing follows, so allowing it again resumes them with nothing to link.
+   */
+  stopAgentHost(id: string): void {
+    const record = this.read().devices.find((entry) => entry.id === id)
+    if (!record) return
+    if (record.kind === 'host' && !record.agentsOf) this.revoke(id)
+    else this.setState(record.agentsOf ?? id, 'agents', 'ask')
   }
 
   revoke(target: string): DeviceInfo[] {

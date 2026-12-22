@@ -83,7 +83,7 @@ export interface PermissionOptions {
   /** A new project: the card shows where its folder goes and lets the person change it; `parent` holds their choice. */
   projectLocation?: { name: string; parent: string }
   /** A host the agent named that is not linked yet: the card links it before it allows. */
-  hostLink?: { name: string }
+  hostLink?: { name: string; fromName?: string }
   /** What the card shows at a glance: the item's name, its facts and a short summary. */
   brief?: ApprovalBrief
   /**
