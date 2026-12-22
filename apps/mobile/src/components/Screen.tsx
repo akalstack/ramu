@@ -41,7 +41,7 @@ import { MenuView, type MenuComponentRef } from '@react-native-menu/menu'
 import { Stack, useFocusEffect, useNavigation, useRoute, useRouter } from 'expo-router'
 import { ScrollViewMarker } from 'react-native-screens/experimental'
 import { ArrowLeft, ChevronLeft, MoreHorizontal, X } from '../icons'
-import { control, font, radius, space, useTheme } from '../theme'
+import { TEXT_SCALE, control, font, radius, space, useTheme } from '../theme'
 import { Glass, floatingChrome } from './Glass'
 import { Button, IconButton, T, tap, type Icon } from './ui'
 import { useReadableColumn } from './ReadableColumn'
@@ -50,6 +50,8 @@ import { useInDetailPane } from './paneContext'
 import { ScreenCovered, useScreenCovered } from './screenCovered'
 
 const BAR = 44
+/** How far the system's text size grows the words in a navigation bar, whose height is fixed. */
+export const BAR_TEXT_CAP = 1.2
 // ScrollViewMarker is a react-native-screens "gamma" view: its native side is only compiled when pods are
 // installed with RNS_GAMMA_ENABLED=1 (app.config.js sets that by default). In a build without it, creating the
 // view throws in Fabric's createNode, so ask the native registry first and fall back to the JS edge below.
@@ -498,6 +500,7 @@ export function Header({
   scrolled,
   search = false,
   onTitlePress,
+  underlap = false,
 }: {
   title?: ReactNode
   subtitle?: ReactNode
@@ -517,15 +520,20 @@ export function Header({
   search?: boolean
   /** What tapping the title opens, such as a thread's details; otherwise a long title is shown whole. */
   onTitlePress?: () => void
+  /**
+   * A compact iOS bar with a leading title that is see-through, so the screen's content passes under UIKit's scroll
+   * edge effect; the screen insets its own content.
+   */
+  underlap?: boolean
 }) {
   const say = useSay()
   const router = useRouter()
   const insets = useSafeAreaInsets()
-  const { c } = useTheme()
+  const { c, textSize } = useTheme()
   const headerSurface = (scrolled ?? (large ? collapsed : false)) ? c.raised2 : c.page
   // Beside the thread list the native bar would span both panes, so the page draws its own and the list holds Back.
   const inPane = useInDetailPane()
-  const { width } = useWindowDimensions()
+  const { width, fontScale } = useWindowDimensions()
   // Names this screen in the back menus of the screens opened after it. Route keys are unique, so writing on every render
   // is idempotent, and a closed screen's entry is never looked up again.
   const routeKey = useRoute().key
@@ -627,28 +635,32 @@ export function Header({
       48,
       Math.min(520, width - 64 - (back || modal ? BAR + 12 : 0) - (countItems(right) + (search ? 1 : 0)) * 52),
     )
+    const textScale = TEXT_SCALE[textSize] ?? 1
+    // Two title lines and the line under them only fit the bar at the usual text size.
+    const titleLines = subtitle && (fontScale ?? 1) * textScale > 1.05 ? 1 : 2
+    const barColor = underlap ? 'transparent' : headerSurface
     return (
       <>
         <Stack.Screen
           options={{
             headerShown: true,
-            headerTransparent: false,
+            headerTransparent: underlap,
             // The tab stacks start their first screen with a large title (`tabRootHeaderOptions`); a compact bar turns it off.
             headerLargeTitle: false,
             // UIKit's own Back stays, so holding it lists the earlier screens; the title it shows there is this one.
             title: label,
             headerBackVisible: back && !modal,
             headerBackButtonDisplayMode: 'minimal',
-            headerStyle: { backgroundColor: headerSurface },
+            headerStyle: { backgroundColor: barColor },
             scrollEdgeEffects: scrollEdges,
             headerTintColor: c.text,
             headerShadowVisible: false,
           }}
         />
         <Stack.Header
-          transparent={false}
-          style={{ backgroundColor: headerSurface, color: c.text, shadowColor: 'transparent' }}
-          largeStyle={{ backgroundColor: headerSurface, shadowColor: 'transparent' }}
+          transparent={underlap}
+          style={{ backgroundColor: barColor, color: c.text, shadowColor: 'transparent' }}
+          largeStyle={{ backgroundColor: barColor, shadowColor: 'transparent' }}
         />
         {/* The title is drawn as the leading item below; an empty title view keeps UIKit from centering it again. */}
         <Stack.Title asChild>
@@ -668,13 +680,15 @@ export function Header({
               style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, width: available }}
             >
               {left}
-              <View style={{ flex: 1, minWidth: 0, alignItems: 'flex-start' }}>
+              {/* Clipped to its own width, so nothing in either line can run under the trailing buttons. */}
+              <View style={{ flex: 1, minWidth: 0, alignItems: 'flex-start', overflow: 'hidden' }}>
                 {typeof title === 'string' ? (
                   <T
                     size={font.control}
                     weight="600"
-                    numberOfLines={2}
-                    style={{ width: '100%', textAlign: 'left', lineHeight: 15 }}
+                    numberOfLines={titleLines}
+                    maxFontSizeMultiplier={BAR_TEXT_CAP}
+                    style={{ width: '100%', textAlign: 'left', lineHeight: Math.round(15 * textScale) }}
                   >
                     {title}
                   </T>
@@ -682,7 +696,13 @@ export function Header({
                   title
                 )}
                 {typeof subtitle === 'string' ? (
-                  <T size={font.micro} tone="text2" numberOfLines={1} style={{ width: '100%', textAlign: 'left' }}>
+                  <T
+                    size={font.micro}
+                    tone="text2"
+                    numberOfLines={1}
+                    maxFontSizeMultiplier={BAR_TEXT_CAP}
+                    style={{ width: '100%', textAlign: 'left' }}
+                  >
                     {subtitle}
                   </T>
                 ) : (

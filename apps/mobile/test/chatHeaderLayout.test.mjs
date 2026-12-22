@@ -30,9 +30,9 @@ test('a chat running threads shows one chip in its header, which opens its threa
 const chrome = readFileSync(new URL('../src/components/Screen.tsx', import.meta.url), 'utf8')
 const transcript = readFileSync(new URL('../src/components/Transcript.tsx', import.meta.url), 'utf8')
 
-test('the chat header reserves a solid opaque bar above the transcript with right-aligned actions', () => {
-  assert.match(screen, /<Header\s+align="left"\s+back/)
-  assert.match(screen, /contentContainerStyle=\{\{ padding: space\.l \}\}/)
+test('the chat header keeps its title leading over the transcript with right-aligned actions', () => {
+  assert.match(screen, /<Header\s+align="left"\s+back\s+underlap=\{bar\.clear\}/)
+  assert.match(screen, /paddingTop: space\.l \+ bar\.inset/)
   assert.doesNotMatch(chrome, /function FloatingHeader/)
   assert.match(screen, /right=\{/)
 })

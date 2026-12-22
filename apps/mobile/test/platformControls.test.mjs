@@ -17767,6 +17767,103 @@ test('a chat at its limit moves in one press, with the held threads that are tic
   inner.dispose()
 })
 
+const barTree = (props, { width = 393, fontScale = 1, textSize = 'normal' } = {}) => {
+  const { Header } = load('components/Screen.tsx', 'ios', {
+    'react-native': {
+      Platform: { OS: 'ios', Version: '26.0' },
+      UIManager: { hasViewManagerConfig: () => false },
+      StyleSheet: { create: (styles) => styles },
+      View: 'View',
+      Pressable: 'Pressable',
+      useWindowDimensions: () => ({ width, height: 800, fontScale }),
+    },
+    '../theme': { ...theme, TEXT_SCALE: { normal: 1, larger: 1.25 }, useTheme: () => ({ c: palette, textSize }) },
+  })
+  return Header({ title: 'A very long thread title that goes on', subtitle: 'A-very-long-host-name.local', ...props })
+}
+const barParts = (tree) => {
+  const all = nodes(tree)
+  const title = all.find((node) => node.props?.children === 'A very long thread title that goes on')
+  const subtitle = all.find((node) => node.props?.children === 'A-very-long-host-name.local')
+  return {
+    title,
+    subtitle,
+    column: all.find((node) => [node.props?.children].flat().includes(title)),
+    item: all.find((node) => node.type === 'Pressable' && node.props.style?.width),
+    options: find(tree, 'StackScreen').props.options,
+  }
+}
+const buttons = (count) =>
+  Array.from({ length: count }, (_, index) => ({
+    $$typeof: Symbol.for('react.transitional.element'),
+    type: 'Button',
+    key: `${index}`,
+    props: {},
+  }))
+
+test('the thread bar is see-through only when asked, and otherwise solid', () => {
+  const clear = barParts(barTree({ underlap: true })).options
+  assert.equal(clear.headerTransparent, true)
+  assert.equal(clear.headerStyle.backgroundColor, 'transparent')
+  const solid = barParts(barTree({})).options
+  assert.equal(solid.headerTransparent, false)
+  assert.equal(solid.headerStyle.backgroundColor, 'page')
+})
+
+test('the thread title and its line share the left edge and stay clear of one to three buttons', () => {
+  for (const width of [320, 375, 393, 430]) {
+    let last = Infinity
+    for (const count of [1, 2, 3]) {
+      const { item, column, title, subtitle } = barParts(barTree({ underlap: true, right: buttons(count) }, { width }))
+      // Margins and Back, then at least a 44pt button and its spacing for each trailing one.
+      assert.ok(item.props.style.width <= Math.max(48, width - 120 - count * 48), `${width} with ${count}`)
+      assert.ok(item.props.style.width < last || item.props.style.width === 48)
+      last = item.props.style.width
+      assert.equal(column.props.style.alignItems, 'flex-start')
+      assert.equal(column.props.style.overflow, 'hidden')
+      assert.equal(title.props.style.textAlign, 'left')
+      assert.equal(subtitle.props.style.textAlign, 'left')
+    }
+  }
+})
+
+test('larger text takes one title line and stops growing, so the bar holds both lines', () => {
+  const usual = barParts(barTree({ underlap: true }))
+  assert.equal(usual.title.props.numberOfLines, 2)
+  for (const size of [{ fontScale: 1.35 }, { textSize: 'larger' }, { fontScale: 3 }]) {
+    const { title, subtitle } = barParts(barTree({ underlap: true }, size))
+    assert.equal(title.props.numberOfLines, 1)
+    assert.equal(title.props.maxFontSizeMultiplier, 1.2)
+    assert.equal(subtitle.props.maxFontSizeMultiplier, 1.2)
+  }
+  assert.equal(barParts(barTree({}, { textSize: 'larger' })).title.props.style.lineHeight, 19)
+})
+
+test('the transcript keeps a see-through bar clear, and nothing under a solid one', async () => {
+  const bar = async (reduced, props) => {
+    const { useThreadBar } = load('runtime/threadBar.ts', 'ios', {
+      react: { useSyncExternalStore: (_subscribe, read) => read() },
+      'react-native': {
+        AccessibilityInfo: {
+          isReduceTransparencyEnabled: async () => reduced,
+          addEventListener() {},
+        },
+      },
+    })
+    await Promise.resolve()
+    return { ...useThreadBar({ glass: true, inPane: false, headerHeight: 0, safeTop: 59, ...props }) }
+  }
+  assert.deepEqual(await bar(false, {}), { clear: true, inset: 103 })
+  assert.deepEqual(await bar(false, { headerHeight: 113 }), { clear: true, inset: 113 })
+  // Before iOS 26, with Reduce Transparency, and beside the thread list, the bar is solid and takes its own room.
+  for (const [reduced, props] of [
+    [false, { glass: false }],
+    [true, {}],
+    [false, { inPane: true }],
+  ])
+    assert.deepEqual(await bar(reduced, props), { clear: false, inset: 0 })
+})
+
 const rerunOf = (part) => ({ id: 'r', url: '', state: 'done', note: { text: '' }, ...part })
 
 test('phone pull request card says what came of a re-run, and offers Try again only where it can help', async () => {
