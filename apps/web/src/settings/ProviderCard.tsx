@@ -1,5 +1,6 @@
 import { SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { useAccountLabel } from './accountNames'
+import { defaultLoginName } from '@ramu/shared/providers/accountLabel'
 import { Input } from '@/components/desktop-input'
 import { Button } from '@/components/desktop-button'
 import { Notice } from '@/components/notice'
@@ -213,8 +214,10 @@ export function ProviderCard({
                   {order.map((id, index) => {
                     const account = preferences?.accounts?.find((entry) => entry.id === id)
                     const login = { email: status.signIn?.[id]?.email, apiKey: status.signIn?.[id]?.apiKey }
-                    // Settings always lists each login; hidden, by the name given to it or its place.
-                    const name = loginLabel(provider, id, login, config)!
+                    const custom = accountCustomName(config, provider, id)
+                    const defaultName = defaultLoginName(config, provider, id, t, login.apiKey)
+                    // Settings always lists each login by its custom name (with email when shown) or its default name.
+                    const name = custom ? loginLabel(provider, id, login, config)! : defaultName
                     return (
                       <ProviderLoginRow
                         key={id}
@@ -222,7 +225,8 @@ export function ProviderCard({
                         row={{
                           id,
                           name,
-                          label: accountCustomName(config, provider, id),
+                          defaultName,
+                          label: custom,
                           enabled: account ? account.enabled : preferences?.defaultAccountEnabled,
                         }}
                         position={index + 1}

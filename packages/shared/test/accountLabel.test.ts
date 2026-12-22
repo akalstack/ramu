@@ -3,6 +3,7 @@ import {
   accountLabel,
   accountNamesToggleText,
   accountPlaceShown,
+  defaultLoginName,
   maskEmailsIn,
   type AccountPlace,
 } from '../src/providers/accountLabel'
@@ -71,6 +72,18 @@ describe('accountLabel', () => {
     expect(label(one, 'default', 'accounts', false)).toBe('Main login')
     expect(label(one, 'default', 'accounts', true)).toBe('me@home.com')
     expect(label(unnamedTwo, 'a1', 'accounts', false)).toBe('Login 2')
+  })
+})
+
+describe('defaultLoginName', () => {
+  it('names the default login Main login and added logins by their place in the provider list', () => {
+    const config: ProviderConfiguration = { 'claude-code': { binary: '', accounts: [{ id: 'a1' }, { id: 'b2' }] } }
+    expect(defaultLoginName(config, 'claude-code', 'default', say)).toBe('Main login')
+    expect(defaultLoginName(config, 'claude-code', undefined, say)).toBe('Main login')
+    expect(defaultLoginName(config, 'claude-code', 'a1', say)).toBe('Login 2')
+    expect(defaultLoginName(config, 'claude-code', 'b2', say)).toBe('Login 3')
+    expect(defaultLoginName(config, 'claude-code', 'default', say, true)).toBe('API key')
+    expect(defaultLoginName(config, 'claude-code', 'a1', say, true)).toBe('API key 2')
   })
 })
 
