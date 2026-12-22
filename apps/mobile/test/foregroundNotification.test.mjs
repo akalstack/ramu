@@ -15,7 +15,10 @@ const decide = (data, stack) =>
 
 test('hides a push for the thread currently on screen', () => {
   const payload = { computerId: 'host-a', taskId: 'task-1', sessionId: 's1', kind: 'done' }
-  assert.deepEqual(decide(payload, [{ name: '(tabs)' }, { name: 'chat/[id]/index', params: { id: 'host-a:task-1' } }]), HIDE)
+  assert.deepEqual(
+    decide(payload, [{ name: '(tabs)' }, { name: 'chat/[id]/index', params: { id: 'host-a:task-1' } }]),
+    HIDE,
+  )
   assert.deepEqual(decide(payload, [{ name: '(tabs)' }, { name: 'chat/[id]', params: { id: 'host-a:task-1' } }]), HIDE)
 })
 
@@ -34,7 +37,11 @@ test('hides a push while on a detail or aside screen of the same thread', () => 
     'chat/[id]/conflict',
   ]) {
     assert.deepEqual(
-      decide(payload, [{ name: '(tabs)' }, { name: 'chat/[id]/index', params: { id: 'host-a:task-1' } }, { name: screen, params: { id: 'host-a:task-1' } }]),
+      decide(payload, [
+        { name: '(tabs)' },
+        { name: 'chat/[id]/index', params: { id: 'host-a:task-1' } },
+        { name: screen, params: { id: 'host-a:task-1' } },
+      ]),
       HIDE,
       screen,
     )
@@ -43,14 +50,28 @@ test('hides a push while on a detail or aside screen of the same thread', () => 
 
 test('shows a push for a different thread, or when the same thread is only mounted underneath', () => {
   const payload = { computerId: 'host-a', taskId: 'task-1', sessionId: 's1', kind: 'failed' }
-  assert.deepEqual(decide(payload, [{ name: '(tabs)' }, { name: 'chat/[id]/index', params: { id: 'host-a:task-2' } }]), SHOW)
-  assert.deepEqual(decide(payload, [{ name: '(tabs)' }, { name: 'chat/[id]/aside', params: { id: 'host-b:task-1' } }]), SHOW)
   assert.deepEqual(
-    decide(payload, [{ name: '(tabs)' }, { name: 'chat/[id]/index', params: { id: 'host-a:task-1' } }, { name: 'activity' }]),
+    decide(payload, [{ name: '(tabs)' }, { name: 'chat/[id]/index', params: { id: 'host-a:task-2' } }]),
     SHOW,
   )
   assert.deepEqual(
-    decide(payload, [{ name: '(tabs)' }, { name: 'chat/[id]/index', params: { id: 'host-a:task-1' } }, { name: 'settings/[section]', params: { section: 'general' } }]),
+    decide(payload, [{ name: '(tabs)' }, { name: 'chat/[id]/aside', params: { id: 'host-b:task-1' } }]),
+    SHOW,
+  )
+  assert.deepEqual(
+    decide(payload, [
+      { name: '(tabs)' },
+      { name: 'chat/[id]/index', params: { id: 'host-a:task-1' } },
+      { name: 'activity' },
+    ]),
+    SHOW,
+  )
+  assert.deepEqual(
+    decide(payload, [
+      { name: '(tabs)' },
+      { name: 'chat/[id]/index', params: { id: 'host-a:task-1' } },
+      { name: 'settings/[section]', params: { section: 'general' } },
+    ]),
     SHOW,
   )
 })
@@ -59,9 +80,7 @@ test('shows a push when on a non-thread screen or when the nested focused route 
   const payload = { computerId: 'host-a', taskId: 'task-1', sessionId: 's1', kind: 'done' }
   const state = {
     index: 0,
-    routes: [
-      { name: '(tabs)', state: { index: 1, routes: [{ name: 'work' }, { name: 'needs-you' }] } },
-    ],
+    routes: [{ name: '(tabs)', state: { index: 1, routes: [{ name: 'work' }, { name: 'needs-you' }] } }],
   }
   assert.deepEqual(decide(payload, focusedStack(state)), SHOW)
   assert.deepEqual(decide(payload, []), SHOW)
@@ -76,7 +95,10 @@ test('shows pushes without a thread target, from older hosts, or with non-thread
   assert.deepEqual(decide({ computerId: 'unknown', taskId: 'task-1' }, onThread), SHOW)
   assert.deepEqual(decide({ computerId: 'host-a', target: 'needs-you', kind: 'done' }, onThread), SHOW)
   assert.deepEqual(decide({ computerId: 'host-a', target: 'routines', kind: 'scheduled' }, onThread), SHOW)
-  assert.deepEqual(decide({ computerId: 'host-a', target: 'artifact', artifactId: 'a-1', kind: 'artifacts' }, onThread), SHOW)
+  assert.deepEqual(
+    decide({ computerId: 'host-a', target: 'artifact', artifactId: 'a-1', kind: 'artifacts' }, onThread),
+    SHOW,
+  )
 })
 
 test('uses resolveChat when route id differs from the scoped fallback', () => {

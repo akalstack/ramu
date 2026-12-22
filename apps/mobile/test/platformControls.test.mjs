@@ -11910,12 +11910,16 @@ for (const os of ['ios', 'android']) {
     store.computers = [{ id: 'host' }]
     hooks.render(PushRouting)
     await settle()
-    assert.deepEqual(await handler.handleNotification(response.notification), {
-      shouldShowBanner: false,
-      shouldShowList: false,
-      shouldPlaySound: false,
-      shouldSetBadge: false,
-    }, 'the thread already on screen suppresses the foreground banner')
+    assert.deepEqual(
+      await handler.handleNotification(response.notification),
+      {
+        shouldShowBanner: false,
+        shouldShowList: false,
+        shouldPlaySound: false,
+        shouldSetBadge: false,
+      },
+      'the thread already on screen suppresses the foreground banner',
+    )
     listener(response)
     await settle()
     assert.equal(reads, 1)
@@ -11928,12 +11932,16 @@ for (const os of ['ios', 'android']) {
     await settle()
     assert.equal(navigations.length, 1, 'a later tap for the thread already on screen does not stack another copy')
     stack.pop()
-    assert.deepEqual(await handler.handleNotification(response.notification), {
-      shouldShowBanner: true,
-      shouldShowList: true,
-      shouldPlaySound: true,
-      shouldSetBadge: false,
-    }, 'leaving the thread lets foreground banners show again')
+    assert.deepEqual(
+      await handler.handleNotification(response.notification),
+      {
+        shouldShowBanner: true,
+        shouldShowList: true,
+        shouldPlaySound: true,
+        shouldSetBadge: false,
+      },
+      'leaving the thread lets foreground banners show again',
+    )
     now += 3000
     listener(response)
     await settle()
