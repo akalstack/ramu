@@ -7,6 +7,7 @@ import { Archive, CircleCheck, Play } from '@/icons'
 import { notifyError } from '../../../chat/Notifications'
 import { useHostWriteAccess } from '../../../composer/useHostWriteAccess'
 import { t, useLanguage } from '../../../i18n'
+import { TranscriptRow } from '../../../chat/TranscriptRow'
 import { errorText } from '../../../lib/errors'
 import { ProviderIcon } from '../../../models/ProviderIcon'
 import { useHost } from '../../../workspace/HostProvider'
@@ -41,7 +42,7 @@ export function ThreadArchivedCard({
   return (
     <NoteLine taskId={event.taskId} icon={done ? CircleCheck : Archive} text={t(note.text, note.values)}>
       {note.undoable && (
-        <Button variant="secondary" size="xs" disabled={busy || viewOnly} onClick={undo}>
+        <Button variant="ghost" size="xs" disabled={busy || viewOnly} onClick={undo}>
           {t('Undo')}
         </Button>
       )}
@@ -63,17 +64,21 @@ function NoteLine({
 }) {
   const provider = leadProvider(useWorkspace().task(taskId))
   return (
-    <div className="my-1 flex min-w-0 items-center gap-2 text-caption text-muted-foreground">
-      {provider ? (
-        <span className="flex flex-none" title={providerName(provider)}>
-          <ProviderIcon provider={provider} size={14} />
-        </span>
-      ) : (
-        <Icon size={14} className="flex-none" aria-hidden="true" />
-      )}
-      <span className="min-w-0 flex-1 truncate">{text}</span>
-      {children}
-    </div>
+    <TranscriptRow
+      label={text}
+      role="note"
+      icon={
+        provider ? (
+          <span title={providerName(provider)}>
+            <ProviderIcon provider={provider} size={14} />
+          </span>
+        ) : (
+          <Icon />
+        )
+      }
+      title={text}
+      actions={children}
+    />
   )
 }
 

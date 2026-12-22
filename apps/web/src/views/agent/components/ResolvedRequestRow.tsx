@@ -1,72 +1,52 @@
 import type { ReactNode } from 'react'
-import { ChevronRight } from '@/icons'
-import { Button } from '@/components/desktop-button'
-import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { FoldPanel } from '../../../chat/FoldPanel'
-import { useRememberedOpen } from '../lib/openRows'
-import { TOOL_CARD_CLASS, TOOL_DISCLOSURE_PANEL_CLASS, TOOL_SECTION_LABEL_CLASS } from '../styles'
+import type { ReportTone } from '@ramu/shared/chat/threadReport'
+import { TranscriptRow } from '../../../chat/TranscriptRow'
+import { TOOL_CARD_CLASS, TOOL_SECTION_LABEL_CLASS } from '../styles'
 
 /**
- * A request once settled (an approval, a form, a secret, a question, a settings or tool card): one quiet line saying
- * what it was and how it ended, which opens like a tool row to everything it asked. `actions` stay on the line, such as
- * Forget or Undo.
+ * A request once settled (an approval, a form, a secret, a question): one quiet row saying how it ended and what it
+ * was, which opens to everything it asked. `actions` stay on the row, such as Forget.
  */
 export function ResolvedRequestRow({
   openKey,
   icon,
-  text,
+  state,
   title,
+  titleText = title,
+  note,
   actions,
-  className = '',
+  line,
   data,
   children,
 }: {
   /** Remembers the row open for the conversation, as tool rows do. */
   openKey: string
   icon: ReactNode
-  text: ReactNode
-  title?: string
+  state: { text: string; tone: ReportTone }
+  title: string
+  titleText?: string
+  note?: string
   actions?: ReactNode
-  className?: string
+  line?: { text: ReactNode; tone: ReportTone }
   /** `data-*` attributes other parts of the view find the row by. */
   data?: Record<`data-${string}`, string>
   children: ReactNode
 }) {
-  const [open, setOpen] = useRememberedOpen(openKey)
   return (
-    <Collapsible
-      open={open}
-      onOpenChange={setOpen}
+    <TranscriptRow
+      label={`${state.text}: ${title}`}
+      icon={icon}
+      state={state}
+      title={title}
+      titleText={titleText}
+      note={note}
+      actions={actions}
+      line={line}
+      memoryKey={openKey}
       {...data}
-      className={`resolved-request text-caption text-muted-foreground ${className}`}
     >
-      <div className="flex min-w-0 items-center gap-2">
-        <CollapsibleTrigger
-          render={
-            <Button
-              variant="ghost"
-              className="h-auto min-w-0 flex-1 justify-start gap-2 px-0 py-0.5 text-caption font-normal hover:bg-transparent aria-expanded:bg-transparent"
-            />
-          }
-        >
-          <span className="flex flex-none" aria-hidden>
-            {icon}
-          </span>
-          <span className="min-w-0 flex-initial truncate text-left" title={title}>
-            {text}
-          </span>
-          <ChevronRight
-            size={12}
-            aria-hidden
-            className={`caret flex-none text-muted-foreground [transition:transform_0.15s_var(--ease)] ${open ? 'rotate-90' : ''}`}
-          />
-        </CollapsibleTrigger>
-        {actions}
-      </div>
-      <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS}>
-        <div className={TOOL_CARD_CLASS}>{children}</div>
-      </FoldPanel>
-    </Collapsible>
+      <div className={`${TOOL_CARD_CLASS} w-full`}>{children}</div>
+    </TranscriptRow>
   )
 }
 

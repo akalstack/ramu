@@ -1694,7 +1694,6 @@ button.ghost.danger-text {
   .tool-card-title,
   .tool-card .tool-output,
   .thinking-body:not([data-density='compact']),
-  .compaction-separator,
   .turn-summary-body
 ) {
   @apply text-chat;

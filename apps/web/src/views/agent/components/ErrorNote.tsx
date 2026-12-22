@@ -1,19 +1,19 @@
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import { CircleAlert, RotateCcw } from '@/icons'
 import { agentErrorView } from '@ramu/shared/chat/agentErrorView'
 import { Button } from '@/components/desktop-button'
-import { TranscriptCard } from '../../../chat/TranscriptCard'
+import { TranscriptRow } from '../../../chat/TranscriptRow'
 import { t, useLanguage } from '../../../i18n'
 import { openModelList } from '../../../models/modelPickerRequest'
 import { CopyButton } from './CopyButton'
 import { RepeatCount } from './RepeatCount'
 
-const LONG = 240
+/** A message longer than this may be cut on the row's one line, so the row opens to all of it. */
+const ONE_LINE = 80
 
 /**
- * An error the agent or a tool reported, in the transcript. Drawn on the shared TranscriptCard surface: the mark carries
- * the color so the words stay readable, it says what happened in plain terms, and the recovery action sits on the right
- * (wrapping underneath on narrow screens so the message stays readable).
+ * An error the agent or a tool reported: what happened in plain terms and the message under it, with the step that
+ * recovers from it on the right. A long message opens in full.
  */
 export function ErrorNote({
   message,
@@ -31,7 +31,6 @@ export function ErrorNote({
 }) {
   useLanguage()
   const card = useRef<HTMLDivElement>(null)
-  const [expanded, setExpanded] = useState(false)
   const { title, action } = agentErrorView(message)
   const openProviders = () =>
     window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'providers' } }))
@@ -40,32 +39,23 @@ export function ErrorNote({
     if (trigger) openModelList(trigger)
     else openProviders()
   }
+  const words = message.trim()
   return (
-    <div ref={card} role="alert">
-      <TranscriptCard label={heading ?? t(title)} className="px-3 py-2.5">
-        <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
-          <div className="flex min-w-[min(100%,18rem)] flex-1 items-start gap-2">
-            <span className="grid size-4 flex-none place-items-center mt-0.5" aria-hidden="true">
-              <CircleAlert size={16} className="text-bad" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 font-medium text-foreground">
-                {heading ?? t(title)}
-                <RepeatCount count={repeats} />
-              </div>
-              <p
-                className={`m-0 mt-0.5 text-control leading-[1.5] text-muted-foreground break-words ${expanded ? 'whitespace-pre-wrap' : 'line-clamp-3'}`}
-              >
-                {message}
-              </p>
-              {message.length > LONG && (
-                <Button variant="ghost" size="xs" className="-ml-2 mt-0.5" onClick={() => setExpanded(!expanded)}>
-                  {expanded ? t('Show less') : t('Show more')}
-                </Button>
-              )}
-            </div>
-          </div>
-          <div className="flex flex-none items-center gap-1 ml-auto">
+    <div ref={card}>
+      <TranscriptRow
+        label={heading ?? t(title)}
+        role="alert"
+        icon={<CircleAlert className="text-bad" />}
+        title={
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="truncate">{heading ?? t(title)}</span>
+            <RepeatCount count={repeats} />
+          </span>
+        }
+        ongoing
+        line={{ text: words.split('\n')[0], tone: 'bad', preview: true }}
+        actions={
+          <>
             {action === 'model' && (
               <Button variant="secondary" size="xs" onClick={chooseModel}>
                 {t('Change model')}
@@ -84,9 +74,13 @@ export function ErrorNote({
               </Button>
             )}
             <CopyButton text={message} />
-          </div>
-        </div>
-      </TranscriptCard>
+          </>
+        }
+      >
+        {(words.length > ONE_LINE || words.includes('\n')) && (
+          <p className="m-0 whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">{words}</p>
+        )}
+      </TranscriptRow>
     </div>
   )
 }
