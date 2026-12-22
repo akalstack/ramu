@@ -45,7 +45,13 @@ function conversation(seed: number): AgentEvent[] {
             {
               goal: chance(0.15)
                 ? null
-                : { id: 'g', status: chance(0.7) ? 'active' : 'paused', turns: chance(0.7) ? 2 : 0 },
+                : {
+                    id: 'g',
+                    status: chance(0.6)
+                      ? 'active'
+                      : ['paused', 'blocked', 'turn-limit', 'completed'][Math.floor(next() * 4)],
+                    turns: chance(0.7) ? 2 : 0,
+                  },
             }
           : { text: 'x', toolUseId: `t${index}`, state: 'running' }
     return { kind, ...body, ...steer, ...helper, ...at } as unknown as AgentEvent
@@ -57,6 +63,30 @@ it('finds where a turn began exactly as reading the whole transcript does', () =
     const events = conversation(seed)
     save(`s${seed}`, events)
     expect(svc.turnStartedAt(`s${seed}`), `conversation ${seed}: ${JSON.stringify(events)}`).toBe(turnStartedAt(events))
+  }
+})
+
+it('starts a held thread’s clock at what woke it, as reading the whole transcript does', () => {
+  const goal = (status: string, at: number) => ({ kind: 'goal', goal: { id: 'g', status, turns: 1 }, at })
+  const result = (at: number) => ({ kind: 'result', isError: false, text: '', costUsd: null, at })
+  const work = (at: number) => ({ kind: 'text', text: 'x', at })
+  const wakes = [
+    [goal('active', 9000)],
+    [{ kind: 'user', text: 'x', from: { kind: 'thread-message' }, at: 9000 }],
+    [{ kind: 'user', text: 'x', from: { kind: 'ramu', continues: true }, at: 9000 }],
+  ]
+  const holds = [
+    [goal('blocked', 3000), result(4000)],
+    [result(4000), goal('paused', 5000)],
+  ]
+  for (const [index, events] of holds
+    .flatMap((held) =>
+      wakes.map((wake) => [{ kind: 'user', text: 'x', at: 1000 }, work(2000), ...held, ...wake, work(9500)]),
+    )
+    .entries()) {
+    save(`h${index}`, events as AgentEvent[])
+    expect(svc.turnStartedAt(`h${index}`), `case ${index}`).toBe(turnStartedAt(events as AgentEvent[]))
+    expect(svc.turnStartedAt(`h${index}`), `case ${index}`).toBeGreaterThanOrEqual(9000)
   }
 })
 

@@ -1,3 +1,4 @@
+import { goalCarriedOn } from '@ramu/shared/chat/turnResult'
 import { describe, expect, it } from 'vitest'
 import { agentActivityLabel, currentStep, latestCall, turnStartedAt, turnSteps } from '../src/chat/agentActivity'
 import { awaitedCommands, holdsTurn, turnWorkEnd } from '../src/chat/helperPresentation'
@@ -111,7 +112,8 @@ describe('the running turn clock', () => {
     expect(turnStartedAt(run)).toBe(1000)
     // Its own result keeps the same clock while sub-agents finish under it.
     expect(turnStartedAt([...run, done])).toBe(1000)
-    // A goal resumed after a hold starts counting again from there: the wait was not work.
+    // A goal resumed after a hold starts counting again from there: the wait was not work. So does one resumed after
+    // a later turn that left it held.
     expect(
       turnStartedAt([
         asked,
@@ -123,9 +125,64 @@ describe('the running turn clock', () => {
         goal('active', 2, 59_000),
         work(60_000),
       ]),
-    ).toBe(50_000)
+    ).toBe(60_000)
     // Progress saved in the middle of work picked up long after is not a continuation of the turn before.
     expect(turnStartedAt([asked, said, done, work(900_000), goal('active', 2, 901_000)])).toBe(900_000)
+  })
+
+  it('starts over after a turn that ended with its goal held, in whichever order the saves came', () => {
+    const minute = (n: number) => n * 60_000
+    const goal = (status: string, at: number, turns = 1): AgentEvent =>
+      ({
+        kind: 'goal',
+        goal: { id: 'g', objective: 'Ship it', status, turns, reason: '', updatedAt: at },
+        at,
+      }) as AgentEvent
+    const asked: AgentEvent = { kind: 'user', text: 'Ship it', at: 0 }
+    const work = (at: number): AgentEvent => ({ kind: 'text', text: 'Work.', at })
+    const result = (at: number): AgentEvent => ({ kind: 'result', isError: false, text: '', costUsd: null, at })
+    const report = (at: number, continues?: true): AgentEvent => ({
+      kind: 'user',
+      text: 'Done.',
+      from: continues
+        ? { kind: 'ramu', title: 'Commands ended', continues }
+        : { kind: 'thread-message', title: 'Report', taskId: 't' },
+      at,
+    })
+    const started = [asked, goal('active', 0, 0), work(minute(1))]
+    const resumed = [goal('active', minute(180)), work(minute(181))]
+    for (const status of ['paused', 'blocked', 'turn-limit']) {
+      const during = [...started, goal(status, minute(9)), result(minute(10))]
+      const after = [...started, result(minute(10)), goal(status, minute(10))]
+      // The Resume button, a report from another thread and a finished background command, then soon after too.
+      for (const held of [during, after]) {
+        expect(turnStartedAt([...held, ...resumed])).toBe(minute(181))
+        expect(turnStartedAt([...held, report(minute(180)), work(minute(181))])).toBe(minute(180))
+        expect(turnStartedAt([...held, report(minute(180), true), work(minute(181))])).toBe(minute(180))
+        expect(turnStartedAt([...held, report(minute(11), true), work(minute(12))])).toBe(minute(11))
+        expect(goalCarriedOn([...held, ...resumed]).size).toBe(0)
+      }
+    }
+    // Blocked and resumed within one turn, no wait ended it: the clock runs on.
+    const unheld = [...started, goal('blocked', minute(5)), goal('active', minute(6)), result(minute(10))]
+    expect(turnStartedAt([...unheld, goal('active', minute(10), 2), work(minute(11))])).toBe(0)
+    // Held again in the resumed run: that wait is not work either.
+    const again = [...started, goal('blocked', minute(9)), result(minute(10)), ...resumed]
+    expect(
+      turnStartedAt([
+        ...again,
+        goal('blocked', minute(182)),
+        result(minute(183)),
+        report(minute(300), true),
+        work(minute(301)),
+      ]),
+    ).toBe(minute(300))
+    // Resumed after a later turn that left an older hold standing: that wait is not work.
+    const older = [...started, goal('blocked', minute(9)), result(minute(10)), report(minute(20)), work(minute(21))]
+    expect(turnStartedAt([...older, result(minute(22)), ...resumed])).toBe(minute(181))
+    // A hold left from an earlier turn is not this turn's wait: its background commands carry it on.
+    const stale = [...started, goal('paused', minute(9)), result(minute(10)), report(minute(20)), work(minute(21))]
+    expect(turnStartedAt([...stale, result(minute(22)), report(minute(60), true), work(minute(61))])).toBe(minute(20))
   })
 
   it('counts a goal from when it began, not from the work before it was set', () => {

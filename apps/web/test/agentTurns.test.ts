@@ -382,3 +382,26 @@ it('keeps wakes from commands ending in the part they continue, and a report or 
   expect(parts[0]!.continuedFrom).toBe(3)
   expect(parts[2]!.items).toEqual([third])
 })
+
+it('times the work after a held goal as its own turn, without the wait', () => {
+  const goal = (status: string, at: number): AgentEvent =>
+    ({
+      kind: 'goal',
+      goal: { id: 'g', objective: 'Ship it', status, turns: 1, reason: '', updatedAt: at },
+      at,
+    }) as AgentEvent
+  const events: AgentEvent[] = [
+    { kind: 'user', text: 'go', at: 1000 },
+    goal('active', 1000),
+    { kind: 'text', text: 'Working.', at: 2000 },
+    goal('blocked', 3000),
+    { ...result('Blocked.'), at: 4000 },
+    goal('active', 900_000),
+    { kind: 'text', text: 'Carrying on.', at: 901_000 },
+  ]
+  const turns = toTurns(toBlocks(events), events)
+  expect(turns.map((turn) => [turn.startedAt, turn.endedAt, turn.resumes?.length ?? 0])).toEqual([
+    [1000, 4000, 0],
+    [901_000, undefined, 0],
+  ])
+})
