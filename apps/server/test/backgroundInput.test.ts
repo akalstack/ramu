@@ -153,6 +153,69 @@ it('keeps checkout-specific feedback separate from ordinary queued messages', as
   expect(send).toHaveBeenLastCalledWith('session', 'Fix PR', [], undefined, true, undefined, false, undefined, false)
 })
 
+it('sends a legacy checks-passed notice even when the checkout is on another branch', async () => {
+  const green: QueuedMessage = {
+    id: 'green-1',
+    text: 'Checks passed on PR #7.',
+    mode: 'queue',
+    checkout: { cwd: '/repo', branch: 'fix' },
+    from: { kind: 'ramu', title: 'Checks passed on {0}', values: { '0': 'https://github.com/o/r/pull/7' } },
+  }
+  messages = [green]
+  vi.mocked(currentBranch).mockResolvedValue('other')
+  await dispatcher.sendQueuedNow('session', green.id)
+  expect(send).toHaveBeenCalledOnce()
+  expect(send).toHaveBeenCalledWith(
+    'session',
+    'Checks passed on PR #7.',
+    [],
+    undefined,
+    true,
+    undefined,
+    false,
+    green.from,
+    false,
+  )
+  expect(messages).toEqual([])
+})
+
+it('does not rewrite the queue when checkout validation waits with no free messages', async () => {
+  vi.useFakeTimers()
+  try {
+    let queueWrites = 0
+    dispatcher = new MessageDispatcher({
+      shutdown: () => false,
+      get: () => ({ id: 'session', state: 'idle', provider: 'codex', covers: ['/repo'] }),
+      queued: () => messages,
+      queuePaused: () => paused,
+      stoppedByPerson: () => false,
+      threadDone: () => false,
+      providerWait: () => null,
+      transitioning: new Set(),
+      activeWriter: () => null,
+      activeTools: new Map(),
+      runners: new Map(),
+      record: (_id: string, event: AgentEvent) => {
+        if (event.kind === 'queue') {
+          queueWrites++
+          messages = event.messages
+          paused = !!event.paused
+        }
+      },
+      send,
+    } as unknown as MessageDispatcherHost)
+    messages = [feedback]
+    vi.mocked(currentBranch).mockResolvedValue('other')
+    await dispatcher.dispatchQueued('session')
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(queueWrites).toBe(0)
+    expect(send).not.toHaveBeenCalled()
+    expect(messages).toEqual([feedback])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it('prevents duplicate sends while the checkout is being validated', async () => {
   messages = [feedback]
   let resolveBranch!: (value: string) => void

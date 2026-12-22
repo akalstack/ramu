@@ -693,6 +693,7 @@ export class PullRequestWatchService {
     manual = false,
     label?: string,
     note?: string,
+    update = false,
   ): Promise<boolean> {
     // Fetching logs/reviews can take time: recheck cancellation, ownership and branch before queuing anything.
     if (this.stopping || !this.valid(watch) || (await currentBranch(watch.cwd)) !== watch.branch) return false
@@ -719,9 +720,13 @@ export class PullRequestWatchService {
         ramuMessage(label ?? (kind === 'checks' ? 'Failing checks on {0}' : 'Review comments on {0}'), {
           '0': watch.url,
         }),
-        false,
-        // Newer failing checks (or conflicts) replace older ones still waiting; review rounds carry their own comments.
-        kind === 'checks' || kind === 'conflicts' ? `${kind}:${watch.branch}` : undefined,
+        update,
+        // Newer failing checks (or conflicts/green notices) replace older ones still waiting; review rounds carry their own comments.
+        kind === 'green'
+          ? `green:${watch.url}`
+          : kind === 'checks' || kind === 'conflicts'
+            ? `${kind}:${watch.branch}`
+            : undefined,
       )
       this.save(
         this.list().map((entry) =>
@@ -1009,6 +1014,7 @@ export class PullRequestWatchService {
           continue
         }
         if (!pr || pr.state !== 'open') {
+          this.dropStaleGreen(watch)
           this.remove((entry) => entry.id === watch.id)
           continue
         }
@@ -1059,7 +1065,18 @@ export class PullRequestWatchService {
       this.update(watch.id, { unfinished: false })
       return
     }
-    if (await this.deliver(watch, 'green', pr.headCommit ?? '-', greenPrompt(pr), false, 'Checks passed on {0}'))
+    if (
+      await this.deliver(
+        watch,
+        'green',
+        pr.headCommit ?? '-',
+        greenPrompt(pr),
+        false,
+        'Checks passed on {0}',
+        undefined,
+        true,
+      )
+    )
       this.update(watch.id, { unfinished: false })
   }
 
@@ -1143,12 +1160,29 @@ export class PullRequestWatchService {
     )
   }
 
+  /** Removes a still-queued "Checks passed" notice for a PR that has merged or closed. */
+  private dropStaleGreen(watch: Pick<Watch, 'sessionId' | 'url'>): void {
+    try {
+      const greenAbout = `green:${watch.url}`
+      for (const entry of this.agents.queued(watch.sessionId)) {
+        const legacy =
+          entry.from?.kind === 'ramu' &&
+          entry.from.title === 'Checks passed on {0}' &&
+          entry.from.values?.['0'] === watch.url
+        if (entry.about === greenAbout || legacy) this.agents.removeQueued(watch.sessionId, entry.id)
+      }
+    } catch {
+      // The session may already be gone.
+    }
+  }
+
   /**
    * A merged pull request ends its watch, and its thread is told once, so it can clean up or report: the message and
    * the watch's end share a transaction, so a restart neither repeats nor loses it. A thread that can no longer take
    * messages (stopped, archived, moved) is not told.
    */
   private async endMerged(watch: Watch, pr: PullRequestInfo): Promise<void> {
+    this.dropStaleGreen(watch)
     // A thread with nothing else to do is marked done and reports itself: a turn to say so would only cost tokens and
     // hold a place in line. Its other pull requests, watched or linked, are still its work.
     const settle =
