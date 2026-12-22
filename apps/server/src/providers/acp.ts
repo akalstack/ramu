@@ -16,7 +16,6 @@ import type { SelectionTransition } from './selectionTransition'
 import { providerBinary, providerEnvironment } from './providerBinaries'
 import { providerAdapter } from './adapters'
 import { createInterface } from 'node:readline'
-import { ciWaitRefusal } from '@ramu/shared/ciWaitCommands'
 import { whenRoom, type CommandGate } from '../agent/commandGate'
 import { AcpEvents, nativeShell } from './acpEvents'
 import type {
@@ -1042,8 +1041,8 @@ class AcpSession implements AgentRunner {
         )
           ? nativeShell(p.toolCall.rawInput, undefined)?.command
           : undefined
-      if (shellCommand && ciWaitRefusal(shellCommand)) {
-        // Never block a turn polling CI; Ramu delivers pull request check results as a message.
+      if (shellCommand && this.gate?.ciWait?.(shellCommand)) {
+        // Never block a turn polling CI when Ramu delivers this pull request's check results.
         this.replyPermission(id, false)
         return
       }

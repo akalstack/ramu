@@ -2262,6 +2262,7 @@ mergeWaits.gaveUp = (place, url, note) =>
     mergeNoteText(note).replace(/^./, (c) => c.toLowerCase()),
   )
 agents.awaitsWatchedChecks = (id) => pullRequestWatches.awaitsChecks(id)
+agents.deliversWatchedChecks = (id) => pullRequestWatches.deliversChecks(id)
 mergeWaits.merged = (place, url, base) => {
   pullRequestIndex.invalidate(place.repoId)
   void pullRequestIndex.tick()

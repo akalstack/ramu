@@ -8,7 +8,6 @@ import { spawnProvider, type ProviderChild } from '../agent/spawnWorker'
 import { addTokens } from './turnTokens'
 import { modelLegacyMetadata } from './modelLifecycle'
 import { modelContextWindow } from './modelContext'
-import { ciWaitRefusal } from '@ramu/shared/ciWaitCommands'
 import { whenRoom, type CommandGate } from '../agent/commandGate'
 import { permissionKey } from '../agent/permissionApprovals'
 import { codexMcpConfig, sessionMcpServers, configuredMcpStatus } from './discoveredMcp'
@@ -826,8 +825,8 @@ class CodexSession implements AgentRunner {
       const commandOf = (request: Wire) => (typeof request.command === 'string' ? request.command : undefined)
       const toolUseOf = (request: Wire) =>
         typeof request.itemId === 'string' ? this.toolId(request.threadId ?? this.threadId, request.itemId) : undefined
-      if (m.method === 'item/commandExecution/requestApproval' && ciWaitRefusal(commandOf(p))) {
-        // Never block a turn polling CI; Ramu delivers pull request check results as a message.
+      if (m.method === 'item/commandExecution/requestApproval' && this.gate?.ciWait?.(commandOf(p))) {
+        // Never block a turn polling CI when Ramu delivers this pull request's check results.
         this.rpc.write({ id: m.id, result: { decision: 'decline' } })
         return
       }

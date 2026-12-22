@@ -927,6 +927,24 @@ describe('fixing checks until green', () => {
     expect(ws.getAppState('pull-request-automation', null)).toEqual({})
   })
 
+  it('reports deliversChecks only for an author watch with fixChecks enabled', async () => {
+    expect(service.deliversChecks('session')).toBe(false)
+    await watch()
+    expect(service.deliversChecks('session')).toBe(true)
+    ws.setAppState('app-preferences', { fixChecksUntilGreen: false })
+    expect(service.deliversChecks('session')).toBe(false)
+    service.setAutomation('/repo', pr.url, 'fixChecks', true)
+    expect(service.deliversChecks('session')).toBe(true)
+    service.setAutomation('/repo', pr.url, 'fixChecks', false)
+    expect(service.deliversChecks('session')).toBe(false)
+    ws.setAppState('app-preferences', { fixChecksUntilGreen: true })
+    expect(service.deliversChecks('session')).toBe(true)
+    // A reviewer's watch never delivers author check fixes.
+    await service.watch('/repo', 'repo', pr.url, null)
+    await service.watch('/repo', 'repo', pr.url, 'session', 'reviewer')
+    expect(service.deliversChecks('session')).toBe(false)
+  })
+
   it('keeps fixing checks while review threads are rate limited', async () => {
     vi.mocked(reviewThreads).mockRejectedValue(new Error('API rate limit exceeded'))
     await watch()

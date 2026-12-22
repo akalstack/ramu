@@ -1,4 +1,3 @@
-import { ciWaitRefusal } from '@ramu/shared/ciWaitCommands'
 import { whenRoom, type CommandGate } from '../agent/commandGate'
 import type { TurnTokens } from '@ramu/shared/types'
 import { streamShare } from '../agent/streamShare'
@@ -830,8 +829,8 @@ export class OpenCodeSession implements AgentRunner {
           })
           this.emit({ kind: 'state', state: 'needs-input' })
         }
-        if (shellCommand && ciWaitRefusal(shellCommand)) {
-          // Never block a turn polling CI; Ramu delivers pull request check results as a message.
+        if (shellCommand && this.gate?.ciWait?.(shellCommand)) {
+          // Never block a turn polling CI when Ramu delivers this pull request's check results.
           void this.client?.permission
             .reply({ sessionID: this.sessionId, requestID: d.id, decision: 'reject' } as never)
             .catch(() => {})
