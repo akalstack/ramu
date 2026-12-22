@@ -45,8 +45,11 @@ import { Menu, type MenuEntry } from '../../../Menu'
 import { FullAccessWhy } from './FullAccessWhy'
 import { OutwardDetail } from './OutwardDetail'
 import { ownHostId } from '../../../hosts'
-import type { LinkProgress } from '../../../workspace/linkHost'
-import { agentReachable, linkedAs, type LinkTarget } from '../../../settings/agentHostLinks'
+import { cn } from 'cn'
+import type { LinkProgress } from '@ramu/shared/hostLinkFlow'
+import { plainLinkError } from '@ramu/shared/hostLinks'
+import { Checkbox } from '@/components/desktop-checkbox'
+import { useComputers } from '../../../workspace/computers'
 
 /** A tool permission request: Allow or Deny while it waits, the outcome afterwards. */
 export function PermissionRequestCard({
@@ -82,6 +85,7 @@ export function PermissionRequestCard({
 }) {
   useLanguage()
   const { invoke, id: host } = useHost()
+  const computersState = useComputers()
   // A new project's folder: what the host proposed until the person picks another.
   const [parent, setParent] = useState(e.projectLocation?.parent ?? null)
   const [busy, setBusy] = useState(false)
@@ -125,42 +129,49 @@ export function PermissionRequestCard({
   }
   const [linking, setLinking] = useState<LinkProgress | null>(null)
   const [linkCode, setLinkCode] = useState('')
+  // The other direction is its own choice, never made for the person.
+  const [linkBack, setLinkBack] = useState(false)
   const stopLinking = useRef<AbortController | null>(null)
   useEffect(() => () => stopLinking.current?.abort(), [])
-  // Links from this window: its own host's agents, through this window's pairing there or the Ramu account.
-  const linksHere = host === ownHostId()
+  const sourceComputer = computersState?.computers.find((computer) => computer.id === host)
+  const fromHostName = e.hostLink?.fromName ?? sourceComputer?.name ?? translate('This host')
+  const linksHere = host === ownHostId() || sourceComputer?.status === 'connected'
   const linkAndAllow = async (name: string) => {
     const controller = new AbortController()
     stopLinking.current = controller
     setError(null)
+    setLinking('linking')
     try {
-      const wanted = name.trim().toLowerCase()
-      const pick = <T extends { name: string }>(entries: T[]) =>
-        entries.find((entry) => entry.name.toLowerCase() === wanted) ??
-        (entries.filter((entry) => entry.name.toLowerCase().includes(wanted)).length === 1
-          ? entries.find((entry) => entry.name.toLowerCase().includes(wanted))
-          : undefined)
-      const { computers } = await invoke('computers.list')
-      const connected = pick(agentReachable(computers))
-      const listed = pick(await invoke('account.hosts').catch(() => []))
-      const target: LinkTarget = {
+      // Loaded on use: it talks to other hosts through this window's own connections.
+      const [{ linkNamedHost }, { notifyError }, { computers }] = await Promise.all([
+        import('../../../workspace/linkHost'),
+        import('../../../chat/Notifications'),
+        invoke('computers.list'),
+      ])
+      await linkNamedHost({
+        from: { ...(sourceComputer ?? { id: host, status: 'connected' }), name: fromHostName },
         name,
-        ...(connected?.url ? { computer: { ...connected, url: connected.url } } : {}),
-        ...(listed ? { listed } : {}),
-      }
-      // Linked meanwhile, such as from Settings: nothing left to link.
-      if (!linkedAs(target, await invoke('network.agentHosts'))) {
-        // Loaded on use: it talks to other hosts through this window's own connections.
-        const { linkHost } = await import('../../../workspace/linkHost')
-        const onProgress = (next: LinkProgress, code?: string) => {
+        hosts: computers,
+        alsoBack: linkBack,
+        onBackFailed: (reason, to) => {
+          const { text, values } = plainLinkError(reason, fromHostName, to)
+          notifyError(
+            translate(text, values),
+            translate('Agents on {0} cannot start threads on {1} yet', { '0': to, '1': fromHostName }),
+          )
+        },
+        onProgress: (next, code) => {
           setLinking(next)
           if (code) setLinkCode(code)
-        }
-        await linkHost(target, onProgress, controller.signal)
-      }
+        },
+        signal: controller.signal,
+      })
       await act(true)
     } catch (reason) {
-      if (!controller.signal.aborted) setError(errorText(reason))
+      if (!controller.signal.aborted) {
+        const formatted = plainLinkError(reason, name, fromHostName)
+        setError(translate(formatted.text, formatted.values))
+      }
     } finally {
       setLinking(null)
     }
@@ -291,12 +302,15 @@ export function PermissionRequestCard({
     view.details ?? (e.outward && e.detail?.trim() ? { kind: 'code' as const, text: e.detail.trim() } : null)
   const alwaysInThread = approvalInThread(e)
   const allow = e.hostLink
-    ? linking === 'waiting'
+    ? linking === 'waiting' || linking === 'approve'
       ? () => stopLinking.current?.abort()
       : () => void linkAndAllow(e.hostLink!.name)
     : e.projectLocation
       ? () => void createProject()
       : () => void act(true)
+  const hostLinkQuestion = e.hostLink
+    ? translate('Let agents on {0} start threads on {1}?', { '0': fromHostName, '1': e.hostLink.name })
+    : question
   return (
     <ApprovalCard
       data-activity-request={e.requestId}
@@ -308,28 +322,33 @@ export function PermissionRequestCard({
         <span className="inline-flex min-w-0 flex-wrap items-baseline gap-x-1.5">
           <span className="inline-flex items-center gap-1.5">
             <Icon size={14} className="flex-none self-center text-muted-foreground" aria-hidden />
-            {question}
+            {hostLinkQuestion}
           </span>
-          {view.subject && <span className="font-normal text-muted-foreground">{view.subject}</span>}
+          {!e.hostLink && view.subject && <span className="font-normal text-muted-foreground">{view.subject}</span>}
         </span>
       }
       command={summary?.kind === 'code' ? summary.text : undefined}
       why={view.reason ?? undefined}
       allowLabel={
         e.hostLink
-          ? translate(linking === 'waiting' ? 'Stop waiting' : linking ? 'Linking…' : 'Link {0}', {
-              '0': e.hostLink.name,
-            })
+          ? linking === 'waiting' || linking === 'approve'
+            ? translate('Cancel')
+            : linking
+              ? translate('Linking…')
+              : error
+                ? translate('Try again')
+                : translate('Link')
           : e.projectLocation
             ? translate('Create project')
             : undefined
       }
       allowDisabled={
-        (e.hostLink ? linking !== 'waiting' && (!!linking || !linksHere) : false) || (sensitive && !confirmed)
+        (e.hostLink ? linking !== 'waiting' && linking !== 'approve' && (!!linking || !linksHere) : false) ||
+        (sensitive && !confirmed)
       }
       allowTitle={
         e.hostLink
-          ? translate('Linking lasts until you forget it under Settings → Hosts and phones → Linked hosts.')
+          ? translate('Change this any time under Settings → Hosts and phones → Linked hosts.')
           : e.projectLocation
             ? translate('Your next project goes in the same place unless you change it.')
             : translate('Applies to this request only.')
@@ -356,8 +375,21 @@ export function PermissionRequestCard({
         )
       }
       footer={
-        (e.hostLink && (linking === 'waiting' || linking === 'approve' || !linksHere)) || sensitive || error ? (
+        e.hostLink || sensitive || error ? (
           <>
+            {e.hostLink && linksHere && (
+              <label className="flex cursor-pointer items-center gap-2 text-control">
+                <Checkbox
+                  checked={linkBack}
+                  disabled={!!linking || busy}
+                  onCheckedChange={(checked) => setLinkBack(checked === true)}
+                />
+                {translate('Also let agents on {0} start threads on {1}', {
+                  '0': e.hostLink.name,
+                  '1': fromHostName,
+                })}
+              </label>
+            )}
             {e.hostLink && (linking === 'waiting' || linking === 'approve' || !linksHere) && (
               <p className="m-0 text-caption text-muted-foreground" role="status">
                 {linking === 'approve'
@@ -370,7 +402,7 @@ export function PermissionRequestCard({
                         'Waiting for {0} to allow it. There, answer the request under Settings → Hosts and phones.',
                         { '0': e.hostLink.name },
                       )
-                    : translate('Link it from Ramu on the computer this thread runs on.')}
+                    : translate('Connect to {0} to link it from here.', { '0': fromHostName })}
               </p>
             )}
             {sensitive && (
@@ -433,7 +465,10 @@ export function PermissionRequestCard({
               {!!summary.removed && <span className="flex-none text-caption text-bad">−{summary.removed}</span>}
             </p>
           ) : summary?.kind === 'text' ? (
-            <MarkdownText density="compact" className="line-clamp-3 text-control text-muted-foreground">
+            <MarkdownText
+              density="compact"
+              className={cn('text-control text-muted-foreground', !e.hostLink && 'line-clamp-3')}
+            >
               {summary.text}
             </MarkdownText>
           ) : null}

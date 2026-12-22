@@ -1,51 +1,59 @@
 import { grantActive } from '@ramu/shared/devicePermissions'
-import type { AgentHostSummary, Computer } from '@ramu/shared/types'
+import {
+  linkDirection as linkHosts,
+  linkNamedHost as linkNamed,
+  unlinkDirection as unlinkHosts,
+  type LinkProgress,
+  type LinkTransport,
+} from '@ramu/shared/hostLinkFlow'
+import type { KnownPeerHost } from '@ramu/shared/hostLinks'
 import { invoke, invokeOn, ramu } from '../ipc'
+import { ownHostId } from '../hosts'
 import { onHostEvent } from './workspace'
-import type { LinkTarget } from '../settings/agentHostLinks'
-
-/**
- * How a link is going, for the row or card that shows it: `waiting` for the other host to allow Agents, `approve` for it
- * to allow the request showing the code.
- */
-export type LinkProgress = 'linking' | 'waiting' | 'approve'
 
 /** How often to look again while the other host decides, for a host this window does not stream events from. */
 const WAIT_POLL_MS = 4000
 
-/**
- * Links `target` for this host's agents: through this window's own pairing there when it is connected, asking that host
- * for Agents and waiting for its answer, else through the Ramu account, where a person there allows the request.
- * Resolves with the agent hosts once it is linked; rejects with the other host's reason when it declines or nothing can
- * link it.
- */
-export async function linkHost(
-  target: LinkTarget,
-  onProgress: (progress: LinkProgress, code?: string) => void,
-  signal?: AbortSignal,
-): Promise<AgentHostSummary[]> {
-  onProgress('linking')
-  const { computer, listed } = target
-  if (listed && computer?.status !== 'connected') {
-    const stop = ramu.on('network:linking', ({ listedId, code }) => {
-      if (listedId === listed.id) onProgress('approve', code)
-    })
-    try {
-      return await invoke('network.linkAccountHost', listed.id)
-    } finally {
-      stop()
-    }
-  }
-  if (!computer) throw new Error(`Connect to ${target.name} from this computer first, under Hosts you use.`)
-  await waitForAgents(computer, onProgress, signal)
-  onProgress('linking')
-  const { code } = await invokeOn(computer.id, 'device.agentPairing')
-  return invoke('network.addAgentHost', computer.url, code, computer.name)
-}
+const isOwnHost = (id: string) => id === ownHostId()
+
+/** One call to this window's own host or to another it is connected to. */
+export const callHost = <T>(hostId: string, method: string, ...args: unknown[]) =>
+  isOwnHost(hostId)
+    ? (invoke as (method: string, ...args: unknown[]) => Promise<T>)(method, ...args)
+    : (invokeOn as (id: string, method: string, ...args: unknown[]) => Promise<T>)(hostId, method, ...args)
+
+const transport = (onProgress: (progress: LinkProgress) => void, signal?: AbortSignal): LinkTransport => ({
+  call: callHost,
+  onLinkCode: (hostId, listener) => {
+    const heard = ({ listedId, code }: { listedId: string; code: string }) => listener(listedId, code)
+    return isOwnHost(hostId) ? ramu.on('network:linking', heard) : onHostEvent(hostId, 'network:linking', heard)
+  },
+  // This computer already holds a pairing on that host, so its agents follow that pairing's Agents permission.
+  ownPairing: (from, to) =>
+    isOwnHost(from) && to.url && !to.local
+      ? (async (url) => {
+          await waitForAgents(to, onProgress, signal)
+          if (signal?.aborted) throw new Error('Linking was cancelled.')
+          onProgress('linking')
+          const { code } = await invokeOn(to.id, 'device.agentPairing')
+          return invoke('network.addAgentHost', url, code, to.name)
+        })(to.url)
+      : null,
+})
+
+/** The shared link flow (`hostLinkFlow`), through this window's own connections. */
+export const linkDirection = (options: Omit<Parameters<typeof linkHosts>[0], 'transport'>) =>
+  linkHosts({ ...options, transport: transport(options.onProgress, options.signal) })
+
+export const linkNamedHost = (options: Omit<Parameters<typeof linkNamed>[0], 'transport'>) =>
+  linkNamed({ ...options, transport: transport(options.onProgress, options.signal) })
+
+export const unlinkDirection = (options: Omit<Parameters<typeof unlinkHosts>[0], 'transport'>) =>
+  unlinkHosts({ ...options, transport: transport(() => {}) })
 
 /** Resolves once `computer` allows Agents for this window's pairing, asking it first when nothing is pending. */
 async function waitForAgents(
-  computer: Computer,
+  computer: Pick<KnownPeerHost, 'id' | 'name'>,
   onProgress: (progress: LinkProgress) => void,
   signal?: AbortSignal,
 ): Promise<void> {

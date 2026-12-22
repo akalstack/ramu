@@ -213,19 +213,6 @@ export function DevicePermissionList({ device, invoke }: { device: NetworkDevice
   )
 }
 
-/** Whether a paired computer's agents may start threads here: allowed, ask first or blocked. */
-/** Whether a computer's agents may start threads here, as a switch beside its row's own label. */
-export function AgentsPermissionChoice({ device, invoke }: { device: NetworkDevice; invoke: PermissionInvoke }) {
-  return (
-    <PermissionSwitch
-      device={device}
-      permission="agents"
-      invoke={invoke}
-      label={t('Agents on {0} start threads here', { 0: device.name })}
-    />
-  )
-}
-
 /** The most access threads get from a host pairing, set on the host they run on. */
 export function HostCeiling({
   deviceId,

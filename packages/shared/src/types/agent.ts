@@ -789,7 +789,7 @@ type AgentEventBody =
        * Another host the agent named that this host's agents cannot use yet. The card links it (asking that host when it
        * must) before it allows; allowing without linking leaves the agent told it is still not linked.
        */
-      hostLink?: { name: string }
+      hostLink?: { name: string; fromName?: string }
       /**
        * Sending, commenting, pushing, publishing, paying or deleting: where it goes, every recipient, the exact content
        * (sensitive values masked) and what Ramu's own checks found. Sensitive data makes it once-only.

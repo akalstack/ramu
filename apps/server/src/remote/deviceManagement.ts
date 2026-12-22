@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { z } from 'zod'
-import type { DeviceChange, NetworkStatus, PairingOffer } from '@ramu/shared/types'
+import type { AgentHostSummary, DeviceChange, NetworkStatus, PairingOffer } from '@ramu/shared/types'
 import { DEVICE_PERMISSIONS, type DevicePermission, type PermissionGrant } from '@ramu/shared/devicePermissions'
 import type { DeviceInfo, DeviceRole, OfferStatus } from './devices'
 import { hostNameInput } from './hostName'
@@ -84,6 +84,14 @@ export interface DeviceManagementHost {
   /** Ends what the removed devices still hold here: open connections, forwards, invitations. */
   removed(ids: string[]): void
   changes: DeviceChanges
+  /** Linked hosts on this host, managed by full-access devices with the settings permission. */
+  agentHosts?: {
+    list(): AgentHostSummary[]
+    add(address: string, code: string, name?: string): Promise<AgentHostSummary[]>
+    forget(id: string): Promise<AgentHostSummary[]>
+    linkAccount(listedId: string): Promise<AgentHostSummary[]>
+    revokeIncoming(deviceId: string): NetworkStatus
+  }
 }
 
 const id = z.string().min(1).max(100)
@@ -179,6 +187,24 @@ export class RemoteDeviceManagement {
       if (request)
         this.host.changes.record({ action: 'declined', byId: caller.id, by, device: request.name || 'A device' })
       return { value: this.status(caller) }
+    }
+    if (this.host.agentHosts) {
+      if (method === 'network.agentHosts') return { value: this.host.agentHosts.list() }
+      if (method === 'network.addAgentHost') {
+        const [address, code, name] = z
+          .tuple([z.string().min(1).max(500), z.string().min(1).max(40), z.string().max(80).optional()])
+          .parse(args)
+        return { value: await this.host.agentHosts.add(address, code, name) }
+      }
+      if (method === 'network.forgetAgentHost') {
+        return { value: await this.host.agentHosts.forget(id.parse(args[0])) }
+      }
+      if (method === 'network.linkAccountHost') {
+        return { value: await this.host.agentHosts.linkAccount(z.uuid().parse(args[0])) }
+      }
+      if (method === 'network.revokeAgentHost') {
+        return { value: this.host.agentHosts.revokeIncoming(id.parse(args[0])) }
+      }
     }
     throw new Error('Network access is managed from the host running Ramu')
   }
