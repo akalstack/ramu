@@ -825,6 +825,11 @@ class CodexSession implements AgentRunner {
       const commandOf = (request: Wire) => (typeof request.command === 'string' ? request.command : undefined)
       const toolUseOf = (request: Wire) =>
         typeof request.itemId === 'string' ? this.toolId(request.threadId ?? this.threadId, request.itemId) : undefined
+      if (m.method === 'item/commandExecution/requestApproval' && this.gate?.ciWait?.(commandOf(p))) {
+        // Never block a turn polling CI when Ramu delivers this pull request's check results.
+        this.rpc.write({ id: m.id, result: { decision: 'decline' } })
+        return
+      }
       if (
         this.settings.access === 'full' &&
         !this.readOnly &&

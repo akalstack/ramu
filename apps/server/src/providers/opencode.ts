@@ -829,6 +829,13 @@ export class OpenCodeSession implements AgentRunner {
           })
           this.emit({ kind: 'state', state: 'needs-input' })
         }
+        if (shellCommand && this.gate?.ciWait?.(shellCommand)) {
+          // Never block a turn polling CI when Ramu delivers this pull request's check results.
+          void this.client?.permission
+            .reply({ sessionID: this.sessionId, requestID: d.id, decision: 'reject' } as never)
+            .catch(() => {})
+          return
+        }
         if (this.readOnly) return answer()
         // OpenCode --auto approves asks once; explicit denies never reach this event.
         // Forms/questions remain interactive. Auto and full access approve too.

@@ -165,3 +165,9 @@ it('stops waiting for checks once they finish, and never for a reviewed pull req
   const reviewing = task({ pullRequest: { ...pullRequest('pending')!, role: 'reviewer' } })
   expect(threadLifecycle(reviewing, goal).waiting).toMatchObject({ why: 'goal-blocked' })
 })
+
+it('shows an active goal resting on a pending pull request as waiting on checks, not running', () => {
+  const lifecycle = threadLifecycle(task({ pullRequest: pullRequest('pending') }), { status: 'active' })
+  expect(lifecycle.state).toBe('waiting')
+  expect(lifecycle.waiting).toEqual({ on: 'checks', commands: 0, pullRequest: 7 })
+})

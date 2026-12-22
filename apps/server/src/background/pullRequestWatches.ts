@@ -448,6 +448,17 @@ export class PullRequestWatchService {
   }
 
   /**
+   * Whether a session follows an open pull request whose check results Ramu delivers (`fixChecksUntilGreen` and any
+   * per-PR override are enabled). When false, nothing else reports checks to this thread.
+   */
+  deliversChecks(sessionId: string): boolean {
+    return this.list().some(
+      (watch) =>
+        watch.sessionId === sessionId && (watch.role ?? 'author') === 'author' && this.enabled(watch.url, 'fixChecks'),
+    )
+  }
+
+  /**
    * Whether a session's pull request still has checks running. The watch wakes the thread with their result, so a
    * goal has nothing to do meanwhile.
    */

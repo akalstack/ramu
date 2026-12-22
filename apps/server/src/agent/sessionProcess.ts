@@ -38,6 +38,7 @@ import { NOT_STARTED, startedWork } from '../background/threadOutcome'
 import { ramuFileHooks } from './ramuFiles'
 import { scratchpadCapHooks } from './scratchpadTools'
 import { commandGate } from './commandGate'
+import { ciWaitHooks } from './ciWaitHooks'
 import { heavyCommandHooks } from './heavyCommandHooks'
 import { projectHeavyCommands } from '../workspace/projectConfig'
 import { claudeLaunchOptions } from './claudeOptions'
@@ -142,6 +143,8 @@ export interface SessionProcessHost
   preferencesSource(): (() => AppPreferences) | undefined
   /** Whether a thread has started threads, so its turns come far apart. */
   waitsOnOthers(taskId: string): boolean
+  /** Whether this session follows an open pull request whose checks Ramu delivers to it. */
+  deliversWatchedChecks(sessionId: string): boolean
   providerQuery: QueryFn
   /** Starts a parked Claude Code process for the next helper; absent where helpers start cold. */
   providerPrewarm(): PrewarmFn | undefined
@@ -626,7 +629,7 @@ export class SessionProcess {
         backgroundWait: tracksBackgroundCommands(s),
         advisor: pins.advisor,
         secrets: !s.parentId,
-        pullRequests: !s.parentId,
+        pullRequests: !s.parentId && this.host.deliversWatchedChecks(id),
         // A chat has no work of its own to mark done.
         done: !s.parentId && !isConversationThread(this.db, s.taskId),
         goal,
@@ -671,7 +674,12 @@ export class SessionProcess {
       let runner: AgentRunner
       const queue = readOnly ? undefined : this.host.commandQueue()
       const gate = queue
-        ? commandGate(queue, { taskId: s.taskId, sessionId: id }, () => projectHeavyCommands(s.cwd))
+        ? commandGate(
+            queue,
+            { taskId: s.taskId, sessionId: id },
+            () => projectHeavyCommands(s.cwd),
+            () => this.host.deliversWatchedChecks(id),
+          )
         : undefined
       try {
         runner = this.host.runnerFactory(s.provider)(
@@ -818,6 +826,7 @@ export class SessionProcess {
         hooks: claudeHooks(
           toolOutputHooks((label, text) => toolOutputFiles().save(s.taskId, label, text)),
           readOnly ? readOnlyBashHooks() : undefined,
+          ciWaitHooks(() => this.host.deliversWatchedChecks(id)),
           ramuFileHooks(s),
           scratchpad
             ? scratchpadCapHooks(scratchpad, () => this.host.scratchpadFull()?.(s.taskId) ?? Promise.resolve(null))
