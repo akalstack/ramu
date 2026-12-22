@@ -168,6 +168,7 @@ export function FileTree({
           onChange={setFilter}
           label={t('Filter files')}
           placeholder={t('Filter files…')}
+          inputClassName="bg-transparent! hover:bg-(--row-hover)! focus:bg-fill!"
         />
       </div>
       {query ? (

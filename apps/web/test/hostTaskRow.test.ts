@@ -502,7 +502,7 @@ it('reads a conversation under Chats in two lines: its host, then where it stand
     const bare = draw(conversation)
     expect(rowClass(conversation)).toContain('h-12')
     expect(rowClass(conversation)).not.toContain('h-8')
-    expect(bare).toMatch(/[" ]task-place[" ].*<svg.*>mac-mini</)
+    expect(bare).toMatch(/[" ]task-place[" ][^>]*><span[^>]*>mac-mini</)
     expect(bare).not.toMatch(/task-detail[^"]*:hidden/)
     expect(bare).not.toMatch(/>Telegram<|>Chat</)
   }

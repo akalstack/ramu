@@ -49,7 +49,7 @@ export function HostsFooter({
     then()
   }
   return (
-    <div className="hosts-footer flex items-center gap-1 border-t border-line pt-2">
+    <div className="hosts-footer flex items-center gap-1 pt-1">
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           render={

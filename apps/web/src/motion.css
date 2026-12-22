@@ -66,7 +66,7 @@
   animation: none;
   transition:
     opacity var(--enter-duration) var(--ease),
-    scale var(--enter-duration) var(--ease);
+    scale var(--spring-duration) var(--spring);
 }
 :is([data-slot='dialog-overlay'], [data-slot='alert-dialog-overlay']) {
   animation: none;

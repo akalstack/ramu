@@ -1,3 +1,4 @@
+import { SelectionGlide } from '@/components/selection-glide'
 import { cn } from 'cn'
 import { pullRequestStageDetail } from '@ramu/shared/pullRequests'
 import { pullRequestChecksChip, taskPullRequestState } from '@ramu/shared/pullRequestState'
@@ -13,7 +14,6 @@ import {
   chatRowHost,
 } from '@ramu/shared/chat/threadRowFact'
 import { isConversation } from '@ramu/shared/chat/conversations'
-import { hostShape } from '@ramu/shared/deviceOs'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import { animateThreadListChange } from '../../workspace/threadListMotion'
@@ -31,14 +31,11 @@ import {
   Ellipsis,
   GitBranch,
   GitFork,
-  Laptop,
   MessagesSquare,
-  Monitor,
   Pin,
   PinOff,
   Play,
   RotateCcw,
-  Server,
   SlidersHorizontal,
   Sparkles,
   Trash2,
@@ -583,8 +580,6 @@ export function TaskRow({
   const fact = threadRowFact({ pullRequest: task.pullRequest, branch, title: task.title })
   const hasChecksChip = !!pullRequestChecksChip(fact?.kind === 'pull-request' ? fact.pullRequest : null)
   const placeText = [chip, placeHost].filter(Boolean).join(' · ')
-  // A chat's place is its host: its mark sits where a thread's project icon does.
-  const HostIcon = HOST_SHAPES[hostShape(undefined, hostName ?? '')]
   const emphasis = rowEmphasis(status, waits)
   // A row's left padding when it sits under another: a thread under a chat starts past the chat's mark.
   const indent = depth
@@ -675,7 +670,6 @@ export function TaskRow({
             {placeText && (
               <span className="task-place flex min-w-0 flex-[0_1_auto] items-center gap-1 overflow-hidden">
                 {chip && projectMark}
-                {inChats && hostName && <HostIcon size={12} className="flex-none" aria-hidden="true" />}
                 <span className="truncate">{placeText}</span>
               </span>
             )}
@@ -704,6 +698,10 @@ export function TaskRow({
             {/* The status word keeps its whole width: the project and the branch give way first, and only a word longer
                 than the line itself is cut. */}
             <span className="ml-auto flex max-w-full flex-none items-center justify-end gap-1.5 overflow-hidden">
+              {/* Which provider runs it shows on hover and focus, in room it always holds, so the word never moves. */}
+              <span className="task-provider flex flex-none items-center opacity-0 transition-opacity empty:hidden group-focus-within/row:opacity-100 group-hover/row:opacity-100">
+                {agents}
+              </span>
               {ownWord && (
                 <span
                   className={cn('task-state-word min-w-0 truncate font-medium', wordTone(ownWord.tone))}
@@ -716,7 +714,6 @@ export function TaskRow({
               <span className="task-marks flex flex-none items-center gap-1 empty:hidden">
                 {subthreads && <SubthreadsToggle {...subthreads} />}
                 {markers}
-                {agents}
               </span>
             </span>
           </span>
@@ -738,7 +735,7 @@ export function TaskRow({
           data-task-id={task.id}
           aria-selected={selectable ? selected : undefined}
           onContextMenu={unavailable ? undefined : contextMenu.onContextMenu}
-          className={`task-row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:focus-within_.row-actions]:opacity-100 [&:focus-within_.row-actions]:flex [&:hover]:bg-(--row-hover) [&:hover]:text-foreground [&.active]:text-foreground [&.active]:bg-(--row-selected) [&.active:hover]:bg-(--row-selected) [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_>_button]:size-5 [&:hover_.task-actions]:flex [&:focus-within_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:focus-within_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:focus-within_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:focus-within_.task-head_.agent-stack]:hidden [transition:background-color_140ms_ease,_color_140ms_ease] flex items-center gap-2 text-muted-foreground cursor-default [transition:background_0.1s_var(--ease),_color_0.1s_var(--ease)] ${compact ? COMPACT_ROW_CLASS : wide ? WIDE_ROW_CLASS : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : ''}`}
+          className={`task-row group/row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:focus-within_.row-actions]:opacity-100 [&:focus-within_.row-actions]:flex [&:hover]:bg-(--row-hover) [&:hover]:text-foreground [&.active]:text-foreground [&.active:hover]:bg-transparent [&.active]:[box-shadow:none] isolate [&.archived]:[opacity:0.6] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_>_button]:size-5 [&:hover_.task-actions]:flex [&:focus-within_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:focus-within_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:focus-within_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:focus-within_.task-head_.agent-stack]:hidden [transition:background-color_140ms_ease,_color_140ms_ease] flex items-center gap-2 text-muted-foreground cursor-default [transition:background_0.1s_var(--ease),_color_0.1s_var(--ease)] ${compact ? COMPACT_ROW_CLASS : wide ? WIDE_ROW_CLASS : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : ''}`}
           style={indent === null ? undefined : { paddingLeft: `${indent}px` }}
           role="button"
           tabIndex={0}
@@ -765,14 +762,15 @@ export function TaskRow({
             if (openable && e.key === 'Enter' && !renaming) open()
           }}
         >
+          {active && <SelectionGlide group="sidebar" className="bg-(--row-selected)" />}
           {/* A chat's mark, which no thread has, is how the two are told apart at a glance, as on the phone. */}
           {inChats && (
             <span
-              className="chat-mark flex size-5 flex-none items-center justify-center self-center rounded-full bg-(--fill)"
+              className="chat-mark flex size-5 flex-none items-center justify-center self-center text-(--text-3)"
               role="img"
               aria-label={t('Chat')}
             >
-              <MessagesSquare size={12} aria-hidden="true" />
+              <MessagesSquare size={14} aria-hidden="true" />
             </span>
           )}
           {compact ? (
@@ -877,7 +875,6 @@ const wordTone = (tone: 'need' | 'bad' | 'run' | 'held' | 'ok' | 'accent' | unde
               : 'text-muted-foreground'
 
 /** Each level a thread sits under the one that started it indents its row, up to a few levels. */
-const HOST_SHAPES = { computer: Monitor, laptop: Laptop, server: Server }
 const INDENT_PX = 14
 const MAX_INDENT = 3
 
@@ -1017,12 +1014,7 @@ function BranchFact({ branch, worktree }: { branch: string; worktree: boolean })
   const cut = branch.length > BRANCH_TAIL * 2 ? branch.length - BRANCH_TAIL : branch.length
   return (
     <span className="task-branch flex min-w-0 flex-[0_1_auto] items-center gap-0.5 overflow-hidden" title={branch}>
-      <GitBranch
-        size={11}
-        className="flex-none"
-        aria-label={worktree ? t('Isolated worktree') : undefined}
-        aria-hidden={worktree ? undefined : true}
-      />
+      {worktree && <GitBranch size={11} className="flex-none" aria-label={t('Isolated worktree')} />}
       <span className="flex min-w-0 overflow-hidden whitespace-nowrap" aria-label={branch}>
         <span className="min-w-0 truncate" aria-hidden="true">
           {branch.slice(0, cut)}

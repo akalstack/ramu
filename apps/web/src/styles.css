@@ -64,8 +64,8 @@
   --font-hero: calc(var(--ui-font-size) + 14px);
   /* Commands, output, paths and diffs: the caption step, about 0.86 of reading text as inline code in a reply is. */
   --font-code: var(--font-caption);
-  /* The reading column: 760px of text for comfortable line measure. */
-  --chat-column-width: 760px;
+  /* The reading column, and the message box under it: one width, with wide empty margins beside it. */
+  --chat-column-width: 720px;
   /* Text on the darkened error fill of destructive buttons; a theme does not change it, so it always reads. */
   --bad-ink: #ffffff;
   --brand-mark: #ededf0;
@@ -104,7 +104,6 @@
   /* Row heights: navigation, content lists. A row never grows; long text ends in an ellipsis. */
   --row-nav: 30px;
   --row-content: 36px;
-  --island-gap: 6px;
   --icon-size: 16px;
   --icon-compact: 14px;
   --action-size: 28px;
@@ -127,6 +126,31 @@
   --press-duration: 120ms;
   --enter-duration: 180ms;
   --exit-duration: 120ms;
+  /* The spring of what moves from one place to another (MOTION.spring in packages/shared/src/tokens.ts). */
+  --spring: linear(
+    0,
+    0.061,
+    0.195,
+    0.352,
+    0.504,
+    0.636,
+    0.743,
+    0.826,
+    0.887,
+    0.931,
+    0.961,
+    0.981,
+    0.993,
+    1,
+    1.003,
+    1.005,
+    1.005,
+    1.005,
+    1.004,
+    1.003,
+    1
+  );
+  --spring-duration: 340ms;
   @apply [color-scheme:dark];
 }
 /* Light appearance: the same roles on paper-white surfaces. Status colors darken to stay readable on white. */
@@ -339,7 +363,7 @@ label input {
     --nav-width: min(var(--sidebar-w, 312px), 224px);
   }
 }
-/* The sidebar sits on the window material with no edge of its own; only the work area is raised. */
+/* The sidebar and the work area are two near-identical surfaces parted by one hairline. */
 /* A key: 18px, a quiet fill and no edge, in the third text colour, with a 4px corner. */
 kbd,
 [data-slot='kbd'] {

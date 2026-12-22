@@ -134,7 +134,7 @@ export function AppSidebar({
           <Search size={15} strokeWidth={1.6} />
         </TitleButton>
       </div>
-      <div className="flex-none px-2 pb-2">
+      <div className="flex-none px-2">
         <Row
           height="nav"
           className={cn(ROW_CLASS, 'sidebar-new-thread')}
@@ -229,6 +229,9 @@ const TITLE_BUTTON_CLASS =
 
 const ROW_CLASS = 'hover:bg-(--row-hover)'
 
+/** A place steps back behind the threads at work until it is pointed at or on screen. */
+const PLACE_TEXT = '[&:not(:hover,:focus-visible)_.row-title]:text-(--text-2)'
+
 /** One place as a sidebar row, its icon, name and count, filled while it is on screen. */
 function PlaceRow({
   place,
@@ -247,7 +250,7 @@ function PlaceRow({
   return (
     <Row
       height="nav"
-      className={cn(ROW_CLASS, 'sidebar-place', current === place && 'hover:bg-(--selected)')}
+      className={cn(ROW_CLASS, 'sidebar-place', current !== place && PLACE_TEXT)}
       lead={<Icon size={15} strokeWidth={1.6} />}
       title={t(label)}
       tooltip={`${t(label)} (${placeKeys(place)})`}
@@ -317,8 +320,8 @@ function MorePlaces({
       }
       items={items}
       className={cn(
-        'sidebar-more flex h-(--row-nav) min-h-(--row-nav) w-full flex-none items-center justify-start gap-2 rounded-(--radius-row) border-transparent bg-transparent px-2 text-[length:var(--font-control)] font-normal text-foreground hover:bg-(--row-hover)',
-        active && 'bg-(--selected) hover:bg-(--selected)',
+        'sidebar-more flex h-(--row-nav) min-h-(--row-nav) w-full flex-none items-center justify-start gap-2 rounded-(--radius-row) border-transparent bg-transparent px-2 text-[length:var(--font-control)] font-normal text-(--text-2) hover:bg-(--row-hover) hover:text-foreground',
+        active && 'bg-(--selected) text-foreground hover:bg-(--selected)',
       )}
     />
   )
