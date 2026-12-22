@@ -2,10 +2,11 @@ import { LoadingLine } from '@/components/loading-line'
 import { useState, type ReactNode } from 'react'
 import { ProjectIcon } from '../components/project-icon'
 import type { SettingsMenuId } from '@ramu/shared/settingsMenu'
-import { Ellipsis, FolderPlus, Sparkles } from '@/icons'
+import { PROJECT_NAME } from '@ramu/shared/stacks'
+import { Ellipsis, FolderPlus, Plus } from '@/icons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/desktop-button'
-import { Input, Textarea } from '@/components/desktop-input'
+import { Input } from '@/components/desktop-input'
 import { SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { t, useLanguage } from '../i18n'
 import { Dialog, Menu } from '../Menu'
@@ -14,7 +15,6 @@ import { errorText } from '../lib/errors'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { FinishedWorkChoice } from './FinishedWorkChoice'
-import { newProjectRequest } from '../composer/newProjectDraft'
 import { useAddProject } from '../workspace/addProject'
 import { StatusDot, statusText, useComputers } from '../workspace/computers'
 import { HostContent } from '../workspace/HostContent'
@@ -23,7 +23,6 @@ import { useHostOverviews } from '../workspace/hostOverview'
 import { ProjectParentField, useProjectParent } from '../workspace/ProjectParentField'
 import { useProjectMenu } from '../workspace/ProjectActions'
 import { useWorkspace } from '../workspace/workspace'
-import { beginThread } from '../workspace/beginThread'
 import { SettingsCard, SettingsCardList, SettingsEmpty, SettingsSectionHead, usePaged } from './cards'
 import { SETTINGS_FORM_CLASS } from './constants'
 import { projectHosts, projectRows, type ProjectHost, type ProjectRow } from './projectList'
@@ -135,8 +134,8 @@ function HostProjects({ host, onLeave }: { host: ProjectHost; onLeave?: () => vo
                 {t('Add project…')}
               </Button>
               <Button variant="secondary" size="sm" onClick={() => setCreating(true)}>
-                <Sparkles size={13} />
-                {t('New project…')}
+                <Plus size={13} />
+                {t('Empty project…')}
               </Button>
             </span>
           )
@@ -151,11 +150,11 @@ function HostProjects({ host, onLeave }: { host: ProjectHost; onLeave?: () => vo
         </SettingsCardList>
       ) : (
         <SettingsEmpty>
-          {t('No projects on this host yet. Add a folder with a repository in it, or start a new project.')}
+          {t('No projects on this host yet. Add a folder with a repository in it, or make an empty one.')}
         </SettingsEmpty>
       )}
       {more}
-      {creating && <NewProjectDialog onClose={() => setCreating(false)} />}
+      {creating && <EmptyProjectDialog onClose={() => setCreating(false)} />}
     </>
   )
 }
@@ -254,32 +253,27 @@ function ProjectCardView({
   )
 }
 
-/** Creates a named project and starts the first agent thread with the build prompt. */
-function NewProjectDialog({ onClose }: { onClose: () => void }) {
+/** Makes a folder with its own Git repository and adds it as a project; nothing starts in it. */
+function EmptyProjectDialog({ onClose }: { onClose: () => void }) {
   useLanguage()
   const ws = useWorkspace()
   const host = useHost()
   const { viewOnly, canWrite } = useHostWriteAccess()
   const location = useProjectParent(host.id)
   const [name, setName] = useState('')
-  const [brief, setBrief] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const valid = PROJECT_NAME.test(name.trim())
   const create = async () => {
-    if (!name.trim() || !brief.trim() || busy || !canWrite()) return
+    if (!valid || busy || !canWrite()) return
     setBusy(true)
     setError(null)
     try {
-      const { project } = await host.invoke('projects.create', {
+      await host.invoke('projects.create', {
         name: name.trim(),
         ...(location.chosen ? { parent: location.chosen } : {}),
       })
-      await beginThread(
-        ws,
-        host.invoke,
-        { projectId: project.id, title: name.trim(), mode: 'current', requestId: crypto.randomUUID() },
-        newProjectRequest({ name: name.trim() }, brief.trim(), null),
-      )
+      await ws.refresh()
       onClose()
     } catch (e) {
       setError(errorText(e))
@@ -289,9 +283,9 @@ function NewProjectDialog({ onClose }: { onClose: () => void }) {
   }
   return (
     <Dialog
-      title={t('New project')}
+      title={t('Empty project')}
       confirmLabel={t('Create project')}
-      confirmDisabled={viewOnly || !name.trim() || !brief.trim()}
+      confirmDisabled={viewOnly || !valid}
       busy={busy}
       error={error}
       onCancel={onClose}
@@ -306,22 +300,15 @@ function NewProjectDialog({ onClose }: { onClose: () => void }) {
           autoCapitalize="off"
           aria-label={t('Project name')}
           placeholder={t('Project name')}
+          aria-invalid={!!name.trim() && !valid}
           onChange={(event) => setName(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === 'Enter') void create()
           }}
         />
-        <Textarea
-          value={brief}
-          maxLength={20_000}
-          aria-label={t('Describe what to build')}
-          placeholder={t('Describe what to build')}
-          onChange={(event) => setBrief(event.target.value)}
-          rows={4}
-        />
         <ProjectParentField location={location} disabled={busy} />
         <p className="m-0 text-caption text-muted-foreground">
-          {t('The agent asks what it needs and recommends a stack')}
+          {t('A new folder with its own Git repository. Start a thread in it when you want something built.')}
         </p>
       </div>
     </Dialog>

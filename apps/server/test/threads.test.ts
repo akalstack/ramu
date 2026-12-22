@@ -1,6 +1,6 @@
 import type { ArchivedBy } from '@ramu/shared/archivedThreads'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -1883,12 +1883,12 @@ describe('project_create', () => {
   const state = (value: AgentSessionInfo['state']) =>
     sessions.set('caller', { ...sessions.get('caller')!, state: value })
 
-  it('moves the No project thread into the new project once its turn ends, and continues there with a goal', async () => {
+  it('moves the No project thread into the new project once its turn ends, and continues there without a goal', async () => {
     const { task, folder } = await noProjectCaller()
     const { call } = tools('caller')
     const input = { name: 'barbershop', brief: 'A booking page for a barbershop.', requestId: 'r1' }
     const created = await call('project_create', input)
-    expect(created).toMatchObject({ name: 'barbershop', stack: null, thread: { threadId: task.id, movesHere: true } })
+    expect(created).toMatchObject({ name: 'barbershop', thread: { threadId: task.id, movesHere: true } })
     expect(created.next).toMatch(/end your turn/)
     expect(execFileSync('git', ['log', '--format=%s'], { cwd: created.path }).toString()).toContain('Start barbershop')
     // A resent call returns the first result instead of failing on the folder it already made.
@@ -1903,7 +1903,7 @@ describe('project_create', () => {
     await service.tick()
     expect(ws.getTask(task.id).projectId).toBe(created.projectId)
     expect(sessions.get('caller')!.cwd).toBe(ws.agentScope(task.id).cwd)
-    expect(goals).toEqual([{ id: 'caller', objective: 'A booking page for a barbershop.' }])
+    expect(goals).toEqual([])
     expect(submitted).toHaveLength(1)
     expect(submitted[0]!.id).toBe('caller')
     expect(submitted[0]!.text).toContain('A booking page for a barbershop.')
@@ -1930,20 +1930,16 @@ describe('project_create', () => {
     expect(ws.getTask(task.id).projectId).toBe(api.id)
     const startedPrompt = events.get('started-1')![0] as { text: string }
     expect(startedPrompt.text).toContain('An admin panel.')
-    expect(startedPrompt.text).toContain('latest stable release')
-    expect(startedPrompt.text).toContain('quickCheck')
-    expect(startedPrompt.text).toContain('no beta, release candidate, or nightly')
     expect(startedPrompt.text).not.toContain('Transcript of caller')
-    expect(goals).toEqual([{ id: 'started-1', objective: 'An admin panel.' }])
+    expect(goals).toEqual([])
   })
 
-  it('asks first outside Full access, naming the folder but no stack generator', async () => {
+  it('asks first outside Full access, naming the folder', async () => {
     await callerIn(api, 'edits')
     expect(
       await tools('caller').call('project_create', { name: 'shop', stack: 'nextjs', brief: 'A shop.' }),
     ).toMatchObject({ created: false })
     expect(permissionDetails[0]).toMatch(/Create the empty folder shop/)
-    expect(permissionDetails[0]).not.toContain('create-next-app')
     expect(calls).not.toContain('folders.create')
   })
 
@@ -1985,7 +1981,7 @@ describe('project_create', () => {
     expect(createdIn).toHaveLength(1)
   })
 
-  it('accepts legacy stack parameters but leaves scaffolding to the continuing agent', async () => {
+  it('accepts the stack parameters older agents send and makes the same empty project', async () => {
     await callerIn(api)
     const { call } = tools('caller')
     const flutter = {
@@ -1995,7 +1991,8 @@ describe('project_create', () => {
       sources: ['https://docs.flutter.dev/reference/create-new-app'],
     }
     const created = await call('project_create', { name: 'desk', customStack: flutter, brief: 'A desktop app.' })
-    expect(created).toMatchObject({ stack: null, ran: [] })
+    expect(created).toMatchObject({ name: 'desk' })
+    expect(readdirSync(created.path)).toEqual(['.git'])
     expect(permissionDetails).toEqual([])
   })
 

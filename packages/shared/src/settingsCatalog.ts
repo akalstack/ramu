@@ -51,8 +51,8 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'projects',
-    title: 'New project',
-    words: 'create new project start empty stack generator folder',
+    title: 'Empty project',
+    words: 'create new project start empty folder git repository',
   },
   {
     section: 'computer',

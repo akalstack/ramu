@@ -367,21 +367,21 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
         z
           .object({
             name: z.string().max(100).regex(PROJECT_NAME),
-            // Kept for released phone clients; new projects are scaffolded by their first agent thread.
+            // Older apps may name a stack; they get the same empty project.
             stack: z.enum(STACK_IDS).optional(),
             parent: z.string().min(1).max(4096).optional(),
           })
           .strict(),
       ]),
       run: async ({ parent, stack: _legacyStack, ...input }: { name: string; stack?: StackId; parent?: string }) => {
-        const folder = await createProjectFolder(
+        const path = await createProjectFolder(
           { parent: parent ?? workspace.newProjectParent(true), ...input },
           { create: (parent, name) => hostFolders.create(parent, name) },
         )
         // The place the person picked is where their next project goes too, from any device or agent.
         if (parent) workspace.rememberProjectParent(await hostFolders.inspect(parent))
-        const { project } = await workspace.addProjectFromFolder(await hostFolders.inspect(folder.path))
-        return { project, path: folder.path }
+        const { project } = await workspace.addProjectFromFolder(await hostFolders.inspect(path))
+        return { project, path }
       },
     },
     'projects.defaultParent': { args: z.tuple([]), run: () => workspace.newProjectParent() },

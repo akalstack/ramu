@@ -1,10 +1,12 @@
+import { useState } from 'react'
 import { View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { FolderGit2, FolderPlus } from '../icons'
+import { FolderGit2, FolderPlus, Plus } from '../icons'
 import { useSay } from '../i18n'
 import { projectSettingsHref } from '../runtime/projectSettingsModel'
 import { useStore } from '../runtime/store'
 import { font, space } from '../theme'
+import { EmptyProjectSheet } from './EmptyProjectSheet'
 import { GroupRow } from './ListRow'
 import { InsetGroup, T } from './ui'
 
@@ -16,6 +18,7 @@ export function ProjectsSettings({ hostId, locked }: { hostId: string; locked: b
   const say = useSay()
   const router = useRouter()
   const { projects, chats } = useStore()
+  const [creating, setCreating] = useState(false)
   const mine = projects.filter((project) => project.computerId === hostId)
   const open = (id: string) =>
     chats.filter(
@@ -56,7 +59,7 @@ export function ProjectsSettings({ hostId, locked }: { hostId: string; locked: b
         </InsetGroup>
       ) : (
         <T tone="text2" style={{ paddingHorizontal: space.l }}>
-          {say('No projects on this host yet. Add a folder with a repository in it, or start a new project.')}
+          {say('No projects on this host yet. Add a folder with a repository in it, or make an empty one.')}
         </T>
       )}
       <InsetGroup>
@@ -66,7 +69,9 @@ export function ProjectsSettings({ hostId, locked }: { hostId: string; locked: b
           disabled={locked}
           onPress={() => router.push({ pathname: '/folders', params: { computer: hostId } })}
         />
+        <GroupRow icon={Plus} title={say('Empty project…')} disabled={locked} onPress={() => setCreating(true)} />
       </InsetGroup>
+      <EmptyProjectSheet open={creating} onClose={() => setCreating(false)} computerId={hostId} />
     </View>
   )
 }

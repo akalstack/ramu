@@ -1509,8 +1509,8 @@ export interface RamuMethods extends ArtifactMethods {
   ): RoutingOutcome
   'projects.setup'(projectId: string | null): ProjectSetup
   /**
-   * A new project folder, as `project_create` makes it: the stack's generator (none writes an empty project),
-   * `ramu.json`, a first commit, then added as a project. `parent` is the host folder it goes in; the usual place
+   * An empty project, as `project_create` makes it: a folder with a Git repository and a first commit, added as a
+   * project. Older apps may send a `stack`, which changes nothing. `parent` is the host folder it goes in; the usual place
    * (`projects.defaultParent`, beside the person's other repositories) when omitted.
    */
   'projects.create'(input: { name: string; stack?: import('./stacks').StackId; parent?: string }): {
