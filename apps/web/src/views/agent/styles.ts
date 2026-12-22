@@ -11,7 +11,7 @@ export const QUEUED_MESSAGE_CLASS =
  * place the conversation does not move.
  */
 export const WORKING_CLASS =
-  'working [&_.shimmer]:text-chat [&_.shimmer]:leading-[inherit] text-chat leading-[inherit] -mt-1 h-6 flex items-center'
+  'working [&_.shimmer]:text-chat [&_.shimmer]:leading-[inherit] text-chat leading-[inherit] -mt-2.5 h-6 flex items-center'
 
 /** Disclosure caret (right arrow) that turns down when its collapsible is open. */
 export const CARET_CLASS =
@@ -52,15 +52,15 @@ export const TOOL_SECTION_LABEL_CLASS = 'text-caption font-medium text-muted-for
  * line height is a reply's, so a message and its answer read at one rhythm.
  */
 export const USER_BUBBLE_CLASS =
-  'msg user whitespace-pre-wrap rounded-[calc(var(--radius-l)_-_2px)] rounded-br-(--radius-xs) bg-(--bubble)! px-3 py-2 text-chat leading-[1.62] tracking-[-0.006em] text-(--text)!'
+  'msg user whitespace-pre-wrap rounded-[calc(var(--radius-l)_-_2px)] rounded-br-(--radius-xs) bg-(--bubble)! px-3.5 py-2.5 text-chat leading-[var(--prose-reply-leading)] tracking-[-0.006em] text-(--text)!'
 
 /** Message bubble base: add `user`, `assistant` or `error text-bad`. An answer's text sits in a `MarkdownText` inside it. */
 export const MSG_CLASS =
-  'msg [&.user]:self-end [&.user]:whitespace-pre-wrap [&.user]:max-w-[78%] [&.user]:mt-[18px] [&.user]:w-[fit-content] [&.user]:[background:var(--msg-bubble,var(--sunken))] [&.user]:[--color-muted-foreground:var(--msg-bubble-text-2,var(--text-2))] [&.user]:[--color-text-2:var(--msg-bubble-text-2,var(--text-2))] [&.user]:[--color-text-3:var(--msg-bubble-text-3,var(--text-3))] [&.user]:[border:0] [&.user]:[box-shadow:inset_0_0_0_1px_var(--line)] [&.user]:text-chat [&.user]:leading-[1.62] [&.user]:p-[8px_12px] [&.user]:[border-radius:14px_14px_var(--radius-xs)_14px] [&.user]:tracking-[-0.006em] [&.user]:[color:var(--text)] [&.assistant]:relative [&.meta]:text-caption [&.meta]:text-muted-foreground [&.error]:text-bad [&.assistant:hover_.msg-actions]:opacity-100 [&.user_.muted.small.block]:mt-0.5 [&.user_.muted.small.block]:[color:rgb(var(--ink)_/_0.7)] [.msg-wrap.user_&.user]:max-w-full [.msg-wrap.user_&.user]:mt-3.5 [&.assistant_.msg-actions]:mt-2 break-words'
+  'msg [&.user]:self-end [&.user]:whitespace-pre-wrap [&.user]:max-w-[78%] [&.user]:mt-[18px] [&.user]:w-[fit-content] [&.user]:[background:var(--msg-bubble,var(--sunken))] [&.user]:[--color-muted-foreground:var(--msg-bubble-text-2,var(--text-2))] [&.user]:[--color-text-2:var(--msg-bubble-text-2,var(--text-2))] [&.user]:[--color-text-3:var(--msg-bubble-text-3,var(--text-3))] [&.user]:[border:0] [&.user]:[box-shadow:inset_0_0_0_1px_var(--line)] [&.user]:text-chat [&.user]:leading-[var(--prose-reply-leading)] [&.user]:p-[10px_14px] [&.user]:[border-radius:14px_14px_var(--radius-xs)_14px] [&.user]:tracking-[-0.006em] [&.user]:[color:var(--text)] [&.assistant]:relative [&.meta]:text-caption [&.meta]:text-muted-foreground [&.error]:text-bad [&.assistant:hover_.msg-actions]:opacity-100 [&.user_.muted.small.block]:mt-0.5 [&.user_.muted.small.block]:[color:rgb(var(--ink)_/_0.7)] [.msg-wrap.user_&.user]:max-w-full [.msg-wrap.user_&.user]:mt-3.5 [&.assistant_.msg-actions]:mt-2.5 break-words'
 
 /** A horizontal rule with a centred label. */
 export const CONVERSATION_SEPARATOR_CLASS =
-  "conversation-separator [&::before]:[content:''] [&::before]:h-px [&::before]:flex-1 [&::before]:min-w-4 [&::before]:[background:var(--line)] [&::after]:[content:''] [&::after]:h-px [&::after]:flex-1 [&::after]:min-w-4 [&::after]:[background:var(--line)] [&_small]:block [&_small]:text-muted-foreground [&_small]:text-caption [&_small]:mt-[3px] [&::before]:mt-[9px] [&::after]:mt-[9px] flex items-start gap-3 m-[20px_0] text-caption text-center text-muted-foreground"
+  "conversation-separator [&::before]:[content:''] [&::before]:h-px [&::before]:flex-1 [&::before]:min-w-4 [&::before]:[background:var(--line)] [&::after]:[content:''] [&::after]:h-px [&::after]:flex-1 [&::after]:min-w-4 [&::after]:[background:var(--line)] [&_small]:block [&_small]:text-muted-foreground [&_small]:text-caption [&_small]:mt-1 [&::before]:mt-[9px] [&::after]:mt-[9px] flex items-start gap-3 m-[12px_0] text-caption text-center text-muted-foreground"
 
 /** Header row of the sub-agent, command and aside panels. */
 export const PANEL_HEADER_CLASS =
@@ -114,8 +114,8 @@ export const UNDER_COMPOSER_CLASS =
 export const COMPOSER_OVER_CLASS =
   "absolute inset-x-2.5 bottom-0 z-1 pointer-events-none [&>*]:pointer-events-auto before:absolute before:inset-0 before:-z-1 before:mx-auto before:max-w-(--chat-column-width) before:pointer-events-auto before:content-['']"
 
-/** The transcript's scrolling area and its reading column. The column is padded 12px above, rows 14px apart. */
-export const TRANSCRIPT_VIEWPORT_CLASS = `${UNDER_COMPOSER_CLASS} pl-6 pr-[calc(24px_+_var(--summary-inset,_0px))] outline-none focus-visible:shadow-[inset_0_0_0_1px_var(--line)]`
+/** The transcript's scrolling area and its reading column. The column is padded 16px above, turns 20px apart. */
+export const TRANSCRIPT_VIEWPORT_CLASS = `${UNDER_COMPOSER_CLASS} pl-5 sm:pl-9 pr-[calc(20px_+_var(--summary-inset,_0px))] sm:pr-[calc(36px_+_var(--summary-inset,_0px))] outline-none focus-visible:shadow-[inset_0_0_0_1px_var(--line)]`
 export const TRANSCRIPT_COLUMN_CLASS = 'transcript-col mx-auto max-w-[var(--chat-column-width)]'
 
 /** The strip over the transcript's foot that holds a chat's message box. */
@@ -143,4 +143,4 @@ export const WORK_ROW_TAG_CLASS =
  * A sent message and its row of time and actions, stacked at the right. The row keeps its height while hidden, so
  * showing it on hover moves nothing. The host's copy and the pending one share this, so neither shifts on the swap.
  */
-export const SENT_MESSAGE_CLASS = 'mt-3.5 data-[align=end]:flex-col items-end gap-1'
+export const SENT_MESSAGE_CLASS = 'mt-1 data-[align=end]:flex-col items-end gap-1.5'

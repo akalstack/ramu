@@ -30,7 +30,7 @@ function CopyableTable({ children }: { children: ReactNode }) {
     )
   }
   return (
-    <div ref={frame} className="group/table relative my-3 w-fit max-w-full">
+    <div ref={frame} className="group/table relative my-3.5 w-fit max-w-full">
       <div className="overflow-hidden rounded-lg border border-line bg-card/50">
         {/* The header's last cell keeps room for Copy, which sits over its top-right corner. */}
         <Table className="w-auto border-collapse border-spacing-0 text-control [&_thead_th:last-child]:pr-10">
@@ -70,7 +70,7 @@ export const chatMarkdownComponents: Components = {
       {children}
     </TableCell>
   ),
-  hr: () => <Separator className="my-4 h-px" />,
+  hr: () => <Separator className="my-5 h-px" />,
   input: ({ type, checked, className }) =>
     type === 'checkbox' ? (
       <Checkbox

@@ -95,9 +95,9 @@ function InlineCode({ code, c }: { code: string; c: ReturnType<typeof useTheme>[
         color: c.text,
         backgroundColor: c.fill,
         borderRadius: radius.xs,
-        // Room around the letters that grows with the text size, as the desktop's does.
-        paddingHorizontal: Math.round(prose.code * 0.4),
-        paddingVertical: Math.round(prose.code * 0.15),
+        // Compact vertical padding keeps wrapped chips from crowding adjacent lines, matching desktop.
+        paddingHorizontal: Math.round(prose.code * 0.38),
+        paddingVertical: Math.round(prose.code * 0.1),
       }}
     >
       {code}
@@ -317,12 +317,12 @@ function BlockView({ block }: { block: Block }) {
       return (
         <Inline
           text={block.text}
-
           style={{
             ...prose.headings[block.level - 1],
             fontWeight: '600',
             color: c.text,
             marginTop: Math.max(0, prose.headingGap - prose.blockGap),
+            marginBottom: -(prose.blockGap - prose.headingBottom),
           }}
         />
       )
@@ -366,8 +366,16 @@ function BlockView({ block }: { block: Block }) {
                 : item.depth % 2
                   ? '◦'
                   : '•'
+            const depthChanged = index > 0 && block.items[index - 1]!.depth !== item.depth
             return (
-              <View key={index} style={{ flexDirection: 'row', paddingLeft: item.depth * 18 }}>
+              <View
+                key={index}
+                style={{
+                  flexDirection: 'row',
+                  paddingLeft: item.depth * 18,
+                  ...(depthChanged ? { marginTop: Math.round(prose.itemGap * 0.4) } : null),
+                }}
+              >
                 <Text
                   style={{
                     width: item.ordered ? 26 : 18,

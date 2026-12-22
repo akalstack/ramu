@@ -78,4 +78,18 @@ describe('prose.css', () => {
     expect(css).toContain('table:not([data-slot])')
     expect(css).toContain('pre:not([data-slot] pre)')
   })
+
+  it('distinguishes nested list levels and uses the shared heading bottom margin', () => {
+    expect(css).toContain('margin: var(--prose-heading-gap) 0 var(--prose-heading-bottom);')
+    expect(css).toContain('.ramu-prose ul ul')
+    expect(css).toContain('list-style: circle;')
+    expect(css).toContain('.ramu-prose ol ol')
+    expect(css).toContain('list-style: lower-alpha;')
+  })
+
+  it('does not override compact card prose back up to chat size in styles.css', () => {
+    const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
+    expect(styles).toContain(".msg.assistant:not([data-density='compact'])")
+    expect(styles).toContain(".thinking-body:not([data-density='compact'])")
+  })
 })

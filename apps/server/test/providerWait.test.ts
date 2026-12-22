@@ -658,6 +658,18 @@ describe('a model or login changed on a thread held at a limit', () => {
     expect(starts.filter((start) => start.provider === 'opencode')).toHaveLength(1)
   })
 
+  it('applies a change on an idle thread without trying anything', async () => {
+    const svc = make({ autoResume: false })
+    const s = svc.start('t', scopeOf(cwd), 'task', stay)
+    await until(() => svc.get(s.id).state === 'idle')
+    const before = starts.length
+    await svc.configure(s.id, { ...stay, model: 'codex-test' })
+    await sleep(50)
+    expect(starts.length).toBe(before)
+    expect(svc.get(s.id).settings.model).toBe('codex-test')
+    expect(svc.events(s.id).findLast((e) => e.kind === 'settings')).not.toMatchObject({ reason: RESUME_ON_CHOICE })
+  })
+
   it('keeps waiting when only the effort changes, which meets the same limit', async () => {
     script.limit = true
     const svc = make({ autoResume: false })
