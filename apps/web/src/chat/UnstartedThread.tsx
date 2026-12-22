@@ -24,8 +24,8 @@ export function UnstartedThread({
 }) {
   const parked = useParkedThread(taskId)
   if (parked.data && task) return <ParkedThreadView task={task} parked={parked.data} />
-  // The thread list already says its agent waits, so an empty message box would be wrong.
-  const waits = !!task?.startSettings || task?.hold?.kind === 'room'
-  if (loading || (parked.isPending && waits)) return <ConversationState state="loading" hostName={hostName} />
+  // The thread list already says its agent waits or is starting, so an empty message box would be wrong.
+  const starts = (!!task?.startSettings && !parked.isError) || (parked.isPending && task?.hold?.kind === 'room')
+  if (loading || starts) return <ConversationState state="loading" hostName={hostName} />
   return children
 }

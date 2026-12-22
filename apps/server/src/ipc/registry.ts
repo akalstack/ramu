@@ -136,6 +136,10 @@ export const registerHandlers = (ctx: HandlerContext): MethodTable => {
   )
   // Composed from the methods above, so it runs them exactly as they run on their own. It wraps `tasks.setup`, so a
   // setup retried from the thread finishes a start that waited on it.
-  const starts = registerThreadStartHandlers(base, () => ctx.host.send('workspace:changed', {}))
+  const starts = registerThreadStartHandlers(
+    base,
+    () => ctx.host.send('workspace:changed', {}),
+    (taskId) => ctx.threads?.pendingStart(taskId) ?? null,
+  )
   return mergeMethods(Object.fromEntries(Object.entries(base).filter(([name]) => !Object.hasOwn(starts, name))), starts)
 }

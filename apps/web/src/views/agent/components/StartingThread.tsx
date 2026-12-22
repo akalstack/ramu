@@ -6,7 +6,8 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from '@/components/ui/message-scroller'
-import type { Attachment } from '@ramu/shared/types'
+import type { Attachment, MessageOrigin } from '@ramu/shared/types'
+import { messageSender } from '@ramu/shared/chat/messageSender'
 import { Button } from '@/components/desktop-button'
 import { CircleAlert } from '@/icons'
 import { AgentControls } from '../../../chat/AgentControls'
@@ -19,6 +20,7 @@ import { nextTurnDate } from '../lib/derive'
 import { composerInset } from '../lib/composerInset'
 import { COMPOSER_DOCK_CLASS, LIVE_ITEM_CLASS, TRANSCRIPT_COLUMN_CLASS, TRANSCRIPT_VIEWPORT_CLASS } from '../styles'
 import { SentMessage } from './PendingSubmission'
+import { UserEntry } from './UserEntry'
 import { TurnDate } from './TranscriptTurn'
 
 /**
@@ -27,12 +29,15 @@ import { TurnDate } from './TranscriptTurn'
  */
 export function OpeningTurn({
   text,
+  from,
   attachments,
   sentAt,
   now,
   start = false,
 }: {
   text: string
+  /** The thread whose agent wrote it, or Ramu: drawn as the incoming message the transcript shows. */
+  from?: MessageOrigin
   attachments: Attachment[]
   sentAt: number
   now: number
@@ -43,7 +48,11 @@ export function OpeningTurn({
   return (
     <div className="turn flex flex-col gap-4 min-w-0">
       {date !== undefined && <TurnDate at={date} now={now} />}
-      <SentMessage text={text} attachments={attachments} at={sentAt} start={start} />
+      {from && (from.kind === 'ramu' || messageSender(from).kind !== 'person') ? (
+        <UserEntry event={{ kind: 'user', text, from, at: sentAt }} latest />
+      ) : (
+        <SentMessage text={text} attachments={attachments} at={sentAt} start={start} />
+      )}
     </div>
   )
 }
@@ -64,6 +73,7 @@ export function StartingTranscript({ thread, start = false }: { thread: Starting
               <MessageScrollerItem messageId="opening" className={LIVE_ITEM_CLASS}>
                 <OpeningTurn
                   text={thread.text}
+                  from={thread.from}
                   attachments={thread.attachments}
                   sentAt={thread.sentAt}
                   now={now}

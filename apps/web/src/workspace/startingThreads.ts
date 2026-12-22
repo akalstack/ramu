@@ -1,9 +1,11 @@
 import { useSyncExternalStore } from 'react'
-import type { AgentSettings, Attachment } from '@ramu/shared/types'
+import type { AgentSettings, Attachment, MessageOrigin } from '@ramu/shared/types'
 
 /** A thread created from the New thread box whose agent is still starting: the first message, and what is happening now. */
 export interface StartingThread {
   text: string
+  /** Who wrote it, when the person did not. */
+  from?: MessageOrigin
   attachments: Attachment[]
   /** When it was sent, so its day label is the one its turn will carry. */
   sentAt: number
