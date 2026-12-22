@@ -170,7 +170,7 @@ describe('the report card', () => {
       text: 'Nothing committed',
     })
     expect(reportDelivery({ ...base, delivery: 'local', pushed: false }, say)?.text).toBe('Not pushed')
-    expect(reportDelivery({ ...base, landed: 'origin/main', delivery: 'landed' }, say)?.text).toBe('On main')
+    expect(reportDelivery({ ...base, landed: 'origin/main', delivery: 'landed' }, say)?.text).toBe('Merged into main')
     // An older report has only pushed and landed.
     expect(reportDelivery({ ...base, pushed: true }, say)?.state).toBe('pushed')
     expect(reportDelivery(base, say)).toBeNull()

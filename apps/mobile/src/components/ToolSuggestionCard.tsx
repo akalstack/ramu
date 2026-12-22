@@ -6,7 +6,8 @@ import { reasonCopy, type ToolSuggestionView } from '@ramu/shared/toolSuggestion
 import { font, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
-import { Button, Card, T } from './ui'
+import { T } from './ui'
+import { CardAction, CardActions, CardBody, CardHeader, TranscriptCard } from './TranscriptCard'
 import { ResolvedBox, ResolvedPart, ResolvedRow } from './ResolvedRow'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 
@@ -89,51 +90,57 @@ export function ToolSuggestionCard({ computerId, cardId }: { computerId: string;
       </ResolvedRow>
     )
   return (
-    <Card style={{ marginVertical: space.s, padding: space.m, gap: space.s }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-        <Lightbulb size={16} color={c.text} />
-        <T size={font.cardTitle} weight="600" numberOfLines={1} style={{ flex: 1 }}>
-          {card.title}
-        </T>
-        {status.state === 'on' ? <Check size={13} color={c.ok} /> : null}
-        <T size={font.caption} tone={status.state === 'on' ? 'ok' : 'text2'}>
-          {status.state === 'on'
-            ? say('On')
-            : status.state === 'dismissed'
-              ? say('Hidden for this project')
-              : say('Suggested tool')}
-        </T>
-      </View>
-      {card.description ? <T>{card.description}</T> : null}
-      <T size={font.caption} tone="text2">
-        {say(reason.text, reason.values)}
-      </T>
-      {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
-      {card.tool.kind === 'plugin' && !settled ? (
-        <T size={font.caption} tone="text2">
-          {say('Review its permissions in Customize → Browse on the desktop.')}
-        </T>
-      ) : null}
-      {canTurnOn && status.state === 'sign-in' ? (
-        <T size={font.caption} tone="text2">
-          {say('Sign in to {0} to finish turning it on.', { 0: card.title })}
-        </T>
-      ) : null}
-      {canTurnOn && !settled && card.tool.kind !== 'plugin' ? (
-        <T size={font.caption} tone="text2">
-          {say('Turn it on from Ramu on the desktop.')}
-        </T>
-      ) : null}
-      {canAnswer && !settled && !canTurnOn ? (
-        <T size={font.caption} tone="text2">
-          {say(ADMINISTER_REFUSAL)}
-        </T>
-      ) : null}
-      {canAnswer && status.state === 'open' ? (
-        <View style={{ flexDirection: 'row', gap: space.s, flexWrap: 'wrap' }}>
-          <Button size="sm" title={say('Not now')} kind="ghost" disabled={busy} onPress={() => void dismiss()} />
+    <TranscriptCard label={say('Suggested tool')}>
+      <CardHeader
+        icon={<Lightbulb size={16} color={c.text2} />}
+        title={card.title}
+        trailing={
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            {status.state === 'on' ? <Check size={13} color={c.ok} /> : null}
+            <T size={font.caption} tone={status.state === 'on' ? 'ok' : 'text2'}>
+              {status.state === 'on'
+                ? say('On')
+                : status.state === 'dismissed'
+                  ? say('Hidden for this project')
+                  : say('Suggested tool')}
+            </T>
+          </View>
+        }
+      />
+      <CardBody>
+        <View style={{ paddingLeft: 16 + space.s, gap: space.xs }}>
+          {card.description ? <T>{card.description}</T> : null}
+          <T size={font.caption} tone="text2">
+            {say(reason.text, reason.values)}
+          </T>
+          {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
+          {card.tool.kind === 'plugin' && !settled ? (
+            <T size={font.caption} tone="text2">
+              {say('Review its permissions in Customize → Browse on the desktop.')}
+            </T>
+          ) : null}
+          {canTurnOn && status.state === 'sign-in' ? (
+            <T size={font.caption} tone="text2">
+              {say('Sign in to {0} to finish turning it on.', { 0: card.title })}
+            </T>
+          ) : null}
+          {canTurnOn && !settled && card.tool.kind !== 'plugin' ? (
+            <T size={font.caption} tone="text2">
+              {say('Turn it on from Ramu on the desktop.')}
+            </T>
+          ) : null}
+          {canAnswer && !settled && !canTurnOn ? (
+            <T size={font.caption} tone="text2">
+              {say(ADMINISTER_REFUSAL)}
+            </T>
+          ) : null}
         </View>
+      </CardBody>
+      {canAnswer && status.state === 'open' ? (
+        <CardActions>
+          <CardAction label={say('Not now')} busy={busy} onPress={() => void dismiss()} />
+        </CardActions>
       ) : null}
-    </Card>
+    </TranscriptCard>
   )
 }

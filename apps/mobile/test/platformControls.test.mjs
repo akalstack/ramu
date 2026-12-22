@@ -9440,7 +9440,7 @@ test('a recording shows as it happens and stops just itself, its card says how i
     chat,
     recording: { name: 'iPhone 17', endedBy: 'turned', seconds: 2, frames: 1, peakFps: 1, error: 'No video' },
   })
-  const texts = nodes(card).map((node) => node.props?.children)
+  const texts = nodes(card).flatMap((node) => [node.props?.children, node.props?.title])
   assert.ok(texts.includes('Recording of iPhone 17'))
   assert.ok(texts.includes('No video'))
   assert.ok(texts.includes('2s · 1 frame · up to 1 frames a second · Stopped when the screen turned'))
