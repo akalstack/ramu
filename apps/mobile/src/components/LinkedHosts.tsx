@@ -285,7 +285,7 @@ function DirectionRow({
           ? say('Linking…')
           : direction.pendingRequests.length
             ? say('Asked to be allowed. Answer it on {0}.', { 0: names.viewed })
-            : why
+            : why && !failure
               ? say(why.text, why.values)
               : undefined
   return (

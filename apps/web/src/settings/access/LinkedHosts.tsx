@@ -357,6 +357,7 @@ function HostLinkCard({
   }
 
   const note = (work: DirectionWork, direction: HostDirectionState, target: string) => {
+    if (work.error) return null
     if (work.progress === 'linking') return t('Linking…')
     if (work.progress === 'unlinking') return t('Turning off…')
     if (work.progress === 'waiting') return t('Waiting for {0} to allow it there', { 0: target })
