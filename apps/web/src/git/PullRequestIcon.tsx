@@ -17,10 +17,11 @@ import {
   TriangleAlert,
   Zap,
 } from '@/icons'
-import type { PullRequestSummary } from '@ramu/shared/types'
+import type { PullRequestSummary, TaskPullRequest } from '@ramu/shared/types'
 import { pullRequestGlyph, type PullRequestTone } from '@ramu/shared/pullRequests'
 import {
   PULL_REQUEST_GLYPH_TONE,
+  pullRequestChecksChip,
   type PullRequestBadge,
   type PullRequestStateIcon,
 } from '@ramu/shared/pullRequestState'
@@ -198,6 +199,36 @@ export function StateWord({
         className={cn(state.running && 'animate-pulse motion-reduce:animate-none')}
       />
       {label(state)}
+    </span>
+  )
+}
+
+/**
+ * A small checks chip beside an open pull request on thread rows and summaries: one stable element whose mark, words
+ * and tone change in place as checks move between running, passed and failed. Hidden when merged, closed or absent.
+ */
+export function ChecksChip({
+  pr,
+  className,
+}: {
+  pr: Pick<TaskPullRequest, 'state' | 'checks'> | null | undefined
+  className?: string
+}) {
+  const chip = pullRequestChecksChip(pr)
+  if (!chip) return null
+  const Icon = chip.state === 'failure' ? CircleX : chip.state === 'success' ? CircleCheck : CircleDot
+  return (
+    <span
+      data-pr-checks={chip.state}
+      className={cn(
+        'inline-flex h-4 flex-none items-center gap-1 rounded-full px-1.5 text-[10.5px] leading-none font-medium whitespace-nowrap tabular-nums transition-colors duration-150',
+        TONE_WASH[APP_TONE[chip.tone]],
+        className,
+      )}
+      title={t(chip.label)}
+    >
+      <Icon size={10} strokeWidth={2.2} aria-hidden="true" className="flex-none" />
+      <span>{t(chip.label)}</span>
     </span>
   )
 }

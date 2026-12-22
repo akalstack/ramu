@@ -370,9 +370,10 @@ function waitStatus(wait: LifecycleWait, reason?: string): ThreadStatus | null {
     case 'limit':
       return { kind: 'limit', short: 'Limit reached', full: 'Limit reached' }
     case 'checks': {
+      // A turn that ended while its pull request's CI checks run is idle on this host: not busy, no agent slot.
+      if (!wait.commands) return { kind: 'waiting', short: 'Waiting for checks', full: 'Waiting for checks' }
       // A turn that ended while the commands it said it waits on still run is not finished: it reads as running its
       // checks, by name, and continues by itself when they end.
-      if (!wait.commands) return { kind: 'checks', short: 'Waiting for checks', full: 'Waiting for checks' }
       const names = wait.names?.join(', ')
       return {
         kind: 'checks',

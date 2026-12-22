@@ -581,3 +581,13 @@ it('keeps a thread in line while any of the things waiting on it is still wanted
   queue.pump()
   expect(woken).toEqual(['goal', 'message'])
 })
+
+it('does not count an idle thread waiting on pull request checks against agent slots', () => {
+  const sessions = [
+    { parentId: null, state: 'idle' as const, taskId: 'waiting-on-checks' },
+    { parentId: null, state: 'stopped' as const, taskId: 'pr-open-checks-running' },
+    { parentId: null, state: 'running' as const, taskId: 'active-agent' },
+  ]
+  expect(threadsAtWork(sessions, () => false)).toEqual(['active-agent'])
+  expect(agentsAtWork(sessions, () => false)).toBe(1)
+})

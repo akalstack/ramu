@@ -5,6 +5,7 @@ import {
   PULL_REQUEST_BADGE,
   PULL_REQUEST_GLYPH_TONE,
   PULL_REQUEST_STATUS_TONE,
+  pullRequestChecksChip,
   pullRequestNextStep,
   pullRequestStageBadge,
   pullRequestStatusOf,
@@ -254,5 +255,33 @@ describe('the people at the top of a pull request', () => {
     expect(avatarInitials('Élodie Durand')).toBe('ÉD')
     expect(avatarInitials('')).toBe('?')
     expect(avatarInitials(null)).toBe('?')
+  })
+})
+
+describe('pull request checks chip', () => {
+  it('maps open pull request check states to the Pull requests list labels and tones', () => {
+    expect(pullRequestChecksChip({ state: 'open', checks: 'pending' })).toEqual({
+      state: 'pending',
+      label: 'Checks running',
+      tone: 'muted',
+    })
+    expect(pullRequestChecksChip({ state: 'open', checks: 'success' })).toEqual({
+      state: 'success',
+      label: 'Checks passed',
+      tone: 'ok',
+    })
+    expect(pullRequestChecksChip({ state: 'open', checks: 'failure' })).toEqual({
+      state: 'failure',
+      label: 'Checks failed',
+      tone: 'bad',
+    })
+  })
+
+  it('hides the chip when merged, closed, or when checks are absent (older hosts)', () => {
+    expect(pullRequestChecksChip({ state: 'merged', checks: 'success' })).toBeNull()
+    expect(pullRequestChecksChip({ state: 'closed', checks: 'failure' })).toBeNull()
+    expect(pullRequestChecksChip({ state: 'open' })).toBeNull()
+    expect(pullRequestChecksChip(null)).toBeNull()
+    expect(pullRequestChecksChip(undefined)).toBeNull()
   })
 })

@@ -310,7 +310,7 @@ export function lifecycleChip(lifecycle: ThreadLifecycle): LifecycleChip {
       if (wait.on === 'checks')
         return wait.commands
           ? { label: 'Checks running · {0}', values: { 0: wait.commands }, tone: 'running' }
-          : { label: 'Waiting for checks', tone: 'running' }
+          : { label: 'Waiting for checks', tone: 'quiet' }
       if (wait.on === 'limit') return { label: 'Limit reached', tone: 'person' }
       return holdChip(wait.hold)
     case 'running':

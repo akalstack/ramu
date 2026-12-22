@@ -93,6 +93,14 @@ it('an open pull request with checks running or failed takes the row’s icon, a
   )
   // Work in progress reads before the pull request.
   expect(threadRowState({ status: { kind: 'working' }, done: false, pullRequest: pr('failure') })).toBe('running')
+  // Waiting only on PR checks defers to the pull request mark instead of showing a held clock.
+  expect(
+    threadRowState({
+      status: { kind: 'waiting', short: 'Waiting for checks' },
+      done: false,
+      pullRequest: pr('pending'),
+    }),
+  ).toBe('checks-running')
 })
 
 it('rows tell work under way from work that ended', () => {

@@ -8,7 +8,7 @@ import {
 } from '@ramu/shared/chat/threadSummary'
 import { capSources } from '@ramu/shared/chat/threadSources'
 import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
-import { taskPullRequestState } from '@ramu/shared/pullRequestState'
+import { taskPullRequestState, pullRequestChecksChip } from '@ramu/shared/pullRequestState'
 import type { TaskPullRequest } from '@ramu/shared/types'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
@@ -18,7 +18,7 @@ import { GitBranch, GitPullRequest, ListChecks, Plug, Plus, Sparkles, Workflow }
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { useViewOnly } from '../composer/useViewOnly'
 import { CommitPushButton } from '../git/CommitPushButton'
-import { StateBadge } from '../git/PullRequestIcon'
+import { ChecksChip, StateBadge } from '../git/PullRequestIcon'
 import { showPullRequest } from '../git/PullRequestsPage'
 import { useGitChangeCount, useGitChanges } from '../git/useGitChangeCount'
 import { useFailedChecks } from '../git/usePullRequestSupport'
@@ -193,9 +193,12 @@ function PullRequestRow({ taskId, pullRequest }: { taskId: string; pullRequest: 
   const ws = useWorkspace()
   const failed = useFailedChecks(taskId, pullRequest)
   const status = taskPullRequestState(pullRequest)
+  const checks = pullRequestChecksChip(pullRequest)
   // Its one status, as every other place shows it; failed checks say how many.
   const shown =
     failed && status.key === 'checks-failed' ? { ...status, label: '{0} failing', values: { 0: failed } } : status
+  const showChecks =
+    !!checks && checks.state === 'success' && (status.key === 'review-waiting' || status.key === 'ready')
   return (
     <Row
       icon={<GitPullRequest aria-hidden="true" />}
@@ -203,7 +206,12 @@ function PullRequestRow({ taskId, pullRequest }: { taskId: string; pullRequest: 
         setSummaryPane(false)
         showPullRequest(ws, pullRequest.url, false)
       }}
-      value={<StateBadge state={shown} />}
+      value={
+        <span className="inline-flex flex-none items-center gap-1.5">
+          {showChecks && <ChecksChip pr={pullRequest} />}
+          <StateBadge state={shown} />
+        </span>
+      }
     >
       <span className="min-w-0 truncate">
         #{pullRequest.number} {pullRequest.title}

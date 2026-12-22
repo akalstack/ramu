@@ -166,6 +166,17 @@ it('stops waiting for checks once they finish, and never for a reviewed pull req
   expect(threadLifecycle(reviewing, goal).waiting).toMatchObject({ why: 'goal-blocked' })
 })
 
+it('does not look busy while waiting on pull request checks', () => {
+  const goal = { status: 'blocked', reason: 'CI is running' } as const
+  const thread = task({ pullRequest: pullRequest('pending') })
+  const lifecycle = threadLifecycle(thread, goal)
+  const status = threadStatus(thread, false, goal)
+  expect(lifecycleChip(lifecycle)).toEqual({ label: 'Waiting for checks', tone: 'quiet' })
+  expect(status).toEqual({ kind: 'waiting', short: 'Waiting for checks', full: 'Waiting for checks' })
+  expect(statusKind(status!)).toBe('idle')
+  expect(rowEmphasis(status)).toBe('held')
+})
+
 it('shows an active goal resting on a pending pull request as waiting on checks, not running', () => {
   const lifecycle = threadLifecycle(task({ pullRequest: pullRequest('pending') }), { status: 'active' })
   expect(lifecycle.state).toBe('waiting')
