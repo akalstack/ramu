@@ -771,7 +771,7 @@ it('sets auto-complete as the viewer and queues only failed build validations ag
         completionOptions: { mergeStrategy: 'squash', deleteSourceBranch: true },
       },
     ])
-    await expect(rerunChecks(fake.dir, prUrl)).resolves.toBe(2)
+    await expect(rerunChecks(fake.dir, prUrl)).resolves.toMatchObject({ restarted: 2, refused: [] })
     expect(fake.calls.slice(-2)).toEqual([
       ['PATCH', '/policy/evaluations/e1?api-version=7.1-preview.1', undefined],
       ['PATCH', '/policy/evaluations/e3?api-version=7.1-preview.1', undefined],

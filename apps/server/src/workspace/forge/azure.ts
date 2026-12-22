@@ -52,6 +52,8 @@ import {
   registerForgeAdapter,
   type CiRun,
   type InvolvedPullRequest,
+  restartEach,
+  type RerunReport,
 } from './adapter'
 import { textPatch } from './textPatch'
 import { enrichOpen } from './enrich'
@@ -2055,19 +2057,18 @@ export async function updatePullRequest(cwd: string, url: string, update: PullRe
 }
 
 /** Queues every failed build validation again; each one starts its own build. */
-export async function rerunChecks(cwd: string, url: string): Promise<number> {
+export async function rerunChecks(cwd: string, url: string): Promise<RerunReport> {
   const a = await access(cwd)
   const { evaluations } = await checksOf(a, await readPullRequest(a, url))
-  const failed = evaluations.filter(
-    (evaluation) =>
-      evaluation.configuration.type.id === BUILD_POLICY &&
-      (evaluation.status === 'rejected' || evaluation.status === 'broken') &&
-      evaluation.evaluationId,
+  const builds = evaluations.filter((evaluation) => evaluation.configuration.type.id === BUILD_POLICY)
+  const failed = builds.filter(
+    (evaluation) => (evaluation.status === 'rejected' || evaluation.status === 'broken') && evaluation.evaluationId,
   )
-  await mapBounded(failed, 4, (evaluation) =>
+  const { restarted, refused } = await restartEach(failed, (evaluation) =>
     projectApi(a, `/policy/evaluations/${q(evaluation.evaluationId!)}`, { method: 'PATCH', preview: true }),
   )
-  return failed.length
+  const running = builds.filter(({ status }) => status === 'queued' || status === 'running').length
+  return { restarted, later: [], running, refused }
 }
 
 registerForgeAdapter({

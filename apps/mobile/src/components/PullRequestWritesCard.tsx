@@ -4,6 +4,7 @@ import { View } from 'react-native'
 import { GitPullRequest, Undo2 } from '../icons'
 import type { PullRequestWriteCard, PullRequestWriteItem } from '@ramu/shared/types'
 import { FORGE_NAMES } from '@ramu/shared/pullRequests'
+import { checksRerunLabel } from '@ramu/shared/checksRerun'
 import {
   editableWrite,
   pullRequestWriteBody,
@@ -182,6 +183,11 @@ function WriteRow({
   const lineComments = item.write.kind === 'review' ? item.write.comments : []
   const merge = item.merge
   const held = merge?.state === 'waiting'
+  const rerun = item.rerun
+  const rerunLabel = rerun && item.state !== 'dismissed' ? checksRerunLabel(rerun) : null
+  const rerunWaits = !!rerun && item.state === 'posted' && rerun.state === 'waiting'
+  const tone = rerunLabel?.tone ?? (item.state === 'failed' ? 'bad' : item.state === 'posted' && !held ? 'ok' : 'muted')
+  const why = (merge ?? rerun)?.note
   return (
     <View style={{ gap: space.s }}>
       <Divider />
@@ -194,18 +200,16 @@ function WriteRow({
             {detail}
           </T>
         ) : null}
-        <T
-          size={font.caption}
-          tone={item.state === 'failed' ? 'bad' : item.state === 'posted' && !held ? 'ok' : 'text2'}
-          style={{ marginLeft: 'auto' }}
-        >
-          {item.state === 'waiting' && item.decision
-            ? say('Needs your decision')
-            : held
-              ? say('Waiting for checks')
-              : merge?.state === 'merged'
-                ? say('Merged')
-                : say(STATE_LABEL[item.state])}
+        <T size={font.caption} tone={tone === 'muted' ? 'text2' : tone} style={{ marginLeft: 'auto' }}>
+          {rerunLabel
+            ? say(rerunLabel.text)
+            : item.state === 'waiting' && item.decision
+              ? say('Needs your decision')
+              : held
+                ? say('Waiting for checks')
+                : merge?.state === 'merged'
+                  ? say('Merged')
+                  : say(STATE_LABEL[item.state])}
         </T>
       </View>
       {editing && open && body !== null ? (
@@ -226,14 +230,28 @@ function WriteRow({
           {say(merge.note.text, merge.note.values)} {say('Ramu merges when the checks pass')}.
         </T>
       ) : null}
-      {item.error ? (
-        <ActionError size={font.caption}>
-          {merge ? say(merge.note.text, merge.note.values) : say(item.error)}
-        </ActionError>
+      {rerun && tone !== 'bad' ? (
+        <T size={font.caption} tone="text2">
+          {say(rerun.note.text, rerun.note.values)}
+          {rerunWaits ? ` ${say('Keep this computer on until then.')}` : ''}
+        </T>
       ) : null}
-      {held || open || (item.state === 'posted' && item.undoable) ? (
+      {item.error && tone === 'bad' ? (
+        <ActionError size={font.caption}>{why ? say(why.text, why.values) : say(item.error)}</ActionError>
+      ) : null}
+      {held || rerunWaits || rerun?.checks?.length || open || (item.state === 'posted' && item.undoable) ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', marginRight: -space.s }}>
           {held ? <CardAction label={say('Cancel merge')} busy={busy} onPress={onDismiss} /> : null}
+          {rerunWaits ? <CardAction label={say('Cancel re-run')} busy={busy} onPress={onDismiss} /> : null}
+          {rerun?.checks?.map(({ name, url }) =>
+            url ? (
+              <CardAction
+                key={`${name} ${url}`}
+                label={say('Open {0}', { '0': name })}
+                onPress={() => void openLink(url)}
+              />
+            ) : null,
+          )}
           {open ? <CardAction label={say('Dismiss')} busy={busy} onPress={onDismiss} /> : null}
           {open && editableWrite(item) && !editing ? (
             <CardAction label={say('Edit')} busy={busy} onPress={onEdit} />

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type {
+  ChecksRerun,
   ForgeService,
   MergeWait,
   PullRequestCapability,
@@ -25,6 +26,8 @@ import type { AgentService } from '../agent'
 import { coversPath } from '../agent/covers'
 import * as forge from '../workspace/forge'
 import { MergeRefused, type MergeWaits } from './mergeWaits'
+import { rerunText, type ChecksReruns } from './checksReruns'
+import { WAIT_EXPIRY } from './pullRequestWaits'
 import { git } from '../workspace/git'
 
 const KEY = 'pull-request-writes'
@@ -174,8 +177,8 @@ export async function performWrite(
       await forge.pullRequestAction(cwd, url, write.action)
       return undefined
     case 'rerun-checks':
-      await forge.rerunChecks(cwd, url)
-      return undefined
+      // `ChecksReruns` does it: some failed runs can only start again later.
+      throw new Error('Re-running checks is unavailable on this host.')
   }
 }
 
@@ -248,6 +251,16 @@ export function describeWrite(write: PullRequestWrite): string {
 const heldNote = (wait: MergeWait) =>
   `Not merged yet. Ramu merges it once the checks pass and the person can cancel. ${mergeNoteText(wait.note)}`
 
+/** What asking to re-run came to, so an agent never reports a re-run that waits or was not needed as started. */
+const rerunNote = (rerun: ChecksRerun) =>
+  rerun.state === 'waiting'
+    ? 'Not re-run yet: a failed run is still going. Ramu re-runs its failed jobs once it ends, so do not wait or ask again; the person can cancel.'
+    : rerunText(rerun)
+
+/** What to tell an agent about an item instead of that it was posted. */
+const itemNote = (item: PullRequestWriteItem): string | undefined =>
+  item.merge?.state === 'waiting' ? heldNote(item.merge) : item.rerun ? rerunNote(item.rerun) : undefined
+
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 /**
@@ -266,6 +279,31 @@ export class PullRequestWrites {
 
   /** Set by the server: merges go through it, so a merge the service will not hold is held by Ramu. */
   merges: MergeWaits | null = null
+
+  /** Set by the server: runs failed checks again, or keeps the ask until their run ends. */
+  reruns: ChecksReruns | null = null
+
+  /** A re-run changed: the card items that asked for it say so. */
+  rerunChanged(rerun: ChecksRerun): void {
+    for (const card of this.list())
+      for (const item of card.items)
+        if (item.rerun?.id === rerun.id && item.state !== 'dismissed') this.update(card.id, item.id, rerunItem(rerun))
+  }
+
+  /** Follows failed re-runs from before Ramu did, so their rows clear too. Older ones than a week are left. */
+  followFailedReruns(now = Date.now()): void {
+    for (const card of this.list())
+      for (const item of card.items) {
+        if (item.write.kind !== 'rerun-checks' || item.state !== 'failed' || item.rerun) continue
+        if (now - item.at > WAIT_EXPIRY) continue
+        try {
+          const rerun = this.reruns?.follow({ repoId: card.repoId, ...this.cwdOf(card) }, card.url, item.error ?? '')
+          if (rerun) this.update(card.id, item.id, { rerun })
+        } catch {
+          // The thread or its checkout is gone; nothing to read the checks with.
+        }
+      }
+  }
 
   /** A held merge changed: the card items that asked for it say so. */
   held(wait: MergeWait): void {
@@ -459,7 +497,11 @@ export class PullRequestWrites {
       if (card.sessionId !== sessionId || card.url !== url) continue
       const item = card.items.findLast(
         (entry) =>
-          entry.at >= since && ['waiting', 'posted'].includes(entry.state) && JSON.stringify(entry.write) === same,
+          entry.at >= since &&
+          ['waiting', 'posted'].includes(entry.state) &&
+          // Checks can fail again after a re-run, so only one still waiting is the same ask.
+          (entry.write.kind !== 'rerun-checks' || entry.state === 'waiting' || entry.rerun?.state === 'waiting') &&
+          JSON.stringify(entry.write) === same,
       )
       if (item) return { card, item }
     }
@@ -536,7 +578,7 @@ export class PullRequestWrites {
     state: PullRequestWriteItem['state']
     what: string
     error?: string
-    /** Set while Ramu holds the merge: what to say instead of "posted". */
+    /** What to say instead of "posted", such as while Ramu holds the merge. */
     held?: string
     cardId: string
     role: PullRequestRole
@@ -553,7 +595,7 @@ export class PullRequestWrites {
         cardId: retry.card.id,
         role: place.role,
         duplicate: true,
-        ...(retry.item.merge?.state === 'waiting' ? { held: heldNote(retry.item.merge) } : {}),
+        held: itemNote(retry.item),
       }
     let card: PullRequestWriteCard
     let item: PullRequestWriteItem
@@ -606,7 +648,7 @@ export class PullRequestWrites {
       return {
         state: after.state,
         what: describeWrite(write),
-        ...(after.merge?.state === 'waiting' ? { held: heldNote(after.merge) } : {}),
+        held: itemNote(after),
         ...(after.error ? { error: after.error } : {}),
         cardId: card.id,
         role: place.role,
@@ -665,6 +707,12 @@ export class PullRequestWrites {
             latest = this.update(cardId, item.id, { ...itemFor(wait), undoable: false })
             continue
           }
+        } else if (write.kind === 'rerun-checks' && this.reruns) {
+          const place = { taskId, repoId: card.repoId, cwd }
+          const asked = await this.reruns.act(place, card.url)
+          const rerun = asked.state === 'failed' ? this.reruns.follow(place, card.url, '', asked) : asked
+          latest = this.update(cardId, item.id, rerunItem(rerun))
+          continue
         } else result = await performWrite(cwd, card.url, write)
         const postedId = typeof result === 'string' ? result : undefined
         latest = this.update(cardId, item.id, {
@@ -708,9 +756,10 @@ export class PullRequestWrites {
   /** Drops waiting writes without posting them; the agent sees they were dismissed. */
   dismiss(cardId: string, itemIds?: string[]): PullRequestWriteCard {
     // Dismissing a merge stops Ramu holding it, and clears why it stopped on the pull request's page.
-    for (const { id, merge, state } of this.get(cardId)?.items ?? []) {
+    for (const { id, merge, rerun, state } of this.get(cardId)?.items ?? []) {
       const chosen = itemIds ? itemIds.includes(id) : state === 'failed'
       if (chosen && merge && this.merges?.current(merge.url)?.id === merge.id) this.merges.cancel(merge.url)
+      if (chosen && rerun && this.reruns?.current(rerun.url)?.id === rerun.id) this.reruns.cancel(rerun.url)
     }
     const card = this.get(cardId)
     if (!card) throw new Error('This card is gone. Ask the agent again.')
@@ -735,6 +784,18 @@ function itemFor(wait: MergeWait): Partial<PullRequestWriteItem> {
     error: stopped ? mergeNoteText(wait.note) : undefined,
     retry: stopped ? wait.retry : undefined,
     merge: wait,
+  }
+}
+
+/** How a card item shows a re-run. Older apps read only the state and the error. */
+function rerunItem(rerun: ChecksRerun): Partial<PullRequestWriteItem> {
+  const stopped = rerun.state === 'failed'
+  return {
+    state: stopped ? 'failed' : rerun.state === 'cancelled' ? 'dismissed' : 'posted',
+    error: stopped ? mergeNoteText(rerun.note) : undefined,
+    retry: stopped ? rerun.retry : undefined,
+    undoable: false,
+    rerun,
   }
 }
 

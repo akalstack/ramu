@@ -174,6 +174,7 @@ export function PullRequestReadinessCard({
   step,
   onRow,
   rowAction,
+  checksNote,
 }: {
   pr: PullRequestSummary
   openThreads: number
@@ -182,6 +183,8 @@ export function PullRequestReadinessCard({
   onRow?: (key: ReadinessRow['key']) => (() => void) | undefined
   /** A small action on a row, such as Re-run failed checks. */
   rowAction?: (key: ReadinessRow['key']) => ReactNode
+  /** A line under the checks row, such as a re-run waiting for its run to end. */
+  checksNote?: string
 }) {
   const say = useSay()
   const { c } = useTheme()
@@ -213,9 +216,16 @@ export function PullRequestReadinessCard({
               })}
             >
               <Icon size={16} color={color(row.tone)} />
-              <T size={font.control} tone="text2" style={{ flex: 1 }}>
-                {row.text}
-              </T>
+              <View style={{ flex: 1 }}>
+                <T size={font.control} tone="text2">
+                  {row.text}
+                </T>
+                {row.key === 'checks' && checksNote ? (
+                  <T size={font.caption} tone="text2">
+                    {checksNote}
+                  </T>
+                ) : null}
+              </View>
               {extra}
               {press ? <ChevronRight size={15} color={c.text2} /> : null}
             </Pressable>

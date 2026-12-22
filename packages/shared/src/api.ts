@@ -2257,6 +2257,10 @@ export interface RamuMethods extends ArtifactMethods {
   'forge.mergeWait'(taskId: string, repoId: string, url: string): import('./types').MergeWait | null
   /** Stops Ramu holding a merge, or clears why it stopped. */
   'forge.cancelMergeWait'(taskId: string, repoId: string, url: string): void
+  /** The re-run of failed checks waiting for their run to end, or why it stopped; null when there is none. */
+  'forge.checksRerun'(taskId: string, repoId: string, url: string): import('./types').ChecksRerun | null
+  /** Stops waiting to re-run failed checks, or clears why it stopped. */
+  'forge.cancelChecksRerun'(taskId: string, repoId: string, url: string): void
   /**
    * Merge, close, reopen, mark ready or update the branch. Never available to agents. Returns the wait where Ramu
    * holds a merge the service will not.

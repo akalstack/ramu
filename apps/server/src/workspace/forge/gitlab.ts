@@ -60,6 +60,8 @@ import {
   registerForgeAdapter,
   type CiRun,
   type InvolvedPullRequest,
+  restartEach,
+  type RerunReport,
 } from './adapter'
 import { enrichOpen } from './enrich'
 import {
@@ -2410,13 +2412,24 @@ export async function pullRequestCandidates(cwd: string, url: string | null): Pr
   }
 }
 
-/** Retries the failed jobs of the head pipeline; nothing runs when it has not failed. */
-export async function rerunChecks(cwd: string, url: string): Promise<number> {
+/** Retries the failed jobs of the head pipeline, which GitLab also takes while its other jobs are still going. */
+export async function rerunChecks(cwd: string, url: string): Promise<RerunReport> {
   const a = await access(cwd)
   const pipeline = (await readMergeRequest(a, url)).head_pipeline
-  if (pipeline?.id === undefined || pipeline.status !== 'failed') return 0
-  await projectApi(a, `/pipelines/${pipeline.id}/retry`, { method: 'POST' })
-  return 1
+  const none: RerunReport = { restarted: 0, later: [], running: 0, refused: [] }
+  if (pipeline?.id === undefined) return none
+  const going = !!pipeline.status && jobState({ status: pipeline.status }) === 'pending'
+  const failed =
+    pipeline.status === 'failed' ||
+    (going &&
+      parseJobs(
+        (await projectApi(a, `/pipelines/${pipeline.id}/jobs?per_page=100&include_retried=true`)) as RawJob[],
+      ).some((job) => job.state === 'failure'))
+  if (!failed) return { ...none, running: going ? 1 : 0 }
+  return {
+    ...none,
+    ...(await restartEach([pipeline.id], (id) => projectApi(a, `/pipelines/${id}/retry`, { method: 'POST' }))),
+  }
 }
 
 /** GitLab behind the shared adapter boundary, chosen for checkouts whose remote is a GitLab server. */

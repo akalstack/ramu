@@ -16475,6 +16475,7 @@ test('phone pull request screen exposes a one-tap Finish review shortcut from Ov
     '../../../runtime/viewedFiles': { useViewedFiles: () => ({ viewedMarks: new Set(), markViewed: () => {} }) },
     '../../../components/MergeWaitNotice': {
       useMergeWait: () => ({ holds: false, wait: null }),
+      useChecksRerun: () => ({ rerun: null }),
       MergeWaitNotice: 'MergeWaitNotice',
     },
     '@ramu/shared/review/viewed': { viewedKey: (file) => file.path },

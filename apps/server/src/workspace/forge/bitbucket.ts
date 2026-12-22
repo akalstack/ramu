@@ -53,6 +53,8 @@ import {
   registerForgeAdapter,
   type CiRun,
   type InvolvedPullRequest,
+  restartEach,
+  type RerunReport,
 } from './adapter'
 import { enrichOpen } from './enrich'
 import {
@@ -2159,7 +2161,7 @@ interface RawPipelineRun {
  * Starts the source branch's pipeline again when its latest run failed. Bitbucket Pipelines reruns a whole pipeline,
  * not single steps, so this is one run; a fork's pipelines run in the fork, where this account may not reach.
  */
-export async function rerunChecks(cwd: string, url: string): Promise<number> {
+export async function rerunChecks(cwd: string, url: string): Promise<RerunReport> {
   const a = await access(cwd)
   const pr = await readPullRequest(a, url)
   if (isFork(pr)) throw new Error('This pull request comes from a fork, whose pipelines run in the fork.')
@@ -2168,13 +2170,15 @@ export async function rerunChecks(cwd: string, url: string): Promise<number> {
     a,
     `/pipelines/?target.branch=${q(branch)}&sort=-created_on&pagelen=1`,
   )
-  const result = page.values[0]?.state?.result?.name
-  if (result !== 'FAILED' && result !== 'ERROR') return 0
-  await repoApi(a, '/pipelines/', {
-    method: 'POST',
-    body: { target: { type: 'pipeline_ref_target', ref_type: 'branch', ref_name: branch } },
-  })
-  return 1
+  const state = page.values[0]?.state
+  const failed = state?.result?.name === 'FAILED' || state?.result?.name === 'ERROR'
+  const { restarted, refused } = await restartEach(failed ? [branch] : [], (name) =>
+    repoApi(a, '/pipelines/', {
+      method: 'POST',
+      body: { target: { type: 'pipeline_ref_target', ref_type: 'branch', ref_name: name } },
+    }),
+  )
+  return { restarted, later: [], running: state && !state.result ? 1 : 0, refused }
 }
 
 registerForgeAdapter({

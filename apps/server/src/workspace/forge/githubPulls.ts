@@ -1,3 +1,4 @@
+import { mapBounded } from '@ramu/shared/mapBounded'
 // GitHub pull request lists, actions, review threads and replies. Reads and writes go through `githubGraphql` and
 // `githubRest`, so the signed-in `gh` and a saved token behave the same.
 import type {
@@ -30,7 +31,7 @@ import { unsupportedPullRequestText, unsupportedVerdictText } from '@ramu/shared
 import { withPullRequestWaiting } from '@ramu/shared/pullRequests'
 import { LIST_PAGE, advanceCursor, firstCursor, type ListCursor, type ListState } from '@ramu/shared/listPages'
 import { ForgeError, forgeRemoteOf, githubAvailability, githubGraphql, githubRest } from './github'
-import { FILES_PAGE, boundedPatch } from './adapter'
+import { FILES_PAGE, boundedPatch, restartEach, type RerunReport } from './adapter'
 import { asCandidates, attempt, recentPeople, RECENT_PULL_REQUESTS, type RecentPerson } from './problems'
 import { matchesWords } from '@ramu/shared/search/matchWords'
 
@@ -1735,22 +1736,68 @@ export async function searchPeople(cwd: string, url: string | null, query: strin
 
 const FAILED_RUN = new Set(['failure', 'timed_out', 'cancelled', 'startup_failure'])
 
-/** Re-runs the failed jobs of each failed Actions run on the head commit. Other services' checks re-run there. */
-export async function rerunChecks(cwd: string, url: string): Promise<number> {
+interface RawWorkflowRun {
+  id: number
+  workflow_id: number
+  event: string
+  run_attempt?: number
+  created_at: string
+  status: string | null
+  conclusion: string | null
+}
+
+/** One attempt of a run: once restarted, by anyone, it is another. */
+const runKey = (run: RawWorkflowRun) => `${run.id}:${run.run_attempt ?? 1}`
+
+/** The newest run of each workflow and trigger: an older one it replaced no longer counts on the pull request. */
+function newestRuns(runs: RawWorkflowRun[]): RawWorkflowRun[] {
+  const newest = new Map<string, RawWorkflowRun>()
+  for (const run of runs) {
+    const key = `${run.workflow_id}:${run.event}`
+    const known = newest.get(key)
+    if (!known || run.created_at > known.created_at) newest.set(key, run)
+  }
+  return [...newest.values()]
+}
+
+/**
+ * Re-runs the failed jobs of each failed Actions run on the head commit. GitHub takes a run again only once all of it
+ * ended, so one with a failed job that is still going is reported as `later`.
+ */
+export async function rerunChecks(cwd: string, url: string, only?: string[]): Promise<RerunReport> {
   const { owner, repo, pr } = await readOne(cwd, url)
   if (!pr.headRefOid) throw new Error('GitHub did not say which commit this pull request is on.')
-  const runs = await githubRest<{ workflow_runs: { id: number; conclusion: string | null }[] }>(
+  const actions = `/repos/${owner}/${repo}/actions`
+  const page = await githubRest<{ workflow_runs: RawWorkflowRun[] }>(
     cwd,
     'GET',
-    `/repos/${owner}/${repo}/actions/runs?head_sha=${pr.headRefOid}&per_page=50`,
+    `${actions}/runs?head_sha=${pr.headRefOid}&per_page=100`,
   )
-  const failed = (runs?.workflow_runs ?? []).filter((run) => run.conclusion && FAILED_RUN.has(run.conclusion))
-  if (!failed.length)
-    throw new Error('No GitHub Actions run failed on the latest commit; checks from other services re-run there.')
-  await Promise.all(
-    failed.map((run) => githubRest(cwd, 'POST', `/repos/${owner}/${repo}/actions/runs/${run.id}/rerun-failed-jobs`)),
+  const runs = newestRuns(page?.workflow_runs ?? []).filter((run) => !only || only.includes(runKey(run)))
+  const going = runs.filter((run) => !run.conclusion)
+  const failedJob = await mapBounded(going, 4, async (run) => {
+    // Already known to have a failed job when it was asked for.
+    if (only) return true
+    const jobs = await githubRest<{ jobs: { conclusion: string | null }[] }>(
+      cwd,
+      'GET',
+      `${actions}/runs/${run.id}/jobs?filter=latest&per_page=100`,
+    )
+    return (jobs?.jobs ?? []).some((job) => job.conclusion && FAILED_RUN.has(job.conclusion))
+  })
+  const later = going.filter((_run, index) => failedJob[index]).map(runKey)
+  const { restarted, refused } = await restartEach(
+    runs.filter((run) => run.conclusion && FAILED_RUN.has(run.conclusion)),
+    (run) => githubRest(cwd, 'POST', `${actions}/runs/${run.id}/rerun-failed-jobs`),
   )
-  return failed.length
+  // Someone else restarted it a moment ago.
+  const already = refused.filter((error) => error instanceof Error && /already running/i.test(error.message))
+  return {
+    restarted,
+    later,
+    running: going.length - later.length + already.length,
+    refused: refused.filter((error) => !already.includes(error as Error)),
+  }
 }
 
 const FILE_STATUS: PullRequestFile['status'][] = [

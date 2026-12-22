@@ -154,7 +154,7 @@ import { PullRequestStackCard } from '../../../components/PullRequestStack'
 import { PullRefresh } from '../../../components/PullRefresh'
 import { afterDismissals } from '../../../runtime/presentation'
 import { useHostChanges } from '../../../runtime/useHostChanges'
-import { MergeWaitNotice, useMergeWait } from '../../../components/MergeWaitNotice'
+import { MergeWaitNotice, useChecksRerun, useMergeWait } from '../../../components/MergeWaitNotice'
 
 const METHOD_LABEL: Record<MergeMethod, string> = {
   squash: 'Squash and merge',
@@ -429,6 +429,7 @@ export default function PullRequestScreen() {
 
   useHostChanges(computerId, ['forge:changed'], () => void read(false))
   const held = useMergeWait(computerId, taskId, repoId, url)
+  const { rerun, cancel: cancelRerun } = useChecksRerun(computerId, taskId, repoId, url)
 
   // While the files are read, the list is asked every minute (the host keeps it, so this costs the service nothing
   // extra) for the head, so newer commits are offered without swapping the diff.
@@ -1310,11 +1311,22 @@ export default function PullRequestScreen() {
                           ? () => setTab('files')
                           : undefined
                     }
+                    checksNote={
+                      rerun
+                        ? `${say(rerun.note.text, rerun.note.values)}${rerun.state === 'waiting' ? ` ${say('Keep this computer on until then.')}` : ''}`
+                        : undefined
+                    }
                     rowAction={(key) =>
-                      key === 'checks' &&
-                      pr.checks === 'failure' &&
-                      canWrite &&
-                      supportsPullRequest(service, 'rerun-checks') ? (
+                      key === 'checks' && canWrite && rerun?.state === 'waiting' ? (
+                        <Chip
+                          small
+                          label={say('Cancel re-run')}
+                          onPress={() => void cancelRerun().catch((e: unknown) => setError(message(e)))}
+                        />
+                      ) : key === 'checks' &&
+                        pr.checks === 'failure' &&
+                        canWrite &&
+                        supportsPullRequest(service, 'rerun-checks') ? (
                         <Chip
                           small
                           icon={RefreshCcw}

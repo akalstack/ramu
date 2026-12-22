@@ -115,6 +115,7 @@ export interface Services {
   pullRequestDrafts?: import('../background/pullRequestDrafts').PullRequestDrafts
   pullRequestWrites?: import('../background/pullRequestWrites').PullRequestWrites
   mergeWaits?: import('../background/mergeWaits').MergeWaits
+  checksReruns?: import('../background/checksReruns').ChecksReruns
   settingsChanges?: import('../settings/settingsChanges').SettingsChanges
   /** Tools suggested in threads from what they do. */
   toolSuggestions?: import('../toolSuggestions').ToolSuggestions

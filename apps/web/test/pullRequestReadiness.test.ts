@@ -155,3 +155,23 @@ it('gives a review line cut off by a dozen reviewers its whole text as a tip', (
   )
   expect(html).toContain(`title="Waiting on review from ${requestedReviewers.join(', ')}"`)
 })
+
+it('offers to cancel a re-run that waits for its run to end, in place of Re-run', () => {
+  const onCancelRerun = vi.fn()
+  const markup = renderToStaticMarkup(
+    createElement(PullRequestReadiness, {
+      pr: pr({ checks: 'failure' }),
+      openThreads: 0,
+      step: 'fix-checks',
+      busy: false,
+      onStep: vi.fn(),
+      onRerunChecks: vi.fn(),
+      rerun: { id: '1', url: '', state: 'waiting', note: { text: 'Re-runs when the current run finishes.' } },
+      onCancelRerun,
+    }),
+  )
+  expect(markup).toContain('Re-runs when the current run finishes.')
+  const labels = state.buttons.map((button) => button.label)
+  expect(labels).toContain('Cancel re-run')
+  expect(labels).not.toContain('Re-run')
+})

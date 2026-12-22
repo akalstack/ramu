@@ -10,7 +10,7 @@ interface MoreActionHandlers {
   onCopyLink: () => void
   onPeople: (kind: PullRequestPickerKind) => void
   onDraft: () => void
-  onRerun: () => void
+  onRerun?: () => void
   onWithdraw: () => void
   onClose: () => void
   /** An agent reviews it in a new thread. */

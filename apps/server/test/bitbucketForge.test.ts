@@ -640,7 +640,7 @@ it('starts the source branch’s pipeline again only when its latest run failed'
     return undefined
   })
   try {
-    await expect(rerunChecks(fake.dir, prUrl)).resolves.toBe(1)
+    await expect(rerunChecks(fake.dir, prUrl)).resolves.toMatchObject({ restarted: 1 })
     expect(fake.calls.find((call) => call[1].startsWith('/pipelines/?'))?.[1]).toBe(
       '/pipelines/?target.branch=s&sort=-created_on&pagelen=1',
     )
@@ -650,7 +650,7 @@ it('starts the source branch’s pipeline again only when its latest run failed'
       { target: { type: 'pipeline_ref_target', ref_type: 'branch', ref_name: 's' } },
     ])
     result = 'SUCCESSFUL'
-    await expect(rerunChecks(fake.dir, prUrl)).resolves.toBe(0)
+    await expect(rerunChecks(fake.dir, prUrl)).resolves.toMatchObject({ restarted: 0, running: 0 })
     expect(fake.calls.at(-1)?.[0]).toBe('GET')
   } finally {
     fake.done()

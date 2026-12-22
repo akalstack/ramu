@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { MERGE_WAIT, mergeNoteText, plainMergeRefusal } from '@ramu/shared/mergeWait'
 import type {
@@ -11,23 +10,13 @@ import type {
 } from '@ramu/shared/types'
 import type { Workspace } from '../workspace/workspace'
 import * as forge from '../workspace/forge'
+import { PullRequestWaits, WAIT_EXPIRY, type PullRequestWaitPlace } from './pullRequestWaits'
 
-const KEY = 'merge-waits'
-const MAX_KEPT = 100
-const INTERVAL = 30_000
 /** A push takes a moment to register its checks; a head with none is not merged before this has passed. */
 const CHECKS_GRACE = 2 * 60_000
-const EXPIRY = 7 * 24 * 60 * 60_000
 const MAX_MERGE_FAILURES = 3
 
-/** Who asked for a merge, and the checkout whose account makes it. */
-export interface MergePlace {
-  taskId: string
-  repoId: string
-  cwd: string
-}
-
-interface Kept extends MergeWait, MergePlace {
+interface Kept extends MergeWait, PullRequestWaitPlace {
   account: string | null
   /** The person's own pull request. Someone else's is never merged with commits they have not seen. */
   mine: boolean
@@ -98,48 +87,31 @@ const publicWait = ({ id, url, state, method, deleteBranch, note, retry }: Kept)
  * (GitHub with auto merge off, Bitbucket), Ramu reads the pull request until its checks pass and then merges it.
  * It never merges with a check failing or unfinished, nor past what the service's branch rules still ask for.
  */
-export class MergeWaits {
-  private running: Promise<void> | null = null
-  private nextPoll = 0
-
+export class MergeWaits extends PullRequestWaits<Kept> {
   constructor(
-    private readonly workspace: Pick<Workspace, 'getAppState' | 'setAppState' | 'getRepository'>,
-    private readonly changed: () => void,
+    workspace: Pick<Workspace, 'getAppState' | 'setAppState' | 'getRepository'>,
+    changed: () => void,
     /** The identity check before Ramu acts as an account. */
     private readonly guard: (taskId: string, cwd: string, action: string) => Promise<void>,
-    private readonly now: () => number = Date.now,
-  ) {}
+    now: () => number = Date.now,
+  ) {
+    super('merge-waits', 'Merge when checks pass', workspace, changed, now)
+  }
 
   /** Set by the server: a wait changed, so the card that asked for it says so. */
   updated: (wait: MergeWait) => void = () => {}
   /** Set by the server: Ramu merged, so the lists are read again and the merge commit's CI is followed. */
-  merged: (place: MergePlace, url: string, baseBranch: string) => void = () => {}
+  merged: (place: PullRequestWaitPlace, url: string, baseBranch: string) => void = () => {}
   /** Set by the server: a held merge stopped for a reason other than failing checks, so the thread is told why. */
-  gaveUp: (place: MergePlace, url: string, note: MergeWaitNote) => void = () => {}
+  gaveUp: (place: PullRequestWaitPlace, url: string, note: MergeWaitNote) => void = () => {}
 
-  private list(): Kept[] {
-    return this.workspace.getAppState<Kept[]>(KEY, [])
-  }
-
-  private find(url: string): Kept | undefined {
-    return this.list().find((entry) => entry.url === url)
-  }
-
-  private keep(url: string, next: Kept | null): void {
-    const others = this.list().filter((entry) => entry.url !== url)
-    this.workspace.setAppState(KEY, [...others, ...(next ? [next] : [])].slice(-MAX_KEPT))
-    this.changed()
-  }
+  /** Set by the server: whether the pull request's failed checks are about to run again. */
+  rerunning: (url: string) => boolean = () => false
 
   /** The merge Ramu holds for a pull request, or why it stopped holding it; null when it holds none. */
   current(url: string): MergeWait | null {
     const found = this.find(url)
     return found ? publicWait(found) : null
-  }
-
-  /** Whether a merge this thread asked for is still waiting on the pull request's checks. */
-  holdsFor(taskId: string): boolean {
-    return this.list().some((entry) => entry.taskId === taskId && entry.state === 'waiting')
   }
 
   /** Stops holding a pull request's merge, or clears why it stopped. */
@@ -155,7 +127,7 @@ export class MergeWaits {
    * One action on a pull request. Returns the wait where Ramu holds the merge (or made it at once), null where the
    * service took the action itself. Merge refusals are thrown in plain words.
    */
-  async act(place: MergePlace, url: string, action: PullRequestAction): Promise<MergeWait | null> {
+  async act(place: PullRequestWaitPlace, url: string, action: PullRequestAction): Promise<MergeWait | null> {
     const merging = action.kind === 'merge' || action.kind === 'auto-merge'
     if (action.kind === 'auto-merge') await this.refuseFailedPipeline(place.cwd, url)
     try {
@@ -181,7 +153,7 @@ export class MergeWaits {
   }
 
   private async hold(
-    place: MergePlace,
+    place: PullRequestWaitPlace,
     url: string,
     action: { method: MergeMethod; deleteBranch: boolean },
   ): Promise<MergeWait> {
@@ -217,19 +189,8 @@ export class MergeWaits {
     return after
   }
 
-  /** Looks at each held merge, a little less often than the clock that calls it. */
-  tick(): Promise<void> {
-    if (this.running || this.now() < this.nextPoll) return this.running ?? Promise.resolve()
-    this.nextPoll = this.now() + INTERVAL
-    this.running = (async () => {
-      for (const kept of this.list().filter((entry) => entry.state === 'waiting'))
-        await this.check(kept, true).catch((error: unknown) =>
-          console.error('Merge when checks pass:', kept.url, error),
-        )
-    })().finally(() => {
-      this.running = null
-    })
-    return this.running
+  protected look(kept: Kept): Promise<MergeWait> {
+    return this.check(kept, true)
   }
 
   /** Reads the pull request once and merges, keeps waiting or stops. */
@@ -287,27 +248,17 @@ export class MergeWaits {
     return publicWait(next)
   }
 
-  /** The checkout to act from: the thread's, or the project's own once that is gone. */
-  private checkout(kept: Kept): string | null {
-    if (existsSync(kept.cwd)) return kept.cwd
-    try {
-      const root = this.workspace.getRepository(kept.repoId).root
-      return existsSync(root) ? root : null
-    } catch {
-      return null
-    }
-  }
-
   private async judge(kept: Kept, cwd: string, pr: PullRequestInfo | null, headAt: number): Promise<Verdict> {
     if (pr?.state === 'merged') return { state: 'merged' }
     if (pr?.state === 'closed') return failed(MERGE_WAIT.closed, false)
-    if (this.now() - kept.armedAt > EXPIRY) return failed(MERGE_WAIT.expired)
+    if (this.now() - kept.armedAt > WAIT_EXPIRY) return failed(MERGE_WAIT.expired)
     if (!pr) return waiting(MERGE_WAIT.unreadable)
     if (pr.draft) return failed(MERGE_WAIT.draft)
     if (!kept.mine && kept.head && pr.headCommit !== kept.head) return failed(MERGE_WAIT.moved)
     if (pr.mergeable === 'conflicts') return failed(MERGE_WAIT.conflicts)
     const failing = failingChecks(pr)
-    if (failing) return failed(MERGE_WAIT.failing, true, { '0': failing })
+    if (failing)
+      return this.rerunning(kept.url) ? waiting(MERGE_WAIT.checks) : failed(MERGE_WAIT.failing, true, { '0': failing })
     if (pr.problems?.some((problem) => problem.what === 'checks')) return waiting(MERGE_WAIT.unreadable)
     if (pr.checks.some((check) => check.state === 'pending')) return waiting(MERGE_WAIT.checks)
     if (!pr.checks.length && this.now() - headAt < CHECKS_GRACE) return waiting(MERGE_WAIT.starting)

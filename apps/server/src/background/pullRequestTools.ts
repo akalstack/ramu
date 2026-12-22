@@ -953,9 +953,14 @@ export function registerPullRequestTools(
       action: { kind: action },
     }),
   )
-  write('pull_request_rerun_checks', 'Runs the failed checks of the latest commit again.', {}, () => ({
-    kind: 'rerun-checks',
-  }))
+  write(
+    'pull_request_rerun_checks',
+    'Runs the failed checks of the latest commit again. A failed run that is still going is re-run by Ramu once it ends, so never wait, poll or ask again; the result says what happened.',
+    {},
+    () => ({
+      kind: 'rerun-checks',
+    }),
+  )
 }
 
 const MISSING_MERGE_METHOD =

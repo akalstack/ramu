@@ -341,6 +341,7 @@ import { IssueWriteBack, writeChoice } from './background/issueWriteBack'
 import { PullRequestDrafts } from './background/pullRequestDrafts'
 import { PullRequestWrites } from './background/pullRequestWrites'
 import { MergeWaits } from './background/mergeWaits'
+import { ChecksReruns } from './background/checksReruns'
 import { registerPullRequestTools } from './background/pullRequestTools'
 import { guardForge } from './ipc/identityGuard'
 import { ThreadService, hostThreadRequest } from './background/threads'
@@ -2252,7 +2253,20 @@ const mergeWaits = new MergeWaits(
 )
 pullRequestWrites.merges = mergeWaits
 mergeWaits.updated = (wait) => pullRequestWrites.held(wait)
-agents.awaitsMerge = (taskId) => mergeWaits.holdsFor(taskId)
+const checksReruns = new ChecksReruns(
+  workspace,
+  () => send('workspace:changed', {}),
+  (taskId, cwd, action) => guardForge({ identities, workspace, agents }, taskId, cwd, action),
+)
+pullRequestWrites.reruns = checksReruns
+checksReruns.updated = (rerun) => pullRequestWrites.rerunChanged(rerun)
+checksReruns.restarted = (place) => {
+  pullRequestIndex.invalidate(place.repoId)
+  void pullRequestIndex.tick()
+}
+pullRequestWrites.followFailedReruns()
+mergeWaits.rerunning = (url) => checksReruns.expected(url)
+agents.awaitsMerge = (taskId) => mergeWaits.holdsFor(taskId) || checksReruns.holdsFor(taskId)
 pullRequestWatches.holdsMerge = (url) => mergeWaits.current(url)?.state === 'waiting'
 mergeWaits.gaveUp = (place, url, note) =>
   pullRequestWatches.mergeGaveUp(
@@ -3432,6 +3446,7 @@ const dispatcher = createDispatcher(
     pullRequestDrafts,
     pullRequestWrites,
     mergeWaits,
+    checksReruns,
     settingsChanges,
     toolSuggestions: suggestions.service,
     reviews,
@@ -5108,6 +5123,7 @@ const tick = setInterval(() => {
   void connectorTriggers.tick().catch(console.error)
   void checkTriggers.tick().catch(console.error)
   void pullRequestWatches.tick().catch(console.error)
+  void checksReruns.tick().catch(console.error)
   void mergeWaits.tick().catch(console.error)
   void pullRequestIndex.tick().catch(console.error)
   threads.tickRemote()

@@ -37,6 +37,7 @@ import { reviewRequestPrompt } from '../../workspace/forge/reviewPrompt'
 import type { DraftEdit, PullRequestDrafts } from '../../background/pullRequestDrafts'
 import { performWrite, unsupportedWrite } from '../../background/pullRequestWrites'
 import { commentSource, roleRefusal } from '@ramu/shared/pullRequestRoles'
+import { mergeNoteText } from '@ramu/shared/mergeWait'
 import * as forge from '../../workspace/forge'
 import { pullRequestLink } from '../../workspace/forge/githubPulls'
 import { revertPullRequest, type RevertOutcome } from '../../workspace/forge/revert'
@@ -926,6 +927,20 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
         ctx.mergeWaits?.cancel(url)
       },
     },
+    'forge.checksRerun': {
+      args: z.tuple([id, pullRequestRepo, prUrl]),
+      run: async (taskId: string, repoId: string, url: string) => {
+        await pullRequestCwd(taskId, repoId, url)
+        return ctx.checksReruns?.current(url) ?? null
+      },
+    },
+    'forge.cancelChecksRerun': {
+      args: z.tuple([id, pullRequestRepo, prUrl]),
+      run: async (taskId: string, repoId: string, url: string) => {
+        await pullRequestCwd(taskId, repoId, url)
+        ctx.checksReruns?.cancel(url)
+      },
+    },
     'forge.revertPullRequest': {
       args: z.tuple([id, pullRequestRepo, prUrl]),
       run: async (taskId: string, repoId: string, url: string): Promise<RevertOutcome> => {
@@ -1322,7 +1337,12 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
           (known ? roleRefusal(known.group === 'mine' ? 'author' : 'reviewer', write) : null)
         if (refusal) throw new Error(refusal)
         await guardForge(ctx, taskId, cwd, 'Posting on this pull request')
-        const postedId = await redacted(() => performWrite(cwd, url, write))
+        const postedId = await redacted(async () => {
+          if (write.kind !== 'rerun-checks' || !ctx.checksReruns) return performWrite(cwd, url, write)
+          const rerun = await ctx.checksReruns.act({ taskId, repoId, cwd }, url)
+          if (rerun.state === 'failed') throw new Error(mergeNoteText(rerun.note))
+          return undefined
+        })
         ctx.pullRequestIndex?.invalidate(repoId)
         return typeof postedId === 'string' ? postedId : null
       },

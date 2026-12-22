@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { GitPullRequest, Undo2 } from '@/icons'
 import type { PullRequestWriteCard, PullRequestWriteItem } from '@ramu/shared/types'
 import { FORGE_NAMES } from '@ramu/shared/pullRequests'
+import { checksRerunLabel } from '@ramu/shared/checksRerun'
 import {
   editableWrite,
   pullRequestWriteBody,
@@ -166,21 +167,27 @@ function WriteRow({
   const lineComments = item.write.kind === 'review' ? item.write.comments : []
   const merge = item.merge
   const held = merge?.state === 'waiting'
+  const rerun = item.rerun
+  const rerunLabel = rerun && item.state !== 'dismissed' ? checksRerunLabel(rerun) : null
+  const rerunWaits = !!rerun && item.state === 'posted' && rerun.state === 'waiting'
+  const tone = rerunLabel?.tone ?? (item.state === 'failed' ? 'bad' : item.state === 'posted' && !held ? 'ok' : 'muted')
   return (
     <div className="flex flex-col gap-1.5 border-t border-line pt-2">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <span className="font-medium">{t(title.text, title.values)}</span>
         {detail && <span className="min-w-0 truncate text-caption text-muted-foreground">{detail}</span>}
         <span
-          className={`ml-auto text-caption ${item.state === 'failed' ? 'text-bad' : item.state === 'posted' && !held ? 'text-ok' : 'text-muted-foreground'}`}
+          className={`ml-auto text-caption ${{ bad: 'text-bad', ok: 'text-ok', muted: 'text-muted-foreground' }[tone]}`}
         >
-          {item.state === 'waiting' && item.decision
-            ? t('Needs your decision')
-            : held
-              ? t('Waiting for checks')
-              : merge?.state === 'merged'
-                ? t('Merged')
-                : STATE_LABEL[item.state]()}
+          {rerunLabel
+            ? t(rerunLabel.text)
+            : item.state === 'waiting' && item.decision
+              ? t('Needs your decision')
+              : held
+                ? t('Waiting for checks')
+                : merge?.state === 'merged'
+                  ? t('Merged')
+                  : STATE_LABEL[item.state]()}
         </span>
       </div>
       {editing && open && body !== null ? (
@@ -208,12 +215,32 @@ function WriteRow({
           {t(merge.note.text, merge.note.values)} {t('Ramu merges when the checks pass')}.
         </p>
       )}
-      {item.error && (
-        <p role="alert" className="m-0 text-caption text-bad [overflow-wrap:anywhere]">
-          {merge ? t(merge.note.text, merge.note.values) : t(item.error)}
+      {rerun && tone !== 'bad' && (
+        <p className="m-0 text-caption text-muted-foreground [overflow-wrap:anywhere]">
+          {t(rerun.note.text, rerun.note.values)}
+          {rerunWaits && ` ${t('Keep this computer on until then.')}`}
+          {rerun.checks?.map(
+            (check) =>
+              check.url && (
+                <a
+                  key={`${check.name} ${check.url}`}
+                  className="ml-2 text-foreground hover:underline"
+                  href={check.url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {t('Open {0}', { '0': check.name })}
+                </a>
+              ),
+          )}
         </p>
       )}
-      {(open || held || (item.state === 'posted' && item.undoable)) && (
+      {item.error && tone === 'bad' && (
+        <p role="alert" className="m-0 text-caption text-bad [overflow-wrap:anywhere]">
+          {(merge ?? rerun) ? t((merge ?? rerun)!.note.text, (merge ?? rerun)!.note.values) : t(item.error)}
+        </p>
+      )}
+      {(open || held || rerunWaits || (item.state === 'posted' && item.undoable)) && (
         <div className="flex justify-end gap-2">
           {open && (
             <>
@@ -235,6 +262,11 @@ function WriteRow({
           {held && (
             <Button variant="ghost" size="xs" disabled={busy} onClick={onDismiss}>
               {t('Cancel merge')}
+            </Button>
+          )}
+          {rerunWaits && (
+            <Button variant="ghost" size="xs" disabled={busy} onClick={onDismiss}>
+              {t('Cancel re-run')}
             </Button>
           )}
           {item.state === 'posted' && item.undoable && (

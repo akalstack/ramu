@@ -38,6 +38,26 @@ export function useMergeWait(taskId: string, repoId: string, url: string) {
   }
 }
 
+/** Failed checks the host re-runs once their run ends, or why it stopped. A host from before this keeps none. */
+export function useChecksRerun(taskId: string, repoId: string, url: string) {
+  const host = useHost()
+  const call = queryInvokerFor(host.id)
+  const { on } = useHostRuntime()
+  const { data, refetch } = useQuery({
+    queryKey: ipcQueryKeyOn(host.id, 'forge.checksRerun', taskId, repoId, url),
+    queryFn: () => call('forge.checksRerun', taskId, repoId, url),
+    retry: false,
+  })
+  useEffect(() => on('workspace:changed', () => void refetch()), [on, refetch])
+  return {
+    rerun: data ?? null,
+    cancel: async () => {
+      await host.invoke('forge.cancelChecksRerun', taskId, repoId, url)
+      await refetch()
+    },
+  }
+}
+
 export function MergeWaitNotice({
   wait,
   onCancel,

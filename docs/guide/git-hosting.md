@@ -81,7 +81,7 @@ Actions on a pull request:
 - **Merge…** offers the methods the repository allows and says what still blocks the merge. **Merge when ready…**, a merge queue and **Merge automatically once required checks pass** are offered where the service supports them.
 - **Comments**, **Reply**, **Reply and resolve**, **Resolve** and **Reopen**, reactions, and editing or deleting your own comments.
 - **Reviewers**, **Assignees**, **Labels** and **Milestone**, each a searchable list read from the service.
-- **More actions:** take back your approval or change request, **Re-run failed checks** and **Back to draft**, where the service has them ([What each service can do](#what-each-service-can-do)).
+- **More actions:** take back your approval or change request, **Re-run failed checks** and **Back to draft**, where the service has them ([What each service can do](#what-each-service-can-do)). GitHub re-runs a run only once all of it has finished: when a job failed but its run is still going, Ramu re-runs the failed jobs when it ends, until you cancel, new commits arrive or the pull request closes. Checks from other services are re-run on their own page, which Ramu links.
 
 ### Review replies
 
