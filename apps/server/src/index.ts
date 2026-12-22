@@ -2476,7 +2476,7 @@ rules.identityOf = (projectId) =>
   identities.settings().identities.length >= 2 ? (identities.forProject(projectId)?.id ?? null) : null
 // Brings Claude's path-rule files in line with rules saved or repositories changed while Ramu was not running.
 ruleFiles.sync()
-// The person's rules, then what the project's ramu.json says about its stack, or how to start one from No project.
+// The person's rules, then what the project's ramu.json says about its stack, or what a thread with No project can do.
 agents.rulesInstructions = (session) => {
   const project = projectOf(session)
   const facts =

@@ -39,13 +39,13 @@ The foot of the sidebar shows who is signed in, or the host, with a dot for whet
 
 - **One project** it names or clearly fits: the thread starts there.
 - **Several projects** the request needs changes in: one thread starts in each, each told which part is its own.
-- **Something new** (an app, a site, a tool): the agent creates a project after settling the name and stack with you. Something that needs no project, such as a question, starts with **No project** (**Standalone** on the phone).
+- **Something new** that belongs to none of them: the thread starts with **No project** (**Standalone** on the phone), and the agent creates a project when the work needs one.
 
-When it can't tell, it asks, offering **New project**, **No project** and the matching projects.
+When it can't tell, it asks, offering **No project**, **Ask in a chat** (your message moves to a new chat for you to send) and the matching projects.
 
-**New project** (or **Start something new**) asks for a name and what you want to build; you can mention a preferred language or framework. The agent picks a maintained stack, follows its official setup, records the dev, build, test and quick-check commands in `ramu.json`, initializes Git and continues with a goal ([Agents](working-with-agents.md#threads-started-by-agents), [Shipping an app](shipping.md)).
+**Building something new:** ask for it in a chat, or in a thread with no project. The agent creates the project and the work continues there ([Agents](working-with-agents.md#threads-started-by-agents), [Shipping an app](shipping.md)). To make the folder yourself, use **Empty project…** in **Settings → Projects**: a name and where it goes.
 
-**Where a new project goes:** the folder you last chose, else where most of your projects are, else an existing projects folder (`~/Projects`, `~/Developer`, `~/Code`, `~/src`), else a new `~/Projects`, never your home folder itself. A card shows the folder with **Change…**, **Create project** and **Not now**. With Full access it asks only the first time on a host.
+**Where a new project goes:** the folder you last chose, else where most of your projects are, else an existing projects folder (`~/Projects`, `~/Developer`, `~/Code`, `~/src`), else a new `~/Projects`, never your home folder itself. When an agent creates one, a card shows the folder with **Change…**, **Create project** and **Not now**. With Full access it doesn't ask.
 
 **Cloning over SSH or HTTPS:** when the host refuses a clone over SSH (no key, an unknown or changed host key), Ramu tries once over HTTPS with the account you signed in to for that server (GitHub, GitLab or Azure DevOps in **Settings → Git**, else the host's own Git credentials), and the reverse when HTTPS is refused. It says which one worked and tries that one first for the server next time. A missing repository or an unreachable server is not retried.
 

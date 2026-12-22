@@ -110,9 +110,7 @@ export const projectConfigSchema = z
         database: z.boolean().optional().describe('The project stores data in a Postgres database.'),
       })
       .optional()
-      .describe(
-        'What the project was started with, so later threads know how to run, build, test and deploy it. The agent fills it in when it scaffolds a new project.',
-      ),
+      .describe('What the project is built with, so threads know how to run, build, test and deploy it.'),
     commit: z
       .object({
         commitStyle: commitStyleSchema.optional().describe('How commit messages are written.'),

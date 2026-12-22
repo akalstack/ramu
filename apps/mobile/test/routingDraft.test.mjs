@@ -14,24 +14,18 @@ test('keeps explicit project and Auto choices scoped to their host without falli
   assert.deepEqual(readRoutingSelection(drafts, 'a', ['a:p']), {
     auto: false,
     projectId: 'a:p',
-    startsNew: false,
   })
-  assert.deepEqual(readRoutingSelection(drafts, 'b', ['b:p']), { auto: true, projectId: null, startsNew: false })
-  assert.deepEqual(readRoutingSelection(drafts, 'a', []), { auto: false, projectId: null, startsNew: false })
+  assert.deepEqual(readRoutingSelection(drafts, 'b', ['b:p']), { auto: true, projectId: null })
+  assert.deepEqual(readRoutingSelection(drafts, 'a', []), { auto: false, projectId: null })
   drafts[routingSelectionKey('a')] = JSON.stringify({ version: 1, auto: true, projectId: null })
   assert.equal(readRoutingSelection(drafts, 'a', []).auto, true)
 })
-test('keeps Start something new with its draft, only as a thread with no project', () => {
-  const key = routingSelectionKey('a')
-  const read = (value) => readRoutingSelection({ [key]: JSON.stringify({ version: 1, ...value }) }, 'a', ['a:p'])
-  assert.deepEqual(read({ auto: false, projectId: 'no-project', startsNew: true }), {
+test('opens a draft saved as Start something new, by an older version, as a thread with no project', () => {
+  const saved = JSON.stringify({ version: 1, auto: false, projectId: 'no-project', startsNew: true })
+  assert.deepEqual(readRoutingSelection({ [routingSelectionKey('a')]: saved }, 'a', ['a:p']), {
     auto: false,
     projectId: 'no-project',
-    startsNew: true,
   })
-  assert.equal(read({ auto: false, projectId: 'no-project' }).startsNew, false)
-  assert.equal(read({ auto: false, projectId: 'a:p', startsNew: true }).startsNew, false)
-  assert.equal(read({ auto: true, projectId: null, startsNew: true }).startsNew, false)
 })
 test('restores candidates only for the intact draft and current catalog, including attachments and file context', () => {
   const key = 'a:new:none'

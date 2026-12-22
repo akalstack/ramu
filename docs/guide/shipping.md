@@ -1,18 +1,16 @@
 # Shipping an app
 
-Go from one sentence in **New thread** to a live app on your own accounts, with previews for every later change. Ramu hosts nothing: the repository, hosting, database and their bills stay yours.
+Go from one sentence in a **chat** or **New thread** to a live app on your own accounts, with previews for every later change. Ramu hosts nothing: the repository, hosting, database and their bills stay yours.
 
 Ask for everything at once ("build a booking page for my barbershop and put it live") and the agent runs steps 1 to 4 without stopping. It stops only for your decisions: its first questions, a token or secret on a masked card, and the first production deploy. Or take the steps one at a time.
 
-## 1. Start something new
+## 1. Say what you want
 
-Describe what you want in New thread. With **Choose for me**, new work gets its own project; you can also pick **New project…** in the Project picker and name it.
-
-The agent asks only what it cannot infer, then picks a current, maintained stack (or the one you name). It follows the framework's official setup at its latest stable release, never a beta or nightly.
+Ask in a chat, or in New thread with **Choose for me** or **No project**. The agent asks what it can't work out itself and chooses the tools, or uses the ones you name.
 
 ## 2. The project
 
-Ramu creates the folder beside your other repositories (or where you choose). The agent scaffolds the project, writes its dev, build, test and quick-check commands to `ramu.json` ([Configuration](configuration.md#repository-settings)) and commits. The thread works toward a [goal](goals.md), runs the dev server as a [background command](background-work.md#background-commands) and opens the app in the [browser](browser-and-computer.md#browser) so you can watch.
+When the work needs its own project, the agent creates an empty one: a folder with a Git repository, beside your other repositories (or where you choose). The work continues there, in the same thread when it had no project; a chat offers to start a thread in it. The agent can run the dev server as a [background command](background-work.md#background-commands) and open the app in the [browser](browser-and-computer.md#browser) so you can watch. To have it keep going until something is done, give the thread a [goal](goals.md). Build, test and run commands in `ramu.json` ([Configuration](configuration.md#repository-settings)) tell later threads how to work on it.
 
 When it needs something only you know, such as an API key, it asks with a masked card ([Secrets agents ask for](working-with-agents.md#secrets-agents-ask-for)).
 

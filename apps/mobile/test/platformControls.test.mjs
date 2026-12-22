@@ -519,6 +519,7 @@ function load(file, os, given = {}, globals = {}) {
       if (id.endsWith('/navigation')) return navigation
       if (id.endsWith('/composerDrafts')) return explorerDrafts
       if (id.endsWith('/runtime/newChat')) return appModule('runtime/newChat')
+      if (id === '../components/ChatsSection') return { useInAppChat: () => () => undefined }
       if (id.endsWith('/routingChoices')) return routingChoices
       if (id.endsWith('/explorerNavigation')) return explorerNavigation
       if (id === '@ramu/shared/workspace/gitMarks')

@@ -27,6 +27,8 @@ import { projectWorkspaces } from '@ramu/shared/workspace/explorer'
 import { readWorkspaceChoice, type WorkspaceChoice } from '../runtime/workspaces'
 import { useWorkspaces } from '../runtime/useWorkspaces'
 import { useAgentDraft } from '../runtime/useAgentDraft'
+import { newChatDraftKey, noteOpenedChat } from '../runtime/newChat'
+import { useInAppChat } from '../components/ChatsSection'
 import { newComposerKey } from '../runtime/composerDrafts'
 import { routingChoiceLabels } from '../runtime/routingChoices'
 import { openingHost } from '../runtime/newChatHost'
@@ -58,6 +60,7 @@ import {
   FolderGit2,
   GitBranch,
   MessageCircle,
+  MessagesSquare,
   Monitor,
   Pencil,
   RotateCcw,
@@ -87,6 +90,7 @@ import { BranchNameControls } from '../components/BranchNameControls'
 import { WorkspaceNameSheet } from '../components/WorkspaceNameSheet'
 import { TrayButton } from '../components/TrayButton'
 import { saysChanged } from '../runtime/hostSubscription'
+import { afterDismissals } from '../runtime/presentation'
 
 export default function NewChat() {
   const say = useSay()
@@ -165,13 +169,10 @@ export default function NewChat() {
     appliedSelection.current = selectionDraft
     setProjectId(next.projectId)
     setAuto(false)
-    setStartingNew(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the saved selection or the project list changes
   }, [selectionDraft, list.length])
   // Auto picks the project from the first message; an explicit choice always wins for this draft.
   const [auto, setAuto] = useState(!openedProject && initialSelection().auto)
-  // Start something new: the thread starts with no project and asks the agent to create one, as on the desktop.
-  const [startingNew, setStartingNew] = useState(!openedProject && initialSelection().startsNew)
   const [choices, setChoices] = useState<{ projectId: string; reason: string }[] | null>(null)
   // The router thought the request starts something new, so No project is the suggestion.
   const [suggestNew, setSuggestNew] = useState(false)
@@ -294,6 +295,7 @@ export default function NewChat() {
   const busyNote = busy ? say(busy.text, busy.values) : null
   const pickWorktree = () => chooseWorkspace({ mode: 'worktree', branch: choice.branch })
   const draftText = store.drafts[composerKey] ?? ''
+  const inAppOn = useInAppChat()
   const routeChoiceKey = `${composerKey}:routing-choice`
   const routeSnapshot = routingSnapshot(store.drafts, composerKey)
   const routePlace = useRef({ projectId, auto, selected })
@@ -419,7 +421,6 @@ export default function NewChat() {
     if (openedProject && openedProject !== projectId) {
       setProjectId(openedProject)
       setAuto(false)
-      setStartingNew(false)
       setPickerState(null)
     }
     if (!prompt) return
@@ -439,7 +440,6 @@ export default function NewChat() {
       Alert.alert(say('Start from an issue'), error instanceof Error ? error.message : String(error))
     }
   }
-  const hasProjects = list.some((p) => rawId(p.id) !== STANDALONE)
   type Send = Parameters<NonNullable<React.ComponentProps<typeof Composer>['onSend']>>
   /** A project on another online host: the thread starts there, as it would here, and opens. Text only. */
   /**
@@ -513,6 +513,18 @@ export default function NewChat() {
   const choiceFailed = (error: unknown) => {
     Alert.alert(say('Could not send'), error instanceof Error ? error.message : String(error))
     setPicker('choice')
+  }
+  /** Takes the message to a new chat on this host, with anything already waiting there; the person sends it. */
+  const askInChat = () => {
+    const text = pending.current?.text ?? ''
+    const key = newChatDraftKey(selected)
+    storeRef.current.setDraft(key, prefillPrompt(storeRef.current.drafts[key] ?? '', text))
+    clearChosen()
+    setPicker(null)
+    setChoices(null)
+    storeRef.current.setDraft(routeChoiceKey, '')
+    noteOpenedChat(storeRef.current, { host: selected, missed: null, standIn: false })
+    afterDismissals(() => router.replace({ pathname: '/new-chat', params: { host: selected } }))
   }
   const startElsewhere = async (id: string, text: string, settings: AgentSettings) => {
     const target = others.targets.get(id)
@@ -626,8 +638,6 @@ export default function NewChat() {
       if (revision !== routeRevision.current)
         throw new Error(say('The message changed while choosing a project. Send again.'))
       let raw = destination
-      // What the agent is sent: the person's own words, unless Choose for me asks it to make a project first.
-      let agentText = text
       if (!raw) {
         const outcome = await storeRef.current.invoke(selected, 'projects.route', text, verified, {
           others: others.candidates,
@@ -651,14 +661,8 @@ export default function NewChat() {
           return
         }
         if (outcome.kind === 'new') {
-          // Work that needs its own project starts with no project and asks the agent to make it, so the agent
-          // settles the name and stack with the person and a misread request leaves no empty folder behind.
+          // The agent makes a project itself when the work needs one, so a misread request leaves no empty folder.
           raw = STANDALONE
-          if (outcome.name)
-            agentText = say('Start a new project named {0}, with the stack you recommend: {1}', {
-              0: outcome.name,
-              1: text,
-            })
         } else if (outcome.kind === 'resolved') {
           raw = outcome.projectId
           const name = list.find((p) => rawId(p.id) === raw)?.name ?? ''
@@ -691,7 +695,7 @@ export default function NewChat() {
         const id = await createChat({
           computerId: selected,
           projectId: STANDALONE,
-          text: agentText,
+          text,
           mode: 'current',
           workspaceId: undefined,
           attachments,
@@ -786,7 +790,6 @@ export default function NewChat() {
         onPress={() => {
           setProjectId(null)
           setAuto(true)
-          setStartingNew(false)
           store.setDraft(routingSelectionKey(selected), JSON.stringify({ version: 1, auto: true, projectId: null }))
           setPicker(null)
         }}
@@ -796,7 +799,7 @@ export default function NewChat() {
         <View style={{ flex: 1 }}>
           <T weight="500">{translate(store.language, 'Choose for me')}</T>
           <T size={font.caption} tone="text2">
-            {translate(store.language, 'Ramu picks one or more projects, or makes a new one, from your first message')}
+            {translate(store.language, 'Ramu picks one or more projects from your first message')}
           </T>
         </View>
         {auto && projectId === null ? <Check size={16} color={c.accent} /> : null}
@@ -807,7 +810,6 @@ export default function NewChat() {
           onPress={() => {
             setProjectId(p.id)
             setAuto(false)
-            setStartingNew(false)
             store.setDraft(routingSelectionKey(selected), JSON.stringify({ version: 1, auto: false, projectId: p.id }))
             setPicker(null)
           }}
@@ -834,27 +836,6 @@ export default function NewChat() {
       ))}
       <Row
         onPress={() => {
-          setProjectId(STANDALONE)
-          setAuto(false)
-          setStartingNew(true)
-          store.setDraft(
-            routingSelectionKey(selected),
-            JSON.stringify({ version: 1, auto: false, projectId: STANDALONE, startsNew: true }),
-          )
-          setPicker(null)
-        }}
-      >
-        <Sparkles size={17} color={c.text2} />
-        <View style={{ flex: 1 }}>
-          <T weight="500">{say(hasProjects ? 'New project' : 'Start something new')}</T>
-          <T size={font.caption} tone="text2">
-            {say('Create a project for it and continue there')}
-          </T>
-        </View>
-        {startingNew ? <Check size={16} color={c.accent} /> : null}
-      </Row>
-      <Row
-        onPress={() => {
           setPicker(null)
           store.select(selected)
           router.push({ pathname: '/folders', params: { select: 'thread' } })
@@ -873,7 +854,6 @@ export default function NewChat() {
         onPress={() => {
           setProjectId(STANDALONE)
           setAuto(false)
-          setStartingNew(false)
           store.setDraft(
             routingSelectionKey(selected),
             JSON.stringify({ version: 1, auto: false, projectId: STANDALONE }),
@@ -888,7 +868,7 @@ export default function NewChat() {
             {say('No project folder')}
           </T>
         </View>
-        {projectId === STANDALONE && !startingNew ? <Check size={16} color={c.accent} /> : null}
+        {projectId === STANDALONE ? <Check size={16} color={c.accent} /> : null}
       </Row>
     </>
   )
@@ -974,18 +954,14 @@ export default function NewChat() {
                 keyboard up or down: only its place moves, with the space the keyboard leaves, so nothing flickers. */}
             <View style={{ alignItems: 'center', gap: space.s }}>
               <View style={{ marginBottom: space.s }}>
-                {!startingNew && project ? (
+                {project ? (
                   <ProjectIcon project={project} size={48} />
                 ) : (
-                  <StartMark mark={startMark({ kind: 'thread', project: startingNew ? null : (project ?? null) })} />
+                  <StartMark mark={startMark({ kind: 'thread', project: null })} />
                 )}
               </View>
               <T size={font.hero} weight="600" style={{ letterSpacing: -0.5, textAlign: 'center' }}>
-                {startingNew
-                  ? say('Start something new')
-                  : project
-                    ? say('What needs doing in {0}?', { 0: project.name })
-                    : say('What needs doing?')}
+                {project ? say('What needs doing in {0}?', { 0: project.name }) : say('What needs doing?')}
               </T>
               {busyNote ? (
                 <Pressable accessibilityRole="button" onPress={pickWorktree} style={{ paddingTop: space.xs }}>
@@ -1015,21 +991,17 @@ export default function NewChat() {
                       ? project.kind === 'workspace'
                         ? Folder
                         : FolderGit2
-                      : startingNew
-                        ? Sparkles
-                        : projectId === STANDALONE
-                          ? MessageCircle
-                          : Folder
+                      : projectId === STANDALONE
+                        ? MessageCircle
+                        : Folder
                   }
                   label={
                     project?.name ??
-                    (startingNew
-                      ? say('New project')
-                      : projectId === STANDALONE
-                        ? say('Standalone')
-                        : auto
-                          ? say('Choose for me')
-                          : say('Choose a project'))
+                    (projectId === STANDALONE
+                      ? say('Standalone')
+                      : auto
+                        ? say('Choose for me')
+                        : say('Choose a project'))
                   }
                   onPress={() => setPicker(choices?.length ? 'choice' : 'project')}
                 />
@@ -1070,9 +1042,7 @@ export default function NewChat() {
                 ? pc?.name
                   ? say('What should the agent do? Sends when {0} is back', { 0: pc.name })
                   : say('What should the agent do? Sends when the host is back')
-                : startingNew
-                  ? say('Describe what to build')
-                  : t.newPlaceholder
+                : t.newPlaceholder
             }
             model={model}
             onModel={chooseModel}
@@ -1102,7 +1072,7 @@ export default function NewChat() {
                 projectId,
                 ...(defaultUnknown ? { later: 'checkout' as const } : {}),
                 // The agent reads this as the request to make a project; the person sees the same words in the thread.
-                text: startingNew ? say('Start a new project: {0}', { 0: text.trim() }) : text,
+                text,
                 mode,
                 workspaceId,
                 branchNaming: sendIntent,
@@ -1130,13 +1100,6 @@ export default function NewChat() {
               setIssue(null)
               setTrackedIssue(null)
               if (storeRef.current.drafts[composerKey] === text) agentDraft.consume()
-              if (startingNew) {
-                setStartingNew(false)
-                store.setDraft(
-                  routingSelectionKey(selected),
-                  JSON.stringify({ version: 1, auto: false, projectId: STANDALONE }),
-                )
-              }
               openThread(id, 'rise')
             }}
           />
@@ -1194,31 +1157,27 @@ export default function NewChat() {
                     computer.id,
                     projects.filter((project) => project.computerId === computer.id).map((project) => project.id),
                   )
-                  // The same work on the other host: Auto and a new project mean the same everywhere, and a project is
+                  // The same work on the other host: Auto means the same everywhere, and a project is
                   // the one there with the same repository or name. Without one, that host's own last choice stands.
-                  const same =
-                    auto || startingNew
-                      ? undefined
-                      : sameProjectOn(
-                          projects.find((project) => project.computerId === selected && project.id === projectId),
-                          projects.filter((project) => project.computerId === computer.id),
-                        )
+                  const same = auto
+                    ? undefined
+                    : sameProjectOn(
+                        projects.find((project) => project.computerId === selected && project.id === projectId),
+                        projects.filter((project) => project.computerId === computer.id),
+                      )
                   // A connected host without the project gets a clone of it, so the thread runs there; one with no remote can't.
-                  const current = auto || startingNew || same ? undefined : project
+                  const current = auto || same ? undefined : project
                   let brought: string | null = null
                   if (current?.repository && computer.status === 'online') {
                     brought = await bringProjectHere(computer, current)
                     if (!brought) return
                   }
                   setHost(computer.id)
-                  if (auto || startingNew) {
+                  if (auto) {
                     setProjectId(null)
-                    setAuto(auto)
-                    setStartingNew(startingNew)
                   } else {
                     setProjectId(same?.id ?? brought ?? choice.projectId)
                     setAuto(same || brought ? false : choice.auto)
-                    setStartingNew(same || brought ? false : choice.startsNew)
                   }
                 }
                 setPicker('project')
@@ -1239,25 +1198,6 @@ export default function NewChat() {
         >
           {choices?.some((choice) => choice.reason) ? null : (
             <SheetOption
-              icon={Sparkles}
-              title={say('New project')}
-              help={say('Create a project for it and continue there')}
-              onPress={() => {
-                const request = pending.current
-                setPicker(null)
-                // Starts in No project; the agent creates the project and continues there.
-                if (request)
-                  void startInAuto(
-                    say('Start a new project: {0}', { 0: request.text.trim() }),
-                    request.attachments as Send[2],
-                    request.context as Send[3],
-                    STANDALONE,
-                  ).catch(choiceFailed)
-              }}
-            />
-          )}
-          {choices?.some((choice) => choice.reason) ? null : (
-            <SheetOption
               icon={MessageCircle}
               title={say('Standalone')}
               help={
@@ -1276,6 +1216,19 @@ export default function NewChat() {
                     STANDALONE,
                   ).catch(choiceFailed)
               }}
+            />
+          )}
+          {/* A chat's first message carries only its words over, so a message with files or an issue stays here. */}
+          {choices?.some((choice) => choice.reason) ||
+          inAppOn(selected) !== true ||
+          issue ||
+          trackedIssue ||
+          (store.drafts[`${composerKey}:attachments`] ?? '[]') !== '[]' ? null : (
+            <SheetOption
+              icon={MessagesSquare}
+              title={say('Ask in a chat')}
+              help={say('Talk it through with Ramu first; it can start the threads')}
+              onPress={askInChat}
             />
           )}
           {choices?.map((choice) => {

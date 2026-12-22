@@ -121,6 +121,8 @@ vi.mock('../src/workspace/otherHostTargets', () => ({
   }),
 }))
 vi.mock('../src/workspace/addProject', () => ({ useAddProject: () => ({ busy: false }) }))
+vi.mock('../src/chat/newChat', () => ({ openedChatOn() {} }))
+vi.mock('../src/navigation/SidebarChats', () => ({ useInAppChatHosts: () => () => true }))
 vi.mock('../src/workspace/computers', () => ({ useComputers: () => null, StatusDot: () => null }))
 vi.mock('../src/composer/useWorkspaceDraft', () => ({ useWorkspaceDraft: () => state.draft }))
 vi.mock('../src/composer/useAgentDraft', () => ({
@@ -449,6 +451,15 @@ it('Auto creates nothing and keeps the draft when the router cannot pick one pro
     expect(state.calls.map((call) => call.method)).toEqual(['projects.route'])
     expect(state.consumed).toBe(0)
   }
+})
+
+it('Auto sends a request for something new in the person’s own words, with no project', async () => {
+  state.route = { kind: 'new', reason: 'A new site', name: 'recipe-site' }
+  render(AUTO_PROJECT)
+  await state.composer!.onSubmit([])
+  expect(state.calls.find((call) => call.method === 'tasks.create')?.args[0]).toMatchObject({ projectId: NO_PROJECT })
+  expect(state.calls.find((call) => call.method === 'agent.start')?.args[1]).toBe('Fix login')
+  expect(state.calls.map((call) => call.method)).not.toContain('projects.create')
 })
 
 it('Auto starts a request that belongs to a project on another host there, and opens it', async () => {
