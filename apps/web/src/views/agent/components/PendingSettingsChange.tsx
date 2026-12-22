@@ -6,7 +6,7 @@ import { CONVERSATION_SEPARATOR_CLASS } from '../styles'
 import { SettingsChange, SwitchBackButton } from './SettingsChange'
 
 /**
- * A model change waiting for the next message, drawn at the end of the chat like the separator it becomes once sent.
+ * A model change waiting for the next message (or, at a usage limit, on its way to the turn waiting there), drawn at the end of the chat like the separator it becomes once sent.
  * Another provider hands the conversation over, so it reads "Context handoff". One the host holds (`onApplyNow`), while the
  * provider's own sub-agents run or the turn waits on the person, can be applied at once, since that may take long.
  */
@@ -16,6 +16,7 @@ export function PendingSettingsChange({
   onCancel,
   onApplyNow,
   turn = false,
+  applying = false,
 }: {
   next: AgentSettings
   previous: AgentSettings
@@ -23,6 +24,8 @@ export function PendingSettingsChange({
   onApplyNow?: () => void
   /** Held until the turn that waits on the person ends, not for sub-agents. */
   turn?: boolean
+  /** Already on its way to the host, as at a usage limit, where the waiting turn takes it. */
+  applying?: boolean
 }) {
   const handoff = next.provider !== previous.provider
   const Icon = handoff ? ArrowRightLeft : Settings2
@@ -49,7 +52,7 @@ export function PendingSettingsChange({
               </Button>
             </>
           ) : (
-            translate('Applies when you send')
+            translate(applying ? 'Switching now' : 'Applies when you send')
           )}
         </small>
       </span>

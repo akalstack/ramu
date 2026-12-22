@@ -2911,6 +2911,26 @@ describe('switching before a limit', () => {
     svc.stopAll()
   })
 
+  it('never moves a model the person picked, while a thread nobody chose for still moves', async () => {
+    const { svc } = withRouting([reading({ usedPercent: 40 }), reading({ provider: 'codex', usedPercent: 10 })])
+    const picked = svc.start('t', scopeOf(cwd), 'hello', { ...full, provider: 'codex', model: '' })
+    const routed = svc.start('t2', scopeOf(cwd), 'hello', full)
+    await until(() => svc.get(picked.id).state === 'idle' && svc.get(routed.id).state === 'idle')
+    await svc.configure(picked.id, { ...svc.get(picked.id).settings, provider: 'claude-code', model: '' })
+    expect(svc.get(picked.id).settings).toMatchObject({ provider: 'claude-code', autoFallback: false })
+    svc.usage!.update([reading({ usedPercent: 93 })])
+    await svc.send(picked.id, 'continue')
+    await svc.send(routed.id, 'continue')
+    await until(
+      () =>
+        svc.get(picked.id).state === 'idle' &&
+        svc.get(routed.id).provider === 'codex' &&
+        svc.get(routed.id).state === 'idle',
+    )
+    expect(svc.get(picked.id).provider).toBe('claude-code')
+    svc.stopAll()
+  })
+
   it('waits for an actual limit when only-at-the-limit is selected', async () => {
     const { svc } = withRouting([reading({ usedPercent: 99 })], { switchAt: null })
     const s = await svc.startReviewed('t', scopeOf(cwd), 'hello', full)
@@ -3044,7 +3064,7 @@ describe('switching before a limit', () => {
     svc.stopAll()
   })
 
-  it('keeps a model picked by hand until it runs out, then follows the order again', async () => {
+  it('keeps a model picked by hand even once it nears its limit, until the person changes it', async () => {
     const { svc, store } = withRouting([])
     const s = svc.start('t', scopeOf(cwd), 'hello', full)
     await until(() => svc.get(s.id).state === 'idle')
@@ -3054,8 +3074,12 @@ describe('switching before a limit', () => {
     expect(svc.get(s.id).provider).toBe('codex')
     store.readings = [reading({ provider: 'codex', usedPercent: 99 })]
     await svc.send(s.id, 'out')
+    await until(() => svc.get(s.id).state === 'idle')
+    expect(svc.get(s.id).provider).toBe('codex')
+    // Turning fallback back on is the person's change too: the order applies again.
+    await svc.configure(s.id, { ...svc.get(s.id).settings, autoFallback: true })
+    await svc.send(s.id, 'out again')
     await until(() => svc.get(s.id).provider === 'claude-code' && svc.get(s.id).state === 'idle')
-    expect(svc.providerHold(s.id)).toBeNull()
     svc.stopAll()
   })
 

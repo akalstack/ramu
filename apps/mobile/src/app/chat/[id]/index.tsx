@@ -825,6 +825,15 @@ function ChatView({
   const setStaged = (next: { chatId: string; model: import('../../../components/Composer').ModelChoice } | null) => {
     if (modelDraftKey) store.setDraft(modelDraftKey, next ? JSON.stringify(next.model) : '')
   }
+  // A model left for the next send when the thread comes to a usage limit goes now: the turn waiting there takes it.
+  const atWait = !!chat && !viewOnly && chat.status !== 'running' && !!limitWaitOf(chat.items, chat.doneAt)
+  useEffect(() => {
+    if (!atWait || !staged || !chat) return
+    const { provider, model, effort, settings } = staged.model
+    setStaged(null)
+    void store.setModel(chat.id, provider, model, effort, settings)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once as the wait begins; a pick during it is sent by changeModel itself
+  }, [atWait])
   // New chat blocks animate in; first loads, history pagination and recycled rows do not.
   const openedAt = useRef(Date.now())
   const seen = useRef(new Set<string>())

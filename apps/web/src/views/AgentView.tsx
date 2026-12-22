@@ -80,7 +80,8 @@ import { useHasWaitingThreads, WaitingThreadsRow } from './agent/components/Wait
 import { ComposerTray } from '../composer/ComposerTray'
 import { ComposerStack } from '../composer/ComposerStack'
 import { TrayStack } from '../composer/TrayStack'
-import { limitTrayView } from '@ramu/shared/chat/providerWait'
+import { limitHolder, limitTrayView } from '@ramu/shared/chat/providerWait'
+import { useAccountLabel } from '../settings/accountNames'
 import { useAutoResume } from '../models/useAutoResume'
 import { useLimitRetry } from '../models/useLimitRetry'
 
@@ -600,6 +601,7 @@ export const AgentView = memo(function AgentView({
   const turnDates = useMemo(() => turnDatesOf(turns), [turns])
 
   const busyAgent = working || session?.state === 'needs-input'
+  const loginLabel = useAccountLabel('mention')
   // Gone in the frame a sent message appears, not when the host answers, which dropped the view and raised it again.
   const readyRepo =
     thread && !viewOnly && !session?.parentId && !busyAgent && !shownSubmissions.length
@@ -714,6 +716,13 @@ export const AgentView = memo(function AgentView({
     // automatic resume uses it.
     applyNow: busyAgent || !!providerWait,
   })
+  // A choice left for the next message when the thread comes to a usage limit goes now: the turn waiting there takes it.
+  const atWait = !!providerWait && !busyAgent && !viewOnly
+  useEffect(() => {
+    if (atWait && pendingSettings && session && !sameAgentSettings(pendingSettings, session.settings))
+      changeSettings(pendingSettings)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once as the wait begins; a pick during it is sent by changeSettings itself
+  }, [atWait])
   // A model or login picked while a limit holds the chat takes along the held threads ticked beside its limit line.
   const followLimitMove = useRef<((next: AgentSettings) => void) | null>(null)
   const pickSettings = (next: AgentSettings) => {
@@ -1440,6 +1449,7 @@ export const AgentView = memo(function AgentView({
               <PendingSettingsChange
                 next={pendingSettings}
                 previous={session.settings}
+                applying={!!providerWait}
                 onCancel={() => setPendingSettings(null)}
               />
             ),
@@ -1861,6 +1871,10 @@ export const AgentView = memo(function AgentView({
                         {providerWait && (
                           <ProviderWaitNote
                             retry={limitRetry}
+                            holder={limitHolder(
+                              providerWait,
+                              providerWait.provider ? loginLabel(providerWait.provider, providerWait.accountId) : null,
+                            )}
                             autoResume={autoResume}
                             readOnly={viewOnly}
                             noFallback={limitRoute?.noFallback}
