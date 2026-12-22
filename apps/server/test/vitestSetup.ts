@@ -13,7 +13,17 @@ beforeEach(() => launchCompatibility.useProbe(async () => null))
 const home = mkdtempSync(join(tmpdir(), 'ramu-home-'))
 process.env.HOME = home
 process.env.USERPROFILE = home
-for (const name of ['RAMU_USER_DATA', 'RAMU_WORKTREES', 'RAMU_SOCKET', 'RAMU_OWNER', 'RAMU_DESKTOP_APP'])
+// Linux and Windows find app folders through these rather than through the home folder.
+process.env.APPDATA = join(home, 'AppData', 'Roaming')
+for (const name of [
+  'XDG_CONFIG_HOME',
+  'XDG_DATA_HOME',
+  'RAMU_USER_DATA',
+  'RAMU_WORKTREES',
+  'RAMU_SOCKET',
+  'RAMU_OWNER',
+  'RAMU_DESKTOP_APP',
+])
   delete process.env[name]
 afterAll(() => rmSync(home, { recursive: true, force: true }))
 
