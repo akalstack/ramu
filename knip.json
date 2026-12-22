@@ -1,7 +1,7 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "ignoreExportsUsedInFile": true,
-  "ignoreFiles": ["scripts/check-bundle-order.d.mts"],
+  "ignoreFiles": ["scripts/check-bundle-order.d.mts", "apps/desktop/scripts/dev-env.d.mts"],
   "workspaces": {
     ".": {
       "entry": ["scripts/**/*.mjs"],
