@@ -1,3 +1,4 @@
+import { providerName } from '@ramu/shared/providers/providers'
 import type { AgentEvent, AgentProvider, AgentSettings, FallbackPreferences, HandoffInfo } from '../types'
 
 /** Present while every provider is at its usage limit: Ramu keeps the chat, queues new messages and retries on its own. */
@@ -77,6 +78,18 @@ export function limitTrayCase(
   if (autoResume) return known ? 'auto-known' : 'auto-unknown'
   if (!wait.guessed && wait.retryAt <= now) return 'reset-off'
   return known ? 'off-known' : 'off-unknown'
+}
+
+/**
+ * Which login a thread at a limit waits for, as its tray names it: the provider, with the login where `login` names one
+ * (several are set up). Null for a dropped connection or a wait recorded without its provider.
+ */
+export function limitHolder(
+  wait: Pick<ProviderWaitState, 'provider' | 'network'>,
+  login: string | null,
+): string | null {
+  if (!wait.provider || wait.network) return null
+  return login ? `${providerName(wait.provider)} · ${login}` : providerName(wait.provider)
 }
 
 /** What `agent.retryLimitNow` returns. */

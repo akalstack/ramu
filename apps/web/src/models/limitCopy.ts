@@ -22,6 +22,8 @@ export function limitTrayCopy(
   stillLimited: boolean,
   network = false,
   noFallback?: NoFallbackReason,
+  /** The login it waits for, from `limitHolder`, so a thread moved to another choice says whose reset it waits on. */
+  holder?: string | null,
 ): { title: string; detail: string; note?: string } {
   // A dropped connection is tried again whatever auto-resume says, backing off to every 15 minutes.
   if (network) return { title: t('Connection lost'), detail: t('Retrying every few minutes') }
@@ -51,9 +53,14 @@ export function limitTrayCopy(
   }
   if (view.case === 'reset-off') return { title: t('Limit has reset'), detail }
   const note = noFallback ? t(noFallbackText(noFallback)) : undefined
-  if (!stillLimited) return { title: t('Limit reached'), detail, ...(note ? { note } : {}) }
+  if (!stillLimited)
+    return {
+      title: holder ? t('{0} limit reached', { 0: holder }) : t('Limit reached'),
+      detail,
+      ...(note ? { note } : {}),
+    }
   return {
-    title: t('Still limited'),
+    title: holder ? t('{0} still limited', { 0: holder }) : t('Still limited'),
     detail: view.resetAt ? t('Resets around {0}', { '0': time }) : detail,
     ...(note ? { note } : {}),
   }

@@ -45,6 +45,7 @@ function Counts({ value }: { value?: { added: number; removed: number } | null }
 /** The bar over the Changes tab: which changes, against what, how they read, and what Git can do with them. */
 export function ChangesHeader({
   repoPicker,
+  contextLabel,
   scope,
   scopes,
   onScope,
@@ -62,6 +63,8 @@ export function ChangesHeader({
   compact = false,
 }: {
   repoPicker?: ReactNode
+  /** Project and branch shown beside the Git menu when inspecting another checkout from a chat. */
+  contextLabel?: string
   scope: ChangesScope
   scopes: ScopeChoice[]
   onScope: (scope: ChangesScope) => void
@@ -232,6 +235,11 @@ export function ChangesHeader({
           ]}
         />
       </div>
+      {contextLabel && (
+        <span className="min-w-0 max-w-[200px] truncate px-1 text-caption text-muted-foreground" title={contextLabel}>
+          {contextLabel}
+        </span>
+      )}
       <Menu
         label={t('Git')}
         className={CHIP}

@@ -44,7 +44,7 @@ export interface ShortReport {
  * its report says the work landed, with the base's commit, while also saying it was never pushed. Work that landed was
  * pushed, so such a report says nothing about where its work is or which commit is its own.
  */
-function gitFacts(report: Report): Report {
+function gitFacts<T extends DeliveryFacts>(report: T): T {
   if (report.delivery || !report.landed || report.pushed !== false) return report
   const facts = { ...report }
   delete facts.landed
@@ -54,7 +54,7 @@ function gitFacts(report: Report): Report {
 }
 
 /** The thread's own commit, for the card to name; null when it committed nothing or the report cannot say. */
-export function reportCommit(report: Report): string | null {
+export function reportCommit(report: DeliveryFacts): string | null {
   const facts = gitFacts(report)
   return facts.commit && facts.delivery !== 'none' ? facts.commit : null
 }
@@ -232,7 +232,7 @@ export const REPORT_DELIVERY_LABELS: Record<ReportDelivery, string> = {
   local: 'Not pushed',
   pushed: 'Pushed',
   'pull-request': 'In a pull request',
-  landed: 'On {0}',
+  landed: 'Merged into {0}',
 }
 
 const DELIVERY_TONE: Record<ReportDelivery, ReportTone> = {
@@ -243,16 +243,29 @@ const DELIVERY_TONE: Record<ReportDelivery, ReportTone> = {
   landed: 'good',
 }
 
+/** The git facts a delivery line reads: a report's own, or none for a started thread whose live state alone speaks. */
+export type DeliveryFacts = Pick<Report, 'delivery' | 'landed' | 'pushed' | 'commit' | 'branch'>
+
+/** Where to see the delivered work: its pull request's page, else its commit. */
+export type DeliveryLink = { kind: 'url'; url: string; text: string } | { kind: 'commit'; text: string; label: string }
+
 /**
- * Where the work stands, as the card's second line says it: live from the thread where known (a merged or open pull
- * request), else as the report read it from Git. Older reports say it with `landed` and
- * `pushed`; one without any of these has no line.
+ * Where the work stands, said once with one phrase on every thread card: live from the thread where known (a merged or
+ * open pull request), else as the report read it from Git. "Merged" is said only for work Ramu saw merged. The link is
+ * the pull request, else the thread's own commit; a thread with neither has none. Older reports say it with `landed`
+ * and `pushed`; one without any of these has no line.
  */
 export function reportDelivery(
-  reported: Report,
+  reported: DeliveryFacts,
   say: Say,
   live?: ReportLive | null,
-): { state: ReportDelivery; text: string; tone: ReportTone } | null {
+): {
+  state: ReportDelivery
+  text: string
+  tone: ReportTone
+  link?: DeliveryLink
+  commit?: { text: string; label: string }
+} | null {
   const report = gitFacts(reported)
   const delivered = live?.lifecycle.delivered
   const state: ReportDelivery | undefined =
@@ -271,7 +284,13 @@ export function reportDelivery(
   if (!state || !(state in REPORT_DELIVERY_LABELS)) return null
   const base = (delivered?.via === 'merged' && delivered.branch) || report.landed?.replace(/^[^/]+\//, '') || 'main'
   const text = state === 'landed' ? say(REPORT_DELIVERY_LABELS.landed, { 0: base }) : say(REPORT_DELIVERY_LABELS[state])
-  return { state, text, tone: DELIVERY_TONE[state] }
+  const commit = reportCommit(reported) ?? delivered?.commit
+  const named = commit ? { text: commit.slice(0, 7), label: say('Commit {0}', { 0: commit }) } : undefined
+  const link: DeliveryLink | undefined = delivered?.url
+    ? { kind: 'url', url: delivered.url, text: delivered.number ? `#${delivered.number}` : say('Pull request') }
+    : named && { kind: 'commit' as const, ...named }
+  // The commit apart from the link, for a card whose open pull request has its own line to carry it.
+  return { state, text, tone: DELIVERY_TONE[state], ...(link ? { link } : {}), ...(named ? { commit: named } : {}) }
 }
 
 /**
@@ -299,7 +318,7 @@ export interface ReportPullRequest {
   /** Its checks and stage, as English translation keys. */
   status: string[]
   tone: ReportTone
-  /** Whether the card offers Merge; the merge form itself says what still blocks it. */
+  /** Whether the card offers Merge: only once the pull request can merge now, never while checks run or fail. */
   merge: boolean
   /** It cannot merge yet, so the form starts on leaving it to merge once it can. */
   whenReady: boolean
@@ -322,7 +341,7 @@ export function reportPullRequests(thread: { pullRequest?: TaskPullRequest | nul
         url: pr.url,
         status: checks && checks !== stage ? [checks, stage] : [stage],
         tone: pr.stage === 'ready' ? 'good' : pr.stage === 'conflicts' || pr.checks === 'failure' ? 'bad' : 'muted',
-        merge: !pr.draft && pr.stage !== 'conflicts',
+        merge: pr.stage === 'ready',
         whenReady: pr.stage === 'checks-pending' || pr.stage === 'checks-failing',
       }
     })

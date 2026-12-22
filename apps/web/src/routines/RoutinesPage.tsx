@@ -4,6 +4,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Input, Textarea } from '@/components/desktop-input'
 import { ListDetail } from '@/components/list-detail'
 import { showRoutine } from './routineLinks'
+import { TranscriptCard } from '../chat/TranscriptCard'
 import { LoadingLine } from '@/components/loading-line'
 import { useLoadState } from '../lib/useLoadState'
 import { errorText } from '../lib/errors'
@@ -1958,49 +1959,47 @@ export function RoutineChatCard({ routine }: { routine: Routine }) {
   const ws = useWorkspace()
   const open = () => showRoutine(ws, routine.id)
   return (
-    <div className="routine-chat-card [&_.block]:mt-[5px] flex items-start gap-3 [border:1px_solid_transparent] rounded-(--radius-m) m-[12px_0] p-[15px] bg-fill">
-      <CalendarClock size={16} />
-      <div className="grow flex-1 min-w-0 text-left">
-        <strong>{routine.name}</strong>
-        <span className="muted text-muted-foreground small text-caption block block">
-          {routine.rule.kind === 'webhook'
-            ? t('When a request arrives')
-            : routine.rule.kind === 'forge' || routine.rule.kind === 'checks'
-              ? describeRule(routine.rule, t, String)
-              : `${routine.rule.kind === 'once' ? t('Runs once') : t(routine.rule.kind)} · ${routine.timezone}`}
-        </span>
-        <span className="muted text-muted-foreground small text-caption block">
-          {t(KIND_TAGS[routineKind(routine)])}
-        </span>
-        {routine.destination?.title && (
-          <span className="muted text-muted-foreground small text-caption block truncate">
-            {t(routine.destination.kind === 'chat' ? 'Runs in chat {0}' : 'Runs in thread {0}', {
-              0: routine.destination.title,
-            })}
+    <TranscriptCard label={routine.name} className="px-3 py-2.5">
+      <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+        <div className="flex min-w-[min(100%,18rem)] flex-1 items-start gap-2">
+          <span className="grid size-4 flex-none place-items-center mt-0.5 text-muted-foreground" aria-hidden="true">
+            <CalendarClock size={16} />
           </span>
-        )}
-        <span className="small text-caption block block">
-          {isWait(routine)
-            ? waitLabel(routine, t, formatLocale())
-            : formatRoutineTime(routine.nextRunAt, routine.timezone)}
-        </span>
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-caption text-muted-foreground">
+            <div className="flex items-center gap-2 text-control font-medium text-foreground">
+              <span className="min-w-0 truncate">{routine.name}</span>
+              {routine.state === 'paused' && (
+                <span className="flex-none text-caption font-normal text-muted-foreground">{t('Paused')}</span>
+              )}
+            </div>
+            <span>
+              {routine.rule.kind === 'webhook'
+                ? t('When a request arrives')
+                : routine.rule.kind === 'forge' || routine.rule.kind === 'checks'
+                  ? describeRule(routine.rule, t, String)
+                  : `${routine.rule.kind === 'once' ? t('Runs once') : t(routine.rule.kind)} · ${routine.timezone}`}
+            </span>
+            <span>{t(KIND_TAGS[routineKind(routine)])}</span>
+            {routine.destination?.title && (
+              <span className="truncate">
+                {t(routine.destination.kind === 'chat' ? 'Runs in chat {0}' : 'Runs in thread {0}', {
+                  0: routine.destination.title,
+                })}
+              </span>
+            )}
+            <span className="text-foreground">
+              {isWait(routine)
+                ? waitLabel(routine, t, formatLocale())
+                : formatRoutineTime(routine.nextRunAt, routine.timezone)}
+            </span>
+          </div>
+        </div>
+        <div className="flex-none ml-auto">
+          <Button variant="secondary" size="xs" onClick={open}>
+            {t('Open routine')}
+          </Button>
+        </div>
       </div>
-      <Button
-        variant="ghost"
-        size="sm"
-        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover small"
-        onClick={open}
-      >
-        {t('Open routine')}
-      </Button>
-      <Button
-        variant="ghost"
-        size="sm"
-        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover small"
-        onClick={open}
-      >
-        {t('Edit')}
-      </Button>
-    </div>
+    </TranscriptCard>
   )
 }

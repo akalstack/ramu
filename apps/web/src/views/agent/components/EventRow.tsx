@@ -20,7 +20,7 @@ import { resumeTime } from '../../../models/limitCopy'
 import { AgentContentView } from '../../../chat/AgentContentView'
 import { failedResult } from '@ramu/shared/chat/turnResult'
 import { compactionLabel, compactionCounts, compactionSizes } from '@ramu/shared/chat/compaction'
-import { changedLogin, chosenByPerson, RETRY_ON_CHOICE, settingsReason } from '@ramu/shared/chat/settingsChanges'
+import { changedLogin, CHOICE_REASONS, chosenByPerson, settingsReason } from '@ramu/shared/chat/settingsChanges'
 import { ArrowRightLeft, CircleAlert, Minimize2, RotateCcw, Settings2, Undo2 } from '@/icons'
 import type { Attachment, AgentEvent, AgentQuestion } from '@ramu/shared/types'
 import { RoutineChatCard } from '../../../routines/RoutinesPage'
@@ -169,7 +169,7 @@ export function EventRow({
       ].join(' · ')
       return (
         <div
-          className="compaction-separator my-4 flex items-center gap-3 text-control text-muted-foreground"
+          className="compaction-separator my-2.5 flex items-center gap-3 text-control text-muted-foreground"
           role="status"
         >
           <span className="h-px min-w-4 flex-1 bg-line" aria-hidden="true" />
@@ -225,7 +225,7 @@ export function EventRow({
       if (e.handoffInfo?.cause === 'continued')
         return (
           <div
-            className="compaction-separator my-4 flex items-center gap-3 text-control text-muted-foreground"
+            className="compaction-separator my-2.5 flex items-center gap-3 text-control text-muted-foreground"
             role="status"
           >
             <span className="h-px min-w-4 flex-1 bg-line" aria-hidden="true" />
@@ -266,7 +266,7 @@ export function EventRow({
               )}
             </span>
             {settingsReason(e.reason) && (
-              <small>{e.reason === RETRY_ON_CHOICE ? translate(RETRY_ON_CHOICE) : settingsReason(e.reason)}</small>
+              <small>{CHOICE_REASONS.includes(e.reason) ? translate(e.reason) : settingsReason(e.reason)}</small>
             )}
             {latest &&
               live &&

@@ -80,14 +80,7 @@ import { handOverAside } from '../../../runtime/asideQuestion'
 import { commitAndPush, pushBranch } from '../../../runtime/gitQuick'
 import { chooseCommitBranch } from '../../../runtime/commitBranchPrompt'
 import { STANDALONE, providerNames } from '../../../runtime/types'
-import {
-  Header,
-  HeaderButton,
-  HeaderMenu,
-  Screen,
-  PageKeyboardLegendList,
-  useFloatingHeaderInset,
-} from '../../../components/Screen'
+import { Header, HeaderButton, HeaderMenu, Screen, PageKeyboardLegendList } from '../../../components/Screen'
 import type { LegendListRef } from '@legendapp/list/react-native'
 import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
@@ -144,8 +137,7 @@ import { foldAll, turnFoldStep, type TurnMark } from '@ramu/shared/chat/openFold
 import { newestTurn, openKeysOf, turnRows } from '../../../runtime/openFolds'
 import { NextWaitingPill } from '../../../components/NextWaiting'
 import { FLOATING_PILL_HEIGHT } from '../../../components/FloatingPill'
-import { feedEndInset, pillRowHeight } from '../../../runtime/feedEnd'
-import { nativeThreadHeader, threadHeaderInset } from '../../../runtime/threadHeader'
+import { feedEndGap, feedEndInset, pillRowHeight } from '../../../runtime/feedEnd'
 import { ApprovalSheet } from '../../../components/ApprovalSheet'
 import { pendingApproval } from '../../../runtime/approvals'
 import { ThreadGoal } from '../../../components/ThreadGoal'
@@ -161,7 +153,7 @@ import { rowEmphasis, rowStateWord } from '@ramu/shared/chat/threadRowFact'
 import { ImageGalleryProvider } from '../../../components/ImageGallery'
 import { RunCommandProvider } from '../../../runtime/runCommand'
 import { Button, ConnectionDot, SHEET_SETTLE_MS, Sheet, T, tap } from '../../../components/ui'
-import { BottomFade, Glass, TopFade } from '../../../components/Glass'
+import { BottomFade, Glass } from '../../../components/Glass'
 import { ComposerDock, KeyboardLift, useKeyboardHeight } from '../../../components/Keyboard'
 import { useSendScroll } from '../../../components/sendScroll'
 import { OutboxFooter, outboxDelivering } from '../../../components/Outbox'
@@ -201,7 +193,7 @@ const FEED_END_GAP = space.s
 /** How far above the end the reader has to be before Scroll to latest shows. */
 const AWAY_GAP = 80
 
-const RowSeparator = () => <View style={{ height: space.m + 2 }} />
+const RowSeparator = () => <View style={{ height: space.l }} />
 
 /** A transcript row, or a message from this phone on its way to the host. */
 /** The rows of messages from the person: sent, on their way, or opening the thread. */
@@ -439,16 +431,8 @@ function ChatView({
   }, [])
   const reducedMotion = useReducedMotion()
   const [away, setAway] = useState(false)
-  const [scrolled, setScrolled] = useState(false)
-  // The header floats over the transcript, which starts below it and scrolls under it.
-  // (iOS: the native bar, transparent, so the transcript scrolls under it like Home's; elsewhere the floating header.)
-  const nativeBar = nativeThreadHeader(Platform.OS)
-  const headerInset = threadHeaderInset({
-    native: nativeBar,
-    safeTop: insets.top,
-    floatingInset: useFloatingHeaderInset(),
-  })
   const [composerHeight, setComposerHeight] = useState(120)
+  const measuredComposer = useRef(120)
   const ios = Platform.OS === 'ios'
   // Pulling down at the top reads this thread again from the host, the whole of it, as opening it fresh would.
   const [pulling, setPulling] = useState(false)
@@ -461,15 +445,22 @@ function ChatView({
       .finally(() => setPulling(false))
   }
   /**
-   * The list's end, from the composer's measured height: the message box and a gap above it. The
+   * The list's end, from the composer's measured height plus any pill row above it and a gap. The
    * list adds the keyboard itself and keeps its end in view through every change (rows, sizes, the keyboard), so this
    * screen works out no offsets of its own.
    */
   const endInset = useSharedValue(120 + FEED_END_GAP)
+  const [webEndInset, setWebEndInset] = useState(120 + FEED_END_GAP)
   const [nextShown, setNextShown] = useState(false)
+  const applyEndInset = (measured: number, currentPillRow: number) => {
+    const next = feedEndInset({ composerHeight: measured, pillRow: currentPillRow, endGap: FEED_END_GAP })
+    endInset.set(next)
+    if (Platform.OS === 'web') setWebEndInset(next)
+  }
   const onComposerLayout = (height: number) => {
+    measuredComposer.current = height
     setComposerHeight(height)
-    endInset.set(feedEndInset({ composerHeight: height, pillRow, endGap: FEED_END_GAP }))
+    applyEndInset(height, pillRow)
   }
 
   // The step to the next thread waiting, kept by its pill, for a hardware keyboard's Command-Enter.
@@ -477,7 +468,11 @@ function ChatView({
   // Send empties a box of several lines: the end moves down with it at once, not a few frames later when the box has
   // measured itself, which moved the conversation up for the new message and then down for the smaller box.
   const onComposerClearing = (shrinkBy: number) => {
-    if (shrinkBy > 0) endInset.set(Math.max(FEED_END_GAP, endInset.get() - shrinkBy))
+    if (shrinkBy > 0) {
+      const next = Math.max(pillRow + FEED_END_GAP, endInset.get() - shrinkBy)
+      endInset.set(next)
+      if (Platform.OS === 'web') setWebEndInset(next)
+    }
   }
   // The message box's home-indicator padding hides behind the keys, so the keyboard covers that much less of the list
   // (KeyboardLift lifts the box by the same amount). Android reports the keys without the navigation bar.
@@ -793,6 +788,15 @@ function ChatView({
   const setStaged = (next: { chatId: string; model: import('../../../components/Composer').ModelChoice } | null) => {
     if (modelDraftKey) store.setDraft(modelDraftKey, next ? JSON.stringify(next.model) : '')
   }
+  // A model left for the next send when the thread comes to a usage limit goes now: the turn waiting there takes it.
+  const atWait = !!chat && !viewOnly && chat.status !== 'running' && !!limitWaitOf(chat.items, chat.doneAt)
+  useEffect(() => {
+    if (!atWait || !staged || !chat) return
+    const { provider, model, effort, settings } = staged.model
+    setStaged(null)
+    void store.setModel(chat.id, provider, model, effort, settings)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once as the wait begins; a pick during it is sent by changeModel itself
+  }, [atWait])
   // New chat blocks animate in; first loads, history pagination and recycled rows do not.
   const openedAt = useRef(Date.now())
   const seen = useRef(new Set<string>())
@@ -1251,7 +1255,7 @@ function ChatView({
     nextShown || syncShown || reconnectShown || (jump?.chat === id && !!jump.reading),
   )
   useEffect(() => {
-    endInset.set(feedEndInset({ composerHeight, pillRow, endGap: FEED_END_GAP }))
+    applyEndInset(measuredComposer.current, pillRow)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only the pill row changing moves the end here
   }, [pillRow])
   if (!chat) {
@@ -1902,17 +1906,8 @@ function ChatView({
     <RunCommandProvider chat={chat} enabled={computer?.access !== 'viewer' && shown.terminal}>
       <ApprovalsAboveComposer.Provider value>
         <Screen covered={!contentScreenFocused}>
-          {/* The native bar is transparent over the transcript; this fade keeps its title legible once rows move under it. */}
-          {nativeBar ? (
-            <View pointerEvents="none" style={{ height: 0, zIndex: 10, elevation: 10 }}>
-              <TopFade visible={scrolled} color={c.page} />
-            </View>
-          ) : null}
           <Header
-            floating={!nativeBar}
-            underlap={nativeBar}
-            scrolled={scrolled}
-            align={nativeBar ? 'center' : 'left'}
+            align="left"
             back
             title={chat.title}
             subtitle={
@@ -2198,6 +2193,7 @@ function ChatView({
                         automaticallyAdjustsScrollIndicatorInsets={false}
                         scrollIndicatorInsets={{ top: 0, bottom: 0 }}
                         contentInsetEndAdjustment={endInset}
+                        webEndInset={webEndInset}
                         keyboardOffset={keyboardSlack}
                         keyboardLiftBehavior="whenAtEnd"
                         freeze={sendScroll.freeze}
@@ -2301,19 +2297,22 @@ function ChatView({
                           ) : undefined
                         }
                         style={{ flex: 1 }}
-                        contentContainerStyle={{ padding: space.l, paddingTop: space.l + headerInset }}
+                        contentContainerStyle={{ padding: space.l }}
                         onScroll={(event) => {
                           const { contentOffset, contentSize, layoutMeasurement, contentInset } = event.nativeEvent
                           settleReveal()
                           // How far the end is: past the content, the list's own end inset (message box, gap and keyboard).
-                          const gap =
-                            contentSize.height +
-                            (contentInset?.bottom ?? 0) -
-                            contentOffset.y -
-                            layoutMeasurement.height
+                          const gap = feedEndGap({
+                            os: Platform.OS,
+                            contentHeight: contentSize.height,
+                            viewportHeight: layoutMeasurement.height,
+                            scrollOffset: contentOffset.y,
+                            contentInsetBottom: contentInset?.bottom,
+                            endInset: endInset.get(),
+                            keyboardInset: keyboard.height ? Math.max(0, keyboard.height - keyboardSlack) : 0,
+                          })
                           setAway(gap > AWAY_GAP)
                           endGap.current = gap
-                          setScrolled(contentOffset.y > 8)
                         }}
                         scrollEventThrottle={16}
                         onScrollBeginDrag={() => scrollBusy.set(true)}
@@ -2365,7 +2364,7 @@ function ChatView({
                   {finding ? (
                     <ChatFindBar
                       rows={pageRows}
-                      top={headerInset}
+                      top={space.s}
                       onJump={jumpToMatch}
                       onClose={() => {
                         setFinding(false)
@@ -2411,7 +2410,6 @@ function ChatView({
                         </Glass>
                       ) : (
                         <Composer
-                          resting={away}
                           onClearing={onComposerClearing}
                           onSendNext={() => nextWaitingGo.current?.()}
                           activity={

@@ -113,7 +113,7 @@ function Waiting({ triage, pending, notices }: { triage: Triage; pending: boolea
       }
       if (key === 'j' || key === 'arrowdown') return move(1)
       if (key === 'k' || key === 'arrowup') return move(-1)
-      if (key === 'enter' && shown && !target?.closest('button')) {
+      if (key === 'enter' && shown?.open && !target?.closest('button')) {
         event.preventDefault()
         return shown.open()
       }
@@ -200,7 +200,7 @@ function Waiting({ triage, pending, notices }: { triage: Triage; pending: boolea
 const PANE_KEYS: ApprovalKeys = { allow: 'a', always: null, deny: 'd' }
 
 /** The selected item: where it is, what it is, and its step. */
-function ItemPane({ item, viewOnly }: { item: TriageItem; viewOnly: boolean }) {
+export function ItemPane({ item, viewOnly }: { item: TriageItem; viewOnly: boolean }) {
   useLanguage()
   const [busy, setBusy] = useState(false)
   const run = (work: () => Promise<unknown>) => {
@@ -241,11 +241,13 @@ function ItemPane({ item, viewOnly }: { item: TriageItem; viewOnly: boolean }) {
       <div className="min-w-0 [overflow-wrap:anywhere]">
         {item.host ? <HostProvider hostId={item.host}>{step}</HostProvider> : step}
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button variant="secondary" size="sm" onClick={item.open}>
-          {t('Open thread')}
-        </Button>
-      </div>
+      {item.open && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="secondary" size="sm" onClick={item.open}>
+            {t('Open thread')}
+          </Button>
+        </div>
+      )}
     </article>
   )
 }

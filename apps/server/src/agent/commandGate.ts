@@ -1,3 +1,4 @@
+import { ciWaitRefusal } from '@ramu/shared/ciWaitCommands'
 import { heavyCommand } from '@ramu/shared/heavyCommands'
 import type { CommandQueue } from '../background/commandQueue'
 
@@ -9,6 +10,11 @@ import type { CommandQueue } from '../background/commandQueue'
 export interface CommandGate {
   /** Whether the command would wait its turn: an install, a whole test suite or a build. */
   heavy(command: string | undefined): boolean
+  /**
+   * Refusal message when a command waits/polls on CI for a pull request this session follows with check delivery
+   * enabled, or null when the command may run.
+   */
+  ciWait?(command: string | undefined): string | null
   /**
    * Resolves true once a heavy command has room, and false when the session stopped while it waited. `toolUseId` is
    * the call the command runs in, so its room frees when that call ends; without it the room frees with the turn.
@@ -22,10 +28,12 @@ export function commandGate(
   queue: CommandQueue,
   owner: { taskId: string; sessionId: string },
   projectCommands: () => string[],
+  deliversChecks: () => boolean = () => false,
 ): CommandGate {
   const rooms = new Map<string, string>()
   return {
     heavy: (command) => !!command && !!heavyCommand(command, projectCommands()),
+    ciWait: (command) => (deliversChecks() ? ciWaitRefusal(command) : null),
     async admit(command, toolUseId) {
       try {
         const room = await queue.acquire({ ...owner, command, ...(toolUseId ? { toolUseId } : {}) })

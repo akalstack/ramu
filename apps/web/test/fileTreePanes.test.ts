@@ -5,23 +5,57 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { GitStatusEntry, ViewDescriptor } from '@ramu/shared/types'
 
 const git = vi.hoisted(() => ({ statuses: [] as { repoId: string; status: { entries: unknown[] } }[] }))
+const panelState = vi.hoisted(() => ({
+  activeTaskId: 't1',
+  bindings: {
+    t1: [{ repoId: 'r1', repoName: 'garden', cwd: '/garden', setupState: 'ready' }],
+    'chat-1': [{ repoId: 'general', repoName: 'Thread files', cwd: '/chat-1', setupState: 'ready', folderOnly: true }],
+    'project:p-ramu': [{ repoId: 'r-ramu', repoName: 'ramu', cwd: '/ramu', setupState: 'ready' }],
+  } as Record<string, { repoId: string; repoName: string; cwd: string; setupState: string; folderOnly?: boolean }[]>,
+  picker: {
+    isChat: false,
+    showPicker: false,
+    options: [] as unknown[],
+    target: { kind: 'chat', value: 't1', contextId: 't1', label: 'This chat' },
+    setTarget: vi.fn(),
+  },
+  explorerCalls: [] as { targetTaskId?: string; viewTaskId?: string; readOnly?: boolean }[],
+}))
 
 vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (text: string) => text }))
 vi.mock('../src/ipc', () => ({ ramu: {}, invoke: vi.fn(), copyText: vi.fn() }))
 vi.mock('../src/workspace/workspace', () => ({
   useWorkspace: () => ({
-    ui: { activeTaskId: 't1', sidebar: 'explorer' },
-    bindings: { t1: [{ repoId: 'r1', repoName: 'garden', cwd: '/garden', setupState: 'ready' }] },
+    ui: { activeTaskId: panelState.activeTaskId, sidebar: 'explorer' },
+    bindings: panelState.bindings,
     binding: () => undefined,
+    task: () => undefined,
     workspaceOf: (taskId: string) => taskId,
     openView: vi.fn(),
   }),
+}))
+vi.mock('../src/workspace/panelTarget', () => ({
+  useChatPanelTarget: () => panelState.picker,
+  terminalTargetTitle: () => undefined,
+}))
+vi.mock('../src/workspace/ChatProjectPicker', () => ({
+  ChatProjectPicker: ({ picker }: { picker: { target: { label: string } } }) =>
+    createElement('div', { 'data-testid': 'chat-project-picker' }, picker.target.label),
 }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'local', invoke: vi.fn(async () => []) }) }))
 vi.mock('../src/git/reviews', () => ({ openReview: vi.fn(), useReviews: () => ({ reviews: [] }) }))
 vi.mock('../src/git/useGitChangeCount', () => ({ useGitChanges: () => git }))
 vi.mock('../src/sidebar/SearchPanel', () => ({ SearchPanel: () => null }))
-vi.mock('../src/sidebar/ExplorerPanel', () => ({ ExplorerPanel: () => createElement('p', null, 'explorer') }))
+vi.mock('../src/sidebar/ExplorerPanel', () => ({
+  ExplorerPanel: (props: { targetTaskId?: string; viewTaskId?: string; readOnly?: boolean }) => {
+    panelState.explorerCalls.push(props)
+    return createElement(
+      'p',
+      { 'data-target': props.targetTaskId ?? '', 'data-view': props.viewTaskId ?? '' },
+      'explorer',
+    )
+  },
+}))
 vi.mock('../src/changes/ChangedFilesList', () => ({
   CHANGED_LIST: '',
   NO_CHANGES_PX: 28,
@@ -59,6 +93,15 @@ beforeEach(() => {
   // The scroll areas wait for animations, which jsdom has none of.
   Element.prototype.getAnimations ??= () => []
   git.statuses = []
+  panelState.activeTaskId = 't1'
+  panelState.explorerCalls = []
+  panelState.picker = {
+    isChat: false,
+    showPicker: false,
+    options: [],
+    target: { kind: 'chat', value: 't1', contextId: 't1', label: 'This chat' },
+    setTarget: vi.fn(),
+  }
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -243,4 +286,53 @@ it('restores the sizes and folds an older version stored', async () => {
   expect(sections(view.container)).toEqual({ a: ['open', 600], b: ['open', 200], c: ['open', 200] })
   // Once this version saves its own, those win.
   expect(localStorage.getItem('ramu.sections.new')).toBe('{"c":false}')
+})
+
+it('omits the Changed files section completely when there is no repository', async () => {
+  const view = await show(
+    createElement(FileTree, { taskId: 't1', tab: 'files', hasRepo: false, unchanged: true, changed: null }),
+  )
+  expect(Object.keys(sections(view.container))).toEqual(['All files', 'Scratchpad'])
+  expect(view.queryByRole('region', { name: 'Changed files' })).toBeNull()
+})
+
+it('keeps the chat project picker, selected checkout, and Changed files beside an opened file', async () => {
+  panelState.activeTaskId = 'chat-1'
+  panelState.picker = {
+    isChat: true,
+    showPicker: true,
+    options: [],
+    target: { kind: 'project', value: 'project:p-ramu', contextId: 'project:p-ramu', label: 'ramu' },
+    setTarget: vi.fn(),
+  }
+  const borrowedFile = {
+    kind: 'file',
+    id: 'f-ramu',
+    repoId: 'r-ramu',
+    path: 'CODE_OF_CONDUCT.md',
+    taskId: 'project:p-ramu',
+  } as ViewDescriptor
+  const view = await show(panel(null))
+  const filesTree = view.getByTestId('tree')
+  expect(within(filesTree).getByTestId('chat-project-picker').textContent).toBe('ramu')
+  expect(within(filesTree).getByRole('region', { name: 'Changed files' })).toBeTruthy()
+  expect(within(filesTree).getByText('explorer').getAttribute('data-target')).toBe('project:p-ramu')
+  expect(within(filesTree).getByText('explorer').getAttribute('data-view')).toBe('chat-1')
+
+  await view.update(panel(createElement(WorkspaceColumn, { tool: 'explorer', shown: borrowedFile })))
+  const besideTree = view.getByTestId('tree')
+  expect(within(besideTree).getByTestId('chat-project-picker').textContent).toBe('ramu')
+  expect(within(besideTree).getByRole('region', { name: 'Changed files' })).toBeTruthy()
+  expect(within(besideTree).getByText('explorer').getAttribute('data-target')).toBe('project:p-ramu')
+  expect(within(besideTree).getByText('explorer').getAttribute('data-view')).toBe('chat-1')
+})
+
+it('omits the chat project picker for a regular thread in both Files and beside a file', async () => {
+  const view = await show(panel(null))
+  expect(within(view.getByTestId('tree')).queryByTestId('chat-project-picker')).toBeNull()
+  expect(within(view.getByTestId('tree')).getByText('explorer').getAttribute('data-target')).toBe('t1')
+
+  await view.update(panel(createElement(WorkspaceColumn, { tool: 'explorer', shown: file })))
+  expect(within(view.getByTestId('tree')).queryByTestId('chat-project-picker')).toBeNull()
+  expect(within(view.getByTestId('tree')).getByText('explorer').getAttribute('data-target')).toBe('t1')
 })

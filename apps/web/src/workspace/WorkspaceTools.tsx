@@ -21,20 +21,50 @@ import { SearchPanel } from '../sidebar/SearchPanel'
 import { useHost } from './HostProvider'
 import { useWorkspace } from './workspace'
 import { deviceStorage } from '../deviceStorage'
+import { ChatProjectPicker } from './ChatProjectPicker'
+import { terminalTargetTitle, useChatPanelTarget } from './panelTarget'
 
-/** The column beside a file or a change: one tree, a filter, the changed files and all files. */
-function WorkspaceTools({ tool, shown }: { tool: 'explorer' | 'scm'; shown: ViewDescriptor | null }) {
-  useLanguage()
+function usePanelTreeTarget() {
   const ws = useWorkspace()
   const taskId = ws.ui.activeTaskId
+  const picker = useChatPanelTarget(taskId)
+  const targetTaskId = picker.showPicker ? picker.target.contextId : taskId
+  const readOnly = picker.showPicker && picker.target.kind === 'worktree' && picker.target.running
+  const terminalTitle = picker.showPicker ? terminalTargetTitle(picker.target) : undefined
+  return { ws, taskId, picker, targetTaskId, readOnly, terminalTitle }
+}
+
+/** The picker row and tree shared by the Files tab and the column beside an open file or change. */
+function PanelPickerRow({ picker }: { picker: ReturnType<typeof useChatPanelTarget> }) {
+  if (!picker.showPicker) return null
+  return (
+    <div className="flex-none px-2 pt-2">
+      <ChatProjectPicker picker={picker} />
+    </div>
+  )
+}
+
+/** The column beside a file or a change: the chat's picker (if any), a filter, the changed files and all files. */
+function WorkspaceTools({ tool, shown }: { tool: 'explorer' | 'scm'; shown: ViewDescriptor | null }) {
+  useLanguage()
+  const { taskId, picker, targetTaskId, readOnly, terminalTitle } = usePanelTreeTarget()
   return (
     <aside
       className="workspace-tools [&_.sidebar-body]:flex-1 [&_.sidebar-body]:min-h-0 [&_.explorer-title]:m-[0_0_4px] [&_.explorer-title]:min-h-7 flex flex-col h-full min-w-0 min-h-0 overflow-hidden"
       aria-label={tool === 'scm' ? t('Changes') : t('Files')}
     >
+      <PanelPickerRow picker={picker} />
       <CachedTool active>
-        {taskId && (
-          <CheckoutTree key={taskId} taskId={taskId} tab={tool === 'scm' ? 'changes' : 'files'} shown={shown} />
+        {taskId && targetTaskId && (
+          <CheckoutTree
+            key={targetTaskId}
+            taskId={targetTaskId}
+            viewTaskId={taskId}
+            readOnly={readOnly}
+            terminalTitle={terminalTitle}
+            tab={tool === 'scm' ? 'changes' : 'files'}
+            shown={shown}
+          />
         )}
       </CachedTool>
     </aside>
@@ -44,11 +74,11 @@ function WorkspaceTools({ tool, shown }: { tool: 'explorer' | 'scm'; shown: View
 /** The Files tab: the file tree, with search in files as a mode of the same tab. */
 export function ExplorerTab() {
   useLanguage()
-  const ws = useWorkspace()
-  const taskId = ws.ui.activeTaskId
+  const { ws, taskId, picker, targetTaskId, readOnly, terminalTitle } = usePanelTreeTarget()
   const searching = ws.ui.sidebar === 'search'
   return (
     <div className="workspace-tools [&_.sidebar-body]:flex-1 [&_.sidebar-body]:min-h-0 [&_.explorer-title]:m-[0_0_4px] [&_.explorer-title]:min-h-7 [&_.search-title]:m-[0_0_4px] [&_.search-title]:min-h-7 flex flex-col flex-1 h-full min-w-0 min-h-0 overflow-hidden">
+      <PanelPickerRow picker={picker} />
       {searching && (
         <header className="flex flex-none px-2 pt-2">
           <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => ws.setSidebar('explorer')}>
@@ -58,10 +88,20 @@ export function ExplorerTab() {
         </header>
       )}
       <CachedTool active={!searching}>
-        {taskId && <CheckoutTree key={taskId} taskId={taskId} tab="files" shown={null} />}
+        {taskId && targetTaskId && (
+          <CheckoutTree
+            key={targetTaskId}
+            taskId={targetTaskId}
+            viewTaskId={taskId}
+            readOnly={readOnly}
+            terminalTitle={terminalTitle}
+            tab="files"
+            shown={null}
+          />
+        )}
       </CachedTool>
       <CachedTool active={searching}>
-        <SearchPanel key={taskId ? ws.workspaceOf(taskId) : 'empty'} />
+        <SearchPanel key={targetTaskId ? ws.workspaceOf(targetTaskId) : 'empty'} />
       </CachedTool>
     </div>
   )
@@ -73,11 +113,21 @@ export function ExplorerTab() {
  */
 export function FileTree({
   taskId,
+  viewTaskId = taskId,
+  readOnly = false,
+  terminalTitle,
+  hasRepo = true,
   tab,
   unchanged,
   changed,
 }: {
   taskId: string
+  /** Where opened file tabs live (differs from `taskId` when browsing another checkout from a chat). */
+  viewTaskId?: string
+  readOnly?: boolean
+  terminalTitle?: string
+  /** False when inspecting a folder with no Git repository (e.g. a chat): omits the empty Changed files section. */
+  hasRepo?: boolean
   /** Files starts with the changed files folded; each tab remembers its own folds and sizes. */
   tab: 'files' | 'changes'
   /** Whether there is nothing to list as changed; undefined while that is not read yet. */
@@ -107,6 +157,7 @@ export function FileTree({
   }, [query, files, invoke, taskId])
   const scratchpad = useScratchpad(taskId)
   const many = (ws.bindings[taskId] ?? []).length > 1
+  const borrowed = viewTaskId !== taskId
   const matches = query ? rankTop(files ?? [], (file) => fuzzy(query, file.path)?.score ?? null, 200).items : []
   return (
     <div className="panel-tree flex flex-col flex-1 min-h-0 min-w-0">
@@ -129,7 +180,14 @@ export function FileTree({
                   path={file.path}
                   detail={many ? ws.binding(taskId, file.repoId)?.repoName : undefined}
                   onClick={() =>
-                    ws.openView(taskId, { kind: 'file', repoId: file.repoId, path: file.path, preview: true })
+                    ws.openView(viewTaskId, {
+                      kind: 'file',
+                      repoId: file.repoId,
+                      path: file.path,
+                      preview: true,
+                      ...(borrowed ? { taskId } : {}),
+                      ...(readOnly ? { readOnly: true } : {}),
+                    })
                   }
                 />
               </li>
@@ -145,19 +203,28 @@ export function FileTree({
             id={tab === 'files' ? 'tree-files' : 'tree-changes-tab'}
             formerId={tab === 'files' ? undefined : 'tree-changes'}
             sections={[
-              {
-                id: 'changed',
-                size: 30,
-                folded: tab === 'files' || clean,
-                fit: clean ? NO_CHANGES_PX : undefined,
-                node: <SectionFrame label={t('Changed files')}>{changed}</SectionFrame>,
-              },
+              ...(hasRepo
+                ? [
+                    {
+                      id: 'changed',
+                      size: 30,
+                      folded: tab === 'files' || clean,
+                      fit: clean ? NO_CHANGES_PX : undefined,
+                      node: <SectionFrame label={t('Changed files')}>{changed}</SectionFrame>,
+                    },
+                  ]
+                : []),
               {
                 id: 'all',
-                size: 50,
+                size: hasRepo ? 50 : 80,
                 node: (
                   <SectionFrame label={t('All files')}>
-                    <ExplorerPanel />
+                    <ExplorerPanel
+                      targetTaskId={taskId}
+                      viewTaskId={viewTaskId}
+                      readOnly={readOnly}
+                      terminalTitle={terminalTitle}
+                    />
                   </SectionFrame>
                 ),
               },
@@ -266,10 +333,16 @@ export function ReviewFiles({
  */
 function CheckoutTree({
   taskId,
+  viewTaskId = taskId,
+  readOnly = false,
+  terminalTitle,
   tab,
   shown,
 }: {
   taskId: string
+  viewTaskId?: string
+  readOnly?: boolean
+  terminalTitle?: string
   tab: 'files' | 'changes'
   shown: ViewDescriptor | null
 }) {
@@ -284,6 +357,10 @@ function CheckoutTree({
     return (
       <FileTree
         taskId={taskId}
+        viewTaskId={viewTaskId}
+        readOnly={readOnly}
+        terminalTitle={terminalTitle}
+        hasRepo
         tab={tab}
         unchanged={!review.files.length}
         changed={
@@ -308,7 +385,7 @@ function CheckoutTree({
             showDir={shared.has(entry.path.slice(entry.path.lastIndexOf('/') + 1))}
             active={shown?.kind === 'diff' && shown.repoId === repoId && shown.path === entry.path}
             onClick={() =>
-              ws.openView(taskId, {
+              ws.openView(viewTaskId, {
                 kind: 'diff',
                 repoId,
                 path: entry.path,
@@ -327,6 +404,10 @@ function CheckoutTree({
   return (
     <FileTree
       taskId={taskId}
+      viewTaskId={viewTaskId}
+      readOnly={readOnly}
+      terminalTitle={terminalTitle}
+      hasRepo={bindings.length > 0}
       tab={tab}
       unchanged={unchanged}
       changed={

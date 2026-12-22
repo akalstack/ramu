@@ -2,14 +2,8 @@ import { cardTask } from '../runtime/chatSettings'
 import { threadQuestionEnd } from '@ramu/shared/chat/threadQuestions'
 import { planDone } from '@ramu/shared/chat/planSteps'
 import { PlanSteps } from './PlanSteps'
-import {
-  cardAgent,
-  leadProvider,
-  startedView,
-  threadModelWords,
-  threadNote,
-  type ThreadNoteEvent,
-} from '@ramu/shared/chat/threadCard'
+import { cardAgent, leadProvider, startedView, threadNote, type ThreadNoteEvent } from '@ramu/shared/chat/threadCard'
+import { reportHeading, startedHeading } from '@ramu/shared/chat/threadRow'
 import { ramuMessageShown } from '@ramu/shared/chat/ramuMessages'
 import { inlineMedia } from '@ramu/shared/chat/agentContent'
 import { changedLogin, sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
@@ -17,23 +11,20 @@ import { toolOutput } from '@ramu/shared/chat/toolLog'
 import { keepsOpen, OpenMemory } from '@ramu/shared/chat/openFolds'
 import { openKeysOf } from '../runtime/openFolds'
 import {
-  REPORT_ASK_LABELS,
   REPORT_GLYPHS,
   REPORT_STATES,
   reportStateLabel,
   reportOngoing,
   reportAsk,
-  reportCommit,
   reportDelivery,
   reportPictures,
   reportPullRequests,
   reportShow,
   reportState,
   reportWords,
-  shortReport,
   type ReportLive,
 } from '@ramu/shared/chat/threadReport'
-import { pullRequestRepo, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
+import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { parseToolPicture } from '@ramu/shared/chat/toolPictures'
 import { copyText, openLink } from '../runtime/feedback'
 import { hasScheme, transcript } from '../runtime/transcript'
@@ -96,7 +87,6 @@ import {
   Copy,
   Ellipsis,
   BellRing,
-  GitCommitHorizontal,
   GitFork,
   MessageCircle,
   MessageCircleDashed,
@@ -172,7 +162,6 @@ import { TEXT_SCALE, control, font, radius, space, useTheme } from '../theme'
 import { phoneProse } from '../runtime/prose'
 import { useSay } from '../i18n'
 import { ReviewChanges } from './ReviewChanges'
-import { CreatePullRequest } from './CreatePullRequest'
 import { agentErrorView } from '@ramu/shared/chat/agentErrorView'
 import { reportsHere } from '@ramu/shared/workspace/followTargets'
 import { collapseReports, earlierReportLines, reportsHeadline } from '@ramu/shared/chat/threadReports'
@@ -198,6 +187,8 @@ import {
   openStartedIds,
   reportsBack,
   startedLive,
+  startedAsk,
+  startedReported,
 } from '../runtime/startedThreads'
 import { useAccountLabel } from '../runtime/accountNames'
 import { EarlierLoginMove, startLimitWords, startMoveWords } from './LimitMoves'
@@ -234,20 +225,18 @@ import {
 import { TouchRow } from './TouchRow'
 import type { ElicitationField } from '@ramu/shared/types'
 import { ActivityText, Arrive, Collapse, Disclosure } from './Motion'
-import { StatusGlyph } from './StatusGlyph'
 import {
   CardAction,
   CardActions,
-  ThreadDetails,
   CardBody,
   CardFold,
   CardHeader,
   CardLine,
   IncomingCard,
   TranscriptCard,
-  cardTone,
   isLongMessage,
 } from './TranscriptCard'
+import { DeliveryLines, ThreadButtons, ThreadRow, useThreadPlace } from './ThreadRow'
 import { messageSender, senderLabel } from '@ramu/shared/chat/messageSender'
 import { Glow } from './Glow'
 import { InteractiveVisibility } from './InteractiveVisibility'
@@ -951,8 +940,8 @@ export const MessageFooter = memo(function MessageFooter({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: end ? 'flex-end' : 'flex-start',
-        gap: space.xs,
-        marginTop: space.xs,
+        gap: space.s,
+        marginTop: space.s - 2,
         minHeight: 28,
       }}
     >
@@ -1072,45 +1061,39 @@ function ErrorCard({ message, last, chat, repeats }: { message: string; last: bo
     store.computers?.find((host) => host.id === chat.computerId)?.access !== 'viewer'
   return (
     <MessageActions text={message} from="assistant">
-      <View
-        accessibilityRole="alert"
-        style={{
-          flexDirection: 'row',
-          gap: space.s,
-          padding: space.m,
-          borderRadius: radius.m,
-          backgroundColor: c.raised,
-        }}
-      >
-        <CircleAlert size={15} color={c.bad} style={{ marginTop: 2 }} />
-        <View style={{ flex: 1, gap: 2 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-            <T size={font.control} weight="600" style={{ flexShrink: 1 }}>
-              {say(title)}
-            </T>
-            <RepeatCount count={repeats} />
-          </View>
-          {/* Drawn by the Markdown view so its words select with the same native menu as any reply. */}
-          <Markdown text={message} density="compact" muted />
+      <View accessibilityRole="alert">
+        <TranscriptCard label={say(title)}>
+          <CardHeader
+            icon={<CircleAlert size={16} color={c.bad} />}
+            title={say(title)}
+            trailing={<RepeatCount count={repeats} />}
+          />
+          <CardBody>
+            {/* Drawn by the Markdown view so its words select with the same native menu as any reply. */}
+            <View style={{ paddingLeft: 16 + space.s }}>
+              <Markdown text={message} density="compact" muted />
+            </View>
+          </CardBody>
           {canRetry ? (
-            <Button
-              kind="link"
-              size="sm"
-              title={say('Try again')}
-              onPress={() => {
-                if (retrying.current) return
-                retrying.current = true
-                void store
-                  .invoke(chat.computerId, 'agent.submit', chat.sessionId!, RESUME_PROMPT, 'steer', [], [])
-                  .catch((error) => showError(error instanceof Error ? error.message : String(error)))
-                  .finally(() => {
-                    retrying.current = false
-                  })
-              }}
-              style={{ alignSelf: 'flex-start', paddingVertical: space.s }}
-            />
+            <CardActions align="end">
+              <CardAction
+                label={say('Try again')}
+                icon={RotateCcw}
+                primary
+                onPress={() => {
+                  if (retrying.current) return
+                  retrying.current = true
+                  void store
+                    .invoke(chat.computerId, 'agent.submit', chat.sessionId!, RESUME_PROMPT, 'steer', [], [])
+                    .catch((error) => showError(error instanceof Error ? error.message : String(error)))
+                    .finally(() => {
+                      retrying.current = false
+                    })
+                }}
+              />
+            </CardActions>
           ) : null}
-        </View>
+        </TranscriptCard>
       </View>
     </MessageActions>
   )
@@ -1327,30 +1310,20 @@ function ReviewDraftCard({ item, chat }: { item: Extract<TranscriptItem, { kind:
       ? say('Drafted a review of #{0}', { '0': item.number })
       : say('Drafted replies on #{0}', { '0': item.number })
   return (
-    <Card style={{ marginVertical: space.s, padding: 0 }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={title}
+    <TranscriptCard label={title}>
+      <CardHeader
+        icon={<GitPullRequest size={16} color={c.text2} />}
+        title={title}
+        meta={say('Open the pull request to check and send it')}
+        trailing={<ChevronRight size={16} color={c.text2} />}
         onPress={() => {
           router.push({
             pathname: '/chat/[id]/pull-request',
             params: { id: chat.id, repoId: item.repoId, url: item.url },
           })
         }}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, padding: space.m }}
-      >
-        <GitPullRequest size={16} color={c.text} />
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <T size={font.cardTitle} weight="600" numberOfLines={1}>
-            {title}
-          </T>
-          <T size={font.caption} tone="text2" numberOfLines={2}>
-            {say('Open the pull request to check and send it')}
-          </T>
-        </View>
-        <ChevronRight size={16} color={c.text2} />
-      </Pressable>
-    </Card>
+      />
+    </TranscriptCard>
   )
 }
 
@@ -1433,17 +1406,25 @@ function StartedThreadsCard({
         }),
       )
     : null
-  const title = request
-    ? request.text
-    : followed
-      ? threads.length === 1
-        ? say('Following a thread')
-        : say('Following {0} threads', { '0': threads.length })
-      : threads.length === 1
-        ? say('Started a thread')
-        : say('Started {0} threads', { '0': threads.length })
+  const heading = startedHeading(threads.length, followed)
+  const title = request ? request.text : say(heading.text, heading.values)
+  const views = threads.map((thread) => {
+    const live = startedLive(thread, store.chats, chat.computerId)
+    return { thread, live, view: startedView(thread, live, live ? (live.goal ?? live.goalState) : undefined, say) }
+  })
+  // A thread that settled and reports back is told in its report below, so its card shrinks to the row and status.
+  const reported = views.every(({ live, view }) => startedReported(live, view.ongoing))
   const open = openStartedIds(threads, store.chats, chat.computerId)
-  const single = threads.length === 1 ? { live: startedLive(threads[0]!, store.chats, chat.computerId) } : undefined
+  const only = threads.length === 1 ? views[0]!.live : undefined
+  const onlyLifecycle = only ? threadLifecycle(only, only.goal ?? only.goalState, only.lifecycle) : null
+  const openOnly = only
+    ? () => {
+        router.push({
+          pathname: '/chat/[id]',
+          params: { id: latestStore().resolveChat(chat.computerId, only.taskId) },
+        })
+      }
+    : undefined
   const canAct = !store.computers.some((pc) => pc.id === chat.computerId && pc.access === 'viewer')
   const failed = (reason: unknown) =>
     showError(reason instanceof Error ? reason.message : String(reason), { again: true })
@@ -1495,9 +1476,8 @@ function StartedThreadsCard({
             }
           : {})}
       />
-      <View style={{ gap: space.xs, paddingHorizontal: space.xs, paddingBottom: space.xs }}>
-        {threads.map((thread, index) => {
-          const live = startedLive(thread, store.chats, chat.computerId)
+      <View style={{ paddingBottom: space.xs }}>
+        {views.map(({ thread, live, view }, index) => {
           const following = canAct && live && !unfollowed.has(live.taskId) && followsStarted(live, chat.taskId)
           const reporting = !!live && !letGo.has(live.taskId) && reportsBack(live)
           const name = live?.title || thread.title
@@ -1507,6 +1487,9 @@ function StartedThreadsCard({
               key={thread.taskId || index}
               thread={thread}
               live={live}
+              view={view}
+              chat={chat}
+              shrunk={reported}
               name={name}
               reporting={reporting}
               onMenu={
@@ -1528,64 +1511,79 @@ function StartedThreadsCard({
                   : undefined
               }
               onOffer={offer}
-              computerId={chat.computerId}
-              actions={live && !single ? <ReviewChanges thread={live} filled /> : null}
+              actions={live && threads.length > 1 ? <ReviewChanges thread={live} filled /> : null}
             />
           )
         })}
       </View>
-      <CardActions>
-        {single && single.live ? <ReviewChanges thread={single.live} filled /> : null}
-        {canAct && undone ? (
-          <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.s, paddingVertical: space.m }}>
-            {say('Undone')}
-          </T>
-        ) : canAct && open.length ? (
-          <>
-            {anyStoppable(threads, store.chats, chat.computerId) ? (
+      {reported ? null : (
+        <CardActions>
+          {only ? (
+            <ThreadButtons
+              thread={only}
+              lifecycle={onlyLifecycle}
+              ask={startedAsk(onlyLifecycle ?? undefined)}
+              prs={reportPullRequests(only)}
+              onOpen={openOnly}
+            />
+          ) : null}
+          {canAct && undone ? (
+            <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.s, paddingVertical: space.m }}>
+              {say('Undone')}
+            </T>
+          ) : canAct && open.length ? (
+            <>
+              {anyStoppable(threads, store.chats, chat.computerId) ? (
+                <CardAction
+                  label={open.length > 1 ? say('Stop all') : say('Stop')}
+                  icon={Square}
+                  onPress={() => act(false)}
+                  busy={busy}
+                  primary
+                />
+              ) : null}
               <CardAction
-                label={open.length > 1 ? say('Stop all') : say('Stop')}
-                icon={Square}
-                onPress={() => act(false)}
+                label={open.length > 1 ? say('Undo all') : say('Undo')}
+                icon={Undo2}
+                onPress={confirmUndo}
                 busy={busy}
                 primary
               />
-            ) : null}
-            <CardAction
-              label={open.length > 1 ? say('Undo all') : say('Undo')}
-              icon={Undo2}
-              onPress={confirmUndo}
-              busy={busy}
-              primary
-            />
-          </>
-        ) : null}
-      </CardActions>
+            </>
+          ) : null}
+        </CardActions>
+      )}
     </TranscriptCard>
   )
 }
 
 /**
- * One started thread, as on the desktop: its status glyph, its title on up to two lines with the status word beside it,
- * where it runs and on what, why it stands there (a press opens the whole story), then its actions. The surface stays
- * neutral; one still going or owed an answer reads brighter by its title weight and status word alone.
+ * One started thread, as on the desktop: the shared thread row (glyph, title, place line, status), then why it stands
+ * there (a press opens the whole story), where its work stands and its actions. The surface stays neutral; one still
+ * going or owed an answer reads brighter by its title weight and status word alone. A thread that reports back and
+ * has settled keeps only the row.
  */
 function StartedThreadRow({
   thread,
   live,
+  view,
+  chat,
+  shrunk,
   name,
   reporting,
   onOpen,
   onOffer,
   onMenu,
   actions,
-  computerId,
 }: {
-  computerId: string
   /** The ⋯ button at the row's top right: Don't report back, or Unfollow. */
   onMenu?: () => void
   thread: import('@ramu/shared/types').StartedThread
   live: Chat | undefined
+  view: ReturnType<typeof startedView>
+  /** The chat the card is in, whose project the place line leaves out. */
+  chat: Chat
+  shrunk: boolean
   name: string
   reporting: boolean
   onOpen?: () => void
@@ -1595,120 +1593,117 @@ function StartedThreadRow({
   const say = useSay()
   const { c } = useTheme()
   const [expanded, setExpanded] = useState(false)
-  const view = startedView(thread, live, live ? (live.goal ?? live.goalState) : undefined, say)
   const { language } = useStore()
   const agent = cardAgent(cardTask(live), thread)
-  const mention = useAccountLabel(computerId, 'mention')
+  const mention = useAccountLabel(chat.computerId, 'mention')
   // A limit that keeps it from starting says more than the line it waits in, and one that moved it says where to.
   const reason = live?.startLimit ? startLimitWords(live.startLimit, say, language) : view.reason
   const moved =
     live?.startMove && view.ongoing
       ? startMoveWords(live.startMove, mention(live.startMove.to.provider, live.startMove.to.accountId), say, language)
       : null
-  const provider = agent.provider
-  const model = threadModelWords({ name, model: agent.model, effort: agent.effort, provider }, say)
   // A login the agent named is shown, on the one the thread is on now.
-  const named = thread.namedLogin?.provider === provider ? thread.namedLogin : undefined
-  const login = named && mention(named.provider, live?.accountId ?? named.accountId)
-  const words = [
-    model,
-    login ? say('Login: {0}', { 0: login }) : '',
-    thread.host ? say('on {0}', { '0': thread.host }) : '',
-    live && !reporting ? say("Doesn't report back") : '',
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  const named = thread.namedLogin?.provider === agent.provider ? thread.namedLogin : undefined
+  const login = (named && mention(named.provider, live?.accountId ?? named.accountId)) || undefined
+  const lifecycle = live ? threadLifecycle(live, live.goal ?? live.goalState, live.lifecycle) : null
+  const delivery = reportDelivery({}, say, lifecycle ? { lifecycle } : null)
+  const prs = reportPullRequests(live)
+  const noProject = thread.projectName === 'No project'
+  const { place, project } = useThreadPlace({
+    live,
+    computerId: chat.computerId,
+    name,
+    provider: agent.provider,
+    model: agent.model,
+    effort: agent.effort,
+    login,
+    projectName: noProject ? undefined : thread.projectName,
+    host: thread.host || undefined,
+    delivery: delivery?.state,
+    here: chat,
+  })
   const reasonTone = view.phase === 'failed' ? 'bad' : view.phase === 'needs-you' ? 'need' : 'text2'
   const expandable = !!view.detail || (reason?.length ?? 0) > LONG_STARTED_REASON
   return (
-    <View
-      style={{
-        flexDirection: 'row',
-        alignItems: 'flex-start',
-        gap: space.s,
-        paddingHorizontal: space.s,
-        paddingVertical: space.s,
-        borderRadius: radius.control,
-      }}
+    <ThreadRow
+      glyph={view.glyph}
+      title={name}
+      ongoing={view.ongoing}
+      place={place}
+      project={project}
+      status={{ text: view.status, tone: view.tone }}
+      onOpen={onOpen}
+      onLongPress={onOffer}
+      longPressAction={onOffer ? { name: 'stopReporting', label: say("Don't report back") } : undefined}
+      menu={
+        onMenu ? (
+          <IconButton
+            icon={Ellipsis}
+            tone="text2"
+            label={say('Actions for {0}', { '0': name })}
+            size={28}
+            onPress={onMenu}
+          />
+        ) : undefined
+      }
     >
-      <View style={{ width: 16, height: 20, alignItems: 'center', justifyContent: 'center' }}>
-        <StatusGlyph status={view.glyph} label={null} />
-      </View>
-      <View style={{ flex: 1, minWidth: 0, gap: space.xs }}>
-        <Pressable
-          onPress={onOpen}
-          onLongPress={onOffer}
-          delayLongPress={350}
-          disabled={!onOpen && !onOffer}
-          accessibilityRole={onOpen ? 'button' : undefined}
-          accessibilityActions={onOffer ? [{ name: 'stopReporting', label: say("Don't report back") }] : undefined}
-          onAccessibilityAction={(event) => event.nativeEvent.actionName === 'stopReporting' && onOffer?.()}
-          style={{ gap: 2 }}
-        >
-          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.s }}>
-            <T
-              size={font.control}
-              weight={view.ongoing ? '600' : '400'}
-              tone={view.ongoing ? 'text' : 'text2'}
-              numberOfLines={2}
-              style={{ flex: 1, minWidth: 0 }}
+      {shrunk ? null : (
+        <>
+          {noProject ? (
+            <T size={font.caption} tone="need">
+              {say('No project')}
+            </T>
+          ) : null}
+          {live && !reporting ? (
+            <T size={font.caption} tone="text2">
+              {say("Doesn't report back")}
+            </T>
+          ) : null}
+          {moved ? (
+            <T size={font.caption} tone="text2">
+              {moved}
+            </T>
+          ) : null}
+          {reason ? (
+            <Pressable
+              disabled={!expandable}
+              onPress={() => {
+                tap()
+                setExpanded((value) => !value)
+              }}
+              accessibilityRole={expandable ? 'button' : undefined}
+              accessibilityState={expandable ? { expanded } : undefined}
+              hitSlop={8}
+              style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.xs }}
             >
-              {name}
+              <T
+                size={font.caption}
+                tone={reasonTone}
+                numberOfLines={expanded ? undefined : 2}
+                style={{ flexShrink: 1 }}
+              >
+                {reason}
+              </T>
+              {expandable ? (
+                <View style={{ marginTop: 3 }}>
+                  <Disclosure open={expanded} size={12} color={c.text2} flip />
+                </View>
+              ) : null}
+            </Pressable>
+          ) : null}
+          {expanded && view.detail ? (
+            <T size={font.caption} tone="text2" selectable>
+              {view.detail}
             </T>
-            <T size={font.caption} weight="600" tone={cardTone(view.tone)} style={{ marginTop: 1 }}>
-              {view.status}
-            </T>
-            {onMenu ? (
-              <IconButton
-                icon={Ellipsis}
-                tone="text2"
-                label={say('Actions for {0}', { '0': name })}
-                size={28}
-                onPress={onMenu}
-                style={{ marginTop: -4, marginBottom: -4 }}
-              />
-            ) : null}
-          </View>
-          <ThreadDetails before={thread.projectName} provider={model ? provider : undefined} words={words} lines={1} />
-        </Pressable>
-        {moved ? (
-          <T size={font.caption} tone="text2">
-            {moved}
-          </T>
-        ) : null}
-        {reason ? (
-          <Pressable
-            disabled={!expandable}
-            onPress={() => {
-              tap()
-              setExpanded((value) => !value)
-            }}
-            accessibilityRole={expandable ? 'button' : undefined}
-            accessibilityState={expandable ? { expanded } : undefined}
-            hitSlop={8}
-            style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.xs }}
-          >
-            <T size={font.caption} tone={reasonTone} numberOfLines={expanded ? undefined : 2} style={{ flexShrink: 1 }}>
-              {reason}
-            </T>
-            {expandable ? (
-              <View style={{ marginTop: 3 }}>
-                <Disclosure open={expanded} size={12} color={c.text2} flip />
-              </View>
-            ) : null}
-          </Pressable>
-        ) : null}
-        {expanded && view.detail ? (
-          <T size={font.caption} tone="text2" selectable>
-            {view.detail}
-          </T>
-        ) : null}
-        {actions ? (
-          // The actions carry their own touch padding; their fill lines up with the words above.
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -space.xs }}>{actions}</View>
-        ) : null}
-      </View>
-    </View>
+          ) : null}
+          <DeliveryLines delivery={delivery} prs={prs} />
+          {actions ? (
+            // The actions carry their own touch padding; their fill lines up with the words above.
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -space.xs }}>{actions}</View>
+          ) : null}
+        </>
+      )}
+    </ThreadRow>
   )
 }
 
@@ -1949,25 +1944,18 @@ function ThreadReportCard({
   const lifecycle = thread ? threadLifecycle(thread, thread.goal ?? thread.goalState, thread.lifecycle) : null
   const live: ReportLive | null = lifecycle && thread ? { lifecycle } : null
   const prs = reportPullRequests(thread)
-  const viewOnly = store.computers.some((pc) => pc.id === chat.computerId && pc.access === 'viewer')
-  const mergeable = viewOnly ? [] : prs.filter((pr) => pr.merge)
   const stateKey = reportState(report, live)
   const state = REPORT_STATES[stateKey]
   const ongoing = reportOngoing(stateKey, live)
-  const where = reportDelivery(report, say, live)
-  const commit = reportCommit(report)
+  const delivery = reportDelivery(report, say, live)
   const words = reportWords(report)
-  const short = shortReport(report, say)
-  const pullRequest = short.link?.kind === 'url' ? short.link : null
   const folded = show === 'line' && !open
   const pictures = folded ? [] : reportPictures(report)
   const message = words.message ?? ''
   const longMessage = message.length > LONG_REPORT_WORDS || message.split('\n').length > 3
   const expandable = folded || longMessage
   const ask = reportAsk(report, live)
-  const [creating, setCreating] = useState(false)
   const writable = store.computers.find((computer) => computer.id === chat.computerId)?.access !== 'viewer'
-  const createRepo = writable && lifecycle ? pullRequestRepo(lifecycle) : null
   const { letGo, offerStopReporting } = useStopReporting(chat.computerId)
   const reporting = writable && !!thread && !letGo.has(report.taskId) && reportsHere(thread, chat.taskId)
   const title = say(
@@ -1986,30 +1974,30 @@ function ThreadReportCard({
         })
       }
     : undefined
-  const provider = leadProvider(cardTask(thread))
-  const meta = [
-    provider ? providerNames[provider] : '',
-    report.branch,
-    report.host ? say('on {0}', { '0': report.host }) : '',
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  const agent = cardAgent(cardTask(thread), {})
+  const { place, project } = useThreadPlace({
+    live: thread,
+    computerId: chat.computerId,
+    name: report.title,
+    provider: agent.provider,
+    model: agent.model,
+    effort: agent.effort,
+    host: report.host || undefined,
+    branch: report.branch,
+    delivery: delivery?.state,
+    here: chat,
+  })
   return (
     <TranscriptCard label={title} style={grouped ? { marginVertical: 0 } : undefined}>
-      <CardHeader
-        icon={<StatusGlyph status={REPORT_GLYPHS[stateKey]} label={null} />}
+      {grouped ? null : <CardHeader icon={<GitFork size={16} color={c.text2} />} title={say(reportHeading(report))} />}
+      <ThreadRow
+        glyph={REPORT_GLYPHS[stateKey]}
         title={report.title}
-        meta={meta || undefined}
-        mark={provider}
-        muted={!ongoing}
-        trailing={
-          <T size={font.caption} weight="600" tone={cardTone(state.tone)}>
-            {say(reportStateLabel(report, stateKey))}
-          </T>
-        }
+        ongoing={ongoing}
+        place={place}
+        project={project}
+        status={{ text: say(reportStateLabel(report, stateKey)), tone: state.tone }}
         at={at}
-        onPress={go}
-        hint={go ? say('Open thread') : undefined}
         menu={
           reporting ? (
             <IconButton
@@ -2021,116 +2009,47 @@ function ThreadReportCard({
             />
           ) : undefined
         }
-      />
-      {!folded ? (
-        <CardBody>
-          {where || commit ? (
-            <CardLine
-              icon={<GitCommitHorizontal size={13} color={c.text2} />}
-              tone={where ? cardTone(where.tone) : 'text2'}
-            >
-              {where?.text ?? ''}
-              {where && commit ? ' · ' : ''}
-              {commit ? (
-                <T size={font.caption} tone="text2" mono>
-                  {commit.slice(0, 7)}
-                </T>
-              ) : null}
-            </CardLine>
-          ) : null}
-          {prs.map((pr) => (
-            <TouchRow
-              key={pr.url}
-              height={32}
-              onPress={() => void openLink(pr.url)}
-              accessibilityRole="link"
-              style={{ minHeight: 32, justifyContent: 'center', paddingLeft: 16 + space.s }}
-            >
-              <T size={font.caption} tone="accent">
-                {`#${pr.number} · ${pr.status.map((key) => say(key)).join(' · ')}`}
-              </T>
-            </TouchRow>
-          ))}
-          {pullRequest && !prs.length ? (
-            <TouchRow
-              height={32}
-              onPress={() => void openLink(pullRequest.url)}
-              accessibilityRole="link"
-              style={{ minHeight: 32, justifyContent: 'center', paddingLeft: 16 + space.s }}
-            >
-              <T size={font.caption} tone="accent">
-                {pullRequest.text}
-              </T>
-            </TouchRow>
-          ) : null}
-          {words.reason ? (
-            <View accessibilityRole="alert">
-              <CardLine
-                icon={<CircleAlert size={13} color={report.outcome === 'failed' ? c.bad : c.need} />}
-                tone={report.outcome === 'failed' ? 'bad' : 'need'}
-              >
-                {words.reason}
+        onOpen={go}
+      >
+        {folded ? null : (
+          <>
+            <DeliveryLines delivery={delivery} prs={prs} />
+            {words.reason ? (
+              <View accessibilityRole="alert">
+                <CardLine
+                  icon={<CircleAlert size={13} color={report.outcome === 'failed' ? c.bad : c.need} />}
+                  tone={report.outcome === 'failed' ? 'bad' : 'need'}
+                >
+                  {words.reason}
+                </CardLine>
+              </View>
+            ) : null}
+            {earlierReportLines(report).map((line, index) => (
+              <CardLine key={`earlier-${index}`} icon={<CircleAlert size={13} color={c.text2} />} tone="text2">
+                {say(line.text, line.values)}
               </CardLine>
-            </View>
-          ) : null}
-          {earlierReportLines(report).map((line, index) => (
-            <CardLine key={`earlier-${index}`} icon={<CircleAlert size={13} color={c.text2} />} tone="text2">
-              {say(line.text, line.values)}
-            </CardLine>
-          ))}
-          {message ? (
-            <CardFold folded={longMessage && !open}>
-              <Markdown text={message} density="compact" />
-            </CardFold>
-          ) : null}
-          {pictures.length ? (
-            <View
-              accessibilityLabel={say('Screenshots')}
-              style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}
-            >
-              {pictures.map((picture) => (
-                <MarkdownThumbnail key={picture.src} src={picture.src} alt={picture.alt} />
-              ))}
-            </View>
-          ) : null}
-        </CardBody>
-      ) : null}
+            ))}
+            {message ? (
+              <CardFold folded={longMessage && !open}>
+                <Markdown text={message} density="compact" />
+              </CardFold>
+            ) : null}
+            {pictures.length ? (
+              <View
+                accessibilityLabel={say('Screenshots')}
+                style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}
+              >
+                {pictures.map((picture) => (
+                  <MarkdownThumbnail key={picture.src} src={picture.src} alt={picture.alt} />
+                ))}
+              </View>
+            ) : null}
+          </>
+        )}
+      </ThreadRow>
       <CardActions more={expandable ? { open, onToggle: () => setOpen((value) => !value) } : undefined}>
-        {ask && go ? <CardAction label={say(REPORT_ASK_LABELS[ask])} onPress={go} tone="need" primary /> : null}
-        {thread
-          ? mergeable.map((pr) => (
-              <CardAction
-                key={pr.url}
-                label={mergeable.length > 1 ? say('Merge #{0}…', { 0: pr.number }) : say('Merge…')}
-                onPress={() =>
-                  router.push({
-                    pathname: '/chat/[id]/pull-request',
-                    params: { id: thread.id, repoId: pr.repoId, url: pr.url, merge: '1' },
-                  })
-                }
-                primary
-              />
-            ))
-          : null}
-        {createRepo ? (
-          <CardAction label={say('Create pull request')} onPress={() => setCreating(true)} primary />
-        ) : null}
-        {thread ? <ReviewChanges thread={thread} filled /> : null}
-        {go && !ask ? <CardAction label={say('Open thread')} onPress={go} primary /> : null}
+        <ThreadButtons thread={thread} lifecycle={lifecycle} ask={ask} prs={prs} onOpen={go} />
       </CardActions>
-      {createRepo && thread ? (
-        <CreatePullRequest
-          computerId={thread.computerId}
-          taskId={thread.taskId}
-          repoId={createRepo}
-          open={creating}
-          onClose={() => setCreating(false)}
-          onCreated={() => {
-            setCreating(false)
-            void store.refresh(thread.computerId, new Set([thread.taskId]))
-          }}
-        />
-      ) : null}
     </TranscriptCard>
   )
 }

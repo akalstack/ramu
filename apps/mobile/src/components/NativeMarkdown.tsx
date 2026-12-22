@@ -141,6 +141,7 @@ export function NativeMarkdown({
       color: c.text,
       fontWeight: '600',
       marginTop: Math.max(0, prose.headingGap - prose.blockGap),
+      marginBottom: prose.headingBottom,
     })
     const block = {
       marginTop: 2,
@@ -221,7 +222,12 @@ export function NativeMarkdown({
         gapWidth: 12,
         itemSpacing: prose.itemGap,
       },
-      thematicBreak: { color: c.line, height: 1, marginTop: 6, marginBottom: prose.blockGap },
+      thematicBreak: {
+        color: c.line,
+        height: 1,
+        marginTop: Math.round(prose.blockGap * 0.75),
+        marginBottom: prose.blockGap,
+      },
       table: {
         ...body,
         ...block,

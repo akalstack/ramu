@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
+import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native'
 import type { ReportTone } from '@ramu/shared/chat/threadReport'
 import type { AgentProvider } from '@ramu/shared/types'
 import { ago, useSay } from '../i18n'
@@ -269,19 +269,32 @@ export function CardAction({
   )
 }
 
-/** The card's action row at its foot: the actions in order, then Show more at the far end. */
+/**
+ * The card's action row at its foot: the actions in order, then Show more at the far end. `end` puts a decision's
+ * buttons on the right, its main one last, as the desktop does.
+ */
 export function CardActions({
   children,
   more,
+  align = 'start',
 }: {
   children?: ReactNode
   more?: { open: boolean; onToggle: () => void; label?: string }
+  align?: 'start' | 'end'
 }) {
   const say = useSay()
   const { c } = useTheme()
   if (!children && !more) return null
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', paddingHorizontal: space.xs }}>
+    <View
+      style={{
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        justifyContent: align === 'end' ? 'flex-end' : 'flex-start',
+        paddingHorizontal: space.xs,
+      }}
+    >
       {children}
       {more ? (
         <Pressable
@@ -350,9 +363,7 @@ export function IncomingCard({
       style={{
         marginVertical: space.s,
         borderRadius: radius.card,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: c.line,
-        backgroundColor: c.surface,
+        backgroundColor: c.raised2,
         paddingBottom: more && body ? 0 : space.s,
       }}
     >

@@ -104,16 +104,35 @@ export function invalidateDataOn(host: string, ...domains: string[]) {
     refetchType: 'none',
   })
 }
+const LOCAL_ONLY_QUERIES = new Set(['hosts-footer'])
+
 /**
- * A host is back after a gap in which its events were lost: everything read from it is stale, and what is on screen is
- * read again now, since no later event will say what changed meanwhile.
+ * Whether a cached query belongs to `host`. Every host-scoped query puts its host id at `queryKey[1]` (`['ipc', host, …]`,
+ * `['rules', host]`, `['host-overview', host]`, …); an empty string there stands for this window's own host, and
+ * local-only queries (`hosts-footer`) belong only to this window's own host. App-process reads (`['resources', 'app']`)
+ * belong to no remote host.
+ */
+export function queryBelongsToHost(queryKey: readonly unknown[], host: string): boolean {
+  const [kind, second] = queryKey
+  if (kind === 'ipc') return second === host
+  if (kind === 'resources' && second === 'app') return false
+  if (typeof kind === 'string' && LOCAL_ONLY_QUERIES.has(kind)) return host === ownHostId()
+  if (typeof second === 'string') return second === '' ? host === ownHostId() : second === host
+  return host === ownHostId()
+}
+/**
+ * A host is back after a gap in which its events were lost: everything read from that host is stale, and what is on
+ * screen for it is read again now, leaving every other host's active queries alone.
  */
 export function recoverDataOn(host: string) {
-  // Pages keyed otherwise (Settings lists) do not say which host they read, so what is on screen of them is read too.
   return queryClient.invalidateQueries({
-    predicate: (query) => query.queryKey[0] !== 'ipc' || query.queryKey[1] === host,
+    predicate: (query) => queryBelongsToHost(query.queryKey, host),
     refetchType: 'active',
   })
+}
+/** Drops every cached read for a forgotten host without touching any remaining host. */
+export function removeHostData(host: string) {
+  queryClient.removeQueries({ predicate: (query) => queryBelongsToHost(query.queryKey, host) })
 }
 /** After a gap the host replayed: nothing is stale, but a read that failed during the gap is tried again. */
 export function retryFailedOn(host: string) {

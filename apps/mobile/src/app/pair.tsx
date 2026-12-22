@@ -136,13 +136,15 @@ export default function Pair() {
     setProblem(null)
     setMethod(next)
   }
+  const close = () => {
+    if (router.canGoBack?.()) router.back()
+    else router.replace('/')
+  }
   const done = (host: string) => {
     succeeded()
     showToast(fill(t.pairedWith, host))
-    // Opened from the first-run steps: return to them, which go on to the Connected step.
-    if (params.from === 'onboarding' && router.canGoBack()) router.back()
-    else if (router.canDismiss()) router.dismissAll()
-    else router.replace('/')
+    // Close only the pairing modal so callers (Settings → Hosts, onboarding, Work) stay in place.
+    close()
   }
   // A `ramu://pair?url=…&code=…` link opened from outside the app arrives as route parameters.
   useEffect(() => {
@@ -340,8 +342,7 @@ export default function Pair() {
                     includeSaved
                     onOpen={(id) => {
                       select(id)
-                      if (router.canDismiss()) router.dismissAll()
-                      else router.replace('/')
+                      close()
                     }}
                     onPaired={done}
                   />
@@ -487,8 +488,7 @@ export default function Pair() {
                           if (result !== 'moved' && result !== 'unchanged') return
                           if (result === 'unchanged' && reconnectHost.status !== 'online') retry(reconnectHost.id)
                           select(reconnectHost.id)
-                          if (router.canDismiss()) router.dismissAll()
-                          else router.replace('/')
+                          close()
                         } catch {
                           if (mounted.current) setMoved('unreachable')
                         } finally {

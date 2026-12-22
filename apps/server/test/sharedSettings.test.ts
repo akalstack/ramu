@@ -1,8 +1,9 @@
 import { expect, it } from 'vitest'
 import { z } from 'zod'
 import { portableSettings, type SettingEdit, type SettingSchema } from '@ramu/shared/settingsCompatibility'
-import { appPreferences } from '../src/ipc/preferences'
+import { appPreferences, appPreferencesSchema } from '../src/ipc/preferences'
 import { DEFAULT_APP_PREFERENCES } from '@ramu/shared/types'
+import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
 import { applySettingEdits, validateSettingModels } from '../src/sharedSettings'
 
 const validator = z.object({
@@ -121,6 +122,38 @@ it('rechecks model and effort choices while preserving existing unavailable conf
   )
   const old = { provider: 'codex', model: 'removed', effort: null }
   expect(() => validateSettingModels(change(old, old), catalog)).not.toThrow()
+})
+
+it('saves each provider’s auto-update switch through the real settings schema, even with no provider entry yet', () => {
+  for (const provider of AGENT_PROVIDERS) {
+    const current = appPreferences.parse({ ...DEFAULT_APP_PREFERENCES, providerBinaries: {} })
+    const field = portableSettings(appPreferencesSchema, current).find(
+      (entry) => entry.path === `providerBinaries.${provider}.autoUpdate`,
+    )!
+    expect(field, provider).toBeDefined()
+    const saved = applySettingEdits(appPreferencesSchema, appPreferences, current, [
+      { path: field.path, schema: field.schema, before: field.value, value: true },
+    ])
+    expect(saved.providerBinaries[provider]?.autoUpdate, provider).toBe(true)
+    expect(saved.providerBinaries[provider]?.binary, provider).toBe('')
+    // The host's saved preferences load back with the switch still on.
+    expect(
+      appPreferences.parse(JSON.parse(JSON.stringify(saved))).providerBinaries[provider]?.autoUpdate,
+      provider,
+    ).toBe(true)
+  }
+})
+
+it('loads stored provider entries with or without a binary path', () => {
+  const parsed = appPreferences.parse({
+    ...DEFAULT_APP_PREFERENCES,
+    providerBinaries: {
+      codex: { binary: '/usr/local/bin/codex', autoUpdate: true },
+      opencode: { autoUpdate: true },
+    },
+  })
+  expect(parsed.providerBinaries.codex).toMatchObject({ binary: '/usr/local/bin/codex', autoUpdate: true })
+  expect(parsed.providerBinaries.opencode).toEqual({ binary: '', autoUpdate: true })
 })
 
 it('advertises individual optional browser overrides and clears one without replacing the host default or siblings', () => {

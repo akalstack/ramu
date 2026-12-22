@@ -38,7 +38,7 @@ import {
   type GalleryImage,
 } from '../runtime/imageGallery'
 import { RELEASE_SPRING, rubberband, SETTLE_SPRING } from '../runtime/motionPhysics'
-import { font, radius, space } from '../theme'
+import { font, space } from '../theme'
 import { copyImage, saveImage, shareImage } from './imageActions'
 import { failed } from '../runtime/feedback'
 import { showToast } from '../runtime/toast'
@@ -70,8 +70,8 @@ const IDLE = 4
 
 /**
  * A thread's images full screen: each rests between a bar that names it and one with what can be done with it. Swipe
- * sideways between them or tap the arrows at the sides, pinch or double-tap to zoom and drag to look around; tap for the
- * bars, and swipe down to close.
+ * sideways between them or tap the arrows in the bottom bar, pinch or double-tap to zoom and drag to look around; tap
+ * for the bars, and swipe down to close.
  * The bars change only when tapped, never because of a zoom or a drag.
  */
 export function ImageViewer({
@@ -277,17 +277,29 @@ export function ImageViewer({
                   justifyContent: 'space-evenly',
                   height: edges.bottom + BOTTOM_BAR,
                   paddingBottom: edges.bottom,
-                  paddingLeft: insets.left,
-                  paddingRight: insets.right,
+                  paddingLeft: insets.left + space.s,
+                  paddingRight: insets.right + space.s,
                   backgroundColor: BAR_COLOR,
                 },
                 bars,
               ]}
             >
+              {images.length > 1 ? (
+                <>
+                  <BarButton
+                    icon={ChevronLeft}
+                    label={say('Previous image')}
+                    disabled={page <= 0}
+                    onPress={() => turn(-1)}
+                  />
+                  <View pointerEvents="none" style={{ width: 1, height: 24, backgroundColor: DIVIDER }} />
+                </>
+              ) : null}
               <BarButton
                 icon={ShareIcon}
                 label={say('Share')}
                 text={say('Share')}
+                compact={images.length > 1}
                 disabled={busy}
                 onPress={() => void run('share')}
               />
@@ -295,6 +307,7 @@ export function ImageViewer({
                 icon={Copy}
                 label={say('Copy image')}
                 text={say('Copy')}
+                compact={images.length > 1}
                 disabled={busy}
                 onPress={() => void run('copy')}
               />
@@ -302,36 +315,22 @@ export function ImageViewer({
                 icon={Download}
                 label={say('Save to Photos')}
                 text={say('Save')}
+                compact={images.length > 1}
                 disabled={busy}
                 onPress={() => void run('save')}
               />
+              {images.length > 1 ? (
+                <>
+                  <View pointerEvents="none" style={{ width: 1, height: 24, backgroundColor: DIVIDER }} />
+                  <BarButton
+                    icon={ChevronRight}
+                    label={say('Next image')}
+                    disabled={page >= images.length - 1}
+                    onPress={() => turn(1)}
+                  />
+                </>
+              ) : null}
             </Reanimated.View>
-            {/* With several pictures, the previous and next are a tap away at the sides, as on the desktop; each
-                shows only while there is a picture that way. */}
-            {images.length > 1
-              ? ([-1, 1] as const).map((direction) =>
-                  images[page + direction] ? (
-                    <Reanimated.View
-                      key={direction}
-                      pointerEvents="box-none"
-                      style={[
-                        {
-                          position: 'absolute',
-                          top: height / 2 - 22,
-                          ...(direction < 0 ? { left: insets.left + space.s } : { right: insets.right + space.s }),
-                        },
-                        bars,
-                      ]}
-                    >
-                      <StepButton
-                        icon={direction < 0 ? ChevronLeft : ChevronRight}
-                        label={say(direction < 0 ? 'Previous image' : 'Next image')}
-                        onPress={() => turn(direction)}
-                      />
-                    </Reanimated.View>
-                  ) : null,
-                )
-              : null}
           </>
         ) : null}
         {/* A modal covers the app's own toasts, so what a save or share says is drawn in here too. */}
@@ -606,46 +605,23 @@ function useViewerGestures(view: Viewer, onPage: (page: number) => void, onTap: 
   }, [view, onTap, onDismiss, start, focal, pinching, rebase, mode, from])
 }
 
-/** Steps to the previous or next picture: round, so it reads over the picture as well as over the black around it. */
-function StepButton({ icon: I, label, onPress }: { icon: LucideIcon; label: string; onPress(): void }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      hitSlop={8}
-      onPress={() => {
-        tap()
-        onPress()
-      }}
-      style={({ pressed }) => ({
-        width: 44,
-        height: 44,
-        borderRadius: radius.full,
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: BAR_COLOR,
-        opacity: pressed ? 0.6 : 1,
-      })}
-    >
-      <I size={22} color="#fff" strokeWidth={1.8} />
-    </Pressable>
-  )
-}
-
-/** The bars are black in both themes, so their quiet text is not the theme's. */
+/** The bars are black in both themes, so their quiet text and dividers are not the theme's. */
 const QUIET = 'rgba(255,255,255,0.66)'
+const DIVIDER = 'rgba(255,255,255,0.18)'
 
 /** A bar's control; `text` names it under its icon. */
 function BarButton({
   icon: I,
   label,
   text,
+  compact,
   onPress,
   disabled,
 }: {
   icon: LucideIcon
   label: string
   text?: string
+  compact?: boolean
   onPress(): void
   disabled?: boolean
 }) {
@@ -661,7 +637,7 @@ function BarButton({
         onPress()
       }}
       style={({ pressed }) => ({
-        minWidth: text ? 80 : 44,
+        minWidth: text ? (compact ? 64 : 80) : 44,
         height: text ? 52 : 44,
         gap: 4,
         alignItems: 'center',

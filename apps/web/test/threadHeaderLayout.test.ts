@@ -16,8 +16,8 @@ describe('the thread header row', () => {
     expect(app).toContain('flex h-(--action-size) max-w-40 flex-none items-center')
   })
 
-  it('draws the Next pill at the height of the other header controls', () => {
-    expect(source('needs-you/NextWaiting.tsx')).toContain('h-(--action-size) flex-none')
+  it('does not crowd the thread header with the Next waiting control (it floats above the composer)', () => {
+    expect(app).not.toContain('NextWaitingButton')
   })
 
   it('backs the floating header with an opaque surface and a hairline, so the transcript never shows through', () => {

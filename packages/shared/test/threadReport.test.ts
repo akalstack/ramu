@@ -170,7 +170,7 @@ describe('the report card', () => {
       text: 'Nothing committed',
     })
     expect(reportDelivery({ ...base, delivery: 'local', pushed: false }, say)?.text).toBe('Not pushed')
-    expect(reportDelivery({ ...base, landed: 'origin/main', delivery: 'landed' }, say)?.text).toBe('On main')
+    expect(reportDelivery({ ...base, landed: 'origin/main', delivery: 'landed' }, say)?.text).toBe('Merged into main')
     // An older report has only pushed and landed.
     expect(reportDelivery({ ...base, pushed: true }, say)?.state).toBe('pushed')
     expect(reportDelivery(base, say)).toBeNull()
@@ -253,10 +253,10 @@ describe('reportPullRequests', () => {
     ...extra,
   })
 
-  it('offers Merge for each open pull request of its own, with its checks', () => {
+  it('offers Merge only for an open pull request of its own that can merge now', () => {
     const rows = reportPullRequests({
       pullRequest: {
-        ...pr(1, { checks: 'success' }),
+        ...pr(1, { checks: 'success', stage: 'ready' }),
         others: [
           pr(2, { stage: 'checks-pending', checks: 'pending' }),
           pr(3, { role: 'reviewer' }),
@@ -266,8 +266,8 @@ describe('reportPullRequests', () => {
       },
     })
     expect(rows.map((row) => [row.number, row.status, row.merge, row.whenReady])).toEqual([
-      [1, ['Checks passed', 'Waiting on review'], true, false],
-      [2, ['Checks running'], true, true],
+      [1, ['Checks passed', 'Ready to merge'], true, false],
+      [2, ['Checks running'], false, true],
       [5, ['Draft'], false, false],
     ])
   })

@@ -61,6 +61,18 @@ it('words every tray row from the plan table', () => {
   expect(copy(passed, false)).toEqual({ title: 'Limit has reset', detail: 'Nothing ran automatically' })
 })
 
+it("names the login it waits for, so a thread moved to the person's choice says whose reset it waits on", () => {
+  const view = limitTrayView(known, true, NOW)
+  expect(limitTrayCopy(view, 'default', false, false, undefined, 'Claude · Work').title).toBe(
+    'Claude · Work limit reached',
+  )
+  expect(limitTrayCopy(view, 'default', true, false, undefined, 'Codex').title).toBe('Codex still limited')
+  expect(limitTrayCopy(limitTrayView(passed, false, NOW), 'default', false, false, undefined, 'Codex').title).toBe(
+    'Limit has reset',
+  )
+  expect(row(known, {}).includes('Limit reached')).toBe(true)
+})
+
 it('reads "Still limited" with the new reset after a failed try, but not once the limit has reset', () => {
   const view = limitTrayView(known, true, NOW)
   expect(limitTrayCopy(view, 'default', true)).toEqual({

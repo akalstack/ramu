@@ -95,7 +95,13 @@ function harness(reduced = false) {
       sin: 'sin',
       bezier: (...values) => values,
     },
-    useSharedValue: (value) => react.useRef({ value }).current,
+    useSharedValue: (value) =>
+      react.useRef({
+        value,
+        set(next) {
+          this.value = typeof next === 'function' ? next(this.value) : next
+        },
+      }).current,
     makeMutable: (value) => {
       const clock = { value }
       clocks.push(clock)

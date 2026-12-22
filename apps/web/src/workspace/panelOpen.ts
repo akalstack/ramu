@@ -1,4 +1,4 @@
-// What the workspace panel's Explorer and Source control open, from the New tab page, the shortcuts and the thread's summary.
+// What the workspace panel's Explorer and Source control open, from the + menu, the shortcuts and the thread's summary.
 import type { GitStatus } from '@ramu/shared/types'
 import type { WorkspaceApi } from './workspace'
 import { isChangesView, openUncommitted } from './workspaceModel'

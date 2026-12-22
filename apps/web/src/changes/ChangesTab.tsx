@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import type { RepositoryBinding } from '@ramu/shared/types'
 import { latestReview } from '@ramu/shared/review/reviewGroups'
 import { Button } from '@/components/desktop-button'
 import { LoadingLine } from '@/components/loading-line'
+import { PaneBanner } from '@/components/pane-banner'
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
-import { ArrowLeft, FileDiff } from '@/icons'
+import { ArrowLeft, CircleAlert, FileDiff } from '@/icons'
 import { notifyError } from '../chat/Notifications'
 import { WorkspaceAccessBoundary } from '../components/workspace-access-boundary'
+import { ipcQueryKeyOn } from '../dataQueries'
 import { deviceStorage } from '../deviceStorage'
+import { queryInvokerFor } from '../git/hostQuery'
 import { useReviews } from '../git/reviews'
 import { useGitChanges } from '../git/useGitChangeCount'
 import { t, useLanguage } from '../i18n'
@@ -19,6 +23,9 @@ import { useAgentSettings } from '../sidebar/scm/useAgentSettings'
 import { useRepositoryData } from '../sidebar/scm/useRepositoryData'
 import { DiffView } from '../deferredViews'
 import { GitDetailsView } from '../views/GitDetailsView'
+import { ChatProjectPicker } from '../workspace/ChatProjectPicker'
+import { useHost } from '../workspace/HostProvider'
+import { terminalTargetTitle, useChatPanelTarget } from '../workspace/panelTarget'
 import { ColumnRail, FileTree, ReviewFiles } from '../workspace/WorkspaceTools'
 import { useWorkspace } from '../workspace/workspace'
 import { ChangedFilesList } from './ChangedFilesList'
@@ -50,55 +57,102 @@ export interface ChangesTarget {
 export function ChangesTab({ target, visible = true }: { target?: ChangesTarget; visible?: boolean }) {
   useLanguage()
   const ws = useWorkspace()
-  const taskId = target?.taskId ?? ws.ui.activeTaskId
+  const activeTaskId = ws.ui.activeTaskId
+  const picker = useChatPanelTarget(target ? null : activeTaskId)
+  const taskId = target?.taskId ?? (picker.showPicker ? picker.target.contextId : activeTaskId)
+  const viewTaskId = target ? activeTaskId : activeTaskId
   // A thread read beside a chat may never have been opened in this window, so its checkout is not read yet.
-  const unread = !!target && !ws.bindings[target.taskId]
+  const unread = !!(target || (picker.showPicker && picker.target.kind !== 'chat')) && !!taskId && !ws.bindings[taskId]
   const refreshBindings = ws.refreshBindings
   useEffect(() => {
-    if (unread) void refreshBindings(target.taskId).catch(() => {})
+    if (unread && taskId) void refreshBindings(taskId).catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps -- read once per thread; the function is not stable
-  }, [unread, target?.taskId])
+  }, [unread, taskId])
   const all = taskId ? (ws.bindings[taskId] ?? []).filter((b) => b.setupState === 'ready') : []
   const bindings = all.filter((b) => !b.folderOnly)
   const plain = all.filter((b) => b.notGit)
   const [picked, setPicked] = useState<string | null>(null)
   if (!taskId) return <NoTask />
+  const pickerRow = picker.showPicker ? (
+    <div className="flex-none px-2 pt-2">
+      <ChatProjectPicker picker={picker} />
+    </div>
+  ) : null
+  if (picker.showPicker && picker.target.kind === 'chat') {
+    return (
+      <WorkspaceAccessBoundary>
+        <div className="changes-tab-pane flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
+          {pickerRow}
+          <Empty className="flex-1">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <FileDiff />
+              </EmptyMedia>
+              <EmptyTitle>{t('This chat has no repository. Pick a project or worktree above.')}</EmptyTitle>
+            </EmptyHeader>
+          </Empty>
+        </div>
+      </WorkspaceAccessBoundary>
+    )
+  }
   const binding = bindings.find((b) => b.repoId === picked) ?? bindings[0]
+  const runningThread =
+    picker.showPicker && picker.target.kind === 'worktree' && picker.target.running
+      ? { id: picker.target.threadId, title: picker.target.label }
+      : undefined
+  const contextProject = picker.showPicker
+    ? picker.target.kind === 'project'
+      ? picker.target.label
+      : picker.target.kind === 'worktree'
+        ? picker.target.projectName
+        : undefined
+    : undefined
+  const terminalTitle = picker.showPicker ? terminalTargetTitle(picker.target) : undefined
   return (
     <WorkspaceAccessBoundary>
-      {binding ? (
-        <RepositoryChanges
-          key={`${taskId}:${binding.repoId}`}
-          taskId={taskId}
-          binding={binding}
-          bindings={bindings}
-          onRepo={setPicked}
-          pinned={target?.review}
-          visible={visible}
-        />
-      ) : target?.review ? (
-        // A run whose checkout is gone is still readable: its snapshot is what the review holds.
-        <ChangeReviewTab
-          view={{
-            kind: 'review',
-            taskId,
-            fileId: target.review.fileId,
-            threadId: target.review.threadId,
-            requestId: target.review.requestId,
-            reviewId: target.review.id,
-            id: 'changes-turn',
-          }}
-          visible={visible}
-        />
-      ) : plain.length ? (
-        <div className="p-2">
-          {plain.map((b) => (
-            <InitializeRepository key={b.repoId} taskId={taskId} binding={b} />
-          ))}
-        </div>
-      ) : (
-        <p className="m-0 p-4 text-control text-muted-foreground">{t('No repository available.')}</p>
-      )}
+      <div className="changes-tab-pane flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
+        {pickerRow}
+        {binding ? (
+          <RepositoryChanges
+            key={`${taskId}:${binding.repoId}`}
+            taskId={taskId}
+            viewTaskId={viewTaskId ?? taskId}
+            binding={binding}
+            bindings={bindings}
+            onRepo={setPicked}
+            pinned={target?.review}
+            visible={visible}
+            runningThread={runningThread}
+            contextProject={contextProject}
+            terminalTitle={terminalTitle}
+            worktreeThreadId={
+              picker.showPicker && picker.target.kind === 'worktree' ? picker.target.threadId : undefined
+            }
+          />
+        ) : target?.review ? (
+          // A run whose checkout is gone is still readable: its snapshot is what the review holds.
+          <ChangeReviewTab
+            view={{
+              kind: 'review',
+              taskId,
+              fileId: target.review.fileId,
+              threadId: target.review.threadId,
+              requestId: target.review.requestId,
+              reviewId: target.review.id,
+              id: 'changes-turn',
+            }}
+            visible={visible}
+          />
+        ) : plain.length ? (
+          <div className="p-2">
+            {plain.map((b) => (
+              <InitializeRepository key={b.repoId} taskId={taskId} binding={b} />
+            ))}
+          </div>
+        ) : (
+          <p className="m-0 p-4 text-control text-muted-foreground">{t('No repository available.')}</p>
+        )}
+      </div>
     </WorkspaceAccessBoundary>
   )
 }
@@ -121,27 +175,48 @@ function useWidth() {
 
 function RepositoryChanges({
   taskId,
+  viewTaskId,
   binding,
   bindings,
   onRepo,
   pinned,
   visible,
+  runningThread,
+  contextProject,
+  terminalTitle,
+  worktreeThreadId,
 }: {
   taskId: string
+  viewTaskId: string
   binding: RepositoryBinding
   bindings: RepositoryBinding[]
   onRepo: (repoId: string) => void
   pinned?: ChangesTarget['review']
   visible: boolean
+  runningThread?: { id: string; title: string }
+  contextProject?: string
+  terminalTitle?: string
+  worktreeThreadId?: string
 }) {
   const ws = useWorkspace()
+  const { id: host } = useHost()
+  const writerQuery = useQuery({
+    queryKey: ipcQueryKeyOn(host, 'files.writer', taskId, binding.repoId),
+    queryFn: () => queryInvokerFor(host)('files.writer', taskId, binding.repoId),
+    enabled: !!worktreeThreadId,
+    refetchInterval: worktreeThreadId ? 5000 : false,
+    retry: false,
+  })
+  const activeWriter = !!worktreeThreadId && !!writerQuery.data?.active
+  const readOnly = !!runningThread || activeWriter
+  const readOnlyThread = runningThread ?? (activeWriter && worktreeThreadId ? ws.task(worktreeThreadId) : undefined)
   const reportError = useCallback(
     (message: string) => notifyError(message, `Git · ${binding.repoName}`),
     [binding.repoName],
   )
   const data = useRepositoryData(taskId, binding, reportError)
   const { status, loading, commits, branches, refresh } = data
-  const git = useChangesGit({ taskId, binding, data, reportError })
+  const git = useChangesGit({ taskId, binding, data, reportError, readOnly })
   const [settings] = useAgentSettings(taskId)
   const { reviews } = useReviews()
   const review = (pinned && reviews.find((entry) => entry.id === pinned.id)) || latestReview(reviews, taskId)
@@ -317,6 +392,10 @@ function RepositoryChanges({
   const files = (
     <FileTree
       taskId={taskId}
+      viewTaskId={viewTaskId}
+      readOnly={readOnly}
+      terminalTitle={terminalTitle}
+      hasRepo
       tab="changes"
       unchanged={current === 'turn' && review ? !review.files.length : status ? !rows.length : undefined}
       changed={
@@ -333,6 +412,8 @@ function RepositoryChanges({
         ) : !status ? null : (
           <ChangedFilesList
             taskId={taskId}
+            viewTaskId={viewTaskId}
+            readOnly={readOnly}
             binding={binding}
             entries={status.entries}
             shown={current === 'uncommitted' ? (shownRow?.key ?? null) : null}
@@ -343,15 +424,17 @@ function RepositoryChanges({
               setShown(key)
               picked()
             }}
-            onStage={git.actions.stagePaths}
-            onDiscard={git.discard}
-            onStash={git.stash}
+            onStage={readOnly ? () => {} : git.actions.stagePaths}
+            onDiscard={readOnly ? () => {} : git.discard}
+            onStash={readOnly ? () => {} : git.stash}
             reportError={reportError}
           />
         )
       }
     />
   )
+
+  const contextLabel = contextProject ? [contextProject, status?.branch ?? null].filter(Boolean).join(' · ') : undefined
 
   return (
     <div
@@ -360,7 +443,7 @@ function RepositoryChanges({
         shortcutRoot.current = element
         measure(element)
       }}
-      className="changes-tab-pane flex h-full min-h-0 w-full min-w-0 flex-1 flex-col"
+      className="flex min-h-0 w-full min-w-0 flex-1 flex-col"
     >
       {git.dialogs}
       <ChangesHeader
@@ -374,6 +457,7 @@ function RepositoryChanges({
             />
           ) : undefined
         }
+        contextLabel={contextLabel}
         scope={current}
         scopes={scopes}
         onScope={(next) => {
@@ -397,6 +481,17 @@ function RepositoryChanges({
           if (ws.bindings[taskId]) void ws.refreshBindings(taskId).catch(() => {})
         }}
       />
+      {readOnly && readOnlyThread && (
+        <PaneBanner tone="warn">
+          <CircleAlert size={14} />
+          <span className="min-w-0 flex-1 truncate">
+            {t('{0} is running — changes are read-only here.', { 0: readOnlyThread.title })}
+          </span>
+          <Button variant="secondary" size="sm" onClick={() => ws.openTask(readOnlyThread.id)}>
+            {t('Open thread')}
+          </Button>
+        </PaneBanner>
+      )}
       <ConflictSection
         taskId={taskId}
         binding={binding}
@@ -411,7 +506,7 @@ function RepositoryChanges({
             taskId={taskId}
             binding={binding}
             status={status}
-            busy={git.busy}
+            busy={readOnly || git.busy}
             settings={settings}
             reportError={reportError}
           />

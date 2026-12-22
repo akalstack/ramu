@@ -40,6 +40,10 @@ function withHold(message: QueuedMessage, held: boolean): QueuedMessage {
 /** Waits to go along with another message, unless the person chose to send it now. */
 const joins = (message: QueuedMessage) => !!message.joins && message.mode !== 'steer'
 
+/** Older "Checks passed" notices stored before they set `joins` still change no files. */
+const isChecksPassedNotice = (message: QueuedMessage) =>
+  message.from?.kind === 'ramu' && message.from.title === 'Checks passed on {0}'
+
 /** A slash command would read an update behind it as its arguments. */
 const takesUpdates = (message: { text: string }) => !message.text.trimStart().startsWith('/')
 
@@ -426,7 +430,7 @@ export class MessageDispatcher {
 
   private async validateCheckout(message: QueuedMessage): Promise<void> {
     // An update changes no files, so it is true on any branch.
-    if (message.joins) return
+    if (message.joins || isChecksPassedNotice(message)) return
     const { checkout } = message
     if (!checkout || (await currentBranch(checkout.cwd)) === checkout.branch) return
     // A removed folder has no branch to come back to: waiting for one would try again for ever.
@@ -690,30 +694,39 @@ export class MessageDispatcher {
     this.workspaceQueue.delete(id)
     if (first.from?.kind === 'thread-message' && !this.hasRoom(id)) return
     // Like Codex and Claude Code, each queued message gets its own turn; the rest wait for that turn to finish.
-    this.updateQueue(
-      id,
-      messages.filter((message) => message.id !== first.id),
-    )
     this.startingSends.add(id)
+    let removed = false
     try {
+      // Validate before removing so a BranchWait does not churn the queue log every recheck interval.
       if (first.checkout) await this.validateCheckout(first)
+      const current = this.host.queued(id)
+      if (!current.some((message) => message.id === first.id)) return
+      this.updateQueue(
+        id,
+        current.filter((message) => message.id !== first.id),
+      )
+      removed = true
       await this.sendQueued(id, first)
     } catch (error) {
       if (error instanceof BranchWait) {
         // Switching branches for a moment is ordinary work, not a failure: the feedback keeps its place behind messages
         // that need no branch, the queue keeps going, and it goes out once the checkout is back on its branch.
-        const rest = this.host.queued(id)
-        const free = rest.filter((message) => !message.checkout)
-        this.updateQueue(id, [...free, first, ...rest.filter((message) => message.checkout)])
+        const current = this.host.queued(id)
+        const free = current.filter((message) => !message.checkout)
+        if (free.length) {
+          this.updateQueue(id, [...free, ...current.filter((message) => message.checkout)])
+          this.wokenWhileStarting.set(id, !!this.wokenWhileStarting.get(id))
+        }
         this.recheckBranch(id)
-        if (free.length) this.wokenWhileStarting.set(id, !!this.wokenWhileStarting.get(id))
         return
       }
-      this.updateQueue(
-        id,
-        [first, ...this.host.queued(id)],
-        first.reviewId || (first.checkout && !first.joins) ? true : this.host.queuePaused(id),
-      )
+      if (removed)
+        this.updateQueue(
+          id,
+          [first, ...this.host.queued(id)],
+          first.reviewId || (first.checkout && !first.joins) ? true : this.host.queuePaused(id),
+        )
+      else if (first.reviewId || (first.checkout && !first.joins)) this.pauseQueue(id)
       this.host.record(id, { kind: 'error', message: `Queued message was not sent: ${String(error)}` })
     } finally {
       this.startingSends.delete(id)

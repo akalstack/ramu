@@ -10,6 +10,7 @@ import {
   type RefObject,
 } from 'react'
 import { LegendList, type LegendListRef, type MaintainScrollAtEndOptions } from '@legendapp/list/react'
+import { createPortal } from 'react-dom'
 import { attachNestedWheelLatch } from '../../../chat/wheelLatch'
 import { t as translate, useLanguage } from '../../../i18n'
 import { clearView } from '../../../lib/clearView'
@@ -95,6 +96,7 @@ export function TranscriptList({
   working,
   scrollToEnd,
   onViewport,
+  jumpSlot,
   layout = 'thread',
   conversation,
   onEarlier,
@@ -112,6 +114,11 @@ export function TranscriptList({
   /** Receives the action that scrolls to the end and follows from there. */
   scrollToEnd?: Ref<() => void>
   onViewport?: (element: HTMLDivElement | null) => void
+  /**
+   * Optional anchor sitting directly above an overlaid composer stack so the scroll-to-latest button tracks the
+   * composer's real top edge and column center without measuring offsets.
+   */
+  jumpSlot?: HTMLElement | null
   layout?: keyof typeof LAYOUT
   /** Names the thread, so what the reader opened in it is kept while the window runs, through switching away and back. */
   conversation?: string
@@ -449,7 +456,7 @@ export function TranscriptList({
         // The space between rows: the list places rows itself, so a CSS gap would not reach them, and its own gap
         // leaves one more below the last row.
         renderItem={({ item, index }) => (
-          <div ref={observeRow} data-transcript-row={item.key} className={index ? 'min-w-0 pt-3.5' : 'min-w-0'}>
+          <div ref={observeRow} data-transcript-row={item.key} className={index ? 'min-w-0 pt-5' : 'min-w-0'}>
             {item.render()}
           </div>
         )}
@@ -472,7 +479,7 @@ export function TranscriptList({
         }
         onStartReachedThreshold={EARLIER_WITHIN}
         ListHeaderComponent={
-          <div className={layout === 'panel' ? 'pt-3' : 'pt-[calc(var(--pane-bar-h,0px)+12px)]'}>{header}</div>
+          <div className={layout === 'panel' ? 'pt-4' : 'pt-[calc(var(--pane-bar-h,0px)+16px)]'}>{header}</div>
         }
         ListFooterComponent={<div ref={endSpace} className={TRANSCRIPT_END_SPACE_CLASS} />}
         contentContainerClassName={place.column}
@@ -482,7 +489,14 @@ export function TranscriptList({
         // Hidden until it has landed where it opens, so the jump there is never seen.
         className={`w-full flex-1 min-h-0 min-w-0 overscroll-contain contain-content ${place.viewport} transition-opacity duration-(--enter-duration) ease-(--ease) ${ready ? '' : 'invisible opacity-0'}`}
       />
-      <ScrollToLatestButton working={working} active={away} onClick={() => toEnd(scrollMotion())} />
+      {jumpSlot === undefined ? (
+        <ScrollToLatestButton working={working} active={away} onClick={() => toEnd(scrollMotion())} />
+      ) : jumpSlot ? (
+        createPortal(
+          <ScrollToLatestButton working={working} active={away} onClick={() => toEnd(scrollMotion())} />,
+          jumpSlot,
+        )
+      ) : null}
     </OpenRows.Provider>
   )
 }

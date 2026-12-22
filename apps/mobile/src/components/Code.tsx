@@ -241,7 +241,7 @@ export function CodeBlock({
         showsHorizontalScrollIndicator
         nestedScrollEnabled
         directionalLockEnabled
-        contentContainerStyle={{ paddingHorizontal: space.m, paddingVertical: space.m - 2 }}
+        contentContainerStyle={{ paddingHorizontal: space.m, paddingVertical: space.m }}
       >
         {code}
       </ScrollView>

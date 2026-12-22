@@ -9,7 +9,8 @@ import { useRecording } from '../runtime/useRecording'
 import { font, radius, slopFor, space, useTheme } from '../theme'
 import type { RowChip } from './ActivityPill'
 import AttachmentMedia from './AttachmentMedia'
-import { Card, T } from './ui'
+import { T } from './ui'
+import { CardBody, CardHeader, CardLine, TranscriptCard } from './TranscriptCard'
 
 /** Says the agent is recording and what, with its Stop beside it, until it ends. */
 export function useRecordingChip(chat: Chat): RowChip | null {
@@ -82,20 +83,25 @@ export function RecordingCard({ recording, chat }: { recording: ThreadRecording;
       ]
     : []
   return (
-    <Card style={{ padding: space.m, gap: space.s }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-        <Clapperboard size={14} color={c.text2} />
-        <T weight="600" numberOfLines={2} style={{ flex: 1 }}>
-          {say('Recording of {0}', { 0: recording.name })}
-        </T>
-      </View>
-      {recording.video ? <AttachmentMedia file={recording.video} computerId={chat.computerId} /> : null}
-      {recording.error ? <T tone="bad">{say(recording.error)}</T> : null}
-      {facts.length || ended ? (
-        <T size={font.caption} tone="text2">
-          {[...facts, ended && say(ended)].filter(Boolean).join(' · ')}
-        </T>
-      ) : null}
-    </Card>
+    <TranscriptCard label={say('Recording of {0}', { 0: recording.name })}>
+      <CardHeader
+        icon={<Clapperboard size={16} color={c.text2} />}
+        title={say('Recording of {0}', { 0: recording.name })}
+        muted
+      />
+      <CardBody>
+        <View style={{ paddingLeft: 16 + space.s, gap: space.s }}>
+          {recording.video ? <AttachmentMedia file={recording.video} computerId={chat.computerId} /> : null}
+          {recording.error ? (
+            <T size={font.caption} tone="bad">
+              {say(recording.error)}
+            </T>
+          ) : null}
+        </View>
+        {facts.length || ended ? (
+          <CardLine>{[...facts, ended && say(ended)].filter(Boolean).join(' · ')}</CardLine>
+        ) : null}
+      </CardBody>
+    </TranscriptCard>
   )
 }

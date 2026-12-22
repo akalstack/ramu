@@ -528,6 +528,7 @@ function load(file, os, given = {}, globals = {}) {
       // A work row's icon, title and tag are the rules both apps share, used as they are.
       if (id === '@ramu/shared/chat/workRow') return sharedModule('chat/workRow')
       if (id === '@ramu/shared/chat/thoughtLine') return sharedModule('chat/thoughtLine')
+      if (id === '@ramu/shared/chat/providerWait') return sharedModule('chat/providerWait')
       if (id === '@ramu/shared/chat/composerTrigger') return composerTriggers
       // Thread and pull request chips, and the pull request stages `#` names, are plain rules, used as they are.
       if (id === '@ramu/shared/chat/linkChips') return sharedModule('chat/linkChips')
@@ -907,6 +908,9 @@ test("the composer's model chip carries the thread's permissions, with no chip o
   const chip = tree.find((node) => node.type?.name === 'ModelChip')
   assert.equal(chip.props.access, true)
   assert.ok(!tree.some((node) => String(node.props?.spoken ?? '').startsWith('Permissions:')))
+  // The controls row stays rendered directly (no resting fold wrapper hiding Attach, ModelChip, or Send).
+  assert.ok(tree.some((node) => node.type === 'IconButton' && node.props?.label === 'Attach'))
+  assert.ok(!tree.some((node) => node.type?.name === 'Collapsing' || node.props?.pointerEvents === 'none'))
   hooks.dispose()
 })
 
@@ -8157,7 +8161,7 @@ for (const os of ['ios', 'android']) {
       assert.ok(!nodes(reviewRow).some((node) => node.props?.children === 'Waiting on review'))
     }
     assert.ok(nodes(tree).some((node) => node.props?.label === '2 agents at work' && node.props.children === '2'))
-    // At work, the work is the mark that leads the row, in the column every thread keeps for its state.
+    // At work, the work is the mark at the end of the first line before the age, matching chat rows.
     tree = ChatRow({
       chat: { ...chat, inputSummary: undefined, status: 'running', lastReply: reply, providers: ['codex'] },
     })
@@ -8165,7 +8169,7 @@ for (const os of ['ios', 'android']) {
     const marks = nodes(tree).filter((node) => node.type === 'StatusGlyph' && node.props.status === 'running')
     assert.equal(marks.length, 1)
     const order = nodes(tree)
-    assert.ok(order.indexOf(marks[0]) < order.findIndex((node) => node.props?.children === 'Build'))
+    assert.ok(order.indexOf(marks[0]) > order.findIndex((node) => node.props?.children === 'Build'))
     assert.ok(!order.some((node) => node.props?.agents))
     // The second line says where it runs, the project, then its branch, then its host.
     const placed = { ...chat, inputSummary: undefined, projectId: 'p', branch: 'main' }
@@ -9436,7 +9440,7 @@ test('a recording shows as it happens and stops just itself, its card says how i
     chat,
     recording: { name: 'iPhone 17', endedBy: 'turned', seconds: 2, frames: 1, peakFps: 1, error: 'No video' },
   })
-  const texts = nodes(card).map((node) => node.props?.children)
+  const texts = nodes(card).flatMap((node) => [node.props?.children, node.props?.title])
   assert.ok(texts.includes('Recording of iPhone 17'))
   assert.ok(texts.includes('No video'))
   assert.ok(texts.includes('2s · 1 frame · up to 1 frames a second · Stopped when the screen turned'))
@@ -11839,7 +11843,8 @@ for (const os of ['ios', 'android']) {
       stack = [{ name: '(tabs)' }]
     let reads = 0,
       cleared = 0,
-      listener
+      listener,
+      handler
     const response = {
       actionIdentifier: 'default',
       notification: {
@@ -11861,7 +11866,9 @@ for (const os of ['ios', 'android']) {
         react: hooks.react,
         'expo-constants': { default: { appOwnership: 'standalone' } },
         'expo-notifications': {
-          setNotificationHandler() {},
+          setNotificationHandler(value) {
+            handler = value
+          },
           addNotificationResponseReceivedListener: (callback) => {
             listener = callback
             return { remove() {} }
@@ -11885,6 +11892,13 @@ for (const os of ['ios', 'android']) {
         },
         '../runtime/store': { useStore: () => store },
         '../runtime/threadOpening': threadOpening,
+        '../runtime/foregroundNotification': {
+          foregroundNotificationBehavior: ({ data, focusedStack: routes, resolveChat }) => {
+            const top = routes.at(-1)
+            const same = top?.params?.id === resolveChat(data.computerId, data.taskId)
+            return { shouldShowBanner: !same, shouldShowList: !same, shouldPlaySound: !same, shouldSetBadge: false }
+          },
+        },
         '../runtime/pushTarget': {
           pushTarget: (data, known) => (known.includes(data.computerId) ? { kind: 'thread', ...data } : null),
         },
@@ -11899,6 +11913,16 @@ for (const os of ['ios', 'android']) {
     store.computers = [{ id: 'host' }]
     hooks.render(PushRouting)
     await settle()
+    assert.deepEqual(
+      await handler.handleNotification(response.notification),
+      {
+        shouldShowBanner: false,
+        shouldShowList: false,
+        shouldPlaySound: false,
+        shouldSetBadge: false,
+      },
+      'the thread already on screen suppresses the foreground banner',
+    )
     listener(response)
     await settle()
     assert.equal(reads, 1)
@@ -11911,6 +11935,16 @@ for (const os of ['ios', 'android']) {
     await settle()
     assert.equal(navigations.length, 1, 'a later tap for the thread already on screen does not stack another copy')
     stack.pop()
+    assert.deepEqual(
+      await handler.handleNotification(response.notification),
+      {
+        shouldShowBanner: true,
+        shouldShowList: true,
+        shouldPlaySound: true,
+        shouldSetBadge: false,
+      },
+      'leaving the thread lets foreground banners show again',
+    )
     now += 3000
     listener(response)
     await settle()
@@ -13353,7 +13387,7 @@ test('Work → Threads lists open threads by what they need whatever their proje
     thread('asked', 'a', 'a:work', { channel: { id: 'c1', name: 'Telegram @ramu_bot' } }),
     thread('mine', 'a', 'a:work', { status: 'needs-input' }),
     thread('home', 'b', 'b:home'),
-    thread('busy', 'b', 'b:home', { status: 'running' }),
+    thread('busy', 'b', 'b:home', { status: 'running', startedFrom: { groupId: 'g', taskId: 'home', title: null } }),
   ]
   const snapshot = (identities, projects) => ({
     settings: { identities: identities.map(([id, name]) => ({ id, name })) },
@@ -13418,9 +13452,13 @@ test('Work → Threads lists open threads by what they need whatever their proje
       .props.data.map((row) => (row.kind === 'chat' ? row.chat.taskId : `${row.kind}:${row.text}`)),
   ]
   const tree = render()
-  // Open threads are one list across projects and hosts, newest first, with no section for each state; projects are
-  // picked in New thread, as on the desktop.
+  // Open threads are one flat list across projects and hosts, newest first, with no uneven nesting or section for each
+  // state; projects are picked in New thread, as on the desktop.
   assert.deepEqual(rows(tree), ['label:Threads', 'asked', 'mine', 'home', 'busy'])
+  const threadRows = tree
+    .find((node) => node.props?.data && node.props?.ListHeaderComponent)
+    .props.data.filter((row) => row.kind === 'chat')
+  assert.ok(threadRows.every((row) => !row.depth))
   const header = tree.find((node) => node.props?.ListHeaderComponent).props.ListHeaderComponent
   assert.deepEqual(
     nodes(header)

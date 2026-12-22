@@ -14,6 +14,7 @@ import { font, radius, space, useTheme } from '../theme'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { useOpenThread } from './paneContext'
 import { Button, Card, Sheet, T, TextField } from './ui'
+import { CardHeader, TranscriptCard } from './TranscriptCard'
 
 const SPLIT_STATE: Record<WorkSplit['state'], string> = {
   proposed: 'Not started',
@@ -140,249 +141,264 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
     .map((id) => split.parts.find((part) => part.id === id))
     .filter((part): part is WorkSplitPart => !!part?.pullRequest)
   return (
-    <Card style={{ padding: space.m, gap: space.s, marginVertical: space.s }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-        <Workflow size={16} color={c.text2} />
-        <T size={font.cardTitle} weight="600" numberOfLines={3} style={{ flex: 1 }}>
-          {single ? single.job : split.request}
-        </T>
-        {single && !split.withdrawn ? (
-          <PartChip part={single} computerId={computerId} />
-        ) : (
-          <T size={font.caption} tone="text2">
-            {say(split.withdrawn ? 'Withdrawn' : SPLIT_STATE[split.state])}
-          </T>
-        )}
-      </View>
-      {split.withdrawn ? (
-        <View style={{ gap: space.xs }}>
-          <T size={font.caption} tone="text2">
-            {say('Withdrawn: {0}', { 0: split.withdrawn })}
-          </T>
-          <Button
-            size="sm"
-            kind="ghost"
-            title={unfolded ? say('Hide parts') : say('Show parts')}
-            onPress={() => setUnfolded((value) => !value)}
-          />
-        </View>
-      ) : null}
-      {(folded ? [] : split.parts).map((part) => (
-        <View
-          key={part.id}
-          style={
-            single
-              ? { gap: space.xs }
-              : { gap: space.xs, borderRadius: radius.m, backgroundColor: c.raised2, padding: space.s }
-          }
-        >
-          {single ? null : (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-              <T numberOfLines={2} style={{ flex: 1 }}>
-                {part.job}
-              </T>
-              <PartChip part={part} computerId={computerId} />
-            </View>
-          )}
-          <T size={font.caption} tone="text2">
-            {[
-              part.host ? say('{0} on {1}', { 0: part.project.name, 1: part.host }) : part.project.name,
-              part.needs.length ? say('After {0}', { 0: part.needs.map(jobOf).join(', ') }) : '',
-              part.branch ?? '',
-              [part.model, part.effort].filter(Boolean).join(' · '),
-              loginOf(part),
-              part.access ? say(ACCESS_LABELS[part.access]) : '',
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </T>
-          {part.goal ? (
-            <T size={font.caption} tone="text2" numberOfLines={3}>
-              {say('Goal: {0}', { 0: part.goal })}
-            </T>
-          ) : null}
-          {part.error ? <ActionError size={font.caption}>{part.error}</ActionError> : null}
-          {part.match && part.state === 'proposed' ? (
-            <View style={{ gap: space.xs }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-                <CircleAlert size={14} color={c.need} />
-                <T size={font.caption} tone="need" style={{ flex: 1 }}>
-                  {part.match.files.length
-                    ? say('Changes the same files as "{0}":', { 0: part.match.job })
-                    : say('A running thread may already do this: {0}', { 0: part.match.job })}
-                  {part.match.files.length ? (
-                    <T size={font.caption} tone="need" mono>
-                      {` ${part.match.files.join(', ')}`}
-                    </T>
-                  ) : null}
-                </T>
-              </View>
-              {writable ? (
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
-                  <Button
-                    size="sm"
-                    kind="secondary"
-                    title={say('Open')}
-                    onPress={() => openThread(store.resolveChat(computerId, part.match!.taskId))}
-                  />
-                  <Button
-                    size="sm"
-                    kind="secondary"
-                    title={say('Start anyway')}
-                    disabled={busy}
-                    onPress={() => act({ kind: 'start-anyway', partId: part.id })}
-                  />
-                  <Button
-                    size="sm"
-                    title={say('Wait for it')}
-                    disabled={busy}
-                    onPress={() => act({ kind: 'wait-for', partId: part.id })}
-                  />
-                </View>
-              ) : null}
-            </View>
-          ) : null}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
-            {part.pullRequest ? (
-              <Button
-                size="sm"
-                kind="ghost"
-                icon={GitPullRequest}
-                title={pullRequestRowDetail(part.pullRequest, say)}
-                onPress={() => void Linking.openURL(part.pullRequest!.url).catch(showError)}
-              />
-            ) : null}
-            {writable && part.state === 'proposed' ? (
-              <Button size="sm" kind="secondary" title={say('Edit')} disabled={busy} onPress={() => setEditing(part)} />
-            ) : null}
-            {writable && part.state === 'running' ? (
-              <Button
-                size="sm"
-                kind="secondary"
-                title={say('Stop')}
-                disabled={busy}
-                // The only part's Stop stops the whole card.
-                onPress={() => act(single ? { kind: 'stop' } : { kind: 'stop', partId: part.id })}
-              />
-            ) : null}
-            {writable ? <PartStartNow part={part} computerId={computerId} /> : null}
-            {/* A part on another linked host opens from that host. */}
-            {part.taskId && !part.host ? (
-              <Button
-                size="sm"
-                kind="secondary"
-                title={say('Open')}
-                onPress={() => openThread(store.resolveChat(computerId, part.taskId!))}
-              />
-            ) : null}
-            {writable && single && part.state === 'proposed' && !part.match && split.state === 'proposed' ? (
-              <Button
-                size="sm"
-                icon={Play}
-                title={say('Start')}
-                disabled={busy}
-                onPress={() => act({ kind: 'start' })}
-              />
-            ) : null}
-          </View>
-        </View>
-      ))}
-      {(folded ? [] : split.conflicts).map((conflict) => (
-        <View key={conflict.parts.join(':')} style={{ gap: space.xs }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-            <CircleAlert size={14} color={c.bad} />
-            <T size={font.caption} tone="bad" style={{ flex: 1 }}>
-              {say('{0} and {1} conflict in {2}: {3}', {
-                0: jobOf(conflict.parts[0]),
-                1: jobOf(conflict.parts[1]),
-                2: conflict.project,
-                3: conflict.files.join(', '),
-              })}
-            </T>
-          </View>
-          {conflict.choice ? (
+    <TranscriptCard label={single ? single.job : split.request}>
+      <CardHeader
+        icon={<Workflow size={16} color={c.text2} />}
+        title={single ? single.job : split.request}
+        trailing={
+          single && !split.withdrawn ? (
+            <PartChip part={single} computerId={computerId} />
+          ) : (
             <T size={font.caption} tone="text2">
-              {conflict.choice === 'rebase'
-                ? say('{0} rebases on {1}', { 0: jobOf(conflict.parts[1]), 1: jobOf(conflict.parts[0]) })
-                : say('Kept as separate pull requests')}
+              {say(split.withdrawn ? 'Withdrawn' : SPLIT_STATE[split.state])}
             </T>
-          ) : writable ? (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
-              <Button
-                size="sm"
-                kind="secondary"
-                title={say('Rebase on the other')}
-                disabled={busy}
-                onPress={() => act({ kind: 'rebase', parts: conflict.parts })}
-              />
-              <Button
-                size="sm"
-                kind="secondary"
-                title={say('Keep both as separate pull requests')}
-                disabled={busy}
-                onPress={() => act({ kind: 'keep-both', parts: conflict.parts })}
-              />
-            </View>
-          ) : null}
-        </View>
-      ))}
-      {(folded ? [] : split.clean).map((project) => (
-        <View key={project} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-          <CircleCheck size={14} color={c.ok} />
-          <T size={font.caption} tone="text2">
-            {say('Parallel parts in {0} merge without conflicts', { 0: project })}
-          </T>
-        </View>
-      ))}
-      {pulls.length > 1 ? (
-        <View style={{ gap: space.xs }}>
-          <T size={font.caption} tone="text2">
-            {say('Merge in this order')}
-          </T>
-          {pulls.map((part, index) => (
+          )
+        }
+      />
+      <View
+        style={{
+          paddingHorizontal: space.m,
+          paddingLeft: space.m + 16 + space.s,
+          paddingBottom: space.s,
+          gap: space.s,
+        }}
+      >
+        {split.withdrawn ? (
+          <View style={{ gap: space.xs }}>
+            <T size={font.caption} tone="text2">
+              {say('Withdrawn: {0}', { 0: split.withdrawn })}
+            </T>
             <Button
               size="sm"
-              key={part.id}
               kind="ghost"
-              icon={GitPullRequest}
-              title={`${index + 1}. ${part.project.name} #${part.pullRequest!.number}`}
-              onPress={() => void Linking.openURL(part.pullRequest!.url).catch(showError)}
+              title={unfolded ? say('Hide parts') : say('Show parts')}
+              onPress={() => setUnfolded((value) => !value)}
             />
-          ))}
-        </View>
-      ) : null}
-      {writable && !single && split.state === 'proposed' ? (
-        <View style={{ gap: space.xs }}>
-          {unresolved ? (
+          </View>
+        ) : null}
+        {(folded ? [] : split.parts).map((part) => (
+          <View
+            key={part.id}
+            style={
+              single
+                ? { gap: space.xs }
+                : { gap: space.xs, borderRadius: radius.m, backgroundColor: c.raised2, padding: space.s }
+            }
+          >
+            {single ? null : (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+                <T numberOfLines={2} style={{ flex: 1 }}>
+                  {part.job}
+                </T>
+                <PartChip part={part} computerId={computerId} />
+              </View>
+            )}
             <T size={font.caption} tone="text2">
-              {say('Choose Start anyway or Wait for it first.')}
+              {[
+                part.host ? say('{0} on {1}', { 0: part.project.name, 1: part.host }) : part.project.name,
+                part.needs.length ? say('After {0}', { 0: part.needs.map(jobOf).join(', ') }) : '',
+                part.branch ?? '',
+                [part.model, part.effort].filter(Boolean).join(' · '),
+                loginOf(part),
+                part.access ? say(ACCESS_LABELS[part.access]) : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
             </T>
-          ) : null}
+            {part.goal ? (
+              <T size={font.caption} tone="text2" numberOfLines={3}>
+                {say('Goal: {0}', { 0: part.goal })}
+              </T>
+            ) : null}
+            {part.error ? <ActionError size={font.caption}>{part.error}</ActionError> : null}
+            {part.match && part.state === 'proposed' ? (
+              <View style={{ gap: space.xs }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+                  <CircleAlert size={14} color={c.need} />
+                  <T size={font.caption} tone="need" style={{ flex: 1 }}>
+                    {part.match.files.length
+                      ? say('Changes the same files as "{0}":', { 0: part.match.job })
+                      : say('A running thread may already do this: {0}', { 0: part.match.job })}
+                    {part.match.files.length ? (
+                      <T size={font.caption} tone="need" mono>
+                        {` ${part.match.files.join(', ')}`}
+                      </T>
+                    ) : null}
+                  </T>
+                </View>
+                {writable ? (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
+                    <Button
+                      size="sm"
+                      kind="secondary"
+                      title={say('Open')}
+                      onPress={() => openThread(store.resolveChat(computerId, part.match!.taskId))}
+                    />
+                    <Button
+                      size="sm"
+                      kind="secondary"
+                      title={say('Start anyway')}
+                      disabled={busy}
+                      onPress={() => act({ kind: 'start-anyway', partId: part.id })}
+                    />
+                    <Button
+                      size="sm"
+                      title={say('Wait for it')}
+                      disabled={busy}
+                      onPress={() => act({ kind: 'wait-for', partId: part.id })}
+                    />
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
+              {part.pullRequest ? (
+                <Button
+                  size="sm"
+                  kind="ghost"
+                  icon={GitPullRequest}
+                  title={pullRequestRowDetail(part.pullRequest, say)}
+                  onPress={() => void Linking.openURL(part.pullRequest!.url).catch(showError)}
+                />
+              ) : null}
+              {writable && part.state === 'proposed' ? (
+                <Button
+                  size="sm"
+                  kind="secondary"
+                  title={say('Edit')}
+                  disabled={busy}
+                  onPress={() => setEditing(part)}
+                />
+              ) : null}
+              {writable && part.state === 'running' ? (
+                <Button
+                  size="sm"
+                  kind="secondary"
+                  title={say('Stop')}
+                  disabled={busy}
+                  // The only part's Stop stops the whole card.
+                  onPress={() => act(single ? { kind: 'stop' } : { kind: 'stop', partId: part.id })}
+                />
+              ) : null}
+              {writable ? <PartStartNow part={part} computerId={computerId} /> : null}
+              {/* A part on another linked host opens from that host. */}
+              {part.taskId && !part.host ? (
+                <Button
+                  size="sm"
+                  kind="secondary"
+                  title={say('Open')}
+                  onPress={() => openThread(store.resolveChat(computerId, part.taskId!))}
+                />
+              ) : null}
+              {writable && single && part.state === 'proposed' && !part.match && split.state === 'proposed' ? (
+                <Button
+                  size="sm"
+                  icon={Play}
+                  title={say('Start')}
+                  disabled={busy}
+                  onPress={() => act({ kind: 'start' })}
+                />
+              ) : null}
+            </View>
+          </View>
+        ))}
+        {(folded ? [] : split.conflicts).map((conflict) => (
+          <View key={conflict.parts.join(':')} style={{ gap: space.xs }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+              <CircleAlert size={14} color={c.bad} />
+              <T size={font.caption} tone="bad" style={{ flex: 1 }}>
+                {say('{0} and {1} conflict in {2}: {3}', {
+                  0: jobOf(conflict.parts[0]),
+                  1: jobOf(conflict.parts[1]),
+                  2: conflict.project,
+                  3: conflict.files.join(', '),
+                })}
+              </T>
+            </View>
+            {conflict.choice ? (
+              <T size={font.caption} tone="text2">
+                {conflict.choice === 'rebase'
+                  ? say('{0} rebases on {1}', { 0: jobOf(conflict.parts[1]), 1: jobOf(conflict.parts[0]) })
+                  : say('Kept as separate pull requests')}
+              </T>
+            ) : writable ? (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
+                <Button
+                  size="sm"
+                  kind="secondary"
+                  title={say('Rebase on the other')}
+                  disabled={busy}
+                  onPress={() => act({ kind: 'rebase', parts: conflict.parts })}
+                />
+                <Button
+                  size="sm"
+                  kind="secondary"
+                  title={say('Keep both as separate pull requests')}
+                  disabled={busy}
+                  onPress={() => act({ kind: 'keep-both', parts: conflict.parts })}
+                />
+              </View>
+            ) : null}
+          </View>
+        ))}
+        {(folded ? [] : split.clean).map((project) => (
+          <View key={project} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+            <CircleCheck size={14} color={c.ok} />
+            <T size={font.caption} tone="text2">
+              {say('Parallel parts in {0} merge without conflicts', { 0: project })}
+            </T>
+          </View>
+        ))}
+        {pulls.length > 1 ? (
+          <View style={{ gap: space.xs }}>
+            <T size={font.caption} tone="text2">
+              {say('Merge in this order')}
+            </T>
+            {pulls.map((part, index) => (
+              <Button
+                size="sm"
+                key={part.id}
+                kind="ghost"
+                icon={GitPullRequest}
+                title={`${index + 1}. ${part.project.name} #${part.pullRequest!.number}`}
+                onPress={() => void Linking.openURL(part.pullRequest!.url).catch(showError)}
+              />
+            ))}
+          </View>
+        ) : null}
+        {writable && !single && split.state === 'proposed' ? (
+          <View style={{ gap: space.xs }}>
+            {unresolved ? (
+              <T size={font.caption} tone="text2">
+                {say('Choose Start anyway or Wait for it first.')}
+              </T>
+            ) : null}
+            <Button
+              size="sm"
+              title={say('Start all')}
+              disabled={busy || unresolved}
+              onPress={() => act({ kind: 'start' })}
+            />
+          </View>
+        ) : null}
+        {writable && !single && split.state === 'running' && working ? (
           <Button
             size="sm"
-            title={say('Start all')}
-            disabled={busy || unresolved}
-            onPress={() => act({ kind: 'start' })}
+            kind="secondary"
+            title={say('Stop all')}
+            disabled={busy}
+            onPress={() => act({ kind: 'stop' })}
           />
-        </View>
-      ) : null}
-      {writable && !single && split.state === 'running' && working ? (
-        <Button
-          size="sm"
-          kind="secondary"
-          title={say('Stop all')}
-          disabled={busy}
-          onPress={() => act({ kind: 'stop' })}
+        ) : null}
+        <EditSheet
+          part={editing}
+          computerId={computerId}
+          busy={busy}
+          onClose={() => setEditing(null)}
+          onSave={(action) => act(action, () => setEditing(null))}
         />
-      ) : null}
-      <EditSheet
-        part={editing}
-        computerId={computerId}
-        busy={busy}
-        onClose={() => setEditing(null)}
-        onSave={(action) => act(action, () => setEditing(null))}
-      />
-    </Card>
+      </View>
+    </TranscriptCard>
   )
 }
 

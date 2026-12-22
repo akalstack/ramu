@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  limitHolder,
   effectiveAutoResume,
   handoffSummary,
   limitTrayCase,
@@ -89,5 +90,14 @@ describe('limit wait state and policy', () => {
       chars: 900,
       checkpointSeq: null,
     })
+  })
+})
+
+describe('the login a limit wait holds for', () => {
+  it('names the provider, with the login when several are set up, and nothing for a dropped connection', () => {
+    expect(limitHolder({ provider: 'claude-code' }, null)).toBe('Claude')
+    expect(limitHolder({ provider: 'claude-code' }, 'Work')).toBe('Claude · Work')
+    expect(limitHolder({ provider: 'codex', network: true }, 'Work')).toBeNull()
+    expect(limitHolder({}, null)).toBeNull()
   })
 })

@@ -98,6 +98,11 @@ vi.mock('../src/composer/ComposerSuggestions', () => ({
 vi.mock('../src/workspace/workspace', () => ({ useWorkspace: () => ({ task: () => undefined }) }))
 vi.mock('../src/workspace/useOpenFileLink', () => ({ useOpenFileLink: () => () => {} }))
 vi.mock('../src/composer/useViewOnly', () => ({ useViewOnly: () => state.viewOnly }))
+vi.mock('../src/shortcutOverrides', () => ({
+  SEND_AND_NEXT_KEYS: 'mod+shift+enter',
+  formatKeys: (keys: string) => keys,
+  useShortcutOverrides: () => [{}, () => {}],
+}))
 import { Composer } from '../src/composer/Composer'
 
 function RenderComposer(
@@ -415,4 +420,52 @@ it('sends commit SHAs, UUIDs and code without asking', async () => {
   await settled()
   expect(submit).toHaveBeenCalledTimes(1)
   expect(guardOf(RenderComposer(submit, { value }))).toBeUndefined()
+})
+
+it('runs onSendAndNext on Cmd/Ctrl+Shift+Enter and guards credentials on it too', async () => {
+  const submit = vi.fn(async () => {})
+  const sendAndNext = vi.fn(async () => {})
+  const options = {
+    onSendAndNext: sendAndNext,
+    sendAndNextLabel: 'Send and go to next thread that needs you',
+  }
+  const tree = RenderComposer(submit, options)
+  const input = find(tree, (props) => typeof props.onKeyDown === 'function')!
+  const preventDefault = vi.fn()
+  ;(input.onKeyDown as (event: unknown) => void)({
+    key: 'Enter',
+    metaKey: true,
+    shiftKey: true,
+    altKey: false,
+    ctrlKey: false,
+    nativeEvent: { isComposing: false },
+    preventDefault,
+  })
+  await settled()
+  expect(preventDefault).toHaveBeenCalledOnce()
+  expect(sendAndNext).toHaveBeenCalledTimes(1)
+  expect(submit).not.toHaveBeenCalled()
+
+  // Also guards credentials when sending and moving on.
+  sendAndNext.mockClear()
+  const guardedOptions = { ...options, value: 'password=hunter2hunter2' }
+  const guardedTree = RenderComposer(submit, guardedOptions)
+  const guardedInput = find(guardedTree, (props) => typeof props.onKeyDown === 'function')!
+  ;(guardedInput.onKeyDown as (event: unknown) => void)({
+    key: 'Enter',
+    metaKey: true,
+    shiftKey: true,
+    altKey: false,
+    ctrlKey: false,
+    nativeEvent: { isComposing: false },
+    preventDefault: vi.fn(),
+  })
+  await settled()
+  expect(sendAndNext).not.toHaveBeenCalled()
+  const guard = guardOf(RenderComposer(submit, guardedOptions))
+  expect(guard?.kinds).toEqual(['Password'])
+  ;(guard!.onSendAnyway as () => void)()
+  await settled()
+  expect(sendAndNext).toHaveBeenCalledTimes(1)
+  expect(submit).not.toHaveBeenCalled()
 })

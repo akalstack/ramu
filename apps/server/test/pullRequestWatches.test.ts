@@ -46,6 +46,7 @@ let goal: { status: string } | null
 let archived: boolean, paused: boolean, gone: boolean
 let pr: PullRequestInfo
 let enqueue: ReturnType<typeof vi.fn>
+let removeQueued: ReturnType<typeof vi.fn>
 let agents: AgentService
 let threads: PullRequestThread[]
 const comment = (id: string, author: string, trusted = true) => ({
@@ -85,13 +86,27 @@ beforeEach(() => {
     return ws.listTasks()[0]!
   })
   vi.spyOn(ws, 'getBinding').mockReturnValue({ cwd: '/repo' } as ReturnType<Workspace['getBinding']>)
-  enqueue = vi.fn((id: string, text: string, checkout: unknown) => {
-    ws.setAppState('test-queue', [...queued(), { id, text, checkout }])
+  enqueue = vi.fn((id: string, text: string, checkout: unknown, from?: unknown, _update?: boolean, about?: string) => {
+    ws.setAppState('test-queue', [...queued(), { id, messageId: `q-${queued().length}`, text, checkout, from, about }])
+  })
+  removeQueued = vi.fn((_id: string, messageId: string) => {
+    ws.setAppState(
+      'test-queue',
+      (queued() as Array<{ id: string; messageId?: string }>).filter(
+        (entry) => (entry.messageId ?? entry.id) !== messageId,
+      ),
+    )
   })
   agents = {
     list: () => [session],
     get: () => session,
     queuePaused: () => paused,
+    queued: () =>
+      (queued() as Array<{ id: string; messageId?: string }>).map((entry) => ({
+        ...entry,
+        id: entry.messageId ?? entry.id,
+      })),
+    removeQueued,
     enqueueBackground: enqueue,
     wakeBackground: vi.fn(),
     getGoal: () => goal,
@@ -791,6 +806,8 @@ describe('checks turning green', () => {
     await service.pollNow()
     expect(greens()).toHaveLength(1)
     expect(greens()[0]![1]).toContain('Checks passed on PR #7')
+    expect(greens()[0]![4]).toBe(true)
+    expect(greens()[0]![5]).toBe(`green:${pr.url}`)
     await service.pollNow()
     await service.stop()
     service = createService()
@@ -844,6 +861,34 @@ describe('checks turning green', () => {
     session.state = 'stopped'
     await service.pollNow()
     expect(greens()).toHaveLength(0)
+  })
+
+  it('drops a waiting checks-passed notice when the pull request closes or merges', async () => {
+    green('pending')
+    await watch()
+    await service.pollNow()
+    green('success')
+    await service.pollNow()
+    expect(greens()).toHaveLength(1)
+    expect(queued()).toHaveLength(1)
+    pr.state = 'closed'
+    await service.pollNow()
+    expect(removeQueued).toHaveBeenCalledWith('session', 'q-0')
+    expect(queued()).toHaveLength(0)
+  })
+
+  it('drops a waiting legacy checks-passed notice when the pull request merges', async () => {
+    await watch()
+    ws.setAppState('test-queue', [
+      {
+        id: 'legacy-green',
+        text: 'Checks passed on PR #7',
+        from: { kind: 'ramu', title: 'Checks passed on {0}', values: { '0': pr.url } },
+      },
+    ])
+    pr.state = 'merged'
+    await service.pollNow()
+    expect(removeQueued).toHaveBeenCalledWith('session', 'legacy-green')
   })
 
   it('tells the thread once why a held merge did not happen', async () => {
@@ -925,6 +970,24 @@ describe('fixing checks until green', () => {
     // Choosing what Settings says follows Settings again.
     service.setAutomation('/repo', pr.url, 'fixChecks', false)
     expect(ws.getAppState('pull-request-automation', null)).toEqual({})
+  })
+
+  it('reports deliversChecks only for an author watch with fixChecks enabled', async () => {
+    expect(service.deliversChecks('session')).toBe(false)
+    await watch()
+    expect(service.deliversChecks('session')).toBe(true)
+    ws.setAppState('app-preferences', { fixChecksUntilGreen: false })
+    expect(service.deliversChecks('session')).toBe(false)
+    service.setAutomation('/repo', pr.url, 'fixChecks', true)
+    expect(service.deliversChecks('session')).toBe(true)
+    service.setAutomation('/repo', pr.url, 'fixChecks', false)
+    expect(service.deliversChecks('session')).toBe(false)
+    ws.setAppState('app-preferences', { fixChecksUntilGreen: true })
+    expect(service.deliversChecks('session')).toBe(true)
+    // A reviewer's watch never delivers author check fixes.
+    await service.watch('/repo', 'repo', pr.url, null)
+    await service.watch('/repo', 'repo', pr.url, 'session', 'reviewer')
+    expect(service.deliversChecks('session')).toBe(false)
   })
 
   it('keeps fixing checks while review threads are rate limited', async () => {

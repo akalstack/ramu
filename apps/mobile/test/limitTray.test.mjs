@@ -91,6 +91,8 @@ test('a thread at a limit reads Limit reached, with the reset time only when it 
     provider: 'codex',
   })
   assert.equal(limitNoteTitle({ retryAt: NOW, guessed: true }), 'Limit reached · resuming automatically')
+  // The login it waits for goes along, so the tray can say whose reset it is.
+  assert.equal(wait(limited({ provider: 'claude-code', accountId: 'work' })).limit.accountId, 'work')
 })
 
 test('the limit ends when the wait is cleared or the thread moves on', () => {

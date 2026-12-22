@@ -1,6 +1,7 @@
 import { Clapperboard } from '@/icons'
 import { RECORDING_ENDED, type ThreadRecording } from '@ramu/shared/recording'
 import { Attachments } from '../composer/Attachments'
+import { CardBody, CardHeader, CardLine, TranscriptCard } from './TranscriptCard'
 import { t, useLanguage } from '../i18n'
 
 /** A finished recording: its video, how long and smooth it really was, and why it ended when the agent did not end it. */
@@ -15,23 +16,17 @@ export function RecordingCard({ recording }: { recording: ThreadRecording }) {
       ]
     : []
   return (
-    <section
-      className="my-1 grid gap-2 rounded-(--radius-m) bg-fill p-[10px_12px] text-control"
-      aria-label={t('Recording of {0}', { 0: recording.name })}
-    >
-      <header className="flex min-w-0 items-center gap-2">
-        <Clapperboard size={14} className="flex-none text-muted-foreground" aria-hidden="true" />
-        <span className="min-w-0 truncate font-medium text-muted-foreground">
-          {t('Recording of {0}', { 0: recording.name })}
-        </span>
-      </header>
-      {recording.video && <Attachments files={[recording.video]} />}
-      {recording.error && <p className="m-0 text-caption text-bad break-words">{t(recording.error)}</p>}
-      {(facts.length > 0 || ended) && (
-        <p className="m-0 text-caption text-muted-foreground">
-          {[...facts, ended && t(ended)].filter(Boolean).join(' · ')}
-        </p>
-      )}
-    </section>
+    <TranscriptCard label={t('Recording of {0}', { 0: recording.name })}>
+      <CardHeader icon={<Clapperboard />} title={t('Recording of {0}', { 0: recording.name })} muted />
+      <CardBody>
+        <div className="flex min-w-0 flex-col gap-1.5 pl-6">
+          {recording.video && <Attachments files={[recording.video]} />}
+          {recording.error && <p className="m-0 text-caption text-bad break-words">{t(recording.error)}</p>}
+        </div>
+        {(facts.length > 0 || ended) && (
+          <CardLine>{[...facts, ended && t(ended)].filter(Boolean).join(' · ')}</CardLine>
+        )}
+      </CardBody>
+    </TranscriptCard>
   )
 }

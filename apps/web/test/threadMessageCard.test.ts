@@ -33,7 +33,15 @@ vi.mock('../src/i18n', () => ({
     text.replace(/\{(\w+)\}/g, (_all, key) => String(values[key])),
 }))
 vi.mock('../src/workspace/workspace', () => ({
-  useWorkspace: () => ({ tasks: ui.tasks, openTask: vi.fn(), ui: {}, bindings: {}, refreshBindings: vi.fn() }),
+  useWorkspace: () => ({
+    tasks: ui.tasks,
+    projects: [],
+    task: (id: string) => (ui.tasks as Task[]).find((task) => task.id === id),
+    openTask: vi.fn(),
+    ui: {},
+    bindings: {},
+    refreshBindings: vi.fn(),
+  }),
 }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'local', invoke: vi.fn() }) }))
 vi.mock('../src/composer/useHostWriteAccess', () => ({
@@ -96,9 +104,9 @@ beforeEach(() => {
 it('folds a report to its title and branch, one state word and where it stands with its commit', () => {
   const html = render(finished)
   expect(html).toContain('aria-label="Group the sidebar finished"')
-  expect(html).toMatch(/data-report-state="">Finished</)
+  expect(html).toMatch(/data-thread-status="">Finished</)
   expect(html).toContain('>4d7899f<')
-  expect(html).toMatch(/<header.*ramu\/group-the-sidebar.*<\/header>/)
+  expect(html).toMatch(/data-thread-place[^>]*>.*ramu\/group-the-sidebar/)
   expect(html).toMatch(/data-report-delivery="">.*Not pushed/)
   expect(html).toContain('Grouped by project.')
 })
@@ -108,7 +116,7 @@ it('shows no check history, open or folded, even for a report that carries one',
     ui.open = open
     const html = render(withHistory)
     // A finished thread with an early failed run is done, not failed, and lists neither run nor claim.
-    expect(html).toMatch(/data-report-state="">Finished</)
+    expect(html).toMatch(/data-thread-status="">Finished</)
     expect(html).toMatch(/data-report-delivery="">.*Not pushed/)
     expect(html).not.toContain('data-report-checks')
     expect(html).not.toContain('data-report-check-rows')
@@ -126,7 +134,7 @@ it('says every state with the sidebar’s glyph and one state word in the same p
     render({ ...finished, outcome: 'interrupted' }),
     render(finished),
   ]
-  const words = states.map((html) => /<span class="([^"]*)" data-report-state="">([^<]*)</.exec(html))
+  const words = states.map((html) => /<span class="([^"]*)" data-thread-status="">([^<]*)</.exec(html))
   expect(words.map((word) => word?.[2])).toEqual(['Needs you', 'Failed', 'Waiting', 'Finished'])
   // The same word every time; only its tone changes.
   const shape = (classes: string) => classes.replace(/text-(?!caption)\S+/g, '').trim()
@@ -135,7 +143,7 @@ it('says every state with the sidebar’s glyph and one state word in the same p
   expect(states.every((html) => !html.includes('Not pushed yet'))).toBe(true)
   ui.tasks = [sidebar({ status: 'running', executionState: 'running', lifecycle: undefined })]
   // Started again since it reported: the word sets the live state apart from what the report says.
-  expect(render(finished)).toMatch(/data-report-state="">Working again</)
+  expect(render(finished)).toMatch(/data-thread-status="">Working again</)
 })
 
 it('offers Review request for an approval, nothing once the thread no longer waits, and no base commit as its own', () => {
@@ -158,7 +166,7 @@ it('offers Review request for an approval, nothing once the thread no longer wai
     }),
   ]
   const html = render(waiting)
-  expect(html).toMatch(/data-report-state="">Needs you</)
+  expect(html).toMatch(/data-thread-status="">Needs you</)
   expect(html).toContain('data-report-ask="approval"')
   expect(html).toContain('>Review request<')
   expect(html).not.toContain('>Answer<')
@@ -167,7 +175,7 @@ it('offers Review request for an approval, nothing once the thread no longer wai
   // The approval was answered and the thread works again: the card says so and asks nothing.
   ui.tasks = [sidebar({ status: 'running', executionState: 'running', lifecycle: undefined })]
   const working = render(waiting)
-  expect(working).toMatch(/data-report-state="">Working</)
+  expect(working).toMatch(/data-thread-status="">Working</)
   expect(working).not.toContain('data-report-ask')
 })
 
@@ -187,7 +195,7 @@ it('says why it stopped once, as a callout, without an Error: line', () => {
 it('folds a report the chat already answered to its first line, with one Show more', () => {
   const html = render({ ...finished, outcome: 'failed', detail: 'Tests failed. ![Error](/tmp/shots/error.png)' }, true)
   expect(html).toContain('data-thread-report="line"')
-  expect(html).toMatch(/data-report-state="">Failed</)
+  expect(html).toMatch(/data-thread-status="">Failed</)
   expect(html).not.toContain('Tests failed.')
   expect(html).not.toContain('<img')
   expect(html.match(/Show more/g)).toHaveLength(1)
@@ -207,7 +215,7 @@ it('shows a batch as a card per thread', () => {
 it('shows a report from before its facts were recorded with only its title and state', () => {
   ui.tasks = []
   const html = render({ kind: 'thread-report', taskId: 'gone', title: 'Old thread', outcome: 'failed' })
-  expect(html).toMatch(/data-report-state="">Failed</)
+  expect(html).toMatch(/data-thread-status="">Failed</)
   expect(html).not.toContain('title="Open thread"')
   expect(html).not.toContain('data-report-delivery')
   expect(html).not.toContain('Open diff')
@@ -288,6 +296,41 @@ it("offers Don't report back only on a report from a thread that still reports h
   expect(draw('chat')).not.toContain(menu)
   ui.tasks = [sidebar({ followedBy: [{ taskId: 'chat', title: 'Chat' }] })]
   expect(draw('chat')).toContain(menu)
+})
+
+it('names an open pull request once, with the commit on its line, and offers Merge only when it can merge now', () => {
+  const pullRequest = (stage: string, checks: string) =>
+    ({
+      repoId: 'r',
+      number: 251,
+      title: 'Change',
+      url: 'https://github.com/o/r/pull/251',
+      state: 'open',
+      draft: false,
+      stage,
+      checks,
+    }) as never
+  ui.tasks = [sidebar({ pullRequest: pullRequest('checks-pending', 'pending') })]
+  const running = render({ ...finished, delivery: 'pull-request' })
+  expect(running).not.toContain('In a pull request')
+  expect(running).toMatch(/data-report-pull-request="">.*Checks running.*4d7899f/)
+  expect(running).not.toContain('data-report-merge')
+  ui.tasks = [sidebar({ pullRequest: pullRequest('ready', 'success') })]
+  expect(render({ ...finished, delivery: 'pull-request' })).toContain('data-report-merge')
+  expect(running).not.toMatch(/bg-accent|accent-wash|inset_2px/)
+})
+
+it('draws the report as the started card does: a heading line, then the shared row with status, time and menu in order', () => {
+  ui.tasks = [sidebar({ projectId: 'p1' })]
+  const html = render(finished)
+  expect(html).toMatch(/Thread finished.*data-thread-row/)
+  expect(html).toMatch(/data-thread-status="">Finished<.*<time/)
+  // Delivery is said once and the branch stays in the place line while the work is not delivered.
+  expect(html.match(/data-report-delivery/g)).toHaveLength(1)
+  expect(html).toMatch(/data-thread-place[^>]*>.*ramu\/group-the-sidebar/)
+  const landed = render({ ...finished, delivery: 'landed', landed: 'origin/main', pushed: true })
+  expect(landed).toContain('Merged into main')
+  expect(landed).not.toMatch(/data-thread-place[^>]*>.*ramu\/group-the-sidebar/)
 })
 
 it('keeps one neutral card surface across report states, with no coloured edge', () => {

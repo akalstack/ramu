@@ -907,7 +907,7 @@ export function PullRequestsPage() {
                 />
               </div>
               {load.state === 'first-load' && <LoadingLine />}
-              {groups.map((entry) => {
+              {groups.map((entry, index) => {
                 if (entry.kind === 'all') {
                   return (
                     <div key={entry.key} className="flex flex-col pt-2">
@@ -920,7 +920,7 @@ export function PullRequestsPage() {
                 const isOpen = !collapsed.has(entry.key)
                 const sectionId = `pr-group-${entry.key}`
                 return (
-                  <section key={entry.key} aria-label={label} className="flex flex-col">
+                  <section key={entry.key} aria-label={label} className={cn('flex flex-col', index > 0 && 'pt-3')}>
                     <SectionHead
                       title={label}
                       icon={Icon}

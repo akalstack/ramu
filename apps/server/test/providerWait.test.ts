@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { RETRY_ON_CHOICE } from '@ramu/shared/chat/settingsChanges'
+import { RESUME_ON_CHOICE, WAIT_ON_CHOICE } from '@ramu/shared/chat/settingsChanges'
 import {
   DEFAULT_AGENT_SETTINGS,
   DEFAULT_APP_PREFERENCES,
@@ -31,6 +31,8 @@ interface Script {
   throws: string | null
   /** A turn that never ends, as one cut off by a restart. */
   hang: boolean
+  /** Only this provider is at its limit. */
+  limitOn?: AgentProvider
 }
 interface Started {
   provider: AgentProvider
@@ -84,7 +86,7 @@ const factory: AgentRunnerFactory = (_scope, settings, emit) => {
     if (script.throws) throw new Error(script.throws)
     emit({ kind: 'init', providerSessionId: `native-${starts.length}`, model: 'fake', cwd })
     emit({ kind: 'state', state: 'running' })
-    if (script.limit) {
+    if (script.limit || script.limitOn === settings.provider) {
       emit({ kind: 'result', text: "You've hit your usage limit.", isError: true, costUsd: null }, true)
       return
     }
@@ -557,6 +559,49 @@ describe('auto-resume policy', () => {
   })
 })
 
+const opencode: ProviderCatalog = {
+  provider: 'opencode',
+  models: [{ provider: 'opencode', id: 'oc', name: 'OC', efforts: ['low'], defaultEffort: 'low', isDefault: true }],
+}
+const limitedReading: UsageReading = {
+  provider: 'codex',
+  window: 'five_hour',
+  usedPercent: 100,
+  status: 'limited',
+  updatedAt: Date.now(),
+}
+
+describe('a model or login the person picks', () => {
+  it('turns automatic fallback off for the thread, and leaves an idle thread idle until the next send', async () => {
+    const svc = make()
+    vi.mocked(svc.catalog).mockResolvedValue([...catalog, opencode])
+    const s = svc.start('t', scopeOf(cwd), 'task', { ...stay, autoFallback: true })
+    await until(() => svc.get(s.id).state === 'idle' && starts.length === 1)
+    await svc.configure(s.id, { ...stay, provider: 'opencode', model: 'oc', effort: 'low', autoFallback: true })
+    await sleep(50)
+    expect(starts).toHaveLength(1)
+    expect(svc.get(s.id).settings).toMatchObject({ provider: 'opencode', autoFallback: false })
+    // A change of effort or access alone is not a new choice of model, and fallback can be turned back on.
+    await svc.configure(s.id, { ...svc.get(s.id).settings, autoFallback: true })
+    expect(svc.get(s.id).settings.autoFallback).toBe(true)
+  })
+
+  it('is never left for a fallback model: a limit on it waits for its reset', async () => {
+    const svc = make({ autoResume: false })
+    vi.mocked(svc.catalog).mockResolvedValue([catalog[1]!, opencode])
+    const s = svc.start('t', scopeOf(cwd), 'task', { ...stay, provider: 'opencode', model: 'oc', autoFallback: true })
+    await until(() => svc.get(s.id).state === 'idle' && starts.length === 1)
+    await svc.configure(s.id, { ...stay, autoFallback: true })
+    script.limitOn = 'codex'
+    await svc.send(s.id, 'next')
+    await until(() => !!waitOf(svc, s.id))
+    await sleep(50)
+    expect(waitOf(svc, s.id)).toMatchObject({ provider: 'codex' })
+    expect(svc.get(s.id).provider).toBe('codex')
+    expect(starts.map((start) => start.provider)).toEqual(['opencode', 'codex'])
+  })
+})
+
 describe('a model or login changed on a thread held at a limit', () => {
   it('tries the unfinished request on the new choice at once, and says so', async () => {
     script.limit = true
@@ -569,7 +614,60 @@ describe('a model or login changed on a thread held at a limit', () => {
     await until(() => starts.length > before && svc.get(s.id).state === 'idle')
     expect(waitOf(svc, s.id)).toBeNull()
     expect(svc.get(s.id).settings.model).toBe('codex-test')
-    expect(svc.events(s.id).findLast((e) => e.kind === 'settings')).toMatchObject({ reason: RETRY_ON_CHOICE })
+    expect(svc.events(s.id).findLast((e) => e.kind === 'settings')).toMatchObject({ reason: RESUME_ON_CHOICE })
+  })
+
+  it('waits for the chosen login when it is at its own limit, and resumes there, never elsewhere', async () => {
+    script.limit = true
+    const svc = make({ autoResume: true })
+    vi.mocked(svc.catalog).mockResolvedValue([...catalog, opencode])
+    const resetsAt = Date.now() + 2 * 3_600_000
+    svc.usage = {
+      list: () => [{ ...limitedReading, provider: 'opencode', resetsAt }],
+      update: () => {},
+    }
+    const s = svc.start('t', scopeOf(cwd), 'task', stay)
+    await until(() => !!waitOf(svc, s.id))
+    const before = starts.length
+    await svc.configure(s.id, { ...stay, provider: 'opencode', model: 'oc', effort: 'low', autoFallback: true })
+    await sleep(50)
+    // Trying it would only meet its limit again: the thread waits for that one's reset instead.
+    expect(starts.length).toBe(before)
+    expect(waitOf(svc, s.id)).toMatchObject({ provider: 'opencode', retryAt: resetsAt + 1000, guessed: false })
+    expect(svc.events(s.id).findLast((e) => e.kind === 'settings')).toMatchObject({ reason: WAIT_ON_CHOICE })
+    expect(svc.get(s.id).settings).toMatchObject({ provider: 'opencode', autoFallback: false })
+    script.limit = false
+    expire(svc, s.id)
+    await until(() => !waitOf(svc, s.id) && starts.length > before && svc.get(s.id).state === 'idle')
+    expect(starts.slice(before).map((start) => start.provider)).toEqual(['opencode'])
+  })
+
+  it('keeps the choice for every later turn: a limit there waits for it instead of falling back', async () => {
+    script.limit = true
+    const svc = make({ autoResume: true })
+    vi.mocked(svc.catalog).mockResolvedValue([...catalog, opencode])
+    const s = svc.start('t', scopeOf(cwd), 'task', { ...stay, provider: 'opencode', model: 'oc' })
+    await until(() => !!waitOf(svc, s.id))
+    await svc.configure(s.id, { ...stay, autoFallback: true })
+    // The resumed turn meets a limit on the chosen model too.
+    await until(() => starts.filter((start) => start.provider === 'codex').length === 1 && !!waitOf(svc, s.id))
+    await sleep(50)
+    expect(waitOf(svc, s.id)).toMatchObject({ provider: 'codex' })
+    expect(svc.get(s.id).settings).toMatchObject({ provider: 'codex', autoFallback: false })
+    expect(starts.map((start) => start.provider)).not.toContain('claude-code')
+    expect(starts.filter((start) => start.provider === 'opencode')).toHaveLength(1)
+  })
+
+  it('applies a change on an idle thread without trying anything', async () => {
+    const svc = make({ autoResume: false })
+    const s = svc.start('t', scopeOf(cwd), 'task', stay)
+    await until(() => svc.get(s.id).state === 'idle')
+    const before = starts.length
+    await svc.configure(s.id, { ...stay, model: 'codex-test' })
+    await sleep(50)
+    expect(starts.length).toBe(before)
+    expect(svc.get(s.id).settings.model).toBe('codex-test')
+    expect(svc.events(s.id).findLast((e) => e.kind === 'settings')).not.toMatchObject({ reason: RESUME_ON_CHOICE })
   })
 
   it('keeps waiting when only the effort changes, which meets the same limit', async () => {

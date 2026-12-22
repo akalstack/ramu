@@ -370,6 +370,8 @@ export type TranscriptItem = (
         retryAt: number
         guessed: boolean
         provider?: import('@ramu/shared/types').AgentProvider
+        /** The login it waits for. */
+        accountId?: string
         /** Held by a dropped connection, not a limit; it is tried again by itself. */
         network?: true
       }
