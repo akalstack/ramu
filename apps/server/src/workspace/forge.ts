@@ -304,8 +304,8 @@ export const withdrawReview = async (cwd: string, url: string) =>
   changing(cwd, (await adapterFor(cwd)).withdrawReview(cwd, url))
 export const updatePullRequest = async (cwd: string, url: string, update: PullRequestUpdate) =>
   changing(cwd, (await adapterFor(cwd)).updatePullRequest(cwd, url, update))
-export const rerunChecks = async (cwd: string, url: string) =>
-  changing(cwd, (await adapterFor(cwd)).rerunChecks(cwd, url))
+export const rerunChecks = async (cwd: string, url: string, only?: string[]) =>
+  changing(cwd, (await adapterFor(cwd)).rerunChecks(cwd, url, only))
 /** The service a checkout's remote is on, so callers can word things for it. */
 export const serviceOf = async (cwd: string) => (await adapterFor(cwd)).id
 export const listIssues = async (cwd: string, search: string) => (await adapterFor(cwd)).listIssues(cwd, search)

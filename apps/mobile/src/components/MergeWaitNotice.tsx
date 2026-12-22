@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { View } from 'react-native'
-import type { MergeWait } from '@ramu/shared/types'
+import type { ChecksRerun, MergeWait } from '@ramu/shared/types'
 import { font, space } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
@@ -38,6 +38,25 @@ export function useMergeWait(computerId: string, taskId: string, repoId: string,
         method,
         deleteBranch,
       })
+      read()
+    },
+  }
+}
+
+/** Failed checks the host re-runs once their run ends, or why it stopped. A host from before this keeps none. */
+export function useChecksRerun(computerId: string, taskId: string, repoId: string, url: string) {
+  const { invoke } = useStore()
+  const [rerun, setRerun] = useState<ChecksRerun | null>(null)
+  const read = useCallback(() => {
+    if (!computerId || !taskId) return
+    void invoke(computerId, 'forge.checksRerun', taskId, repoId, url).then(setRerun, () => {})
+  }, [invoke, computerId, taskId, repoId, url])
+  useEffect(read, [read])
+  useHostChanges(computerId, ['workspace:changed'], read)
+  return {
+    rerun,
+    cancel: async () => {
+      await invoke(computerId, 'forge.cancelChecksRerun', taskId, repoId, url)
       read()
     },
   }

@@ -16573,6 +16573,7 @@ test('phone pull request screen exposes a one-tap Finish review shortcut from Ov
     '../../../runtime/viewedFiles': { useViewedFiles: () => ({ viewedMarks: new Set(), markViewed: () => {} }) },
     '../../../components/MergeWaitNotice': {
       useMergeWait: () => ({ holds: false, wait: null }),
+      useChecksRerun: () => ({ rerun: null }),
       MergeWaitNotice: 'MergeWaitNotice',
     },
     '@ramu/shared/review/viewed': { viewedKey: (file) => file.path },
@@ -17660,4 +17661,125 @@ test('a chat at its limit moves in one press, with the held threads that are tic
   assert.equal(moved.length, 2, 'a change of effort alone moves nothing')
   outer.dispose()
   inner.dispose()
+})
+
+const rerunOf = (part) => ({ id: 'r', url: '', state: 'done', note: { text: '' }, ...part })
+
+test('phone pull request card says what came of a re-run, and offers Try again only where it can help', async () => {
+  const writeText = await import('../../../packages/shared/src/pullRequestWriteText.ts')
+  const calls = []
+  const opened = []
+  const show = async (item) => {
+    const hooks = hookHarness()
+    const card = {
+      id: 'c',
+      url: 'https://github.com/o/r/pull/7',
+      number: 7,
+      title: 'Fix',
+      service: 'github',
+      items: [{ id: 'i', write: { kind: 'rerun-checks' }, decision: false, state: 'posted', at: 1, ...item }],
+    }
+    const { PullRequestWritesCard } = load('components/PullRequestWritesCard.tsx', 'ios', {
+      react: hooks.react,
+      '@ramu/shared/pullRequests': { FORGE_NAMES: { github: 'GitHub' } },
+      '@ramu/shared/pullRequestWriteText': writeText,
+      '@ramu/shared/checksRerun': realSharedModule('checksRerun'),
+      '../runtime/feedback': { openLink: async (url) => opened.push(url) },
+      '../runtime/store': {
+        useStore: () => store,
+      },
+      './Markdown': { Markdown: 'Markdown' },
+      './Screen': { ActionError: 'ActionError' },
+      './TranscriptRow': components,
+      './ui': components,
+    })
+    const store = {
+      invoke: async (_host, method, ...args) => {
+        calls.push([method, ...args])
+        return card
+      },
+      subscribe: () => () => {},
+    }
+    const render = () => hooks.render(() => PullRequestWritesCard({ computerId: 'a', cardId: 'c' }))
+    render()
+    await new Promise((resolve) => setImmediate(resolve))
+    const tree = render()
+    const row = nodes(tree).find((node) => typeof node.type === 'function' && node.props.item)
+    const line = row.type(row.props)
+    const { state, below, actions, children } = line.props
+    const inside = [below, actions, children].flatMap(nodes)
+    hooks.dispose()
+    return {
+      text: JSON.stringify([state.text, inside.map((node) => node.props.children)]),
+      tone: state.tone,
+      error: inside.some((node) => node.type === 'ActionError'),
+      actions: inside.filter((node) => node.type === 'RowAction').map((node) => node.props),
+    }
+  }
+  // Open, the way to the pull request itself, is on every row.
+  const labels = (row) => row.actions.map((action) => action.label).filter((label) => label !== 'Open')
+
+  const running = await show({ rerun: rerunOf({ note: { text: 'Checks are already running again.' } }) })
+  assert.match(running.text, /Checks are already running again\./)
+  assert.deepEqual([labels(running), running.error], [[], false])
+
+  const waiting = await show({ rerun: rerunOf({ state: 'waiting', note: { text: 'Re-runs when it finishes.' } }) })
+  assert.match(waiting.text, /Waiting for checks/)
+  assert.deepEqual(labels(waiting), ['Cancel re-run'])
+  waiting.actions[0].onPress()
+  assert.equal(JSON.stringify(calls.at(-1)), JSON.stringify(['forge.dismissWrites', 'c', ['i']]))
+
+  const elsewhere = await show({
+    state: 'failed',
+    error: 'x',
+    retry: false,
+    rerun: rerunOf({ state: 'failed', checks: [{ name: 'Vercel', url: 'https://vercel.com/1' }] }),
+  })
+  assert.deepEqual(labels(elsewhere), ['Open Vercel', 'Dismiss'])
+  assert.deepEqual([elsewhere.error, elsewhere.tone], [false, 'muted'])
+  elsewhere.actions[0].onPress()
+  assert.deepEqual(opened, ['https://vercel.com/1'])
+
+  const refused = await show({
+    state: 'failed',
+    error: 'x',
+    rerun: rerunOf({ state: 'failed', note: { text: '502' } }),
+  })
+  assert.deepEqual([labels(refused), refused.error], [['Dismiss', 'Try again'], true])
+
+  // A host from before this sends no re-run, only the state and the error.
+  const older = await show({ state: 'failed', error: 'No run failed' })
+  assert.match(older.text, /No run failed/)
+  assert.deepEqual(labels(older), ['Dismiss', 'Try again'])
+})
+
+test('phone pull request page reads and cancels a re-run that waits, and shows none on an older host', async () => {
+  for (const older of [false, true]) {
+    const hooks = hookHarness()
+    const calls = []
+    const waiting = rerunOf({ state: 'waiting' })
+    const store = {
+      invoke: async (_host, method) => {
+        calls.push(method)
+        if (older) throw new Error(`Unknown method ${method}`)
+        return method === 'forge.checksRerun' ? waiting : undefined
+      },
+    }
+    const { useChecksRerun } = load('components/MergeWaitNotice.tsx', 'ios', {
+      react: hooks.react,
+      '../runtime/store': { useStore: () => store },
+      './Screen': { ActionError: 'ActionError' },
+      './ui': components,
+    })
+    const read = () => hooks.render(() => useChecksRerun('a', 't', 'r', 'u'))
+    assert.equal(read().rerun, null)
+    await new Promise((resolve) => setImmediate(resolve))
+    const now = read()
+    assert.equal(now.rerun, older ? null : waiting)
+    if (!older) {
+      await now.cancel()
+      assert.ok(calls.includes('forge.cancelChecksRerun'))
+    }
+    hooks.dispose()
+  }
 })

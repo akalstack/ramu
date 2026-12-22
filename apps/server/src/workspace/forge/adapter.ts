@@ -1,3 +1,4 @@
+import { mapBounded } from '@ramu/shared/mapBounded'
 import type {
   PullRequestTimelineEvent,
   PullRequestFile,
@@ -188,8 +189,11 @@ export interface ForgeAdapter {
    * Absent where the service has no such search, so its pickers filter what they listed.
    */
   searchPeople?(cwd: string, url: string | null, query: string): Promise<PullRequestPerson[]>
-  /** Runs the failed checks of the head commit again; returns how many runs were started. */
-  rerunChecks(cwd: string, url: string): Promise<number>
+  /**
+   * Runs the failed checks of the head commit again, each run on its own so one refusal does not hide the others.
+   * `only` limits it to runs a report's `later` named.
+   */
+  rerunChecks(cwd: string, url: string, only?: string[]): Promise<RerunReport>
   /** Open issues matching `search`, newest change first, up to `ISSUE_CHOICES`. */
   listIssues(cwd: string, search: string): Promise<IssueChoices>
   issueDetails(cwd: string, number: number): Promise<{ title: string; url: string; prompt: string }>
@@ -223,6 +227,34 @@ export function opening(text: unknown): string | undefined {
     ?.trim()
   if (!line) return undefined
   return line.length > TEXT_LIMIT ? `${line.slice(0, TEXT_LIMIT - 1)}…` : line
+}
+
+/** What asking a service to run failed checks again did. */
+export interface RerunReport {
+  restarted: number
+  /** Runs with a failed job that are still going, which the service only takes again once they end. */
+  later: string[]
+  /** Runs going with nothing failed in them, such as ones already restarted. */
+  running: number
+  /** Why the service refused the rest. */
+  refused: unknown[]
+}
+
+/** Starts each run again on its own, keeping count of the ones the service refused. */
+export async function restartEach<T>(
+  runs: readonly T[],
+  restart: (run: T) => Promise<unknown>,
+): Promise<Pick<RerunReport, 'restarted' | 'refused'>> {
+  const results = await mapBounded(runs, 4, async (run) => {
+    try {
+      await restart(run)
+      return null
+    } catch (error) {
+      return { error }
+    }
+  })
+  const refused = results.flatMap((result) => (result ? [result.error] : []))
+  return { restarted: runs.length - refused.length, refused }
 }
 
 const adapters = new Map<ForgeProviderId, ForgeAdapter>()

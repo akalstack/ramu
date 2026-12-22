@@ -4,6 +4,7 @@ import { View } from 'react-native'
 import { GitPullRequest } from '../icons'
 import type { PullRequestWriteCard, PullRequestWriteItem } from '@ramu/shared/types'
 import { FORGE_NAMES } from '@ramu/shared/pullRequests'
+import { checksRerunLabel } from '@ramu/shared/checksRerun'
 import {
   editableWrite,
   pullRequestWriteBody,
@@ -26,6 +27,8 @@ const STATE_LABEL = {
   dismissed: 'Dismissed',
   undone: 'Undone',
 } as const
+
+const RERUN_TONE = { ok: 'good', bad: 'bad', muted: 'muted' } as const
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -204,13 +207,21 @@ function WriteRow({
   const open = item.state === 'waiting' || item.state === 'failed'
   const lineComments = item.write.kind === 'review' ? item.write.comments : []
   const merge = item.merge
-  const held = merge?.state === 'waiting'
+  const merging = merge?.state === 'waiting'
+  const rerun = item.rerun
+  const rerunLabel = rerun && item.state !== 'dismissed' ? checksRerunLabel(rerun) : null
+  const rerunWaits = item.state === 'posted' && rerun?.state === 'waiting'
+  const rerunNote = rerun && say(rerun.note.text, rerun.note.values)
+  // Ramu acts on it once the checks get there.
+  const held = merging || rerunWaits
   const words = say(title.text, title.values)
   const mergeNote = merge && say(merge.note.text, merge.note.values)
-  const problem = item.error ? (mergeNote ?? say(item.error)) : ''
+  // Checks that belong to another service are no failure: their row says where to re-run them, quietly.
+  const problem = item.error && rerunLabel?.tone !== 'muted' ? (mergeNote ?? rerunNote ?? say(item.error)) : ''
   const editor = editing && open && body !== null
-  const state =
-    item.state === 'waiting' && item.decision
+  const state = rerunLabel
+    ? say(rerunLabel.text)
+    : item.state === 'waiting' && item.decision
       ? say('Needs your decision')
       : held
         ? say('Waiting for checks')
@@ -235,8 +246,9 @@ function WriteRow({
         : { icon: <GitPullRequest size={14} color={c.text2} /> })}
       state={{
         text: state,
-        tone:
-          item.state === 'failed'
+        tone: rerunLabel
+          ? RERUN_TONE[rerunLabel.tone]
+          : item.state === 'failed'
             ? 'bad'
             : item.state === 'waiting'
               ? 'warn'
@@ -263,14 +275,35 @@ function WriteRow({
             {editor ? (
               <TextField value={body} onChangeText={onText} multiline accessibilityLabel={say('Text to post')} />
             ) : null}
-            {held ? (
+            {rerunNote && !problem ? (
+              <RowText>
+                {rerunNote}
+                {rerunWaits ? ` ${say('Keep this computer on until then.')}` : ''}
+              </RowText>
+            ) : null}
+            {merging ? (
               <RowText>
                 {mergeNote} {say('Ramu merges when the checks pass')}.
               </RowText>
             ) : null}
             {problem ? <ActionError size={font.caption}>{problem}</ActionError> : null}
             <RowActions>
-              {held ? <RowAction label={say('Cancel merge')} busy={busy} onPress={onDismiss} /> : null}
+              {held ? (
+                <RowAction
+                  label={rerunWaits ? say('Cancel re-run') : say('Cancel merge')}
+                  busy={busy}
+                  onPress={onDismiss}
+                />
+              ) : null}
+              {rerun?.checks?.map(({ name, url }) =>
+                url ? (
+                  <RowAction
+                    key={`${name} ${url}`}
+                    label={say('Open {0}', { '0': name })}
+                    onPress={() => void openLink(url)}
+                  />
+                ) : null,
+              )}
               {open ? <RowAction label={say('Dismiss')} busy={busy} onPress={onDismiss} /> : null}
               {open && editableWrite(item) && !editing ? (
                 <RowAction label={say('Edit')} busy={busy} onPress={onEdit} />
@@ -288,6 +321,8 @@ function WriteRow({
           </View>
         ) : problem ? (
           <ActionError size={font.caption}>{problem}</ActionError>
+        ) : rerunNote ? (
+          <RowText>{rerunNote}</RowText>
         ) : undefined
       }
     >

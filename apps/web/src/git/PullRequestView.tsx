@@ -80,7 +80,7 @@ import { pullRequestNextStep, pullRequestStatusOf, type PullRequestNextStep } fr
 import { StateBadge } from './PullRequestIcon'
 import { CommentAvatar } from './CommentAvatar'
 import { MergeBlock, useMergeForm } from './PullRequestMerge'
-import { MergeWaitNotice, useMergeWait } from './PullRequestMergeWait'
+import { MergeWaitNotice, useChecksRerun, useMergeWait } from './PullRequestMergeWait'
 import { ReviewDraftsCard } from './ReviewDraftsCard'
 import { openPullRequestThread } from './pullRequestThreads'
 import { ReviewThread } from './ReviewThread'
@@ -397,6 +397,7 @@ export function PullRequestView({
     )
 
   const held = useMergeWait(taskId, view.repoId, view.url)
+  const { rerun, cancel: cancelRerun } = useChecksRerun(taskId, view.repoId, view.url)
   const mergeOffer = pr ? pullRequestMergeOffer(pr, held.holds || supportsPullRequest(service, 'auto-merge')) : 'none'
   const thread = linked.at(-1)
   const mergeForm = useMergeForm({
@@ -540,7 +541,8 @@ export function PullRequestView({
                     (pr.mergeable === 'conflicts' && !!outside)
                       ? undefined
                       : () => void updateBranch(),
-                  onRerun: () => void write('rerun-checks', { kind: 'rerun-checks' }),
+                  onRerun:
+                    rerun?.state === 'waiting' ? undefined : () => void write('rerun-checks', { kind: 'rerun-checks' }),
                   onWithdraw: () => void write('withdraw-review', { kind: 'withdraw-review' }),
                   onDraft: () => void act({ kind: 'draft' }),
                   onRevert: outside ? undefined : () => void revert(),
@@ -775,6 +777,8 @@ export function PullRequestView({
                   ? () => void write('rerun-checks', { kind: 'rerun-checks' })
                   : undefined
               }
+              rerun={rerun}
+              onCancelRerun={() => void cancelRerun().catch((e: unknown) => setError(errorText(e)))}
               onViewChecks={() =>
                 void ramu.invoke('app.openExternal', service === 'github' ? `${pr.url}/checks` : pr.url).catch(() => {})
               }

@@ -12154,6 +12154,29 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Keep this computer on until then.': 'Biarkan komputer ini menyala sampai saat itu.',
   'Not merged': 'Belum di-merge',
   'Cancel merge': 'Batalkan merge',
+  'Cancel re-run': 'Batalkan jalankan ulang',
+  'Not re-run': 'Tidak dijalankan ulang',
+  'Re-runs when the current run finishes.': 'Dijalankan ulang setelah proses yang berjalan selesai.',
+  'The failed checks are running again.': 'Pemeriksaan yang gagal sedang berjalan lagi.',
+  'Checks are already running again.': 'Pemeriksaan sudah berjalan lagi.',
+  'No check is failing any more, so nothing was re-run.':
+    'Tidak ada lagi pemeriksaan yang gagal, jadi tidak ada yang dijalankan ulang.',
+  'No checks failed on the latest commit.': 'Tidak ada pemeriksaan yang gagal pada commit terbaru.',
+  'That run left nothing to re-run.': 'Tidak ada yang perlu dijalankan ulang dari proses itu.',
+  'Stopped waiting. Nothing was re-run.': 'Berhenti menunggu. Tidak ada yang dijalankan ulang.',
+  'The pull request is no longer open, so nothing was re-run.':
+    'Pull request sudah tidak terbuka, jadi tidak ada yang dijalankan ulang.',
+  'New commits arrived, so the older checks were not re-run.':
+    'Ada commit baru, jadi pemeriksaan yang lama tidak dijalankan ulang.',
+  'These checks come from another service. Re-run them there: {0}.':
+    'Pemeriksaan ini berasal dari layanan lain. Jalankan ulang di sana: {0}.',
+  'These checks can only be re-run on their own page: {0}.':
+    'Pemeriksaan ini hanya bisa dijalankan ulang di halamannya sendiri: {0}.',
+  '{0} of {1} runs restarted. The service refused the rest: {2}':
+    '{0} dari {1} proses dijalankan ulang. Layanan menolak sisanya: {2}',
+  'The checks could not be read. Try again in a moment.': 'Pemeriksaan tidak bisa dibaca. Coba lagi sebentar lagi.',
+  'This thread’s checkout is gone. Re-run the checks from the pull request’s page.':
+    'Checkout utas ini sudah tidak ada. Jalankan ulang pemeriksaan dari halaman pull request.',
   'Waiting for checks': 'Menunggu pemeriksaan',
   'It needs your approval': 'Butuh persetujuanmu',
   'It has a question for you': 'Ada pertanyaan untukmu',

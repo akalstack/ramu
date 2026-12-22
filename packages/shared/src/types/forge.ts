@@ -420,6 +420,19 @@ export interface MergeWait {
   retry?: boolean
 }
 
+/** Failed checks someone asked to run again: restarted, waiting for their run to end, or why not. */
+export interface ChecksRerun {
+  id: string
+  url: string
+  /** `waiting`: a failed run is still going, and Ramu restarts it once it ends. */
+  state: 'waiting' | 'done' | 'failed' | 'cancelled'
+  note: MergeWaitNote
+  /** False when asking again cannot change the answer. */
+  retry?: boolean
+  /** Failed checks that cannot be re-run from Ramu, with the page where they can. */
+  checks?: { name: string; url: string | null }[]
+}
+
 export type PullRequestAction =
   /** `head`: merge only if this is still the newest commit, where the service can check it. */
   | { kind: 'merge'; method: MergeMethod; deleteBranch: boolean; head?: string }
@@ -845,6 +858,8 @@ export interface PullRequestWriteItem {
   retry?: boolean
   /** Where Ramu holds this item's merge until the checks pass. */
   merge?: MergeWait
+  /** What came of re-running failed checks, once asked. */
+  rerun?: ChecksRerun
   at: number
 }
 

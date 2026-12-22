@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { GitPullRequest, Undo2 } from '@/icons'
 import type { PullRequestWriteCard, PullRequestWriteItem } from '@ramu/shared/types'
 import { FORGE_NAMES } from '@ramu/shared/pullRequests'
+import { checksRerunLabel } from '@ramu/shared/checksRerun'
 import {
   editableWrite,
   pullRequestWriteBody,
@@ -27,6 +28,8 @@ const STATE_LABEL = {
   dismissed: () => t('Dismissed'),
   undone: () => t('Undone'),
 }
+
+const RERUN_TONE = { ok: 'good', bad: 'bad', muted: 'muted' } as const
 
 /**
  * The pull request writes an agent asked for in one turn: exactly what goes out, the account it posts as, and Post,
@@ -198,27 +201,41 @@ function WriteRow({
   const open = item.state === 'waiting' || item.state === 'failed'
   const lineComments = item.write.kind === 'review' ? item.write.comments : []
   const merge = item.merge
-  const held = merge?.state === 'waiting'
+  const merging = merge?.state === 'waiting'
+  const rerun = item.rerun
+  const rerunLabel = rerun && item.state !== 'dismissed' ? checksRerunLabel(rerun) : null
+  const rerunWaits = item.state === 'posted' && rerun?.state === 'waiting'
+  const rerunNote = rerun && t(rerun.note.text, rerun.note.values)
+  // Ramu acts on it once the checks get there.
+  const held = merging || rerunWaits
   const editor = editing && open && body !== null
   const mergeNote = merge && t(merge.note.text, merge.note.values)
-  const heldNote = held ? `${mergeNote} ${t('Ramu merges when the checks pass')}.` : ''
-  const problem = item.error ? (mergeNote ?? t(item.error)) : ''
+  const heldNote = merging
+    ? `${mergeNote} ${t('Ramu merges when the checks pass')}.`
+    : rerunWaits
+      ? `${rerunNote} ${t('Keep this computer on until then.')}`
+      : ''
+  // Checks that belong to another service are no failure: their row says where to re-run them, quietly.
+  const problem = item.error && rerunLabel?.tone !== 'muted' ? (mergeNote ?? rerunNote ?? t(item.error)) : ''
+  const settledNote = !problem && !held && rerunNote
   return (
     <TranscriptRow
       label={words}
       role={problem ? 'alert' : 'group'}
       {...(item.state === 'waiting' ? { glyph: 'needs-you' as const } : { icon: <GitPullRequest /> })}
       state={{
-        text:
-          item.state === 'waiting' && item.decision
+        text: rerunLabel
+          ? t(rerunLabel.text)
+          : item.state === 'waiting' && item.decision
             ? t('Needs your decision')
             : held
               ? t('Waiting for checks')
               : merge?.state === 'merged'
                 ? t('Merged')
                 : STATE_LABEL[item.state](),
-        tone:
-          item.state === 'failed'
+        tone: rerunLabel
+          ? RERUN_TONE[rerunLabel.tone]
+          : item.state === 'failed'
             ? 'bad'
             : item.state === 'waiting'
               ? 'warn'
@@ -253,7 +270,7 @@ function WriteRow({
           )}
           {held && (
             <Button variant="ghost" size="xs" disabled={busy} onClick={onDismiss}>
-              {t('Cancel merge')}
+              {rerunWaits ? t('Cancel re-run') : t('Cancel merge')}
             </Button>
           )}
           {item.state === 'posted' && item.undoable && (
@@ -265,8 +282,27 @@ function WriteRow({
         </>
       }
       below={
-        (problem || editor) && (
+        (problem || editor || settledNote) && (
           <>
+            {settledNote && (
+              <p className="m-0 pb-1 text-caption text-muted-foreground [overflow-wrap:anywhere]">
+                {settledNote}
+                {rerun?.checks?.map(
+                  ({ name, url }) =>
+                    url && (
+                      <a
+                        key={`${name} ${url}`}
+                        className="ml-2 text-foreground hover:underline"
+                        href={url}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {t('Open {0}', { '0': name })}
+                      </a>
+                    ),
+                )}
+              </p>
+            )}
             {problem && <p className="m-0 pb-1 text-caption text-bad [overflow-wrap:anywhere]">{problem}</p>}
             {editor && (
               <Textarea
