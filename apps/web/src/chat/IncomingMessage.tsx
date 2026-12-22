@@ -47,7 +47,7 @@ export function IncomingMessage({
     <TranscriptCard label={label} role="note" className={className} data-incoming="" {...data}>
       <CardHeader icon={icon} title={<span data-incoming-sender="">{sender}</span>} meta={meta} at={at} />
       {(lead || (body && (more !== 'hidden' || open))) && (
-        <div className="flex min-w-0 flex-col gap-1 px-3 pb-2.5 pl-9">
+        <div className="flex min-w-0 flex-col gap-1.5 px-3.5 pb-3 pl-[38px]">
           {lead}
           {body && (more !== 'hidden' || open) && <CardFold folded={more === 'long' && !open}>{body}</CardFold>}
         </div>

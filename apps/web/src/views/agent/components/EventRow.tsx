@@ -169,7 +169,7 @@ export function EventRow({
       ].join(' · ')
       return (
         <div
-          className="compaction-separator my-4 flex items-center gap-3 text-control text-muted-foreground"
+          className="compaction-separator my-2.5 flex items-center gap-3 text-control text-muted-foreground"
           role="status"
         >
           <span className="h-px min-w-4 flex-1 bg-line" aria-hidden="true" />
@@ -225,7 +225,7 @@ export function EventRow({
       if (e.handoffInfo?.cause === 'continued')
         return (
           <div
-            className="compaction-separator my-4 flex items-center gap-3 text-control text-muted-foreground"
+            className="compaction-separator my-2.5 flex items-center gap-3 text-control text-muted-foreground"
             role="status"
           >
             <span className="h-px min-w-4 flex-1 bg-line" aria-hidden="true" />

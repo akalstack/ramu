@@ -24,16 +24,34 @@ describe('prose scale', () => {
     expect(PROSE.compact.size).toBe('control')
   })
 
+  it('keeps headings visually paired with the content below them: more room above than below', () => {
+    for (const density of densities) {
+      const scale = PROSE[density]
+      expect(scale.headingGap).toBeGreaterThan(scale.headingBottom)
+      expect(scale.headingBottom).toBeGreaterThan(0)
+      expect(scale.headingBottom).toBeLessThan(scale.blockGap)
+    }
+  })
+
   it('names one CSS variable per value for each density, in em where it is a length', () => {
-    expect(proseVariables['--prose-reply-leading']).toBe('1.62')
+    expect(proseVariables['--prose-reply-leading']).toBe('1.65')
+    expect(proseVariables['--prose-reply-heading-bottom']).toBe('0.6em')
     expect(proseVariables['--prose-document-h1']).toBe('1.6em')
-    expect(proseVariables['--prose-compact-block-gap']).toBe('0.6em')
-    expect(Object.keys(proseVariables)).toHaveLength(densities.length * 13)
+    expect(proseVariables['--prose-compact-block-gap']).toBe('0.65em')
+    expect(Object.keys(proseVariables)).toHaveLength(densities.length * 14)
   })
 
   it('turns the scale into whole points for the phone, following the body size', () => {
     const base = proseMetrics(15, 'reply')
-    expect(base).toMatchObject({ size: 15, lineHeight: 24, blockGap: 11, code: 13 })
+    expect(base).toMatchObject({
+      size: 15,
+      lineHeight: 25,
+      blockGap: 13,
+      itemGap: 6,
+      headingGap: 24,
+      headingBottom: 9,
+      code: 13,
+    })
     expect(base.headings[0]).toEqual({ size: 21, lineHeight: 28 })
     expect(base.headings[5]).toEqual({ size: 15, lineHeight: 20 })
 

@@ -199,7 +199,7 @@ const FEED_END_GAP = space.s
 /** How far above the end the reader has to be before Scroll to latest shows. */
 const AWAY_GAP = 80
 
-const RowSeparator = () => <View style={{ height: space.m + 2 }} />
+const RowSeparator = () => <View style={{ height: space.l }} />
 
 /** A transcript row, or a message from this phone on its way to the host. */
 /** The rows of messages from the person: sent, on their way, or opening the thread. */
