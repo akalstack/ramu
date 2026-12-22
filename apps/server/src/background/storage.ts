@@ -28,7 +28,7 @@ import { checkpointCommit, snapshotTree } from '../workspace/checkpointRefs'
 import { git } from '../workspace/git'
 import * as gitCli from '../workspace/git'
 import { folderBytes } from './threadCleanup'
-import type { Claim } from '../workspace/ownership'
+import { ownerName, type Claim } from '../workspace/ownership'
 import { finishRemovals, removeWorktree } from '../workspace/worktreeRemoval'
 
 const run = promisify(execFile)
@@ -301,7 +301,7 @@ export class StorageService {
 
   /** Deletes what a restart left of a removal, so it does not stay on the disk. */
   private finishRemovals() {
-    return finishRemovals(this.worktreeRoots(), this.now()).catch((error: unknown) =>
+    return finishRemovals(this.worktreeRoots(), this.now(), ownerName(this.host.userData)).catch((error: unknown) =>
       console.error('Finishing removed worktrees:', error),
     )
   }
@@ -813,7 +813,11 @@ export class StorageService {
         } else {
           const repo = this.leftovers.get(resolve(item.path))
           if (!repo) return 'skip:Git does not know this worktree.'
-          await removeWorktree(repo, item.path, { roots: this.worktreeRoots(), discardChanges: work !== 'saved' })
+          await removeWorktree(repo, item.path, {
+            roots: this.worktreeRoots(),
+            discardChanges: work !== 'saved',
+            owner: ownerName(this.host.userData),
+          })
         }
         return kept.length ? kept.join(', ') : null
       }

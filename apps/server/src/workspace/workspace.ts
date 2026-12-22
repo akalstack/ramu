@@ -645,7 +645,7 @@ export class Workspace {
 
   /** Removes one of Ramu's worktrees so that a restart part way leaves nothing half removed. */
   removeCheckout(repoRoot: string, cwd: string, discardChanges = false): Promise<void> {
-    return removeWorktree(repoRoot, cwd, { roots: this.worktreeRoots(), discardChanges })
+    return removeWorktree(repoRoot, cwd, { roots: this.worktreeRoots(), discardChanges, owner: this.owner })
   }
 
   /**

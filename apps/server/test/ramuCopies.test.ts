@@ -1,5 +1,15 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -13,7 +23,7 @@ import { NO_PROJECT } from '@ramu/shared/types'
 import { StorageService } from '../src/background/storage'
 import { ChoreTrash } from '../src/background/choreTrash'
 import { openDb } from '../src/db'
-import { finishRemovals, removalsSettled } from '../src/workspace/worktreeRemoval'
+import { asideName, removalsSettled } from '../src/workspace/worktreeRemoval'
 import { Workspace } from '../src/workspace/workspace'
 
 // Two copies of Ramu with data folders and databases of their own, sharing one folder for worktrees and scratchpads,
@@ -163,16 +173,33 @@ it('leaves another copy’s worktrees and their build output, and still offers t
   expect(await dev.ws.worktreeClaim(cwd)).toBe('unknown')
 })
 
-it('leaves a removal another running copy has under way', async () => {
-  const holding = join(worktrees, '.ramu-removing')
-  const uuid = '00000000-0000-4000-8000-000000000000'
-  const running = filled(join(holding, `a-pid${process.ppid}-${uuid}`))
-  const stopped = filled(join(holding, `b-pid999999999-${uuid}`))
-  await finishRemovals([worktrees])
-  await removalsSettled()
-  expect(existsSync(running)).toBe(true)
-  expect(existsSync(stopped)).toBe(false)
-})
+// Read-only folders inside, as a Go module cache is kept, so deleting one needs its permissions changed first.
+it.skipIf(process.platform === 'win32')(
+  'finishes, permissions and all, only the removals this copy started',
+  async () => {
+    const holding = join(worktrees, '.ramu-removing')
+    const readOnly = (name: string) => {
+      const sealed = filled(join(holding, name, 'mod'))
+      chmodSync(sealed, 0o555)
+      return sealed
+    }
+    const mine = readOnly(asideName('a', join(dir, 'real')))
+    const theirs = readOnly(asideName('b', join(dir, 'dev')))
+    // From before asides named their copy.
+    const unnamed = readOnly('c-00000000-0000-4000-8000-000000000000')
+    try {
+      await copy('real').storage.reclaim()
+      await removalsSettled()
+      expect(existsSync(mine)).toBe(false)
+      for (const kept of [theirs, unnamed]) {
+        expect(existsSync(join(kept, 'work.txt'))).toBe(true)
+        expect(statSync(kept).mode & 0o777).toBe(0o555)
+      }
+    } finally {
+      for (const path of [theirs, unnamed]) chmodSync(path, 0o755)
+    }
+  },
+)
 
 it('never expires trash it has no record of from a shared folder', async () => {
   const theirs = filled(join(dir, 'Ramu', '.trash', '2000-01-01', 'step', 'items'))

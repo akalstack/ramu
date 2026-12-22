@@ -1,10 +1,10 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { lstat, mkdir, readdir, readFile, realpath, rename, rm, rmdir, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
-import { processAlive, stopProcess } from '../ramuDaemons'
+import { stopProcess } from '../ramuDaemons'
 import { git, unsavedCommits, worktreePaths, worktreeRemove } from './git'
 
 // `git worktree remove` deletes the checkout in place, which takes minutes for a large one. A restart in the middle
@@ -14,6 +14,10 @@ import { git, unsavedCommits, worktreePaths, worktreeRemove } from './git'
 
 /** Beside the worktrees, so the move is a rename on one volume; the dot keeps it out of walks for worktrees. */
 const ASIDE = '.ramu-removing'
+
+/** Which copy of Ramu moved an aside, so no other one sharing the folder ever touches it. */
+const ownerTag = (owner: string) => `-own${createHash('sha256').update(owner).digest('hex').slice(0, 12)}-`
+export const asideName = (name: string, owner = '') => `${name}${ownerTag(owner)}${randomUUID()}`
 
 /** Moves under way, which `finishRemovals` leaves to whoever started them. */
 const busy = new Set<string>()
@@ -151,7 +155,7 @@ async function stopOrphansIn(path: string) {
 export async function removeWorktree(
   repoRoot: string,
   path: string,
-  options: { roots: readonly string[]; discardChanges?: boolean },
+  options: { roots: readonly string[]; discardChanges?: boolean; owner?: string },
 ): Promise<void> {
   const discard = options.discardChanges === true
   if (!existsSync(path)) {
@@ -165,7 +169,7 @@ export async function removeWorktree(
   if (!discard) await refuseUnsaved(path, admin)
 
   const holding = join(place.root, ASIDE)
-  const aside = join(holding, `${basename(path)}-pid${process.pid}-${randomUUID()}`)
+  const aside = join(holding, asideName(basename(path), options.owner))
   busy.add(aside)
   try {
     await mkdir(holding, { recursive: true })
@@ -202,20 +206,15 @@ async function unregister(aside: string) {
   await git(dirname(dirname(admin)), ['worktree', 'remove', '--force', '--', original])
 }
 
-/** Another copy of Ramu, sharing the folder, is still removing this one and may yet put it back. */
-function removingElsewhere(name: string) {
-  const pid = Number(/-pid(\d+)-[0-9a-f-]{36}$/.exec(name)?.[1])
-  return pid > 0 && pid !== process.pid && processAlive(pid)
-}
-
 /** Empty folders older than this are ones no thread is being set up in. */
 const EMPTY_FOR_MS = 60 * 60_000
 
 /**
  * Finishes removals a restart interrupted, and drops the empty `<project>/<thread>` folders removals leave. Only what
- * was moved aside is deleted; folders are removed only when empty.
+ * `owner` moved aside is deleted, with its retries and permission fixes; folders are otherwise removed only when empty.
+ * An aside another copy moved, or one from before asides named their copy, stays as it is.
  */
-export async function finishRemovals(roots: readonly string[], now = Date.now()): Promise<void> {
+export async function finishRemovals(roots: readonly string[], now = Date.now(), owner = ''): Promise<void> {
   const subfolders = async (dir: string) =>
     (await readdir(dir, { withFileTypes: true }).catch(() => []))
       .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
@@ -230,7 +229,7 @@ export async function finishRemovals(roots: readonly string[], now = Date.now())
     if ((await lstat(holding).catch(() => null))?.isDirectory()) {
       for (const name of await readdir(holding)) {
         const aside = join(await realpath(holding), name)
-        if (busy.has(aside) || removingElsewhere(name) || queued.has(aside) || !due(aside, now)) continue
+        if (!name.includes(ownerTag(owner)) || busy.has(aside) || queued.has(aside) || !due(aside, now)) continue
         await unregister(aside).catch((error: unknown) =>
           console.error(`Could not make Git forget the removed worktree ${name} (${shortError(error)}).`),
         )

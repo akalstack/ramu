@@ -15,7 +15,13 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { deleteTree, finishRemovals, removalsSettled, removeWorktree } from '../src/workspace/worktreeRemoval'
+import {
+  asideName,
+  deleteTree,
+  finishRemovals,
+  removalsSettled,
+  removeWorktree,
+} from '../src/workspace/worktreeRemoval'
 
 let tmp: string
 let repo: string
@@ -114,9 +120,9 @@ describe('removing a worktree', () => {
     const holding = join(root, '.ramu-removing')
     mkdirSync(holding)
     const registered = worktree('registered')
-    renameSync(registered, join(holding, 'registered'))
+    renameSync(registered, join(holding, asideName('registered')))
     const forgotten = worktree('forgotten')
-    renameSync(forgotten, join(holding, 'forgotten'))
+    renameSync(forgotten, join(holding, asideName('forgotten')))
     git(repo, 'worktree', 'remove', '--force', forgotten)
     const untouched = worktree('untouched')
     writeFileSync(join(untouched, 'new.txt'), 'new\n')
@@ -132,7 +138,7 @@ describe('removing a worktree', () => {
   it.skipIf(process.platform !== 'darwin')(
     'waits longer after each failure, then leaves one it cannot delete',
     async () => {
-      const stuck = join(root, '.ramu-removing', 'stuck')
+      const stuck = join(root, '.ramu-removing', asideName('stuck'))
       mkdirSync(stuck, { recursive: true })
       writeFileSync(join(stuck, 'kept'), 'x')
       // The person's own lock on a file: neither `rm` nor making the folder writable gets past it.
@@ -157,7 +163,7 @@ describe('removing a worktree', () => {
         expect(await pass(7 * 24 * 60 * minute)).toBe(5)
         for (const [line, ...rest] of log.mock.calls) {
           expect(rest).toEqual([])
-          expect(String(line)).toMatch(/^Could not delete the removed worktree stuck \(\w+\); .+\.$/)
+          expect(String(line)).toMatch(/^Could not delete the removed worktree stuck-[\w-]+ \(\w+\); .+\.$/)
         }
       } finally {
         log.mockRestore()
