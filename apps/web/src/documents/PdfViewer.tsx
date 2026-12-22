@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import * as pdfjs from 'pdfjs-dist'
+// After the library: the page view reads it from the global the library sets. Imported plainly, since awaiting it here
+// would make the bundler split the window's startup code into dozens of files.
+import * as pages from 'pdfjs-dist/web/pdf_viewer.mjs'
 import { FileLock, Search } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
@@ -11,10 +14,6 @@ import { DocumentToolbar, MAX_ZOOM, MIN_ZOOM, stepZoom, ToolbarDivider, zoomKey 
 import type { DocumentProps } from './documentProps'
 import { openPdf } from './pdfAssets'
 import './pdf.css'
-
-// The page view reads the library from here as it loads, so it can only be imported once this is set.
-Object.assign(globalThis, { pdfjsLib: pdfjs })
-const pages = await import('pdfjs-dist/web/pdf_viewer.mjs')
 
 /** Names each page for a screen reader; the library's own words come in English only. */
 const labels = {
