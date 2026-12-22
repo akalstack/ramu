@@ -1,3 +1,4 @@
+import { mayFallBack } from '@ramu/shared/types/agent'
 import { knownProviderAccount, providerAccountId } from '../providers/providerBinaries'
 import { nearestEffort } from '@ramu/shared/providers/routing'
 import { supportsProviderAccounts } from '@ramu/shared/providers/providers'
@@ -377,7 +378,7 @@ export class BackgroundAnalysis {
             chosen = { ...chosen, accountId: account }
             continue
           }
-          const step = settings.autoFallback
+          const step = mayFallBack(settings)
             ? nextStep(this.host.orderOf(catalogs, routing?.prefs), {
                 usage: routing?.usage ?? [],
                 accounts: routing?.accounts,

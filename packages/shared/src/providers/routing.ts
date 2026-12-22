@@ -1,3 +1,4 @@
+import { mayFallBack } from '../types/agent'
 import type {
   AgentModel,
   AgentProvider,
@@ -351,12 +352,12 @@ export function limitReason(provider: AgentProvider, peak: UsageReading): string
 
 /** Switch only when the current model reaches the usage threshold and another entry has room. */
 export function planRoute(
-  settings: Pick<AgentSettings, 'provider' | 'model' | 'autoFallback'> &
+  settings: Pick<AgentSettings, 'provider' | 'model' | 'autoFallback' | 'routeChosen'> &
     Partial<Pick<AgentSettings, 'accountId' | 'effort' | 'serviceTier'>>,
   order: FallbackStep[],
   context: RouteContext,
 ): RouteDecision | null {
-  if (!settings.autoFallback) return null
+  if (!mayFallBack(settings)) return null
   // An empty model means the provider's default: look up which model that is, so model-specific windows and attempts match.
   const model =
     resolveStep({ id: '', provider: settings.provider, model: settings.model, effort: null }, context.catalogs)

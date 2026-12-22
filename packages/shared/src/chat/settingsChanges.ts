@@ -19,11 +19,15 @@ export function sameAgentSettings(a: AgentSettings, b: AgentSettings): boolean {
 const PLAIN_REASONS = ['Changed conversation settings', 'Changed settings — continuing the current request']
 /** The line for a change that sends a thread held at a usage limit straight back to work. */
 export const RETRY_ON_CHOICE = 'Trying again on your new choice'
+/** The line for a change whose new choice is at its own limit: the thread waits for that reset and never moves on. */
+export const WAIT_ON_CHOICE = 'Switched — waiting for its limit to reset'
+/** Reasons that say a held thread's own change was applied to the waiting turn. */
+export const isChoiceRetry = (reason: string): boolean => reason === RETRY_ON_CHOICE || reason === WAIT_ON_CHOICE
 /** Why settings changed, when that says more than that they did. */
 export const settingsReason = (reason: string): string => (PLAIN_REASONS.includes(reason) ? '' : reason)
 
 /** Whether the person made a change, rather than Ramu at a limit or for a login turned off. */
-export const chosenByPerson = (reason: string): boolean => !settingsReason(reason) || reason === RETRY_ON_CHOICE
+export const chosenByPerson = (reason: string): boolean => !settingsReason(reason) || isChoiceRetry(reason)
 
 /** Whether a change moved the chat to another login of the same provider. */
 export const changedLogin = (settings: AgentSettings, previous: AgentSettings | undefined): boolean =>

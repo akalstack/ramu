@@ -1,3 +1,4 @@
+import { mayFallBack } from '@ramu/shared/types/agent'
 import type { Db } from '../db'
 import { randomUUID } from 'node:crypto'
 import {
@@ -610,7 +611,7 @@ export class GoalManager {
           r.provider === session.provider &&
           (r.updatedAt > goal!.updatedAt || (r.resetsAt && r.resetsAt > goal!.updatedAt && r.resetsAt <= Date.now())),
       ) && !isOver(peakFor(readings, session.provider, session.settings.model), null)
-    if (isLimitHold(goal) && session.settings.autoFallback && !freshAvailability && readings.length) {
+    if (isLimitHold(goal) && mayFallBack(session.settings) && !freshAvailability && readings.length) {
       const order = this.host.policyOf(await this.host.catalog(), this.host.preferences()).order
       freshAvailability = order.some(
         (step) =>

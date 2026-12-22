@@ -45,7 +45,8 @@ import {
   type RouteDecision,
   type RouteContext,
 } from '@ramu/shared/providers/routing'
-import { RETRY_ON_CHOICE, sameRoute } from '@ramu/shared/chat/settingsChanges'
+import { mayFallBack } from '@ramu/shared/types/agent'
+import { RETRY_ON_CHOICE, WAIT_ON_CHOICE, sameRoute } from '@ramu/shared/chat/settingsChanges'
 import { connectionsUsed } from '../connectors/mcp/sessionTools'
 import { WRITING_STATES } from './constants'
 import { LIMIT_CONTINUATION } from './providerWait'
@@ -168,11 +169,16 @@ export class FallbackRouter {
     const effectiveCurrent = waiting ?? current
     // The per-thread auto-resume choice changes only through setAutoResume, so a settings save never drops or sets it.
     const { autoResume: _ignored, ...incoming } = settings
-    settings = current.autoResume === undefined ? incoming : { ...incoming, autoResume: current.autoResume }
+    const { routeChosen: _chosen, ...bare } = incoming
+    settings = current.autoResume === undefined ? bare : { ...bare, autoResume: current.autoResume }
     const accountId = this.requestedLogin(s, settings)
     // A request that names the default login keeps naming it: dropped here, it would read as naming none, and the
     // thread's current login would be filled back in.
     if (accountId && accountId !== 'default') settings = { ...settings, accountId }
+    // A model or login the person picks stays theirs: automatic fallback leaves it alone until they turn fallback back on.
+    const chosen =
+      (!!current.routeChosen || !sameRoute(current, settings)) && !(settings.autoFallback && !current.autoFallback)
+    if (chosen) settings = { ...settings, routeChosen: true }
     if (sameSettings(current, settings)) {
       this.dropWaiting(id)
       return {
@@ -231,9 +237,14 @@ export class FallbackRouter {
     }
     // A thread held at a usage limit is waiting on the choice it had: a new model or login is tried at once.
     const unblocks = !!this.host.providerWait(id) && !sameRoute(current, settings)
+    const limited = unblocks && this.choiceLimited(s, settings)
     let updated: AgentSessionInfo
     try {
-      updated = await this.applySettings(id, settings, unblocks ? RETRY_ON_CHOICE : undefined)
+      updated = await this.applySettings(
+        id,
+        settings,
+        unblocks ? (limited ? WAIT_ON_CHOICE : RETRY_ON_CHOICE) : undefined,
+      )
     } catch (error) {
       if (throwOnRefusal || !refusedChange(error)) throw error
       // A refused change is part of the thread's story, shown where it happened rather than beside the composer.
@@ -249,9 +260,9 @@ export class FallbackRouter {
     this.dropWaiting(id)
     this.holds.delete(id)
     if (unblocks)
-      void this.host
-        .retryLimitNow(id)
-        .catch((error: unknown) => this.host.record(id, { kind: 'error', message: settingsFailure(error) }))
+      void (limited ? Promise.resolve(this.host.waitForGoalProvider(id)) : this.host.retryLimitNow(id)).catch(
+        (error: unknown) => this.host.record(id, { kind: 'error', message: settingsFailure(error) }),
+      )
     return {
       session: updated,
       deferred: false,
@@ -259,6 +270,19 @@ export class FallbackRouter {
       previous: effectiveCurrent,
       applied: updated.settings,
     }
+  }
+
+  /** Whether the choice the person made for a held thread is itself at a limit with a known reset. */
+  private choiceLimited(s: AgentSessionInfo, settings: AgentSettings): boolean {
+    const routing = this.routing(settings, s.taskId)
+    if (!routing) return false
+    const model =
+      resolveStep(
+        { id: '', provider: settings.provider, model: settings.model, effort: null },
+        this.host.knownCatalogs(),
+      )?.model ?? settings.model
+    const peak = peakFor(routing.usage, settings.provider, model, Date.now())
+    return isOver(peak, null) && !!peak?.resetsAt && peak.resetsAt > Date.now()
   }
 
   /** A settings change waiting for the turn, or the provider's own sub-agents and background commands, to finish. */
@@ -523,7 +547,7 @@ export class FallbackRouter {
     })
     if (!decision) {
       const back =
-        !this.holds.has(id) && s.settings.autoFallback
+        !this.holds.has(id) && mayFallBack(s.settings)
           ? await this.returnStep(s, routing, catalogs, policy.switchAt, false)
           : null
       if (!back) return { state: 'stays' }
@@ -584,7 +608,7 @@ export class FallbackRouter {
     switchAt: SwitchThreshold,
     tried?: ReadonlySet<string>,
   ): string | null {
-    if (!settings.autoFallback || !supportsProviderAccounts(settings.provider)) return null
+    if (!mayFallBack(settings) || !supportsProviderAccounts(settings.provider)) return null
     if (launchCompatibility.isBlocked(settings.provider)) return null
     if (namesLogins(routing.prefs.fallback.order ?? [], settings.provider)) return null
     const accounts = providerAccountOrder(routing.prefs.providerBinaries, settings.provider)
@@ -671,7 +695,7 @@ export class FallbackRouter {
     context: RouteContext & Required<Pick<RouteContext, 'accounts'>>,
     { autoResume, refused }: { autoResume: boolean; refused?: boolean },
   ): NoFallbackReason | null {
-    if (!settings.autoFallback) return autoResume ? 'wait' : 'stop'
+    if (!mayFallBack(settings)) return autoResume ? 'wait' : 'stop'
     if (!context.catalogs.length) return null
     const { provider, model } = settings
     const accountId = settings.accountId ?? providerAccountOrder(context.accounts.configuration, provider)[0]
@@ -792,7 +816,7 @@ export class FallbackRouter {
   /** Route foreground and background work only when its model reaches the usage threshold. */
   async route(settings: AgentSettings, taskId?: string): Promise<RouteDecision | null> {
     let routing = this.routing(settings, taskId)
-    if (!routing || !settings.autoFallback) return null
+    if (!routing || !mayFallBack(settings)) return null
     const catalogs = await this.host.catalog()
     const model =
       resolveStep({ id: '', provider: settings.provider, model: settings.model, effort: null }, catalogs)?.model ??
@@ -839,7 +863,7 @@ export class FallbackRouter {
       s.settings.model
     if (
       !this.holds.has(id) &&
-      s.settings.autoFallback &&
+      mayFallBack(s.settings) &&
       isOver(peakFor(routing.usage, s.provider, model), policy.switchAt)
     ) {
       const tried = this.attemptedAccounts.get(id) ?? new Set<string>()
@@ -860,7 +884,7 @@ export class FallbackRouter {
       blocked: await this.blockedProviders(),
     })
     const hold = this.holds.get(id)
-    if (!decision && !hold && s.settings.autoFallback) {
+    if (!decision && !hold && mayFallBack(s.settings)) {
       const back = await this.returnStep(s, routing, catalogs, policy.switchAt, true)
       if (back) {
         this.attempted.delete(id)
@@ -979,7 +1003,7 @@ export class FallbackRouter {
     const s = this.host.get(id)
     if (this.host.shutdown() || this.host.transitioning.has(id)) return
     if (confidence === 'low' && this.retryQuietly(id)) return
-    if (!s.settings.autoFallback) {
+    if (!mayFallBack(s.settings)) {
       if (this.host.waitForGoalProvider(id)) return
       this.host.halt(id)
       this.host.setState(id, 'failed')

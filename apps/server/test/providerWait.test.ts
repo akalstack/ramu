@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { RETRY_ON_CHOICE } from '@ramu/shared/chat/settingsChanges'
+import { RETRY_ON_CHOICE, WAIT_ON_CHOICE } from '@ramu/shared/chat/settingsChanges'
 import {
   DEFAULT_AGENT_SETTINGS,
   DEFAULT_APP_PREFERENCES,
@@ -570,6 +570,7 @@ describe('a model or login changed on a thread held at a limit', () => {
     expect(waitOf(svc, s.id)).toBeNull()
     expect(svc.get(s.id).settings.model).toBe('codex-test')
     expect(svc.events(s.id).findLast((e) => e.kind === 'settings')).toMatchObject({ reason: RETRY_ON_CHOICE })
+    expect(svc.get(s.id).settings.routeChosen).toBe(true)
   })
 
   it('keeps waiting when only the effort changes, which meets the same limit', async () => {
@@ -582,6 +583,66 @@ describe('a model or login changed on a thread held at a limit', () => {
     await sleep(50)
     expect(starts.length).toBe(before)
     expect(waitOf(svc, s.id)).not.toBeNull()
+  })
+})
+
+describe('a model or login the person chose', () => {
+  const limitedReading = (resetsAt: number): UsageReading => ({
+    provider: 'codex',
+    window: 'five_hour',
+    usedPercent: 100,
+    status: 'limited',
+    resetsAt,
+    updatedAt: Date.now(),
+  })
+
+  it('waits for its own reset when the new choice is at a limit too, and never moves on', async () => {
+    script.limit = true
+    const svc = make({ autoResume: false })
+    const s = svc.start('t', scopeOf(cwd), 'task', stay)
+    await until(() => !!waitOf(svc, s.id))
+    const resetsAt = Date.now() + 90 * 60_000
+    svc.usage = { list: () => [limitedReading(resetsAt)], update: () => {} }
+    const before = starts.length
+    await svc.configure(s.id, { ...stay, model: 'codex-test' })
+    await sleep(50)
+    expect(starts.length).toBe(before)
+    expect(waitOf(svc, s.id)).toMatchObject({ retryAt: resetsAt + 1000, provider: 'codex' })
+    expect(svc.get(s.id).provider).toBe('codex')
+    expect(svc.events(s.id).findLast((e) => e.kind === 'settings')).toMatchObject({ reason: WAIT_ON_CHOICE })
+  })
+
+  it('keeps the choice against automatic fallback when it meets a limit', async () => {
+    const svc = make({ autoResume: false })
+    const s = svc.start('t', scopeOf(cwd), 'task', { ...stay, autoFallback: true })
+    await until(() => svc.get(s.id).state === 'idle')
+    await svc.configure(s.id, { ...stay, autoFallback: true, model: 'codex-test' })
+    script.limit = true
+    await svc.send(s.id, 'again')
+    await until(() => !!waitOf(svc, s.id))
+    expect(svc.get(s.id).settings).toMatchObject({ provider: 'codex', model: 'codex-test', routeChosen: true })
+    expect(svc.events(s.id).some((e) => e.kind === 'settings' && e.limitMove)).toBe(false)
+  })
+
+  it('lets fallback return when the person turns automatic fallback back on', async () => {
+    const svc = make()
+    const s = svc.start('t', scopeOf(cwd), 'task', stay)
+    await until(() => svc.get(s.id).state === 'idle')
+    await svc.configure(s.id, { ...stay, model: 'codex-test' })
+    expect(svc.get(s.id).settings.routeChosen).toBe(true)
+    await svc.configure(s.id, { ...svc.get(s.id).settings, autoFallback: true })
+    expect(svc.get(s.id).settings.routeChosen).toBeUndefined()
+  })
+
+  it('applies an idle change without trying anything', async () => {
+    const svc = make()
+    const s = svc.start('t', scopeOf(cwd), 'task', stay)
+    await until(() => svc.get(s.id).state === 'idle')
+    const before = starts.length
+    await svc.configure(s.id, { ...stay, model: 'codex-test' })
+    await sleep(50)
+    expect(starts.length).toBe(before)
+    expect(svc.events(s.id).findLast((e) => e.kind === 'settings')).not.toMatchObject({ reason: RETRY_ON_CHOICE })
   })
 })
 

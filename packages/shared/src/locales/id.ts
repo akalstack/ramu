@@ -2385,6 +2385,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Applies when this turn ends': 'Berlaku saat giliran ini selesai',
   'Change now and restart the turn': 'Ubah sekarang dan mulai ulang giliran',
   'Trying again on your new choice': 'Mencoba lagi dengan pilihan barumu',
+  'Switched — waiting for its limit to reset': 'Dialihkan — menunggu batasnya direset',
   'Change now and stop them': 'Ganti sekarang dan hentikan mereka',
   'Send after active tools finish': 'Kirim setelah alat aktif selesai',
   'Resume messages': 'Lanjutkan pesan',

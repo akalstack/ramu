@@ -10,6 +10,7 @@ import { providerAccountOrder } from '@ramu/shared/providers/providers'
 import { effectiveAutoResume, type LimitRetryResult } from '@ramu/shared/chat/providerWait'
 import { goalContinues, isLimitHold, isUserPaused } from '@ramu/shared/chat/goalHold'
 import { resolveStep, isOver, peakFor } from '@ramu/shared/providers/routing'
+import { mayFallBack } from '@ramu/shared/types/agent'
 import { WRITING_STATES } from './constants'
 import type { MessageDispatcher } from './messageDispatcher'
 import type { GoalManager, GoalManagerHost } from './goalManager'
@@ -263,7 +264,7 @@ export class ProviderWaits {
     const prefs = this.host.preferences()
     const steps = [
       session.settings,
-      ...(session.settings.autoFallback ? this.host.policyOf(catalogs, prefs).order : []),
+      ...(mayFallBack(session.settings) ? this.host.policyOf(catalogs, prefs).order : []),
     ]
     return steps.flatMap((step) => {
       const model = resolveStep({ ...step, id: 'retry', effort: null }, catalogs)?.model ?? step.model
@@ -271,7 +272,7 @@ export class ProviderWaits {
         step.provider === session.provider
           ? (session.settings.accountId ?? 'default')
           : (providerAccountOrder(prefs?.providerBinaries, step.provider)[0] ?? 'default')
-      const accounts = session.settings.autoFallback
+      const accounts = mayFallBack(session.settings)
         ? [...new Set([own, ...providerAccountOrder(prefs?.providerBinaries, step.provider)])]
         : [own]
       return accounts.map((accountId) => ({ provider: step.provider, model, accountId }))
@@ -418,7 +419,7 @@ export class ProviderWaits {
     const routing = this.host.routing(session.settings)
     const readings = routing?.usage ?? []
     const all = routing?.all ?? []
-    const order = session.settings.autoFallback ? this.host.orderOf([], this.host.preferences()) : []
+    const order = mayFallBack(session.settings) ? this.host.orderOf([], this.host.preferences()) : []
     const resets = [session.settings, ...order]
       .map((step) => {
         // A row of the fallback order that names its login waits on that login's readings.

@@ -1,3 +1,4 @@
+import { mayFallBack } from '@ramu/shared/types/agent'
 import { createHash, randomUUID } from 'node:crypto'
 import { resolveWorkModel, withWorkModel } from '@ramu/shared/providers/workModel'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -792,7 +793,7 @@ export class LearningService {
         continue
       }
       // Without automatic fallback the thread waits at its limit and is never handed over.
-      if (session.parentId || session.state !== 'idle' || !session.settings.autoFallback || !this.nearLimit(session))
+      if (session.parentId || session.state !== 'idle' || !mayFallBack(session.settings) || !this.nearLimit(session))
         continue
       const turn = this.reviewableTurn(id)
       if (turn === null || (this.checkpoint(id)?.seq ?? 0) > turn) {

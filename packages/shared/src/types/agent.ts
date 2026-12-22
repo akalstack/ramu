@@ -24,7 +24,16 @@ export interface AgentSettings {
    * `agent.setAutoResume`, not `agent.configure`.
    */
   autoResume?: boolean
+  /**
+   * The person picked this model or login for the thread. Set by `agent.configure` when the route changes, so Ramu's
+   * automatic fallback never overrides it; it stays until the person turns automatic fallback back on.
+   */
+  routeChosen?: boolean
 }
+
+/** Whether Ramu may move the thread to another model or login by itself at a usage limit. */
+export const mayFallBack = (settings: Pick<AgentSettings, 'autoFallback' | 'routeChosen'>): boolean =>
+  settings.autoFallback && !settings.routeChosen
 /** Safe connection details; provider configuration, headers and credentials never cross the API. */
 export interface AgentMcpServer {
   name: string

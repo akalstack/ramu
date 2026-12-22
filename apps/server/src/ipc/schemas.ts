@@ -24,6 +24,8 @@ export const agentSettings = z.object({
   autoFallback: z.boolean(),
   /** Set only through `agent.setAutoResume`; accepted here so a settings object that carries it is not stripped. */
   autoResume: z.boolean().optional(),
+  /** Set by the host when the person picks a route; accepted so a settings object that carries it is not stripped. */
+  routeChosen: z.boolean().optional(),
 })
 /** A model setting for Ramu's own work: null is the setting's default, `use` names the default or the thread's model. */
 /** One model and the login it runs on. */

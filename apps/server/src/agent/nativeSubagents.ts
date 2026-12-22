@@ -1,3 +1,4 @@
+import { mayFallBack } from '@ramu/shared/types/agent'
 import { clipTextEnd } from '@ramu/shared/text'
 import { providerName } from '@ramu/shared/providers/providers'
 import type { AgentSettings, AgentTask, AppPreferences, ProviderCatalog } from '@ramu/shared/types'
@@ -35,7 +36,7 @@ export class NativeSubagents {
     const start = this.host.continueNativeTask()
     if (!prefs || !start || task.taskType === 'local_bash') return
     const parent = this.host.get(id)
-    if (!parent.settings.autoFallback || parent.parentId || this.continued.has(task.agentId)) return
+    if (!mayFallBack(parent.settings) || parent.parentId || this.continued.has(task.agentId)) return
     this.continued.add(task.agentId)
     void (async () => {
       const catalogs = await this.host.catalog()
