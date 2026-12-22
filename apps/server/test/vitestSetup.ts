@@ -8,6 +8,15 @@ import { launchCompatibility } from '../src/providers/launchCompatibility'
 // executables installed on a developer's machine, so the shared checker reads no version (Unverified, never blocked).
 beforeEach(() => launchCompatibility.useProbe(async () => null))
 
+// Ramu keeps worktrees, scratchpads and accounts under the home folder, and a run started from inside Ramu inherits
+// where that Ramu lives. Tests get a home of their own and none of it.
+const home = mkdtempSync(join(tmpdir(), 'ramu-home-'))
+process.env.HOME = home
+process.env.USERPROFILE = home
+for (const name of ['RAMU_USER_DATA', 'RAMU_WORKTREES', 'RAMU_SOCKET', 'RAMU_OWNER', 'RAMU_DESKTOP_APP'])
+  delete process.env[name]
+afterAll(() => rmSync(home, { recursive: true, force: true }))
+
 // Threads with no project work in the Ramu folder; tests must never write to the person's real ~/Ramu.
 const ramu = mkdtempSync(join(tmpdir(), 'ramu-folder-'))
 process.env.RAMU_FOLDER = ramu

@@ -8,6 +8,7 @@ import { Workspace } from '../src/workspace/workspace'
 import {
   isChoreThread,
   profileRamuFolder,
+  profileWorktreesRoot,
   renameFolder,
   swapFolder,
   threadFolderName,
@@ -172,4 +173,14 @@ describe('the Ramu folder of a profile', () => {
   it('gives way to an explicit RAMU_FOLDER', () => {
     expect(profileRamuFolder('/tmp/x/profile', installed, { RAMU_FOLDER: '/tmp/elsewhere' })).toBeNull()
   })
+})
+
+it('gives a throwaway profile worktrees of its own, so a run that names none leaves ~/.ramu alone', () => {
+  const temp = join(tmpdir(), 'run', 'profile')
+  const installed = join('/srv', 'Ramu')
+  expect(profileWorktreesRoot(temp, {})).toBe(join(temp, 'worktrees'))
+  expect(profileWorktreesRoot(installed, { RAMU_FAKE_AGENT: '1' })).toBe(join(installed, 'worktrees'))
+  expect(profileWorktreesRoot(installed, { RAMU_E2E_HEADLESS: '1' })).toBe(join(installed, 'worktrees'))
+  expect(profileWorktreesRoot(installed, {})).toBeNull()
+  expect(profileWorktreesRoot(temp, { RAMU_WORKTREES: '/srv/trees' })).toBeNull()
 })
