@@ -285,6 +285,7 @@ export interface DirectPullRequest {
   baseRefName: string
   headRefName: string
   headRefOid?: string
+  updatedAt?: string
   author?: { login: string } | null
   /** GraphQL's `mergeable`: MERGEABLE, CONFLICTING or UNKNOWN. */
   mergeable?: string
@@ -312,6 +313,7 @@ interface RestPull {
   base: { ref: string }
   head: { ref: string; sha: string }
   user?: { login: string } | null
+  updated_at?: string
   /** Only a single pull request's read has these; GitHub works them out lazily (null until it has). */
   mergeable?: boolean | null
   mergeable_state?: string
@@ -363,6 +365,7 @@ export function toDirectPullRequest(
     baseRefName: pull.base.ref,
     headRefName: pull.head.ref,
     headRefOid: pull.head.sha,
+    ...(pull.updated_at ? { updatedAt: pull.updated_at } : {}),
     ...(pull.user ? { author: { login: pull.user.login } } : {}),
     ...(pull.mergeable_state === 'dirty' || pull.mergeable === false
       ? { mergeable: 'CONFLICTING' }

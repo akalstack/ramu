@@ -114,3 +114,14 @@ export interface UndoPreview {
   expiresAt: number
   files: UndoFile[]
 }
+/** What changed in the list of reviews since the revision a client last read. */
+export interface ReviewListChanges {
+  /** Send it with the next read to get only what changed after this one. */
+  revision: string
+  /** `reviews` is the whole list, such as on the first read or after the service restarted. */
+  full: boolean
+  /** New and changed reviews, newest first, without file contents. */
+  reviews: ChangeReview[]
+  /** Reviews that are no longer listed. */
+  removed: string[]
+}

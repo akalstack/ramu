@@ -19,6 +19,17 @@ export function onHostChanges(on: Listen, channels: readonly HostPushChannel[], 
   return () => offs.forEach((off) => off())
 }
 
+/** Runs `reload` when routines or their runs may have changed; a turn's recorded changes touch neither. */
+export function onRoutineChanges(on: Listen, reload: () => void): () => void {
+  const offs = [
+    on('background:changed', (change) => {
+      if (change?.scope !== 'reviews') reload()
+    }),
+    onHostChanges(on, [], reload),
+  ]
+  return () => offs.forEach((off) => off())
+}
+
 /** One host's events, for a page that reads a host other than the one it is shown in. */
 export const eventsOf =
   (host: string): Listen =>

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { FileContext } from '@ramu/shared/types'
+import type { ChangeReview, FileContext } from '@ramu/shared/types'
 import type { ReviewService } from '../../review/reviews'
 import { lockCheckouts } from '../helpers'
 import { attachmentIds, fileContext, id, modelViewerLabels, relPath } from '../schemas'
@@ -21,6 +21,14 @@ const withoutContent = <F extends { oldContent: string; newContent: string }>(fi
   ...file,
   oldContent: '',
   newContent: '',
+})
+
+const listed = (review: ChangeReview): ChangeReview => ({
+  ...review,
+  files: review.files.map(withoutContent),
+  ...(review.elsewhere
+    ? { elsewhere: review.elsewhere.map((group) => ({ ...group, files: group.files.map(withoutContent) })) }
+    : {}),
 })
 
 /** Code reviews, their comments, and undo of reviewed or chat changes. */
@@ -48,14 +56,14 @@ export const registerReviewHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id.optional()]),
       // File contents come with `reviews.get`; the list names files only. Changes another writer made carry contents
       // too, and left in they made the list tens of MB, more than a window accepts in one message.
-      run: (sessionId?: string) =>
-        reviews.list(sessionId).map((r) => ({
-          ...r,
-          files: r.files.map(withoutContent),
-          ...(r.elsewhere
-            ? { elsewhere: r.elsewhere.map((group) => ({ ...group, files: group.files.map(withoutContent) })) }
-            : {}),
-        })),
+      run: (sessionId?: string) => reviews.list(sessionId).map(listed),
+    },
+    'reviews.changes': {
+      args: z.tuple([z.string().max(100).optional()]),
+      run: (since?: string) => {
+        const changes = reviews.changes(since)
+        return { ...changes, reviews: changes.reviews.map(listed) }
+      },
     },
     'reviews.viewed': { args: z.tuple([viewedList]), run: (list: string) => reviews.viewed(list) },
     'reviews.setViewed': {

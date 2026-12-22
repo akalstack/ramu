@@ -18,6 +18,7 @@ import type {
   AgentSettings,
   QueuedMessage,
   ChatSearchHit,
+  ThreadInputSummary,
 } from '@ramu/shared/types'
 import type { ReadPool } from './readPool'
 import { runRead, type ReadAnswer, type ReadJob } from './readQueries'
@@ -30,8 +31,11 @@ import {
   type TranscriptRead,
   type TranscriptRow,
 } from './transcriptQueries'
+import { toolKind } from '@ramu/shared/chat/agentTools'
+import { checkCallCommand } from '@ramu/shared/workCards'
+import { latestTasks } from '@ramu/shared/chat/agentTasks'
 import { withoutToolPictures } from '@ramu/shared/chat/toolPictures'
-import { toInfo, TITLE_SQL, type SessionRow } from './sessionRow'
+import { titleOf, toInfo, TITLE_SQL, type SessionRow } from './sessionRow'
 import { excerpt } from './text'
 import { RECORDED_ACCOUNT_PROVIDERS } from './settings'
 import type { Db } from '../db'
@@ -48,6 +52,30 @@ export interface SessionStoreHost {
 
 /** More rows written during one read than this, and it is simpler to read it again. */
 const MAX_NEWER = 200
+
+/** A session's newest change, seeked in the revision index; null for one with no events. */
+const REVISION_SQL = '(SELECT MAX(rev) FROM agent_events r WHERE r.session_id = s.id) AS revision'
+type RevisedRow = Omit<SessionRow, 'first_event'> & { revision: number | null }
+/** What lists show of one session's transcript, and the revision and state it was read at. */
+interface SessionDigest extends Pick<AgentSessionInfo, 'title'> {
+  revision: number | null
+  state: AgentSessionState
+  inputSummary: ThreadInputSummary | null
+}
+type ToolCall = Extract<AgentEvent, { kind: 'tool-use' }>
+/** The checks and edits found in a session up to `revision`, and its newest result with a diff. */
+interface CheckTrail {
+  revision: number
+  rewinds: number
+  calls: Map<number, ToolCall>
+  edited: { seq: number; toolUseId: string } | null
+}
+const EDIT_KINDS: ReadonlySet<string> = new Set(['edit', 'delete', 'move'])
+/** Threads whose check trail is kept; the ones looked at longest ago are read whole again. */
+const MAX_TRAILS = 200
+
+/** With more changed threads than this, one read of every thread's open requests is quicker than one read each. */
+const MANY_TASKS = 12
 
 export const REQUEST_KINDS: readonly AgentEvent['kind'][] = [
   'question',
@@ -94,7 +122,10 @@ export class SessionStore {
       )
       .all(taskId) as unknown as SessionRow[]
     const summaries = readInputSummaries(this.db, taskId)
-    return rows.map((row) => ({ ...toInfo(row), inputSummary: summaries.get(row.id) ?? null }))
+    return rows.map((row) => ({
+      ...toInfo(row, titleOf(row.first_event)),
+      inputSummary: summaries.get(row.id) ?? null,
+    }))
   }
 
   /** Every task's top-level sessions, oldest first: `list` for all tasks at once, with one read of the input summaries. */
@@ -114,13 +145,14 @@ export class SessionStore {
 
   listByTask(): Map<string, AgentSessionInfo[]> {
     const rows = this.db
-      .prepare(`SELECT s.*, ${TITLE_SQL} FROM agent_sessions s WHERE parent_session_id IS NULL ORDER BY created_at`)
-      .all() as unknown as SessionRow[]
-    const summaries = readInputSummaries(this.db)
+      .prepare(`SELECT s.*, ${REVISION_SQL} FROM agent_sessions s WHERE parent_session_id IS NULL ORDER BY created_at`)
+      .all() as unknown as RevisedRow[]
+    const digests = this.digestsOf(rows)
     const byTask = new Map<string, AgentSessionInfo[]>()
     for (const row of rows) {
       const sessions = byTask.get(row.task_id) ?? []
-      sessions.push({ ...toInfo(row), inputSummary: summaries.get(row.id) ?? null })
+      const { title, inputSummary } = digests.get(row.id)!
+      sessions.push({ ...toInfo(row, title), inputSummary })
       byTask.set(row.task_id, sessions)
     }
     return byTask
@@ -149,18 +181,83 @@ export class SessionStore {
   all(): AgentSessionInfo[] {
     const rows = this.db
       .prepare(
-        `SELECT s.*, ${TITLE_SQL},
+        `SELECT s.*, ${REVISION_SQL},
       (SELECT json_extract(w.event,'$.retryAt') FROM agent_events w WHERE w.session_id=s.id AND json_extract(w.event,'$.kind')='provider-wait' ORDER BY seq DESC LIMIT 1) AS waiting_until
       FROM agent_sessions s ORDER BY created_at DESC`,
       )
-      .all() as unknown as (SessionRow & { waiting_until: number | null })[]
-    const summaries = readInputSummaries(this.db)
-    return rows.map((row) => ({
-      ...toInfo(row),
-      inputSummary: summaries.get(row.id) ?? null,
-      pendingInput: summaries.has(row.id),
-      waitingUntil: row.waiting_until,
-    }))
+      .all() as unknown as (RevisedRow & { waiting_until: number | null })[]
+    const digests = this.digestsOf(rows)
+    return rows.map((row) => {
+      const { title, inputSummary } = digests.get(row.id)!
+      return {
+        ...toInfo(row, title),
+        inputSummary,
+        pendingInput: !!inputSummary,
+        waitingUntil: row.waiting_until,
+      }
+    })
+  }
+
+  /** What lists show of each session's transcript, kept while its rows stay as they were (`digestsOf`). */
+  private readonly digests = new Map<string, SessionDigest>()
+  private digestRewinds = 0
+
+  /**
+   * The title and open requests of these sessions, read again only for those whose transcript or state changed since
+   * the last list: the lists are read several times a turn, and all but the working threads are as they were.
+   */
+  private digestsOf(rows: readonly RevisedRow[]): Map<string, SessionDigest> {
+    // Removed rows do not move a session's revision.
+    if (this.digestRewinds !== this.rewinds || this.digests.size > rows.length + 1000) this.digests.clear()
+    this.digestRewinds = this.rewinds
+    const stale = rows.filter((row) => {
+      const kept = this.digests.get(row.id)
+      return kept?.revision !== row.revision || kept.state !== row.state
+    })
+    if (stale.length) {
+      const tasks = new Set(stale.map((row) => row.task_id))
+      const summaries =
+        tasks.size > MANY_TASKS
+          ? readInputSummaries(this.db)
+          : new Map([...tasks].flatMap((taskId) => [...readInputSummaries(this.db, taskId)]))
+      const first = this.db.prepare('SELECT event FROM agent_events WHERE session_id = ? ORDER BY seq LIMIT 1')
+      for (const row of stale) {
+        const opening = first.get(row.id) as { event: string } | undefined
+        this.digests.set(row.id, {
+          revision: row.revision,
+          state: row.state,
+          title: titleOf(opening?.event ?? null),
+          inputSummary: summaries.get(row.id) ?? null,
+        })
+      }
+    }
+    return this.digests
+  }
+
+  private readonly helperTasks = new Map<string, { revision: number | null; tasks: AgentTask[] }>()
+  private helperRewinds = 0
+
+  /** Each session's own helpers as their newest cards say, parsed again only for sessions whose transcript changed. */
+  helpersBySession(): Map<string, AgentTask[]> {
+    const rows = this.db.prepare(`SELECT s.id, ${REVISION_SQL} FROM agent_sessions s`).all() as {
+      id: string
+      revision: number | null
+    }[]
+    if (this.helperRewinds !== this.rewinds || this.helperTasks.size > rows.length + 1000) this.helperTasks.clear()
+    this.helperRewinds = this.rewinds
+    const cards = this.db.prepare(
+      "SELECT event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'agent' ORDER BY seq",
+    )
+    const found = new Map<string, AgentTask[]>()
+    for (const { id, revision } of rows) {
+      let kept = this.helperTasks.get(id)
+      if (kept?.revision !== revision) {
+        const events = (cards.all(id) as { event: string }[]).map((row) => JSON.parse(row.event) as AgentEvent)
+        this.helperTasks.set(id, (kept = { revision, tasks: latestTasks(events) }))
+      }
+      if (kept!.tasks.length) found.set(id, kept!.tasks)
+    }
+    return found
   }
 
   /**
@@ -196,7 +293,7 @@ export class SessionStore {
       .get(id) as unknown as (SessionRow & { first_seq: number | null }) | undefined
     if (!row) throw new Error(`Unknown agent session ${id}`)
     const held = row.first_seq === null ? undefined : writes.held(id, row.first_seq)
-    return toInfo(held === undefined ? row : { ...row, first_event: held })
+    return toInfo(row, titleOf(held === undefined ? row.first_event : held))
   }
 
   /** Case-insensitive substring search over top-level chats' user and agent messages, newest first. */
@@ -516,43 +613,69 @@ export class SessionStore {
       .map((row) => ({ seq: row.seq, event: JSON.parse(row.event) as AgentEvent }))
   }
 
+  private readonly trails = new Map<string, CheckTrail>()
+
   /**
-   * What `observedChecks` reads of a transcript, in order: every tool call, the results of the calls `ranCheck` picks,
-   * and the newest result that carries a diff. Tool results are nearly all of a long transcript's bytes and the other
-   * ones change nothing there, so they are left unread.
+   * What `observedChecks` reads of a transcript, in order: every check and edit the thread's tools ran, those checks'
+   * results, and the newest result that carries a diff. The rest changes nothing there. A long thread is looked at
+   * after every turn, so what was found is kept and only rows written since are read.
    */
-  checkTrail(id: string, ranCheck: (call: Extract<AgentEvent, { kind: 'tool-use' }>) => boolean): AgentEvent[] {
-    const rows = this.db
-      .prepare(
-        "SELECT seq, event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'tool-use' ORDER BY seq",
-      )
-      .all(id) as { seq: number; event: string }[]
-    const trail = new Map<number, AgentEvent>(rows.map((row) => [row.seq, JSON.parse(row.event) as AgentEvent]))
+  checkTrail(id: string): AgentEvent[] {
+    const { revision } = this.db
+      .prepare('SELECT MAX(rev) AS revision FROM agent_events WHERE session_id = ?')
+      .get(id) as {
+      revision: number | null
+    }
+    let trail = this.trails.get(id)
+    if (!trail || trail.rewinds !== this.rewinds)
+      trail = { revision: -1, rewinds: this.rewinds, calls: new Map(), edited: null }
+    if (revision !== null && revision > trail.revision) {
+      // The first read seeks by kind; later ones by revision, which passes over everything already read.
+      const changed = trail.revision < 0 ? '' : 'INDEXED BY agent_events_rev'
+      const calls = this.db
+        .prepare(
+          `SELECT seq, event FROM agent_events ${changed} WHERE session_id = ? AND rev > ? AND json_extract(event, '$.kind') = 'tool-use'`,
+        )
+        .all(id, trail.revision) as { seq: number; event: string }[]
+      for (const row of calls) {
+        const call = JSON.parse(row.event) as ToolCall
+        // An edit counts for its place alone, so what it wrote is not kept.
+        if (EDIT_KINDS.has(toolKind(call))) trail.calls.set(row.seq, { ...call, input: undefined, content: undefined })
+        else if (checkCallCommand(call)) trail.calls.set(row.seq, call)
+        else trail.calls.delete(row.seq)
+      }
+      // Newest first, so a thread that edits files stops at its latest edit; the text test spares parsing the rest.
+      const edited = this.db
+        .prepare(
+          `SELECT seq, json_extract(event, '$.toolUseId') AS toolUseId FROM agent_events ${changed}
+           WHERE session_id = ? AND rev > ? AND json_extract(event, '$.kind') = 'tool-result' AND instr(event, '"diff"') > 0
+             AND EXISTS (SELECT 1 FROM json_each(event, '$.content') item WHERE json_extract(item.value, '$.type') = 'diff')
+           ORDER BY seq DESC LIMIT 1`,
+        )
+        .get(id, trail.revision) as CheckTrail['edited'] | undefined
+      if (edited && edited.seq > (trail.edited?.seq ?? 0)) trail.edited = edited
+      trail.revision = revision
+      this.trails.delete(id)
+      this.trails.set(id, trail)
+      if (this.trails.size > MAX_TRAILS) this.trails.delete(this.trails.keys().next().value!)
+    }
+    const found = new Map<number, AgentEvent>(trail.calls)
     const result = this.db.prepare(
       "SELECT seq, event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.toolUseId') = ? AND json_extract(event, '$.kind') = 'tool-result'",
     )
-    for (const call of [...trail.values()])
-      if (call.kind === 'tool-use' && ranCheck(call))
+    for (const call of trail.calls.values())
+      if (!EDIT_KINDS.has(toolKind(call)))
         for (const row of result.all(id, call.toolUseId) as { seq: number; event: string }[])
-          trail.set(row.seq, JSON.parse(row.event) as AgentEvent)
-    // Newest first, so a thread that edits files stops at its latest edit; the text test spares parsing the rest.
-    const edited = this.db
-      .prepare(
-        `SELECT seq, json_extract(event, '$.toolUseId') AS toolUseId FROM agent_events
-         WHERE session_id = ? AND json_extract(event, '$.kind') = 'tool-result' AND instr(event, '"diff"') > 0
-           AND EXISTS (SELECT 1 FROM json_each(event, '$.content') item WHERE json_extract(item.value, '$.type') = 'diff')
-         ORDER BY seq DESC LIMIT 1`,
-      )
-      .get(id) as { seq: number; toolUseId: string } | undefined
-    if (edited && !trail.has(edited.seq))
-      trail.set(edited.seq, {
+          found.set(row.seq, JSON.parse(row.event) as AgentEvent)
+    if (trail.edited && !found.has(trail.edited.seq))
+      found.set(trail.edited.seq, {
         kind: 'tool-result',
-        toolUseId: edited.toolUseId,
+        toolUseId: trail.edited.toolUseId,
         isError: false,
         summary: '',
         content: [{ type: 'diff', path: '', oldText: null, newText: '' }],
       })
-    return [...trail].sort((a, b) => a[0] - b[0]).map(([, event]) => event)
+    return [...found].sort((a, b) => a[0] - b[0]).map(([, event]) => event)
   }
 
   /** The seq of each message the person sent in this session, oldest first, read by the kind index without parsing. */

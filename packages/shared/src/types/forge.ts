@@ -23,6 +23,8 @@ export interface PullRequestInfo {
   baseBranch: string
   headBranch: string
   headCommit?: string
+  /** When it last changed (a push, a comment, a review), where the status read says. */
+  updatedAt?: number
   /** Who opened it, as the service's own login, where it says. */
   author?: string | null
   /** Whether it merges cleanly, where the status read says; absent where the service reports it elsewhere. */

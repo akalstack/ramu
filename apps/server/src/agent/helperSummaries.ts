@@ -34,7 +34,7 @@ export function readHelperSummaries(db: Db, taskId?: string): Map<string, Thread
         SUM(json_extract(e.event, '$.waitingFor') IS NOT NULL AND json_extract(e.event, '$.waitingFor') != '') AS waiting,
         SUM(COALESCE(json_extract(e.event, '$.taskType'), '') = 'local_bash') AS commands,
         json_group_array(CASE WHEN json_extract(e.event, '$.taskType') = 'local_bash' THEN json_extract(e.event, '$.name') END) AS names
-      FROM agent_sessions s JOIN agent_events e ON e.session_id = s.id
+      FROM agent_sessions s JOIN agent_events e INDEXED BY agent_events_running ON e.session_id = s.id
       WHERE s.parent_session_id IS NULL ${taskId === undefined ? '' : 'AND s.task_id = ?'}
         AND json_extract(e.event, '$.kind') = 'agent'
         AND json_extract(e.event, '$.status') = 'running'
