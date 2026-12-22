@@ -48,11 +48,16 @@ export const providerBinaries = z
         provider,
         z
           .object({
+            // An entry may hold only settings such as auto-update or enabled before any path was chosen: find the CLI.
             binary: z
-              .string()
-              .trim()
-              .max(4096)
-              .refine((path) => !path.includes('\0'), 'Invalid binary path')
+              .preprocess(
+                (path) => path ?? '',
+                z
+                  .string()
+                  .trim()
+                  .max(4096)
+                  .refine((path) => !path.includes('\0'), 'Invalid binary path'),
+              )
               .meta(personOnly),
             accounts: z
               .array(

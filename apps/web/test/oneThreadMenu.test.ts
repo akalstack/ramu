@@ -75,7 +75,6 @@ vi.mock('../src/Menu', () => ({
 }))
 vi.mock('../src/components/desktop-button', () => ({ Button: () => null }))
 vi.mock('../src/sidebar/projects/TaskStateIcon', () => ({
-  RowStateSlot: () => null,
   useStateIconIsPullRequest: () => false,
   TaskEnd: () => null,
 }))

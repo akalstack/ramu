@@ -5,6 +5,7 @@ import {
   parseLastKnown,
   rememberLastKnown,
   settingSpread,
+  settingsSaveError,
   type ScopeHost,
   type SettingWritePlan,
 } from '@ramu/shared/settingScopes'
@@ -56,13 +57,14 @@ export type HostSettingsState =
  * With `only`, the person chose this one host for the page: its own values show, and shared settings go to it alone;
  * when that host is offline, the page shows what it last reported here and its changes wait for it.
  */
-export function useHostSettings(computerId: string, only = false) {
+export function useHostSettings(computerId: string, only = false, enabled = true) {
   const store = useStore()
   const storeRef = useRef(store)
   storeRef.current = store
   const say = useSay()
-  const online = store.computers.find((computer) => computer.id === computerId)?.status === 'online'
+  const online = enabled && store.computers.find((computer) => computer.id === computerId)?.status === 'online'
   const [state, setState] = useState<HostSettingsState>({ status: online ? 'loading' : 'offline' })
+  const lastReady = useRef<{ host: string; snapshot: SettingsSnapshot } | null>(null)
   const generation = useRef(0)
   const call = looseInvoke(store.invoke)
   const host = ((method: string, ...args: unknown[]) => call(computerId, method, ...args)) as SettingsHost
@@ -72,7 +74,10 @@ export function useHostSettings(computerId: string, only = false) {
   sayRef.current = say
   const saverRef = useRef<ReturnType<typeof settingsSaver> | null>(null)
   const saver = (saverRef.current ??= settingsSaver(() => hostRef.current, {
-    show: (snapshot) => setState({ status: 'ready', settings: snapshot.settings, marks: snapshot.agentMarks ?? [] }),
+    show: (snapshot) => {
+      lastReady.current = { host: computerIdRef.current, snapshot }
+      setState({ status: 'ready', settings: snapshot.settings, marks: snapshot.agentMarks ?? [] })
+    },
     saved: (values, before, undoing) => {
       // Undo saves what the change replaced; Undo itself offers none.
       if (undoing) return
@@ -85,11 +90,14 @@ export function useHostSettings(computerId: string, only = false) {
     },
     failed: (error) => {
       const say = sayRef.current
+      const name = storeRef.current.computers.find((computer) => computer.id === computerId)?.name ?? computerId
       const reason = error instanceof Error ? error.message : String(error)
-      showError(`${say('Could not save')}: ${say(reason)}`, { again: true })
+      showError(settingsSaveError(name, error, say) ?? `${say('Could not save')}: ${say(reason)}`, { again: true })
     },
   }))
 
+  const computerIdRef = useRef(computerId)
+  computerIdRef.current = computerId
   const load = () => {
     const mine = ++generation.current
     void hostRef
@@ -113,30 +121,44 @@ export function useHostSettings(computerId: string, only = false) {
   loadRef.current = load
 
   useEffect(() => {
-    saverRef.current?.reset()
+    if (!enabled) return
     generation.current++
-    setState({ status: online ? 'loading' : 'offline' })
-    if (online) loadRef.current()
-  }, [computerId, online])
+    if (!online) {
+      saverRef.current?.reset()
+      setState({ status: 'offline' })
+      return
+    }
+    const previous = lastReady.current?.host === computerId ? lastReady.current.snapshot : null
+    if (previous) {
+      // Reconnecting to the same host keeps its rendered settings visible while refreshing in the background.
+      saverRef.current?.loaded(previous)
+    } else {
+      saverRef.current?.reset()
+      setState({ status: 'loading' })
+    }
+    loadRef.current()
+  }, [computerId, online, enabled])
   // The store re-reads preferences whenever the computer's settings change, so that is our cue to refresh too.
   const changed = store.appPreferences[computerId]
   const first = useRef(true)
   useEffect(() => {
     if (first.current) first.current = false
-    else if (online) loadRef.current()
-  }, [changed, online])
+    else if (enabled && online) loadRef.current()
+  }, [changed, online, enabled])
 
   // Every other connected host's settings, for where a setting differs and for the changes that go there too.
   const [others, setOthers] = useState<Record<string, SettingsSnapshot>>({})
   const othersRef = useRef(others)
   othersRef.current = others
-  const linked = only
-    ? []
-    : store.computers.filter((computer) => computer.id !== computerId && computer.status === 'online')
+  const linked =
+    !enabled || only
+      ? []
+      : store.computers.filter((computer) => computer.id !== computerId && computer.status === 'online')
   const linkedKey = linked.map((computer) => `${computer.id}:${copyOf(store.appPreferences[computer.id])}`).join(',')
   const callRef = useRef(call)
   callRef.current = call
   useEffect(() => {
+    if (!enabled) return
     let active = true
     for (const { id } of linked)
       void callRef
@@ -149,7 +171,7 @@ export function useHostSettings(computerId: string, only = false) {
       active = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reads again when the linked hosts or their settings change
-  }, [computerId, linkedKey])
+  }, [computerId, linkedKey, enabled])
 
   const [writes, setWrites] = useState<Record<string, RowWrite>>({})
   // A row's outcome belongs to the page it was made on; its Retry would write to whichever host is shown now.
@@ -253,7 +275,13 @@ export function useHostSettings(computerId: string, only = false) {
   /** Gives one host its own value, as an override or to bring it in line with the others. */
   const setOn = (id: string, values: Values) =>
     void (id === computerId ? saver.save(values) : patchOn(id, values)).catch((error: unknown) =>
-      showError(error instanceof Error ? error.message : String(error)),
+      showError(
+        settingsSaveError(
+          storeRef.current.computers.find((computer) => computer.id === id)?.name ?? id,
+          error,
+          sayRef.current,
+        ) ?? (error instanceof Error ? error.message : String(error)),
+      ),
     )
   return {
     state: offlineSettings

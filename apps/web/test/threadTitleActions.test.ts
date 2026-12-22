@@ -55,7 +55,6 @@ vi.mock('../src/components/desktop-button', () => ({ Button: () => null }))
 vi.mock('../src/components/ui/checkbox', () => ({ Checkbox: () => null }))
 vi.mock('../src/sidebar/projects/InlineEdit', () => ({ InlineEdit: () => null }))
 vi.mock('../src/sidebar/projects/TaskStateIcon', () => ({
-  RowStateSlot: () => null,
   useStateIconIsPullRequest: () => false,
   TaskEnd: ({ children }: { children: unknown }) => children,
 }))

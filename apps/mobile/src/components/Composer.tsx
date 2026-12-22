@@ -970,6 +970,8 @@ export function Composer({
   onMcp,
   extraContent,
   onClearing,
+  onRestPhase,
+  onRestHeight,
   onSendNext,
   onFindQuote,
   nextMessages,
@@ -1046,6 +1048,10 @@ export function Composer({
    * up and then down while the box measures its new height.
    */
   onClearing?: (shrinkBy: number) => void
+  /** Reports the idle resting-bar collapse lifecycle so the transcript's end inset never shrinks while scrolled up. */
+  onRestPhase?: (phase: import('../runtime/feedEnd').CollapsingPhase) => void
+  /** Natural height of the resting controls row, used to preserve the expanded inset while folded. */
+  onRestHeight?: (height: number) => void
   /** Opens the next thread waiting on the person, after Command-Enter sends from a hardware keyboard. */
   onSendNext?: () => void
 }) {
@@ -1975,7 +1981,7 @@ export function Composer({
             </Text>
           </TextInput>
         </View>
-        <Collapsing hidden={compact}>
+        <Collapsing hidden={compact} onPhaseChange={onRestPhase} onNaturalHeight={onRestHeight}>
           <View
             style={{
               flexDirection: 'row',

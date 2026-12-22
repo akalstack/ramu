@@ -304,9 +304,16 @@ export class LearningService {
       JSON.parse(row.data),
     )
   }
-  catalog(projectId: string | null, channelId: string | null = null) {
-    return this.scoped(projectId === NO_PROJECT ? null : projectId, channelId)
-      .filter((skill) => this.usable(skill))
+  catalog(
+    projectId: string | null,
+    channelId: string | null = null,
+    target?: { provider: AgentProvider; accountId: string },
+  ) {
+    return this.scoped(projectId === NO_PROJECT ? null : projectId, channelId, target)
+      .filter(
+        (skill) =>
+          this.usable(skill) && (!target || !skill.providers?.length || skill.providers.includes(target.provider)),
+      )
       .map((skill) => {
         this.materialize(skill)
         return {
@@ -319,10 +326,20 @@ export class LearningService {
       })
   }
   /** The active skill a thread of this project names with `@name`: a project's own skill before one for all projects. */
-  helperSkill(projectId: string | null, name: string, channelId: string | null = null): ManagedSkill | undefined {
+  helperSkill(
+    projectId: string | null,
+    name: string,
+    channelId: string | null = null,
+    target?: { provider: AgentProvider; accountId: string },
+  ): ManagedSkill | undefined {
     const wanted = name.toLowerCase()
-    return this.scoped(projectId === NO_PROJECT ? null : projectId, channelId)
-      .filter((skill) => this.usable(skill) && skill.name === wanted)
+    return this.scoped(projectId === NO_PROJECT ? null : projectId, channelId, target)
+      .filter(
+        (skill) =>
+          this.usable(skill) &&
+          skill.name === wanted &&
+          (!target || !skill.providers?.length || skill.providers.includes(target.provider)),
+      )
       .sort((a, b) => Number(b.projectId !== null) - Number(a.projectId !== null))[0]
   }
   jobs(): LearningJob[] {
@@ -360,14 +377,22 @@ export class LearningService {
   /** The projects sharing a project's identity, for past-conversation search across projects. */
   sameIdentity: (projectId: string) => string[] | null = () => null
 
-  /** Whether a skill reaches a project: one from a plugin turned off there does not. */
-  skillReaches: (skillId: string, projectId: string | null) => boolean = () => true
+  /** Whether a skill reaches a project, provider and login: one from a plugin turned off there does not. */
+  skillReaches: (
+    skillId: string,
+    projectId: string | null,
+    target?: { provider: AgentProvider; accountId: string },
+  ) => boolean = () => true
 
   /** A skill kept to chosen chat apps reaches only their threads; any other follows its project as before. */
-  private scoped(projectId: string | null, channelId: string | null = null) {
+  private scoped(
+    projectId: string | null,
+    channelId: string | null = null,
+    target?: { provider: AgentProvider; accountId: string },
+  ) {
     const identity = this.identityOf(projectId)
     return this.skills().filter((skill) =>
-      !this.skillReaches(skill.id, projectId)
+      !this.skillReaches(skill.id, projectId, target)
         ? false
         : skill.channels
           ? channelId !== null && skill.channels.includes(channelId)
@@ -514,7 +539,7 @@ export class LearningService {
       writeFileSync(manifest, info)
     }
     const wanted = new Map<string, ManagedSkill>()
-    for (const skill of this.scoped(projectId, channelId)
+    for (const skill of this.scoped(projectId, channelId, { provider, accountId: target.accountId })
       .filter((skill) => this.usable(skill) && (!skill.providers?.length || skill.providers.includes(provider)))
       .sort((a, b) => Number(a.projectId !== null) - Number(b.projectId !== null)))
       wanted.set(skillExportName(skill.name), skill)

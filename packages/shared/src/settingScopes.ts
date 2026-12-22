@@ -459,10 +459,47 @@ export function queuedEdits(writes: readonly QueuedSettingWrite[], settings: rea
 /** A refusal about this device rather than the change, so what it holds is still good once the person allows it. */
 const DEVICE_REFUSAL = /This device (needs the \w+ permission|is a viewer)/
 
-/** A change its host would not take, with the host's reason. */
+/** A host's saved-value refusal, with the reason it gave. */
 export interface RefusedSetting {
   path: string
   reason: string
+}
+
+/** Whether a host answered with a raw schema issue list (Zod prints one as JSON) rather than a sentence for people. */
+function isSchemaIssueDump(message: string): boolean {
+  const text = message.trim().replace(/^Error:\s*/, '')
+  if (!text.startsWith('[')) return false
+  try {
+    const issues: unknown = JSON.parse(text)
+    return (
+      Array.isArray(issues) &&
+      issues.length > 0 &&
+      issues.every(
+        (issue) =>
+          !!issue &&
+          typeof issue === 'object' &&
+          Array.isArray((issue as { path?: unknown }).path) &&
+          typeof (issue as { message?: unknown }).message === 'string',
+      )
+    )
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The short sentence to show when a host refuses a settings save: its own readable reason, or a sentence naming the host
+ * instead of the schema issue list a validation failure prints, with the full detail in the logs. Null when the host's
+ * own reason can be shown as it is.
+ */
+export function settingsSaveError(host: string, reason: unknown, t: Translate): string | null {
+  const detail =
+    reason && typeof reason === 'object' && typeof (reason as { message?: unknown }).message === 'string'
+      ? (reason as { message: string }).message
+      : String(reason ?? '')
+  if (!isSchemaIssueDump(detail)) return null
+  console.error(`[ramu] Couldn’t save settings on ${host}: ${detail}`)
+  return t('Couldn’t save this setting on {0}', { 0: host })
 }
 
 /**
@@ -511,7 +548,7 @@ export function refusalNotice(
   return t('{0} didn’t accept a change to {1}, so it was dropped: {2}', {
     0: host,
     1: titles.join(', '),
-    2: reason,
+    2: settingsSaveError(host, reason, t) ?? reason,
   })
 }
 

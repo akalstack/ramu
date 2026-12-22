@@ -126,6 +126,8 @@ export type ViewDescriptor =
       backgroundId?: string
       /** The thread that owns `backgroundId`: the panel shows the workspace's terminals, but a command is its thread's. */
       backgroundTaskId?: string
+      /** The context (project or thread worktree) this terminal started in, when opened from a chat's picker. */
+      taskId?: string
     }
 
 export interface TaskUiState {
@@ -187,6 +189,4 @@ export interface WorkspaceUiState {
   collapsed?: string[]
   /** What the right-side toggle hid (tool panel and/or workspace), restored when it is toggled back. */
   hiddenRight?: { tool: 'explorer' | 'search' | 'scm' | null; workspace: boolean }
-  /** The workspace panel shows its New tab page (search and what to open), in front of its other tabs. Not saved. */
-  launcher?: boolean
 }

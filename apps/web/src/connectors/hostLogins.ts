@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { DEFAULT_APP_PREFERENCES, type AgentProvider, type AppPreferences } from '@ramu/shared/types'
 import { mcpLogins } from '@ramu/shared/toolSync'
+import type { McpLoginChoice } from '@ramu/shared/mcpUse'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { ownHostId } from '../hosts'
 import { useOptionalAppSettings } from '../settings/AppSettings'
@@ -28,7 +29,7 @@ export function useHostLogins() {
   const { id, invoke } = useHost()
   const own = useOptionalAppSettings()?.preferences ?? DEFAULT_APP_PREFERENCES
   return useCallback(
-    async (connection: { providers: AgentProvider[] }) =>
+    async (connection: { providers: AgentProvider[]; logins?: McpLoginChoice }) =>
       mcpLogins(
         id === ownHostId() ? own : { ...DEFAULT_APP_PREFERENCES, ...(await invoke('settings.app.get')) },
         connection,

@@ -15,6 +15,7 @@ import {
   mcpConnectorDefinition,
   mcpConnectorScope,
   mcpConnectorSelection,
+  mcpConnectorUse,
 } from '../../connectors/mcp/policy'
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
 import {
@@ -24,6 +25,8 @@ import {
   type McpImports,
   type ProviderManaged,
 } from '../../agent/projectSetup'
+import { chosenUse, missingNeeds } from '../../connectors/mcp/declared'
+import { forLogin, type McpUse } from '@ramu/shared/mcpUse'
 import { pendingChoices, takeChoices } from '../../toolSync'
 import type { RegisterHandlers } from '../types'
 import { chatPlaces } from '../../connectors/channels/chatPlaces'
@@ -39,19 +42,25 @@ const canonical = (value: unknown): string =>
 /** Safe status is readable by paired clients. All initial administration stays on the execution host. */
 export const registerMcpConnectorHandlers: RegisterHandlers = (ctx) => {
   /**
-   * The first approval of an imported connection is when it replaces the declared copy's sharing: before that no other
-   * provider could use it, so turning the old one off would only remove access.
+   * The first approval of an imported server is when it takes the place of the shared copy (see `mcpReplacements`):
+   * before that nobody could use it, so dropping the old one would only remove access.
    */
   const importApplied = (connectionId: string) => {
     const workspace = ctx.workspace
     const imports = workspace.getAppState<McpImports>(MCP_IMPORTS_KEY, {})
     const entry = imports[connectionId]
     if (!entry || entry.applied) return
-    workspace.setAppState(MCP_IMPORTS_KEY, { ...imports, [connectionId]: { ...entry, applied: true } })
-    workspace.setAppState(MCP_SHARING_KEY, {
-      ...workspace.getAppState<Record<string, boolean>>(MCP_SHARING_KEY, {}),
-      [entry.key]: false,
+    workspace.setAppState(MCP_IMPORTS_KEY, {
+      ...imports,
+      // What was shared stays written down, so removing the import gives back exactly that.
+      [connectionId]: { ...entry, wasShared: false, applied: true },
     })
+  }
+  /** Which chat apps a server may name: only ones still linked here. */
+  const assertLinked = (scope: McpScope) => {
+    const linked = chatPlaces(ctx.channels)
+    if (linked && scope.channels?.some((use) => !linked.includes(use.id)))
+      throw new Error('That chat app is no longer linked on this host.')
   }
   /** The service's name of the built-in connector that added a connection, if one did. */
   const connectorOf = (connectionId: string) =>
@@ -79,11 +88,14 @@ export const registerMcpConnectorHandlers: RegisterHandlers = (ctx) => {
           ),
         )
         const list = service().list()
+        const imports = ctx.workspace.getAppState<McpImports>(MCP_IMPORTS_KEY, {})
         return {
           ...list,
+          loginChoice: true,
           connections: list.connections.map((entry) => {
             const connector = owners.get(entry.connection.id)
-            return connector ? { ...entry, connector } : entry
+            const needs = missingNeeds(entry.connection, imports[entry.connection.id]?.needs)
+            return { ...entry, ...(connector ? { connector } : {}), ...(needs.length ? { needs } : {}) }
           }),
           ...(providerManaged.length ? { providerManaged } : {}),
           canAdminister: ctx.host.canAdministerIntegrations?.() === true,
@@ -121,10 +133,25 @@ export const registerMcpConnectorHandlers: RegisterHandlers = (ctx) => {
             canonical([scope.hostWide, scope.projectIds])
         )
           throw new Error(`This server comes from the ${connector} connector. Change it in Customize → Connectors.`)
-        const linked = chatPlaces(ctx.channels)
-        if (linked && scope.channels?.some((use) => !linked.includes(use.id)))
-          throw new Error('That chat app is no longer linked on this host.')
+        assertLinked(scope)
         return manager.setScope(connectionId, scope)
+      },
+    },
+    /** Agents, their logins and the place together. A login it is widened to still has to be given its tools. */
+    'mcpConnectors.setUse': {
+      args: z.tuple([id, mcpConnectorUse]),
+      run: (connectionId: string, use: McpUse) => {
+        const manager = admin()
+        const connector = connectorOf(connectionId)
+        const current = manager.policy.snapshot().connections.find((entry) => entry.id === connectionId)
+        const fixed = ({ providers, scope }: McpUse) =>
+          canonical([[...providers].sort(), scope.hostWide, [...scope.projectIds].sort()])
+        if (connector && current && fixed(current) !== fixed(use))
+          throw new Error(`This server comes from the ${connector} connector. Change it in Customize → Connectors.`)
+        assertLinked(use.scope)
+        const saved = manager.setUse(connectionId, use)
+        chosenUse(ctx.workspace, connectionId)
+        return saved
       },
     },
     'mcpConnectors.account': {
@@ -152,13 +179,16 @@ export const registerMcpConnectorHandlers: RegisterHandlers = (ctx) => {
       ]),
       run: async (
         connectionId: string,
-        logins: { provider: AgentProvider; accountId: string }[],
+        asked: { provider: AgentProvider; accountId: string }[],
         choices: Record<string, McpConnectorToolChoice> = {},
         others: 'default' | 'off' = 'default',
       ) => {
         const manager = admin()
         const connection = manager.policy.snapshot().connections.find((entry) => entry.id === connectionId)
         if (!connection) throw new Error('That MCP server is no longer here.')
+        // Apps that do not know the login choice name every login; only the chosen ones are given the server.
+        const logins = asked.filter((login) => forLogin(connection, login.provider, login.accountId))
+        if (!logins.length) throw new Error('This server is not for that login')
         // A server copied from another host is turned on with the tools that host has on, the rest off.
         const asThere = Object.keys(choices).length ? null : pendingChoices(ctx.workspace, connectionId)
         if (asThere) {
@@ -189,7 +219,6 @@ export const registerMcpConnectorHandlers: RegisterHandlers = (ctx) => {
         })
         if (!tools.length) throw new Error('Leave at least one tool on, or turn the server off instead.')
         for (const login of logins) {
-          if (!connection.providers.includes(login.provider)) continue
           // Turning it on again replaces the login's earlier choices: an older, stricter grant would otherwise win.
           for (const earlier of manager.policy.snapshot().grants)
             if (

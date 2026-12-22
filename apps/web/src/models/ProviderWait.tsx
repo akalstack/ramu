@@ -21,7 +21,10 @@ export function LimitTrayRow({
   onTry,
   readOnly = false,
   noFallback,
+  holder,
 }: {
+  /** The login it waits for, from `limitHolder`. */
+  holder?: string | null
   readOnly?: boolean
   /** Why no fallback takes over, as the host says it. */
   noFallback?: NoFallbackReason
@@ -34,7 +37,14 @@ export function LimitTrayRow({
 }) {
   useLanguage()
   const view = limitTrayView(wait, autoResume.effective.value, now)
-  const { title, detail } = limitTrayCopy(view, autoResume.effective.source, stillLimited, !!wait.network, noFallback)
+  const { title, detail } = limitTrayCopy(
+    view,
+    autoResume.effective.source,
+    stillLimited,
+    !!wait.network,
+    noFallback,
+    holder,
+  )
   const why = noFallback && view.case !== 'reset-off'
   const tooltip = [
     `${title} · ${detail}`,
@@ -95,8 +105,11 @@ export function ProviderWaitNote({
   autoResume,
   readOnly = false,
   noFallback,
+  holder,
 }: {
   retry: LimitRetry
+  /** The login it waits for, from `limitHolder`. */
+  holder?: string | null
   noFallback?: NoFallbackReason
   autoResume: AutoResumeControl
   readOnly?: boolean
@@ -105,6 +118,7 @@ export function ProviderWaitNote({
   return (
     <LimitTrayRow
       wait={retry.wait}
+      holder={holder}
       noFallback={noFallback}
       readOnly={readOnly}
       autoResume={autoResume}

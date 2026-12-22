@@ -10,20 +10,37 @@ import { nestedRoots } from './explorer/paths'
 import { useExplorerTarget } from './explorer/explorerReveal'
 import { useHost } from '../workspace/HostProvider'
 
-export function ExplorerPanel() {
+export function ExplorerPanel({
+  targetTaskId,
+  viewTaskId,
+  readOnly = false,
+  terminalTitle,
+}: {
+  /** Whose files to list (differs from the active chat when its picker chooses a project or worktree). */
+  targetTaskId?: string
+  /** Where opened file and terminal tabs live (the active chat when browsing another checkout). */
+  viewTaskId?: string
+  readOnly?: boolean
+  terminalTitle?: string
+} = {}) {
   useLanguage()
   const ws = useWorkspace()
   const host = useHost()
-  const taskId = ws.ui.activeTaskId
+  const taskId = targetTaskId ?? ws.ui.activeTaskId
+  const openTaskId = viewTaskId ?? taskId
   const shown = useExplorerTarget(host.id, taskId ? ws.workspaceOf(taskId) : '')
   if (!taskId) return <NoTask />
   const bindings = ws.bindings[taskId] ?? []
   // A file opened outside the thread's folders brings its own folder into the Explorer while it is the active tab.
   const activeIn = (ui: (typeof ws.taskUi)[string] | undefined) => ui?.views.find((view) => view.id === ui.activeViewId)
   const activeView =
-    [activeIn(ws.taskUi[taskId]), activeIn(ws.taskUi[ws.workspaceOf(taskId)])].find((view) => view?.kind === 'file') ??
-    undefined
-  const outsideFile = activeView?.kind === 'file' && activeView.repoId === HOST_FILES_REPO ? activeView.path : null
+    [activeIn(ws.taskUi[openTaskId!]), activeIn(ws.taskUi[ws.workspaceOf(openTaskId!)])].find(
+      (view) => view?.kind === 'file',
+    ) ?? undefined
+  const outsideFile =
+    taskId === openTaskId && activeView?.kind === 'file' && activeView.repoId === HOST_FILES_REPO
+      ? activeView.path
+      : null
   // A folder outside them shown in Files, such as one on another host that Finder cannot show, stays in view too.
   const outsideFolder = shown?.repoId === HOST_FILES_REPO ? shown.path : null
   const outside = outsideFile !== null || outsideFolder !== null
@@ -41,6 +58,9 @@ export function ExplorerPanel() {
               <RepoTree
                 key={`${ws.workspaceOf(taskId)}:${b.repoId}`}
                 taskId={taskId}
+                viewTaskId={openTaskId ?? taskId}
+                readOnly={readOnly}
+                terminalTitle={terminalTitle}
                 binding={b}
                 primary={index === 0}
                 nested={nestedRoots(
