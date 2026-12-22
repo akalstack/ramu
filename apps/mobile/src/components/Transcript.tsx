@@ -1061,45 +1061,39 @@ function ErrorCard({ message, last, chat, repeats }: { message: string; last: bo
     store.computers?.find((host) => host.id === chat.computerId)?.access !== 'viewer'
   return (
     <MessageActions text={message} from="assistant">
-      <View
-        accessibilityRole="alert"
-        style={{
-          flexDirection: 'row',
-          gap: space.s,
-          padding: space.m,
-          borderRadius: radius.m,
-          backgroundColor: c.raised,
-        }}
-      >
-        <CircleAlert size={15} color={c.bad} style={{ marginTop: 2 }} />
-        <View style={{ flex: 1, gap: 2 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-            <T size={font.control} weight="600" style={{ flexShrink: 1 }}>
-              {say(title)}
-            </T>
-            <RepeatCount count={repeats} />
-          </View>
-          {/* Drawn by the Markdown view so its words select with the same native menu as any reply. */}
-          <Markdown text={message} density="compact" muted />
+      <View accessibilityRole="alert">
+        <TranscriptCard label={say(title)}>
+          <CardHeader
+            icon={<CircleAlert size={16} color={c.bad} />}
+            title={say(title)}
+            trailing={<RepeatCount count={repeats} />}
+          />
+          <CardBody>
+            {/* Drawn by the Markdown view so its words select with the same native menu as any reply. */}
+            <View style={{ paddingLeft: 16 + space.s }}>
+              <Markdown text={message} density="compact" muted />
+            </View>
+          </CardBody>
           {canRetry ? (
-            <Button
-              kind="link"
-              size="sm"
-              title={say('Try again')}
-              onPress={() => {
-                if (retrying.current) return
-                retrying.current = true
-                void store
-                  .invoke(chat.computerId, 'agent.submit', chat.sessionId!, RESUME_PROMPT, 'steer', [], [])
-                  .catch((error) => showError(error instanceof Error ? error.message : String(error)))
-                  .finally(() => {
-                    retrying.current = false
-                  })
-              }}
-              style={{ alignSelf: 'flex-start', paddingVertical: space.s }}
-            />
+            <CardActions align="end">
+              <CardAction
+                label={say('Try again')}
+                icon={RotateCcw}
+                primary
+                onPress={() => {
+                  if (retrying.current) return
+                  retrying.current = true
+                  void store
+                    .invoke(chat.computerId, 'agent.submit', chat.sessionId!, RESUME_PROMPT, 'steer', [], [])
+                    .catch((error) => showError(error instanceof Error ? error.message : String(error)))
+                    .finally(() => {
+                      retrying.current = false
+                    })
+                }}
+              />
+            </CardActions>
           ) : null}
-        </View>
+        </TranscriptCard>
       </View>
     </MessageActions>
   )
@@ -1316,30 +1310,20 @@ function ReviewDraftCard({ item, chat }: { item: Extract<TranscriptItem, { kind:
       ? say('Drafted a review of #{0}', { '0': item.number })
       : say('Drafted replies on #{0}', { '0': item.number })
   return (
-    <Card style={{ marginVertical: space.s, padding: 0 }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={title}
+    <TranscriptCard label={title}>
+      <CardHeader
+        icon={<GitPullRequest size={16} color={c.text2} />}
+        title={title}
+        meta={say('Open the pull request to check and send it')}
+        trailing={<ChevronRight size={16} color={c.text2} />}
         onPress={() => {
           router.push({
             pathname: '/chat/[id]/pull-request',
             params: { id: chat.id, repoId: item.repoId, url: item.url },
           })
         }}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, padding: space.m }}
-      >
-        <GitPullRequest size={16} color={c.text} />
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <T size={font.cardTitle} weight="600" numberOfLines={1}>
-            {title}
-          </T>
-          <T size={font.caption} tone="text2" numberOfLines={2}>
-            {say('Open the pull request to check and send it')}
-          </T>
-        </View>
-        <ChevronRight size={16} color={c.text2} />
-      </Pressable>
-    </Card>
+      />
+    </TranscriptCard>
   )
 }
 

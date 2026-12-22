@@ -31,6 +31,7 @@ import { errorText } from '../lib/errors'
 import { Menu } from '../Menu'
 import { useHost } from '../workspace/HostProvider'
 import { useWorkspace, useWorkspaceTask } from '../workspace/workspace'
+import { CardHeader, TranscriptCard } from '../chat/TranscriptCard'
 
 const SPLIT_STATE: Record<WorkSplit['state'], string> = {
   proposed: 'Not started',
@@ -163,147 +164,149 @@ export function SplitCardView({
     />
   )
   return (
-    <section
-      className="my-2 flex min-w-0 flex-col gap-1.5 rounded-(--radius-m) bg-fill p-[12px_15px] text-control"
-      aria-label={split.request}
-      data-split-card=""
-    >
-      <div className="flex min-w-0 items-center gap-2">
-        <Workflow size={14} className="flex-none text-muted-foreground" aria-hidden="true" />
-        {/* The only part's job reads in full; a multi-part request names the card in one line. */}
-        <strong className={`min-w-0 flex-1 font-medium ${single ? 'line-clamp-2 break-words' : 'truncate'}`}>
-          {single ? single.job : split.request}
-        </strong>
-        {split.withdrawn ? (
-          <Pill>{t('Withdrawn')}</Pill>
-        ) : single ? (
-          <PartState part={single} />
-        ) : (
-          <span className="flex-none text-caption text-muted-foreground">{t(SPLIT_STATE[split.state])}</span>
+    <TranscriptCard label={split.request} data-split-card="">
+      <CardHeader
+        icon={<Workflow />}
+        title={
+          // The only part's job reads in full; a multi-part request names the card in one line.
+          <span className={single ? 'line-clamp-2 break-words' : 'block truncate'}>
+            {single ? single.job : split.request}
+          </span>
+        }
+        trailing={
+          split.withdrawn ? (
+            <span className="flex-none text-caption text-muted-foreground">{t('Withdrawn')}</span>
+          ) : single ? (
+            <PartState part={single} />
+          ) : (
+            <span className="flex-none text-caption text-muted-foreground">{t(SPLIT_STATE[split.state])}</span>
+          )
+        }
+      />
+      <div className="flex min-w-0 flex-col gap-1.5 px-3 pb-2.5 pl-9">
+        {split.withdrawn && (
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-caption text-muted-foreground">
+            <span className="min-w-0 break-words">{t('Withdrawn: {0}', { 0: split.withdrawn })}</span>
+            <Button
+              variant="ghost"
+              size="xs"
+              className="-ml-2 font-normal"
+              aria-expanded={unfolded}
+              onClick={() => setUnfolded(!unfolded)}
+            >
+              {unfolded ? t('Hide parts') : t('Show parts')}
+              <ChevronRight data-icon="inline-end" className={unfolded ? 'rotate-90' : undefined} />
+            </Button>
+          </div>
         )}
-      </div>
-      {split.withdrawn && (
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-caption text-muted-foreground">
-          <span className="min-w-0 break-words">{t('Withdrawn: {0}', { 0: split.withdrawn })}</span>
-          <Button
-            variant="ghost"
-            size="xs"
-            className="-ml-2 font-normal"
-            aria-expanded={unfolded}
-            onClick={() => setUnfolded(!unfolded)}
-          >
-            {unfolded ? t('Hide parts') : t('Show parts')}
-            <ChevronRight data-icon="inline-end" className={unfolded ? 'rotate-90' : undefined} />
-          </Button>
-        </div>
-      )}
-      {folded ? null : single ? (
-        details(single)
-      ) : (
-        <ol className="m-0 mt-0.5 flex list-none flex-col gap-2 p-0">
-          {split.parts.map((part) => (
-            <li key={part.id} className="flex min-w-0 flex-col gap-1 rounded-(--radius-s) border border-(--line) p-2">
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="min-w-0 flex-1 truncate font-medium">{part.job}</span>
-                <PartState part={part} />
-              </div>
-              {details(part)}
-            </li>
-          ))}
-        </ol>
-      )}
-
-      {!folded &&
-        split.conflicts.map((conflict) => (
-          <div
-            key={conflict.parts.join(':')}
-            className="flex min-w-0 items-start gap-2 text-caption text-bad"
-            role="status"
-          >
-            <CircleAlert size={13} className="mt-0.5 flex-none" aria-hidden="true" />
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <span className="min-w-0">
-                {t('{0} and {1} conflict in {2}: {3}', {
-                  0: jobOf(conflict.parts[0]),
-                  1: jobOf(conflict.parts[1]),
-                  2: conflict.project,
-                  3: conflict.files.join(', '),
-                })}
-              </span>
-              {conflict.choice ? (
-                <span className="text-muted-foreground">
-                  {conflict.choice === 'rebase'
-                    ? t('{0} rebases on {1}', { 0: jobOf(conflict.parts[1]), 1: jobOf(conflict.parts[0]) })
-                    : t('Kept as separate pull requests')}
-                </span>
-              ) : (
-                !readOnly && (
-                  <div className="-ml-2 flex flex-wrap items-center gap-1">
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      disabled={busy}
-                      onClick={() => void onAct({ kind: 'rebase', parts: conflict.parts })}
-                    >
-                      {t('Rebase on the other')}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      disabled={busy}
-                      onClick={() => void onAct({ kind: 'keep-both', parts: conflict.parts })}
-                    >
-                      {t('Keep both as separate pull requests')}
-                    </Button>
-                  </div>
-                )
-              )}
-            </div>
-          </div>
-        ))}
-      {!folded &&
-        split.clean.map((project) => (
-          <div key={project} className="flex items-center gap-2 text-caption text-ok">
-            <CircleCheck size={13} aria-hidden="true" />
-            {t('Parallel parts in {0} merge without conflicts', { 0: project })}
-          </div>
-        ))}
-
-      {/* One pull request needs no order; the part's own row links it. */}
-      {pulls && pulls.length > 1 && (
-        <div>
-          <div className="text-caption text-muted-foreground">{t('Merge in this order')}</div>
-          <ol className="m-0 list-decimal pl-5 text-caption">
-            {pulls.map((part) => (
-              <li key={part.id}>
-                <PullRequestLink part={part} named />
+        {folded ? null : single ? (
+          details(single)
+        ) : (
+          <ol className="m-0 mt-0.5 flex list-none flex-col gap-2 p-0">
+            {split.parts.map((part) => (
+              <li key={part.id} className="flex min-w-0 flex-col gap-1 rounded-(--radius-s) border border-(--line) p-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate font-medium">{part.job}</span>
+                  <PartState part={part} />
+                </div>
+                {details(part)}
               </li>
             ))}
           </ol>
-        </div>
-      )}
+        )}
 
-      {!single && !readOnly && (split.state === 'proposed' || working) && (
-        <div className="mt-0.5 flex flex-wrap items-center justify-end gap-2">
-          {split.state === 'proposed' && unresolved && (
-            <span className="mr-auto min-w-0 text-caption text-muted-foreground">
-              {t('Choose Start anyway or Wait for it first.')}
-            </span>
-          )}
-          {split.state === 'proposed' ? (
-            <Button size="sm" disabled={busy || unresolved} onClick={() => void onAct({ kind: 'start' })}>
-              <Play data-icon="inline-start" />
-              {t('Start all')}
-            </Button>
-          ) : (
-            <Button variant="ghost" size="sm" disabled={busy} onClick={() => void onAct({ kind: 'stop' })}>
-              <Square data-icon="inline-start" />
-              {t('Stop all')}
-            </Button>
-          )}
-        </div>
-      )}
-    </section>
+        {!folded &&
+          split.conflicts.map((conflict) => (
+            <div
+              key={conflict.parts.join(':')}
+              className="flex min-w-0 items-start gap-2 text-caption text-bad"
+              role="status"
+            >
+              <CircleAlert size={13} className="mt-0.5 flex-none" aria-hidden="true" />
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="min-w-0">
+                  {t('{0} and {1} conflict in {2}: {3}', {
+                    0: jobOf(conflict.parts[0]),
+                    1: jobOf(conflict.parts[1]),
+                    2: conflict.project,
+                    3: conflict.files.join(', '),
+                  })}
+                </span>
+                {conflict.choice ? (
+                  <span className="text-muted-foreground">
+                    {conflict.choice === 'rebase'
+                      ? t('{0} rebases on {1}', { 0: jobOf(conflict.parts[1]), 1: jobOf(conflict.parts[0]) })
+                      : t('Kept as separate pull requests')}
+                  </span>
+                ) : (
+                  !readOnly && (
+                    <div className="-ml-2 flex flex-wrap items-center gap-1">
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        disabled={busy}
+                        onClick={() => void onAct({ kind: 'rebase', parts: conflict.parts })}
+                      >
+                        {t('Rebase on the other')}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        disabled={busy}
+                        onClick={() => void onAct({ kind: 'keep-both', parts: conflict.parts })}
+                      >
+                        {t('Keep both as separate pull requests')}
+                      </Button>
+                    </div>
+                  )
+                )}
+              </div>
+            </div>
+          ))}
+        {!folded &&
+          split.clean.map((project) => (
+            <div key={project} className="flex items-center gap-2 text-caption text-ok">
+              <CircleCheck size={13} aria-hidden="true" />
+              {t('Parallel parts in {0} merge without conflicts', { 0: project })}
+            </div>
+          ))}
+
+        {/* One pull request needs no order; the part's own row links it. */}
+        {pulls && pulls.length > 1 && (
+          <div>
+            <div className="text-caption text-muted-foreground">{t('Merge in this order')}</div>
+            <ol className="m-0 list-decimal pl-5 text-caption">
+              {pulls.map((part) => (
+                <li key={part.id}>
+                  <PullRequestLink part={part} named />
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+
+        {!single && !readOnly && (split.state === 'proposed' || working) && (
+          <div className="mt-0.5 flex flex-wrap items-center justify-end gap-2">
+            {split.state === 'proposed' && unresolved && (
+              <span className="mr-auto min-w-0 text-caption text-muted-foreground">
+                {t('Choose Start anyway or Wait for it first.')}
+              </span>
+            )}
+            {split.state === 'proposed' ? (
+              <Button size="sm" disabled={busy || unresolved} onClick={() => void onAct({ kind: 'start' })}>
+                <Play data-icon="inline-start" />
+                {t('Start all')}
+              </Button>
+            ) : (
+              <Button variant="ghost" size="sm" disabled={busy} onClick={() => void onAct({ kind: 'stop' })}>
+                <Square data-icon="inline-start" />
+                {t('Stop all')}
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+    </TranscriptCard>
   )
 }
 
