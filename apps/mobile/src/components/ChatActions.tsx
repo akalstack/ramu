@@ -9,6 +9,7 @@ import {
   type ThreadAction,
   type ThreadActionIcon,
 } from '@ramu/shared/chat/threadMenu'
+import { threadChipSource } from '@ramu/shared/chat/linkChips'
 import { threadMarkdown } from '@ramu/shared/chat/threadMarkdown'
 import { chatToolCallDisplayOf, toolCallDisplayOf } from '@ramu/shared/chat/toolCallDisplay'
 import { isConversation } from '@ramu/shared/chat/conversations'
@@ -45,6 +46,7 @@ import {
   CalendarClock,
   CircleAlert,
   GitPullRequest,
+  Link2,
   ArrowUp,
   ArrowDown,
   ChevronsUp,
@@ -323,6 +325,7 @@ const MENU_ICONS: Record<ThreadActionIcon, Icon> = {
   workspace: FolderGit2,
   pin: Pin,
   unpin: PinOff,
+  link: Link2,
   copy: Copy,
   'pull-request': GitPullRequest,
   schedule: CalendarClock,
@@ -344,6 +347,7 @@ const MENU_SYMBOLS: Record<ThreadActionIcon, HeaderMenuAction['icon']> = {
   workspace: 'folder',
   pin: 'pin',
   unpin: 'pin.slash',
+  link: 'link',
   copy: 'doc.on.doc',
   'pull-request': 'arrow.triangle.pull',
   schedule: 'calendar.badge.clock',
@@ -453,6 +457,10 @@ export function useChatMenu(
         () => latest().invoke(chat.computerId, 'tasks.pin', chat.taskId, chat.pinnedAt === null),
         'pin',
       ),
+    'copy-link': () => {
+      close()
+      void copyText(threadChipSource(chat.title, chat.taskId))
+    },
     copy: () => {
       close()
       // The conversation as Markdown, from its main session's events (every host serves them), as the desktop copies it.
@@ -467,7 +475,7 @@ export function useChatMenu(
           ? chatToolCallDisplayOf(drafts[CHAT_TOOL_CALLS_KEY])
           : toolCallDisplayOf(drafts[TOOL_CALLS_KEY])
         await Clipboard.setStringAsync(threadMarkdown(events, { title: chat.title, toolCalls }))
-        showToast('threadCopied', undefined, { success: true })
+        showToast('conversationCopied', undefined, { success: true })
       })().catch(failed)
     },
     'pull-requests': () => {
@@ -531,8 +539,10 @@ export function useChatMenu(
     startedRunning,
     changeModel: online && !!onChangeModel,
   })
+  // A thread still waiting to reach its host has no id there for a link to name.
+  const offered = (item: { action: ThreadAction }) => item.action !== 'copy-link' || !!chat.taskId
   return threadMenu(facts).map((group) =>
-    group.map((item) => ({
+    group.filter(offered).map((item) => ({
       action: item.action,
       icon: MENU_ICONS[item.icon],
       symbol: MENU_SYMBOLS[item.icon],

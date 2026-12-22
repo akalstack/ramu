@@ -272,10 +272,10 @@ export function useThreadMenu(input: ThreadMenuInput): {
         () =>
           notify.add({
             type: 'success',
-            title: byNoun(noun, t('Chat copied'), t('Thread copied')),
+            title: t('Conversation copied'),
             timeout: TOAST_MS.success,
           }),
-        (reason) => notifyError(errorText(reason), byNoun(noun, t('Copy chat'), t('Copy thread'))),
+        (reason) => notifyError(errorText(reason), t('Copy conversation as text')),
       ),
     'pull-requests': () => setManagingPullRequests(true),
     schedule: () => {

@@ -285,7 +285,7 @@ A thread or chat an agent mentions is a link too, in replies, reports and though
 
 On the phone, a tapped web link opens in the phone's browser and a pull request link in Ramu's pull request view when the host lists it; **Settings → Browser → Pull request links** can send it to the browser instead, on the phone as on the desktop. Long-press a link for **Open in Ramu** (a pull request) or **Open in Ramu browser** (the thread's browser on the host), **Open in browser** and **Copy link**. On the desktop, right-click a link for the same choices.
 
-**Copy link** in a chat's or thread's menu copies its title and link. Pasted into any Ramu message box it becomes the same thread chip; pasted anywhere else it reads as a Markdown link, `[Title](ramu-thread:…)`. On the phone, **Thread details** still shows the thread ID, and tapping it copies the ID alone.
+**Copy link** in a chat's or thread's menu, on the desktop and the phone, copies its title and link. Pasted into any Ramu message box it becomes the same thread chip; pasted anywhere else it reads as a Markdown link, `[Title](ramu-thread:…)`. A bare `ramu-thread:…` link pasted on its own becomes the chip too when this host has the thread. On the phone, **Thread details** also has **Copy link**, and shows the thread ID, which a tap copies alone. **Copy conversation as text** copies the messages themselves, as Markdown.
 
 ## Archived chats and threads
 

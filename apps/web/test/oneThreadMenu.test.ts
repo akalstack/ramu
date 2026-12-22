@@ -179,7 +179,7 @@ it('orders a thread’s menu by use, with Copy and Continue folded once they hol
     'Rename…',
     'Rename workspace…',
     'Pin',
-    ['Copy', ['Copy thread', 'Copy link', 'Copy branch name']],
+    ['Copy', ['Copy link', 'Copy conversation as text', 'Copy branch name']],
     '—',
     ['Continue', ['Continue in new thread', 'Continue on Mini', 'Merge back into Water the beds']],
     '—',

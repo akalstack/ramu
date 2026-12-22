@@ -217,3 +217,22 @@ test('Copy link pasted into the message box becomes the thread chip, with the ca
     caret: 'Look at Fix login x'.length,
   })
 })
+
+test('several links and a bare thread link paste as chips, with the caret after the title shown', () => {
+  const first = '[Fix login](ramu-thread:task-1)'
+  const second = '[Add tests](ramu-thread:task-2)'
+  const both = editShown(shownDraft('Compare  now'), `Compare ${first} and ${second} now`)
+  assert.deepEqual(plain(shownDraft(both.draft).atoms.map((atom) => atom.target)), ['task-1', 'task-2'])
+  assert.equal(shownDraft(both.draft).text, 'Compare Fix login and Add tests now')
+  // Right after another chip, a space keeps them apart and the caret still follows the title.
+  assert.deepEqual(plain(editShown(shownDraft(first), `Fix login${second}`)), {
+    draft: `${first} ${second}`,
+    caret: 'Fix login Add tests'.length,
+  })
+  const threads = [{ id: 'task-1', title: 'Fix login' }]
+  assert.deepEqual(plain(editShown(shownDraft('See  now'), 'See ramu-thread:task-1 now', threads)), {
+    draft: `See ${first} now`,
+    caret: 'See Fix login'.length,
+  })
+  assert.deepEqual(plain(editShown(shownDraft(''), 'ramu-thread:task-9', threads)), { draft: 'ramu-thread:task-9' })
+})

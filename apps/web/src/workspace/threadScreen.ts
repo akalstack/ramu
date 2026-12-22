@@ -5,7 +5,7 @@ import type { ConversationAction } from '@ramu/shared/chat/threadMenu'
  * What the thread's menu asks of the thread on screen. The menu opens from a list row as well as from the thread's
  * title, so an action that needs the conversation is asked for here and runs once that conversation is on screen.
  */
-export type ThreadScreenAction = Exclude<ConversationAction, 'copy-link' | 'copy-branch' | 'tool-calls'> | 'schedule'
+export type ThreadScreenAction = Exclude<ConversationAction, 'copy-branch' | 'tool-calls'> | 'schedule'
 type Handlers = Partial<Record<ThreadScreenAction, () => void>>
 
 /** A thread that has not come up this long after it was asked is given up on, so nothing opens out of the blue. */
