@@ -86,4 +86,10 @@ describe('prose.css', () => {
     expect(css).toContain('.ramu-prose ol ol')
     expect(css).toContain('list-style: lower-alpha;')
   })
+
+  it('does not override compact card prose back up to chat size in styles.css', () => {
+    const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
+    expect(styles).toContain(".msg.assistant:not([data-density='compact'])")
+    expect(styles).toContain(".thinking-body:not([data-density='compact'])")
+  })
 })

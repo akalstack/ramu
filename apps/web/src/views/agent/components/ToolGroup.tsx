@@ -327,9 +327,9 @@ export const ToolGroup = memo(function ToolGroup({
 }, sameToolGroupProps)
 
 /** A group's row and its headline, which work read later from the host draws the same way. */
-export const TOOL_GROUP_CLASS = 'tool-group text-sm text-muted-foreground'
+export const TOOL_GROUP_CLASS = 'tool-group text-chat text-muted-foreground'
 export const TOOL_GROUP_TRIGGER_CLASS =
-  'h-auto w-full justify-start gap-2 px-0 py-1 text-sm font-normal hover:bg-transparent hover:text-muted-foreground'
+  'h-auto w-full justify-start gap-2 px-0 py-1 text-chat font-normal hover:bg-transparent hover:text-muted-foreground'
 export const TOOL_GROUP_LABEL_CLASS = 'tool-group-label truncate text-left'
 export const TOOL_GROUP_CARET_SIZE = 13
 

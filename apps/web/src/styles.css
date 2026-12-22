@@ -1684,15 +1684,16 @@ button.ghost.danger-text {
   @apply [stroke-width:2];
 }
 
-/* Transcript text shares one size: messages, tool rows, thinking and tool output all follow the chat size. Sub-agent lines, timestamps and hover meta stay small. */
+/* Transcript text shares one size: messages, tool rows and tool output follow the chat size. Card prose and opened
+   thoughts using density="compact" keep their control size, and timestamps/meta stay small. */
 :is(
   .msg.user,
-  .msg.assistant,
+  .msg.assistant:not([data-density='compact']),
   .tool,
   .tool-name,
   .tool-card-title,
   .tool-card .tool-output,
-  .thinking-body,
+  .thinking-body:not([data-density='compact']),
   .compaction-separator,
   .turn-summary-body
 ) {
