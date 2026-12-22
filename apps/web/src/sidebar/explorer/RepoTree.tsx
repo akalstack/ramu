@@ -36,16 +36,33 @@ import { NewEntryField } from './NewEntryField'
 
 export function RepoTree({
   taskId,
+  viewTaskId = taskId,
+  readOnly = false,
+  terminalTitle,
   binding,
   primary,
   nested,
 }: {
   taskId: string
+  /** Where opened file and terminal tabs live (differs from `taskId` when browsing from a chat's picker). */
+  viewTaskId?: string
+  readOnly?: boolean
+  terminalTitle?: string
   binding: RepositoryBinding
   primary: boolean
   /** Folders shown as their own tree, left out here. */
   nested: Set<string>
 }) {
+  const borrowed = viewTaskId !== taskId
+  const openFile = (path: string, preview?: boolean) =>
+    ws.openView(viewTaskId, {
+      kind: 'file',
+      repoId: binding.repoId,
+      path,
+      ...(borrowed ? { taskId } : {}),
+      ...(readOnly ? { readOnly: true } : {}),
+      ...(preview !== undefined ? { preview } : {}),
+    })
   useLanguage()
   const marks = useGitMarks(taskId, binding)
   const ws = useWorkspace()
@@ -70,13 +87,18 @@ export function RepoTree({
     }
   }, [action])
   const selectedRow = useRef<HTMLButtonElement>(null)
-  const state = ws.taskUi[taskId]
+  const state = ws.taskUi[viewTaskId]
   const active = state?.views.find((view) => view.id === state.activeViewId)
-  const workspaceUi = ws.taskUi[ws.workspaceOf(taskId)]
+  const workspaceUi = ws.taskUi[ws.workspaceOf(viewTaskId)]
   const lastFile = workspaceUi?.views.find((view) => view.id === workspaceUi.activeViewId)
   const selected = active?.kind === 'file' || active?.kind === 'diff' ? active : lastFile
+  const selectedMatchesSource =
+    selected && (selected.kind === 'file' ? (selected.taskId ?? ws.workspaceOf(viewTaskId)) === taskId : !borrowed)
   const selectedPath =
-    selected && (selected.kind === 'file' || selected.kind === 'diff') && selected.repoId === binding.repoId
+    selectedMatchesSource &&
+    selected &&
+    (selected.kind === 'file' || selected.kind === 'diff') &&
+    selected.repoId === binding.repoId
       ? selected.path
       : null
   useLayoutEffect(() => {
@@ -452,6 +474,7 @@ export function RepoTree({
   // "New file" and "New folder" in the panel header go to the tree used last, inside the selected folder.
   useEffect(() => {
     const create = (event: Event) => {
+      if (readOnly) return
       if (shared.lastRepo ? shared.lastRepo !== binding.repoId : !primary) return
       const entry = pickedEntries[0]
       begin({
@@ -471,6 +494,7 @@ export function RepoTree({
     }
   }
   const begin = (next: NonNullable<typeof action>) => {
+    if (readOnly) return
     setError(null)
     setName(next.type === 'rename' ? next.entry.name : '')
     setAction(next)
@@ -487,6 +511,9 @@ export function RepoTree({
       isLocal: host.isLocal,
       ws,
       taskId,
+      viewTaskId,
+      readOnly,
+      terminalTitle,
       binding,
       target,
       targets,
@@ -515,7 +542,7 @@ export function RepoTree({
         await invoke('files.create', taskId, binding.repoId, path, action.kind)
         setOpen((current) => new Set([...current, action.parent, ...(action.kind === 'dir' ? [path] : [])]))
         await load(action.parent)
-        if (action.kind === 'file') ws.openView(taskId, { kind: 'file', repoId: binding.repoId, path, preview: false })
+        if (action.kind === 'file') openFile(path, false)
         else await load(path)
       } else if (action.type === 'delete') {
         const inside = (view: { path: string }) => action.entries.some((entry) => isWithin(view.path, entry.path))
@@ -622,12 +649,12 @@ export function RepoTree({
       event.dataTransfer.effectAllowed = 'copyMove'
     },
     onOpenPinned: (e) => {
-      if (e.kind === 'file') ws.openView(taskId, { kind: 'file', repoId: binding.repoId, path: e.path, preview: false })
+      if (e.kind === 'file') openFile(e.path, false)
     },
     onClick: (event, e) => {
       if (selectRow(e, event)) return
       if (e.kind === 'dir') toggle(e.path)
-      else ws.openView(taskId, { kind: 'file', repoId: binding.repoId, path: e.path, preview: true })
+      else openFile(e.path, true)
     },
   }
 

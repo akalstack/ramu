@@ -105,6 +105,7 @@ const viewSchema = z.discriminatedUnion('kind', [
     id,
     repoId: id.optional(),
     backgroundId: z.string().uuid().optional(),
+    taskId: id.optional(),
     backgroundTaskId: id.optional(),
   }),
 ])

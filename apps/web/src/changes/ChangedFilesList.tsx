@@ -35,6 +35,8 @@ export const NoChanges = () => (
  */
 export function ChangedFilesList({
   taskId,
+  viewTaskId = taskId,
+  readOnly = false,
   binding,
   entries,
   shown,
@@ -47,6 +49,9 @@ export function ChangedFilesList({
   reportError,
 }: {
   taskId: string
+  /** Where opened file tabs live (differs from `taskId` when browsing another checkout from a chat). */
+  viewTaskId?: string
+  readOnly?: boolean
   binding: RepositoryBinding
   entries: GitStatusEntry[]
   /** The row whose diff is on screen. */
@@ -78,7 +83,7 @@ export function ChangedFilesList({
               key: 'stage',
               label: t('Stage'),
               icon: <Plus size={14} />,
-              disabled: busy,
+              disabled: readOnly || busy,
               run: () => onStage(pathsOf(unstaged), true),
             },
           ]
@@ -89,7 +94,7 @@ export function ChangedFilesList({
               key: 'unstage',
               label: t('Unstage'),
               icon: <Minus size={14} />,
-              disabled: busy,
+              disabled: readOnly || busy,
               run: () => onStage(pathsOf(staged), false),
             },
           ]
@@ -98,7 +103,7 @@ export function ChangedFilesList({
         key: 'stash',
         label: t('Stash selected…'),
         icon: <Archive size={14} />,
-        disabled: busy || !!stashBlocked,
+        disabled: readOnly || busy || !!stashBlocked,
         run: () => onStash(pathsOf(targets, true)),
       },
       ...(unstaged.length
@@ -107,7 +112,7 @@ export function ChangedFilesList({
               key: 'discard',
               label: t('Discard changes…'),
               icon: <Undo2 size={14} />,
-              disabled: busy,
+              disabled: readOnly || busy,
               danger: true,
               run: () => onDiscard(pathsOf(unstaged)),
             },
@@ -141,7 +146,14 @@ export function ChangedFilesList({
             ),
             disabled: single.change === 'deleted',
             onSelect: () =>
-              ws.openView(taskId, { kind: 'file', repoId: binding.repoId, path: single.entry.path, preview: false }),
+              ws.openView(viewTaskId, {
+                kind: 'file',
+                repoId: binding.repoId,
+                path: single.entry.path,
+                preview: false,
+                ...(viewTaskId !== taskId ? { taskId } : {}),
+                ...(readOnly ? { readOnly: true } : {}),
+              }),
           },
           {
             key: 'copy',
@@ -233,7 +245,7 @@ export function ChangedFilesList({
               variant="ghost"
               size="icon-xs"
               className={ICON_BUTTON}
-              disabled={busy}
+              disabled={readOnly || busy}
               aria-label={t('Discard changes to {0}', { '0': entry.path })}
               title={t('Discard changes')}
               onClick={() => onDiscard([entry.path])}
@@ -245,7 +257,7 @@ export function ChangedFilesList({
             variant="ghost"
             size="icon-xs"
             className={ICON_BUTTON}
-            disabled={busy}
+            disabled={readOnly || busy}
             aria-label={row.staged ? t('Unstage {0}', { '0': entry.path }) : t('Stage {0}', { '0': entry.path })}
             title={row.staged ? t('Unstage') : t('Stage')}
             onClick={() => onStage([entry.path], !row.staged)}
@@ -300,7 +312,7 @@ export function ChangedFilesList({
                 count={item.count}
                 actionLabel={item.header === 'staged' ? t('Unstage all') : t('Stage all')}
                 actionIcon={item.header === 'staged' ? <Minus size={13} /> : <Plus size={13} />}
-                busy={busy}
+                busy={readOnly || busy}
                 onAction={() =>
                   onStage(pathsOf(item.header === 'staged' ? staged : unstaged), item.header !== 'staged')
                 }
