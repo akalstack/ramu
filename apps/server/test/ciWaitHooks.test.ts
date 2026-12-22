@@ -65,7 +65,12 @@ describe('commandGate.ciWait', () => {
 
   it('blocks polling only while check delivery is active', () => {
     let active = false
-    const gate = commandGate(queue, owner, () => [], () => active)
+    const gate = commandGate(
+      queue,
+      owner,
+      () => [],
+      () => active,
+    )
     expect(gate.ciWait?.('gh pr checks --watch')).toBeNull()
     active = true
     expect(gate.ciWait?.('gh pr checks --watch')).toBe(CI_WAIT_REFUSAL)

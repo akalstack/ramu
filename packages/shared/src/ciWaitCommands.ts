@@ -5,7 +5,19 @@
 export const CI_WAIT_REFUSAL =
   'Ramu follows this pull request and will send its check results and review comments as a message. Do not wait with shell commands, sleep or --watch: end your turn now, or call pull_request_merge with whenChecksPass to merge once checks pass.'
 
-const WRAPPERS = new Set(['env', 'time', 'nice', 'nohup', 'caffeinate', 'command', 'exec', 'sudo', 'npx', 'pnpx', 'bunx'])
+const WRAPPERS = new Set([
+  'env',
+  'time',
+  'nice',
+  'nohup',
+  'caffeinate',
+  'command',
+  'exec',
+  'sudo',
+  'npx',
+  'pnpx',
+  'bunx',
+])
 const WRAPPER_VALUE_FLAGS = new Set(['-u', '--unset', '-C', '--chdir', '-S', '-n', '-s', '--signal', '-k', '-a'])
 const SHELL_LINE = /(?:^|[\s;&|(])(?:ba|z|da)?sh\s+-[a-z]*c\s+(?:"((?:\\.|[^"\\])*)"|'([^']*)')/g
 
