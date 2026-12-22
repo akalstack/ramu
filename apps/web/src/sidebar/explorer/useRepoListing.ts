@@ -9,6 +9,9 @@ import { queryInvokerFor } from '../../git/hostQuery'
 import { createFolderRefresh } from './folderRefresh'
 import { parentOf } from './paths'
 
+/** Expanded folder paths remembered across switching between the Files tab and a file tab. */
+const openByTree = new Map<string, Set<string>>()
+
 /** Expanded folders and their listings for one repository tree, kept fresh and revealing the selected file. */
 export function useRepoListing(
   taskId: string,
@@ -22,7 +25,14 @@ export function useRepoListing(
   const viewOnly = useViewOnly()
   const { invoke } = host
   const { on } = useHostRuntime()
-  const [open, setOpen] = useState<Set<string>>(new Set(['']))
+  const treeKey = `${host.id}:${taskId}:${binding.repoId}`
+  const [open, setOpen] = useState<Set<string>>(() => {
+    const saved = openByTree.get(treeKey)
+    return saved ? new Set(saved) : new Set([''])
+  })
+  useEffect(() => {
+    openByTree.set(treeKey, open)
+  }, [treeKey, open])
   const directories = [...open]
   const listings = useQueries({
     queries: directories.map((dir) => ({
