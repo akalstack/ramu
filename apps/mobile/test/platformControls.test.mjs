@@ -15477,7 +15477,7 @@ test('every toast sits near the bottom within reach and can be closed, errors in
   assert.equal(error.props.style.bottom, 34 + 72)
   assert.equal(error.props.style.top, undefined)
   const labels = nodes(error)
-    .map((node) => node.props?.accessibilityLabel)
+    .map((node) => node.props?.label)
     .filter(Boolean)
   assert.ok(labels.includes('Dismiss'), 'an error can be closed')
 
@@ -15488,6 +15488,51 @@ test('every toast sits near the bottom within reach and can be closed, errors in
   assert.equal(undo.props.pointerEvents, 'box-none')
   assert.equal(undo.props.style.bottom, 34 + 72)
   assert.equal(undo.props.style.top, undefined)
+
+  // Its buttons are round on the notice's own corner: the shared round ✕ and a capsule that fills when pressed.
+  const controls = nodes(undo)
+  assert.equal(controls.find((node) => node.type === 'Glass').props.radius, phoneScale.radius.notice)
+  assert.equal(controls.find((node) => node.type === 'IconButton').props.size, 32)
+  const action = controls.find((node) => node.type === 'Pressable')
+  const pressed = action.props.style({ pressed: true })
+  assert.equal(pressed.borderRadius, phoneScale.radius.full)
+  assert.equal(pressed.backgroundColor, 'pressed')
+  assert.ok(pressed.minHeight + 2 * action.props.hitSlop >= 44)
+  assert.equal(pressed.height, undefined, 'it grows with larger text')
+})
+
+test('the in-app notice shares the toast’s corner and closes with the round button', () => {
+  const notice = { computerId: 'mac', chatId: 'a', title: 'Fix sign-in', body: 'Needs your input' }
+  const { NoticeBanner } = load('components/NoticeBanner.tsx', 'ios', {
+    react: {
+      useEffect() {},
+      useState: (initial) => [initial?.has ? initial : notice, () => {}],
+      useMemo: (compute) => compute(),
+      useRef: (current) => ({ current }),
+    },
+    './Motion': { ENTER_EASING: 'ease', useReducedMotion: () => false },
+    'react-native-reanimated': {
+      default: { View: 'AnimatedView' },
+      useSharedValue: (value) => ({ value }),
+      useAnimatedStyle: (style) => style(),
+      interpolate: () => 0,
+    },
+    'react-native-worklets': { scheduleOnRN() {} },
+    'react-native-gesture-handler': {
+      GestureDetector: 'GestureDetector',
+      Gesture: new Proxy({}, { get: () => () => new Proxy({}, { get: (_target, _key, gesture) => () => gesture }) }),
+    },
+    'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 59, bottom: 34 }) },
+    'expo-router': { useGlobalSearchParams: () => ({}), useRouter: () => ({}) },
+    '../runtime/store': { useStore: () => ({ notifications: [notice], chats: [], computers: [] }) },
+    '../runtime/threadViewing': { isThreadViewed: () => false },
+    '../i18n': { useSay: () => (text) => text },
+  })
+  const controls = nodes(NoticeBanner())
+  assert.equal(controls.find((node) => node.type === 'Glass').props.radius, phoneScale.radius.notice)
+  const close = controls.find((node) => node.type === 'IconButton')
+  assert.equal(close.props.label, 'Move to activity')
+  assert.equal(close.props.size, 32)
 })
 
 for (const readOnly of [false, true]) {
