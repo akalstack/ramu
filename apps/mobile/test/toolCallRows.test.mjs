@@ -1,8 +1,17 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { transcript } from '../src/runtime/transcript.ts'
-import { foldTurns } from '../src/runtime/turns.ts'
-import { conversationRows } from '../src/runtime/toolCallRows.ts'
+import { registerHooks } from 'node:module'
+
+// Shared and runtime modules import their siblings without an extension, as the app's bundler resolves them.
+registerHooks({
+  resolve: (specifier, context, next) =>
+    specifier.startsWith('.') && !/\.\w+$/.test(specifier) && !context.parentURL?.includes('/node_modules/')
+      ? next(`${specifier}.ts`, context)
+      : next(specifier, context),
+})
+const { transcript } = await import('../src/runtime/transcript.ts')
+const { foldTurns } = await import('../src/runtime/turns.ts')
+const { conversationRows } = await import('../src/runtime/toolCallRows.ts')
 
 const tool = (id, at, isError = false) => [
   { kind: 'tool-use', toolUseId: id, name: 'Bash', title: `run ${id}`, summary: id, toolKind: 'execute', at },
@@ -48,10 +57,10 @@ test('a turn with no calls has nothing to fold', () => {
   assert.deepEqual(kinds(conversationRows(foldTurns(transcript(events), false, false), 'hidden')), ['user', 'text:one'])
 })
 
-test('a running turn shows only its replies; the status line under the transcript says it is at work', () => {
+test('a running turn shows its replies under its working line', () => {
   const running = foldTurns(transcript(finished.slice(0, 4)), true, false)
   assert.ok(running.some((row) => row.kind === 'summary' && row.running))
-  assert.deepEqual(kinds(conversationRows(running, 'hidden')), ['user', 'text:looking'])
+  assert.deepEqual(kinds(conversationRows(running, 'hidden')), ['user', 'summary', 'text:looking'])
 })
 
 test('a failed call goes with the rest of the work; how the turn ended stays', () => {

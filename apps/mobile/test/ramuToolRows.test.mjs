@@ -1,8 +1,17 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { transcript } from '../src/runtime/transcript.ts'
-import { conversationRows } from '../src/runtime/toolCallRows.ts'
-import { foldTurns } from '../src/runtime/turns.ts'
+import { registerHooks } from 'node:module'
+
+// Shared and runtime modules import their siblings without an extension, as the app's bundler resolves them.
+registerHooks({
+  resolve: (specifier, context, next) =>
+    specifier.startsWith('.') && !/\.\w+$/.test(specifier) && !context.parentURL?.includes('/node_modules/')
+      ? next(`${specifier}.ts`, context)
+      : next(specifier, context),
+})
+const { transcript } = await import('../src/runtime/transcript.ts')
+const { conversationRows } = await import('../src/runtime/toolCallRows.ts')
+const { foldTurns } = await import('../src/runtime/turns.ts')
 
 const use = (toolUseId, name, input) => ({
   kind: 'tool-use',
@@ -97,12 +106,12 @@ test('card-producing calls render once as their card; calls without a card rende
   )
   assert.equal(rows[1].ramu.done, 'Set a goal')
   assert.equal(rows[6].ramu.done, 'Paused the goal')
-  // Consecutive tool rows fold into one group and hide under Hide tool calls.
+  // Consecutive tool rows fold into one group, and Hide tool calls leaves only the working line of them.
   const folded = foldTurns(rows, true, false)
   assert.equal(folded.filter((item) => item.kind === 'tools').length, 1)
   assert.deepEqual(
     conversationRows(folded, 'hidden').map((item) => item.kind),
-    ['user'],
+    ['user', 'summary'],
   )
 })
 

@@ -19,6 +19,10 @@ export type Turn = {
   ended: boolean
   /** Stopped by the person or reported as interrupted by the provider. */
   interrupted?: boolean
+  /** Neither a result nor a state says how it ended. */
+  unreported?: boolean
+  /** The turn after it began with a message from the person. */
+  nextMessage?: boolean
   /** Ended with an error rather than a clean answer or user stop. */
   failed?: boolean
   startedAt?: number
@@ -81,6 +85,8 @@ export interface TranscriptContext {
   stopped: boolean
   /** Whether the session is currently in the failed state. */
   failed?: boolean
+  /** Whether the service went away and came back without the agent picking the thread up again. */
+  restored?: boolean
   /** Whether the thread has an active goal whose clock spans turns. */
   goalActive?: boolean
   /** Server/event-derived start time of the current run, used when a running turn's start is not loaded yet. */

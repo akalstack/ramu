@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useRef, useState, useSyncExtern
 import type { ChatBlock } from '@ramu/shared/chat/chatFolding'
 import { threadNoteOf } from '@ramu/shared/chat/threadNotes'
 import type { AgentEvent } from '@ramu/shared/types'
-import { foldAll, keepsOpen, OpenMemory, type TurnMark } from '@ramu/shared/chat/openFolds'
+import { foldAll, keepsOpen, OpenMemory } from '@ramu/shared/chat/openFolds'
 
 /** The open disclosures of the conversation the transcript shows (see `OpenMemory`). */
 export const OpenRows = createContext<OpenMemory | null>(null)
@@ -93,24 +93,17 @@ export function blockOpenKeys(block: ChatBlock, sequences: SequenceLookup | null
 export const summaryKey = (block: ChatBlock, sequences: SequenceLookup) =>
   `summary:${block.kind === 'tools' ? `call:${block.tools[0]?.toolUseId ?? ''}` : `seq:${sequences.get(block.event) ?? ''}`}`
 
-/** How the thread's newest turn stands, by the rule its row draws with (`TranscriptTurn`). */
-export function newestTurnState(
-  turn: { ended?: boolean; interrupted?: boolean; endedAt?: number },
-  thread: { working: boolean; needsInput: boolean; stopped: boolean },
-): TurnMark['state'] {
-  if (!turn.ended && (thread.working || thread.needsInput)) return 'running'
-  return turn.interrupted || thread.stopped || (!turn.ended && turn.endedAt !== undefined) ? 'stopped' : 'done'
-}
+/** The fold of a running turn's older steps, the first of which is `block`. */
+export const earlierKey = (block: ChatBlock, sequences: SequenceLookup) => `earlier:${summaryKey(block, sequences)}`
 
 /** Folds a turn again: its "Worked for" folds and every disclosure the person opened inside it. */
 export function foldTurn(memory: OpenMemory, blocks: readonly ChatBlock[], sequences: SequenceLookup) {
   foldAll(
     memory,
-    blocks.flatMap((block) => [summaryKey(block, sequences), ...blockOpenKeys(block, sequences)]),
+    blocks.flatMap((block) => [
+      summaryKey(block, sequences),
+      earlierKey(block, sequences),
+      ...blockOpenKeys(block, sequences),
+    ]),
   )
-}
-
-/** Opens a turn's "Worked for" folds, whichever of its steps one starts at. */
-export function openTurn(memory: OpenMemory, blocks: readonly ChatBlock[], sequences: SequenceLookup) {
-  for (const block of blocks) memory.set(summaryKey(block, sequences), true)
 }

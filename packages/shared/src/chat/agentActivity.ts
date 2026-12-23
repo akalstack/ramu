@@ -2,6 +2,7 @@ import { KIND_VERB, toolKind } from '@ramu/shared/chat/agentTools'
 import { cleanTitle } from '@ramu/shared/chat/toolSummary'
 import { describeRamuTool, normalizeToolUse, ramuTool } from '@ramu/shared/chat/ramuTools'
 import { toolVerb } from '@ramu/shared/chat/toolStatus'
+import { workRowIcon, type WorkRowIcon } from '@ramu/shared/chat/workRow'
 import { remoteWait, type RemoteKind } from '@ramu/shared/heavyCommands'
 import type { AgentEvent, AgentSessionState, AgentToolKind } from '../types'
 import { automaticMessage, resumedTurns, TURN_OUTPUT_KINDS } from '@ramu/shared/chat/turnResult'
@@ -312,7 +313,12 @@ export function isTurnThinking(events: readonly AgentEvent[]): boolean {
 }
 
 /** What the one live line says about a call while tool calls are hidden. */
-export type LatestCall =
+export type LatestCall = CallWords & {
+  /** The mark the call's own row wears. */
+  icon: WorkRowIcon
+}
+
+type CallWords =
   /** The agent's or provider's own words for the call, shown as they are. */
   | { words: string }
   /** Ramu's own label, to translate, with what fills its placeholders. */
@@ -403,7 +409,7 @@ function inputFields(input: string | undefined): Record<string, unknown> {
   }
 }
 
-function callWords(stored: ToolUse): LatestCall {
+function callWords(stored: ToolUse): CallWords {
   // Asked before unwrapping, which forgets that a call came from Ramu's own catalog.
   const call = ramuTool(stored)
   const event = normalizeToolUse(stored)
@@ -443,7 +449,13 @@ export function latestCall(events: readonly AgentEvent[]): LatestCall | null {
   for (let index = events.length - 1; index >= 0; index--) {
     const event = events[index]!
     if (event.agentId) continue
-    if (event.kind === 'tool-use') return callWords(event)
+    if (event.kind === 'tool-use') {
+      const tool = normalizeToolUse(event)
+      return {
+        ...callWords(event),
+        icon: workRowIcon({ name: tool.name, kind: toolKind(tool), ramu: !!ramuTool(tool) }),
+      }
+    }
     if (event.kind === 'result' || (event.kind === 'user' && !event.steered)) break
   }
   return null

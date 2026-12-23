@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { foldAll, keepsOpen, OpenMemory, turnFoldStep } from '@ramu/shared/chat/openFolds'
+import { foldAll, keepsOpen, OpenMemory } from '@ramu/shared/chat/openFolds'
 import { newestTurn, openKeysOf, turnRows } from '../src/runtime/openFolds.ts'
 import { holdsReadingRow } from '../src/runtime/chatViewport.ts'
 
@@ -28,20 +28,23 @@ test('the turn before a new one folds again with what was opened in it', () => {
     ['summary:s1', true],
     ['tool:c', true],
   ])
-  const step = turnFoldStep({ key: 'u1', state: 'done' }, newestTurn(rows, true))
-  assert.deepEqual(step, { fold: 'u1' })
-  foldAll(memory, turnRows(rows, step.fold).flatMap(openKeysOf))
+  assert.equal(newestTurn(rows), 'u2')
+  foldAll(memory, turnRows(rows, 'u1').flatMap(openKeysOf))
   assert.equal(memory.get('tool:b'), false)
   assert.equal(memory.get('summary:s1'), false)
   assert.equal(memory.get('tool:c'), true)
 })
 
-test('a running turn that is stopped reads as stopped, so it opens', () => {
-  const items = [...rows.slice(0, 3), { kind: 'end', id: 'e', ended: true, interrupted: true }]
-  assert.deepEqual(newestTurn(items, false), { key: 'u1', state: 'stopped' })
-  assert.deepEqual(turnFoldStep({ key: 'u1', state: 'running' }, newestTurn(items, false)), { open: 'u1' })
-  assert.deepEqual(newestTurn(items.slice(0, 3), false), { key: 'u1', state: 'done' })
-  assert.equal(newestTurn([], false), undefined)
+test('the newest turn is the one the last message that is not a steer started', () => {
+  assert.equal(newestTurn([...rows, { kind: 'user', id: 'u3', steered: true }]), 'u2')
+  assert.equal(newestTurn([]), undefined)
+})
+
+test('a turn’s line also names the line its older steps folded into while it ran', () => {
+  assert.deepEqual(openKeysOf({ kind: 'summary', id: 'summary-7', items: [] }), [
+    'summary:summary-7',
+    'summary:earlier-7',
+  ])
 })
 
 test('the row being read is held only away from the end, where the list follows new output', () => {

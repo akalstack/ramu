@@ -121,7 +121,7 @@ test('failed tools stay visible outside the fold, and stopped vs failed turns sa
   assert.equal(foldTurns(transcript(errored), false, false)[1].label, 'Failed after 5s')
 })
 
-test('an answer that mentions aborting, or a turn steered into, still reads as worked', () => {
+test('an answer that mentions aborting still reads as worked, and one cut short by a message says so', () => {
   const answered = [
     ...finished.slice(0, 4),
     {
@@ -137,7 +137,7 @@ test('an answer that mentions aborting, or a turn steered into, still reads as w
   const rows = foldTurns(transcript(steered), false, false).filter((r) => r.kind === 'summary')
   assert.deepEqual(
     rows.map((r) => r.label),
-    ['Worked for 2s'],
+    ['Continued with your next message'],
   )
   const stopped = [
     ...finished.slice(0, 3),

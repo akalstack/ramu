@@ -3,15 +3,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import { ToolGroup } from '../src/views/agent/components/ToolGroup'
 import { TurnSummary } from '../src/views/agent/components/TurnSummary'
-import { OpenMemory, turnFoldStep } from '@ramu/shared/chat/openFolds'
-import {
-  foldTurn,
-  newestTurnState,
-  OpenRows,
-  openTurn,
-  rememberedRows,
-  summaryKey,
-} from '../src/views/agent/lib/openRows'
+import { OpenMemory } from '@ramu/shared/chat/openFolds'
+import { earlierKey, foldTurn, OpenRows, rememberedRows, summaryKey } from '../src/views/agent/lib/openRows'
 
 vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (text: string) => text }))
 vi.mock('../src/chat/CommandOutput', () => ({ CommandOutput: () => null }))
@@ -83,26 +76,18 @@ const sequences = new Map()
 const blocks = [{ kind: 'tools' as const, tools: [read, edit] }]
 
 it('folds the previous turn, with what was opened in it, when the next turn starts', () => {
-  expect(turnFoldStep({ key: 'a', state: 'done' }, { key: 'b', state: 'running' })).toEqual({ fold: 'a' })
   const memory = new OpenMemory([
     ['tool:edit', true],
     [summaryKey(blocks[0]!, sequences), true],
+    [earlierKey(blocks[0]!, sequences), true],
     ['tool:elsewhere', true],
   ])
   foldTurn(memory, blocks, sequences)
   expect(memory.get('tool:edit')).toBe(false)
   expect(memory.get(summaryKey(blocks[0]!, sequences))).toBe(false)
+  expect(memory.get(earlierKey(blocks[0]!, sequences))).toBe(false)
   expect(memory.get('tool:elsewhere')).toBe(true)
   expect(summary(memory, ['tools:read', 'tool:edit'])).toContain('aria-expanded="false"')
-})
-
-it('opens a running turn that is stopped, and leaves a turn that finishes as it was', () => {
-  expect(turnFoldStep({ key: 'a', state: 'running' }, { key: 'a', state: 'stopped' })).toEqual({ open: 'a' })
-  expect(turnFoldStep({ key: 'a', state: 'running' }, { key: 'a', state: 'done' })).toBeNull()
-  expect(turnFoldStep(undefined, { key: 'a', state: 'stopped' })).toBeNull()
-  const memory = new OpenMemory()
-  openTurn(memory, blocks, sequences)
-  expect(memory.get(summaryKey(blocks[0]!, sequences))).toBe(true)
 })
 
 it('keeps what was opened in a thread while the window runs, through switching away and back', () => {
@@ -110,13 +95,4 @@ it('keeps what was opened in a thread while the window runs, through switching a
   rememberedRows('host:two')
   expect(rememberedRows('host:one').get('tool:edit')).toBe(true)
   expect(rememberedRows(undefined).get('tool:edit')).toBeUndefined()
-})
-
-it('reads the newest turn as running, stopped or done as its row does', () => {
-  const thread = { working: false, needsInput: false, stopped: false }
-  expect(newestTurnState({}, { ...thread, working: true })).toBe('running')
-  expect(newestTurnState({ ended: true }, { ...thread, working: true })).toBe('done')
-  expect(newestTurnState({}, { ...thread, stopped: true })).toBe('stopped')
-  expect(newestTurnState({ ended: true, interrupted: true }, thread)).toBe('stopped')
-  expect(newestTurnState({ ended: true }, thread)).toBe('done')
 })

@@ -169,11 +169,11 @@ it('hides a failed call with the rest of the work, in a finished and a running t
   expect(render({ results, ended: false, working: true })).not.toContain('Tools:')
 })
 
-it('leaves a running turn without its working line, for the status line under the transcript to say it', () => {
+it('heads a running turn with its working line, its notes under it and its calls left out', () => {
   const shown = render({ toolCalls: 'shown', ended: false, working: true })
   expect(shown).toContain('Running:')
   const hidden = render({ ended: false, working: true })
-  expect(hidden).not.toContain('Running:')
+  expect(hidden).toContain('Running:')
   expect(hidden).not.toContain('Tools:')
   expect(hidden).toContain('I will check the files.')
   expect(hidden).not.toContain('<details>')

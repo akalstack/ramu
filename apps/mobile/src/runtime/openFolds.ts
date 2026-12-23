@@ -1,4 +1,3 @@
-import type { TurnMark } from '@ramu/shared/chat/openFolds'
 import type { TranscriptItem } from './types'
 
 type Row = TranscriptItem | { kind: string; id: string }
@@ -21,24 +20,20 @@ export function openKeysOf(row: Row): string[] {
     case 'events':
       return [`events:${item.id}`]
     case 'summary':
-      return [`summary:${item.id}`, ...item.items.flatMap(openKeysOf)]
+      return [
+        `summary:${item.id}`,
+        // The line its older steps folded into while the turn ran.
+        ...(item.id.startsWith('summary-') ? [`summary:${item.id.replace('summary-', 'earlier-')}`] : []),
+        ...item.items.flatMap(openKeysOf),
+      ]
     default:
       return []
   }
 }
 
-/**
- * The newest turn of a chat, named by the message that started it: running, stopped (the agent's last result after it
- * was interrupted) or done.
- */
-export function newestTurn(items: readonly Row[], running: boolean): TurnMark | undefined {
-  const start = items.findLastIndex((item) => item.kind === 'user' && !(item as { steered?: boolean }).steered)
-  const head = items[start]
-  if (!head) return undefined
-  if (running) return { key: head.id, state: 'running' }
-  const end = items.slice(start).findLast((item) => item.kind === 'end') as { interrupted?: boolean } | undefined
-  return { key: head.id, state: end?.interrupted ? 'stopped' : 'done' }
-}
+/** The newest turn of a chat, named by the message that started it. */
+export const newestTurn = (items: readonly Row[]): string | undefined =>
+  items.findLast((item) => item.kind === 'user' && !(item as { steered?: boolean }).steered)?.id
 
 /** The rows of the turn `key` names: its message and everything up to the next turn's. */
 export function turnRows<T extends Row>(rows: readonly T[], key: string): T[] {

@@ -18,7 +18,11 @@ export interface WorkingHeadlineOptions {
   waitingOn?: readonly WorkingWait[]
 }
 
-export type TurnOutcome = 'worked' | 'stopped' | 'failed'
+/**
+ * How a finished turn came out. `interrupted`: the service went away while it ran. `continued`: the person's next
+ * message took it over before it reported anything.
+ */
+export type TurnOutcome = 'worked' | 'stopped' | 'failed' | 'interrupted' | 'continued'
 
 export interface TurnOutcomeEvidence {
   /** Provider result explicitly reported a failure. */
@@ -37,6 +41,12 @@ export interface TurnOutcomeEvidence {
   threadStopped?: boolean
   /** Explicit thread-level failure. */
   threadFailed?: boolean
+  /** The turn's last reply is its answer (`answered`), so it ended well whatever else is missing. */
+  answered?: boolean
+  /** Neither a result nor a state says how the turn ended. */
+  unreported?: boolean
+  /** The turn after it began with a message from the person. */
+  nextMessage?: boolean
 }
 
 type Say = (text: string, values?: Record<string, string>) => string
@@ -75,7 +85,8 @@ export function workingHeadline(
 /**
  * Decides a finished turn's outcome from explicit evidence only. A missing provider result (catching up, history cut,
  * a provider that omits result events, or going idle while waiting on a background command) never implies a stop:
- * without explicit failure or stop evidence the outcome is the neutral `'worked'`.
+ * without explicit failure or stop evidence the outcome is the neutral `'worked'`. A turn that ended mid-work with
+ * nothing reported says what did end it, when that is known: the person's next message, or the service restarting.
  */
 export function turnOutcome({
   resultFailed = false,
@@ -86,19 +97,30 @@ export function turnOutcome({
   threadState,
   threadStopped = false,
   threadFailed = false,
+  answered = true,
+  unreported = false,
+  nextMessage = false,
 }: TurnOutcomeEvidence = {}): TurnOutcome {
   if (resultFailed || endedFailed || (isLast && (threadFailed || threadState === 'failed'))) return 'failed'
   if (resultInterrupted || endedStopped || (isLast && (threadStopped || threadState === 'stopped'))) return 'stopped'
+  if (unreported && !answered) {
+    if (nextMessage) return 'continued'
+    if (isLast && threadState === 'restored') return 'interrupted'
+  }
   return 'worked'
 }
 
 /**
  * A finished turn's summary line, with how long it took when known: "Worked for 1m 23s" (or "Worked"),
- * "Stopped after 12s" (or "Stopped"), or "Failed after 8s" (or "Failed").
+ * "Stopped after 12s" (or "Stopped"), "Failed after 8s" (or "Failed"), "Interrupted after 4m" (or "Interrupted"), or
+ * "Continued with your next message".
  */
 export function outcomeHeadline(outcome: TurnOutcome, say: Say, elapsed?: string): string {
   if (outcome === 'failed') return elapsed === undefined ? say('Failed') : say('Failed after {0}', { 0: elapsed })
   if (outcome === 'stopped') return elapsed === undefined ? say('Stopped') : say('Stopped after {0}', { 0: elapsed })
+  if (outcome === 'interrupted')
+    return elapsed === undefined ? say('Interrupted') : say('Interrupted after {0}', { 0: elapsed })
+  if (outcome === 'continued') return say('Continued with your next message')
   return elapsed === undefined ? say('Worked') : say('Worked for {0}', { 0: elapsed })
 }
 

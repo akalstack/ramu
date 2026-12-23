@@ -1,8 +1,8 @@
 /**
  * Which disclosures of one conversation are open, by a name that outlives the row drawing them (a turn's "Worked for",
  * a run of calls, a call, a thought). Transcripts draw only the rows near the view and draw a row again as the thread
- * updates, so a row's own state alone was lost. Rows listen, so the thread can fold or open a turn (`turnFoldStep`)
- * whether or not its row is drawn.
+ * updates, so a row's own state alone was lost. Rows listen, so the thread can fold a turn once the next
+ * one starts, whether or not its row is drawn.
  */
 export class OpenMemory {
   private readonly open: Map<string, boolean>
@@ -40,23 +40,4 @@ export function keepsOpen(memory: OpenMemory | null, own: string | undefined, in
 /** Closes each of `keys` that is open: a turn folding again with what the person opened inside it. */
 export function foldAll(memory: OpenMemory, keys: Iterable<string>) {
   for (const key of keys) if (memory.get(key) === true) memory.set(key, false)
-}
-
-/** The thread's newest turn as the transcript last showed it. */
-export type TurnMark = { key: string; state: 'running' | 'stopped' | 'done' }
-
-/**
- * What the thread does to its turns' folds as its newest turn moves on: a new turn starting folds the
- * one before it again, with whatever the person opened inside it; a running turn that is stopped or interrupted opens,
- * so the person sees where it stopped. A turn that finishes keeps what the person opened (`keepsOpen`), and folds Ramu
- * opened by itself close on their own.
- */
-export function turnFoldStep(
-  before: TurnMark | undefined,
-  now: TurnMark | undefined,
-): { fold: string } | { open: string } | null {
-  if (!before || !now) return null
-  if (before.key !== now.key) return { fold: before.key }
-  if (before.state === 'running' && now.state === 'stopped') return { open: now.key }
-  return null
 }

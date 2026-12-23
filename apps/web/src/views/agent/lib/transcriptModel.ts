@@ -436,6 +436,8 @@ function sameTurn(a: Turn, b: Turn): boolean {
     a.user === b.user &&
     a.ended === b.ended &&
     a.interrupted === b.interrupted &&
+    a.unreported === b.unreported &&
+    a.nextMessage === b.nextMessage &&
     a.startedAt === b.startedAt &&
     a.cut === b.cut &&
     a.endedAt === b.endedAt &&

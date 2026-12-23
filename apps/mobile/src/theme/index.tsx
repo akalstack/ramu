@@ -347,6 +347,13 @@ export function statusBarStyle(background: string, scheme: 'light' | 'dark'): 'l
 }
 
 /** The theme, or null outside the provider (an error screen drawn above it). */
+/** Draws the text inside in the quieter colour while `on`. It is always in the tree, so turning it on draws no text anew. */
+export function QuietText({ on, children }: { on: boolean; children: ReactNode }) {
+  const theme = useTheme()
+  const value = useMemo(() => (on ? { ...theme, c: { ...theme.c, text: theme.c.text2 } } : theme), [on, theme])
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
+}
+
 export const useThemeIfAny = (): ThemeValue | null => useContext(ThemeContext)
 
 export function useTheme(): ThemeValue {

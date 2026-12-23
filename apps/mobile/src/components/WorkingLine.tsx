@@ -10,6 +10,7 @@ import { font, radius, space, useTheme } from '../theme'
 import { T, tap } from './ui'
 import { TouchRow } from './TouchRow'
 import { Shimmer } from './Motion'
+import { WorkRowIcon } from './Transcript'
 import { mobileThreadActivity } from '../runtime/threadActivity'
 import { StatusGlyph } from './StatusGlyph'
 import { FloatingPill } from './FloatingPill'
@@ -105,8 +106,9 @@ export function WorkingLine({
         accessibilityRole="text"
         accessibilityLiveRegion="polite"
         // One height from sending to the turn's end, whatever it says, so the end of the chat never shifts under it.
-        style={{ height: WORKING_LINE_HEIGHT, justifyContent: 'center' }}
+        style={{ height: WORKING_LINE_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: space.s }}
       >
+        {call ? <WorkRowIcon icon={call.icon} color={c.text2} /> : null}
         <Shimmer size={font.control}>
           {call
             ? 'words' in call

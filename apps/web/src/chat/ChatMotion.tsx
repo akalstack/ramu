@@ -95,8 +95,11 @@ export function ChatStatus({
   enter = true,
   since,
   goal = false,
+  icon,
 }: {
   label: string
+  /** The mark of the call the label names, so the line reads as that call's row at work. */
+  icon?: ReactNode
   compacting?: boolean
   enter?: boolean
   /** When the running turn began: the line counts on from it ("Working for 12s"). */
@@ -107,7 +110,10 @@ export function ChatStatus({
   return (
     <div className={WORKING_CLASS} role="status" aria-live="polite" data-compacting={compacting || undefined}>
       <ChatFade identity="status" animate={enter} className="min-w-0 max-w-full">
-        <WorkingText>{since ? <WorkingClock since={since} goal={goal} /> : label}</WorkingText>
+        <span className="flex min-w-0 items-center gap-2">
+          {icon}
+          <WorkingText>{since ? <WorkingClock since={since} goal={goal} /> : label}</WorkingText>
+        </span>
       </ChatFade>
     </div>
   )

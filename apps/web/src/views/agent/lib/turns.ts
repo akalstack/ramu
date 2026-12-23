@@ -130,6 +130,9 @@ export function toTurns(blocks: Block[], events: AgentEvent[]): Turn[] {
       else if (end?.state === 'stopped') turn.interrupted = true
       else if (turn.items.some((block) => block.kind === 'event' && block.event.kind === 'error')) turn.failed = true
     }
+    if (!turn.ended && !end && !turn.failed) turn.unreported = true
+    const next = turns[index + 1]?.user
+    if (next?.kind === 'event' && !automaticMessage(next.event)) turn.nextMessage = true
     // A message steered into a running turn starts the next turn before the agent reports a result; with no stop or
     // failure in between, the agent carried on rather than stopped.
     if (!turn.ended && index < turns.length - 1 && !end && !turn.failed) turn.ended = true

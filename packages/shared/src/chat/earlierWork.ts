@@ -7,6 +7,7 @@ import { fileToolLine } from './fileTools'
 import { describeRamuTool, normalizeToolUse, ramuPairedCalls, ramuTool } from './ramuTools'
 import { thoughtWorkRow } from './thoughtLine'
 import { compactTools, summarizeTools, type SummaryTool } from './toolSummary'
+import { earlierStepsLabel } from '@ramu/shared/chat/turnNotes'
 import { isViewImageTool, toolImageName, workRowIcon, type WorkRowIcon } from './workRow'
 
 /** The newest rows, which stay whole: what is on screen, and what the thread's current state is read from. */
@@ -196,7 +197,7 @@ export function earlierWorkRow(
   // A host from before markers carried their summary.
   return {
     icon: mark ?? 'other',
-    title: steps > 1 ? say('{0} earlier steps', { 0: steps }) : say('1 earlier step'),
+    title: earlierStepsLabel(steps, say),
     thought: false,
   }
 }
