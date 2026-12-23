@@ -22,6 +22,7 @@ import {
 import { finishedWorkInstruction } from './workspace/finishedWork'
 import { NO_PROJECT_GUIDE, projectFactsText } from './workspace/projectCreate'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
+import { SimlockUpdates } from './testDevice/simlockUpdate'
 import { TEST_DEVICE_GUIDE, TestDevices, testDeviceList } from './testDevice/testDevices'
 import { mergeNoteText } from '@ramu/shared/mergeWait'
 import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
@@ -1339,6 +1340,20 @@ const testDevices = new TestDevices(() => workspace.getAppState<boolean>('test-d
   },
 })
 testDevices.start()
+const testDevicesInUse = 'A thread is using a test device. Update once every device is given back.'
+const simlockUpdates = new SimlockUpdates({
+  read: () => workspace.getAppState('test-devices:updates', {}),
+  write: (saved) => workspace.setAppState('test-devices:updates', saved),
+  automatic: () => workspace.getAppState<boolean>('test-devices:autoUpdate', true) !== false,
+  checks: () => appPreferences().providerUpdateChecks,
+  waits: () => appPreferences().updateWait !== false,
+  busy: async () => (testDevices.inUse ? testDevicesInUse : null),
+  changed: () => testDevices.statusChanged(),
+  simlock: testDevices.host,
+  enabled: () => workspace.getAppState<boolean>('test-devices:enabled', false) === true,
+  inUse: () => testDevices.inUse,
+})
+simlockUpdates.start()
 const refreshTestPlatforms = () =>
   void testDevices.readyPlatforms().then(
     (platforms) => (resources.testDevices = platforms),
@@ -3448,6 +3463,7 @@ const dispatcher = createDispatcher(
     roomHolders,
     servers,
     testDevices,
+    simlockUpdates,
     agents,
     threadTitles,
     interactive,
@@ -3544,6 +3560,7 @@ async function stop(reason: string, intentional = false, exitCode = 0, restart?:
   computerVideo.closeAll()
   // The app-control helper is a child process; end it with the server.
   computerUpdates.close()
+  simlockUpdates.close()
   void ocuBackend.close()
   agents.stopAll(!intentional)
   await Promise.all(workspace.listTasks().flatMap((task) => agents.list(task.id).map((s) => agents.stopAndWait(s.id))))

@@ -64,6 +64,10 @@ export function DiffView({
     editor.getModifiedEditor().focus()
   }
   useDiffSteps(root, step)
+  // Any thread of the checkout reads the same files, so going from one to another keeps the drawn diff: building it
+  // again for a large file took longer than everything else a thread switch does.
+  const reader = useRef(taskId)
+  reader.current = taskId
 
   useEffect(() => {
     let disposed = false,
@@ -108,13 +112,13 @@ export function DiffView({
         const diff = view.oid
           ? await invoke(
               view.stash ? 'git.stashFileDiff' : 'git.commitFileDiff',
-              taskId,
+              reader.current,
               binding.repoId,
               view.oid,
               view.path,
               { images: true },
             )
-          : await invoke('git.diff', taskId, binding.repoId, view.path, view.staged, { images: true })
+          : await invoke('git.diff', reader.current, binding.repoId, view.path, view.staged, { images: true })
         if (disposed || current !== request) return
         if (original.getValue() !== diff.original) original.setValue(diff.original)
         if (modified.getValue() !== diff.modified) modified.setValue(diff.modified)
@@ -145,8 +149,8 @@ export function DiffView({
       original.dispose()
       modified.dispose()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [taskId, binding.repoId, binding.cwd, view.path, view.staged, view.o...] by design; the values it reads beyond these are current as of that run
-  }, [taskId, binding.repoId, binding.cwd, view.path, view.staged, view.oid, view.stash, invoke, on])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [binding.repoId, binding.cwd, view.path, view.staged, view.o...] by design; the values it reads beyond these are current as of that run
+  }, [binding.repoId, binding.cwd, view.path, view.staged, view.oid, view.stash, invoke, on])
 
   useEffect(() => {
     editorRef.current?.updateOptions({ renderSideBySide: split })
