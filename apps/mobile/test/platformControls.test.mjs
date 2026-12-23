@@ -16726,7 +16726,8 @@ test('every pull request row opens in full on the phone, a repository in no proj
   hooks.dispose()
 })
 
-test('phone pull request screen exposes a one-tap Finish review shortcut from Overview and submits via forge.submitReview', async () => {
+/** The phone's pull request screen on a host the test changes as it goes. */
+async function pullRequestScreen(given = {}) {
   const hooks = hookHarness()
   const pullRequests = await import('../../../packages/shared/src/pullRequests.ts')
   const draftRuntime = await import('../src/runtime/pullRequestReviewDraft.ts')
@@ -16753,8 +16754,7 @@ test('phone pull request screen exposes a one-tap Finish review shortcut from Ov
   const support = { supportsPullRequest: () => true, canWithdrawReview: () => false }
   const calls = []
   const drafts = {}
-  let online = true
-  let role = 'owner'
+  const host = { online: true, role: 'owner', headCommit: undefined, files: null }
   const prSummary = {
     number: 77,
     title: 'Add mobile review shortcut',
@@ -16774,97 +16774,110 @@ test('phone pull request screen exposes a one-tap Finish review shortcut from Ov
     updatedAt: 1000,
   }
   const keptList = { service: 'github', pullRequests: [prSummary], threads: {} }
-  const PullRequestScreen = load('app/chat/[id]/pull-request.tsx', 'ios', {
-    react: hooks.react,
-    '@ramu/shared/pullRequests': pullRequests,
-    '@ramu/shared/pullRequestRoles': roles,
-    '@ramu/shared/pullRequestState': sharedModule('pullRequestState'),
-    '@ramu/shared/pullRequestReadiness': readiness,
-    '@ramu/shared/pullRequestSupport': support,
-    '@ramu/shared/forgeLinks': forgeLinks,
-    '@ramu/shared/brands': { forgeBrand: () => 'github' },
-    '@ramu/shared/workspace/hostFolders': {
-      cloneFolderName: () => 'ramu',
-      cloneProgressText: () => '',
-      folderName: () => 'ramu',
-      freeFolderName: (n) => n,
-    },
-    '../../../runtime/pullRequestReviewDraft': draftRuntime,
-    '../../../runtime/pullRequestFilesRead': await import('../src/runtime/pullRequestFilesRead.ts'),
-    '@ramu/shared/review/carryComments': sharedModule('review/carryComments'),
-    '../../../runtime/pullRequestHosts': { pullRequestHostChoices: () => [] },
-    '../../../runtime/pullRequestCopy': {
-      pullRequestCopy: {
-        read: (_c, method) => (method === 'forge.pullRequests' ? keptList : undefined),
-        keep() {},
+  const PullRequestScreen = load(
+    'app/chat/[id]/pull-request.tsx',
+    'ios',
+    {
+      react: hooks.react,
+      '@ramu/shared/pullRequests': pullRequests,
+      '@ramu/shared/pullRequestRoles': roles,
+      '@ramu/shared/pullRequestState': sharedModule('pullRequestState'),
+      '@ramu/shared/pullRequestReadiness': readiness,
+      '@ramu/shared/pullRequestSupport': support,
+      '@ramu/shared/forgeLinks': forgeLinks,
+      '@ramu/shared/brands': { forgeBrand: () => 'github' },
+      '@ramu/shared/workspace/hostFolders': {
+        cloneFolderName: () => 'ramu',
+        cloneProgressText: () => '',
+        folderName: () => 'ramu',
+        freeFolderName: (n) => n,
       },
-    },
-    '../../../runtime/viewerAccess': { canWriteHost: (pc) => pc?.role !== 'viewer' },
-    '../../../runtime/store': {
-      useChat: () => null,
-      useStore: () => ({
-        language: 'en',
-        computers: [{ id: 'a', name: 'Mac', status: online ? 'online' : 'offline', role }],
-        drafts,
-        defaults: {},
-        isOnline: () => online,
-        setDraft: (k, v) => {
-          drafts[k] = v
+      '../../../runtime/pullRequestReviewDraft': draftRuntime,
+      '../../../runtime/pullRequestFilesRead': await import('../src/runtime/pullRequestFilesRead.ts'),
+      '@ramu/shared/review/carryComments': sharedModule('review/carryComments'),
+      '../../../runtime/pullRequestHosts': { pullRequestHostChoices: () => [] },
+      '../../../runtime/pullRequestCopy': {
+        pullRequestCopy: {
+          read: (_c, method) => (method === 'forge.pullRequests' ? keptList : undefined),
+          keep() {},
         },
-        subscribe: () => () => {},
-        select() {},
-        refresh: async () => {},
-        resolveChat: () => 'chat',
-        invoke: async (_host, method, ...args) => {
-          calls.push([method, ...args])
-          if (method === 'forge.pullRequests') return keptList
-          return null
-        },
-      }),
+      },
+      '../../../runtime/viewerAccess': { canWriteHost: (pc) => pc?.role !== 'viewer' },
+      '../../../runtime/store': {
+        useChat: () => null,
+        useStore: () => ({
+          language: 'en',
+          computers: [{ id: 'a', name: 'Mac', status: host.online ? 'online' : 'offline', role: host.role }],
+          drafts,
+          defaults: {},
+          isOnline: () => host.online,
+          setDraft: (k, v) => {
+            drafts[k] = v
+          },
+          subscribe: () => () => {},
+          select() {},
+          refresh: async () => {},
+          resolveChat: () => 'chat',
+          invoke: async (_host, method, ...args) => {
+            calls.push([method, ...args])
+            if (method === 'forge.pullRequests')
+              return { ...keptList, pullRequests: [{ ...prSummary, headCommit: host.headCommit }] }
+            if (method === 'forge.pullRequestFiles') return host.files
+            if (method === 'forge.newCommits') return 2
+            return null
+          },
+        }),
+      },
+      'expo-router': {
+        useRouter: () => ({ push() {}, replace() {}, setParams() {} }),
+        useLocalSearchParams: () => ({
+          computer: 'a',
+          project: 'p1',
+          repoId: 'r1',
+          url: prSummary.url,
+        }),
+      },
+      '../../../components/ui': new Proxy(
+        { tap() {} },
+        { get: (target, key) => (key in target ? target[key] : String(key)) },
+      ),
+      '../../../components/Markdown': { ReferenceContext: { Provider: 'ReferenceProvider' } },
+      '../../../components/useClone': {
+        useClone: () => ({ running: false, progress: null, run: async () => '', cancel() {} }),
+      },
+      '../../../runtime/folderPick': { pickFolder: async () => null },
+      '../../../runtime/cloneRepository': { repositoryCloneUrl: () => '' },
+      '../../../runtime/pullRequestThread': { openPullRequestThread: async () => 't1' },
+      '../../../runtime/feedback': { copyText: async () => {}, openLink: async () => {}, shareContent: async () => {} },
+      '../../../components/confirmDone': { confirmDone: async () => null },
+      '../../../components/PullRequestOverview': {
+        ACTION_BAR_SPACE: 64,
+        PullRequestActionBar: 'PullRequestActionBar',
+        PullRequestHeadline: 'PullRequestHeadline',
+        PullRequestNote: 'PullRequestNote',
+        PullRequestReadinessCard: 'PullRequestReadinessCard',
+        PullRequestWorkRow: 'PullRequestWorkRow',
+      },
+      '../../../components/PullRequestReview': {
+        FinishReviewSheet: 'FinishReviewSheet',
+        LineCommentComposer: 'LineCommentComposer',
+      },
+      '../../../runtime/viewedFiles': { useViewedFiles: () => ({ viewedMarks: new Set(), markViewed: () => {} }) },
+      '../../../components/MergeWaitNotice': {
+        useMergeWait: () => ({ holds: false, wait: null }),
+        useChecksRerun: () => ({ rerun: null }),
+        MergeWaitNotice: 'MergeWaitNotice',
+      },
+      '@ramu/shared/review/viewed': { viewedKey: (file) => file.path },
+      ...given,
     },
-    'expo-router': {
-      useRouter: () => ({ push() {}, replace() {}, setParams() {} }),
-      useLocalSearchParams: () => ({
-        computer: 'a',
-        project: 'p1',
-        repoId: 'r1',
-        url: prSummary.url,
-      }),
-    },
-    '../../../components/ui': new Proxy(
-      { tap() {} },
-      { get: (target, key) => (key in target ? target[key] : String(key)) },
-    ),
-    '../../../components/Markdown': { ReferenceContext: { Provider: 'ReferenceProvider' } },
-    '../../../components/useClone': {
-      useClone: () => ({ running: false, progress: null, run: async () => '', cancel() {} }),
-    },
-    '../../../runtime/folderPick': { pickFolder: async () => null },
-    '../../../runtime/cloneRepository': { repositoryCloneUrl: () => '' },
-    '../../../runtime/pullRequestThread': { openPullRequestThread: async () => 't1' },
-    '../../../runtime/feedback': { copyText: async () => {}, openLink: async () => {}, shareContent: async () => {} },
-    '../../../components/confirmDone': { confirmDone: async () => null },
-    '../../../components/PullRequestOverview': {
-      ACTION_BAR_SPACE: 64,
-      PullRequestActionBar: 'PullRequestActionBar',
-      PullRequestHeadline: 'PullRequestHeadline',
-      PullRequestNote: 'PullRequestNote',
-      PullRequestReadinessCard: 'PullRequestReadinessCard',
-      PullRequestWorkRow: 'PullRequestWorkRow',
-    },
-    '../../../components/PullRequestReview': {
-      FinishReviewSheet: 'FinishReviewSheet',
-      LineCommentComposer: 'LineCommentComposer',
-    },
-    '../../../runtime/viewedFiles': { useViewedFiles: () => ({ viewedMarks: new Set(), markViewed: () => {} }) },
-    '../../../components/MergeWaitNotice': {
-      useMergeWait: () => ({ holds: false, wait: null }),
-      useChecksRerun: () => ({ rerun: null }),
-      MergeWaitNotice: 'MergeWaitNotice',
-    },
-    '@ramu/shared/review/viewed': { viewedKey: (file) => file.path },
-  }).default
-  const render = () => hooks.render(() => PullRequestScreen())
+    { setInterval: () => 0, clearInterval() {} },
+  ).default
+  return { hooks, host, calls, drafts, draftRuntime, prSummary, render: () => hooks.render(() => PullRequestScreen()) }
+}
+
+test('phone pull request screen exposes a one-tap Finish review shortcut from Overview and submits via forge.submitReview', async () => {
+  const { hooks, host, calls, drafts, draftRuntime, prSummary, render } = await pullRequestScreen()
   const bar = () => find(render(), 'PullRequestActionBar')
   // On Overview of a PR waiting for review, primary is Review with agent and Finish review is a one-tap trailing shortcut.
   assert.equal(bar().props.primary.key, 'review')
@@ -16891,12 +16904,93 @@ test('phone pull request screen exposes a one-tap Finish review shortcut from Ov
   assert.equal(bar().props.trailingShortcut, null)
   // Offline or view-only hides Finish review completely.
   drafts[draftRuntime.reviewDraftKey('a', prSummary.url)] = ''
-  online = false
+  host.online = false
   assert.equal(bar().props.trailingShortcut, null)
-  online = true
-  role = 'viewer'
+  host.online = true
+  host.role = 'viewer'
   assert.equal(bar().props.trailingShortcut, null)
   hooks.dispose()
+})
+
+test('Load on the phone keeps comments, viewed ticks, the open file and the place on the page', async () => {
+  const viewed = sharedModule('review/viewed')
+  const file = (path, patch) => ({ path, status: 'modified', additions: 1, deletions: 0, patch })
+  const before = [file('a.ts', '@@ -1,2 +1,3 @@\n one\n+two\n three'), file('b.ts', '@@ -1,1 +1,2 @@\n one\n+two')]
+  const after = [file('a.ts', '@@ -1,2 +1,4 @@\n+zero\n one\n+two\n three'), before[1]]
+  const { hooks, host, drafts, draftRuntime, prSummary, render } = await pullRequestScreen({
+    '@ramu/shared/review/viewed': viewed,
+    '../../../runtime/viewedFiles': {
+      useViewedFiles: () => ({ viewedMarks: new Set(before.map(viewed.viewedKey)), markViewed() {} }),
+    },
+    '../../../components/PullRequestFilesList': { PullRequestFilesList: 'PullRequestFilesList' },
+    '../../../components/NewCommitsNotice': { NewCommitsNotice: 'NewCommitsNotice' },
+  })
+  const draft = draftRuntime.reviewDraftKey('a', prSummary.url)
+  drafts[draft] = JSON.stringify([{ id: 'c1', path: 'a.ts', line: 2, body: 'Nit' }])
+  Object.assign(host, { headCommit: 'a', files: { files: before, more: false, head: 'a' } })
+  render()
+  await settle()
+  nodes(render())
+    .find((node) => node.props?.value === 'overview' && node.props.onChange)
+    .props.onChange('files')
+  render()
+  await settle()
+  const list = () => find(render(), 'PullRequestFilesList')
+  const page = () => nodes(render()).find((node) => node.type === 'PageScrollView' && node.props.refreshControl)
+  assert.deepEqual([...before.map((each) => list().props.isViewed(each))], [true, true])
+  const shown = { list: list().key, page: page().key }
+
+  // A push arrives with the next look at the pull request: offered, not shown.
+  Object.assign(host, { headCommit: 'b', files: { files: after, more: false, head: 'b' } })
+  page().props.refreshControl.props.onRefresh()
+  await settle()
+  render()
+  await settle()
+  assert.equal(list().props.files[0].patch, before[0].patch)
+  const notice = find(render(), 'NewCommitsNotice')
+  assert.equal(notice.props.commits.count, 2)
+  notice.props.commits.onLoad()
+  await settle()
+  render()
+  await settle()
+
+  assert.equal(find(render(), 'NewCommitsNotice'), undefined)
+  assert.equal(list().props.files[0].patch, after[0].patch)
+  // The comment follows its line; a tick stays only on the file that did not change.
+  assert.deepEqual(
+    JSON.parse(drafts[draft]).map((comment) => [comment.id, comment.line]),
+    [['c1', 3]],
+  )
+  assert.deepEqual([...after.map((each) => list().props.isViewed(each))], [false, true])
+  // The same list in the same scroller, which nothing told to move.
+  assert.deepEqual({ list: list().key, page: page().key }, shown)
+  assert.equal(page().props.contentOffset, undefined)
+  hooks.dispose()
+
+  // The file open in the full-screen viewer stays the open one, though the new diff lists others before it.
+  const viewer = hookHarness()
+  const { PullRequestFilesList } = load('components/PullRequestFilesList.tsx', 'ios', {
+    react: viewer.react,
+    '@ramu/shared/pullRequests': sharedModule('pullRequests'),
+    '../runtime/store': { useStore: () => ({ drafts: {}, setDraft() {} }) },
+    './ReviewFiles': {
+      FileReview: 'FileReview',
+      ReviewListRow: 'ReviewListRow',
+      ReviewProgress: 'ReviewProgress',
+      reviewRows: (files) => files.map((each) => ({ file: each })),
+    },
+  })
+  const open = (files) =>
+    find(
+      viewer.render(() =>
+        PullRequestFilesList({ files, more: false, threads: [], isViewed: () => false, onViewed() {} }),
+      ),
+      'FileReview',
+    )
+  open(before).props.onCurrent('b.ts')
+  assert.equal(open(before).props.current, 'b.ts')
+  assert.equal(open([file('0.ts', ''), ...after]).props.current, 'b.ts')
+  viewer.dispose()
 })
 
 test('Artifacts asks each host for its next page as the list nears its end, and the rows stay merged in order', async () => {
