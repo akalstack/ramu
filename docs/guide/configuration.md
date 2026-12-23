@@ -14,7 +14,7 @@ Settings has five groups, the same on the desktop and the phone (the phone leave
 | --- | --- |
 | **You** | Ramu account, Providers (each provider's logins and CLI), Identities, Memory and learning, Notifications |
 | **Agents** | Models, Usage and limits, Chats & threads, Permissions (default access, rules, environment), Goals and advisor, Review before pull requests |
-| **Tools** | What Ramu can do, Browser, Computer, Test devices, Git, Projects (desktop) |
+| **Tools** | What Ramu can do, Browser, Computer, Test devices, Git, Projects |
 | **Hosts and devices** | Hosts and phones, Running in background, Chat apps (linking chat apps on the desktop only) |
 | **App** | Appearance, Editor and terminal, Keyboard shortcuts, About |
 
@@ -24,7 +24,7 @@ Search at the top of Settings finds any row by its title or related words and op
 
 **Settings → Appearance → Open Ramu on** chooses what Ramu shows when it starts: **Where you left off** (the default), the page and thread on screen when it closed (on the phone, the tab or thread), or **Work**. It is kept on that device. A link or notification that opens the app goes where it points instead.
 
-Each group opens on what needs you there, each with the button that fixes it: a provider that is signed out (**You**), a connector that needs sign-in again or Computer use missing its macOS permissions (**Tools**), a linked host running an older Ramu (**Hosts and devices**) and a new Ramu ready to install (**App**). The settings come below. On the phone these lines head each group in the Settings list.
+Each group opens on what needs you there, each with the button that fixes it: a provider that is signed out (**You**), a connector that needs sign-in again or Computer use missing its macOS permissions (**Tools**), a linked host running an older Ramu (**Hosts and devices**) and a new Ramu ready to install (**App**). The settings come below. On the phone these lines are together under **Needs you** at the top of Settings.
 
 ### What Ramu can do
 
@@ -46,7 +46,7 @@ Each setting lives in one of four places, and on the desktop a save puts it ther
 
 ### Different on another host
 
-A row kept on every host shows the value most hosts hold. Where a host holds another, the row says **Differs on 1 host**, with **Make all match**, which gives every host that value at once, with **Undo** for a few seconds. A host where this device may only view settings is still counted, but **Make all match** leaves it alone. On the desktop, the host icon beside the title lists each host's value and whether it is the default. On the phone, the row says **Different on** *host*, with **Match**.
+A row kept on every host shows the value most hosts hold. Where a host holds another, the row says **Differs on 1 host**, with **Make all match**, which gives every host that value at once, with **Undo** for a few seconds. A host where this device may only view settings is still counted, but **Make all match** leaves it alone. On the desktop, the host icon beside the title lists each host's value and whether it is the default.
 
 ### Defaults
 
@@ -98,7 +98,7 @@ An optional `ramu.json` at a project's root (or `.ramu/config.json`) shares team
 
 ## About
 
-**Settings → About** names the Ramu version on the selected host, with **What's new** for its release notes. It holds the host's updates (checking, waiting a day, installing automatically), links to the documentation, **Report a problem** (a GitHub issue with the version and system filled in), **Share an idea** and the source code, the local diagnostics below, and the license. The phone's own **About** shows its version and the same links.
+**Settings → About** names the Ramu version on the selected host, with **What's new** for its release notes. It holds the host's updates (checking, waiting a day, installing automatically), links to the documentation, **Open an issue** (on GitHub, with the version and system filled in; **Report a problem** on the phone), **Share an idea** and the source code, the local diagnostics below, and the license. The phone's own **About** shows its version and the same links.
 
 ## Local diagnostics
 

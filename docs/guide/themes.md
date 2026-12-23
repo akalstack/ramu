@@ -6,7 +6,7 @@
 
 The gallery has Ramu Default, built-in themes (Graphite, Midnight, Forest, Rose, Sand, High contrast) and your own. Click one to apply it.
 
-- **Customize theme** edits light and dark together, with undo and a live preview. Readability checks block hard-to-read combinations.
+- **New from current**, or **Customize a copy** or **Edit theme** in a theme's menu, opens **Customize theme**. It edits light and dark together, with undo and a live preview. Readability checks block hard-to-read combinations.
 - **Create with AI** opens a thread where an agent designs a theme from a description and up to three reference pictures, including wallpapers, a see-through window, fonts and icons. Each draft applies at once; reply to change it, then **Keep theme** or **Revert**.
 - **Export** and **Import** use a `.ramu-theme` package (with pictures and icons) or a `.ramu-theme.json` file (colors only).
 
