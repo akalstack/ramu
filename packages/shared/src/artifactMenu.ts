@@ -41,7 +41,7 @@ export interface ArtifactMenuFacts {
   editableText?: boolean
   /** The desktop, not already in the artifact's own window. */
   window?: boolean
-  /** The desktop can install it as an app, or has. */
+  /** It can be installed as an app on a desktop, or has been; only a desktop installs, any device sets its icon. */
   app?: 'installable' | 'installed' | null
 }
 
@@ -120,7 +120,7 @@ function groups(facts: ArtifactMenuFacts): ArtifactAction[][] {
     [
       ...when(!list && !phone && facts.window, 'window'),
       ...when(!list && !phone && facts.app, 'app'),
-      ...when(!list && !phone && facts.app && act, 'app-icon'),
+      ...when(!list && facts.app && act, 'app-icon'),
       'share',
       ...when(act, 'duplicate'),
     ],

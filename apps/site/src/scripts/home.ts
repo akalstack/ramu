@@ -1,10 +1,11 @@
 import {
   DOWNLOADS,
   downloadPath,
+  fetchReleases,
+  hasStableRelease,
   latestRelease,
   suggestDownload,
   type DownloadId,
-  type Release,
   type Suggestion,
   type Visitor,
 } from '@/lib/downloads'
@@ -72,10 +73,7 @@ if (notes) {
     ([entry]) => {
       if (!entry?.isIntersecting) return
       near.disconnect()
-      fetch('https://api.github.com/repos/akalstack/ramu/releases?per_page=3', {
-        headers: { Accept: 'application/vnd.github+json' },
-      })
-        .then((response) => (response.ok ? (response.json() as Promise<Release[]>) : []))
+      fetchReleases((url) => fetch(url, { headers: { Accept: 'application/vnd.github+json' } }), hasStableRelease)
         .then((releases) => {
           const latest = latestRelease(releases)
           if (!latest) return

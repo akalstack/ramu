@@ -4,6 +4,7 @@ import type { AgentSessionInfo } from '@ramu/shared/types'
 import { notify } from '@/components/app-toaster'
 import { notifyError } from '../../../chat/Notifications'
 import { t } from '../../../i18n'
+import { useHostSelection } from '../../../workspace/HostSelection'
 import { useHost } from '../../../workspace/HostProvider'
 import { errorText } from '../../../workspace/TaskPane'
 import { useWorkspaceActions, useWorkspaceTask } from '../../../workspace/workspace'
@@ -16,6 +17,7 @@ export function useThreadFork(session: AgentSessionInfo | null) {
   const ws = useWorkspaceActions()
   const host = useHost()
   const { invoke } = host
+  const { select } = useHostSelection()
   const [forking, setForking] = useState(false)
   const [merging, setMerging] = useState<'confirm' | 'busy' | null>(null)
   const [mergeError, setMergeError] = useState<string | null>(null)
@@ -48,7 +50,10 @@ export function useThreadFork(session: AgentSessionInfo | null) {
       await ws.refresh()
       notify.add({
         title: t('Merged back into {0}', { 0: target?.title ?? '' }),
-        actionProps: { children: t('Open thread'), onClick: () => ws.openTask(result.threadId) },
+        actionProps: {
+          children: t('Open thread'),
+          onClick: () => select(host.id, { kind: 'task', taskId: result.threadId }),
+        },
       })
     } catch (error) {
       setMerging('confirm')

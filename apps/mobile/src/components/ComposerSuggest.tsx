@@ -19,6 +19,7 @@ import { workHref } from '../runtime/places'
 import { STANDALONE } from '../runtime/types'
 import { ProviderIcon } from './Logos'
 import { T, tap } from './ui'
+import { hostSettingsLink } from '../runtime/hostSettingsLink'
 
 export type Choice = {
   id: string
@@ -234,6 +235,7 @@ export function useComposerSuggest({
   const choices = useMemo<Choice[]>(() => {
     if (!mode) return []
     const go = (to: Parameters<typeof router.push>[0]) => () => router.push(to)
+    const goSettings = (section: string) => () => router.push(hostSettingsLink(store, computerId, section))
     // A tab is gone to, not pushed over the thread.
     const goTab = (to: Parameters<typeof router.navigate>[0]) => () => router.navigate(to)
     const commands: Choice[] = [
@@ -300,7 +302,7 @@ export function useComposerSuggest({
               description: say('Show MCP connection status'),
               kind: 'Command' as const,
               // The thread's own servers, where one is signed in, as the desktop's /mcp opens.
-              run: onMcp ?? go({ pathname: '/settings/[section]', params: { section: 'connectors' } }),
+              run: onMcp ?? goSettings('connectors'),
             },
             {
               id: 'clear',
@@ -386,7 +388,7 @@ export function useComposerSuggest({
               label: slashCommand('memory'),
               description: say('Open saved memories'),
               kind: 'Command' as const,
-              run: go({ pathname: '/settings/[section]', params: { section: 'memory' } }),
+              run: goSettings('memory'),
             },
           ]),
       {

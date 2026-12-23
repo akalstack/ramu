@@ -21,6 +21,7 @@ import { BrandIcon } from './Logos'
 import { HIDDEN_ACCESS_KEY, hiddenAccess, pullRequestRepoLabel } from '../runtime/pullRequestList'
 import { Button, Card, Divider, RowAction, Sheet, T, GROUP_ROW_DIVIDER } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
+import { hostSettingsLink } from '../runtime/hostSettingsLink'
 
 type Tone = 'text2' | 'need' | 'text'
 
@@ -179,10 +180,7 @@ export function PullRequestListNotices({
   // Hosting accounts live in that host's Settings → Git; GitLab signs in on the host itself.
   const canConnect = (group: AccessGroup) =>
     group.service !== 'gitlab' && (group.problem !== 'error' || failure(group) === 'signed-out')
-  const connect = (host: string) => {
-    if (store.selected !== host) store.select(host)
-    router.push({ pathname: '/settings/[section]', params: { section: 'git' } })
-  }
+  const connect = (host: string) => router.push(hostSettingsLink(store, host, 'git'))
   const current = groups.find((group) => group.key === opened)
   const failures = Object.entries(failed)
   if (!offline.length && !failures.length && !groups.length) return null

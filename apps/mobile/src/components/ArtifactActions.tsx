@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { View } from 'react-native'
+import { Alert, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import type { ArtifactInfo } from '@ramu/shared/artifacts'
 import { artifactMenu, type ArtifactAction } from '@ramu/shared/artifactMenu'
@@ -32,6 +32,7 @@ import { linkedComputer } from '../runtime/artifacts'
 import { space } from '../theme'
 import { useArtifactCommands } from './artifactCommands'
 import { ArtifactSettings } from './ArtifactSettings'
+import { ArtifactIconSheet } from './ArtifactIconSheet'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { SheetSlot } from './SheetSlot'
 import { Button, Sheet, TextField, type Icon } from './ui'
@@ -110,6 +111,7 @@ export function ArtifactMenu({
   const commands = useArtifactCommands(computerId)
   const [settings, setSettings] = useState(false)
   const [renaming, setRenaming] = useState<string | null>(null)
+  const [icon, setIcon] = useState(false)
   const [duplicating, setDuplicating] = useState(false)
   // A row that opens a sheet or the share sheet waits for the menu to leave the screen: on iOS a sheet presented while
   // another is still closing never appears.
@@ -132,6 +134,8 @@ export function ArtifactMenu({
     live: page?.published ? (page.published.version < page.version ? 'outdated' : 'current') : null,
     shareLink: !!shared,
     editableText,
+    // Only a page is installed as an app on a desktop; one given a picture before that rule keeps the entry.
+    app: page?.kind === 'page' ? 'installable' : page?.appIcon ? 'installed' : null,
   })
     .map((group) => group.filter((entry) => offered(entry.action)))
     .filter((group) => group.length)
@@ -165,6 +169,9 @@ export function ArtifactMenu({
       case 'edit-text':
         return later(() => on[action]?.())
       case 'versions':
+        // An unread list would open as an artifact with no versions.
+        if (!store.isOnline(computerId))
+          return Alert.alert(say('This host is offline. Reconnect before taking this action.'))
         return on.versions?.()
       case 'publish':
       case 'project':
@@ -181,6 +188,7 @@ export function ArtifactMenu({
     else if (action === 'pin-earlier') changed(commands.movePinned(page, -1))
     else if (action === 'pin-later') changed(commands.movePinned(page, 1))
     else if (action === 'duplicate') duplicate(page)
+    else if (action === 'app-icon') reachable(() => setIcon(true))
     else if (action === 'delete') later(() => void commands.remove(page, onDeleted))
     else if (action === 'live') {
       onClose()
@@ -242,6 +250,11 @@ export function ArtifactMenu({
           <Button title={say('Save')} disabled={!renaming?.trim()} onPress={rename} />
         </View>
       </Sheet>
+      <SheetSlot>
+        {page && icon ? (
+          <ArtifactIconSheet computerId={computerId} page={page} onClose={() => setIcon(false)} onChanged={onChanged} />
+        ) : null}
+      </SheetSlot>
       <SheetSlot>
         {page && settings ? (
           <ArtifactSettings

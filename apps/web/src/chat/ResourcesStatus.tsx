@@ -606,6 +606,7 @@ function ThreadRow({
   const { servers, daemons, daemonNames } = threadServerGroups(all)
   const active = useHost().id
   const { local, open: openServer } = useOpenServer(hostId)
+  const ws = useWorkspace()
   const stopServer = (server: ThreadServer) =>
     void anyHost(hostId, 'servers.stop', server.taskId, server.pid, server.port).then(onStopped, (error) =>
       notifyError(errorText(error)),
@@ -631,8 +632,13 @@ function ThreadRow({
   const title = name.copy ? t(name.text) : name.text
   const parts = thread.items.length + servers.length + (daemons.length ? 1 : 0)
   // The browser pane belongs to the host on screen; another host's server opens in the person's browser.
-  const openOne = (server: ThreadServer, external: boolean) =>
-    hostId === active ? openServer(server, external) : local && openServer(server, true)
+  const openOne = (server: ThreadServer, external: boolean) => {
+    if (hostId !== active) return local && openServer(server, true)
+    openServer(server, external)
+    if (external) return
+    closeResources()
+    ws.openTask(server.taskId)
+  }
   return (
     <li className="flex flex-col">
       <div

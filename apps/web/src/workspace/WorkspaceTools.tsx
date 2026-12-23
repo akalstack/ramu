@@ -34,6 +34,7 @@ import { useHost } from './HostProvider'
 import { listCss, listRange } from './paneSizes'
 import { useListSize } from './panelLayout'
 import { useWorkspace } from './workspace'
+import { BorrowedCheckout } from './BorrowedCheckout'
 import { ChatProjectPicker } from './ChatProjectPicker'
 
 /**
@@ -62,6 +63,7 @@ export function FileColumn({
   const ws = useWorkspace()
   const checkout = usePanelCheckout(taskId, target)
   const { picker, checkoutId } = checkout
+  const { readOnly } = useCheckoutChanges(checkout, target)
   const searching = visible && !target && ws.ui.sidebar === 'search'
   const key = ws.workspaceOf(checkoutId)
   // Another checkout starts with no filter.
@@ -92,18 +94,22 @@ export function FileColumn({
         )}
       </header>
       <CachedTool active={!searching}>
-        <CheckoutTree
-          key={key}
-          filter={query}
-          taskId={taskId}
-          checkout={checkout}
-          target={target}
-          shown={shown}
-          onPicked={onPicked}
-        />
+        <BorrowedCheckout owner={checkoutId} pane={taskId} readOnly={readOnly}>
+          <CheckoutTree
+            key={key}
+            filter={query}
+            taskId={taskId}
+            checkout={checkout}
+            target={target}
+            shown={shown}
+            onPicked={onPicked}
+          />
+        </BorrowedCheckout>
       </CachedTool>
       <CachedTool active={searching}>
-        <SearchPanel key={key} />
+        <BorrowedCheckout owner={checkoutId} pane={taskId} readOnly={readOnly}>
+          <SearchPanel key={key} taskId={checkoutId} readOnly={readOnly} />
+        </BorrowedCheckout>
       </CachedTool>
     </aside>
   )

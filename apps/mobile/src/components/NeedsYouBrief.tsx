@@ -243,6 +243,7 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
       {request.open ? (
         <ActionPlaceButton
           place={request.open}
+          computerId={hostId}
           onLeave={acted}
           openThread={chat ? (viewer, tabId) => openThread(chat.id, { viewer, tabId }) : undefined}
         />

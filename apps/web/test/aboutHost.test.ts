@@ -110,13 +110,38 @@ afterEach(cleanup)
 it('shows the chosen host’s version and installs its update there', async () => {
   render(page())
   await screen.findByText('Ramu 1.1.0-rc.5 is available')
-  expect(screen.getByText('Version 1.1.0-rc.4 on Server · Alpha')).toBeTruthy()
+  expect(screen.getByText('Version 1.1.0-rc.4 on Server · Release candidate')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Update Ramu' }))
   fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Update Ramu' }))
   await screen.findByText('Installing now.')
   expect(state.calls).toContain('server updates.apply')
   // Nothing about updating was asked of this computer.
   expect(state.calls.filter((call) => /^laptop updates\.(status|check|apply)/.test(call))).toEqual([])
+})
+
+it.each([
+  ['1.1.0', 'Version 1.1.0'],
+  ['1.2.0-alpha.1', 'Version 1.2.0-alpha.1 · Alpha'],
+  ['1.2.0-beta.1', 'Version 1.2.0-beta.1 · Beta'],
+  ['1.2.0-rc.1', 'Version 1.2.0-rc.1 · Release candidate'],
+  ['1.2.0-nightly.1', 'Version 1.2.0-nightly.1'],
+])('labels version %s from its own number', async (version, shown) => {
+  state.computers = { ...state.computers!, current: 'laptop' }
+  state.hosts.server = status(version)
+  render(page())
+  expect(
+    await screen.findByText(
+      (_, element) =>
+        element?.tagName === 'SPAN' && element.textContent === shown.replace(version, `${version} on Server`),
+    ),
+  ).toBeTruthy()
+})
+
+it('shows no version or label while the version is unknown', async () => {
+  state.hosts.server = status('')
+  render(page())
+  await screen.findByRole('button', { name: 'What’s new' })
+  expect(screen.queryByText(/^Version |Alpha|Beta$|Release candidate/)).toBeNull()
 })
 
 it('says why a host cannot be updated from here, and how, instead of offering it', async () => {

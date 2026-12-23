@@ -12,6 +12,7 @@ import { repositoryQueryKey } from '../git/repositoryQueryKey'
 import { queryInvokerFor } from '../git/hostQuery'
 import { useViewOnly } from '../composer/useViewOnly'
 import { useHost, useHostConnection } from '../workspace/HostProvider'
+import { showInExplorer } from '../sidebar/explorer/explorerReveal'
 import { useWorkspace } from '../workspace/workspace'
 import { errorText } from '../lib/errors'
 
@@ -63,12 +64,8 @@ export function FileProblem({
   const [restoring, setRestoring] = useState(false)
   const [restoreError, setRestoreError] = useState<string | null>(null)
   const name = path.split('/').at(-1) || path
-  const reveal = () => {
-    ws.setSidebar('explorer')
-    requestAnimationFrame(() =>
-      window.dispatchEvent(new CustomEvent('ramu:explorer-reveal', { detail: { repoId: binding.repoId, path } })),
-    )
-  }
+  const reveal = () =>
+    showInExplorer(ws.setSidebar, { hostId: host, workspace: ws.workspaceOf(taskId), repoId: binding.repoId, path })
   // A folder opened as a file belongs in the tree: show it there at once, as a folder link does.
   const revealed = useRef(false)
   useEffect(() => {

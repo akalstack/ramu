@@ -115,6 +115,7 @@ import { useAddProject } from './workspace/addProject'
 import { HostNavigation } from './workspace/HostNavigation'
 import { ActiveHostSettings } from './settings/hostPreferences'
 import { HostSelectionProvider, useHostSelection } from './workspace/HostSelection'
+import { NAVIGATE_EVENT } from './workspace/navigateEvent'
 import { useNavHistory } from './navigation/useNavHistory'
 import { useEscapeLeavesThread } from './navigation/leaveThread'
 import { reselectShowsThreadList } from './navigation/railReselect'
@@ -239,6 +240,7 @@ function Shell() {
       host: shownHost,
       sidebar: ui.sidebar,
       taskId: threadShown && !ws.composing ? ui.activeTaskId : null,
+      composing: threadShown ? ws.composing : null,
     },
     select,
   })
@@ -254,7 +256,13 @@ function Shell() {
   const [chatHidden] = useChatHidden(shownWorkspace)
   const threadAsked = useThreadAsked(shownWorkspace)
   const panelBeside =
-    threadFillsPane && !chatHidden && !threadAsked && !!ui.activeTaskId && ws.workspaceVisible(ui.activeTaskId)
+    threadFillsPane &&
+    !chatHidden &&
+    !threadAsked &&
+    !!ui.activeTaskId &&
+    // A project shown on its files alone has no chat to make room for.
+    (!isWorkspaceCtx(ui.activeTaskId) || !!ws.composing) &&
+    ws.workspaceVisible(ui.activeTaskId)
   const sidebarRoom = useSidebarRoom(
     panelBeside ? panelContent(panelTabs(ws.taskUi[shownWorkspace] ?? EMPTY_TASK_UI)) : null,
     chosenSidebar,
@@ -279,6 +287,7 @@ function Shell() {
   const showSectionRef = useRef<(section: Section) => void>(() => {})
   const showSection = (next: Section) => {
     if (next === 'usage') return setUsageOpen(true)
+    closeResources()
     if (next === section) {
       // Pressing Threads again goes back to its list, which kept its filters and scroll, never to the thread left last.
       if (next === 'threads' && reselectShowsThreadList(ui, !!ws.composing)) ws.showSection('projects', null)
@@ -365,6 +374,18 @@ function Shell() {
     window.addEventListener(ARCHIVED_THREADS_EVENT, open)
     return () => window.removeEventListener(ARCHIVED_THREADS_EVENT, open)
   }, [])
+  // What opens somewhere else, such as a notification, is never left behind a page drawn over the window.
+  useEffect(() => {
+    const leave = () => {
+      closeSettings()
+      setUsageOpen(false)
+      setSearchingChats(false)
+      setArchivedOpen(false)
+      closeResources()
+    }
+    window.addEventListener(NAVIGATE_EVENT, leave)
+    return () => window.removeEventListener(NAVIGATE_EVENT, leave)
+  }, [closeSettings])
   const [connectingPhone, setConnectingPhone] = useState(false)
   useEffect(() => {
     const open = () => setConnectingPhone(true)
@@ -468,6 +489,13 @@ function Shell() {
       ws.newTask()
     }
   }
+  /** Brings the open thread in front of the page over it, for what opens in its panel. */
+  const showThreadPane = () => {
+    closeResources()
+    if (!threadShown) ws.showSection('projects')
+  }
+  const latestShowThreadPane = useRef(showThreadPane)
+  latestShowThreadPane.current = showThreadPane
   // Undefined with chats off on every host, so only threads are offered.
   const openNewChat = useStartChat()
   const canChat = !!openNewChat
@@ -537,10 +565,7 @@ function Shell() {
             if (newActionOf(section) === 'routine') setCreateRoutineRequested(true)
             else startThread()
           },
-          showSidebar: (tab) => {
-            if (tab === 'projects') setSidebarHidden(false)
-            ws.setSidebar(tab)
-          },
+          leavePages: closeResources,
           showSearch: () => {
             ws.setSidebar('search')
             // Once the panel shows it: a hidden field takes no focus.
@@ -595,7 +620,10 @@ function Shell() {
             title: t('Run action: {0}', { '0': action.name }),
             category: t('Actions'),
             keys: action.keys,
-            run: () => runProjectAction(ws, actionContext, action),
+            run: () => {
+              showThreadPane()
+              runProjectAction(ws, actionContext, action)
+            },
           }))
         : []),
     ],
@@ -657,9 +685,10 @@ function Shell() {
           )
         const asLink = () => {
           const taskId = ws.ui.activeTaskId
-          if (linkTargetFrom(deviceStorage.getItem(LINK_TARGET_KEY)) === 'integrated' && taskId)
+          if (linkTargetFrom(deviceStorage.getItem(LINK_TARGET_KEY)) === 'integrated' && taskId) {
+            latestShowThreadPane.current()
             ws.openView(taskId, { kind: 'browser', url })
-          else void ramu.invoke('app.openExternal', url).catch(() => {})
+          } else void ramu.invoke('app.openExternal', url).catch(() => {})
         }
         // Listing every pull request can take seconds on a large forge, and a click must not hang on it: open and
         // closed are asked together, and with no answer soon the link opens as an ordinary one instead.
@@ -686,8 +715,10 @@ function Shell() {
     () =>
       ramu.on('browser:open-link', ({ url }) => {
         const taskId = ws.ui.activeTaskId
-        if (taskId) ws.openView(taskId, { kind: 'browser', url })
-        else void ramu.invoke('app.openExternal', url).catch(() => {})
+        if (taskId) {
+          latestShowThreadPane.current()
+          ws.openView(taskId, { kind: 'browser', url })
+        } else void ramu.invoke('app.openExternal', url).catch(() => {})
       }),
     [ws],
   )
@@ -1026,7 +1057,15 @@ function Shell() {
           />
         )}
         {usageOpen && <UsageDialog onClose={() => setUsageOpen(false)} />}
-        {palette && <Palette ws={ws} commands={commands} mode={palette} onClose={() => setPalette(null)} />}
+        {palette && (
+          <Palette
+            ws={ws}
+            commands={commands}
+            mode={palette}
+            onShowThread={showThreadPane}
+            onClose={() => setPalette(null)}
+          />
+        )}
         {searchingChats && <SearchChats onClose={() => setSearchingChats(false)} />}
         {archivedOpen && <ArchivedThreadsDialog onClose={() => setArchivedOpen(false)} />}
         <Notifications />

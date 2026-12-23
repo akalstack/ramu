@@ -28,11 +28,11 @@ describe('the one artifact menu', () => {
   it('keeps the same actions in the same order on the desktop and the phone', () => {
     const everything = { pinned: true, live: 'current' as const }
     const desktop = flat({ ...everything, platform: 'desktop', window: true, app: 'installable' })
-    const phone = flat(everything)
+    const phone = flat({ ...everything, app: 'installable' })
     const both = (list: string[], other: string[]) => list.filter((action) => other.includes(action))
     expect(both(desktop, phone)).toEqual(both(phone, desktop))
     // What only one has: the desktop's window and installed app, and what its toolbar holds.
-    expect(desktop.filter((action) => !phone.includes(action))).toEqual(['window', 'app', 'app-icon'])
+    expect(desktop.filter((action) => !phone.includes(action))).toEqual(['window', 'app'])
     expect(phone.filter((action) => !desktop.includes(action))).toEqual(['edit', 'ask'])
   })
 

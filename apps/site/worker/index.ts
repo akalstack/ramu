@@ -1,9 +1,8 @@
 // getramu.dev's Worker. Only `/download/*` reaches it (see wrangler.jsonc); every other path is served straight from the
-// static build. A download redirects to the newest release's file on GitHub, so the page never needs a redeploy for a
+// static build. A download redirects to the newest stable release's file on GitHub, so the page never needs a redeploy for a
 // new release, and anything GitHub cannot answer falls back to the Releases page instead of an error.
-import { downloadUrl, type Release } from '../src/lib/downloads'
+import { downloadUrl, fetchReleases, hasStableDownloads, type Release } from '../src/lib/downloads'
 
-const RELEASES_API = 'https://api.github.com/repos/akalstack/ramu/releases?per_page=20'
 const RELEASES_PAGE = 'https://github.com/akalstack/ramu/releases'
 /** GitHub allows few anonymous API calls, so the list is reused for this long, here and in Cloudflare's cache. */
 const CACHE_SECONDS = 300
@@ -16,9 +15,7 @@ async function releases(): Promise<Release[]> {
     headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'getramu.dev' },
     cf: { cacheTtl: CACHE_SECONDS, cacheEverything: true },
   }
-  const response = await fetch(RELEASES_API, init)
-  if (!response.ok) throw new Error(`GitHub answered ${response.status}`)
-  const list = (await response.json()) as Release[]
+  const list = await fetchReleases((url) => fetch(url, init), hasStableDownloads)
   cached = { at: Date.now(), releases: list }
   return list
 }

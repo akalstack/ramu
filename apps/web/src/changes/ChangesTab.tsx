@@ -19,6 +19,7 @@ import { useAgentSettings } from '../sidebar/scm/useAgentSettings'
 import { useRepositoryData } from '../sidebar/scm/useRepositoryData'
 import { DiffView } from '../deferredViews'
 import { GitDetailsView } from '../views/GitDetailsView'
+import { BorrowedCheckout } from '../workspace/BorrowedCheckout'
 import { useWorkspace } from '../workspace/workspace'
 import { ChangeReviewTab } from './ChangeReviewTab'
 import { FULL_HEADER_PX } from './headerLayout'
@@ -122,7 +123,11 @@ export function ChangesTab({
   }
   return (
     <WorkspaceAccessBoundary>
-      <div className="changes-tab-pane flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">{main()}</div>
+      <div className="changes-tab-pane flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
+        <BorrowedCheckout owner={taskId} pane={viewTaskId} readOnly={changes.readOnly}>
+          {main()}
+        </BorrowedCheckout>
+      </div>
     </WorkspaceAccessBoundary>
   )
 }

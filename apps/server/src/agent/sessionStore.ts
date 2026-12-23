@@ -944,6 +944,16 @@ export class SessionStore {
     return row ? (JSON.parse(row.event) as AgentTask) : null
   }
 
+  /** The background task Claude records for one of its commands, by the call that started it. */
+  taskOfCall(id: string, toolUseId: string): AgentTask | null {
+    const row = this.db
+      .prepare(
+        "SELECT event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'agent' AND json_extract(event, '$.toolUseId') = ? ORDER BY seq DESC LIMIT 1",
+      )
+      .get(id, toolUseId) as { event: string } | undefined
+    return row ? (JSON.parse(row.event) as AgentTask) : null
+  }
+
   hasRunningTasks(id: string): boolean {
     return !!this.db
       .prepare(

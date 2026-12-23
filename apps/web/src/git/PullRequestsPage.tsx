@@ -105,6 +105,7 @@ import { SectionHead } from '../sidebar/projects/SectionHead'
 import { identityChoices, threadIdentity } from '@ramu/shared/identities'
 import { useHostsIdentities } from '../workspace/identities'
 import { setFoldChoice, useFoldChoices } from '../lib/folds'
+import { closeOverlays } from '../workspace/navigateEvent'
 
 const ALL = ''
 const SERVICE = 'service:'
@@ -148,6 +149,7 @@ export function showPullRequest(
   closed: boolean,
   askReviewers = false,
 ) {
+  closeOverlays()
   pendingPull = { url, closed, askReviewers }
   window.dispatchEvent(new CustomEvent(SELECT_EVENT, { detail: pendingPull }))
   ws.setSidebar('pulls')
@@ -155,6 +157,7 @@ export function showPullRequest(
 
 /** Opens the Pull requests page, narrowed to one repository when given. */
 export function showPullRequests(ws: ReturnType<typeof useWorkspace>, repo: RepoTarget | null = null) {
+  closeOverlays()
   pendingRepo = repo
   window.dispatchEvent(new CustomEvent(FILTER_EVENT, { detail: repo }))
   ws.setSidebar('pulls')
@@ -316,7 +319,11 @@ export function PullRequestsPage() {
     if (!wanted) return
     if (wanted.closed && state !== 'closed') return setState('closed')
     // Lists that arrived without it will not gain it later; holding on would select it at some unrelated moment.
-    if (!wantedRow) return listsArrived ? setWanted(null) : undefined
+    if (!wantedRow) {
+      if (!listsArrived) return
+      // Merged or closed since whoever linked it last read it: the closed list has it.
+      return setWanted(state === 'closed' ? null : { ...wanted, closed: true })
+    }
     setRepoKey(ALL)
     setSelected(wantedRow)
     setAsking(wanted.askReviewers ? wantedRow.pr.url : null)
