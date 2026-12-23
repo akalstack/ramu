@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { AppState } from 'react-native'
 import { createVoiceLease, type VoiceCapability, type VoiceEngine } from '@ramu/shared/voice/engine'
+import { createVoiceCapabilityStore } from '@ramu/shared/voice/capabilityStore'
 import { createVoiceSession, type VoiceDraft, type VoiceSession, type VoiceSnapshot } from '@ramu/shared/voice/session'
 import { micControl, parseVoiceSettings, type MicControl, type VoiceSettings } from '@ramu/shared/voice/settings'
 import { createPhoneVoiceEngine } from './voiceEngine'
@@ -35,25 +36,31 @@ export function useVoiceSettings(): [VoiceSettings, (patch: Partial<VoiceSetting
   return [settings, update]
 }
 
-/** What the engine can do for the chosen language. Re-read when the app returns to the foreground (permission or model changed in system settings). */
+const CAPABILITY_KEY = 'voice-capability'
+const capabilities = createVoiceCapabilityStore((language) => engine().transcriber.capability(language))
+
+/**
+ * What the engine can do for the chosen language: the last known answer at once, checked again in the background here
+ * and when the app returns to the foreground (permission or model changed in system settings). Undefined while
+ * dictation is off or nothing is known yet.
+ */
 export function useVoiceCapability(settings: VoiceSettings, refreshKey?: unknown): VoiceCapability | undefined {
-  const [capability, setCapability] = useState<VoiceCapability>()
-  const [tick, setTick] = useState(0)
+  const { drafts, setDraft } = useStore()
+  const stored = drafts[CAPABILITY_KEY]
+  const latestSetDraft = useRef(setDraft)
+  latestSetDraft.current = setDraft
+  const { enabled, language } = settings
+  const capability = useSyncExternalStore(capabilities.subscribe, () => {
+    capabilities.restore(stored)
+    return enabled ? capabilities.get(language) : undefined
+  })
   useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) => state === 'active' && setTick((n) => n + 1))
+    if (!enabled) return
+    const refresh = () => capabilities.refresh(language, (raw) => latestSetDraft.current(CAPABILITY_KEY, raw))
+    refresh()
+    const subscription = AppState.addEventListener('change', (state) => state === 'active' && refresh())
     return () => subscription.remove()
-  }, [])
-  useEffect(() => {
-    if (!settings.enabled) return setCapability(undefined)
-    let current = true
-    void engine()
-      .transcriber.capability(settings.language)
-      .then((next) => current && setCapability(next))
-      .catch(() => current && setCapability(undefined))
-    return () => {
-      current = false
-    }
-  }, [settings.enabled, settings.language, tick, refreshKey])
+  }, [enabled, language, refreshKey])
   return capability
 }
 
@@ -90,6 +97,15 @@ export function useDictation(options: {
     [],
   )
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot)
+  // A take refused for permission or language means the last known answer is out of date.
+  const failure = snapshot.state.phase === 'failed' ? snapshot.state.reason : null
+  const { setDraft } = useStore()
+  const latestSetDraft = useRef(setDraft)
+  latestSetDraft.current = setDraft
+  useEffect(() => {
+    if (failure === 'permission' || failure === 'language')
+      capabilities.refresh(latest.current.settings.language, (raw) => latestSetDraft.current(CAPABILITY_KEY, raw))
+  }, [failure])
   const { draftKey } = options
   useEffect(
     () => () => session.interrupt('scope'),

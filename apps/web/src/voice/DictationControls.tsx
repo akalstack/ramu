@@ -73,7 +73,10 @@ export function MicButton({
   disabled,
   title,
   onClick,
+  placeholder,
 }: {
+  /** Takes the button's room without showing it. */
+  placeholder?: boolean
   active: boolean
   disabled?: boolean
   title: string
@@ -83,7 +86,7 @@ export function MicButton({
     <Button
       variant="ghost"
       size="icon-xs"
-      className={`icon small-icon${active ? ' text-bad!' : ''}`}
+      className={`icon small-icon${active ? ' text-bad!' : ''}${placeholder ? ' invisible' : ''}`}
       type="button"
       aria-label={t('Dictate message')}
       aria-pressed={active}
