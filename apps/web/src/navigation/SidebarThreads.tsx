@@ -45,7 +45,6 @@ import { notifyError } from '../chat/Notifications'
 import { errorText, isOlderServiceError } from '../lib/errors'
 import { invokerFor } from '../ipc'
 import { startedSplit, type StartedCountPart } from '@ramu/shared/chat/startedThreads'
-import { useFinishedUnopened } from './finishedThreads'
 import { SidebarThreadsSection } from './SidebarThreadsSection'
 import { setThreadFilters, useThreadFilters, type ThreadShow } from '../sidebar/threadFilters'
 import { PendingThreadsSection, SendingThreadRow } from '../composer/WaitingThreads'
@@ -397,15 +396,6 @@ function ThreadList({
     save(autoOrder(chats.groups, rest))
   })
   const onScreen = selected && sourceOf.get(selected)?.host === host.id ? selected : null
-  const unopened = useFinishedUnopened(
-    listed.map((task) => ({ key: `${sourceOf.get(task.id)!.host}:${task.id}`, task })),
-    onScreen && `${host.id}:${onScreen}`,
-  )
-  // A finished thread stays with the live work until it is opened: unread on its host, or seen finishing here.
-  const fresh = useHandler((task: Task) => {
-    const source = sourceOf.get(task.id)
-    return !!source && (!!source.store?.unread.has(task.id) || unopened.has(`${source.host}:${task.id}`))
-  })
   const props = {
     sourceOf,
     many,
@@ -414,7 +404,6 @@ function ThreadList({
     open,
     sort,
     onReorder,
-    fresh,
   }
   // What the rows' places follow. While the list is filtered it stands for nothing, so typing never moves a row.
   const order = quiet
@@ -518,17 +507,7 @@ function ThreadRow({
   )
 }
 
-function ThreadRows({
-  tasks,
-  sourceOf,
-  many,
-  query,
-  selected,
-  open,
-  sort,
-  onReorder,
-  fresh,
-}: ListProps & { tasks: Task[] }) {
+function ThreadRows({ tasks, sourceOf, many, query, selected, open, sort, onReorder }: ListProps & { tasks: Task[] }) {
   useLanguage()
   const [more, setMore] = useState(false)
   const [doneOpen, setDoneOpen] = useState(false)
@@ -542,7 +521,6 @@ function ThreadRows({
     moreDone,
     sort,
     shown: THREADS_SHOWN,
-    fresh,
   })
   // Every row of a hand-sorted list is wrapped, so one that finishes keeps its place in the tree; done rows stay put.
   const thread = (task: Task, fixed = false) => {
@@ -580,7 +558,7 @@ function ThreadRows({
   return onReorder ? (
     <SortableList
       ids={list.live.map((task) => task.id)}
-      onMove={(from, to) => onReorder(liveThreads(tasks, sort, fresh), from, to)}
+      onMove={(from, to) => onReorder(liveThreads(tasks, sort), from, to)}
     >
       {body}
     </SortableList>
@@ -635,8 +613,6 @@ type ListProps = {
   sort: ThreadSort
   /** Set while the person can drag rows: the whole group as it shows, and which row was dropped on which. */
   onReorder?: (full: Task[], from: string, to: string) => void
-  /** Whether a finished thread has not been opened since, so it still lists with the live work. */
-  fresh: (task: Task) => boolean
 }
 
 /** Splits a Chats group's rows into each chat with the threads that report to it. */
@@ -698,7 +674,7 @@ function ChatRows({
 /**
  * A chat and the threads reporting to it, one level in, and further in under the one that started them, as one-line
  * rows: the first few that need the person, work or wait, in that order, with the rest behind one "+N more" row, and
- * done ones (and finished ones already opened) behind one "N done" row. The chat's own line says how they stand, as
+ * done ones behind one "N done" row. The chat's own line says how they stand, as
  * "4 working · 1 needs you". The chevron on the chat folds them away like a folder, remembered per chat, and they open
  * again by themselves when one of them starts needing the person or is opened. Right and Left on the chat's row open
  * and fold them, and Left on one of them goes back to the chat.
@@ -714,7 +690,7 @@ function ChatWithThreads({
   const [folded, setFolded] = useChatThreadsFolded(host, chat.id)
   const [doneOpen, setDoneOpen] = useState(false)
   const [allOpen, setAllOpen] = useState(false)
-  const { sort, onReorder, fresh } = props
+  const { sort, onReorder } = props
   const under = chatThreadsUnder(threads, {
     folded,
     filtering,
@@ -723,7 +699,6 @@ function ChatWithThreads({
     allOpen,
     sort,
     shown: CHAT_THREADS_SHOWN,
-    fresh,
   })
   const needingIds = under.needing.join(',')
   // Opens by itself when a thread starts needing the person, not for one that already did when the list was drawn.
@@ -799,7 +774,7 @@ function ChatWithThreads({
           {onReorder ? (
             <SortableList
               ids={under.live.map((entry) => entry.task.id)}
-              onMove={(from, to) => onReorder(liveThreads(threads, sort, fresh), from, to)}
+              onMove={(from, to) => onReorder(liveThreads(threads, sort), from, to)}
             >
               {under.live.map((entry) => (
                 <SortableItem key={entry.task.id} id={entry.task.id} title={entry.task.title}>

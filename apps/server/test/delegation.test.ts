@@ -10,7 +10,16 @@ import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import type { AgentService } from '../src/agent'
 import { ThreadService } from '../src/background/threads'
-import { Delegation, FORK_CONTEXT_LIMIT, MAX_DELEGATES, delegateInput, forkFits } from '../src/background/delegation'
+import {
+  Delegation,
+  FORK_CONTEXT_LIMIT,
+  MAX_DELEGATES,
+  delegateInput,
+  forkFits,
+  helpersAtWork,
+} from '../src/background/delegation'
+import { SUBAGENTS_NOT_ASKED, SubagentGate } from '../src/background/subagentGate'
+import type { SubagentMode } from '@ramu/shared/subagents'
 import { isHelperThread, isReadOnlyThread } from '../src/agent/readOnlyThreads'
 import type { NativeFork } from '../src/agent/sessionStarter'
 
@@ -207,7 +216,7 @@ describe('delegate', () => {
     expect(ws.getTask(writer.threadId).workspaceId).toBe(task.workspaceId)
     expect((events.get('child-1')![0] as { text: string }).text).toContain('You may change files in this checkout')
     await expect(call('delegate', { task: 'Write the index', model: 'gpt-5.5', writes: true })).rejects.toThrow(
-      /one writer per code area/,
+      /A helper already changes files/,
     )
     // Its own worktree, even on the caller's own settings, which its sub-agent tool cannot give.
     const own = await call('delegate', { task: 'Write the index', worktree: true })
@@ -391,5 +400,66 @@ describe('delegation eval', () => {
     expect(out).toMatchObject({ checkout: 'shared', writes: route === 'helper write' })
     expect(ws.getTask(out.threadId).workspaceId).toBe(task.workspaceId)
     expect(isReadOnlyThread(db, out.threadId)).toBe(route === 'helper read')
+  })
+})
+
+describe('Subagents setting and shortage', () => {
+  let mode: SubagentMode
+  let asked: boolean
+  let lowMemory: boolean
+  let plan: number
+  const held = vi.fn()
+  beforeEach(() => {
+    mode = 'auto'
+    asked = lowMemory = false
+    plan = 0
+    held.mockClear()
+    const agents = { list: (taskId: string) => [...sessions.values()].filter((s) => s.taskId === taskId) } as never
+    const gate = new SubagentGate({
+      mode: () => mode,
+      asked: () => asked,
+      native: () => [],
+      helpers: (taskId) => helpersAtWork(db, agents, taskId).length,
+      lowMemory: () => lowMemory,
+      planUsed: () => plan,
+      full: () => false,
+      held,
+    })
+    service.subagents = gate
+    threads = new Delegation({ ...threads['host'], subagents: gate })
+  })
+  const other = { task: 'Review the migration', model: 'gpt-5.5' }
+
+  it('does not offer delegate when off, and refuses it unasked on Only when I ask', async () => {
+    await caller()
+    mode = 'off'
+    expect(tools('caller').registered).not.toHaveProperty('delegate')
+    mode = 'asked'
+    const { call } = tools('caller')
+    await expect(call('delegate', other)).rejects.toThrow(SUBAGENTS_NOT_ASKED)
+    await expect(call('delegate', { task: 'List the callers' })).rejects.toThrow(SUBAGENTS_NOT_ASKED)
+    asked = true
+    expect(await call('delegate', other)).toHaveProperty('threadId')
+  })
+
+  it.each(['memory', 'plan'] as const)('starts one helper while short of %s, and the next once done', async (why) => {
+    await caller()
+    if (why === 'memory') lowMemory = true
+    else plan = 95
+    const { call } = tools('caller')
+    const first = await call('delegate', other)
+    await expect(call('delegate', other)).rejects.toThrow(/one is already working/)
+    expect(held).toHaveBeenCalledExactlyOnceWith('caller', why)
+    const working = [...sessions.values()].find((s) => s.taskId === first.threadId)!
+    sessions.set(working.id, { ...working, state: 'idle' } as AgentSessionInfo)
+    expect(await call('delegate', other)).toHaveProperty('threadId')
+  })
+
+  it('lets one of two helpers asked for in the same moment through while memory is low', async () => {
+    await caller()
+    lowMemory = true
+    const { call } = tools('caller')
+    const results = await Promise.allSettled([call('delegate', other), call('delegate', other)])
+    expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected'])
   })
 })

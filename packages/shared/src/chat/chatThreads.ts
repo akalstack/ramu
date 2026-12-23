@@ -37,8 +37,8 @@ const LANDING_BRANCHES = new Set(['main', 'master'])
 
 /**
  * Whether a finished thread's work has landed, with nothing left waiting: its pull request merged, or it was pushed
- * onto main. It has nothing more to say in the chat's list, so it settles out of it at once. An open pull request still
- * waits on review, and a push to the thread's own branch still waits to land, so both stay.
+ * onto main. An open pull request still waits on review, and a push to the thread's own branch still waits to land.
+ * Landed is not done: only the host marks a thread done.
  */
 export function landed(task: ChatThreadTask): boolean {
   if (groupOf(task) !== 'finished') return false
@@ -64,15 +64,14 @@ const listedAt = (key: ChatThreadGroupKey, task: ChatThreadTask) =>
 
 /**
  * The threads a chat looks after, as its list shows them: Needs you (a question, an approval, a limit or a failure),
- * then Running (at work, or waiting for room or on another thread), then Finished, newest first in each (running ones by when their work began). A
- * thread archived or marked done leaves, and so does one whose work landed (merged, or pushed onto main); Threads still
- * lists them.
+ * then Running (at work, or waiting for room or on another thread), then Finished, newest first in each (running ones
+ * by when their work began). A thread archived or marked done leaves.
  * A group with no threads is left out.
  */
 export function chatThreadGroups<T extends ChatThreadTask>(tasks: readonly T[]): ChatThreadGroup<T>[] {
   const buckets = new Map<ChatThreadGroupKey, T[]>()
   for (const task of tasks) {
-    if (task.status === 'archived' || task.doneAt || landed(task)) continue
+    if (task.status === 'archived' || task.doneAt) continue
     const key = groupOf(task)
     buckets.set(key, [...(buckets.get(key) ?? []), task])
   }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Task } from '../src/types/workspace'
-import { chatsShown, chatThreadList, chatThreadsUnder, finishedUnopened, underWay } from '../src/chat/threadFold'
+import { chatsShown, chatThreadList, chatThreadsUnder } from '../src/chat/threadFold'
 
 const task = (id: string, extra: Partial<Task> = {}): Task => ({
   id,
@@ -242,78 +242,59 @@ describe('chatThreadsUnder', () => {
   })
 })
 
-describe('finished threads already opened', () => {
-  const finished = (id: string, lastActiveAt: number) =>
-    task(id, { executionState: 'idle', lastActiveAt, lifecycle: { state: 'running', outcome: 'finished' } })
+describe('a thread is done only once marked so', () => {
+  const finished = (id: string, lastActiveAt: number, extra: Partial<Task> = {}) =>
+    task(id, { executionState: 'idle', lastActiveAt, lifecycle: { state: 'running', outcome: 'finished' }, ...extra })
+  const marked = [done('d1', 10), done('d2', 20)]
 
-  it('fold in with the done ones, while one not yet opened stays with the live work', () => {
-    const threads = [finished('seen', 50), finished('new', 60), task('working', { status: 'running' })]
-    const list = chatThreadList(threads, { ...rest, fresh: (entry) => entry.id === 'new' })
-    expect(ids(list.live)).toEqual(['working', 'new'])
-    expect(list.doneCount).toBe(1)
-    expect(ids(chatThreadList(threads, { ...rest, doneOpen: true, fresh: () => false }).done)).toEqual(['new', 'seen'])
-  })
-
-  it('keep a finished thread with an open pull request above the done row, opened or not', () => {
-    const pr = (state: 'open' | 'merged') => ({ number: 1, url: 'u', state }) as unknown as Task['pullRequest']
-    const threads = [
-      task('review', {
-        lastActiveAt: 50,
-        pullRequest: pr('open'),
-        lifecycle: { state: 'running', outcome: 'finished' },
-      }),
-      finished('plain', 60),
-      done('d1', 10),
-    ]
-    for (const selected of [null, 'review', 'plain']) {
-      const list = chatThreadList(threads, { ...rest, selected, fresh: () => false })
-      expect(ids(list.live)).toContain('review')
-      expect(ids(list.live).includes('plain')).toBe(selected === 'plain')
-      expect(list.doneCount).toBe(selected === 'plain' ? 1 : 2)
+  it('keeps an idle, read thread with no pull request open, through selecting and unselecting it', () => {
+    const threads = [finished('older', 50), finished('newer', 60), ...marked]
+    for (const selected of [null, 'older', null, 'newer', null]) {
+      const list = chatThreadList(threads, { ...rest, selected })
+      expect(ids(list.live)).toEqual(['newer', 'older'])
+      expect(list.doneCount).toBe(2)
     }
   })
 
-  it('keep the thread on screen with the live work, so the done count counts only done threads', () => {
-    const threads = [finished('seen', 50), finished('open', 60), done('d1', 10), done('d2', 20)]
-    const list = chatThreadList(threads, { ...rest, selected: 'open', fresh: () => false })
+  it('moves a thread marked done, or delivered and marked by the host, to the done ones', () => {
+    const delivered = finished('merged', 40, {
+      doneAt: 40,
+      lifecycle: { state: 'delivered', delivered: { via: 'merged' } },
+    })
+    const list = chatThreadList([finished('open', 60), delivered, ...marked], { ...rest, doneOpen: true })
     expect(ids(list.live)).toEqual(['open'])
-    expect(list.doneCount).toBe(3)
-    expect(ids(list.done)).toEqual([])
-    const opened = chatThreadList(threads, { ...rest, selected: 'open', doneOpen: true, fresh: () => false })
-    expect(ids(opened.done)).toEqual(['seen', 'd2', 'd1'])
+    expect(ids(list.done)).toEqual(['merged', 'd2', 'd1'])
   })
 
-  it('count a selected done thread once and show it while the fold is closed', () => {
-    const threads = [task('r', { status: 'running' }), done('d1', 10), done('d2', 20)]
-    const list = chatThreadList(threads, { ...rest, selected: 'd1' })
+  it('keeps merged or pushed work open until it is marked done, such as a thread reopened after its merge', () => {
+    const threads = (['merged', 'pushed'] as const).map((via) =>
+      finished(via, 50, { lifecycle: { state: 'delivered', delivered: { via, branch: 'main' } } }),
+    )
+    expect(chatThreadList(threads, rest).doneCount).toBe(0)
+  })
+
+  it('holds a long list of idle threads behind Show more, not behind the done row', () => {
+    const threads = Array.from({ length: 7 }, (_, index) => finished(`f${index}`, index + 1))
+    const list = chatThreadList(threads, rest)
+    expect(list.liveHidden).toBe(2)
+    expect(list.doneCount).toBe(0)
+    const chat = chatThreadsUnder(threads, {
+      folded: false,
+      filtering: false,
+      selected: null,
+      doneOpen: false,
+      allOpen: false,
+      shown: 5,
+    })
+    expect(chat.more?.parts).toEqual([{ text: '{0} finished', values: { 0: 2 } }])
+    expect(chat.doneCount).toBe(0)
+  })
+
+  it('counts a selected done thread once and shows it while the fold is closed', () => {
+    const list = chatThreadList([task('r', { status: 'running' }), ...marked], { ...rest, selected: 'd1' })
     expect(ids(list.live)).toEqual(['r'])
     expect(list.doneCount).toBe(2)
     expect(ids(list.done)).toEqual(['d2', 'd1'])
-  })
-
-  it('keep a selected finished thread out of Show more and the cap of five', () => {
-    const running = Array.from({ length: 6 }, (_, index) => task(`r${index}`, { status: 'running' }))
-    const threads = [...running, finished('open', 5)]
-    const list = chatThreadList(threads, { ...rest, selected: 'open', fresh: () => false })
-    expect(ids(list.live)).toContain('open')
-    expect(list.liveHidden).toBe(0)
-    expect(chatThreadList(threads, { ...rest, fresh: () => false }).doneCount).toBe(1)
-  })
-
-  it('stay with the live work when nothing says whether they were opened', () => {
-    expect(ids(chatThreadList([finished('a', 1)], rest).live)).toEqual(['a'])
-  })
-
-  it('list needs you, then working, then waiting', () => {
-    const list = chatThreadList(
-      [
-        task('waits', { waitsOn: { threadId: 'o', title: 'O' }, lastActiveAt: 9000 }),
-        task('works', { status: 'running', lastActiveAt: 10 }),
-        task('asks', { status: 'needs-input', lastActiveAt: 1 }),
-      ],
-      rest,
-    )
-    expect(ids(list.live)).toEqual(['asks', 'works', 'waits'])
   })
 })
 
@@ -346,50 +327,6 @@ describe('chatThreadsUnder with a number shown', () => {
     const asking = Array.from({ length: 7 }, (_, index) => task(`a${index}`, { status: 'needs-input' }))
     const list = chatThreadsUnder([...asking, task('w', { status: 'running' })], under)
     expect(list.live).toHaveLength(8)
-  })
-})
-
-describe('finishedUnopened', () => {
-  const finished = (key: string) => ({ key, going: false, done: false })
-  const working = (key: string) => ({ key, going: true, done: false })
-
-  it('holds a thread that finished while watched until it is opened', () => {
-    const previous = new Map<string, boolean>()
-    const first = finishedUnopened(new Set(), [working('h:a')], previous, null)
-    expect([...first]).toEqual([])
-    const after = finishedUnopened(first, [finished('h:a')], previous, null)
-    expect([...after]).toEqual(['h:a'])
-    expect([...finishedUnopened(after, [finished('h:a')], previous, 'h:a')]).toEqual([])
-  })
-
-  it('never claims a thread already finished on the first read', () => {
-    expect([...finishedUnopened(new Set(), [finished('h:a')], new Map(), null)]).toEqual([])
-  })
-
-  it('lets go of a thread marked done or working again, and keeps one not listed yet', () => {
-    const previous = new Map([
-      ['h:a', false],
-      ['h:b', false],
-    ])
-    const next = finishedUnopened(
-      new Set(['h:a', 'h:b', 'h:gone']),
-      [{ key: 'h:a', going: false, done: true }, working('h:b')],
-      previous,
-      null,
-    )
-    expect([...next]).toEqual(['h:gone'])
-  })
-})
-
-describe('underWay', () => {
-  it('counts asking, working and waiting threads, and not finished or done ones', () => {
-    expect(underWay(task('a', { status: 'needs-input' }))).toBe(true)
-    expect(underWay(task('b', { status: 'running' }))).toBe(true)
-    expect(underWay(task('c', { waitsOn: { threadId: 'o', title: 'O' } }))).toBe(true)
-    expect(underWay(task('d', { executionState: 'idle', lifecycle: { state: 'running', outcome: 'finished' } }))).toBe(
-      false,
-    )
-    expect(underWay(task('e', { status: 'running', doneAt: 5 }))).toBe(false)
   })
 })
 

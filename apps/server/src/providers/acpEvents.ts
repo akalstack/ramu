@@ -98,6 +98,8 @@ export class AcpEvents {
   private unwrappedTools = new Set<string>()
   private planId = randomUUID()
   private agents = new Map<string, AgentTask>()
+  /** Calls that start several sub-agents at once, with how many. */
+  private readonly batches = new Map<string, number>()
   /** Antigravity runs a separate `start_subagent` step; its outcome is the helper's real one. */
   private launches = new Map<string, { failed: boolean; report: string }>()
   /** Cursor's running todo list; it belongs to the session, so it carries across turns. */
@@ -147,6 +149,10 @@ export class AcpEvents {
     this.agents.set(toolCallId, task)
     return { ...task, kind: 'agent' }
   }
+  /** How many sub-agents this tool call starts; 0 for any other call. */
+  agentsStarted(toolCallId: string): number {
+    return this.agents.has(toolCallId) ? (this.batches.get(toolCallId) ?? 1) : 0
+  }
   private subagent(call: Extract<AgentEvent, { kind: 'tool-use' }>, u: Update): AgentEvent | undefined {
     const before = this.agents.get(call.toolUseId)
     let input: Update = {}
@@ -160,6 +166,7 @@ export class AcpEvents {
     const batch: Update[] = Array.isArray(input.Subagents)
       ? input.Subagents.filter((entry: Update) => entry && typeof entry === 'object')
       : []
+    if (batch.length > 1) this.batches.set(call.toolUseId, batch.length)
     const prompt =
       text(input.prompt) ??
       (batch.length

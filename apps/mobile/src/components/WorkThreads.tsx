@@ -307,18 +307,6 @@ export function WorkThreads() {
   const foldedThreads = Object.keys(drafts ?? {})
     .filter((key) => key.startsWith('pref-device:chat-threads-folded:') && drafts[key] === '1')
     .join('\n')
-  // A thread that finished stays with the live ones until it is opened, which clears the host's finished notice.
-  const unopenedKeys = Object.keys(store.notices)
-    .flatMap((host) =>
-      (store.notices[host] ?? [])
-        .filter((notice) => notice.kind === 'done')
-        .map((notice) => `${host}:${notice.sessionId}`),
-    )
-    .join('\n')
-  const unopened = useCallback(
-    (chat: Chat) => !!chat.sessionId && unopenedKeys.split('\n').includes(`${chat.computerId}:${chat.sessionId}`),
-    [unopenedKeys],
-  )
   const chatsPart = useMemo(
     () =>
       chatsRows(mine, {
@@ -332,7 +320,6 @@ export function WorkThreads() {
         doneOpen: (host, id) => expanded.has(`chat-done:${host}:${id}`),
         allOpen: (host, id) => expanded.has(`chat-more:${host}:${id}`),
         moreChats: (part) => expanded.has(chatsMoreKey(part)),
-        fresh: (chat) => unopened(chat),
         quiet: filtering || shownProject !== null,
         sort,
         needOf: (chat) => workGroup(chat, rowGoal(chat)),
@@ -349,7 +336,6 @@ export function WorkThreads() {
       filtering,
       shownProject,
       sort,
-      unopened,
     ],
   )
   // A folded chat app's group opens by itself when a chat inside starts needing the person.
