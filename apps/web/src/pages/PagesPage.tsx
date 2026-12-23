@@ -3,7 +3,7 @@ import { ChipMenu } from '@/components/chip-menu'
 import { PAGE_EMPTY_CLASS } from '@/components/page-tabs'
 import { ListDetail } from '@/components/list-detail'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AppWindow, CircleAlert, FileText, Pin, Upload } from '@/icons'
+import { AppWindow, CircleAlert, FileText, MoreHorizontal, Pin, Upload } from '@/icons'
 import type { ArtifactInfo, ArtifactKind } from '@ramu/shared/artifacts'
 import { declaredCapabilities } from '@ramu/shared/artifacts'
 import { appendPage, mergedPages } from '@ramu/shared/paging'
@@ -28,6 +28,8 @@ import { ImportPageDialog } from './ImportPageDialog'
 import { useViewOnly } from '../composer/useViewOnly'
 import { ArtifactKindMark, artifactKindLabel } from './ArtifactKindMark'
 import { onHostChanges } from '../workspace/hostChanges'
+import { GHOST_ICON_BUTTON_CLASS } from '../components/button-classes'
+import { ArtifactRowMenu } from './ArtifactRowMenu'
 
 /** Artifacts each host sends at a time. */
 const ARTIFACT_PAGE = 50
@@ -198,6 +200,14 @@ export function PagesPage() {
     window.addEventListener('ramu:open-page', choose)
     return () => window.removeEventListener('ramu:open-page', choose)
   }, [])
+  // The row whose menu is open: right click, the keyboard's menu key, or the button on the row.
+  const [menu, setMenu] = useState<(ShownArtifact & { point: { x: number; y: number }; from: HTMLElement }) | null>(
+    null,
+  )
+  const openMenu = (item: ShownArtifact, from: HTMLElement, at?: { x: number; y: number }) => {
+    const box = from.getBoundingClientRect()
+    setMenu({ ...item, from, point: at ?? { x: box.right, y: box.bottom } })
+  }
   const feeds = connected.map((entry) => (
     <HostContent key={entry.id} host={entry.id}>
       <HostPagesFeed filter={filter} onChange={report} />
@@ -226,42 +236,58 @@ export function PagesPage() {
     const { page, host } = item
     const uses = declaredCapabilities(page.capabilities)
     return (
-      <Row
-        key={shownKey(item)}
-        lead={<span aria-hidden>{page.icon}</span>}
-        title={page.title}
-        lines={2}
-        reason={
-          <span className="flex min-w-0 items-center gap-1.5">
-            <ArtifactKindMark kind={page.kind} size={12} className="flex-none" named={false} />
-            <span className="truncate">
-              {[
-                artifactKindLabel(page.kind),
-                page.projectId ? lists[host]?.projects.get(page.projectId) : null,
-                manyHosts ? hostName(host) : null,
-                uses.includes('records') ? t('Records') : null,
-                uses.includes('ai') ? t('AI') : null,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </span>
-            {page.lastError && (
-              <span className="flex flex-none items-center gap-1 text-(--bad)">
-                · <CircleAlert size={11} aria-hidden="true" />
-                {t('Has an error')}
+      <div key={shownKey(item)} className="group/artifact relative flex flex-col">
+        <Row
+          lead={<span aria-hidden>{page.icon}</span>}
+          title={page.title}
+          lines={2}
+          reason={
+            <span className="flex min-w-0 items-center gap-1.5">
+              <ArtifactKindMark kind={page.kind} size={12} className="flex-none" named={false} />
+              <span className="truncate">
+                {[
+                  artifactKindLabel(page.kind),
+                  page.projectId ? lists[host]?.projects.get(page.projectId) : null,
+                  manyHosts ? hostName(host) : null,
+                  uses.includes('records') ? t('Records') : null,
+                  uses.includes('ai') ? t('AI') : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
               </span>
-            )}
-          </span>
-        }
-        meta={
-          <span className="flex items-center gap-2">
-            {page.pinned && <Pin size={12} className="flex-none" aria-label={t('Pinned')} />}
-            {timeAgo(page.changedAt)}
-          </span>
-        }
-        selected={open?.id === page.id && open.host === host}
-        onClick={() => setOpen({ id: page.id, host })}
-      />
+              {page.lastError && (
+                <span className="flex flex-none items-center gap-1 text-(--bad)">
+                  · <CircleAlert size={11} aria-hidden="true" />
+                  {t('Has an error')}
+                </span>
+              )}
+            </span>
+          }
+          meta={
+            <span className="flex items-center gap-2">
+              {page.pinned && <Pin size={12} className="flex-none" aria-label={t('Pinned')} />}
+              {timeAgo(page.changedAt)}
+            </span>
+          }
+          selected={open?.id === page.id && open.host === host}
+          onClick={() => setOpen({ id: page.id, host })}
+          onContextMenu={(event) => {
+            event.preventDefault()
+            // The keyboard's menu key reports no pointer, so the menu opens at the row.
+            const pointed = event.clientX || event.clientY
+            openMenu(item, event.currentTarget, pointed ? { x: event.clientX, y: event.clientY } : undefined)
+          }}
+        />
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className={`${GHOST_ICON_BUTTON_CLASS} absolute right-1 bottom-1 size-6 bg-(--surface) opacity-0 group-focus-within/artifact:opacity-100 group-hover/artifact:opacity-100`}
+          aria-label={t('Actions for {title}', { title: page.title })}
+          onClick={(event) => openMenu(item, event.currentTarget)}
+        >
+          <MoreHorizontal size={14} />
+        </Button>
+      </div>
     )
   }
   const pinnedShown = shown.filter((item) => item.page.pinned)
@@ -285,6 +311,20 @@ export function PagesPage() {
           </ToolbarButton>
         }
       />
+      {menu && (
+        <HostContent key={`${shownKey(menu)}\n${menu.point.x},${menu.point.y}`} host={menu.host}>
+          <ArtifactRowMenu
+            // The list's own copy of the artifact, so a rename or pin shows in the open dialog's facts.
+            page={shown.find((item) => shownKey(item) === shownKey(menu))?.page ?? menu.page}
+            point={menu.point}
+            returnFocus={() => menu.from.focus()}
+            onDeleted={() => {
+              if (open?.id === menu.page.id && open.host === menu.host) setOpen(null)
+              setMenu(null)
+            }}
+          />
+        </HostContent>
+      )}
       {importing && (
         <HostProvider hostId={target}>
           <ImportPageDialog onClose={() => setImporting(false)} />
