@@ -25,9 +25,9 @@ vi.mock('react', async () => ({
 import { ActivityText } from '../src/chat/ActivityText'
 import { WorkingText } from '../src/views/agent/components/WorkingText'
 
-const render = (active: boolean, text = 'Read files') => {
+const render = (active: boolean, text = 'Read files', immediate = false) => {
   state.cursor = 0
-  const tree = ActivityText({ active, children: text })
+  const tree = ActivityText({ active, immediate, children: text })
   state.effects.splice(0).forEach((run) => run())
   return tree
 }
@@ -56,6 +56,16 @@ it('pulses only once a call has run for a moment, and a finished call is just it
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('a line taking over from one at work pulses at once, and new words do not restart it', () => {
+  const first = render(true, 'Reading a.ts', true).props.children
+  expect(first.type).toBe(WorkingText)
+  // The next call changes only the words: the same element in the same place, so its animation carries on.
+  const next = render(true, 'Running pnpm test', true).props.children
+  expect(next.type).toBe(WorkingText)
+  expect(next.key).toBe(first.key)
+  expect(next.props.children).toBe('Running pnpm test')
 })
 
 it('a working label pulses lighter: a copy in the text color fades in over it, rather than the label dimming', () => {

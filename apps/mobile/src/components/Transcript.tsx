@@ -2066,7 +2066,9 @@ function ToolGroup({
         <View style={{ flex: 1, minWidth: 0 }}>
           {/* The line changes in place: the next call, a new paragraph of thought or the summary once the group settles
               takes its place at once, so the row never seems to jump between tools. */}
-          <ActivityText active={(running > 0 || live) && !queued}>{headline}</ActivityText>
+          <ActivityText immediate={live} active={(running > 0 || live) && !queued}>
+            {headline}
+          </ActivityText>
         </View>
         <Disclosure open={open} color={c.text2} />
       </Pressable>
