@@ -1,10 +1,14 @@
 import { access } from 'node:fs/promises'
 import { z } from 'zod'
 import { removalCommands, removalReview } from '@ramu/shared/chat/taskRemoval'
+import { isArchivedThread } from '@ramu/shared/archivedThreads'
+import { ARCHIVED_DELETE_MAX, type ArchivedRef } from '@ramu/shared/archivedDeletion'
+import { ArchivedDeletionJob } from '../../background/archivedDeletion'
 import { ThreadCleanup } from '../../background/threadCleanup'
 import { deleteMergedBranches } from '../../background/mergedBranches'
 import * as gitCli from '../../workspace/git'
 import { conversationThreadKey } from '../../workspace/channelThreads'
+import { WRITING_STATES } from '../../agent/constants'
 import { threadOps } from '../threadOps'
 import { id } from '../schemas'
 import type { RegisterHandlers } from '../types'
@@ -18,7 +22,7 @@ const HELD_EVERY = 60_000
 
 /** Cleanup without asking, from the host's own state with no model call. */
 export const registerCleanupHandlers: RegisterHandlers = (ctx) => {
-  const { host, workspace, terminals, loadPreferences, activity, lock } = ctx
+  const { host, workspace, agents, terminals, loadPreferences, activity, lock } = ctx
   const { deleteThread, threadSummaries, setDone, setArchived } = threadOps(ctx)
   const threads = () => threadSummaries((tasks) => tasks)
   /** The worktrees a thread alone uses: removing the thread removes these. */
@@ -39,6 +43,13 @@ export const registerCleanupHandlers: RegisterHandlers = (ctx) => {
     )
     return ready.filter((_, index) => present[index])
   }
+  const unsaved = async (taskId: string) => {
+    for (const binding of await ownWorktrees(taskId)) {
+      if ((await gitCli.status(binding.cwd)).entries.length) return 'uncommitted'
+      if (await gitCli.unsavedCommits(binding.cwd)) return 'unpushed'
+    }
+    return null
+  }
   const cleanup = new ThreadCleanup({
     threads,
     // A chat's thread, or one a routine sends into, is still in use however long it has been quiet.
@@ -47,13 +58,7 @@ export const registerCleanupHandlers: RegisterHandlers = (ctx) => {
     marks: () => workspace.cleanupMarks(),
     results: () => workspace.lastResults(),
     commandsLive: (taskId) => removalCommands(terminals.listBackground(taskId)).length > 0,
-    unsaved: async (taskId) => {
-      for (const binding of await ownWorktrees(taskId)) {
-        if ((await gitCli.status(binding.cwd)).entries.length) return 'uncommitted'
-        if (await gitCli.unsavedCommits(binding.cwd)) return 'unpushed'
-      }
-      return null
-    },
+    unsaved,
     markDone: (taskId) => void setDone(taskId, true),
     archive: (taskId, archived) => void setArchived(taskId, archived, { kind: 'ramu' }),
     remove: async (taskId, discardChanges) => {
@@ -116,7 +121,40 @@ export const registerCleanupHandlers: RegisterHandlers = (ctx) => {
     () => void cleanup.held().catch((error: unknown) => console.error('Checking threads held from cleanup:', error)),
     HELD_EVERY,
   ).unref()
+  const archivedDeletion = new ArchivedDeletionJob(
+    {
+      thread: (taskId) => {
+        const task = workspace.listTasks().find((entry) => entry.id === taskId)
+        return task ? { status: task.status, archivedAt: task.archivedAt ?? null } : null
+      },
+      kept: (taskId) => cleanup.isKept(taskId),
+      working: (taskId) => agents.list(taskId).some((session) => WRITING_STATES.includes(session.state)),
+      unsaved,
+      remove: async (taskId, check) => {
+        // A worktree other threads share stays with them, as cleanup leaves it; the last one is checked and takes it.
+        const { workspaceId } = workspace.getTask(taskId)
+        const owns = !!workspaceId && !workspace.sharesWorkspace(workspaceId, taskId)
+        await deleteThread(taskId, owns, undefined, false, check)
+      },
+      changed: () => host.send('workspace:changed', {}),
+    },
+    (work) => activity.run('Deleting archived threads', undefined, work),
+  )
   return {
+    'tasks.archivedRefs': {
+      args: z.tuple([]),
+      run: () =>
+        workspace
+          .listTasks()
+          .filter(isArchivedThread)
+          .slice(0, ARCHIVED_DELETE_MAX)
+          .map((task) => ({ id: task.id, archivedAt: task.archivedAt ?? null })),
+    },
+    'tasks.deleteArchived': {
+      args: z.tuple([z.array(z.object({ id, archivedAt: z.number().nullable() })).max(ARCHIVED_DELETE_MAX)]),
+      run: (refs: ArchivedRef[]) => archivedDeletion.start(refs),
+    },
+    'tasks.archivedDeletion': { args: z.tuple([]), run: () => archivedDeletion.status() },
     'threads.held': { args: z.tuple([]), run: () => cleanup.held() },
     'threads.keep': { args: z.tuple([id]), run: (taskId: string) => cleanup.keep(taskId) },
     'threads.pushHeld': { args: z.tuple([id]), run: (taskId: string) => cleanup.push(taskId) },
