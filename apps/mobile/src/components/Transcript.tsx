@@ -328,13 +328,13 @@ export function ChatReferences({ chat, children }: { chat: Chat; children: React
         void store.invoke(computerId, 'skills.list', taskId).then(
           (skills) => {
             const skill = skills.find((entry) => entry.name === name.replace(/^[$/]/, ''))
-            if (!skill) return
+            if (!skill) return showError(say('This skill is no longer on the host.'), { again: true })
             Alert.alert(skill.name, [skill.description, skill.path].filter(Boolean).join('\n\n'), [
               { text: say('Open'), onPress: () => void files.openLink(skill.path) },
               { text: say('Close'), style: 'cancel' },
             ])
           },
-          () => {},
+          (error) => showError(error, { again: true }),
         )
       },
     }

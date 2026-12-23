@@ -348,6 +348,9 @@ function load(file, os, given = {}, globals = {}) {
       if (id === './openRows')
         return load('components/openRows.ts', os, overrides.react ? { react: openRowsReact(overrides.react) } : {})
       if (id.endsWith('/hostSubscription')) return hostSubscription
+      // Read through the card's own React and store, so its answer arrives as in the app.
+      if (id.endsWith('/useHostCard'))
+        return load('runtime/useHostCard.ts', os, { react: overrides.react, './store': mocks['../runtime/store'] })
       // Re-reading on a host's events has its own tests (hostChanges.test.mjs).
       if (id.endsWith('/useHostChanges')) return { useHostChanges() {} }
       // No host in these tests has a sealing key, so requests go as they are.
@@ -9238,6 +9241,7 @@ async function readCard(file, name, answer) {
   const hooks = hookHarness()
   const store = {
     language: 'en',
+    isOnline: () => true,
     subscribe: () => () => {},
     invoke: async () => answer,
   }
@@ -18000,6 +18004,7 @@ test('phone pull request card says what came of a re-run, and offers Try again o
         calls.push([method, ...args])
         return card
       },
+      isOnline: () => true,
       subscribe: () => () => {},
     }
     const render = () => hooks.render(() => PullRequestWritesCard({ computerId: 'a', cardId: 'c' }))

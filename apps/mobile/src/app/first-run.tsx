@@ -19,6 +19,7 @@ import { useLatestStore, useStore } from '../runtime/store'
 import { newComposerKey } from '../runtime/composerDrafts'
 import { draftChoice } from '../runtime/modelPick'
 import { chatSentOn } from '../runtime/newChat'
+import { hostSettingsLink } from '../runtime/hostSettingsLink'
 import { startChat } from '../runtime/startChat'
 import { useAgentDraft } from '../runtime/useAgentDraft'
 import { CHATS_FOLDED_KEY } from '../components/ChatsSection'
@@ -214,7 +215,7 @@ export default function FirstRun() {
             <GroupRow
               icon={Plug}
               title={say('Sign in to an agent')}
-              onPress={() => router.push({ pathname: '/settings/[section]', params: { section: 'providers' } })}
+              onPress={() => router.push(hostSettingsLink(store, computerId, 'providers'))}
             />
           ) : null}
         </InsetGroup>

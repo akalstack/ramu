@@ -21,7 +21,7 @@ import { useHost } from '../workspace/HostProvider'
 import { useAppSettings } from '../settings/AppSettings'
 import { t } from '../i18n'
 import { errorText } from '../lib/errors'
-import { addressFrom } from '@ramu/shared/browserLinks'
+import { addressFrom, isHostLoopbackPage } from '@ramu/shared/browserLinks'
 import { ramu } from '../ipc'
 import { useSearchEngine } from './searchEngine'
 import { takeBrowserNavigation, onBrowserNavigation } from './browserNavigation'
@@ -88,7 +88,7 @@ export function HostBrowserView({
   const [busy, setBusy] = useState(false)
   const [listed, setListed] = useState(false)
   const [opening, setOpening] = useState(false)
-  const [confirmClose, setConfirmClose] = useState<BrowserTabInfo[] | null>(null)
+  const [confirmClose, setConfirmClose] = useState<{ entries: BrowserTabInfo[]; keep?: BrowserTabInfo } | null>(null)
   const editing = useRef(false)
   const addressEdited = useRef(false)
   const invokeHost = host.invoke
@@ -345,7 +345,9 @@ export function HostBrowserView({
     setImage(null)
     setOwned(null)
   }
-  const performCloseTabs = (entries: BrowserTabInfo[]) => {
+  const performCloseTabs = (entries: BrowserTabInfo[], keep?: BrowserTabInfo) => {
+    // Closing around a tab leaves that one on screen, not whichever is first.
+    if (keep && entries.some((entry) => entry.id === tab?.id)) selectTab(keep)
     const gone: BrowserTabInfo[] = []
     void act(async () => {
       for (const entry of entries) {
@@ -367,23 +369,29 @@ export function HostBrowserView({
     addressEdited.current = false
     setAddress(result.tab.url)
   }
-  const closeTabs = (entries: BrowserTabInfo[]) => {
+  const closeTabs = (entries: BrowserTabInfo[], keep?: BrowserTabInfo) => {
     if (entries.some((entry) => entry.controller === 'agent')) {
-      setConfirmClose(entries)
+      setConfirmClose({ entries, keep })
       return
     }
-    performCloseTabs(entries)
+    performCloseTabs(entries, keep)
   }
   const tabActions: BrowserTabActions = {
     select: selectTab,
     close: (entry) => closeTabs([entry]),
-    closeOthers: (entry) => closeTabs(tabs.filter((other) => other.id !== entry.id)),
-    closeToRight: (entry) => closeTabs(tabs.slice(tabs.findIndex((other) => other.id === entry.id) + 1)),
+    closeOthers: (entry) =>
+      closeTabs(
+        tabs.filter((other) => other.id !== entry.id),
+        entry,
+      ),
+    closeToRight: (entry) => closeTabs(tabs.slice(tabs.findIndex((other) => other.id === entry.id) + 1), entry),
     duplicate: (entry) => void open(entry.url, true),
     reload: (entry) => {
       if (entry.id !== tab?.id) selectTab(entry)
       void act(() => host.invoke('hostBrowser.history', taskId, entry.id, 'reload'))
     },
+    // This computer's own localhost is a different page from the host's.
+    canOpenExternal: (entry) => host.isLocal || !isHostLoopbackPage(entry.url),
     openExternal: (entry) => void act(() => ramu.invoke('app.openExternal', entry.url)),
     newTab: () => void open(new URL(search.template).origin, true),
     reopenClosed: hasClosedTab(host.id, taskId) ? () => void reopenClosed() : undefined,
@@ -873,7 +881,7 @@ export function HostBrowserView({
           onConfirm={() => {
             const pending = confirmClose
             setConfirmClose(null)
-            performCloseTabs(pending)
+            performCloseTabs(pending.entries, pending.keep)
           }}
         >
           <p className="m-0 text-body text-muted-foreground">

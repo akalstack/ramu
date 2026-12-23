@@ -1,5 +1,5 @@
 import { ActionError } from './Screen'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { Settings2 } from '../icons'
@@ -10,7 +10,7 @@ import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { T } from './ui'
 import { RowAction, RowActions, RowText, TranscriptRow } from './TranscriptRow'
-import { saysChanged } from '../runtime/hostSubscription'
+import { useHostCard } from '../runtime/useHostCard'
 import { hostSettingsLink } from '../runtime/hostSettingsLink'
 
 const STATE_LABEL = {
@@ -29,46 +29,19 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 export function SettingsChangeCard({ computerId, cardId }: { computerId: string; cardId: string }) {
   const say = useSay()
   const store = useStore()
-  // Stable across store changes, so the card reads once rather than on every streamed update.
-  const { invoke, subscribe } = store
+  const { invoke } = store
   const router = useRouter()
   const { c } = useTheme()
-  const [card, setCard] = useState<Card | null | undefined>(undefined)
+  const { card, setCard, failed } = useHostCard<Card>(computerId, cardId, () =>
+    invoke(computerId, 'settings.changeCard.get', cardId),
+  )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const read = useCallback(
-    () =>
-      invoke(computerId, 'settings.changeCard.get', cardId)
-        .then(setCard)
-        .catch(() => setCard(null)),
-    [invoke, computerId, cardId],
-  )
-  const readRef = useRef(read)
-  readRef.current = read
-  useEffect(() => {
-    void read()
-    // The card changes as it is applied on this phone or elsewhere; the host announces it with the thread lists.
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const off = subscribe(computerId, (...[channel]) => {
-      if (!saysChanged(channel, 'workspace:changed')) return
-      clearTimeout(timer)
-      timer = setTimeout(() => void readRef.current(), 400)
-    })
-    return () => {
-      clearTimeout(timer)
-      off()
-    }
-  }, [read, subscribe, computerId])
-
-  if (card === undefined) return null
-  if (card === null)
-    return (
-      <TranscriptRow
-        label={say('This settings card is gone.')}
-        icon={<Settings2 size={14} color={c.text2} />}
-        title={say('This settings card is gone.')}
-      />
-    )
+  if (card === undefined && !failed) return null
+  if (!card) {
+    const missing = card === null ? say('This settings card is gone.') : say('Couldn’t load')
+    return <TranscriptRow label={missing} icon={<Settings2 size={14} color={c.text2} />} title={missing} />
+  }
 
   const run = async (
     method: 'settings.changeCard.apply' | 'settings.changeCard.undo' | 'settings.changeCard.dismiss',

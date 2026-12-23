@@ -1,5 +1,5 @@
 import { ActionError } from './Screen'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { GitPullRequest } from '../icons'
 import type { PullRequestWriteCard, PullRequestWriteItem } from '@ramu/shared/types'
@@ -18,7 +18,7 @@ import { useStore } from '../runtime/store'
 import { Markdown } from './Markdown'
 import { T, TextField } from './ui'
 import { RowAction, RowActions, RowText, TranscriptRow, TranscriptRowGroup } from './TranscriptRow'
-import { saysChanged } from '../runtime/hostSubscription'
+import { useHostCard } from '../runtime/useHostCard'
 
 const STATE_LABEL = {
   waiting: 'Waiting for you',
@@ -36,47 +36,20 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 export function PullRequestWritesCard({ computerId, cardId }: { computerId: string; cardId: string }) {
   const say = useSay()
   const store = useStore()
-  // Stable across store changes, so the card reads once rather than on every streamed update.
-  const { invoke, subscribe } = store
+  const { invoke } = store
   const { c } = useTheme()
-  const [card, setCard] = useState<PullRequestWriteCard | null | undefined>(undefined)
+  const { card, setCard, failed } = useHostCard<PullRequestWriteCard>(computerId, cardId, () =>
+    invoke(computerId, 'forge.writeCard', cardId),
+  )
   const [edits, setEdits] = useState<Record<string, string>>({})
   const [editing, setEditing] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const read = useCallback(
-    () =>
-      invoke(computerId, 'forge.writeCard', cardId)
-        .then(setCard)
-        .catch(() => setCard(null)),
-    [invoke, computerId, cardId],
-  )
-  const readRef = useRef(read)
-  readRef.current = read
-  useEffect(() => {
-    void read()
-    // The card changes as writes post, on this phone or elsewhere; the host announces it with the thread lists.
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const off = subscribe(computerId, (...[channel]) => {
-      if (!saysChanged(channel, 'workspace:changed')) return
-      clearTimeout(timer)
-      timer = setTimeout(() => void readRef.current(), 400)
-    })
-    return () => {
-      clearTimeout(timer)
-      off()
-    }
-  }, [read, subscribe, computerId])
-
-  if (card === undefined) return null
-  if (card === null)
-    return (
-      <TranscriptRow
-        label={say('This pull request card is gone.')}
-        icon={<GitPullRequest size={14} color={c.text2} />}
-        title={say('This pull request card is gone.')}
-      />
-    )
+  if (card === undefined && !failed) return null
+  if (!card) {
+    const missing = card === null ? say('This pull request card is gone.') : say('Couldn’t load')
+    return <TranscriptRow label={missing} icon={<GitPullRequest size={14} color={c.text2} />} title={missing} />
+  }
 
   const run = async (work: () => Promise<PullRequestWriteCard>) => {
     setBusy(true)

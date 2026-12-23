@@ -97,6 +97,7 @@ import { SectionHead } from '../sidebar/projects/SectionHead'
 import { identityChoices, threadIdentity } from '@ramu/shared/identities'
 import { useHostsIdentities } from '../workspace/identities'
 import { setFoldChoice, useFoldChoices } from '../lib/folds'
+import { closeOverlays } from '../workspace/navigateEvent'
 
 const ALL = ''
 const SERVICE = 'service:'
@@ -141,6 +142,7 @@ export function showPullRequest(
   closed: boolean,
   askReviewers = false,
 ) {
+  closeOverlays()
   pendingPull = { url, closed, askReviewers }
   window.dispatchEvent(new CustomEvent(SELECT_EVENT, { detail: pendingPull }))
   ws.setSidebar('pulls')
@@ -148,6 +150,7 @@ export function showPullRequest(
 
 /** Opens the Pull requests page, narrowed to one repository when given. */
 export function showPullRequests(ws: ReturnType<typeof useWorkspace>, repo: RepoTarget | null = null) {
+  closeOverlays()
   pendingRepo = repo
   window.dispatchEvent(new CustomEvent(FILTER_EVENT, { detail: repo }))
   ws.setSidebar('pulls')

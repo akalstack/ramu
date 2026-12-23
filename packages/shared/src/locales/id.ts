@@ -8568,6 +8568,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Removing…': 'Menghapus…',
   'Remove with AI': 'Hapus dengan AI',
   'Install as it is': 'Pasang apa adanya',
+  'This skill is no longer on the host.': 'Skill ini sudah tidak ada di host.',
   'This skill is too long for AI to clean. Install it as it is, or edit a copy after installing.':
     'Skill ini terlalu panjang untuk dibersihkan AI. Pasang apa adanya, atau edit salinannya setelah dipasang.',
   'Not safe as it is': 'Tidak aman seperti ini',

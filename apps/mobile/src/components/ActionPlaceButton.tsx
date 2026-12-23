@@ -66,6 +66,7 @@ export function ActionPlaceButton({
         return void Linking.openURL(step.url).catch(() => Alert.alert(say('Could not open {0}', { 0: step.url })))
       case 'settings':
         if (step.section) return router.push(hostSettingsLink(store, computerId, step.section))
+        if (store.selected !== computerId) store.select(computerId)
         return router.navigate('/settings')
       case 'viewer':
         return openViewer?.(step.viewer, step.tabId)
