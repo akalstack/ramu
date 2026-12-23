@@ -131,12 +131,62 @@
   transition-duration: 0s;
 }
 
+/* Surfaces over content that are not Base UI's (lib/appear.ts) open and close the same way: out of `--appear-origin`, or
+   in from the edge they hang on. */
+[data-appear] {
+  transform-origin: var(--appear-origin, top right);
+  transition:
+    opacity var(--enter-duration) var(--ease),
+    scale var(--spring-duration) var(--spring),
+    translate var(--spring-duration) var(--spring);
+}
+[data-appear='leaving'] {
+  opacity: 0;
+  transition-duration: var(--exit-duration);
+  pointer-events: none;
+}
+[data-appear='leaving']:not([data-appear-edge]) {
+  scale: 0.96;
+}
+[data-appear='leaving'][data-appear-edge] {
+  translate: 24px;
+}
+@starting-style {
+  [data-appear='arriving'] {
+    opacity: 0;
+  }
+  [data-appear='arriving']:not([data-appear-edge]) {
+    scale: 0.96;
+  }
+  [data-appear='arriving'][data-appear-edge] {
+    translate: 24px;
+  }
+}
+/* Rows a fold in a card shows: they take their room at once and fade in there. */
+[data-unfolded] {
+  transition: opacity var(--enter-duration) var(--ease);
+}
+@starting-style {
+  [data-unfolded] {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-appear],
+  [data-unfolded] {
+    transition: none;
+  }
+}
+
 /* Nothing the keyboard opens or closes animates (lib/keyboardIntent.ts): the palette, menus, pickers and dialogs
    appear and go at once. A pointer press puts their motion back. */
 :root[data-keyboard-action]
   :is(
     .palette,
     .composer-tray-card,
+    .composer-suggestions,
+    [data-appear],
+    [data-unfolded],
     [data-slot='dialog-overlay'],
     [data-slot='dialog-content'],
     [data-slot='alert-dialog-overlay'],

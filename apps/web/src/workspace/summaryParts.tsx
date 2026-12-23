@@ -155,7 +155,12 @@ export function ShortList({
   const [all, setAll] = useState(false)
   return (
     <>
-      {all ? rows : rows.slice(0, shown)}
+      {rows.slice(0, shown)}
+      {all && (
+        <div data-unfolded="" className="flex flex-col gap-0.5">
+          {rows.slice(shown)}
+        </div>
+      )}
       {rows.length > shown && (
         <FoldRow icon={icon} open={all} title={counts} onToggle={() => setAll((open) => !open)}>
           <span className="flex-none">{all ? t('Show less') : t('View all')}</span>
