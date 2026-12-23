@@ -295,8 +295,8 @@ test('a working label under another screen rests on its plain text', () => {
   lit()
   assert.equal(h.loops.length, 1)
   // Uncovered, it follows the clock: brightest halfway through a breath.
-  h.clocks[0].value = 0.5
-  assert.equal(lit(), 1)
+  h.clocks[1].value = 0.5
+  assert.equal(lit(), tokens.WORKING_PULSE.peak)
 })
 
 test('a working label crossfades its muted text with the bright copy, so it never looks bold', () => {
@@ -322,6 +322,17 @@ test('one pulse starts at the wall clock’s phase, and later marks and re-rende
   h.remount()
   const second = use()
   assert.equal(second.clock, first.clock)
+  assert.equal(h.loops.length, 1)
+})
+
+test('working words breathe on their own slower cycle, which new words leave running', () => {
+  const h = harness()
+  const draw = (children) => h.render(h.Shimmer, { children })
+  draw('Reading a.ts')
+  const passes = Math.round(h.clocks[1].value - 0.15)
+  assert.equal(h.timings.at(-1).duration, passes * tokens.WORKING_PULSE.periodMs)
+  h.screen.now += 900
+  draw('Running pnpm test')
   assert.equal(h.loops.length, 1)
 })
 
