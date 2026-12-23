@@ -312,6 +312,25 @@ describe('commands as agents write them', () => {
     ['just build', 'build'],
     ['just test-all', 'build'],
     ['task test', 'build'],
+    // The same rules reach a tool through whatever runs it.
+    ['bundle exec rake test 2>&1 | tail', 'test'],
+    ['npx --yes -p vitest@5 vitest@5 run', 'test'],
+    ['poetry run pytest > log', 'test'],
+    // Other stacks.
+    ['for m in a b; do dotnet test $m; done', 'test'],
+    ['dotnet publish -c Release', 'build'],
+    ['mvn -q clean install', 'build'],
+    ['./gradlew clean :app:assembleDebug --no-daemon', 'build'],
+    ['php artisan test', 'test'],
+    ['php vendor/bin/phpunit --testdox', 'test'],
+    ['cargo +nightly test', 'test'],
+    ['(cd svc && go build ./...)', 'build'],
+    ['docker compose up -d --build 2>&1 | tail', 'build'],
+    // Work that is neither a build nor a test.
+    ['ffmpeg -y -i in.mov -c:v libx264 out.mp4 2>/dev/null', 'work'],
+    ['pg_restore -d app dump.bin', 'work'],
+    ['ollama run some-model "hello"', 'work'],
+    ['time hyperfine ./tool', 'work'],
   ])('%s is heavy (%s)', (command, kind) => {
     expect(heavyCommand(command)).toBe(kind)
   })
@@ -329,7 +348,13 @@ describe('commands as agents write them', () => {
     'make help',
     'make dev',
     'make -n build',
-    'make test PLAN=1',
+    'make test DRY_RUN=1',
+    'ffmpeg -i in.mov -frames:v 1 out.png',
+    'ffmpeg -version',
+    'docker ps',
+    'docker compose logs api',
+    'gradle tasks',
+    'bundle exec rspec spec/user_spec.rb',
     'ninja -t clean',
     'ninja -n',
     'meson setup build',
@@ -388,11 +413,33 @@ describe('a project’s own heavy commands', () => {
 })
 
 describe('commandForms', () => {
-  it('names what can be remembered, without options, values and code', () => {
-    expect(commandForms('cd app && TOKEN=x python3 -B ./scripts/run.py engine --key secret > log 2>&1 | tail')).toEqual(
-      ['python3 scripts/run.py engine'],
-    )
-    expect(commandForms('bash ./scripts/a.sh; scripts/b.sh')).toEqual(['scripts/a.sh', 'scripts/b.sh'])
+  const forms = (line: string, root?: string) => commandForms(line, root).map(({ form }) => form)
+
+  it('are the same each time a command is run, whatever it is given', () => {
+    for (const [first, second, form] of [
+      [
+        'python3 -B tools/run.py nightly --key a1',
+        'TOKEN=x python3 ./tools/run.py nightly > l 2>&1',
+        'python3 tools/run.py nightly',
+      ],
+      ['ffmpeg -i a.mov /tmp/x1/out.mp4', 'ffmpeg -y -i b.mov c.mp4', 'ffmpeg *.mov *.mp4'],
+      ['mysql app < dump-2026-01-02.sql', 'mysql app < other.sql', 'mysql app *.sql'],
+      ['zorkify 4711 2026-12-23 deadbeef01', 'zorkify 12 2027-01-01 cafebabe99', 'zorkify'],
+      ['npx prettier@4 --write .', 'npx prettier --write .', 'prettier'],
+      ['docker compose exec db import', 'docker compose exec -T other import', 'docker compose exec'],
+      ['./bench one https://a.test/x', 'timeout 60 ./bench one', 'bench one'],
+    ] as const) {
+      expect(forms(first), first).toEqual([form])
+      expect(forms(second), second).toEqual([form])
+    }
+  })
+
+  it('name a script as the project’s folder sees it', () => {
+    for (const line of ['python3 tools/a.py', 'cd tools && python3 a.py', 'python3 /work/app/tools/a.py'])
+      expect(forms(line, '/work/app'), line).toEqual(['python3 tools/a.py'])
+  })
+
+  it('leave out what says nothing lasting, or never waits', () => {
     for (const command of [
       'git status',
       'grep -r x .',
@@ -403,6 +450,22 @@ describe('commandForms', () => {
       '$TOOL run',
       '(( 110 ))',
     ])
-      expect(commandForms(command), command).toEqual([])
+      expect(forms(command), command).toEqual([])
   })
+})
+
+it('remembers a file given to a database, not a query written on the line', () => {
+  const forms = (line: string) => commandForms(line, '/work/app').map(({ form }) => form)
+  expect(forms('psql app -f seed/2026-12.sql')).toEqual(['psql app *.sql'])
+  expect(forms('sqlite3 app.db < import.sql')).toEqual(['sqlite3 *.db *.sql'])
+  expect(forms('psql app -c "select 1"; sqlite3 app.db "select 1"')).toEqual([])
+})
+
+it('shows a command as it was written, runner included', () => {
+  expect(heavyPart('cd app && CI=1 npx vitest run > log')).toBe('npx vitest run')
+})
+
+it('takes a still picture for quick, and a video for work', () => {
+  expect(heavyCommand('ffmpeg -y -i a.png -i b.png -filter_complex hstack out.png')).toBeNull()
+  expect(heavyCommand('ffmpeg -y -i a.mov -c:v libx264 out.mp4')).toBe('work')
 })

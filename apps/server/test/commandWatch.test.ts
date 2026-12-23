@@ -3,18 +3,27 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AgentEvent } from '@ramu/shared/types'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { commandGate, whenRoom } from '../src/agent/commandGate'
 import { CommandQueue } from '../src/background/commandQueue'
-import { CommandWatch, parseWatched, WATCH_EVERY_MS, type WatchedProcess } from '../src/background/commandWatch'
-import { HeavyRecognition, LIGHT_RUNS_TO_FORGET, type LearnedCommands } from '../src/background/heavyRecognition'
+import { CommandWatch, WATCH_EVERY_MS, worksHard, type HostSize } from '../src/background/commandWatch'
+import {
+  HeavyRecognition,
+  LIGHT_RUNS_TO_FORGET,
+  LIGHT_RUNS_TO_TRUST,
+  type LearnedCommands,
+} from '../src/background/heavyRecognition'
+import type { ProcessUse } from '../src/background/processUse'
 
 const MB = 1024 ** 2
+const GB = 1024 ** 3
+const LAPTOP: HostSize = { cores: 10, totalBytes: 16 * GB }
 let root: string
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'ramu-watch-'))
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-function host(limit = 1) {
+function host(limit = 1, size = LAPTOP) {
   let at = 1_000_000
   const now = () => at
   const queue = new CommandQueue(() => limit, undefined, now)
@@ -28,23 +37,25 @@ function host(limit = 1) {
     },
     now,
   )
-  /** Each running command's process: its line, and what it uses of a core and of memory. */
-  const processes = new Map<number, { parent: number; line: string; cpu: number; bytes: number; used: number }>()
+  /** Each process: its line, what it uses of a core, of memory and of the disk each second, and what it has used. */
+  interface Fake extends ProcessUse {
+    cpu: number
+    disk: number
+    line: string
+  }
+  const processes = new Map<number, Fake>()
   const terminals: { id: string; taskId: string; command: string; pid: number }[] = []
   const suspended = new Set<number>()
   const watch = new CommandWatch(
     {
       queue,
       recognition,
-      cores: 8,
-      processes: async () =>
-        [...processes].map(([pid, { parent, bytes, used }]): WatchedProcess => ({
-          pid,
-          ppid: parent,
-          rssBytes: bytes,
-          cpuMs: used,
-        })),
-      commandLines: async (pids) => new Map(pids.map((pid) => [pid, processes.get(pid)?.line ?? ''])),
+      size,
+      processes: {
+        all: async () => [...processes.values()].map((row) => ({ ...row, diskBytes: undefined })),
+        detail: async (rows) => rows.map((row) => ({ ...processes.get(row.pid)! })),
+        lines: async (rows) => new Map(rows.map((row) => [row.pid, processes.get(row.pid)?.line ?? ''])),
+      },
       roots: () => [
         { pid: 100, taskId: 'task-a', item: { kind: 'agent', id: 'a', name: 'a' } },
         { pid: 200, taskId: 'task-b', item: { kind: 'agent', id: 'b', name: 'b' } },
@@ -61,13 +72,21 @@ function host(limit = 1) {
     },
     now,
   )
-  processes.set(100, { parent: 1, line: 'agent', cpu: 0, bytes: 0, used: 0 })
-  processes.set(200, { parent: 1, line: 'agent', cpu: 0, bytes: 0, used: 0 })
+  const spawn = (pid: number, ppid: number, line: string, cpu: number, bytes = 50 * MB, disk = 0) =>
+    processes.set(pid, {
+      ...{ pid, ppid, line, cpu, disk, rssBytes: bytes, cpuMs: 0, endedMs: 0, diskBytes: 0 },
+      name: line.split(' ')[0]!.split('/').at(-1)!,
+    })
+  spawn(100, 1, 'agent', 0, 0)
+  spawn(200, 1, 'agent', 0, 0)
   /** Lets so many readings pass. */
   const pass = async (readings: number) => {
     for (let index = 0; index < readings; index += 1) {
       at += WATCH_EVERY_MS
-      for (const process of processes.values()) process.used += (process.cpu * WATCH_EVERY_MS) / 100
+      for (const process of processes.values()) {
+        process.cpuMs += (process.cpu * WATCH_EVERY_MS) / 100
+        process.diskBytes! += (process.disk * WATCH_EVERY_MS) / 1000
+      }
       await watch.check()
     }
   }
@@ -75,8 +94,6 @@ function host(limit = 1) {
     watch.heard(sessionId, { kind: 'tool-use', toolUseId: id, name: 'Bash', summary: command, ...extra } as AgentEvent)
   const answer = (sessionId: string, id: string, isError = false) =>
     watch.heard(sessionId, { kind: 'tool-result', toolUseId: id, isError, summary: '' } as AgentEvent)
-  const spawn = (pid: number, parent: number, line: string, cpu: number, bytes = 50 * MB) =>
-    processes.set(pid, { parent, line, cpu, bytes, used: 0 })
   const kindOf = (command: string) => recognition.kindOf({ command, taskId: 'task-a', root })
   return {
     queue,
@@ -121,7 +138,7 @@ describe('a command nothing said was heavy', () => {
     for (const pid of [101, 102, 103]) processes.delete(pid)
     await pass(1)
     expect(started).toBe(true)
-    expect(kindOf('cd sub; CI=1 python3 checks/run.py > log')).toBe('project')
+    expect(kindOf('cd checks; CI=1 python3 run.py > log')).toBe('project')
     expect(kindOf('python3 checks/other.py')).toBeNull()
   })
 
@@ -284,11 +301,165 @@ describe('a project’s own lock', () => {
   })
 })
 
-it('reads ps times of macOS and Linux', () => {
-  expect(parseWatched('  7 1 2048 3:07.50\n 8 7 1 1-02:03:07\nbad line\n')).toEqual([
-    { pid: 7, ppid: 1, rssBytes: 2048 * 1024, cpuMs: 187_500 },
-    { pid: 8, ppid: 7, rssBytes: 1024, cpuMs: 93_787_000 },
-  ])
+describe('any work, in any project', () => {
+  it.each([
+    ['python3 tools/import.py --day 2026-12-01', 'python3 tools/import.py --day 2026-12-02'],
+    ['node tools/generate.mjs', 'cd tools && node generate.mjs | tail'],
+    ['go run ./cmd/index a.csv', 'go run ./cmd/index b.csv'],
+    ['cargo run --release', 'cargo run --release > log'],
+    ['swift run Encoder', '(swift run Encoder)'],
+    ['java -jar tools/report.jar', 'nice java -jar tools/report.jar 2>&1'],
+    ['dotnet run --project Tools', 'dotnet run --project Tools > log'],
+    ['php artisan import', 'php artisan import -v'],
+    ['ruby tools/crunch.rb 7', 'bundle exec ruby tools/crunch.rb 8'],
+    ['eslint .', 'npx eslint . 2>&1 | tail'],
+    ['tar xf /tmp/a.tar', 'tar xf /tmp/b.tar'],
+    ['./manage migrate', 'if true; then ./manage migrate; fi'],
+    ['zorkify world 4711', 'for i in 1 2; do zorkify world $i; done'],
+  ])('learns `%s` from its first run, so `%s` waits', async (first, next) => {
+    const { queue, pass, call, answer, spawn, processes, kindOf, recognition, watch } = host()
+    expect(kindOf(first)).toBeNull()
+    call('a', 'one', first)
+    spawn(101, 100, shell(first), 0)
+    spawn(102, 101, 'worker', 300)
+    await pass(3)
+    expect(queue.runningCount()).toBe(1)
+    expect([...watch.found()]).toEqual([101])
+    answer('a', 'one')
+    processes.delete(101)
+    processes.delete(102)
+    await pass(1)
+    // The next run waits its turn behind another project's heavy command.
+    const other = await queue.acquire({ taskId: 'task-b', sessionId: 'b', command: 'make build' })
+    let ran = false
+    whenRoom(
+      commandGate(queue, { taskId: 'task-a', sessionId: 'a' }, (command) =>
+        recognition.kindOf({ command, taskId: 'task-a', root }),
+      ),
+      next,
+      'two',
+      () => (ran = true),
+    )
+    await new Promise((done) => setTimeout(done, 0))
+    expect(ran).toBe(false)
+    queue.release(other.id)
+    await new Promise((done) => setTimeout(done, 0))
+    expect(ran).toBe(true)
+  })
+
+  it('counts a disk kept busy, and memory that is worked in', async () => {
+    const { pass, call, spawn, kindOf } = host(5)
+    call('a', 'one', './unpack')
+    call('a', 'two', './model')
+    spawn(101, 100, shell('./unpack'), 20, 50 * MB, 120 * MB)
+    spawn(102, 100, shell('./model'), 30, 3 * GB)
+    await pass(3)
+    expect(kindOf('./unpack')).toBe('project')
+    expect(kindOf('./model')).toBe('project')
+  })
+
+  it('counts many short processes, each gone before it is read', async () => {
+    const { processes, pass, call, spawn, kindOf } = host()
+    call('a', 'one', './many')
+    spawn(101, 100, shell('./many'), 0)
+    for (let reading = 0; reading < 3; reading += 1) {
+      processes.get(101)!.endedMs += 4 * WATCH_EVERY_MS
+      await pass(1)
+    }
+    expect(kindOf('./many')).toBe('project')
+  })
+
+  it('does not count a child twice, once running and once ended', async () => {
+    const { processes, pass, call, spawn, kindOf } = host()
+    call('a', 'one', './steps')
+    spawn(101, 100, shell('./steps'), 0)
+    for (let step = 0; step < 6; step += 1) {
+      spawn(110 + step, 101, 'step', 80)
+      await pass(1)
+      processes.get(101)!.endedMs += processes.get(110 + step)!.cpuMs
+      processes.delete(110 + step)
+    }
+    expect(kindOf('./steps')).toBeNull()
+  })
+
+  it('counts what a container engine, a database or a build daemon does for a command, and only then', async () => {
+    const { pass, call, spawn, kindOf, queue } = host(5)
+    spawn(900, 1, '/usr/local/bin/dockerd', 0)
+    spawn(901, 900, 'anything-in-a-container', 500)
+    spawn(910, 1, 'postgres', 300)
+    call('a', 'one', 'docker run --rm tools/seed')
+    call('a', 'two', './load.sh')
+    call('a', 'three', './idle')
+    spawn(101, 100, shell('docker run --rm tools/seed'), 0)
+    spawn(102, 100, shell('./load.sh'), 0)
+    spawn(103, 102, 'psql', 0)
+    spawn(104, 100, shell('./idle'), 0)
+    await pass(5)
+    expect(kindOf('docker run --rm tools/seed')).toBe('project')
+    expect(kindOf('./load.sh')).toBe('project')
+    expect(kindOf('./idle')).toBeNull()
+    expect(queue.runningCount()).toBe(2)
+  })
+
+  it('never takes waiting for work, however long it takes', async () => {
+    const { pass, call, spawn, saved, queue } = host()
+    const waits: [string, number, number, number][] = [
+      ['./poll-remote-build', 2, 60 * MB, 0],
+      ['./download slow', 6, 80 * MB, 3 * MB],
+      ['./ask-person', 0, 4 * GB, 0],
+    ]
+    for (const [index, [command, cpu, bytes, disk]] of waits.entries()) {
+      call('a', `${index}`, command)
+      spawn(101 + index, 100, shell(command), cpu, bytes, disk)
+    }
+    await pass(120)
+    expect(queue.runningCount()).toBe(0)
+    expect(saved()).toEqual({})
+  })
+
+  it('is judged by the size of the host', async () => {
+    const use = { cpu: 200, bytes: 1.5 * GB, disk: 0 }
+    expect(worksHard(use, { cores: 4, totalBytes: 8 * GB })).toBe(true)
+    expect(worksHard(use, LAPTOP)).toBe(true)
+    expect(worksHard(use, { cores: 32, totalBytes: 128 * GB })).toBe(false)
+    const big = host(1, { cores: 32, totalBytes: 128 * GB })
+    big.call('a', 'one', './job')
+    big.spawn(101, 100, shell('./job'), 200, 1.5 * GB)
+    await big.pass(6)
+    expect(big.kindOf('./job')).toBeNull()
+  })
+})
+
+describe('a command that is heavy by its name', () => {
+  const run = async (made: ReturnType<typeof host>, id: string, command: string) => {
+    made.call('a', id, command)
+    made.answer('a', id)
+  }
+
+  it('no longer waits once it was light many times in a row, until it is heavy again', async () => {
+    const made = host()
+    for (let index = 0; index < LIGHT_RUNS_TO_TRUST; index += 1) {
+      expect(made.kindOf('pnpm build')).toBe('build')
+      await run(made, `run-${index}`, 'pnpm build')
+    }
+    expect(made.kindOf('pnpm build 2>&1 | tail')).toBeNull()
+    expect(made.kindOf('pnpm build && pnpm test')).toBe('build')
+    made.recognition.measured({ command: 'pnpm build', taskId: 'task-a', root }, true)
+    expect(made.kindOf('pnpm build')).toBe('build')
+  })
+
+  it('goes on waiting when someone marked it in ramu.json, or it opens an app', async () => {
+    writeFileSync(
+      join(root, 'ramu.json'),
+      JSON.stringify({ heavyCommands: ['make bundle'], stack: { build: 'make it' } }),
+    )
+    const made = host()
+    for (const command of ['make bundle', 'make it', 'npx playwright test'])
+      for (let index = 0; index < LIGHT_RUNS_TO_TRUST; index += 1) await run(made, `${command}-${index}`, command)
+    expect(made.kindOf('make bundle')).toBe('project')
+    expect(made.kindOf('make it')).toBeNull()
+    expect(made.kindOf('npx playwright test')).toBe('app')
+  })
 })
 
 it('takes the project’s heavyCommands from ramu.json', () => {

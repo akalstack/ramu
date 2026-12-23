@@ -1,87 +1,75 @@
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
 import { toolKind } from '@ramu/shared/chat/agentTools'
-import { longRunningCommand } from '@ramu/shared/heavyCommands'
+import { longRunningCommand, programsOf } from '@ramu/shared/heavyCommands'
 import type { ProcessRoot } from '@ramu/shared/resources'
 import type { AgentEvent } from '@ramu/shared/types'
 import type { CommandQueue } from './commandQueue'
 import type { AskedCommand, HeavyRecognition } from './heavyRecognition'
+import type { ProcessReader, ProcessUse } from './processUse'
 
 /** How often commands that run a while are measured. */
 export const WATCH_EVERY_MS = 10_000
-/** This many busy readings, about half a minute of work, make a command heavy. */
-const BUSY_READINGS = 3
-/** Percent of one core: more than one and a half cores' work, or on a host with two cores all of one. */
-const busyCpu = (cores: number) => Math.min(150, cores * 50)
-/** Memory that makes a command heavy, unless it stands still: one that only waits is no reason to hold others. */
-const BUSY_BYTES = 1024 ** 3
-const WORKING_CPU = 10
-/** Below this a command stands still, such as one waiting for the project's own lock. */
+/** Work for this long makes a command heavy; time it spends on less counts back down. */
+const HEAVY_AFTER_MS = 25_000
+/** Below this a command stands still, such as one waiting for a lock, the network or a person. */
 const IDLE_CPU = 5
+const IDLE_DISK = 1024 ** 2
 const REST_AFTER_MS = 60_000
 /** One that holds much memory keeps its place longer, since the next would come on top of it. */
 const REST_LARGE_AFTER_MS = 5 * 60_000
-const LARGE_BYTES = 512 * 1024 ** 2
 /** Processes looked through below one agent. */
 const MOST_PROCESSES = 400
 
-const run = promisify(execFile)
-
-export interface WatchedProcess {
-  pid: number
-  ppid: number
-  rssBytes: number
-  /** Processor time it used since it started. */
-  cpuMs: number
+/** What a command uses over a while: percent of one core, bytes held, and bytes to and from disk each second. */
+export interface Use {
+  cpu: number
+  bytes: number
+  disk: number
 }
 
-/** `ps`'s time column: `3:07.42` on macOS, `1-02:03:07` on Linux. */
-function cpuTime(text: string): number {
-  const [clock, days] = text.split('-').reverse()
-  const seconds = clock!.split(':').reduce((sum, part) => sum * 60 + Number(part.replace(',', '.')), 0)
-  return (seconds + Number(days ?? 0) * 86_400) * 1000
+/** How much this host has. */
+export interface HostSize {
+  cores: number
+  totalBytes: number
 }
 
-export function parseWatched(text: string): WatchedProcess[] {
-  return text.split('\n').flatMap((line) => {
-    const match = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+([\d:.,-]+)\s*$/.exec(line)
-    if (!match) return []
-    const cpuMs = cpuTime(match[4]!)
-    return Number.isFinite(cpuMs)
-      ? [{ pid: Number(match[1]), ppid: Number(match[2]), rssBytes: Number(match[3]) * 1024, cpuMs }]
-      : []
-  })
+const DISK_WORK = 40 * 1024 ** 2
+
+/**
+ * Whether this is hard work for a host of this size: 15% of its processor and at least most of one core, or a sixteenth
+ * of its memory by a command that does something with it, or a disk kept busy. On a 10-core computer with 16 GB that is
+ * one and a half cores or 1 GB. Holding memory or a connection while nothing happens is not work, however long it takes.
+ */
+export function worksHard(use: Use, host: HostSize): boolean {
+  return (
+    use.cpu >= Math.max(80, host.cores * 15) ||
+    use.disk >= DISK_WORK ||
+    (use.bytes >= host.totalBytes / 16 && (use.cpu >= 10 || use.disk >= 5 * IDLE_DISK))
+  )
 }
 
-export async function readWatched(): Promise<WatchedProcess[]> {
-  const { stdout } = await run('/bin/ps', ['-axo', 'pid=,ppid=,rss=,time='], { timeout: 3000, maxBuffer: 8_000_000 })
-  return parseWatched(String(stdout))
-}
-
-/** The full command line of each process, which is compared with the agent's calls and never kept. */
-export async function readCommandLines(pids: readonly number[]): Promise<Map<number, string>> {
-  const { stdout } = await run('/bin/ps', ['-ww', '-o', 'pid=,args=', '-p', pids.join(',')], {
-    timeout: 3000,
-    maxBuffer: 32_000_000,
-  })
-  const lines = new Map<number, string>()
-  let last: number | null = null
-  for (const line of String(stdout).split('\n')) {
-    const match = /^\s*(\d+)\s(.*)$/.exec(line)
-    const pid = match ? Number(match[1]) : null
-    if (pid !== null && pids.includes(pid) && !lines.has(pid)) lines.set((last = pid), match![2]!)
-    // A command of several lines may be printed as such.
-    else if (last !== null) lines.set(last, `${lines.get(last)}\n${line}`)
-  }
-  return lines
-}
+/**
+ * Programs that hand their work to a server that runs apart from them, which is where its use shows: a container engine
+ * and its virtual machine, a database, a model server or a build daemon.
+ */
+const SERVERS: readonly { client: RegExp; server: RegExp }[] = [
+  {
+    client: /^(docker|docker-compose|podman|nerdctl|container|kind|minikube)$/i,
+    server: /docker|containerd|podman|orbstack|colima|lima|vmmem|qemu|krunkit|vfkit|VirtualMachine/i,
+  },
+  { client: /^(psql|pg_\w+|createdb|dropdb)$/i, server: /^postgres/i },
+  { client: /^(mysql|mysqlimport|mysqldump|mariadb|mariadb-\w+)$/i, server: /^(mysqld|mariadbd)/i },
+  { client: /^mongo\w*$/i, server: /^mongod/i },
+  { client: /^ollama$/i, server: /ollama|llama-server/i },
+  { client: /^lms$/i, server: /LM Studio|llama/i },
+  { client: /^(gradlew?|mvnd)$/i, server: /^(java|mvnd)$/i },
+  { client: /^(bazel|bazelisk)$/i, server: /^(bazel.*|java)$/i },
+]
 
 export interface CommandWatchHost {
   queue: CommandQueue
   recognition: HeavyRecognition
-  cores: number
-  processes(): Promise<WatchedProcess[]>
-  commandLines(pids: readonly number[]): Promise<Map<number, string>>
+  size: HostSize
+  processes: ProcessReader
   /** Agents and Ramu's background commands with the process each runs as. */
   roots(): ProcessRoot[]
   /** Ramu's own background commands that still run. */
@@ -118,15 +106,51 @@ interface Watched {
   ended: { failed: boolean } | null
   /** The process it runs as, once found. */
   pid?: number
-  cpuMs: Map<number, number>
+  /** Each of its processes as last read. */
+  seen: Map<number, ProcessUse>
   at: number
   readings: number
-  busy: number
+  /** How long it has worked hard, less how long it has not. */
+  workedMs: number
+  /** The servers it hands work to, by their place in `SERVERS`. */
+  servers: number[]
   heavy: boolean
   quietSince: number | null
   /** The place it was counted in after it turned out to be heavy. */
   place?: string
 }
+
+interface Spent {
+  cpuMs: number
+  disk: number
+}
+
+/**
+ * What a group of processes used between two readings. A child that ended leaves its whole time with its parent where
+ * the system says so, of which what was already counted is taken off. `begun` counts processes that were not there before
+ * from their start.
+ */
+function spentBetween(
+  before: ReadonlyMap<number, ProcessUse>,
+  now: ReadonlyMap<number, ProcessUse>,
+  begun: boolean,
+): Spent {
+  let own = 0
+  let disk = 0
+  let ended = 0
+  for (const [pid, row] of now) {
+    const last = before.get(pid)
+    if (!last && !begun) continue
+    own += Math.max(0, row.cpuMs - (last?.cpuMs ?? 0))
+    disk += Math.max(0, (row.diskBytes ?? 0) - (last?.diskBytes ?? 0))
+    ended += Math.max(0, row.endedMs - (last?.endedMs ?? 0))
+  }
+  for (const [pid, last] of before) if (!now.has(pid)) ended -= last.cpuMs + last.endedMs
+  return { cpuMs: own + Math.max(0, ended), disk }
+}
+
+const serversOf = (programs: readonly string[]): number[] =>
+  SERVERS.flatMap(({ client }, index) => (programs.some((name) => client.test(name)) ? [index] : []))
 
 /** Letters and digits only, so quoting makes no difference between a call and the shell that runs it. */
 const squeeze = (text: string) => text.replace(/\\\d{3}/g, ' ').replace(/[^A-Za-z0-9]+/g, '')
@@ -138,15 +162,17 @@ function markOf(command: string): string {
 }
 
 /**
- * Measures the commands agents run, whatever the provider and whether in a call or in the background, for what their
- * text did not say. One that works hard for a while without a place in the line for heavy commands is counted there
- * from then on, so new starts see the room it takes, and is remembered for its project so that the next run waits its
- * turn; it is itself never held, paused or stopped for it. One that has a place but stands still, as while it waits for
- * a lock of the project's own, lends its place to the next until it works again. That also keeps the two lines from
- * waiting for each other: whoever holds the project's lock always gets to run.
+ * Measures what the commands agents run really use, whatever the provider or language and whether in a call or in the
+ * background, which decides whether they are heavy. One that works hard for a while without a place in the line for
+ * heavy commands is counted there from then on, so new starts see the room it takes, and is remembered for its project
+ * so that the next run waits its turn; it is itself never held, paused or stopped for it. One that has a place but
+ * stands still, as while it waits for a lock of the project's own, lends its place to the next until it works again.
+ * That also keeps the two lines from waiting for each other: whoever holds the project's lock always gets to run.
  */
 export class CommandWatch {
   private readonly watched = new Map<string, Watched>()
+  /** The servers of `SERVERS` as last read. */
+  private servers = new Map<number, Map<number, ProcessUse>>()
   private timer?: NodeJS.Timeout
   private checking = false
 
@@ -173,10 +199,11 @@ export class CommandWatch {
       ...entry,
       since: now,
       ended: null,
-      cpuMs: new Map(),
+      seen: new Map(),
       at: now,
       readings: 0,
-      busy: 0,
+      workedMs: 0,
+      servers: serversOf(programsOf(entry.command)),
       heavy: false,
       quietSince: null,
     })
@@ -211,7 +238,10 @@ export class CommandWatch {
     const key = `${sessionId} ${toolUseId}`
     const known = this.watched.get(key)
     // Some providers name the call first and send its command a moment later.
-    if (known && known.pid === undefined && command.trim()) known.command = command
+    if (known && known.pid === undefined && command.trim()) {
+      known.command = command
+      known.servers = serversOf(programsOf(command))
+    }
     if (known || !command.trim()) return
     this.add(key, { taskId, command, call: { sessionId, toolUseId }, ...(description ? { description } : {}) })
   }
@@ -264,9 +294,9 @@ export class CommandWatch {
         ([, entry]) => entry.pid !== undefined || entry.ended || this.now() - entry.since >= WATCH_EVERY_MS / 2,
       )
       if (!due.length) return
-      const rows = await this.host.processes()
+      const rows = await this.host.processes.all()
       const byPid = new Map(rows.map((row) => [row.pid, row]))
-      const children = new Map<number, WatchedProcess[]>()
+      const children = new Map<number, ProcessUse[]>()
       for (const row of rows) {
         const siblings = children.get(row.ppid)
         if (siblings) siblings.push(row)
@@ -275,19 +305,36 @@ export class CommandWatch {
       const roots = this.host.roots()
       const rootPids = new Set(roots.map((root) => root.pid))
       /** A process and all below it, without what is counted as something of its own. */
-      const below = (pid: number): WatchedProcess[] => {
+      const below = (pid: number): ProcessUse[] => {
         const all = byPid.has(pid) ? [byPid.get(pid)!] : []
         for (let index = 0; index < all.length && all.length < MOST_PROCESSES; index += 1)
-          for (const child of children.get(all[index]!.pid) ?? []) if (!rootPids.has(child.pid)) all.push(child)
+          for (const child of children.get(all[index]!.pid) ?? [])
+            // Windows may give a process the id its child's parent once had.
+            if (!rootPids.has(child.pid) && !all.includes(child)) all.push(child)
         return all
       }
       await this.locate(due, roots, below)
+      const trees = new Map(due.map(([key, entry]) => [key, entry.pid === undefined ? [] : below(entry.pid)]))
+      // A script may be what calls the client.
+      for (const [key, entry] of due)
+        entry.servers = [...new Set([...entry.servers, ...serversOf((trees.get(key) ?? []).map((row) => row.name))])]
+      const ours = new Set(roots.flatMap((root) => below(root.pid)).map((row) => row.pid))
+      const servers = new Map(
+        [...new Set(due.flatMap(([, entry]) => entry.servers))].map((index) => {
+          const own = rows.filter((row) => !ours.has(row.pid) && SERVERS[index]!.server.test(row.name))
+          return [index, [...new Set(own.flatMap((row) => below(row.pid)))].slice(0, MOST_PROCESSES)]
+        }),
+      )
+      const wanted = new Map([...trees.values(), ...servers.values()].flat().map((row) => [row.pid, row]))
+      const detail = new Map((await this.host.processes.detail([...wanted.values()])).map((row) => [row.pid, row]))
+      const full = (tree: readonly ProcessUse[]) => tree.map((row) => detail.get(row.pid) ?? row)
+      const handed = this.serverUse(servers, full, due)
       const suspended = this.host.suspended()
       for (const [key, entry] of due) {
         // It may have ended while the processes were read.
         if (this.watched.get(key) !== entry) continue
-        const tree = entry.pid === undefined ? [] : below(entry.pid)
-        if (tree.length) this.measure(entry, tree, suspended)
+        const tree = full(trees.get(key) ?? [])
+        if (tree.length) this.measure(entry, tree, handed, suspended)
         else if (entry.ended) this.finish(key, entry)
       }
     } finally {
@@ -295,13 +342,37 @@ export class CommandWatch {
     }
   }
 
+  /**
+   * What each server used since the last reading, shared among the commands that hand it work. Its memory is its own,
+   * whoever asks it.
+   */
+  private serverUse(
+    servers: ReadonlyMap<number, readonly ProcessUse[]>,
+    full: (tree: readonly ProcessUse[]) => ProcessUse[],
+    due: readonly [string, Watched][],
+  ): Map<number, Spent> {
+    const spent = new Map<number, Spent>()
+    const seen = new Map<number, Map<number, ProcessUse>>()
+    for (const [index, tree] of servers) {
+      const now = new Map(full(tree).map((row) => [row.pid, row]))
+      const before = this.servers.get(index)
+      seen.set(index, now)
+      if (!before) continue
+      const all = spentBetween(before, now, false)
+      const users = due.filter(([, entry]) => entry.pid !== undefined && entry.servers.includes(index)).length
+      spent.set(index, { cpuMs: all.cpuMs / Math.max(1, users), disk: all.disk / Math.max(1, users) })
+    }
+    this.servers = seen
+    return spent
+  }
+
   /** Finds the process of each command that has none yet. */
   private async locate(
     due: [string, Watched][],
     roots: readonly ProcessRoot[],
-    below: (pid: number) => WatchedProcess[],
+    below: (pid: number) => ProcessUse[],
   ): Promise<void> {
-    const candidates = new Map<string, WatchedProcess[]>()
+    const candidates = new Map<string, ProcessUse[]>()
     const lost = due.filter(([, entry]) => entry.pid === undefined)
     for (const [, entry] of lost) {
       const { call } = entry
@@ -316,10 +387,10 @@ export class CommandWatch {
             .flatMap((root) => below(root.pid).slice(1)),
         )
     }
-    const pids = [...new Set([...candidates.values()].flat().map((row) => row.pid))]
-    if (!pids.length) return
+    const rows = [...new Set([...candidates.values()].flat())]
+    if (!rows.length) return
     const lines = new Map(
-      [...(await this.host.commandLines(pids).catch(() => new Map<number, string>()))].map(([pid, line]) => [
+      [...(await this.host.processes.lines(rows).catch(() => new Map<number, string>()))].map(([pid, line]) => [
         pid,
         squeeze(line),
       ]),
@@ -329,7 +400,7 @@ export class CommandWatch {
       if (!('sessionId' in entry.call)) continue
       const mark = markOf(entry.command)
       const free = (candidates.get(entry.call.sessionId) ?? []).filter((row) => !taken.has(row.pid))
-      const has = (row: WatchedProcess, test: (line: string) => boolean) => test(lines.get(row.pid) ?? '')
+      const has = (row: ProcessUse, test: (line: string) => boolean) => test(lines.get(row.pid) ?? '')
       const shell = mark ? free.find((row) => has(row, (line) => line.includes(mark))) : undefined
       // A shell may become its last command, which then has that command's own words.
       const found = shell ?? free.find((row) => has(row, (line) => line.length >= 6 && mark.includes(line)))
@@ -339,29 +410,42 @@ export class CommandWatch {
     }
   }
 
-  private measure(entry: Watched, tree: WatchedProcess[], suspended: ReadonlySet<number>): void {
+  private measure(
+    entry: Watched,
+    tree: ProcessUse[],
+    handed: ReadonlyMap<number, Spent>,
+    suspended: ReadonlySet<number>,
+  ): void {
     const now = this.now()
+    // The first reading covers everything since the call began, which may have waited for its turn first.
     const passed = now - entry.at
-    const before = entry.cpuMs
-    const first = entry.readings === 0
-    entry.cpuMs = new Map(tree.map((row) => [row.pid, row.cpuMs]))
+    const before = entry.seen
+    entry.seen = new Map(tree.map((row) => [row.pid, row]))
     entry.at = now
     entry.readings += 1
     if (passed <= 0 || tree.some((row) => suspended.has(row.pid))) {
       entry.quietSince = null
       return
     }
-    const used = tree.reduce((sum, row) => sum + Math.max(0, row.cpuMs - (before.get(row.pid) ?? 0)), 0)
-    // The first reading covers everything since the call began.
-    const cpu = (used * 100) / (first ? Math.max(passed, now - entry.since) : passed)
-    const bytes = tree.reduce((sum, row) => sum + row.rssBytes, 0)
-    const { queue, recognition } = this.host
-    const working = cpu >= busyCpu(this.host.cores) || (bytes >= BUSY_BYTES && cpu >= WORKING_CPU)
-    entry.busy = working ? entry.busy + 1 : Math.max(0, entry.busy - 1)
+    const all = spentBetween(before, entry.seen, true)
+    // Work it handed on before its first reading was not its own yet.
+    if (before.size)
+      for (const index of entry.servers) {
+        all.cpuMs += handed.get(index)?.cpuMs ?? 0
+        all.disk += handed.get(index)?.disk ?? 0
+      }
+    const use: Use = {
+      cpu: (all.cpuMs * 100) / passed,
+      disk: (all.disk * 1000) / passed,
+      bytes: tree.reduce((sum, row) => sum + row.rssBytes, 0),
+    }
+    const { queue, recognition, size } = this.host
+    const counted = Math.min(passed, 2 * WATCH_EVERY_MS)
+    entry.workedMs = Math.max(0, entry.workedMs + (worksHard(use, size) ? counted : -counted))
     const { call } = entry
     const place = entry.place ?? queue.placeOf({ ...call, command: entry.command })
     // A development server or a watcher is counted as such, and never waits.
-    if (entry.busy >= BUSY_READINGS && !entry.heavy && !longRunningCommand(entry.command)) {
+    if (entry.workedMs >= HEAVY_AFTER_MS && !entry.heavy && !longRunningCommand(entry.command)) {
       entry.heavy = true
       if (!place)
         entry.place = queue.countRunning({
@@ -374,13 +458,13 @@ export class CommandWatch {
       const asked = this.asked(entry)
       if (asked) recognition.measured(asked, true)
     }
-    if (cpu >= IDLE_CPU) entry.quietSince = null
+    if (use.cpu >= IDLE_CPU || use.disk >= IDLE_DISK) entry.quietSince = null
     else entry.quietSince ??= now
     if (place)
       queue.rest(
         place,
         entry.quietSince !== null &&
-          now - entry.quietSince >= (bytes >= LARGE_BYTES ? REST_LARGE_AFTER_MS : REST_AFTER_MS),
+          now - entry.quietSince >= (use.bytes >= size.totalBytes / 32 ? REST_LARGE_AFTER_MS : REST_AFTER_MS),
       )
   }
 }

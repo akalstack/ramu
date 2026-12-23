@@ -10,6 +10,8 @@ export interface ShellCommand {
   words: string[]
   /** `FOO=1` written before the command. */
   assignments: string[]
+  /** The file it is given to read: `mysql app < dump.sql`. */
+  input?: string
   /** Where it runs: the folder given for the line, followed through each `cd`; undefined when that is not known. */
   cwd?: string
 }
@@ -133,16 +135,18 @@ function split(line: string): { parts: Part[]; parents: number[] } {
 }
 
 /** The part's words without quotes, and without where its input and output go. */
-function tokens(text: string): string[] {
+function tokens(text: string): { words: string[]; input?: string } {
   const found: string[] = []
+  let input: string | undefined
   let word = ''
   /** A word has begun, which quotes alone do too: `""` is an empty word. */
   let begun = false
-  /** The next word names a redirection's file. */
-  let target = false
+  /** The next word names a redirection's file, which the command reads or writes. */
+  let target: '' | 'read' | 'write' = ''
   const end = () => {
+    if (begun && target === 'read') input = word
     if (begun && !target) found.push(word)
-    if (begun) target = false
+    if (begun) target = ''
     word = ''
     begun = false
   }
@@ -166,26 +170,28 @@ function tokens(text: string): string[] {
         begun = false
       }
       end()
+      const from = index
       while (/[<>&|-]/.test(text[index + 1] ?? '')) index += 1
-      target = true
+      target = char === '<' && index === from ? 'read' : 'write'
     } else {
       begun = true
       word += char
     }
   }
   end()
-  return found
+  return { words: found, ...(input === undefined ? {} : { input }) }
 }
 
 /** A part's command, past the shell's own words and the assignments before it. */
-function plainWords(text: string): { words: string[]; assignments: string[] } {
-  let all = tokens(text)
+function plainWords(text: string): Pick<ShellCommand, 'words' | 'assignments' | 'input'> {
+  const { words, input } = tokens(text)
+  let all = words
   while (all.length && KEYWORDS.has(all[0]!)) all = all.slice(1)
   // A function written on one line runs what is in it once it is called: `check() { make test; }`.
   if (all[1] === '{') all = all.slice(2)
   const assignments: string[] = []
   while (all.length && ASSIGNMENT.test(all[0]!)) assignments.push(all.shift()!)
-  return { words: all, assignments }
+  return { words: all, assignments, ...(input === undefined ? {} : { input }) }
 }
 
 /** `$NAME` and `${NAME}` where the line itself said what they are; any other stays as written. */
@@ -224,7 +230,7 @@ function read(line: string, cwd: string | undefined, values: Map<string, string>
   }
   const found: ShellCommand[] = []
   for (const { text, scope } of parts) {
-    const { words, assignments } = plainWords(expand(text, values))
+    const { words, assignments, input } = plainWords(expand(text, values))
     const said = words.length ? (words[0] === 'export' ? words.slice(1) : []) : assignments
     for (const entry of said) {
       const [, name, value] = ASSIGNMENT.exec(entry) ?? []
@@ -237,7 +243,13 @@ function read(line: string, cwd: string | undefined, values: Map<string, string>
     if (words[0] === 'cd') folders.set(scope, words[1] === undefined ? undefined : pathFrom(here, words[1]))
     const inner = depth < DEEPEST ? handedLine(words) : null
     if (inner !== null) found.push(...read(inner, here, new Map(values), depth + 1))
-    else found.push({ words, assignments, ...(here === undefined ? {} : { cwd: here }) })
+    else
+      found.push({
+        words,
+        assignments,
+        ...(input === undefined ? {} : { input }),
+        ...(here === undefined ? {} : { cwd: here }),
+      })
   }
   return found
 }
