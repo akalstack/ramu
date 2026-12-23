@@ -131,7 +131,10 @@ import {
   useWorkspace,
   WorkspaceProvider,
 } from './workspace/workspace'
-import { NEW_CHAT, NEW_CHAT_EVENT } from './workspace/workspaceModel'
+import { EMPTY_TASK_UI, NEW_CHAT, NEW_CHAT_EVENT, panelTabs } from './workspace/workspaceModel'
+import { useChatHidden, useThreadAsked } from './workspace/layoutPrefs'
+import { panelContent } from './workspace/panelWidth'
+import { useSidebarGivesRoom } from './workspace/useRoom'
 
 /** Below this window width the list column folds behind the sidebar toggle. */
 const NARROW_WINDOW = 900
@@ -241,8 +244,22 @@ function Shell() {
   })
   // Esc, like ⌘[, goes back from a thread that fills the pane; with nothing to go back to it opens Work's list.
   useEscapeLeavesThread(threadFillsPane, () => navHistory.backOr(() => ws.showSection('projects', null)))
+  const { preferences } = useAppSettings()
+  // The sidebar width is shared by every host's window (device-wide); `preferences.sidebarWidth` only seeds it.
+  const [sidebarWidth, setSidebarWidth] = useSidebarWidth(preferences.sidebarWidth)
   // In a narrow window the sidebar folds away and its toggle brings it back over the same space.
-  const narrow = useNarrowWindow()
+  const narrowWindow = useNarrowWindow()
+  // With the panel open it does so as soon as the chat and the panel do not both fit beside it.
+  const shownWorkspace = ui.activeTaskId ? ws.workspaceOf(ui.activeTaskId) : ''
+  const [chatHidden] = useChatHidden(shownWorkspace)
+  const threadAsked = useThreadAsked(shownWorkspace)
+  const panelBeside =
+    threadFillsPane && !chatHidden && !threadAsked && !!ui.activeTaskId && ws.workspaceVisible(ui.activeTaskId)
+  const givesRoom = useSidebarGivesRoom(
+    panelBeside ? panelContent(panelTabs(ws.taskUi[shownWorkspace] ?? EMPTY_TASK_UI)) : null,
+    sidebarWidth,
+  )
+  const narrow = narrowWindow || givesRoom
   const [narrowOpen, setNarrowOpen] = useState(false)
   const sidebarCollapsed = narrow ? !narrowOpen : sidebarHidden
   const narrowRef = useRef(narrow)
@@ -281,9 +298,6 @@ function Shell() {
   useEffect(() => {
     if ((section as string) === 'ramu') ws.setSidebar(sectionSidebar('threads'))
   }, [section, ws])
-  const { preferences } = useAppSettings()
-  // The sidebar width is shared by every host's window (device-wide); `preferences.sidebarWidth` only seeds it.
-  const [sidebarWidth, setSidebarWidth] = useSidebarWidth(preferences.sidebarWidth)
   const currentSidebarWidth = useRef(sidebarWidth)
   currentSidebarWidth.current = sidebarWidth
   // The sidebar, main area and tools column are panels of one group. Their default sizes always mirror the
@@ -891,7 +905,7 @@ function Shell() {
           </div>
         </div>
         <SidebarPeek
-          enabled={sidebarCollapsed && !narrow}
+          enabled={sidebarCollapsed && !narrowWindow}
           width={expandedWidth}
           locationKey={`${ui.sidebar}:${ui.activeTaskId ?? ''}`}
         >

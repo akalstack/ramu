@@ -76,11 +76,12 @@ import { TerminalPanel } from './TerminalPanel'
 import { NewThread } from '../NewThread'
 import { FILE_DRAG_TYPE } from '../composer/ComposerSuggestions'
 import { TAB_DRAG_TYPE } from '../lib/dragState'
-import { SHOW_FILE_COLUMN, useChatHidden, useTreeHidden } from './layoutPrefs'
+import { settleThreadAsked, SHOW_FILE_COLUMN, useChatHidden, useThreadAsked, useTreeHidden } from './layoutPrefs'
+import { besideColumn, besideRoom, FILE_COLUMN, panelContent } from './panelWidth'
+import { useRoom } from './useRoom'
 import { isPreviewable, isWorkspaceCtx, tabOrder, useHostRuntime, useWorkspace } from './workspace'
 import { ColumnRail, FileColumn } from './WorkspaceTools'
 import { useAppear } from '../lib/appear'
-import { useElementWidth } from '../lib/useElementWidth'
 import { keptView } from '../lib/keptView'
 import { keepChats, type ChatTab } from './keptChats'
 import { columnFor, panelTabs } from './workspaceModel'
@@ -101,8 +102,6 @@ import { PaneBanner } from '../components/pane-banner'
 
 /** The summary card's column, `--summary-inset` in chat.css. */
 const SUMMARY_WIDTH = 332
-/** Below this width the file column opens over the tab instead of sharing the panel with it. */
-const NARROW_PANEL_PX = 560
 
 /**
  * Chat fills the workspace until a file or review opens beside it on the right.
@@ -184,8 +183,6 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   const [chatHost] = useState(() => createPaneHost('chat-slot'))
   const [editorHost] = useState(() => createPaneHost('editor-slot'))
   const [chatHidden, setChatHidden] = useChatHidden(workspaceId)
-  const chatHiddenRef = useRef(chatHidden)
-  chatHiddenRef.current = chatHidden
   const [treeHidden, setTreeHidden] = useTreeHidden()
   const runtime = useHostRuntime()
   // The terminal tab: shells another device opened here join as tabs first, instead of a new shell.
@@ -214,6 +211,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   const showTerminalRef = useRef(showTerminal)
   showTerminalRef.current = showTerminal
   const terminalShownRef = useRef(false)
+  const toggleChatRef = useRef(() => {})
 
   // Palette and shortcut actions that act on this task's own view state.
   useEffect(() => {
@@ -221,7 +219,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
       const { taskId: target, action } = (e as CustomEvent<{ taskId: string; action: TaskAction }>).detail
       if (target !== taskId) return
       if (action === 'new-chat') ws.newTask(ws.projectOf(taskId)?.id)
-      if (action === 'toggle-chat') setChatHidden(!chatHiddenRef.current)
+      if (action === 'toggle-chat') toggleChatRef.current()
       if (action === 'toggle-terminal') {
         if (terminalShownRef.current) ws.toggleRightPanel(taskId)
         else showTerminalRef.current()
@@ -229,7 +227,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
     }
     window.addEventListener('ramu:task-action', onAction)
     return () => window.removeEventListener('ramu:task-action', onAction)
-  }, [taskId, ws, setChatHidden])
+  }, [taskId, ws])
 
   useEffect(() => {
     let cancelled = false
@@ -314,8 +312,26 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   if (editorView && editorView.id !== lastViewId) setLastViewId(editorView.id)
   const drawn = editorView ?? tabs.find((v) => v.id === lastViewId) ?? null
   const column = columnFor(drawn)
-  const [panelWidth, measurePanel] = useElementWidth(NARROW_PANEL_PX)
-  const narrowPanel = panelWidth < NARROW_PANEL_PX
+  // Where the chat and the panel do not both fit, the panel takes the whole work area and Show thread closes it.
+  const content = panelContent(panelTabList)
+  const [bothFit, measureWorkArea] = useRoom(besideRoom(content))
+  const coversChat = editorOpen && !bothFit
+  const chatAway = chatHidden || coversChat
+  const toggleChat = () => {
+    if (!chatAway) return setChatHidden(true)
+    setChatHidden(false)
+    if (coversChat) ws.toggleRightPanel(taskId)
+  }
+  toggleChatRef.current = toggleChat
+  const threadAsked = useThreadAsked(workspaceId)
+  useLayoutEffect(() => {
+    if (!visible || !threadAsked) return
+    settleThreadAsked(workspaceId)
+    if (coversChat) ws.hideWorkspace(taskId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the thread is asked for, with the layout it opens in
+  }, [visible, threadAsked, workspaceId])
+  const [columnFits, measurePanel] = useRoom(besideColumn(drawn) + FILE_COLUMN.min)
+  const narrowPanel = !columnFits
   // Over the tab the column starts closed, as the file or diff is what the tab is for; Files starts with it open.
   const [drawer, setDrawer] = useState({ view: drawn?.id, open: drawn?.kind === 'explorer' })
   if (drawer.view !== drawn?.id) setDrawer({ view: drawn?.id, open: drawn?.kind === 'explorer' })
@@ -369,10 +385,10 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   const headerSlot = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const element = headerSlot.current
-    if (!visible || chatHidden || !element) return
+    if (!visible || chatAway || !element) return
     setChatHeaderSlot(element)
     return () => setChatHeaderSlot(null)
-  }, [visible, chatHidden])
+  }, [visible, chatAway])
   // Which workspace's terminals someone is looking at, so output elsewhere marks the panel toggle.
   useLayoutEffect(() => {
     if (!visible) return
@@ -450,14 +466,14 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
         </PaneBanner>
       )}
       <div className="task-body relative flex-1 min-h-0 min-w-0 flex" ref={body}>
-        <div className="task-main relative flex-1 min-h-0 min-w-0">
+        <div ref={measureWorkArea} className="task-main relative flex-1 min-h-0 min-w-0">
           <WorkspaceSplit
             id={`${workspaceId}.editor`}
             open={editorOpen}
             onClosed={() => setLastViewId(null)}
-            primaryCollapsed={chatHidden}
+            primaryCollapsed={chatAway}
             label={t('Resize thread pane')}
-            defaultShare={55}
+            content={content}
             primary={<PaneSlot host={chatHost} />}
             secondary={<PaneSlot host={editorHost} />}
           />
@@ -711,16 +727,16 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                 {editorOpen && (
                   <Button
                     variant="ghost"
-                    size={chatHidden ? 'sm' : 'icon-sm'}
+                    size={chatAway ? 'sm' : 'icon-sm'}
                     className="ghost relative transition-colors bg-transparent border-transparent text-muted-foreground hover:bg-transparent hover:text-foreground aria-pressed:bg-transparent aria-expanded:bg-transparent gap-1.5 px-2 min-h-(--action-size) flex-none justify-center"
-                    aria-label={chatHidden ? t('Show thread') : t('Maximize workspace')}
-                    aria-pressed={chatHidden}
-                    title={`${chatHidden ? t('Show thread') : t('Maximize workspace')} (${formatKeys('mod+alt+c')})`}
-                    onClick={() => setChatHidden(!chatHidden)}
+                    aria-label={chatAway ? t('Show thread') : t('Maximize workspace')}
+                    aria-pressed={chatAway}
+                    title={`${chatAway ? t('Show thread') : t('Maximize workspace')} (${formatKeys('mod+alt+c')})`}
+                    onClick={toggleChat}
                   >
-                    {chatHidden ? <Minimize2 data-icon="inline-start" /> : <Maximize2 data-icon="inline-start" />}
-                    {chatHidden && <span>{t('Show thread')}</span>}
-                    {chatHidden && (ws.task(taskId)?.status === 'needs-input' || ws.unread.has(taskId)) && (
+                    {chatAway ? <Minimize2 data-icon="inline-start" /> : <Maximize2 data-icon="inline-start" />}
+                    {chatAway && <span>{t('Show thread')}</span>}
+                    {chatAway && (ws.task(taskId)?.status === 'needs-input' || ws.unread.has(taskId)) && (
                       <span
                         role="status"
                         aria-label={
@@ -733,7 +749,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                     )}
                   </Button>
                 )}
-                <HideWorkspaceButton onHide={() => ws.toggleRightPanel(taskId)} />
+                {!coversChat && <HideWorkspaceButton onHide={() => ws.toggleRightPanel(taskId)} />}
               </div>
               <div ref={measurePanel} className="relative flex flex-1 min-h-0 min-w-0 overflow-clip">
                 <div className="relative isolate flex flex-1 flex-col min-w-0 min-h-0 overflow-clip">
@@ -839,6 +855,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                 <ColumnRail
                   over={narrowPanel}
                   whole={drawn?.kind === 'explorer'}
+                  beside={besideColumn(drawn)}
                   shown={columnDrawn}
                   appear={drawerColumn.props}
                   onClose={narrowPanel ? () => openDrawer(false) : undefined}

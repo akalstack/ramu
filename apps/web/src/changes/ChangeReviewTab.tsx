@@ -50,8 +50,14 @@ export function ChangeReviewTab({
   // The page holds the bars, the tree and the dock; the root is the scrolling column of file cards inside it.
   const page = useRef<HTMLDivElement>(null),
     root = useRef<HTMLDivElement>(null)
-  const layout = useReviewLayout(page, review?.id)
-  const { split } = layout
+  const { split, measure } = useReviewLayout()
+  const attachPage = useCallback(
+    (element: HTMLDivElement | null) => {
+      page.current = element
+      measure(element)
+    },
+    [measure],
+  )
   const currentId = useRef(id)
   currentId.current = id
   useEffect(() => {
@@ -282,7 +288,7 @@ export function ChangeReviewTab({
   ) : null
   return (
     <div
-      ref={page}
+      ref={attachPage}
       data-diff-steps
       className="review-page isolate flex h-full w-full min-w-0 flex-1 flex-col bg-surface [container-type:inline-size]"
     >

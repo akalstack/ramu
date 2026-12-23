@@ -21,10 +21,13 @@ import { DiffView } from '../deferredViews'
 import { GitDetailsView } from '../views/GitDetailsView'
 import { useWorkspace } from '../workspace/workspace'
 import { ChangeReviewTab } from './ChangeReviewTab'
+import { FULL_HEADER_PX } from './headerLayout'
 import { ChangesHeader, type ScopeChoice } from './ChangesHeader'
 import { CommitList } from './CommitList'
 import { ConflictSection } from './ConflictSection'
 import { RepositoryPicker } from './RepositoryPicker'
+import { SIDE_BY_SIDE_ROOM } from '../workspace/panelWidth'
+import { useRoom } from '../workspace/useRoom'
 import { useChangesGit } from './useChangesGit'
 import {
   useCheckoutChanges,
@@ -33,9 +36,6 @@ import {
   type CheckoutChanges,
   type PanelCheckout,
 } from './useCheckoutChanges'
-
-/** Below this width the diff is inline: two columns of it would be unreadable. */
-const SPLIT_PX = 600
 
 /** The file column beside the tab, as far as the tab needs it. */
 export interface BesideColumn {
@@ -153,12 +153,21 @@ function RepositoryChanges({
   const git = useChangesGit({ taskId, binding, data, reportError, readOnly })
   const [settings] = useAgentSettings(taskId)
   const totals = useGitChanges(taskId, [binding], true)
-  const [width, measure] = useElementWidth(SPLIT_PX)
+  const [width, measure] = useElementWidth(FULL_HEADER_PX)
+  const [splitFits, measureSplit] = useRoom(SIDE_BY_SIDE_ROOM)
   const { commit } = choice
   const [branchTotals, setBranchTotals] = useState<ScopeChoice['counts']>(null)
   const [defaultBase, setDefaultBase] = useState<string | null>(null)
 
   const { invoke, root: shortcutRoot } = git
+  const attach = useCallback(
+    (element: HTMLDivElement | null) => {
+      shortcutRoot.current = element
+      measure(element)
+      measureSplit(element)
+    },
+    [shortcutRoot, measure, measureSplit],
+  )
   useEffect(() => {
     if (!status?.branch) return
     let disposed = false
@@ -291,7 +300,6 @@ function RepositoryChanges({
     return (
       <DiffView
         embedded
-        inline={width < SPLIT_PX}
         key={shownRow.key}
         taskId={taskId}
         binding={binding}
@@ -310,13 +318,7 @@ function RepositoryChanges({
   const project = picked?.kind === 'project' ? picked.label : picked?.kind === 'worktree' ? picked.projectName : null
 
   return (
-    <div
-      ref={(element) => {
-        shortcutRoot.current = element
-        measure(element)
-      }}
-      className="flex min-h-0 w-full min-w-0 flex-1 flex-col"
-    >
+    <div ref={attach} className="flex min-h-0 w-full min-w-0 flex-1 flex-col">
       {git.dialogs}
       <ChangesHeader
         // The file column has the picker beside its changed files, except while it is hidden or lists a run's files.
@@ -338,7 +340,7 @@ function RepositoryChanges({
         git={git.git}
         onSearch={column.filter}
         width={width}
-        inlineOnly={current === 'uncommitted' && width < SPLIT_PX}
+        inlineOnly={!splitFits}
         onRefresh={() => {
           void refresh()
           if (status?.remote) git.actions.fetchRepo()

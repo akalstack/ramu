@@ -2,7 +2,7 @@ import { LoadingLine } from '@/components/loading-line'
 import { cn } from 'cn'
 import { t, useLanguage } from './../i18n'
 import { Button } from '@/components/desktop-button'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DiffContents, RepositoryBinding, ViewDescriptor } from '@ramu/shared/types'
 import { monaco } from '../editor/monaco'
 import { errorText } from '../workspace/TaskPane'
@@ -24,6 +24,8 @@ import { DiffBinaryView } from '../git/DiffBinary'
 import { ChevronDown, ChevronUp, FileText } from '@/icons'
 import { DIFF_STEP_KEYS, useDiffSteps, type DiffStep } from '../git/diffSteps'
 import { formatKeys } from '../commands'
+import { SIDE_BY_SIDE_ROOM } from '../workspace/panelWidth'
+import { useRoom } from '../workspace/useRoom'
 
 type DiffViewDesc = Extract<ViewDescriptor, { kind: 'diff' }>
 
@@ -32,15 +34,12 @@ export function DiffView({
   view,
   binding,
   embedded = false,
-  inline = false,
 }: {
   taskId: string
   view: DiffViewDesc
   binding: RepositoryBinding
   /** Inside the Changes tab, whose header has the layout and option controls. */
   embedded?: boolean
-  /** Too little room for two columns: shown inline whatever the saved choice. */
-  inline?: boolean
 }) {
   useLanguage()
   const ws = useWorkspace()
@@ -52,11 +51,20 @@ export function DiffView({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSplit] = useDiffLayout()
-  const split = saved && !inline
+  // Too little room for two columns shows inline, and leaves the saved choice alone.
+  const [splitFits, measureSplit] = useRoom(SIDE_BY_SIDE_ROOM)
+  const split = saved && splitFits
   const [options, setOptions] = useDiffOptions()
   const [binary, setBinary] = useState<DiffContents['binary']>()
   const [changeCount, setChangeCount] = useState(0)
   const root = useRef<HTMLDivElement>(null)
+  const attach = useCallback(
+    (element: HTMLDivElement | null) => {
+      root.current = element
+      measureSplit(element)
+    },
+    [measureSplit],
+  )
   const step = (direction: DiffStep) => {
     const editor = editorRef.current
     if (!editor || !changeCount) return
@@ -177,7 +185,7 @@ export function DiffView({
   }, [preferences.editorFontSize])
 
   return (
-    <div ref={root} data-diff-steps className="file-view flex flex-col flex-1 min-h-0 min-w-0">
+    <div ref={attach} data-diff-steps className="file-view flex flex-col flex-1 min-h-0 min-w-0">
       <div
         className={cn(
           "view-header [&_.path]:flex-1 [&_button]:text-control [&_button]:p-[2px_8px] [&_[aria-pressed='true']]:bg-hover [&_[aria-pressed='true']]:text-foreground flex flex-wrap gap-x-2.5 items-center min-h-8 p-[2px_12px] flex-none min-w-0 text-control text-muted-foreground",
@@ -218,7 +226,7 @@ export function DiffView({
           </Button>
         ))}
         {!embedded && <DiffOptionToggles options={options} onChange={setOptions} />}
-        {!embedded && <DiffLayoutToggle split={split} onChange={setSplit} />}
+        {!embedded && <DiffLayoutToggle split={split} narrow={!splitFits} onChange={setSplit} />}
         <Button
           variant={embedded ? 'ghost' : 'secondary'}
           size={embedded ? 'icon-xs' : undefined}

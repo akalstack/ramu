@@ -19,7 +19,7 @@ import { requestBrowserTab } from '../views/browserPane'
 import { closingPanel } from '@ramu/shared/workspace/panelClose'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { changesKey, changesRequest, chooseChanges } from '../changes/changesChoice'
-import { showChat, showFileColumn } from './layoutPrefs'
+import { settleThreadAsked, showChat, showFileColumn } from './layoutPrefs'
 import { persistentTaskUi } from '@ramu/shared/workspace/sourceNavigation'
 import { animatePanelChange, type PanelMotionScope } from './panelMotion'
 import { t, useLanguage } from '../i18n'
@@ -1258,6 +1258,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         if (view.kind === 'agent')
           view = { ...view, sourceRequestId: view.sourceSeq || view.focusRequestId ? crypto.randomUUID() : undefined }
         const owner = view.kind === 'agent' ? taskId : workspaceOf(taskId)
+        if (view.kind !== 'agent') settleThreadAsked(owner)
         // A thread has one Changes tab: its own changes open there, at the file or run asked for. A chat's Changes
         // shows the project picked in it, so what the chat itself changed keeps a tab of its own.
         const isOwn = (id: string) => {
@@ -1449,6 +1450,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         if (!view) return
         if (view.kind === 'agent') updateTaskUi(workspaceOf(taskId), (state) => ({ ...state, activeViewId: null }))
         const owner = view.kind === 'agent' ? taskId : workspaceOf(taskId)
+        if (view.kind !== 'agent') settleThreadAsked(owner)
         updateTaskUi(owner, (s) => focus(s, view))
         if (owner !== taskId) updateTaskUi(taskId, (s) => ({ ...s, activeViewId: viewId }))
       },

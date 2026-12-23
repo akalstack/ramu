@@ -31,6 +31,7 @@ import { TreeRow } from '../sidebar/explorer/TreeRow'
 import { fileEntry, sharedNames } from '../sidebar/FileRow'
 import { SearchPanel } from '../sidebar/SearchPanel'
 import { useHost } from './HostProvider'
+import { FILE_COLUMN } from './panelWidth'
 import { useWorkspace } from './workspace'
 import { deviceStorage } from '../deviceStorage'
 import { ChatProjectPicker } from './ChatProjectPicker'
@@ -521,9 +522,7 @@ function CachedTool({ active, children }: { active: boolean; children: ReactNode
   )
 }
 
-const RAIL_WIDTH = { key: 'ramu.layout.tools-rail', min: 220, max: 480, fallback: 280 }
-/** What the column leaves of the file or diff beside it, however wide it was dragged. */
-const BESIDE_MIN_PX = 300
+const RAIL_WIDTH = { key: 'ramu.layout.tools-rail', ...FILE_COLUMN }
 const savedRailWidth = () =>
   Math.min(
     RAIL_WIDTH.max,
@@ -537,6 +536,7 @@ const savedRailWidth = () =>
 export function ColumnRail({
   over,
   whole = false,
+  beside,
   shown,
   appear,
   onClose,
@@ -545,6 +545,8 @@ export function ColumnRail({
   over: boolean
   /** While it hangs over a tab with nothing to show, it takes the whole panel. */
   whole?: boolean
+  /** The least it leaves the tab while it stands beside it. */
+  beside: number
   shown: boolean
   /** Moves it in and out while it hangs over the tab. */
   appear?: ReturnType<typeof useAppear<HTMLDivElement>>['props']
@@ -565,7 +567,9 @@ export function ColumnRail({
   const drag = (event: React.PointerEvent<HTMLDivElement>) => {
     const handle = event.currentTarget,
       startX = event.clientX,
-      start = rail.current!.offsetWidth
+      start = rail.current!.offsetWidth,
+      // Beside the tab it stops where the file or diff would get less than it needs.
+      most = over ? RAIL_WIDTH.max : Math.min(RAIL_WIDTH.max, rail.current!.parentElement!.clientWidth - beside)
     handle.setPointerCapture(event.pointerId)
     document.documentElement.dataset.railDragging = ''
     handle.dataset.sashActive = ''
@@ -573,7 +577,7 @@ export function ColumnRail({
     // One style write per frame, however many pointer events arrive in it.
     let frame = 0
     const move = (e: PointerEvent) => {
-      next = Math.round(Math.min(RAIL_WIDTH.max, Math.max(RAIL_WIDTH.min, start + startX - e.clientX)))
+      next = Math.round(Math.max(RAIL_WIDTH.min, Math.min(most, start + startX - e.clientX)))
       if (frame) return
       frame = requestAnimationFrame(() => {
         frame = 0
@@ -582,12 +586,14 @@ export function ColumnRail({
     }
     const end = () => {
       cancelAnimationFrame(frame)
-      if (rail.current) rail.current.style.width = `${next}px`
       handle.removeEventListener('pointermove', move)
       handle.removeEventListener('pointerup', end)
       handle.removeEventListener('pointercancel', end)
       delete document.documentElement.dataset.railDragging
       delete handle.dataset.sashActive
+      // The width kept for a wider panel stays when nothing was dragged.
+      if (next === start) return
+      if (rail.current) rail.current.style.width = `${next}px`
       deviceStorage.setItem(RAIL_WIDTH.key, String(next))
       setWidth(next)
     }
@@ -614,7 +620,7 @@ export function ColumnRail({
       className={`workspace-rail isolate h-full min-w-0 flex-none flex-col bg-surface [border-left:1px_solid_var(--pane-border-color)] ${over ? `absolute inset-y-0 right-0 z-20 ${whole ? '' : 'max-w-[85%] shadow-(--shadow-float)'}` : 'relative'}`}
       style={{
         width: over && whole ? '100%' : width,
-        maxWidth: over ? undefined : `calc(100% - ${BESIDE_MIN_PX}px)`,
+        maxWidth: over ? undefined : `calc(100% - ${beside}px)`,
         display: shown ? 'flex' : 'none',
       }}
       onKeyDown={(event) => {
