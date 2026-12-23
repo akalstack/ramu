@@ -1,4 +1,4 @@
-import { memo, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { memo, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import * as Clipboard from 'expo-clipboard'
 import { Check, Copy, Play } from '../icons'
@@ -9,6 +9,8 @@ import { grammarFor, highlightLines, type Token } from '../runtime/highlight'
 import { Button, tap } from './ui'
 import { GalleryItem } from './ImageGallery'
 import { useRememberedOpen } from './openRows'
+import { useFindLine } from './FindTarget'
+import { codeLineOf } from '../runtime/findPlace'
 import { TouchRow } from './TouchRow'
 import { FileIcon } from './FileIcon'
 import { useSay } from '../i18n'
@@ -138,8 +140,11 @@ export function CodeBlock({
   hint,
   size,
   lineHeight,
+  find,
 }: {
   source: string
+  /** The occurrence in this block a find is on, to show and measure its line. */
+  find?: { query: string; nth: number }
   hint?: string
   /** The reply's code size and line height (`proseMetrics`), so the block follows the in-app text size with the text. */
   size?: number
@@ -166,7 +171,17 @@ export function CodeBlock({
   const [expanded, setExpanded] = useRememberedOpen(
     row && `code:${row}:${source.split('\n', 2).join('\n').slice(0, 80)}`,
   )
-  const collapsed = total > COLLAPSE_OVER && !expanded
+  const found = useMemo(() => (find ? codeLineOf(source, find.query, find.nth) : null), [source, find])
+  // A match past the lines shown opens the block.
+  const collapsed = total > COLLAPSE_OVER && !expanded && !(found && found.line >= COLLAPSED_LINES)
+  const { ref: lineRef, measure: measureLine } = useFindLine(!!found, () =>
+    found ? { top: found.line * codeLineHeight, height: codeLineHeight } : null,
+  )
+  const sideways = useRef<ComponentRef<typeof ScrollView>>(null)
+  useEffect(() => {
+    // A mono character is about 0.6 of its size, near enough to bring a word far along a line into view.
+    if (found) sideways.current?.scrollTo({ x: Math.max(0, (found.column - 12) * codeSize * 0.6), animated: false })
+  }, [found?.line, found?.column, codeSize]) // eslint-disable-line react-hooks/exhaustive-deps -- only a new place
   // Only what is shown is highlighted; the grammar is still chosen from the whole block.
   const shown = useMemo(
     () => (collapsed ? source.split('\n').slice(0, COLLAPSED_LINES).join('\n') : source),
@@ -243,13 +258,29 @@ export function CodeBlock({
       </View>
       {/* Code never wraps: a long line scrolls sideways, keeping its indentation readable. */}
       <ScrollView
+        ref={sideways}
         horizontal
         showsHorizontalScrollIndicator
         nestedScrollEnabled
         directionalLockEnabled
         contentContainerStyle={{ paddingHorizontal: space.m, paddingVertical: space.m }}
       >
-        {code}
+        <View ref={lineRef} collapsable={false} onLayout={found ? measureLine : undefined}>
+          {found ? (
+            <View
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                left: 0,
+                right: 0,
+                top: found.line * codeLineHeight,
+                height: codeLineHeight,
+                backgroundColor: c.mark,
+              }}
+            />
+          ) : null}
+          {code}
+        </View>
       </ScrollView>
       {total > COLLAPSE_OVER ? (
         <TouchRow

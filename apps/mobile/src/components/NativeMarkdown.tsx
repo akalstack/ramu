@@ -16,6 +16,7 @@ import {
   SKILL_SCHEME,
   THREAD_SCHEME,
 } from '../runtime/nativeMarkdownSource'
+import { FIND_SCHEME } from '../runtime/textMark'
 import { threadLinkTaskId } from '@ramu/shared/chat/chatReferences'
 import { radius, useTheme } from '../theme'
 import type { PhoneProse } from '../runtime/prose'
@@ -243,6 +244,7 @@ export function NativeMarkdown({
       highlight: { color: c.text, backgroundColor: c.mark },
       // References and quotes are one unit each, an icon and a short name, as the desktop draws them.
       linkVariants: {
+        [`^${FIND_SCHEME}`]: { color: c.page, backgroundColor: c.accent, underline: false },
         [`^${FILE_SCHEME}`]: {
           color: c.accent,
           backgroundColor: 'transparent',
@@ -310,6 +312,7 @@ export function NativeMarkdown({
           if (written !== text) void copyText(written)
         }}
         onLinkPress={({ url }) => {
+          if (url === FIND_SCHEME) return
           if (url.startsWith(SKILL_SCHEME))
             return actions.openSkill?.(decodeURIComponent(url.slice(SKILL_SCHEME.length)))
           if (url.startsWith(FILE_SCHEME)) return actions.openFile(decodeURIComponent(url.slice(FILE_SCHEME.length)))

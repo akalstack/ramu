@@ -62,6 +62,8 @@ import {
 import { control, font, radius, slopFor, space, useTheme } from '../../../theme'
 import { ThreadSplit } from '../../../components/SplitPane'
 import { ChatFindBar, FIND_BAR_HEIGHT } from '../../../components/ChatFindBar'
+import { useFindPlacement } from '../../../components/useFindPlacement'
+import type { FindMatch } from '../../../runtime/chatFind'
 import { quoteNeedles } from '../../../runtime/textMark'
 import { useBackgroundWork } from '../../../runtime/backgroundWork'
 import { useChat, useLatestStore, useStoreFields, useStoreValue, type OutboxItem } from '../../../runtime/store'
@@ -269,6 +271,9 @@ const STARTING_GRACE_MS = 15_000
 
 /** How long after a row opens the list has finished placing it. */
 const OPENED_SETTLE_MS = 250
+
+/** How long after a letter a find moves to its match, so typing does not move the list each time. */
+const TYPING_MS = 220
 
 export default function ChatScreen() {
   const { id, from, started, approve, view, tab } = useLocalSearchParams<{
@@ -1008,7 +1013,13 @@ function ChatView({
   }, [rows, turnsShown, staged, chat?.id, chat?.provider, chat?.settings])
   // A quote in the composer leads back to the message it came from: that row scrolls to the top and the quoted words
   // light up in it, as a find's match does.
-  const [found, setFound] = useState<{ id: string; at: number; mark?: readonly string[] } | null>(null)
+  const [found, setFound] = useState<{
+    id: string
+    at: number
+    mark?: readonly string[]
+    /** Where a find's current match is inside that row. */
+    match?: { item: string; nth: number; query: string }
+  } | null>(null)
   const [finding, setFinding] = useState(false)
   // Find searches the rows on this phone, so the earlier work a long thread leaves on its host is read first, whenever
   // it arrives.
@@ -1020,6 +1031,22 @@ function ChatView({
       .catch(() => showError(tr('Earlier steps could not be loaded, so Find may miss some.')))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when Find has earlier work to read; it uses the latest store
   }, [searchesAll, chat?.computerId, chat?.sessionId])
+  const findBarHeight = useRef(FIND_BAR_HEIGHT)
+  const findQuery = useRef('')
+  const placement = useFindPlacement({
+    list: scroll,
+    barHeight: findBarHeight,
+    covered: () => endInset.get() + (keyboard.height ? Math.max(0, keyboard.height - keyboardSlack) : 0),
+    animated: !reducedMotion,
+  })
+  const { moved } = placement
+  useEffect(() => {
+    if (finding) moved()
+  }, [finding, keyboard.height, composerHeight, moved])
+  const findTarget = useMemo(
+    () => (found?.match ? { ...found.match, tick: placement.tick } : undefined),
+    [found, placement.tick],
+  )
   /** Lands a row at the top of the list, under the header and, while finding, the find bar over it. */
   const toTop = (index: number, underFind: boolean) => {
     // A row not laid out yet can refuse to be scrolled to; the highlight still marks it once it is.
@@ -1028,7 +1055,7 @@ function ChatView({
         index,
         animated: !reducedMotion,
         viewPosition: 0,
-        viewOffset: space.s + (underFind ? FIND_BAR_HEIGHT + space.s : 0),
+        viewOffset: space.s + (underFind ? findBarHeight.current + space.s : 0),
       })
     } catch {}
   }
@@ -1095,10 +1122,13 @@ function ChatView({
   }, [jump, rows, hiddenTurns])
   // Find in the loaded turns: a match scrolls into view and lights up, as a quote's source does.
   // Its folds open first, outermost first, as the person would open them; they can fold them again.
-  const jumpToMatch = (match: { id: string; index: number; folds: readonly string[] }, query: string) => {
+  const jumpToMatch = (match: FindMatch, query: string) => {
     if (chat) for (const fold of match.folds) openRowsOf(chat.id).set(fold, true)
-    toTop(match.index, true)
-    setFound({ id: match.id, at: Date.now(), mark: [query] })
+    // A word still being typed waits a moment, so the list does not move on every letter.
+    const typing = findQuery.current !== query
+    findQuery.current = query
+    placement.jump(typing ? TYPING_MS : 0, () => toTop(match.index, true))
+    setFound({ id: match.id, at: Date.now(), mark: [query], match: { item: match.item, nth: match.nth, query } })
   }
   // As the newest turn moves on, a new turn folds again what Ramu opened by itself, and a running turn that is stopped
   // opens to where it stopped (see `turnFoldStep`). Before paint; the list keeps what is read in place.
@@ -1142,10 +1172,10 @@ function ChatView({
     () =>
       [
         rowsRunning ? rows.at(-1)?.id : '',
-        found ? `${found.id}:${found.at}` : '',
+        found ? `${found.id}:${found.at}:${findTarget?.tick ?? ''}` : '',
         [...itemMeta].map(([id, meta]) => `${id}:${meta.date ?? ''}:${meta.footer ? 1 : 0}`).join(','),
       ].join('|'),
-    [itemMeta, found, rowsRunning, rows],
+    [itemMeta, found, findTarget, rowsRunning, rows],
   )
   // New rows fade in on their own (`fresh` below). A screen-wide layout animation is not used here: it left the list's
   // row positions behind their measured sizes, drawing a tall message over the reply under it.
@@ -1179,6 +1209,8 @@ function ChatView({
       <TranscriptListRow
         found={found?.id === item.id ? found.at : undefined}
         mark={found?.id === item.id ? found.mark : undefined}
+        target={found?.id === item.id ? findTarget : undefined}
+        report={placement.report}
         item={message}
         chat={chat!}
         date={date}
@@ -2340,10 +2372,15 @@ function ChatView({
                           // the list's own size each land where they end. It lets go once the reader scrolls up and picks up again
                           // at the end, or within a finger's nudge of it (2% of the view), so a reader a few points short of
                           // the end, where a row's growth or the message box's new size left them, is still followed.
-                          maintainScrollAtEnd={{
-                            animated: false,
-                            on: { dataChange: true, itemLayout: true, footerLayout: true, layout: true },
-                          }}
+                          // While finding, a running thread does not pull the reader back from the match.
+                          maintainScrollAtEnd={
+                            finding
+                              ? false
+                              : {
+                                  animated: false,
+                                  on: { dataChange: true, itemLayout: true, footerLayout: true, layout: true },
+                                }
+                          }
                           maintainScrollAtEndThreshold={FOLLOW_END_THRESHOLD}
                           onReady={() => setListReady(true)}
                           ItemSeparatorComponent={RowSeparator}
@@ -2375,7 +2412,11 @@ function ChatView({
                             endGap.current = gap
                           }}
                           scrollEventThrottle={16}
-                          onScrollBeginDrag={() => scrollBusy.set(true)}
+                          onScrollBeginDrag={() => {
+                            scrollBusy.set(true)
+                            // The reader has taken over: nothing moves them back to the match.
+                            placement.drag()
+                          }}
                           onScrollEndDrag={(event) => {
                             if (event.nativeEvent.velocity?.y) return
                             scrollBusy.set(false)
@@ -2427,9 +2468,12 @@ function ChatView({
                       rows={pageRows}
                       top={space.s}
                       onJump={jumpToMatch}
+                      onHeight={(height) => (findBarHeight.current = height)}
                       onClose={() => {
                         setFinding(false)
-                        // The highlight belongs to the find; closing it leaves plain text.
+                        // The highlight belongs to the find; closing it leaves plain text, where the reader is.
+                        placement.stop()
+                        findQuery.current = ''
                         setFound(null)
                       }}
                     />

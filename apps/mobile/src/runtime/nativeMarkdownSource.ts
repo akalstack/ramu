@@ -92,7 +92,7 @@ export function copiedMarkdown(text: string, marked = false): string {
     if (words.startsWith('@')) return words
     return words === target ? `\`${target}\`` : `[${words}](${target})`
   })
-  return marked ? restored.replace(/==([^=\n]+)==/g, '$1') : restored
+  return marked ? restored.replaceAll(/\[([^\]\n]*)\]\(ramu-find:\)/g, '$1').replace(/==([^=\n]+)==/g, '$1') : restored
 }
 
 const FENCED = /(^(?:```|~~~)[^\n]*\n[\s\S]*?(?:^(?:```|~~~)[^\n]*$|(?![\s\S])))/m
