@@ -38,7 +38,6 @@ import {
   TEST_DEVICE_KEYS,
 } from './deviceKeyCodes'
 import {
-  AGENT_DEVICE_VERSION,
   simlock,
   simlockBytes,
   SimlockHost,
@@ -46,7 +45,7 @@ import {
   simlockUrl,
   chosenConfig,
   simlockToolDir,
-  SIMLOCK_VERSION,
+  TESTED_PAIR,
   type SimlockCatalog,
   type SimlockLease,
 } from './simlock'
@@ -362,7 +361,7 @@ export class TestDevices {
 
   /** The install **Set up test devices** runs, for a terminal of the person's own. */
   setupCommand(): string {
-    return `npm install --prefix "${simlockToolDir()}" simlock@${SIMLOCK_VERSION} agent-device@${AGENT_DEVICE_VERSION}`
+    return `npm install --prefix "${simlockToolDir(TESTED_PAIR.simlock)}" simlock@${TESTED_PAIR.simlock} agent-device@${TESTED_PAIR.agentDevice}`
   }
 
   /** Installs the pinned Simlock and agent-device and starts the daemon with Ramu's settings. */
