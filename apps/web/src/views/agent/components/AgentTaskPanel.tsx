@@ -167,6 +167,8 @@ export function AgentTaskPanel({
   const { draft, setDraft, putBack } = usePanelDraft(`agent:${sessionId}:${openId}`)
   const [pending, setPending] = useState<PendingTaskMessage[]>([])
   const sending = useRef(false)
+  // Sending goes to the end and follows from there, as in the thread.
+  const scrollToEnd = useRef<(() => void) | null>(null)
   const actions = task ? helperActions(task, !offline) : { canStop: false, canMessage: false }
   const status = task ? effectiveStatus(task, live) : 'stopped'
   const running = status === 'running' && live
@@ -326,6 +328,7 @@ export function AgentTaskPanel({
     const text = draft.trim()
     if (readOnly || !task || !text || sending.current) return
     sending.current = true
+    scrollToEnd.current?.()
     const message = pendingTaskMessage(helperConversation(events, task), pending, task.agentId, text, Date.now())
     setPending((current) => [...current, message])
     setDraft('')
@@ -454,6 +457,7 @@ export function AgentTaskPanel({
                 everything={false}
                 pinned={null}
                 working={running}
+                scrollToEnd={scrollToEnd}
               />
             </EventSequences.Provider>
           </div>
