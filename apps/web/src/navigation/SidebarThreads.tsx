@@ -7,7 +7,7 @@ import { workGroup } from '@ramu/shared/workGroups'
 import { isArchivedThread } from '@ramu/shared/archivedThreads'
 import { LoadingLine } from '@/components/loading-line'
 import { useLoadState } from '../lib/useLoadState'
-import { SearchField } from '@/components/search-field'
+import { LIST_FILTER_INPUT, SearchField } from '@/components/search-field'
 import { ListFilter } from '@/icons'
 import { formatKeys } from '../commands'
 import { t, useLanguage } from '../i18n'
@@ -202,15 +202,14 @@ export function SidebarThreads({ onNewThread, onNewChat }: { onNewThread: () => 
   )
   return (
     <div className="flex flex-col gap-0.5">
-      {/* Plain text until it is pointed at or typed in, so the list below it reads first. */}
-      <div className="group/filter flex items-center gap-1 pb-1">
+      <div className="flex items-center gap-1 pb-1">
         <SearchField
           value={query}
           onChange={setQuery}
           label={chatsOn ? t('Filter chats and threads') : t('Filter threads')}
           size="sm"
           className="min-w-0 flex-1"
-          inputClassName="bg-transparent! hover:bg-(--row-hover)! focus:bg-fill!"
+          inputClassName={LIST_FILTER_INPUT}
         />
         <Menu
           standard
@@ -221,13 +220,7 @@ export function SidebarThreads({ onNewThread, onNewChat }: { onNewThread: () => 
           }
           align="end"
           items={items}
-          className={cn(
-            ICON_BUTTON_CLASS,
-            'size-7',
-            filtered
-              ? 'text-primary'
-              : 'opacity-0 transition-opacity group-focus-within/filter:opacity-100 group-hover/filter:opacity-100 aria-expanded:opacity-100',
-          )}
+          className={cn(ICON_BUTTON_CLASS, 'size-7', filtered && 'text-primary')}
           icon={<ListFilter size={15} />}
         />
       </div>

@@ -144,7 +144,7 @@ export function ReviewFileTree({
     <aside
       ref={treeRoot}
       data-flat={flat || undefined}
-      className="review-tree flex min-h-0 min-w-0 flex-col gap-1.5 overflow-hidden p-2 [border-right:1px_solid_var(--line)] [&_.review-tree-filter]:m-0 [&_.search-input]:w-full [&_.search-input:not(:hover,:focus)]:bg-transparent!"
+      className="review-tree flex min-h-0 min-w-0 flex-col gap-1.5 overflow-hidden p-2 [border-right:1px_solid_var(--line)] [&_.review-tree-filter]:m-0 [&_.search-input]:w-full"
       aria-label={t('Changed files')}
     >
       <SearchInput

@@ -11,6 +11,9 @@ import { t } from '../i18n'
  */
 const SMALL_INPUT = 'bg-hover! hover:bg-fill-hover! focus:bg-fill-hover!'
 
+/** The filter above a sidebar or file list: always filled, as quietly as a row under the pointer. */
+export const LIST_FILTER_INPUT = 'bg-(--row-hover)! hover:bg-fill! focus:bg-fill-hover!'
+
 /**
  * A filter field with its search mark, a clear button once it has text, and Escape to clear it. Both sizes take the
  * fields' corner; `size="sm"` is the 28px field that sits in a row of toolbar controls. `shortcut` shows the key that

@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import { Input, Textarea } from '../src/components/desktop-input'
-import { SearchField } from '../src/components/search-field'
+import { LIST_FILTER_INPUT, SearchField } from '../src/components/search-field'
 
 const classesOf = (html: string) => html.match(/class="([^"]*)"/)![1]!.split(' ')
 
@@ -56,4 +56,19 @@ it('gives the toolbar and form search fields the fields corner', () => {
     expect(field(size)).toContain('rounded-(--radius-control)!')
     expect(field(size)).not.toContain('rounded-(--radius-full)!')
   }
+})
+
+it('fills the filter above a list without waiting for the pointer', () => {
+  const html = renderToStaticMarkup(
+    createElement(SearchField, {
+      size: 'sm',
+      label: 'Filter',
+      value: '',
+      onChange: () => {},
+      inputClassName: LIST_FILTER_INPUT,
+    }),
+  )
+  const field = classesOf(html.slice(html.indexOf('<input')))
+  expect(field).toContain('bg-(--row-hover)!')
+  expect(field.some((name) => name.startsWith('bg-transparent'))).toBe(false)
 })

@@ -94,7 +94,7 @@ Fields line up with the buttons beside them: a 32px field sits next to an `lg` o
 | `Input` (`desktop-input.tsx`) | `default` 32px in forms, dialogs and settings. `sm` 28px in toolbars and filter rows. `inline` for renaming inside a row. 10px sides, `--field` fill, no outline, the 8px corner, control text, placeholder in `--text-3`. |
 | `Textarea` (`desktop-input.tsx`) | The same field, at least 64px tall, with 8px above and below. Mark a caller's own minimum height important (`min-h-20!`): the page reset clears a plain one. |
 | Focus, error, disabled | Focus draws the neutral `--line-2` edge with no glow. `aria-invalid` draws the `--bad` edge. Disabled fades to 40%. |
-| `SearchField` | An `Input` with the search mark and a clear button. `size="sm"` takes the toolbar controls' fill and height; both sizes keep the fields' corner. The filter above a sidebar or file list has no fill until it is pointed at or focused. |
+| `SearchField` | An `Input` with the search mark and a clear button. `size="sm"` takes the toolbar controls' fill and height; both sizes keep the fields' corner. The filter above a sidebar or file list takes `LIST_FILTER_INPUT`, a quieter fill. A field's fill and the filter button beside it always show, never only on hover. |
 | `Dropdown`, `Combobox` | The field's fill and corner. The trigger is 32px in a form and 28px in a toolbar or Settings row. |
 | Menu items | At least 28px, 4px by 8px padding, 8px gap, control text, 14px muted icons, shortcuts in caption `--text-3`, 4px separators. A destructive item uses `text-bad`. |
 | `Checkbox` (`desktop-checkbox.tsx`) | 16px, a 4px corner, the primary fill when checked. |
