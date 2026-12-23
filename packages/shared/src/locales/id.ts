@@ -908,8 +908,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'follow threads and answer approvals': 'ikuti thread dan jawab persetujuan',
   'Devices on your network or VPN can reach this host. Ramu does not encrypt that connection, so use a network you trust.':
     'Perangkat di jaringan atau VPN-mu bisa menjangkau host ini. Ramu tidak mengenkripsi koneksi itu, jadi pakai jaringan yang kamu percaya.',
-  '1 folder': '1 folder',
-  '{0} folders': '{0} folder',
   checkout: 'checkout',
   clipboard: 'papan klip',
   rename: 'ganti nama',
@@ -2781,6 +2779,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'New branch (you are on {0})': 'Branch baru (kamu di {0})',
   'No branch': 'Tanpa branch',
   'No changes': 'Tidak ada perubahan',
+  'No files yet': 'Belum ada file',
   'No uncommitted changes.': 'Tidak ada perubahan yang belum di-commit.',
   'No file changes to restore': 'Tidak ada perubahan file untuk dipulihkan',
   'No profiles were found. Close {0} and try again, or sign in manually.':
@@ -12365,7 +12364,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Create pull request…': 'Buat pull request…',
   'Current branch': 'Branch saat ini',
   'Hide file list': 'Sembunyikan daftar file',
-  'More Git actions': 'Aksi Git lainnya',
   'No differences with {0}.': 'Tidak ada perbedaan dengan {0}.',
   'Push ({0})': 'Push ({0})',
   'Saves the changes to these files and removes them from the checkout.': 'Menyimpan perubahan file ini dan mengeluarkannya dari checkout.',

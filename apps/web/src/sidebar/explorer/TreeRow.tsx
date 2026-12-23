@@ -125,7 +125,7 @@ export function TreeRow({
       {meta && <span className="ml-auto flex flex-none items-center pl-2">{meta}</span>}
       {mark && (
         <span
-          className={`${meta ? '' : 'ml-auto '}flex-none pl-2 font-mono text-micro font-medium ${mark.tone === 'added' ? 'text-ok' : mark.tone === 'deleted' ? 'text-bad' : 'text-muted-foreground'}`}
+          className={`${meta ? '' : 'ml-auto '}w-5 flex-none text-right font-mono text-micro font-medium ${mark.tone === 'added' ? 'text-ok' : mark.tone === 'deleted' ? 'text-bad' : 'text-muted-foreground'}`}
           title={t(MARK_LABEL[mark.tone])}
         >
           {mark.letter}

@@ -12,6 +12,8 @@ const host = vi.hoisted(() => ({
   count: 2 as number | null,
   offline: false,
   patches: {} as Record<string, string>,
+  others: [] as { path: string; status: 'modified'; additions: number; deletions: number; patch: string }[],
+  viewed: new Set<string>(),
   files: null as null | (() => Promise<unknown>),
   calls: [] as unknown[][],
 }))
@@ -54,7 +56,10 @@ const invoke = vi.hoisted(() => async (method: string, ...args: unknown[]) => {
     return {
       more: false,
       head: host.pushed,
-      files: [{ path: 'a.ts', status: 'modified', additions: 1, deletions: 0, patch: host.patches[host.pushed] }],
+      files: [
+        { path: 'a.ts', status: 'modified', additions: 1, deletions: 0, patch: host.patches[host.pushed] },
+        ...host.others,
+      ],
     }
   }
   if (method === 'forge.reviewThreads') return []
@@ -81,7 +86,7 @@ vi.mock('../src/workspace/TaskPane', () => ({
 }))
 vi.mock('../src/models/ModelSets', () => ({ useModelSets: () => ({ initialSettings: () => ({}) }) }))
 vi.mock('../src/changes/useViewedFiles', () => ({
-  useViewedFiles: () => ({ viewedMarks: new Set(), markViewed() {} }),
+  useViewedFiles: () => ({ viewedMarks: host.viewed, markViewed() {} }),
 }))
 vi.mock('../src/editor/colorize', () => ({ useColorizedLines: () => null }))
 vi.mock('../src/editor/FileIcon', () => ({ FileIcon: none }))
@@ -102,12 +107,22 @@ vi.mock('../src/git/PullRequestMergeWait', () => ({
   useChecksRerun: () => ({ rerun: null }),
 }))
 
+import { viewedKey } from '@ramu/shared/review/viewed'
 import { ipcQueryKeyOn, queryClient } from '../src/dataQueries'
 import * as view from '../src/git/PullRequestView'
 
 const OLD = '@@ -1,2 +1,3 @@\n const a = 1\n+const b = 2\n const d = 4'
 beforeEach(() => {
-  Object.assign(host, { pushed: 'a', listed: 'a', count: 2, offline: false, files: null, calls: [] })
+  Object.assign(host, {
+    pushed: 'a',
+    listed: 'a',
+    count: 2,
+    offline: false,
+    files: null,
+    calls: [],
+    others: [],
+    viewed: new Set(),
+  })
   host.patches = { a: OLD, b: '@@ -1,2 +1,4 @@\n+// new\n const a = 1\n+const b = 2\n const d = 4' }
 })
 afterEach(() => {
@@ -221,4 +236,48 @@ it('keeps a comment and a draft whose lines changed, and says so', async () => {
   await screen.findByText('The lines you were commenting on changed. Your text is kept: choose the lines again.')
   fireEvent.click(screen.getByRole('button', { name: 'Comment on line 3' }), { detail: 0 })
   expect(await screen.findByDisplayValue('Why two?')).toBeTruthy()
+})
+
+it('leaves the reader where they were: same place, same folds, and ticks only on files that did not change', async () => {
+  const file = (path: string) => ({
+    path,
+    status: 'modified' as const,
+    additions: 1,
+    deletions: 0,
+    patch: `@@ -1,1 +1,2 @@\n const x = 1\n+// in ${path}`,
+  })
+  host.others = [file('b.ts'), file('c.ts')]
+  host.viewed = new Set([viewedKey({ ...file('a.ts'), patch: OLD }), viewedKey(file('b.ts'))])
+  const { container } = await show()
+  const section = (path: string) => container.querySelector<HTMLElement>(`[data-review-path="${path}"]`)!
+  const ticked = (path: string) => section(path).querySelector('[role="checkbox"]')!.getAttribute('aria-checked')
+  const fold = (path: string) => section(path).querySelector<HTMLElement>('[aria-expanded]')!
+  expect(['a.ts', 'b.ts', 'c.ts'].map(ticked)).toEqual(['true', 'true', 'false'])
+  fireEvent.click(fold('c.ts'))
+  expect(fold('c.ts').getAttribute('aria-expanded')).toBe('false')
+  const sections = ['a.ts', 'b.ts', 'c.ts'].map(section)
+  const above: HTMLElement[] = []
+  for (let node = sections[0]!.parentElement; node; node = node.parentElement) above.push(node)
+  for (const node of above) node.scrollTop = 120
+  const moved = vi.fn()
+  const original = Element.prototype.scrollIntoView
+  Element.prototype.scrollIntoView = moved
+  try {
+    await push('b')
+    fireEvent.click(await screen.findByRole('button', { name: 'Load' }))
+    await screen.findByText('// new')
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+  } finally {
+    Element.prototype.scrollIntoView = original
+  }
+  // The same elements still on the page, in scrollers nothing moved.
+  expect(sections.every((each, index) => each === section(['a.ts', 'b.ts', 'c.ts'][index]!))).toBe(true)
+  expect(above.every((node) => node.isConnected && node.scrollTop === 120)).toBe(true)
+  expect(moved).not.toHaveBeenCalled()
+  expect(['a.ts', 'b.ts', 'c.ts'].map(ticked)).toEqual(['false', 'true', 'false'])
+  expect(['a.ts', 'b.ts', 'c.ts'].map((path) => fold(path).getAttribute('aria-expanded'))).toEqual([
+    'true',
+    'true',
+    'false',
+  ])
 })

@@ -186,7 +186,13 @@ export function DiffView({
 
   return (
     <div ref={attach} data-diff-steps className="file-view flex flex-col flex-1 min-h-0 min-w-0">
-      <div className="view-header [&_.path]:flex-1 [&_button]:text-control [&_button]:p-[2px_8px] [&_[aria-pressed='true']]:bg-hover [&_[aria-pressed='true']]:text-foreground flex flex-wrap gap-x-2.5 items-center min-h-8 p-[2px_12px] flex-none min-w-0 text-control text-muted-foreground">
+      <div
+        className={cn(
+          "view-header [&_.path]:flex-1 [&_button]:text-control [&_button]:p-[2px_8px] [&_[aria-pressed='true']]:bg-hover [&_[aria-pressed='true']]:text-foreground flex flex-wrap gap-x-2.5 items-center min-h-8 p-[2px_12px] flex-none min-w-0 text-control text-muted-foreground",
+          // Its path starts under the toolbar's text.
+          embedded && 'gap-x-1 pr-2 pl-[18px]',
+        )}
+      >
         {!embedded && <span className="strong font-semibold">{binding.repoName}</span>}
         <span className="path text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap min-w-0">
           {view.path}
