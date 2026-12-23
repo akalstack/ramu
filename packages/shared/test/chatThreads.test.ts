@@ -113,8 +113,8 @@ describe('chatThreadSummary', () => {
   })
 })
 
-describe('delivered threads leave the section', () => {
-  it('drops a thread once its pull request merged or its work was pushed onto main', () => {
+describe('delivered threads', () => {
+  it('stay listed until marked done, even once merged or pushed onto main', () => {
     expect(
       grouped([
         task('pushed-main', { lifecycle: pushed }),
@@ -125,7 +125,7 @@ describe('delivered threads leave the section', () => {
           lifecycle: { ...pushed, delivered: { ...pushed.delivered, branch: 'ramu/feature' } },
         }),
       ]),
-    ).toEqual({ finished: ['pushed-branch'] })
+    ).toEqual({ finished: ['pushed-main', 'merged', 'pushed-branch'] })
   })
 
   it('keeps an open pull request, a finished thread that delivered nothing, and live work however old', () => {

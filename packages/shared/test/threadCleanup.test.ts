@@ -53,23 +53,20 @@ describe('done by itself', () => {
     ])
   })
 
-  it('marks a chore or routine run done a day after its result when nobody wrote in it since', () => {
+  it('marks a routine run done a day after its result when nobody wrote in it since, and no thread for its age', () => {
     const result = NOW - DAY
     const marked = doneByItself(
       [
-        thread('chore', { projectId: 'no-project', resultAt: result }),
+        thread('no project', { projectId: 'no-project', resultAt: result }),
         thread('run', { routineId: 's', resultAt: result }),
-        thread('fresh', { projectId: 'no-project', resultAt: NOW - DAY + 1 }),
+        thread('fresh', { routineId: 's', resultAt: NOW - DAY + 1 }),
         thread('written', { routineId: 's', resultAt: result, messageAt: NOW - 1000 }),
         thread('project work', { resultAt: result }),
-        thread('failed', { projectId: 'no-project', resultAt: result, outcome: 'failed' }),
+        thread('failed', { routineId: 's', resultAt: result, outcome: 'failed' }),
       ],
       NOW,
     )
-    expect(marked).toEqual([
-      { id: 'chore', reason: 'result' },
-      { id: 'run', reason: 'result' },
-    ])
+    expect(marked).toEqual([{ id: 'run', reason: 'result' }])
   })
 
   it('marks reviews and handoffs done with their parent, down a chain in one pass', () => {

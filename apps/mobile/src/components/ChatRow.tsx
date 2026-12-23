@@ -67,6 +67,7 @@ import { ROW_HEIGHT, ROW_LINE_GAP } from '@ramu/shared/tokens'
 const EMPHASIS_TONE = { ongoing: 'accent', held: 'accent', 'needs-you': 'need', failed: 'bad', quiet: 'text2' } as const
 /** Waiting its turn is not done, so it keeps the running colour, drawn softer than work under way. */
 const HELD_OPACITY = 0.7
+const DONE_OPACITY = 0.6
 const HOST_SHAPES = { computer: Monitor, laptop: Laptop, server: Server }
 
 /** Each status's word on the detail line, and the full phrase VoiceOver reads. */
@@ -536,6 +537,8 @@ export const ChatRow = memo(function ChatRow({
               ...(underChat ? { minHeight: height } : null),
               paddingVertical: underChat ? 2 : 8,
               ...(indent ? { paddingLeft: space.l + indent } : null),
+              // A thread marked done steps back whole, so an open idle one never looks like it.
+              ...(commands.done ? { opacity: DONE_OPACITY } : null),
             },
             open ? { backgroundColor: c.accentSoft } : null,
           ]}
