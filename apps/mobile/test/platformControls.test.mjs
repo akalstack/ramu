@@ -9003,7 +9003,7 @@ test('several agents in the transcript start as one closed line, and a finished 
   const store = { language: 'en', isOnline: () => true, computers: [{ id: 'a', status: 'online', access: 'owner' }] }
   const { Helpers } = load('components/Helpers.tsx', 'ios', {
     react: { ...card.react, createContext: require('react').createContext, useContext: () => null },
-    './TranscriptRow': { TranscriptRow: 'TranscriptRow' },
+    './TranscriptRow': { TranscriptRow: 'TranscriptRow', useFirstLine: () => ({ words: 20, beside: 20 }) },
     './ui': { Card: 'Card', Divider: 'Divider', T: 'T', tap() {}, iconRowDivider: () => ({}) },
     '../runtime/store': { useStore: () => store },
   })
@@ -9070,6 +9070,15 @@ test('a transcript row opens in place, keeps that choice when the list reuses it
   assert.equal(open(draw({ memoryKey: 'row-one' })), true)
   assert.equal(open(draw({ memoryKey: 'row-two' })), false)
   assert.equal(open(draw({ memoryKey: 'row-one' })), true)
+  // Pressed, the fill covers the row's line and buttons with its title, and opened it does not.
+  const block = (tree) =>
+    nodes(tree).find((node) => node.props?.style?.borderRadius && node.props.style.marginHorizontal)
+  row(draw({ memoryKey: 'row-three', actions: 'Open' })).props.onPressIn()
+  const held = block(draw({ memoryKey: 'row-three', actions: 'Open' }))
+  assert.ok(held.props.style.backgroundColor)
+  assert.ok(nodes(held).some((node) => node.props?.children === 'The disk is full.'))
+  row(draw({ memoryKey: 'row-three' })).props.onPressOut()
+  assert.equal(block(draw({ memoryKey: 'row-three' })).props.style.backgroundColor, undefined)
   // Only what waits on the person has a surface.
   assert.equal(draw({}).props.style, undefined)
   assert.ok(draw({ asks: true }).props.style.backgroundColor)
@@ -9081,19 +9090,58 @@ test('a transcript row opens in place, keeps that choice when the list reuses it
   assert.equal(row(plain).props.accessibilityState, undefined)
   // A rare action is reached by holding the row or from a screen reader's actions, and never drawn on it.
   assert.equal(row(plain).props.accessibilityActions, undefined)
-  let held = 0
-  const quiet = draw({ hold: { label: "Don't report back", run: () => held++ } })
+  let holds = 0
+  const quiet = draw({ hold: { label: "Don't report back", run: () => holds++ } })
   assert.ok(!nodes(quiet).some((node) => node.props?.children === "Don't report back"))
   assert.equal(row(quiet).props.accessibilityActions[0].label, "Don't report back")
   row(quiet).props.onLongPress()
   row(quiet).props.onAccessibilityAction({ nativeEvent: { actionName: 'hold' } })
-  assert.equal(held, 2)
+  assert.equal(holds, 2)
+  hooks.dispose()
+})
+
+test('every kind of transcript row keeps one column of marks and words, inside one evenly padded fill', () => {
+  const hooks = hookHarness()
+  const { TranscriptRow } = load('components/TranscriptRow.tsx', 'ios', {
+    react: { ...require('react'), ...hooks.react, useContext: () => new openFolds.OpenMemory() },
+    './Motion': { Collapse: 'Collapse', Disclosure: 'Disclosure' },
+    './ui': { T: 'T', tap() {}, paletteTone: (tone) => tone },
+  })
+  const draw = (props) => hooks.render(() => TranscriptRow({ label: 'Row', title: 'Tidy up', ...props }))
+  const layout = (tree) => {
+    const all = nodes(tree)
+    const fill = all.find((node) => node.props?.style?.borderRadius && node.props.style.marginHorizontal).props.style
+    const button = all.find((node) => node.props?.accessibilityLabel?.startsWith('Row')).props.style
+    const title = all.find((node) => node.type === 'T' && [node.props.children].flat().includes('Tidy up')).props.style
+    return { fill, button, title }
+  }
+  const press = { onPress() {} }
+  const kinds = {
+    done: { ...press, lead: 'Marked done', actions: 'Undo' },
+    started: { ...press, lead: 'Started', state: { text: 'Working', tone: 'accent' }, actions: 'Open' },
+    message: { line: { text: 'Hello', tone: 'muted', preview: true }, at: 1, actions: 'Open', children: 'all of it' },
+    waiting: { line: { text: 'Hello', tone: 'muted' }, status: 'Sends when it starts', actions: 'Open' },
+    agents: { note: '2 active', children: 'the agents' },
+  }
+  for (const [kind, props] of Object.entries(kinds)) {
+    const { fill, button, title } = layout(draw(props))
+    // The fill reaches past the mark by its own padding, so the mark stays on the transcript's edge, pressed or not.
+    assert.equal(fill.marginHorizontal, -fill.paddingHorizontal, kind)
+    assert.ok(fill.paddingHorizontal > 0, kind)
+    // A row of one line is as tall as a finger needs; one of more lines has the same room on every side.
+    if (kind === 'done') assert.equal(2 * button.paddingTop + title.lineHeight, 44)
+    else assert.equal(button.paddingTop, fill.paddingHorizontal, kind)
+  }
+  // Opening a row leaves its first line where it was.
+  for (const props of [{ children: 'more' }, kinds.message])
+    assert.equal(layout(draw({ ...props, startsOpen: true })).button.paddingTop, layout(draw(props)).button.paddingTop)
   hooks.dispose()
 })
 
 test("a started thread's row keeps Don't report back and Unfollow behind a hold, asked first, and drops them once it finished", () => {
   const real = {}
   for (const path of [
+    'chat/eventMarks',
     'chat/threadCard',
     'chat/reportPlaces',
     'chat/threadLifecycle',
@@ -9141,7 +9189,7 @@ test("a started thread's row keeps Don't report back and Unfollow behind a hold,
       '../runtime/store': { useStore: () => store, useLatestStore: () => () => store },
       '../runtime/accountNames': { useAccountLabel: () => () => '' },
       './ui': { T: 'T', tap() {} },
-      './ThreadPlaceLine': { ThreadPlaceLine: 'ThreadPlaceLine', useThreadPlace: () => ({}) },
+      './ThreadPlaceLine': { ThreadPlaceLine: 'ThreadPlaceLine', useThreadPlace: () => ({ place: {} }) },
       './TranscriptRow': {
         cardTone: (tone) => tone,
         RowAction: 'RowAction',
@@ -9150,8 +9198,8 @@ test("a started thread's row keeps Don't report back and Unfollow behind a hold,
       },
     })
     const chat = { id: 'host/starter', computerId: 'host', taskId: 'starter', items: [] }
-    const item = { kind: 'threads', id: 'i', threads: [{ taskId: 't1', title: 'Tidy up' }] }
-    const [element] = hooks.render(() => StartedThreadsCard({ item, chat }))
+    const items = [{ kind: 'threads', id: 'i', threads: [{ taskId: 't1', title: 'Tidy up' }] }]
+    const [element] = hooks.render(() => StartedThreadsCard({ items, chat }))
     const row = find(
       hooks.render(() => element.type(element.props)),
       'TranscriptRow',
@@ -9284,16 +9332,20 @@ test('a proposed setting shows what Apply would change, and folds to one row wit
 
 test('a message from another thread is one row that opens only when its line cannot hold it', () => {
   const { IncomingMessage } = load('components/IncomingMessage.tsx', 'ios', {
+    '@ramu/shared/chat/eventMarks': realSharedModule('chat/eventMarks'),
     './TranscriptRow': {
       ...load('components/TranscriptRow.tsx', 'ios'),
       TranscriptRow: 'TranscriptRow',
       RowAction: 'RowAction',
     },
   })
-  const row = (text) => IncomingMessage({ label: 'Tidy the settings', text, at: 1 })
+  const row = (text) => IncomingMessage({ label: 'Message from Plan', lead: 'Message from', name: 'Plan', text, at: 1 })
   const short = row('Rebased on main.')
   assert.equal(short.props.line.text, 'Rebased on main.')
   assert.equal(short.props.children, null)
+  // What it is comes before who sent it, and its line does not say who again.
+  assert.deepEqual([short.props.lead, short.props.title], ['Message from', 'Plan'])
+  assert.equal(row('From "Plan" (thread 1a2b3c4d): start now').props.line.text, 'start now')
   const long = row('The build is red.\n\nPlease look before the release.')
   assert.equal(long.props.line.text, 'The build is red.')
   // The opened row says all of it, so its first line gives way.

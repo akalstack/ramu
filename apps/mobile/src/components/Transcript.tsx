@@ -1,8 +1,6 @@
 import { HostLinkButton } from './HostLinkButton'
-import { cardTask } from '../runtime/chatSettings'
 import { planDone } from '@ramu/shared/chat/planSteps'
 import { PlanSteps } from './PlanSteps'
-import { leadProvider, threadNote, type ThreadNoteEvent } from '@ramu/shared/chat/threadCard'
 import { ramuMessageShown } from '@ramu/shared/chat/ramuMessages'
 import { inlineMedia } from '@ramu/shared/chat/agentContent'
 import { changedLogin, sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
@@ -32,7 +30,7 @@ import { toolRowWords } from '@ramu/shared/chat/toolSummary'
 import { ATTACHMENT_SIZE, attachmentTile } from '../runtime/attachmentPreviews'
 import { useAttachmentThumbnail } from './useAttachmentThumbnail'
 import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
-import { GOAL_NOTE_LABELS } from '@ramu/shared/chat/goalHistory'
+import { GOAL_NOTE_LABELS, goalRunNote } from '@ramu/shared/chat/goalHistory'
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
 import { thoughtEnding, thoughtLine, thoughtWorkRow } from '@ramu/shared/chat/thoughtLine'
 import { toolWorkRow, type WorkRowIcon as WorkRowMark } from '@ramu/shared/chat/workRow'
@@ -73,10 +71,8 @@ import {
   GitFork,
   MessageCircle,
   MessageCircleDashed,
-  MessageSquareShare,
   GitPullRequest,
   FileDiff,
-  CircleCheck,
   Globe,
   Lightbulb,
   ArrowRightLeft,
@@ -125,7 +121,6 @@ import {
   ListChecks,
   FolderGit2,
   type LucideIcon,
-  Archive,
   Undo2,
 } from '../icons'
 import { TRANSLATED_FACTS, type ApprovalIcon } from '@ramu/shared/approvalCard'
@@ -140,7 +135,7 @@ import { FactChip, RequestCard, RequestCode, RequestDetails } from './RequestCar
 import { ResolvedBox, ResolvedPart } from './ResolvedDetail'
 import { RowAction, RowActions, rowPreview, RowText, TranscriptRow } from './TranscriptRow'
 import { pickFolder } from '../runtime/folderPick'
-import { TEXT_SCALE, control, font, radius, space, useTheme } from '../theme'
+import { TEXT_SCALE, control, font, radius, space, transcriptRow, useTheme } from '../theme'
 import { phoneProse } from '../runtime/prose'
 import { useSay } from '../i18n'
 import { agentErrorView } from '@ramu/shared/chat/agentErrorView'
@@ -187,11 +182,14 @@ import {
 } from './ui'
 import type { ElicitationField } from '@ramu/shared/types'
 import { ActivityText, Arrive, Collapse, Disclosure } from './Motion'
+import { EventIcon } from './EventIcon'
 import { IncomingMessage } from './IncomingMessage'
 import type { Inside } from '@ramu/shared/chat/openFolds'
 import { OpenRows, RowsConversation, useFold, useRememberedOpen } from './openRows'
+import { ThreadNotes } from './ThreadNotes'
+import { ThreadPlaceLine, useThreadPlace } from './ThreadPlaceLine'
 import { StartedThreadsCard, ThreadQuestionRow, ThreadReports, type ThreadQuestionItem } from './StartedThreads'
-import { messageSender, senderLabel } from '@ramu/shared/chat/messageSender'
+import { messageSender, senderLabel, senderLine } from '@ramu/shared/chat/messageSender'
 import { Glow } from './Glow'
 import { InteractiveVisibility } from './InteractiveVisibility'
 import type { RowVisibility } from '../runtime/rowVisibility'
@@ -220,6 +218,8 @@ const workIcons: Record<Exclude<WorkRowMark, 'ramu'>, Icon> = {
   switch_mode: Settings2,
   other: Plug,
   image: ImageIcon,
+  message: Send,
+  'pull-request': GitPullRequest,
 }
 
 /** The mark of a row of work: its tool's kind, or Ramu's own. A failed call only tints it, and says so. */
@@ -227,11 +227,13 @@ function WorkRowIcon({ icon, color, failedLabel }: { icon: WorkRowMark; color: s
   const { c } = useTheme()
   const tint = failedLabel ? c.bad : color
   const I = icon === 'ramu' ? null : workIcons[icon]
-  const mark = I ? <I size={14} color={tint} strokeWidth={1.8} /> : <RamuGlyph size={14} color={tint} />
-  if (!failedLabel) return mark
   return (
-    <View accessible accessibilityLabel={failedLabel} style={{ opacity: 0.6 }}>
-      {mark}
+    <View
+      accessible={!!failedLabel}
+      accessibilityLabel={failedLabel}
+      style={{ width: transcriptRow.mark, alignItems: 'center', opacity: failedLabel ? 0.6 : 1 }}
+    >
+      {I ? <I size={14} color={tint} strokeWidth={1.8} /> : <RamuGlyph size={14} color={tint} />}
     </View>
   )
 }
@@ -980,7 +982,7 @@ function ErrorCard({ message, last, chat, repeats }: { message: string; last: bo
       <TranscriptRow
         label={say(title)}
         alert
-        icon={<CircleAlert size={16} color={c.bad} />}
+        icon={<CircleAlert size={14} color={c.bad} />}
         title={say(title)}
         aside={repeats && repeats > 1 ? <RepeatCount count={repeats} /> : undefined}
         ongoing
@@ -1136,7 +1138,7 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
     case 'inline-ui':
       return <InlineUiCard surface={item.surface} chat={chat} />
     case 'threads':
-      return <StartedThreadsCard item={item} chat={chat} answerForm={threadQuestionForm} />
+      return <StartedThreadsCard items={[item]} chat={chat} answerForm={threadQuestionForm} />
     case 'pull-request-writes':
       return <PullRequestWritesCard computerId={chat.computerId} cardId={item.cardId} />
     case 'routine':
@@ -1196,11 +1198,13 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
           ))}
         </TurnSummary>
       )
+    case 'events':
+      return <EventRun item={item} chat={chat} />
     case 'note':
       // As on the desktop, the limit tray above the composer says when the thread resumes; a line here would repeat it.
       if (item.wait && item.limit) return null
       return item.thread ? (
-        <ThreadNoteRow event={item.thread} chat={chat} />
+        <ThreadNotes id={item.id} notes={[item.thread]} chat={chat} />
       ) : item.goalNote ? (
         <GoalNote item={item} />
       ) : item.command ? (
@@ -1231,7 +1235,7 @@ function ReviewDraftCard({ item, chat }: { item: Extract<TranscriptItem, { kind:
   return (
     <TranscriptRow
       label={title}
-      icon={<GitPullRequest size={16} color={c.text2} />}
+      icon={<GitPullRequest size={14} color={c.text2} />}
       title={title}
       note={say('Open the pull request to check and send it')}
       ongoing
@@ -1250,17 +1254,22 @@ export function IncomingRow({
   from,
   chat,
   at,
+  status,
 }: {
   from: import('@ramu/shared/types').MessageOrigin | undefined
   chat: Chat
   at?: number
+  /** Where the message stands while it waits, with its actions. */
+  status?: ReactNode
 }) {
   if (!from || messageSender(from).kind === 'person') return null
-  if (from.kind === 'ramu') return <RamuEventRow from={from} at={at} />
+  if (from.kind === 'ramu') return <RamuEventRow from={from} at={at} status={status} />
   return from.kind === 'thread-report' ? (
-    <ThreadReports from={from} chat={chat} at={at} />
+    <ThreadReports from={from} chat={chat} at={at}>
+      {status}
+    </ThreadReports>
   ) : (
-    <MessageCard from={from} chat={chat} at={at} />
+    <MessageCard from={from} chat={chat} at={at} status={status} />
   )
 }
 
@@ -1269,10 +1278,13 @@ function MessageCard({
   from,
   chat,
   at,
+  status,
 }: {
   from: Exclude<import('@ramu/shared/types').MessageOrigin, { kind: 'ramu' | 'thread-report' }>
   chat: Chat
   at?: number
+  /** Where the message stands while it waits, with its actions. */
+  status?: ReactNode
 }) {
   const say = useSay()
   const { c } = useTheme()
@@ -1280,8 +1292,8 @@ function MessageCard({
   const router = useRouter()
   const detail = from.detail ?? ''
   const thread = from.kind === 'channel-message' ? null : from
-  const sender = messageSender(from)
-  const label = senderLabel(sender as Exclude<typeof sender, { kind: 'person' }>, say)
+  const sender = messageSender(from) as Extract<ReturnType<typeof messageSender>, { kind: 'thread' | 'channel' }>
+  const { lead, name } = senderLine(sender, say)
   const taskId = thread?.taskId
   const go =
     taskId && !thread.host && !thread.ramuChat
@@ -1292,38 +1304,32 @@ function MessageCard({
           })
         }
       : undefined
-  const Icon = from.kind === 'channel-message' ? MessageCircle : MessageSquareShare
-  const provider = useStoreValue((store) =>
-    leadProvider(
-      cardTask(
-        taskId && !thread?.host
-          ? store.chats.find((other) => other.computerId === chat.computerId && other.taskId === taskId)
-          : undefined,
-      ),
-    ),
+  const live = useStoreValue((store) =>
+    taskId && !thread?.host
+      ? store.chats.find((other) => other.computerId === chat.computerId && other.taskId === taskId)
+      : undefined,
   )
+  const { place, project } = useThreadPlace({
+    live,
+    computerId: chat.computerId,
+    name,
+    host: thread?.host,
+    here: chat,
+  })
   return (
     <IncomingMessage
-      label={label}
+      label={senderLabel(sender, say)}
       icon={
-        provider ? (
-          <View accessible accessibilityLabel={providerNames[provider]}>
-            <ProviderIcon provider={provider} size={14} />
-          </View>
-        ) : (
-          <Icon size={14} color={c.text2} />
-        )
+        from.kind === 'channel-message' ? <MessageCircle size={14} color={c.text2} /> : <EventIcon mark="received" />
       }
-      meta={
-        thread?.host
-          ? say('on {0}', { '0': thread.host })
-          : from.kind === 'channel-message'
-            ? from.conversation
-            : undefined
-      }
+      lead={lead}
+      name={name}
+      meta={from.kind === 'channel-message' ? from.conversation : undefined}
+      aside={place.project || place.host ? <ThreadPlaceLine place={place} project={project} /> : undefined}
       at={at}
       onOpen={go}
       text={detail}
+      status={status}
     />
   )
 }
@@ -1339,36 +1345,19 @@ const NOTE_ICONS: Record<NoteIcon, LucideIcon> = {
   card: MousePointerClick,
 }
 
-/** A thread an agent marked done, archived or saw start, as on the desktop: one line with Undo where it applies. */
-function ThreadNoteRow({ event, chat }: { event: ThreadNoteEvent; chat: Chat }) {
-  const say = useSay()
-  const { c } = useTheme()
-  const store = useStore()
-  const [busy, setBusy] = useState(false)
-  const [undone, setUndone] = useState(false)
-  const thread = store.chats.find((other) => other.computerId === chat.computerId && other.taskId === event.taskId)
-  const note = threadNote(event, thread, undone)
-  const provider = leadProvider(cardTask(thread))
-  const Icon = event.kind === 'thread-done' ? CircleCheck : event.kind === 'thread-archived' ? Archive : Play
-  const viewer = store.computers.some((pc) => pc.id === chat.computerId && pc.access === 'viewer')
-  const undo = () => {
-    setBusy(true)
-    const method = event.kind === 'thread-done' ? 'tasks.done' : 'tasks.archive'
-    void store
-      .invoke(chat.computerId, method, event.taskId, false)
-      .then(() => setUndone(true))
-      .catch((error: unknown) => showError(error instanceof Error ? error.message : String(error), { again: true }))
-      .finally(() => setBusy(false))
-  }
-  const words = say(note.text, note.values)
-  return (
-    <TranscriptRow
-      label={words}
-      icon={provider ? <ProviderIcon provider={provider} size={14} /> : <Icon size={14} color={c.text2} />}
-      title={words}
-      actions={note.undoable ? <RowAction label={say('Undo')} busy={busy || viewer} onPress={undo} /> : null}
-    />
-  )
+/** Small event rows of one family back to back, as the one row they read as. */
+function EventRun({ item, chat }: { item: Extract<TranscriptItem, { kind: 'events' }>; chat: Chat }) {
+  if (item.family === 'started')
+    return (
+      <StartedThreadsCard
+        items={item.items.filter((each) => each.kind === 'threads')}
+        chat={chat}
+        answerForm={threadQuestionForm}
+      />
+    )
+  const notes = item.items.filter((each) => each.kind === 'note')
+  if (item.family === 'goal') return <GoalNote item={notes.at(-1)!} id={item.id} earlier={notes.slice(0, -1)} />
+  return <ThreadNotes id={item.id} notes={notes.flatMap((note) => (note.thread ? [note.thread] : []))} chat={chat} />
 }
 
 /** The newest settings line of a transcript, inside a finished turn's folded steps too. */
@@ -2064,7 +2053,9 @@ function ToolGroup({
         <View style={{ flex: 1, minWidth: 0 }}>
           {/* The line changes in place: the next call, a new paragraph of thought or the summary once the group settles
               takes its place at once, so the row never seems to jump between tools. */}
-          <ActivityText active={(running > 0 || live) && !queued}>{headline}</ActivityText>
+          <ActivityText immediate={live} active={(running > 0 || live) && !queued}>
+            {headline}
+          </ActivityText>
         </View>
         <Disclosure open={open} color={c.text2} />
       </Pressable>
@@ -2172,7 +2163,7 @@ function ToolRefusal({ output }: { output: string | undefined }) {
   const line = knownToolFailure(output, say)
   if (!line) return null
   return (
-    <T size={font.caption} tone="text2" numberOfLines={2} style={{ marginLeft: 22, marginBottom: 4 }}>
+    <T size={font.caption} tone="text2" numberOfLines={2} style={{ marginLeft: transcriptRow.indent, marginBottom: 4 }}>
       {line}
     </T>
   )
@@ -2182,7 +2173,7 @@ function ToolRefusal({ output }: { output: string | undefined }) {
 const noToolText = () => Promise.resolve(null)
 
 /** The height of a closed row of work in the transcript: a call, a thought or a group. */
-const WORK_ROW = 32
+const WORK_ROW = transcriptRow.quiet
 
 /**
  * The line under the newest closed row of work while the turn runs: its latest thought, or room for one. A call, a
@@ -2191,8 +2182,10 @@ const WORK_ROW = 32
 function LiveLine({ thought = '' }: { thought?: string }) {
   const { c } = useTheme()
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, marginLeft: 1 }}>
-      {thought ? <Lightbulb size={12} color={c.text2} /> : null}
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: transcriptRow.gap }}>
+      <View style={{ width: transcriptRow.mark, alignItems: 'center' }}>
+        {thought ? <Lightbulb size={12} color={c.text2} /> : null}
+      </View>
       <T size={font.caption} tone="text2" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
         {thought || ' '}
       </T>
@@ -3629,7 +3622,25 @@ function CommandNote({
   )
 }
 
-function GoalNote({ item }: { item: Extract<TranscriptItem, { kind: 'note' }> }) {
+type GoalNoteItem = Extract<TranscriptItem, { kind: 'note' }>
+
+const goalNoteTitle = (item: GoalNoteItem, say: ReturnType<typeof useSay>) =>
+  item.titleCopy ? say(item.titleCopy.text, item.titleCopy.values) : say(GOAL_NOTE_LABELS[item.goalNote!])
+
+/**
+ * A turning point in a goal's life. Several with no work between them are one row, as on the desktop: the newest, how
+ * many there were, and the `earlier` ones when it is opened.
+ */
+function GoalNote({
+  item,
+  id,
+  earlier = [],
+}: {
+  item: GoalNoteItem
+  /** Names the row's fold: a run keeps its first change's, so it stays open as more arrive. */
+  id?: string
+  earlier?: readonly GoalNoteItem[]
+}) {
   const { c } = useTheme()
   const say = useSay()
   const openGoal = useContext(MessageMenu)?.openGoal
@@ -3645,18 +3656,35 @@ function GoalNote({ item }: { item: Extract<TranscriptItem, { kind: 'note' }> })
           ? X
           : Target
   const color = warn ? c.need : type === 'paused' || type === 'cleared' || type === 'waiting' ? c.text2 : c.accent
-  const title = item.titleCopy ? say(item.titleCopy.text, item.titleCopy.values) : say(GOAL_NOTE_LABELS[type])
+  const title = goalNoteTitle(item, say)
+  const run = goalRunNote([...earlier, item].map((each) => ({ type: each.goalNote! })))
   return (
     <TranscriptRow
       label={item.objective ? `${title}: ${item.objective}` : title}
       icon={<Icon size={14} color={color} strokeWidth={1.8} />}
       state={{ text: title, tone: warn ? 'warn' : 'muted' }}
       title={item.objective ?? title}
-      memoryKey={`goal:${item.id}`}
+      aside={
+        run ? (
+          <T size={font.caption} tone={run.troubled ? 'need' : 'text2'}>
+            {say(run.text, run.values)}
+          </T>
+        ) : undefined
+      }
+      memoryKey={`goal:${id ?? item.id}`}
       actions={openGoal ? <RowAction label={say('Goal')} hint={say('Open goal')} onPress={openGoal} /> : null}
     >
       {item.objective ? <ClampedText text={item.objective} /> : null}
       {item.detail ? <ClampedText text={item.detail} size={font.caption} tone={warn ? 'need' : 'text2'} /> : null}
+      {earlier.length ? (
+        <View>
+          {earlier.map((each) => (
+            <T key={each.id} size={font.caption} tone="text2">
+              {goalNoteTitle(each, say)}
+            </T>
+          ))}
+        </View>
+      ) : null}
     </TranscriptRow>
   )
 }
@@ -4051,9 +4079,12 @@ function InteractiveVersionRow({
 function RamuEventRow({
   from,
   at,
+  status,
 }: {
   from: Extract<import('@ramu/shared/types').MessageOrigin, { kind: 'ramu' }>
   at?: number
+  /** Where the message stands while it waits, with its actions. */
+  status?: ReactNode
 }) {
   const { c } = useTheme()
   const say = useSay()
@@ -4063,7 +4094,16 @@ function RamuEventRow({
   // Written for the agent: only news the person sees nowhere else shows.
   if (!ramuMessageShown(from)) return null
   if (sender.kind === 'routine')
-    return <IncomingMessage label={label} icon={<CalendarClock size={14} color={c.text2} />} at={at} text={detail} />
+    return (
+      <IncomingMessage
+        label={label}
+        icon={<CalendarClock size={14} color={c.text2} />}
+        {...senderLine(sender, say)}
+        at={at}
+        text={detail}
+        status={status}
+      />
+    )
   const summary = say(from.title, from.values)
   return (
     <TranscriptRow
@@ -4071,6 +4111,7 @@ function RamuEventRow({
       icon={<BellRing size={14} color={c.text2} />}
       title={summary}
       at={at}
+      status={status}
       memoryKey={at === undefined ? undefined : `ramu:${summary}:${at}`}
     >
       {detail ? <Markdown text={detail} density="compact" muted /> : null}

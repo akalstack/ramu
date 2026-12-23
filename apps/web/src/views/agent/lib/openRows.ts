@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ChatBlock } from '@ramu/shared/chat/chatFolding'
+import { threadNoteOf } from '@ramu/shared/chat/threadNotes'
 import type { AgentEvent } from '@ramu/shared/types'
 import type { ToolUse } from '../types'
 import {
@@ -95,6 +96,10 @@ export const thinkingKey = (event: AgentEvent, sequences: SequenceLookup | null)
   return seq === undefined ? undefined : `thinking:${seq}`
 }
 
+/** The fold of a run of small event rows whose first is `block`. */
+export const eventRunKey = (block: ChatBlock, sequences: SequenceLookup | null) =>
+  `events:${(block.kind === 'event' ? sequences?.get(block.event) : undefined) ?? ''}`
+
 /** How many of a run's calls name it: enough to know it again when its first calls failed and stand apart. */
 const RUN_NAMES = 12
 
@@ -107,6 +112,7 @@ export function blockOpenKeys(block: ChatBlock, sequences: SequenceLookup | null
   if (block.kind === 'tools')
     return [{ names: runNames(block.tools), inside: block.tools.map((tool) => `tool:${tool.toolUseId}`) }]
   const { event } = block
+  if (threadNoteOf(event)) return [eventRunKey(block, sequences)]
   switch (event.kind) {
     case 'thinking':
       return [thinkingKey(event, sequences)].filter((key) => key !== undefined)

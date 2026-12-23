@@ -28,6 +28,8 @@ export interface AgentTasksHost
     Pick<NativeSubagents, 'continueNative'> {
   /** A background command ended, so the room it held for a heavy command frees. */
   backgroundCommandEnded(id: string, agentId: string, toolUseId?: string): void
+  /** A native subagent ended, so the room it took frees. */
+  subagentEnded(callId: string): void
 }
 
 /** The sub-agents and background commands inside a chat: recording their state and stopping or messaging them. */
@@ -64,6 +66,8 @@ export class AgentTasks {
       this.host.emit(id, { kind: 'state', state: this.host.get(id).state })
     if (current?.status === 'running' && next.status !== 'running' && next.taskType === 'local_bash')
       this.host.backgroundCommandEnded(id, agentId, next.toolUseId)
+    if (current?.status === 'running' && next.status !== 'running' && next.taskType !== 'local_bash')
+      this.host.subagentEnded(next.toolUseId ?? agentId)
     // The last sub-agent finished after the turn: capture the changes now. Other chats wait for every task to end.
     if (current?.status === 'running' && next.status !== 'running' && this.host.get(id).state === 'idle') {
       if (!this.host.hasRunningEditors(id)) this.host.finalize(id)

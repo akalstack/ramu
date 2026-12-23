@@ -881,3 +881,23 @@ it("records a turn's tokens when the runtime sends ACP usage, with cached reads 
   expect(acpTurnTokens({ inputTokens: -1, outputTokens: 2 })).toBeNull()
   expect(acpTurnTokens({ outputTokens: 2 })).toBeNull()
 })
+
+it.each([
+  ['a refused subagent', 'Low on memory', 1, 'no'],
+  ['one that may start', null, 1, 'yes'],
+  ['a batch', 'Low on memory', 2, 'no'],
+] as const)('asks Ramu before Antigravity starts %s', async (_name, reason, count, option) => {
+  const Subagents = Array.from({ length: count }, (_, i) => ({ Prompt: `Part ${i}`, Role: 'Research' }))
+  vi.stubEnv('RAMU_PERMISSION_CALL', JSON.stringify({ title: 'Run invoke_subagent?', rawInput: { Subagents } }))
+  const admit = vi.fn(() => reason)
+  runner = createAcpRunner(
+    { cwd: dir, additionalDirs: [], covers: [dir] },
+    { ...DEFAULT_AGENT_SETTINGS, provider: 'antigravity', model: 'wire-model', access: 'full' },
+    (e) => events.push(e),
+  )
+  runner.setSubagents!({ offered: true, single: false, admit })
+  await runner.start('tool', null)
+  await until(() => events.some((e) => e.kind === 'result'))
+  expect(admit).toHaveBeenCalledExactlyOnceWith('t1', count > 1)
+  expect(log().find((m) => m.id === 900).result.outcome.optionId).toBe(option)
+})

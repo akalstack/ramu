@@ -330,7 +330,7 @@ import { StorageService } from './background/storage'
 import { attachmentsInUse } from './background/attachmentsInUse'
 import { registerStorageTools } from './background/storageTools'
 import { removalCommands } from '@ramu/shared/chat/taskRemoval'
-import { isReadOnlyThread } from './agent/readOnlyThreads'
+import { isHelperThread, isReadOnlyThread } from './agent/readOnlyThreads'
 import { LIVE_PULL_REQUEST_PATH, LivePullRequests } from './background/livePullRequests'
 import { GithubAppEvents } from './background/githubAppEvents'
 import { kindOfOrigin } from './workspace/forge/route'
@@ -348,7 +348,9 @@ import { registerPullRequestTools } from './background/pullRequestTools'
 import { guardForge } from './ipc/identityGuard'
 import { ThreadService, hostThreadRequest } from './background/threads'
 import { ThreadForks } from './background/threadForks'
-import { Delegation } from './background/delegation'
+import { Delegation, helpersAtWork } from './background/delegation'
+import { SubagentGate } from './background/subagentGate'
+import { ownReadings, peakFor } from '@ramu/shared/providers/routing'
 import { describeValidationError } from './validation'
 import { RemoteThreads } from './background/remoteThreads'
 import { AgentHostService } from './remote/agentHosts'
@@ -1653,13 +1655,18 @@ const roomHolders = (kind: 'room' | 'command', app?: boolean): RoomHolders => {
     ...(devicesList.length ? { devices: devicesList } : {}),
   }
 }
-const roomCounts = (): RoomCounts => ({
-  agents: workingThreads().length,
-  devices: new Set(testDevices.processes().map((device) => device.id)).size,
-  heavyCommands: commandQueue.runningCount(),
-  // Heavy ones are already counted by the queue; dev servers of threads idle past grace stop holding room.
-  servers: activeBackgroundServers().length,
-})
+const roomCounts = (): RoomCounts => {
+  const working = workingThreads()
+  const helpers = working.filter((taskId) => isHelperThread(db, taskId)).length
+  return {
+    agents: working.length - helpers,
+    subagents: helpers + agents.runningSubagents().length,
+    devices: new Set(testDevices.processes().map((device) => device.id)).size,
+    heavyCommands: commandQueue.runningCount(),
+    // Heavy ones are already counted by the queue; dev servers of threads idle past grace stop holding room.
+    servers: activeBackgroundServers().length,
+  }
+}
 /** Why the limits stand where they do, the threads waiting on remote work, and what the limit plans with. */
 const roomReasons = (): Partial<HostRoom> => {
   const roomLimiter = room.limiter
@@ -1885,6 +1892,31 @@ commandQueue.setSlotFreed(() =>
   }),
 )
 agents.admission = admission
+/** Which subagents and helpers may start: the person's setting, and one at a time per thread while something is short. */
+const subagentGate = new SubagentGate({
+  mode: () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).subagents ?? 'auto',
+  asked: (sessionId) => agents.askedForSubagents(sessionId),
+  native: (taskId) => agents.runningSubagents().filter((agent) => agent.taskId === taskId),
+  helpers: (taskId) => helpersAtWork(db, agents, taskId).length,
+  lowMemory: () => resources.pressure()?.memory === true,
+  planUsed: (settings) =>
+    peakFor(
+      ownReadings(
+        agents.usage?.all?.() ?? [],
+        settings,
+        workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).providerBinaries,
+      ),
+      settings.provider,
+      settings.model,
+    )?.usedPercent ?? null,
+  full: () => roomInUse(roomCounts()) + 0.5 > agentLimit(),
+  held: (sessionId, why) => agents.subagentHeld(sessionId, why),
+})
+agents.subagents = subagentGate
+agents.subagentFreed = () =>
+  queueMicrotask(() => {
+    if (admissionReady) admission.pump()
+  })
 // Under load, the threads nobody has on screen write their streamed replies to disk less often.
 eventWrites(db).offScreen = {
   busy: () => admission.heavyLoad(),
@@ -3027,6 +3059,7 @@ agents.continueNativeTask = (sessionId, work, settings) => threads.continueNativ
 agents.waitsOnOthers = (taskId) => threads.waitsOnOthers(taskId)
 agents.awaitsReports = (taskId) => threads.awaitsReports(taskId)
 threads.admission = admission
+threads.subagents = subagentGate
 threads.hostResources = () => resources.host()
 // The skills a thread can run with @name are the ones its composer offers: Ramu's own first, then its folders'.
 threads.skillNamed = (taskId, name) => {
@@ -3093,7 +3126,7 @@ const threadForks = new ThreadForks({
   threads,
   invoke: async (method, args) => await origin.run({ network: false }, () => dispatcher.invoke(method, args)),
 })
-const delegation = new Delegation({ db, agents, workspace, threads })
+const delegation = new Delegation({ db, agents, workspace, threads, subagents: subagentGate })
 routines.admission = admission
 // A thread's checkout goes to a private ref on its remote at checkpoints, and linked hosts with the project learn of it,
 // so the thread can continue there when this host goes offline.

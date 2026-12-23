@@ -22,6 +22,8 @@ import { threadChipSource } from '@ramu/shared/chat/linkChips'
 import { DEFAULT_AGENT_SETTINGS, NO_PROJECT } from '@ramu/shared/types'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
+import { SubagentGate } from '../src/background/subagentGate'
+import type { SubagentMode } from '@ramu/shared/subagents'
 import type { AgentService } from '../src/agent'
 import {
   ThreadService,
@@ -502,6 +504,43 @@ describe('Start a thread from this', () => {
 })
 
 describe('waiting for room', () => {
+  it('starts the first helper on a named model at once, holds the next, and refuses it when the plan is nearly used', async () => {
+    let plan = 0
+    let mode: SubagentMode = 'auto'
+    let lowMemory = true
+    const working = () => [...sessions.values()].filter((s) => s.id.startsWith('started-') && s.state === 'running')
+    const admission = new AdmissionQueue({
+      pressure: () => ({ memory: true, cpu: false }),
+      running: () => 0,
+      limit: () => 4,
+    })
+    service.admission = admission
+    service.subagents = new SubagentGate({
+      mode: () => mode,
+      asked: () => true,
+      native: () => [],
+      helpers: () => working().length,
+      lowMemory: () => lowMemory,
+      planUsed: () => plan,
+      full: () => false,
+      held: () => {},
+    })
+    await callerIn(api)
+    const call = (prompt: string) =>
+      tools('caller').call('thread_start', { model: 'gpt-5.5', reportBack: true, threads: [{ prompt }] })
+    await call('Review the migration')
+    expect(working()).toHaveLength(1)
+    const waiting = (await call('Review the tests')).started[0].threadId as string
+    expect(admission.queued()).toEqual([waiting])
+    lowMemory = false
+    plan = 95
+    await expect(call('Review the docs')).rejects.toThrow(/plan is almost used up/)
+    // With subagents off a named model gets a thread of its own, which follows the threads' rules.
+    mode = 'off'
+    const thread = (await call('Review the README')).started[0].threadId as string
+    expect(isHelperThread(db, thread)).toBe(false)
+  })
+
   it('holds threads Ramu starts while the host is under pressure, in order, with Start now and after a restart', async () => {
     let pressure: { memory: boolean; cpu: boolean } | null = { memory: true, cpu: false }
     const room = () => new AdmissionQueue({ pressure: () => pressure, running: () => 0, limit: () => 4 })
@@ -4586,7 +4625,7 @@ describe('orchestrating threads', () => {
   it('finds a thread by a short id, its title or its session, and names the related ones for an id that matches none', async () => {
     const child = await startOne()
     const byPrefix = await tools('caller').call('thread_message', { threadId: child.slice(0, 8), text: 'hi' })
-    expect(byPrefix).toMatchObject({ sent: true, threadId: child })
+    expect(byPrefix).toMatchObject({ sent: true, threadId: child, title: ws.getTask(child).title })
     const byTitle = await tools('caller').call('thread_status', { threadId: 'Write the migration', brief: true })
     expect(byTitle[0]).toMatchObject({ threadId: child })
     expect(await tools('caller').call('thread_status', { threadId: 'started-1', brief: true })).toMatchObject([

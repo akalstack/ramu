@@ -35,6 +35,7 @@ import {
   type AgentRunner,
   type AgentRunnerFactory,
   type NativeGoalControl,
+  type SubagentControl,
 } from '../agent/agentRunner'
 import { GoalReports, openCodeGoalReport } from '../agent/nativeGoals'
 import { providerAdapter } from './adapters'
@@ -96,14 +97,19 @@ export function openCodeServerEnv(
   return Object.keys(config).length ? { OPENCODE_CONFIG_CONTENT: JSON.stringify(config) } : {}
 }
 
+/** OpenCode's permission, and tool, for starting a subagent. */
+const SUBAGENT_ACTION = 'subagent'
+
 /**
  * Session rules for the chosen access. Allow edits is an explicit native policy, independent of permissive user
  * defaults. Full access is OpenCode's own `"*": "allow"`: rules are evaluated last match first, and session rules come
  * after the user's config, so it also overrides their ask and deny rules; commands still ask, so Ramu can stop the
  * dangerous few. Auto (and anything else) adds nothing:
  * `permission.asked` approves what is emitted and explicit deny rules never reach it, like `opencode --auto`.
+ * A subagent asks in full access too, so Ramu can keep them to one while the host or plan is short; `subagents` false
+ * denies them in every mode, which also takes the tool away from the model.
  */
-export function openCodePermissions(access?: AgentSettings['access']) {
+export function openCodePermissions(access?: AgentSettings['access'], subagents = true) {
   const rules: { action: string; resource: string; effect: 'allow' | 'deny' | 'ask' }[] =
     access === 'edits'
       ? [
@@ -125,9 +131,10 @@ export function openCodePermissions(access?: AgentSettings['access']) {
             { action: '*', resource: '*', effect: 'allow' },
             // Every command comes to Ramu, which answers at once except for the few that can destroy work or the machine.
             { action: 'bash', resource: '*', effect: 'ask' },
+            { action: SUBAGENT_ACTION, resource: '*', effect: 'ask' },
           ]
         : []
-  return rules
+  return subagents ? rules : [...rules, { action: SUBAGENT_ACTION, resource: '*', effect: 'deny' }]
 }
 
 /**
@@ -421,7 +428,10 @@ export class OpenCodeSession implements AgentRunner {
     if (this.stopped) return
     this.client = client
     await this.subscribe(client)
-    const permissions = openCodePermissions(!this.readOnly ? this.settings.access : undefined)
+    const permissions = openCodePermissions(
+      !this.readOnly ? this.settings.access : undefined,
+      this.subagents?.offered !== false,
+    )
     if (resume) {
       try {
         await client.session.get({ sessionID: resume })
@@ -429,7 +439,8 @@ export class OpenCodeSession implements AgentRunner {
         throw new ResumeUnavailable(`OpenCode no longer has this session: ${(e as Error).message}`)
       }
       this.sessionId = resume
-      if (permissions.length) await client.session.update({ sessionID: resume, permissions } as never)
+      // They replace the saved ones, so none clears a rule of an earlier access or Subagents setting.
+      await client.session.update({ sessionID: resume, permissions } as never)
     } else {
       const model = openCodeModel(this.settings.model, this.settings.effort)
       const session = await client.session.create({
@@ -655,6 +666,38 @@ export class OpenCodeSession implements AgentRunner {
 
   /** The shell command each pending permission request is for. */
   private readonly commands = new Map<string, string>()
+  private subagents?: SubagentControl
+  setSubagents(control: SubagentControl): void {
+    this.subagents = control
+  }
+  private readonly agents = new Set<string>()
+  /** A subagent call as the thread's subagent, from the call that starts it to its result. */
+  private trackAgent(callId: string, input: Wire): void {
+    this.agents.add(callId)
+    const prompt = typeof input.prompt === 'string' ? input.prompt : ''
+    this.emit({
+      kind: 'agent',
+      agentId: callId,
+      toolUseId: callId,
+      taskType: 'local_agent',
+      name: String(input.description || prompt.split('\n')[0]!.slice(0, 80) || 'Sub-agent'),
+      ...(typeof input.agent === 'string' ? { agentType: input.agent } : {}),
+      ...(prompt ? { prompt } : {}),
+      status: 'running',
+      startedAt: Date.now(),
+    })
+  }
+  private agentEnded(callId: string, status: 'completed' | 'failed', report: string): void {
+    if (!this.agents.delete(callId)) return
+    this.emit({
+      kind: 'agent',
+      agentId: callId,
+      name: '',
+      status,
+      endedAt: Date.now(),
+      ...(status === 'failed' ? { error: report } : report ? { summary: report } : {}),
+    })
+  }
   private gate?: CommandGate
   setCommandGate(gate: CommandGate): void {
     this.gate = gate
@@ -744,6 +787,7 @@ export class OpenCodeSession implements AgentRunner {
           status: 'pending',
         })
       case 'session.tool.called':
+        if (this.toolNames.get(d.id) === SUBAGENT_ACTION) this.trackAgent(d.id, d.input ?? {})
         return this.emit({
           kind: 'tool-use',
           toolUseId: d.id,
@@ -755,6 +799,7 @@ export class OpenCodeSession implements AgentRunner {
       case 'session.tool.success': {
         const failed = commandFailed(this.toolNames.get(d.id), d.metadata)
         const images = toolImages(d.content)
+        this.agentEnded(d.id, failed ? 'failed' : 'completed', toolText(d.content))
         return this.emit({
           kind: 'tool-result',
           toolUseId: d.id,
@@ -766,6 +811,7 @@ export class OpenCodeSession implements AgentRunner {
       }
       case 'session.tool.failed': {
         const images = toolImages(d.content)
+        this.agentEnded(d.id, 'failed', d.error?.message || toolText(d.content) || 'The sub-agent failed')
         return this.emit({
           kind: 'tool-result',
           toolUseId: d.id,
@@ -835,6 +881,13 @@ export class OpenCodeSession implements AgentRunner {
             .reply({ sessionID: this.sessionId, requestID: d.id, decision: 'reject' } as never)
             .catch(() => {})
           return
+        }
+        if (d.action === SUBAGENT_ACTION && !this.readOnly) {
+          const refused = this.subagents?.admit(typeof d.source?.id === 'string' ? d.source.id : undefined)
+          if (refused)
+            return void this.client?.permission
+              .reply({ sessionID: this.sessionId, requestID: d.id, decision: 'reject', message: refused } as never)
+              .catch(() => {})
         }
         if (this.readOnly) return answer()
         // OpenCode --auto approves asks once; explicit denies never reach this event.

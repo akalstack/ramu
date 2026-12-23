@@ -81,7 +81,7 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
   }
   if (!split) {
     const words = error ?? say('Loading…')
-    return <TranscriptRow label={words} icon={<Workflow size={16} color={c.text2} />} title={words} />
+    return <TranscriptRow label={words} icon={<Workflow size={14} color={c.text2} />} title={words} />
   }
   const loginOf = ({ namedLogin }: WorkSplitPart) => {
     const login = namedLogin && labelAccount(namedLogin.provider, namedLogin.accountId)
@@ -118,7 +118,7 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
     return (
       <TranscriptRow
         label={`${say('Withdrawn')} · ${title}`}
-        icon={<Workflow size={16} color={c.text2} />}
+        icon={<Workflow size={14} color={c.text2} />}
         state={{ text: say('Withdrawn'), tone: 'muted' }}
         title={title}
         line={{ text: split.withdrawn!, tone: 'muted' }}
@@ -228,7 +228,7 @@ export function SplitCard({ splitId, computerId }: { splitId: string; computerId
   return (
     <TranscriptRowGroup
       title={split.request}
-      icon={<Workflow size={16} color={c.text2} />}
+      icon={<Workflow size={14} color={c.text2} />}
       note={
         writable && split.state === 'proposed' && unresolved
           ? say('Choose Start anyway or Wait for it first.')

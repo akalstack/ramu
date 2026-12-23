@@ -398,6 +398,17 @@ function RoomMeter({
             text: String(breakdown.agents),
             color: c.accent,
           },
+          ...(room.subagents
+            ? [
+                {
+                  key: 'subagents',
+                  label: say('Subagents'),
+                  value: breakdown.subagents,
+                  text: String(breakdown.subagents),
+                  color: c.accent,
+                },
+              ]
+            : []),
           {
             key: 'devices',
             label: say('Test devices'),
