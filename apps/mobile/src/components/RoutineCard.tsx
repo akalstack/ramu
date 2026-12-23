@@ -17,7 +17,7 @@ export function RoutineCard({ routine, computerId }: { routine: Routine; compute
   return (
     <TranscriptRow
       label={routine.name}
-      icon={<CalendarClock size={16} color={c.text2} />}
+      icon={<CalendarClock size={14} color={c.text2} />}
       state={routine.state === 'paused' ? { text: say('Paused'), tone: 'muted' } : undefined}
       title={routine.name}
       note={next}

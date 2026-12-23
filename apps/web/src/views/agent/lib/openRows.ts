@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useRef, useState, useSyncExternalStore } from 'react'
 import type { ChatBlock } from '@ramu/shared/chat/chatFolding'
+import { threadNoteOf } from '@ramu/shared/chat/threadNotes'
 import type { AgentEvent } from '@ramu/shared/types'
 import { foldAll, keepsOpen, OpenMemory, type TurnMark } from '@ramu/shared/chat/openFolds'
 
@@ -73,6 +74,10 @@ export const thinkingKey = (event: AgentEvent, sequences: SequenceLookup | null)
   return seq === undefined ? undefined : `thinking:${seq}`
 }
 
+/** The fold of a run of small event rows whose first is `block`. */
+export const eventRunKey = (block: ChatBlock, sequences: SequenceLookup | null) =>
+  `events:${(block.kind === 'event' && sequences?.get(block.event)) || ''}`
+
 /** The names of the disclosures a step of a turn can be opened by: its call group, each call, a thought, a command. */
 export function blockOpenKeys(block: ChatBlock, sequences: SequenceLookup | null): string[] {
   if (block.kind === 'tools')
@@ -80,6 +85,7 @@ export function blockOpenKeys(block: ChatBlock, sequences: SequenceLookup | null
   const { event } = block
   if (event.kind === 'thinking') return [thinkingKey(event, sequences)].filter((key) => key !== undefined)
   if (event.kind === 'background-command-end') return [`command:${event.commandId}`]
+  if (threadNoteOf(event)) return [eventRunKey(block, sequences)]
   return []
 }
 

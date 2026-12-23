@@ -1,4 +1,5 @@
 import type { MessageOrigin } from '../types/agent'
+import { EVENT_MARKS } from './eventMarks'
 
 /**
  * Who sent a message a thread received as user input, as the transcript names them. Only the person's own words are
@@ -73,4 +74,18 @@ export function senderLabel(sender: Exclude<MessageSender, { kind: 'person' }>, 
     case 'channel':
       return say('{0} via {1}', { '0': sender.sender, '1': sender.channel })
   }
+}
+
+/**
+ * The same line as a row draws it: the quiet label first, then who, so a long title never hides that it is a message.
+ * A report's row names its thread's state instead, and Ramu's own says what happened.
+ */
+export function senderLine(
+  sender: Extract<MessageSender, { kind: 'thread' | 'channel' | 'routine' }>,
+  say: Say,
+): { lead: string; name: string } {
+  if (sender.kind === 'routine') return { lead: say('Routine'), name: sender.name }
+  const lead = say(EVENT_MARKS.received.label)
+  if (sender.kind === 'channel') return { lead, name: senderLabel(sender, say) }
+  return { lead, name: sender.ramuChat ? say('Ramu’s chat') : sender.title }
 }
