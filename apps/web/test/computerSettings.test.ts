@@ -14,10 +14,13 @@ vi.mock('../src/settings/SettingsScope', async () => ({
   SettingsScopeContext: (await import('react')).createContext(null),
   // What the page last read from its host; the status under test stands in for it.
   useRemembered: (name: string, initial: unknown) => [
-    name.startsWith('computer.status') ? state.status : initial,
+    /^(computer|testDevices)\.status/.test(name) ? state.status : initial,
     vi.fn(),
   ],
 }))
+vi.mock('../src/workspace/workspace', () => ({ useWorkspace: () => ({}) }))
+vi.mock('../src/workspace/HostSelection', () => ({ useHostSelection: () => ({}) }))
+vi.mock('../src/liveView/liveViewStore', () => ({ floatLiveView: vi.fn() }))
 vi.mock('../src/workspace/computers', () => ({ useComputers: () => null }))
 vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (text: string) => text }))
 vi.mock('../src/components/ui/switch', () => ({
@@ -32,6 +35,7 @@ vi.mock('../src/components/ui/switch', () => ({
     }),
 }))
 import { ComputerSettings } from '../src/settings/ComputerSettings'
+import { TestDevicesPage } from '../src/settings/TestDeviceSettings'
 
 beforeEach(() => {
   state.index = 0
@@ -89,6 +93,31 @@ it('shows its own row for a copy Ramu updates by itself, with what is next or th
   expect(render({ supportedVersion: '1.1.8', updateAvailable: true, approval: 'macOS asks again' })).toContain(
     'waits for you',
   )
+})
+
+it('shows the same row for Simlock and agent-device on the Test devices page, and none from an older host', () => {
+  const update = { installedVersion: '0.12.0', supportedVersion: '0.13.0', updateAvailable: true, managed: true }
+  const platform = { ready: true, missing: [] }
+  const render = (value?: object) => {
+    state.status = {
+      enabled: true,
+      installed: true,
+      ios: platform,
+      android: platform,
+      inUse: [],
+      waiting: [],
+      models: { ios: [], android: [] },
+      defaults: { ios: null, android: null },
+      maxRunning: null,
+      update: value,
+    }
+    return renderToStaticMarkup(createElement(TestDevicesPage, {}))
+  }
+  const html = render({ ...update, automatic: true })
+  expect(html).toContain('aria-label="Auto-update Simlock and agent-device"')
+  expect(html).toContain('Update to {0}</button>')
+  expect(render({ ...update, automatic: true, phase: 'waiting' })).toContain('once no thread is using a test device')
+  expect(render()).not.toContain('Auto-update')
 })
 
 it.each([true, false])('offers permission setup while computer access is %s', (available) => {

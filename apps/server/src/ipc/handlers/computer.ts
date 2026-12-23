@@ -59,6 +59,7 @@ export const registerComputerHandlers: RegisterHandlers = ({
   awake,
   host,
   workspace,
+  simlockUpdates,
   agents,
   admission,
   loadPreferences,
@@ -81,6 +82,11 @@ export const registerComputerHandlers: RegisterHandlers = ({
   const admin = () => {
     assertAdminister(host)
     return ready()
+  }
+  const pairUpdates = () => {
+    assertAdminister(host)
+    if (!simlockUpdates) throw new Error('Test devices are unavailable on this host.')
+    return simlockUpdates
   }
   // Installing, and working through a locked screen, add macOS sign-in components: macOS asks for the administrator
   // password and permissions on this host, so someone has to be at it.
@@ -136,9 +142,10 @@ export const registerComputerHandlers: RegisterHandlers = ({
   return {
     'testDevices.status': {
       args: z.tuple([]),
-      run: () => {
+      run: async () => {
         if (!testDevices) throw new Error('Test devices are unavailable on this host.')
-        return testDevices.status()
+        const status = await testDevices.status()
+        return simlockUpdates ? { ...status, update: simlockUpdates.status() } : status
       },
     },
     'testDevices.setEnabled': {
@@ -148,7 +155,7 @@ export const registerComputerHandlers: RegisterHandlers = ({
         if (!enabled) {
           await testDevices?.stopAll()
           admission?.pump()
-        }
+        } else simlockUpdates?.start()
         testDevices?.statusChanged()
       },
     },
@@ -215,6 +222,17 @@ export const registerComputerHandlers: RegisterHandlers = ({
         }
       },
     },
+    'testDevices.update': { args: z.tuple([]), run: () => pairUpdates().update(true) },
+    'testDevices.setAutoUpdate': {
+      args: z.tuple([z.boolean()]),
+      run: (enabled: boolean) => {
+        const updates = pairUpdates()
+        workspace.setAppState('test-devices:autoUpdate', enabled)
+        if (enabled) updates.start(0)
+        testDevices?.statusChanged()
+      },
+    },
+    'testDevices.rollBack': { args: z.tuple([]), run: () => pairUpdates().rollBack() },
     'computer.status': {
       args: z.tuple([]),
       run: async () => ({
