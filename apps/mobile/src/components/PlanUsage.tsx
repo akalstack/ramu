@@ -37,6 +37,7 @@ import { SheetGroup, SheetOption } from './SheetOptions'
 import { afterDismissals } from '../runtime/presentation'
 import { saysChanged } from '../runtime/hostSubscription'
 import type { ModelChoice } from './Composer'
+import { useKeptState } from '../runtime/keptState'
 
 /**
  * The limit the next message's login and model are near, or null when none is or the host is unreachable. Threads held
@@ -359,7 +360,7 @@ export function PlanLimits({
                   ) ?? providerNames[row.provider]
                 return (
                   <Card
-                    key={`${row.email ?? ''}:${row.places.map((place) => `${place.hostId}/${place.accountId}`).join(',')}`}
+                    key={row.email ?? `${row.places[0]?.hostId}/${row.places[0]?.accountId}`}
                     style={{ marginHorizontal: space.l }}
                   >
                     <LoginCard
@@ -438,10 +439,10 @@ export function PlanUsageSheet({
  * Where a login is signed in, on one line that wraps: every host while there are few, otherwise the one using it and a
  * count of the rest that opens the full list, so a login on many hosts keeps its card short.
  */
-function LoginHosts({ where }: { where: LoginRow['where'] }) {
+function LoginHosts({ login, where }: { login: string; where: LoginRow['where'] }) {
   const { c } = useTheme()
   const say = useSay()
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useKeptState(`usage-hosts:${login}`, false)
   const { shown, hidden } = hostLine(where)
   const places = expanded ? [...shown, ...hidden] : shown
   return (
@@ -508,7 +509,7 @@ function LoginCard({
           ) : null}
           {row.plan ? <Pill>{planName(row.plan)}</Pill> : null}
         </View>
-        {multiHost ? <LoginHosts where={row.where} /> : null}
+        {multiHost ? <LoginHosts login={`${row.provider}:${row.email ?? title}`} where={row.where} /> : null}
         {stale ? (
           <T size={font.caption} tone="need">
             {say('Updated {0}', { 0: relative(row.newest, say, language === 'id') })}

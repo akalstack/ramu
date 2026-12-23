@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { Linking, Pressable, View } from 'react-native'
 import {
   ChevronRight,
@@ -26,6 +26,7 @@ import { font, space, useTheme } from '../theme'
 import { ago, useSay } from '../i18n'
 import { Button, T } from './ui'
 import { TouchRow } from './TouchRow'
+import { useKeptState } from '../runtime/keptState'
 
 function EventIcon({ event }: { event: PullRequestTimelineEvent }) {
   const { c } = useTheme()
@@ -118,10 +119,10 @@ function EventRow({ event }: { event: PullRequestTimelineEvent }) {
 }
 
 /** A run of commits as one row that opens to each commit's message. */
-function CommitsRow({ entry }: { entry: Extract<TimelineEntry, { kind: 'commits' }> }) {
+function CommitsRow({ name, entry }: { name: string; entry: Extract<TimelineEntry, { kind: 'commits' }> }) {
   const say = useSay()
   const { c } = useTheme()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useKeptState(name, false)
   if (entry.events.length === 1) return <EventRow event={entry.events[0]!} />
   return (
     <Rail icon={<GitCommitHorizontal size={14} color={c.text2} />} when={<When event={entry.events.at(-1)!} />}>
@@ -154,10 +155,10 @@ function CommitsRow({ entry }: { entry: Extract<TimelineEntry, { kind: 'commits'
  * What happened on the pull request, as the desktop's timeline: the latest few rows with the rest a tap away, and
  * runs of commits read as one push.
  */
-export function PullRequestTimeline({ timeline }: { timeline: PullRequestTimelineEvent[] }) {
+export function PullRequestTimeline({ url, timeline }: { url: string; timeline: PullRequestTimelineEvent[] }) {
   const say = useSay()
   const { c } = useTheme()
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useKeptState(`timeline:${url}`, false)
   const rows = useMemo(() => timelineEntries(timeline), [timeline])
   if (!timeline.length) return null
   const hidden = all ? 0 : Math.max(0, rows.length - TIMELINE_RECENT)
@@ -195,9 +196,13 @@ export function PullRequestTimeline({ timeline }: { timeline: PullRequestTimelin
           .slice(hidden)
           .map((entry, index) =>
             entry.kind === 'commits' ? (
-              <CommitsRow key={`commits:${entry.events[0]!.at}:${index}`} entry={entry} />
+              <CommitsRow
+                key={`commits:${entry.events[0]!.at}:${hidden + index}`}
+                name={`commits:${url}:${entry.events[0]!.at}:${hidden + index}`}
+                entry={entry}
+              />
             ) : (
-              <EventRow key={`${entry.event.kind}:${entry.event.at}:${index}`} event={entry.event} />
+              <EventRow key={`${entry.event.kind}:${entry.event.at}:${hidden + index}`} event={entry.event} />
             ),
           )}
       </View>

@@ -135,10 +135,12 @@ function Cell({ change }: { change: NotebookCellChange }) {
   )
 }
 
+/** Names a run of unchanged cells by its first, which stays when cells change above it. */
+const cellsName = (changes: NotebookCellChange[]) => JSON.stringify(changes[0])
+
 /** Unchanged cells between changes fold to one row that opens them, so the changed cells read together. */
-function Unchanged({ changes }: { changes: NotebookCellChange[] }) {
+function Unchanged({ changes, open, onOpen }: { changes: NotebookCellChange[]; open: boolean; onOpen: () => void }) {
   const say = useSay()
-  const [open, setOpen] = useState(false)
   if (open) return changes.map((change, index) => <Cell key={index} change={change} />)
   return (
     <Button
@@ -149,7 +151,7 @@ function Unchanged({ changes }: { changes: NotebookCellChange[] }) {
       }
       onPress={() => {
         tap()
-        setOpen(true)
+        onOpen()
       }}
       style={{ minHeight: control.height.sm }}
     />
@@ -159,6 +161,7 @@ function Unchanged({ changes }: { changes: NotebookCellChange[] }) {
 /** A Jupyter notebook as GitHub's notebook diff shows one: cell by cell, with sources and outputs drawn. */
 export function ReviewNotebookDiff({ file }: { computerId: string; reviewId: string; file: ChangeFile }) {
   const say = useSay()
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
   const changes = useMemo(() => diffNotebook(file.oldContent, file.newContent), [file.oldContent, file.newContent])
   if (!changes)
     return (
@@ -177,7 +180,11 @@ export function ReviewNotebookDiff({ file }: { computerId: string; reviewId: str
       {groups.map((group, index) => (
         <Fragment key={index}>
           {group[0]!.kind === 'same' ? (
-            <Unchanged changes={group} />
+            <Unchanged
+              changes={group}
+              open={opened.has(cellsName(group))}
+              onOpen={() => setOpened((value) => new Set(value).add(cellsName(group)))}
+            />
           ) : (
             group.map((change, at) => <Cell key={at} change={change} />)
           )}

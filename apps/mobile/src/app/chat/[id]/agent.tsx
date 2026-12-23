@@ -30,6 +30,7 @@ import { Header, HeaderButton, PageKeyboardLegendList, Screen } from '../../../c
 import { ComposerDock, KeyboardLift, useKeyboardHeight } from '../../../components/Keyboard'
 import { BottomFade, Glass } from '../../../components/Glass'
 import { Composer } from '../../../components/Composer'
+import { RowsConversation } from '../../../components/openRows'
 import { TranscriptItemView } from '../../../components/Transcript'
 import { Button, T, type Icon } from '../../../components/ui'
 import type { Chat, TranscriptItem } from '../../../runtime/types'
@@ -205,46 +206,48 @@ export default function AgentScreen() {
         }
       />
       <View style={{ flex: 1 }}>
-        <PageKeyboardLegendList
-          data={rows}
-          keyExtractor={(item) => item.id}
-          extraData={liveRow}
-          renderItem={({ item }) => (
-            <TranscriptItemView
-              item={item}
-              chat={chat}
-              meta={{ streaming: item.id === liveRow, footer: footers.has(item.id) }}
-            />
-          )}
-          contentInsetEndAdjustment={endInset}
-          keyboardOffset={keyboardSlack}
-          keyboardLiftBehavior="whenAtEnd"
-          contentInsetAdjustmentBehavior="automatic"
-          estimatedItemSize={160}
-          initialScrollAtEnd
-          alignItemsAtEnd
-          maintainScrollAtEnd={{ animated: false, on: { dataChange: true, itemLayout: true, layout: true } }}
-          maintainScrollAtEndThreshold={0}
-          ItemSeparatorComponent={RowSeparator}
-          keyboardDismissMode="on-drag"
-          keyboardShouldPersistTaps="handled"
-          style={{ flex: 1 }}
-          contentContainerStyle={{ padding: space.l }}
-          ListHeaderComponent={
-            task.recoveryError ? (
-              <T tone="text2" style={{ paddingBottom: space.m + 2 }}>
-                {task.recoveryError}
-              </T>
-            ) : null
-          }
-          ListEmptyComponent={
-            working ? null : (
-              <T tone="text2">
-                {command ? say('This command left no output.') : say('This agent left no transcript.')}
-              </T>
-            )
-          }
-        />
+        <RowsConversation.Provider value={`${chat.id}:agent:${agent}`}>
+          <PageKeyboardLegendList
+            data={rows}
+            keyExtractor={(item) => item.id}
+            extraData={liveRow}
+            renderItem={({ item }) => (
+              <TranscriptItemView
+                item={item}
+                chat={chat}
+                meta={{ streaming: item.id === liveRow, footer: footers.has(item.id) }}
+              />
+            )}
+            contentInsetEndAdjustment={endInset}
+            keyboardOffset={keyboardSlack}
+            keyboardLiftBehavior="whenAtEnd"
+            contentInsetAdjustmentBehavior="automatic"
+            estimatedItemSize={160}
+            initialScrollAtEnd
+            alignItemsAtEnd
+            maintainScrollAtEnd={{ animated: false, on: { dataChange: true, itemLayout: true, layout: true } }}
+            maintainScrollAtEndThreshold={0}
+            ItemSeparatorComponent={RowSeparator}
+            keyboardDismissMode="on-drag"
+            keyboardShouldPersistTaps="handled"
+            style={{ flex: 1 }}
+            contentContainerStyle={{ padding: space.l }}
+            ListHeaderComponent={
+              task.recoveryError ? (
+                <T tone="text2" style={{ paddingBottom: space.m + 2 }}>
+                  {task.recoveryError}
+                </T>
+              ) : null
+            }
+            ListEmptyComponent={
+              working ? null : (
+                <T tone="text2">
+                  {command ? say('This command left no output.') : say('This agent left no transcript.')}
+                </T>
+              )
+            }
+          />
+        </RowsConversation.Provider>
         <KeyboardLift keyboard={keyboard}>
           <BottomFade height={composerHeight * 0.75} color={c.page} />
           <ComposerDock

@@ -1473,11 +1473,11 @@ export default function PullRequestScreen() {
                       <T size={font.control} weight="600" tone="text2">
                         {say('Description')}
                       </T>
-                      <PullRequestMarkdown text={description} density="reply" />
+                      <PullRequestMarkdown name={url} text={description} density="reply" />
                     </View>
                   ) : null}
 
-                  {timeline?.length ? <PullRequestTimeline timeline={timeline} /> : null}
+                  {timeline?.length ? <PullRequestTimeline url={url} timeline={timeline} /> : null}
 
                   <PullRequestComments
                     computerId={computerId}
@@ -1651,7 +1651,7 @@ export default function PullRequestScreen() {
                                   </View>
                                 </View>
                               ) : (
-                                <PullRequestMarkdown text={comment.body} />
+                                <PullRequestMarkdown name={`${url}#${comment.id}`} text={comment.body} />
                               )}
                               {canWrite ? (
                                 <ReactionRow

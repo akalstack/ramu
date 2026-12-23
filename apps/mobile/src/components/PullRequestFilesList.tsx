@@ -120,7 +120,7 @@ function FilePatch({
                       <T size={font.caption} weight="600">
                         {comment.author ?? say('Someone')}
                       </T>
-                      <PullRequestMarkdown text={comment.body} />
+                      <PullRequestMarkdown name={comment.id} text={comment.body} />
                     </View>
                   ))}
                 </View>

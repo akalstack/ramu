@@ -42,6 +42,7 @@ export { UserBubble } from '../../../chat/UserBubble'
 import { Message, MessageContent, MessageHeader } from '@/components/ui/message'
 import { MarkdownText } from '../../../chat/MarkdownText'
 import { MessageActions } from './MessageActions'
+import { useRememberedOpen } from '../lib/openRows'
 import { FoldedText } from '../../../chat/FoldedText'
 import { AnsweredNote } from './AnsweredNote'
 import { useSentRise } from '../../../chat/ChatMotion'
@@ -76,6 +77,10 @@ function SentComments({ comments }: { comments: ReturnType<typeof sentComments> 
     </div>
   )
 }
+
+/** Names a message's folded text in the conversation. */
+const textKey = (event: Extract<AgentEvent, { kind: 'user' }>) =>
+  event.at === undefined ? undefined : `text:${event.at}`
 
 /** The row under a sent message: time, copy and (when editable) change. */
 function UserMessageActions({
@@ -202,7 +207,7 @@ export function UserMessage({
   if (report)
     return (
       <>
-        <TaskReport report={report} onOpenAgent={onOpenAgent} />
+        <TaskReport memoryKey={textKey(e)} report={report} onOpenAgent={onOpenAgent} />
         {actions}
       </>
     )
@@ -333,11 +338,11 @@ export function UserMessage({
     >
       {relay ? (
         <UserBubble>
-          <FoldedText text={relay.body} taskId={taskId} className={USER_MARKDOWN_CLASS} />
+          <FoldedText memoryKey={textKey(e)} text={relay.body} taskId={taskId} className={USER_MARKDOWN_CLASS} />
         </UserBubble>
       ) : text ? (
         <UserBubble>
-          <FoldedText text={text} taskId={taskId} className={USER_MARKDOWN_CLASS} />
+          <FoldedText memoryKey={textKey(e)} text={text} taskId={taskId} className={USER_MARKDOWN_CLASS} />
         </UserBubble>
       ) : null}
       {comments.length > 0 && <SentComments comments={comments} />}
@@ -393,9 +398,11 @@ function RelayIcon({ name, address }: { name: string; address: string }) {
  * status words, and the report. Opening it shows that agent's conversation.
  */
 function TaskReport({
+  memoryKey,
   report,
   onOpenAgent,
 }: {
+  memoryKey: string | undefined
   report: { name: string; verb: string; body: string }
   onOpenAgent?: (agentId: string) => void
 }) {
@@ -404,7 +411,7 @@ function TaskReport({
   const agent = agents.findLast((task) => task.name === report.name)
   const status = REPORT_ICON[report.verb]
   // A helper's report is for the lead, so it folds to a preview.
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useRememberedOpen(memoryKey)
   const [long, setLong] = useState(false)
   const body = useRef<HTMLDivElement>(null)
   // Whether the report runs past its preview; measured while folded, kept while open.
@@ -451,7 +458,7 @@ function TaskReport({
             size="sm"
             className="-ml-2 mt-0.5"
             aria-expanded={expanded}
-            onClick={() => setExpanded((value) => !value)}
+            onClick={() => setExpanded(!expanded)}
           >
             {expanded ? translate('Show less') : translate('Show full report')}
             <ChevronDown size={13} className={`transition-transform ${expanded ? 'rotate-180' : ''}`} />

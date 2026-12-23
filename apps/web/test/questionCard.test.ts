@@ -28,7 +28,7 @@ vi.mock('@/components/ui/collapsible', async (importOriginal) => {
   return {
     ...actual,
     Collapsible: (props: React.ComponentProps<typeof actual.Collapsible>) =>
-      createElement(actual.Collapsible, { ...props, defaultOpen: state.expanded }),
+      createElement(actual.Collapsible, { ...props, open: state.expanded || props.open }),
   }
 })
 beforeEach(() => {

@@ -1,7 +1,13 @@
 import { useMemo, useState } from 'react'
 import { Text, View } from 'react-native'
 import type { ChangeFile } from '@ramu/shared/types'
-import { proseDiff, proseSections, type ProseBlock, type WordPart } from '@ramu/shared/review/proseDiff'
+import {
+  proseDiff,
+  proseSections,
+  type ProseBlock,
+  type ProseEntry,
+  type WordPart,
+} from '@ramu/shared/review/proseDiff'
 import { useSay } from '../i18n'
 import { font, radius, space, useTheme } from '../theme'
 import { Markdown } from './Markdown'
@@ -47,6 +53,9 @@ function Words({ block, words }: { block: ProseBlock; words: WordPart[] }) {
   )
 }
 
+/** Names a folded run by its first section, which stays when the file changes above it. */
+const foldName = ([first]: ProseEntry[]) => (first && 'block' in first ? first.block.source : '')
+
 /**
  * A changed Markdown document drawn as a document, as GitHub's prose diff shows one: unchanged sections read plainly
  * (long runs fold behind a tap), removed ones sit on a red bar and read dimmed, added ones on a green bar, and a
@@ -59,7 +68,7 @@ export function ReviewMarkdownDiff({ file }: { computerId: string; reviewId: str
     () => proseSections(proseDiff(file.status === 'added' ? '' : file.oldContent, file.newContent)),
     [file.status, file.oldContent, file.newContent],
   )
-  const [shown, setShown] = useState<ReadonlySet<number>>(new Set())
+  const [shown, setShown] = useState<ReadonlySet<string>>(new Set())
   const bar = (color: string, wash: string) => ({
     borderLeftWidth: 3,
     borderLeftColor: color,
@@ -79,7 +88,7 @@ export function ReviewMarkdownDiff({ file }: { computerId: string; reviewId: str
     <View style={{ padding: space.m, gap: space.s }}>
       {sections.map((section, index) => {
         if (section.kind === 'fold')
-          return shown.has(index) ? (
+          return shown.has(foldName(section.entries)) ? (
             <View key={index} style={{ gap: space.s }}>
               {section.entries.map((entry, at) => (
                 <Markdown key={at} text={'block' in entry ? entry.block.source : ''} />
@@ -92,7 +101,7 @@ export function ReviewMarkdownDiff({ file }: { computerId: string; reviewId: str
               accessibilityRole="button"
               onPress={() => {
                 tap()
-                setShown((value) => new Set(value).add(index))
+                setShown((value) => new Set(value).add(foldName(section.entries)))
               }}
               style={(pressed) => ({
                 minHeight: 36,

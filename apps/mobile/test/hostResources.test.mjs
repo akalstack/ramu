@@ -85,6 +85,8 @@ function draw({
           return {
             canWriteHost: (computer) => computer?.status === 'online' && computer.access !== 'viewer',
           }
+        if (id === '../runtime/keptState')
+          return { useKeptState: (_key, initial) => [initial === false ? open : initial, () => {}] }
         if (id === '../runtime/feedback') return { failed: (error) => assert.fail(String(error)) }
         if (id === '../theme')
           return {

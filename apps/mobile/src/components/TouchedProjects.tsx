@@ -12,6 +12,7 @@ import { font, space, useTheme } from '../theme'
 import { ReviewChanges } from './ReviewChanges'
 import { StatusGlyph } from './StatusGlyph'
 import { GroupLabel, Row, T } from './ui'
+import { useKeptState } from '../runtime/keptState'
 
 /**
  * What a chat's threads did, in the chat's own Explorer: the projects it started threads in, each thread with its
@@ -99,7 +100,7 @@ type Entry = { task: Chat; checkouts: Touched['threads'][number]['checkouts'] }
 function ProjectGroup({ computerId, projectId, threads }: { computerId: string; projectId: string; threads: Entry[] }) {
   const say = useSay()
   const store = useStore()
-  const [showDone, setShowDone] = useState(false)
+  const [showDone, setShowDone] = useKeptState(`touched-done:${computerId}:${projectId}`, false)
   const name =
     projectId === NO_PROJECT
       ? say('No project')

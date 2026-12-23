@@ -7,6 +7,7 @@ import {
   protocolStatus,
   restoredStatus,
 } from './hostConnection'
+import { keepOpenRowsIn, TRANSCRIPT_FOLDS_KEY } from './openFolds'
 import { correlationId } from './correlationId'
 import { PROTOCOL_HEADER, PROTOCOL_VERSION, UPDATE_APP_MESSAGE, UPDATE_HOST_MESSAGE } from '@ramu/contracts'
 import type { ThreadListRead } from './threadsSync'
@@ -738,6 +739,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     ref.current = next
     setState(next)
   }
+  // Before anything is drawn, so rows open as they were left the last time the app ran.
+  useState(() =>
+    keepOpenRowsIn({
+      read: () => ref.current.drafts[TRANSCRIPT_FOLDS_KEY],
+      write: (value) => change((s) => ({ ...s, drafts: { ...s.drafts, [TRANSCRIPT_FOLDS_KEY]: value } })),
+    }),
+  )
   const report = (error: unknown) => {
     // A request the phone stopped on purpose (backgrounded, connection replaced) is not an error to show.
     if (error instanceof SuspendedError) return

@@ -1,3 +1,5 @@
+import type { ComponentProps } from 'react'
+import { useRememberedOpen } from '../views/agent/lib/openRows'
 import { t, useLanguage } from '../i18n'
 import { cn } from 'cn'
 import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -14,6 +16,12 @@ import {
 } from '@ramu/shared/chat/questions'
 import { TranscriptRow } from './TranscriptRow'
 import { QuestionMarkdown } from './QuestionMarkdown'
+
+/** A question's choices, open or shut as the person left them. */
+function ChoicesFold({ memoryKey, ...props }: ComponentProps<typeof Collapsible> & { memoryKey: string }) {
+  const [open, setOpen] = useRememberedOpen(memoryKey)
+  return <Collapsible {...props} open={open} onOpenChange={setOpen} />
+}
 
 export function QuestionRow({
   request,
@@ -74,7 +82,11 @@ export function QuestionRow({
             const answer = questionAnswer(status.answers, questionKey(q))
             const selected = new Set(answer ? (q.multiSelect ? answer.split(', ') : [answer]) : [])
             return (
-              <Collapsible key={questionKey(q)} className="flex flex-col gap-1.5 min-w-0">
+              <ChoicesFold
+                key={questionKey(q)}
+                memoryKey={`choices:${request.requestId}:${questionKey(q)}`}
+                className="flex flex-col gap-1.5 min-w-0"
+              >
                 <dt className="text-muted-foreground">
                   <QuestionMarkdown taskId={taskId} className="question-row-asked px-3 wrap-anywhere">
                     {q.question}
@@ -137,7 +149,7 @@ export function QuestionRow({
                     <p className="m-0 px-3 text-muted-foreground">{t('No answer')}</p>
                   )}
                 </dd>
-              </Collapsible>
+              </ChoicesFold>
             )
           })}
         </dl>

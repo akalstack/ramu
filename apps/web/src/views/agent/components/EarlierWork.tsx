@@ -12,7 +12,7 @@ import { useHost } from '../../../workspace/HostProvider'
 import { t, useLanguage } from '../../../i18n'
 import { matchedApprovalsOf, toBlocks } from '../lib/blocks'
 import { toolResultsOf } from '../lib/derive'
-import { useRememberedOpen } from '../lib/openRows'
+import { runNames, useFold } from '../lib/openRows'
 import type { ToolEntry } from '../lib/toolThinking'
 import {
   CARET_CLASS,
@@ -52,7 +52,9 @@ export function EarlierWork({
   useLanguage()
   const { from, to } = event
   const { invoke } = useHost()
-  const [open, setOpen] = useRememberedOpen(`work:${from}`)
+  // Once read, it goes by the names its steps will have when the turn is loaded in full, so it is still open then.
+  const [steps, setSteps] = useState<readonly string[]>([])
+  const [open, setOpen] = useFold([`work:${from}`, ...steps], [])
   const [work, setWork] = useState<Work>(null)
   const reading = useRef(false)
   const read = async () => {
@@ -60,7 +62,12 @@ export function EarlierWork({
     reading.current = true
     setWork('loading')
     try {
-      setWork((await invoke('agent.work', sessionId, from, to)).map((row) => row.event))
+      const rows = await invoke('agent.work', sessionId, from, to)
+      const events = rows.map((row) => row.event)
+      const tools = toBlocks(events).flatMap((block) => (block.kind === 'tools' ? block.tools : []))
+      const thought = rows.find((row) => row.event.kind === 'thinking')
+      setWork(events)
+      setSteps(tools.length ? runNames(tools) : thought ? [`thinking:${thought.seq}`] : [])
     } catch {
       setWork('failed')
     } finally {
