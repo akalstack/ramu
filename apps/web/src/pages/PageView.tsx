@@ -19,11 +19,9 @@ import { editableSource, type ArtifactInfo, type ArtifactRun, type ArtifactVersi
 import { interactiveExport } from '@ramu/shared/interactiveExport'
 import { Button } from '../components/desktop-button'
 import { SegmentedControl, SegmentedItem } from '../components/choice-group'
-import { EmojiPicker } from '@/components/emoji-picker'
 import { Input } from '../components/desktop-input'
 import { GHOST_ICON_BUTTON_CLASS, GHOST_TEXT_BUTTON_CLASS } from '../components/button-classes'
 import { Dialog, Menu, type MenuEntry } from '../Menu'
-import { moveProject } from '@ramu/shared/workspace/projectOrder'
 import { t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime, useWorkspace } from '../workspace/workspace'
@@ -35,6 +33,8 @@ import { appThemeVariables } from '../interactive/appTheme'
 import { usePageBridge, type PickedElement } from './usePageBridge'
 import { GrantSheet, PageSettings, runStatusLabel } from './PageSettings'
 import { openPage } from './openPage'
+import { DeleteArtifactDialog, RenameArtifactDialog } from './ArtifactDialogs'
+import { artifactHostActions, artifactMenuEntries } from './artifactMenuEntries'
 import { PublishDialog } from './PublishDialog'
 import { MakeProjectDialog } from './MakeProjectDialog'
 import { useArtifactApp } from './artifactApp'
@@ -59,6 +59,9 @@ const message = (error: unknown) =>
     : String(error)
 
 /** One page, full window: its frame, toolbar, runs, questions about its records and everything the person can do with it. */
+
+/** A narrow pane keeps the bar's icons and drops their words, so the title and the menu stay in view. */
+const BAR_LABEL_CLASS = '@max-[560px]/detail:sr-only'
 
 export function PageView({
   artifactId,
@@ -262,39 +265,7 @@ export function PageView({
     link.download = `${page.title}.html`
     link.click()
   }
-  const menu: MenuEntry[] = [
-    { key: 'settings', label: t('Artifact settings…'), onSelect: () => setDialog({ kind: 'settings' }) },
-    { key: 'versions', label: t('Versions…'), onSelect: () => setDialog({ kind: 'versions' }) },
-    { key: 'rename', label: t('Rename…'), disabled: viewOnly, onSelect: () => setDialog({ kind: 'rename' }) },
-    {
-      key: 'pin',
-      label: page.pinned ? t('Unpin') : t('Pin to top'),
-      disabled: viewOnly,
-      onSelect: () =>
-        void invoke('artifacts.update', artifactId, { pinned: !page.pinned }).catch((e) =>
-          notifyError(message(e), page.title),
-        ),
-    },
-    // The phone's Pinned row shows pinned artifacts in this order.
-    ...(page.pinned
-      ? ([-1, 1] as const).map((by) => ({
-          key: by < 0 ? 'pin-earlier' : 'pin-later',
-          label: by < 0 ? t('Move earlier in Pinned') : t('Move later in Pinned'),
-          disabled: viewOnly,
-          onSelect: () =>
-            void invoke('artifacts.pinned')
-              .then((pinned) => {
-                const next = moveProject(
-                  pinned.map((entry) => entry.id),
-                  artifactId,
-                  by,
-                )
-                return next ? invoke('artifacts.reorderPinned', next) : null
-              })
-              .catch((e) => notifyError(message(e), page.title)),
-        }))
-      : []),
-    { key: 'sep1', separator: true },
+  const exports: MenuEntry[] = [
     ...(page.kind === 'page'
       ? [{ key: 'export', label: t('Export HTML'), disabled: !document, onSelect: exportHtml }]
       : kindExportEntries(document, appThemeVariables())),
@@ -304,87 +275,53 @@ export function PageView({
       (format) => invoke('artifacts.export', artifactId, document?.reference.version, format),
       !document,
     ),
+  ]
+  const menu = artifactMenuEntries(
     {
-      key: 'publish',
-      label: outdated ? t('Update live site') : t('Publish to the web…'),
-      disabled: viewOnly,
+      platform: 'desktop',
+      surface: 'artifact',
+      viewOnly,
+      pinned: !!page.pinned,
+      live: page.published ? (outdated ? 'outdated' : 'current') : null,
+      window: !inWindow,
+      // Only a page is something to operate: a doc opens in its own window but is not installed. One installed
+      // before this rule keeps its entries, so it can still be uninstalled.
+      app: artifactApp.installed ? 'installed' : page.kind === 'page' ? 'installable' : null,
+    },
+    {
+      ...artifactHostActions(invoke, host, page),
+      settings: () => setDialog({ kind: 'settings' }),
+      versions: () => setDialog({ kind: 'versions' }),
+      rename: () => setDialog({ kind: 'rename' }),
       // A page with records or AI needs a server of its own: Make it a project explains and offers that.
-      onSelect: () => setDialog({ kind: page.capabilities.records || page.capabilities.ai ? 'project' : 'publish' }),
-    },
-    // While the live site is behind, the banner links it; once it is current, this is the way to it.
-    ...(page.published && !outdated
-      ? [
-          {
-            key: 'live',
-            label: t('Open live site'),
-            onSelect: () => window.open(page.published!.url, '_blank', 'noreferrer'),
-          },
-        ]
-      : []),
-    {
-      key: 'project',
-      label: t('Make it a project…'),
-      disabled: viewOnly,
-      onSelect: () => setDialog({ kind: 'project' }),
-    },
-    { key: 'sep-app', separator: true },
-    ...(inWindow
-      ? []
-      : [
-          {
-            key: 'window',
-            label: t('Open in its own window'),
-            onSelect: () => void artifactApp.openWindow().catch((e) => notifyError(message(e))),
-          },
-        ]),
-    // Only a page is something to operate: a doc opens in its own window but is not installed.
-    // One installed before this rule keeps its entries, so it can still be uninstalled.
-    ...(page.kind === 'page' || artifactApp.installed
-      ? [
-          {
-            key: 'app',
-            label: artifactApp.installed ? t('Uninstall app') : t('Install as app'),
-            disabled: artifactApp.installed === null,
-            onSelect: () =>
-              void (artifactApp.installed ? artifactApp.remove() : artifactApp.install())
-                .then(() =>
-                  setStatus(
-                    artifactApp.installed
-                      ? t('Removed “{title}” from your apps.', { title: page.title })
-                      : t('Installed “{title}”. Open it from {place}.', { title: page.title, place: appsPlace() }),
-                  ),
-                )
-                .catch((e) => notifyError(message(e), page.title)),
-          },
-          {
-            key: 'app-icon',
-            label: t('App icon…'),
-            disabled: viewOnly,
-            onSelect: () => setDialog({ kind: 'app-icon' }),
-          },
-        ]
-      : []),
-    {
-      key: 'duplicate',
-      label: t('Duplicate'),
-      disabled: viewOnly,
-      onSelect: () =>
+      publish: () => setDialog({ kind: page.capabilities.records || page.capabilities.ai ? 'project' : 'publish' }),
+      // While the live site is behind, the banner links it too.
+      live: () => window.open(page.published!.url, '_blank', 'noreferrer'),
+      project: () => setDialog({ kind: 'project' }),
+      window: () => void artifactApp.openWindow().catch((e) => notifyError(message(e))),
+      app: () =>
+        void (artifactApp.installed ? artifactApp.remove() : artifactApp.install())
+          .then(() =>
+            setStatus(
+              artifactApp.installed
+                ? t('Removed “{title}” from your apps.', { title: page.title })
+                : t('Installed “{title}”. Open it from {place}.', { title: page.title, place: appsPlace() }),
+            ),
+          )
+          .catch((e) => notifyError(message(e), page.title)),
+      'app-icon': () => setDialog({ kind: 'app-icon' }),
+      duplicate: () =>
         void invoke('artifacts.duplicate', artifactId)
           .then((copy) => openPage(copy.id, host))
           .catch((e) => notifyError(message(e))),
+      delete: () => setDialog({ kind: 'delete' }),
     },
-    { key: 'sep2', separator: true },
-    {
-      key: 'delete',
-      label: t('Delete artifact…'),
-      danger: true,
-      disabled: viewOnly,
-      onSelect: () => setDialog({ kind: 'delete' }),
-    },
-  ]
+    exports,
+    { app: artifactApp.installed === null },
+  )
   return (
     <div className="flex h-full w-full min-w-0 flex-col">
-      <header className="flex h-11 flex-none items-center gap-1.5 border-b border-(--line) pr-2.5 pl-5">
+      <header className="@container/detail flex h-11 flex-none items-center gap-1.5 border-b border-(--line) pr-2.5 pl-5">
         {inWindow && (
           <span aria-hidden className="text-[17px] leading-none">
             {page.icon}
@@ -403,7 +340,6 @@ export function PageView({
           {page.kind === 'doc' && !editing && document && editableSource(document) !== null && (
             <Button
               variant="ghost"
-              size="sm"
               disabled={viewOnly || !document}
               title={t('Change the words yourself; the agent keeps your edit when it revises')}
               onClick={() => {
@@ -416,26 +352,24 @@ export function PageView({
                   })
               }}
             >
-              <PenLine size={13} /> {t('Edit text')}
+              <PenLine size={14} /> <span className={BAR_LABEL_CLASS}>{t('Edit text')}</span>
             </Button>
           )}
           {runs.map(([name, run]) => (
             <Button
               key={name}
               variant="ghost"
-              size="sm"
               disabled={viewOnly || !!bridge.running || !page.grants.ai}
               title={run.prompt}
               onClick={() =>
                 void invoke('artifacts.runFlow', artifactId, name).catch((e) => notifyError(message(e), page.title))
               }
             >
-              <Play size={12} /> {run.label}
+              <Play size={14} /> {run.label}
             </Button>
           ))}
           <Button
             variant="ghost"
-            size="sm"
             aria-pressed={picking}
             className="aria-pressed:bg-fill-hover aria-pressed:text-foreground"
             disabled={viewOnly || !ready}
@@ -446,16 +380,15 @@ export function PageView({
               bridge.pick(next)
             }}
           >
-            <MousePointerClick size={13} /> {t('Edit')}
+            <MousePointerClick size={14} /> <span className={BAR_LABEL_CLASS}>{t('Edit')}</span>
           </Button>
           <Button
             variant="ghost"
-            size="sm"
             disabled={viewOnly}
             title={t('Ask about this artifact')}
             onClick={() => setDialog({ kind: 'thread', prompt: '', title: t('Ask about this artifact') })}
           >
-            <MessageSquarePlus size={13} /> {t('Ask')}
+            <MessageSquarePlus size={14} /> <span className={BAR_LABEL_CLASS}>{t('Ask')}</span>
           </Button>
           <SegmentedControl
             className="mx-1"
@@ -472,13 +405,7 @@ export function PageView({
               </SegmentedItem>
             ))}
           </SegmentedControl>
-          <Menu
-            label={t('Artifact actions')}
-            icon={<MoreHorizontal size={14} />}
-            className={GHOST_ICON_BUTTON_CLASS}
-            align="end"
-            items={menu}
-          />
+          <Menu label={t('Artifact actions')} icon={<MoreHorizontal size={16} />} align="end" items={menu} />
         </div>
       </header>
       {page.lastError && (
@@ -747,22 +674,10 @@ export function PageView({
           }
         />
       )}
-      {dialog?.kind === 'rename' && <RenameDialog page={page} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'rename' && <RenameArtifactDialog page={page} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'app-icon' && <AppIconDialog page={page} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'delete' && (
-        <Dialog
-          title={t('Delete {title}?', { title: page.title })}
-          confirmLabel={t('Delete artifact')}
-          danger
-          onCancel={() => setDialog(null)}
-          onConfirm={() =>
-            void invoke('artifacts.delete', artifactId)
-              .then(onBack)
-              .catch((e) => notifyError(message(e)))
-          }
-        >
-          <p>{t('Its records, photos, runs and share links are deleted too. Threads keep their cards.')}</p>
-        </Dialog>
+        <DeleteArtifactDialog page={page} onClose={() => setDialog(null)} onDeleted={onBack} />
       )}
       {dialog?.kind === 'project' && (
         <MakeProjectDialog page={page} onClose={() => setDialog(null)} onExported={setStatus} />
@@ -915,37 +830,6 @@ function VersionsDialog({
             </div>
           </div>
         ))}
-      </div>
-    </Dialog>
-  )
-}
-
-function RenameDialog({ page, onClose }: { page: ArtifactInfo; onClose(): void }) {
-  useLanguage()
-  const { invoke } = useHost()
-  const [title, setTitle] = useState(page.title)
-  const [icon, setIcon] = useState(page.icon)
-  return (
-    <Dialog
-      title={t('Rename artifact')}
-      confirmLabel={t('Save')}
-      confirmDisabled={!title.trim()}
-      onCancel={onClose}
-      onConfirm={() =>
-        void invoke('artifacts.update', page.id, { title, icon })
-          .then(onClose)
-          .catch((e) => notifyError(message(e)))
-      }
-    >
-      <div className="flex items-center gap-2">
-        <EmojiPicker value={icon || null} fallback={null} label={t('Icon')} max={16} onChange={setIcon} />
-        <Input
-          aria-label={t('Title')}
-          value={title}
-          maxLength={160}
-          autoFocus
-          onChange={(e) => setTitle(e.target.value)}
-        />
       </div>
     </Dialog>
   )

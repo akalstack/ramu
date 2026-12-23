@@ -2,14 +2,7 @@ import { useState } from 'react'
 import { API_KEY_ISSUERS, MAX_API_KEY_LENGTH, PROVIDER_KEY_VARIABLES } from '@ramu/shared/providers/apiKeys'
 import { providerName } from '@ramu/shared/providers/providers'
 import type { AgentProvider } from '@ramu/shared/types'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/dialog'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
 import { RowButton } from '@/components/row-button'

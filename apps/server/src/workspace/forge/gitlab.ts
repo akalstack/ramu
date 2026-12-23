@@ -1864,12 +1864,13 @@ export async function mergeQueueRemoval(cwd: string, url: string): Promise<Merge
 }
 
 /** Commits `head` has that `base` does not, from GitLab's comparison. */
-export async function commitsBetween(cwd: string, _url: string, base: string, head: string): Promise<number> {
-  const compared = await projectApi<{ commits?: unknown[] } | null>(
-    await access(cwd),
-    `/repository/compare?from=${encode(base)}&to=${encode(head)}`,
-  )
-  return compared?.commits?.length ?? 0
+export async function commitsBetween(cwd: string, _url: string, base: string, head: string): Promise<number | null> {
+  const a = await access(cwd)
+  const gained = async (from: string, to: string) =>
+    (await projectApi<{ commits?: unknown[] } | null>(a, `/repository/compare?from=${encode(from)}&to=${encode(to)}`))
+      ?.commits?.length ?? 0
+  const [added, dropped] = await Promise.all([gained(base, head), gained(head, base)])
+  return dropped ? null : added
 }
 
 /** The latest history of `url`, oldest first, from its notes: comments, approvals, review requests, pushes, states. */

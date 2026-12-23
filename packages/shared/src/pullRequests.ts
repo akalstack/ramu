@@ -837,6 +837,26 @@ export function headMoved(loaded: string | undefined, latest: string | undefined
   return !!loaded && !!latest && loaded !== latest
 }
 
+/** The list with `url`'s row at `head`, as a newer read of its files found it; the same list when it already is. */
+export function withPullRequestHead<L extends { pullRequests: PullRequestSummary[] }>(
+  list: L,
+  url: string,
+  head: string,
+): L {
+  const stale = (pr: PullRequestSummary) => pr.url === url && pr.headCommit !== head
+  if (!list.pullRequests.some(stale)) return list
+  return { ...list, pullRequests: list.pullRequests.map((pr) => (stale(pr) ? { ...pr, headCommit: head } : pr)) }
+}
+
+/**
+ * What the offer to load a moved pull request says, as an English copy key and its values. Without a count (rewritten
+ * history, or a service that cannot say) it still explains itself.
+ */
+export function newCommitsText(count: number | null): [string, Record<string, string>] {
+  if (count === 1) return ['1 new commit', {}]
+  return count ? ['{0} new commits', { '0': String(count) }] : ['Changed since you opened it', {}]
+}
+
 /** Whether the service keeps the account's viewed ticks for these files (GitHub), so Ramu sets and reads them there. */
 export const viewedOnService = (files: readonly Pick<PullRequestFile, 'viewed'>[]): boolean =>
   files.length > 0 && files.every((file) => typeof file.viewed === 'boolean')

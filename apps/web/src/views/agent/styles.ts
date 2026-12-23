@@ -17,8 +17,8 @@ export const WORKING_CLASS =
 export const CARET_CLASS =
   "caret [&.open]:[transform:rotate(90deg)] [:is(.tool-group,_.tool)_>_[data-slot='collapsible-trigger']:is(:hover,_:focus-visible)_&]:opacity-100 [:is(.tool-group,_.tool)[data-open]_>_[data-slot='collapsible-trigger']_>_&]:opacity-100 [:is(.tool-group,_.tool)[data-open]_>_[data-slot='collapsible-trigger']_>_&]:[transform:rotate(90deg)] text-muted-foreground flex-none [transition:opacity_0.15s_var(--ease),_transform_0.15s_var(--ease)] motion-reduce:transition-none"
 
-/** Leading icon of a tool row. */
-export const TOOL_ICON_CLASS = 'tool-icon flex-none text-muted-foreground'
+/** Leading icon of a tool row, 14px in the 16px column every transcript row's mark is centred in. */
+export const TOOL_ICON_CLASS = 'tool-icon mx-px flex-none text-muted-foreground'
 /** A failed call differs only by this faint tint on its mark; its words and output read like any other's. */
 export const TOOL_FAILED_ICON_CLASS = `${TOOL_ICON_CLASS} text-bad/60`
 

@@ -28,6 +28,7 @@ async function open(params) {
       useState: (initial) => [typeof initial === 'function' ? initial() : initial, () => {}],
     },
     'react/jsx-runtime': require('react/jsx-runtime'),
+    '../../../components/Keyboard': { useKeyboardHeight: () => ({ height: 0 }) },
     'expo-router': { useLocalSearchParams: () => params, useRouter: () => ({}) },
     'react-native': { Alert: { alert() {} }, Platform: { OS: 'ios' }, View: 'View' },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 0 }) },

@@ -95,6 +95,7 @@ import * as phoneScale from '../src/theme/scale.ts'
 import * as hostSubscription from '../src/runtime/hostSubscription.ts'
 // Done threads read the shared lifecycle rules, whose imports Node cannot resolve alone.
 const threadGroups = appModule('runtime/threadGroups')
+const transcriptFolds = appModule('runtime/openFolds')
 
 const require = createRequire(import.meta.url)
 const palette = new Proxy({}, { get: (_, key) => String(key) })
@@ -140,6 +141,16 @@ const storeHooks = (mock) => {
       }
     : mock
 }
+
+/** The test's React for a row's open state; a context it stands in for with something else holds no such state. */
+const openRowsReact = (react) => ({
+  ...require('react'),
+  ...react,
+  useContext: (context) => {
+    const value = react.useContext?.(context)
+    return value instanceof openFolds.OpenMemory ? value : typeof value === 'string' ? value : null
+  },
+})
 
 /** The shared rules a skill's helper settings and `@` suggestions read, used as they are. */
 const helperModules = {
@@ -192,7 +203,15 @@ function load(file, os, given = {}, globals = {}) {
     closeSurfaces() {},
   }
   const mocks = {
+    // Rows here are in no list to measure them.
+    './useRowResize': { useRowResize() {} },
     '../runtime/scrollSurface': scrollSurface,
+    // What a closing sheet keeps is drawn by React in test/sheetSlot.test.mjs.
+    './SheetSlot': {
+      KEEP_CLOSED_SHEET_MS: 700,
+      SheetSlot: ({ children }) => children,
+      useSheetContent: (props) => props,
+    },
     '../runtime/presentation': presentation,
     '../../../runtime/presentation': presentation,
     '../../../../runtime/presentation': presentation,
@@ -217,10 +236,17 @@ function load(file, os, given = {}, globals = {}) {
     '@ramu/shared/chat/turnHeadline': turnHeadline,
     // A thread with no aside yet; the hook itself reads the host, which these screens' tests stand in for.
     '../../../runtime/useThreadAsides': { useThreadAsides: () => ({ asides: [], load: async () => [] }) },
+    // These screens' tests look at what is drawn; test/sideSendScroll.test.mjs covers where a send takes the list.
+    '../../../components/sendScroll': {
+      FOLLOW_END_THRESHOLD: 0.02,
+      useSendScroll: () => ({ freeze: { value: false }, toEnd() {} }),
+    },
     '../runtime/threadGroups': threadGroups,
     '../runtime/threadSort': appModule('runtime/threadSort'),
     '../runtime/rowGoal': appModule('runtime/rowGoal'),
-    '../runtime/openFolds': appModule('runtime/openFolds'),
+    '../runtime/openFolds': transcriptFolds,
+    '../../../runtime/openFolds': transcriptFolds,
+    './openFolds': transcriptFolds,
     '../runtime/chipRow': appModule('runtime/chipRow'),
     '../runtime/threadProjects': appModule('runtime/threadProjects'),
     '../runtime/motionPhysics': appModule('runtime/motionPhysics'),
@@ -328,7 +354,7 @@ function load(file, os, given = {}, globals = {}) {
       if (id in mocks) return mocks[id]
       // Loaded with the same React as the component, so a row's open state lives where the test keeps its states.
       if (id === './openRows')
-        return load('components/openRows.ts', os, overrides.react ? { react: overrides.react } : {})
+        return load('components/openRows.ts', os, overrides.react ? { react: openRowsReact(overrides.react) } : {})
       if (id.endsWith('/hostSubscription')) return hostSubscription
       // Re-reading on a host's events has its own tests (hostChanges.test.mjs).
       if (id.endsWith('/useHostChanges')) return { useHostChanges() {} }
@@ -2274,9 +2300,34 @@ test('a new-thread form keeps its chosen host when the global selection changes'
   assert.equal(submitted.branchNaming.prompt, 'Run tests')
 })
 
+test('what a row or a tab opened stays open when it is drawn anew, apart for each thing it shows', () => {
+  const draw = (name) => {
+    const hooks = hookHarness()
+    const { useKeptState } = kept
+    keptReact.useState = hooks.react.useState
+    return (press) => {
+      const [open, setOpen] = hooks.render(() => useKeptState(name, false))
+      if (press) setOpen((value) => !value)
+      return open
+    }
+  }
+  const keptReact = {}
+  const kept = load('runtime/keptState.ts', 'ios', { react: { useState: (...args) => keptReact.useState(...args) } })
+  const first = draw('one')
+  assert.equal(first(true), false)
+  assert.equal(first(), true)
+  assert.equal(draw('two')(), false)
+  assert.equal(draw('one')(), true)
+})
+
 test('the find bar sits at the top of the transcript it searches, not a header height below it', async () => {
   const { ChatFindBar } = load('components/ChatFindBar.tsx', 'ios', {
-    react: { useState: (value) => [value, () => {}], useEffect: () => {}, useMemo: (make) => make() },
+    react: {
+      useState: (value) => [value, () => {}],
+      useEffect: () => {},
+      useMemo: (make) => make(),
+      useRef: (current) => ({ current }),
+    },
     '../runtime/chatFind': { findInRows: () => [] },
     './Glass': { Glass: 'Glass' },
   })
@@ -8798,7 +8849,7 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
   const newer = async (_host, method) =>
     method === 'artifacts.list' ? [page('1'), page('2', 'other'), page('3')] : { connectors: ['Linear'], skills: [] }
   const draw = async (chat, invoke, { changes = null, led = { open: [], done: [] } } = {}) => {
-    const store = { drafts: {}, projects: [], isOnline: () => true, invoke }
+    const store = { drafts: {}, projects: [], isOnline: () => true, subscribe: () => () => {}, invoke }
     const { ThreadSummaryGroups, StartedThreadsGroup } = load('components/ThreadSummaryGroups.tsx', 'ios', {
       './SheetOptions': { SheetGroup: 'SheetGroup', FoldingGroup: 'FoldingGroup', SheetOption: 'SheetOption' },
       '../runtime/store': { useStore: () => store },
@@ -8965,7 +9016,7 @@ test('several agents in the transcript start as one closed line, and a finished 
   const store = { language: 'en', isOnline: () => true, computers: [{ id: 'a', status: 'online', access: 'owner' }] }
   const { Helpers } = load('components/Helpers.tsx', 'ios', {
     react: { ...card.react, createContext: require('react').createContext, useContext: () => null },
-    './TranscriptRow': { TranscriptRow: 'TranscriptRow' },
+    './TranscriptRow': { TranscriptRow: 'TranscriptRow', useFirstLine: () => ({ words: 20, beside: 20 }) },
     './ui': { Card: 'Card', Divider: 'Divider', T: 'T', tap() {}, iconRowDivider: () => ({}) },
     '../runtime/store': { useStore: () => store },
   })
@@ -9032,6 +9083,15 @@ test('a transcript row opens in place, keeps that choice when the list reuses it
   assert.equal(open(draw({ memoryKey: 'row-one' })), true)
   assert.equal(open(draw({ memoryKey: 'row-two' })), false)
   assert.equal(open(draw({ memoryKey: 'row-one' })), true)
+  // Pressed, the fill covers the row's line and buttons with its title, and opened it does not.
+  const block = (tree) =>
+    nodes(tree).find((node) => node.props?.style?.borderRadius && node.props.style.marginHorizontal)
+  row(draw({ memoryKey: 'row-three', actions: 'Open' })).props.onPressIn()
+  const held = block(draw({ memoryKey: 'row-three', actions: 'Open' }))
+  assert.ok(held.props.style.backgroundColor)
+  assert.ok(nodes(held).some((node) => node.props?.children === 'The disk is full.'))
+  row(draw({ memoryKey: 'row-three' })).props.onPressOut()
+  assert.equal(block(draw({ memoryKey: 'row-three' })).props.style.backgroundColor, undefined)
   // Only what waits on the person has a surface.
   assert.equal(draw({}).props.style, undefined)
   assert.ok(draw({ asks: true }).props.style.backgroundColor)
@@ -9043,19 +9103,58 @@ test('a transcript row opens in place, keeps that choice when the list reuses it
   assert.equal(row(plain).props.accessibilityState, undefined)
   // A rare action is reached by holding the row or from a screen reader's actions, and never drawn on it.
   assert.equal(row(plain).props.accessibilityActions, undefined)
-  let held = 0
-  const quiet = draw({ hold: { label: "Don't report back", run: () => held++ } })
+  let holds = 0
+  const quiet = draw({ hold: { label: "Don't report back", run: () => holds++ } })
   assert.ok(!nodes(quiet).some((node) => node.props?.children === "Don't report back"))
   assert.equal(row(quiet).props.accessibilityActions[0].label, "Don't report back")
   row(quiet).props.onLongPress()
   row(quiet).props.onAccessibilityAction({ nativeEvent: { actionName: 'hold' } })
-  assert.equal(held, 2)
+  assert.equal(holds, 2)
+  hooks.dispose()
+})
+
+test('every kind of transcript row keeps one column of marks and words, inside one evenly padded fill', () => {
+  const hooks = hookHarness()
+  const { TranscriptRow } = load('components/TranscriptRow.tsx', 'ios', {
+    react: { ...require('react'), ...hooks.react, useContext: () => new openFolds.OpenMemory() },
+    './Motion': { Collapse: 'Collapse', Disclosure: 'Disclosure' },
+    './ui': { T: 'T', tap() {}, paletteTone: (tone) => tone },
+  })
+  const draw = (props) => hooks.render(() => TranscriptRow({ label: 'Row', title: 'Tidy up', ...props }))
+  const layout = (tree) => {
+    const all = nodes(tree)
+    const fill = all.find((node) => node.props?.style?.borderRadius && node.props.style.marginHorizontal).props.style
+    const button = all.find((node) => node.props?.accessibilityLabel?.startsWith('Row')).props.style
+    const title = all.find((node) => node.type === 'T' && [node.props.children].flat().includes('Tidy up')).props.style
+    return { fill, button, title }
+  }
+  const press = { onPress() {} }
+  const kinds = {
+    done: { ...press, lead: 'Marked done', actions: 'Undo' },
+    started: { ...press, lead: 'Started', state: { text: 'Working', tone: 'accent' }, actions: 'Open' },
+    message: { line: { text: 'Hello', tone: 'muted', preview: true }, at: 1, actions: 'Open', children: 'all of it' },
+    waiting: { line: { text: 'Hello', tone: 'muted' }, status: 'Sends when it starts', actions: 'Open' },
+    agents: { note: '2 active', children: 'the agents' },
+  }
+  for (const [kind, props] of Object.entries(kinds)) {
+    const { fill, button, title } = layout(draw(props))
+    // The fill reaches past the mark by its own padding, so the mark stays on the transcript's edge, pressed or not.
+    assert.equal(fill.marginHorizontal, -fill.paddingHorizontal, kind)
+    assert.ok(fill.paddingHorizontal > 0, kind)
+    // A row of one line is as tall as a finger needs; one of more lines has the same room on every side.
+    if (kind === 'done') assert.equal(2 * button.paddingTop + title.lineHeight, 44)
+    else assert.equal(button.paddingTop, fill.paddingHorizontal, kind)
+  }
+  // Opening a row leaves its first line where it was.
+  for (const props of [{ children: 'more' }, kinds.message])
+    assert.equal(layout(draw({ ...props, startsOpen: true })).button.paddingTop, layout(draw(props)).button.paddingTop)
   hooks.dispose()
 })
 
 test("a started thread's row keeps Don't report back and Unfollow behind a hold, asked first, and drops them once it finished", () => {
   const real = {}
   for (const path of [
+    'chat/eventMarks',
     'chat/threadCard',
     'chat/reportPlaces',
     'chat/threadLifecycle',
@@ -9103,7 +9202,7 @@ test("a started thread's row keeps Don't report back and Unfollow behind a hold,
       '../runtime/store': { useStore: () => store, useLatestStore: () => () => store },
       '../runtime/accountNames': { useAccountLabel: () => () => '' },
       './ui': { T: 'T', tap() {} },
-      './ThreadPlaceLine': { ThreadPlaceLine: 'ThreadPlaceLine', useThreadPlace: () => ({}) },
+      './ThreadPlaceLine': { ThreadPlaceLine: 'ThreadPlaceLine', useThreadPlace: () => ({ place: {} }) },
       './TranscriptRow': {
         cardTone: (tone) => tone,
         RowAction: 'RowAction',
@@ -9112,8 +9211,8 @@ test("a started thread's row keeps Don't report back and Unfollow behind a hold,
       },
     })
     const chat = { id: 'host/starter', computerId: 'host', taskId: 'starter', items: [] }
-    const item = { kind: 'threads', id: 'i', threads: [{ taskId: 't1', title: 'Tidy up' }] }
-    const [element] = hooks.render(() => StartedThreadsCard({ item, chat }))
+    const items = [{ kind: 'threads', id: 'i', threads: [{ taskId: 't1', title: 'Tidy up' }] }]
+    const [element] = hooks.render(() => StartedThreadsCard({ items, chat }))
     const row = find(
       hooks.render(() => element.type(element.props)),
       'TranscriptRow',
@@ -9246,16 +9345,20 @@ test('a proposed setting shows what Apply would change, and folds to one row wit
 
 test('a message from another thread is one row that opens only when its line cannot hold it', () => {
   const { IncomingMessage } = load('components/IncomingMessage.tsx', 'ios', {
+    '@ramu/shared/chat/eventMarks': realSharedModule('chat/eventMarks'),
     './TranscriptRow': {
       ...load('components/TranscriptRow.tsx', 'ios'),
       TranscriptRow: 'TranscriptRow',
       RowAction: 'RowAction',
     },
   })
-  const row = (text) => IncomingMessage({ label: 'Tidy the settings', text, at: 1 })
+  const row = (text) => IncomingMessage({ label: 'Message from Plan', lead: 'Message from', name: 'Plan', text, at: 1 })
   const short = row('Rebased on main.')
   assert.equal(short.props.line.text, 'Rebased on main.')
   assert.equal(short.props.children, null)
+  // What it is comes before who sent it, and its line does not say who again.
+  assert.deepEqual([short.props.lead, short.props.title], ['Message from', 'Plan'])
+  assert.equal(row('From "Plan" (thread 1a2b3c4d): start now').props.line.text, 'start now')
   const long = row('The build is red.\n\nPlease look before the release.')
   assert.equal(long.props.line.text, 'The build is red.')
   // The opened row says all of it, so its first line gives way.
@@ -14387,7 +14490,7 @@ test('side questions use the thread dock and keep their end above it and the key
   assert.equal(list.props.keyboardOffset, 26)
   // It opens at the latest answer, and a new one keeps the end in view only while the reader is there.
   assert.equal(list.props.initialScrollAtEnd, true)
-  assert.equal(list.props.maintainScrollAtEndThreshold, 0)
+  assert.equal(list.props.maintainScrollAtEndThreshold, 0.02)
   assert.equal(list.props.maintainScrollAtEnd.on.dataChange, true)
   keyboardHeight = 300
   tree = render()
@@ -15600,6 +15703,8 @@ test('artifact settings on the phone revoke a share link and close a page opened
     react: hooks.react,
     '@ramu/shared/artifacts': sharedArtifacts,
     '../runtime/store': { useStore: () => store },
+    './artifactCommands': { useArtifactCommands: () => ({ share() {}, remove() {} }) },
+    './interactiveShare': { shareFile() {} },
     '../runtime/toast': { showToast() {} },
     './ui': new Proxy({ tap() {} }, { get: (target, key) => (key in target ? target[key] : String(key)) }),
   })
@@ -16640,6 +16745,8 @@ test('phone pull request screen exposes a one-tap Finish review shortcut from Ov
       freeFolderName: (n) => n,
     },
     '../../../runtime/pullRequestReviewDraft': draftRuntime,
+    '../../../runtime/pullRequestFilesRead': await import('../src/runtime/pullRequestFilesRead.ts'),
+    '@ramu/shared/review/carryComments': sharedModule('review/carryComments'),
     '../../../runtime/pullRequestHosts': { pullRequestHostChoices: () => [] },
     '../../../runtime/pullRequestCopy': {
       pullRequestCopy: {

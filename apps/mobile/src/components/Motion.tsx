@@ -39,6 +39,7 @@ import { EXIT_MS, motionMs, pulseLevel } from '../runtime/motionPhysics'
 import { ChevronDown, ChevronRight } from '../icons'
 import { useScreenCovered } from './screenCovered'
 import { T } from './ui'
+import { useRowResize } from './useRowResize'
 
 // The system "Reduce Motion" setting, read once at start and kept current. The startup screen waits for the first
 // read, so a screen that decides on mount (an entrance, the mark drawing itself) already sees the real value.
@@ -331,6 +332,7 @@ export function Collapse({ open, children }: { open: boolean; children: ReactNod
   // A layout effect, because the panel's size can arrive before the effect below has run.
   const opening = useRef(false)
   const shown = useRef(open)
+  useRowResize(open)
   useLayoutEffect(() => {
     opening.current = open && !shown.current
     shown.current = open

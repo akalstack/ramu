@@ -1,13 +1,12 @@
+import { HostPicker } from '@/components/host-picker'
 import { LoadingLine } from '@/components/loading-line'
 import { toolPageOf } from '../connectors/openToolSettings'
 import { SETTINGS_MENU, SETTINGS_MENU_GROUPS, type SettingsMenuId } from '@ramu/shared/settingsMenu'
 import { cn } from 'cn'
 import { SettingsScopeContext, isCurrentEnvironmentSection } from './SettingsScope'
-import { Menu } from '../Menu'
-import { ChevronDown } from '@/icons'
 import { SettingsAccountRow } from './AccountProfile'
 import { formatLocale, t, useLanguage } from '../i18n'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogTitle } from '@/components/dialog'
 import { Button } from '@/components/desktop-button'
 import { Row } from '@/components/list-row'
 import { RowButton } from '@/components/row-button'
@@ -118,6 +117,7 @@ function ResultIcon({ result }: { result: SettingsSearchResult }) {
 }
 
 export function SettingsPage({
+  open: shown = true,
   section,
   target,
   onSection,
@@ -131,6 +131,7 @@ export function SettingsPage({
   onHost,
   onPageHost,
 }: {
+  open?: boolean
   /** Picks the host Settings edits, from the line under the title. */
   onHost?: (host: string) => void
   /** Sets an every-host page to one host, or back to every host (undefined), from the line under the title. */
@@ -164,14 +165,11 @@ export function SettingsPage({
     setQuery('')
     showArchivedThreads()
   }
-  // The Archived page opens in place of Settings, from its search or the Threads page's row alike. Unsaved
-  // changes keep Settings open beneath it rather than discarding them.
-  const latest = useRef({ changes, onClose })
-  latest.current = { changes, onClose }
+  // The Archived page opens in place of Settings, from its search or the Threads page's row alike.
+  const latest = useRef(onClose)
+  latest.current = onClose
   useEffect(() => {
-    const leave = () => {
-      if (!latest.current.changes) latest.current.onClose()
-    }
+    const leave = () => latest.current()
     window.addEventListener(ARCHIVED_THREADS_EVENT, leave)
     return () => window.removeEventListener(ARCHIVED_THREADS_EVENT, leave)
   }, [])
@@ -286,12 +284,18 @@ export function SettingsPage({
     hits.length ? [...text].map((char, i) => (hits.includes(i) ? <mark key={i}>{char}</mark> : char)) : text
   return (
     <Dialog
-      open
-      disablePointerDismissal
+      open={shown}
       onOpenChange={(open, details) => {
         if (open) return
-        if (busy) details.cancel()
-        else onClose()
+        // A press on a notification, such as Undo for the last change, is not a press outside Settings.
+        const { target } = details.event
+        if (
+          details.reason === 'outside-press' &&
+          target instanceof Element &&
+          target.closest('[data-slot="toast-viewport"]')
+        )
+          return details.cancel()
+        onClose()
       }}
     >
       <DialogContent
@@ -307,7 +311,7 @@ export function SettingsPage({
             {t('Settings')}
           </DialogTitle>
           <SearchInput
-            className="settings-search h-[30px]! w-[300px] min-w-[160px] flex-initial"
+            className="settings-search h-7! w-[300px] min-w-[160px] flex-initial"
             aria-label={t('Find settings')}
             placeholder={t('Search settings')}
             value={query}
@@ -328,7 +332,6 @@ export function SettingsPage({
             size="icon-sm"
             className="flex-none justify-center"
             aria-label={t('Close settings')}
-            disabled={busy}
             onClick={onClose}
           >
             <X size={16} />
@@ -407,31 +410,14 @@ export function SettingsPage({
               >
                 <span aria-hidden="true" className={cn('size-1.5 flex-none rounded-full', statusTone)} />
                 {choosingHost && (
-                  <span className={cn('min-w-0', !statusText && 'grow')}>
-                    <Menu
+                  <span className={cn('-my-1 flex min-w-0', !statusText && 'grow')}>
+                    <HostPicker
                       label={t('Host these settings apply to')}
                       disabled={busy || changes > 0}
-                      className="-my-1 inline-flex h-6 max-w-64 min-w-0 items-center gap-1 rounded-(--radius-s) border-transparent bg-transparent px-1.5 text-caption font-medium text-foreground hover:bg-hover aria-expanded:bg-hover"
-                      icon={
-                        <>
-                          <span className="min-w-0 truncate">{scope.single ? targetName : t('Every host')}</span>
-                          <ChevronDown size={12} className="flex-none text-muted-foreground" />
-                        </>
-                      }
-                      items={[
-                        {
-                          key: '',
-                          label: t('Every host'),
-                          selected: !scope.single,
-                          onSelect: () => onPageHost?.(undefined),
-                        },
-                        ...scope.available.map((computer) => ({
-                          key: computer.id,
-                          label: computer.name,
-                          selected: scope.single && computer.id === scope.target,
-                          onSelect: () => onPageHost?.(computer.id),
-                        })),
-                      ]}
+                      every={t('Every host')}
+                      value={scope.single ? scope.target : ''}
+                      hosts={scope.available}
+                      onChange={(id) => onPageHost?.(id || undefined)}
                     />
                   </span>
                 )}
@@ -447,23 +433,13 @@ export function SettingsPage({
                   </Button>
                 )}
                 {picking && !scope.loading && (
-                  <span className="min-w-0 grow">
-                    <Menu
+                  <span className="-my-1 flex min-w-0 grow">
+                    <HostPicker
                       label={t('Host these settings apply to')}
                       disabled={busy || changes > 0}
-                      className="-my-1 inline-flex h-6 max-w-64 min-w-0 items-center gap-1 rounded-(--radius-s) border-transparent bg-transparent px-1.5 text-caption font-medium text-foreground hover:bg-hover aria-expanded:bg-hover"
-                      icon={
-                        <>
-                          <span className="min-w-0 truncate">{targetName}</span>
-                          <ChevronDown size={12} className="flex-none text-muted-foreground" />
-                        </>
-                      }
-                      items={scope.connectedHosts.map((computer) => ({
-                        key: computer.id,
-                        label: computer.name,
-                        selected: computer.id === scope.target,
-                        onSelect: () => onHost?.(computer.id),
-                      }))}
+                      value={scope.target}
+                      hosts={scope.connectedHosts}
+                      onChange={(id) => onHost?.(id)}
                     />
                   </span>
                 )}

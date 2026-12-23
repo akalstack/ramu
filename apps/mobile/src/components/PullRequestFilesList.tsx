@@ -38,6 +38,8 @@ function FilePatch({
   const lines = useMemo(() => (file.patch ? patchDiffLines(patchRows(file.patch)) : []), [file.patch])
   // A long-pressed line starts a block of lines; the next line tapped ends it, as dragging does on the desktop.
   const [anchor, setAnchor] = useState<number | null>(null)
+  // A block begun on an older diff does not end on a newer one, whose lines may have moved.
+  useEffect(() => setAnchor(null), [file.patch])
   if (!file.patch)
     return (
       <T size={font.caption} tone="text2" style={{ padding: space.m }}>
@@ -120,7 +122,7 @@ function FilePatch({
                       <T size={font.caption} weight="600">
                         {comment.author ?? say('Someone')}
                       </T>
-                      <PullRequestMarkdown text={comment.body} />
+                      <PullRequestMarkdown name={comment.id} text={comment.body} />
                     </View>
                   ))}
                 </View>
@@ -229,7 +231,8 @@ export function PullRequestFilesList({
     const found = new Map<string, number>()
     for (const thread of threads)
       if (thread.path && !thread.outdated && thread.line) found.set(thread.path, (found.get(thread.path) ?? 0) + 1)
-    for (const comment of pending) found.set(comment.path, (found.get(comment.path) ?? 0) + 1)
+    for (const comment of pending)
+      if (comment.unplaced === undefined) found.set(comment.path, (found.get(comment.path) ?? 0) + 1)
     return found
   }, [threads, pending])
   const listed: ReviewFile[] = files.map((file) => ({
@@ -290,7 +293,7 @@ export function PullRequestFilesList({
           key={file.path}
           file={file}
           threads={threads.filter((thread) => thread.path === file.path && !thread.outdated && thread.line)}
-          pending={pending.filter((comment) => comment.path === file.path)}
+          pending={pending.filter((comment) => comment.path === file.path && comment.unplaced === undefined)}
           onComment={onComment ? (line, startLine) => onComment(file.path, line, startLine) : undefined}
           onEditPending={onEditPending}
           wrap={wrap}

@@ -4625,7 +4625,7 @@ describe('orchestrating threads', () => {
   it('finds a thread by a short id, its title or its session, and names the related ones for an id that matches none', async () => {
     const child = await startOne()
     const byPrefix = await tools('caller').call('thread_message', { threadId: child.slice(0, 8), text: 'hi' })
-    expect(byPrefix).toMatchObject({ sent: true, threadId: child })
+    expect(byPrefix).toMatchObject({ sent: true, threadId: child, title: ws.getTask(child).title })
     const byTitle = await tools('caller').call('thread_status', { threadId: 'Write the migration', brief: true })
     expect(byTitle[0]).toMatchObject({ threadId: child })
     expect(await tools('caller').call('thread_status', { threadId: 'started-1', brief: true })).toMatchObject([

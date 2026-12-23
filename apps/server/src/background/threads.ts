@@ -2644,6 +2644,8 @@ With continue (the default), a thread with no project moves into this project wh
           return {
             sent: true,
             threadId,
+            // Names the thread on the sender's row, as thread_done does.
+            title: this.workspace.getTask(threadId).title,
             mode,
             delivery,
             state: this.agents.get(target.id).state,

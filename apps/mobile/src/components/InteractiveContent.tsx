@@ -26,8 +26,10 @@ import { contentStorage } from '../storage'
 import { useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { Button, Card, IconButton, Row, Sheet, T } from './ui'
+import { useRememberedOpen } from './openRows'
 import InteractiveFrame from './InteractiveFrame'
 import { afterDismissals } from '../runtime/presentation'
+import { useRowResize } from './useRowResize'
 /** An action in the content menu, drawn as a settings row. */
 function ContentAction({ title, disabled, onPress }: Parameters<typeof Button>[0]) {
   return (
@@ -628,8 +630,9 @@ export function InteractiveOlderVersion({
   const { invoke, language } = store
   const { c } = useTheme()
   const t = (text: string) => translate(store.language, text)
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useRememberedOpen(`version:${reference.id}:${reference.version}`)
   const [preview, setPreview] = useState<string | null>(null)
+  useRowResize(`${open}:${!!preview}`)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   useEffect(() => {

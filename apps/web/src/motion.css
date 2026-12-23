@@ -50,38 +50,38 @@
   }
 }
 
-/* Menus, pickers and popovers grow out of their trigger (Base UI sets --transform-origin on the trigger's side) and
-   dialogs out of the centre. Transitions rather than keyframes, so closing one mid-open turns it around from where it
+/* Menus, pickers and popovers grow out of their trigger (Base UI sets --transform-origin on the trigger's side).
+   Transitions rather than keyframes, so closing one mid-open turns it around from where it
    is instead of jumping to fully open first; Base UI waits for them before it unmounts. Exits are quicker than
-   entrances, so a surface gets out of the way. `scale` is its own property, so a dialog's centring translate stays. */
+   entrances, so a surface gets out of the way. */
 :is(
   [data-slot='dropdown-menu-content'],
   [data-slot='dropdown-menu-sub-content'],
   [data-slot='select-content'],
   [data-slot='popover-content'],
-  [data-slot='hover-card-content'],
-  [data-slot='dialog-content'],
-  [data-slot='alert-dialog-content']
+  [data-slot='hover-card-content']
 ) {
   animation: none;
   transition:
     opacity var(--enter-duration) var(--ease),
     scale var(--spring-duration) var(--spring);
 }
-:is([data-slot='dialog-overlay'], [data-slot='alert-dialog-overlay']) {
+/* lib/dialogMotion.ts opens and closes dialogs, whichever way they are taken away. */
+:is(
+  [data-slot='dialog-content'],
+  [data-slot='alert-dialog-content'],
+  [data-slot='dialog-overlay'],
+  [data-slot='alert-dialog-overlay']
+) {
   animation: none;
-  transition: opacity var(--enter-duration) var(--ease);
+  transition: none;
 }
 :is(
   [data-slot='dropdown-menu-content'],
   [data-slot='dropdown-menu-sub-content'],
   [data-slot='select-content'],
   [data-slot='popover-content'],
-  [data-slot='hover-card-content'],
-  [data-slot='dialog-content'],
-  [data-slot='alert-dialog-content'],
-  [data-slot='dialog-overlay'],
-  [data-slot='alert-dialog-overlay']
+  [data-slot='hover-card-content']
 ):is([data-starting-style], [data-ending-style]) {
   opacity: 0;
 }
@@ -94,9 +94,6 @@
 ):is([data-starting-style], [data-ending-style]) {
   scale: 0.96;
 }
-:is([data-slot='dialog-content'], [data-slot='alert-dialog-content']):is([data-starting-style], [data-ending-style]) {
-  scale: 0.97;
-}
 /* A select laid over its trigger keeps the chosen row on the trigger: it only fades. */
 [data-slot='select-content'][data-align-trigger='true'] {
   scale: none !important;
@@ -106,11 +103,7 @@
   [data-slot='dropdown-menu-sub-content'],
   [data-slot='select-content'],
   [data-slot='popover-content'],
-  [data-slot='hover-card-content'],
-  [data-slot='dialog-content'],
-  [data-slot='alert-dialog-content'],
-  [data-slot='dialog-overlay'],
-  [data-slot='alert-dialog-overlay']
+  [data-slot='hover-card-content']
 )[data-ending-style] {
   transition-duration: var(--exit-duration);
   /* A click on the page while it leaves goes through. */
@@ -178,8 +171,8 @@
   }
 }
 
-/* Nothing the keyboard opens or closes animates (lib/keyboardIntent.ts): the palette, menus, pickers and dialogs
-   appear and go at once. A pointer press puts their motion back. */
+/* Nothing the keyboard opens or closes animates (lib/keyboardIntent.ts): the palette, menus and pickers appear
+   and go at once, as dialogs do (lib/dialogMotion.ts). A pointer press puts their motion back. */
 :root[data-keyboard-action]
   :is(
     .palette,
@@ -187,10 +180,6 @@
     .composer-suggestions,
     [data-appear],
     [data-unfolded],
-    [data-slot='dialog-overlay'],
-    [data-slot='dialog-content'],
-    [data-slot='alert-dialog-overlay'],
-    [data-slot='alert-dialog-content'],
     [data-slot='dropdown-menu-content'],
     [data-slot='dropdown-menu-sub-content'],
     [data-slot='select-content'],

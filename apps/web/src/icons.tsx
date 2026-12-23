@@ -230,7 +230,6 @@ import {
   Sparkle as BaseSparkle,
   Sparkles as BaseSparkles,
   Square as BaseSquare,
-  SquareArrowOutUpRight as BaseSquareArrowOutUpRight,
   SquareChevronRight as BaseSquareChevronRight,
   SquareCode as BaseSquareCode,
   SquarePen as BaseSquarePen,
@@ -500,7 +499,6 @@ export const SmilePlus = themed('SmilePlus', BaseSmilePlus)
 export const Sparkle = themed('Sparkle', BaseSparkle)
 export const Sparkles = themed('Sparkles', BaseSparkles)
 export const Square = themed('Square', BaseSquare)
-export const SquareArrowOutUpRight = themed('SquareArrowOutUpRight', BaseSquareArrowOutUpRight)
 export const SquareChevronRight = themed('SquareChevronRight', BaseSquareChevronRight)
 export const SquareCode = themed('SquareCode', BaseSquareCode)
 export const SquarePen = themed('SquarePen', BaseSquarePen)

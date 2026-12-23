@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { Dialog, DialogContent } from '@/components/dialog'
 import { t, useLanguage } from '../i18n'
 import { ListColumnProvider } from '../navigation/SectionLayout'
 import { UsageSection } from './UsageSection'

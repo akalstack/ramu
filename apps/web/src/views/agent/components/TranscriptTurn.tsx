@@ -1,5 +1,7 @@
 import { t as translate, useLanguage, currentLanguage, formatLocale } from '../../../i18n'
 import { type ChatBlock as Block } from '@ramu/shared/chat/chatFolding'
+import { foldEventRuns, type EventFamily, type EventRun } from '@ramu/shared/chat/eventRuns'
+import { threadNoteOf } from '@ramu/shared/chat/threadNotes'
 import { foldedNotes } from '@ramu/shared/chat/hiddenTurnFold'
 import { formatChatDate } from '@ramu/shared/chat/chatDates'
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
@@ -14,6 +16,8 @@ import type { Turn, TranscriptContext } from '../types'
 import { AgentGroup } from './AgentGroup'
 import { AgentTaskRow } from './AgentTaskRow'
 import { EventRow } from './EventRow'
+import { ThreadsStartedCard } from './StartedThreads'
+import { ThreadNotes } from './ThreadNotes'
 import { ToolGroup } from './ToolGroup'
 import { toolKind } from '@ramu/shared/chat/agentTools'
 import { Marker, MarkerContent } from '@/components/ui/marker'
@@ -21,7 +25,7 @@ import { TurnRunning, TurnSummary } from './TurnSummary'
 import { turnThinking } from '../lib/turnThinking'
 import { useElapsed } from '../hooks/useElapsed'
 import { turnParts } from '../lib/turns'
-import { blockOpenKeys, summaryKey } from '../lib/openRows'
+import { agentsKey, blockOpenKeys, eventRunKey, summaryKey } from '../lib/openRows'
 import { groupToolThinking, isLiveToolGroup, type ToolEntry } from '../lib/toolThinking'
 import { conversationBlocks } from '../lib/conversationBlocks'
 import { sameTurnProps } from '../lib/turnProps'
@@ -236,11 +240,64 @@ export const TranscriptTurn = memo(function TranscriptTurn({
       latest={latest}
     />
   )
+  const eventOf = (block: Block) => (block.kind === 'event' ? block.event : null)
+  const familyOf = (block: Block): EventFamily | null => {
+    const event = eventOf(block)
+    if (!event) return null
+    if (threadNoteOf(event)) return 'threads'
+    // Threads started for one request keep their own heading and combined report.
+    if (event.kind === 'threads-started') return event.request ? null : 'started'
+    return ctx.goalNotes.has(event) ? 'goal' : null
+  }
+  /** Shown by a started thread's row above, or a goal's tick that no row tells. */
+  const drawsNothing = (block: Block) =>
+    ctx.reports.asked.has(block) || (eventOf(block)?.kind === 'goal' && !ctx.goalNotes.has(eventOf(block)!))
+  const renderRun = ({ family, items }: EventRun<Block>) => {
+    const [first] = items
+    const events = items.map((block) => eventOf(block)!)
+    if (family !== 'threads' && items.length === 1) return renderBlock(first)
+    return (
+      <TranscriptBlock
+        key={blockIndex(first, blocks)}
+        block={first}
+        ctx={ctx}
+        turn={turn}
+        finished={finished}
+        assistantActions={false}
+      >
+        {family === 'threads' ? (
+          <ThreadNotes
+            notes={events.flatMap((event) => threadNoteOf(event) ?? [])}
+            memoryKey={eventRunKey(first, ctx.eventSequences)}
+          />
+        ) : family === 'started' ? (
+          <ThreadsStartedCard
+            threads={events.flatMap((event) => (event.kind === 'threads-started' ? event.threads : []))}
+            news={new Map(items.flatMap((block) => [...(ctx.reports.rows.get(block) ?? [])]))}
+            here={ctx.taskId}
+          />
+        ) : (
+          <GoalNote
+            change={ctx.goalNotes.get(events.at(-1)!)!}
+            earlier={events.slice(0, -1).map((event) => ctx.goalNotes.get(event)!)}
+            onOpenGoal={ctx.onOpenGoal}
+          />
+        )}
+      </TranscriptBlock>
+    )
+  }
   // Several sub-agents in a row read as one line with a summary, expanding to a line per agent. `answers` marks the
-  // newest reply among them, for a list that holds the turn's answer.
+  // newest reply among them, for a list that holds the turn's answer. Small event rows of one
+  // family fold the same way, without the lines a started thread's own row above already shows.
   const renderList = (list: Block[], answers = false) =>
-    groupToolThinking(groupAgentRuns(list)).map((item) =>
-      Array.isArray(item) ? (
+    foldEventRuns(
+      groupToolThinking(groupAgentRuns(list)),
+      (item) => (!Array.isArray(item) && item.kind === 'event' ? familyOf(item) : null),
+      (item) => !Array.isArray(item) && item.kind === 'event' && drawsNothing(item),
+    ).map((item) =>
+      !Array.isArray(item) && item.kind === 'event-run' ? (
+        renderRun(item as EventRun<Block>)
+      ) : Array.isArray(item) ? (
         <TranscriptBlock
           key={blockIndex(item[0]!, blocks)}
           block={item[0]!}
@@ -250,7 +307,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
           assistantActions={false}
         >
           <AgentGroup
-            memoryKey={`${ctx.sessionId}:${agentOf(item[0]!).agentId}`}
+            memoryKey={agentsKey(agentOf(item[0]!).agentId)}
             tasks={item.map(agentOf)}
             live={ctx.live}
             onOpen={ctx.onOpenAgent}
@@ -446,11 +503,13 @@ export const TranscriptTurn = memo(function TranscriptTurn({
                     conversationBlocks(part.items, 'hidden').filter((b) => !notes.has(b)),
                     true,
                   )
-                : [
-                    ...renderList(part.kept),
-                    ...part.answer.map((b) => renderBlock(b, b === ctx.latestAssistant)),
-                    ...renderList(part.after),
-                  ]}
+                : part.answer.length
+                  ? [
+                      ...renderList(part.kept),
+                      ...part.answer.map((b) => renderBlock(b, b === ctx.latestAssistant)),
+                      ...renderList(part.after),
+                    ]
+                  : renderList([...part.kept, ...part.after])}
             </Fragment>
           )
         })

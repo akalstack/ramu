@@ -8,7 +8,7 @@ Ramu installs plugins only from Ramu's plugin index, [akalstack/ramu-plugins](ht
 
 **Browse** is the first section of **Customize**. It is one catalogue of plugins, connectors, MCP servers and skills, with:
 
-- One search across all of them, the kinds as chips with their counts, and a category menu (Deploy and hosting, Issues and projects, Monitoring, Design, Data, Productivity, Development, Other).
+- One search across all of them, the kinds as chips with their counts, and a category menu (Deploy and hosting, Issues and projects, Monitoring, Design, Data, Productivity, Development, Media, Other).
 - **Installed** on everything already here. Opening an installed connector, server or skill goes to its own section. Opening a plugin shows its details.
 - **Suggested for your projects**: plugins that files in your projects point to, such as `fly.toml` for Fly, `project.godot` for Godot, `wrangler.toml` for Cloudflare, `vercel.json` for Vercel or `sentry.properties` for Sentry. Each one is offered once per project. **Review** opens its permission screen, and **✕** dismisses it for good. A thread in that project shows the same offer once as a suggestion card.
 - **Installed plugins**, each with its trust level and an **Update** mark when a newer version is waiting.
@@ -70,7 +70,7 @@ A plugin from a marketplace nobody known vouches for asks a second time. A **Cla
 | `.mcp.json` and `mcpServers` | MCP connections, with `${CLAUDE_PLUGIN_ROOT}` filled in |
 | Hooks, language servers, output styles | Nothing; only Claude Code runs them |
 
-Claude Code keeps using its own copy on the Claude logins where it is installed, so Ramu never loads a plugin twice in a Claude session. A skill whose name you already use is skipped, and so is an MCP server that needs values only Claude Code fills in (`${CLAUDE_PLUGIN_DATA}`, `${user_config.*}`). Variables such as `${GITHUB_TOKEN}` are not copied: no secret leaves Claude Code's configuration, so give the server its key in Customize → MCP. The manifest's Ramu fields (`extensions["dev.getramu"]`) are ignored here, so a plugin from a Claude Code marketplace cannot add connectors or command-line tools.
+Claude Code keeps using its own copy on the Claude logins where it is installed, so Ramu never loads a plugin twice in a Claude session. A skill whose name you already use is skipped, and so is an MCP server that needs values only Claude Code fills in (`${CLAUDE_PLUGIN_DATA}`, `${user_config.*}`). Variables such as `${GITHUB_TOKEN}` are not copied: no secret leaves Claude Code's configuration, so give the server its key in **Customize → MCP servers**. The manifest's Ramu fields (`extensions["dev.getramu"]`) are ignored here, so a plugin from a Claude Code marketplace cannot add connectors or command-line tools.
 
 The **On** switch in a plugin's details turns it off or on across Claude Code logins and every other provider it was added to. When Claude Code updates the plugin, **Review update** shows what changes. **Stop using on other providers** removes the skills and servers from the other providers and leaves Claude Code's plugin alone. A plugin added this way is managed from this group, not from the Ramu list.
 
@@ -82,13 +82,9 @@ Ramu checks the index once a day, and whenever you press refresh in Browse. A ne
 
 **Update by itself** is offered only for Ramu official plugins and is off by default. Even when it is on, an update that asks for more (new connectors, servers, domains, commands, CLIs or secrets) still waits for you.
 
-## Where a plugin applies and removing it
+## Where a plugin applies
 
-Installed rows sum up who has each plugin (such as **All providers, all logins, all projects**). Opening a plugin's details shows the same **Who gets it** control used at install time (also for plugins installed before). Removing a provider, login or project takes the plugin's parts away there and nothing else. The host enforces the choice for skills, MCP servers, connectors, commands and CLIs across threads, started threads, routines and helpers. If removing a login leaves a plugin with nobody to use it, it turns itself off instead of silently widening to every login.
-
-Existing plugins keep the exact providers and per-project switches they had before. Older hosts that do not support the new choice hide the picker and keep working with the per-project switches.
-
-**Remove** takes the plugin away everywhere it was installed: for a Ramu plugin, its connectors, skills, MCP servers, routine templates and saved keys; for a Claude Code plugin, every Claude login that has it and its copy for other providers, with per-login failure details and **Try again** for any login that failed.
+Installed rows sum up who has each plugin (such as **All providers, all logins, all projects**). Opening a plugin's details shows the same **Who gets it** control used at install time. Removing a provider, login or project takes the plugin's parts away there and nothing else. The host enforces the choice for skills, MCP servers, connectors, commands and CLIs across threads, started threads, routines and helpers. If removing a login leaves a plugin with nobody to use it, it turns itself off instead of silently widening to every login.
 
 A plugin's details have an **On** switch and one switch per project under **Use in projects**. A plugin turned off in a project hides its connectors, skills, MCP servers and commands from that project's threads, and nothing is removed.
 
@@ -98,7 +94,7 @@ A plugin's details have an **On** switch and one switch per project under **Use 
 
 If a part cannot be removed, for example because the host's credential store is locked, the dialog says so, and **Try again** removes the rest. Running threads lose the plugin at their next turn. The plugin's row in Browse offers **Install** again at once.
 
-When a plugin has been installed for some logins or projects only, **Remove** here takes it away from all of them; to remove it from only some, edit who gets it in its details.
+When a plugin has been installed for some logins or projects only, **Remove** here takes it away from all of them, and names any Claude login where that failed; to remove it from only some, edit who gets it in its details.
 
 ## Routine templates
 
@@ -160,7 +156,7 @@ The Claude Code fields are `name` (lowercase words joined by dashes), `version`,
 
 | Field | What it is |
 | --- | --- |
-| `category` | One of `deploy`, `issues`, `monitoring`, `design`, `data`, `productivity`, `development`, `other`. |
+| `category` | One of `deploy`, `issues`, `monitoring`, `design`, `data`, `productivity`, `development`, `media`, `other`. |
 | `network` | Every domain its servers, CLI and sign-ins reach. Listed on the permission screen. |
 | `signals` | File names or globs (`*.tf`) whose presence in a project's root suggests the plugin there, once. |
 | `connectors` | Up to 4 connectors, in the same shape Ramu's built-in connectors use (below). |

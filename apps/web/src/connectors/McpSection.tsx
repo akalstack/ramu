@@ -385,12 +385,12 @@ export function McpSection({
         actions={
           <>
             {status?.loginChoice && (
-              <Button size="sm" variant="outline" disabled={!found} onClick={() => startImport()}>
+              <Button variant="outline" disabled={!found} onClick={() => startImport()}>
                 <Download size={14} />
                 {t('Import')}
               </Button>
             )}
-            <Button size="sm" variant="outline" disabled={!canAdminister} onClick={() => setEditing('new')}>
+            <Button variant="outline" disabled={!canAdminister} onClick={() => setEditing('new')}>
               <Plus size={14} />
               {t('Add server')}
             </Button>

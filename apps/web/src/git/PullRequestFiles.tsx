@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronRight, ChevronsDownUp, ChevronsUpDown, MessageSquare, Plus, Trash2, WrapText } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { SearchField } from '@/components/search-field'
@@ -8,6 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import type {
   ForgeService,
   PullRequestFile,
+  PullRequestList,
   PullRequestThread,
   PullRequestWrite,
   ReviewVerdict,
@@ -18,16 +19,18 @@ import {
   diffLineMatches,
   headMoved,
   matchesPullRequestFile,
+  newCommitsText,
   patchRows,
   viewedNow,
   viewedOnService,
+  withPullRequestHead,
 } from '@ramu/shared/pullRequests'
 import { cn } from 'cn'
 import { PullRequestMarkdown } from './PullRequestMarkdown'
 import { t } from '../i18n'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { FileIcon } from '../editor/FileIcon'
-import { useHost } from '../workspace/HostProvider'
+import { useHost, useHostConnection } from '../workspace/HostProvider'
 import { errorText } from '../workspace/TaskPane'
 import { CommentForm } from '../changes/CommentForm'
 import { ICON_BUTTON_CLASS, NOTE_CLASS, WHERE_CLASS } from '../changes/styles'
@@ -41,11 +44,13 @@ import { Checkbox } from '@/components/desktop-checkbox'
 import { useNearViewport } from '../lib/useNearViewport'
 import { useViewedFiles } from '../changes/useViewedFiles'
 import { viewedKey } from '@ramu/shared/review/viewed'
+import { carryComments, reviewToSend, unplacedText, type LineComment } from '@ramu/shared/review/carryComments'
 import { nextUnviewed } from '@ramu/shared/review/nextUnviewed'
 import { VIEWED_KEYS, fileInView, useDiffViewed } from './diffSteps'
 import { formatKeys } from '../commands'
 import { queryInvokerFor } from './hostQuery'
 import { scrollMotion } from '../workspace/panelMotion'
+import { useKeptState } from '../lib/folds'
 
 /** Files that start open; a larger pull request starts folded so its list can be read first. */
 const OPEN_AT_FIRST = 10
@@ -59,13 +64,8 @@ export const STATUS_LABEL: Partial<Record<PullRequestFile['status'], string>> = 
   copied: 'Copied',
 }
 
-export interface PendingComment {
+export interface PendingComment extends LineComment {
   id: string
-  path: string
-  line: number
-  /** Where a comment on a block of lines starts. */
-  startLine?: number
-  body: string
 }
 
 /** The lines a comment covers, as the Changes tab labels them. */
@@ -87,9 +87,21 @@ function savedWrap(): boolean {
 export function usePullRequestFiles(taskId: string, repoId: string, url: string, enabled = true) {
   const host = useHost()
   const call = queryInvokerFor(host.id)
+  const queryClient = useQueryClient()
   return useQuery({
     queryKey: ipcQueryKeyOn(host.id, 'forge.pullRequestFiles', taskId, repoId, url),
-    queryFn: () => call('forge.pullRequestFiles', taskId, repoId, url),
+    queryFn: async () => {
+      const read = await call('forge.pullRequestFiles', taskId, repoId, url)
+      const head = read?.head
+      // The files name the newest head; a list read before them would offer commits this diff already has.
+      if (head)
+        for (const closed of [false, true])
+          queryClient.setQueryData<PullRequestList>(
+            ipcQueryKeyOn(host.id, 'forge.pullRequests', taskId, repoId, closed),
+            (list) => list && withPullRequestHead(list, url, head),
+          )
+      return read
+    },
     staleTime: Infinity,
     enabled,
   })
@@ -102,12 +114,17 @@ export interface NewCommits {
   moved: boolean
   count: number | null
   loading: boolean
+  /** Why the last load failed; the diff read before stays. */
+  error: string | null
+  /** The host's name while it cannot be reached, so nothing can be loaded. */
+  offline: string | null
   load: () => Promise<unknown>
 }
 
 /** Compares the diff's head with the one the pull request list last read (every minute while the window has focus). */
 export function useNewCommits(taskId: string, repoId: string, url: string, latest: string | undefined): NewCommits {
   const host = useHost()
+  const { offline, name } = useHostConnection()
   const call = queryInvokerFor(host.id)
   const files = usePullRequestFiles(taskId, repoId, url)
   const loaded = files.data?.head
@@ -115,30 +132,61 @@ export function useNewCommits(taskId: string, repoId: string, url: string, lates
   const count = useQuery({
     queryKey: ipcQueryKeyOn(host.id, 'forge.newCommits', taskId, repoId, url, loaded ?? '', latest ?? ''),
     queryFn: () => call('forge.newCommits', taskId, repoId, url, loaded!, latest!),
-    enabled: moved,
+    enabled: moved && !offline,
     staleTime: Infinity,
   })
-  return { loaded, moved, count: count.data ?? null, loading: files.isFetching, load: () => files.refetch() }
+  return {
+    loaded,
+    moved,
+    count: count.data ?? null,
+    loading: files.isFetching,
+    error: files.error ? errorText(files.error) : null,
+    offline: offline ? name : null,
+    // A second press joins the read already under way.
+    load: () => files.refetch({ cancelRefetch: false }),
+  }
+}
+
+/** Loads the newer commits, or tries again after a load that failed. */
+function LoadCommitsButton({ commits }: { commits: NewCommits }) {
+  return (
+    <Button
+      size="sm"
+      variant="secondary"
+      className="flex-none"
+      disabled={commits.loading || !!commits.offline}
+      onClick={() => void commits.load()}
+    >
+      {commits.loading ? t('Loading…') : commits.error ? t('Try again') : t('Load')}
+    </Button>
+  )
+}
+
+/** Why the newer commits are not loaded: the host is away, or the last try failed. */
+function LoadCommitsProblem({ commits }: { commits: NewCommits }) {
+  if (!commits.moved || commits.loading || !(commits.offline || commits.error)) return null
+  return (
+    <p role="status" className={cn('m-0 text-caption', commits.offline ? 'text-muted-foreground' : 'text-bad')}>
+      {commits.offline
+        ? t('Offline · you can load them once {0} is back', { '0': commits.offline })
+        : t('Could not load them: {0}', { '0': commits.error })}
+    </p>
+  )
 }
 
 /** “2 new commits · Load”: the diff stays as read until the person asks for the newer one. */
-export function NewCommitsChip({ commits }: { commits: NewCommits }) {
+function NewCommitsChip({ commits }: { commits: NewCommits }) {
   if (!commits.moved) return null
   return (
     <span
       role="status"
-      className="inline-flex h-7 flex-none items-center gap-1.5 rounded-(--radius-control) bg-fill pr-0.5 pl-2.5 text-control text-foreground"
+      className="inline-flex h-7 flex-none items-center gap-2 rounded-(--radius-control) bg-fill pr-0.5 pl-2.5 text-control text-foreground"
     >
-      {newCommitsText(commits.count)}
-      <Button size="sm" variant="ghost" disabled={commits.loading} onClick={() => void commits.load()}>
-        {commits.loading ? t('Loading…') : t('Load')}
-      </Button>
+      {t(...newCommitsText(commits.count))}
+      <LoadCommitsButton commits={commits} />
     </span>
   )
 }
-
-export const newCommitsText = (count: number | null) =>
-  count === 1 ? t('1 new commit') : count ? t('{0} new commits', { '0': count }) : t('New commits')
 
 /** A file's path as the services show it: the folder quiet and cut first, the file name whole. */
 export function FilePath({ file }: { file: PullRequestFile }) {
@@ -215,6 +263,24 @@ export function FileDiff({
   const [range, setRange] = useState<Range | null>(null)
   const [draft, setDraft] = useState('')
   const [draftError, setDraftError] = useState<string | null>(null)
+  // Newer commits loaded under an open form move it with its lines; when those changed, the text waits for new lines.
+  const [read, setRead] = useState(file)
+  const [kept, setKept] = useState(false)
+  if (read !== file) {
+    setRead(file)
+    if (range) {
+      const [now] = carryComments<LineComment>(
+        [read],
+        [file],
+        [{ path: read.path, startLine: range.start, line: range.end, body: '' }],
+      )
+      if (now!.unplaced === undefined) setRange({ anchor: now!.startLine!, start: now!.startLine!, end: now!.line })
+      else {
+        setRange(null)
+        setKept(!!draft.trim())
+      }
+    }
+  }
   // The form opens on release, as on GitHub, so the rows under the pointer stay put while a block is dragged out.
   const dragging = useRef(false)
   const [held, setHeld] = useState(false)
@@ -249,7 +315,8 @@ export function FileDiff({
       input.current?.focus()
       return false
     }
-    setDraft('')
+    if (!kept) setDraft('')
+    setKept(false)
     setDraftError(null)
     setRange({ anchor: line, start: line, end: line })
     return true
@@ -345,6 +412,11 @@ export function FileDiff({
     )
   return (
     <div className="@container overflow-x-auto rounded-b-(--radius-m) border-x border-b border-line">
+      {kept && (
+        <p role="status" className="m-0 border-b border-line px-4 py-2 text-caption text-muted-foreground">
+          {t('The lines you were commenting on changed. Your text is kept: choose the lines again.')}
+        </p>
+      )}
       {/* Wrapping needs a table as wide as the pane with fixed number columns; unwrapped, it grows to the longest line. */}
       <table
         className={cn(
@@ -527,7 +599,10 @@ export function PullRequestFiles({
   setPending: React.Dispatch<React.SetStateAction<PendingComment[]>>
 }) {
   const files = usePullRequestFiles(taskId, repoId, url, !given)
-  const [closed, setClosed] = useState<Set<string> | null>(null)
+  // How the person left each file, kept while the window runs so another tab or a search never changes it.
+  const [folds, setFolds] = useKeptState<Record<string, boolean>>(`pull-request-files:${url}`, {})
+  const setOpen = (paths: string[], open: boolean) =>
+    setFolds((current) => ({ ...current, ...Object.fromEntries(paths.map((path) => [path, open])) }))
   const [error, setError] = useState<string | null>(null)
   const [wrap, setWrap] = useState(savedWrap)
   // A large pull request is read one file at a time, as the Changes tab reads a large run.
@@ -546,17 +621,13 @@ export function PullRequestFiles({
   const { viewedMarks, markViewed } = useViewedFiles(`pull-request:${url}`)
   const data = given ?? files.data
   const focusKey = focus?.key
+  // Kept, so coming back to this tab does not open again a file closed since.
+  const [reached, setReached] = useKeptState<number | null>(`pull-request-focus:${url}`, null)
   useEffect(() => {
-    if (!focus || !data?.files.some((file) => file.path === focus.path)) return
+    if (!focus || focus.key === reached || !data?.files.some((file) => file.path === focus.path)) return
+    setReached(focus.key)
     setQuery('')
-    setClosed((current) => {
-      // Before any file was folded by hand, the later ones start folded (none when shown one at a time).
-      const lines = data.files.reduce((sum, file) => sum + file.additions + file.deletions, 0)
-      const oneByOne = isLargeDiff(data.files.length, lines) && !showAll
-      const next = new Set(current ?? (oneByOne ? [] : data.files.slice(OPEN_AT_FIRST).map((file) => file.path)))
-      next.delete(focus.path)
-      return next
-    })
+    setOpen([focus.path], true)
     setActivePath(focus.path)
     setVisited((current) => new Set(current).add(focus.path))
     const section = () => document.getElementById(`pull-request-file-${encodeURIComponent(focus.path)}`)
@@ -600,7 +671,8 @@ export function PullRequestFiles({
     })
   }
   if (!given && files.isPending) return <p className="m-0 text-caption text-muted-foreground">{t('Loading files…')}</p>
-  if (!given && files.isError) return <p className="m-0 text-caption text-bad">{errorText(files.error)}</p>
+  // A failed load of newer commits keeps the diff under review; its toolbar says why.
+  if (!given && files.isError && !data) return <p className="m-0 text-caption text-bad">{errorText(files.error)}</p>
   if (!data?.files.length)
     return <p className="m-0 text-caption text-muted-foreground">{t('No changed files to show.')}</p>
   const added = data.files.reduce((sum, file) => sum + file.additions, 0)
@@ -614,19 +686,14 @@ export function PullRequestFiles({
     list.findIndex((file) => file.path === activePath),
   )
   const activeFile = list[activeIndex]
-  // While searching, matching files open so the marked lines show without another click.
-  const startsClosed = (index: number) =>
-    !oneAtATime && !query.trim() && (index >= OPEN_AT_FIRST || !!foldedAtFirst?.(list[index]!))
-  const isClosed = (path: string, index: number) => (closed ? closed.has(path) : startsClosed(index))
-  const toggle = (path: string, index: number) =>
-    setClosed((current) => {
-      const next = new Set(current ?? list.filter((_, at) => startsClosed(at)).map((file) => file.path))
-      if (isClosed(path, index)) next.delete(path)
-      else next.add(path)
-      return next
-    })
+  const late = new Set(data.files.slice(OPEN_AT_FIRST).map((file) => file.path))
+  // While searching, matching files nobody closed open so the marked lines show without another click.
+  const isOpen = (file: PullRequestFile) =>
+    Object.hasOwn(folds, file.path)
+      ? folds[file.path]!
+      : oneAtATime || !!query.trim() || (!late.has(file.path) && !foldedAtFirst?.(file))
   // One button expands every file while any is closed, and collapses them all once every one is open.
-  const allOpen = list.every((file, index) => !isClosed(file.path, index))
+  const allOpen = list.every(isOpen)
   const pick = (path: string) => {
     if (oneAtATime) {
       setActivePath(path)
@@ -644,8 +711,7 @@ export function PullRequestFiles({
   // A tick folds the file away and goes on to the next one not viewed yet, opened at its own top.
   const tickViewed = (file: PullRequestFile, viewed: boolean) => {
     setViewed(file, viewed)
-    const index = list.indexOf(file)
-    if (viewed === !isClosed(file.path, index)) toggle(file.path, index)
+    setOpen([file.path], !viewed)
     if (!viewed) return
     const next = nextUnviewed(
       list.map((each) => ({ id: each.path })),
@@ -655,11 +721,7 @@ export function PullRequestFiles({
     if (next === null) return
     // Focus stays with the review, not on the file just left, so the next shortcut acts on the file now in view.
     page.current?.focus({ preventScroll: true })
-    setClosed((current) => {
-      const folded = new Set(current ?? list.filter((_, at) => startsClosed(at)).map((each) => each.path))
-      folded.delete(next)
-      return folded
-    })
+    setOpen([next], true)
     if (oneAtATime) return pick(next)
     // At once rather than gliding, since the fold has already moved everything below it.
     requestAnimationFrame(() =>
@@ -673,10 +735,12 @@ export function PullRequestFiles({
     const file = list.find((each) => each.path === shown?.dataset.reviewPath)
     if (file) tickViewed(file, !isViewed(file))
   }
+  const unplaced = unplacedText(pending)
   const counts = new Map<string, number>()
   for (const thread of threads)
     if (thread.path && !thread.outdated && thread.line) counts.set(thread.path, (counts.get(thread.path) ?? 0) + 1)
-  for (const comment of pending) counts.set(comment.path, (counts.get(comment.path) ?? 0) + 1)
+  for (const comment of pending)
+    if (comment.unplaced === undefined) counts.set(comment.path, (counts.get(comment.path) ?? 0) + 1)
   // Replies and resolving go to the pull request at once, unlike line comments, which wait for Finish review.
   const writeNow = async (change: PullRequestWrite) => {
     setError(null)
@@ -705,7 +769,13 @@ export function PullRequestFiles({
         ref={toolbar}
         className="sticky top-9 z-15 -mx-1 flex h-12 items-center gap-2 overflow-x-auto bg-surface px-1"
       >
-        <span className="text-control text-muted-foreground tabular-nums">
+        <span
+          className={cn(
+            'flex-none text-control text-muted-foreground tabular-nums',
+            // In a narrow pane the offer to load takes the totals' room instead of being pushed out of view.
+            commits.moved && '@max-[640px]:hidden',
+          )}
+        >
           {query.trim()
             ? t('{0} of {1} files', { '0': list.length, '1': `${data.files.length}${data.more ? '+' : ''}` })
             : t('{0} files', { '0': `${data.files.length}${data.more ? '+' : ''}` })}{' '}
@@ -715,10 +785,13 @@ export function PullRequestFiles({
           value={query}
           onChange={setQuery}
           label={t('Search files and changes')}
-          className="w-56 min-w-36 flex-initial"
+          className={cn(
+            'w-56 min-w-36 flex-initial',
+            commits.moved && '@max-[640px]:min-w-9 @max-[640px]:shrink-[1000]',
+          )}
           size="sm"
         />
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex flex-none items-center gap-1">
           <NewCommitsChip commits={commits} />
           {/* View controls are icons with their name on hover, so the one action with words is Finish review. */}
           <div role="group" aria-label={t('Diff view')} className="flex items-center gap-0.5">
@@ -738,13 +811,20 @@ export function PullRequestFiles({
               size="icon-sm"
               aria-label={allOpen ? t('Collapse all files') : t('Expand all files')}
               title={allOpen ? t('Collapse all files') : t('Expand all files')}
-              onClick={() => setClosed(allOpen ? new Set(list.map((file) => file.path)) : new Set())}
+              onClick={() =>
+                setOpen(
+                  list.map((file) => file.path),
+                  !allOpen,
+                )
+              }
             >
               {allOpen ? <ChevronsDownUp size={15} /> : <ChevronsUpDown size={15} />}
             </Button>
           </div>
         </div>
       </div>
+      <LoadCommitsProblem commits={commits} />
+      {unplaced && <p className="m-0 text-caption text-muted-foreground">{t(...unplaced)}</p>}
       {error && (
         <p role="alert" className="m-0 text-caption text-bad">
           {error}
@@ -759,6 +839,7 @@ export function PullRequestFiles({
           {large && (
             <div className="hidden @[760px]:block">
               <ReviewFileTree
+                treeKey={url}
                 files={list.map((file) => ({
                   id: file.path,
                   path: file.path,
@@ -791,15 +872,17 @@ export function PullRequestFiles({
                 />
               </div>
             )}
-            {list.map((file, index) => {
+            {list.map((file) => {
               const shown = !oneAtATime || file.path === activeFile?.path
               if (oneAtATime && !shown && !visited.has(file.path)) return null
-              const open = !isClosed(file.path, index)
+              const open = isOpen(file)
               const status = STATUS_LABEL[file.status]
               const fileThreads = threads.filter(
                 (thread) => thread.path === file.path && !thread.outdated && thread.line,
               )
-              const filePending = pending.filter((comment) => comment.path === file.path)
+              const filePending = pending.filter(
+                (comment) => comment.path === file.path && comment.unplaced === undefined,
+              )
               return (
                 // No overflow clipping here: it would stop the file's header from staying pinned while its diff scrolls.
                 <section
@@ -826,7 +909,7 @@ export function PullRequestFiles({
                         isViewed(file) && 'opacity-70',
                       )}
                       aria-expanded={open}
-                      onClick={() => toggle(file.path, index)}
+                      onClick={() => setOpen([file.path], !open)}
                     >
                       <ChevronRight size={13} className={cn('flex-none transition-transform', open && 'rotate-90')} />
                       <FileIcon path={file.path} size={14} className="flex-none" />
@@ -937,13 +1020,7 @@ export function FinishReview({
     try {
       await invoke('forge.submitReview', taskId, repoId, url, {
         verdict,
-        body: body.trim(),
-        comments: pending.map(({ path, line, startLine, body: text }) => ({
-          path,
-          line,
-          ...(startLine ? { startLine } : {}),
-          body: text,
-        })),
+        ...reviewToSend(body, pending),
         ...(commits.loaded ? { head: commits.loaded } : {}),
       })
       setBody('')
@@ -1022,6 +1099,7 @@ export function FinishReview({
                   <div className="truncate font-mono text-(--text-3)">
                     {comment.path} · {where(comment.startLine, comment.line)}
                   </div>
+                  {comment.unplaced !== undefined && <div className="text-(--text-3)">{t('Its lines changed')}</div>}
                   <div className="truncate text-foreground">{comment.body}</div>
                 </div>
                 {onRemove && (
@@ -1046,14 +1124,15 @@ export function FinishReview({
           </p>
         )}
         {commits.moved && (
-          <div className="flex items-center gap-2 rounded-(--radius-xs) bg-fill px-2 py-1.5 text-caption">
-            <span className="min-w-0 flex-1">
-              {newCommitsText(commits.count)} ·{' '}
-              {t('Load them before you approve or request changes, so the review is of what you saw.')}
-            </span>
-            <Button size="sm" variant="secondary" disabled={commits.loading} onClick={() => void commits.load()}>
-              {commits.loading ? t('Loading…') : t('Load')}
-            </Button>
+          <div className="flex items-center gap-3 rounded-(--radius-control) bg-fill px-2.5 py-2 text-caption">
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="text-control text-foreground">{t(...newCommitsText(commits.count))}</span>
+              <span className="text-muted-foreground">
+                {t('Load them before you approve or request changes, so the review is of what you saw.')}
+              </span>
+              <LoadCommitsProblem commits={commits} />
+            </div>
+            <LoadCommitsButton commits={commits} />
           </div>
         )}
         <div className="flex items-center justify-end gap-1.5">

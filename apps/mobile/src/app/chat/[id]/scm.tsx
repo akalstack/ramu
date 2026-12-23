@@ -384,7 +384,11 @@ export default function SourceControl() {
   const [action, setAction] = useState<CommitAction>('commit')
   const [tab, setTab] = useState<'changes' | 'commits' | 'stashes'>('changes')
   const [filter, setFilter] = useState('')
-  const [folded, setFolded] = useState<{ staged?: boolean; changes?: boolean; conflicts?: boolean }>({})
+  // How the person left each group, remembered on this phone for every thread.
+  const groupKey = (group: 'staged' | 'changes' | 'conflicts') => `pref-device:scm-folded:${group}`
+  const isOpen = (group: Parameters<typeof groupKey>[0]) => store.drafts?.[groupKey(group)] !== '1'
+  const setOpen = (group: Parameters<typeof groupKey>[0], open: boolean) =>
+    store.setDraft(groupKey(group), open ? '0' : '1')
   // The pull or push started from the branch row, which shows it working until it ends.
   const [moving, setMoving] = useState<TrackingMove['kind'] | null>(null)
   const [sheet, setSheet] = useState<
@@ -969,7 +973,7 @@ export default function SourceControl() {
         {
           showConflicts: () => {
             setTab('changes')
-            setFolded((f) => ({ ...f, conflicts: false }))
+            setOpen('conflicts', true)
           },
           notify: (message) => notify(message, true),
           openConflict,
@@ -1002,8 +1006,8 @@ export default function SourceControl() {
                   title: tr('Conflicts'),
                   count: shownConflicted.length,
                   needsYou: conflictState.needsYou,
-                  open: !folded.conflicts,
-                  onToggle: () => setFolded((f) => ({ ...f, conflicts: !f.conflicts })),
+                  open: isOpen('conflicts'),
+                  onToggle: () => setOpen('conflicts', !isOpen('conflicts')),
                   // With markers left the sheet holds every bulk step; once none is left only staging remains.
                   action: !canWrite
                     ? undefined
@@ -1027,8 +1031,8 @@ export default function SourceControl() {
               key: 'head:staged',
               title: tr('Staged Changes'),
               count: shownStaged.length,
-              open: !folded.staged,
-              onToggle: () => setFolded((f) => ({ ...f, staged: !f.staged })),
+              open: isOpen('staged'),
+              onToggle: () => setOpen('staged', !isOpen('staged')),
               action: staged.length
                 ? {
                     icon: Minus,
@@ -1053,8 +1057,8 @@ export default function SourceControl() {
               key: 'head:changes',
               title: tr('Changes'),
               count: shownUnstaged.length,
-              open: !folded.changes,
-              onToggle: () => setFolded((f) => ({ ...f, changes: !f.changes })),
+              open: isOpen('changes'),
+              onToggle: () => setOpen('changes', !isOpen('changes')),
               action: unstaged.length
                 ? {
                     icon: Plus,

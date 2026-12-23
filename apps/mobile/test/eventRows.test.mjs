@@ -1,0 +1,73 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { registerHooks } from 'node:module'
+
+// Shared and runtime modules import their siblings without an extension, as the app's bundler resolves them.
+registerHooks({
+  resolve: (specifier, context, next) =>
+    specifier.startsWith('.') && !/\.\w+$/.test(specifier) && !context.parentURL?.includes('/node_modules/')
+      ? next(`${specifier}.ts`, context)
+      : next(specifier, context),
+})
+const { closeRows, withEventRuns } = await import('../src/runtime/eventRows.ts')
+const { findInRows } = await import('../src/runtime/chatFind.ts')
+const { openKeysOf } = await import('../src/runtime/openFolds.ts')
+
+// Small event rows on the phone: which read as one row, what that row keeps as more arrive, and where a gap goes.
+
+const note = (id, kind = 'thread-done', taskId = `task-${id}`) => ({
+  kind: 'note',
+  id,
+  title: `Marked “Thread ${id}” done.`,
+  thread: { kind, taskId, title: `Thread ${id}` },
+})
+const goal = (id, goalNote) => ({ kind: 'note', id, title: 'Goal', goalNote })
+const text = (id) => ({ kind: 'text', id, text: 'hello' })
+const start = (id, more) => ({ kind: 'threads', id, threads: [{ taskId: `task-${id}`, title: id }], ...more })
+const draw = (rows) => withEventRuns(rows, rows)
+const shape = (rows) => draw(rows).map((row) => (row.kind === 'events' ? [row.family, row.items.length] : row.id))
+
+test('one event stays the row it is; two or ten back to back are one', () => {
+  const one = note('a')
+  assert.equal(draw([one])[0], one)
+  assert.deepEqual(shape([note('a'), note('b')]), [['threads', 2]])
+  assert.deepEqual(shape(Array.from({ length: 10 }, (_, at) => note(`n${at}`))), [['threads', 10]])
+})
+
+test('events arriving live grow the row already there, and news elsewhere leaves it as drawn', () => {
+  const [a, b, c] = [note('a'), note('b'), note('c')]
+  const single = draw([a])[0]
+  const two = draw([a, b])[0]
+  const three = draw([a, b, c])[0]
+  assert.deepEqual([single.id, two.id, three.id], ['a', 'a', 'a'])
+  assert.equal(draw([a, b, c, text('x')])[0], three)
+})
+
+test('other work between events, and other families, keep their own rows', () => {
+  assert.deepEqual(
+    shape([note('a'), text('x'), note('b'), note('c', 'thread-archived'), goal('g', 'paused'), goal('h', 'resumed')]),
+    ['a', 'x', ['threads', 2], ['goal', 2]],
+  )
+  // Threads started for one request keep their own heading and combined report.
+  assert.deepEqual(shape([start('a'), start('b'), start('c', { request: { id: 'r', text: 'Ship' } })]), [
+    ['started', 2],
+    'c',
+  ])
+})
+
+test('a start after a wait is not told twice under the row that started the thread', () => {
+  assert.deepEqual(shape([start('a'), note('n', 'thread-room-started', 'task-a')]), ['a'])
+  assert.deepEqual(shape([note('n', 'thread-room-started', 'task-a')]), ['n'])
+})
+
+test('event rows right under each other take no gap, and a row that draws nothing leaves none', () => {
+  const hidden = { kind: 'user', id: 'h', text: 'x', from: { kind: 'thread-report', taskId: 'task-a', title: 'a' } }
+  const rows = [text('x'), note('n'), start('a'), hidden, goal('g', 'resumed'), text('y')]
+  assert.deepEqual([...closeRows(rows, rows)].sort(), ['a', 'h', 'n'])
+})
+
+test('Find looks inside a folded run and opens it', () => {
+  const [run] = draw([note('a'), note('b')])
+  assert.deepEqual(findInRows([run], 'Thread b'), [{ id: 'a', index: 0, folds: ['events:a'] }])
+  assert.deepEqual(openKeysOf(run), ['events:a'])
+})

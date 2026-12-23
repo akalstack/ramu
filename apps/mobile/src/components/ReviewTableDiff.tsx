@@ -15,6 +15,9 @@ function columnWidth(name: string, rows: TableDiffRow[], index: number): number 
   return Math.min(220, Math.max(72, longest * 7.5 + space.m * 2))
 }
 
+/** Names a folded run by its first row, which stays when the table changes above it. */
+const rowsName = (rows: TableDiffRow[]) => JSON.stringify(rows[0]?.cells ?? [])
+
 /**
  * A changed CSV or TSV for a phone: the table scrolls sideways under its header, added rows green, removed rows red and
  * struck, edited cells showing old over new, and long unchanged stretches folded until tapped.
@@ -35,7 +38,7 @@ export function ReviewTableDiff({ file }: { computerId: string; reviewId: string
     () => diff?.columns.map((column, index) => columnWidth(column.name, diff.rows, index)) ?? [],
     [diff],
   )
-  const [opened, setOpened] = useState<ReadonlySet<number>>(new Set())
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
   if (!diff || !diff.columns.length)
     return (
       <T size={font.control} tone="text2" style={{ padding: space.m }}>
@@ -77,13 +80,13 @@ export function ReviewTableDiff({ file }: { computerId: string; reviewId: string
             ))}
           </View>
           {segments.map((segment, index) =>
-            segment.kind === 'fold' && !opened.has(index) ? (
+            segment.kind === 'fold' && !opened.has(rowsName(segment.rows)) ? (
               <Pressable
                 key={index}
                 accessibilityRole="button"
                 onPress={() => {
                   tap()
-                  setOpened((value) => new Set(value).add(index))
+                  setOpened((value) => new Set(value).add(rowsName(segment.rows)))
                 }}
                 style={({ pressed }) => [
                   line,
