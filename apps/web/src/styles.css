@@ -107,6 +107,10 @@
   --icon-size: 16px;
   --icon-compact: 14px;
   --action-size: 28px;
+  /* The room a thread's title bar leaves at its ends, and from there to the icon in its last button. The summary card
+     under that button ends with the icon, since the button shows no box of its own at rest. */
+  --title-bar-inset: 12px;
+  --title-bar-icon-inset: calc(var(--title-bar-inset) + (var(--action-size) - var(--icon-size)) / 2);
   --action-compact: 24px;
   --shadow-1: 0 0 0 1px rgb(var(--ink) / 0.07);
   --shadow-float: 0 20px 48px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(var(--ink) / 0.09);
