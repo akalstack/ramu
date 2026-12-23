@@ -47,8 +47,13 @@ export function ThreadFoldLine({
   const line = useRef<HTMLDivElement>(null)
   if (!fold) return null
   const { more, done } = fold
-  const half = (key: string, words: FoldText, open: boolean, act: () => void) => (
-    <FoldButton key={key} open={open} onClick={() => foldRows(act, line.current)}>
+  const half = (
+    key: string,
+    words: FoldText,
+    { open, current }: { open: boolean; current?: true },
+    act: () => void,
+  ) => (
+    <FoldButton key={key} open={open} current={current} onClick={() => foldRows(act, line.current)}>
       {t(words.text, words.values)}
     </FoldButton>
   )
@@ -66,13 +71,13 @@ export function ThreadFoldLine({
       )}
       style={{ paddingLeft: TITLE_AT[place] - SIDE }}
     >
-      {more && half('more', foldText.more(more, formatCount), more.open, onMore)}
+      {more && half('more', foldText.more(more, formatCount), more, onMore)}
       {more && done && (
         <span aria-hidden="true" className="flex-none text-caption text-(--text-3)">
           ·
         </span>
       )}
-      {done && onDone && half('done', foldText.done(done, formatCount), done.open, onDone)}
+      {done && onDone && half('done', foldText.done(done, formatCount), done, onDone)}
     </div>
   )
 }
@@ -104,13 +109,25 @@ export function MoreDoneLine({ hidden, place, onMore }: { hidden: number; place:
   )
 }
 
-function FoldButton({ open, onClick, children }: { open?: boolean; onClick: () => void; children: string }) {
+function FoldButton({
+  open,
+  current,
+  onClick,
+  children,
+}: {
+  open?: boolean
+  /** The thread on screen is held in here, so the button takes the selected row's colour. */
+  current?: boolean
+  onClick: () => void
+  children: string
+}) {
   return (
     <Button
       variant="ghost"
       size="sm"
       aria-expanded={open}
-      className="min-w-0 shrink font-normal text-(--text-3) tabular-nums aria-expanded:bg-transparent aria-expanded:text-(--text-3) hover:aria-expanded:bg-fill-hover hover:aria-expanded:text-foreground"
+      aria-current={current}
+      className="min-w-0 shrink font-normal text-(--text-3) tabular-nums aria-expanded:bg-transparent aria-expanded:text-(--text-3) hover:aria-expanded:bg-fill-hover hover:aria-expanded:text-foreground aria-[current=true]:bg-(--row-selected) aria-[current=true]:text-foreground"
       onClick={onClick}
     >
       <span className="truncate" title={children}>

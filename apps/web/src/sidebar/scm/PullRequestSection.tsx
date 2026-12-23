@@ -31,10 +31,8 @@ import { BrandIcon } from '@/components/brand-icon'
 import { forgeBrand } from '@ramu/shared/brands'
 import { FORGE_NAMES, pullRequestWaitingLine } from '@ramu/shared/pullRequests'
 import { WatchSwitches } from './WatchSwitches'
-import { deviceStorage } from '../../deviceStorage'
-import { pullRequestCardOpen, pullRequestNeedsAttention } from './pullRequestCard'
+import { useFoldChoice } from '../../lib/folds'
 
-const CARD_KEY = 'ramu.pr-card'
 const STATE_LABEL: Record<PullRequestInfo['state'], string> = { open: 'Open', closed: 'Closed', merged: 'Merged' }
 
 /** "2 failing, 1 pending, 5 passed", most urgent first. */
@@ -85,13 +83,8 @@ export function PullRequestSection({
   const [creating, setCreating] = useState(false)
   const [starting, setStarting] = useState<PullRequestFeedbackKind | null>(null)
   const [watching, setWatching] = useState(false)
-  // The card's own choice is remembered on this device; with none it is open only while something needs attention.
-  const [saved, setSaved] = useState(() => deviceStorage.getItem(CARD_KEY))
-  const toggle = (next: boolean) => {
-    const value = next ? 'open' : 'closed'
-    setSaved(value)
-    deviceStorage.setItem(CARD_KEY, value)
-  }
+  // Closed until the person opens it, for each repository; its heading says when checks fail or changes are asked for.
+  const [choice, toggle] = useFoldChoice(`pull-request-card:${binding.repoId}`)
   // Opens on what this device last saw for the branch, then reads it again. While open and the window is in front it is
   // read every 30 seconds and on coming back to the window; the host shares one read between views and announces
   // pushes and `gh pr` commands itself (forge:changed). A merged or closed one is not polled.
@@ -217,8 +210,7 @@ export function PullRequestSection({
   }
 
   const failing = !!pr?.checks.some((check) => check.state === 'failure')
-  const attention = !!pr && pullRequestNeedsAttention(pr)
-  const open = pullRequestCardOpen(saved, attention)
+  const open = choice ?? false
   // Checks the service refused or failed to send are said as such, never as "No checks".
   const checksProblem = problemOf(pr?.problems, 'checks')
   const checksProblemText = checksProblem

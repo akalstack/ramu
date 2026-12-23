@@ -22,6 +22,8 @@ import { reviewRichKind } from '@ramu/shared/review/reviewRich'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ReviewBinaryNote } from './ReviewImageDiff'
 import { ReviewRichDiff } from './ReviewRichDiff'
+import type { FoldChoice } from '@ramu/shared/chat/threadFold'
+import { useKeptState } from '../lib/folds'
 
 export function ReviewFileCard({
   file,
@@ -47,8 +49,9 @@ export function ReviewFileCard({
   useLanguage()
   const ws = useWorkspace()
   const { invoke } = useHost()
-  const [collapsed, setCollapsed] = useState(viewed),
-    [composerOpen, setComposerOpen] = useState(false),
+  // How the person left the card, kept while the window runs. Until they fold or tick it, a viewed file starts folded.
+  const [choice, setChoice] = useKeptState<FoldChoice>(`review-file:${review.id}:${file.id}`, undefined)
+  const [composerOpen, setComposerOpen] = useState(false),
     [draftError, setDraftError] = useState<string | null>(null)
   const [location, setLocation] = useReviewDraft<{
     side: 'old' | 'new'
@@ -59,20 +62,15 @@ export function ReviewFileCard({
   const [draft, setDraft] = useReviewDraft(`${review.id}:${file.id}:text`, ''),
     [editing, setEditing] = useReviewDraft<string | null>(`${review.id}:${file.id}:editing`, null)
   const draftRef = useRef<HTMLTextAreaElement>(null)
-  // A tick made elsewhere (the shortcut, another device, the host's answer) folds the card, and unticking opens it.
-  const wasViewed = useRef(viewed)
-  useEffect(() => {
-    if (wasViewed.current === viewed) return
-    wasViewed.current = viewed
-    setCollapsed(viewed && !draft.trim())
-  }, [viewed, draft])
+  const [startedWithDraft] = useState(!!draft.trim())
+  const collapsed = choice === undefined ? viewed && !startedWithDraft : !choice
   // Pictures, prose, tables, notebooks and models open drawn, as GitHub's rich diffs do; when the file is also text
   // (an SVG, Markdown, CSV, a notebook) its source diff is one switch away.
   const rich = reviewRichKind(file.path)
   const [source, setSource] = useState(false)
   useEffect(() => {
     const reveal = (event: Event) => {
-      if ((event as CustomEvent).detail?.fileId === file.id) setCollapsed(false)
+      if ((event as CustomEvent).detail?.fileId === file.id) setChoice(true)
     }
     window.addEventListener('ramu:review-file', reveal)
     window.addEventListener('ramu:review-line', reveal)
@@ -80,7 +78,17 @@ export function ReviewFileCard({
       window.removeEventListener('ramu:review-file', reveal)
       window.removeEventListener('ramu:review-line', reveal)
     }
-  }, [file.id])
+  }, [file.id, setChoice])
+  // The person's own tick, by the box or the shortcut, folds the card unless a comment is being written in it.
+  const writing = composerOpen || !!draft.trim() || !!editing
+  useEffect(() => {
+    const ticked = (event: Event) => {
+      const { fileId, viewed: now } = (event as CustomEvent<{ fileId: string; viewed: boolean }>).detail
+      if (fileId === file.id) setChoice(!now || writing)
+    }
+    window.addEventListener('ramu:review-ticked', ticked)
+    return () => window.removeEventListener('ramu:review-ticked', ticked)
+  }, [file.id, setChoice, writing])
   // Comments leave the diff once they are sent with a chat message.
   const startComment = (side: 'old' | 'new', line: number, endLine: number, scope: 'file' | 'line' = 'line') => {
     if (
@@ -93,7 +101,7 @@ export function ReviewFileCard({
     }
     setLocation({ side, line, endLine, scope })
     setComposerOpen(true)
-    setCollapsed(false)
+    setChoice(true)
     setDraftError(null)
     requestAnimationFrame(() => {
       draftRef.current?.scrollIntoView({ block: 'nearest' })
@@ -109,7 +117,7 @@ export function ReviewFileCard({
     setLocation({ side: comment.side, line: comment.line, endLine: comment.endLine, scope: comment.scope ?? 'line' })
     setDraft(comment.text)
     setComposerOpen(true)
-    setCollapsed(false)
+    setChoice(true)
     setDraftError(null)
     requestAnimationFrame(() => {
       draftRef.current?.scrollIntoView({ block: 'nearest' })
@@ -164,7 +172,7 @@ export function ReviewFileCard({
       onSave={() => void save()}
     />
   )
-  const showComposer = composerOpen || !!draft.trim() || !!editing
+  const showComposer = writing
   const groups = new Map<string, ReviewComment[]>()
   for (const comment of comments.filter((comment) => comment.scope !== 'file' && comment.state !== 'resolved')) {
     const key = `${comment.side}:${comment.endLine}`
@@ -276,9 +284,7 @@ export function ReviewFileCard({
             title={`${t('Mark as viewed and go to the next file')} (${formatKeys(VIEWED_KEYS)})`}
             aria-labelledby={`review-viewed-${review.id}-${file.id}`}
             onCheckedChange={(checked) => {
-              wasViewed.current = checked
               onViewed(checked)
-              setCollapsed(checked && !showComposer)
             }}
           />
           <span id={`review-viewed-${review.id}-${file.id}`} className="sr-only">
@@ -312,7 +318,7 @@ export function ReviewFileCard({
           className={ICON_BUTTON_CLASS}
           aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${file.path}`}
           aria-expanded={!collapsed}
-          onClick={() => setCollapsed(!collapsed)}
+          onClick={() => setChoice(collapsed)}
         >
           {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
         </Button>

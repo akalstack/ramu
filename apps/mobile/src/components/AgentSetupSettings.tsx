@@ -209,7 +209,8 @@ export function MemoryList({ hostId }: { hostId: string }) {
     let active = true
     void runtime.current.invoke(hostId, 'memory.get').then(
       (snapshot) => active && setMemories(snapshot.memories),
-      () => active && setMemories([]),
+      // What was read before stays while the host is away, with the entry open in it.
+      () => active && setMemories((read) => read ?? []),
     )
     const unsubscribe = runtime.current.subscribe(hostId, (...[channel]) => {
       if (saysChanged(channel, 'memory:changed')) setReload((value) => value + 1)

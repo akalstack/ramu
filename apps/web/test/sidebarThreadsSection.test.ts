@@ -42,6 +42,7 @@ const render = (tasks: Task[], quiet = false) =>
     createElement(SidebarThreadsSection, {
       tasks,
       quiet,
+      selected: null,
       newThreadLabel: 'New thread (⌘N)',
       onNewThread() {},
       children: createElement('span', null, 'rows'),

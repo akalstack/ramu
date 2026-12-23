@@ -19,7 +19,7 @@ const task = (id: string, extra: Partial<Task> = {}): Task => ({
   ...extra,
 })
 const ids = (tasks: readonly { id: string }[]) => tasks.map((entry) => entry.id)
-const rest = { filtering: false, selected: null, moreLive: true, doneOpen: false }
+const rest = { filtering: false, selected: null, moreLive: true }
 
 describe('the person’s own order', () => {
   const threads = [

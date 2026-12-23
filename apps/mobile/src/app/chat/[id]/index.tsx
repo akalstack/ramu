@@ -151,9 +151,8 @@ import {
   TranscriptListRow,
   type ItemMeta,
 } from '../../../components/Transcript'
-import { openRowsOf } from '../../../components/openRows'
-import { foldAll, turnFoldStep, type TurnMark } from '@ramu/shared/chat/openFolds'
-import { newestTurn, openKeysOf, turnRows } from '../../../runtime/openFolds'
+import { turnFoldStep, type TurnMark } from '@ramu/shared/chat/openFolds'
+import { newestTurn, openRowsOf, turnRows } from '../../../runtime/openFolds'
 import { NextWaitingPill } from '../../../components/NextWaiting'
 import { FLOATING_PILL_HEIGHT } from '../../../components/FloatingPill'
 import { feedEndGap, feedEndInset, pillRowHeight } from '../../../runtime/feedEnd'
@@ -1101,8 +1100,8 @@ function ChatView({
     toTop(match.index, true)
     setFound({ id: match.id, at: Date.now(), mark: [query] })
   }
-  // As the newest turn moves on, the one before a new turn folds again with what was opened in it, and a running turn
-  // that is stopped opens to where it stopped (see `turnFoldStep`). Before paint; the list keeps what is read in place.
+  // As the newest turn moves on, a new turn folds again what Ramu opened by itself, and a running turn that is stopped
+  // opens to where it stopped (see `turnFoldStep`). Before paint; the list keeps what is read in place.
   const turnSeen = useRef<{ chat?: string; mark?: TurnMark }>({})
   const turnMark = newestTurn(chat?.items ?? [], rowsRunning)
   useLayoutEffect(() => {
@@ -1111,8 +1110,10 @@ function ChatView({
     const step = chat && turnFoldStep(before, turnMark)
     if (!step) return
     const memory = openRowsOf(chat.id)
-    if ('fold' in step) foldAll(memory, turnRows(rows, step.fold).flatMap(openKeysOf))
-    else for (const row of turnRows(rows, step.open)) if (row.kind === 'summary') memory.set(`summary:${row.id}`, true)
+    if (step === 'fold') memory.foldOwn()
+    else
+      for (const row of turnRows(rows, turnMark!.key))
+        if (row.kind === 'summary') memory.openByItself(`summary:${row.id}`)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the newest turn moves on; it reads the rows as they are then
   }, [chat?.id, turnMark?.key, turnMark?.state])
   // The same set while its rows are, so a reply streaming in does not draw every gap again.

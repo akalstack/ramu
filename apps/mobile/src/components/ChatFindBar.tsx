@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { TextInput, View } from 'react-native'
 import { ChevronDown, ChevronUp, Search, X } from '../icons'
 import { findInRows } from '../runtime/chatFind'
@@ -39,8 +39,13 @@ export function ChatFindBar({
   useEffect(() => setCurrent(Math.max(0, matches.length - 1)), [query]) // eslint-disable-line react-hooks/exhaustive-deps -- a new query only
   const shown = Math.min(current, Math.max(0, matches.length - 1))
   const target = matches[shown]
+  // The folds around a match open once, as the person comes to it: one they close then stays closed as rows arrive.
+  const opened = useRef<string | null>(null)
   useEffect(() => {
-    if (target) onJump(target, query.trim())
+    if (!target) return
+    const reading = `${shown}:${query}`
+    onJump(opened.current === reading ? { ...target, folds: [] } : target, query.trim())
+    opened.current = reading
     // eslint-disable-next-line react-hooks/exhaustive-deps -- jumps when the match being read changes, not when the callback does
   }, [target?.id, target?.index, shown, query])
   const step = (delta: number) => {

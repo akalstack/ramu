@@ -48,11 +48,12 @@ export function ThreadSummary({ taskId, panelOpen }: { taskId: string; panelOpen
   const bindings = (ws.bindings[taskId] ?? []).filter((binding) => !binding.folderOnly)
   const uncommitted = useGitChangeCount(taskId, bindings) > 0
   const goalRunning = task?.goalState?.status === 'active'
-  const wasOpen = useRef(panelOpen)
+  // Another thread whose panel already stands open is not the panel opening.
+  const before = useRef({ taskId, panelOpen })
   useEffect(() => {
-    if (panelOpen && !wasOpen.current) setSummaryPane(false)
-    wasOpen.current = panelOpen
-  }, [panelOpen])
+    if (panelOpen && !before.current.panelOpen && before.current.taskId === taskId) setSummaryPane(false)
+    before.current = { taskId, panelOpen }
+  }, [taskId, panelOpen])
   return (
     <Button
       variant="ghost"

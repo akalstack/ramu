@@ -44,6 +44,21 @@ export function ChatFind({
   const [current, setCurrent] = useState(0)
   const ranges = useRef<Range[]>([])
   const input = useRef<HTMLInputElement>(null)
+  // The match being read when the person last pressed something in the transcript: a fold they closed then stays closed
+  // while new output changes the count, until they go to another match.
+  const reading = `${current}:${query}`
+  const readingNow = useRef(reading)
+  readingNow.current = reading
+  const pressed = useRef<string | null>(null)
+  useEffect(() => {
+    const element = root.current
+    const press = (event: Event) => {
+      if (event.target instanceof Element && !event.target.closest('.chat-find-bar'))
+        pressed.current = readingNow.current
+    }
+    element?.addEventListener('click', press)
+    return () => element?.removeEventListener('click', press)
+  }, [root])
   // ⌘F again while open goes back to the field and selects the query, as in a browser.
   useEffect(() => {
     if (initialQuery) {
@@ -109,7 +124,8 @@ export function ChatFind({
     if (highlights && window.Highlight)
       highlights.set('chat-find-current', range ? new window.Highlight(range) : new window.Highlight())
     const match = range?.startContainer.parentElement
-    if (!match) return
+    if (!match || (pressed.current === reading && match.closest('[hidden], [data-folded="true"]'))) return
+    pressed.current = null
     // A match found while the agent writes stays in view instead of the chat returning to the latest output.
     releaseFollow(root.current)
     if (!unfoldAround(match)) {
@@ -129,7 +145,7 @@ export function ChatFind({
     }
     frame = requestAnimationFrame(() => show(SHOW_FRAMES))
     return () => cancelAnimationFrame(frame)
-  }, [current, count, query, root])
+  }, [current, count, query, reading, root])
   useEffect(
     () => () => {
       const highlights = (CSS as unknown as { highlights?: Map<string, unknown> }).highlights
