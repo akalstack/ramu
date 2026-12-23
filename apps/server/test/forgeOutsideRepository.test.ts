@@ -9,6 +9,7 @@ vi.mock('../src/workspace/forge', () => ({
   pullRequestAction: vi.fn(async () => {}),
   listPullRequests: vi.fn(),
   serviceOf: vi.fn(async () => 'github'),
+  pullRequestFiles: vi.fn(async () => ({ files: [], more: false, head: 'abc1234' })),
 }))
 
 const URL_HERE = 'https://github.com/friend/site/pull/7'
@@ -36,6 +37,7 @@ const pr = (overrides: Partial<PullRequestSummary> = {}): PullRequestSummary => 
 let gitCwdOf: ReturnType<typeof vi.fn>
 let list: ReturnType<typeof vi.fn>
 let invalidate: ReturnType<typeof vi.fn>
+const sawHead = vi.fn()
 const deployed = vi.fn()
 const setup = () =>
   registerForgeHandlers({
@@ -49,6 +51,7 @@ const setup = () =>
       outsideRoot: async (repoId: string) => (repoId.toLowerCase() === 'outside:friend/site' ? ROOT : null),
       list,
       invalidate,
+      sawHead,
       tick: async () => {},
       threadsFor: () => [],
       viewer: () => 'me',
@@ -87,6 +90,12 @@ it('reads a pull request of a repository in no project as the account that found
   expect(list).toHaveBeenCalledWith(ROOT, 'outside:friend/site', { includeClosed: false, force: false })
   expect(listed.threads).toEqual({ [URL_HERE]: [] })
   expect(gitCwdOf).not.toHaveBeenCalled()
+})
+
+it('tells the kept list the head the files were read at', async () => {
+  const read = await setup()['forge.pullRequestFiles']!.run('project:', 'outside:friend/site', URL_HERE)
+  expect(read).toMatchObject({ head: 'abc1234' })
+  expect(sawHead).toHaveBeenCalledWith('outside:friend/site', URL_HERE, 'abc1234')
 })
 
 it('refuses pull requests of other repositories and repositories no account here found', async () => {

@@ -1428,12 +1428,17 @@ export function bitbucketMergeOptions(
 }
 
 /** Commits `head` has that `base` does not; a long run is counted to its first page. */
-export async function commitsBetween(cwd: string, _url: string, base: string, head: string): Promise<number> {
-  const page = await repoApi<{ values?: unknown[] }>(
-    await access(cwd),
-    `/commits?include=${encodeURIComponent(head)}&exclude=${encodeURIComponent(base)}&pagelen=100`,
-  )
-  return page.values?.length ?? 0
+export async function commitsBetween(cwd: string, _url: string, base: string, head: string): Promise<number | null> {
+  const a = await access(cwd)
+  const gained = async (from: string, to: string) =>
+    (
+      await repoApi<{ values?: unknown[] }>(
+        a,
+        `/commits?include=${encodeURIComponent(to)}&exclude=${encodeURIComponent(from)}&pagelen=100`,
+      )
+    ).values?.length ?? 0
+  const [added, dropped] = await Promise.all([gained(base, head), gained(head, base)])
+  return dropped ? null : added
 }
 
 const conflictsOf = (a: Access, id: number) =>

@@ -10,13 +10,8 @@ import { SheetGroup, SheetOption } from './SheetOptions'
 import { Button, IconButton, Sheet, T, TextField } from './ui'
 
 /** A line comment waiting to go out with the review, on the new side of `line` in `path`. */
-export interface PendingComment {
+export interface PendingComment extends LineComment {
   id: string
-  path: string
-  line: number
-  /** Where a comment on a block of lines starts. */
-  startLine?: number
-  body: string
 }
 
 /** The lines a comment covers, as the desktop labels them: "Line 4" or "Lines 12–18". */
@@ -27,6 +22,8 @@ export const commentLines = (
   startLine !== undefined && startLine !== line
     ? say('Lines {0}', { 0: `${startLine}–${line}` })
     : say('Line {0}', { 0: line })
+import type { LineComment } from '@ramu/shared/review/carryComments'
+import { NewCommitsNotice, type NewCommits } from './NewCommitsNotice'
 import { ReviewComposer } from './ReviewFiles'
 
 /** The services' longest comment, which the host also enforces. */
@@ -121,7 +118,7 @@ export function FinishReviewSheet({
   busy: boolean
   error: string | null
   /** Newer commits than the diff shows: an approval or change request waits until they are loaded. */
-  unseen?: { text: string; loading: boolean; onLoad: () => void } | null
+  unseen?: NewCommits | null
   onRemove: (id: string) => void
   onSubmit: (verdict: ReviewVerdict, body: string) => void
   onClose: () => void
@@ -158,7 +155,7 @@ export function FinishReviewSheet({
             <SheetOption
               key={comment.id}
               title={`${comment.path} · ${commentLines(say, comment)}`}
-              help={comment.body}
+              help={comment.unplaced === undefined ? comment.body : `${say('Its lines changed')} · ${comment.body}`}
               trailing={
                 <IconButton
                   icon={Trash2}
@@ -174,12 +171,10 @@ export function FinishReviewSheet({
       ) : null}
       <View style={{ paddingHorizontal: space.l, paddingTop: space.l, paddingBottom: space.xl, gap: space.s }}>
         {unseen ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-            <T size={font.caption} tone="text2" style={{ flex: 1 }}>
-              {`${unseen.text} · ${say('Load them before you approve or request changes, so the review is of what you saw.')}`}
-            </T>
-            <Button title={say('Load')} kind="secondary" size="sm" busy={unseen.loading} onPress={unseen.onLoad} />
-          </View>
+          <NewCommitsNotice
+            commits={unseen}
+            hint={say('Load them before you approve or request changes, so the review is of what you saw.')}
+          />
         ) : null}
         {error ? (
           <T size={font.control} tone="bad">

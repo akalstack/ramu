@@ -109,7 +109,12 @@ describe('merge queue removals', () => {
 
 it('counts the commits a pull request gained from GitHub’s comparison of the two heads', async () => {
   vi.mocked(forgeRemoteOf).mockResolvedValue({ origin: 'github.com', owner: 'o', repo: 'r' } as never)
-  vi.mocked(githubRest).mockResolvedValue({ ahead_by: 3 })
+  vi.mocked(githubRest).mockResolvedValue({ status: 'ahead', ahead_by: 3 })
   expect(await commitsBetween('/repo', URL, 'aaa', 'bbb')).toBe(3)
   expect(vi.mocked(githubRest)).toHaveBeenCalledWith('/repo', 'GET', '/repos/o/r/compare/aaa...bbb')
+  // After a force push GitHub counts every commit since the common one, which the person has mostly read.
+  vi.mocked(githubRest).mockResolvedValue({ status: 'diverged', ahead_by: 41 })
+  expect(await commitsBetween('/repo', URL, 'aaa', 'bbb')).toBeNull()
+  vi.mocked(githubRest).mockResolvedValue({ status: 'behind', ahead_by: 0 })
+  expect(await commitsBetween('/repo', URL, 'aaa', 'bbb')).toBeNull()
 })

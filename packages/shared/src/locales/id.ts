@@ -1478,6 +1478,16 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Review comments on {0}': 'Komentar review di {0}',
   '1 new commit': '1 commit baru',
   '{0} new commits': '{0} commit baru',
+  'Changed since you opened it': 'Berubah sejak kamu membukanya',
+  'Offline · you can load them once {0} is back': 'Offline · bisa dimuat setelah {0} kembali',
+  'Could not load them: {0}': 'Tidak bisa dimuat: {0}',
+  'Its lines changed': 'Barisnya berubah',
+  'The lines of 1 comment changed. It goes in your review’s summary.':
+    'Baris dari 1 komentar berubah. Komentar itu masuk ke ringkasan review kamu.',
+  'The lines of {0} comments changed. They go in your review’s summary.':
+    'Baris dari {0} komentar berubah. Komentar itu masuk ke ringkasan review kamu.',
+  'The lines you were commenting on changed. Your text is kept: choose the lines again.':
+    'Baris yang sedang kamu komentari berubah. Teksmu disimpan: pilih lagi barisnya.',
   'New commits': 'Commit baru',
   Load: 'Muat',
   Guide: 'Panduan',

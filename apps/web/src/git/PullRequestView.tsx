@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { carryComments } from '@ramu/shared/review/carryComments'
 import { CountBadge } from '@/components/count-badge'
 import { draftsReady, unsentReplies } from '@ramu/shared/pullRequestRoles'
 import { threadWrite, withPullRequestWrite, withThreadWrite } from '@ramu/shared/pullRequestThreadWrites'
@@ -171,6 +172,15 @@ export function PullRequestView({
     inOpen ?? closedList.data?.pullRequests.find((entry) => entry.url === view.url)
   // The diff under review stays as read; a newer head the list reports is offered, never swapped in.
   const commits = useNewCommits(taskId, view.repoId, view.url, pr?.headCommit)
+  // Comments not sent yet stay on the code they were written on when a newer diff replaces it.
+  const diff = fileCount.data
+  const shownDiff = useRef(diff)
+  useLayoutEffect(() => {
+    const before = shownDiff.current
+    shownDiff.current = diff
+    if (before && diff && before !== diff)
+      setPending((current) => (current.length ? carryComments(before.files, diff.files, current) : current))
+  }, [diff])
   const linked = (list.data?.threads ?? closedList.data?.threads ?? {})[view.url] ?? []
   // A list without a service is GitHub's.
   const service = list.data?.service ?? closedList.data?.service ?? 'github'

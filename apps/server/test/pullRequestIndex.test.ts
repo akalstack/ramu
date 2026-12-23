@@ -126,6 +126,43 @@ describe('live updates', () => {
   })
 })
 
+describe('a head the files were read at', () => {
+  const URL_ONE = 'https://github.com/o/r/pull/1'
+  const listAt = (head: string) =>
+    vi.mocked(listPullRequests).mockResolvedValue({
+      availability: 'ready',
+      viewer: 'me',
+      pullRequests: [pr({ headCommit: head })],
+    })
+  const headNow = async () => {
+    const list = await index.list('/repo', 'repo', { includeClosed: false, force: false })
+    return list.pullRequests[0]!.headCommit
+  }
+
+  it('replaces an older one in the kept list, which is then read again', async () => {
+    listAt('old')
+    await at(0)
+    vi.setSystemTime(1_000_000_010_000)
+    expect(await headNow()).toBe('old')
+    index.sawHead('repo', URL_ONE, 'new')
+    expect(index.known()[0]!.pr.headCommit).toBe('new')
+    listAt('new')
+    const reads = vi.mocked(listPullRequests).mock.calls.length
+    expect(await headNow()).toBe('new')
+    expect(vi.mocked(listPullRequests).mock.calls.length).toBe(reads + 1)
+  })
+
+  it('leaves a list that already has it, or that was never read, alone', async () => {
+    index.sawHead('repo', URL_ONE, 'new')
+    listAt('new')
+    await at(0)
+    const reads = vi.mocked(listPullRequests).mock.calls.length
+    index.sawHead('repo', URL_ONE, 'new')
+    expect(await headNow()).toBe('new')
+    expect(vi.mocked(listPullRequests).mock.calls.length).toBe(reads)
+  })
+})
+
 describe('pull requests on thread rows', () => {
   it('links a worktree thread by its branch and only the latest thread in the shared checkout', async () => {
     await at(0)
