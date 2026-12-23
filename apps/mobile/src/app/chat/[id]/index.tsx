@@ -173,7 +173,7 @@ import { RunCommandProvider } from '../../../runtime/runCommand'
 import { Button, ConnectionDot, SHEET_SETTLE_MS, Sheet, T, tap } from '../../../components/ui'
 import { BottomFade, Glass } from '../../../components/Glass'
 import { ComposerDock, KeyboardLift, useKeyboardHeight } from '../../../components/Keyboard'
-import { useSendScroll } from '../../../components/sendScroll'
+import { FOLLOW_END_THRESHOLD, useSendScroll } from '../../../components/sendScroll'
 import { OutboxFooter, outboxDelivering } from '../../../components/Outbox'
 import { PendingSteerFooter } from '../../../components/PendingSteerFooter'
 import { queuedAsSent, queuedShows } from '@ramu/shared/chat/queueActions'
@@ -221,9 +221,6 @@ function RowSeparator({ leadingItem }: { leadingItem: ListRow }) {
 
 /** A transcript row, or a message from this phone on its way to the host. */
 /** The rows of messages from the person: sent, on their way, or opening the thread. */
-/** How near the end, as a share of the view, still counts as at the end for following new rows. */
-const FOLLOW_END_THRESHOLD = 0.02
-
 const SENT_ROW_KINDS: ReadonlySet<string> = new Set(['user', 'pending', 'steer', 'opening'])
 
 type ListRow =
