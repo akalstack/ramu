@@ -12,9 +12,9 @@ Install Ramu on the computer where your agents should run. You also need one cod
 
 - **macOS:** the DMG for [Apple silicon](/download/mac-arm64) or [Intel](/download/mac-x64), or `brew install --cask akalstack/tap/ramu`.
 - **Windows:** the [setup program for x64](/download/windows-x64). It installs for your account without administrator rights. It isn't code-signed yet, so Windows asks before running it; each release lists SHA-256 checksums to compare.
-- **Linux:** `curl -fsSL https://getramu.dev/install.sh | sh` picks Ramu's APT or DNF repository, the AUR or the AppImage. Single files are under [All downloads](/#download).
+- **Linux:** `curl -fsSL https://getramu.dev/install.sh | sh` adds Ramu's APT or DNF repository, or installs the AppImage where neither fits. On Arch with `yay` or `paru`, [choose the AppImage](https://github.com/akalstack/ramu/blob/main/docs/guide/install.md#linux) for now. Single files are under [All downloads](/#download).
 
-The desktop app updates itself. **Settings → About** shows the version and any update waiting. Package managers bring new releases with your other updates.
+The desktop app updates itself, and **Settings → About** shows the version and any update waiting. On Linux, APT and DNF bring new releases with your other updates.
 
 ## 2. Connect an agent
 

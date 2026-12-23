@@ -14,7 +14,7 @@ import { fileToolDiffs, fileToolLine, fileToolRead } from '@ramu/shared/chat/fil
 import { FileToolCounts } from './FileToolCounts'
 import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { FoldPanel } from '../../../chat/FoldPanel'
-import { blockOpenKeys, EventSequences, useKeptOpen, useRememberedOpen } from '../lib/openRows'
+import { blockOpenKeys, EventSequences, runNames, useFold, useRememberedOpen } from '../lib/openRows'
 import { Button } from '@/components/desktop-button'
 import { Check, ChevronRight, Lightbulb, X } from '@/icons'
 import { approvalOutcome, type MatchedApproval, type SavedApprovalScope } from '@ramu/shared/chat/resolvedApprovals'
@@ -195,19 +195,16 @@ export const ToolGroup = memo(function ToolGroup({
   taskId,
 }: ToolGroupProps) {
   useLanguage()
-  const groupKey = `tools:${tools[0]?.toolUseId ?? ''}`
-  const [chosen, setOpen] = useRememberedOpen(groupKey)
   const sequences = useContext(EventSequences)
   // A call, thought or command the person opened stays in view when a later step joins it into this group.
-  const open =
-    useKeptOpen(
-      groupKey,
-      entries.flatMap((entry) =>
-        entry.kind === 'tool-use'
-          ? [`tool:${entry.toolUseId}`]
-          : blockOpenKeys({ kind: 'event', event: entry }, sequences),
-      ),
-    ) || chosen
+  const [open, setOpen] = useFold(
+    runNames(tools),
+    entries.flatMap((entry) =>
+      entry.kind === 'tool-use'
+        ? [`tool:${entry.toolUseId}`]
+        : blockOpenKeys({ kind: 'event', event: entry }, sequences),
+    ),
+  )
   // A heavy command waiting for room on the host says so on its row instead of reading as running.
   const hold = useHostTask(taskId)?.hold
   const status = toolActivity(tools, (tool) => {

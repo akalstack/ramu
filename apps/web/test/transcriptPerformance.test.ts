@@ -44,6 +44,8 @@ vi.mock('../src/views/agent/components/TurnSummary', () => ({
   TurnRunning: () => null,
 }))
 vi.mock('../src/chat/GoalBar', () => ({ GoalDone: () => null, GoalNote: () => null }))
+vi.mock('../src/views/agent/components/ThreadNotes', () => ({ ThreadNotes: () => null }))
+vi.mock('../src/views/agent/components/StartedThreads', () => ({ ThreadsStartedCard: () => null }))
 vi.mock('../src/Changes', () => ({ TurnChanges: () => null }))
 vi.mock('../src/learning/TurnLearning', () => ({ TurnLearning: () => null }))
 vi.mock('../src/learning/TurnMemory', () => ({ TurnMemory: () => null }))

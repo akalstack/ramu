@@ -46,6 +46,7 @@ import { workspaceVisible, onWorkspaceVisibility } from '../workspace/workspaceL
 import { LoadingLine } from '@/components/loading-line'
 import { onHostChanges } from '../workspace/hostChanges'
 import { Pill } from '@/components/tone'
+import { useKeptState } from '../lib/folds'
 
 // One shared usage subscription per host; provider logins and reset times belong to that host.
 const usageStores = new Map<string, ReturnType<typeof createUsageStore>>()
@@ -368,8 +369,17 @@ function useHostLogins(open: boolean): HostLogins[] | null {
  * Where a login is signed in: every host while there are few, otherwise this host or the one using it and a count of
  * the rest, which opens the full list. A login can be signed in on any number of hosts; its row stays the same height.
  */
-function LoginHosts({ where, compact }: { where: LoginRow['where']; compact: boolean }) {
-  const [expanded, setExpanded] = useState(false)
+function LoginHosts({
+  login,
+  where,
+  compact,
+}: {
+  /** Names the login whatever hosts have answered so far. */
+  login: string
+  where: LoginRow['where']
+  compact: boolean
+}) {
+  const [expanded, setExpanded] = useKeptState(`usage-hosts:${login}`, false)
   const { shown, hidden } = hostLine(where, ownHostId())
   const places = expanded ? [...shown, ...hidden] : shown
   return (
@@ -440,7 +450,7 @@ function ProviderLogins({
           const scoped = groups.filter((group) => group.scope !== null)
           return (
             <div
-              key={`${row.email ?? ''}:${row.places.map((place) => `${place.hostId}/${place.accountId}`).join(',')}`}
+              key={row.email ?? `${row.places[0]?.hostId}/${row.places[0]?.accountId}`}
               className={cn(
                 'grid grid-cols-1 items-start rounded-(--radius-m) bg-fill',
                 compact
@@ -461,7 +471,9 @@ function ProviderLogins({
                     {row.plan && <Pill>{planName(row.plan)}</Pill>}
                   </span>
                 )}
-                {multiHost && <LoginHosts where={row.where} compact={compact} />}
+                {multiHost && (
+                  <LoginHosts login={`${provider}:${row.email ?? row.name}`} where={row.where} compact={compact} />
+                )}
                 {row.readings.length > 0 && Date.now() - row.newest > STALE_MS && (
                   <span className="text-caption text-need" title={t('Refreshes when this provider next runs.')}>
                     {t('Updated')} {ageText(row.newest)}

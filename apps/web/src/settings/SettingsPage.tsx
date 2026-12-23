@@ -117,6 +117,7 @@ function ResultIcon({ result }: { result: SettingsSearchResult }) {
 }
 
 export function SettingsPage({
+  open: shown = true,
   section,
   target,
   onSection,
@@ -130,6 +131,7 @@ export function SettingsPage({
   onHost,
   onPageHost,
 }: {
+  open?: boolean
   /** Picks the host Settings edits, from the line under the title. */
   onHost?: (host: string) => void
   /** Sets an every-host page to one host, or back to every host (undefined), from the line under the title. */
@@ -163,14 +165,11 @@ export function SettingsPage({
     setQuery('')
     showArchivedThreads()
   }
-  // The Archived page opens in place of Settings, from its search or the Threads page's row alike. Unsaved
-  // changes keep Settings open beneath it rather than discarding them.
-  const latest = useRef({ changes, onClose })
-  latest.current = { changes, onClose }
+  // The Archived page opens in place of Settings, from its search or the Threads page's row alike.
+  const latest = useRef(onClose)
+  latest.current = onClose
   useEffect(() => {
-    const leave = () => {
-      if (!latest.current.changes) latest.current.onClose()
-    }
+    const leave = () => latest.current()
     window.addEventListener(ARCHIVED_THREADS_EVENT, leave)
     return () => window.removeEventListener(ARCHIVED_THREADS_EVENT, leave)
   }, [])
@@ -285,12 +284,18 @@ export function SettingsPage({
     hits.length ? [...text].map((char, i) => (hits.includes(i) ? <mark key={i}>{char}</mark> : char)) : text
   return (
     <Dialog
-      open
-      disablePointerDismissal
+      open={shown}
       onOpenChange={(open, details) => {
         if (open) return
-        if (busy) details.cancel()
-        else onClose()
+        // A press on a notification, such as Undo for the last change, is not a press outside Settings.
+        const { target } = details.event
+        if (
+          details.reason === 'outside-press' &&
+          target instanceof Element &&
+          target.closest('[data-slot="toast-viewport"]')
+        )
+          return details.cancel()
+        onClose()
       }}
     >
       <DialogContent
@@ -327,7 +332,6 @@ export function SettingsPage({
             size="icon-sm"
             className="flex-none justify-center"
             aria-label={t('Close settings')}
-            disabled={busy}
             onClick={onClose}
           >
             <X size={16} />

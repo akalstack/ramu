@@ -1,20 +1,11 @@
-import { createContext, useContext, useState, useSyncExternalStore } from 'react'
-import { keepsOpen, OpenMemory } from '@ramu/shared/chat/openFolds'
+import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react'
+import { keepsOpen, openByAnyName, type Inside, type OpenMemory } from '@ramu/shared/chat/openFolds'
 
-/**
- * Which rows of each chat the reader opened or closed, for as long as the app runs. A row leaves the list once it
- * scrolls far enough away, and a call becomes a group when the next one joins it, so state kept in the row alone was
- * lost and the row closed again.
- */
-const openRowsByChat = new Map<string, OpenMemory>()
+/** The disclosures of the conversation on screen (see `openRowsOf`). */
 export const OpenRows = createContext<OpenMemory | null>(null)
 
-/** The disclosures open in a chat, which the chat screen folds and opens as its turns move on and Find leads in. */
-export function openRowsOf(chatId: string) {
-  let rows = openRowsByChat.get(chatId)
-  if (!rows) openRowsByChat.set(chatId, (rows = new OpenMemory()))
-  return rows
-}
+/** Names the conversation whose rows are drawn when it is not the chat's own: a sub-agent's, whose rows share ids with it. */
+export const RowsConversation = createContext<string | undefined>(undefined)
 
 const silent = () => () => {}
 
@@ -41,9 +32,23 @@ export function useRememberedOpen(
   return [open, setOpen]
 }
 
-/** Whether a fold Ramu closes by itself stays open for something the person opened inside it (see `keepsOpen`). */
-export function useKeptOpen(own: string, inside: readonly string[]) {
+/**
+ * A fold Ramu closes by itself, known by any of `names` (see `openByAnyName`): open as the person left it, or while
+ * something `inside` it is open (`keepsOpen`). Once held open that way it stays so when that is closed again.
+ */
+export function useFold(names: readonly string[], inside: readonly Inside[]): [boolean, (open: boolean) => void] {
   const memory = useContext(OpenRows)
-  const kept = () => keepsOpen(memory, own, inside)
-  return useSyncExternalStore(memory ? memory.subscribe : silent, kept, kept)
+  const [local, setLocal] = useState(false)
+  const subscribe = memory ? memory.subscribe : silent
+  const left = () => openByAnyName(memory, names)
+  const chosen = useSyncExternalStore(subscribe, left, left)
+  const held = () => keepsOpen(memory, names, inside)
+  const kept = useSyncExternalStore(subscribe, held, held)
+  useEffect(() => {
+    if (!memory) return
+    // A step that joined since goes by the choice too, whichever of the names the fold keeps.
+    if (chosen !== undefined && names.some((name) => memory.has(name))) memory.set(names, chosen)
+    else if (kept) memory.openByItself(names[0]!)
+  })
+  return [memory ? (chosen ?? kept) : local, (next) => (memory ? memory.set(names, next) : setLocal(next))]
 }

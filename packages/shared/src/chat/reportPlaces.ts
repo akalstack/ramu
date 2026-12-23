@@ -8,6 +8,8 @@ export type ReportEntry<K> =
   | { key: K; kind: 'started'; threads: readonly StartedThread[] }
   | { key: K; kind: 'reports'; reports: readonly ThreadReportOrigin[]; at?: number }
   | { key: K; kind: 'question'; question: Pick<ThreadQuestionEvent, 'taskId' | 'open'> }
+  /** A thread that waited for room has started. */
+  | { key: K; kind: 'began'; taskId: string }
   /** The person wrote: what comes after belongs to a later part of the conversation. */
   | { key: K; kind: 'person' }
 
@@ -28,7 +30,7 @@ export interface ReportPlaces<K> {
    * means the entry draws nothing. An entry not listed draws all of its reports.
    */
   left: ReadonlyMap<K, readonly ThreadReportOrigin[]>
-  /** The questions a started row shows, which draw nothing where they arrived. */
+  /** The questions, and the starts after a wait, that a started row shows; they draw nothing where they arrived. */
   asked: ReadonlySet<K>
 }
 
@@ -57,6 +59,8 @@ export function placeReports<K>(entries: Iterable<ReportEntry<K>>): ReportPlaces
     if (entry.kind === 'person') open = new Map()
     else if (entry.kind === 'started') {
       for (const thread of entry.threads) if (thread.taskId) open.set(threadKey(thread), entry.key)
+    } else if (entry.kind === 'began') {
+      if (open.has(threadKey(entry))) asked.add(entry.key)
     } else if (entry.kind === 'question') {
       const thread = threadKey(entry.question)
       const start = open.get(thread)
@@ -86,6 +90,7 @@ export function placeReports<K>(entries: Iterable<ReportEntry<K>>): ReportPlaces
 export function reportEntry<K>(key: K, event: AgentEvent): ReportEntry<K> | null {
   if (event.kind === 'threads-started') return { key, kind: 'started', threads: event.threads }
   if (event.kind === 'thread-question') return { key, kind: 'question', question: event }
+  if (event.kind === 'thread-room-started') return { key, kind: 'began', taskId: event.taskId }
   if (event.kind !== 'user') return null
   return messageEntry(key, event.from, event.at)
 }

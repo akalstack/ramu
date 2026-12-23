@@ -104,6 +104,7 @@ import { PULL_REQUEST_REFRESH, PullRequestView } from './PullRequestView'
 import { SectionHead } from '../sidebar/projects/SectionHead'
 import { identityChoices, threadIdentity } from '@ramu/shared/identities'
 import { useHostsIdentities } from '../workspace/identities'
+import { setFoldChoice, useFoldChoices } from '../lib/folds'
 
 const ALL = ''
 const SERVICE = 'service:'
@@ -236,7 +237,8 @@ export function PullRequestsPage() {
   // The pull request whose view opens on its reviewers, once.
   const [asking, setAsking] = useState<string | null>(null)
   const [prefs, setPrefs] = useState<PullRequestListPrefs>(savedPrefs)
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
+  const groupChoice = useFoldChoices()
+  const groupOpen = (key: string) => groupChoice(`pull-requests:${key}`) ?? true
   const [contextRow, setContextRow] = useState<MergedPullRequestRow | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const open = useHostsPullRequests(false)
@@ -264,12 +266,6 @@ export function PullRequestsPage() {
       return next
     })
   }
-  const toggleGroup = (key: string) =>
-    setCollapsed((current) => {
-      const next = new Set(current)
-      if (!next.delete(key)) next.add(key)
-      return next
-    })
 
   useEffect(() => {
     pendingRepo = null
@@ -368,7 +364,7 @@ export function PullRequestsPage() {
   const sorted = sortPullRequestRows(stateRows, prefs.sort)
   const groups = groupPullRequestRows(sorted, prefs.grouping, state === 'closed')
   // Visible rows in the order drawn, which the arrow keys follow (collapsed groups are skipped).
-  const rows = groups.flatMap((entry) => (entry.kind !== 'all' && collapsed.has(entry.key) ? [] : entry.rows))
+  const rows = groups.flatMap((entry) => (entry.kind !== 'all' && !groupOpen(entry.key) ? [] : entry.rows))
   // A mark for the computer says something only when the rows are not all on the same one.
   const spansHosts = new Set(sorted.flatMap((row) => row.sources.map((source) => source.host))).size > 1
   const attention = repositories.filter((repo) => inScope(repo) && needsAccess(repo))
@@ -880,7 +876,7 @@ export function PullRequestsPage() {
                 }
                 const Icon = entry.kind === 'repo' ? FolderGit2 : GROUP_ICONS[entry.kind]
                 const label = entry.kind === 'repo' ? entry.label : t(entry.label)
-                const isOpen = !collapsed.has(entry.key)
+                const isOpen = groupOpen(entry.key)
                 const sectionId = `pr-group-${entry.key}`
                 return (
                   <section key={entry.key} aria-label={label} className={cn('flex flex-col', index > 0 && 'pt-3')}>
@@ -889,7 +885,7 @@ export function PullRequestsPage() {
                       icon={Icon}
                       count={entry.rows.length}
                       open={isOpen}
-                      onToggle={() => toggleGroup(entry.key)}
+                      onToggle={() => setFoldChoice(`pull-requests:${entry.key}`, !isOpen)}
                       controls={sectionId}
                     />
                     {isOpen && (

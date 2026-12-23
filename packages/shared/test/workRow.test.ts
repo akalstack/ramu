@@ -10,6 +10,8 @@ it('gives a call the mark of its kind, a picture, Ramu or a failure', () => {
   expect(workRowIcon({ name: 'Read', kind: 'read', image: true })).toBe('image')
   expect(workRowIcon({ name: 'generate_image', kind: 'other' })).toBe('image')
   expect(workRowIcon({ name: 'memory_save', kind: 'other', ramu: true })).toBe('ramu')
+  expect(workRowIcon({ name: 'mcp__ramu__thread_message', kind: 'other', ramu: true })).toBe('message')
+  expect(workRowIcon({ name: 'pull_request_open', kind: 'other', ramu: true })).toBe('pull-request')
   // Ramu's tool that looks at a picture is a picture, not Ramu's mark.
   expect(workRowIcon({ name: 'mcp__ramu__view_image', kind: 'other', ramu: true })).toBe('image')
 })

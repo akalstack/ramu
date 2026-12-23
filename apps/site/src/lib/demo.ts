@@ -59,6 +59,8 @@ export interface Phase {
   glyph: Glyph
   text: string
   tone: Tone
+  /** What a pull request's chip in the chat says, when its own page says something else. */
+  row?: string
 }
 
 export interface DemoThread {
@@ -81,14 +83,14 @@ export const THREADS: DemoThread[] = [
     provider: 'claude',
     phases: [
       { from: FRAME.started, until: FRAME.green, glyph: 'running', text: 'Working', tone: 'run' },
-      { from: FRAME.green, glyph: 'done', text: 'Done', tone: 'ok' },
+      { from: FRAME.green, glyph: 'done', text: 'Finished', tone: 'ok' },
     ],
     pullRequest: {
       number: 24,
       phases: [
         { from: FRAME.working, until: FRAME.failed, text: 'Checks running', tone: 'muted' },
         { from: FRAME.failed, until: FRAME.green, text: 'Checks failed', tone: 'bad' },
-        { from: FRAME.green, until: FRAME.merged, text: 'Ready to merge', tone: 'ok' },
+        { from: FRAME.green, until: FRAME.merged, text: 'Ready to merge', row: 'Checks passed', tone: 'ok' },
         { from: FRAME.merged, text: 'Merged', tone: 'run' },
       ],
     },
@@ -99,9 +101,12 @@ export const THREADS: DemoThread[] = [
     provider: 'codex',
     phases: [
       { from: FRAME.started, until: FRAME.asks, glyph: 'running', text: 'Working', tone: 'run' },
-      { from: FRAME.asks, glyph: 'done', text: 'Done', tone: 'ok' },
+      { from: FRAME.asks, glyph: 'done', text: 'Finished', tone: 'ok' },
     ],
-    pullRequest: { number: 11, phases: [{ from: FRAME.asks, text: 'Ready to merge', tone: 'ok' }] },
+    pullRequest: {
+      number: 11,
+      phases: [{ from: FRAME.asks, text: 'Ready to merge', row: 'Checks passed', tone: 'ok' }],
+    },
   },
   {
     title: 'Add yearly plans to pricing',
