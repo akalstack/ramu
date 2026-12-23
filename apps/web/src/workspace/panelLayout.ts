@@ -10,11 +10,11 @@ import { clearOwnHostLayout, hostStorageFor } from '../hostStorage'
  * chat + editor + terminal, ...), as proportions. Coming back to a combination restores
  * exactly what the user last left it at instead of recomputing from fixed pixel widths.
  */
-const PREFIX = 'ramu.layout.'
+export const PANEL_LAYOUT_PREFIX = 'ramu.layout.'
 /** Device-wide, like the sidebar width: the group layouts here (Source Control's panes) look the same in every host's window. */
 const storage: LayoutStorage = {
-  getItem: (key) => deviceStorage.getItem(PREFIX + key),
-  setItem: (key, value) => deviceStorage.setItem(PREFIX + key, value),
+  getItem: (key) => deviceStorage.getItem(PANEL_LAYOUT_PREFIX + key),
+  setItem: (key, value) => deviceStorage.setItem(PANEL_LAYOUT_PREFIX + key, value),
 }
 /** The shell's sidebar width, shared by every host's window. `preferences.sidebarWidth` is only its starting value. */
 export const SIDEBAR_WIDTH_KEY = 'ramu.sidebar-width'
@@ -83,7 +83,7 @@ export function useLayoutEpoch() {
 }
 
 export function resetPanelLayouts() {
-  for (const key of deviceStorage.keys(PREFIX)) deviceStorage.removeItem(key)
+  for (const key of deviceStorage.keys(PANEL_LAYOUT_PREFIX)) deviceStorage.removeItem(key)
   deviceStorage.setItem(SIDEBAR_WIDTH_KEY, String(DEFAULT_SIDEBAR_WIDTH))
   clearOwnHostLayout()
   epoch++
@@ -118,10 +118,12 @@ export function readSize(key: string, fallback: number, host = ownHostId()) {
     return raw !== null && Number.isFinite(value) && value > 0 ? value : null
   }
   return (
-    positive(deviceStorage.getItem(PREFIX + key)) ?? positive(hostStorageFor(host).getItem(PREFIX + key)) ?? fallback
+    positive(deviceStorage.getItem(PANEL_LAYOUT_PREFIX + key)) ??
+    positive(hostStorageFor(host).getItem(PANEL_LAYOUT_PREFIX + key)) ??
+    fallback
   )
 }
 
 export function writeSize(key: string, value: number) {
-  deviceStorage.setItem(PREFIX + key, String(value))
+  deviceStorage.setItem(PANEL_LAYOUT_PREFIX + key, String(value))
 }

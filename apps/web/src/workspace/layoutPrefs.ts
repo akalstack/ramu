@@ -38,12 +38,34 @@ export function useLayoutPref<T extends string>(
   return [value, set]
 }
 
+/** Workspaces whose thread was just opened, until their pane has seen it (`useThreadAsked`). */
+const askedThreads = new Set<string>()
+
 /** Reveal a workspace's chat pane from outside its view, e.g. when a chat is opened from the sidebar. */
 export function showChat(id: string, storage: HostStorage): void {
+  askedThreads.add(id)
+  listeners.forEach((listener) => listener())
   if (storage.getItem(key('chat', id)) !== 'hidden') return
   storage.setItem(key('chat', id), 'shown')
   listeners.forEach((listener) => listener())
 }
+
+/** A tab of the panel was opened after the thread, so where only one of them fits it is the tab that shows. */
+export function settleThreadAsked(id: string): void {
+  if (askedThreads.delete(id)) listeners.forEach((listener) => listener())
+}
+
+/** Whether the thread itself was asked for and its pane has not shown it yet. */
+export const useThreadAsked = (id: string) =>
+  useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    () => askedThreads.has(id),
+  )
 
 export const useChatHidden = (id: string) => {
   const [value, set] = useLayoutPref<'shown' | 'hidden'>('chat', id, 'shown', ['shown', 'hidden'])
