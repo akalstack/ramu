@@ -224,7 +224,8 @@ export default function AgentScreen() {
             renderItem={({ item }) => (
               <TranscriptItemView
                 item={item}
-                chat={chat}
+                // A helper still at work after the thread's own turn ended can have its command moved too.
+                chat={working && chat.status !== 'running' ? { ...chat, status: 'running' } : chat}
                 meta={{ streaming: item.id === liveRow, footer: footers.has(item.id) }}
               />
             )}

@@ -20,6 +20,7 @@ import * as sharedOutbox from '../../../packages/shared/src/outbox.ts'
 import { appModule, sharedModule as realSharedModule } from './tsModule.mjs'
 import * as newChatHosts from '../src/runtime/newChatHost.ts'
 import * as turnsModule from '../src/runtime/turns.ts'
+import * as workRow from '../../../packages/shared/src/chat/workRow.ts'
 import * as helperPresentation from '../../../packages/shared/src/chat/helperPresentation.ts'
 import * as terminalExit from '../../../packages/shared/src/terminalExit.ts'
 import * as asideMarks from '../../../packages/shared/src/chat/asideMark.ts'
@@ -231,6 +232,10 @@ function load(file, os, given = {}, globals = {}) {
     '@ramu/shared/questionOptions': questionOptions,
     '../runtime/shareRows': rowSharing,
     '../runtime/useMinute': { useMinute: () => 0 },
+    // Screens with no command to move; the hook and the button have their own tests below.
+    '../runtime/useMoveCommand': { useMoveCommand: () => undefined },
+    './QuietLink': { QuietLink: function QuietLink() {} },
+    '@ramu/shared/chat/workRow': workRow,
     '@ramu/shared/chat/asideMark': asideMarks,
     '@ramu/shared/chat/threadDone': threadDone,
     '@ramu/shared/chat/turnHeadline': turnHeadline,
@@ -18092,4 +18097,123 @@ test('phone pull request page reads and cancels a re-run that waits, and shows n
     }
     hooks.dispose()
   }
+})
+
+/** The phone's hook for "Run in background", with a host that records the call and answers as `answer` does. */
+function moveCommand({ answer = () => Promise.resolve(true), access, online = true, language = 'en' } = {}) {
+  const calls = []
+  const errors = []
+  const store = {
+    language,
+    computers: [{ id: 'host', access }],
+    isOnline: () => online,
+    invoke: (...args) => (calls.push(args), answer()),
+  }
+  const { useMoveCommand } = load(
+    'runtime/useMoveCommand.ts',
+    'ios',
+    {
+      react: { useMemo: (make) => make() },
+      './store': { useLatestStore: () => () => store, useStoreValue: (read) => read(store) },
+      './toast': { showError: (message) => errors.push(message) },
+      '@ramu/shared/i18n': { translate: (to, text) => (to === 'id' ? `id:${text}` : text) },
+    },
+    { Error },
+  )
+  const chat = { computerId: 'host', sessionId: 's', provider: 'claude-code', status: 'running' }
+  return { calls, errors, move: (over) => useMoveCommand({ ...chat, ...over }) }
+}
+
+test('the phone offers Run in background only where it can work, and asks the host for that call', async () => {
+  const on = moveCommand()
+  await on.move()('toolu_1')
+  assert.deepEqual(on.calls, [['host', 'agent.backgroundTool', 's', 'toolu_1']])
+  assert.equal(on.move({ provider: 'codex' }), undefined)
+  assert.equal(on.move({ status: 'needs-input' }), undefined)
+  assert.equal(on.move({ sessionId: undefined }), undefined)
+  assert.equal(moveCommand({ access: 'viewer' }).move(), undefined)
+  assert.equal(moveCommand({ online: false }).move(), undefined)
+})
+
+test('a move the host refuses, or one that loses the connection, is said in the person’s language', async () => {
+  const fail = async (message) => {
+    const phone = moveCommand({ language: 'id', answer: () => Promise.reject(new Error(message)) })
+    await phone.move()('toolu_1')
+    return phone.errors
+  }
+  assert.deepEqual(await fail('This command can’t be moved to the background. It may have just finished.'), [
+    'id:This command can’t be moved to the background. It may have just finished.',
+  ])
+  assert.deepEqual(await fail('Connection lost before the host answered'), [
+    'id:The connection dropped before the host answered. It may have done this already, so check before trying again.',
+  ])
+})
+
+test('the phone’s quiet button says it is moving until the host answers, without an underline', async () => {
+  const hooks = hookHarness()
+  const { QuietLink } = load('components/QuietLink.tsx', 'ios', {
+    react: hooks.react,
+    './ui': { T: 'T', tap() {} },
+  })
+  let answer
+  let presses = 0
+  const render = () =>
+    hooks.render(() =>
+      QuietLink({
+        label: 'Run in background',
+        busyLabel: 'Moving to background…',
+        onPress: () => (presses++, new Promise((resolve) => (answer = resolve))),
+      }),
+    )
+  const shown = () => {
+    const button = render()
+    const words = nodes(button.props.children({ pressed: false })).filter((node) => node.type === 'T')
+    return { button, words }
+  }
+  const rest = shown()
+  assert.equal(rest.words[0].props.children, 'Run in background')
+  assert.equal(rest.words[0].props.tone, 'text2')
+  assert.equal(rest.words[0].props.style, undefined)
+  // At least 44 points to press: the words' line and padding, and the slop above and below.
+  assert.ok(rest.button.props.hitSlop.top + rest.button.props.hitSlop.bottom + 22 >= 44)
+  rest.button.props.onPress()
+  const moving = shown()
+  assert.equal(moving.words[0].props.children, 'Moving to background…')
+  assert.equal(moving.button.props.disabled, true)
+  assert.equal(moving.button.props.accessibilityState.busy, true)
+  answer()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(shown().words[0].props.children, 'Run in background')
+  assert.equal(presses, 1)
+})
+
+test('with tool calls hidden, the phone’s status line carries Run in background for the running command', () => {
+  const hooks = hookHarness()
+  const moved = []
+  const { WorkingLine } = load('components/WorkingLine.tsx', 'ios', {
+    react: hooks.react,
+    '@ramu/shared/chat/agentActivity': { elapsedText: () => '1s' },
+    '@ramu/shared/chat/helperPresentation': { holdsTurn: () => false },
+    '../runtime/store': { useStore: () => ({ language: 'en', isOnline: () => true }) },
+    '../runtime/threadActivity': { mobileThreadActivity: () => ({ helpers: [] }) },
+    '../runtime/useMoveCommand': { useMoveCommand: () => (id) => moved.push(id) },
+    './Motion': { Shimmer: 'Shimmer' },
+    '@ramu/shared/chat/threadStatus': { queuedCall: (hold, id) => (hold?.call === id ? {} : null) },
+  })
+  const bash = (id, status) => ({ kind: 'tool', id, status, source: { name: 'Bash' } })
+  const line = (items, extra) =>
+    nodes(
+      hooks.render(() =>
+        WorkingLine({
+          chat: { computerId: 'a', status: 'running', activityLabel: 'Working', items, ...extra },
+          inline: true,
+          callShown: true,
+        }),
+      ),
+    ).find((node) => node.type?.name === 'QuietLink')
+  line([bash('done', 'completed'), bash('now', 'in_progress')]).props.onPress()
+  assert.deepEqual(moved, ['now'])
+  assert.equal(line([bash('done', 'completed')]), undefined)
+  // A command still waiting for room has nothing to move yet.
+  assert.equal(line([bash('now', 'in_progress')], { hold: { call: 'now' } }), undefined)
 })

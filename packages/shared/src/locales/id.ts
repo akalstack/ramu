@@ -2980,6 +2980,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Keep working while commands run': 'Tetap bekerja selagi perintah berjalan',
   'Run in background': 'Jalankan di latar belakang',
   'Moving to background…': 'Memindahkan ke latar belakang…',
+  'Only a running Claude thread can move a command to the background.':
+    'Hanya thread Claude yang sedang berjalan yang bisa memindahkan perintah ke latar belakang.',
+  'This command can’t be moved to the background. It may have just finished.':
+    'Perintah ini tidak bisa dipindahkan ke latar belakang. Mungkin baru saja selesai.',
   'Move long-running Claude commands to the background after this delay. Off leaves this to Run in background.':
     'Pindahkan perintah Claude yang berjalan lama ke latar belakang setelah jeda ini. Jika mati, pakai Jalankan di latar belakang.',
   'After 30 seconds': 'Setelah 30 detik',

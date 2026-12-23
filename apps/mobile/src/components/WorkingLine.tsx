@@ -5,6 +5,10 @@ import { elapsedText } from '@ramu/shared/chat/agentActivity'
 import { holdsTurn } from '@ramu/shared/chat/helperPresentation'
 import { workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import { useAppLanguage, useStoreValue } from '../runtime/store'
+import { useMoveCommand } from '../runtime/useMoveCommand'
+import { isMovableCall } from '@ramu/shared/chat/workRow'
+import { queuedCall } from '@ramu/shared/chat/threadStatus'
+import { QuietLink } from './QuietLink'
 import type { Chat } from '../runtime/types'
 import { font, radius, space, useTheme } from '../theme'
 import { T, tap } from './ui'
@@ -51,6 +55,17 @@ export function WorkingLine({
   const since = chat.turnStartedAt ?? null
   const call =
     callShown && running && !chat.compacting && (chat.activityLabel ?? 'Working') === 'Working' ? chat.call : null
+  // With tool calls hidden no row carries "Run in background", so this line does.
+  const move = useMoveCommand(chat)
+  const movableId =
+    inline && callShown && move
+      ? chat.items.findLast(
+          (item) =>
+            item.kind === 'tool' &&
+            item.status === 'in_progress' &&
+            isMovableCall(item.source.name, !!queuedCall(chat.hold, item.id)),
+        )?.id
+      : undefined
   // Inline, the line says the time only while it counts and no step names what the agent does; otherwise a tick a
   // second would draw the same words again.
   const counts = !inline || (timed && !call && !chat.compacting && (chat.activityLabel ?? 'Working') === 'Working')
@@ -101,32 +116,39 @@ export function WorkingLine({
   // turn took shows on the row it folds into.
   if (inline)
     return (
-      <View
-        accessibilityRole="text"
-        accessibilityLiveRegion="polite"
-        // One height from sending to the turn's end, whatever it says, so the end of the chat never shifts under it.
-        style={{ height: WORKING_LINE_HEIGHT, justifyContent: 'center' }}
-      >
-        <Shimmer size={font.control}>
-          {call
-            ? 'words' in call
-              ? call.words
-              : translate(language, call.label, call.values)
-            : counts && running && since
-              ? workingHeadline((text, values) => translate(language, text, values), {
-                  elapsed: elapsedText(now - since),
-                  goal: chat.goal?.status === 'active',
-                })
-              : t(
-                  working
-                    ? chat.compacting
-                      ? 'Compacting context…'
-                      : chat.step?.label === 'Thinking'
-                        ? 'Thinking'
-                        : (chat.activityLabel ?? 'Working')
-                    : 'Sending…',
-                )}
-        </Shimmer>
+      // One height from sending to the turn's end, whatever it says, so the end of the chat never shifts under it.
+      <View style={{ height: WORKING_LINE_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+        <View accessibilityRole="text" accessibilityLiveRegion="polite" style={{ flexShrink: 1 }}>
+          <Shimmer size={font.control}>
+            {call
+              ? 'words' in call
+                ? call.words
+                : translate(language, call.label, call.values)
+              : counts && running && since
+                ? workingHeadline((text, values) => translate(language, text, values), {
+                    elapsed: elapsedText(now - since),
+                    goal: chat.goal?.status === 'active',
+                  })
+                : t(
+                    working
+                      ? chat.compacting
+                        ? 'Compacting context…'
+                        : chat.step?.label === 'Thinking'
+                          ? 'Thinking'
+                          : (chat.activityLabel ?? 'Working')
+                      : 'Sending…',
+                  )}
+          </Shimmer>
+        </View>
+        {movableId && move ? (
+          <QuietLink
+            key={movableId}
+            label={t('Run in background')}
+            busyLabel={t('Moving to background…')}
+            hint={t('Let the agent carry on while this keeps running')}
+            onPress={() => move(movableId)}
+          />
+        ) : null}
       </View>
     )
   return (
