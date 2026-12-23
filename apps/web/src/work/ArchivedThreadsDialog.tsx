@@ -186,7 +186,6 @@ export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogContent
-        large
         className="[[data-slot='dialog-content']&]:max-w-[none] [[data-slot='dialog-content']&]:p-0 [[data-slot='dialog-content']&]:gap-0 flex h-[min(720px,_calc(100vh_-_96px))] w-[min(760px,_calc(100vw_-_48px))] flex-col overflow-hidden bg-surface"
         aria-describedby={undefined}
       >

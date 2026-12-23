@@ -37,17 +37,6 @@ function useDialogMotion(ref: Ref<HTMLDivElement> | undefined) {
   )
 }
 
-interface MotionProps {
-  /** A list the keyboard opens many times a day, such as the command menu: a key shows and hides it at once. */
-  quick?: boolean
-  /** Covers most of the window, as Settings does, so it moves less. */
-  large?: boolean
-}
-const motionAttributes = ({ quick, large }: MotionProps) => ({
-  'data-quick': quick ? '' : undefined,
-  'data-large': large ? '' : undefined,
-})
-
 /** A dialog. One kept by its parent with `open={false}` is removed like any other, so all of them close the same way. */
 export function Dialog({ open, ...props }: ComponentProps<typeof NativeDialog>) {
   return open === false ? null : <NativeDialog open={open} {...props} />
@@ -55,11 +44,9 @@ export function Dialog({ open, ...props }: ComponentProps<typeof NativeDialog>) 
 
 export function DialogContent({
   ref,
-  quick,
-  large,
   ...props
-}: ComponentProps<typeof NativeDialogContent> & MotionProps & { ref?: Ref<HTMLDivElement> }) {
-  return <NativeDialogContent ref={useDialogMotion(ref)} {...motionAttributes({ quick, large })} {...props} />
+}: ComponentProps<typeof NativeDialogContent> & { ref?: Ref<HTMLDivElement> }) {
+  return <NativeDialogContent ref={useDialogMotion(ref)} {...props} />
 }
 
 /** A question that needs an answer: it does not close on a press outside. */

@@ -172,7 +172,7 @@
 }
 
 /* Nothing the keyboard opens or closes animates (lib/keyboardIntent.ts): the palette, menus and pickers appear
-   and go at once; other dialogs keep their motion, which never holds up typing. A pointer press puts their motion back. */
+   and go at once, as dialogs do (lib/dialogMotion.ts). A pointer press puts their motion back. */
 :root[data-keyboard-action]
   :is(
     .palette,

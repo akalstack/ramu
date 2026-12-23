@@ -49,21 +49,12 @@ afterEach(() => {
 })
 
 /** A button that opens a dialog; `kept` leaves the dialog in place with `open={false}`, else its parent drops it. */
-function Page({
-  kept = false,
-  children,
-  ...content
-}: {
-  kept?: boolean
-  quick?: boolean
-  large?: boolean
-  children?: ReactNode
-}) {
+function Page({ kept = false, children }: { kept?: boolean; children?: ReactNode }) {
   const [open, setOpen] = useState(false)
   const dialog = createElement(
     Dialog,
     { open, onOpenChange: setOpen },
-    createElement(DialogContent, content, createElement(DialogTitle, null, 'Rename'), children ?? 'Name'),
+    createElement(DialogContent, null, createElement(DialogTitle, null, 'Rename'), children ?? 'Name'),
   )
   return createElement(
     'main',
@@ -88,7 +79,7 @@ for (const kept of [false, true])
     await openIt()
     expect(popupMoves()).toHaveLength(1)
     expect(popupMoves()[0]!.frames.map(({ opacity, scale }) => [opacity, scale])).toEqual([
-      ['0', '0.98'],
+      ['0', '0.99'],
       ['1', '1'],
     ])
     await closeIt()
@@ -97,7 +88,7 @@ for (const kept of [false, true])
     expect(fading()!.textContent).toContain('Name')
     expect(fading()!.inert).toBe(true)
     const [opening, closing] = popupMoves()
-    expect(closing!.frames.at(-1)).toMatchObject({ opacity: '0', scale: '0.98' })
+    expect(closing!.frames.at(-1)).toMatchObject({ opacity: '0', scale: '0.99' })
     expect(closing!.duration).toBeLessThan(opening!.duration)
     closing!.finish()
     expect(fading()).toBeNull()
@@ -116,12 +107,12 @@ it('gives focus back when closing starts', async () => {
 it('turns around from where it is, closing while it opens and opening while it closes', async () => {
   render(createElement(Page))
   await openIt()
-  Object.assign(screen.getByRole('dialog').style, { opacity: '0.4', scale: '0.99' })
+  Object.assign(screen.getByRole('dialog').style, { opacity: '0.4', scale: '0.995' })
   await closeIt()
-  expect(popupMoves()[1]!.frames[0]).toMatchObject({ opacity: '0.4', scale: '0.99' })
-  Object.assign(popupMoves()[1]!.element.style, { opacity: '0.2', scale: '0.985' })
+  expect(popupMoves()[1]!.frames[0]).toMatchObject({ opacity: '0.4', scale: '0.995' })
+  Object.assign(popupMoves()[1]!.element.style, { opacity: '0.2', scale: '0.992' })
   await openIt()
-  expect(popupMoves()[2]!.frames[0]).toMatchObject({ opacity: '0.2', scale: '0.985' })
+  expect(popupMoves()[2]!.frames[0]).toMatchObject({ opacity: '0.2', scale: '0.992' })
   // One dialog on the page, never the old one fading beside the new one.
   expect(fading()).toBeNull()
   expect(document.querySelectorAll('[data-slot="dialog-content"]')).toHaveLength(1)
@@ -139,28 +130,23 @@ it('does not stay on the page when its animation never ends', async () => {
   await waitFor(() => expect(fading()).toBeNull())
 })
 
-it('only fades with Reduce Motion, and quicker', async () => {
+it('opens and closes at once with Reduce Motion', async () => {
   reduced = true
-  render(createElement(Page, { large: true }))
-  await openIt()
-  await closeIt()
-  expect(popupMoves()).toHaveLength(2)
-  for (const { frames, duration } of popupMoves()) {
-    expect(frames.map(({ scale }) => scale)).toEqual(['1', '1'])
-    expect(frames.map(({ transform }) => transform)).toEqual(['none', 'none'])
-    expect(duration).toBeLessThan(100)
-  }
-})
-
-it('shows and hides a quick list at once for a key, and any other dialog with its motion', async () => {
-  document.documentElement.setAttribute('data-keyboard-action', '')
-  const quick = render(createElement(Page, { quick: true }))
+  render(createElement(Page))
   await openIt()
   await closeIt()
   expect(played).toEqual([])
+  expect(screen.queryByRole('dialog')).toBeNull()
   expect(fading()).toBeNull()
-  quick.unmount()
+})
+
+it('opens and closes at once for a key, also when it was opened with the pointer', async () => {
   render(createElement(Page))
+  await openIt()
+  expect(popupMoves()).toHaveLength(1)
+  document.documentElement.setAttribute('data-keyboard-action', '')
+  await closeIt()
+  expect(fading()).toBeNull()
   await openIt()
   expect(popupMoves()).toHaveLength(1)
 })

@@ -300,7 +300,6 @@ export function SettingsPage({
       }}
     >
       <DialogContent
-        large
         ref={host}
         className="settings-page [[data-slot='dialog-content']&]:max-w-[none] [[data-slot='dialog-content']&]:p-0 [[data-slot='dialog-content']&]:gap-0 [&[data-slot='dialog-content']]:w-[min(1200px,_calc(100vw_-_48px))] flex flex-col w-[min(1200px,_100%)] h-[min(884px,_calc(100vh_-_16px))] min-h-0 bg-surface [border:0] rounded-(--radius-m) [box-shadow:var(--shadow-float),_var(--float-highlight)] overflow-hidden"
         showCloseButton={false}

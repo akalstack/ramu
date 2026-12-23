@@ -33,7 +33,6 @@ export function ViewerDialog({
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
-        large
         className={cn(
           'flex flex-col gap-0 overflow-hidden p-0 sm:max-w-[none]! [background:var(--raised)] [backdrop-filter:none]',
           fill ? 'h-[92vh] w-[95vw]' : 'max-h-[88vh] w-[min(92vw,_1100px)]',

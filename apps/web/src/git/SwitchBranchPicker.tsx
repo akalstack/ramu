@@ -32,7 +32,7 @@ export function SwitchBranchPicker({
   const creatable = !!name && !branches.some((branch) => branch.name === name)
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent quick className="w-[min(440px,calc(100vw-48px))] gap-2 p-2" aria-describedby={undefined}>
+      <DialogContent className="w-[min(440px,calc(100vw-48px))] gap-2 p-2" aria-describedby={undefined}>
         <DialogHeader className="px-1.5 pt-1">
           <DialogTitle>{t('Switch branch')}</DialogTitle>
         </DialogHeader>

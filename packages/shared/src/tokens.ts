@@ -47,8 +47,9 @@ export const MOTION = {
   pressMs: 120,
   /** Something entering or leaving. */
   enterMs: 180,
-  /** A dialog's closing: a little quicker than `enterMs`, and evenly eased so the eye can follow it out. */
-  dialogOutMs: 150,
+  /** A desktop dialog's one short fade, in and quicker out. */
+  dialogInMs: 120,
+  dialogOutMs: 80,
   /** A sheet's spring settles in about this long. */
   sheetMs: 300,
   easing: [0.2, 0.8, 0.2, 1] as const,

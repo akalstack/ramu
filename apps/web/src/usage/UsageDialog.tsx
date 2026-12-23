@@ -14,7 +14,6 @@ export function UsageDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
-        large
         className="usage-dialog [[data-slot='dialog-content']&]:max-w-[none] [[data-slot='dialog-content']&]:p-0 [[data-slot='dialog-content']&]:gap-0 [&[data-slot='dialog-content']]:w-[min(1440px,_calc(100vw_-_48px))] flex flex-row w-[min(1440px,_100%)] h-[calc(100vh_-_48px)] min-h-0 bg-surface [border:0] rounded-(--radius-m) [box-shadow:var(--shadow-float),_var(--float-highlight)] overflow-hidden"
         showCloseButton={false}
         aria-label={t('Usage')}
