@@ -25,6 +25,7 @@ import { useHostSelection } from '../workspace/HostSelection'
 import { useComputers } from '../workspace/computers'
 import { useWorkspace } from '../workspace/workspace'
 import { SettingsScopeContext, useRemembered } from './SettingsScope'
+import { ToolUpdateRow } from './ToolUpdateRow'
 import { SETTINGS_FORM_CLASS } from './constants'
 
 const PLATFORM_TITLE: Record<TestPlatform, string> = { ios: 'iOS Simulator', android: 'Android emulator' }
@@ -328,6 +329,20 @@ function TestDeviceSettings({
           <SettingsGroupTitle>{t('Setup')}</SettingsGroupTitle>
           <Checklist platform="ios" value={status.ios} />
           <Checklist platform="android" value={status.android} />
+          {status.update?.automatic !== undefined && (
+            <ToolUpdateRow
+              hostId={hostId}
+              title={t('Auto-update Simlock and agent-device')}
+              tool="testDevices"
+              update={status.update}
+              automatic={status.update.automatic}
+              disabled={readOnly}
+              onAutomatic={(on) => call(invokeOn(hostId, 'testDevices.setAutoUpdate', on))}
+              onUpdate={() => invokeOn(hostId, 'testDevices.update')}
+              onRollBack={() => invokeOn(hostId, 'testDevices.rollBack')}
+              refresh={load}
+            />
+          )}
         </section>
       )}
       {status && (status.inUse.length > 0 || status.waiting.length > 0) && (

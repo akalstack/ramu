@@ -44,6 +44,7 @@ There is no switch to let agents use the computer: the thread's access mode deci
 
 - The agent opens the computer with `computer_open`, optionally naming one app, and looks again later with `computer_observe`, which never takes control from you.
 - Each click, keystroke, scroll or drag returns the resulting screen.
+- When a shared app has several windows, the agent can choose one and keep working in it while you use another. Drags work only in the app’s front window.
 - On the desktop, **Computer** (⌘⌥M) opens the computer's tab or asks which screen or app to share. Click outside the screen to give the keyboard back to Ramu.
 - On the phone, tap, hold, drag and pinch work like a remote desktop.
 - A thread can use a computer, a test device and the browser at once, each with its own controls and **Stop**.
@@ -52,14 +53,32 @@ There is no switch to let agents use the computer: the thread's access mode deci
 **Settings → Computer** holds what the host itself needs:
 
 - **App control:** on macOS, **Install & set up** installs the Open Computer Use tool and asks for Accessibility and Screen Recording. While a permission is missing, **Settings → Tools** says so with **Set up**.
+- **Auto-update Open Computer Use** (on by default): Ramu looks for a new release a few times a day, as it does for provider CLIs, and shows the version you have and the next one. **Update to …** takes it at once.
+  - Before a release is used, Ramu installs it beside the current one and checks its npm package, its signature and notarization, and that it comes from the same developer. It then starts it, checks the tools Ramu needs, and reads the list of apps once.
+  - It takes over only while the Mac is unlocked and nobody is using computer use. macOS keeps the permissions you gave.
+  - If a check fails, the version you have stays in use, the setting says why, and that release is not tried again by itself. If macOS would ask for a permission again, Ramu waits for you to press **Update to …** at that Mac.
+  - **Go back to …** returns to the version before. A new major version waits for a Ramu release that supports it.
+  - A copy you chose yourself with `RAMU_OCU_PATH` is never updated by Ramu.
 - **Let app drags use your real pointer** (off by default): drags in an app can move windows and select text, and may move your pointer while the agent works.
 - **Keep working while the screen is locked** (off by default): installs signed components into macOS sign-in, so it is turned on at the Mac itself.
+  - Moving the mouse or pressing a key locks the Mac again and stops the agent. After that, or when it could not start, unlock the Mac once as you normally do. Ramu notices within about a minute, and the agent can work through the next lock.
+  - Updating Open Computer Use does not update these components, and the lock screen keeps working with them. When they are from another release, this setting shows both versions: unlock the Mac, then turn the setting off and on again. macOS asks for the administrator password, and may ask for Accessibility and Input Monitoring for OCU Guardian again.
+  - Components older than 1.1.5 cannot start while Karabiner-Elements is running. The setting says so; update the components or quit Karabiner-Elements.
 
 ## Test devices
 
 **Settings → Test devices** (off by default) lets agents check an app on an iOS Simulator or Android emulator on the host. Each thread gets a fresh device of its own and keeps it across turns, until the thread stops, is archived or deleted, you press **Stop**, or nobody uses it for 30 minutes. The device is then deleted. Your own simulators and emulators are never used.
 
-**Setup:** **Set up test devices** installs pinned releases of [Simlock](https://github.com/callstackincubator/simlock) and [agent-device](https://www.npmjs.com/package/agent-device) in `~/.ramu/tools`, with nothing system-wide. You install Xcode and the Android SDK yourself. The page lists each platform as **Ready** or names what is missing with its fix; steps that need an administrator come as **Copy command** (Ramu never runs `sudo`). After a Ramu update that moves to newer releases, press **Set up** again.
+**Setup:** **Set up test devices** installs [Simlock](https://github.com/callstackincubator/simlock) and [agent-device](https://www.npmjs.com/package/agent-device) in `~/.ramu/tools`, with nothing system-wide. You install Xcode and the Android SDK yourself. The page lists each platform as **Ready** or names what is missing with its fix; steps that need an administrator come as **Copy command** (Ramu never runs `sudo`).
+
+**Auto-update Simlock and agent-device** (on by default, shown while test devices are on): Ramu looks for a new Simlock a few times a day and shows the version you have and the next one. **Update to …** takes it at once.
+
+- The two always move together: Ramu installs the agent-device that Simlock release was made for, never another.
+- A small fix (0.12.0 to 0.12.1) waits a day and a larger release (0.12 to 0.13) three days, unless **Wait a day before offering updates** is off. A new major version waits for a Ramu release that supports it.
+- Before switching, Ramu installs the new pair beside the current one, checks both npm packages, and checks that every command and setting it needs is still there. It then restarts Simlock on the new pair and checks that both speak the same protocol and still list your devices and starting points.
+- It switches only while no thread uses, opens or waits for a device. A thread that asks for one during the switch waits a few seconds.
+- If a check fails, the pair you have stays in use, the setting says why, and that release is not tried again by itself.
+- **Go back to …** returns to the pair before. Starting points saved since the update can be lost, because an older Simlock may not read newer data.
 
 **The page** also has:
 

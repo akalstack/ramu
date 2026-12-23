@@ -53,6 +53,11 @@ vi.mock('../src/workspace/workspace', () => ({
   useRowSelect: (select: (store: unknown) => unknown) => select(state.store),
   useRowStoreReader: () => () => state.store,
 }))
+// The rows are called as plain functions here; how a pick lights up is selection.test.ts's.
+vi.mock('../src/lib/selection', () => ({
+  pickThen: (_group: string, _key: string, open: () => void) => open(),
+  useChosen: (_group: string, _key: string, active: boolean) => active,
+}))
 vi.mock('../src/composer/outbox', () => ({ useWaitingMessages: () => state.waiting }))
 vi.mock('../src/models/LoginPicker', () => ({ LoginPicker: () => null }))
 vi.mock('../src/models/ModelSets', () => ({ useModelSets: () => ({ initialSettings: DEFAULT_AGENT_SETTINGS }) }))
@@ -532,7 +537,7 @@ it('reads a conversation under Chats in two lines: its host, then where it stand
   expect(draw(telegram, false)).toMatch(/[" ]task-place[" ].*>Telegram</)
 })
 
-it('titles a row bright while it is not done and dim once it ended, whatever is unread', () => {
+it('titles a row bright while at work, softer once idle and dimmest once done, whatever is unread', () => {
   const titleClass = (own: Task) =>
     /class="(task-title [^"]*)"/.exec(renderToStaticMarkup(TaskRow({ task: own, wide: true })))![1]
   for (const extra of [
@@ -542,9 +547,14 @@ it('titles a row bright while it is not done and dim once it ended, whatever is 
     { hold: { kind: 'room', host: 'mac', position: 2 } },
   ] as Partial<Task>[])
     expect(titleClass({ ...task, ...extra } as Task)).toMatch(/ text-foreground( |$)/)
-  // The store marks this thread unread: finished, it still reads dim, with its dot.
+  // The store marks this thread unread: finished, it still reads softer than work under way.
   expect(titleClass({ ...task, executionState: 'idle' } as Task)).toContain('text-(--text-2)')
   expect(titleClass({ ...task, executionState: 'stopped' } as Task)).toContain('text-(--text-2)')
+  const rowClass = (own: Task) =>
+    /class="(task-row [^"]*)"/.exec(renderToStaticMarkup(TaskRow({ task: own, wide: true })))![1]
+  expect(titleClass({ ...task, executionState: 'idle', doneAt: 5 } as Task)).toContain('text-(--text-3)')
+  expect(rowClass({ ...task, executionState: 'idle', doneAt: 5 } as Task)).toMatch(/ done( |$)/)
+  expect(rowClass({ ...task, executionState: 'idle' } as Task)).not.toMatch(/ done( |$)/)
 })
 
 it('leaves threads a row waits on to its mark while they work, and names one that asks or failed', () => {

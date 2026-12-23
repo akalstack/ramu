@@ -22,6 +22,7 @@ import {
 import { finishedWorkInstruction } from './workspace/finishedWork'
 import { NO_PROJECT_GUIDE, projectFactsText } from './workspace/projectCreate'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
+import { SimlockUpdates } from './testDevice/simlockUpdate'
 import { TEST_DEVICE_GUIDE, TestDevices, testDeviceList } from './testDevice/testDevices'
 import { mergeNoteText } from '@ramu/shared/mergeWait'
 import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
@@ -281,6 +282,7 @@ import { INTEGRATED_BROWSER_GUIDE, registerBrowserTools } from './browser/tools'
 import { HostBrowser } from './browser/hostBrowser'
 import { MacosComputerBackend } from './computer/macos'
 import { OcuBackend } from './computer/ocu'
+import { OcuUpdates } from './computer/ocuUpdates'
 import { SckDisplayBackend } from './computer/sck'
 import { RtcViewers } from './computer/rtc'
 import { VideoFeed } from './computer/video'
@@ -919,6 +921,22 @@ const ocuBackend = new OcuBackend(
   undefined,
   () => workspace.getAppState<boolean>('computer:globalPointer', false) === true,
 )
+const computerUpdates = new OcuUpdates({
+  read: () => workspace.getAppState('computer:appUpdates', {}),
+  write: (saved) => workspace.setAppState('computer:appUpdates', saved),
+  automatic: () => workspace.getAppState<boolean>('computer:appAutoUpdate', true) !== false,
+  checks: () => appPreferences().providerUpdateChecks,
+  waits: () => appPreferences().updateWait !== false,
+  busy: async () => {
+    if (await computer.backend.locked?.()) return 'Unlock this Mac first, then update.'
+    const used = computer.sessionThreads().some((id) => computer.session(id)?.state.controller.kind !== 'none')
+    return used ? 'Stop computer use in every thread before updating.' : null
+  },
+  close: () => ocuBackend.close(),
+  start: () => ocuBackend.apps(),
+  warm: () => ocuBackend.warm(),
+  changed: () => send('settings:changed', appPreferences()),
+})
 const computer = new ComputerService(new ComputerRouter(new SckDisplayBackend(new MacosComputerBackend()), ocuBackend))
 /** Threads' own test devices, apart from their computers: control, refusals and Stop on one never touch the other. */
 const testDeviceScreens = new ComputerService(computer.backend, Date.now, TEST_DEVICE_GENERATIONS)
@@ -946,6 +964,8 @@ const recordings = new Recordings({
 // had the retired Computer use switch on has used it too.
 if (['computer:used', 'computer:enabled'].some((key) => workspace.getAppState<boolean>(key, false) === true))
   computer.backend.warm?.()
+// A test service must not change the tools of the person whose Mac it runs on.
+if (!process.env.RAMU_FAKE_AGENT) computerUpdates.start()
 // Made once connectors and MCP connector are, below; events from before then suggest nothing.
 const suggestions: { service?: ToolSuggestions } = {}
 /**
@@ -1320,6 +1340,20 @@ const testDevices = new TestDevices(() => workspace.getAppState<boolean>('test-d
   },
 })
 testDevices.start()
+const testDevicesInUse = 'A thread is using a test device. Update once every device is given back.'
+const simlockUpdates = new SimlockUpdates({
+  read: () => workspace.getAppState('test-devices:updates', {}),
+  write: (saved) => workspace.setAppState('test-devices:updates', saved),
+  automatic: () => workspace.getAppState<boolean>('test-devices:autoUpdate', true) !== false,
+  checks: () => appPreferences().providerUpdateChecks,
+  waits: () => appPreferences().updateWait !== false,
+  busy: async () => (testDevices.inUse ? testDevicesInUse : null),
+  changed: () => testDevices.statusChanged(),
+  simlock: testDevices.host,
+  enabled: () => workspace.getAppState<boolean>('test-devices:enabled', false) === true,
+  inUse: () => testDevices.inUse,
+})
+simlockUpdates.start()
 const refreshTestPlatforms = () =>
   void testDevices.readyPlatforms().then(
     (platforms) => (resources.testDevices = platforms),
@@ -3420,6 +3454,7 @@ const dispatcher = createDispatcher(
     testDeviceScreens,
     recordings,
     computerVideo,
+    computerUpdates,
     terminals,
     resources,
     storage,
@@ -3428,6 +3463,7 @@ const dispatcher = createDispatcher(
     roomHolders,
     servers,
     testDevices,
+    simlockUpdates,
     agents,
     threadTitles,
     interactive,
@@ -3523,6 +3559,8 @@ async function stop(reason: string, intentional = false, exitCode = 0, restart?:
   await threadTitles?.stop()
   computerVideo.closeAll()
   // The app-control helper is a child process; end it with the server.
+  computerUpdates.close()
+  simlockUpdates.close()
   void ocuBackend.close()
   agents.stopAll(!intentional)
   await Promise.all(workspace.listTasks().flatMap((task) => agents.list(task.id).map((s) => agents.stopAndWait(s.id))))

@@ -25,6 +25,7 @@ import { DiffView } from '../deferredViews'
 import { GitDetailsView } from '../views/GitDetailsView'
 import { ChatProjectPicker } from '../workspace/ChatProjectPicker'
 import { useHost } from '../workspace/HostProvider'
+import { useAppear } from '../lib/appear'
 import { terminalTargetTitle, useChatPanelTarget } from '../workspace/panelTarget'
 import { ColumnRail, FileTree, ReviewFiles } from '../workspace/WorkspaceTools'
 import { useWorkspace } from '../workspace/workspace'
@@ -114,7 +115,8 @@ export function ChangesTab({ target, visible = true }: { target?: ChangesTarget;
         {pickerRow}
         {binding ? (
           <RepositoryChanges
-            key={`${taskId}:${binding.repoId}`}
+            // The threads of one checkout share its changes; a run's own review stays with its thread.
+            key={`${target ? taskId : ws.workspaceOf(taskId)}:${binding.repoId}`}
             taskId={taskId}
             viewTaskId={viewTaskId ?? taskId}
             binding={binding}
@@ -227,6 +229,7 @@ function RepositoryChanges({
   // In a narrow tab the list starts closed every time: the diff is what the tab is for.
   const [drawer, setDrawer] = useState(false)
   const listOpen = narrow ? drawer : filesShown
+  const drawerList = useAppear<HTMLDivElement>(drawer, narrow)
   // Null until picked: what is uncommitted, or the last turn's changes when the checkout is clean.
   const [scope, setScope] = useState<ChangesScope | null>(pinned ? 'turn' : null)
   const [base, setBase] = useState<string | null>(null)
@@ -514,11 +517,13 @@ function RepositoryChanges({
       )}
       <div className="relative flex min-h-0 min-w-0 flex-1">
         <main className="flex min-h-0 min-w-0 flex-1 flex-col">{main()}</main>
-        {listOpen &&
+        {(narrow ? drawerList.shown : listOpen) &&
           (narrow ? (
             <>
-              <div className="absolute inset-0 z-20" aria-hidden onClick={() => setDrawer(false)} />
+              {listOpen && <div className="absolute inset-0 z-20" aria-hidden onClick={() => setDrawer(false)} />}
               <div
+                {...drawerList.props}
+                data-appear-edge=""
                 className="changes-files absolute inset-y-0 right-0 z-20 flex w-[min(280px,85%)] min-h-0 flex-col border-l border-line bg-background shadow-(--shadow-float)"
                 onKeyDown={(event) => {
                   if (event.key === 'Escape' && !event.defaultPrevented) setDrawer(false)

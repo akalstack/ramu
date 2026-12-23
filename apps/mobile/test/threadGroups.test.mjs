@@ -57,7 +57,7 @@ test('identities to filter by span the shown hosts by id, from two of them, and 
   assert.equal(inIdentityView('home', null), true)
 })
 
-test('a finished thread whose work landed lists under Done, as the desktop’s “done” row counts it', () => {
+test('a thread whose work landed stays open until it is marked done, as on the desktop', () => {
   const thread = (id, extra) => ({
     id,
     status: 'idle',
@@ -77,11 +77,11 @@ test('a finished thread whose work landed lists under Done, as the desktop’s �
   ])
   assert.deepEqual(
     done.map((entry) => entry.id),
-    ['landed-main', 'merged', 'marked'],
+    ['marked'],
   )
   assert.deepEqual(
     open.map((entry) => entry.id),
-    ['own-branch', 'asking', 'running'],
+    ['landed-main', 'merged', 'own-branch', 'asking', 'running'],
   )
 })
 

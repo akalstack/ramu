@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { appModule, sharedModule } from './tsModule.mjs'
 
-const { chatsRows } = appModule('runtime/threadGroups')
+const { chatsRows, splitDone } = appModule('runtime/threadGroups')
 const { chatAppsToOpen } = sharedModule('chat/conversations')
 
 // As the phone holds a thread: `id` names the host too, while the host's links (`reportsTo`, `startedFrom`) do not.
@@ -364,19 +364,38 @@ test('a pinned chat leads the chats, and the person’s own order holds when the
   assert.deepEqual(shape(rowsFor(swapped, { sort: 'manual' }).rows).slice(1), ['pinned', 'older', 'recent'])
 })
 
-test('a finished thread stays with the live ones until opened, then folds in with the done ones', () => {
-  const under = (id, extra) => thread(id, 'a', { reportsTo: 'chat', createdAt: 1, ...extra })
+test('a read, idle thread under a chat stays open until it is marked done, on its own host and a linked one', () => {
+  const under = (id, host, extra) => thread(id, host, { reportsTo: 'chat', createdAt: 1, ...extra })
+  const merged = { state: 'delivered', delivered: { via: 'merged' } }
   const threads = [
-    inApp('chat', 'a'),
-    under('ready', { executionState: 'idle' }),
-    under('ask', { status: 'needs-input' }),
+    inApp('chat', 'a', { startedElsewhere: ['away', 'away-done'] }),
+    under('idle', 'a', { executionState: 'idle', lifecycle: merged }),
+    under('marked', 'a', { doneAt: 5 }),
+    under('away', 'b', { executionState: 'idle', startedFrom: { host: 'a', taskId: 'chat', title: null } }),
+    under('away-done', 'b', { doneAt: 6, startedFrom: { host: 'a', taskId: 'chat', title: null } }),
   ]
-  const keepFresh = rowsFor(threads, { fresh: () => true }).rows
-  assert.deepEqual(shape(keepFresh), ['chats-head', 'chat:2', '  ask', '  ready'])
-  const opened = rowsFor(threads, { fresh: () => false }).rows
-  assert.deepEqual(shape(opened), ['chats-head', 'chat:1', '  ask', '  ready'])
-  const many = [...threads, under('done-old', { doneAt: 5 })]
-  assert.deepEqual(shape(rowsFor(many, { fresh: () => false }).rows), ['chats-head', 'chat:1', '  ask', '  2 done'])
+  const rows = shape(rowsFor(threads).rows)
+  assert.equal(rows.includes('  idle'), true)
+  assert.equal(rows.includes('  marked'), false)
+  assert.equal(rows.includes('  2 done'), true)
+})
+
+test('outside the chats too, only a thread marked done moves to Done, whichever host it is on', () => {
+  const merged = { state: 'delivered', delivered: { via: 'merged' } }
+  const { open, done } = splitDone([
+    thread('idle', 'a', { executionState: 'idle', lastActiveAt: 1 }),
+    thread('linked', 'b', { executionState: 'idle', lifecycle: merged }),
+    thread('linked-done', 'b', { doneAt: 7 }),
+    thread('marked', 'a', { doneAt: 9 }),
+  ])
+  assert.deepEqual(
+    open.map((entry) => entry.taskId),
+    ['idle', 'linked'],
+  )
+  assert.deepEqual(
+    done.map((entry) => entry.taskId),
+    ['marked', 'linked-done'],
+  )
 })
 
 test('older idle chats wait behind one Show more row while busy ones always show', () => {

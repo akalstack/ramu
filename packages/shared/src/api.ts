@@ -157,6 +157,31 @@ import type {
   HostNameInfo,
 } from './types'
 
+/** A tool Ramu installed on a host and keeps current: what runs, what it can move to, and why it has not. */
+export interface ToolUpdate {
+  installedVersion: string | null
+  /** The release Update moves to; the installed one when it is current. */
+  supportedVersion: string
+  updateAvailable: boolean
+  /** False for a custom path, which stays the person's own. */
+  managed: boolean
+  /** Whether it updates by itself. Absent when Ramu does not update this copy, or on an older host. */
+  automatic?: boolean
+  /** An update is being fetched and checked, or it waits until nobody uses the tool. */
+  phase?: 'installing' | 'waiting'
+  /** A newer release still inside its waiting day; Update takes it at once. */
+  waitingVersion?: string
+  waitingUntil?: string
+  /** The release that ran before, kept to go back to. */
+  previousVersion?: string
+  /** A new major release, which waits for a Ramu release that supports it. */
+  heldVersion?: string
+  /** What the person would have to approve again, so this update waits for the person. */
+  approval?: string
+  /** Why the last update was not used. */
+  problem?: string
+}
+
 /** The end of a background command's output. `truncated`: there was more before it. */
 export interface CommandOutput {
   output: string
@@ -269,6 +294,8 @@ export interface ComputerLockedUse {
   session: string
   clientApproved: boolean
   blockers: string[]
+  /** The release of the parts in macOS sign-in, and the app's own. Turning it off and on again updates the first. */
+  components?: { installed: string; current: string }
   /** The installer this host last started: still open on the Mac, or why it stopped. */
   installer?: { running: boolean; error?: string }
 }
@@ -443,6 +470,12 @@ export interface RamuMethods extends ArtifactMethods {
   'testDevices.removeStartingPoint'(projectId: string, platform: import('./testDevices').TestPlatform): void
   /** Installs the pinned Simlock and agent-device and starts the daemon on the host; any full-access device may. */
   'testDevices.setUp'(): void
+  /** Moves to the offered Simlock and agent-device at once, or says why it cannot now. */
+  'testDevices.update'(): void
+  /** Whether Simlock and agent-device update by themselves on this host. */
+  'testDevices.setAutoUpdate'(enabled: boolean): void
+  /** Goes back to the Simlock and agent-device used before, which then stay until a newer release. */
+  'testDevices.rollBack'(): void
   'computer.status'(): {
     runtime: import('./computerBridge').ComputerRuntimeStatus
     /** Whether a single app can be granted instead of the whole display; null on a host that cannot. */
@@ -455,20 +488,22 @@ export interface RamuMethods extends ArtifactMethods {
     appVersion?: string
     /** Runtime permission snapshot; null when it cannot be checked. */
     appPermissions: { allGranted: boolean; accessibilityTrusted: boolean; screenCaptureGranted: boolean } | null
-    appUpdate?: {
-      installedVersion: string | null
-      supportedVersion: string
-      updateAvailable: boolean
-      managed: boolean
-    }
+    appUpdate?: ToolUpdate
   }
-  /** Installs the pinned Open Computer Use release for app-scoped access. Owning host only. */
   /** Whether the agent can keep working while the Mac is locked (Open Computer Use's Locked Use). Paired owner devices may read it. */
   'computer.lockedUse'(): ComputerLockedUse
   /** Starts the macOS installer and permission prompts on the host. Owning host only. */
   'computer.lockedUseEnable'(): ComputerLockedUse
   'computer.lockedUseDisable'(): ComputerLockedUse
+  /**
+   * Installs Open Computer Use for app-scoped access, or updates Ramu's own copy. Installing, and an update macOS asks
+   * about, happen on the owning host only.
+   */
   'computer.installApps'(): { version: string }
+  /** Whether the host updates Open Computer Use by itself (on unless turned off). */
+  'computer.setAppAutoUpdate'(enabled: boolean): void
+  /** Goes back to the Open Computer Use release that was in use before the current one. */
+  'computer.rollBackApps'(): { version: string }
   /** Opens OCU doctor/onboarding on the owning Mac. Does not grant macOS permissions automatically. */
   'computer.openSetup'(): void
   'computer.resetDefaults'(): void

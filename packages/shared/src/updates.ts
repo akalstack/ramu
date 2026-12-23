@@ -224,12 +224,12 @@ export const settlesAt = (firstSeen: string, waitMs = UPDATE_WAIT_MS) =>
 export function offeredVersion(
   seen: SeenVersions,
   latest: string,
-  options: { wait: boolean; pins: boolean; now?: number; waitMs?: number },
+  options: { wait: boolean; pins: boolean; now?: number; waitMs?: (version: string) => number },
 ): string | null {
   if (!options.wait) return latest
   const now = options.now ?? Date.now()
-  const waitMs = options.waitMs ?? UPDATE_WAIT_MS
-  const settled = (version: string) => !!seen[version] && Date.parse(seen[version]!) + waitMs <= now
+  const waitMs = options.waitMs ?? (() => UPDATE_WAIT_MS)
+  const settled = (version: string) => !!seen[version] && Date.parse(seen[version]!) + waitMs(version) <= now
   if (!options.pins) return settled(latest) ? latest : null
   return (
     Object.keys(seen)

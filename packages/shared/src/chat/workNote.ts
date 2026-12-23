@@ -1,5 +1,5 @@
 import type { Task } from '../types/workspace'
-import { chatThreadGroups, type ChatThreadTask } from './chatThreads'
+import { chatThreadGroups, landed, type ChatThreadTask } from './chatThreads'
 import { threadLifecycle } from './threadLifecycle'
 
 /** Threads a chat's work note names at most; the rest are counted. */
@@ -25,7 +25,8 @@ function stateOf(thread: WorkNoteThread, groupLabel: string): string {
  * request. Built from the task list alone, never from transcripts. Null when there is no open work.
  */
 export function workNote(threads: readonly WorkNoteThread[]): string | null {
-  const listed = chatThreadGroups(threads).flatMap((group) =>
+  // Work that landed asks no follow-up, so the note leaves it out even before the thread is marked done.
+  const listed = chatThreadGroups(threads.filter((thread) => !landed(thread))).flatMap((group) =>
     group.threads.map((thread) => ({ thread, label: group.label })),
   )
   if (!listed.length) return null

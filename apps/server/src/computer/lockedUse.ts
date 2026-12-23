@@ -1,5 +1,5 @@
 import { execFile, spawn } from 'node:child_process'
-import { ocuExecutable } from './ocu'
+import { karabinerConflict, ocuExecutable } from './ocu'
 
 export interface LockedUseStatus {
   /** Whether Open Computer Use is installed at all. */
@@ -12,6 +12,11 @@ export interface LockedUseStatus {
   session: string
   clientApproved: boolean
   blockers: string[]
+  /**
+   * The release of the components in macOS sign-in, and the one the app brings. Updating the app leaves the installed
+   * ones as they are; only turning Locked Use off and on again replaces them.
+   */
+  components?: { installed: string; current: string }
   /**
    * The installer this service last started: still running (its prompts are open on the Mac), or how it ended. Absent
    * until one is started here.
@@ -38,6 +43,7 @@ const execute: Exec = (file, args, timeoutMs) =>
 export function parseLockedUse(output: string): LockedUseStatus {
   const raw = JSON.parse(output) as Record<string, unknown>
   const session = raw.session as { state?: unknown } | undefined
+  const { installedPluginVersion: installed, bundledPluginVersion: current } = raw
   return {
     installed: true,
     enabled: raw.enabled === true,
@@ -48,6 +54,9 @@ export function parseLockedUse(output: string): LockedUseStatus {
     blockers: Array.isArray(raw.blockers)
       ? raw.blockers.filter((entry): entry is string => typeof entry === 'string')
       : [],
+    ...(typeof installed === 'string' && typeof current === 'string' && installed && current
+      ? { components: { installed, current } }
+      : {}),
   }
 }
 
@@ -80,6 +89,7 @@ export class LockedUse {
       child.on('close', (code) => done({ code, output }))
       child.unref()
     },
+    private readonly conflict: (installedComponents: string | null) => Promise<string | null> = karabinerConflict,
   ) {}
 
   private installer: LockedUseStatus['installer']
@@ -89,7 +99,13 @@ export class LockedUse {
     if (!ocu || process.platform !== 'darwin') return MISSING
     const installer = this.installer ? { installer: this.installer } : {}
     try {
-      return { ...parseLockedUse(await this.exec(ocu, ['locked-use', 'status', '--json'], 20_000)), ...installer }
+      const status = parseLockedUse(await this.exec(ocu, ['locked-use', 'status', '--json'], 20_000))
+      const conflict = status.enabled ? await this.conflict(status.components?.installed ?? null) : null
+      return {
+        ...status,
+        ...(conflict ? { available: false, blockers: [conflict, ...status.blockers] } : {}),
+        ...installer,
+      }
     } catch (error) {
       return {
         ...MISSING,

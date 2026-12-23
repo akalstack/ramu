@@ -1,4 +1,5 @@
 import { SelectionGlide } from '@/components/selection-glide'
+import { pickThen, useChosen } from '../lib/selection'
 import { ThreadProvider } from '../views/agent/lib/threadAgents'
 import { HostNotes } from '../chat/HostNotes'
 import { ChatGreeting, START_COMPOSER_CLASS } from '../chat/ChatStart'
@@ -17,6 +18,7 @@ import { createPortal } from 'react-dom'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { useTabScroll } from '../lib/useTabScroll'
 import { WorkspaceSplit } from './WorkspaceSplit'
+import { glideColumn } from './paneMotion'
 import { SummaryPane } from './ThreadSummary'
 import { setChatHeaderSlot } from './chatHeaderSlot'
 import { useNarrowForSummary, useSummaryPane } from './summaryPane'
@@ -76,6 +78,9 @@ import { TAB_DRAG_TYPE } from '../lib/dragState'
 import { useChatHidden, useTreeHidden } from './layoutPrefs'
 import { isPreviewable, isWorkspaceCtx, tabOrder, useHostRuntime, useWorkspace } from './workspace'
 import { ColumnRail, ExplorerTab, WorkspaceColumn } from './WorkspaceTools'
+import { useAppear } from '../lib/appear'
+import { keptView } from '../lib/keptView'
+import { keepChats, type ChatTab } from './keptChats'
 import { panelTabs, treeFor } from './workspaceModel'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
 import { PanelPlusMenu } from './PanelPlusMenu'
@@ -91,6 +96,9 @@ import { useAgentsTabMeta, useCommandTabMeta } from '../chat/agentTabs'
 import { openComputer } from '../chat/openComputer'
 import { HideWorkspaceButton } from './HideWorkspaceButton'
 import { PaneBanner } from '../components/pane-banner'
+
+/** The summary card's column, `--summary-inset` in chat.css. */
+const SUMMARY_WIDTH = 332
 
 /**
  * Chat fills the workspace until a file or review opens beside it on the right.
@@ -116,7 +124,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   const bindings = ws.bindings[taskId] ?? []
   const tabs = tabOrder(state.views)
   const panelTabList = panelTabs(state)
-  const agentViews = tabs.filter((v) => v.kind === 'agent')
+  const agentViews = tabs.filter((v): v is ChatTab => v.kind === 'agent')
   // A file or terminal of a project or thread this chat inspected, restored with the window, needs its folders to open.
   const borrowed = [
     ...new Set(
@@ -285,6 +293,17 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   const tabScroll = useTabScroll(shownTab?.id, true, visible && !!shown)
   const chatView = composing ? null : active?.kind === 'agent' ? active : editorView ? focusedChat : null
   const showLauncherMain = !editorView && !chatView
+  const [keptChats, setKeptChats] = useState<ReturnType<typeof keepChats>>({ chats: [], recent: [] })
+  const nextKept = keepChats(
+    keptChats,
+    taskId,
+    agentViews,
+    (chat) =>
+      !!ws.task(chat.taskId) &&
+      ws.workspaceOf(chat.taskId) === workspaceId &&
+      !!ws.taskUi[chat.taskId]?.views.some((view) => view.id === chat.view.id),
+  )
+  if (nextKept !== keptChats) setKeptChats(nextKept)
   const editorOpen = !!editorView
   // The panel keeps drawing its last view until it has slid away (see WorkspaceSplit).
   const [lastViewId, setLastViewId] = useState(editorView?.id ?? null)
@@ -294,6 +313,15 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   // Beside a chat that has the window to itself the summary floats over its right edge, so the transcript's scrollbar
   // stays at the window's edge; next to the workspace panel it keeps its own column.
   const overlaySummary = summaryOpen && !editorOpen
+  // Not mounted when a narrow window leaves it no room, so the chat knows its rows are not on screen.
+  const summary = useAppear<HTMLDivElement>(summaryOpen, visible && !(!editorOpen && narrow))
+  const summaryPhase = summary.props['data-appear']
+  useLayoutEffect(() => {
+    // The card takes room from the chat's right side, unless the workspace panel is there and glides the column itself.
+    if (editorOpen || (summaryPhase !== 'arriving' && summaryPhase !== 'leaving')) return
+    glideColumn(((summaryPhase === 'arriving' ? 1 : -1) * SUMMARY_WIDTH) / 2)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the card opens or closes; the panel's own toggle is WorkspaceSplit's to move
+  }, [summaryPhase])
   // The shown thread's title bar draws into the top of this chat column while the chat is on screen.
   const headerSlot = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -326,7 +354,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
     const frame = requestAnimationFrame(() => {
       const input = Array.from(
         body.current?.querySelectorAll<HTMLElement>('.main-chat [data-composer-input]') ?? [],
-      ).find((element) => element.getClientRects().length > 0)
+      ).find((element) => element.checkVisibility())
       input?.focus({ preventScroll: true })
     })
     return () => cancelAnimationFrame(frame)
@@ -355,7 +383,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
     <section
       className="task-pane flex-1 flex-col min-w-0 min-h-0"
       data-panel-visible={visible || undefined}
-      style={{ display: visible ? 'flex' : 'none' }}
+      style={keptView(visible)}
       data-summary-overlay={overlaySummary || undefined}
     >
       {ws.task(taskId)?.branchNamingFallback && (
@@ -393,7 +421,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
         </div>
         {createPortal(
           <div
-            className="main-chat relative h-full w-full [&_>_.start-page]:flex-1 [&_>_.start-page]:min-h-0 flex-1 min-w-0 flex-col bg-surface"
+            className="main-chat relative isolate h-full w-full [&_>_.start-page]:flex-1 [&_>_.start-page]:min-h-0 flex-1 min-w-0 flex-col bg-surface"
             style={{ display: 'flex' }}
             data-under-header={chatView ? '' : undefined}
           >
@@ -402,8 +430,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
               ref={headerSlot}
               className="chat-header-slot pointer-events-none absolute inset-x-0 top-0 z-10 empty:hidden before:pointer-events-none before:absolute in-data-pane-arriving:before:-right-[100vw] before:inset-x-0 before:top-0 before:h-[calc(var(--pane-bar-h,0px)+16px)] before:bg-[linear-gradient(to_bottom,var(--surface)_calc(100%-22px),transparent)] before:content-[''] [&_>_*]:pointer-events-auto"
             />
-            {/* Not mounted when a narrow window leaves it no room, so the chat knows its rows are not on screen. */}
-            {summaryOpen && visible && !(overlaySummary && narrow) && <SummaryPane taskId={taskId} overlay />}
+            {summary.shown && <SummaryPane taskId={taskId} overlay appear={summary.props} />}
             {(showLauncherMain || (editorView && !chatView)) && isWorkspaceCtx(taskId) && (
               <NewThread projectId={project?.id ?? ''} onProjectChange={(id) => ws.newTask(id)} feed={!editorView} />
             )}
@@ -464,27 +491,25 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                   />
                 </UnstartedThread>
               )}
-            {agentViews.map((v) =>
-              v.kind === 'agent' ? (
-                <div
-                  key={v.id}
-                  className="view flex-1 min-w-0 min-h-0 flex-col"
-                  style={{ display: chatView?.id === v.id ? 'flex' : 'none' }}
-                >
+            {nextKept.chats.map(({ taskId: chatTaskId, view: v }) => {
+              const own = chatTaskId === taskId
+              const shown = chatView?.id === v.id
+              return (
+                <div key={v.id} className="view flex-1 min-w-0 min-h-0 flex-col" style={keptView(shown)}>
                   <ErrorBoundary resetKey={v.id}>
                     <ThreadProvider.Provider
                       value={
-                        sessions.find((session) => session.id === v.sessionId)?.provider ??
-                        ws.task(taskId)?.providers?.at(-1)
+                        (own ? sessions.find((session) => session.id === v.sessionId)?.provider : undefined) ??
+                        ws.task(chatTaskId)?.providers?.at(-1)
                       }
                     >
                       <AgentView
                         view={v}
-                        visible={visible && chatView?.id === v.id}
-                        opening={startingThread}
+                        visible={visible && shown}
+                        opening={own ? startingThread : undefined}
                         onOpeningLanded={openingLanded}
                         history={
-                          sessions.length > 1 ? (
+                          own && sessions.length > 1 ? (
                             <Menu
                               label={t('Earlier conversations')}
                               icon={<History size={14} />}
@@ -514,8 +539,8 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                     </ThreadProvider.Provider>
                   </ErrorBoundary>
                 </div>
-              ) : null,
-            )}
+              )
+            })}
           </div>,
           chatHost,
         )}
@@ -668,10 +693,10 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                 <HideWorkspaceButton onHide={() => ws.toggleRightPanel(taskId)} />
               </div>
               <div className="flex flex-1 min-h-0 min-w-0">
-                <div className="flex flex-1 flex-col min-w-0 min-h-0 overflow-clip">
+                <div className="relative isolate flex flex-1 flex-col min-w-0 min-h-0 overflow-clip">
                   <div
                     className="terminal-area flex-1 min-h-0 min-w-0 flex"
-                    style={{ display: visible && drawn?.kind === 'terminal' ? 'flex' : 'none' }}
+                    style={keptView(drawn?.kind === 'terminal')}
                   >
                     <TerminalPanel
                       taskId={workspaceId}
@@ -682,8 +707,8 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                     />
                   </div>
                   <div
-                    className="editor-area flex-1 min-h-0 min-w-0 flex flex-col"
-                    style={{ display: drawn && drawn.kind !== 'terminal' ? 'flex' : 'none' }}
+                    className="editor-area relative isolate flex-1 min-h-0 min-w-0 flex flex-col"
+                    style={keptView(!!drawn && drawn.kind !== 'terminal')}
                   >
                     {tabs
                       .filter((v) => v.kind !== 'agent' && v.kind !== 'terminal')
@@ -710,7 +735,8 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                           <div
                             key={v.id}
                             className="view flex-1 min-w-0 min-h-0 flex-col"
-                            style={{ display: visible && drawn?.id === v.id ? 'flex' : 'none' }}
+                            data-shown={drawn?.id === v.id || undefined}
+                            style={keptView(drawn?.id === v.id)}
                           >
                             {!ready ? (
                               <div className="empty flex flex-1 items-center justify-center text-muted-foreground p-6 text-center">
@@ -907,7 +933,7 @@ function FileTab({
   taskId,
   view,
   tabs,
-  active,
+  active: open,
   repoName,
 }: {
   taskId: string
@@ -926,7 +952,10 @@ function FileTab({
       ? t('Preview tab. Opening another file replaces it. Double-click or edit to keep it open.')
       : undefined
   const tabTitle = [contextLabel, previewTip].filter(Boolean).join('\n') || undefined
-  const activate = () => ws.activateView(taskId, view.id)
+  const strip = `tabs:${taskId}`
+  // Marked as chosen from the click on, while what it opens is still being drawn (lib/selection.ts).
+  const active = useChosen(strip, view.id, open)
+  const activate = () => pickThen(strip, view.id, () => ws.activateView(taskId, view.id))
   const index = files.findIndex((tab) => tab.id === view.id)
   const others = files.filter((tab) => tab.id !== view.id)
   const toLeft = files.slice(0, index)
@@ -1053,7 +1082,7 @@ function FileTab({
         onClick={activate}
         onAuxClick={(event) => event.button === 1 && close([view])}
       >
-        {active && <SelectionGlide group={`tabs:${taskId}`} className="bg-(--selected)" />}
+        {active && <SelectionGlide group={strip} className="bg-(--selected)" />}
         {view.kind === 'screen' ? (
           <ScreenIcon screen={view.screen} />
         ) : view.kind === 'agents' ? (

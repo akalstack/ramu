@@ -806,6 +806,7 @@ function Shell() {
   const renderSidebar = () => (
     <AppSidebar
       current={section}
+      starting={section === 'threads' && threadShown && (landing || chatStarting || !!startProject)}
       counts={{ needsYou: badges['needs-you'], pullRequests: badges.pulls }}
       onPlace={(place) => {
         closeResources()
@@ -941,7 +942,7 @@ function Shell() {
                 style={{ '--pane-bar-h': 'var(--titlebar-h)' } as React.CSSProperties}
               >
                 {!pageShown && !inChatHeader && taskHeader}
-                <div className="task-area relative flex-1 min-h-0 flex">
+                <div className="task-area relative isolate flex-1 min-h-0 flex">
                   <SectionMount section="threads" active={section === 'threads'}>
                     {/* With no thread open the center is a new thread, as in a chat app: the sidebar holds the list.
                         `work`, the old Threads page, opens the same. */}
@@ -1096,8 +1097,10 @@ function TaskHeader({ starting, tools }: { starting: boolean | 'chat'; tools?: R
   return (
     <ThreadMenuArea task={task}>
       {(onContextMenu, menu) => (
+        // With the sidebar hidden, a margin keeps this drag area off the title bar's buttons: it comes later in the
+        // document, so padding would let it swallow their clicks.
         <header
-          className={`task-header [&_button]:[-webkit-app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_.chat-switch-btn:hover_.header-secondary]:text-muted-foreground [&_.header-center]:flex [&_.header-center]:items-center [&_.header-center]:gap-2 [&_.header-center]:flex-1 [&_.header-center]:min-w-0 [&_.header-center]:overflow-hidden [&::after]:[content:''] [&::after]:flex-1    [&_.header-meta]:shrink-0 [&_.header-meta]:max-w-[25%] [&_.header-meta]:overflow-hidden [&_.header-meta]:text-ellipsis [&_.chat-switch-btn]:justify-start [&_.chat-switch-btn]:w-[fit-content] [&_.chat-switch-btn]:max-w-[none] [&_.chat-switch-btn]:flex-initial [&_.chat-switch-btn_.header-title]:flex-initial [&_.chat-switch-btn_.header-title]:min-w-0 [&_.chat-switch-btn_.header-title]:max-w-[none] [&_.chat-switch-btn_.header-title]:text-left [&_.chat-switch-btn_.header-secondary]:flex-initial [&_.chat-switch-btn_.header-secondary]:min-w-0 [&_.chat-switch-btn_.header-secondary]:max-w-[none] [&_.chat-switch-btn_.header-secondary]:text-left [&:has(.workspace-tool-buttons)::after]:hidden [&_.workspace-tool-buttons]:ml-auto [&_.header-center_>_svg]:flex-none [&_.header-center_.chat-switch-btn]:max-w-full [&_.header-center_.chat-switch-btn]:min-w-0 flex-none flex items-center gap-2.5 p-[0_12px_0_16px] [-webkit-app-region:drag] min-w-0 [border-bottom-color:var(--line)] [border-bottom:0] relative h-(--pane-bar-h) bg-transparent [padding-inline:12px] in-[.no-sidebar]:pl-(--collapsed-lead)`}
+          className={`task-header [&_button]:[-webkit-app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_.chat-switch-btn:hover_.header-secondary]:text-muted-foreground [&_.header-center]:flex [&_.header-center]:items-center [&_.header-center]:gap-2 [&_.header-center]:flex-1 [&_.header-center]:min-w-0 [&_.header-center]:overflow-hidden [&::after]:[content:''] [&::after]:flex-1    [&_.header-meta]:shrink-0 [&_.header-meta]:max-w-[25%] [&_.header-meta]:overflow-hidden [&_.header-meta]:text-ellipsis [&_.chat-switch-btn]:justify-start [&_.chat-switch-btn]:w-[fit-content] [&_.chat-switch-btn]:max-w-[none] [&_.chat-switch-btn]:flex-initial [&_.chat-switch-btn_.header-title]:flex-initial [&_.chat-switch-btn_.header-title]:min-w-0 [&_.chat-switch-btn_.header-title]:max-w-[none] [&_.chat-switch-btn_.header-title]:text-left [&_.chat-switch-btn_.header-secondary]:flex-initial [&_.chat-switch-btn_.header-secondary]:min-w-0 [&_.chat-switch-btn_.header-secondary]:max-w-[none] [&_.chat-switch-btn_.header-secondary]:text-left [&:has(.workspace-tool-buttons)::after]:hidden [&_.workspace-tool-buttons]:ml-auto [&_.header-center_>_svg]:flex-none [&_.header-center_.chat-switch-btn]:max-w-full [&_.header-center_.chat-switch-btn]:min-w-0 flex-none flex items-center gap-2.5 p-[0_12px_0_16px] [-webkit-app-region:drag] min-w-0 [border-bottom-color:var(--line)] [border-bottom:0] relative h-(--pane-bar-h) bg-transparent [padding-inline:12px] in-[.no-sidebar]:ml-(--collapsed-lead) in-[.no-sidebar]:pl-0`}
           onContextMenu={onContextMenu}
         >
           <div className="header-center">

@@ -23,7 +23,15 @@ vi.mock('../src/computer/lockedUse', () => ({
   },
 }))
 
-function setup(deviceId: string | undefined, admin: boolean, text?: string, eligible = () => false, local = admin) {
+function setup(
+  deviceId: string | undefined,
+  admin: boolean,
+  text?: string,
+  eligible = () => false,
+  local = admin,
+  computerUpdates?: unknown,
+  simlockUpdates?: unknown,
+) {
   const scales: number[] = []
   const backend: ComputerBackend = {
     useScale: (scale) => void scales.push(scale),
@@ -43,7 +51,11 @@ function setup(deviceId: string | undefined, admin: boolean, text?: string, elig
   const computer = new ComputerService(backend)
   const methods = registerComputerHandlers({
     computer,
+    computerUpdates,
+    simlockUpdates,
+    testDevices: { status: async () => ({ installed: true }), statusChanged: () => {} },
     host: {
+      send: () => {},
       canAdministerIntegrations: () => admin,
       callerIsLocal: () => local,
       browserDevice: () => deviceId,
@@ -55,16 +67,33 @@ function setup(deviceId: string | undefined, admin: boolean, text?: string, elig
       getAppState: (key: string, fallback: unknown) => (state.has(key) ? state.get(key) : fallback),
       setAppState: (key: string, value: unknown) => state.set(key, value),
     },
+    loadPreferences: () => ({}),
     agents: { list: () => [{ id: 'run1', state: 'running' }] },
     awake: { status: () => ({ active: true }) },
     computerVideo: { answer: async () => ({ id: 'peer', sdp: 'v=0', width: 1600, height: 1000, scale: 1.6 }) },
   } as unknown as HandlerContext)
   const call = (name: string, ...args: unknown[]) =>
     methods[name]!.run(...(methods[name]!.args.parse(args) as unknown[]))
-  return { call, computer, scales }
+  return { call, computer, scales, state }
 }
 
 describe('computer handlers', () => {
+  it('shows and changes the test device update only for a device that may change settings', async () => {
+    const updates = { status: () => ({ automatic: true }), update: vi.fn(), rollBack: vi.fn(), start: vi.fn() }
+    const host = setup('local', true, undefined, undefined, true, undefined, updates)
+    expect(await host.call('testDevices.status')).toEqual({ installed: true, update: { automatic: true } })
+    host.call('testDevices.setAutoUpdate', false)
+    expect(host.state.get('test-devices:autoUpdate')).toBe(false)
+    expect(updates.start).not.toHaveBeenCalled()
+    host.call('testDevices.update')
+    host.call('testDevices.rollBack')
+    expect(updates.update).toHaveBeenCalledWith(true)
+    expect(updates.rollBack).toHaveBeenCalledOnce()
+    const other = setup('phone', false, undefined, undefined, false, undefined, updates)
+    for (const method of ['testDevices.update', 'testDevices.rollBack'])
+      expect(() => other.call(method)).toThrow(/Change settings/)
+  })
+
   it('maps input from display video at the scale the video reports', async () => {
     const host = setup('local', true)
     await host.call('computer.grant', 't1', { observe: true, input: true })
@@ -172,6 +201,36 @@ it('opens permission setup after installation and can reopen it without reinstal
   const phone = setup('phone', false)
   await expect(phone.call('computer.openSetup')).rejects.toThrow(/on the host itself/)
   expect(ocu.setup).toHaveBeenCalledTimes(2)
+})
+
+it('updates from any device that may change settings, and on the host itself when macOS will ask', async () => {
+  ocu.install.mockClear()
+  const appUpdate = { installedVersion: '1.1.7', supportedVersion: '1.1.8', updateAvailable: true, automatic: true }
+  const updates = {
+    swapping: false,
+    status: () => appUpdate as Record<string, unknown>,
+    update: vi.fn(async () => {}),
+    rollBack: vi.fn(async () => {}),
+    start: vi.fn(),
+  }
+  const phone = setup('phone', true, undefined, () => true, false, updates)
+  expect(await phone.call('computer.status')).toMatchObject({ appUpdate })
+  await phone.call('computer.installApps')
+  expect(updates.update).toHaveBeenCalledWith(true)
+  expect(ocu.install).not.toHaveBeenCalled()
+  await phone.call('computer.rollBackApps')
+  expect(updates.rollBack).toHaveBeenCalledOnce()
+  updates.status = () => ({ ...appUpdate, approval: 'macOS asks again' })
+  await expect(phone.call('computer.installApps')).rejects.toThrow(/on the host itself/)
+  phone.call('computer.setAppAutoUpdate', false)
+  expect(updates.start).not.toHaveBeenCalled()
+  phone.call('computer.setAppAutoUpdate', true)
+  expect(updates.start).toHaveBeenCalledOnce()
+  expect(() =>
+    setup('viewer', false, undefined, undefined, false, updates).call('computer.setAppAutoUpdate', true),
+  ).toThrow()
+  updates.swapping = true
+  await expect(phone.call('computer.grant', 't1', { observe: true, input: true })).rejects.toThrow(/update to finish/)
 })
 
 it('lists computer access only for an owner and removes only the revoked thread', async () => {

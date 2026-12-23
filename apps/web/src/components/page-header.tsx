@@ -25,17 +25,21 @@ export function PageHeader({
   actions?: ReactNode
 }) {
   return (
-    <div className="flex h-(--pane-bar-h,44px) flex-none items-center gap-3 border-b border-(--line) px-6 in-[.no-sidebar]:pl-(--collapsed-lead) [-webkit-app-region:drag] [&_button]:[-webkit-app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_a]:[-webkit-app-region:no-drag] [&_[role=tab]]:[-webkit-app-region:no-drag]">
-      <div className="flex min-w-0 items-center gap-2">
-        {before}
-        <h1 className="m-0 flex flex-none items-center gap-2 text-control font-semibold text-foreground">
-          {Icon && <Icon size={16} className="flex-none text-muted-foreground" aria-hidden="true" />}
-          {title}
-        </h1>
-        {after}
+    <div className="flex h-(--pane-bar-h,44px) flex-none border-b border-(--line)">
+      {/* With the sidebar hidden, a margin keeps this drag area off the title bar's buttons: it comes later in the
+          document, so padding would let it swallow their clicks. */}
+      <div className="flex min-w-0 flex-1 items-center gap-3 px-6 in-[.no-sidebar]:ml-(--collapsed-lead) in-[.no-sidebar]:pl-0 [-webkit-app-region:drag] [&_button]:[-webkit-app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_a]:[-webkit-app-region:no-drag] [&_[role=tab]]:[-webkit-app-region:no-drag]">
+        <div className="flex min-w-0 items-center gap-2">
+          {before}
+          <h1 className="m-0 flex flex-none items-center gap-2 text-control font-semibold text-foreground">
+            {Icon && <Icon size={16} className="flex-none text-muted-foreground" aria-hidden="true" />}
+            {title}
+          </h1>
+          {after}
+        </div>
+        {tabs && <div className="flex h-full flex-none items-center">{tabs}</div>}
+        <div className="ml-auto flex min-w-0 items-center justify-end gap-1">{actions}</div>
       </div>
-      {tabs && <div className="flex h-full flex-none items-center">{tabs}</div>}
-      <div className="ml-auto flex min-w-0 items-center justify-end gap-1">{actions}</div>
     </div>
   )
 }

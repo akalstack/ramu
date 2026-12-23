@@ -1,4 +1,5 @@
 import { SelectionGlide } from '@/components/selection-glide'
+import { pickThen, useChosen } from '../../lib/selection'
 import { cn } from 'cn'
 import { pullRequestStageDetail } from '@ramu/shared/pullRequests'
 import { pullRequestChecksChip, taskPullRequestState } from '@ramu/shared/pullRequestState'
@@ -232,7 +233,9 @@ export function TaskRow({
   )
   const [error, setError] = useState<string | null>(null)
   const shownActive = useRowSelect((ws) => onScreen && ws?.ui.activeTaskId === task.id && !ws.composing)
-  const active = chat ? chat.selected : shownActive
+  // Marked as chosen from the click on, while the thread itself is still being drawn (lib/selection.ts).
+  const rowKey = `thread:${host.id}:${task.id}`
+  const active = useChosen('sidebar', rowKey, chat ? chat.selected : shownActive)
   const tabOpen = useRowSelect((ws) => onScreen && !!ws?.ui.openTaskIds.includes(task.id))
   const unread = useRowSelect((ws) => !!ws?.unread.has(task.id))
   const archived = task.status === 'archived'
@@ -588,11 +591,10 @@ export function TaskRow({
   // A thread under a chat says in one word at its end when it asks the person or failed; otherwise its time, or how
   // long a working one's turn has run.
   const endWord = compact && state?.word && state.tone !== 'run' ? state : null
-  // Work under way reads first: a done or idle thread steps back, one not opened yet a little less. A chat is talked
-  // to rather than finished, so it keeps the softer step.
+  // Work under way reads first: an idle thread steps back, and one marked done further still (its whole row fades).
   const titleTone = rowTitleBright(emphasis)
     ? 'text-foreground'
-    : cn(inChats || unread ? 'text-(--text-2)' : 'text-(--text-3)', '[.task-row.active_&]:text-foreground')
+    : cn(done ? 'text-(--text-3)' : 'text-(--text-2)', '[.task-row.active_&]:text-foreground')
   // A chat's line says how the threads under it stand; its own state word joins it only when the chat itself asks or
   // failed, since the line already counts a thread of it that does.
   const ownWord =
@@ -657,7 +659,7 @@ export function TaskRow({
       {(end) => (
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex h-5 min-w-0 items-baseline gap-1.5">
-            {/* Bright while it is not done (at work, waiting its turn, asking or failed) and dim once it ended, except on
+            {/* Bright while at work, waiting its turn, asking or failed, softer once idle and dim once done, except on
                 the row that is open; unread is a heavier title, never brightness. */}
             {title(
               cn('task-title min-w-0 flex-1 overflow-hidden whitespace-nowrap', titleTone, unread && 'font-medium'),
@@ -736,7 +738,7 @@ export function TaskRow({
           data-task-id={task.id}
           aria-selected={selectable ? selected : undefined}
           onContextMenu={unavailable ? undefined : contextMenu.onContextMenu}
-          className={`task-row group/row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:focus-within_.row-actions]:opacity-100 [&:focus-within_.row-actions]:flex [&:hover]:bg-(--row-hover) [&:hover]:text-foreground [&.active]:text-foreground [&.active:hover]:bg-transparent [&.active]:[box-shadow:none] isolate [&.archived]:[opacity:0.6] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_>_button]:size-5 [&:hover_.task-actions]:flex [&:focus-within_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:focus-within_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:focus-within_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:focus-within_.task-head_.agent-stack]:hidden [transition:background-color_140ms_ease,_color_140ms_ease] flex items-center gap-2 text-muted-foreground cursor-default [transition:background_0.1s_var(--ease),_color_0.1s_var(--ease)] ${compact ? COMPACT_ROW_CLASS : wide ? WIDE_ROW_CLASS : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : ''}`}
+          className={`task-row group/row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:focus-within_.row-actions]:opacity-100 [&:focus-within_.row-actions]:flex [&:hover]:bg-(--row-hover) [&:hover]:text-foreground [&.active]:text-foreground [&.active:hover]:bg-transparent [&.active]:[box-shadow:none] isolate [&.archived]:[opacity:0.6] [&.done:not(.active):not(:hover):not(:focus-within)]:[opacity:0.65] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_>_button]:size-5 [&:hover_.task-actions]:flex [&:focus-within_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:focus-within_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:focus-within_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:focus-within_.task-head_.agent-stack]:hidden [transition:background-color_140ms_ease,_color_140ms_ease] flex items-center gap-2 text-muted-foreground cursor-default [transition:background_0.1s_var(--ease),_color_0.1s_var(--ease)] ${compact ? COMPACT_ROW_CLASS : wide ? WIDE_ROW_CLASS : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : done ? ' done' : ''}`}
           style={indent === null ? undefined : { paddingLeft: `${indent}px` }}
           role="button"
           tabIndex={0}
@@ -753,7 +755,7 @@ export function TaskRow({
             }
             // A plain click leaves selection mode and opens the thread, as in a file list.
             if (picked.size) threadSelection.clear()
-            open()
+            if (openable) pickThen('sidebar', rowKey, open)
           }}
           onDoubleClick={() => {
             if (!unavailable && canWrite()) setRenaming(true)

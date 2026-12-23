@@ -192,6 +192,7 @@ export function CustomizePage() {
                   title={t(label)}
                   meta={counts[id]}
                   selected={page === id}
+                  choice={{ group: 'customize', key: id }}
                   onClick={() => choose(id)}
                 />
               ))}

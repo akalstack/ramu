@@ -1,6 +1,6 @@
 import { shownDone } from '@ramu/shared/chat/threadDone'
 import { listOrder, type ThreadSort } from '@ramu/shared/chat/threadOrder'
-import { landed, type ChatThreadTask } from '@ramu/shared/chat/chatThreads'
+import type { ChatThreadTask } from '@ramu/shared/chat/chatThreads'
 import {
   chatThreadsFoldKey,
   CHAT_THREADS_SHOWN,
@@ -23,16 +23,13 @@ import type { Task } from '@ramu/shared/types/workspace'
 import type { WorkGroupKey } from '@ramu/shared/workGroups'
 
 /**
- * As on the desktop, threads marked done, and finished threads whose work landed (merged, or pushed onto main), leave
- * their states and Pinned for one Done list, most recently finished first. Sending a message reopens a thread, which
- * brings it back.
+ * As on the desktop, only threads marked done leave their states and Pinned for one Done list, most recently marked
+ * first. Sending a message reopens a thread, which brings it back.
  */
 export function splitDone<T extends ChatThreadTask>(threads: readonly T[]): { open: T[]; done: T[] } {
-  const isDone = (thread: T) => shownDone(thread) || (thread.status !== 'archived' && landed(thread))
-  const finishedAt = (thread: T) => thread.doneAt ?? thread.lastActiveAt
   return {
-    open: threads.filter((thread) => !isDone(thread)),
-    done: threads.filter(isDone).sort((a, b) => finishedAt(b) - finishedAt(a)),
+    open: threads.filter((thread) => !shownDone(thread)),
+    done: threads.filter(shownDone).sort((a, b) => b.doneAt! - a.doneAt!),
   }
 }
 
@@ -244,8 +241,6 @@ export function chatsRows<
     quiet: boolean
     sort?: ThreadSort
     needOf: (thread: T) => WorkGroupKey
-    /** Whether a finished thread has not been opened since it finished, so it stays with the live ones. */
-    fresh?: (thread: T) => boolean
     /** Whether a list's older idle chats show ('own' for the chats in the app, else the chat app group's key). */
     moreChats?: (key: string) => boolean
   },
@@ -307,7 +302,6 @@ export function chatsRows<
         allOpen: options.allOpen(host, chat.taskId),
         sort: options.sort,
         shown: CHAT_THREADS_SHOWN,
-        ...(options.fresh ? { fresh: options.fresh } : {}),
         idOf,
       })
       if (threads.length) chats.push({ key: chatThreadsFoldedKey(host, chat.taskId), folded, needing: under.needing })
