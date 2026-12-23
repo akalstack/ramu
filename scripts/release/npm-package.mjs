@@ -75,14 +75,14 @@ without the desktop app, and controls it from the terminal. Needs Node.js 26. On
 install, so Python 3, \`make\` and a C++ compiler must be present (\`build-essential\` on Debian and Ubuntu).
 
 \`\`\`sh
-npx @akalstack/ramu serve --listen 0.0.0.0:7788 --private-network
+npx --allow-scripts=node-pty,esbuild @akalstack/ramu serve --listen 0.0.0.0:7788 --private-network
 npx @akalstack/ramu pair
 \`\`\`
 
 To keep it running as a service, install it first so the service does not depend on npx's cache:
 
 \`\`\`sh
-npm install --global @akalstack/ramu
+npm install --global --allow-scripts=node-pty,esbuild @akalstack/ramu
 ramu up
 \`\`\`
 

@@ -6,7 +6,7 @@ import type { MountOptions, Mounted } from 'pele/lazy'
 import { useEffect, useRef, useState } from 'react'
 import { Check, Code2, Copy, Maximize2, Workflow } from '@/icons'
 import { Button } from '@/components/desktop-button'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogTitle } from '@/components/dialog'
 import {
   CodeBlock,
   CodeBlockActions,

@@ -3,14 +3,7 @@ import { Input } from '@/components/desktop-input'
 import type { Computer } from '@ramu/shared/types'
 import { learnedRoutes } from '@ramu/shared/hostProof'
 import { hostOfUrl, networkName, routeEncrypted, routeSpeed } from '@ramu/shared/networkLabel'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/dialog'
 import { Button } from '@/components/desktop-button'
 import { Switch } from '@/components/ui/switch'
 import { DIALOG_SCROLLS, DialogScrollBody } from '@/components/dialog-scroll-body'

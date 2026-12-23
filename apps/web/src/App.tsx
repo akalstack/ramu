@@ -353,7 +353,10 @@ function Shell() {
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('appearance')
   const [settingsTarget, setSettingsTarget] = useState<string | undefined>()
   const [settingsHost, setSettingsHost] = useState<string | undefined>()
-  const [settingsOpen, setSettingsOpen] = useState(false)
+  // Closing: off the screen, still saving its last changes.
+  const [settingsState, setSettingsState] = useState<'open' | 'closing' | 'closed'>('closed')
+  const settingsOpen = settingsState === 'open'
+  const closeSettings = useCallback(() => setSettingsState((state) => (state === 'open' ? 'closing' : state)), [])
   // Usage opens over the window, as Settings does, so its charts and tables have room.
   const [usageOpen, setUsageOpen] = useState(false)
   const [searchingChats, setSearchingChats] = useState(false)
@@ -397,7 +400,7 @@ function Shell() {
       setSettingsSection(detail?.section ?? 'appearance')
       setSettingsTarget(detail?.target)
       setSettingsHost(detail?.host)
-      setSettingsOpen(true)
+      setSettingsState('open')
     }
     const off = ramu.on('menu:action', ({ action }) => {
       if (action === 'report-problem') return openReportProblem()
@@ -417,16 +420,15 @@ function Shell() {
     })
     // A copied link to Ramu's chat, which threads replaced, opens the thread list.
     // Settings closes when an action inside it moves the person to a thread, such as starting a theme thread.
-    const close = () => setSettingsOpen(false)
     window.addEventListener('ramu:settings', open)
-    window.addEventListener('ramu:settings-close', close)
+    window.addEventListener('ramu:settings-close', closeSettings)
     return () => {
-      window.removeEventListener('ramu:settings-close', close)
+      window.removeEventListener('ramu:settings-close', closeSettings)
       off()
       offLink()
       window.removeEventListener('ramu:settings', open)
     }
-  }, [])
+  }, [closeSettings])
 
   // A `ramu://new` link opens New thread on the host on screen, its prompt in the box and its project chosen when one
   // there matches. One opened as Ramu starts can come before the host's projects, so a link naming a project waits a
@@ -811,7 +813,7 @@ function Shell() {
     // What an earlier link asked for is not asked for again.
     setSettingsTarget(undefined)
     setSettingsHost(undefined)
-    setSettingsOpen(true)
+    setSettingsState('open')
   }
   const newThread = () => {
     closeResources()
@@ -1009,8 +1011,9 @@ function Shell() {
             </ResizablePanel>
           </ResizablePanelGroup>
         </div>
-        {settingsOpen && (
+        {settingsState !== 'closed' && (
           <SettingsPanel
+            open={settingsOpen}
             initialSection={settingsSection}
             initialTarget={settingsTarget}
             initialHost={settingsHost}
@@ -1021,7 +1024,8 @@ function Shell() {
               keys,
               defaultKeys,
             }))}
-            onClose={() => setSettingsOpen(false)}
+            onClose={closeSettings}
+            onClosed={() => setSettingsState((state) => (state === 'closing' ? 'closed' : state))}
           />
         )}
         {usageOpen && <UsageDialog onClose={() => setUsageOpen(false)} />}

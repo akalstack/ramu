@@ -8,6 +8,7 @@ import { Clock, CornerDownRight, ListPlus } from '../icons'
 import { font, useTheme } from '../theme'
 import { useStore, type OutboxItem } from '../runtime/store'
 import { Button, T, tap } from './ui'
+import { SheetSlot } from './SheetSlot'
 import { MessageActions, MessageFooter, UserBubble } from './Transcript'
 import { heldBehind, visibleText } from '../runtime/transcript'
 import { copyText } from '../runtime/feedback'
@@ -235,9 +236,11 @@ export function OutboxFooter({
               onPress={() => setReviewing(true)}
             />
           ) : null}
-          {!viewOnly && reviewing && item.state === 'review' ? (
-            <WorktreeBaseReview item={item} onClose={() => setReviewing(false)} />
-          ) : null}
+          <SheetSlot>
+            {!viewOnly && reviewing && item.state === 'review' ? (
+              <WorktreeBaseReview item={item} onClose={() => setReviewing(false)} />
+            ) : null}
+          </SheetSlot>
         </View>
       }
     />

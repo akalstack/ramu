@@ -18,6 +18,7 @@ import {
   type ComponentType,
   type ReactNode,
 } from 'react'
+import { KEEP_CLOSED_SHEET_MS, useSheetContent } from './SheetSlot'
 import {
   Animated,
   type NativeScrollEvent,
@@ -66,6 +67,7 @@ import { afterDismissals } from '../runtime/presentation'
 import { useSay } from '../i18n'
 import { badgeText } from '@ramu/shared/countBadges'
 import { mixColors } from '@ramu/shared/color'
+import { useRowResize } from './useRowResize'
 
 export type Icon = ComponentType<LucideProps>
 
@@ -167,6 +169,7 @@ export function ClampedText({
 }: Omit<ComponentProps<typeof T>, 'children' | 'numberOfLines'> & { text: string; lines?: number }) {
   const say = useSay()
   const [open, setOpen] = useState(false)
+  useRowResize(open)
   const [measured, setMeasured] = useState<number | null>(null)
   const toggle = clampToggle(measured, lines, open)
   return (
@@ -1217,7 +1220,8 @@ const InSheet = createContext(false)
 const inSheet = (content: ReactNode) => content && <InSheet.Provider value>{content}</InSheet.Provider>
 
 export function Sheet(given: SheetProps) {
-  const props = { ...given, children: inSheet(given.children), footer: inSheet(given.footer) }
+  const shown = useSheetContent(given)
+  const props = { ...shown, children: inSheet(shown.children), footer: inSheet(shown.footer) }
   const dismissed = usePresentation('sheet', props.open, props.onClose)
   if (Platform.OS === 'ios') return <LazyNativeSheet {...props} onDismiss={dismissed} />
   if (props.presentation === 'screen') return <ScreenSheet {...props} />
@@ -1229,9 +1233,6 @@ export function Sheet(given: SheetProps) {
     )
   return <FloatingSheet {...props} />
 }
-
-/** How long a closed sheet keeps its native tree, so its dismissal animation finishes before it goes. */
-const KEEP_CLOSED_SHEET_MS = 700
 
 /**
  * A screen declares many sheets and opens few. A native sheet's tree and content exist only from its first opening until
