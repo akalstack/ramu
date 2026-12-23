@@ -1,8 +1,12 @@
-import { PULSE } from '@ramu/shared/tokens'
+import { PULSE, WORKING_PULSE } from '@ramu/shared/tokens'
 import { pulsePhase } from '@ramu/shared/pulse'
 
-/** The keyframes that breathe on the shared pulse (styles.css). */
-const PULSES = new Set(['pulse', 'working-fade', 'working-glow'])
+/** The keyframes held on the wall clock (styles.css), each with its cycle. */
+const PULSES = new Map<string, number>([
+  ['pulse', PULSE.periodMs],
+  ['working-fade', WORKING_PULSE.periodMs],
+  ['working-glow', WORKING_PULSE.periodMs],
+])
 /** The startup mark's dot breathes from full as its waking ends; it is alone on screen, so it keeps its own start. */
 const OWN_START = '.startup-waiting'
 /** How far the wall clock may move against the window's own before the pulses are set again: sleep, a corrected clock. */
@@ -21,12 +25,13 @@ export function installPulseClock(
   let origin = NaN
 
   const align = (animation: Animation) => {
-    if (!PULSES.has((animation as CSSAnimation).animationName) || animation.playState !== 'running') return
+    const periodMs = PULSES.get((animation as CSSAnimation).animationName)
+    if (!periodMs || animation.playState !== 'running') return
     const effect = animation.effect as KeyframeEffect | null
     if (effect?.target?.matches(OWN_START)) return
     // A negative delay is an element's own first guess at the phase; a positive one is a stagger, and stays.
     const guess = Math.min(0, Number(effect?.getTiming().delay ?? 0))
-    animation.startTime = -pulsePhase(origin) * PULSE.periodMs - guess
+    animation.startTime = -pulsePhase(origin, periodMs) * periodMs - guess
   }
   /** Reads the clock again, and sets every pulse again when it has drifted. */
   const checkClock = () => {

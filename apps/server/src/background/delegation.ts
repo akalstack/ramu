@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { clipText } from '@ramu/shared/text'
@@ -10,6 +11,7 @@ import { isHelperThread, isReadOnlyThread, refuseInHelper } from '../agent/readO
 import { RequestReplay } from '../agent/requestReplay'
 import { agentSettings } from '../ipc/schemas'
 import { providerAdapter } from '../providers/adapters'
+import type { SubagentGate } from './subagentGate'
 import type { Workspace } from '../workspace/workspace'
 import { FORK_KINDS, nativeFork } from './threadForks'
 import { BRIEF, MAX_DEPTH, type ThreadService } from './threads'
@@ -24,7 +26,7 @@ import { BRIEF, MAX_DEPTH, type ThreadService } from './threads'
  */
 export const FORK_CONTEXT_LIMIT = 40_000
 
-/** Helpers one thread runs at once: one by default, and up to five only for wide read-only research. */
+/** The most helpers one thread runs at once. */
 export const MAX_DELEGATES = 5
 
 const WORKING = new Set(['starting', 'running', 'needs-input'])
@@ -38,6 +40,25 @@ export interface DelegationHost {
     ThreadService,
     'start' | 'plan' | 'depthOf' | 'stopStarted' | 'localModel' | 'currentSettings' | 'checkAllowed' | 'contextOf'
   >
+  /** The person's Subagents setting and what the host and plan have left; absent in tests that do not limit them. */
+  subagents?: Pick<SubagentGate, 'mode' | 'denied' | 'admit' | 'gone'>
+}
+
+/** The thread's helpers still working, by thread. */
+export function helpersAtWork(db: Db, agents: Pick<AgentService, 'list'>, taskId: string): string[] {
+  const rows = db.prepare('SELECT target_task_id AS id FROM thread_links WHERE source_task_id = ?').all(taskId) as {
+    id: string
+  }[]
+  return rows
+    .map((row) => row.id)
+    .filter((id) => {
+      if (!isHelperThread(db, id)) return false
+      const session = agents
+        .list(id)
+        .filter((entry) => !entry.parentId)
+        .at(-1)
+      return !!session && WORKING.has(session.state)
+    })
 }
 
 /** What `delegate` takes, bounded at the boundary. */
@@ -68,7 +89,7 @@ export const delegateInput = {
 
 type DelegateArgs = z.infer<z.ZodObject<typeof delegateInput>>
 
-export const DELEGATE_DESCRIPTION = `Hand one piece of your own work to a helper: the default way to split work in this thread. Write task as a complete brief. On your own model (no model, effort or worktree) it comes back for you to run with your own sub-agent tool; on another model, or where your runtime has none, Ramu starts a helper in this checkout that answers into this turn. It only reads unless writes is true; worktree true gives it its own branch. Use one helper by default, 3–5 at once only for wide read-only research, one writer per code area, and a new delegate for each review round; delegate background work too, never through worktrees or agents you start with shell commands. Helpers cannot start agents. delegate_cancel stops one. thread_start is only for a thread the person asks for, or work in another project, on another host or for a pull request.`
+export const DELEGATE_DESCRIPTION = `Hand one piece of this thread's work to a helper on another model or provider, or where your runtime has no sub-agents. Write task as a complete brief. Ramu starts the helper in this checkout and its answer comes into this turn; on your own model (no model, effort or worktree) the call only returns the brief for your own sub-agent tool. It only reads unless writes is true; worktree true gives it its own branch. It never has more access than this thread and cannot start agents. delegate_cancel stops one.`
 
 /**
  * `delegate`: work a thread splits off inside itself. On the caller's own provider and settings it is the runtime's own
@@ -84,6 +105,7 @@ export class Delegation {
     const session = this.host.agents.get(sessionId)
     // Ramu's own sub-sessions and helpers do their work themselves.
     if (session.parentId || isHelperThread(this.host.db, session.taskId)) return
+    if (this.host.subagents?.mode() === 'off') return
     server.registerTool(
       'delegate',
       { description: DELEGATE_DESCRIPTION, inputSchema: delegateInput },
@@ -109,6 +131,8 @@ export class Delegation {
     const { agents, workspace, threads } = this.host
     const caller = agents.get(sessionId)
     refuseInHelper(this.host.db, caller.taskId)
+    const denied = this.host.subagents?.denied(sessionId)
+    if (denied) throw new Error(denied)
     const worktree = args.worktree === true
     const writes = worktree || args.writes === true
     const own = threads.currentSettings(caller)
@@ -123,7 +147,7 @@ export class Delegation {
       const model = own.model ? subagents(own.model) : null
       return {
         subagent: { title, ...(model ? { model } : {}), prompt: args.task, writes },
-        next: `Run it now with your own sub-agent tool (Claude's Agent tool, Codex's spawn_agent)${model ? ' on that model' : ''}, with that prompt; add what it needs from this conversation, since it has not seen it. It works in this checkout${writes ? ' and may change files there: give it one code area nobody else is changing, and check its changes when it returns' : ' and only reads'}. Run it in the background when you have other work meanwhile. Nothing was started in Ramu.`,
+        next: `Run it now with your own sub-agent tool (Claude's Agent tool, Codex's spawn_agent)${model ? ' on that model' : ''}, with that prompt; add what it needs from this conversation, since it has not seen it. It works in this checkout${writes ? ' and may change files there' : ' and only reads'}. Nothing was started in Ramu.`,
       }
     }
     const callerTask = workspace.getTask(caller.taskId)
@@ -134,15 +158,13 @@ export class Delegation {
     const depth = threads.depthOf(caller.taskId) + 1
     if (depth > MAX_DEPTH)
       throw new Error('This thread is too deep in a chain of started threads to start a helper. Do the work yourself.')
-    const running = this.running(caller.taskId)
+    const running = helpersAtWork(this.host.db, agents, caller.taskId)
     if (running.length >= MAX_DELEGATES)
       throw new Error(
         `This thread already has ${running.length} helpers working. Wait for their answers, or stop one with delegate_cancel.`,
       )
     if (writes && !worktree && running.some((child) => this.writesIn(child, callerTask)))
-      throw new Error(
-        'A helper already changes files in this checkout. Keep one writer per code area: wait for it, or pass worktree true.',
-      )
+      throw new Error('A helper already changes files in this checkout. Wait for it, or pass worktree true.')
     const projectName =
       callerTask.projectId === NO_PROJECT
         ? 'No project'
@@ -165,12 +187,18 @@ export class Delegation {
         ]
     if (!planned) throw new Error('Could not plan the helper.')
     const fork = worktree ? null : this.forkOf(caller, callerTask, settings, args.task, writes)
-    const started = await threads.start([{ ...planned, helper: true, ...(fork ? { fork } : {}) }], {
-      source: { taskId: caller.taskId, sessionId },
-      settings,
-      context: threads.contextOf(caller, callerTask),
-      depth,
-    })
+    // Counted from here until its own agent shows as working, so calls made together do not all find room.
+    const callId = `helper:${randomUUID()}`
+    const refused = this.host.subagents?.admit({ taskId: caller.taskId, sessionId, settings, callId, helper: true })
+    if (refused) throw new Error(refused.reason)
+    const started = await threads
+      .start([{ ...planned, helper: true, ...(fork ? { fork } : {}) }], {
+        source: { taskId: caller.taskId, sessionId },
+        settings,
+        context: threads.contextOf(caller, callerTask),
+        depth,
+      })
+      .finally(() => this.host.subagents?.gone(callId))
     const child = started[0]
     if (!child || child.error) throw new Error(child?.error ?? 'The helper could not start.')
     agents.threadsStarted(sessionId, started)
@@ -194,23 +222,6 @@ export class Delegation {
       throw new Error(`No helper ${threadId} was delegated from this thread. Check the threadId delegate returned.`)
     const { stopped } = await this.host.threads.stopStarted([threadId], true)
     return { stopped: stopped > 0 }
-  }
-
-  /** The caller's helpers still working. */
-  private running(taskId: string): string[] {
-    const rows = this.host.db
-      .prepare('SELECT target_task_id AS id FROM thread_links WHERE source_task_id = ?')
-      .all(taskId) as { id: string }[]
-    return rows
-      .map((row) => row.id)
-      .filter((id) => {
-        if (!isHelperThread(this.host.db, id)) return false
-        const session = this.host.agents
-          .list(id)
-          .filter((entry) => !entry.parentId)
-          .at(-1)
-        return !!session && WORKING.has(session.state)
-      })
   }
 
   private writesIn(childId: string, callerTask: Task): boolean {

@@ -280,6 +280,17 @@ function RoomMeter({ hostId, room, tasks }: { hostId: string; room: HostRoom; ta
             text: String(breakdown.agents),
             className: 'bg-(--run)',
           },
+          ...(room.subagents
+            ? [
+                {
+                  key: 'subagents',
+                  label: t('Subagents'),
+                  value: breakdown.subagents,
+                  text: String(breakdown.subagents),
+                  className: 'bg-(--run)/85',
+                },
+              ]
+            : []),
           {
             key: 'devices',
             label: t('Test devices'),

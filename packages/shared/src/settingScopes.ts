@@ -107,6 +107,7 @@ export const SETTING_SCOPES = {
   // its own schedule.
   agentsAtOnce: 'hybrid',
   heavyCommandsAtOnce: 'hybrid',
+  subagents: 'hybrid',
   reportsTogetherSeconds: 'hybrid',
   warmHelpers: 'hybrid',
   appAutoUpdate: 'hybrid',
