@@ -158,7 +158,7 @@ export function CustomizePage() {
   const column = usePanelRef()
   const [chosen, setChosen] = useListSize('customize-sections', FORMER_COLUMN_DEFAULT)
   const width = chosen ?? automatic
-  usePanelWidth(column, width)
+  usePanelWidth(column, width, !narrow)
   return (
     <div ref={root} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <PageHeader

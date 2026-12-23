@@ -121,17 +121,18 @@ export function useSidebarWidth(preferred: number) {
 }
 
 /**
- * Keeps an open panel of a resizable group at `width`: the automatic width follows the window, and a reset or another
- * window's drag applies at once.
+ * Keeps a panel of a resizable group at `width` while it is `shown`: the automatic width follows the window, a reset or
+ * another window's drag applies at once, and a panel that comes back does not take the width it left with.
  */
-export function usePanelWidth(panel: RefObject<PanelImperativeHandle | null>, width: number) {
+export function usePanelWidth(panel: RefObject<PanelImperativeHandle | null>, width: number, shown: boolean) {
   useLayoutEffect(() => {
+    if (!shown) return
     // Still before paint, but after the group has taken a panel that joins it or a new limit. The panel's measured
     // width is no guide here: until the group has seen the window's new size it is still a share of it.
     queueMicrotask(() => {
       if (panel.current && !panel.current.isCollapsed()) panel.current.resize(width)
     })
-  }, [panel, width])
+  }, [panel, width, shown])
 }
 
 let epoch = 0

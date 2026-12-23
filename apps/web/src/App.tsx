@@ -332,11 +332,7 @@ function Shell() {
     // A divider dragged shut has already moved everything, and the window's first layout moves nothing.
     const toggling = sidebarCollapsed !== panel.isCollapsed() && sidebarSettled.current
     sidebarSettled.current = true
-    if (opening && panel.isCollapsed()) {
-      panel.expand()
-      // The window may have changed while it was folded.
-      panel.resize(sidebarWidth)
-    }
+    if (opening && panel.isCollapsed()) panel.expand()
     if (!opening && !panel.isCollapsed()) panel.collapse()
     if (!toggling) {
       if (!opening) setSidebarDrawn(false)
@@ -348,7 +344,7 @@ function Shell() {
     else slideOut(surface, { axis: 'x', distance: -expandedWidth }, () => flushSync(() => setSidebarDrawn(false)))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [sidebarCollapsed] by design; the values it reads beyond these are current as of that run
   }, [sidebarCollapsed])
-  usePanelWidth(sidebarPanel, sidebarWidth)
+  usePanelWidth(sidebarPanel, sidebarWidth, !sidebarCollapsed)
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('appearance')
   const [settingsTarget, setSettingsTarget] = useState<string | undefined>()
   const [settingsHost, setSettingsHost] = useState<string | undefined>()
