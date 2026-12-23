@@ -18,6 +18,7 @@ const [reminders] = THREADS
         <li><Icon name="inbox" size={14} />Needs you<b class="count" {...during(FRAME.asks, FRAME.answered)}>1</b></li>
         <li><Icon name="branch" size={14} />Pull requests</li>
         <li><Icon name="target" size={14} />Issues</li>
+        <li><Icon name="layers" size={14} />Customize</li>
       </ul>
       <p class="side-title">Chats</p>
       <p class="side-chat">Shop to-dos</p>
@@ -35,7 +36,7 @@ const [reminders] = THREADS
           ))
         }
       </ul>
-      <p class="side-host"><i></i>This computer</p>
+      <p class="side-host"><i></i>This host</p>
     </div>
 
     <div class="chat">
@@ -57,7 +58,7 @@ const [reminders] = THREADS
                   <span class="row-title cut">{thread.title}</span>
                   {thread.pullRequest?.phases.map((phase) => (
                     <span class="row-pr" data-tone={phase.tone} {...during(phase.from, phase.until)}>
-                      #{thread.pullRequest!.number} <span>{phase.text}</span>
+                      #{thread.pullRequest!.number} <span>{phase.row ?? phase.text}</span>
                     </span>
                   ))}
                 </div>
@@ -96,7 +97,7 @@ const [reminders] = THREADS
       </div>
       <div class="composer" aria-hidden="true">
         <p class="typed" {...during(FRAME.write, FRAME.sent)}>{MESSAGE}</p>
-        <p class="placeholder" {...during(FRAME.sent)}>Message Ramu</p>
+        <p class="placeholder" {...during(FRAME.sent)}>Message the agent</p>
         <span class="send"><Icon name="back" size={15} /></span>
       </div>
     </div>

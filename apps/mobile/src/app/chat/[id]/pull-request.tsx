@@ -121,6 +121,7 @@ import {
   Toggle,
   IconButton,
 } from '../../../components/ui'
+import { SheetSlot } from '../../../components/SheetSlot'
 import { BottomSearch } from '../../../components/BottomSearch'
 import {
   ACTION_BAR_SPACE,
@@ -1484,11 +1485,11 @@ export default function PullRequestScreen() {
                       <T size={font.control} weight="600" tone="text2">
                         {say('Description')}
                       </T>
-                      <PullRequestMarkdown text={description} density="reply" />
+                      <PullRequestMarkdown name={url} text={description} density="reply" />
                     </View>
                   ) : null}
 
-                  {timeline?.length ? <PullRequestTimeline timeline={timeline} /> : null}
+                  {timeline?.length ? <PullRequestTimeline url={url} timeline={timeline} /> : null}
 
                   <PullRequestComments
                     computerId={computerId}
@@ -1662,7 +1663,7 @@ export default function PullRequestScreen() {
                                   </View>
                                 </View>
                               ) : (
-                                <PullRequestMarkdown text={comment.body} />
+                                <PullRequestMarkdown name={`${url}#${comment.id}`} text={comment.body} />
                               )}
                               {canWrite ? (
                                 <ReactionRow
@@ -1834,62 +1835,68 @@ export default function PullRequestScreen() {
           }
         />
       ) : null}
-      {finishing && pr ? (
-        <FinishReviewSheet
-          service={service}
-          own={mine}
-          pending={pending}
-          busy={busy === 'submit-review'}
-          error={reviewError}
-          unseen={newCommits}
-          onRemove={(id) => setPending((current) => current.filter((comment) => comment.id !== id))}
-          onSubmit={(verdict, body) => void submitReview(verdict, body)}
-          onClose={() => setFinishing(false)}
-        />
-      ) : null}
-      {choosingHost ? (
-        <Sheet open onClose={() => setChoosingHost(false)} title={say('Host for this pull request')}>
-          <SheetGroup footer={say('Its thread and checkout are on this host')}>
-            {hostChoices.map((choice) => {
-              const pc = store.computers.find((entry) => entry.id === choice.host)
-              return (
-                <SheetOption
-                  key={choice.host}
-                  title={say('On {0}', { 0: pc?.name ?? choice.host })}
-                  trailing={pc ? <ConnectionDot status={pc.status} /> : undefined}
-                  selected={choice.host === computerId}
-                  onPress={() => {
-                    setChoosingHost(false)
-                    if (choice.host === computerId) return
-                    afterDismissals(() =>
-                      router.replace({
-                        pathname: '/pull-request',
-                        params: { computer: choice.host, project: choice.projectId, repoId: choice.repoId, url },
-                      }),
-                    )
-                  }}
-                />
-              )
-            })}
-          </SheetGroup>
-        </Sheet>
-      ) : null}
-      {merging && pr ? (
-        <MergeSheet
-          computerId={computerId}
-          taskId={taskId}
-          repoId={repoId}
-          url={url}
-          service={service}
-          whenReady={mergeOffer === 'when-ready'}
-          holds={held.holds}
-          threadTaskId={thread?.taskId ?? null}
-          onClose={(merged) => {
-            setMerging(false)
-            if (merged) void read(true)
-          }}
-        />
-      ) : null}
+      <SheetSlot>
+        {finishing && pr ? (
+          <FinishReviewSheet
+            service={service}
+            own={mine}
+            pending={pending}
+            busy={busy === 'submit-review'}
+            error={reviewError}
+            unseen={newCommits}
+            onRemove={(id) => setPending((current) => current.filter((comment) => comment.id !== id))}
+            onSubmit={(verdict, body) => void submitReview(verdict, body)}
+            onClose={() => setFinishing(false)}
+          />
+        ) : null}
+      </SheetSlot>
+      <SheetSlot>
+        {choosingHost ? (
+          <Sheet open onClose={() => setChoosingHost(false)} title={say('Host for this pull request')}>
+            <SheetGroup footer={say('Its thread and checkout are on this host')}>
+              {hostChoices.map((choice) => {
+                const pc = store.computers.find((entry) => entry.id === choice.host)
+                return (
+                  <SheetOption
+                    key={choice.host}
+                    title={say('On {0}', { 0: pc?.name ?? choice.host })}
+                    trailing={pc ? <ConnectionDot status={pc.status} /> : undefined}
+                    selected={choice.host === computerId}
+                    onPress={() => {
+                      setChoosingHost(false)
+                      if (choice.host === computerId) return
+                      afterDismissals(() =>
+                        router.replace({
+                          pathname: '/pull-request',
+                          params: { computer: choice.host, project: choice.projectId, repoId: choice.repoId, url },
+                        }),
+                      )
+                    }}
+                  />
+                )
+              })}
+            </SheetGroup>
+          </Sheet>
+        ) : null}
+      </SheetSlot>
+      <SheetSlot>
+        {merging && pr ? (
+          <MergeSheet
+            computerId={computerId}
+            taskId={taskId}
+            repoId={repoId}
+            url={url}
+            service={service}
+            whenReady={mergeOffer === 'when-ready'}
+            holds={held.holds}
+            threadTaskId={thread?.taskId ?? null}
+            onClose={(merged) => {
+              setMerging(false)
+              if (merged) void read(true)
+            }}
+          />
+        ) : null}
+      </SheetSlot>
       {pr ? (
         <Sheet open={more} onClose={() => setMore(false)} title={say('Pull request actions')}>
           {sections.map((entries) => (

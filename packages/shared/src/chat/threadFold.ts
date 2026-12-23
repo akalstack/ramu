@@ -25,10 +25,16 @@ export const CHATS_IDLE_SHOWN = 8
  */
 export interface ThreadsFold {
   /** Open threads held back: how many, and how many of them work, which the line says. None of them needs the person. */
-  more: { count: number; working: number; open: boolean } | null
+  more: { count: number; working: number; open: boolean; current?: true } | null
   /** Every done thread of the list. */
-  done: { count: number; open: boolean } | null
+  done: { count: number; open: boolean; current?: true } | null
 }
+
+/**
+ * How a group stands: open or closed as the person left it, or undefined while they never touched it. What they chose
+ * holds whatever happens to its rows; only going to a thread inside a closed group opens it, once.
+ */
+export type FoldChoice = boolean | undefined
 
 /** Words on a list's fold line: an English catalog key with its values. */
 export interface FoldText {
@@ -57,13 +63,17 @@ const foldOf = (more: ThreadsFold['more'], done: ThreadsFold['done']): ThreadsFo
   more || done ? { more, done } : null
 
 /**
- * What a list holds back of the rows it `may` fold. The row on screen always shows, and a single row is never held, as
- * the line would cost as much room. Whether an open part `folds` does not depend on the row on screen, so selecting a
- * row never adds or removes the line.
+ * What a list holds back of the rows it `may` fold: every one while the group is closed, the row on screen too
+ * (`current`), so closing always hides the whole group and its line says where that row went. A row that would be held
+ * alone shows, as the line would cost as much room, unless the person closed the group themselves.
  */
-function holdBack<T>(may: readonly T[], open: boolean, onScreen: (entry: T) => boolean) {
-  const held = open ? [] : may.filter((entry) => !onScreen(entry))
-  return { held: new Set(held.length > 1 ? held : []), folds: may.length > 1 && (open || held.length > 1) }
+function holdBack<T>(may: readonly T[], choice: FoldChoice, onScreen: (entry: T) => boolean) {
+  const held = choice || (choice === undefined && may.length < 2) ? [] : may
+  return {
+    held: new Set(held),
+    folds: held.length > 0 || (!!choice && may.length > 1),
+    current: held.some(onScreen) ? { current: true as const } : {},
+  }
 }
 
 /** What a sidebar thread list shows: its open threads, and its done ones once opened. */
@@ -84,8 +94,8 @@ export interface ChatThreadList<T> {
  * Threads split for a sidebar list: open ones (needs you, working, waiting, stopped, then finished), then those marked
  * done, newest first. Only `doneAt` makes a thread done, which the host sets for the person, an agent or delivered
  * work: a turn ending, being read, losing selection or age never moves a row. The first few open threads show and the
- * rest, and every done one, wait behind one line (`fold`). What needs the person, a pinned thread and the thread on
- * screen always show, and so does a row that would be held back alone. A filter shows every match, done ones included.
+ * rest, and every done one, wait behind one line (`fold`), the thread on screen too. What needs the person and a pinned
+ * thread always show. A filter shows every match, done ones included.
  */
 export function chatThreadList<T extends ChatThreadTask & Partial<Pick<Task, 'pinnedAt' | 'position' | 'createdAt'>>>(
   threads: readonly T[],
@@ -93,8 +103,8 @@ export function chatThreadList<T extends ChatThreadTask & Partial<Pick<Task, 'pi
     /** A filter is narrowing the list, so every match shows. */
     filtering: boolean
     selected: string | null
-    moreLive: boolean
-    doneOpen: boolean
+    moreLive?: FoldChoice
+    doneOpen?: FoldChoice
     /** How many open threads show at rest; null holds back all that may be. */
     shown?: number | null
     /** How many done threads show once opened; each step adds `DONE_SHOWN`. */
@@ -122,9 +132,11 @@ export function chatThreadList<T extends ChatThreadTask & Partial<Pick<Task, 'pi
   )
   const more = holdBack(mayHold, state.moreLive, onScreen)
   const past = holdBack(filtering ? [] : done, state.doneOpen, onScreen)
+  // An open group's later steps still show the thread on screen.
+  const steps = filtering || !state.doneOpen ? [] : done.slice(state.doneShown ?? DONE_SHOWN)
   const later = holdBack(
-    filtering || !state.doneOpen ? [] : done.slice(state.doneShown ?? DONE_SHOWN),
-    false,
+    steps.filter((task) => !onScreen(task)),
+    undefined,
     onScreen,
   ).held
   return {
@@ -134,10 +146,11 @@ export function chatThreadList<T extends ChatThreadTask & Partial<Pick<Task, 'pi
         ? {
             count: more.held.size,
             working: [...more.held].filter((task) => buckets.get(task) === 'working').length,
-            open: state.moreLive,
+            open: !!state.moreLive,
+            ...more.current,
           }
         : null,
-      past.folds ? { count: done.length, open: state.doneOpen } : null,
+      past.folds ? { count: done.length, open: !!state.doneOpen, ...past.current } : null,
     ),
     doneCount: done.length,
     done: done.filter((task) => !past.held.has(task) && !later.has(task)),
@@ -152,7 +165,7 @@ export function chatThreadList<T extends ChatThreadTask & Partial<Pick<Task, 'pi
  */
 export function pickedThreadList<T>(
   { open, atRest, done, older }: { open: readonly T[]; atRest: readonly T[]; done: readonly T[]; older: number },
-  state: { moreLive: boolean; doneOpen: boolean; doneShown?: number },
+  state: { moreLive?: FoldChoice; doneOpen?: FoldChoice; doneShown?: number },
 ): Pick<ChatThreadList<T>, 'live' | 'fold' | 'done' | 'doneHidden'> {
   const none = () => false
   const lead = new Set(atRest)
@@ -162,13 +175,13 @@ export function pickedThreadList<T>(
     none,
   )
   const count = done.length + older
-  const doneOpen = state.doneOpen || count < 2
-  const later = holdBack(doneOpen ? done.slice(state.doneShown ?? DONE_SHOWN) : [], false, none).held
+  const doneOpen = state.doneOpen ?? count < 2
+  const later = holdBack(doneOpen ? done.slice(state.doneShown ?? DONE_SHOWN) : [], undefined, none).held
   return {
     live: more.held.size ? [...atRest] : [...open],
     fold: foldOf(
-      more.folds ? { count: more.held.size, working: 0, open: state.moreLive } : null,
-      count > 1 ? { count, open: doneOpen } : null,
+      more.folds ? { count: more.held.size, working: 0, open: !!state.moreLive } : null,
+      count > 1 || (count && !doneOpen) ? { count, open: doneOpen } : null,
     ),
     done: doneOpen ? done.filter((thread) => !later.has(thread)) : [],
     doneHidden: doneOpen ? later.size + older : 0,
@@ -184,7 +197,6 @@ export const liveThreads = <T extends ChatThreadTask & Partial<Pick<Task, 'pinne
     filtering: false,
     selected: null,
     moreLive: true,
-    doneOpen: false,
     sort,
   }).live
 
@@ -274,8 +286,8 @@ export interface ChatThreadsUnder<T> {
   /** What the chat's row says of them, folded or not: how many, and whether one needs the person. */
   count: number
   attention: boolean
-  /** The ids of those that need the person, so a folded chat can open when a new one starts to. */
-  needing: string[]
+  /** Folded with the thread on screen among them, which the chat's row says. */
+  current: boolean
   /** How many work, wait and need the person, for the chat's summary line. */
   counts: StartedCounts
 }
@@ -296,11 +308,11 @@ export function chatThreadsUnder<
     folded: boolean
     filtering: boolean
     selected: string | null
-    doneOpen: boolean
+    doneOpen?: FoldChoice
     /** How many done threads show once opened. */
     doneShown?: number
     /** Whether every unfinished thread shows. */
-    allOpen: boolean
+    allOpen?: FoldChoice
     sort?: ThreadSort
     /** How many unfinished threads show before the rest are held back. */
     shown?: number
@@ -317,7 +329,6 @@ export function chatThreadsUnder<
     shown: state.shown ?? null,
     sort: state.sort,
   })
-  const needing = chatThreadGroups(threads).find((group) => group.key === 'needs-you')?.threads ?? []
   const open = !state.folded || state.filtering
   const own = threads.filter((task) => task.status !== 'archived')
   const nest = (tasks: readonly T[]): ChatThreadRow<T>[] =>
@@ -339,8 +350,8 @@ export function chatThreadsUnder<
     done: open ? nest(list.done) : [],
     doneHidden: open ? list.doneHidden : 0,
     count: own.length - list.doneCount || list.doneCount,
-    attention: needing.length > 0,
-    needing: needing.map((task) => task.id),
+    attention: chatThreadGroups(threads).some((group) => group.key === 'needs-you' && group.threads.length > 0),
+    current: !open && own.some((task) => task.id === state.selected),
     counts: startedCounts(
       threads.flatMap((task) => {
         if (task.status === 'archived') return []
@@ -362,12 +373,12 @@ export interface ChatsShown<T> {
 /**
  * Part of the Chats section, as it shows: chats with work under way (the chat itself or a thread under it asks the
  * person, works or waits) lead after pinned ones, then the rest by recency; the person's own order stands as it is.
- * The first few (`shown`), every pinned or busy chat and the chat of the thread on screen show, and older idle chats
- * wait behind one line (`more` opens them); just one to hold back shows instead. A filter shows every match.
+ * The first few (`shown`) and every pinned or busy chat show, and older idle chats wait behind one line (`more` opens
+ * them), the chat of the thread on screen too. A filter shows every match.
  */
 export function chatsShown<T extends BucketTask & Pick<Task, 'id'> & Partial<Pick<Task, 'pinnedAt'>>>(
   rows: readonly ChatRow<T>[],
-  state: { sort?: ThreadSort; more: boolean; filtering: boolean; selected: string | null; shown?: number },
+  state: { sort?: ThreadSort; more?: FoldChoice; filtering: boolean; selected: string | null; shown?: number },
 ): ChatsShown<T> {
   const groups: ChatRow<T>[][] = []
   for (const row of rows) {
@@ -388,11 +399,11 @@ export function chatsShown<T extends BucketTask & Pick<Task, 'id'> & Partial<Pic
   const mayHold = ordered.filter(
     (chat) => !state.filtering && !chat.busy && !chat.rows[0]!.task.pinnedAt && idleRank.get(chat)! >= limit,
   )
-  const { held, folds } = holdBack(mayHold, state.more, (chat) =>
+  const { held, folds, current } = holdBack(mayHold, state.more, (chat) =>
     chat.rows.some((row) => row.task.id === state.selected),
   )
   return {
     rows: ordered.filter((chat) => !held.has(chat)).flatMap((chat) => chat.rows),
-    fold: foldOf(folds ? { count: held.size, working: 0, open: state.more } : null, null),
+    fold: foldOf(folds ? { count: held.size, working: 0, open: !!state.more, ...current } : null, null),
   }
 }

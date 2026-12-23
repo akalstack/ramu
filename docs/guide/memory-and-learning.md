@@ -62,11 +62,11 @@ An agent that follows a skill Ramu learned and finds one of its steps wrong, out
 
 Each thread that follows a skill counts as a use, so a skill you rely on isn't archived for being unchanged.
 
-Reviews waiting for you are also listed in **Learned** in **Needs you** on the desktop and in the phone's **Needs you**, and count toward its tab. Reviews wait until no agent is working, share a daily limit (five by default) and skip tasks with nothing new. A review that fails is tried once more on its own.
+Reviews waiting for you are also listed under **Decide** in [Needs you](needs-you.md#needs-you), on the desktop and the phone. Reviews wait until no agent is working, share a daily limit (five by default) and skip tasks with nothing new. A review that fails is tried once more on its own.
 
 ## Session checkpoint
 
-Each thread keeps a short checkpoint of its progress (objective, done, verified, open, next). When another model takes the thread over and the whole conversation doesn't fit, Ramu shortens the conversation and adds the checkpoint if there's room. It isn't sent when the whole conversation fits or the model resumes its own session. The **Checkpoint** chip in the thread header shows it, and **Edit** corrects it. It's saved in both learning modes, without waiting for approval. Learning reviews write it. When a provider is close to its limit and the thread can switch automatically, Ramu can also refresh it without a review, up to 20 times a day across all threads.
+Each thread keeps a short checkpoint of its progress (objective, done, verified, open, next). When another model takes the thread over and the whole conversation doesn't fit, Ramu shortens the conversation and adds the checkpoint if there's room. It isn't sent when the whole conversation fits or the model resumes its own session. **Checkpoint** in the thread's summary shows it, and **Edit** corrects it. It's saved in both learning modes, without waiting for approval. Learning reviews write it. When a provider is close to its limit and the thread can switch automatically, Ramu can also refresh it without a review, up to 20 times a day across all threads.
 
 Every proposal is checked for credentials before it can be saved. Model-written learning can be wrong, so your own notes and current instructions always outrank it.
 

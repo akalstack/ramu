@@ -19,6 +19,7 @@ import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { Hint, ToggleRow } from './SettingRows'
 import { Button, Card, Divider, SectionLabel, Sheet, T } from './ui'
+import { SheetSlot } from './SheetSlot'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { LoadingLine } from './LoadingLine'
 import { useHostChanges } from '../runtime/useHostChanges'
@@ -561,47 +562,51 @@ export function TestDeviceSettings({ hostId }: { hostId: string }) {
           <Hint>{say('What a thread gets when it names no model.')}</Hint>
         </>
       ) : null}
-      {choosing ? (
-        <Sheet open onClose={() => setChoosing(null)} title={say(PLATFORM_TITLE[choosing])}>
-          <SheetGroup>
-            {[...status.models[choosing]]
-              .sort((a, b) => Number(b.kind === 'phone') - Number(a.kind === 'phone'))
-              .map((model) => (
+      <SheetSlot>
+        {choosing ? (
+          <Sheet open onClose={() => setChoosing(null)} title={say(PLATFORM_TITLE[choosing])}>
+            <SheetGroup>
+              {[...status.models[choosing]]
+                .sort((a, b) => Number(b.kind === 'phone') - Number(a.kind === 'phone'))
+                .map((model) => (
+                  <SheetOption
+                    key={model.name}
+                    title={model.name}
+                    selected={model.name === status.defaults[choosing]}
+                    onPress={() => {
+                      const platform = choosing
+                      setChoosing(null)
+                      void act(() =>
+                        store.invoke(hostId, 'testDevices.setPreferences', {
+                          [platform === 'ios' ? 'iosModel' : 'androidModel']: model.name,
+                        }),
+                      )
+                    }}
+                  />
+                ))}
+            </SheetGroup>
+          </Sheet>
+        ) : null}
+      </SheetSlot>
+      <SheetSlot>
+        {choosingCount ? (
+          <Sheet open onClose={() => setChoosingCount(false)} title={say('Devices at once')}>
+            <SheetGroup>
+              {[null, 1, 2, 3, 4, 5, 6].map((count) => (
                 <SheetOption
-                  key={model.name}
-                  title={model.name}
-                  selected={model.name === status.defaults[choosing]}
+                  key={String(count)}
+                  title={count === null ? say('Automatic') : String(count)}
+                  selected={status.maxRunning === count}
                   onPress={() => {
-                    const platform = choosing
-                    setChoosing(null)
-                    void act(() =>
-                      store.invoke(hostId, 'testDevices.setPreferences', {
-                        [platform === 'ios' ? 'iosModel' : 'androidModel']: model.name,
-                      }),
-                    )
+                    setChoosingCount(false)
+                    void act(() => store.invoke(hostId, 'testDevices.setPreferences', { maxRunning: count }))
                   }}
                 />
               ))}
-          </SheetGroup>
-        </Sheet>
-      ) : null}
-      {choosingCount ? (
-        <Sheet open onClose={() => setChoosingCount(false)} title={say('Devices at once')}>
-          <SheetGroup>
-            {[null, 1, 2, 3, 4, 5, 6].map((count) => (
-              <SheetOption
-                key={String(count)}
-                title={count === null ? say('Automatic') : String(count)}
-                selected={status.maxRunning === count}
-                onPress={() => {
-                  setChoosingCount(false)
-                  void act(() => store.invoke(hostId, 'testDevices.setPreferences', { maxRunning: count }))
-                }}
-              />
-            ))}
-          </SheetGroup>
-        </Sheet>
-      ) : null}
+            </SheetGroup>
+          </Sheet>
+        ) : null}
+      </SheetSlot>
       {status.installed ? (
         <>
           <SectionLabel>{say('Devices')}</SectionLabel>

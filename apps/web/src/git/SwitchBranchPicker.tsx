@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { GitBranchInfo } from '@ramu/shared/types'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/dialog'
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Check, Plus } from '@/icons'
 import { t, useLanguage } from '../i18n'

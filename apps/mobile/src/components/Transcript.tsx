@@ -5,7 +5,7 @@ import { ramuMessageShown } from '@ramu/shared/chat/ramuMessages'
 import { inlineMedia } from '@ramu/shared/chat/agentContent'
 import { changedLogin, sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
 import { toolOutput } from '@ramu/shared/chat/toolLog'
-import { openKeysOf } from '../runtime/openFolds'
+import { openKeysOf, openRowsOf, runNames } from '../runtime/openFolds'
 import { parseToolPicture } from '@ramu/shared/chat/toolPictures'
 import { copyText, openLink } from '../runtime/feedback'
 import { hasScheme, transcript } from '../runtime/transcript'
@@ -40,7 +40,7 @@ import { isModelFile, ModelTile } from './ModelViewer'
 import { translate, type Language } from '@ramu/shared/i18n'
 import { queuedCall } from '@ramu/shared/chat/threadStatus'
 import { toolVerb } from '@ramu/shared/chat/toolStatus'
-import { answerPairs, parseAnswerMessage, questionPreview } from '@ramu/shared/chat/questions'
+import { answerPairs, parseAnswerMessage, questionKey, questionPreview } from '@ramu/shared/chat/questions'
 import { questionOptionRows } from '@ramu/shared/questionOptions'
 import { DiffLines } from './DiffLines'
 import { changedFile } from '../runtime/diff'
@@ -184,9 +184,10 @@ import type { ElicitationField } from '@ramu/shared/types'
 import { ActivityText, Arrive, Collapse, Disclosure } from './Motion'
 import { EventIcon } from './EventIcon'
 import { IncomingMessage } from './IncomingMessage'
+import type { Inside } from '@ramu/shared/chat/openFolds'
+import { OpenRows, RowsConversation, useFold, useRememberedOpen } from './openRows'
 import { ThreadNotes } from './ThreadNotes'
 import { ThreadPlaceLine, useThreadPlace } from './ThreadPlaceLine'
-import { OpenRows, openRowsOf, useKeptOpen, useRememberedOpen } from './openRows'
 import { StartedThreadsCard, ThreadQuestionRow, ThreadReports, type ThreadQuestionItem } from './StartedThreads'
 import { messageSender, senderLabel, senderLine } from '@ramu/shared/chat/messageSender'
 import { Glow } from './Glow'
@@ -255,6 +256,7 @@ import { ActionPlaceButton, actionAnswerLabel, OpenThreadViewer } from './Action
 import { useOpenThread } from './paneContext'
 import { afterDismissals, whenUncovered } from '../runtime/presentation'
 import { SmoothImage } from './SmoothImage'
+import { useRowResize } from './useRowResize'
 
 /** Drops the model change waiting for the next send; set by the chat screen that holds it. */
 export const CancelPendingSettings = createContext<() => void>(() => {})
@@ -265,7 +267,7 @@ export const CancelPendingSettings = createContext<() => void>(() => {})
  */
 const BackgroundTool = createContext<((toolUseId: string) => Promise<void>) | undefined>(undefined)
 
-const NO_KEYS: readonly string[] = []
+const NO_KEYS: readonly Inside[] = []
 
 /** Gives every badge in a chat the chat's file opener. */
 export function ChatReferences({ chat, children }: { chat: Chat; children: ReactNode }) {
@@ -338,7 +340,7 @@ export function ChatReferences({ chat, children }: { chat: Chat; children: React
       },
     }
   }, [computerId, taskId, latestStore, linkChecks, router, openInRamuBrowser])
-  const openRows = openRowsOf(chat.id)
+  const openRows = openRowsOf(useContext(RowsConversation) ?? chat.id)
   const { sessionId } = chat
   const movable = chat.provider === 'claude-code' && chat.status === 'running' && !!sessionId && !viewOnly
   const background = useMemo(
@@ -1567,14 +1569,13 @@ function TurnSummary({
   /** A turn still running: its steps show under this row instead of folding into it, so there is nothing to open. */
   empty?: boolean
   /** The disclosures of the steps it folds. */
-  inside?: readonly string[]
+  inside?: readonly Inside[]
   children: ReactNode
 }) {
   const say = useSay()
   const { c } = useTheme()
-  const [chosen, setOpen] = useRememberedOpen(`summary:${memoryKey}`)
   // A step the person opened while the turn ran keeps the steps in view when it ends.
-  const open = useKeptOpen(`summary:${memoryKey}`, inside) || chosen
+  const [open, setOpen] = useFold([`summary:${memoryKey}`], inside)
   // Unreachable, the host cannot say the turn still runs, so nothing counts; back online it reads the true time at once.
   const online = useStoreValue((store) => store.isOnline(computerId))
   const since = online ? running?.since : undefined
@@ -1649,11 +1650,12 @@ export function UserBubble({
   // The same line height as a reply, when the message is drawn as plain text.
   const prose = phoneProse('reply', TEXT_SCALE[textSize], font)
   const say = useSay()
-  const [expanded, setExpanded] = useState(false)
   const [quoteOpen, setQuoteOpen] = useState<string>()
   const menu = useContext(MessageMenu)
   // The row this message is; one still on its way has none, and comes after every row.
   const row = useContext(GalleryItem)
+  const [expanded, setExpanded] = useRememberedOpen(row && `text:${row}`)
+  useRowResize(expanded)
   const actions = useContext(ReferenceContext)
   const segments = composerDraft(text + ' ').segments
   const quotes = segments.filter((part): part is DraftChip => part.kind === 'quote')
@@ -1832,6 +1834,7 @@ function SentContextChips({ raw, computer }: { raw: string; computer: string }) 
   const context = useMemo(() => sentContext(raw), [raw])
   const [open, setOpen] = useState<number | null>(null)
   const [openElement, setOpenElement] = useState<number | null>(null)
+  useRowResize(`${open}:${openElement}`)
   if (!hasSentContext(context)) return null
   const where = (comment: SentReviewComment) => {
     if (comment.scope === 'file') return say('File')
@@ -2008,10 +2011,8 @@ function ToolGroup({
   const { c } = useTheme()
   const language = useAppLanguage()
   const say = useSay()
-  const groupKey = `tools:${item.tools[0]?.id ?? item.id}`
-  const [chosen, setOpen] = useRememberedOpen(groupKey)
   // A call or thought the person opened stays in view when a later step joins it into this group.
-  const open = useKeptOpen(groupKey, item.entries.flatMap(openKeysOf)) || chosen
+  const [open, setOpen] = useFold(runNames(item), item.entries.flatMap(openKeysOf))
   const { current, running, failed } = toolActivity(item.tools, (tool) =>
     tool.status === 'in_progress' ? 'running' : tool.status === 'failed' ? 'failed' : 'done',
   )
@@ -2498,6 +2499,7 @@ function QuestionHistory({ item, chatId }: { item: QuestionItem; chatId: string 
           {item.questions.map((question) => (
             <QuestionHistoryEntry
               key={question.id ?? question.question}
+              memoryKey={`choices:${item.id}:${question.id ?? question.question}`}
               question={question}
               answer={item.answers?.[question.id ?? question.question]}
             />
@@ -2508,10 +2510,18 @@ function QuestionHistory({ item, chatId }: { item: QuestionItem; chatId: string 
   )
 }
 
-function QuestionHistoryEntry({ question, answer }: { question: AgentQuestion; answer?: string }) {
+function QuestionHistoryEntry({
+  memoryKey,
+  question,
+  answer,
+}: {
+  memoryKey: string
+  question: AgentQuestion
+  answer?: string
+}) {
   const { c } = useTheme()
   const language = useAppLanguage()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useRememberedOpen(memoryKey)
   const selected = new Set(answer ? (question.multiSelect ? answer.split(', ') : [answer]) : [])
   return (
     <View style={{ gap: space.s }}>
@@ -2859,7 +2869,8 @@ function QuestionOptions({
   onPick: (label: string) => void
 }) {
   const say = useSay()
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useRememberedOpen(`more:${questionKey(q)}`)
+  useRowResize(expanded)
   const { rows, hidden } = questionOptionRows(q.options, { expanded, picked: new Set(picked) })
   return (
     <>
@@ -4121,7 +4132,9 @@ function EarlierWork({ item, chat }: { item: Extract<TranscriptItem, { kind: 'ea
   const { c } = useTheme()
   const say = useSay()
   const store = useLatestStore()
-  const [open, setOpen] = useRememberedOpen(`work:${item.from}`)
+  // Once read, it goes by the names its steps will have when the turn is loaded in full, so it is still open then.
+  const [steps, setSteps] = useState<readonly string[]>([])
+  const [open, setOpen] = useFold([`work:${item.from}`, ...steps], [])
   const [work, setWork] = useState<TranscriptItem[] | 'loading' | 'failed' | null>(null)
   const reading = useRef(false)
   const read = async () => {
@@ -4130,12 +4143,14 @@ function EarlierWork({ item, chat }: { item: Extract<TranscriptItem, { kind: 'ea
     setWork('loading')
     try {
       const rows = await store().invoke(chat.computerId, 'agent.work', chat.sessionId, item.from, item.to)
-      setWork(
-        transcript(
-          rows.map((row) => row.event),
-          rows.map((row) => row.seq),
-        ),
+      const items = transcript(
+        rows.map((row) => row.event),
+        rows.map((row) => row.seq),
       )
+      const tools = items.flatMap((each) => (each.kind === 'tools' ? each.tools : each.kind === 'tool' ? [each] : []))
+      const thought = items.find((each) => each.kind === 'thinking')
+      setWork(items)
+      setSteps(tools.length ? runNames({ id: item.id, tools }) : thought ? [`thinking:${thought.id}`] : [])
     } catch {
       setWork('failed')
     } finally {

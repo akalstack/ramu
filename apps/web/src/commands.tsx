@@ -724,7 +724,7 @@ const SYMBOL_KEYS: Record<string, string> = Object.fromEntries(
 )
 
 /** Matches a keydown against "mod+shift+p"-style bindings. */
-function matches(
+export function matchesKeys(
   e: Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>,
   keys: string,
 ): boolean {
@@ -763,15 +763,16 @@ export function useKeybindings(commands: Command[], enabled: boolean) {
   useEffect(() => {
     if (!enabled) return
     const onKey = (e: KeyboardEvent) => {
-      // Toasts are (alert)dialogs too, but a visible notification must not switch shortcuts off.
+      // Toasts are (alert)dialogs too, but a visible notification must not switch shortcuts off; nor does a dialog
+      // that is closed and only fading (lib/dialogMotion.ts), whose lists are still on the page.
       if (
         document.querySelector(
-          ':is([role="dialog"], [role="alertdialog"]):not([data-slot="toast"]), [role="menu"], [role="listbox"], .menu',
+          ':is([role="dialog"], [role="alertdialog"]):not([data-slot="toast"]), :is([role="menu"], [role="listbox"], .menu):not([data-leaving-dialog] *)',
         )
       )
         return
       for (const c of ref.current) {
-        if (c.keys && matches(e, c.keys) && (!c.when || c.when())) {
+        if (c.keys && matchesKeys(e, c.keys) && (!c.when || c.when())) {
           if (c.yieldsToFocus && focusKeepsKey(e.target, isMac)) return
           e.preventDefault()
           e.stopPropagation()

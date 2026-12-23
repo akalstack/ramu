@@ -1,10 +1,13 @@
-import { useState, type ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import { ChevronRight } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { Card, T, tap, type Icon } from './ui'
+import { GalleryItem } from './ImageGallery'
+import { useRememberedOpen } from './openRows'
 import { ProviderIcon } from './Logos'
+import { useRowResize } from './useRowResize'
 import type { AgentProvider } from '@ramu/shared/types'
 
 /**
@@ -96,7 +99,9 @@ export function RequestCode({ children }: { children: string }) {
 export function RequestDetails({ children }: { children: ReactNode }) {
   const say = useSay()
   const { c } = useTheme()
-  const [open, setOpen] = useState(false)
+  const row = useContext(GalleryItem)
+  const [open, setOpen] = useRememberedOpen(row && `details:${row}`)
+  useRowResize(open)
   return (
     <View style={{ gap: space.xs + 2 }}>
       <Pressable

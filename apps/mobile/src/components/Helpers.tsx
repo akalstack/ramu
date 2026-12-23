@@ -279,7 +279,7 @@ export function Helpers({ item, chat }: { item: Extract<TranscriptItem, { kind: 
       state={failed ? { text: failed, tone: 'bad' } : undefined}
       note={note}
       ongoing={counts.active + counts.waiting > 0}
-      memoryKey={`${chat.id}:${item.id}`}
+      memoryKey={`agents:${item.id}`}
       startsOpen={helperGroupStartsOpen(agents)}
     >
       <View>{sortHelpers(agents).map(row)}</View>
