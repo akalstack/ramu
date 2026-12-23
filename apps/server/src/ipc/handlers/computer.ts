@@ -302,6 +302,7 @@ export const registerComputerHandlers: RegisterHandlers = ({
       run: async () => {
         const service = admin()
         workspace.setAppState('computer:globalPointer', false)
+        workspace.setAppState('computer:appAutoUpdate', true)
         for (const task of workspace.listTaskBasics()) service.revoke(task.id)
         const locked = await lockedUse.status()
         if (locked.enabled) await lockedUse.disable()
