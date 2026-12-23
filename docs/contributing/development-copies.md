@@ -26,7 +26,7 @@ A development build refuses the installed Ramu's own profile, even when a termin
 
 ## Ports
 
-Network access listens on port 7788 by default, and each profile saves its own port. If two profiles both turn on network access, one cannot listen. **Settings → Devices & access** then names the program holding the port. When that program is a Ramu service on the same profile, or a stale one (an older version or a development copy left running), **Stop it** stops it so this Ramu can listen. Otherwise, quit that program or choose another port in **Reachable from**.
+Network access listens on port 7788 by default, and each profile saves its own port. If two profiles both turn on network access, one cannot listen. **Settings → Hosts and phones** then names the program holding the port. When that program is a Ramu service on the same profile, or a stale one (an older version or a development copy left running), **Stop it** stops it so this Ramu can listen. Otherwise, quit that program or choose another port in **Reachable from**.
 
 To reach a development copy from your phone while the installed Ramu is also on the network, give the copy another port in its own Settings.
 

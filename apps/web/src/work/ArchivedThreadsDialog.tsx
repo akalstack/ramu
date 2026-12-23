@@ -1,7 +1,7 @@
 import { deletingHere } from '../navigation/findThread'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Archive, ArchiveRestore, Trash2 } from '@/icons'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogTitle } from '@/components/dialog'
 import {
   createDeletionTracker,
   deletionLines,

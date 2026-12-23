@@ -5,14 +5,7 @@ import {
   type AntigravitySignIn as SignIn,
   type AntigravitySignInMethod,
 } from '@ramu/shared/providers/environment'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/dialog'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
 import { RowButton } from '@/components/row-button'

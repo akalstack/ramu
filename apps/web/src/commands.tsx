@@ -763,10 +763,11 @@ export function useKeybindings(commands: Command[], enabled: boolean) {
   useEffect(() => {
     if (!enabled) return
     const onKey = (e: KeyboardEvent) => {
-      // Toasts are (alert)dialogs too, but a visible notification must not switch shortcuts off.
+      // Toasts are (alert)dialogs too, but a visible notification must not switch shortcuts off; nor does a dialog
+      // that is closed and only fading (lib/dialogMotion.ts), whose lists are still on the page.
       if (
         document.querySelector(
-          ':is([role="dialog"], [role="alertdialog"]):not([data-slot="toast"]), [role="menu"], [role="listbox"], .menu',
+          ':is([role="dialog"], [role="alertdialog"]):not([data-slot="toast"]), :is([role="menu"], [role="listbox"], .menu):not([data-leaving-dialog] *)',
         )
       )
         return

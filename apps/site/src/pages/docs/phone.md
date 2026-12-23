@@ -23,7 +23,7 @@ The computer must stay awake and reachable. Drafts and messages you send offline
 
 ## What's on the phone
 
-The tabs are **Work** (chats and threads), **Needs you**, **Pull requests**, **Issues** and **More** (**Routines**, **Artifacts**, **Customize**, notifications and settings). Add live terminals, files, Git, Issues search, an audio, video and PDF viewer, and push notifications when an agent needs you.
+The tabs are **Work** (chats and threads), **Needs you**, **Pull requests**, **Issues** and **More** (**Routines**, **Artifacts**, **Usage and limits**, **Resources**, **Customize** and **Settings**). Inside a thread you also have its terminals, files and Git, and the phone notifies you when an agent needs you.
 
 Connections between the phone and your computer are encrypted to the computer's own key, even through a tunnel or Ramu Link.
 

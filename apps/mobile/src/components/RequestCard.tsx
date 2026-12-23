@@ -7,6 +7,7 @@ import { Card, T, tap, type Icon } from './ui'
 import { GalleryItem } from './ImageGallery'
 import { useRememberedOpen } from './openRows'
 import { ProviderIcon } from './Logos'
+import { useRowResize } from './useRowResize'
 import type { AgentProvider } from '@ramu/shared/types'
 
 /**
@@ -100,6 +101,7 @@ export function RequestDetails({ children }: { children: ReactNode }) {
   const { c } = useTheme()
   const row = useContext(GalleryItem)
   const [open, setOpen] = useRememberedOpen(row && `details:${row}`)
+  useRowResize(open)
   return (
     <View style={{ gap: space.xs + 2 }}>
       <Pressable

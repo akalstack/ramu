@@ -12,14 +12,14 @@ export type FollowIntent = {
   inputAt: number
   /** Where the reader was when the transcript was hidden, while it is. */
   hiddenTop: number | null
-  /** Following stopped only because the reader opened a disclosure; closing it back at the end follows again. */
-  byDisclosure: boolean
+  /** A disclosure opened at the end is gliding there with what it opened, so the way back is not offered meanwhile. */
+  headingToEnd: boolean
 }
 
 /** A press, click or key starts a scroll within a frame or two; anything later is not its doing. */
 export const INPUT_SCROLL_MS = 300
 /** How close to the end counts as at it. */
-const END_PX = 8
+export const END_PX = 8
 const MOVED_PX = 0.5
 
 export const newFollowIntent = (top = 0): FollowIntent => ({
@@ -28,7 +28,7 @@ export const newFollowIntent = (top = 0): FollowIntent => ({
   pointerDown: false,
   inputAt: -Infinity,
   hiddenTop: null,
-  byDisclosure: false,
+  headingToEnd: false,
 })
 
 /**
@@ -43,7 +43,6 @@ export function gestured(
 ) {
   if (gesture.kind === 'touch' || gesture.deltaY < 0) {
     intent.released = true
-    intent.byDisclosure = false
   } else if (gesture.deltaY > 0 && gap !== undefined && gap <= END_PX) wentToEnd(intent)
 }
 
@@ -59,7 +58,7 @@ export function pressed(intent: FollowIntent, now: number, pointer?: 'down' | 'u
  */
 export function wentToEnd(intent: FollowIntent) {
   intent.released = false
-  intent.byDisclosure = false
+  intent.headingToEnd = false
   intent.pointerDown = false
   intent.inputAt = -Infinity
 }
@@ -74,16 +73,15 @@ export function scrolled(intent: FollowIntent, top: number, gap: number, now: nu
     if (gap <= END_PX) return
     if (intent.pointerDown || now - intent.inputAt < INPUT_SCROLL_MS) {
       intent.released = true
-      intent.byDisclosure = false
     }
   } else if (gap <= END_PX) {
     intent.released = false
-    intent.byDisclosure = false
   }
 }
 
 /** The reader let go and is not at the end, so the way back to it is offered. `gap` is what is left below the view. */
-export const awayFromEnd = (intent: FollowIntent, gap: number) => intent.released && gap > END_PX
+export const awayFromEnd = (intent: FollowIntent, gap: number) =>
+  intent.released && !intent.headingToEnd && gap > END_PX
 
 /**
  * Where a shown view goes when its room for messages changes from `previous` to `room`: the window resized, or the
@@ -100,22 +98,18 @@ export function resized(intent: FollowIntent, previous: number, room: number, co
 
 /**
  * The reader pressed a disclosure in a row: a tool group, a turn's summary, a card's details. What opens grows below
- * what they pressed, so they stop following: kept at the end, the list would push the row they clicked up by the
- * opened part's height, out from under the pointer, and the next streamed line would take the view off what they
- * opened to read. Closing one leaves following as it was until the row has settled (see `closedAt`).
+ * what they pressed, so the list stops following: kept at the end, it would push the row they clicked up by the whole
+ * opened part's height at once, and a streamed line would take the view off what they opened to read. Pressed at the
+ * end, the view glides back there if the row stays in view (see `endShift`). Closing one leaves following as it was
+ * (see `closedAt`).
  */
 export function disclosed(intent: FollowIntent, opening: boolean) {
-  if (!opening) return
-  if (!intent.released) intent.byDisclosure = true
-  intent.released = true
+  if (opening) intent.released = true
 }
 
-/**
- * A closed disclosure's row has settled, with `gap` left below the view. A reader who was following until they opened
- * it, and did not scroll since, follows again if the view is back at the end: they are where they started.
- */
+/** A disclosure was closed, with `gap` left below the view: with the end back in view, the reader is at it again. */
 export function closedAt(intent: FollowIntent, gap: number) {
-  if (intent.byDisclosure && gap <= END_PX) wentToEnd(intent)
+  if (gap <= END_PX) wentToEnd(intent)
 }
 
 /**

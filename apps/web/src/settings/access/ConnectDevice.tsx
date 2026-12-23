@@ -1,13 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link2, Wifi } from '@/icons'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/dialog'
 import { Button } from '@/components/desktop-button'
 import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
 import { DIALOG_SCROLLS, DialogScrollBody } from '@/components/dialog-scroll-body'
