@@ -1,6 +1,11 @@
 import { execFileSync } from 'node:child_process'
 import { describe, expect, it, vi } from 'vitest'
-import type { ComputerAction, ComputerBackend, ComputerGrant } from '@ramu/shared/computerBridge'
+import {
+  ComputerNotRun,
+  type ComputerAction,
+  type ComputerBackend,
+  type ComputerGrant,
+} from '@ramu/shared/computerBridge'
 import { ComputerService } from '../src/computer/service'
 import { ComputerRefusal } from '../src/computer/session'
 import { actionScript, focusFromRole, keyCode, parseSipsSize } from '../src/computer/macos'
@@ -392,6 +397,205 @@ describe('open computer use refusals', () => {
   })
 })
 
+describe('open computer use recovery', () => {
+  type Reply = { isError?: boolean; content: { type: string; text?: string; data?: string }[] }
+  const target = { id: 'app:Chrome', kind: 'app' as const, name: 'Chrome' }
+  const text = (value: string, isError = false): Reply => ({ isError, content: [{ type: 'text', text: value }] })
+  const setup = async (
+    answer: (name: string, helper: number) => Promise<Reply> | Reply,
+    more: { alive?: () => Promise<boolean>; blocked?: string } = {},
+  ) => {
+    const { OcuBackend } = await import('../src/computer/ocu')
+    const calls: string[] = []
+    let helpers = 0
+    const backend = new OcuBackend(
+      () => '/bin/ocu',
+      async () => {
+        const helper = ++helpers
+        return {
+          callTool: async ({ name }: { name: string }) => {
+            calls.push(name)
+            return answer(name, helper)
+          },
+          close: async () => {},
+          ...(more.alive ? { alive: more.alive } : {}),
+        }
+      },
+      () => false,
+      async () => false,
+      60_000,
+      async () => more.blocked ?? null,
+    )
+    return { backend, calls, helpers: () => helpers }
+  }
+
+  it('replaces a stuck helper but keeps a slow one, and never repeats input', async () => {
+    const hang = () => Promise.reject(new Error('MCP error -32001: Request timed out'))
+    const stuck = await setup((_name, helper) => (helper === 1 ? hang() : text('Chrome — com.google.Chrome')), {
+      alive: async () => false,
+    })
+    expect(await stuck.backend.apps()).toEqual(['Chrome'])
+    expect(stuck.helpers()).toBe(2)
+
+    const slow = await setup(hang, { alive: async () => true })
+    await expect(slow.backend.apps()).rejects.toThrow(/timed out/)
+    expect(slow.helpers()).toBe(1)
+
+    const input = await setup((name) => (name === 'click' ? hang() : text('ok')), { alive: async () => false })
+    await expect(input.backend.perform(target, { kind: 'click', x: 1, y: 1 })).rejects.toThrow(/timed out/)
+    expect(input.calls.filter((name) => name === 'click')).toHaveLength(1)
+  })
+
+  it('asks a read again of a new helper when the old one lost its own connection', async () => {
+    const broken = 'Error Domain=NSPOSIXErrorDomain Code=32 "Broken pipe"'
+    const once = await setup((_name, helper) => (helper === 1 ? text(broken, true) : text('Chrome — a.b')))
+    expect(await once.backend.apps()).toEqual(['Chrome'])
+    const always = await setup(() => text(broken, true))
+    await expect(always.backend.apps()).rejects.toThrow(/Broken pipe/)
+    expect(always.helpers()).toBe(2)
+  })
+
+  it('names what keeps Locked Use from starting when Ramu can tell', async () => {
+    const refused = () => text('Locked Use could not observe a protected GUI session becoming unlocked.', true)
+    await expect((await setup(refused)).backend.apps()).rejects.toThrow(/Unlock this Mac once/)
+    await expect((await setup(refused, { blocked: 'Karabiner is running' })).backend.apps()).rejects.toThrow(
+      'Karabiner is running',
+    )
+  })
+
+  it('blames Karabiner-Elements only while it runs beside old lock screen components', async () => {
+    const { karabinerConflict } = await import('../src/computer/ocu')
+    expect(await karabinerConflict('1.1.2', async () => true)).toMatch(/Karabiner-Elements/)
+    expect(await karabinerConflict('1.1.2', async () => false)).toBeNull()
+    expect(await karabinerConflict('1.1.5', async () => true)).toBeNull()
+    expect(await karabinerConflict('1.1.10', async () => true)).toBeNull()
+    expect(await karabinerConflict(null, async () => true)).toBeNull()
+  })
+
+  it.runIf(process.platform === 'darwin')(
+    'tells Locked Use about the next normal unlock after it refused to work',
+    async () => {
+      const { OcuBackend } = await import('../src/computer/ocu')
+      let unlocked = false
+      let asked = 0
+      const backend = new OcuBackend(
+        () => '/bin/ocu',
+        async () => ({
+          callTool: async () => text('Locked Use is unavailable. Enable and validate it.', true),
+          noticeUnlock: async () => {
+            asked++
+            return unlocked
+          },
+          close: async () => {},
+        }),
+        () => false,
+        async () => true,
+        60_000,
+        async () => null,
+        5,
+      )
+      const settle = () => new Promise((resolve) => setTimeout(resolve, 60))
+      backend.warm()
+      await settle()
+      expect(asked).toBe(1)
+      await expect(backend.apps()).rejects.toThrow(/Unlock this Mac once/)
+      await settle()
+      expect(asked).toBeGreaterThan(2)
+      unlocked = true
+      await settle()
+      const seen = asked
+      await settle()
+      expect(asked).toBe(seen)
+      await backend.close()
+    },
+  )
+})
+
+describe('one window of an app', () => {
+  const app = { id: 'app:Chrome', kind: 'app' as const, name: 'Chrome' }
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
+  const windows = {
+    windows: [
+      { window_id: 7, title: 'Inbox', focused: true, minimized: false },
+      { window_id: 9, title: 'Report', focused: false, minimized: false },
+    ],
+  }
+  const setup = async (open = new Set([7, 9])) => {
+    const { OcuBackend } = await import('../src/computer/ocu')
+    const calls: { name: string; arguments: Record<string, unknown> }[] = []
+    const backend = new OcuBackend(
+      () => '/bin/ocu',
+      async () => ({
+        callTool: async (request: { name: string; arguments: Record<string, unknown> }) => {
+          calls.push(request)
+          const { name, arguments: args } = request
+          const fail = (message: string) => ({ isError: true, content: [{ type: 'text', text: message }] })
+          if (name === 'list_windows') return { content: [{ type: 'text', text: JSON.stringify(windows) }] }
+          if (typeof args.window_id === 'number' && !open.has(args.window_id))
+            return fail(`window_id ${args.window_id} is gone. Call list_windows for Chrome's current windows.`)
+          if (name === 'click' && !args.click_method)
+            return fail("Accessibility could not click the observed window. Use click_method 'sky_click' for a click.")
+          if (name === 'type_text' && !args.key_method)
+            return fail("The observed window does not hold keyboard focus. Focus it or use key_method 'sky_key'.")
+          return {
+            content: [
+              { type: 'text', text: 'tree' },
+              { type: 'image', data: png },
+            ],
+          }
+        },
+        close: async () => {},
+      }),
+    )
+    return { backend, calls }
+  }
+
+  it('lists the windows, reads the chosen one and addresses input to it', async () => {
+    const { backend, calls } = await setup()
+    expect((await backend.capture(app)).windows).toEqual([
+      { id: 7, title: 'Inbox', front: true },
+      { id: 9, title: 'Report' },
+    ])
+    const chosen = { ...app, window: 9 }
+    expect((await backend.capture(chosen)).window).toBe(9)
+    await backend.perform(chosen, { kind: 'click', x: 1, y: 1 })
+    await backend.perform(chosen, { kind: 'type', text: 'hi' })
+    expect(calls.at(-3)!.arguments).toMatchObject({ click_method: 'sky_click' })
+    expect(calls.at(-1)!.arguments).toMatchObject({ key_method: 'sky_key', text: 'hi' })
+    await expect(backend.perform(chosen, { kind: 'drag', fromX: 0, fromY: 0, toX: 1, toY: 1 })).rejects.toBeInstanceOf(
+      ComputerNotRun,
+    )
+    // Without a chosen window a refusal stays a refusal: nothing is sent another way.
+    await expect(backend.perform(app, { kind: 'click', x: 1, y: 1 })).rejects.toThrow(/could not click/)
+  })
+
+  it('goes back to the chosen window when another thread looked at a different one', async () => {
+    const { backend, calls } = await setup()
+    const chosen = { ...app, window: 9 }
+    await backend.capture(chosen)
+    await backend.capture(app)
+    calls.length = 0
+    await backend.perform(chosen, { kind: 'key', key: 'a' })
+    expect(calls.map((call) => [call.name, call.arguments.window_id])).toEqual([
+      ['get_app_state', 9],
+      ['press_key', undefined],
+    ])
+  })
+
+  it('shows the front window once the chosen one is closed, and does not act in its place', async () => {
+    const open = new Set([7, 9])
+    const { backend, calls } = await setup(open)
+    const chosen = { ...app, window: 9 }
+    await backend.capture(chosen)
+    await backend.capture(app)
+    open.delete(9)
+    calls.length = 0
+    await expect(backend.perform(chosen, { kind: 'key', key: 'a' })).rejects.toBeInstanceOf(ComputerNotRun)
+    expect(calls.map((call) => call.name)).not.toContain('press_key')
+    expect((await backend.capture(chosen)).window).toBeUndefined()
+  })
+})
+
 describe('open computer use helper', () => {
   it('keeps a live helper through a refusal, so its locked-screen session is not ended', async () => {
     const { OcuBackend } = await import('../src/computer/ocu')
@@ -639,13 +843,31 @@ describe('locked use', () => {
         },
       )
       expect(await broken.status()).toMatchObject({ installed: true, available: false, blockers: ['boom'] })
+      // Updating the app leaves the installed sign-in components behind, and old ones cannot start beside Karabiner.
+      const outdated = new LockedUse(
+        () => '/bin/ocu',
+        async () =>
+          JSON.stringify({
+            enabled: true,
+            available: true,
+            installedPluginVersion: '1.1.2',
+            bundledPluginVersion: '1.1.7',
+          }),
+        () => {},
+        async (version) => (version === '1.1.2' ? 'Karabiner' : null),
+      )
+      expect(await outdated.status()).toMatchObject({
+        enabled: true,
+        available: false,
+        blockers: ['Karabiner'],
+        components: { installed: '1.1.2', current: '1.1.7' },
+      })
     },
   )
 })
 
 describe('locked screen through a session', () => {
   it('tells the person nothing ran when the screen is locked', async () => {
-    const { ComputerNotRun } = await import('@ramu/shared/computerBridge')
     const { backend } = fake()
     vi.mocked(backend.perform).mockRejectedValueOnce(new ComputerNotRun('The computer is locked.'))
     const service = new ComputerService(backend)
@@ -807,7 +1029,7 @@ describe('app scrolling', () => {
     await backend.perform(target, { kind: 'scroll', x: 1, y: 1, dx: 0, dy: -300 })
     expect(
       calls
-        .filter((call) => call.name !== 'get_app_state')
+        .filter((call) => !['get_app_state', 'list_windows'].includes(call.name))
         .map((call) => [
           call.name,
           call.arguments.element_index ?? call.arguments.key,

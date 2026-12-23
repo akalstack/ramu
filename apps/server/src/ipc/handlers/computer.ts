@@ -257,6 +257,8 @@ export const registerComputerHandlers: RegisterHandlers = ({
           return { version }
         } finally {
           installingApps = false
+          // Closing the old release also stopped Ramu keeping it ready for the lock screen.
+          computer?.backend.warm?.()
         }
       },
     },

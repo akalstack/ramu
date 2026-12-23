@@ -102,6 +102,12 @@ export class ComputerSession {
     return this.grant.target
   }
 
+  /** The window of the app the agent chose to work in; viewers see that window too. */
+  private window: number | undefined
+  private get aim() {
+    return this.window === undefined ? this.grant.target : { ...this.grant.target, window: this.window }
+  }
+
   private interrupted: { generation: number } | null = null
   /** When a person last used the session from a device; an agent waits this out before taking it back. */
   private humanAt = 0
@@ -214,15 +220,19 @@ export class ComputerSession {
 
   /**
    * The agent looks in order to act, so it takes its turn on the target first: a picture taken while another thread
-   * drives it would be out of date by the time this one acts.
+   * drives it would be out of date by the time this one acts. `window` chooses one window of the app from then on, and
+   * 0 goes back to its front window.
    */
-  async observe(runId: string, signal?: AbortSignal): Promise<ComputerObservation> {
+  async observe(runId: string, signal?: AbortSignal, window?: number): Promise<ComputerObservation> {
     this.alive()
     if (!this.grant.observe) refuse('Screen observation is not granted for this computer.')
     const owner = this.lease.controller
     if (owner.kind === 'agent' && owner.runId !== runId) refuse(COMPUTER_REFUSALS['agent-controlled'])
     if (owner.kind === 'none') refuse('Open the computer session first.')
+    if (window !== undefined && this.grant.target.kind !== 'app')
+      refuse('A window can be chosen only when one app is shared.')
     if (this.grant.input) await this.waitForTarget(signal)
+    if (window !== undefined) this.window = window || undefined
     return this.frame(runId)
   }
 
@@ -284,7 +294,7 @@ export class ComputerSession {
           const started = this.now()
           try {
             const generation = this.lease.generation
-            const capture = await this.backend.capture(this.grant.target, { forViewer: true })
+            const capture = await this.backend.capture(this.aim, { forViewer: true })
             if (this.closed) break
             // Control changed hands meanwhile, as when a turn begins or ends. People watching only want the next
             // picture, so it is taken again: it is an error only for an agent, which acts on what it saw.
@@ -312,8 +322,9 @@ export class ComputerSession {
   /** An agent's observation, with everything it reads beside the picture. */
   private async frame(runId: string): Promise<ComputerObservation> {
     const generation = this.lease.generation
-    const capture = await this.backend.capture(this.grant.target, undefined)
+    const capture = await this.backend.capture(this.aim, undefined)
     if (generation !== this.lease.generation || this.closed) refuse('Control changed during capture. Observe again.')
+    this.window = capture.window
     return this.observation(capture, generation, runId)
   }
 
@@ -381,7 +392,7 @@ export class ComputerSession {
       const previous = latest!
       this.latest = null // every action consumes the observation, even if it fails
       try {
-        const after = await this.backend.perform(this.grant.target, resolved)
+        const after = await this.backend.perform(this.aim, resolved)
         if (after && !this.closed && generation === this.lease.generation) {
           const frame = this.observation(after, generation, runId)
           const hash = createHash('sha256').update(after.data).digest('hex').slice(0, 32)
@@ -444,7 +455,7 @@ export class ComputerSession {
     validateAction(action, Infinity, Infinity)
     this.claims?.take(claimKey(this.runtime.id, this.grant.target), this)
     try {
-      this.publish(await this.backend.perform(this.grant.target, action, { byPerson: true }), this.lease.generation)
+      this.publish(await this.backend.perform(this.aim, action, { byPerson: true }), this.lease.generation)
     } catch (error) {
       throw this.personFailure(error)
     }

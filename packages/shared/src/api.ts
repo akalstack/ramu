@@ -269,6 +269,8 @@ export interface ComputerLockedUse {
   session: string
   clientApproved: boolean
   blockers: string[]
+  /** The release of the parts in macOS sign-in, and the app's own. Turning it off and on again updates the first. */
+  components?: { installed: string; current: string }
   /** The installer this host last started: still open on the Mac, or why it stopped. */
   installer?: { running: boolean; error?: string }
 }

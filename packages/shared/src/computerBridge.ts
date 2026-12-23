@@ -13,6 +13,16 @@ export interface ComputerTarget {
   id: string
   kind: ComputerTargetKind
   name: string
+  /** One window of the app, chosen by the agent; without it, the app's front window. */
+  window?: number
+}
+
+/** A window of an app, by the id the backend knows it by. */
+export interface ComputerWindow {
+  id: number
+  title: string
+  front?: true
+  minimized?: true
 }
 
 /** What the person granted for exactly one runtime/target/session. Observation and input are separate. */
@@ -51,6 +61,10 @@ export interface ComputerCapture {
   scale: number
   /** The app's accessibility tree as text, when the backend has one. For an agent only; viewers never receive it. */
   text?: string
+  /** The chosen window this shows; absent for the front window, also when the chosen one has closed. */
+  window?: number
+  /** The app's windows, when it has more than one to choose from. For an agent only. */
+  windows?: ComputerWindow[]
 }
 
 export interface ComputerFrameMeta {

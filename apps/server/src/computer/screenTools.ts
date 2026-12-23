@@ -75,6 +75,8 @@ export function screenActions(pick: () => RunScreen) {
             height: frame.height,
             scale: frame.scale,
             capturedAt: frame.capturedAt,
+            ...(frame.capture.window ? { window: frame.capture.window } : {}),
+            ...(frame.capture.windows ? { windows: frame.capture.windows } : {}),
             ...(frame.capture.text ? { accessibility: frame.capture.text } : {}),
             ...imageFallback(live.provider, frame.capture, path),
           }),
@@ -84,18 +86,30 @@ export function screenActions(pick: () => RunScreen) {
     }
   }
   /** A fresh capture for the run: its observationId, the screenshot and, when there is one, the accessibility text. */
-  const capture = async (screen: RunScreen, extra: Record<string, unknown> = {}, signal?: AbortSignal) =>
-    formatObservation(screen, await screen.found.observe(screen.live.id, signal), extra)
+  const capture = async (
+    screen: RunScreen,
+    extra: Record<string, unknown> = {},
+    signal?: AbortSignal,
+    window?: number,
+  ) => {
+    const frame = await screen.found.observe(screen.live.id, signal, window)
+    return formatObservation(screen, frame, {
+      ...extra,
+      ...(window && frame.capture.window !== window
+        ? { note: 'That window is not open any more, so this is the app’s front window.' }
+        : {}),
+    })
+  }
   return {
     /** Waits in line while another thread drives the target, honouring the tool call's cancellation. */
-    observe: async (_args: unknown, extra?: { signal?: AbortSignal }) => {
+    observe: async ({ window }: { window?: number }, extra?: { signal?: AbortSignal }) => {
       const screen = pick()
       // Control ends with each run but the grant stays, and opening would take it up again without asking.
       if (screen.found.state.controller.kind === 'none') {
         screen.service.rememberAccessRun(screen.live.taskId, screen.live.id)
         screen.found.open(screen.live.id)
       }
-      return capture(screen, {}, extra?.signal)
+      return capture(screen, {}, extra?.signal, window)
     },
     /**
      * Runs one action, then returns the screen it left (reusing any capture returned by the backend), so the next action

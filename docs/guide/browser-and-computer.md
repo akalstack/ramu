@@ -44,6 +44,7 @@ There is no switch to let agents use the computer: the thread's access mode deci
 
 - The agent opens the computer with `computer_open`, optionally naming one app, and looks again later with `computer_observe`, which never takes control from you.
 - Each click, keystroke, scroll or drag returns the resulting screen.
+- When a shared app has several windows, the agent can choose one and keep working in it while you use another. Drags work only in the app’s front window.
 - On the desktop, **Computer** (⌘⌥M) opens the computer's tab or asks which screen or app to share. Click outside the screen to give the keyboard back to Ramu.
 - On the phone, tap, hold, drag and pinch work like a remote desktop.
 - A thread can use a computer, a test device and the browser at once, each with its own controls and **Stop**.
@@ -51,9 +52,12 @@ There is no switch to let agents use the computer: the thread's access mode deci
 
 **Settings → Computer** holds what the host itself needs:
 
-- **App control:** on macOS, **Install & set up** installs the Open Computer Use tool and asks for Accessibility and Screen Recording. While a permission is missing, **Settings → Tools** says so with **Set up**.
+- **App control:** on macOS, **Install & set up** installs the Open Computer Use tool and asks for Accessibility and Screen Recording. While a permission is missing, **Settings → Tools** says so with **Set up**. When Ramu supports a newer release, the button says **Update**: the release you have keeps working until you press it, and macOS keeps the permissions you gave.
 - **Let app drags use your real pointer** (off by default): drags in an app can move windows and select text, and may move your pointer while the agent works.
 - **Keep working while the screen is locked** (off by default): installs signed components into macOS sign-in, so it is turned on at the Mac itself.
+  - Moving the mouse or pressing a key locks the Mac again and stops the agent. After that, or when it could not start, unlock the Mac once as you normally do. Ramu notices within about a minute, and the agent can work through the next lock.
+  - Updating Open Computer Use does not update these components. When they are from another release, this setting shows both versions: unlock the Mac, then turn the setting off and on again. macOS asks for the administrator password, and may ask for Accessibility and Input Monitoring for OCU Guardian again.
+  - Components older than 1.1.5 cannot start while Karabiner-Elements is running. The setting says so; update the components or quit Karabiner-Elements.
 
 ## Test devices
 

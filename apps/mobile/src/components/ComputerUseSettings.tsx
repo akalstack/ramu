@@ -163,7 +163,12 @@ function LockedUseRow({ hostId }: { hostId: string }) {
   const stopped = !state.enabled && installer && !installer.running
   const help = state.enabled
     ? state.available
-      ? say('On. The agent can keep working while this Mac is locked.')
+      ? state.components && state.components.installed !== state.components.current
+        ? say(
+            'On, with lock screen components from version {0}. To update them to {1}, unlock this Mac and turn this off and on again. macOS asks for the administrator password, and may ask for the permissions again.',
+            { 0: state.components.installed, 1: state.components.current },
+          )
+        : say('On. The agent can keep working while this Mac is locked.')
       : say('On, but not ready: {0}', { 0: state.blockers[0] ?? state.stage })
     : installer?.running
       ? say('Enter the administrator password in the prompt on this Mac. It can open behind other windows.')

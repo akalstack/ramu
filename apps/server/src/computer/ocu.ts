@@ -1,9 +1,10 @@
 import { execFile, execFileSync, spawn } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
+import { ResultSchema } from '@modelcontextprotocol/sdk/types.js'
 import {
   ComputerNotRun,
   type ComputerAction,
@@ -12,6 +13,7 @@ import {
   type ComputerModifier,
   type ComputerRuntimeStatus,
   type ComputerTarget,
+  type ComputerWindow,
 } from '@ramu/shared/computerBridge'
 import { MAX_COMPUTER_TREE_TEXT } from '@ramu/shared/computerBridge'
 import { ensureToolsOnPath, findExecutable } from '../providers/providerBinaries'
@@ -20,12 +22,19 @@ import { ensureToolsOnPath, findExecutable } from '../providers/providerBinaries
 export interface OcuClient {
   callTool(request: { name: string; arguments: Record<string, unknown> }): Promise<unknown>
   close(): Promise<void>
+  /** Whether the helper still answers at all, asked after a call that never came back. */
+  alive?(): Promise<boolean>
+  /**
+   * Tells Locked Use that the Mac is unlocked, when it is, and resolves with whether it is ready for the next lock. It
+   * opens no app, sends no input and never unlocks anything; on a locked Mac it does nothing.
+   */
+  noticeUnlock?(): Promise<boolean>
   /** Set by the backend: the helper went away, so the next call starts a new one instead of failing on this one. */
   onclose?: () => void
 }
 
 /** Tools that only read, so one that failed because the helper had just gone away can run again on a new one. */
-const READ_ONLY_TOOLS = new Set(['list_apps', 'get_app_state'])
+const READ_ONLY_TOOLS = new Set(['list_apps', 'list_windows', 'get_app_state'])
 /**
  * Locked Use belongs to one connection at a time. Another app running its own Open Computer Use (an agent tool's MCP
  * server, say) can hold it, and Open Computer Use's own words do not say so.
@@ -37,15 +46,48 @@ export function explained(message: string): string {
   if (/no completed gui session|cannot operate a login, switched-user/i.test(message))
     return 'This Mac is showing its login window, so its apps cannot be used from Ramu. macOS lets only system software, such as Screen Sharing, sign in there. Sign in at the Mac or with Screen Sharing, then try again.'
   if (/could not observe a protected gui session becoming unlocked/i.test(message))
-    return 'Unlock this Mac once. Open Computer Use started while the Mac was locked, so it has not seen the normal unlock that working behind the lock screen begins with. Ramu keeps it running from now on, so it continues through later locks.'
-  if (/locked use (is unavailable|stopped)|no active locked use lease/i.test(message))
-    return 'Unlock this Mac once. Working behind the lock screen can only begin after a normal unlock, and it ended when Open Computer Use restarted. It continues through later locks.'
+    return 'Unlock this Mac once. Working behind the lock screen could not start this time, and Open Computer Use waits for a normal unlock before it tries again. Ramu notices the unlock by itself, so it continues through later locks.'
+  if (LOCKED_USE_STOPPED.test(message))
+    return 'Unlock this Mac once. Working behind the lock screen stopped, for example because the mouse or keyboard was used, and it can only begin again after a normal unlock. Ramu notices the unlock by itself, so it continues through later locks.'
   return message
+}
+
+const LOCKED_USE_STOPPED =
+  /locked use (is unavailable|stopped)|no active locked use lease|locked use lease is no longer active/i
+/** Locked Use refuses everything until it has seen a normal unlock. */
+const waitsForUnlock = (message: string) =>
+  LOCKED_USE_STOPPED.test(message) || /could not observe a protected gui session/i.test(message)
+
+/** The first Locked Use components that can watch for the person's own input while Karabiner-Elements holds a keyboard. */
+const KARABINER_FIX = '1.1.5'
+
+const older = (version: string, than: string) => version.localeCompare(than, 'en', { numeric: true }) < 0
+
+/**
+ * Why Locked Use cannot start beside Karabiner-Elements, or null. Its installed components are updated separately from
+ * the app, so an old one stays after Open Computer Use itself was updated.
+ */
+export async function karabinerConflict(
+  installedComponents: string | null,
+  running: () => Promise<boolean> = () =>
+    new Promise((resolve) =>
+      execFile('/usr/bin/pgrep', ['-f', 'Karabiner-Core-Service|karabiner_grabber'], { timeout: 5000 }, (error) =>
+        resolve(!error),
+      ),
+    ),
+): Promise<string | null> {
+  if (!installedComponents || !older(installedComponents, KARABINER_FIX) || !(await running())) return null
+  return 'Karabiner-Elements is running, and the installed lock screen components are too old to work beside it. Quit Karabiner-Elements, or unlock this Mac and turn “Keep working while the screen is locked” off and on again to update them.'
 }
 
 /** Enough of the tree for a viewer frame to find the page's scroll area; the agent's observations keep the full tree. */
 const VIEWER_TREE_NODES = 120
 const closedConnection = (error: unknown) => /connection closed|not connected/i.test(String(error))
+const timedOut = (error: unknown) => /request timed out/i.test(String(error))
+/** The helper lost its own connection to a part of itself: it answers, but every read fails until it is replaced. */
+const brokenHelper = (message: string) => /NSPOSIXErrorDomain|broken pipe/i.test(message)
+const windowGone = (error: unknown) =>
+  /window_id \d+ (is gone|is not a window of|of .+ has no accessibility window)/i.test(String(error))
 
 interface ToolResult {
   isError?: boolean
@@ -131,6 +173,28 @@ export function parseApps(text: string): string[] {
     .filter((name): name is string => !!name)
 }
 
+export function parseWindows(text: string): ComputerWindow[] {
+  let windows: unknown
+  try {
+    windows = (JSON.parse(text) as { windows?: unknown }).windows
+  } catch {
+    return []
+  }
+  if (!Array.isArray(windows)) return []
+  return (windows as Record<string, unknown>[]).flatMap((entry) =>
+    typeof entry.window_id === 'number'
+      ? [
+          {
+            id: entry.window_id,
+            title: typeof entry.title === 'string' ? entry.title.slice(0, 200) : '',
+            ...(entry.focused === true ? { front: true as const } : {}),
+            ...(entry.minimized === true ? { minimized: true as const } : {}),
+          },
+        ]
+      : [],
+  )
+}
+
 export function pngSize(bytes: Buffer): { width: number; height: number } {
   if (bytes.length < 24 || bytes.toString('latin1', 1, 4) !== 'PNG')
     throw new Error('The app screenshot was not an image.')
@@ -138,9 +202,16 @@ export function pngSize(bytes: Buffer): { width: number; height: number } {
 }
 
 /** The release Ramu installs and has been checked against. */
-export const OCU_VERSION = '1.1.2'
+export const OCU_VERSION = '1.1.7'
+/** Earlier releases Ramu installed that still work with it, so nothing stops until the person updates. */
+const USABLE_OCU_VERSIONS = ['1.1.2']
 
 export const ocuToolsDir = () => process.env.RAMU_TOOLS_DIR ?? join(homedir(), '.ramu/tools')
+const managedDir = (version: string) => join(ocuToolsDir(), `ocu-${version}`)
+const managedOcu = (version: string) => {
+  const path = findExecutable(join(managedDir(version), 'node_modules/.bin/ocu'))
+  return path && versionOf(path) === version ? path : null
+}
 
 type Exec = (file: string, args: string[]) => Promise<string>
 const execute: Exec = (file, args) =>
@@ -157,7 +228,7 @@ export async function installOcu(exec: Exec = execute, npm?: string | null): Pro
   await ensureToolsOnPath()
   if (npm === undefined) npm = findExecutable('npm')
   if (!npm) throw new Error('Install Node.js (npm) first, then try again.')
-  const dir = join(ocuToolsDir(), `ocu-${OCU_VERSION}`)
+  const dir = managedDir(OCU_VERSION)
   await exec(npm, ['install', '--prefix', dir, '--no-audit', '--no-fund', `open-computer-use@${OCU_VERSION}`])
   const installed = join(dir, 'node_modules/.bin/ocu')
   const version = (await exec(installed, ['--version'])).trim()
@@ -180,22 +251,39 @@ function versionOf(path: string): string | null {
   return versions.get(path) ?? null
 }
 
-/** Ramu's own pinned install first; any other copy only when it is exactly the release Ramu was checked against. */
+/**
+ * Ramu's own pinned install first; any other copy only when it is exactly the release Ramu was checked against. Failing
+ * those, the usable release Ramu installed before.
+ */
 export function ocuExecutable(): string | null {
   const configured = process.env.RAMU_OCU_PATH
-  const pinned = findExecutable(join(ocuToolsDir(), `ocu-${OCU_VERSION}`, 'node_modules/.bin/ocu'))
   if (configured) {
     const path = findExecutable(configured)
     return path && versionOf(path) === OCU_VERSION ? path : null
   }
-  if (pinned && versionOf(pinned) === OCU_VERSION) return pinned
+  const pinned = managedOcu(OCU_VERSION)
+  if (pinned) return pinned
   const others = [
     findExecutable('ocu'),
     findExecutable('open-computer-use'),
     findExecutable('/opt/homebrew/bin/ocu'),
     findExecutable('/usr/local/bin/ocu'),
   ]
-  return others.find((path): path is string => !!path && versionOf(path) === OCU_VERSION) ?? null
+  return (
+    others.find((path): path is string => !!path && versionOf(path) === OCU_VERSION) ??
+    USABLE_OCU_VERSIONS.map(managedOcu).find((path) => !!path) ??
+    null
+  )
+}
+
+/** The folders Ramu may have installed a release into, the pinned one first and then the newest. */
+function managedRoots(): string[] {
+  let names: string[] = []
+  try {
+    names = readdirSync(ocuToolsDir()).filter((name) => /^ocu-\d+\.\d+\.\d+$/.test(name))
+  } catch {}
+  names.sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
+  return [...new Set([managedDir(OCU_VERSION), ...names.map((name) => join(ocuToolsDir(), name)), ocuToolsDir()])]
 }
 
 /** Reports the actual managed installation, including an old release that cannot run with this Ramu. */
@@ -206,7 +294,7 @@ export function ocuUpdateStatus(): {
   managed: boolean
 } {
   let installedVersion: string | null = null
-  for (const root of [join(ocuToolsDir(), `ocu-${OCU_VERSION}`), ocuToolsDir()]) {
+  for (const root of managedRoots()) {
     try {
       const value = JSON.parse(readFileSync(join(root, 'node_modules/open-computer-use/package.json'), 'utf8')).version
       if (typeof value === 'string') {
@@ -272,17 +360,26 @@ export async function setupOcu(
   await start(executable, ['doctor'])
 }
 
-/** Whether Open Computer Use's Locked Use is on; read from its own status, which changes nothing. */
-const lockedUseEnabled = (executable: string) =>
-  new Promise<boolean>((resolve) =>
+/** Open Computer Use's own Locked Use status, which changes nothing. */
+const lockedUseStatus = (executable: string) =>
+  new Promise<{ enabled?: unknown; installedPluginVersion?: unknown }>((resolve) =>
     execFile(executable, ['locked-use', 'status', '--json'], { timeout: 20_000 }, (error, stdout) => {
       try {
-        resolve(!error && (JSON.parse(stdout) as { enabled?: unknown }).enabled === true)
+        resolve(error ? {} : (JSON.parse(stdout) as object))
       } catch {
-        resolve(false)
+        resolve({})
       }
     }),
   )
+const lockedUseEnabled = async (executable: string) => (await lockedUseStatus(executable)).enabled === true
+const lockedUseProblem = async (executable: string) => {
+  const version = (await lockedUseStatus(executable)).installedPluginVersion
+  return karabinerConflict(typeof version === 'string' ? version : null)
+}
+
+/** How often to look for the unlock that Locked Use waits for; asking costs one small local message. */
+const UNLOCK_CHECK_MS = 5000
+const ALIVE_TIMEOUT_MS = 10_000
 
 /**
  * Open Computer Use (MIT): acts on one named app through the Accessibility tree and posts input to that app, so the
@@ -310,33 +407,80 @@ export class OcuBackend implements ComputerBackend {
         }),
         { timeout: 30_000 },
       )
-      return client as unknown as OcuClient
+      return Object.assign(client as unknown as OcuClient, {
+        alive: () =>
+          client.ping({ timeout: ALIVE_TIMEOUT_MS }).then(
+            () => true,
+            () => false,
+          ),
+        noticeUnlock: async () => {
+          const reply = await client.request({ method: 'ocu/locked-use/ready', params: {} }, ResultSchema, {
+            timeout: 30_000,
+          })
+          return reply.passed === true
+        },
+      })
     },
     /** Whether drags may use the person's real pointer (off by default). Read each time, so a change applies at once. */
     private readonly globalPointer: () => boolean = () => false,
     /** Whether Locked Use is on, so a helper is kept running to see the next unlock. */
     private readonly lockedUseOn: (executable: string) => Promise<boolean> = lockedUseEnabled,
     private readonly holdCheckMs = 60_000,
+    /** Why Locked Use cannot work on this Mac right now, when Ramu can tell. */
+    private readonly lockedUseBlocked: (executable: string) => Promise<string | null> = lockedUseProblem,
+    private readonly unlockCheckMs = UNLOCK_CHECK_MS,
   ) {}
 
   private holding: ReturnType<typeof setTimeout> | null = null
+  /** Locked Use refused until a normal unlock, so that unlock is looked for more often. */
+  private awaitingUnlock = false
 
   /**
-   * With Locked Use on, keeps a helper running from now on, starting another when one exits. Working behind the lock
-   * screen begins only with a normal unlock that a running helper sees, so one first started while the Mac is locked
-   * cannot work until the person unlocks it.
+   * With Locked Use on, keeps a helper running from now on, starting another when one exits, and tells it about normal
+   * unlocks. Once stopped, Locked Use refuses to work behind the lock screen until a request reaches it while the Mac is
+   * unlocked; without this, a person who unlocks and locks again between two tasks would still find it refused.
    */
   warm(): void {
     if (this.holding || process.platform !== 'darwin') return
-    const check = async () => {
-      const path = this.executable()
-      if (!this.client && path && (await this.lockedUseOn(path).catch(() => false)))
-        await this.session().catch(() => {})
-      if (this.holding) this.holding = setTimeout(() => void check(), this.holdCheckMs)
-      this.holding?.unref?.()
-    }
-    this.holding = setTimeout(() => void check(), 0)
+    this.checkLater(0)
+  }
+
+  private checkLater(ms: number): void {
+    if (this.holding) clearTimeout(this.holding)
+    this.holding = setTimeout(() => void this.check(), ms)
     this.holding.unref?.()
+  }
+
+  private async check(): Promise<void> {
+    const timer = this.holding
+    const path = this.executable()
+    if (path && (this.client || (await this.lockedUseOn(path).catch(() => false)))) {
+      const client = await this.session().catch(() => null)
+      try {
+        if (await client?.noticeUnlock?.()) this.awaitingUnlock = false
+      } catch (error) {
+        // The process that starts the helper can outlive the helper itself; this is how that is noticed.
+        if (client && closedConnection(error)) await this.forget(client)
+      }
+    }
+    // Closed, or already asked to look again sooner, while this one ran.
+    if (this.holding !== timer || !timer) return
+    this.checkLater(this.awaitingUnlock ? this.unlockCheckMs : this.holdCheckMs)
+  }
+
+  /** Drops a helper that is gone or stuck; the next call starts another. */
+  private async forget(client: OcuClient): Promise<void> {
+    if (this.client && (await this.client.catch(() => null)) === client) this.client = null
+    this.selected.clear()
+    await client.close().catch(() => {})
+  }
+
+  private async refusal(message: string): Promise<string> {
+    if (!waitsForUnlock(message)) return explained(message)
+    this.awaitingUnlock = true
+    if (this.holding) this.checkLater(this.unlockCheckMs)
+    const path = this.executable()
+    return (path && (await this.lockedUseBlocked(path).catch(() => null))) || explained(message)
   }
 
   private connectedWithPointer = false
@@ -372,6 +516,7 @@ export class OcuBackend implements ComputerBackend {
           client.onclose = () => {
             before?.()
             if (this.client === pending) this.client = null
+            this.selected.clear()
           }
           return client
         },
@@ -387,23 +532,51 @@ export class OcuBackend implements ComputerBackend {
 
   private async call(name: string, args: Record<string, unknown>, retry = true): Promise<ToolResult> {
     const client = await this.session()
+    const again = retry && READ_ONLY_TOOLS.has(name)
     let result: ToolResult
     try {
       result = (await client.callTool({ name, arguments: args })) as ToolResult
     } catch (error) {
-      // Only a helper that is really gone is replaced. Closing a live one for an ordinary refusal would end its
-      // Locked Use session, and a new one cannot start until the Mac is unlocked normally.
-      if (!closedConnection(error))
-        throw error instanceof Error ? new Error(explained(error.message), { cause: error }) : error
-      this.client = null
-      await client.close().catch(() => {})
+      const message = error instanceof Error ? error.message : String(error)
+      // Only a helper that is really gone or stuck is replaced. Closing a live one for an ordinary refusal would end its
+      // Locked Use session.
+      const lost =
+        closedConnection(error) ||
+        (timedOut(error) && !!client.alive && !(await client.alive())) ||
+        (again && brokenHelper(message))
+      if (!lost) throw new Error(await this.refusal(message), { cause: error })
+      await this.forget(client)
       // Input is never sent twice: it may have run. A read can simply be asked again of a fresh helper.
-      if (retry && READ_ONLY_TOOLS.has(name)) return this.call(name, args, false)
-      throw error instanceof Error ? new Error(explained(error.message), { cause: error }) : error
+      if (again) return this.call(name, args, false)
+      throw new Error(await this.refusal(message), { cause: error })
     }
-    if (result.isError)
-      throw new Error(explained(result.content?.find((part) => part.type === 'text')?.text ?? `${name} failed`))
+    if (result.isError) {
+      const message = result.content?.find((part) => part.type === 'text')?.text ?? `${name} failed`
+      if (again && brokenHelper(message)) {
+        await this.forget(client)
+        return this.call(name, args, false)
+      }
+      throw new Error(await this.refusal(message))
+    }
     return result
+  }
+
+  /**
+   * An action on the window the agent chose. Open Computer Use refuses, before sending anything, input it cannot be sure
+   * reaches that window, and names the method that addresses the window itself; that one is used then.
+   */
+  private async callInWindow(
+    target: ComputerTarget,
+    name: 'click' | 'type_text' | 'press_key',
+    args: Record<string, unknown>,
+  ): Promise<ToolResult> {
+    try {
+      return await this.call(name, args)
+    } catch (error) {
+      const method = target.window === undefined ? null : /use (click|key)_method '(sky_\w+)'/i.exec(String(error))
+      if (!method) throw error
+      return this.call(name, { ...args, [`${method[1]!.toLowerCase()}_method`]: method[2] })
+    }
   }
 
   async apps(): Promise<string[]> {
@@ -413,15 +586,56 @@ export class OcuBackend implements ComputerBackend {
 
   private trees = new Map<string, string[]>()
 
+  /** The window Open Computer Use reads and acts on for each app; it is shared by every thread using that app. */
+  private selected = new Map<string, number | undefined>()
+
   async capture(target: ComputerTarget, options?: { forViewer?: boolean }): Promise<ComputerCapture> {
-    // A person watching needs the picture, not the app's full accessibility tree, which is most of a snapshot's cost.
-    const result = await this.call('get_app_state', {
-      app: target.name,
-      ...(options?.forViewer ? { max_tree_nodes: VIEWER_TREE_NODES } : {}),
-    })
+    const read = async (window: number | undefined) => {
+      const result = await this.call('get_app_state', {
+        app: target.name,
+        // A person watching needs the picture, not the app's full accessibility tree, which is most of its cost.
+        ...(options?.forViewer ? { max_tree_nodes: VIEWER_TREE_NODES } : {}),
+        ...(window !== undefined ? { window_id: window } : {}),
+      })
+      this.selected.set(target.name, window)
+      return result
+    }
+    let window = target.window
+    let result: ToolResult
+    try {
+      result = await read(window)
+    } catch (error) {
+      if (window === undefined || !windowGone(error)) throw error
+      // The chosen window was closed: show the app as it is now.
+      window = undefined
+      result = await read(undefined)
+    }
     const capture = this.snapshot(target, result)
     if (!capture) throw new Error(`${target.name} has no window to show.`)
-    return capture
+    const windows = options?.forViewer ? [] : await this.windows(target.name)
+    return {
+      ...capture,
+      ...(window !== undefined ? { window } : {}),
+      ...(windows.length > 1 ? { windows } : {}),
+    }
+  }
+
+  /** The app's windows, or none when this release cannot list them: the picture is worth having without them. */
+  private async windows(app: string): Promise<ComputerWindow[]> {
+    try {
+      const result = await this.call('list_windows', { app })
+      return parseWindows(result.content?.find((part) => part.type === 'text')?.text ?? '')
+    } catch {
+      return []
+    }
+  }
+
+  /** Another thread's look at the same app, or a new helper, may have left Open Computer Use on a different window. */
+  private async select(target: ComputerTarget): Promise<void> {
+    if (this.selected.get(target.name) === target.window) return
+    const { window } = await this.capture(target, { forViewer: true })
+    if (window !== target.window)
+      throw new ComputerNotRun('The chosen window was closed, so the action did not run. Observe the app again.')
   }
 
   /** The app as a tool result shows it: Open Computer Use answers every action with the app's refreshed state. */
@@ -450,11 +664,12 @@ export class OcuBackend implements ComputerBackend {
 
   private async act(target: ComputerTarget, action: ComputerAction): Promise<ToolResult | undefined> {
     const app = target.name
+    if (action.kind !== 'move') await this.select(target)
     switch (action.kind) {
       case 'click':
         if (action.x === undefined || action.y === undefined)
           throw new ComputerNotRun('Click coordinates are required for an app target.')
-        return this.call('click', {
+        return this.callInWindow(target, 'click', {
           app,
           x: action.x,
           y: action.y,
@@ -463,21 +678,25 @@ export class OcuBackend implements ComputerBackend {
         })
       case 'type':
         try {
-          return await this.call('type_text', { app, text: action.text })
+          return await this.callInWindow(target, 'type_text', { app, text: action.text })
         } catch (error) {
           // No focused text field: press the keys instead when every character has one.
           const keys = /focused editable|text entry/i.test(String(error)) ? typingKeys(action.text) : null
           if (!keys) throw error
           let last: ToolResult | undefined
-          for (const key of keys) last = await this.call('press_key', { app, key })
+          for (const key of keys) last = await this.callInWindow(target, 'press_key', { app, key })
           return last
         }
       case 'key':
-        return this.call('press_key', { app, key: ocuKey(action.key, action.modifiers) })
+        return this.callInWindow(target, 'press_key', { app, key: ocuKey(action.key, action.modifiers) })
       // Open Computer Use posts into the app without moving the person's pointer, so there is nothing to follow.
       case 'move':
         return undefined
       case 'drag':
+        if (target.window !== undefined)
+          throw new ComputerNotRun(
+            'A drag works only in the app’s front window. Observe with window 0 to go back to it, then drag.',
+          )
         return this.call('drag', {
           app,
           from_x: action.fromX,
@@ -502,7 +721,10 @@ export class OcuBackend implements ComputerBackend {
         const times = Math.max(1, Math.min(10, Math.round(Math.abs(action.dy) / 300)))
         let last: ToolResult | undefined
         for (let i = 0; i < times; i++)
-          last = await this.call('press_key', { app, key: action.dy > 0 ? 'Page_Down' : 'Page_Up' })
+          last = await this.callInWindow(target, 'press_key', {
+            app,
+            key: action.dy > 0 ? 'Page_Down' : 'Page_Up',
+          })
         return last
       }
     }

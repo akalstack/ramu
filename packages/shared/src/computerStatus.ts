@@ -14,7 +14,7 @@ export function appControlHelp(status: Status | null): string {
   const apps = status?.apps
   if (!apps) return 'App control is not available on this host.'
   if (status.appUpdate?.updateAvailable)
-    return `Open Computer Use ${status.appUpdate.installedVersion} is installed. Update to the tested version ${status.appUpdate.supportedVersion}.`
+    return `Open Computer Use ${status.appUpdate.installedVersion} is installed. Update to the tested version ${status.appUpdate.supportedVersion}. Your macOS permissions stay.`
   if (!apps.available) return apps.detail ?? 'App control is not available on this host.'
   const version = status.appVersion ? ` Open Computer Use ${status.appVersion}.` : ''
   if (!status.appPermissions)

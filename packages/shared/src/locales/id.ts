@@ -2782,6 +2782,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Off. The agent stops at the lock screen.': 'Mati. Agent berhenti di layar kunci.',
   'On, but not ready: {0}': 'Aktif, tapi belum siap: {0}',
   'On. The agent can keep working while this Mac is locked.': 'Aktif. Agent bisa terus bekerja saat Mac ini terkunci.',
+  'On, with lock screen components from version {0}. To update them to {1}, unlock this Mac and turn this off and on again. macOS asks for the administrator password, and may ask for the permissions again.':
+    'Aktif, dengan komponen layar kunci dari versi {0}. Untuk memperbaruinya ke {1}, buka kunci Mac ini lalu matikan dan nyalakan lagi opsi ini. macOS meminta kata sandi administrator, dan mungkin meminta izinnya lagi.',
   Online: 'Online',
   'Open Changes': 'Buka Changes',
   'Open a project to search inside its files': 'Buka proyek untuk mencari di file-nya',
