@@ -78,7 +78,7 @@ export function useAccountLabel(place: AccountPlace) {
   )
 }
 
-/** The toggle of a place whose content is the logins: the same ghost button, eye and words, wherever it is. */
+/** The toggle of a place whose content is the logins: the same eye and words wherever it is, at the size of the row it is in. */
 export function AccountNamesToggle({ place }: { place: AccountTogglePlace }) {
   useLanguage()
   const shown = useAccountNamesShown(place)
