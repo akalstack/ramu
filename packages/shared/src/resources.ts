@@ -111,10 +111,12 @@ export function automaticAgentLimit(totalBytes: number, cores = Infinity, loadPe
 /**
  * What work on a host weighs against the agent limit: each agent at work and each booted test device counts one, and
  * a heavy command running, or a dev server, bundler or watcher a thread left running, counts half, since the processor
- * they keep busy is what slows every thread on the host.
+ * they keep busy is what slows every thread on the host. A subagent counts half too, whether it runs inside its thread's
+ * process (the provider's own) or in one of its own (a Ramu helper): that process is small beside the commands agents
+ * run, and heavy ones count by themselves.
  */
 export const roomInUse = (counts: RoomCounts) =>
-  counts.agents + counts.devices + (counts.heavyCommands + counts.servers) / 2
+  counts.agents + counts.devices + (counts.heavyCommands + counts.servers + (counts.subagents ?? 0)) / 2
 
 /** What takes room on a host for the agent limit. */
 export interface RoomCounts {
@@ -122,6 +124,8 @@ export interface RoomCounts {
   devices: number
   heavyCommands: number
   servers: number
+  /** Running subagents and helpers of every thread. Absent from a host that does not count them. */
+  subagents?: number
 }
 
 /**
@@ -184,9 +188,9 @@ export const ROOM_WAIT_REASONS: Record<HostRoom['waiting'][number]['why'], strin
   disk: 'The disk is nearly full',
 }
 
-/** Room figures scaled for a meter: agents and devices count one each, heavy commands and dev servers half. */
+/** Room figures scaled for a meter: agents and devices count one each, the rest half. */
 export function roomBreakdown(
-  room: Pick<HostRoom, 'used' | 'limit' | 'agents' | 'devices' | 'heavyCommands' | 'servers'>,
+  room: Pick<HostRoom, 'used' | 'limit' | 'agents' | 'devices' | 'heavyCommands' | 'servers' | 'subagents'>,
 ) {
   return {
     used: Math.round(room.used * 10) / 10,
@@ -195,6 +199,7 @@ export function roomBreakdown(
     devices: room.devices,
     heavy: room.heavyCommands / 2,
     servers: room.servers / 2,
+    subagents: (room.subagents ?? 0) / 2,
   }
 }
 

@@ -72,8 +72,12 @@ import { bodiesOf } from './agent/eventBodies'
 import { deleteConversation } from './agent/historyTrim'
 import { followSessionsToFolder } from './agent/folderFollow'
 import { isConversationThread } from './workspace/channelThreads'
+import type { SubagentHold } from '@ramu/shared/subagents'
+import { messageAsksForSubagents } from '@ramu/shared/subagentRequests'
+import type { RunningSubagent } from './agent/sessionStore'
 import { isQuietReply } from '@ramu/shared/chat/quietReply'
 import type { CommandQueue } from './background/commandQueue'
+import type { SubagentGate } from './background/subagentGate'
 import { ContextUsageTracker } from './agent/contextUsage'
 import type { AgentHost, Collaborators } from './agent/hosts'
 import { reportedStop } from '@ramu/shared/chat/turnResult'
@@ -211,6 +215,10 @@ export class AgentService {
   deliversWatchedChecks?: (sessionId: string) => boolean
   /** Ramu's own commands a turn said it waits on, which hold the thread and wake it when they end; set by the host. */
   commandWakes?: CommandWakes
+  /** Decides which subagents and helpers may start; set by the host. */
+  subagents?: SubagentGate
+  /** Told when a native subagent ended, so a start waiting for room is looked at again. */
+  subagentFreed?: () => void
   /** Where agents' heavy commands (installs, test suites, builds) wait for room on the host; set by the host. */
   commandQueue?: CommandQueue
 
@@ -420,8 +428,13 @@ export class AgentService {
       scratchpad: () => this.scratchpad,
       scratchpadFull: () => this.scratchpadFull,
       settleTasks: (...a) => parts.tasks.settleTasks(...a),
+      subagentGate: () => this.subagents,
       commandQueue: () => this.commandQueue,
       backgroundCommandEnded: (id, agentId, toolUseId) => this.commandQueue?.taskEnded(id, agentId, toolUseId),
+      subagentEnded: (callId) => {
+        this.subagents?.gone(callId)
+        this.subagentFreed?.()
+      },
       shutdown: () => this.shutdown,
       threadCommand: (id, text) => this.threadCommand?.(id, text) ?? false,
       get startingSends() {
@@ -648,6 +661,27 @@ export class AgentService {
   /** A thread this one started waited for room and has now started by itself: one line, which wakes nobody. */
   threadStartedLater(sessionId: string, thread: { taskId: string; title: string }): void {
     this.record(sessionId, { kind: 'thread-room-started', ...thread })
+  }
+
+  /** The line saying why another subagent did not start; see `SubagentGate`. */
+  subagentHeld(sessionId: string, why: SubagentHold): void {
+    this.record(sessionId, { kind: 'subagent-held', why })
+  }
+
+  /** Every thread's native subagents at work, left out once the process they ran in is gone. */
+  runningSubagents(): RunningSubagent[] {
+    return this.parts.store
+      .runningSubagents()
+      .filter(({ sessionId }) => this.parts.registry.live.has(sessionId) || this.parts.registry.runners.has(sessionId))
+  }
+
+  /** Whether the person asked for subagents in this session, or a brief passed that on: the latest word on it wins. */
+  askedForSubagents(sessionId: string): boolean {
+    for (const event of this.eventsOfKinds(sessionId, ['user']).reverse()) {
+      const asked = event.kind === 'user' ? messageAsksForSubagents(event.text, event.from) : null
+      if (asked !== null) return asked
+    }
+    return false
   }
 
   /**

@@ -1,3 +1,5 @@
+import type { SubagentMode } from '@ramu/shared/subagents'
+import { SUBAGENTS_OFF } from '../background/subagentGate'
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import { ARTIFACTS_SUMMARY } from './toolGuides'
 import { BACKGROUND_TERMINAL_GUIDE } from './backgroundTerminalTools'
@@ -47,7 +49,11 @@ export const ORCHESTRATOR_DECISIONS =
  * Any main thread may start, follow and manage other threads on its host. The details live in the "threads" and
  * "resources" guides, so a thread pays for them only when it uses them; the rules that guard the person's work stay here.
  */
-const ORCHESTRATION_GUIDANCE = `Split your own work with delegate, not new threads. Start a thread only when the person asks for one, or for another project, host or pull request; read tool_guide with topic "threads" before your first thread_start or thread_message, and when the person names a model or skill with @ (such as @opus). Bring a finished thread's work in by merging its branch or branches_combine; push it or open a pull request only when the person asked or approved. For memory, processor, room or disk space, read tool_guide with topic "resources"; never remove worktrees, caches or Ramu's data with rm.`
+const ORCHESTRATION_GUIDANCE = `Never split work inside this thread into new threads. Start a thread only when the person asks for one, or for another project, host or pull request; read tool_guide with topic "threads" before your first thread_start or thread_message, and when the person names a model or skill with @ (such as @opus). Bring a finished thread's work in by merging its branch or branches_combine; push it or open a pull request only when the person asked or approved. For memory, processor, room or disk space, read tool_guide with topic "resources"; never remove worktrees, caches or Ramu's data with rm.`
+
+/** With Subagents on Only when I ask, what counts as asking. */
+const SUBAGENTS_ASKED_GUIDANCE =
+  'Subagents: the person allows them only when asked. Use your own sub-agent tool or delegate only when the person asks for it in their own words, names a model or skill with @, or your brief passes on such a request. Your own idea does not count: do the work yourself.'
 
 /**
  * Providers load skills (Ramu's export, the person's and the project's) but tend to wait for a slash command; a matching
@@ -115,6 +121,8 @@ export interface GuidanceSections {
   scratchpad?: string
   /** A thread with no project, which gets its chore rules. */
   chores?: boolean
+  /** The person's Subagents setting; Automatic needs no word, since the provider's own defaults decide. */
+  subagents?: SubagentMode
   /** A main thread that may start and manage threads. */
   orchestration?: boolean
   /** One of the person's chats inside the app, which hands work to threads. */
@@ -168,6 +176,8 @@ export function sessionGuidance(sections: GuidanceSections): string {
     sections.browser,
     sections.noCredits && NO_AGENT_CREDITS_GUIDANCE,
     sections.orchestration && ORCHESTRATION_GUIDANCE,
+    sections.subagents === 'asked' && SUBAGENTS_ASKED_GUIDANCE,
+    sections.subagents === 'off' && SUBAGENTS_OFF,
     sections.memory?.protocol,
     // From here on the text varies by project or thread.
     sections.scratchpad && scratchpadGuidance(sections.scratchpad),

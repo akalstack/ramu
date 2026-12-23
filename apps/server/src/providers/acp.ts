@@ -38,7 +38,7 @@ import { limitedReading } from './usageLimit'
 import { noteRuntimeTransports } from './runtimeTransports'
 import { exitReason, recordOutput } from './exitReason'
 import { ACP_TERMINAL_METHODS, type AcpTerminalHost } from './acpTerminals'
-import type { AgentRunner, NativeGoalControl, AgentRunnerFactory } from '../agent/agentRunner'
+import type { AgentRunner, NativeGoalControl, AgentRunnerFactory, SubagentControl } from '../agent/agentRunner'
 
 /** How long a cancelled turn may take to end before steering or interrupting gives up. */
 const cancelWaitMs = () => Number(process.env.RAMU_ACP_CANCEL_WAIT_MS) || 15_000
@@ -516,6 +516,10 @@ class AcpSession implements AgentRunner {
   private terminals?: AcpTerminalHost
   setTerminals(host: AcpTerminalHost): void {
     this.terminals = host
+  }
+  private subagents?: SubagentControl
+  setSubagents(control: SubagentControl): void {
+    this.subagents = control
   }
   private gate?: CommandGate
   setCommandGate(gate: CommandGate): void {
@@ -1043,6 +1047,13 @@ class AcpSession implements AgentRunner {
           : undefined
       if (shellCommand && this.gate?.ciWait?.(shellCommand)) {
         // Never block a turn polling CI when Ramu delivers this pull request's check results.
+        this.replyPermission(id, false)
+        return
+      }
+      // The protocol's refusal carries no words for the agent; the thread's line and its instructions say why.
+      const callId = p.toolCall?.toolCallId
+      const agents = !question && typeof callId === 'string' ? this.events.agentsStarted(callId) : 0
+      if (agents && this.subagents?.admit(callId, agents > 1)) {
         this.replyPermission(id, false)
         return
       }

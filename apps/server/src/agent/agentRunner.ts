@@ -74,6 +74,8 @@ export interface AgentRunner {
   setTerminals?(host: import('../providers/acpTerminals').AcpTerminalHost): void
   /** Where the runner's heavy commands wait for room before it accepts them; see `CommandGate`. */
   setCommandGate?(gate: import('./commandGate').CommandGate): void
+  /** What the person's Subagents setting and the host allow this process; absent where the provider gives no control. */
+  setSubagents?(control: SubagentControl): void
   start(prompt: string, resume: string | null, attachments?: Attachment[]): Promise<void>
   send(prompt: string, attachments?: Attachment[]): Promise<void>
   steer(prompt: string, attachments?: Attachment[]): Promise<void>
@@ -83,6 +85,19 @@ export interface AgentRunner {
   replyElicitation?(id: string, action: ElicitationAction, answers: Record<string, string>): void
   replyQuestion(id: string, answers: Record<string, string>): void
 }
+/** How far a runner may let its provider start subagents. */
+export interface SubagentControl {
+  /** False leaves the provider's subagent tool out of this process. */
+  offered: boolean
+  /** The host or the plan was short when the process started, for a runtime whose limit is fixed then (Codex). */
+  single: boolean
+  /**
+   * Asked where the provider asks before it starts one: null lets it start, else the reason it may not. `many` when the
+   * call starts several at once.
+   */
+  admit(callId?: string, many?: boolean): string | null
+}
+
 export type AgentRunnerFactory = (
   scope: AgentScope,
   settings: AgentSettings,
