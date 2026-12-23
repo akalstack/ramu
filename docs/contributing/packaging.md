@@ -16,6 +16,7 @@ pnpm make --arch=arm64   # or pick the architecture
 | --- | --- | --- |
 | macOS | `.dmg`, ZIP | Xcode Command Line Tools |
 | Linux | `.deb`, `.rpm`, AppImage, ZIP | `fakeroot` and `dpkg` (`.deb`), `rpm` (`.rpm`), `squashfs-tools` (AppImage) |
+| Windows | `Ramu-Setup.exe`, ZIP | a Windows computer |
 
 To build only one Linux format, pass a maker: `pnpm make --targets=@electron-forge/maker-deb`. The AppImage maker downloads the AppImage runtime for the target architecture from GitHub. Running an AppImage needs FUSE 2: `sudo apt install libfuse2t64` on Ubuntu 24.04 and later, `libfuse2` on 22.04.
 
@@ -69,7 +70,7 @@ The app checks `akalstack/ramu` for published releases and skips drafts. The ins
 
 Squirrel.Windows orders pre-release versions as text (`1.1.0-beta.21` becomes `1.1.0-beta21`), so it would refuse a later pre-release whose number has more digits than one already installed in the same series (`beta.99` to `beta.100`); Settings then says the update could not be applied, and that release installs from its setup program.
 
-**Auto-update Ramu**, on by default, downloads an update but doesn't restart by itself. **Restart app** leaves threads running. When the app opens after an update and nothing is running (no agent, terminal, background command or test device), it restarts an older service itself so the two match; with anything running, the service is left alone, and **Restart app & service** switches to the bundled service, stops agents and recovers unfinished threads by the saved recovery setting.
+When a downloaded update installs, and what happens to running threads, is in [Background work](../guide/background-work.md).
 
 ### Check an update end to end
 
@@ -86,11 +87,9 @@ To check an update from the previous release to a new one, once the new one is p
 1. List the release's assets (`gh release view v<new> -R akalstack/ramu --json assets --jq '.assets[].name'`) and check each row above is there, and that each `SHA256SUMS` file names its update file exactly once.
 2. Check that `curl -s 'https://api.github.com/repos/akalstack/ramu/releases?per_page=5' | jq '.[0].tag_name'` names the new release, and that `https://getramu.dev/download/<id>` redirects to its files for each download on the site.
 3. On a computer with the previous release installed, open **Settings → About** and choose **Check for updates**. A release less than a day old is named but waits; **Update now** skips the wait.
-4. Let it download, then choose **Restart to update**. After the restart, **Settings → About** shows the new version and threads that were running are still there. With nothing running, the service restarts to the new version by itself; otherwise **Restart service** is offered until it does.
+4. Let it download, then choose **Restart to update**. After the restart, **Settings → About** shows the new version and threads that were running are still there. The background service restarts on the new version with it.
 5. Do this on a signed macOS app (Apple silicon and Intel if you can), a Windows install from `Ramu-Setup.exe`, and an AppImage in a writable folder. On a `.deb` or `.rpm` install, Settings names the new release and `apt` or `dnf` brings it once the package repositories are updated.
 6. A failed update shows its reason in **Settings → About**. **Help → Report a problem…** saves it with the end of `background.log` ([Diagnostics](../guide/diagnostics.md)).
-
-Squirrel.Windows compares the package's version as text (`1.1.0-rc.2` is `1.1.0-rc2`), so moving from a one-digit to a two-digit pre-release number in the same series (`rc.9` to `rc.10`) needs the setup program instead.
 
 ## Package managers
 

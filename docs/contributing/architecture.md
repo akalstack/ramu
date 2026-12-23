@@ -122,7 +122,6 @@ Plugins are data, never code inside Ramu (`apps/server/src/plugins/`, model in `
 - **Parts go where they always live.** `PluginService` writes connectors through `ConnectorService` (the same definition shape as Ramu's built-in ones, so one sign-in UI and one credential path), skills into Skills, and MCP servers into MCP servers, each tagged with its plugin. `reaches(partId, projectId)` keeps a plugin's parts out of projects it is turned off in, so per-project use never copies or removes anything. Existing `connectors:v1` records keep working, because a built-in connector's record is unchanged.
 - **Permissions are computed, not declared.** `permissionsOf` derives what the screen shows from the contents (domains, read-only commands, secrets, servers), and `permissionDiff` compares two versions. An update that widens them always waits for the person. Only official plugins may update by themselves, and only when nothing widens.
 - **CLIs run, but not as shell strings.** `platform_cli` (`cli.ts`) runs a plugin's declared binaries with an argument array; only the declared read prefixes run without asking. A connector's key reaches that process's environment only, with a private `HOME`.
-- **Media abilities stay out.** Plugins can't add image, video or 3D model generation tools; those were removed from Ramu and are not coming back through plugins.
 
 ## Web layout (`apps/web/src`)
 
@@ -136,8 +135,8 @@ Plugins are data, never code inside Ramu (`apps/server/src/plugins/`, model in `
 | `work/` | The Threads overview, the Issues page and cross-host thread rows. |
 | `routines/` | Routine list and editor, triggers and steps. |
 | `pages/` | Artifacts (Pages and Docs): viewer, editor, publishing. |
-| `settings/` | The Settings page and its sections, in the order and four groups of `packages/shared/src/settingsMenu.ts`; provider cards, login and account rows. |
-| `connectors/` | The sidebar's Customize place (`CustomizePage.tsx`): its list of Connectors, MCP servers and Skills with their counts, each one's page, and the links that open them (`openToolSettings.tsx`); and channels. |
+| `settings/` | The Settings page and its sections, in the order and groups of `packages/shared/src/settingsMenu.ts`; provider cards, login and account rows. |
+| `connectors/` | The sidebar's Customize place (`CustomizePage.tsx`): Browse, and its list of Connectors, MCP servers and Skills with their counts, each one's page, and the links that open them (`openToolSettings.tsx`); and channels. |
 | `git/` | Git controls, review chips and diffs, commit dialogs. |
 | `changes/` | The review tab for a thread's recorded changes. |
 | `workspace/` | Layout, panes, terminals, project switching, paired hosts. |
@@ -191,7 +190,7 @@ Teach `packages/shared/src/deployActions.ts` the platform CLI's preview and prod
 
 `pnpm perf:check` starts the built app on a throwaway profile with the test agent streaming (`RAMU_FAKE_AGENT=1`, no model usage) and reads five loads in under two minutes: idle, one thread streaming, a phone-like socket client following it, three streaming while it types in the composer, and five streaming while it switches threads. It fails when a reading passes its budget by more than the file's `checkHeadroom` factor twice in a row, and writes every reading to `output/perf/check.json`. CI runs it on macOS after the desktop smoke test; it takes too long to run before every change.
 
-The top-level limits in `scripts/perf/budgets.json` remain the real target on a physical Mac. When `CI=true` (or `PERF_RUNNER=ci`), `pnpm perf:check` uses the file's `ci` limits instead—calibrated from GitHub `macos-15` run `48801307053` to catch large regressions on slower virtualized runners without tripping on VM noise (`PERF_RUNNER=local` forces the local limits). Every run prints each measured value beside both the local and CI limits so drift stays visible in the logs.
+The top-level limits in `scripts/perf/budgets.json` remain the real target on a physical Mac. When `CI=true` (or `PERF_RUNNER=ci`), `pnpm perf:check` uses the file's looser `ci` limits instead, which catch large regressions on slower virtualized runners without tripping on their noise (`PERF_RUNNER=local` forces the local limits). Every run prints each measured value beside both the local and CI limits so drift stays visible in the logs.
 
 For a fuller reading, `node scripts/perf/perf.mjs --baseline --visible --calm 120` reads each load for 30 to 60 seconds with the window on screen, after waiting up to two minutes for the host to go quiet. `--profile` also saves a CPU profile of the window, the main process and the service for each load, to open in Chrome DevTools' Performance panel; profiling slows the app, so read budgets from a run without it. Run one measurement at a time: other work on the host is part of what it reads.
 

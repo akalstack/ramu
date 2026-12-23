@@ -8,13 +8,13 @@ description: How Ramu chats and threads work - one task, one agent, its own bran
 
 A thread is one piece of work: your message, the agent working on it, and everything it changed. Run as many as you like, each on any provider you've signed in to.
 
-A **chat** is where you tell Ramu what you want without picking a project first. It answers small questions itself and starts a thread for each job, in the right project, then reports back. The sidebar lists **Chats** and **Threads** separately; drag to reorder, and pin the ones you return to. A chat's **Explorer** shows **Projects in this chat**, and every thread and chat has a **Scratchpad** folder outside the project for notes and drafts.
+A **chat** is where you tell Ramu what you want without picking a project first. It answers small questions itself and starts a thread for each job, in the right project, then reports back. The sidebar lists **Chats** and **Threads** separately, and you can pin the ones you return to. Every thread and chat has a **Scratchpad** folder outside the project for notes and drafts.
 
 ## Starting one
 
-**New thread** (⌘N) opens a message box with the project's defaults and pickers for the model, effort, access and checkout. A thread can work in the **Current checkout** or in a **new isolated worktree** on its own branch, so threads don't step on each other.
+**New thread** (⌘N) opens a message box with the project's defaults and pickers for the model, effort, access and checkout. A thread can work in the **Current checkout** or in a **New isolated worktree** on its own branch, so threads don't step on each other.
 
-Longer work gets a **goal**: the agent keeps going across turns, and the goal counts as done only when the agent reports the checks it ran and none failed.
+Longer work gets a **goal**: the agent keeps going across turns until its provider says the goal is met.
 
 ## While it works
 
@@ -26,6 +26,6 @@ Longer work gets a **goal**: the agent keeps going across turns, and the goal co
 
 ## Reviewing
 
-Every turn's changes are recorded. Open **Changes** to read the diff file by file and tick **Viewed**, comment inline to steer the agent, or undo the files you don't want. When the work is ready, the thread opens a pull request where its project's **Finished work** setting says so (the default with a signed-in remote), or you ask for one; it merges only when you say, in chat or with **Merge** on its row. The thread then watches the pull request: **Fix checks until green** and **Address review comments** each have their own switch. A thread with several pull requests shows a **+N** count.
+Every turn's changes are recorded. Open **Changes** to read the diff file by file and tick **Viewed**, comment inline to steer the agent, or undo the files you don't want. When the work is ready, the thread opens a pull request where its project's **Finished work** setting says so (the default with a signed-in remote), or you ask for one; it merges only when you say, in chat or with **Merge** on its row. The thread then watches the pull request: **Fix checks until green** and **Address review comments** each have their own switch.
 
 Full guides: [Agents](https://github.com/akalstack/ramu/blob/main/docs/guide/working-with-agents.md), [Needs you](https://github.com/akalstack/ramu/blob/main/docs/guide/needs-you.md), [Goals](https://github.com/akalstack/ramu/blob/main/docs/guide/goals.md), [Pull requests](https://github.com/akalstack/ramu/blob/main/docs/guide/git-hosting.md).
