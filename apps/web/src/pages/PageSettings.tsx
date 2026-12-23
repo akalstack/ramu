@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react'
 import type {
   ArtifactAccount,
   ArtifactCapability,
-  ArtifactGrants,
   ArtifactInfo,
   ArtifactRun,
   ArtifactShare,
   ArtifactUsage,
 } from '@ramu/shared/artifacts'
 import { artifactLink, declaredCapabilities } from '@ramu/shared/artifacts'
+import { grantsFromChoices, savedGrantChoices } from '@ramu/shared/artifactGrants'
 import { Button } from '../components/desktop-button'
 import { Checkbox } from '../components/desktop-checkbox'
 import { Input } from '../components/desktop-input'
@@ -70,14 +70,6 @@ function usePageAccounts(page: ArtifactInfo): ArtifactAccount[] {
   return accounts
 }
 
-/** The accounts of one kind allowed by these choices; an account not chosen either way is allowed when `fresh`. */
-const chosenAccounts = (
-  kind: 'mail' | 'calendar',
-  chosen: Record<string, boolean>,
-  accounts: ArtifactAccount[],
-  fresh: boolean,
-) => accounts.filter((account) => account[kind] && (chosen[`${kind}:${account.id}`] ?? fresh)).map(({ id }) => id)
-
 export const runStatusLabel = (status: ArtifactRun['status']) =>
   ({
     running: t('Running'),
@@ -86,44 +78,6 @@ export const runStatusLabel = (status: ArtifactRun['status']) =>
     stopped: t('Stopped'),
     undone: t('Undone'),
   })[status]
-
-/** The grants a set of choices makes; AI keeps its model and daily limit. */
-function grantsOf(
-  chosen: Record<string, boolean>,
-  model: 'fast' | 'smart',
-  daily: number,
-  page: ArtifactInfo,
-  accounts: ArtifactAccount[],
-  fresh: boolean,
-): ArtifactGrants {
-  const grants: ArtifactGrants = {}
-  for (const name of declaredCapabilities(page.capabilities)) {
-    const on = chosen[name] ?? false
-    if (name === 'ai')
-      grants.ai = on
-        ? {
-            model,
-            daily,
-            ...(page.capabilities.ai?.web ? { web: !!chosen['ai:web'] } : {}),
-            ...(page.capabilities.ai?.mcp?.length
-              ? {
-                  mcp: page.capabilities.ai.mcp.filter((server) => chosen[`ai:mcp:${server}`]),
-                  mcpReads: page.capabilities.ai.mcp.filter(
-                    (server) => chosen[`ai:mcp:${server}`] && chosen[`ai:mcpReads:${server}`],
-                  ),
-                }
-              : {}),
-          }
-        : false
-    else if (name === 'ramu')
-      grants.ramu = on ? (page.capabilities.ramu?.sources ?? []).filter((source) => chosen[`ramu:${source}`]) : false
-    else if (name === 'mail' || name === 'calendar') {
-      const allowed = on ? chosenAccounts(name, chosen, accounts, fresh) : []
-      grants[name] = allowed.length ? allowed : false
-    } else grants[name] = on
-  }
-  return grants
-}
 
 function GrantChoices({
   page,
@@ -280,7 +234,7 @@ export function GrantSheet({ page, onDone }: { page: ArtifactInfo; onDone(): voi
   const save = async (all: Record<string, boolean>) => {
     setBusy(true)
     try {
-      const grants = grantsOf(all, model, daily, page, accounts, true)
+      const grants = grantsFromChoices(all, model, daily, page, accounts, true)
       await invoke(
         'artifacts.grant',
         page.id,
@@ -328,20 +282,7 @@ export function PageSettings({ page, onClose }: { page: ArtifactInfo; onClose():
   const { invoke, id: hostId } = useHost()
   const { on } = useHostRuntime()
   const names = declaredCapabilities(page.capabilities)
-  const [chosen, setChosen] = useState<Record<string, boolean>>(() => ({
-    ...Object.fromEntries(names.map((name) => [name, !!page.grants[name]])),
-    'ai:web': !!(page.grants.ai && page.grants.ai.web),
-    ...Object.fromEntries(((page.grants.ai && page.grants.ai.mcp) || []).map((server) => [`ai:mcp:${server}`, true])),
-    ...Object.fromEntries(
-      ((page.grants.ai && page.grants.ai.mcpReads) || []).map((server) => [`ai:mcpReads:${server}`, true]),
-    ),
-    ...Object.fromEntries(
-      (['mail', 'calendar'] as const).flatMap((kind) => {
-        const granted = page.grants[kind]
-        return (granted || []).map((id) => [`${kind}:${id}`, true])
-      }),
-    ),
-  }))
+  const [chosen, setChosen] = useState(() => savedGrantChoices(page))
   const accounts = usePageAccounts(page)
   const [model, setModel] = useState<'fast' | 'smart'>((page.grants.ai && page.grants.ai.model) || 'fast')
   const [daily, setDaily] = useState((page.grants.ai && page.grants.ai.daily) || 200)
@@ -397,7 +338,7 @@ export function PageSettings({ page, onClose }: { page: ArtifactInfo; onClose():
       onConfirm={() => {
         setBusy(true)
         void act(() =>
-          invoke('artifacts.grant', page.id, grantsOf(chosen, model, daily, page, accounts, false)),
+          invoke('artifacts.grant', page.id, grantsFromChoices(chosen, model, daily, page, accounts, false)),
         ).finally(() => {
           setBusy(false)
           onClose()
