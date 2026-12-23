@@ -3,7 +3,7 @@ import { ChevronDown, Minimize2, Minus, Plus } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { Menu } from '../Menu'
 import { t, useLanguage } from '../i18n'
-import { VIEWER_TOOL_CLASS, ViewerNavButton, ViewerToolbar } from '../chat/ViewerDialog'
+import { VIEWER_TOOL_CLASS, ViewerDivider, ViewerPager, ViewerToolbar } from '../chat/ViewerDialog'
 import type { ImageNavigation } from '../chat/ImageCanvas'
 
 export const MIN_ZOOM = 0.25
@@ -29,9 +29,7 @@ export function zoomKey(
   return true
 }
 
-export const ToolbarDivider = () => <span className="mx-1 h-5 w-px bg-line" aria-hidden="true" />
-
-/** The bar at the foot of a document's pages, as the image viewer's: zoom, what `children` add, and the next file. */
+/** The bar at the foot of a document's pages, as the image viewer's: the other files, what `children` add, and zoom. */
 export function DocumentToolbar({
   scale,
   onScale,
@@ -55,13 +53,8 @@ export function DocumentToolbar({
     <ViewerToolbar label={t('Document')} className="z-4">
       {several && (
         <>
-          <ViewerNavButton
-            direction={-1}
-            label={several.previousLabel}
-            disabled={several.index <= 0}
-            onClick={() => several.onStep(-1)}
-          />
-          <ToolbarDivider />
+          <ViewerPager navigation={several} />
+          <ViewerDivider />
         </>
       )}
       {children}
@@ -80,7 +73,7 @@ export function DocumentToolbar({
         label={t('Zoom: {0}', { '0': percent })}
         disabled={!scale}
         align="start"
-        className={`${VIEWER_TOOL_CLASS} h-7 min-w-[72px] justify-center gap-1 rounded-(--radius-full) px-2 text-control font-normal tabular-nums`}
+        className={`${VIEWER_TOOL_CLASS} h-7 w-16 justify-center gap-1 rounded-(--radius-full) px-0 text-control font-normal tabular-nums`}
         icon={
           <>
             <span>{percent}</span>
@@ -118,17 +111,6 @@ export function DocumentToolbar({
       >
         <Minimize2 size={15} />
       </Button>
-      {several && (
-        <>
-          <ToolbarDivider />
-          <ViewerNavButton
-            direction={1}
-            label={several.nextLabel}
-            disabled={several.index >= several.count - 1}
-            onClick={() => several.onStep(1)}
-          />
-        </>
-      )}
     </ViewerToolbar>
   )
 }

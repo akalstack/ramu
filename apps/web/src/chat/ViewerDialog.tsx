@@ -117,12 +117,52 @@ export function ViewerToolbar({
       aria-label={label}
       data-image-chrome
       className={cn(
-        'absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-(--radius-full) bg-raised p-1 [box-shadow:var(--shadow-float)]',
+        'absolute bottom-4 left-1/2 flex w-max -translate-x-1/2 items-center gap-0.5 rounded-(--radius-full) bg-raised p-1 [box-shadow:var(--shadow-float)]',
         className,
       )}
     >
       {children}
     </div>
+  )
+}
+
+export const ViewerDivider = () => <span className="mx-1 h-5 w-px bg-line" aria-hidden="true" />
+
+/**
+ * Previous and next side by side, so going back and forth never means crossing the toolbar. The position, when shown,
+ * keeps room for its longest number so nothing moves while stepping.
+ */
+export function ViewerPager({
+  navigation,
+  position = false,
+}: {
+  navigation: { index: number; count: number; previousLabel: string; nextLabel: string; onStep: (by: 1 | -1) => void }
+  position?: boolean
+}) {
+  const { index, count } = navigation
+  return (
+    <>
+      <ViewerNavButton
+        direction={-1}
+        label={navigation.previousLabel}
+        disabled={index <= 0}
+        onClick={() => navigation.onStep(-1)}
+      />
+      <ViewerNavButton
+        direction={1}
+        label={navigation.nextLabel}
+        disabled={index >= count - 1}
+        onClick={() => navigation.onStep(1)}
+      />
+      {position && (
+        <span
+          className="px-1 text-center text-control whitespace-nowrap text-muted-foreground tabular-nums"
+          style={{ minWidth: `calc(${String(count).length * 2 + 3}ch + 8px)` }}
+        >
+          {index + 1} / {count}
+        </span>
+      )}
+    </>
   )
 }
 

@@ -286,12 +286,20 @@ export function ImageViewer({
             >
               {images.length > 1 ? (
                 <>
-                  <BarButton
-                    icon={ChevronLeft}
-                    label={say('Previous image')}
-                    disabled={page <= 0}
-                    onPress={() => turn(-1)}
-                  />
+                  <View pointerEvents="box-none" style={{ flexDirection: 'row' }}>
+                    <BarButton
+                      icon={ChevronLeft}
+                      label={say('Previous image')}
+                      disabled={page <= 0}
+                      onPress={() => turn(-1)}
+                    />
+                    <BarButton
+                      icon={ChevronRight}
+                      label={say('Next image')}
+                      disabled={page >= images.length - 1}
+                      onPress={() => turn(1)}
+                    />
+                  </View>
                   <View pointerEvents="none" style={{ width: 1, height: 24, backgroundColor: DIVIDER }} />
                 </>
               ) : null}
@@ -319,17 +327,6 @@ export function ImageViewer({
                 disabled={busy}
                 onPress={() => void run('save')}
               />
-              {images.length > 1 ? (
-                <>
-                  <View pointerEvents="none" style={{ width: 1, height: 24, backgroundColor: DIVIDER }} />
-                  <BarButton
-                    icon={ChevronRight}
-                    label={say('Next image')}
-                    disabled={page >= images.length - 1}
-                    onPress={() => turn(1)}
-                  />
-                </>
-              ) : null}
             </Reanimated.View>
           </>
         ) : null}

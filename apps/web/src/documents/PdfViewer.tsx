@@ -10,7 +10,8 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { t, useLanguage } from '../i18n'
 import { FindBar } from '../chat/FindBar'
 import { VIEWER_TOOL_CLASS } from '../chat/ViewerDialog'
-import { DocumentToolbar, MAX_ZOOM, MIN_ZOOM, stepZoom, ToolbarDivider, zoomKey } from './DocumentToolbar'
+import { DocumentToolbar, MAX_ZOOM, MIN_ZOOM, stepZoom, zoomKey } from './DocumentToolbar'
+import { ViewerDivider } from '../chat/ViewerDialog'
 import type { DocumentProps } from './documentProps'
 import { openPdf } from './pdfAssets'
 import './pdf.css'
@@ -284,7 +285,7 @@ export default function PdfViewer({ bytes, name, navigation, onState }: Document
           <span className="px-1.5 text-control whitespace-nowrap text-muted-foreground tabular-nums">
             {t('of {0}', { '0': count || '…' })}
           </span>
-          <ToolbarDivider />
+          <ViewerDivider />
           <Button
             variant="ghost"
             size="icon-sm"

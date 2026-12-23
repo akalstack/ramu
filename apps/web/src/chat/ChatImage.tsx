@@ -133,9 +133,7 @@ function ChatImageViewer({
   return (
     <ViewerDialog
       title={shown.alt || t('Image')}
-      facts={[size ? `${size.width} × ${size.height}` : '', count > 1 ? `${gallery.index + 1} / ${count}` : '']
-        .filter(Boolean)
-        .join(' · ')}
+      facts={size ? `${size.width} × ${size.height}` : ''}
       fill
       finalFocus={() => (opener?.isConnected ? opener : false)}
       onClose={onClose}
