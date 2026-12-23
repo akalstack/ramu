@@ -16692,6 +16692,8 @@ test('phone pull request screen exposes a one-tap Finish review shortcut from Ov
       freeFolderName: (n) => n,
     },
     '../../../runtime/pullRequestReviewDraft': draftRuntime,
+    '../../../runtime/pullRequestFilesRead': await import('../src/runtime/pullRequestFilesRead.ts'),
+    '@ramu/shared/review/carryComments': sharedModule('review/carryComments'),
     '../../../runtime/pullRequestHosts': { pullRequestHostChoices: () => [] },
     '../../../runtime/pullRequestCopy': {
       pullRequestCopy: {
