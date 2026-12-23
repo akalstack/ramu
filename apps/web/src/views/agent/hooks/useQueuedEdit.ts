@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Attachment } from '@ramu/shared/types'
+import {
+  editOvertaken,
+  editUnchanged,
+  endOvertakenEdit,
+  withUnsaved,
+  type BoxContent,
+  type WaitingMessage,
+} from '@ramu/shared/chat/queuedEdit'
 import { replaceVisibleMessage, sameAttachments } from '@ramu/shared/chat/visibleMessage'
 import { visibleText } from '../lib/messages'
 import { useHost } from '../../../workspace/HostProvider'
@@ -46,11 +54,12 @@ export function useQueuedEdit({
   attachments,
   setAttachments,
   act,
+  notify,
   focus,
 }: {
   sessionId: string
-  /** Every message that may be open for editing; one that leaves this list ends its edit. */
-  queued: readonly { id: string }[]
+  /** Every message that may be open for editing; one that leaves this list ends its edit. Null until it is known. */
+  queued: readonly WaitingMessage[] | null
   local?: Partial<Record<LocalKind, LocalEdits>>
   /** Read when an edit starts or is saved, so the hook's owner need not redraw as the person types. */
   draft: () => string
@@ -58,14 +67,16 @@ export function useQueuedEdit({
   attachments: Attachment[]
   setAttachments: (files: Attachment[]) => void
   act: Act
+  /** Says why an edit ended by itself. */
+  notify: (notice: string) => void
   focus: (caret: number) => void
 }) {
   const { invoke } = useHost()
-  const [edit, setEdit] = useState<
-    (QueuedEdit & { raw: string; files: Attachment[]; aside: { text: string; files: Attachment[] } }) | null
-  >(null)
+  const [edit, setEdit] = useState<(QueuedEdit & { raw: string; files: Attachment[]; aside: BoxContent }) | null>(null)
   const latest = useRef(edit)
   latest.current = edit
+  const latestFiles = useRef(attachments)
+  latestFiles.current = attachments
 
   const localRef = useRef(local)
   localRef.current = local
@@ -88,11 +99,22 @@ export function useQueuedEdit({
     setAttachments(files)
     const mine = localOf(local, kind)
     if (mine) mine.hold(message.id, true)
-    else if (!message.held) void act(() => invoke('agent.holdQueued', sessionId, message.id, true))
+    else if (!message.held)
+      void act(async () => {
+        try {
+          await invoke('agent.holdQueued', sessionId, message.id, true)
+        } catch (error) {
+          // An edit that ended meanwhile has said why itself.
+          if (latest.current?.id === message.id) throw error
+        }
+      })
     requestAnimationFrame(() => focus(text.length))
   }
 
-  const close = (aside: { text: string; files: Attachment[] }) => {
+  const close = (aside: BoxContent) => {
+    // At once, so a save refused before the next draw does not take this edit for another one.
+    latest.current = null
+    latestFiles.current = aside.files
     setEdit(null)
     setDraft(aside.text)
     setAttachments(aside.files)
@@ -105,6 +127,15 @@ export function useQueuedEdit({
     release(current)
   }
 
+  /** A save the host did not take opens again with the person's words; under another edit they wait for its end. */
+  const reopen = (saved: NonNullable<typeof edit>, box: BoxContent) => {
+    const open = latest.current
+    if (open) return setEdit({ ...open, aside: withUnsaved(open.aside, box) })
+    setEdit({ ...saved, aside: { text: draft(), files: latestFiles.current } })
+    setDraft(box.text)
+    setAttachments(box.files)
+  }
+
   /** Saves the box's text and files into the message; false when there was nothing being edited, so the caller sends as usual. */
   const save = (): boolean => {
     const current = latest.current
@@ -115,35 +146,51 @@ export function useQueuedEdit({
     const sameFiles = sameAttachments(current.files, ids)
     close(current.aside)
     const mine = localOf(local, current.kind)
-    if (sameFiles && next === visibleText(current.raw).trim()) release(current)
+    const box = { text: next, files: attachments }
+    const held = queued?.find((message) => message.id === current.id)?.held
+    if (editUnchanged(box, current.raw, current.files)) release(current)
     else if (mine) mine.save(current.id, replaceVisibleMessage(current.raw, next), attachments)
     else
-      void act(() =>
-        invoke(
-          'agent.editQueued',
-          sessionId,
-          current.id,
-          replaceVisibleMessage(current.raw, next),
-          // Left out when unchanged, so the host keeps the files it already holds.
-          ...(sameFiles ? [] : ([ids] as const)),
-        ),
-      )
+      void act(async () => {
+        try {
+          // Released on another device, or the hold never arrived: the host only changes a held message.
+          if (!held) await invoke('agent.holdQueued', sessionId, current.id, true)
+          await invoke(
+            'agent.editQueued',
+            sessionId,
+            current.id,
+            replaceVisibleMessage(current.raw, next),
+            // Left out when unchanged, so the host keeps the files it already holds.
+            ...(sameFiles ? [] : ([ids] as const)),
+          )
+        } catch (error) {
+          reopen(current, box)
+          throw error
+        }
+      })
     return true
   }
 
-  // A message that left the queue while being edited (removed on another device, or sent) ends the edit.
-  const gone = !!edit && !queued.some((message) => message.id === edit.id)
+  // Sent, removed, or saved on another device while open here: the edit ends, and what was typed is kept. One still on
+  // this device is only ever changed here.
+  const overtaken = edit && queued ? editOvertaken(edit, queued) : null
+  const ended = overtaken === 'gone' || (overtaken === 'changed' && !localOf(local, edit!.kind))
   useEffect(() => {
-    if (!gone) return
     const current = latest.current
-    if (!current) return
-    setEdit(null)
-    setDraft(current.aside.text)
-    setAttachments(current.aside.files)
-  }, [gone, setDraft, setAttachments])
+    if (!ended || !current || !queued) return
+    const { box, notice } = endOvertakenEdit(current, queued, { text: draft(), files: attachments }, current.aside)
+    close(box)
+    if (notice) notify(notice)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the message is overtaken, on the box as it is then
+  }, [ended])
 
   // Leaving the chat mid-edit lets the message go out at its usual moment.
   useEffect(() => () => void (latest.current && release(latest.current)), [release])
 
-  return { edit: edit && { id: edit.id, kind: edit.kind }, start, cancel: finish, save }
+  /** The person removed the open message: its edit goes with it. */
+  const drop = (id: string) => {
+    if (latest.current?.id === id) close(latest.current.aside)
+  }
+
+  return { edit: edit && { id: edit.id, kind: edit.kind }, start, cancel: finish, save, drop }
 }

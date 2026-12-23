@@ -158,7 +158,8 @@ export class MessageDispatcher {
 
   /**
    * Saving an edit changes the message where it is: it keeps its place in the queue and goes out at its usual moment.
-   * Its files stay as they are unless `attachments` gives the new ones.
+   * Its files stay as they are unless `attachments` gives the new ones. A message no longer held was saved or released
+   * on another device meanwhile, so it is refused rather than overwritten.
    */
   editQueued(id: string, messageId: string, text: string, attachments?: Attachment[]): void {
     this.host.get(id)
@@ -166,6 +167,7 @@ export class MessageDispatcher {
     const messages = this.host.queued(id)
     const message = messages.find((entry) => entry.id === messageId)
     if (!message) throw new Error('That message has already been sent or removed.')
+    if (!message.held) throw new Error('That message is no longer held for this edit. Save it again.')
     const { attachments: current = [], ...rest } = withHold(message, false)
     const files = attachments ?? current
     if (!text.trim() && !files.length) throw new Error('Enter a message, or remove it instead.')

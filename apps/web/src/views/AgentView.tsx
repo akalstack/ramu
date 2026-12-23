@@ -672,25 +672,6 @@ export const AgentView = memo(function AgentView({
   )
   // One switched to Send now has left the tray for the conversation.
   for (const message of hostSteers) queueTray.forget(message.id)
-  const steerRows = pendingSteers.rows.map((row) => ({
-    key: row.key,
-    node: (
-      <PendingSteer
-        message={row.item}
-        rise={row.mine}
-        {...(viewOnly || row.local
-          ? {}
-          : {
-              onSendNow: () => sendQueued(row.item.id, true),
-              onQueue: () => queueSteer(row.key, row.item.id),
-              onCancel: () => {
-                pendingSteers.forget(row.key)
-                void act(() => invoke('agent.removeQueued', view.sessionId, row.item.id))
-              },
-            })}
-      />
-    ),
-  }))
   const trayPending: OutboxItem[] = [
     ...queueing.map((item) => ({
       id: sentId(item),
@@ -969,7 +950,15 @@ export const AgentView = memo(function AgentView({
   const queuedEdit = useQueuedEdit({
     sessionId: view.sessionId,
     // A message kept on this device (offline, or a send that failed) is edited where it is, like one the host queued.
-    queued: [...queued, ...pending, ...submissions.filter((item) => item.state === 'failed')],
+    queued: hydrating
+      ? null
+      : [
+          ...queued,
+          ...pending,
+          ...submissions
+            .filter((item) => item.state === 'failed')
+            .map((item) => ({ id: item.id, text: item.payload.outgoing, attachments: item.attachments })),
+        ],
     local: {
       outbox: {
         hold: (id, held) => outbox(host.id).hold(id, held),
@@ -982,8 +971,31 @@ export const AgentView = memo(function AgentView({
     attachments,
     setAttachments,
     act,
+    notify: (notice) => setError(translate(notice)),
     focus: (caret) => focusComposer(root.current, caret),
   })
+  const steerRows = pendingSteers.rows.map((row) => ({
+    key: row.key,
+    node: (
+      <PendingSteer
+        message={row.item}
+        rise={row.mine}
+        editing={queuedEdit.edit?.id === row.item.id}
+        {...(viewOnly || row.local || hostOffline
+          ? {}
+          : {
+              onSendNow: () => sendQueued(row.item.id, true),
+              onEdit: () => queuedEdit.start(row.item, 'steer'),
+              onRelease: () => void act(() => invoke('agent.holdQueued', view.sessionId, row.item.id, false)),
+              onQueue: () => queueSteer(row.key, row.item.id),
+              onCancel: () => {
+                pendingSteers.forget(row.key)
+                void act(() => invoke('agent.removeQueued', view.sessionId, row.item.id))
+              },
+            })}
+      />
+    ),
+  }))
   const editMessage = (text: string, files: Attachment[], seq?: number) => {
     if (viewOnly || seq === undefined) return
     setEditing({ seq, text, files })
@@ -1925,7 +1937,10 @@ export const AgentView = memo(function AgentView({
                               sessionId={view.sessionId}
                               queued={queueTray.rows}
                               leaving={queueTray.leaving}
-                              onRemoved={queueTray.forget}
+                              onRemoved={(messageId) => {
+                                queueTray.forget(messageId)
+                                queuedEdit.drop(messageId)
+                              }}
                               readOnly={viewOnly}
                               pending={trayPending}
                               paused={queuePaused}

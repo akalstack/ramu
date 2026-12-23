@@ -2680,7 +2680,7 @@ export interface RamuMethods extends ArtifactMethods {
   'agent.holdQueued'(sessionId: string, messageId: string, held: boolean): void
   /**
    * Replaces a queued message's text, and its files when `attachments` is given, and releases its hold, so it goes out
-   * at its usual moment.
+   * at its usual moment. Refused when the message is not held.
    */
   'agent.editQueued'(sessionId: string, messageId: string, text: string, attachments?: string[]): void
   /** `interrupt` stops a running turn first and sends the message as the next one. */

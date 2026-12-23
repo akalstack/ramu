@@ -1,4 +1,4 @@
-import { ListEnd, Send, X } from '@/icons'
+import { ListEnd, Pencil, Play, Send, X } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import type { QueuedMessage } from '@ramu/shared/types'
 import { queuedAsSent, queuedShows } from '@ramu/shared/chat/queueActions'
@@ -14,20 +14,29 @@ import { UserEntry } from './UserEntry'
 export function PendingSteer({
   message,
   rise,
+  editing = false,
   onSendNow,
+  onEdit,
+  onRelease,
   onQueue,
   onCancel,
 }: {
   message: QueuedMessage
   /** It was sent from this window, so it rises from the message box. */
   rise: boolean
+  /** It is open in the message box here, which has Save and Cancel, so its own actions wait. */
+  editing?: boolean
   /** Sends it without waiting for the current step. Left out, as the others, while the host does not have it yet and
    * for viewers. */
   onSendNow?: () => void
+  onEdit?: () => void
+  /** Lets go of a hold left by an edit elsewhere, or by an app closed during one. */
+  onRelease?: () => void
   onQueue?: () => void
   onCancel?: () => void
 }) {
   if (!queuedShows(message)) return null
+  const settled = !message.sending && !editing
   return (
     <UserEntry
       event={queuedAsSent(message)}
@@ -37,13 +46,14 @@ export function PendingSteer({
       actions={
         <MessageActions latest className="gap-1 text-caption">
           <span className="min-w-0 truncate text-muted-foreground">
+            {editing && <span className="text-primary">{translate('Open in the message box')} · </span>}
             {message.sending
               ? translate('Sending…')
-              : message.held
+              : message.held || editing
                 ? translate('Held while editing')
                 : translate('Sends after the current step')}
           </span>
-          {!message.sending && !message.held && onSendNow && (
+          {settled && !message.held && onSendNow && (
             <Button
               variant="ghost"
               size="sm"
@@ -54,7 +64,32 @@ export function PendingSteer({
               {translate('Send now')}
             </Button>
           )}
-          {!message.sending && onQueue && (
+          {settled && message.held && onRelease && (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className={ICON_BUTTON_CLASS}
+              aria-label={translate('Release message')}
+              title={translate('Release message')}
+              onClick={onRelease}
+            >
+              <Play size={13} />
+            </Button>
+          )}
+          {/* Another sender's message is worded for the agent, so it is not opened in the message box. */}
+          {settled && !message.from && onEdit && (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className={ICON_BUTTON_CLASS}
+              aria-label={translate('Edit message')}
+              title={translate('Edit message')}
+              onClick={onEdit}
+            >
+              <Pencil size={13} />
+            </Button>
+          )}
+          {settled && onQueue && (
             <Button
               variant="ghost"
               size="icon-xs"
@@ -66,7 +101,7 @@ export function PendingSteer({
               <ListEnd size={13} />
             </Button>
           )}
-          {!message.sending && onCancel && (
+          {settled && onCancel && (
             <Button
               variant="ghost"
               size="icon-xs"

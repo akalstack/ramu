@@ -788,7 +788,9 @@ export function GoalQueueTray({
           // Another sender's message is worded for the agent, so it is not opened in the message box.
           ...(onEdit && !q.from ? [{ id: 'edit', title: say('Edit message'), image: 'pencil' }] : []),
           // Held by an edit left unfinished elsewhere (another device, or the app closed mid-edit): it waits until released.
-          ...(onEdit && q.held ? [{ id: 'release', title: say('Release message'), image: 'play' }] : []),
+          ...(onEdit && q.held && onEdit.editingId !== q.id
+            ? [{ id: 'release', title: say('Release message'), image: 'play' }]
+            : []),
           ...(onMove && index > 0 ? [{ id: 'up', title: say('Move up'), image: 'arrow.up' }] : []),
           ...(onMove && index < queue.length - 1 ? [{ id: 'down', title: say('Move down'), image: 'arrow.down' }] : []),
           ...(onRemove
@@ -996,6 +998,8 @@ export function Composer({
     mode: 'send' | 'queue' | 'steer',
     attachments?: string[],
     context?: FileContext[],
+    /** The same attachments in full, to put back if the message is not taken. */
+    files?: import('@ramu/shared/types').Attachment[],
   ) => Promise<void | false> | void | false
   onStop?: () => void
   goal?: ChatGoal | null
@@ -1665,6 +1669,7 @@ export function Composer({
           running ? sendMode : 'send',
           sentState.attachments.map((a) => a.id),
           merged,
+          sentState.attachments,
         )
       } catch (error) {
         await putBack()

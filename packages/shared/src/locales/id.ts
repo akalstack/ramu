@@ -2360,6 +2360,18 @@ export const indonesian: Readonly<Record<string, string>> = {
   'CPU {0}%': 'CPU {0}%',
   'CPU, where a full bar is one core': 'CPU, bilah penuh berarti satu inti',
   'Held while editing': 'Ditahan selama diedit',
+  'Waiting message': 'Pesan menunggu',
+  'That message was already sent or removed, so it can no longer be edited.':
+    'Pesan itu sudah terkirim atau dihapus, jadi tidak bisa diedit lagi.',
+  'That message was already sent or removed. Your changes are in the message box.':
+    'Pesan itu sudah terkirim atau dihapus. Perubahanmu ada di kotak pesan.',
+  'That message was changed on another device.': 'Pesan itu diubah di perangkat lain.',
+  'That message was changed on another device. Your changes are in the message box.':
+    'Pesan itu diubah di perangkat lain. Perubahanmu ada di kotak pesan.',
+  'This message is already being sent.': 'Pesan ini sedang dikirim.',
+  'That message has already been sent or removed.': 'Pesan itu sudah terkirim atau dihapus.',
+  'That message is no longer held for this edit. Save it again.':
+    'Pesan itu tidak lagi ditahan untuk diedit. Simpan sekali lagi.',
   'Open in the message box': 'Terbuka di kotak pesan',
   'Editing a queued message · held until you save': 'Mengedit pesan antrean · ditahan sampai kamu simpan',
   'Editing a steering message · held until you save': 'Mengedit arahan · ditahan sampai kamu simpan',
