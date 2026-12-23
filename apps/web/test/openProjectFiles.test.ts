@@ -81,3 +81,12 @@ it('shows New thread’s message box though the project’s chat side was maximi
   expect(store.current.composing).toBe('p2')
   expect(hostStorageFor('local').getItem('ramu.layout.chat.project:p2')).toBe('shown')
 })
+
+it('keeps a file open in the project, whose files are listed beside it, and adds no Files tab', () => {
+  act(() => store.current.openProject('p2'))
+  act(() => store.current.openView('project:p2', { kind: 'file', repoId: 'r', path: 'a.ts', preview: true }))
+  act(() => store.current.openTask('t1'))
+  act(() => store.current.openProject('p2'))
+  expect(shown()).toEqual({ ctx: 'project:p2', view: 'file' })
+  expect(store.current.taskUi['project:p2']!.views.map((view) => view.kind)).toEqual(['file'])
+})

@@ -19,8 +19,9 @@ export function escapeLeavesThread(press: EscapePress): boolean {
 }
 
 const EDITING = 'input, textarea, select, [contenteditable=""], [contenteditable="true"], .monaco-editor, .xterm'
+// A closed list stays in the page, hidden, once its control has been used.
 const OVERLAY =
-  '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]'
+  ':is([role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"]):not([hidden] *)'
 
 /**
  * Listens for Esc while `active` and calls `leave` when it leaves the thread. The decision waits until every other

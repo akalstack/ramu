@@ -654,11 +654,7 @@ kbd,
 }
 /* Only sticky headers need an opaque backing to cover scrolling content. */
 .explorer-panel {
-  --tree-surface: var(--sidebar);
   --tree-row-height: 28px;
-}
-.workspace-tools .explorer-panel {
-  --tree-surface: var(--surface);
 }
 .explorer-panel :is(.tree-row, .tree-root) {
   @apply flex;
@@ -668,7 +664,7 @@ kbd,
   @apply rounded-(--radius-s);
 }
 .explorer-panel :is(.tree-root, .tree-folder-sticky) {
-  @apply [background:var(--tree-surface)];
+  @apply [background:var(--surface)];
 }
 /* Draw ancestor guides above row highlights, including opaque sticky folders. */
 .explorer-panel .tree-children::before {
@@ -714,14 +710,41 @@ kbd,
 }
 /* Composite translucent feedback only for headers that sit above other rows. */
 .explorer-panel :is(.tree-root, .tree-folder-sticky):hover:not(:disabled) {
-  @apply [background:linear-gradient(var(--hover),_var(--hover)),_var(--tree-surface)];
+  @apply [background:linear-gradient(var(--hover),_var(--hover)),_var(--surface)];
 }
-.explorer-panel .tree-folder-sticky:is(.picked, .selected),
-.explorer-panel .tree-folder-sticky:is(.picked, .selected):hover:not(:disabled) {
-  @apply [background:linear-gradient(var(--pressed),_var(--pressed)),_var(--tree-surface)];
+.explorer-panel .tree-row.tree-folder-sticky:is(.picked, .selected),
+.explorer-panel .tree-row.tree-folder-sticky:is(.picked, .selected):hover:not(:disabled) {
+  @apply [background:linear-gradient(var(--pressed),_var(--pressed)),_var(--surface)];
 }
 .explorer-panel :is(.tree-root, .tree-folder-sticky).drop-target {
-  @apply [background:linear-gradient(var(--accent-wash),_var(--accent-wash)),_var(--tree-surface)];
+  @apply [background:linear-gradient(var(--accent-wash),_var(--accent-wash)),_var(--surface)];
+}
+/* Over a theme's background picture the pane is see-through, so a solid header would read as a bar. Headers stay clear
+   until they are stuck, then blur what scrolls beneath them. */
+@supports (container-type: scroll-state) {
+  html[data-backdrop] .explorer-panel :is(.tree-root, .tree-folder-sticky) {
+    --surface: transparent;
+    container-type: scroll-state;
+  }
+  html[data-backdrop] .explorer-panel :is(.tree-root, .tree-folder-sticky):hover:not(:disabled) {
+    --tree-tint: var(--hover);
+  }
+  html[data-backdrop] .explorer-panel .tree-folder-sticky:is(.picked, .selected) {
+    --tree-tint: var(--pressed);
+  }
+  html[data-backdrop] .explorer-panel :is(.tree-root, .tree-folder-sticky).drop-target {
+    --tree-tint: var(--accent-wash);
+  }
+  @container scroll-state(stuck: top) {
+    html[data-backdrop] .explorer-panel :is(.tree-root, .tree-folder-sticky)::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background: linear-gradient(var(--tree-tint, transparent), var(--tree-tint, transparent)), var(--backdrop-canvas);
+      backdrop-filter: blur(24px);
+    }
+  }
 }
 [data-slot='input'] {
   @apply h-auto;
@@ -1895,6 +1918,11 @@ html[data-backdrop] .main {
 html[data-backdrop] .main .sticky.bg-surface {
   background: var(--backdrop-canvas);
   backdrop-filter: blur(24px);
+}
+/* In the search results tree a file heading does not stick, so it needs no fill. */
+html[data-backdrop] .main .search-results-tree .search-file-heading.bg-surface:not(:hover) {
+  background: transparent;
+  backdrop-filter: none;
 }
 
 /* A theme's icon style. Only icons at the default line weight change, so icons drawn bolder on purpose keep their

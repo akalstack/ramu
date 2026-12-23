@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import type { TaskUiState } from '@ramu/shared/types'
+import type { TaskUiState, ViewDescriptor } from '@ramu/shared/types'
 import { openSourceControl, openSources } from '../src/workspace/panelOpen'
 import {
   focus,
   panelTabs,
+  placeView,
   viewKey,
   withToolView,
   withoutUnknownViews,
@@ -77,6 +78,56 @@ describe('a layout saved with a tool open', () => {
     expect(next.views.map((v) => v.kind)).toEqual(['terminal', 'explorer'])
     expect(withToolView(next, 'explorer', 'again')).toBe(next)
   })
+})
+
+const doc = (path: string, preview = false): ViewDescriptor => ({ id: path, kind: 'file', repoId: 'r', path, preview })
+const files: ViewDescriptor = { id: 'files', kind: 'explorer' }
+const changes: ViewDescriptor = { id: 'changes', kind: 'scm' }
+const shell: ViewDescriptor = { id: 'shell', kind: 'terminal' }
+const placed = (views: ViewDescriptor[], activeViewId: string, shown: ViewDescriptor, dirty = {}) =>
+  placeView({ views, activeViewId }, shown, { browsing: true, dirty }).map((view) => view.id)
+
+it('adds no Files tab on restart when a search was left open beside a file', () => {
+  const saved: TaskUiState = { views: [doc('a')], activeViewId: 'a' }
+  expect(withToolView(saved, 'search', 'new')).toBe(saved)
+})
+
+describe('a file picked from the file column', () => {
+  it('takes over the Files tab in place', () => {
+    expect(placed([shell, files, changes], 'files', doc('a', true))).toEqual(['shell', 'a', 'changes'])
+    // Also with preview tabs off, where every file is kept.
+    expect(placed([shell, files, changes], 'files', doc('a'))).toEqual(['shell', 'a', 'changes'])
+  })
+
+  it('then takes over the tab of the last file looked at, also from Changes', () => {
+    expect(placed([shell, doc('a', true), changes], 'a', doc('b', true))).toEqual(['shell', 'b', 'changes'])
+    expect(placed([shell, doc('a', true), changes], 'changes', doc('b', true))).toEqual(['shell', 'b', 'changes'])
+    // Files opened again from the + menu is left alone while the file beside it is the one replaced.
+    expect(placed([doc('a', true), files], 'a', doc('b', true))).toEqual(['b', 'files'])
+  })
+
+  it('never replaces a kept file or one with unsaved edits, nor Changes', () => {
+    expect(placed([doc('kept'), changes], 'kept', doc('b', true))).toEqual(['kept', 'changes', 'b'])
+    expect(placed([doc('edited', true)], 'edited', doc('b', true), { edited: true })).toEqual(['edited', 'b'])
+    expect(placed([changes], 'changes', doc('b', true))).toEqual(['changes', 'b'])
+  })
+
+  it('shows the tab it is already open in', () => {
+    expect(placed([files, doc('a')], 'files', doc('a'))).toEqual(['files', 'a'])
+  })
+})
+
+it('opens a file asked for elsewhere, or in a new tab, beside Files', () => {
+  const views = placeView({ views: [files, doc('a', true)], activeViewId: 'files' }, doc('b'))
+  expect(views.map((view) => view.id)).toEqual(['files', 'a', 'b'])
+})
+
+it('puts Changes where an older version kept the changes of the same thread, and only once', () => {
+  const old: ViewDescriptor = { id: 'old', kind: 'review', taskId: 't', reviewId: 'r1' }
+  const at = (views: ViewDescriptor[]) =>
+    placeView({ views, activeViewId: 'a' }, changes, { standIns: ['old'] }).map((view) => view.id)
+  expect(at([doc('a'), old, shell])).toEqual(['a', 'changes', 'shell'])
+  expect(at([doc('a'), old, changes])).toEqual(['a', 'changes'])
 })
 
 describe('the Sources tab', () => {

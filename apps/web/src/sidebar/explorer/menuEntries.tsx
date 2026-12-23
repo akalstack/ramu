@@ -215,7 +215,7 @@ export function explorerMenuEntries({
                 label: (
                   <>
                     <FileText size={14} />
-                    {t('Open file')}
+                    {t('Open in new tab')}
                   </>
                 ),
                 onSelect: () =>

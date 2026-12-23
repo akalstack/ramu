@@ -18,7 +18,10 @@ import { useWorkspace } from '../workspace/workspace'
 import { changeRows, pathsOf, selectRows, type ChangeRow } from './changeRows'
 import { setFoldChoice, useFoldChoices } from '../lib/folds'
 
-type Item = { key: string; row: ChangeRow } | { key: string; header: 'staged' | 'unstaged'; count: number }
+type Item =
+  | { key: string; row: ChangeRow }
+  | { key: string; conflict: GitStatusEntry }
+  | { key: string; header: 'staged' | 'unstaged'; count: number }
 
 /** Where the changed files sit in their section: `explorer-panel` gives their rows the look of All files below. */
 export const CHANGED_LIST = 'explorer-panel px-2 pb-1'
@@ -44,6 +47,7 @@ export function ChangedFilesList({
   busy,
   stashBlocked,
   onShow,
+  onConflict,
   onStage,
   onDiscard,
   onStash,
@@ -60,7 +64,9 @@ export function ChangedFilesList({
   busy: boolean
   /** Why changes can't be stashed now; null when they can. */
   stashBlocked: string | null
-  onShow: (key: string) => void
+  onShow: (row: ChangeRow) => void
+  /** Conflicted files are settled in the Changes tab, so a click goes there. */
+  onConflict: () => void
   onStage: (paths: string[], stage: boolean) => void
   onDiscard: (paths: string[]) => void
   onStash: (paths: string[]) => void
@@ -176,7 +182,7 @@ export function ChangedFilesList({
     })
     if (!event.shiftKey) anchor.current = row.key
     setPicked(next)
-    if (!event.metaKey && !event.ctrlKey && !event.shiftKey) onShow(row.key)
+    if (!event.metaKey && !event.ctrlKey && !event.shiftKey) onShow(row)
   }
   const openMenuFor = (row: ChangeRow) => {
     if (picked.has(row.key)) return setMenuRows(selection)
@@ -190,8 +196,11 @@ export function ChangedFilesList({
   const unstaged = rows.filter((row) => !row.staged)
   const shownRows = (group: ChangeRow[], name: keyof typeof folded) =>
     folded[name] ? [] : group.map((row) => ({ key: row.key, row }))
+  const conflicts: Item[] = entries
+    .filter((entry) => entry.staged === 'unmerged' || entry.unstaged === 'unmerged')
+    .map((conflict) => ({ key: `c:${conflict.path}`, conflict }))
   // Nothing staged is the usual case: the files then need no group headings, unless one says they are folded away.
-  const items: Item[] =
+  const changed: Item[] =
     staged.length || folded.unstaged
       ? [
           ...(staged.length ? [{ key: 'h:staged', header: 'staged' as const, count: staged.length }] : []),
@@ -200,6 +209,7 @@ export function ChangedFilesList({
           ...shownRows(unstaged, 'unstaged'),
         ]
       : unstaged.map((row) => ({ key: row.key, row }))
+  const items = [...conflicts, ...changed]
 
   const renderRow = (row: ChangeRow) => {
     const { entry } = row
@@ -272,7 +282,7 @@ export function ChangedFilesList({
     )
   }
 
-  if (!rows.length) return <NoChanges />
+  if (!items.length) return <NoChanges />
   return (
     <div className="flex h-full min-h-0 flex-col">
       {menu.menu}
@@ -307,6 +317,18 @@ export function ChangedFilesList({
           renderItem={({ item }) =>
             'row' in item ? (
               renderRow(item.row)
+            ) : 'conflict' in item ? (
+              <TreeRow
+                entry={fileEntry(item.conflict.path)}
+                depth={1}
+                repoId={binding.repoId}
+                isOpen={false}
+                isSelected={false}
+                isPicked={false}
+                isDropTarget={false}
+                mark={gitStateMark('unmerged')}
+                handlers={{ onClick: onConflict }}
+              />
             ) : (
               <ChangeGroupHeader
                 label={item.header === 'staged' ? t('Staged') : t('Unstaged')}

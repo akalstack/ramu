@@ -1,17 +1,6 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { TaskUiState } from '@ramu/shared/types'
-import {
-  focus,
-  isChangesView,
-  openUncommitted,
-  startsInThreads,
-  workspaceToolOf,
-} from '../src/workspace/workspaceModel'
-
-const status = (entries: { path: string; unstaged: string | null; staged: string | null }[]) => ({
-  repoId: 'repo',
-  status: { entries },
-})
+import { focus, isChangesView, startsInThreads, workspaceToolOf } from '../src/workspace/workspaceModel'
 
 describe('workspace panel', () => {
   it('keeps the saved sidebar values of the separate column', () => {
@@ -20,22 +9,6 @@ describe('workspace panel', () => {
       expect(workspaceToolOf(saved)).toBe(saved)
     }
     expect(workspaceToolOf('projects')).toBeNull()
-  })
-
-  it('opens the first uncommitted file as a preview of the side it changed on', () => {
-    const openView = vi.fn()
-    const open = (statuses: ReturnType<typeof status>[]) =>
-      openUncommitted({ openView } as never, 'thread', statuses as never)
-    open([status([])])
-    expect(openView).not.toHaveBeenCalled()
-    open([status([]), status([{ path: 'a.ts', unstaged: null, staged: 'modified' }])])
-    expect(openView).toHaveBeenCalledWith('thread', {
-      kind: 'diff',
-      repoId: 'repo',
-      path: 'a.ts',
-      staged: true,
-      preview: true,
-    })
   })
 
   it('counts diffs and reviews as changes, and files as not', () => {
