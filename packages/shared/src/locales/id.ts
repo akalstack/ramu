@@ -8765,6 +8765,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'A free Ramu Link address that reaches this host from anywhere':
     'Alamat Ramu Link gratis yang menjangkau host ini dari mana saja',
   Alpha: 'Alfa',
+  Beta: 'Beta',
+  'Release candidate': 'Kandidat rilis',
   Diagnostics: 'Diagnostik',
   Documentation: 'Dokumentasi',
   'Guides to every feature, from remote access to connectors.':
@@ -8783,7 +8785,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Source code': 'Kode sumber',
   'Talk a feature through with the team before anyone builds it.':
     'Diskusikan fitur dengan tim sebelum ada yang membangunnya.',
-  'Version {0} · Alpha': 'Versi {0} · Alfa',
   'What’s new': 'Yang baru',
   'Work with AI agents on any of your computers, from anywhere.':
     'Bekerja dengan agen AI di komputer mana pun milikmu, dari mana saja.',
@@ -12058,7 +12059,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Perangkat ini hanya boleh melihat {0}. Perbarui Ramu di host itu, di Pengaturan → Tentang.',
   'Updating Ramu on {0} from here needs Change settings there.':
     'Memperbarui Ramu di {0} dari sini perlu izin Ubah pengaturan di sana.',
-  'Version {0} on {1} · Alpha': 'Versi {0} di {1} · Alpha',
+  'Version {0} on {1}': 'Versi {0} di {1}',
   'Updates on {0}': 'Pembaruan di {0}',
   '{0} didn’t accept a change to {1}, so it was dropped: {2}':
     '{0} tidak menerima perubahan pada {1}, jadi perubahan itu dibuang: {2}',
