@@ -307,7 +307,7 @@ export function BrowseSection({
               onChange={(value) => setCategory(value as PluginCategory | 'all')}
             />
             <Button
-              size="sm"
+              size="icon-sm"
               variant="ghost"
               aria-label={t('Check for updates')}
               title={t('Check for updates')}
@@ -327,7 +327,7 @@ export function BrowseSection({
                 )
               }}
             >
-              <RefreshCw size={13} className={busy === 'refresh' ? 'animate-spin' : undefined} aria-hidden />
+              <RefreshCw size={14} className={busy === 'refresh' ? 'animate-spin' : undefined} aria-hidden />
             </Button>
           </>
         }

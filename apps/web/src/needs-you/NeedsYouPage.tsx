@@ -1,3 +1,4 @@
+import { DETAIL_COLUMN_CLASS, DetailHeader } from '@/components/page-header'
 import { cn } from 'cn'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ListDetail } from '@/components/list-detail'
@@ -47,14 +48,7 @@ export function NeedsYouPage() {
   })
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-0">
-      <PageHeader
-        title={
-          <h1 className="m-0 flex items-center gap-2 text-control font-semibold">
-            <Inbox size={16} className="text-muted-foreground" />
-            {t('Needs you')}
-          </h1>
-        }
-      />
+      <PageHeader icon={Inbox} title={t('Needs you')} />
       <Waiting triage={triage} pending={pending} notices={notices} />
     </div>
   )
@@ -186,7 +180,7 @@ function Waiting({ triage, pending, notices }: { triage: Triage; pending: boolea
         }
         detail={
           item ? (
-            <div ref={pane} className="flex w-full max-w-[720px] flex-1 flex-col gap-5 px-8 pt-6 pb-6">
+            <div ref={pane} className={cn(DETAIL_COLUMN_CLASS, 'max-w-[720px] flex-1 gap-5')}>
               <ItemPane key={item.id} item={item} viewOnly={viewOnly} />
             </div>
           ) : null
@@ -234,10 +228,7 @@ export function ItemPane({ item, viewOnly }: { item: TriageItem; viewOnly: boole
   const context = [item.where, item.at ? timeAgo(item.at) : ''].filter(Boolean).join(' · ')
   return (
     <article className="flex min-w-0 flex-col gap-4" aria-label={item.title}>
-      <header className="flex min-w-0 flex-col gap-1">
-        <h1 className="m-0 text-[length:var(--font-heading)] font-semibold [overflow-wrap:anywhere]">{item.title}</h1>
-        {context && <p className="m-0 truncate text-caption text-muted-foreground">{context}</p>}
-      </header>
+      <DetailHeader title={item.title}>{context && <span className="min-w-0 truncate">{context}</span>}</DetailHeader>
       <div className="min-w-0 [overflow-wrap:anywhere]">
         {item.host ? <HostProvider hostId={item.host}>{step}</HostProvider> : step}
       </div>

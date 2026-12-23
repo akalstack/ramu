@@ -60,6 +60,9 @@ const message = (error: unknown) =>
 
 /** One page, full window: its frame, toolbar, runs, questions about its records and everything the person can do with it. */
 
+/** A narrow pane keeps the bar's icons and drops their words, so the title and the menu stay in view. */
+const BAR_LABEL_CLASS = '@max-[560px]/detail:sr-only'
+
 export function PageView({
   artifactId,
   onBack,
@@ -384,7 +387,7 @@ export function PageView({
   ]
   return (
     <div className="flex h-full w-full min-w-0 flex-col">
-      <header className="flex h-11 flex-none items-center gap-1.5 border-b border-(--line) pr-2.5 pl-5">
+      <header className="@container/detail flex h-11 flex-none items-center gap-1.5 border-b border-(--line) pr-2.5 pl-5">
         {inWindow && (
           <span aria-hidden className="text-[17px] leading-none">
             {page.icon}
@@ -403,7 +406,6 @@ export function PageView({
           {page.kind === 'doc' && !editing && document && editableSource(document) !== null && (
             <Button
               variant="ghost"
-              size="sm"
               disabled={viewOnly || !document}
               title={t('Change the words yourself; the agent keeps your edit when it revises')}
               onClick={() => {
@@ -416,26 +418,24 @@ export function PageView({
                   })
               }}
             >
-              <PenLine size={13} /> {t('Edit text')}
+              <PenLine size={14} /> <span className={BAR_LABEL_CLASS}>{t('Edit text')}</span>
             </Button>
           )}
           {runs.map(([name, run]) => (
             <Button
               key={name}
               variant="ghost"
-              size="sm"
               disabled={viewOnly || !!bridge.running || !page.grants.ai}
               title={run.prompt}
               onClick={() =>
                 void invoke('artifacts.runFlow', artifactId, name).catch((e) => notifyError(message(e), page.title))
               }
             >
-              <Play size={12} /> {run.label}
+              <Play size={14} /> {run.label}
             </Button>
           ))}
           <Button
             variant="ghost"
-            size="sm"
             aria-pressed={picking}
             className="aria-pressed:bg-fill-hover aria-pressed:text-foreground"
             disabled={viewOnly || !ready}
@@ -446,16 +446,15 @@ export function PageView({
               bridge.pick(next)
             }}
           >
-            <MousePointerClick size={13} /> {t('Edit')}
+            <MousePointerClick size={14} /> <span className={BAR_LABEL_CLASS}>{t('Edit')}</span>
           </Button>
           <Button
             variant="ghost"
-            size="sm"
             disabled={viewOnly}
             title={t('Ask about this artifact')}
             onClick={() => setDialog({ kind: 'thread', prompt: '', title: t('Ask about this artifact') })}
           >
-            <MessageSquarePlus size={13} /> {t('Ask')}
+            <MessageSquarePlus size={14} /> <span className={BAR_LABEL_CLASS}>{t('Ask')}</span>
           </Button>
           <SegmentedControl
             className="mx-1"
@@ -472,13 +471,7 @@ export function PageView({
               </SegmentedItem>
             ))}
           </SegmentedControl>
-          <Menu
-            label={t('Artifact actions')}
-            icon={<MoreHorizontal size={14} />}
-            className={GHOST_ICON_BUTTON_CLASS}
-            align="end"
-            items={menu}
-          />
+          <Menu label={t('Artifact actions')} icon={<MoreHorizontal size={16} />} align="end" items={menu} />
         </div>
       </header>
       {page.lastError && (

@@ -1,11 +1,13 @@
+import { FILTER_CHOSEN, ListToolbar, ToolbarFilter, ToolbarSearch } from '@/components/page-header'
+import { ChipMenu } from '@/components/chip-menu'
+import { cn } from 'cn'
 import { PAGE_EMPTY_CLASS } from '@/components/page-tabs'
 import { ListDetail } from '@/components/list-detail'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppWindow, CircleAlert, FileText, Pin, Upload } from '@/icons'
 import type { ArtifactInfo, ArtifactKind } from '@ramu/shared/artifacts'
-import { ARTIFACT_KINDS, declaredCapabilities } from '@ramu/shared/artifacts'
+import { declaredCapabilities } from '@ramu/shared/artifacts'
 import { appendPage, mergedPages } from '@ramu/shared/paging'
-import { ChoiceChip, ChoiceChips } from '@/components/choice-group'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Row, RowSection } from '@/components/list-row'
 import { PageHeader } from '@/components/page-header'
@@ -167,7 +169,7 @@ export function PagesPage() {
   )
   const [query, setQuery] = useState('')
   // Pinned narrows the list as a kind does, so the two are one choice.
-  const [kind, setKind] = useState<ArtifactKind | 'all' | 'pinned'>('all')
+  const [kind, setKind] = useState<'all' | 'pinned'>('all')
   // The search goes to each host as typing pauses, so one word is one request.
   const [searched, setSearched] = useState('')
   useEffect(() => {
@@ -177,7 +179,7 @@ export function PagesPage() {
   const filter = useMemo(
     () => ({
       ...(searched ? { query: searched } : {}),
-      ...(kind === 'all' ? {} : kind === 'pinned' ? { pinned: true } : { kind }),
+      ...(kind === 'pinned' ? { pinned: true } : {}),
     }),
     [searched, kind],
   )
@@ -212,22 +214,13 @@ export function PagesPage() {
       next: lists[entry.id]?.next ?? null,
     })),
     (a, b) => byListOrder(a.page, b.page),
-  ).filter(
-    ({ page }) =>
-      (kind === 'all' || (kind === 'pinned' ? page.pinned : page.kind === kind)) &&
-      page.title.toLowerCase().includes(needle),
-  )
+  ).filter(({ page }) => (kind === 'all' || page.pinned) && page.title.toLowerCase().includes(needle))
   // Whether any artifact is kept at all, beyond what this search and kind show.
   const any = connected.some((entry) => lists[entry.id]?.kinds.length)
   const load = useLoadState({ hasData: any, loading })
   const offline = hosts.filter((entry) => entry.status !== 'connected')
-  // The kind filter appears once there is more than one kind to tell apart.
-  const kinds = ARTIFACT_KINDS.filter(
-    (entry) => entry === 'page' && connected.some((host) => lists[host.id]?.kinds.includes(entry)),
-  )
   // The list holds pinned ones first, so its first row says whether any is pinned.
   const anyPinned = kind === 'pinned' || connected.some((host) => lists[host.id]?.pages?.[0]?.pinned)
-  const chips = kinds.length > 1 || anyPinned
   const loadMore = () => {
     for (const entry of connected) if (lists[entry.id]?.next) lists[entry.id]!.loadMore()
   }
@@ -281,23 +274,16 @@ export function PagesPage() {
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {feeds}
       <PageHeader
-        title={
-          <>
-            <h1 className="m-0 flex flex-none items-center gap-2 text-control font-semibold">
-              <FileText size={16} className="text-muted-foreground" />
-              {t('Artifacts')}
-            </h1>
-          </>
-        }
+        icon={FileText}
+        title={t('Artifacts')}
         actions={
           <Button
             variant="ghost"
-            size="sm"
             title={t('Import an artifact…')}
             disabled={viewOnly || !targetReady}
             onClick={() => setImporting(true)}
           >
-            <Upload size={13} />
+            <Upload size={14} />
             {t('Import')}
           </Button>
         }
@@ -312,41 +298,32 @@ export function PagesPage() {
         onClose={() => setOpen(null)}
         list={
           <>
-            {(any || chips) && (
-              <div className="flex h-11 flex-none items-center gap-1.5 border-b border-(--line) pr-3 pl-5">
+            {(any || anyPinned) && (
+              <ListToolbar>
                 {any && (
-                  <SearchField
-                    value={query}
-                    onChange={setQuery}
-                    label={t('Search artifacts')}
-                    size="sm"
-                    className="flex-1"
-                  />
+                  <ToolbarSearch>
+                    <SearchField value={query} onChange={setQuery} label={t('Search artifacts')} size="sm" />
+                  </ToolbarSearch>
                 )}
-                {chips && (
-                  <ChoiceChips
-                    className="flex-none flex-nowrap gap-1.5"
-                    aria-label={t('Kind')}
-                    value={[kind]}
-                    onValueChange={(values) => values[0] && setKind(values[0] as ArtifactKind | 'all' | 'pinned')}
+                {anyPinned && (
+                  <ToolbarFilter
+                    chosen={kind !== 'all'}
+                    clearLabel={t('Clear {0} filter', { '0': t('Filter') })}
+                    onClear={() => setKind('all')}
                   >
-                    <ChoiceChip value="all">{t('All')}</ChoiceChip>
-                    {anyPinned && (
-                      <ChoiceChip value="pinned">
-                        <Pin size={12} aria-hidden />
-                        {t('Pinned')}
-                      </ChoiceChip>
-                    )}
-                    {kinds.length > 1 &&
-                      kinds.map((entry) => (
-                        <ChoiceChip key={entry} value={entry}>
-                          <ArtifactKindMark kind={entry} size={12} named={false} />
-                          {artifactKindLabel(entry)}
-                        </ChoiceChip>
-                      ))}
-                  </ChoiceChips>
+                    <ChipMenu
+                      label={t('Filter')}
+                      value={kind}
+                      onChange={(value) => setKind(value === 'pinned' ? 'pinned' : 'all')}
+                      className={cn('shrink', kind !== 'all' && FILTER_CHOSEN)}
+                      options={[
+                        { value: 'all', label: t('All artifacts') },
+                        { value: 'pinned', label: t('Pinned') },
+                      ]}
+                    />
+                  </ToolbarFilter>
                 )}
-              </div>
+              </ListToolbar>
             )}
             <div aria-label={t('Artifacts')} className="flex min-h-0 flex-1 flex-col overflow-auto px-3 pt-2 pb-4">
               {offline.map((entry) => (

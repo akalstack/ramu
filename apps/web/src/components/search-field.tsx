@@ -25,6 +25,7 @@ export function SearchField({
   className,
   inputClassName,
   shortcut,
+  maxLength,
 }: {
   value: string
   onChange: (value: string) => void
@@ -35,6 +36,7 @@ export function SearchField({
   inputClassName?: string
   /** The key that focuses the field, already formatted ("/", "⌘K"). */
   shortcut?: string
+  maxLength?: number
 }) {
   return (
     <div data-search-field={size} className={cn('relative min-w-0', className)}>
@@ -56,6 +58,7 @@ export function SearchField({
         placeholder={placeholder}
         aria-label={label}
         size={size}
+        maxLength={maxLength}
         // A long placeholder or query ends in an ellipsis instead of being cut mid-letter at the field's edge.
         className={cn('truncate pl-8', (value || shortcut) && 'pr-9', size === 'sm' && SMALL_INPUT, inputClassName)}
       />

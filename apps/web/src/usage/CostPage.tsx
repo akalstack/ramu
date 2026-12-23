@@ -1,3 +1,4 @@
+import { PageTabs } from '@/components/page-tabs'
 import { useEffect, useMemo, useState } from 'react'
 import { cn } from 'cn'
 import type { AgentProvider, ProviderCatalog } from '@ramu/shared/types'
@@ -212,23 +213,18 @@ export function CostPage({ usage, onClose }: { usage: CostView; onClose?: () => 
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {/* Which view is a header control, so either one is a click away wherever the page is scrolled. */}
       <PageHeader
-        title={
-          <>
-            <Gauge size={16} className="flex-none text-(--text-3)" aria-hidden="true" />
-            <h1 className="m-0 text-control font-semibold text-foreground">{t('Usage')}</h1>
-            <SegmentedControl
-              aria-label={t('Usage')}
-              className="ml-3"
-              value={[view.tab]}
-              onValueChange={(values) => {
-                const next = TABS.find((tab) => tab === values[0])
-                if (next) change({ tab: next })
-              }}
-            >
-              <SegmentedItem value="limits">{t('Plan limits')}</SegmentedItem>
-              <SegmentedItem value="cost">{t('Cost & tokens')}</SegmentedItem>
-            </SegmentedControl>
-          </>
+        icon={Gauge}
+        title={t('Usage')}
+        tabs={
+          <PageTabs
+            label={t('Usage')}
+            value={view.tab}
+            onChange={(tab) => change({ tab })}
+            tabs={[
+              { value: 'limits', label: t('Plan limits') },
+              { value: 'cost', label: t('Cost & tokens') },
+            ]}
+          />
         }
         actions={
           <>

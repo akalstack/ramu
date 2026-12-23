@@ -43,6 +43,12 @@ The UI is calm, dense and fast. At a glance a person sees what is running, what 
 | `combobox.tsx` | Any choice from a list long enough to search: models, branches, projects, issues |
 
 - Short fixed lists use `Dropdown` (`Menu.tsx`). A list that grows with the person's data uses `Combobox`: every typed word narrows it in any order (`matchesWords` in `packages/shared/src/search/matchWords.ts`), options can carry an icon, a second line and a sticky group heading, and a long list draws its first 200 rows until the search narrows it. Model pickers build their rows with `modelOption` (`models/modelOptions.tsx`), which names a model with `modelLabel` (`packages/shared/src/providers/modelLabel.ts`): its provider's mark and clean name, grouped under its provider or OpenCode route, with the full id in the tooltip. The phone's model sheet uses the same `modelLabel` and `matchesWords`.
+- Every page draws its top from `components/page-header.tsx`, and every control in these rows is 28px (`pageHeaders.test.ts` rejects a page that writes its own):
+  - `PageHeader` is the page's row: its mark and title, its tabs, then its actions.
+  - `ListToolbar`, with `ToolbarSearch` and `ToolbarFilter`, sits over a list. A set of filters is a dropdown, and one that narrows the list has a clear button.
+  - `DetailHeader` in `DETAIL_COLUMN_CLASS` tops a chosen item: where it lives and its actions in one row, then its title, then where it stands. The item's main action sits below, beside what it acts on.
+- A host is named by `components/host-picker.tsx`: `HostPicker` where another host can be chosen, which turns into the plain `HostLabel` when there is no choice. A page leaves both out when the person has one host.
+- The speech bubbles icon (`MessagesSquare`) starts or opens a thread. The arrow-out icon (`ExternalLink`, `ServiceLink`) only marks what leaves Ramu.
 - Base UI triggers use `render`, not `asChild`. Dialogs use `onOpenChange(open, details)`.
 - `ui.css` maps colors and type to tokens and `styles.css` holds shared sizing. Tailwind preflight is off because Monaco and xterm style themselves.
 - Brand marks: `ProviderIcon` for agent providers, `DeviceIcon` for operating systems and `BrandIcon` (`components/brand-icon.tsx`) for forges, hosting platforms and services, typed by `BrandId` in `packages/shared/src/brands.ts`. A mark sits beside the brand's name, never instead of it. Add a mark to `apps/web/src/assets/brands/` with its source in its `SOURCES.md`, then run `node apps/mobile/scripts/gen-assets.mjs` so the phone gets it too.
