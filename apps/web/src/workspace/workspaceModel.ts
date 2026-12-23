@@ -480,6 +480,9 @@ export function withToolView(state: TaskUiState | undefined, tool: WorkspaceTool
   const kind = tool === 'scm' ? 'scm' : 'explorer'
   const existing = current.views.find((view) => view.kind === kind)
   if (existing) return current
+  // The files are already beside the tab that was shown.
+  if (kind === 'explorer' && columnFor(current.views.find((view) => view.id === current.activeViewId)) === 'own')
+    return current
   const idle = !current.views.some((view) => view.id === current.activeViewId && view.kind !== 'agent')
   return {
     ...current,

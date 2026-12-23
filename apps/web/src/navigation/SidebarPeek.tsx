@@ -9,7 +9,8 @@ import {
   type PeekPhase,
 } from './peekRules'
 
-const HOLDING = '[role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"], [data-popup-open]'
+const HOLDING =
+  '[role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"]:not([hidden] *), [data-popup-open]'
 
 /**
  * With the sidebar hidden, resting the pointer on the window's left edge slides the sidebar in over the page

@@ -1275,6 +1275,8 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
                 (entry.kind === 'review' || entry.kind === 'checkout') && isOwn(entry.taskId) ? [entry.id] : [],
               )
             : []
+        // Changes is opened for the changed files, which a search left open in the column would cover.
+        if (view.kind === 'scm') setUi((u) => (u.sidebar === 'search' ? { ...u, sidebar: 'projects' } : u))
         // Files is its column, so opening it brings a hidden one back.
         if (view.kind === 'explorer') showFileColumn()
         const browsing = view.kind === 'file' && view.preview === true

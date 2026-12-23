@@ -152,7 +152,7 @@ function RepositoryChanges({
   const { status, loading, commits, branches, refresh } = data
   const git = useChangesGit({ taskId, binding, data, reportError, readOnly })
   const [settings] = useAgentSettings(taskId)
-  const totals = useGitChanges(taskId, bindings, true)
+  const totals = useGitChanges(taskId, [binding], true)
   const [width, measure] = useElementWidth(SPLIT_PX)
   const { commit } = choice
   const [defaultBase, setDefaultBase] = useState<string | null>(null)
@@ -305,7 +305,12 @@ function RepositoryChanges({
     >
       {git.dialogs}
       <ChangesHeader
-        repoPicker={bindings.length > 1 ? <RepositoryPicker changes={changes} /> : undefined}
+        // The file column has the picker beside its changed files, except while it is hidden or lists a run's files.
+        repoPicker={
+          bindings.length > 1 && (!column.shown || current === 'turn') ? (
+            <RepositoryPicker changes={changes} />
+          ) : undefined
+        }
         contextLabel={contextLabel}
         scope={current}
         scopes={scopes}

@@ -87,6 +87,11 @@ const shell: ViewDescriptor = { id: 'shell', kind: 'terminal' }
 const placed = (views: ViewDescriptor[], activeViewId: string, shown: ViewDescriptor, dirty = {}) =>
   placeView({ views, activeViewId }, shown, { browsing: true, dirty }).map((view) => view.id)
 
+it('adds no Files tab on restart when a search was left open beside a file', () => {
+  const saved: TaskUiState = { views: [doc('a')], activeViewId: 'a' }
+  expect(withToolView(saved, 'search', 'new')).toBe(saved)
+})
+
 describe('a file picked from the file column', () => {
   it('takes over the Files tab in place', () => {
     expect(placed([shell, files, changes], 'files', doc('a', true))).toEqual(['shell', 'a', 'changes'])
