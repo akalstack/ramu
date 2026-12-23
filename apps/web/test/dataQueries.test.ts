@@ -103,7 +103,11 @@ it('recovers and removes only the affected host’s queries without touching unr
   queryClient.setQueryData(ipcQueryKeyOn('studio', 'tasks.list'), [])
   queryClient.setQueryData(['hosts-footer', 'network.status'], { devices: [] })
 
+  const diff = ipcQueryKeyOn('studio', 'forge.pullRequestFiles', 't', 'r', 'url')
+  queryClient.setQueryData(diff, { files: [], more: false, head: 'a' })
   await recoverDataOn('studio')
+  // A diff under review waits for Load.
+  expect(queryClient.getQueryState(diff)?.isInvalidated).toBe(false)
   expect(queryClient.getQueryState(['host-overview', 'studio'])?.isInvalidated).toBe(true)
   expect(queryClient.getQueryState(ipcQueryKeyOn('studio', 'tasks.list'))?.isInvalidated).toBe(true)
   expect(queryClient.getQueryState(['host-overview', 'local'])?.isInvalidated).toBe(false)
