@@ -203,7 +203,15 @@ function load(file, os, given = {}, globals = {}) {
     closeSurfaces() {},
   }
   const mocks = {
+    // Rows here are in no list to measure them.
+    './useRowResize': { useRowResize() {} },
     '../runtime/scrollSurface': scrollSurface,
+    // What a closing sheet keeps is drawn by React in test/sheetSlot.test.mjs.
+    './SheetSlot': {
+      KEEP_CLOSED_SHEET_MS: 700,
+      SheetSlot: ({ children }) => children,
+      useSheetContent: (props) => props,
+    },
     '../runtime/presentation': presentation,
     '../../../runtime/presentation': presentation,
     '../../../../runtime/presentation': presentation,

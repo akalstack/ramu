@@ -177,6 +177,7 @@ test('a viewer asked for while a sheet is leaving is not presented until it has 
   const time = clock()
   const view = mount(time, '../src/components/ViewerChrome.tsx', 'ViewerScreen', {
     'react-native': { Modal: 'Modal', Platform: { OS: 'ios' }, StyleSheet: {} },
+    '../theme': { useTheme: () => ({ c: {} }) },
   })
   const sheet = view.presentation.presentSurface('sheet')
   const props = { open: true, onClose() {}, children: null }
@@ -208,6 +209,7 @@ test('a sheet that takes over from another appears only after that one has gone'
   const view = mount(time, '../src/components/ui.tsx', 'Sheet', {
     'react-native': { Platform: { OS: 'ios' }, StyleSheet: { create: (styles) => styles, hairlineWidth: 1 } },
     './NativeSheet': { NativeSheet: 'NativeSheet' },
+    './SheetSlot': { KEEP_CLOSED_SHEET_MS: 700, useSheetContent: (props) => props },
   })
   const previous = view.presentation.presentSurface('sheet')
   const props = { open: true, onClose() {}, children: null }

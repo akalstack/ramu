@@ -16,12 +16,13 @@ import { t as translate, useLanguage } from '../../../i18n'
 import { clearView } from '../../../lib/clearView'
 import { reducedMotion, scrollMotion } from '../../../workspace/panelMotion'
 import { NEAR_BOTTOM_PX } from '../constants'
-import { revealShift } from '@ramu/shared/chat/disclosureReveal'
-import { glideStep, heightsAround, openedBottom } from '../lib/disclosureReveal'
+import { REVEAL_PAD_PX, revealShift } from '@ramu/shared/chat/disclosureReveal'
+import { endShift, glideStep, heightsAround, openedBottom } from '../lib/disclosureReveal'
 import {
   awayFromEnd,
   closedAt,
   disclosed,
+  END_PX,
   gestured,
   heldPlace,
   measured,
@@ -214,21 +215,27 @@ export function TranscriptList({
     const release = () => {
       if (hold) cancelAnimationFrame(hold.frame)
       hold = null
+      if (!state.headingToEnd) return
+      state.headingToEnd = false
+      sync()
     }
     const onClick = (event: MouseEvent) => {
       const trigger = event.target instanceof Element ? event.target.closest(DISCLOSURE) : null
       if (!trigger || !viewport.contains(trigger)) return
       const opening = trigger.getAttribute('aria-expanded') === 'false'
+      const fromEnd = opening && (!state.released || state.headingToEnd || gap() <= END_PX)
+      release()
       disclosed(state, opening)
+      state.headingToEnd = fromEnd
       sync()
       read(trigger)
-      release()
       // Where the pressed disclosure belongs: where it was, then higher as the view moves down to show what it opened.
       let was = trigger.getBoundingClientRect().top
       const row = trigger.closest('[data-transcript-row]')
       const before = opening && row ? heightsAround(trigger, row) : null
       const started = performance.now()
       let last = started
+      let frames = 0
       const reduced = reducedMotion()
       // The bottom of what opened: the part the disclosure names, or what grew beside it.
       const opened = () => {
@@ -242,8 +249,10 @@ export function TranscriptList({
         const time = performance.now()
         const waited = time - started
         if (!trigger.isConnected || waited > (opening ? REVEAL_MS : HOLD_MS)) {
-          if (!opening) {
-            closedAt(state, gap())
+          if (state.headingToEnd) {
+            // The last of the way, and whatever streamed in during the glide; from here the list follows.
+            viewport.scrollTop = viewport.scrollHeight
+            wentToEnd(state)
             sync()
           }
           return release()
@@ -252,11 +261,20 @@ export function TranscriptList({
         const now = trigger.getBoundingClientRect().top
         // How far its row's new height moved it, undone; then the way left to what it opened, a frame's share of it.
         const drift = now - was
-        const bottom = opening ? opened() : undefined
-        const left =
+        const bottom = opening && !fromEnd ? opened() : undefined
+        let left =
           bottom === undefined
             ? 0
             : revealShift(was - view.top, bottom - drift - view.top, clearView(viewport).bottom - view.top)
+        if (fromEnd) {
+          const toEnd = gap() - drift
+          left = endShift(was - clearView(viewport).top, toEnd, REVEAL_PAD_PX)
+          const reaches = left >= toEnd - 0.5
+          if (state.headingToEnd !== reaches) {
+            state.headingToEnd = reaches
+            sync()
+          }
+        }
         const glide = glideStep(left, time - last, reduced)
         last = time
         const from = viewport.scrollTop
@@ -269,8 +287,16 @@ export function TranscriptList({
           was = now - (ownTop - from)
           read(trigger)
         }
+        // Closed with the end in view: the list follows from here, with nothing of the row left to hold. Not on the
+        // first frame, which comes before the list has the row's new size and so still reads the end where it was.
+        if (!opening && ++frames > 1 && gap() <= END_PX) {
+          closedAt(state, gap())
+          sync()
+          return release()
+        }
         // Shown, and its row had the time to settle.
-        if (opening && waited > HOLD_MS && left === 0) return release()
+        // Heading to the end it stays until the time is up, so a part that loads late is still weighed.
+        if (opening && waited > HOLD_MS && left === 0 && !state.headingToEnd) return release()
         hold.frame = requestAnimationFrame(step)
       }
       hold = { frame: requestAnimationFrame(step) }

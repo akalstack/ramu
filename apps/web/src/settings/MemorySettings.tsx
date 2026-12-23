@@ -270,7 +270,6 @@ export function MemoryBrowser() {
           {
             key: 'scope',
             label: t('Scope'),
-            width: 'wide',
             value: scopeFilter,
             options: [
               { value: 'all', label: t('Everything') },
@@ -294,7 +293,6 @@ export function MemoryBrowser() {
           <>
             <Button
               variant="secondary"
-              size="lg"
               className="flex-none"
               disabled={!importHost}
               title={
@@ -310,7 +308,6 @@ export function MemoryBrowser() {
             </Button>
             <Button
               variant="secondary"
-              size="lg"
               className="flex-none"
               title={multi ? t('Saves on {0}', { 0: hostName(addHost) }) : undefined}
               onClick={() =>

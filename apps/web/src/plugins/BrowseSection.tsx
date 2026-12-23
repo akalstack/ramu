@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { RefreshCw, X } from '@/icons'
+import { X } from '@/icons'
 import { serverAddress, RECOMMENDED_MCP_SERVERS } from '@ramu/shared/mcpCatalog'
 import {
   CATEGORY_LABEL,
@@ -24,6 +24,7 @@ import { LoadingLine } from '@/components/loading-line'
 import { Button } from '@/components/desktop-button'
 import { Badge } from '@/components/ui/badge'
 import { ChipMenu } from '@/components/chip-menu'
+import { RefreshButton, ToolbarFilter } from '@/components/page-header'
 import { ChoiceChip, ChoiceChips } from '@/components/choice-group'
 import { useHost, useHostConnection } from '../workspace/HostProvider'
 import { useHostPreferences } from '../connectors/hostLogins'
@@ -296,20 +297,24 @@ export function BrowseSection({
         placeholder={t('Search plugins, connectors, servers and skills')}
         actions={
           <>
-            <ChipMenu
-              label={t('Category')}
-              value={category}
-              options={[
-                { value: 'all', label: t('Every category') },
-                ...PLUGIN_CATEGORIES.map((value) => ({ value, label: t(CATEGORY_LABEL[value]) })),
-              ]}
-              onChange={(value) => setCategory(value as PluginCategory | 'all')}
-            />
-            <Button
-              size="sm"
-              variant="ghost"
-              aria-label={t('Check for updates')}
-              title={t('Check for updates')}
+            <ToolbarFilter
+              chosen={category !== 'all'}
+              clearLabel={t('Clear {0} filter', { '0': t('Category') })}
+              onClear={() => setCategory('all')}
+            >
+              <ChipMenu
+                label={t('Category')}
+                value={category}
+                options={[
+                  { value: 'all', label: t('Every category') },
+                  ...PLUGIN_CATEGORIES.map((value) => ({ value, label: t(CATEGORY_LABEL[value]) })),
+                ]}
+                onChange={(value) => setCategory(value as PluginCategory | 'all')}
+              />
+            </ToolbarFilter>
+            <RefreshButton
+              label={t('Check for updates')}
+              busy={busy === 'refresh'}
               disabled={busy !== null}
               onClick={() => {
                 setBusy('refresh')
@@ -325,9 +330,7 @@ export function BrowseSection({
                   },
                 )
               }}
-            >
-              <RefreshCw size={13} className={busy === 'refresh' ? 'animate-spin' : undefined} aria-hidden />
-            </Button>
+            />
           </>
         }
       />

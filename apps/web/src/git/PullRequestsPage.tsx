@@ -1,3 +1,13 @@
+import {
+  FILTER_CHOSEN,
+  ListToolbar,
+  RefreshButton,
+  ToolbarButton,
+  ToolbarFilter,
+  ToolbarSearch,
+} from '@/components/page-header'
+import { HostPicker, hostPlaceName } from '@/components/host-picker'
+import type { ComputerStatus } from '@ramu/shared/types'
 import { forgeBrand } from '@ramu/shared/brands'
 import { BrandIcon } from '@/components/brand-icon'
 import { pullRequestLinkKey } from '@ramu/shared/browserLinks'
@@ -20,10 +30,8 @@ import {
   Layers,
   MessageSquare,
   MessagesSquare,
-  RefreshCw,
   SlidersHorizontal,
   User,
-  X,
   type LucideIcon,
 } from '@/icons'
 import { Button } from '@/components/desktop-button'
@@ -34,7 +42,7 @@ import { Row } from '@/components/list-row'
 import { PAGE_EMPTY_CLASS, PageTabs } from '@/components/page-tabs'
 import { PageHeader } from '@/components/page-header'
 import { ChipMenu } from '@/components/chip-menu'
-import { CHIP_CLASS, TOOLBAR_CONTROL_CLASS } from '@/components/button-classes'
+import { TOOLBAR_CONTROL_CLASS } from '@/components/button-classes'
 import { LoadingLine } from '@/components/loading-line'
 import { useLoadState } from '../lib/useLoadState'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
@@ -75,7 +83,7 @@ import {
 } from '@ramu/shared/pullRequestCategories'
 import { cn } from 'cn'
 import { t, useLanguage } from '../i18n'
-import { Dropdown, timeAgo, useContextMenu, type MenuEntry } from '../Menu'
+import { timeAgo, useContextMenu, type MenuEntry } from '../Menu'
 import { Combobox } from '@/components/combobox'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { copyText, ramu } from '../ipc'
@@ -103,7 +111,6 @@ const ALL = ''
 const SERVICE = 'service:'
 const SORT_KEY = 'ramu.pull-requests-sort'
 const PREFS_KEY = 'ramu.pull-requests-prefs'
-const CHOSEN = 'bg-(--selected) text-foreground hover:bg-(--selected)'
 const GROUP_ICONS: Record<PullRequestCategory, LucideIcon> = {
   review: Eye,
   yours: User,
@@ -249,7 +256,6 @@ export function PullRequestsPage() {
   /** Where a pull request is worked on, in words: this computer by that name, any other host by its own. */
   const onHost = (id: string) =>
     id === ownHostId() ? t('On this computer') : t('On {0}', { '0': hostName(id) || t('another host') })
-  const connected = (id: string) => hosts.some((host) => host.id === id && host.status === 'connected')
 
   const updatePrefs = (patch: Partial<PullRequestListPrefs>) => {
     setPrefs((current) => {
@@ -691,14 +697,8 @@ export function PullRequestsPage() {
     <div ref={root} className="flex min-h-0 min-w-0 flex-1 flex-col">
       {rowContext.menu}
       <PageHeader
-        title={
-          <>
-            <h1 className="m-0 flex flex-none items-center gap-2 text-control font-semibold">
-              <GitPullRequest size={16} className="text-muted-foreground" aria-hidden="true" />
-              {t('Pull requests')}
-            </h1>
-          </>
-        }
+        icon={GitPullRequest}
+        title={t('Pull requests')}
         tabs={
           <PageTabs
             label={t('Show')}
@@ -739,24 +739,14 @@ export function PullRequestsPage() {
                 setSelected(null)
               }}
             />
-            {updatedAt > 0 && (
-              <span className="truncate text-caption text-(--text-3)" title={new Date(updatedAt).toLocaleString()}>
-                {t('Updated {0}', { '0': timeAgo(updatedAt) })}
-              </span>
-            )}
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t('Refresh pull requests')}
+            <RefreshButton
+              label={t('Refresh pull requests')}
               title={`${t('Refresh')} (r)`}
+              updatedAt={updatedAt}
+              busy={refreshing || fetching}
               disabled={refreshing}
               onClick={() => void refresh()}
-            >
-              <RefreshCw
-                size={14}
-                className={cn((refreshing || fetching) && 'animate-spin motion-reduce:animate-none')}
-              />
-            </Button>
+            />
           </>
         }
       />
@@ -767,9 +757,9 @@ export function PullRequestsPage() {
           <>
             {/* Nothing to search until a repository has a hosting service. */}
             {(reachable.length > 0 || attention.length > 0) && (
-              <div className="flex h-11 flex-none items-center gap-1.5 border-b border-(--line) pr-3 pl-5">
+              <ListToolbar>
                 {/* The search keeps room for a word; the longer pickers give way first in a narrow list. */}
-                <div ref={searchRef} className="min-w-32 flex-1">
+                <ToolbarSearch ref={searchRef}>
                   <SearchField
                     value={search}
                     onChange={setSearch}
@@ -778,13 +768,19 @@ export function PullRequestsPage() {
                     size="sm"
                     shortcut="/"
                   />
-                </div>
+                </ToolbarSearch>
                 {state === 'open' && (
-                  <div className="flex flex-none items-center">
+                  <ToolbarFilter
+                    chosen={openFilter !== 'open'}
+                    clearLabel={t('Clear {0} filter', { '0': t('Filter') })}
+                    onClear={() => {
+                      setOpenFilter('open')
+                      setSelected(null)
+                    }}
+                  >
                     <ChipMenu
                       label={t('Filter')}
                       value={openFilter}
-                      className={cn(openFilter !== 'open' && CHOSEN)}
                       options={PULL_REQUEST_OPEN_FILTERS.map((entry) => ({
                         value: entry,
                         label:
@@ -797,24 +793,17 @@ export function PullRequestsPage() {
                         setSelected(null)
                       }}
                     />
-                    {openFilter !== 'open' && (
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        className="-ml-1 flex-none text-muted-foreground"
-                        aria-label={t('Clear {0} filter', { '0': t('Filter') })}
-                        onClick={() => {
-                          setOpenFilter('open')
-                          setSelected(null)
-                        }}
-                      >
-                        <X size={12} />
-                      </Button>
-                    )}
-                  </div>
+                  </ToolbarFilter>
                 )}
                 {identityNames.length > 0 && (
-                  <div className="flex flex-none items-center">
+                  <ToolbarFilter
+                    chosen={shownIdentity !== ALL}
+                    clearLabel={t('Clear identity filter')}
+                    onClear={() => {
+                      setIdentity(ALL)
+                      setSelected(null)
+                    }}
+                  >
                     <Combobox
                       bare
                       label={t('Identity')}
@@ -823,62 +812,36 @@ export function PullRequestsPage() {
                         { value: ALL, label: t('All identities') },
                         ...identityNames.map((name) => ({ value: name, label: name })),
                       ]}
-                      className={cn(TOOLBAR_CONTROL_CLASS, 'max-w-32', shownIdentity !== ALL && CHOSEN)}
+                      className={TOOLBAR_CONTROL_CLASS}
                       onChange={(value) => {
                         setIdentity(value)
                         setSelected(null)
                       }}
                     />
-                    {shownIdentity !== ALL && (
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        className="-ml-1 flex-none text-muted-foreground"
-                        aria-label={t('Clear identity filter')}
-                        onClick={() => {
-                          setIdentity(ALL)
-                          setSelected(null)
-                        }}
-                      >
-                        <X size={12} />
-                      </Button>
-                    )}
-                  </div>
+                  </ToolbarFilter>
                 )}
                 {uniqueRepos.length > 1 && (
-                  <div className="flex min-w-0 shrink-[3] items-center">
+                  <ToolbarFilter
+                    chosen={repoKey !== ALL}
+                    clearLabel={t('Clear repository filter')}
+                    onClear={() => {
+                      setRepoKey(ALL)
+                      setSelected(null)
+                    }}
+                  >
                     <Combobox
                       bare
                       label={t('Repository')}
                       searchPlaceholder={t('Search repositories')}
                       value={repoKey}
                       options={repoOptions}
-                      className={cn(
-                        TOOLBAR_CONTROL_CLASS,
-                        'min-w-14 shrink',
-                        selected ? 'max-w-32' : 'max-w-44',
-                        repoKey !== ALL && CHOSEN,
-                      )}
+                      className={TOOLBAR_CONTROL_CLASS}
                       onChange={(value) => {
                         setRepoKey(value)
                         setSelected(null)
                       }}
                     />
-                    {repoKey !== ALL && (
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        className="-ml-1 flex-none text-muted-foreground"
-                        aria-label={t('Clear repository filter')}
-                        onClick={() => {
-                          setRepoKey(ALL)
-                          setSelected(null)
-                        }}
-                      >
-                        <X size={12} />
-                      </Button>
-                    )}
-                  </div>
+                  </ToolbarFilter>
                 )}
                 <CustomizePullRequests
                   prefs={prefs}
@@ -888,14 +851,14 @@ export function PullRequestsPage() {
                   onChange={updatePrefs}
                   onReset={() => updatePrefs(DEFAULT_PULL_REQUEST_LIST_PREFS)}
                 />
-              </div>
+              </ListToolbar>
             )}
             <div
               ref={listRef}
-              className="@container flex min-h-0 flex-1 flex-col overflow-auto px-3 pt-1 pb-3"
+              className="@container flex min-h-0 flex-1 flex-col overflow-auto px-3 pb-3 scroll-fade-y"
               onKeyDown={move}
             >
-              <div className="flex flex-col gap-1 pt-2">
+              <div className="flex flex-col gap-1 px-2 empty:hidden">
                 <RepositoryAccessNotices
                   repos={attention}
                   hosts={unreachable.map(({ host, query }) => ({
@@ -980,9 +943,8 @@ export function PullRequestsPage() {
                   manyHosts ? (
                     <PullRequestHost
                       row={selected}
-                      name={hostName}
-                      where={onHost}
-                      connected={connected}
+                      name={(id) => hostPlaceName(id, hostName(id))}
+                      status={(id) => hosts.find((host) => host.id === id)?.status ?? 'offline'}
                       onChange={(source) => setSelected({ ...selected, ...source })}
                     />
                   ) : null
@@ -1040,15 +1002,15 @@ function CustomizePullRequests({
     <Popover>
       <PopoverTrigger
         render={
-          <Button
-            variant="ghost"
+          <ToolbarButton
+            square={compact}
             aria-label={t('Customize list')}
             title={t('Customize list')}
-            className={cn(TOOLBAR_CONTROL_CLASS, compact && 'w-7 justify-center px-0', customized && CHOSEN)}
+            className={customized ? FILTER_CHOSEN : undefined}
           >
             <SlidersHorizontal size={13} aria-hidden="true" />
             {!compact && <span>{t('Customize')}</span>}
-          </Button>
+          </ToolbarButton>
         }
       />
       <PopoverContent align="end" sideOffset={6} className="w-60 gap-3 p-3">
@@ -1116,38 +1078,30 @@ function CustomizePullRequests({
 function PullRequestHost({
   row,
   name,
-  where,
-  connected,
+  status,
   onChange,
 }: {
   row: MergedPullRequestRow
   name: (host: string) => string
-  where: (host: string) => string
-  connected: (host: string) => boolean
+  status: (host: string) => ComputerStatus
   onChange: (source: MergedPullRequestRow['sources'][number]) => void
 }) {
   const choices = row.sources.filter(
-    (source) => !source.outside && (source.host === row.host || connected(source.host)),
+    (source) => !source.outside && (source.host === row.host || status(source.host) === 'connected'),
   )
-  if (choices.length < 2)
-    return (
-      <span className={cn(CHIP_CLASS, 'max-w-[220px] hover:bg-hover')}>
-        <DeviceIcon name={name(row.host)} size={12} />
-        <span className="truncate">{where(row.host)}</span>
-      </span>
-    )
   return (
-    <Dropdown
+    <HostPicker
       label={t('Host for this pull request')}
-      title={t('Its thread and checkout are on this host')}
-      icon={<DeviceIcon name={name(row.host)} size={13} />}
       value={row.host}
-      options={choices.map((source) => ({ value: source.host, label: where(source.host) }))}
+      hosts={(choices.length ? choices : [row]).map(({ host }) => ({
+        id: host,
+        name: name(host),
+        status: status(host),
+      }))}
       onChange={(host) => {
         const source = choices.find((entry) => entry.host === host)
         if (source) onChange(source)
       }}
-      className={cn(TOOLBAR_CONTROL_CLASS, 'max-w-[220px]')}
     />
   )
 }

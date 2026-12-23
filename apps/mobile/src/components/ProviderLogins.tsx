@@ -38,6 +38,7 @@ import { TOUCH_TARGET, font, space } from '../theme'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { NameForm } from './NameForm'
 import { Button, Divider, IconButton, Pill, Sheet, T, tap } from './ui'
+import { SheetSlot } from './SheetSlot'
 import { AntigravitySheet, ApiKeySheet } from './ProviderSignIn'
 import { afterDismissals } from '../runtime/presentation'
 
@@ -378,26 +379,30 @@ export function ProviderLogins({
         ) : null}
       </Sheet>
 
-      {keying ? (
-        <ApiKeySheet
-          hostId={settings.computerId}
-          provider={provider}
-          accountId={keying}
-          account={nameOf(keying)}
-          saved={!!status.signIn?.[keying]?.apiKey}
-          onDone={() => onSignedIn?.()}
-          onClose={() => setKeying(null)}
-        />
-      ) : null}
-      {googling ? (
-        <AntigravitySheet
-          hostId={settings.computerId}
-          accountId={googling}
-          current={status.signIn?.[googling]?.detail}
-          onDone={() => onSignedIn?.()}
-          onClose={() => setGoogling(null)}
-        />
-      ) : null}
+      <SheetSlot>
+        {keying ? (
+          <ApiKeySheet
+            hostId={settings.computerId}
+            provider={provider}
+            accountId={keying}
+            account={nameOf(keying)}
+            saved={!!status.signIn?.[keying]?.apiKey}
+            onDone={() => onSignedIn?.()}
+            onClose={() => setKeying(null)}
+          />
+        ) : null}
+      </SheetSlot>
+      <SheetSlot>
+        {googling ? (
+          <AntigravitySheet
+            hostId={settings.computerId}
+            accountId={googling}
+            current={status.signIn?.[googling]?.detail}
+            onDone={() => onSignedIn?.()}
+            onClose={() => setGoogling(null)}
+          />
+        ) : null}
+      </SheetSlot>
 
       <Sheet open={!!renaming} onClose={() => setRenaming(null)} title={say('Rename account')}>
         {renaming ? (

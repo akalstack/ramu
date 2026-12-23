@@ -1,3 +1,5 @@
+import { hostPlaceName } from '@/components/host-picker'
+import { LoadingLine } from '@/components/loading-line'
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -851,7 +853,7 @@ function ResourcesPanel({ asked }: { asked: { hostId: string; count: number } })
     if (asked.hostId) setSelected(asked.hostId)
   }, [asked])
   const [start] = useState(() => lastThreadHost() ?? ownHostId())
-  const name = (id: string) => computers?.computers.find((computer) => computer.id === id)?.name || t('This host')
+  const name = (id: string) => hostPlaceName(id, computers?.computers.find((computer) => computer.id === id)?.name)
   // The host to show, else this computer. One still being read is waited for, so another's rows never stand in for it.
   const wanted = [selected || start, ownHostId()].find(
     (id) => resources.waiting.includes(id) || resources.snapshots.some((entry) => entry.id === id),
@@ -860,7 +862,7 @@ function ResourcesPanel({ asked }: { asked: { hostId: string; count: number } })
   const active = resources.snapshots[activeIndex]
   const header = (
     <PageHeader
-      title={
+      before={
         <>
           <Button
             variant="ghost"
@@ -874,22 +876,24 @@ function ResourcesPanel({ asked }: { asked: { hostId: string; count: number } })
             {t('Threads')}
           </Button>
           <ChevronRight size={13} className="flex-none text-(--text-3)" aria-hidden="true" />
-          <h1 className="m-0 text-control font-semibold text-foreground">{t('Resources')}</h1>
-          {resources.snapshots.length > 1 && active && (
-            <HostPicker
-              label={t('Hosts')}
-              className="ml-2"
-              value={active.id}
-              onChange={setSelected}
-              hosts={resources.snapshots.map((entry) => ({
-                id: entry.id,
-                name: name(entry.id),
-                status: computers?.computers.find((computer) => computer.id === entry.id)?.status ?? 'connected',
-                count: entry.data.threads.length,
-              }))}
-            />
-          )}
         </>
+      }
+      title={t('Resources')}
+      after={
+        resources.snapshots.length > 1 &&
+        active && (
+          <HostPicker
+            label={t('Hosts')}
+            value={active.id}
+            onChange={setSelected}
+            hosts={resources.snapshots.map((entry) => ({
+              id: entry.id,
+              name: name(entry.id),
+              status: computers?.computers.find((computer) => computer.id === entry.id)?.status ?? 'connected',
+              count: entry.data.threads.length,
+            }))}
+          />
+        )
       }
       actions={<span className="text-caption whitespace-nowrap text-(--text-3)">{t('Live · every 5 s')}</span>}
     />
@@ -898,9 +902,7 @@ function ResourcesPanel({ asked }: { asked: { hostId: string; count: number } })
     return (
       <>
         {header}
-        <p className="m-0 px-6 py-4 text-caption text-muted-foreground" role="status">
-          {t('Reading resources…')}
-        </p>
+        <LoadingLine label={t('Reading resources…')} />
       </>
     )
   const totals = ramuTotalUsage(active.data, active.id === resources.current ? resources.appUsage : undefined)
@@ -911,7 +913,7 @@ function ResourcesPanel({ asked }: { asked: { hostId: string; count: number } })
       {header}
       <div
         key={active.id}
-        className="grid min-h-0 flex-1 grid-cols-[minmax(0,540px)_minmax(0,1fr)] overflow-hidden max-[1100px]:grid-cols-1 max-[1100px]:overflow-y-auto"
+        className="grid min-h-0 flex-1 grid-cols-[minmax(0,540px)_minmax(0,1fr)] overflow-hidden max-[1100px]:auto-rows-max max-[1100px]:grid-cols-1 max-[1100px]:overflow-y-auto"
       >
         <div className="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain border-r border-line px-5 py-4 max-[1100px]:overflow-visible max-[1100px]:border-r-0">
           <div className="flex h-12 flex-none items-center gap-2.5 rounded-(--radius-m) bg-(--sunken) px-3 shadow-[inset_0_0_0_1px_var(--line)]">

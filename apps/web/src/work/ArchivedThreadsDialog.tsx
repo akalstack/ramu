@@ -1,7 +1,7 @@
 import { deletingHere } from '../navigation/findThread'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Archive, ArchiveRestore, Trash2 } from '@/icons'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogTitle } from '@/components/dialog'
 import { Button } from '@/components/desktop-button'
 import { Row } from '@/components/list-row'
 import { LoadingLine } from '@/components/loading-line'
@@ -193,7 +193,7 @@ export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
       >
         <div className="flex h-11 flex-none items-center gap-2 border-b border-(--line) px-5">
           <Archive size={16} className="text-muted-foreground" />
-          <DialogTitle className="text-control font-semibold">{t('Archived')}</DialogTitle>
+          <DialogTitle className="m-0! pr-0 text-control! font-semibold">{t('Archived')}</DialogTitle>
           <span className="truncate text-caption text-muted-foreground">{t('Chats and threads you archived')}</span>
         </div>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2" role="list" aria-label={t('Archived')}>
@@ -221,7 +221,7 @@ export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
                     {t('Unarchive')}
                   </Button>
                   <Button
-                    size="icon-sm"
+                    size="icon-xs"
                     variant="ghost"
                     aria-label={t('Delete')}
                     title={t('Delete')}
