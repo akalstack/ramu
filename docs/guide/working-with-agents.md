@@ -343,7 +343,7 @@ Agents see the same figures with `storage_status` and free space with `storage_f
 
 **Settings → Projects** (or **Manage projects** in the command menu) lists every project on every linked host, grouped by host with this one first. Each row shows the project's folder, its repositories (named when there are several), how many threads are open in it, and the other names and description agents see when they choose where to work. **Folder missing** marks a project whose folder isn't there now, such as a drive that isn't mounted. A host that isn't connected shows its projects as last seen, dimmed and read only.
 
-Each host has **Add project…** (an existing folder, as from the project switcher) and **Empty project…** (a name and where its folder goes; Ramu makes the folder and its Git repository). A project's menu is the same on its **⋯** here and on the **⋯** in the title bar of its threads. Besides opening the project, starting a thread in it and showing its files:
+Each host has **Add project…** (an existing folder, as from the project switcher) and **Empty project…** (a name and where its folder goes; Ramu makes the folder and its Git repository). A project's menu is the same on its **⋯** here and on the **⋯** in the title bar of its threads. Besides starting a thread in the project and **Show in Files**, which opens it on its files:
 
 - **Show its threads** filters the sidebar's thread list to that project and host.
 - **Saved commands…** shows, hides, orders and edits the project's window bar actions.
