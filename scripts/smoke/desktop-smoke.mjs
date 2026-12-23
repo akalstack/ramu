@@ -1,4 +1,4 @@
-/* global document, window, parent */
+/* global document, window, parent, getComputedStyle, Node */
 // One startup check for the built desktop app; no UI workflow suite.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
@@ -12,6 +12,28 @@ import { _electron as electron } from 'playwright-core'
 
 const root = resolve(import.meta.dirname, '../..')
 const output = join(root, 'output/desktop-smoke')
+
+/**
+ * Title bar buttons under a window drag area. Electron builds one drag shape in document order, so a later `drag` area
+ * takes a button's clicks whatever its z-index, and clicks sent by the test skip drag areas, so they can't tell.
+ */
+function coveredTitleButtons() {
+  const drags = [...document.querySelectorAll('*')].filter((element) => {
+    const style = getComputedStyle(element)
+    return style.getPropertyValue('app-region') === 'drag' && style.visibility === 'visible'
+  })
+  if (!drags.length) return ['no drag area found']
+  return [...document.querySelectorAll('.app-titlebar button')]
+    .filter((button) => {
+      const a = button.getBoundingClientRect()
+      return drags.some((drag) => {
+        const b = drag.getBoundingClientRect()
+        const later = button.compareDocumentPosition(drag) & Node.DOCUMENT_POSITION_FOLLOWING
+        return later && b.left < a.right && b.right > a.left && b.top < a.bottom && b.bottom > a.top
+      })
+    })
+    .map((button) => button.getAttribute('aria-label'))
+}
 
 test('desktop shell starts without fatal errors', async () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'ramu-smoke-')))
@@ -144,6 +166,22 @@ test('desktop shell starts without fatal errors', async () => {
       { bridge: 'undefined', parentAccess: false },
     )
     await page.locator('iframe[name="theme-startup-preview"]').evaluate((frame) => frame.remove())
+    // The header of a thread and of a page must leave the title bar's buttons clickable, sidebar shown or hidden.
+    const titleButtonsAreClear = async (where) => {
+      assert.deepEqual(await page.evaluate(coveredTitleButtons), [], `${where}, sidebar shown`)
+      await page.click('.sidebar-toggle')
+      await page.waitForSelector('.shell.no-sidebar')
+      assert.deepEqual(await page.evaluate(coveredTitleButtons), [], `${where}, sidebar hidden`)
+      await page.click('.sidebar-toggle')
+      await page.waitForSelector('.shell:not(.no-sidebar)', { state: 'attached' })
+    }
+    await page.locator('[data-composer-input]:visible').first().fill('hello')
+    await page.keyboard.press('Enter')
+    await page.waitForSelector('.task-header', { timeout: 15_000 })
+    await titleButtonsAreClear('a thread')
+    await page.click('.sidebar-place[data-place="needs-you"]')
+    await page.waitForSelector('[data-place="needs-you"][aria-current="true"]')
+    await titleButtonsAreClear('a page')
     assert.equal(app.process().exitCode, null, 'Electron exited during startup')
     assert.equal(page.isClosed(), false, 'The desktop window closed during startup')
     assert.deepEqual(errors, [], 'Renderer errors during startup')

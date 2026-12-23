@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useState, type HTMLAttributes, type ReactNode } from 'react'
 import { Ellipsis, ExternalLink, Globe, Monitor, PictureInPicture2, Smartphone, X } from '@/icons'
 import { readThreadScreens, screenWords } from '@ramu/shared/computerStatus'
 import { livePlacement, livePosition, liveState, liveSurface, type LiveSurface } from '@ramu/shared/liveView'
@@ -11,6 +11,7 @@ import { readThreadTabs } from '../chat/BrowserActivity'
 import { useViewOnly } from '../composer/useViewOnly'
 import { t, useLanguage } from '../i18n'
 import { ramu } from '../ipc'
+import { useAppear } from '../lib/appear'
 import { errorText } from '../lib/errors'
 import { useComputers } from '../workspace/computers'
 import { useHostOverviews } from '../workspace/hostOverview'
@@ -342,7 +343,10 @@ const hostOf = (url: string) => {
 
 /** One small view of a thread's Browser or Computer that stays in a corner while the person works elsewhere in Ramu. */
 export function LiveView() {
-  const pin = useLiveViewPin()
+  const pinned = useLiveViewPin()
+  // What it showed stays drawn while it leaves.
+  const [pin, setPin] = useState(pinned)
+  if (pinned && pinned !== pin) setPin(pinned)
   const { preferences } = useAppSettings()
   const { select } = useHostSelection()
   useEffect(() => {
@@ -353,12 +357,12 @@ export function LiveView() {
       offOpen()
     }
   }, [select])
-  const box = useRef<HTMLElement>(null)
   const [size, setSize] = useState({ width: 320, height: 320 })
   const [, setViewport] = useState(0)
   // While dragged, the view follows the pointer; on release it saves its share of the free space.
   const [drag, setDrag] = useState<{ left: number; top: number } | null>(null)
-  const shown = !!pin && !pin.window && preferences.liveViewDesktop
+  const { shown, props: appear } = useAppear<HTMLElement>(!!pinned && !pinned.window && preferences.liveViewDesktop)
+  const box = appear.ref
   useLayoutEffect(() => {
     const element = box.current
     if (!shown || !element) return
@@ -372,7 +376,7 @@ export function LiveView() {
       observer.disconnect()
       window.removeEventListener('resize', resize)
     }
-  }, [shown])
+  }, [shown, box])
   if (!pin || !shown) return null
   const at = drag ?? livePlacement(pin.position, boundsOf(), size)
   const drop = (left: number, top: number) => placeLiveView(livePosition(left, top, boundsOf(), size))
@@ -416,7 +420,7 @@ export function LiveView() {
   }
   return (
     <aside
-      ref={box}
+      {...appear}
       className="fixed z-50 w-[340px] max-w-[calc(100vw-32px)] overflow-hidden rounded-(--radius-m) bg-card text-foreground shadow-(--shadow-float)"
       style={{ left: at.left, top: at.top }}
       aria-label={t('Live view')}
