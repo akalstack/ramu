@@ -14,7 +14,7 @@ export const radius = {
   control: RADIUS.control,
   /** List rows and the tiles inside them. */
   row: RADIUS.row,
-  /** Small panes: tiles, code, toasts and banners. */
+  /** Small panes: tiles and code. */
   m: RADIUS.pane,
   /**
    * Cards and grouped lists. The desktop draws its cards (settings cards, panes, strips) at 12; its 20 is kept for a
@@ -24,6 +24,8 @@ export const radius = {
   card: RADIUS.pane,
   /** The composer. */
   xl: RADIUS.composer,
+  /** A toast or banner: concentric with its 32pt round buttons, set 8 in from the edge. */
+  notice: RADIUS.composer,
   full: RADIUS.full,
   /**
    * The large surfaces that rise over the page: sheets and dialogs. A step over the composer's `xl`, so they read as one
