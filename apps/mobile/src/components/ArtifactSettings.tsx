@@ -15,6 +15,7 @@ import { useStore } from '../runtime/store'
 import { useSay } from '../i18n'
 import { showError, showToast } from '../runtime/toast'
 import { useArtifactCommands } from './artifactCommands'
+import { ArtifactPermissions } from './ArtifactPermissions'
 import { shareFile } from './interactiveShare'
 import { Button, SectionLabel, Sheet, T, TextField, tap } from './ui'
 import { EmojiGrid } from './EmojiGrid'
@@ -30,7 +31,7 @@ const RUN_STATUS: Record<ArtifactRun['status'], string> = {
 /**
  * An artifact's settings on the phone, as the desktop's Artifact settings has them for someone away from the computer:
  * its name, today's usage, opening it to anyone (and closing it again), share links for paired devices, its records as
- * files, what its runs changed with Undo run, and Delete. Grants stay in the toolbar's Allow sheet.
+ * files, what it may use, what its runs changed with Undo run, and Delete.
  */
 export function ArtifactSettings({
   computerId,
@@ -154,6 +155,9 @@ export function ArtifactSettings({
         <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l }}>
           {say('Today: {ai} model requests, {notify} notifications', { ai: usage.ai, notify: usage.notify })}
         </T>
+      ) : null}
+      {declaredCapabilities(page.capabilities).length ? (
+        <ArtifactPermissions computerId={computerId} page={page} writable={writable} onChanged={onChanged} />
       ) : null}
       {picking ? (
         <EmojiGrid

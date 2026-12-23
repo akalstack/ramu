@@ -12582,4 +12582,5 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Deleted {0}': '{0} dihapus',
   'Could not delete the artifact': 'Tidak bisa menghapus artefak',
   'This device can only view this host.': 'Perangkat ini hanya bisa melihat host ini.',
+  'Save permissions': 'Simpan izin',
 }

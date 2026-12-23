@@ -15,7 +15,6 @@ import {
   editableSource,
   declaredCapabilities,
   type ArtifactAccount,
-  type ArtifactCapability,
   type ArtifactInfo,
   type ArtifactStat,
   type ArtifactRun,
@@ -29,6 +28,7 @@ import { contentStorage } from '../../../storage'
 import { Header, HeaderButton, Screen } from '../../../components/Screen'
 import { Button, Card, Sheet, SheetScrollView, T, TextField } from '../../../components/ui'
 import { SheetSlot } from '../../../components/SheetSlot'
+import { grantText } from '../../../components/artifactGrantText'
 import InteractiveFrame from '../../../components/InteractiveFrame'
 import { ArtifactMenu, useLinkedComputer } from '../../../components/ArtifactActions'
 import { SheetGroup, SheetOption } from '../../../components/SheetOptions'
@@ -730,11 +730,6 @@ export default function PageScreen() {
         }
       >
         <View style={{ padding: space.l, gap: space.m }}>
-          {page && !shared && declaredCapabilities(page.capabilities).length ? (
-            <T size={font.caption} tone="text2">
-              {say('Change what this artifact may use in Artifact settings on the desktop.')}
-            </T>
-          ) : null}
           {versions?.map((version) => (
             <Card key={version.reference.version} style={{ padding: space.m, gap: space.s }}>
               {version.preview ? (
@@ -962,35 +957,6 @@ export default function PageScreen() {
       ) : null}
     </Screen>
   )
-}
-
-function grantText(say: ReturnType<typeof useSay>, name: ArtifactCapability, page: ArtifactInfo): string {
-  const c = page.capabilities
-  switch (name) {
-    case 'records':
-      return say('Keeps records on this host: {list}', { list: Object.keys(c.records ?? {}).join(', ') })
-    case 'ai':
-      return say('Uses a model on this host: {purpose}. The model sees only what the artifact sends it.', {
-        purpose: c.ai?.purpose ?? '',
-      })
-    case 'camera':
-      return say('Uses photos you choose: {purpose}', { purpose: c.camera?.purpose ?? '' })
-    case 'notify':
-      return say('Sends notifications: {purpose}. Their text reaches your phone through its push service.', {
-        purpose: c.notify?.purpose ?? '',
-      })
-    case 'folder':
-      return say('Reads one project folder: {path}', { path: c.folder?.path ?? '' })
-    case 'ramu':
-      return say('Reads what you see in Ramu, read-only: {purpose}', { purpose: c.ramu?.purpose ?? '' })
-    case 'mail':
-      return say(
-        'Reads your mail, read-only: {purpose}. It sees senders, subjects and snippets, and a message’s text when it opens one; it never sends.',
-        { purpose: c.mail?.purpose ?? '' },
-      )
-    case 'calendar':
-      return say('Reads your calendar events, read-only: {purpose}', { purpose: c.calendar?.purpose ?? '' })
-  }
 }
 
 function allowAll(page: ArtifactInfo, accounts: ArtifactAccount[]) {
