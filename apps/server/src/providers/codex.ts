@@ -233,7 +233,7 @@ export async function codexUsage(accountId?: string): Promise<UsageReading[]> {
   }
 }
 
-import type { AgentRunner, AgentRunnerFactory, NativeGoalControl } from '../agent/agentRunner'
+import type { AgentRunner, AgentRunnerFactory, NativeGoalControl, SubagentControl } from '../agent/agentRunner'
 import { SessionInUse, TurnEnded } from '../agent/agentRunner'
 import { codexGoalReport, GoalReports } from '../agent/nativeGoals'
 import { deliverLoopbackCallback, loopbackRedirect } from '../agent/mcpCallback'
@@ -291,6 +291,24 @@ class CodexSession implements AgentRunner {
       toolUseId?: string
     }
   >()
+  private subagents?: SubagentControl
+  setSubagents(control: SubagentControl): void {
+    this.subagents = control
+  }
+  /**
+   * Codex asks nobody before it starts a subagent, so its tools are left out, or its own limit lowered, when the thread
+   * starts or resumes. It keeps them behind two switches, one for each generation of the feature.
+   */
+  private threadConfig(): Record<string, boolean | number> {
+    return {
+      ...(this.settings.serviceTier === 'fast' ? { 'features.fast_mode': true } : {}),
+      ...(this.subagents?.offered === false
+        ? { 'features.multi_agent': false, 'features.multi_agent_v2': false }
+        : this.subagents?.single
+          ? { 'agents.max_concurrent_threads_per_session': 1 }
+          : {}),
+    }
+  }
   private gate?: CommandGate
   setCommandGate(gate: CommandGate): void {
     this.gate = gate
@@ -450,6 +468,7 @@ class CodexSession implements AgentRunner {
       () => {},
     )
     const full = this.settings.access === 'full'
+    const config = this.threadConfig()
     const result = await this.rpc
       .request(resume ? 'thread/resume' : 'thread/start', {
         ...(resume ? { threadId: resume } : {}),
@@ -458,7 +477,7 @@ class CodexSession implements AgentRunner {
         ...(this.settings.model ? { model: this.settings.model } : {}),
         ...(this.connection?.instructions ? { developerInstructions: this.connection.instructions } : {}),
         serviceTier: this.settings.serviceTier === 'fast' ? 'fast' : 'default',
-        ...(this.settings.serviceTier === 'fast' ? { config: { 'features.fast_mode': true } } : {}),
+        ...(Object.keys(config).length ? { config } : {}),
         approvalPolicy: this.policies().approvalPolicy,
         sandbox: this.readOnly ? 'read-only' : full ? 'danger-full-access' : 'workspace-write',
         ...(dynamicTools.length ? { dynamicTools } : {}),

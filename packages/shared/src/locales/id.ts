@@ -9915,6 +9915,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Change how many heavy commands run at once': 'Ubah jumlah perintah berat yang berjalan sekaligus',
   'Heavy commands at once…': 'Perintah berat sekaligus…',
   'Heavy commands at once': 'Perintah berat sekaligus',
+  'Subagents': 'Subagen',
+  'Whether agents may split work with subagents. Automatic lets the provider decide, one at a time while memory or your plan runs low. Changes reach a working thread with its next message.':
+    'Apakah agen boleh membagi pekerjaan dengan subagen. Otomatis menyerahkan keputusan ke penyedia, satu per satu selama memori atau paket Anda menipis. Perubahan sampai ke utas yang bekerja bersama pesan berikutnya.',
+  'Only when I ask': 'Hanya saat saya minta',
+  'Low on memory, so subagents run one at a time here': 'Memori menipis, jadi subagen berjalan satu per satu di sini',
+  'Plan almost used up, so subagents run one at a time here': 'Paket hampir habis, jadi subagen berjalan satu per satu di sini',
+  'Every agent slot is in use, so helpers run one at a time here': 'Semua slot agen terpakai, jadi pembantu berjalan satu per satu di sini',
   'Gather thread reports': 'Kumpulkan laporan utas',
   'Reports from finished threads wait this long for each other, so the thread that started them is woken once with all of them. A thread that needs you reports at once.':
     'Laporan dari utas yang selesai saling menunggu selama ini, sehingga utas yang memulainya dibangunkan sekali dengan semuanya. Utas yang membutuhkan Anda langsung melapor.',

@@ -5,6 +5,7 @@ import { PULL_REQUEST_LINK_OPTIONS } from '@ramu/shared/browserLinks'
 import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import { PROVIDER_SWITCH_LABELS } from '@ramu/shared/startedThreads'
 import { REPORTS_TOGETHER_CHOICES } from '@ramu/shared/reportGathering'
+import { SUBAGENT_CHOICES } from '@ramu/shared/subagents'
 import { SHOW_ACCOUNT_NAMES_HELP } from '@ramu/shared/providers/accountLabel'
 
 /** One choice of a row with a fixed list. `label` is an English copy key, translated where it is drawn. */
@@ -498,6 +499,14 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     help: 'Builds, installs, full test runs and whole-project typechecks take turns so the computer stays responsive. Your own commands never wait.',
     words: 'heavy commands builds tests install queue waiting for room parallel cpu processor busy slow start now',
     options: [{ value: null, label: 'Automatic' }, ...counts([1, 2, 3, 4, 6, 8])],
+  },
+  {
+    section: 'system',
+    title: 'Subagents',
+    path: 'subagents',
+    help: 'Whether agents may split work with subagents. Automatic lets the provider decide, one at a time while memory or your plan runs low. Changes reach a working thread with its next message.',
+    words: 'subagent sub-agent helper delegate parallel spawn agents off only when I ask',
+    options: SUBAGENT_CHOICES,
   },
   {
     section: 'system',

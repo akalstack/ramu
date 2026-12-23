@@ -70,6 +70,7 @@ import type { Delivery as MessageDelivery } from '../agent/messageDispatcher'
 import type { NativeFork } from '../agent/sessionStarter'
 import { messageMode } from './messageMode'
 import { CHAT_PROJECT_REFUSAL, type Workspace } from '../workspace/workspace'
+import { SUBAGENTS_OFF, type SubagentGate } from './subagentGate'
 import { lineOrder, type AdmissionQueue, type AdmissionWait, type Admitted } from './admission'
 import type { LifecycleFactsService } from './lifecycleFacts'
 import { saveScope, scopeOf } from './threadScopes'
@@ -1066,6 +1067,8 @@ export class ThreadService {
 
   /** Where starts nobody made in that moment wait while the host is under pressure. */
   admission?: Pick<AdmissionQueue, 'enter' | 'wait' | 'leave' | 'waiting' | 'waitOf' | 'move'>
+  /** Whether helpers may start; absent in tests. */
+  subagents?: Pick<SubagentGate, 'mode' | 'denied' | 'running' | 'short' | 'hold'>
   /** The host's memory and load, so a thread waiting for room is told how much it needs. */
   hostResources?: () => Pick<HostResources, 'memory' | 'load'>
   /** The active skill a thread can run as a helper by its name, as its project and checkout see it. */
@@ -4835,6 +4838,8 @@ With continue (the default), a thread with no project moves into this project wh
         found = { skill }
       } else if (!call.model) found = mentionedSkill(entry.prompt, models, lookup)
       if (!found) return entry
+      if (this.subagents?.mode() === 'off')
+        throw new Error(`The skill ${found.skill.name} runs as a helper, so it cannot run now. ${SUBAGENTS_OFF}`)
       const { skill, mention } = found
       if (skill.readOnly && (entry.writes || entry.readOnly === false))
         throw new Error(`The skill ${skill.name} only reads, so its helper cannot change code; leave out writes.`)
@@ -5084,6 +5089,8 @@ With continue (the default), a thread with no project moves into this project wh
       )
       return project?.id === from.projectId
     }
+    // With subagents off, a thread on a named model is a thread of its own rather than a helper.
+    if (this.subagents?.mode() === 'off') return threads
     return threads.map((entry) => {
       const handle = callModel || entry.settings ? null : BRIEF_MENTION.exec(entry.prompt)?.[1]
       const named = callModel || !!entry.settings || (!!handle && !!findModelByHandle(models, handle))
@@ -5094,6 +5101,19 @@ With continue (the default), a thread with no project moves into this project wh
         ? { ...entry, helper: true, checkout: 'worktree' as const }
         : { ...entry, helper: true, readOnly: true }
     })
+  }
+
+  /**
+   * Refuses helpers the person's Subagents setting does not allow, and more than one at a time while the plan they run
+   * on is almost used up: unlike low memory or a full host, waiting in line for room would not change that.
+   */
+  private checkHelpers(caller: AgentSessionInfo, runOn: AgentSettings[]): void {
+    if (!this.subagents || !runOn.length) return
+    const denied = this.subagents.denied(caller.id)
+    if (denied) throw new Error(denied)
+    const more = this.subagents.running(caller.taskId) === 0 ? runOn.slice(1) : runOn
+    if (more.some((settings) => this.subagents!.short(settings) === 'plan'))
+      throw new Error(this.subagents.hold(caller.id, 'plan'))
   }
 
   /** A read-only helper on the caller's own provider, as that runtime's sub-agent, when its tool can take the model. */
@@ -5272,6 +5292,9 @@ With continue (the default), a thread with no project moves into this project wh
       throw new Error('The advisor is turned off in Settings. Name a model (agent_models lists them) to ask that one.')
     const caller = this.agents.get(sessionId)
     refuseInHelper(this.db, caller.taskId)
+    // The advisor the person turned on has its own setting; a model the agent names is a helper.
+    const denied = model ? this.subagents?.denied(sessionId) : null
+    if (denied) throw new Error(denied)
     const callerTask = this.workspace.getTask(caller.taskId)
     const settings = model
       ? await this.localModel(this.currentSettings(caller), model)
@@ -5584,6 +5607,10 @@ With continue (the default), a thread with no project moves into this project wh
     })
     const native = subagents.length ? { subagents, subagentsNext: NATIVE_HELPERS_NEXT } : {}
     if (!all.length) return { started: [], ...native }
+    this.checkHelpers(
+      caller,
+      all.filter((entry) => entry.helper).map((entry) => entry.settings ?? settings),
+    )
     // Work on a subject a thread started here already covers goes to that thread, by the shared reuse rule.
     const continued: { threadId: string; why: string }[] = []
     const fresh: Planned[] = []
@@ -6075,10 +6102,13 @@ With continue (the default), a thread with no project moves into this project wh
           continue
         }
         const valid = () => this.wantsRoom(task.id)
+        // A thread's only helper never waits: its caller may be waiting for the answer. Later ones wait like any start.
+        const only = !!entry.helper && !!options.source && this.subagents?.running(options.source.taskId) === 0
         const kind = options.requested ? 'delegated' : 'unattended'
         if (options.room === 'wait') await this.admission?.wait(task.id, undefined, valid, kind)
         if (
           options.room === 'later' &&
+          !only &&
           this.admission &&
           !this.admission.enter(task.id, (how) => this.launchWaiting(task.id, how), valid, kind, start.order)
         ) {
