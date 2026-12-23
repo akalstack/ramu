@@ -86,7 +86,7 @@ const SECTION_COMMANDS: Partial<Record<Section, { id: string; title: string }>> 
   pulls: { id: 'view.pulls', title: 'Show pull requests' },
   issues: { id: 'view.issues', title: 'Show issues' },
   routines: { id: 'view.routines', title: 'Show routines' },
-  artifacts: { id: 'view.artifacts', title: 'Show Docs' },
+  artifacts: { id: 'view.artifacts', title: 'Show Artifacts' },
   customize: { id: 'view.customize', title: 'Show Customize' },
   usage: { id: 'view.usage', title: 'Show usage' },
 }

@@ -8849,7 +8849,7 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
   const newer = async (_host, method) =>
     method === 'artifacts.list' ? [page('1'), page('2', 'other'), page('3')] : { connectors: ['Linear'], skills: [] }
   const draw = async (chat, invoke, { changes = null, led = { open: [], done: [] } } = {}) => {
-    const store = { drafts: {}, projects: [], isOnline: () => true, invoke }
+    const store = { drafts: {}, projects: [], isOnline: () => true, subscribe: () => () => {}, invoke }
     const { ThreadSummaryGroups, StartedThreadsGroup } = load('components/ThreadSummaryGroups.tsx', 'ios', {
       './SheetOptions': { SheetGroup: 'SheetGroup', FoldingGroup: 'FoldingGroup', SheetOption: 'SheetOption' },
       '../runtime/store': { useStore: () => store },
@@ -15703,6 +15703,8 @@ test('artifact settings on the phone revoke a share link and close a page opened
     react: hooks.react,
     '@ramu/shared/artifacts': sharedArtifacts,
     '../runtime/store': { useStore: () => store },
+    './artifactCommands': { useArtifactCommands: () => ({ share() {}, remove() {} }) },
+    './interactiveShare': { shareFile() {} },
     '../runtime/toast': { showToast() {} },
     './ui': new Proxy({ tap() {} }, { get: (target, key) => (key in target ? target[key] : String(key)) }),
   })
