@@ -19,7 +19,7 @@ A thread opens in **Work**, beside the thread list, wherever you open it from: *
 - Active threads group as **Pinned**, **Needs you**, **Working**, **Ready for review** and **Idle**, newest first, with **Done** folded at the bottom.
 - A thread started by another thread sits under it.
 - Hover a row to see who started it and which agents worked in it.
-- The header has **Changes**, the project switcher and the project's **⋯** menu (**Open project**, **New thread**, **Rename** and more). **Settings → Projects** has every host's projects ([Managing projects](working-with-agents.md#managing-projects)).
+- The header has **Changes**, the project switcher and the project's **⋯** menu (**New thread**, **Show in Files**, **Rename** and more). **Settings → Projects** has every host's projects ([Managing projects](working-with-agents.md#managing-projects)).
 
 The phone has five tabs: **Work**, **Needs you**, **Pull requests**, **Issues** and **More** (**Routines** and **Artifacts**). **Hosts** and **Settings** are at the top of **Work**.
 

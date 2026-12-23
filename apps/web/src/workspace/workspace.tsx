@@ -144,7 +144,7 @@ export interface WorkspaceApi {
   markRead(taskIds: readonly string[]): void
   newTask(projectId?: string): void
   cancelNewTask(): void
-  /** Opens a project as a workspace: its files, terminals and changes, no task needed. */
+  /** Opens a project on its Files, whatever was on screen; no thread needed. */
   openProject(projectId: string): void
   /** Display name for a context: a task title or a project name. */
   titleOf(ctx: string): string
@@ -1144,6 +1144,8 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
           }
           const ctx = projectCtx(target)
           void refreshBindings(ctx)
+          // A workspace maximized over its chat side would hide the message box.
+          showChat(ctx, storage)
           // Same project: keep the open file or terminal beside New chat. Another project starts on New chat alone.
           if (target !== current) updateTaskUi(ctx, (state) => ({ ...state, activeViewId: null }))
           setUi((u) => ({
@@ -1159,8 +1161,15 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         const ctx = projectCtx(projectId)
         setComposing(null)
         void refreshBindings(ctx).catch(() => {})
+        // Files opens in the project named here: the context on screen is still the one being left.
+        const added: ViewDescriptor = { kind: 'explorer', id: crypto.randomUUID() }
+        updateTaskUi(ctx, (state) => {
+          const files = state.views.find((view) => view.kind === 'explorer')
+          return focus(files ? state : { ...state, views: [...state.views, added] }, files ?? added)
+        })
         setUi((u) => ({
           ...activateWorkspaceContext(u, ctx),
+          sidebar: 'projects',
           openTaskIds: u.openTaskIds.includes(ctx) ? u.openTaskIds : [...u.openTaskIds, ctx],
         }))
       },

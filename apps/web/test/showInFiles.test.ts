@@ -92,7 +92,7 @@ it('offers Show in Files for a remote project instead of a Finder item, opening 
   expect(keys(items)).not.toContain('reveal')
   choose(items, 'files')
   expect(state.openProject).toHaveBeenCalledWith('p1')
-  expect(state.setSidebar).toHaveBeenCalledWith('explorer')
+  expect(keys(items)).not.toContain('open')
   expect(state.select).not.toHaveBeenCalled()
 })
 

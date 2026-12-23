@@ -236,6 +236,7 @@ function Shell() {
       host: shownHost,
       sidebar: ui.sidebar,
       taskId: threadShown && !ws.composing ? ui.activeTaskId : null,
+      composing: threadShown ? ws.composing : null,
     },
     select,
   })

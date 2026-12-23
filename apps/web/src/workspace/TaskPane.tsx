@@ -182,6 +182,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   const [chatHidden, setChatHidden] = useChatHidden(workspaceId)
   const chatHiddenRef = useRef(chatHidden)
   chatHiddenRef.current = chatHidden
+  const projectAloneRef = useRef(false)
   const [treeHidden, setTreeHidden] = useTreeHidden()
   const runtime = useHostRuntime()
   // The terminal tab: shells another device opened here join as tabs first, instead of a new shell.
@@ -217,7 +218,10 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
       const { taskId: target, action } = (e as CustomEvent<{ taskId: string; action: TaskAction }>).detail
       if (target !== taskId) return
       if (action === 'new-chat') ws.newTask(ws.projectOf(taskId)?.id)
-      if (action === 'toggle-chat') setChatHidden(!chatHiddenRef.current)
+      if (action === 'toggle-chat') {
+        if (projectAloneRef.current) ws.newTask(ws.projectOf(taskId)?.id)
+        else setChatHidden(!chatHiddenRef.current)
+      }
       if (action === 'toggle-terminal') {
         if (terminalShownRef.current) ws.toggleRightPanel(taskId)
         else showTerminalRef.current()
@@ -305,6 +309,11 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   )
   if (nextKept !== keptChats) setKeptChats(nextKept)
   const editorOpen = !!editorView
+  // A project opened on its Files has no conversation, so they take the whole pane; New thread puts its message box
+  // beside them.
+  const projectAlone = isWorkspaceCtx(taskId) && !composing && editorOpen
+  projectAloneRef.current = projectAlone
+  const chatAway = chatHidden || projectAlone
   // The panel keeps drawing its last view until it has slid away (see WorkspaceSplit).
   const [lastViewId, setLastViewId] = useState(editorView?.id ?? null)
   if (editorView && editorView.id !== lastViewId) setLastViewId(editorView.id)
@@ -326,10 +335,10 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   const headerSlot = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const element = headerSlot.current
-    if (!visible || chatHidden || !element) return
+    if (!visible || chatAway || !element) return
     setChatHeaderSlot(element)
     return () => setChatHeaderSlot(null)
-  }, [visible, chatHidden])
+  }, [visible, chatAway])
   // Which workspace's terminals someone is looking at, so output elsewhere marks the panel toggle.
   useLayoutEffect(() => {
     if (!visible) return
@@ -412,7 +421,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
             id={`${workspaceId}.editor`}
             open={editorOpen}
             onClosed={() => setLastViewId(null)}
-            primaryCollapsed={chatHidden}
+            primaryCollapsed={chatAway}
             label={t('Resize thread pane')}
             defaultShare={55}
             primary={<PaneSlot host={chatHost} />}
@@ -665,7 +674,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                     <ListTree data-icon="inline-start" />
                   </Button>
                 )}
-                {editorOpen && (
+                {editorOpen && !projectAlone && (
                   <Button
                     variant="ghost"
                     size={chatHidden ? 'sm' : 'icon-sm'}

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { HostDestination } from '@ramu/shared/hostOverview'
 import { ramu } from '../ipc'
 import { publishedStore, type WorkspaceApi } from '../workspace/workspace'
+import { composesOnHome, isProjectCtx } from '../workspace/workspaceModel'
 import { createNavHistory, type NavLocation } from './history'
 
 /** One window, one history: every host's places in the order they were shown. */
@@ -10,7 +11,10 @@ const history = createNavHistory()
 
 /** Where another host's store opens a location; the section is set on it as well once it is there. */
 function destinationOf(location: NavLocation): HostDestination {
+  if (location.taskId && isProjectCtx(location.taskId))
+    return { kind: 'project', projectId: location.taskId.slice('project:'.length) }
   if (location.taskId) return { kind: 'task', taskId: location.taskId }
+  if (location.composing) return { kind: 'new', projectId: location.composing }
   return location.sidebar === 'needs-you' ? { kind: 'needs-you' } : { kind: 'host' }
 }
 
@@ -24,7 +28,7 @@ export function useNavHistory({
   location: NavLocation
   select: (host: string, destination: HostDestination) => void
 }): { back(): void; forward(): void; backOr(fallback: () => void): void; canBack: boolean; canForward: boolean } {
-  const { host, sidebar, taskId } = location
+  const { host, sidebar, taskId, composing = null } = location
   const [can, setCan] = useState({ back: false, forward: false })
 
   const latest = useRef({ ws, host, select })
@@ -43,18 +47,25 @@ export function useNavHistory({
         forward: history.can(1, travel.current.usable),
       })
       const { ws: store, host: shown, select: open } = latest.current
-      if (entry.host === shown) return store.showSection(entry.sidebar, entry.taskId)
+      if (entry.host === shown) {
+        const { composing } = entry
+        // New thread comes back in the project it was starting in, while that project exists.
+        if (composing && (composesOnHome(composing) || store.projects.some((project) => project.id === composing)))
+          return store.newTask(composing)
+        return store.showSection(entry.sidebar, entry.taskId)
+      }
       open(entry.host, destinationOf(entry))
-      publishedStore(entry.host)?.setSidebar(entry.sidebar)
+      // The section alone: a workspace tool set here would open in the thread that host showed last.
+      publishedStore(entry.host)?.showSection(entry.sidebar)
     },
     back: () => travel.current.go(history.back(travel.current.usable)),
     forward: () => travel.current.go(history.forward(travel.current.usable)),
   })
 
   useEffect(() => {
-    history.record({ host, sidebar, taskId })
+    history.record({ host, sidebar, taskId, composing })
     setCan({ back: history.can(-1, travel.current.usable), forward: history.can(1, travel.current.usable) })
-  }, [host, sidebar, taskId])
+  }, [host, sidebar, taskId, composing])
 
   useEffect(() => {
     const { back, forward } = travel.current
