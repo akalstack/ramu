@@ -133,6 +133,8 @@ function harness(reduced = false) {
     }).outputText,
     { exports: rowResize, require: (id) => (id === 'react' ? react : { useSyncLayout: () => listSync }) },
   )
+  // Set while the thread is being put in place.
+  const settling = { value: false }
   const module = { exports: {} }
   const code = ts.transpileModule(readFileSync(new URL('../src/components/Motion.tsx', import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
@@ -161,20 +163,23 @@ function harness(reduced = false) {
                       ? { scheduleOnRN: (run, ...args) => run(...args) }
                       : id === './screenCovered'
                         ? { useScreenCovered: () => screen.covered }
-                        : id === './ui'
-                          ? { T: 'T' }
-                          : id === './useRowResize'
-                            ? rowResize
-                            : id === '../theme'
-                              ? { font: {} }
-                              : id === 'react/jsx-runtime'
-                                ? require(id)
-                                : {},
+                        : id === './settling'
+                          ? { SettlingContext: settling }
+                          : id === './ui'
+                            ? { T: 'T' }
+                            : id === './useRowResize'
+                              ? rowResize
+                              : id === '../theme'
+                                ? { font: {} }
+                                : id === 'react/jsx-runtime'
+                                  ? require(id)
+                                  : {},
   })
   return {
     ...module.exports,
     measures,
     screen,
+    settling,
     loops,
     clocks,
     timings,
@@ -397,4 +402,17 @@ test('reduced motion shows and hides a floating control at once', async () => {
   await Promise.resolve()
   h.render(h.Presence, { visible: true, children: 'Button' })
   assert.equal(h.timings.at(-1).duration, 0)
+})
+
+test('nothing drawn while a thread is being put in place arrives or fades for a change', () => {
+  const h = harness()
+  h.settling.value = true
+  h.render(h.Arrive, { animate: true, identity: 'first', children: 'Written while away' })
+  h.render(h.Arrive, { animate: true, identity: 'second', children: 'Caught up' })
+  assert.equal(h.timings.length, 0)
+  h.settling.value = false
+  h.render(h.Arrive, { animate: true, identity: 'second', children: 'Caught up' })
+  assert.equal(h.timings.length, 0)
+  h.render(h.Arrive, { animate: true, identity: 'third', children: 'Live' })
+  assert.equal(h.timings.length, 1)
 })

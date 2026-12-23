@@ -21,6 +21,7 @@ const base = () => {
     usage: { h1: [], h2: [] },
     projects: [],
     syncing: new Set(),
+    suspended: new Set(),
     drafts: {},
     chats: [open, chat('b', 'h2')],
     mayUse: () => true,
@@ -79,4 +80,11 @@ test('its own thread streaming, its host reconnecting and a send draw it once ea
     1,
   )
   assert.equal(draws([(s) => ({ ...s, outbox: [{ id: 'o', chatId: 'a', text: 'next' }] })]), 1)
+})
+
+test('the screen learns its host was left behind in the background, and that it caught up', () => {
+  const away = (s) => ({ ...s, suspended: new Set(['h1']) })
+  const back = (s) => ({ ...s, suspended: new Set() })
+  assert.equal(draws([away, back]), 2)
+  assert.equal(draws([(s) => ({ ...s, suspended: new Set(['h2']) })]), 0)
 })

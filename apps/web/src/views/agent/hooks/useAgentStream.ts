@@ -86,6 +86,9 @@ export function useAgentStream(sessionId: string, visible = true) {
   // After the connection dropped, a read from the host is catching this chat up while the rows already here stay on
   // screen. Opening or switching to a thread reads quietly: its copy is current or a delta away.
   const [syncing, setSyncing] = useState(false)
+  // What is drawn may be behind the host until a read returns: what that read brings was written while the reader was
+  // away, so none of it makes an entrance.
+  const [catchingUp, setCatchingUp] = useState(true)
   const [session, setSession] = useState<AgentSessionInfo | null>(
     () => cachedDataOn(host, 'agent.get', sessionId) ?? kept.read(host, sessionId)?.session ?? null,
   )
@@ -114,9 +117,10 @@ export function useAgentStream(sessionId: string, visible = true) {
   useEffect(() => {
     if (own || !visible) return
     const follow = followThread(host, sessionId)
+    setCatchingUp(true)
     void follow.ready.then(
       () => catchUp.current(),
-      () => {},
+      () => setCatchingUp(false),
     )
     return follow.stop
   }, [own, visible, host, sessionId])
@@ -124,6 +128,7 @@ export function useAgentStream(sessionId: string, visible = true) {
   useEffect(() => {
     const cached = seedOf(host, sessionId)
     setHydrating(!cached)
+    setCatchingUp(true)
     setSyncing(false)
     setError(null)
     setLoadError(null)
@@ -239,7 +244,16 @@ export function useAgentStream(sessionId: string, visible = true) {
     setQueued(queue?.messages ?? [])
     setQueuePaused(!!queue?.paused)
     setLiveText(null)
-    catchUp.current = () => void hydrate().catch(() => {})
+    const caughtUp = (read: Promise<unknown>) =>
+      void read
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) setCatchingUp(false)
+        })
+    catchUp.current = () => {
+      setCatchingUp(true)
+      caughtUp(hydrate())
+    }
     readEarlier.current = async () => {
       for (const span of workSpans(eventsOf(stored))) {
         const read = await invoke('agent.work', sessionId, span.from, span.to)
@@ -268,12 +282,13 @@ export function useAgentStream(sessionId: string, visible = true) {
       setLoadError(null)
       setHydrating(!stored.size)
       if (!stored.size) void showTail()
-      void firstRead()
+      caughtUp(firstRead())
     }
     if (!cached) void showTail()
-    void firstRead()
+    caughtUp(firstRead())
     const reconnect = on('background:connection', ({ connected }) => {
-      if (connected) void hydrate(true).catch(() => {})
+      setCatchingUp(true)
+      if (connected) caughtUp(hydrate(true))
     })
     // A rewind removes the edited message and everything after it.
     const rewound = on('agent:rewound', ({ sessionId: eventSessionId, seq }) => {
@@ -350,6 +365,9 @@ export function useAgentStream(sessionId: string, visible = true) {
     queued,
     queuePaused,
     hydrating,
+    catchingUp,
+    /** The view opened on rows kept here, which the first read may add to. */
+    seeded: !!initial,
     syncing,
     error,
     setError,

@@ -2,10 +2,10 @@ import { useRef, useState } from 'react'
 import type { AgentEvent } from '@ramu/shared/types'
 import { transcriptArrivals } from '../lib/transcriptArrival'
 
-export function useTranscriptArrival(sequences: Map<AgentEvent, number>, hydrating: boolean) {
+export function useTranscriptArrival(sequences: Map<AgentEvent, number>, settling: boolean) {
   const arrivals = useRef<ReturnType<typeof transcriptArrivals> | null>(null)
   arrivals.current ??= transcriptArrivals()
-  arrivals.current.sync(sequences.values(), hydrating)
+  arrivals.current.sync(sequences.values(), settling)
   const latest = useRef(sequences)
   latest.current = sequences
   // The same functions for good: a row keeps its number, so what they answer for it never changes, and a turn given

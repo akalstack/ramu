@@ -60,6 +60,8 @@ const HOLD_MS = 400
 const REVEAL_MS = 1000
 /** A disclosure: a menu's or picker's trigger also says whether it is expanded, but opens over the list. */
 const DISCLOSURE = '[aria-expanded]:not([aria-haspopup])'
+/** The longest a kept copy stays undrawn for the host's newer rows: a local read takes a fraction of it. */
+const CATCH_UP_MS = 120
 /** Rows start at about this height until drawn; a turn is often taller. */
 const ESTIMATED_ROW_PX = 160
 /** How near the first row, in view heights, the reader comes before the turns above it are added. */
@@ -112,6 +114,7 @@ export function TranscriptList({
   everything,
   pinned,
   working,
+  behind = false,
   scrollToEnd,
   onViewport,
   jumpSlot,
@@ -129,6 +132,8 @@ export function TranscriptList({
   everything: boolean
   pinned: string | null
   working: boolean
+  /** The rows are a kept copy the host's read may add to: opening waits a moment for it, so they are drawn once. */
+  behind?: boolean
   /** Receives the action that scrolls to the end and follows from there. */
   scrollToEnd?: Ref<() => void>
   onViewport?: (element: HTMLDivElement | null) => void
@@ -154,6 +159,13 @@ export function TranscriptList({
   const [following, setFollowing] = useState(opening.end)
   const [away, setAway] = useState(false)
   const [ready, setReady] = useState(false)
+  const [waited, setWaited] = useState(false)
+  const [revealed, setRevealed] = useState(false)
+  if (!revealed && ready && (!behind || waited)) setRevealed(true)
+  useEffect(() => {
+    const timer = setTimeout(() => setWaited(true), CATCH_UP_MS)
+    return () => clearTimeout(timer)
+  }, [])
   const landed = useRef(false)
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
   const [touched, setTouched] = useState<string[]>([])
@@ -531,8 +543,8 @@ export function TranscriptList({
           role="region"
           tabIndex={0}
           aria-label={translate('Conversation')}
-          // Hidden until it has landed where it opens, so the jump there is never seen.
-          className={`w-full flex-1 min-h-0 min-w-0 overscroll-contain contain-content ${place.viewport} transition-opacity duration-(--enter-duration) ease-(--ease) ${ready ? '' : 'invisible opacity-0'}`}
+          // Hidden until it has landed where it opens, so the jump there is never seen; then there at once.
+          className={`w-full flex-1 min-h-0 min-w-0 overscroll-contain contain-content ${place.viewport} ${revealed ? '' : 'invisible opacity-0'}`}
         />
         {jumpSlot === undefined ? (
           <ScrollToLatestButton working={working} active={away} onClick={() => toEnd(scrollMotion())} />

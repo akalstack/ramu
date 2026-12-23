@@ -19,7 +19,8 @@ export function useChatFade<T extends HTMLElement>(identity: string, animate = f
   useLayoutEffect(() => {
     const changed = previous.current !== identity
     previous.current = identity
-    if ((!enter && !changed) || reducedMotion()) return
+    // A view still being put in place shows what it holds as it is.
+    if ((!enter && !changed) || reducedMotion() || node.current?.closest('[data-settling]')) return
     const animation = node.current?.animate(
       [
         { opacity: 0, transform: `translateY(${CHAT_MOTION.rise}px)` },

@@ -16,6 +16,7 @@ import { ReferenceBadge } from './ReferenceChip'
 export { ReferenceBadge } from './ReferenceChip'
 import { CodeBlock } from './Code'
 import { Arrive } from './Motion'
+import { SettlingContext, useReveal } from './settling'
 import { parseBlocks, splitLongParagraph, type Block } from '../runtime/markdown'
 import { chatReferences, threadLinkTaskId } from '@ramu/shared/chat/chatReferences'
 import { draftChip, skillChip } from '@ramu/shared/chat/referenceChip'
@@ -668,6 +669,8 @@ export function Markdown({
   // Blocks on screen when the reply mounts (a chat opened mid-stream) stay put; blocks that appear later fade in whole,
   // once, on the native driver, so a busy JavaScript thread never stalls them.
   const [settledCount] = useState(() => (fresh ? 0 : blocks.length))
+  const reveal = useReveal(text, Boolean(streaming), Boolean(fresh))
+  const settling = useContext(SettlingContext)
   const drawn = (
     <ReferenceContext.Provider value={actions}>
       <ProseContext.Provider value={prose}>
@@ -676,7 +679,7 @@ export function Markdown({
           // native view fades in what is new) and a selection runs across all of it.
           <NativeParts
             source={streaming ? closePartial(source) : source}
-            streaming={streaming}
+            streaming={reveal}
             marks={streaming ? null : marks}
             muted={muted}
             actions={actions}
@@ -684,7 +687,7 @@ export function Markdown({
         ) : (
           <View style={{ gap: prose.blockGap, opacity: muted ? 0.8 : 1 }}>
             {blocks.map((block, index) => (
-              <Arrive key={index} animate={Boolean(streaming) && index >= settledCount}>
+              <Arrive key={index} animate={Boolean(streaming) && !settling && index >= settledCount}>
                 <BlockView block={block} />
               </Arrive>
             ))}
