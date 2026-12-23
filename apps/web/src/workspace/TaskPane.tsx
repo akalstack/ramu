@@ -87,8 +87,14 @@ import { keepChats, type ChatTab } from './keptChats'
 import { columnFor, panelTabs } from './workspaceModel'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
 import { PanelPlusMenu } from './PanelPlusMenu'
-import { fileTabContextLabel, isDifferentTabSource, terminalTargetTitle, useChatPanelTarget } from './panelTarget'
-import { openFiles, openSourceControl, openSources } from './panelOpen'
+import {
+  fileTabContextLabel,
+  isDifferentTabSource,
+  setSavedPanelTarget,
+  terminalTargetTitle,
+  useChatPanelTarget,
+} from './panelTarget'
+import { openSourceControl, openSources } from './panelOpen'
 import { SourcesTab } from './SourcesTab'
 import { openScreen } from '../chat/screenTabs'
 import { AsideTab } from './AsideTab'
@@ -97,6 +103,8 @@ import { AgentsTab } from './AgentsTab'
 import { CommandTab } from './CommandTab'
 import { useAgentsTabMeta, useCommandTabMeta } from '../chat/agentTabs'
 import { openComputer } from '../chat/openComputer'
+import { showInExplorer } from '../sidebar/explorer/explorerReveal'
+import { BorrowedCheckout } from './BorrowedCheckout'
 import { HideWorkspaceButton } from './HideWorkspaceButton'
 import { PaneBanner } from '../components/pane-banner'
 
@@ -131,9 +139,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   // A file or terminal of a project or thread this chat inspected, restored with the window, needs its folders to open.
   const borrowed = [
     ...new Set(
-      state.views.flatMap((v) =>
-        (v.kind === 'file' || v.kind === 'pull-request' || v.kind === 'terminal') && v.taskId ? [v.taskId] : [],
-      ),
+      state.views.flatMap((v) => ('repoId' in v && v.kind !== 'review' && 'taskId' in v && v.taskId ? [v.taskId] : [])),
     ),
   ]
     .filter((id) => !ws.bindings[id])
@@ -307,6 +313,9 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   )
   if (nextKept !== keptChats) setKeptChats(nextKept)
   const editorOpen = !!editorView
+  // A project opened on its Files has no conversation, so they take the whole pane; New thread puts its message box
+  // beside them.
+  const projectAlone = isWorkspaceCtx(taskId) && !composing && editorOpen
   // The panel keeps drawing its last view until it has slid away (see WorkspaceSplit).
   const [lastViewId, setLastViewId] = useState(editorView?.id ?? null)
   if (editorView && editorView.id !== lastViewId) setLastViewId(editorView.id)
@@ -316,8 +325,9 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   const content = panelContent(panelTabList)
   const [bothFit, measureWorkArea] = useRoom(besideRoom(content))
   const coversChat = editorOpen && !bothFit
-  const chatAway = chatHidden || coversChat
+  const chatAway = chatHidden || coversChat || projectAlone
   const toggleChat = () => {
+    if (projectAlone) return ws.newTask(ws.projectOf(taskId)?.id)
     if (!chatAway) return setChatHidden(true)
     setChatHidden(false)
     if (coversChat) ws.toggleRightPanel(taskId)
@@ -686,7 +696,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                   filesTaskId={targetContextId}
                   sessionId={focusedChat?.sessionId}
                   onOpenPlace={(place, alreadyOpen) => {
-                    if (place === 'files') openFiles(ws, taskId)
+                    if (place === 'files') ws.setSidebar('explorer')
                     else if (place === 'changes') openSourceControl(ws, taskId)
                     else if (place === 'sources') openSources(ws, taskId)
                     else if (place === 'aside') {
@@ -724,7 +734,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                     <ListTree data-icon="inline-start" />
                   </Button>
                 )}
-                {editorOpen && (
+                {editorOpen && !projectAlone && (
                   <Button
                     variant="ghost"
                     size={chatAway ? 'sm' : 'icon-sm'}
@@ -749,7 +759,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                     )}
                   </Button>
                 )}
-                {!coversChat && <HideWorkspaceButton onHide={() => ws.toggleRightPanel(taskId)} />}
+                {(!coversChat || projectAlone) && <HideWorkspaceButton onHide={() => ws.toggleRightPanel(taskId)} />}
               </div>
               <div ref={measurePanel} className="relative flex flex-1 min-h-0 min-w-0 overflow-clip">
                 <div className="relative isolate flex flex-1 flex-col min-w-0 min-h-0 overflow-clip">
@@ -759,6 +769,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                   >
                     <TerminalPanel
                       taskId={workspaceId}
+                      chatTaskId={taskId}
                       targetTaskId={chatTarget.showPicker ? targetContextId : undefined}
                       targetTitle={chatTarget.showPicker && targetContextId !== taskId ? targetTitle : undefined}
                       visible={visible}
@@ -776,7 +787,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                         const repoId = 'repoId' in v ? v.repoId : undefined
                         // A file of a thread this chat started belongs to that thread's checkout.
                         const ownerId =
-                          (v.kind === 'file' || v.kind === 'pull-request') && v.taskId ? v.taskId : workspaceId
+                          'repoId' in v && v.kind !== 'review' && 'taskId' in v && v.taskId ? v.taskId : workspaceId
                         const binding = repoId ? ws.binding(ownerId, repoId) : undefined
                         const ready =
                           v.kind === 'review' ||
@@ -804,43 +815,49 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                             ) : (
                               <VisitedView visible={shown}>
                                 <ErrorBoundary resetKey={v.id}>
-                                  {v.kind === 'file' && binding && (
-                                    <FileView taskId={ownerId} view={v} binding={binding} />
-                                  )}
-                                  {v.kind === 'diff' && binding && (
-                                    <DiffView taskId={workspaceId} view={v} binding={binding} />
-                                  )}
-                                  {v.kind === 'explorer' && <NoFileOpen column={beside} />}
-                                  {v.kind === 'scm' && <ChangesTab taskId={taskId} visible={shown} column={beside} />}
-                                  {v.kind === 'sources' && <SourcesTab taskId={taskId} />}
-                                  {v.kind === 'aside' && <AsideTab view={v} />}
-                                  {v.kind === 'agents' && <AgentsTab view={v} />}
-                                  {v.kind === 'command' && <CommandTab view={v} />}
-                                  {(v.kind === 'review' || v.kind === 'checkout') && (
-                                    <ChangesTab
-                                      taskId={taskId}
-                                      visible={shown}
-                                      target={changesTarget(v)}
-                                      column={beside}
-                                    />
-                                  )}
-                                  {v.kind === 'browser' && <BrowserView taskId={taskId} view={v} visible={shown} />}
-                                  {v.kind === 'screen' && (
-                                    <ScreenView taskId={taskId} screen={v.screen} visible={shown} />
-                                  )}
-                                  {v.kind === 'git' && binding && (
-                                    <GitDetailsView taskId={workspaceId} view={v} binding={binding} />
-                                  )}
-                                  {v.kind === 'pull-request' && <PullRequestView taskId={ownerId} view={v} />}
-                                  {v.kind === 'artifact' && (
-                                    <PageView
-                                      artifactId={v.artifactId}
-                                      onBack={() => ws.closeView(workspaceId, v.id)}
-                                    />
-                                  )}
-                                  {v.kind === 'conflict' && binding && (
-                                    <ConflictView taskId={workspaceId} view={v} binding={binding} />
-                                  )}
+                                  <BorrowedCheckout
+                                    owner={ownerId}
+                                    pane={taskId}
+                                    readOnly={v.kind === 'file' && !!v.readOnly}
+                                  >
+                                    {v.kind === 'file' && binding && (
+                                      <FileView taskId={ownerId} view={v} binding={binding} />
+                                    )}
+                                    {v.kind === 'diff' && binding && (
+                                      <DiffView taskId={ownerId} view={v} binding={binding} />
+                                    )}
+                                    {v.kind === 'explorer' && <NoFileOpen column={beside} />}
+                                    {v.kind === 'scm' && <ChangesTab taskId={taskId} visible={shown} column={beside} />}
+                                    {v.kind === 'sources' && <SourcesTab taskId={taskId} />}
+                                    {v.kind === 'aside' && <AsideTab view={v} />}
+                                    {v.kind === 'agents' && <AgentsTab view={v} />}
+                                    {v.kind === 'command' && <CommandTab view={v} />}
+                                    {(v.kind === 'review' || v.kind === 'checkout') && (
+                                      <ChangesTab
+                                        taskId={taskId}
+                                        visible={shown}
+                                        target={changesTarget(v)}
+                                        column={beside}
+                                      />
+                                    )}
+                                    {v.kind === 'browser' && <BrowserView taskId={taskId} view={v} visible={shown} />}
+                                    {v.kind === 'screen' && (
+                                      <ScreenView taskId={taskId} screen={v.screen} visible={shown} />
+                                    )}
+                                    {v.kind === 'git' && binding && (
+                                      <GitDetailsView taskId={ownerId} view={v} binding={binding} />
+                                    )}
+                                    {v.kind === 'pull-request' && <PullRequestView taskId={ownerId} view={v} />}
+                                    {v.kind === 'artifact' && (
+                                      <PageView
+                                        artifactId={v.artifactId}
+                                        onBack={() => ws.closeView(workspaceId, v.id)}
+                                      />
+                                    )}
+                                    {v.kind === 'conflict' && binding && (
+                                      <ConflictView taskId={ownerId} view={v} binding={binding} />
+                                    )}
+                                  </BorrowedCheckout>
                                 </ErrorBoundary>
                               </VisitedView>
                             )}
@@ -1022,6 +1039,7 @@ function FileTab({
 }) {
   useLanguage()
   const ws = useWorkspace()
+  const { id: hostId } = useHost()
   const workspaceId = ws.workspaceOf(taskId)
   const files = tabs.filter((tab) => tab.kind !== 'agent')
   const contextLabel = fileTabContextLabel(ws, view, workspaceId)
@@ -1074,6 +1092,7 @@ function FileTab({
           <span className="ml-auto text-muted-foreground">{formatKeys('mod+shift+t')}</span>
         </span>
       ),
+      disabled: !ws.canReopenView(taskId),
       onSelect: () => ws.reopenClosedView(taskId),
     },
     { key: 'reveal-separator', separator: true },
@@ -1093,8 +1112,17 @@ function FileTab({
       label: t('Reveal in Files'),
       disabled: view.kind !== 'file' && view.kind !== 'diff',
       onSelect: () => {
-        ws.activateView(taskId, view.id)
-        ws.setSidebar('explorer')
+        if (view.kind !== 'file' && view.kind !== 'diff') return
+        const owner = view.taskId ?? taskId
+        // A chat's Files may list another checkout than this tab's.
+        setSavedPanelTarget(hostId, taskId, view.taskId ?? null)
+        showInExplorer(ws.setSidebar, {
+          hostId,
+          workspace: ws.workspaceOf(owner),
+          repoId: view.repoId,
+          path: view.path,
+          isFile: true,
+        })
       },
     },
   ])

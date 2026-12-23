@@ -1,10 +1,10 @@
 import { useEffect, useSyncExternalStore } from 'react'
 
 /**
- * A folder to show in the Explorer: one of a thread's checkouts (or, as `HOST_FILES_REPO`, anywhere on the host's
+ * A folder (or, with `isFile`, a file) to show in the Explorer: one of a thread's checkouts (or, as `HOST_FILES_REPO`, anywhere on the host's
  * disk), in the files of one host's thread or project.
  */
-export type ExplorerTarget = { hostId: string; workspace: string; repoId: string; path: string }
+export type ExplorerTarget = { hostId: string; workspace: string; repoId: string; path: string; isFile?: boolean }
 type Request = ExplorerTarget & { id: number }
 
 let latest: Request | null = null
@@ -40,11 +40,16 @@ export function useExplorerTarget(hostId: string, workspace: string) {
 }
 
 /** Calls `reveal` once for each request aimed at this tree, including one made just before the tree mounted. */
-export function useExplorerReveal(hostId: string, workspace: string, repoId: string, reveal: (path: string) => void) {
+export function useExplorerReveal(
+  hostId: string,
+  workspace: string,
+  repoId: string,
+  reveal: (path: string, isFile?: boolean) => void,
+) {
   const target = useExplorerTarget(hostId, workspace)
   useEffect(() => {
     if (!target || target.repoId !== repoId || target.id === handled) return
     handled = target.id
-    reveal(target.path)
+    reveal(target.path, target.isFile)
   }, [target, repoId, reveal])
 }

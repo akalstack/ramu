@@ -196,6 +196,7 @@ import {
   trackSend,
   type SendResult,
 } from './agent/lib/unsentSubmissions'
+import { useHostSelection } from '../workspace/HostSelection'
 
 /** Device preference: whether a thread's goal strip shows its details. The key is the one the inspector used. */
 
@@ -232,6 +233,7 @@ export const AgentView = memo(function AgentView({
 }) {
   useLanguage()
   const host = useHost()
+  const { select } = useHostSelection()
   // Every call of this chat goes to its own host.
   const { invoke } = host
   const viewOnly = useViewOnly()
@@ -783,7 +785,10 @@ export const AgentView = memo(function AgentView({
       await ws.refresh()
       notify.add({
         title: translate('Thread started'),
-        actionProps: { children: translate('Open thread'), onClick: () => ws.openTask(started.taskId) },
+        actionProps: {
+          children: translate('Open thread'),
+          onClick: () => select(host.id, { kind: 'task', taskId: started.taskId }),
+        },
       })
     } catch (error) {
       setStartThreadError(errorText(error))

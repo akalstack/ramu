@@ -110,7 +110,7 @@ export function RepoTree({
     setPicked(selectedPath ? [selectedPath] : [])
     anchor.current = selectedPath
   }, [selectedPath])
-  const { open, setOpen, children, load, toggle, reloadAll, revealFolder } = useRepoListing(
+  const { open, setOpen, children, load, toggle, reloadAll, revealPath } = useRepoListing(
     taskId,
     binding,
     selectedPath,
@@ -122,8 +122,8 @@ export function RepoTree({
   useEffect(() => {
     if (closed) setOpen((current) => new Set([...current, '']))
   }, [closed, setOpen])
-  useExplorerReveal(host.id, ws.workspaceOf(taskId), binding.repoId, (path) => {
-    revealFolder(path)
+  useExplorerReveal(host.id, ws.workspaceOf(taskId), binding.repoId, (path, isFile) => {
+    revealPath(path, isFile)
     if (!path) return
     setShowFolderSelection(true)
     setPicked([path])
@@ -204,6 +204,7 @@ export function RepoTree({
     return files.length ? { kind: 'system', paths: files } : null
   }
   const paste = async (dir: string) => {
+    if (readOnly) return
     const source = pasteSource(await readSystemFiles())
     if (!source) return
     const moved = await placeInto(dir, source)
@@ -366,7 +367,7 @@ export function RepoTree({
     }
   }
   const acceptsDrop = (event: DragEvent) =>
-    !busy && (!!explorerClipboard.dragging || event.dataTransfer.types.includes('Files'))
+    !busy && !readOnly && (!!explorerClipboard.dragging || event.dataTransfer.types.includes('Files'))
   const dragOver = (event: DragEvent, dir: string) => {
     if (!acceptsDrop(event)) return
     event.preventDefault()
@@ -438,7 +439,7 @@ export function RepoTree({
       setClip(picked, false)
     } else if (mod && key === 'x' && picked.length) {
       event.preventDefault()
-      setClip(picked, true)
+      setClip(picked, !readOnly)
     } else if (mod && key === 'v') {
       event.preventDefault()
       const entry = pickedEntries[0]

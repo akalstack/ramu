@@ -12,6 +12,7 @@ import { showToast } from '../runtime/toast'
 import { font, space } from '../theme'
 import { Button, IconButton, Notice, Sheet, T, tap } from './ui'
 import { afterDismissals } from '../runtime/presentation'
+import { hostSettingsLink } from '../runtime/hostSettingsLink'
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -35,7 +36,8 @@ export function PublishSheet({
 }) {
   const say = useSay()
   const router = useRouter()
-  const { invoke } = useStore()
+  const store = useStore()
+  const { invoke } = store
   const [ready, setReady] = useState<boolean | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -106,7 +108,7 @@ export function PublishSheet({
               kind="secondary"
               onPress={() => {
                 onClose()
-                afterDismissals(() => router.push({ pathname: '/settings/[section]', params: { section: 'git' } }))
+                afterDismissals(() => router.push(hostSettingsLink(store, computerId, 'git')))
               }}
             />
           </View>

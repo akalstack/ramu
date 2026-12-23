@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { View } from 'react-native'
+import { Alert, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import type { ArtifactInfo } from '@ramu/shared/artifacts'
 import { artifactMenu, type ArtifactAction } from '@ramu/shared/artifactMenu'
@@ -169,6 +169,9 @@ export function ArtifactMenu({
       case 'edit-text':
         return later(() => on[action]?.())
       case 'versions':
+        // An unread list would open as an artifact with no versions.
+        if (!store.isOnline(computerId))
+          return Alert.alert(say('This host is offline. Reconnect before taking this action.'))
         return on.versions?.()
       case 'publish':
       case 'project':

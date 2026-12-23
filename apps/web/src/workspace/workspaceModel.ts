@@ -52,15 +52,15 @@ export function viewKey(v: ViewInput | ViewDescriptor): string {
     case 'file':
       return v.taskId ? `file:${v.taskId}:${v.repoId}:${v.path}` : `file:${v.repoId}:${v.path}`
     case 'diff':
-      return `diff:${v.repoId}:${v.path}:${v.oid ?? v.staged}${v.stash ? ':stash' : ''}`
+      return `diff:${v.taskId ? `${v.taskId}:` : ''}${v.repoId}:${v.path}:${v.oid ?? v.staged}${v.stash ? ':stash' : ''}`
     case 'git':
-      return `git:${v.repoId}:${v.oid ?? 'upstream'}`
+      return `git:${v.taskId ? `${v.taskId}:` : ''}${v.repoId}:${v.oid ?? 'upstream'}`
     case 'review':
       return `review:${v.taskId}`
     case 'checkout':
       return `checkout:${v.taskId}`
     case 'conflict':
-      return `conflict:${v.repoId}:${v.path}`
+      return `conflict:${v.taskId ? `${v.taskId}:` : ''}${v.repoId}:${v.path}`
     case 'pull-request':
       return v.taskId ? `pull-request:${v.taskId}:${v.repoId}:${v.url}` : `pull-request:${v.repoId}:${v.url}`
     case 'artifact':

@@ -334,13 +334,13 @@ export function ChatReferences({ chat, children }: { chat: Chat; children: React
         void store.invoke(computerId, 'skills.list', taskId).then(
           (skills) => {
             const skill = skills.find((entry) => entry.name === name.replace(/^[$/]/, ''))
-            if (!skill) return
+            if (!skill) return showError(say('This skill is no longer on the host.'), { again: true })
             Alert.alert(skill.name, [skill.description, skill.path].filter(Boolean).join('\n\n'), [
               { text: say('Open'), onPress: () => void files.openLink(skill.path) },
               { text: say('Close'), style: 'cancel' },
             ])
           },
-          () => {},
+          (error) => showError(error, { again: true }),
         )
       },
     }
@@ -551,14 +551,16 @@ export function MessageActions({
   const openRef = useRef<() => void>(() => {})
   const canAsk = !!menu && !menu.readOnly
   // The same menu while what it offers is, so a message's native text is not given new menu items on every render.
+  const inChat = menu?.inChat
   const selection = useMemo(
     () => ({
+      inChat,
       quote: (picked: string) => latestMenu.current?.quote(picked),
       quoteNew: (picked: string) => latestMenu.current?.quoteNew(picked),
       aside: canAsk ? (picked: string) => latestMenu.current?.aside(picked, from) : undefined,
       more: () => openRef.current(),
     }),
-    [canAsk, from],
+    [canAsk, from, inChat],
   )
   const open = () => {
     if (!text.trim()) return
@@ -2641,6 +2643,7 @@ function useQuestionAnswer(item: QuestionItem, chatId: string) {
   const answered = (q: AgentQuestion) => (picked[key(q)]?.length ?? 0) > 0 || Boolean(other[key(q)]?.trim())
   const value = (q: AgentQuestion) => [...(picked[key(q)] ?? []), other[key(q)]?.trim()].filter(Boolean).join(', ')
   return {
+    computerId: chat?.computerId ?? store.selected,
     picked,
     other,
     started: item.questions.some(answered),
@@ -2892,7 +2895,7 @@ function QuestionForm({
                 <Markdown text={q.detail} density="compact" />
               </ScrollView>
             ) : null}
-            {q.open ? <ActionPlaceButton place={q.open} onLeave={onLeave} /> : null}
+            {q.open ? <ActionPlaceButton place={q.open} computerId={state.computerId} onLeave={onLeave} /> : null}
             <QuestionOptions q={q} picked={state.picked[key] ?? []} onPick={(label) => state.pick(q, label)} />
             <TextField
               placeholder={say(q.options.length ? 'Other answer…' : 'Your answer…')}

@@ -254,6 +254,9 @@ export function BrowseSection({
       () => setOpenId(plugin.id),
       () => setRemoving(removalOf(plugin)),
     )
+  /** Opening a plugin the host refuses to install would show nothing, so it is not offered. */
+  const opens = (item: BrowseItem) =>
+    item.kind !== 'plugin' || !item.refusal || installed.some((entry) => entry.name === item.name)
   const catalogueMenu = (item: BrowseItem) => {
     if (item.kind !== 'plugin') return undefined
     const have = installed.find((entry) => entry.name === item.name)
@@ -261,11 +264,7 @@ export function BrowseSection({
     const behind = claudeBehind(item.name)
     const removal = behind && claudeCodePluginRemoval(behind, null)
     return removal
-      ? pluginRowMenu(
-          item.name,
-          () => openItem(item),
-          () => setRemoving(removal),
-        )
+      ? pluginRowMenu(item.name, opens(item) ? () => openItem(item) : undefined, () => setRemoving(removal))
       : undefined
   }
   const removed = (done: PluginRemoval) => {
@@ -463,7 +462,7 @@ export function BrowseSection({
                       {item.trust && <TrustBadge trust={item.trust} />}
                     </span>
                   }
-                  onOpen={() => openItem(item)}
+                  onOpen={opens(item) ? () => openItem(item) : undefined}
                   menu={catalogueMenu(item)}
                   onAhead={
                     item.kind === 'plugin' && !item.installed && !item.refusal

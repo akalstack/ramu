@@ -78,6 +78,7 @@ import { routineAgent } from '@ramu/shared/chat/threadProviders'
 import { ProviderIcon } from '../models/ProviderIcon'
 import { useModelSets } from '../models/ModelSets'
 import { useHostRuntime, useWorkspace, useWorkspacesOf } from '../workspace/workspace'
+import { HostContent } from '../workspace/HostContent'
 import { HostProvider, useHost } from '../workspace/HostProvider'
 import { useComputers } from '../workspace/computers'
 import { invokerFor } from '../ipc'
@@ -431,7 +432,7 @@ export function RoutinesPage({
                   />
                 </HostProvider>
               ) : shownRoutine && shown && shownData ? (
-                <HostProvider hostId={shown.host}>
+                <RoutineOnHost host={shown.host}>
                   <RoutineDetail
                     key={`${shown.host}:${shownRoutine.id}`}
                     routine={shownRoutine}
@@ -452,7 +453,7 @@ export function RoutinesPage({
                         })
                     }}
                   />
-                </HostProvider>
+                </RoutineOnHost>
               ) : null}
             </div>
           ) : null
@@ -571,6 +572,18 @@ const weekdayName = (day: number) => Info.weekdays('short', { locale: formatLoca
 
 /** Upcoming runs the detail shows as chips. */
 const UPCOMING = 3
+
+/**
+ * A routine read on its own host, so its project and threads are found there; one that is away has no store to read, and
+ * shows what the list already holds.
+ */
+function RoutineOnHost({ host, children }: { host: string; children: ReactNode }) {
+  return (
+    <HostContent host={host} fallback={<HostProvider hostId={host}>{children}</HostProvider>}>
+      {children}
+    </HostContent>
+  )
+}
 
 /**
  * The chosen routine beside the list: where and how it runs, its actions (Run now first), any note about it, its

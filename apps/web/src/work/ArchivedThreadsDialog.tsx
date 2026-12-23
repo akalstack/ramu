@@ -20,6 +20,7 @@ import { TOAST_MS } from '../chat/notificationCenter'
 import { useComputers } from '../workspace/computers'
 import { useHostSelection } from '../workspace/HostSelection'
 import { useWorkspace } from '../workspace/workspace'
+import { useHost } from '../workspace/HostProvider'
 import { openThread } from '../navigation/openThread'
 import { ramuHosts } from '../navigation/hostGroups'
 import { threadProjectName } from '../sidebar/projects/threadLists'
@@ -45,6 +46,7 @@ const pendingDeletes = new Map<string, ReturnType<typeof setTimeout>>()
 export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
   useLanguage()
   const ws = useWorkspace()
+  const { id: shownHost } = useHost()
   const { select } = useHostSelection()
   const computers = useComputers()?.computers ?? []
   const own = ownHostId()
@@ -111,7 +113,7 @@ export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
 
   const open = ({ host, task }: ArchivedRow) => {
     onClose()
-    if (host === own) openThread(ws, task.id)
+    if (host === shownHost) openThread(ws, task.id)
     else select(host, { kind: 'task', taskId: task.id })
   }
 

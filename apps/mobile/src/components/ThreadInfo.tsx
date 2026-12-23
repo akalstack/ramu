@@ -149,8 +149,8 @@ export function ThreadInfoSheet({
     // Answer and Reply: the sheet closes onto the thread, where the question or the message box waits; a message
     // resumes a blocked goal.
   }
-  const row = (icon: Icon, value: string, label: string, onPress?: () => void, trailing?: ReactNode) => (
-    <SheetOption key={label} icon={icon} title={value} help={label} onPress={onPress} trailing={trailing} />
+  const row = (icon: Icon, value: string, label: string, onPress?: () => void, trailing?: ReactNode, key = label) => (
+    <SheetOption key={key} icon={icon} title={value} help={label} onPress={onPress} trailing={trailing} />
   )
   const started = (
     <StartedThreadsGroup
@@ -244,6 +244,8 @@ export function ThreadInfoSheet({
               follower.title ?? say('another thread'),
               say('Reports to'),
               onThread ? then(() => onThread(follower.taskId)) : undefined,
+              undefined,
+              `reports:${follower.taskId}`,
             ),
           )}
           {row(CalendarClock, when(chat.createdAt), say('Created'))}

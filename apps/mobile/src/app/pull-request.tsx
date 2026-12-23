@@ -9,10 +9,11 @@ import PullRequestScreen from './chat/[id]/pull-request'
  */
 export default function PullRequestRoute() {
   const router = useRouter()
-  const { url } = useLocalSearchParams<{ url: string }>()
+  const { url, computer } = useLocalSearchParams<{ url: string; computer?: string }>()
   return (
     <ListSplit pane={() => <PullRequestList pane={{ openUrl: url, open: (target) => router.setParams(target) }} />}>
-      <PullRequestScreen key={url} />
+      {/* Another host's copy of it has its own thread and repository, so nothing read from the last one may stay. */}
+      <PullRequestScreen key={`${computer}:${url}`} />
     </ListSplit>
   )
 }
