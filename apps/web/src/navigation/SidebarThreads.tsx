@@ -209,7 +209,8 @@ export function SidebarThreads({ onNewThread, onNewChat }: { onNewThread: () => 
           label={chatsOn ? t('Filter chats and threads') : t('Filter threads')}
           size="sm"
           className="min-w-0 flex-1"
-          inputClassName={LIST_FILTER_INPUT}
+          // As tall and round as the rows around it.
+          inputClassName={cn(LIST_FILTER_INPUT, 'h-(--row-nav)! min-h-(--row-nav)! rounded-(--radius-row)!')}
         />
         <Menu
           standard
@@ -220,7 +221,7 @@ export function SidebarThreads({ onNewThread, onNewChat }: { onNewThread: () => 
           }
           align="end"
           items={items}
-          className={cn(ICON_BUTTON_CLASS, 'size-7', filtered && 'text-primary')}
+          className={cn(ICON_BUTTON_CLASS, 'size-(--row-nav) rounded-(--radius-row)', filtered && 'text-primary')}
           icon={<ListFilter size={15} />}
         />
       </div>

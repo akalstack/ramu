@@ -233,7 +233,8 @@ function ThreadSelectionBar({ actions }: { actions: BulkThreadActions }) {
         <div
           role="toolbar"
           aria-label={t('Selected threads')}
-          className="sticky top-0 z-10 mb-1 flex items-center gap-0.5 rounded-(--radius-s) bg-accent p-[2px_4px_2px_8px] text-control"
+          // The accent is see-through, so it lies over the sidebar's own color to hide the rows passing under the bar.
+          className="sticky top-0 z-10 mb-1 flex items-center gap-0.5 rounded-(--radius-row) bg-(--sidebar) bg-linear-to-r from-accent to-accent p-[2px_4px_2px_8px] text-control"
         >
           <span className="min-w-0 flex-1 truncate tabular-nums" role="status">
             {t('{0} selected', { 0: tasks.length })}

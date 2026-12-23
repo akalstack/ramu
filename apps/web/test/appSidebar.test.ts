@@ -167,12 +167,12 @@ it('has Back and Forward in the window bar, and New and Search there while the s
   expect(hidden).toContain('aria-label="Search (mod+k)"')
 })
 
-it('pins only New: the places scroll with the threads, under a hairline that starts hidden', () => {
+it('pins only New: the places scroll with the threads, under a fade that starts hidden', () => {
   const html = render()
   const scroll = html.indexOf('overlay-scroll-area')
   expect(html.indexOf('sidebar-new-thread')).toBeLessThan(scroll)
   expect(html.indexOf('data-place="needs-you"')).toBeGreaterThan(scroll)
   expect(html.indexOf('data-footer')).toBeGreaterThan(scroll)
-  expect(html).toContain('sidebar-scroll-divider')
+  expect(html).toContain('sidebar-scroll-fade')
   expect(html).not.toContain('data-scrolled')
 })
