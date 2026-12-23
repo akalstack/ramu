@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { LegendListRef } from '@legendapp/list/react-native'
 import { Alert, Platform, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useSharedValue } from 'react-native-reanimated'
@@ -28,6 +29,7 @@ import { foldTurns } from '../../../runtime/turns'
 import { canWriteHost, VIEW_ONLY_WRITE_NOTICE } from '../../../runtime/viewerAccess'
 import { Header, HeaderButton, PageKeyboardLegendList, Screen } from '../../../components/Screen'
 import { ComposerDock, KeyboardLift, useKeyboardHeight } from '../../../components/Keyboard'
+import { FOLLOW_END_THRESHOLD, useSendScroll } from '../../../components/sendScroll'
 import { BottomFade, Glass } from '../../../components/Glass'
 import { Composer } from '../../../components/Composer'
 import { RowsConversation } from '../../../components/openRows'
@@ -72,6 +74,10 @@ export default function AgentScreen() {
   const keyboard = useKeyboardHeight()
   const say = (text: string, values?: Record<string, string | number>) => translate(store.language, text, values)
   const task = chat && agent ? helperOf(chat, agent) : undefined
+  // Sending goes to the end and follows from there, as in the thread (see `useSendScroll`).
+  const list = useRef<LegendListRef>(null)
+  const sentRows = useRef(0)
+  const sendScroll = useSendScroll(list, keyboard.height > 0, sentRows)
   const [composerHeight, setComposerHeight] = useState(96)
   const endInset = useSharedValue(96 + space.s)
   const ios = Platform.OS === 'ios'
@@ -126,6 +132,7 @@ export default function AgentScreen() {
         ) : null}
       </Screen>
     )
+  sentRows.current = rows.filter((row) => row.kind === 'user').length
   const online = store.isOnline(chat.computerId)
   const host = store.computers.find((entry) => entry.id === chat.computerId)
   const viewOnly = host?.access === 'viewer'
@@ -179,6 +186,7 @@ export default function AgentScreen() {
     const words = text.trim()
     if (!writable() || !words || !chat.sessionId) return false
     const message = pendingTaskMessage(conversation, pending, task.agentId, words, Date.now())
+    sendScroll.toEnd()
     setPending((current) => [...current, message])
     try {
       await latestStore.current.invoke(chat.computerId, 'agent.messageTask', chat.sessionId, task.agentId, words)
@@ -208,6 +216,8 @@ export default function AgentScreen() {
       <View style={{ flex: 1 }}>
         <RowsConversation.Provider value={`${chat.id}:agent:${agent}`}>
           <PageKeyboardLegendList
+            ref={list}
+            freeze={sendScroll.freeze}
             data={rows}
             keyExtractor={(item) => item.id}
             extraData={liveRow}
@@ -225,8 +235,11 @@ export default function AgentScreen() {
             estimatedItemSize={160}
             initialScrollAtEnd
             alignItemsAtEnd
-            maintainScrollAtEnd={{ animated: false, on: { dataChange: true, itemLayout: true, layout: true } }}
-            maintainScrollAtEndThreshold={0}
+            maintainScrollAtEnd={{
+              animated: false,
+              on: { dataChange: true, itemLayout: true, footerLayout: true, layout: true },
+            }}
+            maintainScrollAtEndThreshold={FOLLOW_END_THRESHOLD}
             ItemSeparatorComponent={RowSeparator}
             keyboardDismissMode="on-drag"
             keyboardShouldPersistTaps="handled"
