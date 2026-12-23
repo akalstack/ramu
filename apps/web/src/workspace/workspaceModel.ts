@@ -1,14 +1,7 @@
 // Pure workspace rules shared by every host's store: contexts, view identity and order, and how a chat's own views
 // combine with its workspace's shared ones. No React and no bridge, so the store's logic can be tested.
 import { AUTO_PROJECT, NO_PROJECT, isGlobalPage } from '@ramu/shared/types'
-import type {
-  GitStatus,
-  RepositoryBinding,
-  Task,
-  TaskUiState,
-  ViewDescriptor,
-  WorkspaceUiState,
-} from '@ramu/shared/types'
+import type { RepositoryBinding, Task, TaskUiState, ViewDescriptor, WorkspaceUiState } from '@ramu/shared/types'
 import { fuzzy } from '@ramu/shared/fuzzy'
 import { matchesWords } from '@ramu/shared/search/matchWords'
 import { rankTop } from '../palette/sources'
@@ -241,31 +234,46 @@ export function panelTabs(state: TaskUiState): ViewDescriptor[] {
 }
 
 /**
- * Which tree sits beside a tab: Explorer's beside a file, Source control's changed files beside a change, none beside a
- * terminal, browser or screen, nor beside the Files and Changes tabs, which lay out their own.
+ * Which file column sits beside a tab: the thread's own beside Files, a file and its changes; that thread's beside
+ * another thread's changes; none beside a terminal, browser or screen.
  */
-export function treeFor(view: ViewDescriptor | null): Exclude<WorkspaceTool, 'search'> | null {
+export function columnFor(view: ViewDescriptor | null | undefined): 'own' | 'other' | null {
   if (!view) return null
-  if (isChangesView(view)) return 'scm'
-  return view.kind === 'file' ? 'explorer' : null
+  if (view.kind === 'review' || view.kind === 'checkout') return 'other'
+  return view.kind === 'explorer' || view.kind === 'scm' || view.kind === 'file' || isChangesView(view) ? 'own' : null
 }
 
-/** Shows the first uncommitted file's diff as a preview tab. */
-export function openUncommitted(
-  ws: { openView(taskId: string, view: ViewInput): void },
-  taskId: string,
-  statuses: { repoId: string; status: Pick<GitStatus, 'entries'> }[],
-) {
-  const first = statuses.find(({ status }) => status.entries.length)
-  const entry = first?.status.entries[0]
-  if (first && entry)
-    ws.openView(taskId, {
-      kind: 'diff',
-      repoId: first.repoId,
-      path: entry.path,
-      staged: !entry.unstaged,
-      preview: true,
-    })
+/**
+ * The tabs once `shown` is among them. A tab already open stays where it is. A file picked from the file column takes
+ * the place of the Files tab it was picked in, else of the last file only looked at, so browsing adds no tabs. A file
+ * with unsaved edits or one that was kept is never replaced. `standIns` are tabs an older version opened for what
+ * `shown` is now.
+ */
+export function placeView(
+  state: TaskUiState,
+  shown: ViewDescriptor,
+  {
+    browsing = false,
+    standIns = [],
+    dirty = {},
+  }: { browsing?: boolean; standIns?: readonly string[]; dirty?: Readonly<Record<string, boolean>> } = {},
+): ViewDescriptor[] {
+  const old = new Set(standIns)
+  if (state.views.some((view) => view.id === shown.id))
+    return state.views.flatMap((view) => (view.id === shown.id ? [shown] : old.has(view.id) ? [] : [view]))
+  const spare = new Set(
+    isPreviewable(shown) && shown.preview
+      ? state.views.filter((view) => isPreviewable(view) && view.preview && !dirty[view.id]).map((view) => view.id)
+      : [],
+  )
+  const files = browsing ? state.views.find((view) => view.kind === 'explorer')?.id : undefined
+  const active = state.activeViewId ?? ''
+  const slot =
+    standIns[0] ?? (files === active ? files : undefined) ?? (spare.has(active) ? active : [...spare][0]) ?? files
+  if (!slot) return [...state.views, shown]
+  return state.views.flatMap((view) =>
+    view.id === slot ? [shown] : spare.has(view.id) || old.has(view.id) ? [] : [view],
+  )
 }
 
 export const EMPTY_TASK_UI: TaskUiState = { views: [], activeViewId: null }
@@ -368,7 +376,7 @@ export type PanelPlace = (typeof PANEL_PLACES)[number]
 export function openPlaceViews(views: readonly ViewDescriptor[], sessionId?: string): ReadonlySet<PanelPlace> {
   const open = new Set<PanelPlace>()
   for (const view of views) {
-    if (view.kind === 'scm' || isChangesView(view)) open.add('changes')
+    if (view.kind === 'scm') open.add('changes')
     else if (view.kind === 'explorer') open.add('files')
     else if (view.kind === 'terminal') open.add('terminal')
     else if (view.kind === 'browser') open.add('browser')
@@ -472,6 +480,9 @@ export function withToolView(state: TaskUiState | undefined, tool: WorkspaceTool
   const kind = tool === 'scm' ? 'scm' : 'explorer'
   const existing = current.views.find((view) => view.kind === kind)
   if (existing) return current
+  // The files are already beside the tab that was shown.
+  if (kind === 'explorer' && columnFor(current.views.find((view) => view.id === current.activeViewId)) === 'own')
+    return current
   const idle = !current.views.some((view) => view.id === current.activeViewId && view.kind !== 'agent')
   return {
     ...current,

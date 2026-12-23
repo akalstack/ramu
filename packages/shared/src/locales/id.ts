@@ -1956,8 +1956,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Next {0}': 'Berikutnya {0}',
   'Previous thread': 'Thread sebelumnya',
   'Open thread': 'Buka thread',
-  'Hide file tree': 'Sembunyikan pohon file',
-  'Show file tree': 'Tampilkan pohon file',
   '1 file': '1 file',
   '{0} files': '{0} file',
   'Split needs a wider pane': 'Mode bagi butuh panel yang lebih lebar',
@@ -12401,8 +12399,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Search projects or worktrees…': 'Cari proyek atau worktree…',
   'Started in {0}': 'Dimulai di {0}',
   'This chat': 'Chat ini',
-  'This chat has no repository. Pick a project or worktree above.':
-    'Chat ini tidak punya repositori. Pilih proyek atau worktree di atas.',
+  'This chat has no repository. Pick a project or worktree above the file list.':
+    'Chat ini tidak punya repositori. Pilih proyek atau worktree di atas daftar file.',
   '{0} is running — changes are read-only here.': '{0} sedang berjalan — perubahan hanya baca di sini.',
   'More ways to start': 'Cara lain untuk memulai',
   'Start another thread': 'Mulai thread lain',

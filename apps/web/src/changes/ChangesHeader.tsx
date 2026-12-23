@@ -4,7 +4,6 @@ import {
   ChevronDown,
   ChevronsDownUp,
   Columns2,
-  FolderTree,
   GitBranch,
   MoreHorizontal,
   RefreshCw,
@@ -15,8 +14,7 @@ import {
 import { formatLocale, t, useLanguage } from '../i18n'
 import { Menu, type MenuEntry } from '../Menu'
 import { useDiffLayout, useDiffOptions } from '../git/diffLayout'
-
-export type ChangesScope = 'uncommitted' | 'branch' | 'turn' | 'commits'
+import type { ChangesScope } from './changesChoice'
 
 export interface ScopeChoice {
   id: ChangesScope
@@ -42,7 +40,7 @@ function Counts({ value }: { value?: { added: number; removed: number } | null }
   )
 }
 
-/** The bar over the Changes tab: which changes, against what, how they read, and what Git can do with them. */
+/** The bar over the diff in the Changes tab: which changes, against what, how they read, and what Git can do with them. */
 export function ChangesHeader({
   repoPicker,
   contextLabel,
@@ -55,15 +53,13 @@ export function ChangesHeader({
   onBase,
   more,
   git,
-  filesShown,
-  onToggleFiles,
   onSearch,
   onRefresh,
   inlineOnly,
   compact = false,
 }: {
   repoPicker?: ReactNode
-  /** Project and branch shown beside the Git menu when inspecting another checkout from a chat. */
+  /** The branch shown beside the Git menu when inspecting another checkout from a chat, with its project while no picker says it. */
   contextLabel?: string
   scope: ChangesScope
   scopes: ScopeChoice[]
@@ -76,8 +72,6 @@ export function ChangesHeader({
   /** Entries of the "…" menu. */
   more: MenuEntry[]
   git: MenuEntry[]
-  filesShown: boolean
-  onToggleFiles: () => void
   onSearch: () => void
   onRefresh: () => void
   /** The diff has no room for two columns. */
@@ -253,12 +247,6 @@ export function ChangesHeader({
         }
         items={git}
       />
-      {toggle(
-        filesShown ? t('Hide file list') : t('Show file list'),
-        filesShown,
-        <FolderTree size={14} />,
-        onToggleFiles,
-      )}
     </div>
   )
 }
