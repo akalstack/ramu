@@ -7,12 +7,13 @@ import { t, useLanguage } from '../i18n'
 import { copyText } from '../ipc'
 import { useHost } from './HostProvider'
 import { useSourceGroups } from './useSourceCalls'
+import { setFoldChoice, useFoldChoices } from '../lib/folds'
 
 /** The Sources tab: what the thread's agents called, by connector, each tool's calls opening to what they returned. */
 export function SourcesTab({ taskId }: { taskId: string }) {
   useLanguage()
   const groups = useSourceGroups(taskId)
-  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set())
+  const choice = useFoldChoices()
   return (
     <section aria-label={t('Sources')} className="flex flex-1 min-h-0 min-w-0 flex-col">
       <OverlayScrollArea className="min-h-0 flex-1" contentClassName="px-3 py-3">
@@ -33,14 +34,8 @@ export function SourcesTab({ taskId }: { taskId: string }) {
                 key={group.key}
                 taskId={taskId}
                 group={group}
-                open={!closed.has(group.key)}
-                onToggle={() =>
-                  setClosed((current) => {
-                    const next = new Set(current)
-                    if (!next.delete(group.key)) next.add(group.key)
-                    return next
-                  })
-                }
+                open={choice(`source:${group.key}`) ?? true}
+                onToggle={() => setFoldChoice(`source:${group.key}`, choice(`source:${group.key}`) === false)}
               />
             ))}
           </div>

@@ -18,6 +18,7 @@ import { ICON_BUTTON_CLASS, REPO_TREE_CLASS, TREE_CHILDREN_CLASS, TREE_ROOT_CLAS
 import { isWithin, parentOf } from './paths'
 import { TreeCaret } from './TreeCaret'
 import { TreeRow, type TreeRowHandlers } from './TreeRow'
+import { useKeptState } from '../../lib/folds'
 import { useExplorerReveal } from './explorerReveal'
 
 const absolute = (path: string) => `/${path}`
@@ -52,8 +53,14 @@ export function HostFolderTree({
   useLanguage()
   const ws = useWorkspace()
   const host = useHost()
-  const [root, setRoot] = useState(() => parentOf(filePath ?? folder ?? ''))
-  const [open, setOpen] = useState<Set<string>>(() => new Set([parentOf(filePath ?? folder ?? '')]))
+  // The tree is drawn again for each tab; its place, its folders and the file they last opened for are kept.
+  const treeKey = `${host.id}:${taskId}`
+  const [root, setRoot] = useKeptState(`host-tree-root:${treeKey}`, () => parentOf(filePath ?? folder ?? ''))
+  const [open, setOpen] = useKeptState<Set<string>>(
+    `host-tree:${treeKey}`,
+    () => new Set([parentOf(filePath ?? folder ?? '')]),
+  )
+  const [opened, setOpened] = useKeptState<string | null>(`host-tree-file:${treeKey}`, null)
   const [target, setTarget] = useState<DirEntry | null>(null)
   const [picked, setPicked] = useState<string | null>(null)
   const selectedRow = useRef<HTMLButtonElement>(null)
@@ -61,12 +68,15 @@ export function HostFolderTree({
   const scrollToPicked = useRef(false)
 
   // Another outside file moves the tree to its folder, unless the folder in view already holds it.
+  // Once for each file: a folder closed after that stays closed.
   useEffect(() => {
+    if (filePath === opened) return
+    setOpened(filePath)
     if (filePath === null) return
     const dir = parentOf(filePath)
     setRoot((current) => (current === '' || isWithin(dir, current) ? current : dir))
     setOpen((current) => withParents(current, dir))
-  }, [filePath])
+  }, [filePath, opened, setOpened, setRoot, setOpen])
   // A folder shown in Files opens here, selected, with the folder above it as the root unless the view holds it.
   useExplorerReveal(host.id, ws.workspaceOf(taskId), HOST_FILES_REPO, (path) => {
     setRoot((current) => (current === '' || (path !== current && isWithin(path, current)) ? current : parentOf(path)))

@@ -213,6 +213,7 @@ export function ChangeReviewTab({
     const file = files.find((each) => each.id === fileId)
     if (!file) return
     markViewed(changeViewedKey(file), viewed)
+    window.dispatchEvent(new CustomEvent('ramu:review-ticked', { detail: { fileId, viewed } }))
     const next = viewed ? nextUnviewed(files, viewedFiles, fileId) : null
     if (!next) return
     // Focus stays with the review, not on the file just left, so the next shortcut acts on the file now in view.

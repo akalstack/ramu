@@ -31,6 +31,7 @@ import { ipcQueryKeyOn } from '../dataQueries'
 import { useHost } from '../workspace/HostProvider'
 import { invoke as openOnThisComputer } from '../ipc'
 import { queryInvokerFor } from './hostQuery'
+import { useKeptState } from '../lib/folds'
 
 function EventIcon({ event }: { event: PullRequestTimelineEvent }) {
   const props = { size: 13, className: 'mt-0.5 flex-none', 'aria-hidden': true }
@@ -151,7 +152,7 @@ function CommitsRow({ entry }: { entry: Extract<Entry, { kind: 'commits' }> }) {
 export function PullRequestTimeline({ taskId, repoId, url }: { taskId: string; repoId: string; url: string }) {
   const host = useHost()
   const call = queryInvokerFor(host.id)
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useKeptState(`pull-request-timeline:${url}`, false)
   const timeline = useQuery({
     queryKey: ipcQueryKeyOn(host.id, 'forge.pullRequestTimeline', taskId, repoId, url),
     queryFn: () => call('forge.pullRequestTimeline', taskId, repoId, url),
@@ -180,9 +181,9 @@ export function PullRequestTimeline({ taskId, repoId, url }: { taskId: string; r
           .slice(hidden)
           .map((entry, index) =>
             entry.kind === 'commits' ? (
-              <CommitsRow key={`commits:${entry.events[0]!.at}:${index}`} entry={entry} />
+              <CommitsRow key={`commits:${hidden + index}`} entry={entry} />
             ) : (
-              <EventRow key={`${entry.event.kind}:${entry.event.at}:${index}`} event={entry.event} />
+              <EventRow key={`${entry.event.kind}:${entry.event.at}:${hidden + index}`} event={entry.event} />
             ),
           )}
       </ol>

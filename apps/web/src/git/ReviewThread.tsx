@@ -12,6 +12,7 @@ import { t, useLanguage } from '../i18n'
 import { CommentAvatar } from './CommentAvatar'
 import { PullRequestMarkdown } from './PullRequestMarkdown'
 import { ThreadReply } from './ThreadReply'
+import { useKeptState } from '../lib/folds'
 
 /** Marks the person's own comments, and the ones Ramu posted as them, so whose words are whose reads at a glance. */
 export function CommentSourceTag({ comment }: { comment: Pick<PullRequestComment, 'source'> }) {
@@ -90,7 +91,7 @@ export function ReviewThread({
   drafted?: boolean
 }) {
   useLanguage()
-  const [open, setOpen] = useState(!thread.resolved)
+  const [open, setOpen] = useKeptState(`review-thread:${thread.id}`, !thread.resolved)
   const [changing, setChanging] = useState(false)
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(null)
   const [first, ...replies] = thread.comments

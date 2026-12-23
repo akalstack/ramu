@@ -209,7 +209,7 @@ export function FileTree({
                     {
                       id: 'changed',
                       size: 30,
-                      folded: tab === 'files' || clean,
+                      folded: tab === 'files',
                       fit: clean ? NO_CHANGES_PX : undefined,
                       node: <SectionFrame label={t('Changed files')}>{changed}</SectionFrame>,
                     },

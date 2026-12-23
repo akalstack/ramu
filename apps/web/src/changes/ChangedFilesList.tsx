@@ -16,6 +16,7 @@ import { CHANGE_ROW, ICON_BUTTON } from '../sidebar/scm/classes'
 import { ChangeGroupHeader } from '../sidebar/scm/parts'
 import { useWorkspace } from '../workspace/workspace'
 import { changeRows, pathsOf, selectRows, type ChangeRow } from './changeRows'
+import { setFoldChoice, useFoldChoices } from '../lib/folds'
 
 type Item = { key: string; row: ChangeRow } | { key: string; header: 'staged' | 'unstaged'; count: number }
 
@@ -183,20 +184,22 @@ export function ChangedFilesList({
     anchor.current = row.key
     setMenuRows([row])
   }
-  const [folded, setFolded] = useState({ staged: false, unstaged: false })
+  const choice = useFoldChoices()
+  const folded = { staged: choice('changes:staged') === false, unstaged: choice('changes:unstaged') === false }
   const staged = rows.filter((row) => row.staged)
   const unstaged = rows.filter((row) => !row.staged)
   const shownRows = (group: ChangeRow[], name: keyof typeof folded) =>
     folded[name] ? [] : group.map((row) => ({ key: row.key, row }))
-  // Nothing staged is the usual case: the files then need no group headings.
-  const items: Item[] = staged.length
-    ? [
-        { key: 'h:staged', header: 'staged', count: staged.length },
-        ...shownRows(staged, 'staged'),
-        ...(unstaged.length ? [{ key: 'h:unstaged', header: 'unstaged' as const, count: unstaged.length }] : []),
-        ...shownRows(unstaged, 'unstaged'),
-      ]
-    : unstaged.map((row) => ({ key: row.key, row }))
+  // Nothing staged is the usual case: the files then need no group headings, unless one says they are folded away.
+  const items: Item[] =
+    staged.length || folded.unstaged
+      ? [
+          ...(staged.length ? [{ key: 'h:staged', header: 'staged' as const, count: staged.length }] : []),
+          ...shownRows(staged, 'staged'),
+          ...(unstaged.length ? [{ key: 'h:unstaged', header: 'unstaged' as const, count: unstaged.length }] : []),
+          ...shownRows(unstaged, 'unstaged'),
+        ]
+      : unstaged.map((row) => ({ key: row.key, row }))
 
   const renderRow = (row: ChangeRow) => {
     const { entry } = row
@@ -308,7 +311,7 @@ export function ChangedFilesList({
               <ChangeGroupHeader
                 label={item.header === 'staged' ? t('Staged') : t('Unstaged')}
                 open={!folded[item.header]}
-                onToggle={() => setFolded((now) => ({ ...now, [item.header]: !now[item.header] }))}
+                onToggle={() => setFoldChoice(`changes:${item.header}`, folded[item.header])}
                 count={item.count}
                 actionLabel={item.header === 'staged' ? t('Unstage all') : t('Stage all')}
                 actionIcon={item.header === 'staged' ? <Minus size={13} /> : <Plus size={13} />}

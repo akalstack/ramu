@@ -1,17 +1,4 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import type { FoldChoice } from '@ramu/shared/chat/threadFold'
-import { deviceStorage } from '../deviceStorage'
-
-/** How the person left a group that starts closed, remembered under `key` on this device across windows and restarts. */
-export function useFoldChoice(key: string): [FoldChoice, (open: boolean) => void] {
-  const stored = `ramu.fold:${key}`
-  const value = useSyncExternalStore(
-    (listener) => deviceStorage.subscribe((changed) => changed === stored && listener()),
-    () => deviceStorage.getItem(stored),
-    () => null,
-  )
-  return [value === null ? undefined : value === '1', (open) => deviceStorage.setItem(stored, open ? '1' : '0')]
-}
 
 let arrival: string | null = null
 const listeners = new Set<() => void>()

@@ -1,16 +1,14 @@
 import { useViewOnly } from '../../composer/useViewOnly'
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, type RefObject } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import type { DirEntry, RepositoryBinding } from '@ramu/shared/types'
 import { ipcQueryKeyOn } from '../../dataQueries'
 import { useHost } from '../../workspace/HostProvider'
 import { useHostRuntime } from '../../workspace/workspace'
 import { queryInvokerFor } from '../../git/hostQuery'
+import { useKeptState } from '../../lib/folds'
 import { createFolderRefresh } from './folderRefresh'
 import { parentOf } from './paths'
-
-/** Expanded folder paths remembered across switching between the Files tab and a file tab. */
-const openByTree = new Map<string, Set<string>>()
 
 /** Expanded folders and their listings for one repository tree, kept fresh and revealing the selected file. */
 export function useRepoListing(
@@ -26,13 +24,9 @@ export function useRepoListing(
   const { invoke } = host
   const { on } = useHostRuntime()
   const treeKey = `${host.id}:${taskId}:${binding.repoId}`
-  const [open, setOpen] = useState<Set<string>>(() => {
-    const saved = openByTree.get(treeKey)
-    return saved ? new Set(saved) : new Set([''])
-  })
-  useEffect(() => {
-    openByTree.set(treeKey, open)
-  }, [treeKey, open])
+  // The tree is drawn again for each tab and after a filter; its folders, and the file they last opened for, are kept.
+  const [open, setOpen] = useKeptState<Set<string>>(`tree:${treeKey}`, () => new Set(['']))
+  const [revealed, setRevealed] = useKeptState<string | null>(`tree-file:${treeKey}`, null)
   const directories = [...open]
   const listings = useQueries({
     queries: directories.map((dir) => ({
@@ -61,15 +55,18 @@ export function useRepoListing(
     if (!selectedPath) void load('')
   }, [load, selectedPath])
 
-  // Reveal the active file without changing which activity sidebar the user chose.
+  // Reveal the active file once, without changing which activity sidebar the user chose: a folder closed after that
+  // stays closed until another file, or a link, opens it.
   useEffect(() => {
+    if (selectedPath === revealed) return
+    setRevealed(selectedPath)
     if (!selectedPath) return
     pendingReveal.current = selectedPath
     const parts = selectedPath.split('/')
     const ancestors = ['', ...parts.slice(0, -1).map((_, index) => parts.slice(0, index + 1).join('/'))]
     setOpen((current) => new Set([...current, ...ancestors]))
     void Promise.all(ancestors.map(load))
-  }, [selectedPath, load])
+  }, [selectedPath, revealed, setRevealed, setOpen, load])
 
   useEffect(() => {
     if (!selectedPath || pendingReveal.current !== selectedPath || !selectedRow.current) return
@@ -114,7 +111,7 @@ export function useRepoListing(
       window.removeEventListener('ramu:refresh-explorer', refresh)
       window.removeEventListener('ramu:collapse-explorer', collapse)
     }
-  }, [open, load])
+  }, [open, setOpen, load])
 
   // A folder link in chat opens that folder here, with its parents, and scrolls it into view.
   const revealFolder = useCallback(
@@ -130,7 +127,7 @@ export function useRepoListing(
         ),
       )
     },
-    [binding.repoId, load],
+    [binding.repoId, setOpen, load],
   )
   useEffect(() => {
     const reveal = (event: Event) => {
