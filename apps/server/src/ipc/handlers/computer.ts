@@ -55,6 +55,7 @@ export const registerComputerHandlers: RegisterHandlers = ({
   computer,
   testDeviceScreens,
   computerVideo: video,
+  computerUpdates: updates,
   awake,
   host,
   workspace,
@@ -224,7 +225,7 @@ export const registerComputerHandlers: RegisterHandlers = ({
         keepAwake: awake.status().active,
         globalPointer: workspace.getAppState<boolean>('computer:globalPointer', false) === true,
         appVersion: ocuUpdateStatus().installedVersion ?? undefined,
-        appUpdate: ocuUpdateStatus(),
+        appUpdate: updates?.status() ?? ocuUpdateStatus(),
       }),
     },
     // Lets drags in an app move windows and select text by using the real pointer. Off unless the owner turns it on.
@@ -243,6 +244,15 @@ export const registerComputerHandlers: RegisterHandlers = ({
     'computer.installApps': {
       args: z.tuple([]),
       run: async () => {
+        const update = updates?.status()
+        if (updates && (update?.updateAvailable || update?.waitingVersion) && update.automatic !== undefined) {
+          // macOS shows its prompts on the host itself; any other update asks for nothing there.
+          if (update.approval) atHost()
+          else admin()
+          await updates.update(true)
+          if ((await ocuPermissions())?.allGranted === false && host.callerIsLocal?.()) await setupOcu()
+          return { version: ocuUpdateStatus().installedVersion ?? update.supportedVersion }
+        }
         atHost()
         if (installingApps) throw new Error('Open Computer Use installation is already running.')
         if (workspace.listTaskBasics().some((task) => computer?.session(task.id)))
@@ -257,7 +267,27 @@ export const registerComputerHandlers: RegisterHandlers = ({
           return { version }
         } finally {
           installingApps = false
+          // Closing the old release also stopped Ramu keeping it ready for the lock screen.
+          computer?.backend.warm?.()
         }
+      },
+    },
+    'computer.setAppAutoUpdate': {
+      args: z.tuple([z.boolean()]),
+      run: (enabled: boolean) => {
+        admin()
+        workspace.setAppState('computer:appAutoUpdate', enabled)
+        if (enabled) updates?.start(0)
+        host.send('settings:changed', loadPreferences())
+      },
+    },
+    'computer.rollBackApps': {
+      args: z.tuple([]),
+      run: async () => {
+        admin()
+        if (!updates) throw new Error('Update this host for computer use.')
+        await updates.rollBack()
+        return { version: ocuUpdateStatus().installedVersion ?? '' }
       },
     },
     'computer.openSetup': {
@@ -272,6 +302,7 @@ export const registerComputerHandlers: RegisterHandlers = ({
       run: async () => {
         const service = admin()
         workspace.setAppState('computer:globalPointer', false)
+        workspace.setAppState('computer:appAutoUpdate', true)
         for (const task of workspace.listTaskBasics()) service.revoke(task.id)
         const locked = await lockedUse.status()
         if (locked.enabled) await lockedUse.disable()
@@ -295,7 +326,7 @@ export const registerComputerHandlers: RegisterHandlers = ({
       ]),
       run: async (threadId: string, scope: { observe: boolean; input: boolean; app?: string }) => {
         const service = owner()
-        if (installingApps) throw new Error('Wait for the Open Computer Use update to finish.')
+        if (installingApps || updates?.swapping) throw new Error('Wait for the Open Computer Use update to finish.')
         const backend = service.backend
         let target = MAIN_DISPLAY
         if (scope.app !== undefined) {
@@ -311,7 +342,7 @@ export const registerComputerHandlers: RegisterHandlers = ({
           if (!status.available) throw new Error(status.detail ?? 'Computer use is not available on this computer.')
         }
         owner()
-        if (installingApps) throw new Error('Computer access changed. Choose the target again.')
+        if (installingApps || updates?.swapping) throw new Error('Computer access changed. Choose the target again.')
         if (!workspace.getAppState<boolean>('computer:used', false)) {
           workspace.setAppState('computer:used', true)
           backend.warm?.()

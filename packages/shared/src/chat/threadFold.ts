@@ -39,10 +39,11 @@ export interface ChatThreadList<T> {
 }
 
 /**
- * Threads split for a sidebar list: live work (needs you, working, waiting, stopped, then finished), then its done
- * threads (marked done, their work landed, or finished and already opened) out of the way behind one row, newest
- * first. Each part lists its first few with the rest behind Show more. A filter shows every match, done ones included,
- * a single done thread shows directly instead of hiding behind "1 done", and the thread on screen always shows.
+ * Threads split for a sidebar list: open ones (needs you, working, waiting, stopped, then finished), then those marked
+ * done, out of the way behind one row, newest first. Only `doneAt` makes a thread done, which the host sets for the
+ * person, an agent or delivered work: a turn ending, being read, losing selection or age never moves a row. Each part
+ * lists its first few with the rest behind Show more. A filter shows every match, done ones included, a single done
+ * thread shows directly instead of hiding behind "1 done", and the thread on screen always shows.
  */
 export function chatThreadList<T extends ChatThreadTask & Partial<Pick<Task, 'pinnedAt' | 'position' | 'createdAt'>>>(
   threads: readonly T[],
@@ -58,30 +59,14 @@ export function chatThreadList<T extends ChatThreadTask & Partial<Pick<Task, 'pi
     /** How many done threads show once the done row is open; defaults to `DONE_SHOWN`. */
     doneShown?: number
     sort?: ThreadSort
-    /**
-     * Whether a finished thread has not been opened since it finished, so it stays with the live work; once opened it
-     * folds in with the done ones. Without it every finished thread stays. The thread on screen stays with the live
-     * work either way, since opening it is what made it stale; only a thread really done folds away under it.
-     */
-    fresh?: (task: T) => boolean
   },
 ): ChatThreadList<T> {
   const limit = state.shown ?? CHAT_THREADS_SHOWN
   const own = threads.filter((task) => task.status !== 'archived')
   const buckets = bucketsOf(own)
-  const fresh = state.fresh
   const live = byBucket(
     listOrder(
-      chatThreadGroups(own)
-        .flatMap((group) => group.threads)
-        .filter(
-          (task) =>
-            !fresh ||
-            buckets.get(task) !== 'finished' ||
-            task.id === state.selected ||
-            awaitsReview(task) ||
-            fresh(task),
-        ),
+      chatThreadGroups(own).flatMap((group) => group.threads),
       state.sort,
     ),
     buckets,
@@ -115,18 +100,10 @@ export function chatThreadList<T extends ChatThreadTask & Partial<Pick<Task, 'pi
   }
 }
 
-/**
- * Whether a finished thread still waits on a review: an open pull request of its own. It is not done, so it stays with
- * the live work whether or not it was opened, and selecting it never moves it.
- */
-const awaitsReview = (task: ChatThreadTask): boolean =>
-  task.pullRequest?.state === 'open' && task.pullRequest.role !== 'reviewer'
-
 /** Every live thread of a list in the order it shows, those behind Show more included, so a drag can place them all. */
 export const liveThreads = <T extends ChatThreadTask & Partial<Pick<Task, 'pinnedAt' | 'position' | 'createdAt'>>>(
   threads: readonly T[],
   sort: ThreadSort,
-  fresh?: (task: T) => boolean,
 ): T[] =>
   chatThreadList(threads, {
     filtering: false,
@@ -136,7 +113,6 @@ export const liveThreads = <T extends ChatThreadTask & Partial<Pick<Task, 'pinne
     moreDone: false,
     shown: Number.POSITIVE_INFINITY,
     sort,
-    ...(fresh ? { fresh } : {}),
   }).live
 
 /**
@@ -187,45 +163,10 @@ function byBucket<T extends Partial<Pick<Task, 'pinnedAt'>>>(
   return [...list].sort((a, b) => rank(a) - rank(b))
 }
 
-/** How many finished threads not yet opened a device remembers, the oldest let go first. */
-const FINISHED_KEPT = 300
-
 /** Whether a thread is under way: asking the person, at work or waiting its turn. */
-export const underWay = (task: BucketTask): boolean => {
+const underWay = (task: BucketTask): boolean => {
   const bucket = bucketOf(task)
   return bucket === 'needs-you' || bucket === 'working' || bucket === 'waiting'
-}
-
-/**
- * The threads that finished while a list watched them and have not been opened since, by `key`: one that was under way
- * and is now finished joins; the one opened (`opened`), one under way again and one marked done leave. One not listed
- * stays, since its host may not have loaded yet; only the newest few hundred are kept. `previous` holds whether each
- * was under way at the last read and is brought up to date here; the first read adds nothing, so a list never claims
- * threads that finished before it looked.
- */
-export function finishedUnopened(
-  current: ReadonlySet<string>,
-  threads: readonly {
-    key: string
-    /** `underWay` says it. */
-    going: boolean
-    /** Marked done or archived. */
-    done: boolean
-  }[],
-  previous: Map<string, boolean>,
-  opened: string | null,
-): Set<string> {
-  const next = new Set(current)
-  const listed = new Set<string>()
-  for (const { key, going, done } of threads) {
-    listed.add(key)
-    if (previous.get(key) === true && !going) next.add(key)
-    if (going || done || key === opened) next.delete(key)
-    previous.set(key, going)
-  }
-  for (const key of [...previous.keys()]) if (!listed.has(key)) previous.delete(key)
-  for (const key of next) if (next.size > FINISHED_KEPT) next.delete(key)
-  return next
 }
 
 /** The key a chat keeps whether its threads are folded under on a device: one per chat and host. */
@@ -285,8 +226,7 @@ export interface ChatThreadsUnder<T> {
 
 /**
  * The threads reporting to a chat, as both apps list them under it, short enough to scan however many there are: needs
- * you, working, waiting, stopped, then finished and not yet done (`fresh` folds finished ones already opened in with the
- * done ones). With `shown`, the first that many show and the rest wait behind one "+N more" row; without it only what
+ * you, working, waiting, stopped, then finished and not yet done. With `shown`, the first that many show and the rest wait behind one "+N more" row; without it only what
  * needs the person shows and the rest wait behind that row, which counts them by state. Either way what needs the
  * person, a pinned thread and the thread on screen (`selected`) always show, the row opens them all (`allOpen`), and
  * just one to hold back shows instead. Done ones stay behind their own "N done" row. A thread that another of them
@@ -309,8 +249,6 @@ export function chatThreadsUnder<
     sort?: ThreadSort
     /** How many unfinished threads show before the rest wait behind the "more" row. */
     shown?: number
-    /** Whether a finished thread has not been opened since it finished, so it stays with the unfinished ones. */
-    fresh?: (task: T) => boolean
     /** A thread's id as its host names it, which `startedFrom` uses; a phone's rows carry it apart. */
     idOf?: (task: T) => string
   },
@@ -323,7 +261,6 @@ export function chatThreadsUnder<
     moreDone: true,
     shown: Number.POSITIVE_INFINITY,
     sort: state.sort,
-    ...(state.fresh ? { fresh: state.fresh } : {}),
   })
   const needing = chatThreadGroups(threads).find((group) => group.key === 'needs-you')?.threads ?? []
   const open = !state.folded || state.filtering
