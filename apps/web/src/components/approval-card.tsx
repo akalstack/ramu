@@ -212,5 +212,4 @@ function release(ref: { current: HTMLElement | null }) {
   const index = claims.indexOf(ref)
   if (index >= 0) claims.splice(index, 1)
 }
-const takesKeys = (card: HTMLElement) =>
-  claims.at(-1)?.current === card && card.isConnected && card.getClientRects().length > 0
+const takesKeys = (card: HTMLElement) => claims.at(-1)?.current === card && card.isConnected && card.checkVisibility()
