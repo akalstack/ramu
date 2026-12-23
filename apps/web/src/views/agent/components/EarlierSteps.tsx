@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react'
+import type { Inside } from '@ramu/shared/chat/openFolds'
 import { earlierStepsLabel } from '@ramu/shared/chat/turnNotes'
 import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Button } from '@/components/desktop-button'
 import { ChevronRight } from '@/icons'
 import { t, useLanguage } from '../../../i18n'
 import { FoldPanel } from '../../../chat/FoldPanel'
-import { useKeptOpen, useRememberedOpen } from '../lib/openRows'
+import { useFold } from '../lib/openRows'
 import { CARET_CLASS, TOOL_DISCLOSURE_PANEL_CLASS } from '../styles'
 import { TOOL_GROUP_CARET_SIZE, TOOL_GROUP_CLASS, TOOL_GROUP_LABEL_CLASS, TOOL_GROUP_TRIGGER_CLASS } from './ToolGroup'
 
@@ -19,12 +20,11 @@ export function EarlierSteps({
   steps: number
   memoryKey: string
   /** The disclosures of its steps: one the person opened keeps them in view when it folds. */
-  inside: readonly string[]
+  inside: readonly Inside[]
   children: ReactNode
 }) {
   useLanguage()
-  const [chosen, setOpen] = useRememberedOpen(memoryKey)
-  const open = useKeptOpen(memoryKey, inside) || chosen
+  const [open, setOpen] = useFold([memoryKey], inside)
   return (
     <Collapsible open={open} onOpenChange={setOpen} className={TOOL_GROUP_CLASS} data-step="">
       <CollapsibleTrigger render={<Button variant="ghost" className={TOOL_GROUP_TRIGGER_CLASS} />}>

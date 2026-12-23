@@ -28,7 +28,7 @@ import { turnThinking } from '../lib/turnThinking'
 import { useElapsed } from '../hooks/useElapsed'
 import { useLiveSteps } from '../hooks/useLiveSteps'
 import { turnParts } from '../lib/turns'
-import { blockOpenKeys, earlierKey, summaryKey, eventRunKey } from '../lib/openRows'
+import { agentsKey, blockOpenKeys, earlierKey, eventRunKey, summaryKey } from '../lib/openRows'
 import { groupToolThinking, isLiveToolGroup, type ToolEntry } from '../lib/toolThinking'
 import { conversationBlocks } from '../lib/conversationBlocks'
 import { sameTurnProps } from '../lib/turnProps'
@@ -347,7 +347,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
           step={live.has(item[0]!)}
         >
           <AgentGroup
-            memoryKey={`${ctx.sessionId}:${agentOf(item[0]!).agentId}`}
+            memoryKey={agentsKey(agentOf(item[0]!).agentId)}
             tasks={item.map(agentOf)}
             live={ctx.live}
             onOpen={ctx.onOpenAgent}

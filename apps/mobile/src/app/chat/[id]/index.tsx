@@ -151,9 +151,7 @@ import {
   TranscriptListRow,
   type ItemMeta,
 } from '../../../components/Transcript'
-import { openRowsOf } from '../../../components/openRows'
-import { foldAll } from '@ramu/shared/chat/openFolds'
-import { newestTurn, openKeysOf, turnRows } from '../../../runtime/openFolds'
+import { newestTurn, openRowsOf } from '../../../runtime/openFolds'
 import { NextWaitingPill } from '../../../components/NextWaiting'
 import { FLOATING_PILL_HEIGHT } from '../../../components/FloatingPill'
 import { feedEndGap, feedEndInset, pillRowHeight } from '../../../runtime/feedEnd'
@@ -1115,14 +1113,14 @@ function ChatView({
     toTop(match.index, true)
     setFound({ id: match.id, at: Date.now(), mark: [query] })
   }
-  // The turn before a new one folds again, with what was opened in it. Before paint; the list keeps what is read in place.
+  // A new turn folds again what Ramu opened by itself; what the person opened or closed stays. Before paint; the list
+  // keeps what is read in place.
   const turnSeen = useRef<{ chat?: string; turn?: string }>({})
   const turnNow = newestTurn(chat?.items ?? [])
   useLayoutEffect(() => {
     const before = turnSeen.current.chat === chat?.id ? turnSeen.current.turn : undefined
     turnSeen.current = { chat: chat?.id, turn: turnNow }
-    if (!chat || !before || !turnNow || before === turnNow) return
-    foldAll(openRowsOf(chat.id), turnRows(rows, before).flatMap(openKeysOf))
+    if (chat && before && turnNow && before !== turnNow) openRowsOf(chat.id).foldOwn()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the newest turn moves on; it reads the rows as they are then
   }, [chat?.id, turnNow])
   // The same set while its rows are, so a reply streaming in does not draw every gap again.

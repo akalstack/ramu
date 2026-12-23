@@ -1,8 +1,10 @@
-import { createContext, useCallback, useContext, useRef, useState, useSyncExternalStore } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ChatBlock } from '@ramu/shared/chat/chatFolding'
 import { threadNoteOf } from '@ramu/shared/chat/threadNotes'
 import type { AgentEvent } from '@ramu/shared/types'
-import { foldAll, keepsOpen, OpenMemory } from '@ramu/shared/chat/openFolds'
+import type { ToolUse } from '../types'
+import { keepsOpen, openByAnyName, OpenMemories, OpenMemory, type Inside } from '@ramu/shared/chat/openFolds'
+import { deviceStorage } from '../../../deviceStorage'
 
 /** The open disclosures of the conversation the transcript shows (see `OpenMemory`). */
 export const OpenRows = createContext<OpenMemory | null>(null)
@@ -25,22 +27,18 @@ export function useSteadySequences(sequences: SequenceLookup): SequenceLookup {
   return steady
 }
 
-/** How many threads' open disclosures the window keeps; the one used longest ago goes first. */
-const KEPT_THREADS = 200
-const threads = new Map<string, OpenMemory>()
+/** Every thread's disclosures, with what the person opened or closed kept on this device. */
+const threads = new OpenMemories({
+  read: () => deviceStorage.getItem('ramu.transcript-folds'),
+  write: (value) => deviceStorage.setItem('ramu.transcript-folds', value),
+})
 
 /**
- * The disclosures open in `thread`, kept while the window runs, so switching to another thread and back finds them as
- * they were left. Without a thread they last as long as the transcript showing them.
+ * The disclosures of `thread`, as they were left before switching to another thread or closing the app. Without a
+ * thread they last as long as the transcript showing them.
  */
-export function rememberedRows(thread: string | undefined): OpenMemory {
-  if (thread === undefined) return new OpenMemory()
-  const memory = threads.get(thread) ?? new OpenMemory()
-  threads.delete(thread)
-  threads.set(thread, memory)
-  if (threads.size > KEPT_THREADS) threads.delete(threads.keys().next().value!)
-  return memory
-}
+export const rememberedRows = (thread: string | undefined): OpenMemory =>
+  thread === undefined ? new OpenMemory() : threads.of(thread)
 
 const silent = () => () => {}
 
@@ -61,11 +59,28 @@ export function useRememberedOpen(key: string | undefined, initial = false): [bo
   return [shared ? (remembered ?? initial) : local, setOpen]
 }
 
-/** Whether `keepsOpen` holds, heard again whenever a disclosure in the conversation opens or closes. */
-export function useKeptOpen(own: string | undefined, inside: readonly string[]) {
+/**
+ * A fold Ramu closes by itself, known by any of `names` (see `openByAnyName`): open as the person left it, or while
+ * something `inside` it is open (`keepsOpen`). Once held open that way it stays so when that is closed again.
+ */
+export function useFold(names: readonly string[], inside: readonly Inside[]): [boolean, (open: boolean) => void] {
   const memory = useContext(OpenRows)
-  const kept = () => keepsOpen(memory, own, inside)
-  return useSyncExternalStore(memory ? memory.subscribe : silent, kept, kept)
+  const [local, setLocal] = useState(false)
+  const subscribe = memory ? memory.subscribe : silent
+  const left = () => openByAnyName(memory, names)
+  const chosen = useSyncExternalStore(subscribe, left, left)
+  const held = () => keepsOpen(memory, names, inside)
+  const kept = useSyncExternalStore(subscribe, held, held)
+  useEffect(() => {
+    if (!memory || !names.length) return
+    // A step that joined since goes by the choice too, whichever of the names the fold keeps.
+    if (chosen !== undefined && names.some((name) => memory.has(name))) memory.set(names, chosen)
+    else if (kept) memory.openByItself(names[0]!)
+  })
+  return [
+    memory && names.length ? (chosen ?? kept) : local,
+    (next) => (memory && names.length ? memory.set(names, next) : setLocal(next)),
+  ]
 }
 
 /** The fold within the transcript that opens a thought, under its sequence on the host. */
@@ -76,18 +91,45 @@ export const thinkingKey = (event: AgentEvent, sequences: SequenceLookup | null)
 
 /** The fold of a run of small event rows whose first is `block`. */
 export const eventRunKey = (block: ChatBlock, sequences: SequenceLookup | null) =>
-  `events:${(block.kind === 'event' && sequences?.get(block.event)) || ''}`
+  `events:${(block.kind === 'event' ? sequences?.get(block.event) : undefined) ?? ''}`
 
-/** The names of the disclosures a step of a turn can be opened by: its call group, each call, a thought, a command. */
-export function blockOpenKeys(block: ChatBlock, sequences: SequenceLookup | null): string[] {
+/** How many of a run's calls name it: enough to know it again when its first calls failed and stand apart. */
+const RUN_NAMES = 12
+
+/** The names of a run of calls. */
+export const runNames = (tools: readonly ToolUse[]) =>
+  tools.slice(0, RUN_NAMES).map((tool) => `tools:${tool.toolUseId}`)
+
+/** The names of the disclosures a step of a turn can be opened by. */
+export function blockOpenKeys(block: ChatBlock, sequences: SequenceLookup | null): Inside[] {
   if (block.kind === 'tools')
-    return [`tools:${block.tools[0]?.toolUseId ?? ''}`, ...block.tools.map((tool) => `tool:${tool.toolUseId}`)]
+    return [{ names: runNames(block.tools), inside: block.tools.map((tool) => `tool:${tool.toolUseId}`) }]
   const { event } = block
-  if (event.kind === 'thinking') return [thinkingKey(event, sequences)].filter((key) => key !== undefined)
-  if (event.kind === 'background-command-end') return [`command:${event.commandId}`]
   if (threadNoteOf(event)) return [eventRunKey(block, sequences)]
-  return []
+  switch (event.kind) {
+    case 'thinking':
+      return [thinkingKey(event, sequences)].filter((key) => key !== undefined)
+    case 'background-command-end':
+      return [`command:${event.commandId}`]
+    case 'earlier-work':
+      return [`work:${event.from}`]
+    case 'plan':
+      return [`plan:${event.messageId}`]
+    case 'agent':
+      return [agentsKey(event.agentId)]
+    case 'permission-request':
+      return [`approval:${event.requestId}`, `question:${event.requestId}`]
+    case 'elicitation':
+      return [`elicitation:${event.requestId}`]
+    case 'secret-request':
+      return [`secret:${event.requestId}`]
+    default:
+      return []
+  }
 }
+
+/** The name of a row of sub-agents started together, after the first of them. */
+export const agentsKey = (firstAgentId: string) => `agents:${firstAgentId}`
 
 /** The name of the "Worked for" fold that starts at `block`, the first of the steps it folds. */
 export const summaryKey = (block: ChatBlock, sequences: SequenceLookup) =>
@@ -95,15 +137,3 @@ export const summaryKey = (block: ChatBlock, sequences: SequenceLookup) =>
 
 /** The fold of a running turn's older steps, the first of which is `block`. */
 export const earlierKey = (block: ChatBlock, sequences: SequenceLookup) => `earlier:${summaryKey(block, sequences)}`
-
-/** Folds a turn again: its "Worked for" folds and every disclosure the person opened inside it. */
-export function foldTurn(memory: OpenMemory, blocks: readonly ChatBlock[], sequences: SequenceLookup) {
-  foldAll(
-    memory,
-    blocks.flatMap((block) => [
-      summaryKey(block, sequences),
-      earlierKey(block, sequences),
-      ...blockOpenKeys(block, sequences),
-    ]),
-  )
-}

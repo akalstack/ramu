@@ -3,8 +3,15 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import { ToolGroup } from '../src/views/agent/components/ToolGroup'
 import { TurnSummary } from '../src/views/agent/components/TurnSummary'
-import { OpenMemory } from '@ramu/shared/chat/openFolds'
-import { earlierKey, foldTurn, OpenRows, rememberedRows, summaryKey } from '../src/views/agent/lib/openRows'
+import { OpenMemory, type Inside } from '@ramu/shared/chat/openFolds'
+import {
+  blockOpenKeys,
+  earlierKey,
+  OpenRows,
+  rememberedRows,
+  runNames,
+  summaryKey,
+} from '../src/views/agent/lib/openRows'
 
 vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (text: string) => text }))
 vi.mock('../src/chat/CommandOutput', () => ({ CommandOutput: () => null }))
@@ -20,7 +27,7 @@ const within = (memory: OpenMemory, child: ReactNode) =>
   renderToStaticMarkup(createElement(OpenRows.Provider, { value: memory }, child))
 const group = createElement(ToolGroup, { tools: [read, edit], results: new Map(), cwd: '', active: false })
 
-const summary = (memory: OpenMemory, inside?: string[]) =>
+const summary = (memory: OpenMemory, inside?: Inside[]) =>
   within(
     memory,
     createElement(TurnSummary, {
@@ -75,19 +82,44 @@ it('does not fold a finished turn the person opened something in, until they fol
 const sequences = new Map()
 const blocks = [{ kind: 'tools' as const, tools: [read, edit] }]
 
-it('folds the previous turn, with what was opened in it, when the next turn starts', () => {
-  const memory = new OpenMemory([
+it('folds only what Ramu opened when the next turn starts', () => {
+  const own = new OpenMemory()
+  own.openByItself(summaryKey(blocks[0]!, sequences))
+  own.foldOwn()
+  expect(own.get(summaryKey(blocks[0]!, sequences))).toBeUndefined()
+  const opened = new OpenMemory([
     ['tool:edit', true],
     [summaryKey(blocks[0]!, sequences), true],
     [earlierKey(blocks[0]!, sequences), true],
-    ['tool:elsewhere', true],
   ])
-  foldTurn(memory, blocks, sequences)
-  expect(memory.get('tool:edit')).toBe(false)
-  expect(memory.get(summaryKey(blocks[0]!, sequences))).toBe(false)
-  expect(memory.get(earlierKey(blocks[0]!, sequences))).toBe(false)
-  expect(memory.get('tool:elsewhere')).toBe(true)
-  expect(summary(memory, ['tools:read', 'tool:edit'])).toContain('aria-expanded="false"')
+  opened.foldOwn()
+  expect(opened.get('tool:edit')).toBe(true)
+  expect(opened.get(summaryKey(blocks[0]!, sequences))).toBe(true)
+  expect(opened.get(earlierKey(blocks[0]!, sequences))).toBe(true)
+})
+
+it('keeps a group open or closed when its first call failed and stands apart', () => {
+  const rest = createElement(ToolGroup, {
+    tools: [edit, { ...edit, toolUseId: 'last' }],
+    results: new Map(),
+    cwd: '',
+    active: false,
+  })
+  const memory = new OpenMemory()
+  memory.set(runNames([read, edit]), true)
+  expect(within(memory, rest)).toContain('aria-expanded="true"')
+  memory.set(runNames([read, edit]), false)
+  expect(within(memory, rest)).not.toContain('aria-expanded="true"')
+})
+
+it('does not count what is open inside a closed group', () => {
+  const memory = new OpenMemory([
+    ['tools:read', false],
+    ['tool:edit', true],
+  ])
+  expect(summary(memory, blockOpenKeys(blocks[0]!, sequences))).toContain('aria-expanded="false"')
+  memory.set('tools:read', true)
+  expect(summary(memory, blockOpenKeys(blocks[0]!, sequences))).toContain('aria-expanded="true"')
 })
 
 it('keeps what was opened in a thread while the window runs, through switching away and back', () => {

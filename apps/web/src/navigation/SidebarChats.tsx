@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useId, useSyncExternalStore, type ReactNode } from 'react'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ChannelKind } from '@ramu/shared/types/channels'
 import type { Task } from '@ramu/shared/types'
@@ -8,8 +8,6 @@ import {
   chatAppFoldKey,
   chatsParts,
   groupRows,
-  needingIn,
-  newlyNeeding,
   type ChatAppPart,
   type ConversationGroup,
 } from '@ramu/shared/chat/conversations'
@@ -31,6 +29,7 @@ import { shortHostName } from '@ramu/shared/hostLabel'
 import { useComputers } from '../workspace/computers'
 import { onHostEvent } from '../workspace/workspace'
 import { deviceStorage } from '../deviceStorage'
+import { useRevealOnArrival } from './folds'
 import { useSectionFolded } from './SidebarThreadsSection'
 
 /** Whether the Chats section is folded, remembered on this device across windows and restarts. */
@@ -110,6 +109,7 @@ export function SidebarChats({
   onNewChat,
   quiet,
   sort = 'auto',
+  selected,
   rows,
 }: {
   groups: ConversationGroup<Task>[]
@@ -119,8 +119,10 @@ export function SidebarChats({
   /** Filtering: no Start a chat row, and a line saying so when no chat matches. */
   quiet: boolean
   sort?: ThreadSort
+  /** The thread on screen. */
+  selected: string | null
   /** Draws a list of rows: each chat, then the threads reporting to it one level in. */
-  rows: (rows: { task: Task; depth: number }[]) => ReactNode
+  rows: (rows: { task: Task; depth: number }[], part: string) => ReactNode
 }) {
   useLanguage()
   const inAppOn = useInAppChatHosts(hosts)
@@ -128,17 +130,23 @@ export function SidebarChats({
   const [folded, setFolded] = useSectionFolded(CHATS_FOLDED_KEY)
   const body = useId()
   const foldAll = useFoldAll(layout.shown ? layout.groups : [])
-  if (!layout.shown) return null
-  const attention = chatsAttention(
-    layout.groups.flatMap((group) => groupRows(group).map((row) => row.task)),
-    (task) => workGroup(task, task.goalState),
-  )
   const closed = layout.heading && folded
+  const listed = layout.shown ? layout.groups.flatMap((group) => groupRows(group).map((row) => row.task)) : []
+  const current = closed && listed.some((task) => task.id === selected)
+  useRevealOnArrival(selected, current, () => setFolded(false))
+  if (!layout.shown) return null
+  const attention = chatsAttention(listed, (task) => workGroup(task, task.goalState))
   const parts = chatsParts(layout.groups, sort)
   return (
     <div className="flex flex-col pb-1" aria-label={t('Chats')} role="group">
       {layout.heading && (
-        <SectionHead title={t('Chats')} open={!folded} onToggle={() => setFolded(!folded)} controls={body}>
+        <SectionHead
+          title={t('Chats')}
+          open={!folded}
+          current={current}
+          onToggle={() => setFolded(!folded)}
+          controls={body}
+        >
           {closed && attention && (
             <StatusGlyph
               status={attention}
@@ -171,7 +179,7 @@ export function SidebarChats({
       )}
       {!closed && (
         <div id={body} className="flex flex-col gap-0.5">
-          {rows(parts.own)}
+          {rows(parts.own, 'own')}
           {/* Where the chats in the app list, above the chat apps' groups. */}
           {layout.startRow && !quiet && (
             <Row
@@ -183,8 +191,8 @@ export function SidebarChats({
             />
           )}
           {parts.apps.map((part) => (
-            <AppGroup key={part.group.key} part={part} quiet={quiet}>
-              {rows(part.rows)}
+            <AppGroup key={part.group.key} part={part} quiet={quiet} selected={selected}>
+              {rows(part.rows, part.group.key)}
             </AppGroup>
           ))}
           {quiet && layout.heading && layout.groups.length === 0 && (
@@ -199,10 +207,20 @@ export function SidebarChats({
 /**
  * One linked chat app's conversations under its name, mark and count ("Telegram · 4"), which fold away, remembered per
  * group on this device across windows and restarts. Folded, the heading carries a status mark while a chat inside
- * needs the person or runs, and the group opens by itself when one starts needing the person. A filter shows its
+ * needs the person or runs, and stays folded until the person opens it or goes to a chat inside. A filter shows its
  * matches whatever the fold says. Two hosts linking the same app each name their host.
  */
-function AppGroup({ part, quiet, children }: { part: ChatAppPart<Task>; quiet: boolean; children: ReactNode }) {
+function AppGroup({
+  part,
+  quiet,
+  selected,
+  children,
+}: {
+  part: ChatAppPart<Task>
+  quiet: boolean
+  selected: string | null
+  children: ReactNode
+}) {
   useLanguage()
   const { group, rows } = part
   const computers = useComputers()?.computers ?? []
@@ -215,22 +233,17 @@ function AppGroup({ part, quiet, children }: { part: ChatAppPart<Task>; quiet: b
     rows.map((row) => row.task),
     need,
   )
-  const needing = needingIn(rows, need).join('\n')
-  const seen = useRef<Set<string> | null>(null)
-  useEffect(() => {
-    const ids = needing ? needing.split('\n') : []
-    const before = seen.current
-    seen.current = new Set(ids)
-    if (folded && newlyNeeding(before, ids)) setFolded(false)
-  }, [needing, folded, setFolded])
+  const current = folded && !quiet && rows.some((row) => row.task.id === selected)
+  useRevealOnArrival(selected, current, () => setFolded(false))
   const open = !folded || quiet
   const name = part.namesHost && host ? `${group.name} · ${shortHostName(host.name)}` : group.name
   return (
     <div role="group" aria-label={name}>
       <div className="flex h-7 items-center gap-1.5 px-2 text-caption text-muted-foreground">
         <SidebarDisclosureButton
-          className="-ml-1 h-6 w-auto min-w-0 shrink gap-1.5 overflow-hidden px-1 py-0 text-[length:var(--font-caption)] font-normal"
+          className="-ml-1 h-6 w-auto min-w-0 shrink gap-1.5 overflow-hidden px-1 py-0 text-[length:var(--font-caption)] font-normal aria-[current=true]:bg-(--row-selected) aria-[current=true]:text-foreground"
           aria-expanded={open}
+          aria-current={current || undefined}
           aria-controls={body}
           onClick={() => setFolded(!folded)}
         >

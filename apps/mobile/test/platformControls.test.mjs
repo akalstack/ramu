@@ -95,6 +95,7 @@ import * as phoneScale from '../src/theme/scale.ts'
 import * as hostSubscription from '../src/runtime/hostSubscription.ts'
 // Done threads read the shared lifecycle rules, whose imports Node cannot resolve alone.
 const threadGroups = appModule('runtime/threadGroups')
+const transcriptFolds = appModule('runtime/openFolds')
 
 const require = createRequire(import.meta.url)
 const palette = new Proxy({}, { get: (_, key) => String(key) })
@@ -140,6 +141,16 @@ const storeHooks = (mock) => {
       }
     : mock
 }
+
+/** The test's React for a row's open state; a context it stands in for with something else holds no such state. */
+const openRowsReact = (react) => ({
+  ...require('react'),
+  ...react,
+  useContext: (context) => {
+    const value = react.useContext?.(context)
+    return value instanceof openFolds.OpenMemory ? value : typeof value === 'string' ? value : null
+  },
+})
 
 /** The shared rules a skill's helper settings and `@` suggestions read, used as they are. */
 const helperModules = {
@@ -220,7 +231,9 @@ function load(file, os, given = {}, globals = {}) {
     '../runtime/threadGroups': threadGroups,
     '../runtime/threadSort': appModule('runtime/threadSort'),
     '../runtime/rowGoal': appModule('runtime/rowGoal'),
-    '../runtime/openFolds': appModule('runtime/openFolds'),
+    '../runtime/openFolds': transcriptFolds,
+    '../../../runtime/openFolds': transcriptFolds,
+    './openFolds': transcriptFolds,
     '../runtime/chipRow': appModule('runtime/chipRow'),
     '../runtime/threadProjects': appModule('runtime/threadProjects'),
     '../runtime/motionPhysics': appModule('runtime/motionPhysics'),
@@ -328,7 +341,7 @@ function load(file, os, given = {}, globals = {}) {
       if (id in mocks) return mocks[id]
       // Loaded with the same React as the component, so a row's open state lives where the test keeps its states.
       if (id === './openRows')
-        return load('components/openRows.ts', os, overrides.react ? { react: overrides.react } : {})
+        return load('components/openRows.ts', os, overrides.react ? { react: openRowsReact(overrides.react) } : {})
       if (id.endsWith('/hostSubscription')) return hostSubscription
       // Re-reading on a host's events has its own tests (hostChanges.test.mjs).
       if (id.endsWith('/useHostChanges')) return { useHostChanges() {} }
@@ -2274,9 +2287,34 @@ test('a new-thread form keeps its chosen host when the global selection changes'
   assert.equal(submitted.branchNaming.prompt, 'Run tests')
 })
 
+test('what a row or a tab opened stays open when it is drawn anew, apart for each thing it shows', () => {
+  const draw = (name) => {
+    const hooks = hookHarness()
+    const { useKeptState } = kept
+    keptReact.useState = hooks.react.useState
+    return (press) => {
+      const [open, setOpen] = hooks.render(() => useKeptState(name, false))
+      if (press) setOpen((value) => !value)
+      return open
+    }
+  }
+  const keptReact = {}
+  const kept = load('runtime/keptState.ts', 'ios', { react: { useState: (...args) => keptReact.useState(...args) } })
+  const first = draw('one')
+  assert.equal(first(true), false)
+  assert.equal(first(), true)
+  assert.equal(draw('two')(), false)
+  assert.equal(draw('one')(), true)
+})
+
 test('the find bar sits at the top of the transcript it searches, not a header height below it', async () => {
   const { ChatFindBar } = load('components/ChatFindBar.tsx', 'ios', {
-    react: { useState: (value) => [value, () => {}], useEffect: () => {}, useMemo: (make) => make() },
+    react: {
+      useState: (value) => [value, () => {}],
+      useEffect: () => {},
+      useMemo: (make) => make(),
+      useRef: (current) => ({ current }),
+    },
     '../runtime/chatFind': { findInRows: () => [] },
     './Glass': { Glass: 'Glass' },
   })

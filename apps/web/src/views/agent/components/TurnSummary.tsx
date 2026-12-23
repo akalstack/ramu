@@ -4,10 +4,11 @@ import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { FoldPanel } from '../../../chat/FoldPanel'
 import { Marker, MarkerContent, MarkerIcon } from '@/components/ui/marker'
 import { ChevronDown, ChevronRight } from '@/icons'
-import { useKeptOpen, useRememberedOpen } from '../lib/openRows'
+import type { Inside } from '@ramu/shared/chat/openFolds'
+import { useFold } from '../lib/openRows'
 import { CARET_CLASS, TOOL_DISCLOSURE_PANEL_CLASS } from '../styles'
 
-const NOTHING: readonly string[] = []
+const NOTHING: readonly Inside[] = []
 
 /** "Worked for 35s": the run's steps fold into one line once it is done; the answer stays visible. */
 export function TurnSummary({
@@ -23,13 +24,12 @@ export function TurnSummary({
   /** Names it for the conversation, so it stays open or shut as the reader left it when its row is drawn again. */
   memoryKey?: string
   /** The disclosures of its steps: one the person opened keeps the steps in view when the turn ends. */
-  inside?: readonly string[]
+  inside?: readonly Inside[]
   children: React.ReactNode
   sourceIndex?: number
 }) {
   useLanguage()
-  const [chosen, setOpen] = useRememberedOpen(memoryKey)
-  const open = useKeptOpen(memoryKey, inside) || chosen
+  const [open, setOpen] = useFold(memoryKey === undefined ? [] : [memoryKey], inside)
   return (
     <Collapsible
       open={open}

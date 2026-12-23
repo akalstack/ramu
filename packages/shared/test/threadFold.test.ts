@@ -16,7 +16,7 @@ const task = (id: string, extra: Partial<Task> = {}): Task => ({
   ...extra,
 })
 
-const rest = { filtering: false, selected: null, moreLive: false, doneOpen: false }
+const rest = { filtering: false, selected: null }
 const ids = (tasks: Task[]) => tasks.map((entry) => entry.id)
 const done = (id: string, at: number) => task(id, { doneAt: at, lastActiveAt: at })
 
@@ -98,16 +98,41 @@ describe('chatThreadList', () => {
     expect(list.fold).toBeNull()
   })
 
-  it('keeps the thread on screen in the list when it is done or far down', () => {
+  it('holds the thread on screen with its closed group and says it is in there', () => {
     const threads = Array.from({ length: 7 }, (_, index) => done(`d${index}`, index + 1))
-    const list = chatThreadList(threads, { ...rest, selected: 'd0' })
-    expect(ids(list.done)).toEqual(['d0'])
-    expect(list.fold?.done).toEqual({ count: 7, open: false })
+    const list = chatThreadList(threads, { ...rest, doneOpen: false, selected: 'd0' })
+    expect(list.done).toEqual([])
+    expect(list.fold?.done).toEqual({ count: 7, open: false, current: true })
     const live = Array.from({ length: 9 }, (_, index) => task(`o${index}`))
-    const last = chatThreadList(live, rest).live.length
-    const far = chatThreadList(live, { ...rest, selected: 'o8' })
-    expect(ids(far.live)).toContain('o8')
-    expect(far.live).toHaveLength(last + 1)
+    const far = chatThreadList(live, { ...rest, moreLive: false, selected: 'o8' })
+    expect(ids(far.live)).not.toContain('o8')
+    expect(far.fold?.more).toEqual({ count: 4, working: 0, open: false, current: true })
+    // The same whether they closed it or never opened it, and gone once another thread is on screen.
+    expect(chatThreadList(threads, { ...rest, selected: 'd0' })).toEqual(list)
+    expect(chatThreadList(threads, { ...rest, selected: 'elsewhere' }).fold?.done).toEqual({ count: 7, open: false })
+  })
+
+  it('keeps a group closed whatever happens to its rows, down to a single one', () => {
+    const closed = { ...rest, doneOpen: false, moreLive: false, selected: 'd1' }
+    const read = [
+      [done('d1', 1), done('d2', 2)],
+      // A message arrives in one, another is marked done, then most are archived.
+      [task('d1', { doneAt: 1, lastActiveAt: 9000 }), done('d2', 2), done('d3', 3)],
+      [done('d1', 1), task('d2', { status: 'archived' }), task('d3', { status: 'archived' })],
+    ]
+    for (const threads of read) {
+      const list = chatThreadList(threads, closed)
+      expect(list.done).toEqual([])
+      expect(list.fold?.done).toMatchObject({ open: false, current: true })
+    }
+  })
+
+  it('keeps an opened group open as rows come and go, and shows the thread on screen past its first step', () => {
+    const open = { ...rest, doneOpen: true, moreLive: true }
+    const many = Array.from({ length: 30 }, (_, index) => done(`d${index}`, index + 1))
+    expect(chatThreadList(many.slice(0, 2), open).fold?.done).toEqual({ count: 2, open: true })
+    expect(chatThreadList(many, open).fold?.done).toEqual({ count: 30, open: true })
+    expect(ids(chatThreadList(many, { ...open, selected: 'd0' }).done)).toContain('d0')
   })
 
   it('leaves archived threads out', () => {
@@ -135,15 +160,13 @@ describe('pinned threads', () => {
       folded: false,
       filtering: false,
       selected: null,
-      doneOpen: false,
-      allOpen: false,
     })
     expect(list.live.map((row) => row.task.id)).toEqual(['kept'])
   })
 })
 
 describe('chatThreadsUnder', () => {
-  const under = { folded: false, filtering: false, selected: null, doneOpen: false, allOpen: false }
+  const under = { folded: false, filtering: false, selected: null }
   const threads = [
     task('ready', {
       executionState: 'idle',
@@ -172,7 +195,6 @@ describe('chatThreadsUnder', () => {
     expect(rows(list.done)).toEqual(['landed@1'])
     expect(list.count).toBe(9)
     expect(list.attention).toBe(true)
-    expect(list.needing).toEqual(['question'])
     expect(list.counts.needsYou).toBe(1)
   })
 
@@ -191,10 +213,14 @@ describe('chatThreadsUnder', () => {
     expect(list.fold?.more?.open).toBe(true)
   })
 
-  it('keeps the thread on screen listed while the rest are held back', () => {
+  it('holds the thread on screen with the rest, and says so on the line or, folded, on the chat', () => {
     const list = chatThreadsUnder(threads, { ...under, selected: 'waiting' })
-    expect(rows(list.live)).toContain('waiting@1')
-    expect(list.fold?.more).toEqual({ count: 7, working: 6, open: false })
+    expect(rows(list.live)).toEqual(['question@1'])
+    expect(list.fold?.more).toEqual({ count: 8, working: 6, open: false, current: true })
+    expect(list.current).toBe(false)
+    const folded = chatThreadsUnder(threads, { ...under, folded: true, selected: 'waiting' })
+    expect(folded.live).toEqual([])
+    expect(folded.current).toBe(true)
   })
 
   it('folds a chat whose threads all wait or stopped into the one line', () => {
@@ -299,24 +325,22 @@ describe('a thread is done only once marked so', () => {
       folded: false,
       filtering: false,
       selected: null,
-      doneOpen: false,
-      allOpen: false,
       shown: 5,
     })
     expect(chat.fold).toEqual({ more: { count: 2, working: 0, open: false }, done: null })
     expect(chat.doneCount).toBe(0)
   })
 
-  it('counts a selected done thread once and shows it while the fold is closed', () => {
+  it('counts a selected done thread once, with the rest', () => {
     const list = chatThreadList([task('r', { status: 'running' }), ...marked], { ...rest, selected: 'd1' })
     expect(ids(list.live)).toEqual(['r'])
     expect(list.doneCount).toBe(2)
-    expect(ids(list.done)).toEqual(['d2', 'd1'])
+    expect(list.done).toEqual([])
   })
 })
 
 describe('chatThreadsUnder with a number shown', () => {
-  const under = { folded: false, filtering: false, selected: null, doneOpen: false, allOpen: false, shown: 5 }
+  const under = { folded: false, filtering: false, selected: null, shown: 5 }
   const threads = [
     task('waits', { waitsOn: { threadId: 'o', title: 'O' }, lastActiveAt: 9000 }),
     ...Array.from({ length: 6 }, (_, index) => task(`w${index}`, { status: 'running', lastActiveAt: 100 - index })),
@@ -345,7 +369,7 @@ describe('chatThreadsUnder with a number shown', () => {
 
 describe('pickedThreadList', () => {
   const ids = (count: number, name: string) => Array.from({ length: count }, (_, index) => `${name}${index}`)
-  const closed = { moreLive: false, doneOpen: false }
+  const closed = {}
 
   it('counts the open threads not at rest and every done one, those still on their hosts too', () => {
     const open = ids(20, 'o')
@@ -361,7 +385,7 @@ describe('pickedThreadList', () => {
     expect(opened.fold).toEqual({ more: { count: 0, working: 0, open: true }, done: { count: 32, open: true } })
     expect(opened.done).toHaveLength(10)
     expect(opened.doneHidden).toBe(22)
-    const stepped = pickedThreadList(lists, { moreLive: false, doneOpen: true, doneShown: 20 })
+    const stepped = pickedThreadList(lists, { doneOpen: true, doneShown: 20 })
     expect(stepped.done).toHaveLength(12)
     expect(stepped.doneHidden).toBe(20)
   })
@@ -370,12 +394,14 @@ describe('pickedThreadList', () => {
     const open = ids(11, 'o')
     const list = pickedThreadList({ open, atRest: open.slice(0, 10), done: ['d'], older: 0 }, closed)
     expect(list).toEqual({ live: open, fold: null, done: ['d'], doneHidden: 0 })
-    const eleven = pickedThreadList(
-      { open: [], atRest: [], done: ids(11, 'd'), older: 0 },
-      { moreLive: false, doneOpen: true },
-    )
+    const eleven = pickedThreadList({ open: [], atRest: [], done: ids(11, 'd'), older: 0 }, { doneOpen: true })
     expect(eleven.done).toHaveLength(11)
     expect(eleven.doneHidden).toBe(0)
+    // One the person closed stays closed with a single row left in it.
+    expect(pickedThreadList({ open, atRest: open, done: ['d'], older: 0 }, { doneOpen: false })).toMatchObject({
+      fold: { more: null, done: { count: 1, open: false } },
+      done: [],
+    })
   })
 })
 
@@ -406,7 +432,7 @@ describe('chatsShown', () => {
       { task: head!, depth: 0 },
       ...threads.map((entry) => ({ task: entry, depth: 1 })),
     ])
-  const state = { more: false, filtering: false, selected: null }
+  const state = { filtering: false, selected: null }
   const heads = (rows: { task: Task; depth: number }[]) => rows.filter((row) => !row.depth).map((row) => row.task.id)
 
   it('puts chats with work under way first and folds older idle ones behind Show more', () => {

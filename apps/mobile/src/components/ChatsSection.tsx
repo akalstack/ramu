@@ -10,7 +10,7 @@ import { ChevronsDownUp, ChevronsUpDown, MessagesSquare, Monitor, Plus, Power, S
 import { noteOpenedChat, pickChatHost, whereNewChat } from '../runtime/newChat'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
-import type { WatchedChatApp } from '../runtime/threadGroups'
+import type { FoldableChat } from '../runtime/threadGroups'
 import type { Chat } from '../runtime/types'
 import { font, space, useTheme } from '../theme'
 import { BrandIcon } from './Logos'
@@ -185,7 +185,7 @@ export function ChatsHead({
   folded: boolean
   attention: 'needs-you' | 'running' | null
   /** The chats listed with threads under them, by the key each keeps its fold under. */
-  chatsWithThreads: readonly WatchedChatApp[]
+  chatsWithThreads: readonly FoldableChat[]
   /** Opens New chat where one starts. */
   onStart: () => void
 }) {

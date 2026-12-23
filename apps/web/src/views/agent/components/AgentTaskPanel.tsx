@@ -60,6 +60,7 @@ import {
   PANEL_HEADER_CLASS,
   PANEL_TITLE_CLASS,
 } from '../styles'
+import { EventSequences, useSteadySequences } from '../lib/openRows'
 import { TranscriptList } from './TranscriptList'
 import type { TranscriptRow } from '../lib/transcriptRows'
 
@@ -70,7 +71,6 @@ const NONE = {
   askedQuestions: new Map<string, AgentQuestion[]>(),
   goalNotes: new Map<AgentEvent, GoalChange>(),
   reports: placeReports<ChatBlock>([]),
-  eventSequences: new Map<AgentEvent, number>(),
   interactive: { revisions: new Map<string, InteractiveRevision>(), updates: new Map<string, InteractiveUpdate>() },
 } satisfies Partial<TranscriptContext>
 const nothing = () => {}
@@ -162,6 +162,7 @@ export function AgentTaskPanel({
   useLanguage()
   const { offline } = useHostConnection()
   const threadProvider = useContext(ThreadProvider)
+  const { id: hostId } = useHost()
   const task = openId === '*' ? undefined : tasks.find((entry) => entry.agentId === openId)
   const { draft, setDraft, putBack } = usePanelDraft(`agent:${sessionId}:${openId}`)
   const [pending, setPending] = useState<PendingTaskMessage[]>([])
@@ -198,6 +199,9 @@ export function AgentTaskPanel({
     ],
   )
   const own = useMemo(() => toBlocks(thread), [thread])
+  // Its rows only join at the end, so a row's place names what the person opened in it.
+  const eventSequences = useMemo(() => new Map(thread.map((event, index) => [event, index])), [thread])
+  const steadySequences = useSteadySequences(eventSequences)
   const toolApprovals = useMemo(() => matchedApprovalsOf(thread), [thread])
   const resolutions = useMemo(() => resolutionsOf(thread), [thread])
   const turns = useMemo(() => toTurns(own, thread), [own, thread])
@@ -210,6 +214,7 @@ export function AgentTaskPanel({
   const ctx = useMemo<TranscriptContext>(
     () => ({
       ...NONE,
+      eventSequences,
       sessionId,
       cwd,
       taskId,
@@ -239,6 +244,7 @@ export function AgentTaskPanel({
       onReviewAccess: nothing,
     }),
     [
+      eventSequences,
       sessionId,
       cwd,
       taskId,
@@ -437,16 +443,19 @@ export function AgentTaskPanel({
       ) : (
         <>
           <div className="relative flex min-h-0 flex-1 flex-col">
-            <TranscriptList
-              key={task.agentId}
-              layout="panel"
-              rows={rows}
-              header={null}
-              initial={undefined}
-              everything={false}
-              pinned={null}
-              working={running}
-            />
+            <EventSequences.Provider value={steadySequences}>
+              <TranscriptList
+                key={task.agentId}
+                layout="panel"
+                conversation={`${hostId}:${sessionId}:agent:${task.agentId}`}
+                rows={rows}
+                header={null}
+                initial={undefined}
+                everything={false}
+                pinned={null}
+                working={running}
+              />
+            </EventSequences.Provider>
           </div>
           {readOnly && (
             <p className="px-3 text-caption text-muted-foreground" role="status">
