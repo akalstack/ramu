@@ -37,9 +37,9 @@ const words = (children: ReactNode): string =>
         ? words((children.props as { children?: ReactNode }).children)
         : ''
 vi.mock('@/components/desktop-button', () => ({
-  Button: (props: Record<string, unknown> & { children?: ReactNode; onClick?: () => void }) => {
+  Button: (props: Record<string, unknown> & { children?: ReactNode; onClick?: (event: unknown) => void }) => {
     const name = (props['aria-label'] as string | undefined) ?? words(props.children)
-    if (props.onClick) state.press.set(name, props.onClick)
+    if (props.onClick) state.press.set(name, () => props.onClick!({ detail: 0, stopPropagation() {} }))
     return createElement('span', null, `[${name}${props['aria-current'] ? '*' : ''}]`)
   },
 }))

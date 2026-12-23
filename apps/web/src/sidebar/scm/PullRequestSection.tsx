@@ -302,7 +302,7 @@ export function PullRequestSection({
             <Button
               variant="ghost"
               size="sm"
-              className="h-6 min-h-0 min-w-0 flex-1 justify-start gap-1.5 rounded-(--radius-s) px-1 text-left text-control font-normal text-foreground"
+              className="h-6 min-h-0 min-w-0 flex-1 justify-start gap-1.5 rounded-(--radius-s) px-1 text-left text-control font-normal text-foreground aria-expanded:bg-transparent hover:aria-expanded:bg-fill-hover"
               aria-expanded={open}
               title={open ? t('Hide pull request details') : t('Show pull request details')}
               onClick={() => toggle(!open)}

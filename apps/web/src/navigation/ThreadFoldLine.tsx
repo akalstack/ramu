@@ -1,9 +1,10 @@
-import { useRef } from 'react'
+import { useRef, type MouseEvent } from 'react'
 import { cn } from 'cn'
 import { foldText, type FoldText, type ThreadsFold } from '@ramu/shared/chat/threadFold'
 import { Button } from '@/components/desktop-button'
 import { formatCount, t, useLanguage } from '../i18n'
 import { CHAT_THREAD_PADDING } from '../sidebar/projects/constants'
+import { releasePointerFocus } from '../lib/pointerFocus'
 import { useFoldRows } from './RowGlide'
 
 /** Where the text of a list's rows starts, which its line lines up with. */
@@ -96,11 +97,12 @@ export function MoreDoneLine({ hidden, place, onMore }: { hidden: number; place:
       style={{ paddingLeft: TITLE_AT[place] - SIDE }}
     >
       <FoldButton
-        onClick={() => {
+        onClick={(event) => {
           const list = line.current?.parentElement
           foldRows(onMore, null)
           // The last step takes this button away; the keyboard goes on from the line that folds them.
-          if (!line.current) list?.querySelector<HTMLElement>('.fold-line button:last-of-type')?.focus()
+          if (!line.current && event.detail === 0)
+            list?.querySelector<HTMLElement>('.fold-line button:last-of-type')?.focus()
         }}
       >
         {t(words.text, words.values)}
@@ -116,9 +118,9 @@ function FoldButton({
   children,
 }: {
   open?: boolean
-  /** The thread on screen is held in here, so the button takes the selected row's colour. */
+  /** The thread on screen is held in here, so the button takes the selected row's text colour. */
   current?: boolean
-  onClick: () => void
+  onClick: (event: MouseEvent<HTMLElement>) => void
   children: string
 }) {
   return (
@@ -127,8 +129,11 @@ function FoldButton({
       size="sm"
       aria-expanded={open}
       aria-current={current}
-      className="min-w-0 shrink font-normal text-(--text-3) tabular-nums aria-expanded:bg-transparent aria-expanded:text-(--text-3) hover:aria-expanded:bg-fill-hover hover:aria-expanded:text-foreground aria-[current=true]:bg-(--row-selected) aria-[current=true]:text-foreground"
-      onClick={onClick}
+      className="min-w-0 shrink font-normal text-(--text-3) tabular-nums aria-expanded:bg-transparent aria-expanded:text-(--text-3) hover:aria-expanded:bg-fill-hover hover:aria-expanded:text-foreground aria-[current=true]:text-foreground focus-visible:ring-2 focus-visible:ring-inset"
+      onClick={(event) => {
+        releasePointerFocus(event)
+        onClick(event)
+      }}
     >
       <span className="truncate" title={children}>
         {children}

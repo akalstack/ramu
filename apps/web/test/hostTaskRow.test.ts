@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { DEFAULT_AGENT_SETTINGS, NO_PROJECT, type Task } from '@ramu/shared/types'
 import { GitFork } from '../src/icons'
+import { releasePointerFocus } from '../src/lib/pointerFocus'
 import { TaskRow } from '../src/sidebar/projects/TaskRow'
 
 const state = vi.hoisted(() => ({
@@ -18,10 +19,12 @@ const state = vi.hoisted(() => ({
   store: null as Record<string, unknown> | null,
   menu: [] as { key?: string; disabled?: boolean }[],
   waiting: null as { count: number; attention: boolean } | null,
+  renaming: false,
 }))
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
-  useState: (initial: unknown) => [initial, vi.fn()],
+  // The row's one flag is whether its name is being edited.
+  useState: (initial: unknown) => [initial === false ? state.renaming : initial, vi.fn()],
   useRef: (initial: unknown) => ({ current: initial }),
   useEffect() {},
 }))
@@ -121,6 +124,7 @@ beforeEach(() => {
   state.host = { id: 'remote', status: 'connected' }
   state.store = remoteStore()
   state.waiting = null
+  state.renaming = false
   state.hostInvoke.mockImplementation(async (method: string) =>
     method === 'tasks.doneImpact'
       ? { commands: 0, helpers: 0, computer: false, browserTabs: 0, servers: 0, turn: false }
@@ -442,11 +446,13 @@ it('ends a wide row’s first line with its time, then the actions that replace 
   expect(html).not.toMatch(/task-actions[^"]*absolute/)
   // Hover and keyboard focus swap the time for the actions alike; the time leaves the line instead of holding its space.
   const row = elements(TaskRow({ task, wide: true })).find((node) => node.props.role === 'button')!
-  for (const state of ['hover', 'focus-within']) {
+  for (const state of ['hover', 'is(:focus-visible,:has(:focus-visible))']) {
     expect(row.props.className).toContain(`[&:${state}_.task-trailing]:hidden`)
     expect(row.props.className).toContain(`[&:${state}_.task-actions]:flex`)
   }
   expect(row.props.className).not.toMatch(/task-trailing\]:invisible/)
+  // A mouse click focuses what it hits; that alone must not keep the buttons out.
+  expect(row.props.className).not.toContain('focus-within')
 })
 
 it('ends a wide row’s second line with its state word in its colour, after its project and fact', () => {
@@ -613,4 +619,43 @@ it('gives a chat row a one-click Archive with its Undo, and never Mark done', as
   const threadButtons = elements(TaskRow({ task }))
   expect(threadButtons.some((node) => node.props['aria-label'] === 'Archive chat')).toBe(false)
   expect(threadButtons.some((node) => node.props['aria-label'] === 'Mark thread done')).toBe(true)
+})
+
+it.each([
+  ['a two-line row', { wide: true }],
+  ['a thread under a chat', { compact: true }],
+  ['a plain row', {}],
+])('edits the name of %s in its own line: same height, no buttons, time or provider', (_name, kind) => {
+  const shown = { task: { ...task, branch: 'main' }, projectName: 'ramu', ...kind }
+  const height = () =>
+    String(elements(TaskRow(shown)).find((node) => node.props.role === 'button')!.props.className).match(
+      /(?<!\S)(?:min-)?h-\S+/g,
+    )
+  const before = height()
+  const detail = renderToStaticMarkup(TaskRow(shown)).match(/task-detail.*?ramu/)?.[0]
+  state.renaming = true
+  expect(before).not.toBeNull()
+  expect(height()).toEqual(before)
+  const html = renderToStaticMarkup(TaskRow(shown))
+  // The field is exactly the title line's 20px, whatever the page's field rules say.
+  expect(html).toMatch(/inline-edit[^"]*h-5![^"]*min-h-5!/)
+  expect(html).not.toMatch(/row-actions[^\]]*task-actions|Pin thread|task-time|agent-icon/)
+  if (detail) expect(html).toContain('task-detail')
+})
+
+it('folds a chat’s threads with an arrow that has no fill of its own', () => {
+  const subthreads = { count: 3, open: true, onToggle: vi.fn(), current: true }
+  const html = renderToStaticMarkup(TaskRow({ task, wide: true, subthreads }))
+  const arrow = html.match(/<button[^>]*Hide \{0\} threads it started[^>]*>/)![0]
+  expect(arrow).toContain('aria-expanded:bg-transparent')
+  expect(arrow).not.toContain('row-selected')
+})
+
+it('lets go of the focus after a mouse click on the arrow, and keeps it after a key press', () => {
+  const blur = vi.fn()
+  const click = (detail: number) => releasePointerFocus({ detail, currentTarget: { blur } } as never)
+  click(0)
+  expect(blur).not.toHaveBeenCalled()
+  click(1)
+  expect(blur).toHaveBeenCalledOnce()
 })
