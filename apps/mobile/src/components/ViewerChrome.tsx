@@ -17,6 +17,7 @@ import { afterDismissals } from '../runtime/presentation'
 import { usePresentation } from '../runtime/usePresentation'
 import { TOUCH_TARGET, control, font, radius, space, useTheme } from '../theme'
 import { Glass } from './Glass'
+import { SheetSlot } from './SheetSlot'
 import { IconButton, T, tap, type Icon } from './ui'
 
 /** Full-screen viewers (browser, computer) share one chrome: close on the left, the page title centred, one action right. */
@@ -399,6 +400,7 @@ export function ViewerScreen({
   children: ReactNode
   landscape?: boolean
 }) {
+  const { c } = useTheme()
   // Presented only once any sheet it was asked from has left.
   const [clear, setClear] = useState(false)
   useEffect(() => {
@@ -416,8 +418,11 @@ export function ViewerScreen({
       onRequestClose={onClose}
       supportedOrientations={landscape ? ['portrait', 'landscape', 'landscape-left', 'landscape-right'] : undefined}
     >
-      <SafeAreaProvider>
-        <ViewerScreenBody>{children}</ViewerScreenBody>
+      <SafeAreaProvider style={{ backgroundColor: c.window }}>
+        <ViewerScreenBody>
+          {/* Callers let go of the content as they close; it stays until the window has slid away. */}
+          <SheetSlot>{children}</SheetSlot>
+        </ViewerScreenBody>
       </SafeAreaProvider>
     </Modal>
   )

@@ -37,6 +37,7 @@ import { BrandIcon } from './Logos'
 import { Hint, RowLabel, ToggleRow } from './SettingRows'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { Button, Card, Divider, Row, SectionLabel, Sheet, T, TextField } from './ui'
+import { SheetSlot } from './SheetSlot'
 import { useHostChanges } from '../runtime/useHostChanges'
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -464,19 +465,21 @@ export function ForgeAccounts({ hostId, locked }: { hostId: string; locked: bool
           ))}
         </SheetGroup>
       </Sheet>
-      {form ? (
-        <TokenSheet
-          key={`${form.service}:${form.replace?.id ?? form.account?.id ?? 'new'}`}
-          form={form}
-          onClose={() => setForm(null)}
-          onSave={async (method, input) => {
-            await store.invoke(hostId, method as 'forge.saveConnection', input as never)
-            setForm(null)
-            showToast(say('Connected'))
-            load(false)
-          }}
-        />
-      ) : null}
+      <SheetSlot>
+        {form ? (
+          <TokenSheet
+            key={`${form.service}:${form.replace?.id ?? form.account?.id ?? 'new'}`}
+            form={form}
+            onClose={() => setForm(null)}
+            onSave={async (method, input) => {
+              await store.invoke(hostId, method as 'forge.saveConnection', input as never)
+              setForm(null)
+              showToast(say('Connected'))
+              load(false)
+            }}
+          />
+        ) : null}
+      </SheetSlot>
     </>
   )
 }

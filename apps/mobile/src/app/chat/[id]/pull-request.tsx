@@ -121,6 +121,7 @@ import {
   Toggle,
   IconButton,
 } from '../../../components/ui'
+import { SheetSlot } from '../../../components/SheetSlot'
 import { BottomSearch } from '../../../components/BottomSearch'
 import {
   ACTION_BAR_SPACE,
@@ -1830,62 +1831,70 @@ export default function PullRequestScreen() {
           }
         />
       ) : null}
-      {finishing && pr ? (
-        <FinishReviewSheet
-          service={service}
-          own={mine}
-          pending={pending}
-          busy={busy === 'submit-review'}
-          error={reviewError}
-          unseen={moved ? { text: newCommitsText, loading: loadingCommits, onLoad: () => void loadNewCommits() } : null}
-          onRemove={(id) => setPending((current) => current.filter((comment) => comment.id !== id))}
-          onSubmit={(verdict, body) => void submitReview(verdict, body)}
-          onClose={() => setFinishing(false)}
-        />
-      ) : null}
-      {choosingHost ? (
-        <Sheet open onClose={() => setChoosingHost(false)} title={say('Host for this pull request')}>
-          <SheetGroup footer={say('Its thread and checkout are on this host')}>
-            {hostChoices.map((choice) => {
-              const pc = store.computers.find((entry) => entry.id === choice.host)
-              return (
-                <SheetOption
-                  key={choice.host}
-                  title={say('On {0}', { 0: pc?.name ?? choice.host })}
-                  trailing={pc ? <ConnectionDot status={pc.status} /> : undefined}
-                  selected={choice.host === computerId}
-                  onPress={() => {
-                    setChoosingHost(false)
-                    if (choice.host === computerId) return
-                    afterDismissals(() =>
-                      router.replace({
-                        pathname: '/pull-request',
-                        params: { computer: choice.host, project: choice.projectId, repoId: choice.repoId, url },
-                      }),
-                    )
-                  }}
-                />
-              )
-            })}
-          </SheetGroup>
-        </Sheet>
-      ) : null}
-      {merging && pr ? (
-        <MergeSheet
-          computerId={computerId}
-          taskId={taskId}
-          repoId={repoId}
-          url={url}
-          service={service}
-          whenReady={mergeOffer === 'when-ready'}
-          holds={held.holds}
-          threadTaskId={thread?.taskId ?? null}
-          onClose={(merged) => {
-            setMerging(false)
-            if (merged) void read(true)
-          }}
-        />
-      ) : null}
+      <SheetSlot>
+        {finishing && pr ? (
+          <FinishReviewSheet
+            service={service}
+            own={mine}
+            pending={pending}
+            busy={busy === 'submit-review'}
+            error={reviewError}
+            unseen={
+              moved ? { text: newCommitsText, loading: loadingCommits, onLoad: () => void loadNewCommits() } : null
+            }
+            onRemove={(id) => setPending((current) => current.filter((comment) => comment.id !== id))}
+            onSubmit={(verdict, body) => void submitReview(verdict, body)}
+            onClose={() => setFinishing(false)}
+          />
+        ) : null}
+      </SheetSlot>
+      <SheetSlot>
+        {choosingHost ? (
+          <Sheet open onClose={() => setChoosingHost(false)} title={say('Host for this pull request')}>
+            <SheetGroup footer={say('Its thread and checkout are on this host')}>
+              {hostChoices.map((choice) => {
+                const pc = store.computers.find((entry) => entry.id === choice.host)
+                return (
+                  <SheetOption
+                    key={choice.host}
+                    title={say('On {0}', { 0: pc?.name ?? choice.host })}
+                    trailing={pc ? <ConnectionDot status={pc.status} /> : undefined}
+                    selected={choice.host === computerId}
+                    onPress={() => {
+                      setChoosingHost(false)
+                      if (choice.host === computerId) return
+                      afterDismissals(() =>
+                        router.replace({
+                          pathname: '/pull-request',
+                          params: { computer: choice.host, project: choice.projectId, repoId: choice.repoId, url },
+                        }),
+                      )
+                    }}
+                  />
+                )
+              })}
+            </SheetGroup>
+          </Sheet>
+        ) : null}
+      </SheetSlot>
+      <SheetSlot>
+        {merging && pr ? (
+          <MergeSheet
+            computerId={computerId}
+            taskId={taskId}
+            repoId={repoId}
+            url={url}
+            service={service}
+            whenReady={mergeOffer === 'when-ready'}
+            holds={held.holds}
+            threadTaskId={thread?.taskId ?? null}
+            onClose={(merged) => {
+              setMerging(false)
+              if (merged) void read(true)
+            }}
+          />
+        ) : null}
+      </SheetSlot>
       {pr ? (
         <Sheet open={more} onClose={() => setMore(false)} title={say('Pull request actions')}>
           {sections.map((entries) => (

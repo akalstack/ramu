@@ -83,6 +83,7 @@ import { ChatDateLabel } from '../components/Transcript'
 import { formatChatDate } from '@ramu/shared/chat/chatDates'
 import { Composer, type ModelChoice } from '../components/Composer'
 import { IconButton, Row, Sheet, T, tap } from '../components/ui'
+import { SheetSlot } from '../components/SheetSlot'
 import { ProjectActionsSheet } from '../components/ChatActions'
 import { SheetGroup, SheetOption } from '../components/SheetOptions'
 import { otherHostTargets } from '../runtime/otherHostTargets'
@@ -1404,35 +1405,37 @@ export default function NewChat() {
           <T tone="bad">{t.workspaceUnavailable}</T>
         ) : null}
       </Sheet>
-      {renamingWorkspace?.host === selected && renamingWorkspace.project === projectId ? (
-        <WorkspaceNameSheet
-          key={`${selected}:${renamingWorkspace.workspace.id}`}
-          workspace={renamingWorkspace.workspace}
-          online={!offline}
-          onSave={async (name, before) => {
-            await store.invoke(
-              renamingWorkspace.host,
-              'workspaces.rename',
-              renamingWorkspace.workspace.id,
-              name,
-              before,
-            )
-            if (
-              activeScope.current.host === renamingWorkspace.host &&
-              activeScope.current.project === renamingWorkspace.project
-            )
-              catalog.refresh()
-          }}
-          onClose={() => {
-            setRenamingWorkspace((current) => (current === renamingWorkspace ? null : current))
-            if (
-              activeScope.current.host === renamingWorkspace.host &&
-              activeScope.current.project === renamingWorkspace.project
-            )
-              setPicker('mode')
-          }}
-        />
-      ) : null}
+      <SheetSlot>
+        {renamingWorkspace?.host === selected && renamingWorkspace.project === projectId ? (
+          <WorkspaceNameSheet
+            key={`${selected}:${renamingWorkspace.workspace.id}`}
+            workspace={renamingWorkspace.workspace}
+            online={!offline}
+            onSave={async (name, before) => {
+              await store.invoke(
+                renamingWorkspace.host,
+                'workspaces.rename',
+                renamingWorkspace.workspace.id,
+                name,
+                before,
+              )
+              if (
+                activeScope.current.host === renamingWorkspace.host &&
+                activeScope.current.project === renamingWorkspace.project
+              )
+                catalog.refresh()
+            }}
+            onClose={() => {
+              setRenamingWorkspace((current) => (current === renamingWorkspace ? null : current))
+              if (
+                activeScope.current.host === renamingWorkspace.host &&
+                activeScope.current.project === renamingWorkspace.project
+              )
+                setPicker('mode')
+            }}
+          />
+        ) : null}
+      </SheetSlot>
     </Screen>
   )
 }

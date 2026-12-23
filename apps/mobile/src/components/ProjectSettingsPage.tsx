@@ -44,6 +44,7 @@ import { SheetGroup, SheetOption } from './SheetOptions'
 import { useBulkThreadActions } from './BulkThreadActions'
 import { archivableChats, confirmRemoveProject } from './projectActionRuns'
 import { Sheet, T } from './ui'
+import { SheetSlot } from './SheetSlot'
 
 type Finished =
   { state: 'loading' } | { state: 'ready'; value: ProjectFinishedWork } | { state: 'old' } | { state: 'error' }
@@ -307,78 +308,88 @@ export function ProjectSettingsPage({ project, onGone }: { project: MobileProjec
         {say('On the host only: {0}.', { 0: leftOut })}
       </T>
 
-      {open === 'name' ? (
-        <Sheet open title={say('Rename project')} onClose={() => setOpen(null)}>
-          <NameForm
-            current={project.name}
-            label={say('Project name')}
-            placeholder={say('Project name')}
-            disabled={block !== null}
-            onSave={async (next) => {
-              if (latest.current.block) throw new Error(say('Host is offline'))
-              await store.invoke(project.computerId, 'projects.rename', raw, next)
-              await store.refresh(project.computerId)
+      <SheetSlot>
+        {open === 'name' ? (
+          <Sheet open title={say('Rename project')} onClose={() => setOpen(null)}>
+            <NameForm
+              current={project.name}
+              label={say('Project name')}
+              placeholder={say('Project name')}
+              disabled={block !== null}
+              onSave={async (next) => {
+                if (latest.current.block) throw new Error(say('Host is offline'))
+                await store.invoke(project.computerId, 'projects.rename', raw, next)
+                await store.refresh(project.computerId)
+                setOpen(null)
+              }}
+              onCancel={() => setOpen(null)}
+            />
+          </Sheet>
+        ) : null}
+      </SheetSlot>
+      <SheetSlot>
+        {open === 'icon' ? (
+          <ProjectIconSheet
+            key={project.id}
+            project={project}
+            open
+            readOnly={block === 'viewer'}
+            onClose={() => {
               setOpen(null)
+              void loadProjectIcons(store, project.computerId, true)
             }}
-            onCancel={() => setOpen(null)}
           />
-        </Sheet>
-      ) : null}
-      {open === 'icon' ? (
-        <ProjectIconSheet
-          key={project.id}
-          project={project}
-          open
-          readOnly={block === 'viewer'}
-          onClose={() => {
-            setOpen(null)
-            void loadProjectIcons(store, project.computerId, true)
-          }}
-        />
-      ) : null}
-      {open === 'routing' ? (
-        <ProjectRoutingSettings key={project.id} project={project} onClose={() => setOpen(null)} />
-      ) : null}
-      {open === 'commands' ? (
-        <ProjectCommandSettings
-          key={project.id}
-          hostId={project.computerId}
-          projectId={raw}
-          projectName={project.name}
-          open
-          onClose={() => setOpen(null)}
-        />
-      ) : null}
-      {open === 'identity' && identity && identities ? (
-        <Sheet open title={say('Identity')} onClose={() => setOpen(null)}>
-          <SheetGroup>
-            {identities.settings.identities.map((entry) => (
-              <SheetOption
-                key={entry.id}
-                icon={UsersRound}
-                title={entry.name}
-                selected={entry.id === identity.identityId}
-                disabled={block !== null}
-                onPress={() => {
-                  setOpen(null)
-                  void write('Identity', () => store.invoke(project.computerId, 'identities.pin', raw, entry.id))
-                }}
-              />
-            ))}
-            {identity.reason === 'pinned' ? (
-              <SheetOption
-                icon={Unlink}
-                title={say('Follow its rules')}
-                disabled={block !== null}
-                onPress={() => {
-                  setOpen(null)
-                  void write('Identity', () => store.invoke(project.computerId, 'identities.pin', raw, null))
-                }}
-              />
-            ) : null}
-          </SheetGroup>
-        </Sheet>
-      ) : null}
+        ) : null}
+      </SheetSlot>
+      <SheetSlot>
+        {open === 'routing' ? (
+          <ProjectRoutingSettings key={project.id} project={project} onClose={() => setOpen(null)} />
+        ) : null}
+      </SheetSlot>
+      <SheetSlot>
+        {open === 'commands' ? (
+          <ProjectCommandSettings
+            key={project.id}
+            hostId={project.computerId}
+            projectId={raw}
+            projectName={project.name}
+            open
+            onClose={() => setOpen(null)}
+          />
+        ) : null}
+      </SheetSlot>
+      <SheetSlot>
+        {open === 'identity' && identity && identities ? (
+          <Sheet open title={say('Identity')} onClose={() => setOpen(null)}>
+            <SheetGroup>
+              {identities.settings.identities.map((entry) => (
+                <SheetOption
+                  key={entry.id}
+                  icon={UsersRound}
+                  title={entry.name}
+                  selected={entry.id === identity.identityId}
+                  disabled={block !== null}
+                  onPress={() => {
+                    setOpen(null)
+                    void write('Identity', () => store.invoke(project.computerId, 'identities.pin', raw, entry.id))
+                  }}
+                />
+              ))}
+              {identity.reason === 'pinned' ? (
+                <SheetOption
+                  icon={Unlink}
+                  title={say('Follow its rules')}
+                  disabled={block !== null}
+                  onPress={() => {
+                    setOpen(null)
+                    void write('Identity', () => store.invoke(project.computerId, 'identities.pin', raw, null))
+                  }}
+                />
+              ) : null}
+            </SheetGroup>
+          </Sheet>
+        ) : null}
+      </SheetSlot>
     </View>
   )
 }

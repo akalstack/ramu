@@ -8,6 +8,7 @@ import { RULE_BODY_LIMIT, RULE_NAME_LIMIT, type Rule, type RuleInput, type RuleR
 import { useStore } from '../runtime/store'
 import { font, space } from '../theme'
 import { Button, Row, Segmented, Sheet, T, TextField } from './ui'
+import { SheetSlot } from './SheetSlot'
 import { ToggleRow } from './SettingRows'
 import { matchesWords, searchWords } from '@ramu/shared/listView'
 import { normalizeRulePaths, rulePathsProblem } from '@ramu/shared/rules'
@@ -111,15 +112,17 @@ export function RulesSettings({ hostId }: { hostId: string }) {
         <Button kind="ghost" title={t('Show more')} onPress={() => setLimit((value) => value + 30)} />
       ) : null}
       {!loading && !error && online && !matches.length ? <T tone="text2">{t('No rules found')}</T> : null}
-      {editor ? (
-        <RuleEditor
-          key={editor.rule?.id ?? 'new'}
-          hostId={hostId}
-          rule={editor.rule}
-          onClose={() => setEditor(null)}
-          onSaved={() => void read()}
-        />
-      ) : null}
+      <SheetSlot>
+        {editor ? (
+          <RuleEditor
+            key={editor.rule?.id ?? 'new'}
+            hostId={hostId}
+            rule={editor.rule}
+            onClose={() => setEditor(null)}
+            onSaved={() => void read()}
+          />
+        ) : null}
+      </SheetSlot>
     </View>
   )
 }

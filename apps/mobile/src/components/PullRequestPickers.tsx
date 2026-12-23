@@ -26,6 +26,7 @@ import { CommentAvatar } from './CommentAvatar'
 import { ForgeProblemNote } from './ForgeProblemNote'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { Card, Divider, Sheet, T, tap, iconRowDivider } from './ui'
+import { SheetSlot } from './SheetSlot'
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -421,25 +422,27 @@ export function PullRequestPeopleCard({
           {say('That change did not go through: {0}', { 0: error })}
         </T>
       ) : null}
-      {picking ? (
-        <Sheet
-          open
-          onClose={close}
-          title={say(TEXT[picking].title)}
-          search={{ value: query, onChangeText: setQuery, placeholder: say(TEXT[picking].search) }}
-        >
-          <PickerOptions
-            source={{ computerId, taskId, repoId, url }}
-            kind={picking}
-            candidates={data}
-            chosen={currentPick(picking, data)}
-            query={query}
-            onChange={(next) => void change(picking, next)}
-            onPicked={close}
-            onRetry={() => read(true)}
-          />
-        </Sheet>
-      ) : null}
+      <SheetSlot>
+        {picking ? (
+          <Sheet
+            open
+            onClose={close}
+            title={say(TEXT[picking].title)}
+            search={{ value: query, onChangeText: setQuery, placeholder: say(TEXT[picking].search) }}
+          >
+            <PickerOptions
+              source={{ computerId, taskId, repoId, url }}
+              kind={picking}
+              candidates={data}
+              chosen={currentPick(picking, data)}
+              query={query}
+              onChange={(next) => void change(picking, next)}
+              onPicked={close}
+              onRetry={() => read(true)}
+            />
+          </Sheet>
+        ) : null}
+      </SheetSlot>
     </View>
   )
 }
