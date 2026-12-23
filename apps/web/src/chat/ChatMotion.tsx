@@ -95,6 +95,7 @@ export function ChatStatus({
   enter = true,
   since,
   goal = false,
+  action,
 }: {
   label: string
   compacting?: boolean
@@ -103,12 +104,20 @@ export function ChatStatus({
   since?: number | null
   /** A goal is active: the time is the goal's, which runs on across its turns. */
   goal?: boolean
+  /** A quiet button beside the line, for what the running step can do. */
+  action?: ReactNode
 }) {
   return (
-    <div className={WORKING_CLASS} role="status" aria-live="polite" data-compacting={compacting || undefined}>
+    <div
+      className={`${WORKING_CLASS} gap-1.5`}
+      role="status"
+      aria-live="polite"
+      data-compacting={compacting || undefined}
+    >
       <ChatFade identity="status" animate={enter} className="min-w-0 max-w-full">
         <WorkingText>{since ? <WorkingClock since={since} goal={goal} /> : label}</WorkingText>
       </ChatFade>
+      {action}
     </div>
   )
 }

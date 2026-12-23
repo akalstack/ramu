@@ -464,6 +464,7 @@ export class AgentService {
         }),
       syncTaskStatus: (...a) => parts.recorder.syncTaskStatus(...a),
       task: (...a) => parts.store.task(...a),
+      taskOfCall: (...a) => parts.store.taskOfCall(...a),
       titleContext: (...a) => parts.store.titleContext(...a),
       toolConnection: () => this.toolConnection,
       trackDrain: (...a) => parts.registry.trackDrain(...a),

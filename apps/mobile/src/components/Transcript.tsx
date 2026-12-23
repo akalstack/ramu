@@ -1,4 +1,7 @@
+import { isMovableCall } from '@ramu/shared/chat/workRow'
 import { HostLinkButton } from './HostLinkButton'
+import { QuietLink } from './QuietLink'
+import { useMoveCommand } from '../runtime/useMoveCommand'
 import { planDone } from '@ramu/shared/chat/planSteps'
 import { PlanSteps } from './PlanSteps'
 import { ramuMessageShown } from '@ramu/shared/chat/ramuMessages'
@@ -265,7 +268,9 @@ export const CancelPendingSettings = createContext<() => void>(() => {})
  * Moves a running command to the background so the agent carries on (Claude only, while the turn is live); absent
  * where it can't, so rows don't offer it.
  */
-const BackgroundTool = createContext<((toolUseId: string) => Promise<void>) | undefined>(undefined)
+const BackgroundTool = createContext<{ move: (toolUseId: string) => Promise<void>; hold: Chat['hold'] } | undefined>(
+  undefined,
+)
 
 const NO_KEYS: readonly Inside[] = []
 
@@ -341,19 +346,8 @@ export function ChatReferences({ chat, children }: { chat: Chat; children: React
     }
   }, [computerId, taskId, latestStore, linkChecks, router, openInRamuBrowser])
   const openRows = openRowsOf(useContext(RowsConversation) ?? chat.id)
-  const { sessionId } = chat
-  const movable = chat.provider === 'claude-code' && chat.status === 'running' && !!sessionId && !viewOnly
-  const background = useMemo(
-    () =>
-      movable
-        ? (toolUseId: string) =>
-            latestStore()
-              .invoke(computerId, 'agent.backgroundTool', sessionId!, toolUseId)
-              .then(() => {})
-              .catch((error) => showError(error instanceof Error ? error.message : String(error)))
-        : undefined,
-    [movable, computerId, sessionId, latestStore],
-  )
+  const move = useMoveCommand(chat)
+  const background = useMemo(() => (move ? { move, hold: chat.hold } : undefined), [move, chat.hold])
   return (
     <ReferenceContext.Provider value={actions}>
       <BackgroundTool.Provider value={background}>
@@ -2108,58 +2102,6 @@ function PlanCard({ item }: { item: Extract<TranscriptItem, { kind: 'plan' }> })
   )
 }
 
-/**
- * A quiet link beside a work row's line: muted underlined words with no fill or border, and a faint rounded fill only
- * while pressed. The press area is padded out to 44pt without making the row taller. A press that takes a moment
- * (`busyLabel`) says so in the same place until it answers.
- */
-function QuietLink({
-  label,
-  busyLabel,
-  hint,
-  onPress,
-}: {
-  label: string
-  busyLabel?: string
-  hint?: string
-  onPress: () => void | Promise<void>
-}) {
-  const { c } = useTheme()
-  const [busy, setBusy] = useState(false)
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityHint={hint}
-      accessibilityState={{ busy }}
-      disabled={busy}
-      hitSlop={{ top: 14, bottom: 14, left: 10, right: 10 }}
-      onPress={() => {
-        tap()
-        if (!busyLabel) return void onPress()
-        setBusy(true)
-        void Promise.resolve(onPress()).finally(() => setBusy(false))
-      }}
-      style={({ pressed }) => ({
-        flexShrink: 0,
-        paddingHorizontal: 6,
-        paddingVertical: 1,
-        borderRadius: radius.s,
-        backgroundColor: pressed ? c.pressed : undefined,
-      })}
-    >
-      <T
-        size={font.caption}
-        tone="text2"
-        numberOfLines={1}
-        style={busy ? undefined : { textDecorationLine: 'underline' }}
-      >
-        {busy && busyLabel ? busyLabel : label}
-      </T>
-    </Pressable>
-  )
-}
-
 /** A refusal by Ramu's own tools in the person's words, under its closed row, as on the desktop. */
 function ToolRefusal({ output }: { output: string | undefined }) {
   const say = useSay()
@@ -2247,7 +2189,8 @@ function ToolRow({
   const openGoal = useContext(MessageMenu)?.openGoal
   const goalTool =
     item.source.ramu === 'set_goal' || item.source.ramu === 'update_goal' || item.source.ramu === 'get_goal'
-  const movable = !!background && running && !item.ramu && item.verb === 'Bash'
+  const movable =
+    !!background && running && !item.ramu && isMovableCall(item.source.name, !!queuedCall(background.hold, item.id))
   // The row as the desktop draws it too: its mark, its line, how it stands and the quiet tag beside it.
   const model = toolWorkRow({
     name: item.source.name,
@@ -2326,7 +2269,7 @@ function ToolRow({
             label={say(model.tag.label)}
             busyLabel={say('Moving to background…')}
             hint={say('Let the agent carry on while this keeps running')}
-            onPress={() => background(item.id)}
+            onPress={() => background.move(item.id)}
           />
         ) : null}
         {goalTool && openGoal ? <QuietLink label={say('Goal')} onPress={openGoal} /> : null}

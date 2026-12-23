@@ -4,6 +4,8 @@ import type { QueuedCommand, RoomHolders, Task, ThreadHold, TitleSource } from '
 import type { UsageReading } from '../types/usage'
 import { providerName } from '../providers/providers'
 import { commandLine } from './commandLine'
+import { isMovableCall } from './workRow'
+import type { AgentEvent } from '../types'
 import type { AgentStep } from './agentActivity'
 import { heavyPart, type RemoteKind } from '../heavyCommands'
 import { threadLifecycle, type LifecycleGoal, type LifecycleTask, type LifecycleWait } from './threadLifecycle'
@@ -535,4 +537,27 @@ export function titleSourceNote(source: TitleSource | undefined): string | null 
     default:
       return null
   }
+}
+
+/**
+ * The newest command of the running turn that can be sent to the background, for the status line while tool calls are
+ * hidden and no row carries the button.
+ */
+export function latestMovableCall(
+  events: readonly AgentEvent[],
+  running: (toolUseId: string) => boolean,
+  hold: ThreadHold | null | undefined,
+): string | null {
+  for (let index = events.length - 1; index >= 0; index--) {
+    const event = events[index]!
+    if (event.agentId) continue
+    if (
+      event.kind === 'tool-use' &&
+      running(event.toolUseId) &&
+      isMovableCall(event.name, !!queuedCall(hold, event.toolUseId))
+    )
+      return event.toolUseId
+    if (event.kind === 'result' || (event.kind === 'user' && !event.steered)) break
+  }
+  return null
 }
