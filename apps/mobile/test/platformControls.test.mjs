@@ -203,6 +203,8 @@ function load(file, os, given = {}, globals = {}) {
     closeSurfaces() {},
   }
   const mocks = {
+    // Rows here are in no list to measure them.
+    './useRowResize': { useRowResize() {} },
     '../runtime/scrollSurface': scrollSurface,
     '../runtime/presentation': presentation,
     '../../../runtime/presentation': presentation,
