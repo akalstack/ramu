@@ -93,6 +93,8 @@ async function thread({ height = 2000, top = 1400, at = 1800, opens = 120 } = {}
     }),
   )
   const trigger = view.getByRole('button')
+  // How far down the thread the pressed row is now: content above it can go.
+  let place = at
   const scroller = trigger.parentElement!.parentElement!
   const clamp = () => (page.top = Math.max(0, Math.min(page.top, page.height - VIEW)))
   Object.defineProperties(scroller, {
@@ -107,7 +109,7 @@ async function thread({ height = 2000, top = 1400, at = 1800, opens = 120 } = {}
     },
   })
   scroller.getBoundingClientRect = () => ({ top: 0, bottom: VIEW }) as DOMRect
-  trigger.getBoundingClientRect = () => ({ top: at - page.top, bottom: at - page.top + 24 }) as DOMRect
+  trigger.getBoundingClientRect = () => ({ top: place - page.top, bottom: place - page.top + 24 }) as DOMRect
   const run = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
   const grow = (by: number) => {
     page.height += by
@@ -121,7 +123,12 @@ async function thread({ height = 2000, top = 1400, at = 1800, opens = 120 } = {}
     scroller,
     /** What is left below the view. */
     gap: () => page.height - VIEW - page.top,
-    top: () => at - page.top,
+    top: () => place - page.top,
+    /** Content above the pressed row goes, as a Show less under a long message takes it. */
+    removeAbove(by: number) {
+      place -= by
+      grow(-by)
+    },
     async press() {
       const opening = trigger.getAttribute('aria-expanded') === 'false'
       shown.away = []
@@ -180,6 +187,23 @@ it('stays at the end when a row is closed there', async () => {
   expect(page.gap()).toBe(0)
   expect(shown.following).toBe(true)
   expect(shown.away).not.toContain(true)
+})
+
+it('keeps holding a row closed at the end until the list has its new height', async () => {
+  const page = await thread()
+  await act(async () => {
+    page.scroller.querySelector('button')!.setAttribute('aria-expanded', 'true')
+    fireEvent.click(page.scroller.querySelector('button')!)
+  })
+  // The list takes the new height in only after the first frame, so the end reads as before until then.
+  await page.run(20)
+  page.removeAbove(900)
+  // The list, not following yet, keeps some other row still: the view is left short of the end.
+  page.page.top = 100
+  await page.run(100)
+  expect(page.top()).toBe(400)
+  expect(page.gap()).toBe(0)
+  expect(shown.following).toBe(true)
 })
 
 it('moves only as far as what opened when the reader is not at the end', async () => {

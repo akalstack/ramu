@@ -235,6 +235,7 @@ export function TranscriptList({
       const before = opening && row ? heightsAround(trigger, row) : null
       const started = performance.now()
       let last = started
+      let frames = 0
       const reduced = reducedMotion()
       // The bottom of what opened: the part the disclosure names, or what grew beside it.
       const opened = () => {
@@ -254,12 +255,6 @@ export function TranscriptList({
             wentToEnd(state)
             sync()
           }
-          return release()
-        }
-        // Closed with the end in view: the list follows from here, with nothing of the row left to hold.
-        if (!opening && gap() <= END_PX) {
-          closedAt(state, gap())
-          sync()
           return release()
         }
         const view = viewport.getBoundingClientRect()
@@ -291,6 +286,13 @@ export function TranscriptList({
           state.lastTop = ownTop
           was = now - (ownTop - from)
           read(trigger)
+        }
+        // Closed with the end in view: the list follows from here, with nothing of the row left to hold. Not on the
+        // first frame, which comes before the list has the row's new size and so still reads the end where it was.
+        if (!opening && ++frames > 1 && gap() <= END_PX) {
+          closedAt(state, gap())
+          sync()
+          return release()
         }
         // Shown, and its row had the time to settle.
         // Heading to the end it stays until the time is up, so a part that loads late is still weighed.
