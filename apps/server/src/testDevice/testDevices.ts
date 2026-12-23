@@ -278,7 +278,7 @@ export class TestDevices {
     } = {},
   ) {}
 
-  private get host() {
+  get host() {
     this.options.host ??= new SimlockHost(() => chosenConfig(this.choices()))
     return this.options.host
   }
@@ -306,6 +306,11 @@ export class TestDevices {
   }
   private command(args: string[]) {
     return (this.options.run ?? ((list) => simlock(list)))(args)
+  }
+
+  /** Whether a thread has, opens or saves a device at this moment. */
+  get inUse(): boolean {
+    return !!(this.held.size || this.opening.size || this.saving.size)
   }
 
   /** Once set up, the daemon is prepared at start so the first open does not wait for it. */

@@ -1,19 +1,36 @@
 // Newer Simlock and agent-device pairs: which ones go together, whether one still does everything Ramu relies on, and
 // moving to it or back. Nothing here takes a device: every check only reads, or is refused for want of one.
 import { mkdir, rm } from 'node:fs/promises'
+import { UPDATE_WAIT_MS } from '@ramu/shared/updates'
 import { newerVersion } from '@ramu/shared/version'
+import {
+  BadRelease,
+  matchesPublished,
+  parseReleases,
+  pickRelease,
+  ToolUpdates,
+  TryLater,
+  type ToolUpdatesHost,
+} from '../background/toolUpdates'
+import { officialText } from '../providers/providers'
 import { AgentDeviceSession } from './agentDevice'
 import {
+  activeSimlock,
   agentDeviceExecutable,
+  chooseSimlock,
   execute,
   installedPair,
+  installSimlock,
   lastJson,
-  removeOldSimlocks,
+  OLDEST_SIMLOCK,
+  removeSimlock,
   simlock,
   simlockChoice,
   simlockEnvironment,
   simlockHome,
+  simlockReleases,
   simlockToolDir,
+  TESTED_PAIR,
   type Exec,
   type SimlockCatalog,
   type SimlockHost,
@@ -23,12 +40,11 @@ import {
 } from './simlock'
 
 const STABLE = /^\d+\.\d+\.\d+$/
-const DAY_MS = 24 * 60 * 60_000
 /** A new minor release waits this long, so one that is withdrawn or fixed at once never reaches anyone by itself. */
-const MINOR_WAIT_MS = 3 * DAY_MS
+const MINOR_WAIT_MS = 3 * UPDATE_WAIT_MS
 
 /** What npm says about one Simlock release. */
-export interface SimlockManifest {
+interface SimlockManifest {
   version: string
   dependencies?: Record<string, string>
 }
@@ -44,20 +60,22 @@ export function declaredAgentDevice(manifest: SimlockManifest): string | null {
 }
 
 /**
- * How a newer release may be installed. Both tools are 0.x and Simlock has so far released only minors, so holding
- * every minor back would mean never updating: a minor goes by itself once it is a few days old, and like a patch only
- * when every check passes. A new major waits for a Ramu that supports it.
+ * How long a new release waits. Both tools are 0.x and Simlock has so far released only minors, so holding every minor
+ * back would mean never updating: a minor waits a few days, a patch a day as everything Ramu updates does, and either
+ * is used only when every check passes. A new major waits for a Ramu that supports it.
  */
-export function updateRule(from: string, to: string, publishedAt: number, now: number): 'now' | 'later' | 'never' {
-  if (!STABLE.test(to) || !newerVersion(to, from)) return 'never'
-  const [fromMajor, fromMinor] = from.split('.')
-  const [major, minor] = to.split('.')
-  if (major !== fromMajor) return 'never'
-  return minor === fromMinor || now - publishedAt >= MINOR_WAIT_MS ? 'now' : 'later'
-}
+export const releaseWaitMs = (version: string, installed: string): number =>
+  minorOf(version) === minorOf(installed) ? UPDATE_WAIT_MS : MINOR_WAIT_MS
+const minorOf = (version: string) => version.split('.', 2).join('.')
 
-/** A release that does not do what Ramu relies on, in words for Settings. Anything else that fails may pass later. */
-export class IncompatiblePair extends Error {}
+/** Releases this Ramu may move to: finished ones it still works with, of the major version it was checked with. */
+export const supportedSimlock = (version: string): boolean =>
+  STABLE.test(version) &&
+  !newerVersion(OLDEST_SIMLOCK, version) &&
+  version.split('.')[0] === TESTED_PAIR.simlock.split('.')[0]
+
+/** A release that does not do what Ramu relies on, in words for Settings. */
+export class IncompatiblePair extends BadRelease {}
 
 /**
  * Simlock commands Ramu runs, with what their help must still name. Asked of whole commands only: help for one
@@ -261,7 +279,7 @@ async function checkRoutes(pair: SimlockPair, daemon: SimlockProbe) {
 
 /**
  * Moves test devices to an installed and checked pair, or leaves them as they were: false while a device is in use,
- * an error when the pair failed. The pair it moved from is kept to go back to; older ones are removed.
+ * an error when the pair failed. The pair it moved from is kept to go back to.
  */
 export async function moveToPair(
   host: SimlockHost,
@@ -270,12 +288,7 @@ export async function moveToPair(
   exec: Exec = execute,
 ): Promise<boolean> {
   const saved = (await host.baselines()).map((entry) => entry.name)
-  const moved = await host.switchTo(pair.simlock, {
-    busy,
-    verify: (daemon) => verifyRunning(pair, saved, daemon, exec),
-  })
-  if (moved) await removeOldSimlocks()
-  return moved
+  return host.switchTo(pair.simlock, { busy, verify: (daemon) => verifyRunning(pair, saved, daemon, exec) })
 }
 
 /** Goes back to the pair used before; false while a device is in use. */
@@ -285,4 +298,99 @@ export async function goBackToPair(host: SimlockHost, busy: () => boolean, exec:
   if (!pair) throw new Error('There is no earlier version to go back to.')
   // Starting points saved since the update may not be readable by the older release, so none is asked for.
   return host.switchTo(pair.simlock, { busy, back: true, verify: (daemon) => verifyRunning(pair, [], daemon, exec) })
+}
+
+const REGISTRY = 'https://registry.npmjs.org'
+
+export interface SimlockUpdatesHost extends ToolUpdatesHost {
+  simlock: SimlockHost
+  /** Whether test devices are on here: turned off, nothing is looked for, installed or started. */
+  enabled(): boolean
+  /** Whether a thread here has, opens or saves a device at this moment. */
+  inUse(): boolean
+}
+
+/** Keeps Ramu's own Simlock and agent-device current, always as a pair that belongs together. */
+export class SimlockUpdates extends ToolUpdates {
+  constructor(
+    host: SimlockUpdatesHost,
+    {
+      read = officialText,
+      exec = execute,
+      npm,
+      idleCheckMs,
+    }: { read?: (url: string) => Promise<string>; exec?: Exec; npm?: string; idleCheckMs?: number } = {},
+  ) {
+    const current = () => (host.enabled() ? activeSimlock() : null)
+    /** The agent-device npm published for the release being installed, with the integrity of its package. */
+    let published: { version: string; integrity: string } | null = null
+    const manifest = async <T>(path: string) => JSON.parse(await read(`${REGISTRY}/${path}`)) as T
+    const matching = async (version: string) => {
+      if (version === TESTED_PAIR.simlock) return TESTED_PAIR.agentDevice
+      return declaredAgentDevice(await manifest<SimlockManifest>(`simlock/${version}`)) ?? 'latest'
+    }
+    super(
+      {
+        name: 'Simlock',
+        tested: TESTED_PAIR.simlock,
+        // A test service must not change the tools of the person whose computer it runs on.
+        runsHere: () => process.platform !== 'win32' && !process.env.RAMU_FAKE_AGENT,
+        supports: supportedSimlock,
+        waitMs: (version) => releaseWaitMs(version, activeSimlock() ?? TESTED_PAIR.simlock),
+        releases: async () => parseReleases(await read(`${REGISTRY}/simlock`), 'Simlock'),
+        pick: (found) => pickRelease(found, supportedSimlock, TESTED_PAIR.simlock),
+        installation: () => {
+          const installed = activeSimlock()
+          return {
+            installedVersion: installed,
+            supportedVersion: TESTED_PAIR.simlock,
+            updateAvailable: !!installed && newerVersion(TESTED_PAIR.simlock, installed),
+            managed: host.enabled(),
+          }
+        },
+        current,
+        active: () => {
+          const choice = simlockChoice()
+          return choice && { version: choice.active, previous: choice.previous }
+        },
+        setActive: ({ version, previous }) => chooseSimlock({ active: version, previous }),
+        installed: (version) => !!installedPair(version),
+        versions: simlockReleases,
+        install: async (version) => {
+          const found = await manifest<{ version?: string; dist?: { integrity?: string } }>(
+            `agent-device/${await matching(version)}`,
+          )
+          if (!found.version || !STABLE.test(found.version) || !found.dist?.integrity)
+            throw new Error('npm does not list the agent-device it needs.')
+          published = { version: found.version, integrity: found.dist.integrity }
+          await installSimlock(exec, npm, { simlock: version, agentDevice: found.version })
+        },
+        verify: async (version, integrity) => {
+          const dir = simlockToolDir(version)
+          const pair = installedPair(version)
+          if (
+            !pair ||
+            !published ||
+            pair.agentDevice !== published.version ||
+            !matchesPublished(dir, 'simlock', integrity) ||
+            !matchesPublished(dir, 'agent-device', published.integrity)
+          )
+            throw new IncompatiblePair('its packages do not match what npm published')
+          await checkInstalled(pair, host.simlock.settings(dir), exec)
+          return null
+        },
+        swap: async ({ version }, back) => {
+          // A working pair that does not answer says nothing about the new one.
+          await host.simlock.ready().catch((error: unknown) => {
+            throw new TryLater(`Simlock ${activeSimlock()} does not answer: ${words(error)}`)
+          })
+          if (back) return goBackToPair(host.simlock, host.inUse, exec)
+          return moveToPair(host.simlock, installedPair(version)!, host.inUse, exec)
+        },
+        remove: removeSimlock,
+      },
+      host,
+      idleCheckMs,
+    )
+  }
 }

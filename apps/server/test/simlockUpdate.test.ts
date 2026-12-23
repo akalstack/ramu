@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   activeSimlock,
   chooseSimlock,
@@ -17,7 +17,9 @@ import {
   goBackToPair,
   IncompatiblePair,
   moveToPair,
-  updateRule,
+  releaseWaitMs,
+  SimlockUpdates,
+  supportedSimlock,
 } from '../src/testDevice/simlockUpdate'
 
 const OLD: SimlockPair = { simlock: '0.9.0', agentDevice: '0.21.41' }
@@ -172,15 +174,11 @@ it('takes the agent-device a Simlock release was built with, and says when it na
   expect(declaredAgentDevice({ version: '0.2.0' })).toBeNull()
 })
 
-it('installs a patch at once, a minor after a few days, and never a major, an older or an unfinished release', () => {
-  const now = Date.now()
-  const daysAgo = (days: number) => now - days * 24 * 60 * 60_000
-  expect(updateRule('0.12.0', '0.12.1', now, now)).toBe('now')
-  expect(updateRule('0.12.0', '0.13.0', daysAgo(1), now)).toBe('later')
-  expect(updateRule('0.12.0', '0.13.0', daysAgo(4), now)).toBe('now')
-  expect(updateRule('0.12.0', '1.0.0', daysAgo(90), now)).toBe('never')
-  expect(updateRule('0.12.0', '0.11.0', daysAgo(90), now)).toBe('never')
-  expect(updateRule('0.12.0', '0.13.0-beta.1', daysAgo(90), now)).toBe('never')
+it('lets a patch wait a day and a minor three, and leaves majors, betas and unsupported releases alone', () => {
+  const day = 24 * 60 * 60_000
+  expect(releaseWaitMs('0.12.1', '0.12.0')).toBe(day)
+  expect(releaseWaitMs('0.13.0', '0.12.0')).toBe(3 * day)
+  expect(['0.13.0', '1.0.0', '0.13.0-beta.1', '0.8.0'].map(supportedSimlock)).toEqual([true, false, false, false])
 })
 
 it('keeps using what an earlier Ramu set up, and starts new setups from the tested pair', () => {
@@ -209,7 +207,6 @@ it('checks a new pair beside the running one, and names the setting or command t
 })
 
 it('moves both together, starts the new pair once with its own agent-device, and keeps the last one', async () => {
-  place({ simlock: '0.6.0', agentDevice: '0.21.35' })
   const made = host()
   await made.ready()
   expect(await moveToPair(made, NEW, idle, exec)).toBe(true)
@@ -261,4 +258,176 @@ it('goes back in one step, with the data the older release can read', async () =
   expect(await goBackToPair(made, idle, exec)).toBe(true)
   unchanged()
   expect(simlockChoice()).toEqual({ active: '0.9.0', previous: '0.13.0' })
+})
+
+describe('by itself', () => {
+  const DAY = 24 * 60 * 60_000
+  let saved: ReturnType<ConstructorParameters<typeof SimlockUpdates>[0]['read']>
+  let automatic: boolean
+  let enabled: boolean
+  let inUse: boolean
+  /** The agent-device npm really gives, when it is not the one the release names. */
+  let delivered: { agentDevice?: string; integrity?: string }
+  let installs: string[]
+
+  /** npm's registry: the new Simlock, and the agent-device it names. */
+  const registry = async (url: string) => {
+    const path = url.replace('https://registry.npmjs.org/', '')
+    if (path === 'simlock')
+      return JSON.stringify({
+        'dist-tags': { latest: NEW.simlock },
+        versions: { [NEW.simlock]: { dist: { integrity: 'sha512-simlock' } } },
+      })
+    if (path === `simlock/${NEW.simlock}`)
+      return JSON.stringify({ version: NEW.simlock, dependencies: { '@agent-device/proxy': NEW.agentDevice } })
+    if (path === `agent-device/${NEW.agentDevice}`)
+      return JSON.stringify({ version: NEW.agentDevice, dist: { integrity: 'sha512-agent' } })
+    throw new Error(`Release source returned HTTP 404 for ${path}`)
+  }
+  const run: Exec = async (file, args, env, timeoutMs) => {
+    if (file !== 'npm') return args[1] === '--version' ? NEW.simlock : exec(file, args, env, timeoutMs)
+    installs.push(args.slice(-2).join(' '))
+    place({ ...NEW, ...(delivered.agentDevice ? { agentDevice: delivered.agentDevice } : {}) })
+    writeFileSync(
+      join(root, 'tools', `simlock-${NEW.simlock}`, 'node_modules/.package-lock.json'),
+      JSON.stringify({
+        packages: {
+          'node_modules/simlock': { integrity: 'sha512-simlock' },
+          'node_modules/agent-device': { integrity: delivered.integrity ?? 'sha512-agent' },
+        },
+      }),
+    )
+    return ''
+  }
+  const made = (waits = false) =>
+    new SimlockUpdates(
+      {
+        read: () => saved,
+        write: (next) => void (saved = next),
+        automatic: () => automatic,
+        checks: () => true,
+        waits: () => waits,
+        busy: async () => (inUse ? 'A thread is using a test device.' : null),
+        changed: () => {},
+        simlock: host(),
+        enabled: () => enabled,
+        inUse: () => inUse,
+      },
+      { read: registry, exec: run, npm: 'npm', idleCheckMs: 5 },
+    )
+  /** One scheduled look, as the timer makes it. */
+  const look = async (updates: SimlockUpdates) => {
+    await updates.check()
+    await updates.update(false).catch(() => {})
+  }
+
+  beforeEach(() => {
+    rmSync(join(root, 'tools', `simlock-${NEW.simlock}`), { recursive: true })
+    saved = {}
+    automatic = true
+    enabled = true
+    inUse = false
+    delivered = {}
+    installs = []
+  })
+
+  it('finds a newer Simlock, installs it with the agent-device it names, and removes the oldest pair', async () => {
+    place({ simlock: '0.9.1', agentDevice: '0.21.42' })
+    const updates = made()
+    await look(updates)
+    expect(installs).toEqual(['simlock@0.13.0 agent-device@0.23.1'])
+    expect(running).toBe('0.13.0')
+    expect(simlockReleases()).toEqual(['0.13.0', '0.9.0'])
+    expect(updates.status()).toMatchObject({
+      installedVersion: '0.13.0',
+      updateAvailable: false,
+      previousVersion: '0.9.0',
+    })
+  })
+
+  it('offers a new minor only after three days, unless the person takes it', async () => {
+    const updates = made(true)
+    chooseSimlock({ active: '0.12.0' })
+    place({ simlock: '0.12.0', agentDevice: '0.22.4' })
+    const seen = (days: number) =>
+      (saved = { ...saved, seen: { [NEW.simlock]: new Date(Date.now() - days * DAY).toISOString() } })
+    await updates.check()
+    seen(2)
+    expect(updates.status()).toMatchObject({ updateAvailable: false, waitingVersion: '0.13.0' })
+    await updates.update(false)
+    expect(installs).toEqual([])
+    seen(4)
+    expect(updates.status()).toMatchObject({ updateAvailable: true, supportedVersion: '0.13.0' })
+  })
+
+  it.each([
+    ['a mismatched protocol', () => (broken = { protocol: 4 }), /speaks 4/],
+    ['a removed command', () => (broken = { help: 'baseline' }), /no longer has the command “baseline”/],
+    ['a removed setting', () => (broken = { setting: 'http.port' }), /does not accept the setting http\.port/],
+    ['a daemon that does not start', () => (broken = { start: true }), /could not start/],
+    ['another agent-device', () => (delivered = { agentDevice: '0.21.41' }), /do not match what npm published/],
+    ['a changed package', () => (delivered = { integrity: 'sha512-other' }), /do not match what npm published/],
+  ])('stays on the working pair after %s, says why, and does not try it again', async (_what, fault, reason) => {
+    fault()
+    const updates = made()
+    await host().ready()
+    await look(updates)
+    unchanged()
+    expect(simlockReleases()).toEqual(['0.9.0'])
+    expect(updates.status()).toMatchObject({ installedVersion: '0.9.0', problem: expect.stringMatching(reason) })
+    await look(updates)
+    expect(installs).toHaveLength(1)
+  })
+
+  it('waits while a device is in use, tells the person who asks, and goes on once it is free', async () => {
+    inUse = true
+    const updates = made()
+    await expect(updates.update(true)).rejects.toThrow('A thread is using a test device.')
+    const work = look(updates)
+    await vi.waitFor(() => expect(updates.status().phase).toBe('waiting'))
+    expect(activeSimlock()).toBe('0.9.0')
+    inUse = false
+    await work
+    expect(running).toBe('0.13.0')
+  })
+
+  it('waits for another Ramu’s device without blaming the release', async () => {
+    leases = [{ id: 'theirs' }]
+    const updates = made()
+    await updates.check()
+    await expect(updates.update(true)).rejects.toThrow(/in use/)
+    expect(saved.failed).toBeUndefined()
+    unchanged()
+    leases = []
+    await updates.update(true)
+    expect(running).toBe('0.13.0')
+  })
+
+  it('moves only when asked with the setting off, and not at all with test devices off', async () => {
+    automatic = false
+    const updates = made()
+    vi.stubEnv('RAMU_FAKE_AGENT', '')
+    updates.start(0)
+    await vi.waitFor(() => expect(saved.releases).toBeDefined())
+    updates.close()
+    expect(installs).toEqual([])
+    expect(updates.status()).toMatchObject({ automatic: false, supportedVersion: '0.13.0' })
+    enabled = false
+    expect(updates.status().automatic).toBeUndefined()
+    await made().update(true)
+    expect(installs).toEqual([])
+    enabled = true
+    await made().update(true)
+    expect(running).toBe('0.13.0')
+  })
+
+  it('does not return by itself to a release the person went back from', async () => {
+    const updates = made()
+    await look(updates)
+    await updates.rollBack()
+    unchanged()
+    await look(updates)
+    expect(installs).toHaveLength(1)
+    expect(updates.status()).toMatchObject({ installedVersion: '0.9.0', updateAvailable: true })
+  })
 })

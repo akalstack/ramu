@@ -7,6 +7,7 @@ import { chmod, copyFile, mkdir, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { newerVersion } from '@ramu/shared/version'
+import { BadRelease } from '../background/toolUpdates'
 import { defaultUserData } from '../config'
 import { ocuToolsDir } from '../computer/ocu'
 import { ensureToolsOnPath, findExecutable } from '../providers/providerBinaries'
@@ -20,7 +21,7 @@ export interface SimlockPair {
 /** The pair a new setup starts from. Newer ones are found and checked on the host (simlockUpdate.ts). */
 export const TESTED_PAIR: SimlockPair = { simlock: '0.12.0', agentDevice: '0.22.4' }
 /** The oldest release this Ramu works with, so an installation keeps working until its update is checked. */
-const OLDEST_SIMLOCK = '0.9.0'
+export const OLDEST_SIMLOCK = '0.9.0'
 
 /** Simlock's own cap on devices running at once, put back when the person leaves it to the host's memory. */
 export const SIMLOCK_DEFAULT_MAX_RUNNING = 7
@@ -285,8 +286,13 @@ export async function installSimlock(
   const shim = join(dir, 'bin/node')
   await writeFile(shim, shimText())
   await chmod(shim, 0o755)
-  const version = (await simlock(['--version'], exec, { dir })).trim()
-  if (version !== pair.simlock) throw new Error(`Installed Simlock ${version}, expected ${pair.simlock}.`)
+  const version = await simlock(['--version'], exec, { dir }).then(
+    (printed) => printed.trim(),
+    (error: unknown) => {
+      throw new BadRelease(`Simlock ${pair.simlock} does not start: ${String(error).split('\n')[0]!.slice(0, 200)}`)
+    },
+  )
+  if (version !== pair.simlock) throw new BadRelease(`Installed Simlock ${version}, expected ${pair.simlock}.`)
 }
 
 /** One `simlock doctor` finding, as the setup checklist shows it. */
@@ -387,15 +393,10 @@ async function keepFoldersPrivate() {
   }
 }
 
-/** Removes every installed pair but the one in use and the one kept to go back to, with the data kept for them. */
-export async function removeOldSimlocks(): Promise<void> {
-  const choice = simlockChoice()
-  if (!choice) return
-  for (const version of simlockReleases())
-    if (version !== choice.active && version !== choice.previous) {
-      await rm(releaseDir(version), { recursive: true, force: true })
-      await rm(keptData(version), { recursive: true, force: true })
-    }
+/** Removes an installed pair with the data kept for it. */
+export async function removeSimlock(version: string): Promise<void> {
+  await rm(releaseDir(version), { recursive: true, force: true })
+  await rm(keptData(version), { recursive: true, force: true })
 }
 
 /**
@@ -435,9 +436,10 @@ export class SimlockHost {
   }
 
   /**
-   * Installs the tested pair, or repairs the one in use. One too old for this Ramu installed earlier moves to it on the same data: only one daemon runs per user and
-   * several Ramus share it, so it is stopped only while no thread of any of them holds or waits for a device, and
-   * only once this release is installed, so a download that fails leaves test devices as they were.
+   * Installs the tested pair, or repairs the one in use. A release too old for this Ramu moves to the tested pair on
+   * the same data: only one daemon runs per user and several Ramus share it, so it is stopped only while no thread of
+   * any of them holds or waits for a device, and only once the new pair is installed, so a download that fails leaves
+   * test devices as they were.
    */
   async install(): Promise<void> {
     const earlier = simlockInstalled() ? null : earlierSimlock()

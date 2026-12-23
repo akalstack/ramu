@@ -1,7 +1,7 @@
 import { ActionError } from './Screen'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, View } from 'react-native'
-import type { RamuMethods } from '@ramu/shared/api'
+import type { RamuMethods, ToolUpdate } from '@ramu/shared/api'
 import {
   queuePlace,
   testDeviceFix,
@@ -106,7 +106,9 @@ export function ComputerUseSettings({ hostId }: { hostId: string }) {
           </>
         ) : null}
         {status.appUpdate?.automatic !== undefined ? (
-          <AppUpdateRow
+          <ToolUpdateRow
+            title={say('Auto-update Open Computer Use')}
+            tool="computer"
             update={status.appUpdate}
             disabled={busy || readOnly}
             busy={busy}
@@ -150,8 +152,10 @@ export function ComputerUseSettings({ hostId }: { hostId: string }) {
   )
 }
 
-/** Open Computer Use on that Mac: what runs, what is next, and whether it moves there by itself. */
-function AppUpdateRow({
+/** A tool Ramu installed on that computer: what runs, what is next, and whether it moves there by itself. */
+function ToolUpdateRow({
+  title,
+  tool,
   update,
   disabled,
   busy,
@@ -159,7 +163,9 @@ function AppUpdateRow({
   onUpdate,
   onRollBack,
 }: {
-  update: NonNullable<Status['appUpdate']>
+  title: string
+  tool: Parameters<typeof appUpdateHelp>[1]
+  update: ToolUpdate
   disabled: boolean
   busy: boolean
   onAutomatic: (on: boolean) => void
@@ -167,14 +173,14 @@ function AppUpdateRow({
   onRollBack: () => void
 }) {
   const say = useSay()
-  const help = appUpdateHelp(update)
+  const help = appUpdateHelp(update, tool)
   const next = nextAppRelease(update)
   const working = busy || update.phase === 'installing'
   return (
     <>
       <Divider inset={space.l} />
       <ToggleRow
-        title={say('Auto-update Open Computer Use')}
+        title={title}
         help={say(help.text, Object.fromEntries(help.values.map((value, at) => [at, say(value)])))}
         value={!!update.automatic}
         disabled={disabled}
@@ -445,6 +451,18 @@ export function TestDeviceSettings({ hostId }: { hostId: string }) {
             <Readiness title={say(PLATFORM_TITLE.ios)} value={status.ios} />
             <Divider inset={space.l} />
             <Readiness title={say(PLATFORM_TITLE.android)} value={status.android} />
+            {status.update?.automatic !== undefined ? (
+              <ToolUpdateRow
+                title={say('Auto-update Simlock and agent-device')}
+                tool="testDevices"
+                update={status.update}
+                disabled={busy || readOnly}
+                busy={busy}
+                onAutomatic={(on) => void act(() => store.invoke(hostId, 'testDevices.setAutoUpdate', on))}
+                onUpdate={() => void act(() => store.invoke(hostId, 'testDevices.update'))}
+                onRollBack={() => void act(() => store.invoke(hostId, 'testDevices.rollBack'))}
+              />
+            ) : null}
           </Card>
         </>
       ) : null}
