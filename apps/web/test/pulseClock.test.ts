@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { PULSE } from '@ramu/shared/tokens'
+import { PULSE, WORKING_PULSE } from '@ramu/shared/tokens'
 import { pulsePhase } from '@ramu/shared/pulse'
 import { installPulseClock } from '../src/lib/pulseClock'
 
@@ -31,9 +31,9 @@ function open(wall: number, now: number) {
       doc.dispatchEvent(event)
       return animation
     },
-    phase(animation: Animation) {
+    phase(animation: Animation, periodMs: number = PULSE.periodMs) {
       const delay = Number((animation.effect as KeyframeEffect).getTiming().delay)
-      return pulsePhase(time.now - Number(animation.startTime) - delay)
+      return pulsePhase(time.now - Number(animation.startTime) - delay, periodMs)
     },
   }
 }
@@ -47,7 +47,10 @@ it('marks and labels that appear at different moments stand at the wall clock’
   const second = window.mount()
   window.pass(411)
   const label = window.mount('working-glow', -987)
-  for (const each of [first, second, label]) expect(window.phase(each)).toBeCloseTo(pulsePhase(WALL + 1141), 6)
+  for (const each of [first, second]) expect(window.phase(each)).toBeCloseTo(pulsePhase(WALL + 1141), 6)
+  // Words have their own, slower cycle.
+  const { periodMs } = WORKING_PULSE
+  expect(window.phase(label, periodMs)).toBeCloseTo(pulsePhase(WALL + 1141, periodMs), 6)
 })
 
 it('two windows opened at different times agree', () => {

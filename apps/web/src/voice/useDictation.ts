@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createVoiceLease, type VoiceCapability, type VoiceEngine } from '@ramu/shared/voice/engine'
+import { createVoiceCapabilityStore } from '@ramu/shared/voice/capabilityStore'
 import { createVoiceSession, type VoiceDraft, type VoiceSession, type VoiceSnapshot } from '@ramu/shared/voice/session'
 import { micControl, parseVoiceSettings, type MicControl, type VoiceSettings } from '@ramu/shared/voice/settings'
 import { deviceStorage } from '../deviceStorage'
 import { reportFeature } from '../telemetry'
 import { createDesktopVoiceEngine } from './desktopEngine'
 
-export const VOICE_SETTINGS_KEY = 'voice-settings'
+// The desktop keeps only `ramu.*` device keys.
+export const VOICE_SETTINGS_KEY = 'ramu.voice-settings'
 
 // One microphone per computer: every composer in this window shares the engine and its lease. Main arbitrates windows.
 let sharedEngine: VoiceEngine | undefined
@@ -34,26 +36,36 @@ export function useVoiceSettings(): [VoiceSettings, (patch: Partial<VoiceSetting
   return [settings, update]
 }
 
-/** What the engine can do for the chosen language; read again when the window returns to the foreground. */
+const CAPABILITY_KEY = 'ramu.voice-capability'
+const capabilities = createVoiceCapabilityStore((language) => engine().transcriber.capability(language))
+const remember = (raw: string) => deviceStorage.setItem(CAPABILITY_KEY, raw)
+const refreshCapability = (language: string) => capabilities.refresh(language, remember)
+const subscribeCapability = (listener: () => void) => {
+  const offStore = capabilities.subscribe(listener)
+  const offDevice = deviceStorage.subscribe((key) => key === CAPABILITY_KEY && listener())
+  return () => {
+    offStore()
+    offDevice()
+  }
+}
+
+/**
+ * What the engine can do for the chosen language: the last known answer at once, checked again in the background here
+ * and when the window returns to the foreground. Undefined while dictation is off or nothing is known yet.
+ */
 export function useVoiceCapability(settings: VoiceSettings): VoiceCapability | undefined {
-  const [capability, setCapability] = useState<VoiceCapability>()
-  const [tick, setTick] = useState(0)
+  const { enabled, language } = settings
+  const capability = useSyncExternalStore(subscribeCapability, () => {
+    capabilities.restore(deviceStorage.getItem(CAPABILITY_KEY))
+    return enabled ? capabilities.get(language) : undefined
+  })
   useEffect(() => {
-    const refresh = () => setTick((value) => value + 1)
+    if (!enabled) return
+    const refresh = () => refreshCapability(language)
+    refresh()
     window.addEventListener('focus', refresh)
     return () => window.removeEventListener('focus', refresh)
-  }, [])
-  useEffect(() => {
-    if (!settings.enabled) return setCapability(undefined)
-    let current = true
-    void engine()
-      .transcriber.capability(settings.language)
-      .then((next) => current && setCapability(next))
-      .catch(() => current && setCapability(undefined))
-    return () => {
-      current = false
-    }
-  }, [settings.enabled, settings.language, tick])
+  }, [enabled, language])
   return capability
 }
 
@@ -93,6 +105,11 @@ export function useDictation(options: {
     [],
   )
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot)
+  // A take refused for permission or language means the last known answer is out of date.
+  const failure = snapshot.state.phase === 'failed' ? snapshot.state.reason : null
+  useEffect(() => {
+    if (failure === 'permission' || failure === 'language') refreshCapability(latest.current.settings.language)
+  }, [failure])
   const { draftKey } = options
   useEffect(() => () => session.interrupt('scope'), [draftKey, session])
   return { snapshot, session }

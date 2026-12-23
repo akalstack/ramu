@@ -73,6 +73,13 @@ export const MOTION_SPRING_CSS = `linear(${MOTION.spring.join(', ')})`
  */
 export const PULSE = { periodMs: 2000, minOpacity: 0.45 } as const
 
+/**
+ * The slower, gentler pulse of the words that say work is under way (a tool group, a call, the working line): a copy in
+ * the text color rises to `peak` over the muted label and back. Words are read while they move, so they breathe calmer
+ * than the marks. `working-fade` and `working-glow` in `styles.css` repeat `peak`, which a test holds them to.
+ */
+export const WORKING_PULSE = { periodMs: 3200, peak: 0.7 } as const
+
 export const STATUS_KINDS = ['running', 'needs-you', 'failed', 'done', 'idle'] as const
 export type StatusKind = (typeof STATUS_KINDS)[number]
 

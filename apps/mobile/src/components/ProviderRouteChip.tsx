@@ -17,6 +17,9 @@ import { SheetGroup, SheetOption } from './SheetOptions'
 const REFRESH_MS = 60_000
 
 /** The host's answer for where the next message goes, asked again when the model changes and every minute. */
+// The host's last answer per thread, so a thread opened again draws the same chip at once.
+const lastRoutes = new Map<string, NextMessageRoute>()
+
 export function useNextRoute(chat: Chat | undefined): {
   chip: RouteChip
   /** Where the person can move a thread held at a usage limit in one press. */
@@ -29,20 +32,29 @@ export function useNextRoute(chat: Chat | undefined): {
   const computerId = chat?.computerId ?? ''
   const sessionId = chat?.sessionId ?? null
   const online = !!chat && store.isOnline(computerId)
-  const [route, setRoute] = useState<NextMessageRoute | null>(null)
+  const key = `${computerId}\n${sessionId}`
+  const [route, setRoute] = useState<NextMessageRoute | null>(() => lastRoutes.get(key) ?? null)
   const provider = chat?.provider
   const model = chat?.model
   const accountId = chat?.settings?.accountId
   const reload = useCallback(() => {
     if (!sessionId || !online) return setRoute(null)
-    void store.invoke(computerId, 'agent.nextRoute', sessionId).then(setRoute, () => setRoute(null))
+    void store.invoke(computerId, 'agent.nextRoute', sessionId).then(
+      (next) => {
+        lastRoutes.set(key, next)
+        setRoute(next)
+      },
+      // A failed read keeps the answer already shown.
+      () => {},
+    )
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `store` changes identity on every update; the call reads it fresh
   }, [computerId, sessionId, online])
   useEffect(() => {
+    if (online) setRoute(lastRoutes.get(key) ?? null)
     reload()
     const timer = setInterval(reload, REFRESH_MS)
     return () => clearInterval(timer)
-  }, [reload, provider, model, accountId])
+  }, [reload, key, online, provider, model, accountId])
   return { chip: routeChip(route), choice: route?.choice ?? null, noFallback: route?.noFallback ?? null, reload }
 }
 

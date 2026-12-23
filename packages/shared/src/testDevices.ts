@@ -134,6 +134,8 @@ export interface TestDeviceStatus {
   slim: boolean
   /** Absent from a host that cannot keep them. */
   startingPoints?: TestDeviceStartingPoint[]
+  /** Simlock's own release, which its agent-device follows. Absent from an older host. */
+  update?: import('./api').ToolUpdate
 }
 
 /** One part of the Test devices status line: an English copy key and its values, translated where it is drawn. */

@@ -273,9 +273,14 @@ export const ToolGroup = memo(function ToolGroup({
               />
             )}
             <span ref={headlineFade} className="flex min-w-0">
-              {/* Only a call still running, or the thought the agent is having now, pulses: a call that finished stops at
-                  once, so a quick one never starts to shimmer after it ended while the group waits for the next step. */}
-              <ActivityText active={(running || !!thought) && !waitingHeadline} className={TOOL_GROUP_LABEL_CLASS}>
+              {/* The live group pulses straight through its calls and the gaps between them, as on the phone: stopping at
+                  each finished call restarted the pulse with the next one. It takes over from the lone row before it,
+                  so it does not wait to start. A call's own row in the open group still stops the moment it ends. */}
+              <ActivityText
+                immediate={live}
+                active={(running || (live && active)) && !waitingHeadline}
+                className={TOOL_GROUP_LABEL_CLASS}
+              >
                 {headline}
               </ActivityText>
             </span>
