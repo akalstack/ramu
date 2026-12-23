@@ -1,6 +1,7 @@
+import type { ReactNode } from 'react'
 import { BellRing, CalendarClock } from '@/icons'
 import type { MessageOrigin } from '@ramu/shared/types'
-import { messageSender, senderLabel } from '@ramu/shared/chat/messageSender'
+import { messageSender, senderLabel, senderLine } from '@ramu/shared/chat/messageSender'
 import { ramuMessageShown } from '@ramu/shared/chat/ramuMessages'
 import { t, useLanguage } from '../../../i18n'
 import { MarkdownText } from '../../../chat/MarkdownText'
@@ -14,7 +15,16 @@ import { TranscriptRow } from '../../../chat/TranscriptRow'
  * elsewhere (a command's row) is left out. Anything else is one quiet row: what happened, said to the person, which
  * opens to the instructions the agent read, since they are written for the agent.
  */
-export function RamuEventRow({ from, at }: { from: Extract<MessageOrigin, { kind: 'ramu' }>; at?: number }) {
+export function RamuEventRow({
+  from,
+  at,
+  status,
+}: {
+  from: Extract<MessageOrigin, { kind: 'ramu' }>
+  at?: number
+  /** Where the message stands while it waits, with its actions. */
+  status?: ReactNode
+}) {
   useLanguage()
   const sender = messageSender(from)
   const label = senderLabel(sender as Exclude<typeof sender, { kind: 'person' }>, t)
@@ -26,9 +36,10 @@ export function RamuEventRow({ from, at }: { from: Extract<MessageOrigin, { kind
       <IncomingMessage
         label={label}
         icon={<CalendarClock />}
-        sender={label}
+        {...senderLine(sender, t)}
         at={at}
         text={detail}
+        status={status}
         data-incoming-kind="routine"
       />
     )
@@ -40,6 +51,7 @@ export function RamuEventRow({ from, at }: { from: Extract<MessageOrigin, { kind
       icon={<BellRing />}
       title={summary}
       aside={at !== undefined && <CardTime at={at} />}
+      status={status}
       data-incoming-kind="ramu"
     >
       {detail && (

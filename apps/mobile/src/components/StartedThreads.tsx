@@ -2,6 +2,7 @@ import { Fragment, useState, type ReactNode } from 'react'
 import { ActionSheetIOS, Alert, Platform, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { cardAgent } from '@ramu/shared/chat/threadCard'
+import { EVENT_MARKS } from '@ramu/shared/chat/eventMarks'
 import { threadKey, type RowNews } from '@ramu/shared/chat/reportPlaces'
 import { questionPreview } from '@ramu/shared/chat/questions'
 import { requestHeadline, requestProgress, requestSections } from '@ramu/shared/chat/requestReport'
@@ -38,6 +39,7 @@ import { showError } from '../runtime/toast'
 import type { Chat, TranscriptItem } from '../runtime/types'
 import { font, space, useTheme } from '../theme'
 import { CreatePullRequest } from './CreatePullRequest'
+import { EventIcon } from './EventIcon'
 import { startLimitWords, startMoveWords } from './LimitMoves'
 import { Markdown, MarkdownThumbnail } from './Markdown'
 import { ChecksChip } from './PullRequestParts'
@@ -105,11 +107,12 @@ function useStopReporting(computerId: string) {
  * and holds its report until the person writes again.
  */
 export function StartedThreadsCard({
-  item,
+  items: starts,
   chat,
   answerForm,
 }: {
-  item: Extract<TranscriptItem, { kind: 'threads' }>
+  /** One start, or several made back to back, which read as started together. */
+  items: readonly Extract<TranscriptItem, { kind: 'threads' }>[]
   chat: Chat
   answerForm: AnswerForm
 }) {
@@ -117,18 +120,21 @@ export function StartedThreadsCard({
   const { c } = useTheme()
   const store = useStore()
   const items = useChatItems(chat)
-  const { threads, request } = item
-  const news = reportPlacesOf(items).rows.get(item.id)
+  const threads = starts.flatMap((start) => start.threads)
+  const request = starts[0]?.request
+  const places = reportPlacesOf(items).rows
+  const news = new Map(starts.flatMap((start) => [...(places.get(start.id) ?? [])]))
   const actions = <StartedActions threads={threads} chat={chat} />
   const alone = threads.length === 1 && !request
   const rows = threads.map((thread, index) => (
     <ThreadRow
       key={thread.taskId || index}
       thread={thread}
-      news={news?.get(threadKey(thread))}
+      news={news.get(threadKey(thread))}
       items={items}
       chat={chat}
       answerForm={answerForm}
+      alone={alone}
       foot={alone ? actions : undefined}
     />
   ))
@@ -226,6 +232,7 @@ function ThreadRow({
   items,
   chat,
   answerForm,
+  alone,
   foot,
 }: {
   thread?: StartedThread
@@ -236,6 +243,8 @@ function ThreadRow({
   items?: readonly TranscriptItem[]
   chat: Chat
   answerForm?: AnswerForm
+  /** No line above it says it was started, so the row does. */
+  alone?: boolean
   /** More actions, inside the opened row. */
   foot?: ReactNode
 }) {
@@ -354,33 +363,45 @@ function ThreadRow({
   const reason = words.reason ?? thread?.error
   const refs = threadRowPullRequests(delivery, prs, say)
   const commit = delivery?.commit ?? (delivery?.link?.kind === 'commit' ? delivery.link : undefined)
+  const begun = alone && view.begun
+  const mark = begun ? 'started' : view.mark
   const stands = delivery?.state === 'pull-request' && prs.length ? '' : (delivery?.text ?? '')
   return (
     <>
       <TranscriptRow
         label={[name, view.state, ...refs.map((pr) => pr.label), view.line?.text ?? note].filter(Boolean).join(', ')}
-        glyph={view.glyph}
+        glyph={mark ? undefined : view.glyph}
+        icon={mark ? <EventIcon mark={mark} /> : undefined}
+        lead={begun ? say(EVENT_MARKS.started.label) : undefined}
         state={{ text: view.state, tone: view.tone }}
         title={name}
+        titleLines={2}
         note={note}
         ongoing={view.ongoing}
         line={view.line}
         at={at}
         // Merge is offered only once the checks passed, so beside it the chip would only take the room.
-        aside={refs.map((pr) => (
-          <Fragment key={pr.url}>
-            <T size={font.caption} tone="accent" onPress={() => void openLink(pr.url)}>
-              {pr.text}
-            </T>
-            {mergeable.some((ready) => ready.url === pr.url) ? null : pr.checks ? (
-              <ChecksChip pr={{ state: 'open', checks: pr.checks }} />
-            ) : (
-              <T size={font.caption} tone={cardTone(pr.tone)} numberOfLines={1} style={{ flexShrink: 1 }}>
-                {pr.status}
-              </T>
-            )}
-          </Fragment>
-        ))}
+        aside={
+          place.project || refs.length ? (
+            <>
+              {place.project ? <ThreadPlaceLine place={{ project: place.project }} project={project} /> : null}
+              {refs.map((pr) => (
+                <Fragment key={pr.url}>
+                  <T size={font.caption} tone="accent" onPress={() => void openLink(pr.url)}>
+                    {pr.text}
+                  </T>
+                  {mergeable.some((ready) => ready.url === pr.url) ? null : pr.checks ? (
+                    <ChecksChip pr={{ state: 'open', checks: pr.checks }} />
+                  ) : (
+                    <T size={font.caption} tone={cardTone(pr.tone)} numberOfLines={1} style={{ flexShrink: 1 }}>
+                      {pr.status}
+                    </T>
+                  )}
+                </Fragment>
+              ))}
+            </>
+          ) : null
+        }
         actions={
           <>
             {live

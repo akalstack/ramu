@@ -12,7 +12,6 @@ import { InlineUiCard } from '../../../chat/InlineUiCard'
 import { PullRequestWritesCard } from '../../../git/PullRequestWritesCard'
 import { SettingsChangeCard } from '../../../settings/SettingsChangeCard'
 import { ToolSuggestionCard } from './ToolSuggestionCard'
-import { ThreadArchivedCard, ThreadStartedLaterNote } from './ThreadArchivedCard'
 import { ThreadQuestionCard } from './ThreadQuestionCard'
 import { InteractiveContent } from '../../../interactive/InteractiveContent'
 import { t as translate, useLanguage } from '../../../i18n'
@@ -187,11 +186,6 @@ export function EventRow({
           {...(e.request ? { request: e.request } : {})}
         />
       )
-    case 'thread-archived':
-    case 'thread-done':
-      return <ThreadArchivedCard event={e} />
-    case 'thread-room-started':
-      return <ThreadStartedLaterNote event={e} />
     case 'thread-question':
       return <ThreadQuestionCard event={e} here={taskId} />
     case 'work-split':

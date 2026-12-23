@@ -131,8 +131,8 @@ it('makes a thread on this host one row that opens it and says how it is doing',
   )
   expect(html).not.toContain('Started a thread')
   expect(html).toContain('<button')
-  // The running glyph, the title, the status word beside it, and one line on where and on what it runs.
-  expect(html).toContain('data-status="running"')
+  // That it was started, the title, how it stands now, and one line on where and on what it runs.
+  expect(html).toMatch(/lucide-play.*data-row-lead[^>]*>Started<.*data-row-title.*data-row-state[^>]*>Working</)
   expect(html).toMatch(/data-thread-place[^>]*>.*ramu.*Sonnet/)
   expect(html).toContain('title="Claude"')
   expect(html).toContain('Sonnet · Medium')
@@ -166,7 +166,7 @@ it('lists a thread on another host without an open button, with its host and wai
   expect(html).toContain('Started 2 threads')
   expect(html).not.toContain('title="Open thread"')
   expect(html).toMatch(/data-thread-place[^>]*>.*ramu.*on studio</)
-  expect(html).toMatch(/data-row-note[^>]*>Waiting for studio</)
+  expect(html).toMatch(/data-row-note.*ramu.*Waiting for studio</)
   expect(html).toMatch(/text-bad[^>]*data-row-state[^>]*>Failed</)
   expect(html).toContain('No provider signed in')
   expect(html).toContain('data-status="failed"')
@@ -246,7 +246,7 @@ it('keeps to which limit a thread waits on and its reset, with the buttons besid
       }),
     )
   const card = draw('limited-1', 'stuck')
-  expect(card.match(/data-row-note="">Claude 5-hour limit reached, resets/g)).toHaveLength(2)
+  expect(card.match(/data-row-note="".*?Claude 5-hour limit reached, resets/g)).toHaveLength(2)
   expect(card).not.toContain('data-login-move')
   expect(card).not.toContain('Choose another…')
   expect(card).not.toContain('Set up fallback')

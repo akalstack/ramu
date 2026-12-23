@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { messagePreview } from '@ramu/shared/chat/eventMarks'
 import { questionPreview } from '@ramu/shared/chat/questions'
 import { CardTime } from './CardTime'
 import { MarkdownText } from './MarkdownText'
@@ -15,34 +16,46 @@ const ONE_LINE = 80
 export function IncomingMessage({
   label,
   icon,
-  sender,
+  lead,
+  name,
+  sender = name,
   meta,
   at,
   text,
+  status,
   ...data
 }: {
   /** The sender line as plain words, for assistive tech. */
   label: string
   icon: ReactNode
-  /** The sender line as drawn: plain words, or with the thread or person as a link. */
-  sender: ReactNode
+  /** What it is, before who sent it. */
+  lead: string
+  /** Who sent it. */
+  name: string
+  /** The name as drawn, where it is a link to the thread or person. */
+  sender?: ReactNode
   meta?: ReactNode
   at?: number
   /** The words the agent received. */
   text: string
+  /** Where the message stands while it waits, with its actions. */
+  status?: ReactNode
 } & Record<`data-${string}`, string | undefined>) {
   const words = text.trim()
-  const first = questionPreview(words.split('\n')[0] ?? '')
+  const first = questionPreview(messagePreview(words, name).split('\n')[0] ?? '')
   return (
     <TranscriptRow
       label={label}
       role="note"
       icon={icon}
+      lead={lead}
+      linked={sender !== name}
       title={<span data-incoming-sender="">{sender}</span>}
       note={meta}
       ongoing
       aside={at !== undefined && <CardTime at={at} />}
       line={first ? { text: first, tone: 'muted', preview: true } : undefined}
+      status={status}
       memoryKey={at === undefined ? undefined : `message:${label}:${at}`}
       data-incoming=""
       {...data}

@@ -24,6 +24,8 @@ function rowParts(row: Row): { text: string; folds: string[] }[] {
       return inside(`tools:${item.tools[0]?.id ?? item.id}`, item.entries as Row[])
     case 'summary':
       return inside(`summary:${item.id}`, item.items)
+    case 'events':
+      return inside(`events:${item.id}`, item.items)
     case 'plan':
       return shown(item.entries.map((entry) => entry.content).join('\n'))
     case 'note':

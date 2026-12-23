@@ -205,3 +205,16 @@ export function goalChanges(events: readonly AgentEvent[]): Map<AgentEvent, Goal
   }
   return changes
 }
+
+/** Changes of a goal back to back as one row: the newest speaks, and what went wrong on the way is not hidden by it. */
+export function goalRunNote(
+  changes: readonly Pick<GoalChange, 'type'>[],
+): { text: string; values: { 0: string }; troubled: boolean } | null {
+  if (changes.length < 2) return null
+  const trouble = (change: Pick<GoalChange, 'type'>) =>
+    change.type === 'blocked' || change.type === 'stalled' || change.type === 'turn-limit'
+  const troubled = changes.slice(0, -1).filter(trouble).length
+  return troubled
+    ? { text: '{0} goal changes, stopped along the way', values: { 0: String(changes.length) }, troubled: true }
+    : { text: '{0} goal changes', values: { 0: String(changes.length) }, troubled: false }
+}

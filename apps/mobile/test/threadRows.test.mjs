@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
+import { createRequire, registerHooks } from 'node:module'
 import vm from 'node:vm'
 import ts from 'typescript'
 import { transcript } from '../src/runtime/transcript.ts'
@@ -11,13 +11,27 @@ import * as learningLines from '../src/runtime/learningLines.ts'
 import * as toolCallRows from '../src/runtime/toolCallRows.ts'
 import * as turns from '../src/runtime/turns.ts'
 
+// Runtime modules import their siblings without an extension, as the app's bundler resolves them.
+registerHooks({
+  resolve: (specifier, context, next) =>
+    specifier.startsWith('.') && !/\.\w+$/.test(specifier) && !context.parentURL?.includes('/node_modules/')
+      ? next(`${specifier}.ts`, context)
+      : next(specifier, context),
+})
+const eventRows = await import('../src/runtime/eventRows.ts')
+
 // Sending from the phone while the agent is idle, one frame at a time. The host says the thread is running before the
 // phone has the sent message's row, and nothing already on screen may leave or unfold in between.
 
 const require = createRequire(import.meta.url)
 const source = readFileSync(new URL('../src/runtime/threadRows.ts', import.meta.url), 'utf8')
 const loaded = { exports: {} }
-const deps = { './changeCards': changeCards, './learningLines': learningLines, './toolCallRows': toolCallRows }
+const deps = {
+  './eventRows': eventRows,
+  './changeCards': changeCards,
+  './learningLines': learningLines,
+  './toolCallRows': toolCallRows,
+}
 vm.runInNewContext(
   ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } })
     .outputText,

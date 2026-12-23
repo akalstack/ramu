@@ -563,6 +563,8 @@ export function describeRamuTool(call: RamuToolCall, result?: RamuToolResult): R
         'message',
         quote(text(data.title)),
       )
+    case 'thread_message':
+      return reply('Messaged a thread', 'Messaging a thread', 'message', quote(text(data.title)))
     case 'thread_reopen':
       return reply('Reopened a thread', 'Reopening a thread', 'message', quote(text(data.title)))
     case 'thread_update':
@@ -955,7 +957,6 @@ const SURFACE_TOOLS: Record<string, [done: string, running: string, icon: RamuTo
   settings_find: ['Looked up settings', 'Looking up settings', 'search'],
   settings_change: ['Changed settings', 'Changing settings', 'wrench'],
   thread_continue_in_worktree: ['Moved to a worktree', 'Moving to a worktree', 'wrench'],
-  thread_message: ['Messaged a thread', 'Messaging a thread', 'message'],
   thread_status: ['Checked a thread', 'Checking on a thread', 'search'],
   browser_resize: ['Resized browser', 'Resizing browser', 'wrench'],
   test_device_list: ['Listed test devices', 'Listing test devices', 'search'],

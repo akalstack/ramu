@@ -5,7 +5,7 @@ import { CircleAlert, CirclePause, Clock3, Pause, Play, Target, Trash2, X } from
 import { Button } from '@/components/desktop-button'
 import { ClampedText } from '@/components/clamped-text'
 import type { ChatGoal } from '@ramu/shared/types'
-import { goalNoteCopy, type GoalChange, type GoalChangeType } from '@ramu/shared/chat/goalHistory'
+import { goalNoteCopy, goalRunNote, type GoalChange, type GoalChangeType } from '@ramu/shared/chat/goalHistory'
 import { t, useLanguage } from '../i18n'
 import { Dialog } from '../Menu'
 import { TranscriptRow } from './TranscriptRow'
@@ -144,19 +144,39 @@ const NOTE_STYLE: Record<GoalChangeType, { Icon: typeof Target; tone: string }> 
   cleared: { Icon: X, tone: 'text-muted-foreground' },
 }
 
-/** A turning point in a goal's life, left in the transcript where it happened. */
-export function GoalNote({ change, onOpenGoal }: { change: GoalChange; onOpenGoal?: () => void }) {
+/**
+ * A turning point in a goal's life, left in the transcript where it happened. Several with no work between them are one
+ * row: the newest, how many there were, and the `earlier` ones when it is opened.
+ */
+export function GoalNote({
+  change,
+  earlier = [],
+  onOpenGoal,
+}: {
+  change: GoalChange
+  earlier?: readonly GoalChange[]
+  onOpenGoal?: () => void
+}) {
   useLanguage()
   const { Icon, tone } = NOTE_STYLE[change.type]
+  const run = goalRunNote([...earlier, change])
   return (
     <TranscriptRow
       label={t('Thread goal')}
       icon={<Icon className={tone} />}
       state={{ text: t(...goalNoteCopy(change)), tone: 'muted' }}
       title={change.goal.objective}
+      aside={run && <span className={run.troubled ? 'text-need' : undefined}>{t(run.text, run.values)}</span>}
       actions={openGoalAction(onOpenGoal)}
     >
       <GoalDetails goal={change.goal} />
+      {earlier.length > 0 && (
+        <ul className="m-0 flex list-none flex-col gap-1 p-0 text-caption text-muted-foreground" data-goal-earlier="">
+          {earlier.map((each, index) => (
+            <li key={index}>{t(...goalNoteCopy(each))}</li>
+          ))}
+        </ul>
+      )}
     </TranscriptRow>
   )
 }

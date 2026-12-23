@@ -6,10 +6,12 @@ import {
   FileMinus2,
   FilePenLine,
   FolderSearch,
+  GitPullRequest,
   Image as ImageIcon,
   Lightbulb,
   Link2,
   Plug,
+  Send,
   Settings2,
   SquareTerminal,
 } from '@/icons'
@@ -34,6 +36,8 @@ const ICONS = {
   switch_mode: Settings2,
   other: Plug,
   image: ImageIcon,
+  message: Send,
+  'pull-request': GitPullRequest,
 }
 
 /** The mark of a row of work: its tool's kind, or Ramu's own. */
