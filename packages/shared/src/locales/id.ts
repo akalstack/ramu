@@ -243,7 +243,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'On {0}': 'Di {0}',
   'Merged into {0}': 'Digabung ke {0}',
   'Landed on {0} as {1}': 'Masuk ke {0} sebagai {1}',
-  'On {0}, standby {1}': 'Di {0}, cadangan {1}',
   'Move {0} to another host': 'Pindahkan {0} ke host lain',
   'Move to': 'Pindahkan ke',
   '{0} moved to {1} while {2} was offline.': '{0} dipindahkan ke {1} saat {2} offline.',
@@ -12559,4 +12558,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Excel workbook': 'Buku kerja Excel',
   'View table': 'Lihat tabel',
   'Open this file in an app on your phone.': 'Buka file ini di aplikasi di ponsel Anda.',
+  'All artifacts': 'Semua artefak',
+  'Standby: {0}': 'Cadangan: {0}',
 }

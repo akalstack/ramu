@@ -159,16 +159,10 @@ export function CustomizePage() {
   const [chosen, setChosen] = useListSize('customize-sections', FORMER_COLUMN_DEFAULT)
   const width = chosen ?? automatic
   usePanelWidth(column, width, !narrow)
+  // Its own layer, so the column's divider never shows through Resources when that opens over the page.
   return (
-    <div ref={root} className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <PageHeader
-        title={
-          <h1 className="m-0 flex flex-none items-center gap-2 text-control font-semibold">
-            <Blocks size={16} className="text-muted-foreground" aria-hidden="true" />
-            {t('Customize')}
-          </h1>
-        }
-      />
+    <div ref={root} className="isolate flex min-h-0 min-w-0 flex-1 flex-col">
+      <PageHeader icon={Blocks} title={t('Customize')} />
       {narrow && (
         <div className="flex flex-none border-b border-(--line) px-6 py-2">
           <PageTabs

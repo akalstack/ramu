@@ -1,3 +1,4 @@
+import { SearchField } from '@/components/search-field'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { brandOf } from '@ramu/shared/brands'
 import { displayName } from '@ramu/shared/browseCatalog'
@@ -7,7 +8,6 @@ import { Button } from '@/components/desktop-button'
 import { RowButton } from '@/components/row-button'
 import { Ellipsis } from '@/icons'
 import { Dialog, useContextMenu, type MenuEntry } from '../Menu'
-import { SearchInput } from '../SearchInput'
 import { t, useLanguage } from '../i18n'
 
 /**
@@ -223,17 +223,16 @@ export function ToolSettingsHeader({
         <h1 className="m-0 text-heading font-semibold text-foreground">{title}</h1>
         <p className="m-0 text-control text-muted-foreground">{description}</p>
       </div>
-      <div className="flex min-h-8 items-center gap-2">
-        <SearchInput
-          className="h-8! min-w-[120px] flex-1 border-transparent! bg-transparent! shadow-[inset_0_0_0_1px_var(--line)]!"
-          aria-label={placeholder}
-          placeholder={placeholder}
+      <div className="flex min-h-7 items-center gap-1.5">
+        <SearchField
+          className="min-w-[120px] flex-1"
+          size="sm"
+          label={placeholder}
           value={query}
           maxLength={200}
-          onChange={(event) => onQuery(event.target.value)}
-          onClear={() => onQuery('')}
+          onChange={onQuery}
         />
-        {actions && <div className="flex flex-none items-center gap-1.5">{actions}</div>}
+        {actions && <div className="flex min-w-0 items-center gap-1.5">{actions}</div>}
       </div>
     </header>
   )

@@ -248,7 +248,6 @@ export function SkillsSection({
         placeholder={t('Search your skills and skills.sh')}
         actions={
           <Menu
-            standard
             label={t('Add')}
             icon={
               <>
@@ -256,7 +255,7 @@ export function SkillsSection({
                 <ChevronDown size={13} />
               </>
             }
-            className="h-8 gap-1 rounded-(--radius-s) bg-fill px-3 text-control text-foreground hover:bg-fill-hover"
+            className=""
             align="end"
             items={[
               {

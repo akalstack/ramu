@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { IssueRow } from '@ramu/shared/issues'
 import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
-import { ChevronRight, FolderDown, GitBranch, SquareArrowOutUpRight } from '@/icons'
+import { ChevronRight, FolderDown, MessagesSquare } from '@/icons'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import { Textarea } from '@/components/desktop-input'
@@ -90,7 +90,7 @@ export function IssueRowStart({
       )}
       onClick={() => home && void start(home.id)}
     >
-      <GitBranch size={13} aria-hidden />
+      <MessagesSquare size={13} aria-hidden />
     </Button>
   )
 }
@@ -259,7 +259,7 @@ export function IssueStart({
               ...items.slice(items.findIndex((entry) => entry.key === 'sep-copy')),
             ]}
           >
-            <SquareArrowOutUpRight size={14} aria-hidden />
+            <MessagesSquare size={14} aria-hidden />
             {t('Open thread')}
           </SplitButton>
         ) : (
@@ -270,7 +270,7 @@ export function IssueStart({
             menuLabel={t('More ways to start')}
             items={items}
           >
-            <GitBranch size={14} aria-hidden />
+            <MessagesSquare size={14} aria-hidden />
             {t('Start thread')}
           </SplitButton>
         )}
