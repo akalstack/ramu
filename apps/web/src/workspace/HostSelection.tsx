@@ -21,6 +21,9 @@ import { hasOfflineCopy, openWithoutCopy } from './offlineCopy'
 import { publishedStore, requestHostStore, subscribePublished } from './workspace'
 import { stableContext } from '../lib/stableContext'
 
+/** Asks the window to close what is drawn over it, as something is about to open underneath. */
+export const NAVIGATE_EVENT = 'ramu:navigate'
+
 interface HostSelection {
   /** The host whose store is on screen. */
   activeHost: string
@@ -65,6 +68,7 @@ export function HostSelectionProvider({ children }: { children: (activeHost: str
   latest.current = { activeHost: effectiveActiveHost, computers }
 
   const select = useCallback((host: string, destination: HostDestination) => {
+    if (destination.kind !== 'host') window.dispatchEvent(new Event(NAVIGATE_EVENT))
     const current = latest.current
     const status = current.computers?.computers.find((computer) => computer.id === host)?.status ?? null
     const route = routeSelection({

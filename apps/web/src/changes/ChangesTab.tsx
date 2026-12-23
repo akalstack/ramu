@@ -1,3 +1,4 @@
+import { BorrowedCheckout } from '../workspace/BorrowedCheckout'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { RepositoryBinding } from '@ramu/shared/types'
@@ -113,47 +114,49 @@ export function ChangesTab({ target, visible = true }: { target?: ChangesTarget;
     <WorkspaceAccessBoundary>
       <div className="changes-tab-pane flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
         {pickerRow}
-        {binding ? (
-          <RepositoryChanges
-            // The threads of one checkout share its changes; a run's own review stays with its thread.
-            key={`${target ? taskId : ws.workspaceOf(taskId)}:${binding.repoId}`}
-            taskId={taskId}
-            viewTaskId={viewTaskId ?? taskId}
-            binding={binding}
-            bindings={bindings}
-            onRepo={setPicked}
-            pinned={target?.review}
-            visible={visible}
-            runningThread={runningThread}
-            contextProject={contextProject}
-            terminalTitle={terminalTitle}
-            worktreeThreadId={
-              picker.showPicker && picker.target.kind === 'worktree' ? picker.target.threadId : undefined
-            }
-          />
-        ) : target?.review ? (
-          // A run whose checkout is gone is still readable: its snapshot is what the review holds.
-          <ChangeReviewTab
-            view={{
-              kind: 'review',
-              taskId,
-              fileId: target.review.fileId,
-              threadId: target.review.threadId,
-              requestId: target.review.requestId,
-              reviewId: target.review.id,
-              id: 'changes-turn',
-            }}
-            visible={visible}
-          />
-        ) : plain.length ? (
-          <div className="p-2">
-            {plain.map((b) => (
-              <InitializeRepository key={b.repoId} taskId={taskId} binding={b} />
-            ))}
-          </div>
-        ) : (
-          <p className="m-0 p-4 text-control text-muted-foreground">{t('No repository available.')}</p>
-        )}
+        <BorrowedCheckout owner={taskId} pane={viewTaskId ?? taskId} readOnly={!!runningThread}>
+          {binding ? (
+            <RepositoryChanges
+              // The threads of one checkout share its changes; a run's own review stays with its thread.
+              key={`${target ? taskId : ws.workspaceOf(taskId)}:${binding.repoId}`}
+              taskId={taskId}
+              viewTaskId={viewTaskId ?? taskId}
+              binding={binding}
+              bindings={bindings}
+              onRepo={setPicked}
+              pinned={target?.review}
+              visible={visible}
+              runningThread={runningThread}
+              contextProject={contextProject}
+              terminalTitle={terminalTitle}
+              worktreeThreadId={
+                picker.showPicker && picker.target.kind === 'worktree' ? picker.target.threadId : undefined
+              }
+            />
+          ) : target?.review ? (
+            // A run whose checkout is gone is still readable: its snapshot is what the review holds.
+            <ChangeReviewTab
+              view={{
+                kind: 'review',
+                taskId,
+                fileId: target.review.fileId,
+                threadId: target.review.threadId,
+                requestId: target.review.requestId,
+                reviewId: target.review.id,
+                id: 'changes-turn',
+              }}
+              visible={visible}
+            />
+          ) : plain.length ? (
+            <div className="p-2">
+              {plain.map((b) => (
+                <InitializeRepository key={b.repoId} taskId={taskId} binding={b} />
+              ))}
+            </div>
+          ) : (
+            <p className="m-0 p-4 text-control text-muted-foreground">{t('No repository available.')}</p>
+          )}
+        </BorrowedCheckout>
       </div>
     </WorkspaceAccessBoundary>
   )

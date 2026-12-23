@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TaskUiState } from '@ramu/shared/types'
-import { openFiles, openSourceControl, openSources } from '../src/workspace/panelOpen'
+import { openSourceControl, openSources } from '../src/workspace/panelOpen'
 import {
   focus,
   panelTabs,
@@ -37,24 +37,24 @@ describe('the Explorer and Source control tabs', () => {
   it('keeps the terminal tab and its focus when Explorer opens after it', () => {
     const ws = store()
     ws.openView('t', { kind: 'terminal' })
-    openFiles(ws, 't')
+    ws.openView('t', { kind: 'explorer' })
     expect(kinds(ws)).toEqual(['terminal', 'explorer'])
     expect(ws.taskUi.t!.views.find((v) => v.id === ws.taskUi.t!.activeViewId)?.kind).toBe('explorer')
   })
 
   it('keeps the Explorer tab when a terminal opens after it', () => {
     const ws = store()
-    openFiles(ws, 't')
+    ws.openView('t', { kind: 'explorer' })
     ws.openView('t', { kind: 'terminal' })
     expect(kinds(ws)).toEqual(['explorer', 'terminal'])
   })
 
   it('has one Explorer and one Source control tab, and opening again shows the existing one', () => {
     const ws = store()
-    openFiles(ws, 't')
+    ws.openView('t', { kind: 'explorer' })
     openSourceControl(ws, 't')
     ws.openView('t', { kind: 'terminal' })
-    openFiles(ws, 't')
+    ws.openView('t', { kind: 'explorer' })
     openSourceControl(ws, 't')
     expect(kinds(ws)).toEqual(['explorer', 'scm', 'terminal'])
     expect(ws.taskUi.t!.activeViewId).toBe(ws.taskUi.t!.views.find((v) => v.kind === 'scm')!.id)

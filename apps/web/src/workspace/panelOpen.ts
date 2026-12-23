@@ -5,11 +5,6 @@ import { isChangesView, openUncommitted } from './workspaceModel'
 
 type PanelApi = Pick<WorkspaceApi, 'taskUi' | 'activateView' | 'openView'>
 
-/** Explorer: its tab, which is added once per workspace and shown again when it is already there. */
-export function openFiles(ws: Pick<PanelApi, 'openView'>, taskId: string) {
-  ws.openView(taskId, { kind: 'explorer' })
-}
-
 /** Source control: its tab (changed files, commit, stage and branches), added once per workspace. */
 export function openSourceControl(ws: Pick<PanelApi, 'openView'>, taskId: string) {
   ws.openView(taskId, { kind: 'scm' })

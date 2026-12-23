@@ -214,7 +214,7 @@ export default function FirstRun() {
             <GroupRow
               icon={Plug}
               title={say('Sign in to an agent')}
-              onPress={() => router.push({ pathname: '/settings/[section]', params: { section: 'account' } })}
+              onPress={() => router.push({ pathname: '/settings/[section]', params: { section: 'providers' } })}
             />
           ) : null}
         </InsetGroup>

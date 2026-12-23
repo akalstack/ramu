@@ -11,6 +11,7 @@ import { useStore } from '../runtime/store'
 import { T } from './ui'
 import { RowAction, RowActions, RowText, TranscriptRow } from './TranscriptRow'
 import { saysChanged } from '../runtime/hostSubscription'
+import { hostSettingsLink } from '../runtime/hostSettingsLink'
 
 const STATE_LABEL = {
   waiting: 'Waiting for you',
@@ -86,7 +87,7 @@ export function SettingsChangeCard({ computerId, cardId }: { computerId: string;
   const page = first && SETTINGS_MENU.find((entry) => entry.id === first.section)
   const openSettings =
     first && page?.phone
-      ? () => router.push({ pathname: '/settings/[section]', params: { section: first.section, target: first.title } })
+      ? () => router.push(hostSettingsLink(store, computerId, first.section, first.title))
       : undefined
   const problem = error ?? card.error
   const heading =

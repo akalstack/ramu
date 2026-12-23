@@ -310,7 +310,11 @@ export function PullRequestsPage() {
     if (!wanted) return
     if (wanted.closed && state !== 'closed') return setState('closed')
     // Lists that arrived without it will not gain it later; holding on would select it at some unrelated moment.
-    if (!wantedRow) return listsArrived ? setWanted(null) : undefined
+    if (!wantedRow) {
+      if (!listsArrived) return
+      // Merged or closed since whoever linked it last read it: the closed list has it.
+      return setWanted(state === 'closed' ? null : { ...wanted, closed: true })
+    }
     setRepoKey(ALL)
     setSelected(wantedRow)
     setAsking(wanted.askReviewers ? wantedRow.pr.url : null)

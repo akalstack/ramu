@@ -175,7 +175,10 @@ export interface WorkspaceApi {
   /** Turns a preview tab into a regular one, so the next preview no longer replaces it. */
   keepView(taskId: string, viewId: string): void
   reopenClosedView(taskId: string): void
-  renameFileViews(taskId: string, repoId: string, path: string, destination: string): void
+  /** Whether this window closed a tab there that `reopenClosedView` can bring back. */
+  canReopenView(taskId: string): boolean
+  /** `owner` limits it to the tabs that show that checkout beside this one; without it, to this checkout's own. */
+  renameFileViews(taskId: string, repoId: string, path: string, destination: string, owner?: string): void
   /** Reorders an editor tab: places it before (or after) `targetId`. */
   moveView(taskId: string, viewId: string, targetId: string, after: boolean): void
   closeView(taskId: string, viewId: string): void
@@ -227,6 +230,11 @@ export function useWorkspace(): WorkspaceApi {
   const ws = useContext(Ctx)
   if (!ws) throw new Error('WorkspaceProvider missing')
   return ws
+}
+
+/** Gives everything below `store`, a version of the store above it, to `useWorkspace()`. */
+export function WorkspaceStore({ store, children }: { store: WorkspaceApi; children: ReactNode }) {
+  return <Ctx.Provider value={store}>{children}</Ctx.Provider>
 }
 
 /** The store on screen, or null where none is (a live view window), for content shown in both. */
@@ -404,9 +412,10 @@ export function HostStore({
       toTask(taskId)
     }
     const newTask = (projectId?: string) => navigate({ kind: 'new', ...(projectId ? { projectId } : {}) })
+    const openProject = (projectId: string) => navigate({ kind: 'project', projectId })
     return {
       ...shell,
-      api: { ...shell.api, openTask: (taskId: string) => toTask(taskId), openView, newTask },
+      api: { ...shell.api, openTask: (taskId: string) => toTask(taskId), openView, newTask, openProject },
       actions: { ...shell.actions, openTask: (taskId: string) => toTask(taskId), openView, newTask },
     }
   }, [shell, navigate])
@@ -1195,7 +1204,9 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       setSidebar: (sidebar) => {
         const tool = workspaceToolOf(sidebar)
         const taskId = ui.activeTaskId
-        if (!tool || !taskId) return setUi((u) => ({ ...u, sidebar }))
+        if (!tool) return setUi((u) => ({ ...u, sidebar }))
+        // A tool with no thread or project open has nothing to show; the start screen stays.
+        if (!taskId) return setUi((u) => ({ ...u, sidebar: 'projects' }))
         api.openView(taskId, { kind: tool === 'scm' ? 'scm' : 'explorer' })
         setUi((u) => ({ ...u, sidebar: tool === 'search' ? 'search' : 'projects' }))
       },
@@ -1347,17 +1358,19 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         const { id: _id, ...input } = view
         api.openView(taskId, { ...input, preview: false })
       },
+      canReopenView: (taskId) => !!closedEditors.current[workspaceOf(taskId)]?.length,
       reopenClosedView(taskId) {
         const view = closedEditors.current[workspaceOf(taskId)]?.pop()
         if (view) api.openView(taskId, view)
       },
-      renameFileViews(taskId, repoId, path, destination) {
+      renameFileViews(taskId, repoId, path, destination, owner) {
         updateTaskUi(workspaceOf(taskId), (state) => ({
           ...state,
           views: state.views.map((view) => {
             if (
               (view.kind !== 'file' && view.kind !== 'diff') ||
               view.repoId !== repoId ||
+              (view.taskId ? workspaceOf(view.taskId) : undefined) !== (owner ? workspaceOf(owner) : undefined) ||
               (view.kind === 'diff' && view.oid) ||
               (view.path !== path && !view.path.startsWith(`${path}/`))
             )

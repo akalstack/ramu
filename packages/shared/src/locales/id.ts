@@ -10356,7 +10356,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} hosts': '{0} host',
   '{0} of {1} online': '{0} dari {1} online',
   Docs: 'Dokumen',
-  'Show Docs': 'Tampilkan Dokumen',
   'Answer in the thread': 'Jawab di thread',
   'Waiting for you below': 'Menunggu kamu di bawah',
   Decide: 'Putuskan',

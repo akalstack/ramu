@@ -32,11 +32,14 @@ vi.mock('../src/workspace/workspace', () => ({
     task: () => undefined,
     workspaceOf: (taskId: string) => taskId,
     openView: vi.fn(),
+    taskUi: {},
   }),
+  WorkspaceStore: ({ children }: { children: unknown }) => children,
 }))
 vi.mock('../src/workspace/panelTarget', () => ({
   useChatPanelTarget: () => panelState.picker,
   terminalTargetTitle: () => undefined,
+  setSavedPanelTarget: vi.fn(),
 }))
 vi.mock('../src/workspace/ChatProjectPicker', () => ({
   ChatProjectPicker: ({ picker }: { picker: { target: { label: string } } }) =>

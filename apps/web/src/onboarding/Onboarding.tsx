@@ -315,7 +315,7 @@ export function Onboarding() {
                     )}
                   </p>
                 </div>
-                <Button size="sm" variant="secondary" onClick={() => openSettings('providers')}>
+                <Button size="sm" variant="secondary" onClick={() => openSettings('providers', 'Copy settings')}>
                   {t('From a backup')}
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => openSettings('providers', 'Copy settings')}>

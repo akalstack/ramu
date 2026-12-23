@@ -203,6 +203,7 @@ import { chatScreenFields } from '../../../runtime/storeFields'
 import { messageWithTerminal, readTerminalDraft, terminalDraftKey } from '../../../runtime/terminalChat'
 import { replyFooters } from '../../../runtime/replyFooters'
 import { PullRefresh } from '../../../components/PullRefresh'
+import { quoteInNewChat } from '../../../runtime/newChat'
 
 /** Turns drawn at a time; a chat can have hundreds. */
 const TURN_PAGE = 15
@@ -2119,7 +2120,6 @@ function ChatView({
                 store.setDraft(key, next)
                 setRestore((r) => ({ text: next, n: (r?.n ?? 0) + 1 }))
               },
-              // Quote in new chat: opens New chat in this project with the passage already quoted in the box.
               // Puts back every file the agent changed after this message, after showing which ones.
               undo: async (seq) => {
                 if (viewerNow() || !chat.sessionId) return
@@ -2220,12 +2220,17 @@ function ChatView({
                   Alert.alert(tr('Change this message?'), error instanceof Error ? error.message : String(error))
                 }
               },
-              quoteNew: (text) =>
+              quoteNew: (text) => {
+                if (inChat) {
+                  quoteInNewChat(latest(), chat.computerId, text.slice(0, 20_000))
+                  return router.push({ pathname: '/new-chat', params: { host: chat.computerId } })
+                }
                 router.push({
                   pathname: '/new',
                   // Named too, since a thread in no project has none to tell its host by.
                   params: { computer: chat.computerId, project: chat.projectId, quote: text.slice(0, 20_000) },
-                }),
+                })
+              },
               aside: (text, from) => {
                 if (!viewerNow() && chat.sessionId)
                   router.push({

@@ -730,7 +730,7 @@ export default function PageScreen() {
                 <T>{page.pinned ? say('Unpin') : say('Pin to top')}</T>
               </Row>
             ) : null}
-            {!shared ? (
+            {online && !shared ? (
               <Row
                 onPress={() =>
                   void invoke(computerId, 'artifacts.versions', artifactId).then(setVersions, () => setVersions([]))

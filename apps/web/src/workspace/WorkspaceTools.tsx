@@ -12,7 +12,7 @@ import { LineStats } from '../git/LineStats'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { t, useLanguage } from '../i18n'
 import { rankTop } from '../palette/sources'
-import { ExplorerPanel } from '../sidebar/ExplorerPanel'
+import { ExplorerPanel, NoTask } from '../sidebar/ExplorerPanel'
 import { ScratchpadSection, useScratchpad } from '../sidebar/explorer/ScratchpadTree'
 import { SectionFrame, StackedSections } from '@/components/stacked-sections'
 import { TreeRow } from '../sidebar/explorer/TreeRow'
@@ -21,6 +21,7 @@ import { SearchPanel } from '../sidebar/SearchPanel'
 import { useHost } from './HostProvider'
 import { useWorkspace } from './workspace'
 import { deviceStorage } from '../deviceStorage'
+import { BorrowedCheckout } from './BorrowedCheckout'
 import { ChatProjectPicker } from './ChatProjectPicker'
 import { terminalTargetTitle, useChatPanelTarget } from './panelTarget'
 
@@ -56,15 +57,17 @@ function WorkspaceTools({ tool, shown }: { tool: 'explorer' | 'scm'; shown: View
       <PanelPickerRow picker={picker} />
       <CachedTool active>
         {taskId && targetTaskId && (
-          <CheckoutTree
-            key={ws.workspaceOf(targetTaskId)}
-            taskId={targetTaskId}
-            viewTaskId={taskId}
-            readOnly={readOnly}
-            terminalTitle={terminalTitle}
-            tab={tool === 'scm' ? 'changes' : 'files'}
-            shown={shown}
-          />
+          <BorrowedCheckout owner={targetTaskId} pane={taskId} readOnly={readOnly}>
+            <CheckoutTree
+              key={ws.workspaceOf(targetTaskId)}
+              taskId={targetTaskId}
+              viewTaskId={taskId}
+              readOnly={readOnly}
+              terminalTitle={terminalTitle}
+              tab={tool === 'scm' ? 'changes' : 'files'}
+              shown={shown}
+            />
+          </BorrowedCheckout>
         )}
       </CachedTool>
     </aside>
@@ -89,19 +92,27 @@ export function ExplorerTab() {
       )}
       <CachedTool active={!searching}>
         {taskId && targetTaskId && (
-          <CheckoutTree
-            key={ws.workspaceOf(targetTaskId)}
-            taskId={targetTaskId}
-            viewTaskId={taskId}
-            readOnly={readOnly}
-            terminalTitle={terminalTitle}
-            tab="files"
-            shown={null}
-          />
+          <BorrowedCheckout owner={targetTaskId} pane={taskId} readOnly={readOnly}>
+            <CheckoutTree
+              key={ws.workspaceOf(targetTaskId)}
+              taskId={targetTaskId}
+              viewTaskId={taskId}
+              readOnly={readOnly}
+              terminalTitle={terminalTitle}
+              tab="files"
+              shown={null}
+            />
+          </BorrowedCheckout>
         )}
       </CachedTool>
       <CachedTool active={searching}>
-        <SearchPanel key={targetTaskId ? ws.workspaceOf(targetTaskId) : 'empty'} />
+        {taskId && targetTaskId ? (
+          <BorrowedCheckout owner={targetTaskId} pane={taskId} readOnly={readOnly}>
+            <SearchPanel key={ws.workspaceOf(targetTaskId)} taskId={targetTaskId} readOnly={readOnly} />
+          </BorrowedCheckout>
+        ) : (
+          <NoTask />
+        )}
       </CachedTool>
     </div>
   )
@@ -369,7 +380,7 @@ function CheckoutTree({
             taskId={taskId}
             review={review}
             active={shown?.kind === 'review' ? shown.fileId : undefined}
-            onPick={(fileId) => openReview(ws, { id: review.id, taskId: review.taskId, fileId })}
+            onPick={(fileId) => openReview(ws, { id: review.id, taskId: review.taskId, fileId, beside: viewTaskId })}
           />
         }
       />
@@ -386,7 +397,7 @@ function CheckoutTree({
             showDir={shared.has(entry.path.slice(entry.path.lastIndexOf('/') + 1))}
             active={shown?.kind === 'diff' && shown.repoId === repoId && shown.path === entry.path}
             onClick={() =>
-              ws.openView(viewTaskId, {
+              ws.openView(taskId, {
                 kind: 'diff',
                 repoId,
                 path: entry.path,

@@ -9,6 +9,8 @@ import { settingsRouteFor } from '../runtime/settingsModel'
 import { actionPlaceStep, stepLeavesSheet, type ThreadViewer } from '../runtime/actionPlace'
 import { afterDismissals } from '../runtime/presentation'
 import { Button } from './ui'
+import { hostSettingsLink } from '../runtime/hostSettingsLink'
+import { useStore } from '../runtime/store'
 
 /**
  * Opens the thread's browser (on `tabId` when given), computer or test device viewer; set by the chat screen that holds
@@ -29,15 +31,19 @@ export const actionAnswerLabel = (label: string, say: (key: string) => string) =
  */
 export function ActionPlaceButton({
   place,
+  computerId,
   onLeave,
   openThread,
 }: {
   place: ActionPlace
+  /** The host of the thread that asks, whose Settings a settings place opens. */
+  computerId: string
   onLeave?: () => void
   openThread?: (viewer: ThreadViewer, tabId?: string) => void
 }) {
   const router = useRouter()
   const say = useSay()
+  const store = useStore()
   const openViewer = useContext(OpenThreadViewer)
   const [opening, setOpening] = useState(false)
   // The place still opens when the closing sheet takes this button with it; only the busy state is dropped.
@@ -59,7 +65,7 @@ export function ActionPlaceButton({
       case 'link':
         return void Linking.openURL(step.url).catch(() => Alert.alert(say('Could not open {0}', { 0: step.url })))
       case 'settings':
-        if (step.section) return router.push({ pathname: '/settings/[section]', params: { section: step.section } })
+        if (step.section) return router.push(hostSettingsLink(store, computerId, step.section))
         return router.navigate('/settings')
       case 'viewer':
         return openViewer?.(step.viewer, step.tabId)

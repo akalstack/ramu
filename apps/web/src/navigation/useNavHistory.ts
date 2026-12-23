@@ -1,6 +1,7 @@
 // Back and Forward through what this window showed: the mouse's side buttons, ⌘[ and ⌘], and a three-finger swipe.
 import { useEffect, useRef, useState } from 'react'
 import type { HostDestination } from '@ramu/shared/hostOverview'
+import { sectionOf } from '@ramu/shared/sections'
 import { ramu } from '../ipc'
 import { publishedStore, type WorkspaceApi } from '../workspace/workspace'
 import { composesOnHome, isProjectCtx } from '../workspace/workspaceModel'
@@ -17,6 +18,9 @@ function destinationOf(location: NavLocation): HostDestination {
   if (location.composing) return { kind: 'new', projectId: location.composing }
   return location.sidebar === 'needs-you' ? { kind: 'needs-you' } : { kind: 'host' }
 }
+
+/** The thread to put in the center: a page such as Pull requests leaves the one Threads returns to as it is. */
+const threadOf = (location: NavLocation) => (sectionOf(location.sidebar) === 'threads' ? location.taskId : undefined)
 
 /** Records `location` whenever it changes, and returns Back and Forward. */
 export function useNavHistory({
@@ -52,11 +56,14 @@ export function useNavHistory({
         // New thread comes back in the project it was starting in, while that project exists.
         if (composing && (composesOnHome(composing) || store.projects.some((project) => project.id === composing)))
           return store.newTask(composing)
-        return store.showSection(entry.sidebar, entry.taskId)
+        return store.showSection(entry.sidebar, threadOf(entry))
       }
       open(entry.host, destinationOf(entry))
       // The section alone: a workspace tool set here would open in the thread that host showed last.
-      publishedStore(entry.host)?.showSection(entry.sidebar)
+      publishedStore(entry.host)?.showSection(
+        entry.sidebar,
+        entry.taskId || entry.composing ? undefined : threadOf(entry),
+      )
     },
     back: () => travel.current.go(history.back(travel.current.usable)),
     forward: () => travel.current.go(history.forward(travel.current.usable)),

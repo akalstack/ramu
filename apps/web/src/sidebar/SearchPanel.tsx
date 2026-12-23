@@ -39,15 +39,8 @@ const initial: SearchOptions = {
   exclude: '',
 }
 
-export function SearchPanel() {
-  useLanguage()
-  const ws = useWorkspace()
-  const taskId = ws.ui.activeTaskId
-  if (!taskId) return <NoTask />
-  return <WorkspaceSearch key={ws.workspaceOf(taskId)} taskId={taskId} />
-}
-
-function WorkspaceSearch({ taskId }: { taskId: string }) {
+/** Search and replace in `taskId`'s checkout, the one the Files tab lists; a read-only one offers no replace. */
+export function SearchPanel({ taskId, readOnly = false }: { taskId: string; readOnly?: boolean }) {
   useLanguage()
   const ws = useWorkspace()
   const host = useHost()
@@ -146,7 +139,7 @@ function WorkspaceSearch({ taskId }: { taskId: string }) {
     }
     return groups
   }, [result.matches])
-  const canReplace = !!options.query && !!result.matches.length && !busy && !replaceBusy
+  const canReplace = !!options.query && !!result.matches.length && !busy && !replaceBusy && !readOnly
   const applyReplace = async () => {
     if (!canReplace || replacing.current) return
     replacing.current = true
@@ -439,6 +432,7 @@ function WorkspaceSearch({ taskId }: { taskId: string }) {
           variant="ghost"
           className="ghost bg-transparent border-transparent aria-expanded:bg-transparent search-filter-toggle justify-start gap-1.5 text-caption p-0 hover:bg-transparent dark:hover:bg-transparent aria-expanded:hover:bg-transparent dark:aria-expanded:hover:bg-transparent [&_svg]:transition-colors [&_svg]:duration-150 hover:[&_svg]:text-foreground"
           aria-expanded={replaceOpen}
+          disabled={readOnly}
           onClick={() => setReplaceOpen((open) => !open)}
         >
           <ChevronRight

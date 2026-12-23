@@ -58,5 +58,5 @@ it('goes back to another host’s project as a project, without opening a tool i
   back()
   expect(select).toHaveBeenCalledWith('studio', { kind: 'project', projectId: 'p9' })
   expect(remote.setSidebar).not.toHaveBeenCalled()
-  expect(remote.showSection).toHaveBeenCalledWith('search')
+  expect(remote.showSection).toHaveBeenCalledWith('search', undefined)
 })
