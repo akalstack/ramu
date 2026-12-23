@@ -12,7 +12,7 @@ import {
   type TestDeviceStatus,
   type TestPlatform,
 } from '@ramu/shared/testDevices'
-import { appControlHelp, runtimeHelp } from '@ramu/shared/computerStatus'
+import { appControlHelp, appUpdateHelp, nextAppRelease, runtimeHelp } from '@ramu/shared/computerStatus'
 import { openLink } from '../runtime/feedback'
 import { font, space } from '../theme'
 import { useSay } from '../i18n'
@@ -105,6 +105,16 @@ export function ComputerUseSettings({ hostId }: { hostId: string }) {
             </View>
           </>
         ) : null}
+        {status.appUpdate?.automatic !== undefined ? (
+          <AppUpdateRow
+            update={status.appUpdate}
+            disabled={busy || readOnly}
+            busy={busy}
+            onAutomatic={(on) => void act(() => store.invoke(hostId, 'computer.setAppAutoUpdate', on))}
+            onUpdate={() => void act(() => store.invoke(hostId, 'computer.installApps'))}
+            onRollBack={() => void act(() => store.invoke(hostId, 'computer.rollBackApps'))}
+          />
+        ) : null}
         {status.apps?.available ? (
           <>
             <Divider inset={space.l} />
@@ -140,6 +150,60 @@ export function ComputerUseSettings({ hostId }: { hostId: string }) {
   )
 }
 
+/** Open Computer Use on that Mac: what runs, what is next, and whether it moves there by itself. */
+function AppUpdateRow({
+  update,
+  disabled,
+  busy,
+  onAutomatic,
+  onUpdate,
+  onRollBack,
+}: {
+  update: NonNullable<Status['appUpdate']>
+  disabled: boolean
+  busy: boolean
+  onAutomatic: (on: boolean) => void
+  onUpdate: () => void
+  onRollBack: () => void
+}) {
+  const say = useSay()
+  const help = appUpdateHelp(update)
+  const next = nextAppRelease(update)
+  const working = busy || update.phase === 'installing'
+  return (
+    <>
+      <Divider inset={space.l} />
+      <ToggleRow
+        title={say('Auto-update Open Computer Use')}
+        help={say(help.text, Object.fromEntries(help.values.map((value, at) => [at, say(value)])))}
+        value={!!update.automatic}
+        disabled={disabled}
+        onChange={onAutomatic}
+      />
+      {/* An update macOS asks about needs someone at that Mac. */}
+      {next && !update.approval ? (
+        <Button
+          title={say(working ? 'Updating…' : 'Update to {0}', { 0: next })}
+          kind="secondary"
+          size="sm"
+          disabled={disabled || working}
+          onPress={onUpdate}
+          style={{ marginHorizontal: space.l, marginBottom: space.l }}
+        />
+      ) : !next && update.previousVersion ? (
+        <Button
+          title={say('Go back to {0}', { 0: update.previousVersion })}
+          kind="secondary"
+          size="sm"
+          disabled={disabled || working}
+          onPress={onRollBack}
+          style={{ marginHorizontal: space.l, marginBottom: space.l }}
+        />
+      ) : null}
+    </>
+  )
+}
+
 /**
  * Working through the locked screen, as the desktop shows it. Turning it on or off installs into that Mac's sign-in and
  * asks for its administrator password, so the phone shows where it stands and leaves the change to that Mac.
@@ -163,7 +227,12 @@ function LockedUseRow({ hostId }: { hostId: string }) {
   const stopped = !state.enabled && installer && !installer.running
   const help = state.enabled
     ? state.available
-      ? say('On. The agent can keep working while this Mac is locked.')
+      ? state.components && state.components.installed !== state.components.current
+        ? say(
+            'On, with lock screen components from version {0}. To update them to {1}, unlock this Mac and turn this off and on again. macOS asks for the administrator password, and may ask for the permissions again.',
+            { 0: state.components.installed, 1: state.components.current },
+          )
+        : say('On. The agent can keep working while this Mac is locked.')
       : say('On, but not ready: {0}', { 0: state.blockers[0] ?? state.stage })
     : installer?.running
       ? say('Enter the administrator password in the prompt on this Mac. It can open behind other windows.')

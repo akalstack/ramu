@@ -23,7 +23,14 @@ vi.mock('../src/computer/lockedUse', () => ({
   },
 }))
 
-function setup(deviceId: string | undefined, admin: boolean, text?: string, eligible = () => false, local = admin) {
+function setup(
+  deviceId: string | undefined,
+  admin: boolean,
+  text?: string,
+  eligible = () => false,
+  local = admin,
+  computerUpdates?: unknown,
+) {
   const scales: number[] = []
   const backend: ComputerBackend = {
     useScale: (scale) => void scales.push(scale),
@@ -43,7 +50,9 @@ function setup(deviceId: string | undefined, admin: boolean, text?: string, elig
   const computer = new ComputerService(backend)
   const methods = registerComputerHandlers({
     computer,
+    computerUpdates,
     host: {
+      send: () => {},
       canAdministerIntegrations: () => admin,
       callerIsLocal: () => local,
       browserDevice: () => deviceId,
@@ -55,6 +64,7 @@ function setup(deviceId: string | undefined, admin: boolean, text?: string, elig
       getAppState: (key: string, fallback: unknown) => (state.has(key) ? state.get(key) : fallback),
       setAppState: (key: string, value: unknown) => state.set(key, value),
     },
+    loadPreferences: () => ({}),
     agents: { list: () => [{ id: 'run1', state: 'running' }] },
     awake: { status: () => ({ active: true }) },
     computerVideo: { answer: async () => ({ id: 'peer', sdp: 'v=0', width: 1600, height: 1000, scale: 1.6 }) },
@@ -172,6 +182,36 @@ it('opens permission setup after installation and can reopen it without reinstal
   const phone = setup('phone', false)
   await expect(phone.call('computer.openSetup')).rejects.toThrow(/on the host itself/)
   expect(ocu.setup).toHaveBeenCalledTimes(2)
+})
+
+it('updates from any device that may change settings, and on the host itself when macOS will ask', async () => {
+  ocu.install.mockClear()
+  const appUpdate = { installedVersion: '1.1.7', supportedVersion: '1.1.8', updateAvailable: true, automatic: true }
+  const updates = {
+    swapping: false,
+    status: () => appUpdate as Record<string, unknown>,
+    update: vi.fn(async () => {}),
+    rollBack: vi.fn(async () => {}),
+    start: vi.fn(),
+  }
+  const phone = setup('phone', true, undefined, () => true, false, updates)
+  expect(await phone.call('computer.status')).toMatchObject({ appUpdate })
+  await phone.call('computer.installApps')
+  expect(updates.update).toHaveBeenCalledWith(true)
+  expect(ocu.install).not.toHaveBeenCalled()
+  await phone.call('computer.rollBackApps')
+  expect(updates.rollBack).toHaveBeenCalledOnce()
+  updates.status = () => ({ ...appUpdate, approval: 'macOS asks again' })
+  await expect(phone.call('computer.installApps')).rejects.toThrow(/on the host itself/)
+  phone.call('computer.setAppAutoUpdate', false)
+  expect(updates.start).not.toHaveBeenCalled()
+  phone.call('computer.setAppAutoUpdate', true)
+  expect(updates.start).toHaveBeenCalledOnce()
+  expect(() =>
+    setup('viewer', false, undefined, undefined, false, updates).call('computer.setAppAutoUpdate', true),
+  ).toThrow()
+  updates.swapping = true
+  await expect(phone.call('computer.grant', 't1', { observe: true, input: true })).rejects.toThrow(/update to finish/)
 })
 
 it('lists computer access only for an owner and removes only the revoked thread', async () => {

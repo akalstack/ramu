@@ -81,7 +81,8 @@ export function providerSetup(
 ): Pick<ProviderStatus, 'docsUrl' | 'installCommand' | 'updateCommand' | 'setupCommand' | 'setupNote'> {
   return providerAdapter(provider).setup(version)
 }
-async function officialText(url: string): Promise<string> {
+/** A small answer from a release source; anything large or slow is refused. */
+export async function officialText(url: string): Promise<string> {
   const response = await fetch(url, {
     signal: AbortSignal.timeout(10_000),
     headers: { 'User-Agent': 'Ramu-provider-updates', Accept: 'application/json, text/plain' },
