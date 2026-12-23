@@ -1870,8 +1870,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   Teal: 'Hijau kebiruan',
   'Used for primary actions, activity, and links.': 'Untuk tombol utama, aktivitas, dan tautan.',
   'Use your system font.': 'Gunakan font sistem.',
-  'Return the sidebar, editor/thread split and terminal height to their default sizes in every workspace.':
-    'Kembalikan ukuran sidebar, pembagian editor dan thread, serta tinggi terminal ke bawaan di semua workspace.',
+  'Every pane goes back to the size that suits the window, in every workspace.':
+    'Setiap panel kembali ke ukuran yang sesuai dengan jendela, di semua workspace.',
+  'Reset pane sizes': 'Atur ulang ukuran panel',
   'Reset sizes': 'Atur ulang ukuran',
   'Sizes reset': 'Ukuran sudah diatur ulang',
   'Project workspace': 'Workspace proyek',

@@ -61,6 +61,7 @@ export function taskAction(taskId: string, action: TaskAction) {
 export interface ShellControls {
   openPalette(mode: PaletteMode): void
   toggleSidebar(): void
+  resetPaneSizes(): void
   showSearch(): void
   showSidebar?(tab: WorkspaceUiState['sidebar']): void
   /** Moves to the next thread that needs you, skipping the current thread. */
@@ -168,6 +169,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       run: () => shell.openPalette('files'),
     },
     { id: 'routine.new', title: t('New routine'), category: t('Routines'), run: shell.createRoutine },
+    { id: 'layout.reset', title: t('Reset pane sizes'), category: t('View'), run: shell.resetPaneSizes },
     {
       // For sharing a screen: one step hides every login's label and email, and every place's own eye choice with them.
       id: 'accounts.hideNames',

@@ -21,7 +21,7 @@ import { WorkspaceSplit } from './WorkspaceSplit'
 import { glideColumn } from './paneMotion'
 import { SummaryPane } from './ThreadSummary'
 import { setChatHeaderSlot } from './chatHeaderSlot'
-import { useNarrowForSummary, useSummaryPane } from './summaryPane'
+import { setNarrowForSummary, useSummaryPane } from './summaryPane'
 import { Button } from '@/components/desktop-button'
 import { StatusGlyph } from '@/components/status-glyph'
 import { ConversationState } from '../chat/ConversationState'
@@ -77,7 +77,7 @@ import { NewThread } from '../NewThread'
 import { FILE_DRAG_TYPE } from '../composer/ComposerSuggestions'
 import { TAB_DRAG_TYPE } from '../lib/dragState'
 import { settleThreadAsked, SHOW_FILE_COLUMN, useChatHidden, useThreadAsked, useTreeHidden } from './layoutPrefs'
-import { besideColumn, besideRoom, FILE_COLUMN, panelContent } from './panelWidth'
+import { besideColumn, besideRoom, listCss, listRange, listWidth, panelContent, SUMMARY_ROOM } from './paneSizes'
 import { useRoom } from './useRoom'
 import { isPreviewable, isWorkspaceCtx, tabOrder, useHostRuntime, useWorkspace } from './workspace'
 import { ColumnRail, FileColumn } from './WorkspaceTools'
@@ -100,9 +100,6 @@ import { openComputer } from '../chat/openComputer'
 import { HideWorkspaceButton } from './HideWorkspaceButton'
 import { PaneBanner } from '../components/pane-banner'
 
-/** The summary card's column, `--summary-inset` in chat.css. */
-const SUMMARY_WIDTH = 332
-
 /**
  * Chat fills the workspace until a file or review opens beside it on the right.
  * The left conversation stays mounted throughout review and agent revisions.
@@ -118,7 +115,6 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   const composing = isWorkspaceCtx(taskId) && ws.composing === project?.id
   const workspaceId = ws.workspaceOf(taskId)
   const summaryOpen = useSummaryPane()
-  const narrow = useNarrowForSummary()
   useEffect(() => {
     void ws.refreshBindings(workspaceId)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [workspaceId, ws.refreshBindings] by design; the values it reads beyond these are current as of that run
@@ -330,7 +326,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
     if (coversChat) ws.hideWorkspace(taskId)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the thread is asked for, with the layout it opens in
   }, [visible, threadAsked, workspaceId])
-  const [columnFits, measurePanel] = useRoom(besideColumn(drawn) + FILE_COLUMN.min)
+  const [columnFits, measurePanel] = useRoom(besideColumn(drawn) + listRange('files').min)
   const narrowPanel = !columnFits
   // Over the tab the column starts closed, as the file or diff is what the tab is for; Files starts with it open.
   const [drawer, setDrawer] = useState({ view: drawn?.id, open: drawn?.kind === 'explorer' })
@@ -369,16 +365,23 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
         : [],
     ),
   ]
-  // Beside a chat that has the window to itself the summary floats over its right edge, so the transcript's scrollbar
-  // stays at the window's edge; next to the workspace panel it keeps its own column.
-  const overlaySummary = summaryOpen && !editorOpen
-  // Not mounted when a narrow window leaves it no room, so the chat knows its rows are not on screen.
-  const summary = useAppear<HTMLDivElement>(summaryOpen, visible && !(!editorOpen && narrow))
+  // The summary floats over the chat's right edge, which keeps the transcript's scrollbar at the window's edge, and the
+  // conversation stays clear of it where both have room.
+  const [summaryFits, measureChat] = useRoom(SUMMARY_ROOM)
+  const clearOfSummary = summaryOpen && !editorOpen && summaryFits
+  // Not mounted when a narrow chat leaves it no room, so the chat knows its rows are not on screen. Beside the panel it
+  // covers the conversation, as it is asked for there by hand.
+  const summaryAway = !editorOpen && !summaryFits
+  useLayoutEffect(() => {
+    if (visible) setNarrowForSummary(summaryAway)
+  }, [visible, summaryAway])
+  const summary = useAppear<HTMLDivElement>(summaryOpen, visible && !summaryAway)
   const summaryPhase = summary.props['data-appear']
   useLayoutEffect(() => {
     // The card takes room from the chat's right side, unless the workspace panel is there and glides the column itself.
     if (editorOpen || (summaryPhase !== 'arriving' && summaryPhase !== 'leaving')) return
-    glideColumn(((summaryPhase === 'arriving' ? 1 : -1) * SUMMARY_WIDTH) / 2)
+    const width = listWidth('summary', chatHost.clientWidth)
+    glideColumn(((summaryPhase === 'arriving' ? 1 : -1) * width) / 2)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the card opens or closes; the panel's own toggle is WorkspaceSplit's to move
   }, [summaryPhase])
   // The shown thread's title bar draws into the top of this chat column while the chat is on screen.
@@ -442,8 +445,13 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
     <section
       className="task-pane flex-1 flex-col min-w-0 min-h-0"
       data-panel-visible={visible || undefined}
-      style={keptView(visible)}
-      data-summary-overlay={overlaySummary || undefined}
+      style={
+        {
+          ...keptView(visible),
+          ...(clearOfSummary && { '--summary-inset': listCss('summary') }),
+        } as React.CSSProperties
+      }
+      data-summary-overlay={clearOfSummary || undefined}
     >
       {ws.task(taskId)?.branchNamingFallback && (
         <p role="status" className="m-0 px-3 py-1 text-caption text-muted-foreground">
@@ -480,6 +488,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
         </div>
         {createPortal(
           <div
+            ref={measureChat}
             className="main-chat relative isolate h-full w-full [&_>_.start-page]:flex-1 [&_>_.start-page]:min-h-0 flex-1 min-w-0 flex-col bg-surface"
             style={{ display: 'flex' }}
             data-under-header={chatView ? '' : undefined}

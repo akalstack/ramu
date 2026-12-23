@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { usePanelRef } from 'react-resizable-panels'
 import { Row } from '@/components/list-row'
@@ -12,7 +13,8 @@ import { useHostSelection } from '../workspace/HostSelection'
 import { HostUnreachable } from '../workspace/HostUnreachable'
 import { invokeUncachedOn } from '../ipc'
 import { useHostRuntime } from '../workspace/workspace'
-import { readSize, useLayoutEpoch, writeSize } from '../workspace/panelLayout'
+import { useListSize, usePanelWidth } from '../workspace/panelLayout'
+import { listRange, listWidth } from '../workspace/paneSizes'
 import { useSectionActive } from '../navigation/SectionLayout'
 import { McpSection } from './McpSection'
 import { BuiltInConnectors } from './BuiltInConnectors'
@@ -36,10 +38,9 @@ const PAGES: { id: ToolSettingsSection; label: string; Icon: LucideIcon }[] = [
 const ALL: readonly ToolSettingsSection[] = PAGES.map((page) => page.id)
 /** Below this page width the sections are tabs above the content instead of a column beside it. */
 const NARROW_PAGE = 720
-/** The sections' column, in pixels: its width until the person drags it, and how far it goes. */
-const COLUMN_WIDTH = 240
-const COLUMN_RANGE = [200, 360] as const
-const COLUMN_WIDTH_KEY = 'customize-sections'
+const COLUMN = listRange('sections')
+/** What the sections' column was before its width was automatic. */
+const FORMER_COLUMN_DEFAULT = 240
 
 /** The lists the counts are taken from. */
 const COUNTED = ['connectors.list', 'mcpConnectors.status', 'learning.get', 'plugins.installed'] as const
@@ -97,22 +98,28 @@ function useTabCounts(page: ToolSettingsSection) {
   })
 }
 
-/** Whether the page is too narrow for a column beside its content. A hidden page has no width and keeps its last answer. */
-function useNarrowPage() {
+/**
+ * Whether the page is too narrow for a column beside its content, and the column's automatic width. A hidden page has
+ * no width and keeps its last answer.
+ */
+function usePageRoom() {
   const root = useRef<HTMLDivElement>(null)
   const [narrow, setNarrow] = useState(false)
+  const [automatic, setAutomatic] = useState<number>(COLUMN.min)
   useLayoutEffect(() => {
     const page = root.current
     if (!page) return
     const measure = () => {
-      if (page.clientWidth > 0) setNarrow(page.clientWidth < NARROW_PAGE)
+      if (page.clientWidth <= 0) return
+      setNarrow(page.clientWidth < NARROW_PAGE)
+      setAutomatic(listWidth('sections', page.clientWidth))
     }
-    const observer = new ResizeObserver(measure)
+    const observer = new ResizeObserver(() => flushSync(measure))
     observer.observe(page)
     measure()
     return () => observer.disconnect()
   }, [])
-  return { root, narrow }
+  return { root, narrow, automatic }
 }
 
 /**
@@ -147,11 +154,11 @@ export function CustomizePage() {
     taken()
     setPage(id)
   }
-  const { root, narrow } = useNarrowPage()
+  const { root, narrow, automatic } = usePageRoom()
   const column = usePanelRef()
-  // Settings → reset layout sizes puts the column back to its first width.
-  const epoch = useLayoutEpoch()
-  useEffect(() => column.current?.resize(readSize(COLUMN_WIDTH_KEY, COLUMN_WIDTH)), [epoch, column])
+  const [chosen, setChosen] = useListSize('customize-sections', FORMER_COLUMN_DEFAULT)
+  const width = chosen ?? automatic
+  usePanelWidth(column, width)
   return (
     <div ref={root} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <PageHeader
@@ -177,8 +184,8 @@ export function CustomizePage() {
         orientation="horizontal"
         className="min-h-0 flex-1"
         onLayoutChanged={(_layout, { isUserInteraction }) => {
-          const width = Math.round(column.current?.getSize().inPixels ?? 0)
-          if (isUserInteraction && width > 0) writeSize(COLUMN_WIDTH_KEY, width)
+          const dragged = Math.round(column.current?.getSize().inPixels ?? 0)
+          if (isUserInteraction && dragged > 0 && dragged !== width) setChosen(dragged)
         }}
       >
         {!narrow && (
@@ -186,9 +193,9 @@ export function CustomizePage() {
             id="sections"
             panelRef={column}
             groupResizeBehavior="preserve-pixel-size"
-            minSize={COLUMN_RANGE[0]}
-            maxSize={COLUMN_RANGE[1]}
-            defaultSize={readSize(COLUMN_WIDTH_KEY, COLUMN_WIDTH)}
+            minSize={COLUMN.min}
+            maxSize={COLUMN.max}
+            defaultSize={width}
           >
             <nav aria-label={t('Customize')} className="flex h-full flex-col gap-1 overflow-y-auto px-3 pt-3 pb-3">
               {PAGES.map(({ id, label, Icon }) => (
@@ -209,10 +216,8 @@ export function CustomizePage() {
           <ResizableHandle
             aria-label={t('Resize Customize sections')}
             className="bg-(--line)"
-            onDoubleClick={() => {
-              column.current?.resize(COLUMN_WIDTH)
-              writeSize(COLUMN_WIDTH_KEY, COLUMN_WIDTH)
-            }}
+            // Back to the automatic width.
+            onDoubleClick={() => setChosen(null)}
           />
         )}
         {/* The same panel in both layouts, so resizing the window never loses the content's search, drafts or scroll. */}

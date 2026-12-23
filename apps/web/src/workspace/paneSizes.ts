@@ -1,0 +1,147 @@
+import { SIDEBAR_WIDTH_RANGE, type ViewDescriptor } from '@ramu/shared/types'
+
+/**
+ * How wide every pane is until the person drags it, and how the panes share a window that is too small for all of
+ * them. The order they give way in: the file column opens over the tab, the sidebar narrows, the sidebar folds, and
+ * the panel takes the work area. Every number is in CSS pixels, so a small window on a large screen, interface zoom
+ * and full screen all follow one rule.
+ */
+
+const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value))
+
+/**
+ * A pane that lists things: a share of the space it stands in, no narrower than its rows read and no wider than they
+ * have use for. `widest` is how far the person can drag it.
+ */
+const LISTS = {
+  /** Of the window. */
+  sidebar: { min: SIDEBAR_WIDTH_RANGE[0], share: 17, max: 340, widest: SIDEBAR_WIDTH_RANGE[1] },
+  /** The files beside a file or diff, of the panel or the pull request. */
+  files: { min: 220, share: 24, max: 320, widest: 480 },
+  /** The thread summary, of the chat. */
+  summary: { min: 280, share: 24, max: 340, widest: 340 },
+  /** The sections of Customize, of the page. */
+  sections: { min: 200, share: 20, max: 260, widest: 360 },
+  /** The sections of Settings, of its window; their names are longer. */
+  settings: { min: 240, share: 20, max: 260, widest: 260 },
+  /** The list beside an open pull request, issue or routine, of the page. */
+  items: { min: 320, share: 40, max: 520, widest: 520 },
+} as const
+export type ListPane = keyof typeof LISTS
+
+/** The least and most the person can drag a list to. */
+export const listRange = (pane: ListPane) => ({ min: LISTS[pane].min, max: LISTS[pane].widest })
+
+/** A list's automatic width in `room`. */
+export const listWidth = (pane: ListPane, room: number) =>
+  Math.round(clamp((room * LISTS[pane].share) / 100, LISTS[pane].min, LISTS[pane].max))
+
+/** The same as a CSS length, for a pane that nothing else has to be worked out from: `%` or `cqw` of its container. */
+export const listCss = (pane: ListPane, unit: '%' | 'cqw' = '%') =>
+  `clamp(${LISTS[pane].min}px, ${LISTS[pane].share}${unit}, ${LISTS[pane].max}px)`
+
+/** The narrowest the chat gets beside a panel. */
+export const CHAT_MIN = 420
+/** What the chat has use for: its reading column (`--chat-column-width`) and the padding around it. */
+const CHAT_MAX = 752
+/** The narrowest the panel can be dragged. */
+export const PANEL_MIN = 380
+/** The narrowest a panel with files or changes stands beside the chat. */
+const WIDE_PANEL_MIN = 560
+/** What a file or diff keeps beside the file column. */
+const DIFF_MIN = 600
+/** What the Files tab keeps beside it while no file is open, for the line that says so. */
+const NO_FILE_MIN = 340
+/** The chat's width in which the thread summary stands beside a readable conversation. */
+export const SUMMARY_ROOM = CHAT_MIN + LISTS.summary.min
+/** What the tab beside the file column keeps. With no room for both, the column opens over the tab. */
+export const besideColumn = (view: Pick<ViewDescriptor, 'kind'> | null) =>
+  view?.kind === 'explorer' ? NO_FILE_MIN : DIFF_MIN
+/** Two readable columns of a diff. */
+export const SIDE_BY_SIDE_ROOM = 880
+/** The divider between the chat and the panel. */
+export const DIVIDER = 1
+/** How far past a limit a width must grow before the layout switches back, so resizing around it never flickers. */
+const SLACK = 24
+
+/** Files, changes and pull requests are read wide; a terminal, a page or a short list starts narrower. */
+export type PanelContent = 'wide' | 'compact'
+
+const WIDE_VIEWS: ReadonlySet<ViewDescriptor['kind']> = new Set<ViewDescriptor['kind']>([
+  'explorer',
+  'scm',
+  'file',
+  'diff',
+  'review',
+  'checkout',
+  'git',
+  'conflict',
+  'pull-request',
+])
+
+/** Judged from every open tab, not the one shown, so moving between tabs never moves the divider. */
+export const panelContent = (views: readonly Pick<ViewDescriptor, 'kind'>[]): PanelContent =>
+  views.some((view) => WIDE_VIEWS.has(view.kind)) ? 'wide' : 'compact'
+
+/** Whether `width` has the room, given whether it `had` it before. The limit itself is never undercut. */
+export const hasRoom = (had: boolean | undefined, width: number, limit: number) =>
+  width >= (had === false ? limit + SLACK : limit)
+
+/** The work area in which the chat and a panel stand side by side; with less the panel takes all of it. */
+export const besideRoom = (content: PanelContent) =>
+  CHAT_MIN + DIVIDER + (content === 'wide' ? WIDE_PANEL_MIN : PANEL_MIN)
+
+/** The least and most the panel can be when it shares `room` (the work area without the divider) with the chat. */
+export function panelLimits(room: number): { min: number; max: number } {
+  return { min: PANEL_MIN, max: Math.max(PANEL_MIN, room - CHAT_MIN) }
+}
+
+/**
+ * The panel's width until the person drags the divider. The chat grows slowly with the room, up to what its reading
+ * column has use for, and the panel has the rest.
+ */
+export function automaticPanelWidth(room: number, content: PanelContent): number {
+  const chat = clamp(content === 'wide' ? 240 + room / 6 : room / 2, CHAT_MIN, CHAT_MAX)
+  const { min, max } = panelLimits(room)
+  return clamp(room - chat, min, max)
+}
+
+/** The panel's width in `room`: the share the person dragged it to, else the automatic width. */
+export function panelWidth(room: number, content: PanelContent, share: number | null): number {
+  if (share === null) return automaticPanelWidth(room, content)
+  const { min, max } = panelLimits(room)
+  return clamp((share / 100) * room, min, max)
+}
+
+/** The sidebar follows the window in steps this wide, so resizing the window lays the whole app out only now and then. */
+const SIDEBAR_STEP = 8
+
+/**
+ * The sidebar in a window this wide, with `content` in a panel beside the chat (null while none is there). It narrows
+ * until the chat and the panel both fit beside it; when even its least width leaves them too little it does not fit,
+ * and folds. `had` is whether it fitted before.
+ */
+export function sidebarWidth(
+  window: number,
+  content: PanelContent | null,
+  chosen: number | null,
+  had?: boolean,
+): { width: number; max: number; fits: boolean } {
+  const { min, max: widest } = listRange('sidebar')
+  const wanted =
+    chosen ?? clamp(Math.round(listWidth('sidebar', window) / SIDEBAR_STEP) * SIDEBAR_STEP, min, LISTS.sidebar.max)
+  const left = content === null ? widest : window - DIVIDER - besideRoom(content)
+  if (!hasRoom(had, left, min)) return { width: wanted, max: widest, fits: false }
+  const max = clamp(Math.floor(left / SIDEBAR_STEP) * SIDEBAR_STEP, min, widest)
+  return { width: Math.min(wanted, max), max, fits: true }
+}
+
+export type SizeClass = 'small' | 'medium' | 'large'
+const MEDIUM_WINDOW = 1200
+const LARGE_WINDOW = 2200
+
+/** The window size a dragged pane is kept for, so one set on a large screen leaves the laptop's alone. */
+export function sizeClass(window: number, was?: SizeClass): SizeClass {
+  if (hasRoom(was && was === 'large', window, LARGE_WINDOW)) return 'large'
+  return hasRoom(was && was !== 'small', window, MEDIUM_WINDOW) ? 'medium' : 'small'
+}

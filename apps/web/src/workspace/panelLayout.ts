@@ -1,16 +1,23 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore, type RefObject } from 'react'
 import { DEFAULT_SIDEBAR_WIDTH, SIDEBAR_WIDTH_RANGE } from '@ramu/shared/types'
-import { useDefaultLayout, useGroupRef, type Layout, type LayoutStorage } from 'react-resizable-panels'
+import {
+  useDefaultLayout,
+  useGroupRef,
+  type Layout,
+  type LayoutStorage,
+  type PanelImperativeHandle,
+} from 'react-resizable-panels'
 import { ownHostId } from '../hosts'
 import { deviceStorage } from '../deviceStorage'
 import { clearOwnHostLayout, hostStorageFor } from '../hostStorage'
+import { sizeClass, type SizeClass } from './paneSizes'
 
 /**
  * Panel layouts are remembered per group and per set of visible panels (chat + editor,
  * chat + editor + terminal, ...), as proportions. Coming back to a combination restores
  * exactly what the user last left it at instead of recomputing from fixed pixel widths.
  */
-export const PANEL_LAYOUT_PREFIX = 'ramu.layout.'
+const PANEL_LAYOUT_PREFIX = 'ramu.layout.'
 /** Device-wide, like the sidebar width: the group layouts here (Source Control's panes) look the same in every host's window. */
 const storage: LayoutStorage = {
   getItem: (key) => deviceStorage.getItem(PANEL_LAYOUT_PREFIX + key),
@@ -41,29 +48,90 @@ export function dropRailFromSidebarWidth() {
     deviceStorage.setItem(SIDEBAR_WIDTH_KEY, String(Math.max(SIDEBAR_WIDTH_RANGE[0], stored - FORMER_RAIL_WIDTH)))
 }
 
-/** The width to store for a host's saved preference, or null when it is out of range. */
+/** What the sidebar was without a choice of the person's, in earlier versions and with the icon rail taken out. */
+const FORMER_SIDEBAR_DEFAULTS = [DEFAULT_SIDEBAR_WIDTH, 340, 312, 260]
+
+/** The width to store for a host's saved preference, or null when it is out of range or was never chosen. */
 export function seedSidebarWidth(stored: number | null, preferred: number): number | null {
-  return stored === null && parseSidebarWidth(String(preferred)) !== null ? preferred : null
+  if (stored !== null || FORMER_SIDEBAR_DEFAULTS.includes(preferred)) return null
+  return parseSidebarWidth(String(preferred))
+}
+
+/** The size the window has now. One answer for every pane, so they all change over together. */
+let windowSize = sizeClass(typeof window === 'undefined' ? 0 : window.innerWidth)
+function subscribeWindowSize(listener: () => void) {
+  window.addEventListener('resize', listener)
+  return () => window.removeEventListener('resize', listener)
+}
+const readWindowSize = () => (windowSize = sizeClass(window.innerWidth, windowSize))
+export const useSizeClass = () => useSyncExternalStore(subscribeWindowSize, readWindowSize)
+
+const AUTOMATIC = 'auto'
+const paneKey = (id: string, size: SizeClass) => `${PANEL_LAYOUT_PREFIX}${id}.${size}`
+
+/**
+ * The size the person dragged a pane to in windows of this size, or null for the automatic one. `former` is a size
+ * saved before window sizes were told apart: it applies to each until the person changes it there.
+ */
+export function readPaneSize(id: string, size: SizeClass, former: number | null): number | null {
+  const saved = deviceStorage.getItem(paneKey(id, size))
+  if (saved === AUTOMATIC) return null
+  const own = Number(saved)
+  return own > 0 ? own : former
+}
+
+/** Keeps a dragged size for windows of this size; null goes back to the automatic one. */
+export function writePaneSize(id: string, size: SizeClass, value: number | null) {
+  deviceStorage.setItem(paneKey(id, size), value === null ? AUTOMATIC : String(value))
+}
+
+/** A size saved before window sizes were told apart; the default it had then was no choice of the person's. */
+export function formerSize(id: string, formerDefault: number, host?: string): number | null {
+  const former = readSize(id, formerDefault, host)
+  return former === formerDefault ? null : former
+}
+
+/** `readPaneSize` for the size the window has now, live across windows, and what keeps a new one. */
+function usePaneSize(id: string, readFormer: () => number | null) {
+  const size = useSizeClass()
+  const chosen = useSyncExternalStore(deviceStorage.subscribe, () => readPaneSize(id, size, readFormer()))
+  const set = useCallback((value: number | null) => writePaneSize(id, size, value), [id, size])
+  return [chosen, set] as const
+}
+
+/** The width the person dragged a list to, or null for its automatic width. */
+export const useListSize = (id: string, formerDefault: number) => usePaneSize(id, () => formerSize(id, formerDefault))
+
+/**
+ * The sidebar width the person chose, or null for the automatic one. A width saved before window sizes were told
+ * apart applies to each; until there is one the host's saved preference is stored once. Later preference changes
+ * (another host's different value) never move it: the width belongs to this computer.
+ */
+export function useSidebarWidth(preferred: number) {
+  useState(dropRailFromSidebarWidth)
+  const stored = () => parseSidebarWidth(deviceStorage.getItem(SIDEBAR_WIDTH_KEY))
+  useEffect(() => {
+    const seed = seedSidebarWidth(stored(), preferred)
+    if (seed !== null) deviceStorage.setItem(SIDEBAR_WIDTH_KEY, String(seed))
+  }, [preferred])
+  return usePaneSize('sidebar', () => {
+    const former = stored() ?? preferred
+    return FORMER_SIDEBAR_DEFAULTS.includes(former) ? null : former
+  })
 }
 
 /**
- * The shared sidebar width, live across windows. Until a width has been stored the host's saved preference applies,
- * and is then stored once. Later preference changes (another host's different value) never move it: the width belongs
- * to this computer, and Settings → reset layout sizes writes the stored value directly.
+ * Keeps an open panel of a resizable group at `width`: the automatic width follows the window, and a reset or another
+ * window's drag applies at once.
  */
-export function useSidebarWidth(preferred: number): [number, (width: number) => void] {
-  useState(dropRailFromSidebarWidth)
-  const raw = useSyncExternalStore(
-    (listener) => deviceStorage.subscribe((key) => key === SIDEBAR_WIDTH_KEY && listener()),
-    () => deviceStorage.getItem(SIDEBAR_WIDTH_KEY),
-  )
-  const stored = parseSidebarWidth(raw)
-  useEffect(() => {
-    const seed = seedSidebarWidth(stored, preferred)
-    if (seed !== null) deviceStorage.setItem(SIDEBAR_WIDTH_KEY, String(seed))
-  }, [stored, preferred])
-  const set = useCallback((width: number) => deviceStorage.setItem(SIDEBAR_WIDTH_KEY, String(Math.round(width))), [])
-  return [stored ?? preferred, set]
+export function usePanelWidth(panel: RefObject<PanelImperativeHandle | null>, width: number) {
+  useLayoutEffect(() => {
+    // Still before paint, but after the group has taken a panel that joins it or a new limit. The panel's measured
+    // width is no guide here: until the group has seen the window's new size it is still a share of it.
+    queueMicrotask(() => {
+      if (panel.current && !panel.current.isCollapsed()) panel.current.resize(width)
+    })
+  }, [panel, width])
 }
 
 let epoch = 0
@@ -82,6 +150,7 @@ export function useLayoutEpoch() {
   )
 }
 
+/** Puts every pane back to its automatic size, in every window size. */
 export function resetPanelLayouts() {
   for (const key of deviceStorage.keys(PANEL_LAYOUT_PREFIX)) deviceStorage.removeItem(key)
   deviceStorage.setItem(SIDEBAR_WIDTH_KEY, String(DEFAULT_SIDEBAR_WIDTH))
@@ -122,8 +191,4 @@ export function readSize(key: string, fallback: number, host = ownHostId()) {
     positive(hostStorageFor(host).getItem(PANEL_LAYOUT_PREFIX + key)) ??
     fallback
   )
-}
-
-export function writeSize(key: string, value: number) {
-  deviceStorage.setItem(PANEL_LAYOUT_PREFIX + key, String(value))
 }

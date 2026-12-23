@@ -1,19 +1,14 @@
 import { cn } from 'cn'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { useLayoutEpoch } from './panelLayout'
-import {
-  DIVIDER,
-  panelLimits,
-  panelWidth,
-  readPanelShare,
-  sizeClass,
-  writePanelShare,
-  type PanelContent,
-} from './panelWidth'
+import { formerSize, readPaneSize, useLayoutEpoch, useSizeClass, writePaneSize } from './panelLayout'
+import { DIVIDER, panelLimits, panelWidth, type PanelContent } from './paneSizes'
 import { useHost } from './HostProvider'
 import { useHandler } from '../lib/steadyProps'
 import { glideColumn, slideIn, slideOut } from './paneMotion'
+
+/** What a double-click on the divider saved before the width was automatic, in percent. */
+const FORMER_DEFAULT = 55
 
 /**
  * A stable two-track split: the chat, and the workspace panel at its right. Content never participates in track sizing
@@ -44,13 +39,12 @@ export function WorkspaceSplit({
   const epoch = useLayoutEpoch()
   // The width both panes divide.
   const [room, setRoom] = useState(0)
-  const [size, setSize] = useState(() => sizeClass(room))
-  const nextSize = room ? sizeClass(room, size) : size
-  if (nextSize !== size) setSize(nextSize)
+  const size = useSizeClass()
+  const sizeId = `workspace-v2.${id}`
   // The dragged share, or null for the automatic width, of the size the window has now.
   const [saved, setSaved] = useState({ key: '', share: null as number | null })
-  const key = `${host} ${id} ${epoch} ${nextSize}`
-  const share = saved.key === key ? saved.share : readPanelShare(id, nextSize, host)
+  const key = `${host} ${id} ${epoch} ${size}`
+  const share = saved.key === key ? saved.share : readPaneSize(sizeId, size, formerSize(sizeId, FORMER_DEFAULT, host))
   if (saved.key !== key) setSaved({ key, share })
   const [dragging, setDragging] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -133,7 +127,7 @@ export function WorkspaceSplit({
   const setShare = (next: number | null) => setSaved({ key, share: next })
   const save = (next: number | null) => {
     setShare(next)
-    writePanelShare(id, nextSize, next)
+    writePaneSize(sizeId, size, next)
   }
   const endDrag = () => {
     cancelAnimationFrame(frame.current)

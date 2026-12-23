@@ -28,9 +28,9 @@ import { TreeRow } from '../sidebar/explorer/TreeRow'
 import { fileEntry, sharedNames } from '../sidebar/FileRow'
 import { SearchPanel } from '../sidebar/SearchPanel'
 import { useHost } from './HostProvider'
-import { FILE_COLUMN } from './panelWidth'
+import { listCss, listRange } from './paneSizes'
+import { useListSize } from './panelLayout'
 import { useWorkspace } from './workspace'
-import { deviceStorage } from '../deviceStorage'
 import { ChatProjectPicker } from './ChatProjectPicker'
 
 /**
@@ -455,12 +455,9 @@ function CachedTool({ active, children }: { active: boolean; children: ReactNode
   )
 }
 
-const RAIL_WIDTH = { key: 'ramu.layout.tools-rail', ...FILE_COLUMN }
-const savedRailWidth = () =>
-  Math.min(
-    RAIL_WIDTH.max,
-    Math.max(RAIL_WIDTH.min, Number(deviceStorage.getItem(RAIL_WIDTH.key)) || RAIL_WIDTH.fallback),
-  )
+const RAIL = listRange('files')
+/** What the column was before its width was automatic. */
+const FORMER_RAIL_DEFAULT = 280
 
 /**
  * The file column with a draggable inner edge. It hangs over the tab in a narrow panel, at the same place, and stays
@@ -485,21 +482,16 @@ export function ColumnRail({
   children: ReactNode
 }) {
   const rail = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(savedRailWidth)
-  // Another host's window dragged the rail: this one follows.
-  useEffect(
-    () =>
-      deviceStorage.subscribe((key) => {
-        if (key === RAIL_WIDTH.key) setWidth(savedRailWidth())
-      }),
-    [],
-  )
+  const [chosen, setChosen] = useListSize('tools-rail', FORMER_RAIL_DEFAULT)
+  const width = chosen === null ? listCss('files') : Math.max(RAIL.min, Math.min(RAIL.max, chosen))
+  // What it measures, for a screen reader on its divider.
+  const [measured, setMeasured] = useState<number>(RAIL.min)
   const drag = (event: React.PointerEvent<HTMLDivElement>) => {
     const handle = event.currentTarget,
       startX = event.clientX,
       start = rail.current!.offsetWidth,
       // Beside the tab it stops where the file or diff would get less than it needs.
-      most = over ? RAIL_WIDTH.max : Math.min(RAIL_WIDTH.max, rail.current!.parentElement!.clientWidth - beside)
+      most = over ? RAIL.max : Math.min(RAIL.max, rail.current!.parentElement!.clientWidth - beside)
     handle.setPointerCapture(event.pointerId)
     document.documentElement.dataset.railDragging = ''
     handle.dataset.sashActive = ''
@@ -507,7 +499,7 @@ export function ColumnRail({
     // One style write per frame, however many pointer events arrive in it.
     let frame = 0
     const move = (e: PointerEvent) => {
-      next = Math.round(Math.max(RAIL_WIDTH.min, Math.min(most, start + startX - e.clientX)))
+      next = Math.round(Math.max(RAIL.min, Math.min(most, start + startX - e.clientX)))
       if (frame) return
       frame = requestAnimationFrame(() => {
         frame = 0
@@ -524,8 +516,8 @@ export function ColumnRail({
       // The width kept for a wider panel stays when nothing was dragged.
       if (next === start) return
       if (rail.current) rail.current.style.width = `${next}px`
-      deviceStorage.setItem(RAIL_WIDTH.key, String(next))
-      setWidth(next)
+      setChosen(next)
+      setMeasured(next)
     }
     handle.addEventListener('pointermove', move)
     handle.addEventListener('pointerup', end)
@@ -535,9 +527,9 @@ export function ColumnRail({
     const step = event.key === 'ArrowLeft' ? 16 : event.key === 'ArrowRight' ? -16 : 0
     if (!step) return
     event.preventDefault()
-    const next = Math.min(RAIL_WIDTH.max, Math.max(RAIL_WIDTH.min, width + step))
-    deviceStorage.setItem(RAIL_WIDTH.key, String(next))
-    setWidth(next)
+    const next = Math.min(RAIL.max, Math.max(RAIL.min, rail.current!.offsetWidth + step))
+    setChosen(next)
+    setMeasured(next)
   }
   return (
     <div
@@ -561,16 +553,15 @@ export function ColumnRail({
         role="separator"
         aria-orientation="vertical"
         aria-label={t('Resize tools panel')}
-        aria-valuemin={RAIL_WIDTH.min}
-        aria-valuemax={RAIL_WIDTH.max}
-        aria-valuenow={width}
+        aria-valuemin={RAIL.min}
+        aria-valuemax={RAIL.max}
+        aria-valuenow={measured}
+        onFocus={() => setMeasured(rail.current!.offsetWidth)}
         tabIndex={0}
         onPointerDown={drag}
         onKeyDown={keyboard}
-        onDoubleClick={() => {
-          deviceStorage.setItem(RAIL_WIDTH.key, String(RAIL_WIDTH.fallback))
-          setWidth(RAIL_WIDTH.fallback)
-        }}
+        // Back to the automatic width.
+        onDoubleClick={() => setChosen(null)}
         className="pane-sash absolute inset-y-0 -left-[3px] z-10 w-[5px] cursor-col-resize outline-none touch-none"
       />
       {children}

@@ -233,9 +233,7 @@ export function AppearanceSettings({
       <SettingsRow>
         <SettingsLabel
           title={t('Layout sizes')}
-          help={t(
-            'Return the sidebar, editor/thread split and terminal height to their default sizes in every workspace.',
-          )}
+          help={t('Every pane goes back to the size that suits the window, in every workspace.')}
         />
         <Button variant="outline" onClick={onResetSizes}>
           {sizesReset ? t('Sizes reset') : t('Reset sizes')}

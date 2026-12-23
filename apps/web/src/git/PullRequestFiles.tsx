@@ -37,6 +37,7 @@ import { useColorizedLines } from '../editor/colorize'
 import { ReviewThread } from './ReviewThread'
 import { isLargeDiff } from '@ramu/shared/largeDiff'
 import { ReviewFileTree } from '../changes/ReviewFileTree'
+import { listCss } from '../workspace/paneSizes'
 import { Checkbox } from '@/components/desktop-checkbox'
 import { useNearViewport } from '../lib/useNearViewport'
 import { useViewedFiles } from '../changes/useViewedFiles'
@@ -753,8 +754,8 @@ export function PullRequestFiles({
       {/* The file list sits beside the diffs once a pull request is large and the pane is wide enough for both. */}
       <div className="@container">
         <div
-          className={cn('grid gap-3', large && '@[760px]:grid-cols-[minmax(170px,220px)_minmax(0,1fr)]')}
-          style={{ '--review-toolbar-height': '72px' } as React.CSSProperties}
+          className={cn('grid gap-3', large && '@[760px]:grid-cols-[var(--file-list-width)_minmax(0,1fr)]')}
+          style={{ '--review-toolbar-height': '72px', '--file-list-width': listCss('files') } as React.CSSProperties}
         >
           {large && (
             <div className="hidden @[760px]:block">

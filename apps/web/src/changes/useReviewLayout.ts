@@ -1,5 +1,5 @@
 import { useDiffLayout } from '../git/diffLayout'
-import { SIDE_BY_SIDE_ROOM } from '../workspace/panelWidth'
+import { SIDE_BY_SIDE_ROOM } from '../workspace/paneSizes'
 import { useRoom } from '../workspace/useRoom'
 
 /** Whether diffs read side by side: the saved choice, unless the review page is too narrow for two columns. */
