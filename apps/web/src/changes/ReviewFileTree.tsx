@@ -6,6 +6,7 @@ import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../i18n'
 import { SearchInput } from '../SearchInput'
 import { VirtualList } from '../lib/VirtualList'
+import { useKeptState } from '../lib/folds'
 import { useAppSettings } from '../settings/AppSettings'
 
 /** What the list needs of a file, shared by a run's changes and a pull request's files. */
@@ -15,8 +16,11 @@ export type ReviewTreeFile = Pick<ChangeFile, 'id' | 'path'> &
 const ROW_CLASS =
   'review-tree-row [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:0] [&.active]:bg-(--selected) [&_svg]:flex-none [&_svg]:text-text-3 [&_.review-tree-viewed]:text-ok flex items-center gap-1.5 w-full min-h-7 p-[0_8px] [border:0] rounded-(--radius-s) bg-transparent text-caption text-left cursor-pointer'
 
+const NONE: ReadonlySet<string> = new Set()
+
 /** File list beside the diffs: click to jump to a file, or to open it when the diff is shown one file at a time. */
 export function ReviewFileTree({
+  treeKey,
   files,
   counts,
   activeId,
@@ -24,6 +28,8 @@ export function ReviewFileTree({
   viewedFiles,
   children,
 }: {
+  /** What the files belong to, whose folders stay as the person left them. */
+  treeKey: string
   files: ReviewTreeFile[]
   /** Comments waiting to be sent, by file id. */
   counts: Map<string, number>
@@ -34,11 +40,17 @@ export function ReviewFileTree({
   children?: React.ReactNode
 }) {
   useLanguage()
-  const [filter, setFilter] = useState(''),
-    [closed, setClosed] = useState<Set<string>>(new Set())
+  const [filter, setFilter] = useState('')
+  const [closed, setClosed] = useKeptState<ReadonlySet<string>>(`review-tree:${treeKey}`, () => new Set())
   type Node = { name: string; path: string; dirs: Map<string, Node>; files: ReviewTreeFile[] }
   const { preferences } = useAppSettings()
   const needle = useDeferredValue(filter).trim().toLowerCase()
+  // A filter opens every folder with a match; one closed while filtering stays closed for that filter only.
+  const [filtered, setFiltered] = useState<{ needle: string; closed: ReadonlySet<string> }>({
+    needle: '',
+    closed: new Set(),
+  })
+  const shut = !needle ? closed : filtered.needle === needle ? filtered.closed : NONE
   const treeRoot = useRef<HTMLElement>(null)
   const [flat, setFlat] = useState(false)
   useLayoutEffect(() => {
@@ -66,7 +78,8 @@ export function ReviewFileTree({
     return root
   }, [files, needle])
   type Row =
-    { key: string; depth: number; dir: Node; open: boolean } | { key: string; depth: number; file: ReviewTreeFile }
+    | { key: string; depth: number; dir: Node; merged: string[]; open: boolean }
+    | { key: string; depth: number; file: ReviewTreeFile }
   const rows = useMemo(() => {
     const result: Row[] = []
     if (flat)
@@ -77,13 +90,16 @@ export function ReviewFileTree({
     const visit = (node: Node, depth: number) => {
       for (let dir of [...node.dirs.values()].sort((a, b) => a.name.localeCompare(b.name))) {
         // A folder whose only content is one folder shows as one row (apps/server/src), as editors compact them.
+        const merged = [dir.path]
         let only = dir.dirs.size === 1 && !dir.files.length ? [...dir.dirs.values()][0] : undefined
         while (only) {
+          merged.push(only.path)
           dir = { ...only, name: `${dir.name}/${only.name}` }
           only = dir.dirs.size === 1 && !dir.files.length ? [...dir.dirs.values()][0] : undefined
         }
-        const open = !!needle || !closed.has(dir.path)
-        result.push({ key: `dir:${dir.path}`, depth, dir, open })
+        // A folder closed before a new file split or joined its row is still closed.
+        const open = !merged.some((path) => shut.has(path))
+        result.push({ key: `dir:${dir.path}`, depth, dir, merged, open })
         if (open) visit(dir, depth + 1)
       }
       for (const file of [...node.files].sort((a, b) => a.path.localeCompare(b.path)))
@@ -91,7 +107,7 @@ export function ReviewFileTree({
     }
     visit(tree, 0)
     return result
-  }, [tree, closed, needle, flat, files])
+  }, [tree, shut, needle, flat, files])
   const render = (row: Row) =>
     'dir' in row ? (
       <Button
@@ -100,13 +116,13 @@ export function ReviewFileTree({
         className={`${ROW_CLASS} dir text-muted-foreground`}
         style={{ paddingLeft: 8 + row.depth * 12 }}
         aria-expanded={row.open}
-        onClick={() =>
-          setClosed((current) => {
-            const next = new Set(current)
-            next.has(row.dir.path) ? next.delete(row.dir.path) : next.add(row.dir.path)
-            return next
-          })
-        }
+        onClick={() => {
+          const next = new Set(shut)
+          if (row.open) next.add(row.dir.path)
+          else for (const path of row.merged) next.delete(path)
+          if (needle) setFiltered({ needle, closed: next })
+          else setClosed(next)
+        }}
       >
         {row.open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
         <span className="review-tree-name flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">

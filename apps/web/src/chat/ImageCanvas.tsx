@@ -3,7 +3,7 @@ import { ChevronDown, Minimize2, Minus, Plus, RotateCw } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { Menu } from '../Menu'
 import { t, useLanguage } from '../i18n'
-import { VIEWER_TOOL_CLASS, ViewerNavButton, ViewerToolbar } from './ViewerDialog'
+import { VIEWER_TOOL_CLASS, ViewerDivider, ViewerPager, ViewerToolbar } from './ViewerDialog'
 import {
   fitView,
   keepInFrame,
@@ -79,7 +79,7 @@ export function ImageCanvas({
   alt: string
   onSize?: (size: Size) => void
   onError?: () => void
-  /** Previous/next controls shown at the ends of the bottom toolbar and wired to the arrow keys while fitted. */
+  /** Previous/next controls shown at the start of the bottom toolbar and wired to the arrow keys while fitted. */
   navigation?: ImageNavigation
 }) {
   useLanguage()
@@ -241,13 +241,8 @@ export function ImageCanvas({
       <ViewerToolbar label={t('Zoom')}>
         {navigation && navigation.count > 1 && (
           <>
-            <ViewerNavButton
-              direction={-1}
-              label={navigation.previousLabel}
-              disabled={navigation.index <= 0}
-              onClick={() => navigation.onStep(-1)}
-            />
-            <span className="mx-1 h-5 w-px bg-line" aria-hidden="true" />
+            <ViewerPager navigation={navigation} position />
+            <ViewerDivider />
           </>
         )}
         <Button
@@ -266,7 +261,7 @@ export function ImageCanvas({
           label={t('Zoom: {0}', { '0': percent })}
           disabled={!view}
           align="start"
-          className={`${VIEWER_TOOL_CLASS} h-7 min-w-[72px] justify-center gap-1 rounded-(--radius-full) px-2 text-control font-normal tabular-nums`}
+          className={`${VIEWER_TOOL_CLASS} h-7 w-16 justify-center gap-1 rounded-(--radius-full) px-0 text-control font-normal tabular-nums`}
           icon={
             <>
               <span>{percent}</span>
@@ -306,7 +301,7 @@ export function ImageCanvas({
         >
           <Minimize2 size={15} />
         </Button>
-        <span className="mx-1 h-5 w-px bg-line" aria-hidden="true" />
+        <ViewerDivider />
         <Button
           variant="ghost"
           size="icon-sm"
@@ -320,17 +315,6 @@ export function ImageCanvas({
         >
           <RotateCw size={15} />
         </Button>
-        {navigation && navigation.count > 1 && (
-          <>
-            <span className="mx-1 h-5 w-px bg-line" aria-hidden="true" />
-            <ViewerNavButton
-              direction={1}
-              label={navigation.nextLabel}
-              disabled={navigation.index >= navigation.count - 1}
-              onClick={() => navigation.onStep(1)}
-            />
-          </>
-        )}
       </ViewerToolbar>
     </div>
   )

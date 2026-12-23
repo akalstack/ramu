@@ -22,7 +22,9 @@
   <a href="CONTRIBUTING.md"><b>Contributing</b></a>
 </p>
 
----
+<p align="center">
+  <img src="assets/readme.png" alt="Ramu's desktop app. One chat message about a small shop started three threads: two are finished with passing checks, one is working." width="900" />
+</p>
 
 Ramu runs **Claude Code, Codex, OpenCode, Cursor and Antigravity** on the plans you already pay for.
 
@@ -54,42 +56,27 @@ The install script picks what suits your system (Homebrew, APT, DNF, the AUR or 
 
 ## Get started
 
-You need one coding agent installed: Claude Code, Codex, OpenCode, Cursor or Antigravity.
+1. Open Ramu. **Getting started** finds the coding agents on your computer and signs you in to one: Claude Code, Codex, OpenCode, Cursor or Antigravity.
+2. Add a project, or skip it and let an agent create one.
+3. Start a chat and say what you want.
 
-1. Open Ramu. Setup finds your agents and signs you in ([providers](docs/guide/providers.md)).
-2. Start a chat or a thread and say what you want, in a project or with **Choose for me** picking one.
-3. To add your phone, open the hosts list at the foot of the sidebar, choose **Connect a phone** and scan the code ([mobile app](apps/mobile/README.md)).
+New threads start in **Full access**, which runs commands without asking. Change it in **Settings → Permissions**, and read [what Ramu can reach](docs/security-model.md).
 
-## What you get
+To add your phone, open the hosts list at the foot of the sidebar, choose **Connect a phone** and scan the code.
 
-**Work and review**
+## Read more
 
-- **Chats, threads and Needs you:** one sidebar holds your chats and threads (each thread with its own agent, worktree, diff and terminal) and the rows for **Needs you**, **Pull requests** and **Issues**, with **Routines** and **Artifacts** under More, with ⌘K search across every host. **Needs you** is one queue for the questions and approvals waiting on you. [Needs you →](docs/guide/needs-you.md)
-- **Review file by file:** tick **Viewed** and move on, shared between desktop and phone; comment on lines; optionally have a second model check each branch before its pull request opens. [Review →](docs/guide/background-work.md#reviews-and-undo)
-- **Undo:** reverse a turn's changes, or only the files you pick, after previewing them. [Undo →](docs/guide/background-work.md#reviews-and-undo)
-- **Goals:** longer work keeps going on the provider’s own goal mode until it says the goal is met. [Goals →](docs/guide/goals.md)
-- **Background work:** threads, terminals and scheduled routines keep running with the window closed. [Background work →](docs/guide/background-work.md)
-
-**Your setup**
-
-- **Identities and logins:** work and personal Git authors and accounts follow each project and are checked before Ramu pushes or merges. With several logins, each thread shows which one it uses, and a chat and its threads can switch model, effort and login together. [Identities →](docs/guide/identities.md)
-- **Plan usage:** every login's limits and reset times across your computers, grouped by plan. [Usage →](docs/guide/providers.md#usage)
-- **Customize:** connectors (Jira, Linear, Google and Microsoft built in), MCP servers, skills and signed plugins in one place. [Plugins →](docs/guide/plugins.md) · [Connectors →](docs/guide/connectors.md)
-- **Approvals you set:** from asking before edits to Full access. New threads start in Full access, which runs commands without asking; pick Auto or Ask before edits for work you don't trust. Secrets agents ask for go through a masked card, not the chat. [Security model →](docs/security-model.md)
-
-**Beyond the window**
-
-- **A full workspace:** editor, split terminals, Git, and GitHub, GitLab, Bitbucket or Azure DevOps pull requests. [Git hosting →](docs/guide/git-hosting.md)
-- **Agents that can see:** built-in browser, computer use, and iOS Simulator and Android emulator testing, all watchable and stoppable. [Browser and computer →](docs/guide/browser-and-computer.md)
-- **Artifacts and deploys:** agents make apps and reports you keep, and deploy to your own hosting account. Outside Full access, production asks first. [Artifacts →](docs/guide/artifacts.md) · [Deploying →](docs/guide/deploy.md)
-- **Scripts, agents and editors:** `ramu -p` for one prompt from a shell, `ramu mcp serve` for other agents, `ramu acp` for editors such as Zed. [Guide →](docs/guide/agents-and-editors.md)
-- **Any computer:** several hosts from one desktop over LAN, Tailscale, SSH or your own tunnel, or headless on a server; desktop and phone connections are encrypted to the host's own key. [Remote hosts →](docs/guide/remote-hosts.md)
-
-Some features depend on the provider. Crash reports are off by default and never leave your computer ([diagnostics](docs/guide/diagnostics.md)). Every feature has a page in the [guide](docs/README.md#guide).
+- [Getting started](docs/guide/getting-started.md), step by step
+- [Chats, threads and Needs you](docs/guide/needs-you.md)
+- [The phone app](apps/mobile/README.md)
+- [Models, fallback and access](docs/guide/working-with-agents.md)
+- [Run agents on another computer or a server](docs/guide/remote-hosts.md)
+- [Plugins and connectors](docs/guide/plugins.md)
+- [Every guide](docs/README.md)
 
 ## Contributing
 
-Ramu is in a stability push: fixes are reviewed first (bugs, crashes, slowness, tests, docs and translations). Read [CONTRIBUTING.md](CONTRIBUTING.md) to build from source and send a change, [report a bug](https://github.com/akalstack/ramu/issues/new/choose), or report a vulnerability through [SECURITY.md](SECURITY.md). Planned work is in [the roadmap](docs/roadmap.md).
+Fixes are welcome and reviewed first. Read [CONTRIBUTING.md](CONTRIBUTING.md) to build from source and send a change, [report a bug](https://github.com/akalstack/ramu/issues/new/choose), or report a vulnerability through [SECURITY.md](SECURITY.md). Planned work is in [the roadmap](docs/roadmap.md).
 
 ## Support Ramu
 

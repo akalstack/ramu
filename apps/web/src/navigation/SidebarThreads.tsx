@@ -40,6 +40,8 @@ import {
 import { movedTo, placesByHost, type ThreadSort } from '@ramu/shared/chat/threadOrder'
 import { useThreadSort } from './threadSort'
 import { RowGlide } from './RowGlide'
+import { useFoldChoice } from '../lib/folds'
+import { Arrived, useRevealOnArrival } from './folds'
 import { MoreDoneLine, ThreadFoldLine } from './ThreadFoldLine'
 import { SortableItem, SortableList } from './SortableList'
 import { notifyError } from '../chat/Notifications'
@@ -414,10 +416,12 @@ function ThreadList({
         onNewChat={onNewChat}
         quiet={quiet}
         sort={sort}
-        rows={(rows) => <ChatRows rows={rows} filtering={!!query.trim()} {...props} />}
+        selected={onScreen}
+        rows={(rows, part) => <ChatRows part={part} rows={rows} filtering={!!query.trim()} {...props} />}
       />
       <SidebarThreadsSection
         tasks={rest}
+        selected={onScreen}
         quiet={quiet}
         newThreadLabel={`${t('New thread')} (${formatKeys('mod+n')})`}
         onNewThread={onNewThread}
@@ -481,6 +485,7 @@ function ThreadRow({
   if (!source) return null
   return (
     <HostScope key={`${source.host}:${task.id}`} host={source.host} store={source.store}>
+      {chosen && <Arrived taskId={task.id} />}
       <SteadyTaskRow
         task={task}
         depth={depth}
@@ -504,8 +509,8 @@ function ThreadRow({
 
 function ThreadRows({ tasks, sourceOf, many, query, selected, open, sort, onReorder }: ListProps & { tasks: Task[] }) {
   useLanguage()
-  const [more, setMore] = useState(false)
-  const [doneOpen, setDoneOpen] = useState(false)
+  const [more, setMore] = useFoldChoice('threads-more')
+  const [doneOpen, setDoneOpen] = useFoldChoice('threads-done')
   const [doneShown, setDoneShown] = useState(DONE_SHOWN)
   const filtering = !!query.trim()
   const list = chatThreadList(tasks, {
@@ -517,6 +522,8 @@ function ThreadRows({ tasks, sourceOf, many, query, selected, open, sort, onReor
     sort,
     shown: THREADS_SHOWN,
   })
+  useRevealOnArrival(selected, !!list.fold?.more?.current, () => setMore(true))
+  useRevealOnArrival(selected, !!list.fold?.done?.current, () => setDoneOpen(true))
   // Every row of a hand-sorted list is wrapped, so one that finishes keeps its place in the tree; done rows stay put.
   const thread = (task: Task, fixed = false) => {
     const row = <ThreadRow key={task.id} task={task} sourceOf={sourceOf} many={many} selected={selected} open={open} />
@@ -589,17 +596,24 @@ const chatsOf = (rows: readonly { task: Task; depth: number }[]) => {
  * report to it, folded as `ChatWithThreads` says. Older idle chats wait behind one slim line.
  */
 function ChatRows({
+  part,
   rows,
   filtering,
   ...props
-}: ListProps & { rows: { task: Task; depth: number }[]; filtering: boolean }) {
+}: ListProps & {
+  /** Which list of chats: 'own' for those in the app, else the chat app group's key. */
+  part: string
+  rows: { task: Task; depth: number }[]
+  filtering: boolean
+}) {
   useLanguage()
-  const [more, setMore] = useState(false)
+  const [more, setMore] = useFoldChoice(`chats-more:${part}`)
   const { onReorder, sort, selected } = props
   const shown = chatsShown(rows, { sort, more, filtering, selected })
+  useRevealOnArrival(selected, !!shown.fold?.more?.current, () => setMore(true))
   const chats = chatsOf(shown.rows)
   const groups = chats.map(({ chat, threads }) => (
-    <ChatWithThreads key={chat.id} chat={chat} threads={threads} filtering={filtering} lifted={more} {...props} />
+    <ChatWithThreads key={chat.id} chat={chat} threads={threads} filtering={filtering} lifted={!!more} {...props} />
   ))
   const fold = <ThreadFoldLine fold={shown.fold} place="chats" onMore={() => setMore(!more)} />
   if (!onReorder)
@@ -629,8 +643,8 @@ function ChatRows({
  * A chat and the threads reporting to it, one level in, and further in under the one that started them, as one-line
  * rows: the first few that need the person, work or wait, in that order, with the rest and
  * the done ones behind one slim line, "10 more · 32 done". The chat's own line says how they stand, as
- * "4 working · 1 needs you". The chevron on the chat folds them away like a folder, remembered per chat, and they open
- * again by themselves when one of them starts needing the person or is opened. Right and Left on the chat's row open
+ * "4 working · 1 needs you". The chevron on the chat folds them away like a folder, remembered per chat, and they stay
+ * so until the person opens them or goes to one of them another way. Right and Left on the chat's row open
  * and fold them, and Left on one of them goes back to the chat.
  */
 function ChatWithThreads({
@@ -649,9 +663,9 @@ function ChatWithThreads({
   useLanguage()
   const host = props.sourceOf.get(chat.id)?.host ?? ''
   const [folded, setFolded] = useChatThreadsFolded(host, chat.id)
-  const [doneOpen, setDoneOpen] = useState(false)
+  const [doneOpen, setDoneOpen] = useFoldChoice(`chat-done:${host}:${chat.id}`)
   const [doneShown, setDoneShown] = useState(DONE_SHOWN)
-  const [allOpen, setAllOpen] = useState(false)
+  const [allOpen, setAllOpen] = useFoldChoice(`chat-more:${host}:${chat.id}`)
   const { sort, onReorder } = props
   const under = chatThreadsUnder(threads, {
     folded,
@@ -663,28 +677,19 @@ function ChatWithThreads({
     sort,
     shown: CHAT_THREADS_SHOWN,
   })
-  const needingIds = under.needing.join(',')
-  // Opens by itself when a thread starts needing the person, not for one that already did when the list was drawn.
-  const seen = useRef<Set<string> | null>(null)
-  useEffect(() => {
-    const ids = new Set(needingIds ? needingIds.split(',') : [])
-    const before = seen.current
-    seen.current = ids
-    if (before && folded && [...ids].some((id) => !before.has(id))) setFolded(false)
-  }, [needingIds, folded, setFolded])
-  // Opening one of them shows them, so the thread on screen is in the list; folding them afterwards is the person's
-  // choice and holds.
-  const shownChild = threads.some((task) => task.id === props.selected) ? props.selected : null
-  const shownBefore = useRef<string | null>(null)
-  useEffect(() => {
-    if (shownChild && shownChild !== shownBefore.current && folded) setFolded(false)
-    shownBefore.current = shownChild
-  }, [shownChild, folded, setFolded])
+  const { selected } = props
+  const holdsSelected = under.current
+  useRevealOnArrival(selected, holdsSelected, () => setFolded(false))
+  useRevealOnArrival(selected, !!under.fold?.more?.current, () => setAllOpen(true))
+  useRevealOnArrival(selected, !!under.fold?.done?.current, () => setDoneOpen(true))
   const open = under.open
   const toggle = useHandler(() => setFolded(!folded))
   const subthreads = useMemo(
-    () => (threads.length ? { count: under.count, open, onToggle: toggle, attention: under.attention } : undefined),
-    [threads.length, under.count, open, toggle, under.attention],
+    () =>
+      threads.length
+        ? { count: under.count, open, onToggle: toggle, attention: under.attention, current: holdsSelected }
+        : undefined,
+    [threads.length, under.count, open, toggle, under.attention, holdsSelected],
   )
   // How its threads stand, "2 working · 6 waiting · 1 needs you": working is an agent actually running, waiting is a
   // thread in line for room, after another thread, in the line to land or held. Kept while the counts hold, so the

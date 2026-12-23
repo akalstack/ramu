@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import {
   helperActive,
   helperGlyph,
@@ -17,14 +16,9 @@ import { effectiveStatus } from '@ramu/shared/chat/agentTasks'
 import type { AgentTask } from '@ramu/shared/types'
 import { AgentTaskRow } from './AgentTaskRow'
 import { TOOL_DISCLOSURE_PANEL_CLASS } from '../styles'
+import { useRememberedOpen } from '../lib/openRows'
 import { ActivityText } from '../../../chat/ActivityText'
 import { cn } from 'cn'
-
-/**
- * Groups the person opened or closed, by thread and group, so the choice outlasts the row scrolling out of the
- * virtualized transcript. It lasts while the app runs.
- */
-const chosenOpen = new Map<string, boolean>()
 
 /** The group line's counts, in the order a person acts on them: what waits on them, what works, then how the rest ended. */
 const COUNTS: { glyph: StatusKind; label: string; tone: string }[] = [
@@ -55,16 +49,12 @@ export function AgentGroup({
   onOpenNewTab?: (agentId: string) => void
   readOnly?: boolean
   onStop: (task: AgentTask) => void
-  /** Names this group within the app's run, to remember whether the person opened it. */
+  /** Names this group in the conversation, so it stays as the person left it. */
   memoryKey: string
 }) {
   useLanguage()
   const { offline } = useHostConnection()
-  const [state, setState] = useState<{ key: string; open: boolean }>(() => ({
-    key: memoryKey,
-    open: chosenOpen.get(memoryKey) ?? helperGroupStartsOpen(tasks),
-  }))
-  const open = state.key === memoryKey ? state.open : (chosenOpen.get(memoryKey) ?? helperGroupStartsOpen(tasks))
+  const [open, setOpen] = useRememberedOpen(memoryKey, helperGroupStartsOpen(tasks))
   if (!tasks.length) return null
   // Without the host a working agent is only last known: it still counts as working, under a still glyph.
   const glyphs = tasks.map((task) => helperGlyph(task, effectiveStatus(task, live), false))
@@ -79,19 +69,12 @@ export function AgentGroup({
       ? helperModelLabel({ ...tasks[0]!, name: '' }, translate)
       : ''
   return (
-    <Collapsible
-      className="agent-group text-control"
-      open={open}
-      onOpenChange={(next) => {
-        chosenOpen.set(memoryKey, next)
-        setState({ key: memoryKey, open: next })
-      }}
-    >
+    <Collapsible className="agent-group text-control" open={open} onOpenChange={setOpen}>
       <CollapsibleTrigger
         render={
           <Button
             variant="ghost"
-            className="h-7 min-h-7 w-full justify-start gap-3 rounded-(--radius-row) px-2 py-0 text-control font-normal text-muted-foreground hover:bg-hover hover:text-muted-foreground"
+            className="h-7 min-h-7 w-full justify-start gap-3 rounded-(--radius-row) px-2 py-0 text-control font-normal text-muted-foreground hover:bg-hover hover:text-muted-foreground aria-expanded:bg-transparent aria-expanded:hover:bg-hover"
           />
         }
       >

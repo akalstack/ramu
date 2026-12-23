@@ -4,31 +4,42 @@
 
 For people using Ramu.
 
-- [Install and update](guide/install.md): Homebrew, the install script, Linux repositories, Windows, phone and server, and checking a download.
-- [Getting started](guide/getting-started.md): connect a provider, add projects and start your first chat in about five minutes.
-- [Providers](guide/providers.md): set up Claude Code, Codex, OpenCode, Cursor or Antigravity.
-- [Agents](guide/working-with-agents.md): models, fallback, sub-agents, review before pull requests and work across threads and hosts.
-- [Threads and Needs you](guide/needs-you.md): the sidebar and its places, search, every thread and what needs you.
-- [Browser, computer use and test devices](guide/browser-and-computer.md): what agents can drive, and Float.
-- [Goals](guide/goals.md): keep a thread working toward an objective across turns.
-- [Scripts, agents and editors](guide/agents-and-editors.md): `ramu -p`, the MCP server and Ramu as an ACP agent.
-- [Background work](guide/background-work.md): threads, terminals and routines that keep running with the window closed.
-- [Memory and learning](guide/memory-and-learning.md): what carries over between threads.
-- [Ramu account and settings backup](guide/account.md): optional free sign-in, end-to-end encrypted settings backups, and devices on the same account finding your hosts, each paired once you allow it.
-- [Identities and moving settings](guide/identities.md): work and personal accounts picked per project, and settings copied between hosts.
-- [Connectors](guide/connectors.md): sign in to Jira, Linear, Google and Microsoft, add MCP servers, get tools suggested while a thread runs, and send skills and servers to your other hosts.
-- [Channels](guide/channels.md): reach Ramu from Telegram, Discord, Slack or WhatsApp, a thread per conversation, with an allowlist, groups and status reactions.
-- [Shipping an app](guide/shipping.md): from one sentence to a live app with CI and previews.
-- [Plugins](guide/plugins.md): install signed plugins from Customize → Browse, with trust levels, a permission screen and updates you approve; make your own.
-- [Deploying an app](guide/deploy.md): agents deploy to your own hosting account; and production asks first.
+### Start here
+
+1. [Install and update](guide/install.md): macOS, Windows, Linux, phone and server.
+2. [Getting started](guide/getting-started.md): connect an agent, add a project and start your first chat.
+3. [Phone](../apps/mobile/README.md): install the app and pair it with your computer.
+
+### Work with agents
+
+- [Threads and Needs you](guide/needs-you.md): the sidebar, search and what waits on you.
+- [Agents](guide/working-with-agents.md): models, access, fallback at a usage limit, and agents that work together.
+- [Background work](guide/background-work.md): reviews and undo, routines, and work that goes on with the window closed.
+- [Goals](guide/goals.md): keep a thread working until something is done.
 - [GitHub, GitLab, Bitbucket and Azure DevOps](guide/git-hosting.md): sign-ins, pull requests and reviews.
-- [Editor](guide/editor.md): the file editor, Markdown and Mermaid, and moving files between hosts.
-- [Artifacts](guide/artifacts.md): interactive documents agents publish, and what they may use.
-- [Remote hosts](guide/remote-hosts.md): connect devices, run a headless server, start threads from a terminal.
-- [Appearance and themes](guide/themes.md): light and dark, fonts, and built-in or custom themes.
-- [Configuration](guide/configuration.md): `settings.json`, agents changing settings, and `ramu.json` team defaults.
-- [Diagnostics](guide/diagnostics.md): local-only crash reports and opt-in anonymous usage sharing.
-- [Mobile app](../apps/mobile/README.md): install the phone app and connect it to your computer.
+- [Editor](guide/editor.md): files, Markdown and moving files between hosts.
+- [Browser, computer use and test devices](guide/browser-and-computer.md): what agents can drive, and how you take over.
+- [Artifacts](guide/artifacts.md): apps and reports agents make for you to keep.
+- [Shipping an app](guide/shipping.md): from one sentence to a live app.
+- [Deploying an app](guide/deploy.md): deploys to your own hosting account.
+- [Memory and learning](guide/memory-and-learning.md): what carries over between threads.
+
+### Connect more
+
+- [Providers](guide/providers.md): set up Claude Code, Codex, OpenCode, Cursor or Antigravity, and see plan usage.
+- [Remote hosts](guide/remote-hosts.md): pair devices, and run agents on another computer or a server.
+- [Channels](guide/channels.md): reach Ramu from Telegram, Discord, Slack or WhatsApp.
+- [Connectors](guide/connectors.md): Jira, Linear, Google, Microsoft and MCP servers.
+- [Plugins](guide/plugins.md): install signed plugins, or make your own.
+- [Scripts, agents and editors](guide/agents-and-editors.md): `ramu -p`, the MCP server and editors such as Zed.
+
+### Settings
+
+- [Configuration](guide/configuration.md): `settings.json`, and `ramu.json` for a repository.
+- [Appearance and themes](guide/themes.md): light and dark, fonts and themes.
+- [Identities and moving settings](guide/identities.md): work and personal accounts per project.
+- [Ramu account and settings backup](guide/account.md): the optional sign-in and encrypted backups.
+- [Diagnostics](guide/diagnostics.md): crash reports, kept on your computer.
 
 ## Contributing
 

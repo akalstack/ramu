@@ -2,6 +2,7 @@ import type { ToolCallDisplay } from '@ramu/shared/chat/toolCallDisplay'
 import type { TranslationValues } from '@ramu/shared/i18n'
 import type { ChangeReview, LearningJob } from '@ramu/shared/types'
 import { withChangeCards } from './changeCards'
+import { withEventRuns } from './eventRows'
 import { withLearningLines } from './learningLines'
 import { conversationRows } from './toolCallRows'
 import { foldTurns, rowsShowRun } from './turns'
@@ -32,8 +33,11 @@ export function threadRows(
     nextSent,
     chat.executionState ?? (chat.status === 'failed' ? 'failed' : undefined),
   )
-  return conversationRows(
-    withLearningLines(withChangeCards(turns, reviews, chat.sessionId, running), learningJobs, chat.sessionId),
-    toolCalls,
+  return withEventRuns(
+    conversationRows(
+      withLearningLines(withChangeCards(turns, reviews, chat.sessionId, running), learningJobs, chat.sessionId),
+      toolCalls,
+    ),
+    chat.items,
   )
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
 import { holdStatus, holdWaitText, limitedStartNote, roomAction, roomActionLabel } from '@ramu/shared/chat/threadStatus'
 import { limitMoves } from '@ramu/shared/chat/startLimit'
@@ -11,7 +11,7 @@ import { useSay } from '../i18n'
 import { useLatestStore, useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import type { Chat } from '../runtime/types'
-import { font, slopFor, space, useTheme } from '../theme'
+import { font, slopFor, space, transcriptRow, useTheme } from '../theme'
 import { offerThreadUndo } from './ChatActions'
 import type { ModelChoice } from './Composer'
 import { ChooseAnother, LimitMoves, SetUpFallback } from './LimitMoves'
@@ -112,7 +112,6 @@ export function ParkedConversation({
   onSave: (prompt: string) => Promise<boolean>
   onRemove: (index: number) => void
 }) {
-  const { c } = useTheme()
   const say = useSay()
   const latest = useLatestStore()
   const store = useStore()
@@ -129,8 +128,60 @@ export function ParkedConversation({
   const stopped = parked.waiting.kind === 'stopped'
   const failure = parked.waiting.kind === 'stopped' ? parked.waiting.reason : undefined
   const firstText = sender.kind === 'person' && sender.text ? sender.text : parked.prompt
+  const own = sender.kind === 'person'
+  const status = (
+    <MessageStatus
+      own={own || editing !== null}
+      text={
+        failure
+          ? say('Could not start: {0}', { 0: failure })
+          : stopped
+            ? say('Stopped before it started · not in the waiting line')
+            : after
+              ? say('Sends when it starts · after {0}', { 0: after.title })
+              : say('Sends when it starts · waiting for room')
+      }
+    >
+      {editing === null && !readOnly ? (
+        <IconButton icon={Pencil} size={16} label={say('Edit message')} onPress={() => setEditing(parked.prompt)} />
+      ) : null}
+      {stopped && !readOnly ? (
+        <Pressable
+          accessibilityRole="button"
+          hitSlop={{ top: slopFor(16), bottom: slopFor(16) }}
+          onPress={() =>
+            void store
+              .invoke(chat.computerId, 'threads.startNow', chat.taskId)
+              .catch((error: unknown) => showError(error instanceof Error ? error.message : String(error)))
+          }
+        >
+          <T size={font.caption} tone="text2" weight="600">
+            {say('Start now')}
+          </T>
+        </Pressable>
+      ) : null}
+      {(after || stopped) && !readOnly ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityHint={say('Marks it done; Undo puts it back in its place.')}
+          // Its caption is about 16pt tall.
+          hitSlop={{ top: slopFor(16), bottom: slopFor(16) }}
+          onPress={() =>
+            void store
+              .invoke(chat.computerId, 'tasks.done', chat.taskId, true)
+              .then(() => offerThreadUndo(latest(), chat, 'done'))
+              .catch((error: unknown) => showError(error instanceof Error ? error.message : String(error)))
+          }
+        >
+          <T size={font.caption} tone="text2" weight="600">
+            {say('Cancel start')}
+          </T>
+        </Pressable>
+      ) : null}
+    </MessageStatus>
+  )
   return (
-    <View style={{ gap: space.xs, paddingTop: space.m }}>
+    <View style={{ gap: space.l, paddingTop: space.m }}>
       {editing !== null ? (
         <View style={{ gap: space.s }}>
           <TextField
@@ -150,102 +201,75 @@ export function ParkedConversation({
               onPress={() => void save()}
             />
           </View>
+          {status}
         </View>
-      ) : sender.kind === 'person' ? (
-        <View style={{ alignItems: 'flex-end' }}>
-          <UserBubble text={firstText} chat={chat} />
-        </View>
+      ) : own ? (
+        <WaitingBubble text={firstText} chat={chat} status={status} />
       ) : (
-        <IncomingRow from={parked.from} chat={chat} at={chat.createdAt} />
+        <IncomingRow from={parked.from} chat={chat} at={chat.createdAt} status={status} />
       )}
-      <View
-        accessibilityRole="text"
-        pointerEvents="box-none"
-        style={[
-          { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 6 },
-          ROOM,
-        ]}
-      >
-        <Clock size={12} color={c.text2} />
-        <T size={font.caption} tone="text2" style={{ flexShrink: 1 }}>
-          {failure
-            ? say('Could not start: {0}', { 0: failure })
-            : stopped
-              ? say('Stopped before it started · not in the waiting line')
-              : after
-                ? say('Sends when it starts · after {0}', { 0: after.title })
-                : say('Sends when it starts · waiting for room')}
-        </T>
-        {editing === null && !readOnly ? (
-          <IconButton icon={Pencil} size={16} label={say('Edit message')} onPress={() => setEditing(parked.prompt)} />
-        ) : null}
-        {stopped && !readOnly ? (
-          <Pressable
-            accessibilityRole="button"
-            hitSlop={{ top: 8, bottom: 8 }}
-            onPress={() =>
-              void store
-                .invoke(chat.computerId, 'threads.startNow', chat.taskId)
-                .catch((error: unknown) => showError(error instanceof Error ? error.message : String(error)))
-            }
-          >
-            <T size={font.caption} tone="text2" weight="600">
-              {say('Start now')}
-            </T>
-          </Pressable>
-        ) : null}
-        {(after || stopped) && !readOnly ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityHint={say('Marks it done; Undo puts it back in its place.')}
-            // Its caption is about 16pt tall.
-            hitSlop={{ top: slopFor(16), bottom: slopFor(16) }}
-            onPress={() =>
-              void store
-                .invoke(chat.computerId, 'tasks.done', chat.taskId, true)
-                .then(() => offerThreadUndo(latest(), chat, 'done'))
-                .catch((error: unknown) => showError(error instanceof Error ? error.message : String(error)))
-            }
-          >
-            <T size={font.caption} tone="text2" weight="600">
-              {say('Cancel start')}
-            </T>
-          </Pressable>
-        ) : null}
-      </View>
       {parked.messages.map((message, index) => {
         const origin =
           message.origin ??
           (message.from ? { kind: 'thread-message' as const, title: message.from, detail: message.text } : undefined)
-        return (
-          <View key={`${message.at}-${index}`} style={{ gap: space.xs, marginTop: space.s }}>
-            {origin && messageSender(origin).kind !== 'person' ? (
-              <IncomingRow from={origin} chat={chat} at={message.at} />
-            ) : (
-              <View style={{ alignItems: 'flex-end' }}>
-                <UserBubble text={message.text} chat={chat} />
-              </View>
-            )}
-            <View
-              pointerEvents="box-none"
-              style={[{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: space.xs }, ROOM]}
-            >
-              <Clock size={12} color={c.text2} />
-              <T size={font.caption} tone="text2">
-                {say('Queued · sent after the first message')}
-              </T>
-              {!readOnly ? (
-                <IconButton
-                  icon={X}
-                  size={14}
-                  label={say('Drop this waiting message')}
-                  onPress={() => onRemove(index)}
-                />
-              ) : null}
-            </View>
-          </View>
+        const theirs = !!origin && messageSender(origin).kind !== 'person'
+        const queued = (
+          <MessageStatus own={!theirs} text={say('Queued · sent after the first message')}>
+            {!readOnly ? (
+              <IconButton icon={X} size={14} label={say('Drop this waiting message')} onPress={() => onRemove(index)} />
+            ) : null}
+          </MessageStatus>
+        )
+        return theirs ? (
+          <IncomingRow key={`${message.at}-${index}`} from={origin} chat={chat} at={message.at} status={queued} />
+        ) : (
+          <WaitingBubble key={`${message.at}-${index}`} text={message.text} chat={chat} status={queued} />
         )
       })}
+    </View>
+  )
+}
+
+/** The person's own message with where it stands right under it. */
+function WaitingBubble({ text, chat, status }: { text: string; chat: Chat; status: ReactNode }) {
+  return (
+    <View style={{ gap: space.xs }}>
+      <View style={{ alignItems: 'flex-end' }}>
+        <UserBubble text={text} chat={chat} />
+      </View>
+      {status}
+    </View>
+  )
+}
+
+/**
+ * One quiet line saying where a waiting message stands: under the person's bubble at the right, as the bubble is; in an
+ * incoming message's row its last line, with its clock in the marks' column and its words under the title.
+ */
+function MessageStatus({ own, text, children }: { own: boolean; text: string; children?: ReactNode }) {
+  const { c } = useTheme()
+  return (
+    <View
+      accessibilityRole="text"
+      pointerEvents="box-none"
+      style={[
+        {
+          flexDirection: 'row',
+          flexWrap: own ? 'wrap' : 'nowrap',
+          alignItems: 'center',
+          justifyContent: own ? 'flex-end' : 'flex-start',
+          gap: own ? 6 : transcriptRow.gap,
+        },
+        ROOM,
+      ]}
+    >
+      <View style={own ? undefined : { width: transcriptRow.mark, alignItems: 'center' }}>
+        <Clock size={12} color={c.text2} />
+      </View>
+      <T size={font.caption} tone="text2" style={own ? { flexShrink: 1 } : { flex: 1 }}>
+        {text}
+      </T>
+      {children}
     </View>
   )
 }

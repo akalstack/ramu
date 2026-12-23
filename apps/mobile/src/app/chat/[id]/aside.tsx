@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { LegendListRef } from '@legendapp/list/react-native'
 import { useThreadAsides } from '../../../runtime/useThreadAsides'
 import { asideSeenKey } from '@ramu/shared/chat/asideMark'
 import { Alert, Platform, View } from 'react-native'
@@ -27,6 +28,7 @@ import { Shimmer } from '../../../components/Motion'
 import { UserBubble, ChatReferences } from '../../../components/Transcript'
 import { Button, IconButton, T } from '../../../components/ui'
 import { Composer, type ModelChoice } from '../../../components/Composer'
+import { FOLLOW_END_THRESHOLD, useSendScroll } from '../../../components/sendScroll'
 
 const RowSeparator = () => <View style={{ height: space.m + 2 }} />
 
@@ -57,6 +59,10 @@ export default function AsideScreen() {
   // The list keeps its end above the message box and the keyboard itself, as the thread's transcript does.
   const endInset = useSharedValue(96 + space.s)
   const keyboardSlack = Platform.OS === 'ios' ? Math.max(0, insets.bottom - space.s) : -space.s
+  // Sending goes to the end and follows from there, as in the thread (see `useSendScroll`).
+  const list = useRef<LegendListRef>(null)
+  const sentRows = useRef(0)
+  const sendScroll = useSendScroll(list, keyboard.height > 0, sentRows)
   const [busy, setBusy] = useState(false)
   // Shown as asked while it is on its way, as a thread's messages are.
   const [asking, setAsking] = useState<PendingQuestion | null>(null)
@@ -122,9 +128,11 @@ export default function AsideScreen() {
   const viewOnly = store.computers.find((host) => host.id === chat.computerId)?.access === 'viewer'
   const writable = () => canWriteHost(latestStore.current.computers.find((host) => host.id === chat.computerId))
   const { messages, waiting, continueId } = withPendingQuestion(sideChat(asides), asking)
+  sentRows.current = messages.filter((message) => message.role === 'user').length
   // Only the latest answer can be asked again, as the question it failed on is the one still open.
   const retry = () => {
     if (!writable() || !sessionId || !continueId) return
+    sendScroll.toEnd()
     void latestStore.current
       .invoke(chat.computerId, 'aside.retry', sessionId, continueId)
       .then(load)
@@ -151,6 +159,7 @@ export default function AsideScreen() {
     const question = text.trim() || (attachments.length ? say('What is in the attached files?') : '')
     if (!writable() || !question || busy) return false
     setBusy(true)
+    sendScroll.toEnd()
     const quote = pendingQuote
     setPendingQuote('')
     setAsking({
@@ -162,6 +171,8 @@ export default function AsideScreen() {
     try {
       // Read again, since a question asked as this opens may come before the side chat has loaded.
       const known = await load()
+      // Asked before the side chat had loaded: the older messages arrive above it, so its end is found again.
+      if (!asides.length && known.length) sendScroll.toEnd()
       const chatNow = sideChat(known)
       const latest = known.find((aside) => aside.id === chatNow.continueId)
       setAsking((current) => current && { ...current, after: questionCount(chatNow.messages) })
@@ -257,6 +268,8 @@ export default function AsideScreen() {
       />
       <View style={{ flex: 1 }}>
         <PageKeyboardLegendList
+          ref={list}
+          freeze={sendScroll.freeze}
           data={messages}
           keyExtractor={(m) => m.id}
           renderItem={({ item: m, index }) =>
@@ -306,8 +319,11 @@ export default function AsideScreen() {
           initialScrollAtEnd
           alignItemsAtEnd
           // While the end is in view a new answer keeps it there; a reader scrolled up among older ones stays put.
-          maintainScrollAtEnd={{ animated: false, on: { dataChange: true, itemLayout: true, layout: true } }}
-          maintainScrollAtEndThreshold={0}
+          maintainScrollAtEnd={{
+            animated: false,
+            on: { dataChange: true, itemLayout: true, footerLayout: true, layout: true },
+          }}
+          maintainScrollAtEndThreshold={FOLLOW_END_THRESHOLD}
           ItemSeparatorComponent={RowSeparator}
           keyboardDismissMode="interactive"
           keyboardShouldPersistTaps="handled"

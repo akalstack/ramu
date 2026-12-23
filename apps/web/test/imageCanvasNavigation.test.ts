@@ -56,11 +56,12 @@ const draw = (navigation?: Partial<ImageNavigation>) => {
   return { toolbar, button, off, press, onStep }
 }
 
-it('puts previous at the start and next at the end of the zoom toolbar', () => {
+it('leads the zoom toolbar with previous and next side by side, then the position', () => {
   const { toolbar, button, off } = draw({ index: 1, count: 3 })
   const buttons = [...toolbar.querySelectorAll('button')]
   expect(buttons[0]).toBe(button('Previous image'))
-  expect(buttons.at(-1)).toBe(button('Next image'))
+  expect(buttons[1]).toBe(button('Next image'))
+  expect(button('Next image')!.nextElementSibling!.textContent).toBe('2 / 3')
   expect(off('Previous image')).toBe(false)
   expect(off('Next image')).toBe(false)
 })

@@ -86,6 +86,7 @@ export function ShortcutsSettings({ shortcuts }: { shortcuts: Shortcut[] }) {
                   <Button
                     size="sm"
                     autoFocus
+                    data-records-keys
                     aria-label={t('Press the new shortcut for {0}', { '0': shortcut.title })}
                     onBlur={() => setRecording(null)}
                     onClick={() => setRecording(null)}
