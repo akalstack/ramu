@@ -177,3 +177,12 @@ it('tells chats to look at project_list, pass the project and say which one was 
   expect(THREADS_GUIDE).toContain('project_list first')
   expect(THREADS_GUIDE).toContain('scratch true')
 })
+
+it('says nothing of how many subagents to start, and names the setting only when it limits them', () => {
+  const automatic = sessionGuidance(mainThread({ subagents: 'auto' }))
+  expect(automatic).toBe(sessionGuidance(mainThread({})))
+  expect(automatic).toContain('Never split work inside this thread into new threads')
+  expect(automatic).not.toMatch(/split your own work with delegate|one helper|3–5/i)
+  expect(sessionGuidance(mainThread({ subagents: 'asked' }))).toContain('Your own idea does not count')
+  expect(sessionGuidance(mainThread({ subagents: 'off' }))).toContain('tell the person it cannot run')
+})

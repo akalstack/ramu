@@ -40,6 +40,8 @@ import { scratchpadCapHooks } from './scratchpadTools'
 import { commandGate } from './commandGate'
 import { ciWaitHooks } from './ciWaitHooks'
 import { heavyCommandHooks } from './heavyCommandHooks'
+import { SUBAGENT_TOOLS, subagentHooks } from './subagentHooks'
+import { messageAsksForSubagents } from '@ramu/shared/subagentRequests'
 import { projectHeavyCommands } from '../workspace/projectConfig'
 import { claudeLaunchOptions } from './claudeOptions'
 import {
@@ -159,6 +161,7 @@ export interface SessionProcessHost
   providerTitle(): AgentService['providerTitle']
   reviewHooks(): AgentService['reviewHooks']
   commandQueue(): AgentService['commandQueue']
+  subagentGate(): AgentService['subagents']
 }
 
 /** The provider process behind a session: launching it, halting it, interrupting it and failing it. */
@@ -185,6 +188,19 @@ export class SessionProcess {
     return serversDigest(
       sessionMcpServers(s, connection, s.provider, s.settings.accountId, connection?.sharingProjectId),
     )
+  }
+
+  /** The Subagents setting each process started under, and whether it was given the tool. */
+  private readonly launchSubagents = new Map<string, string>()
+  private subagentsKey(offered: boolean): string {
+    return `${this.host.preferences()?.subagents ?? 'auto'}:${offered}`
+  }
+
+  /** Whether the person's Subagents setting lets this session have the tool, with the message being sent now. */
+  private subagentsOffered(s: AgentSessionInfo, helper: boolean, prompt: string, from?: MessageOrigin): boolean {
+    if (helper) return false
+    const gate = this.host.subagentGate()
+    return !gate?.denied(s.id, messageAsksForSubagents(prompt, from))
   }
 
   /** The finished work instruction each session was last told, so a change to the setting reaches a running one. */
@@ -294,17 +310,30 @@ export class SessionProcess {
   private savedSessions: ProviderSessions | undefined
 
   /**
-   * The MCP connectors a runner gets are fixed when its process starts. When the person changes them between
+   * The MCP connectors and subagent tool a process gets are fixed when it starts. When the person changes them between
    * messages, the idle process is replaced so the next message runs with the new ones. Running tasks defer it.
    */
-  async refreshProviderTools(id: string): Promise<void> {
+  async refreshProviderTools(id: string, prompt = '', from?: MessageOrigin): Promise<void> {
     await this.refreshClaudePlugins(id)
     const s = this.host.get(id)
-    if (s.parentId || !this.host.preferences() || !this.host.runners.has(id) || this.host.hasRunningTasks(id)) return
+    const claude = this.host.live.has(id)
+    if (
+      s.parentId ||
+      !this.host.preferences() ||
+      !(claude || this.host.runners.has(id)) ||
+      this.host.hasRunningTasks(id)
+    )
+      return
     // Servers the person changed in Agent setup are fixed when a runner starts; the next message restarts it on the same
     // session, once no work is running, so the change reaches this thread without a new one.
+    const connection = this.connectionFor(s)
     const launched = this.launchServers.get(id)
-    if (launched === undefined || launched === this.serversNow(s, this.connectionFor(s))) return
+    const servers = !claude && launched !== undefined && launched !== this.serversNow(s, connection)
+    // The Subagents setting does the same, and for a runner whether the person has asked for one by now. Claude is asked
+    // about each call, so there only the setting matters.
+    const subagents = this.launchSubagents.get(id)
+    const offered = claude || this.subagentsOffered(s, !!connection?.helper, prompt, from)
+    if (!servers && (subagents === undefined || subagents === this.subagentsKey(offered))) return
     this.host.transitioning.add(id)
     try {
       this.halt(id)
@@ -646,6 +675,7 @@ export class SessionProcess {
         ...(scratchpad ? { scratchpad } : {}),
         inAppChat: !s.parentId && isInAppChat(this.db, s.taskId),
         chatApp: !s.parentId && isConversationThread(this.db, s.taskId) && !isInAppChat(this.db, s.taskId),
+        subagents: this.host.preferences()?.subagents ?? 'auto',
         orchestration:
           !s.parentId && !isReadOnlyThread(this.db, s.taskId) && this.host.preferences()?.threadsStartThreads !== false,
       })
@@ -687,7 +717,10 @@ export class SessionProcess {
           s.settings,
           (event, limit) => {
             if (this.host.runners.get(id) !== runner) return
-            if (event.kind === 'tool-result' && !event.running) gate?.ended(event.toolUseId)
+            if (event.kind === 'tool-result' && !event.running) {
+              gate?.ended(event.toolUseId)
+              this.host.subagentGate()?.ended(event.toolUseId)
+            }
             if (event.kind === 'usage') {
               this.host.usage()?.update(event.readings)
               return
@@ -738,6 +771,21 @@ export class SessionProcess {
         )
         if (connection) runner.setTools?.(connection)
         if (gate) runner.setCommandGate?.(gate)
+        const subagents = this.host.subagentGate()
+        const offered = this.subagentsOffered(s, !!connection?.helper, prompt, from)
+        runner.setSubagents?.({
+          offered,
+          single: !!subagents?.short(s.settings),
+          admit: (callId, many) =>
+            subagents?.admit({
+              taskId: s.taskId,
+              sessionId: id,
+              settings: s.settings,
+              many,
+              ...(callId ? { callId } : {}),
+            })?.reason ?? null,
+        })
+        this.launchSubagents.set(id, this.subagentsKey(offered))
         runner.goal?.onReport((report) => {
           if (this.host.runners.get(id) === runner) this.host.nativeReport(id, runner, report)
         })
@@ -812,6 +860,8 @@ export class SessionProcess {
       savedOutput: (path) => toolOutputFiles().holds(s.taskId, path),
       ...(scratchpad ? { scratchpad } : {}),
     })
+    const subagents = this.host.subagentGate()
+    const subagentsOff = !connection?.helper && this.host.preferences()?.subagents === 'off'
     const options: Options = {
       ...claudeLaunchOptions({
         session: scope,
@@ -832,6 +882,9 @@ export class SessionProcess {
             ? scratchpadCapHooks(scratchpad, () => this.host.scratchpadFull()?.(s.taskId) ?? Promise.resolve(null))
             : undefined,
           connection && !connection.helper ? subagentCheckHooks() : undefined,
+          subagents && !connection?.helper
+            ? subagentHooks(subagents, { taskId: s.taskId, sessionId: id }, () => this.host.get(id).settings)
+            : undefined,
           !readOnly && this.host.commandQueue()
             ? heavyCommandHooks(this.host.commandQueue()!, { taskId: s.taskId, sessionId: id }, () =>
                 projectHeavyCommands(s.cwd),
@@ -840,12 +893,13 @@ export class SessionProcess {
         ),
       }),
       spawnClaudeCodeProcess: claudeSpawn(id),
-      ...(readOnly || connection?.helper
+      ...(readOnly || connection?.helper || subagentsOff
         ? {
             disallowedTools: [
               ...(readOnly ? READ_ONLY_DENIED : []),
               ...(readOnly || connection?.replaceQuestions ? ['AskUserQuestion'] : []),
               ...(connection?.helper ? HELPER_DENIED : []),
+              ...(subagentsOff ? SUBAGENT_TOOLS : []),
             ],
           }
         : {}),
@@ -856,6 +910,7 @@ export class SessionProcess {
     const claimed = spare ? claimSpare(spare, input, options) : null
     const query = claimed?.query ?? this.host.providerQuery({ prompt: input, options })
     this.host.live.set(id, { query, input, abort, pending })
+    this.launchSubagents.set(id, this.subagentsKey(true))
     if (recordUser) this.host.recordSent(id, prompt, attachments, from)
     if (claimed)
       claimed.ready.then(
@@ -927,6 +982,7 @@ export class SessionProcess {
       }
     const codex = this.host.runners.get(id)
     this.launchPins.delete(id)
+    this.host.subagentGate()?.left(this.host.get(id).taskId)
     if (codex || this.host.live.has(id)) this.host.settleTasks(id)
     if (codex) {
       // A goal this process's own loop was driving is cleared at the provider before it stops, so no copy runs on.

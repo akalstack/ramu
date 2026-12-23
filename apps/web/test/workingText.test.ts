@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, expect, it, vi } from 'vitest'
-import { PULSE } from '@ramu/shared/tokens'
+import { WORKING_PULSE } from '@ramu/shared/tokens'
 import { WorkingText } from '../src/views/agent/components/WorkingText'
 
 const at = (now: number, label: string) => {
@@ -15,8 +15,8 @@ afterEach(() => vi.restoreAllMocks())
 it('pulses on the clock’s phase with opacity alone, so a new label never restarts it and nothing repaints', () => {
   const short = at(500, 'Running ls')
   // Mounted a whole pass later with a much longer label: the same length, at the same point of its pass.
-  const long = at(500 + PULSE.periodMs, `Running ${'pnpm test '.repeat(12)}`)
-  const timing = `${PULSE.periodMs}ms ease-in-out -500ms infinite`
+  const long = at(500 + WORKING_PULSE.periodMs, `Running ${'pnpm test '.repeat(12)}`)
+  const timing = `${WORKING_PULSE.periodMs}ms ease-in-out -500ms infinite`
   expect(short).toEqual([`working-fade ${timing}`, `working-glow ${timing}`])
   expect(long).toEqual(short)
 })

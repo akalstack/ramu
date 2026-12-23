@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Dropdown } from '../Menu'
 import { REPORTS_TOGETHER_CHOICES } from '@ramu/shared/reportGathering'
+import { SUBAGENT_CHOICES, type SubagentMode } from '@ramu/shared/subagents'
 import type { AppPreferences } from '@ramu/shared/types'
 import { BackgroundControls } from './BackgroundControls'
 import { t } from '../i18n'
@@ -82,6 +83,21 @@ export function SystemSettings({
             ...[1, 2, 3, 4, 6, 8].map((count) => ({ value: String(count), label: String(count) })),
           ]}
           onChange={(value) => onChange({ ...draft, heavyCommandsAtOnce: value === 'auto' ? null : Number(value) })}
+        />
+      </SettingsRow>
+      <SettingsRow setting="subagents">
+        <SettingsLabel
+          title={t('Subagents')}
+          help={t(
+            'Whether agents may split work with subagents. Automatic lets the provider decide, one at a time while memory or your plan runs low. Changes reach a working thread with its next message.',
+          )}
+        />
+        <Dropdown
+          label={t('Subagents')}
+          value={draft.subagents}
+          disabled={busy}
+          options={SUBAGENT_CHOICES.map(({ value, label }) => ({ value, label: t(label) }))}
+          onChange={(value) => onChange({ ...draft, subagents: value as SubagentMode })}
         />
       </SettingsRow>
       <SettingsRow setting="reportsTogetherSeconds">

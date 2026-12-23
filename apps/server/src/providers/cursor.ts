@@ -23,6 +23,7 @@ import {
   type AgentRunner,
   type AgentRunnerFactory,
   type NativeGoalControl,
+  type SubagentControl,
 } from '../agent/agentRunner'
 import { GoalReports } from '../agent/nativeGoals'
 import { attachmentPrompt } from '../attachments'
@@ -265,6 +266,11 @@ export class CursorSession implements AgentRunner {
       : undefined
   }
 
+  private subagents?: SubagentControl
+  setSubagents(control: SubagentControl): void {
+    this.subagents = control
+  }
+
   private options(): AgentOptions {
     const apiKey = cursorApiKey(this.settings.accountId)
     return {
@@ -280,6 +286,8 @@ export class CursorSession implements AgentRunner {
         ...(this.settings.access !== 'full' || this.readOnly ? { sandboxOptions: { enabled: true } } : {}),
       },
       ...(this.mcpServers() ? { mcpServers: this.mcpServers() } : {}),
+      // Not persisted by the SDK either. Cursor asks nobody before a subagent starts, so it has them or it does not.
+      ...(this.subagents?.offered === false ? { disallowedTools: ['task' as const] } : {}),
       ...(this.readOnly ? { tools: ['read', 'grep', 'glob', 'ls', 'semSearch'], mode: 'plan' as const } : {}),
     }
   }
