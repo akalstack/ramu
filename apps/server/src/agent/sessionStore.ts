@@ -86,6 +86,14 @@ export const REQUEST_KINDS: readonly AgentEvent['kind'][] = [
   'request-resolved',
 ]
 
+/** A provider's own subagent at work: its thread, the call that started it and when. */
+export interface RunningSubagent {
+  sessionId: string
+  taskId: string
+  callId: string
+  startedAt: number
+}
+
 /** Reads and writes a session's rows and event log. Holds no session state beyond the event revision counter. */
 export class SessionStore {
   /** Runs long reads on worker threads; without them they are read here. */
@@ -176,6 +184,23 @@ export class SessionStore {
       )
       .all() as { id: string; taskId: string; state: AgentSessionInfo['state'] }[]
     return rows.map((row) => ({ ...row, parentId: null }))
+  }
+
+  /** The running native subagents of every main session, as last recorded; background commands are not among them. */
+  runningSubagents(): RunningSubagent[] {
+    return this.db
+      .prepare(
+        `SELECT s.id AS sessionId, s.task_id AS taskId,
+          COALESCE(json_extract(e.event, '$.toolUseId'), json_extract(e.event, '$.agentId')) AS callId,
+          COALESCE(json_extract(e.event, '$.startedAt'), 0) AS startedAt
+        FROM agent_sessions s JOIN agent_events e INDEXED BY agent_events_running ON e.session_id = s.id
+        WHERE s.parent_session_id IS NULL
+          AND json_extract(e.event, '$.kind') = 'agent'
+          AND json_extract(e.event, '$.status') = 'running'
+          AND COALESCE(json_extract(e.event, '$.taskType'), '') != 'local_bash'
+          AND COALESCE(json_extract(e.event, '$.recovered'), 0) = 0`,
+      )
+      .all() as unknown as RunningSubagent[]
   }
 
   all(): AgentSessionInfo[] {

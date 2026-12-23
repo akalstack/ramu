@@ -257,6 +257,31 @@ describe('Codex app-server wire adapter', () => {
       await runner.stop()
     }
   })
+  it.each([
+    ['leaves subagents to Codex', { offered: true, single: false }, undefined],
+    [
+      'takes both generations of its subagent tools away when off',
+      { offered: false, single: false },
+      { 'features.multi_agent': false, 'features.multi_agent_v2': false },
+    ],
+    [
+      'lowers its own limit to one while the host is short',
+      { offered: true, single: true },
+      { 'agents.max_concurrent_threads_per_session': 1 },
+    ],
+  ])('%s, on a new and a resumed thread', async (_name, control, config) => {
+    for (const resume of [null, 'thread-1']) {
+      const runner = createCodexRunner(scope, { ...DEFAULT_AGENT_SETTINGS, provider: 'codex' }, () => {})
+      runner.setSubagents!({ ...control, admit: () => null })
+      try {
+        await runner.start('hello', resume)
+        const method = resume ? 'thread/resume' : 'thread/start'
+        expect(messages().findLast((message) => message.method === method).params.config).toEqual(config)
+      } finally {
+        await runner.stop()
+      }
+    }
+  })
   it('declares the always-loaded Ramu tools as dynamic tools and answers their calls through Ramu’s endpoint', async () => {
     const asked: string[] = []
     const headers: string[] = []
