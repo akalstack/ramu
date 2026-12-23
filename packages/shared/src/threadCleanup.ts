@@ -1,4 +1,4 @@
-import { NO_PROJECT, type TaskPullRequest } from './types'
+import type { TaskPullRequest } from './types'
 
 // Cleanup without asking: the host tidies finished threads with no model call. These are its rules, kept apart from
 // the host so every rule reads as a plain function of the threads' state and the time.
@@ -6,7 +6,7 @@ import { NO_PROJECT, type TaskPullRequest } from './types'
 const DAY = 86_400_000
 /** A routine keeps this many of its newest run threads; older ones are archived, except failures nobody opened. */
 export const ROUTINE_KEEP_RUNS = 20
-/** A chore or routine run that delivered its result is done once nobody wrote in it for this long. */
+/** A routine run that delivered its result is done once nobody wrote in it for this long. */
 export const RESULT_QUIET_MS = DAY
 
 /** What cleanup knows of one thread, all from the host's own state. */
@@ -61,7 +61,7 @@ export const pullRequestHolds = (read: PullRequestRead, sinceMs: number): boolea
 export type DoneReason = 'pull-request' | 'result' | 'parent' | 'delivered'
 
 /**
- * Threads that are done by themselves: their pull requests all merged or closed, a chore or routine run that delivered
+ * Threads that are done by themselves: their pull requests all merged or closed, a routine run that delivered
  * its result with nobody writing in it for a day, or a thread whose parent is done (reviews and handoffs, followed
  * down a chain in one pass).
  */
@@ -79,7 +79,7 @@ export function doneByItself(threads: CleanupThread[], now: number): { id: strin
     if (thread.pullRequests.length && thread.pullRequests.every((state) => state !== 'open'))
       mark(thread, 'pull-request')
     else if (
-      (thread.projectId === NO_PROJECT || thread.routineId) &&
+      thread.routineId &&
       thread.outcome === 'completed' &&
       thread.resultAt !== null &&
       now - Math.max(thread.resultAt, thread.messageAt ?? 0) >= RESULT_QUIET_MS
