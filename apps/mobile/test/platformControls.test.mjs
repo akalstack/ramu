@@ -203,7 +203,15 @@ function load(file, os, given = {}, globals = {}) {
     closeSurfaces() {},
   }
   const mocks = {
+    // Rows here are in no list to measure them.
+    './useRowResize': { useRowResize() {} },
     '../runtime/scrollSurface': scrollSurface,
+    // What a closing sheet keeps is drawn by React in test/sheetSlot.test.mjs.
+    './SheetSlot': {
+      KEEP_CLOSED_SHEET_MS: 700,
+      SheetSlot: ({ children }) => children,
+      useSheetContent: (props) => props,
+    },
     '../runtime/presentation': presentation,
     '../../../runtime/presentation': presentation,
     '../../../../runtime/presentation': presentation,
@@ -228,6 +236,11 @@ function load(file, os, given = {}, globals = {}) {
     '@ramu/shared/chat/turnHeadline': turnHeadline,
     // A thread with no aside yet; the hook itself reads the host, which these screens' tests stand in for.
     '../../../runtime/useThreadAsides': { useThreadAsides: () => ({ asides: [], load: async () => [] }) },
+    // These screens' tests look at what is drawn; test/sideSendScroll.test.mjs covers where a send takes the list.
+    '../../../components/sendScroll': {
+      FOLLOW_END_THRESHOLD: 0.02,
+      useSendScroll: () => ({ freeze: { value: false }, toEnd() {} }),
+    },
     '../runtime/threadGroups': threadGroups,
     '../runtime/threadSort': appModule('runtime/threadSort'),
     '../runtime/rowGoal': appModule('runtime/rowGoal'),
@@ -14477,7 +14490,7 @@ test('side questions use the thread dock and keep their end above it and the key
   assert.equal(list.props.keyboardOffset, 26)
   // It opens at the latest answer, and a new one keeps the end in view only while the reader is there.
   assert.equal(list.props.initialScrollAtEnd, true)
-  assert.equal(list.props.maintainScrollAtEndThreshold, 0)
+  assert.equal(list.props.maintainScrollAtEndThreshold, 0.02)
   assert.equal(list.props.maintainScrollAtEnd.on.dataChange, true)
   keyboardHeight = 300
   tree = render()

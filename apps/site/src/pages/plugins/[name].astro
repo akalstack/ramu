@@ -31,6 +31,13 @@ const needs = (range: string) => {
 // The newest CHANGELOG.md section: its heading names the version, and the rest reads as lines and bullets.
 const changeLines = plugin.changes.split('\n').slice(1).map((line) => line.trim()).filter(Boolean)
 const changeVersion = /^#+\s*(.+)$/.exec(plugin.changes.split('\n')[0] ?? '')?.[1] ?? null
+/** Changelog text as HTML: escaped, with `code` marked up as the plugin's author wrote it. */
+const inlineCode = (text: string) =>
+  text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
 const permissionCount = plugin.network.length + plugin.commands.length + plugin.secrets.length
 const nothingAdded =
   !plugin.connectors.length &&
@@ -268,7 +275,11 @@ const nothingAdded =
               <h2>{changeVersion ? `What's new in ${changeVersion}` : "What's new"}</h2>
               <div class="plugin-changes">
                 {changeLines.map((line) =>
-                  /^[-*]\s/.test(line) ? <p class="change-item">{line.replace(/^[-*]\s+/, '')}</p> : <p>{line}</p>,
+                  /^[-*]\s/.test(line) ? (
+                    <p class="change-item"><Fragment set:html={inlineCode(line.replace(/^[-*]\s+/, ''))} /></p>
+                  ) : (
+                    <p><Fragment set:html={inlineCode(line)} /></p>
+                  ),
                 )}
               </div>
             </>

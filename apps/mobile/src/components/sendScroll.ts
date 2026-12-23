@@ -2,6 +2,11 @@ import { useEffect, useRef, type RefObject } from 'react'
 import { useKeyboardScrollToEnd } from '@legendapp/list/keyboard'
 import type { LegendListRef } from '@legendapp/list/react-native'
 
+/**
+ * How near the end, as a share of the view, a conversation still follows what arrives: a finger's nudge, so a reader a
+ * few points short of the end, where a row's growth or the message box's new size left them, is still followed.
+ */
+export const FOLLOW_END_THRESHOLD = 0.02
 /** How long a send waits for its own row to reach the list before it stops waiting. */
 const SENT_ROW_WAIT_MS = 3_000
 /** Time for the sent row, the smaller message box and the closing keyboard to settle before the last look. */

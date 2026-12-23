@@ -86,8 +86,10 @@ const { taskMeta } = await import('../src/views/agent/components/TaskStatus')
 const { AgentsSection } = await import('../src/views/agent/components/AgentsSection')
 function nodes(tree: ReactNode): Record<string, unknown>[] {
   if (Array.isArray(tree)) return tree.flatMap(nodes)
-  if (!isValidElement<{ children?: ReactNode }>(tree)) return []
-  return [tree.props as Record<string, unknown>, ...nodes(tree.props.children)]
+  if (!isValidElement<{ children?: ReactNode; rows?: { render: () => ReactNode }[] }>(tree)) return []
+  // A conversation drawn as a list holds its rows as what draws them.
+  const rows = tree.props.rows?.map((row) => row.render()) ?? []
+  return [tree.props as Record<string, unknown>, ...nodes(tree.props.children), ...nodes(rows)]
 }
 const find = (tree: ReactNode, label: string) => nodes(tree).find((props) => props['aria-label'] === label)!
 /** An agent's message box: the thread's composer, which sends through `onSubmit`. */

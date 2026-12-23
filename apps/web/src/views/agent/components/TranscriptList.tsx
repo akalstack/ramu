@@ -16,12 +16,13 @@ import { t as translate, useLanguage } from '../../../i18n'
 import { clearView } from '../../../lib/clearView'
 import { reducedMotion, scrollMotion } from '../../../workspace/panelMotion'
 import { NEAR_BOTTOM_PX } from '../constants'
-import { revealShift } from '@ramu/shared/chat/disclosureReveal'
-import { glideStep, heightsAround, openedBottom } from '../lib/disclosureReveal'
+import { REVEAL_PAD_PX, revealShift } from '@ramu/shared/chat/disclosureReveal'
+import { endShift, glideStep, heightsAround, openedBottom } from '../lib/disclosureReveal'
 import {
   awayFromEnd,
   closedAt,
   disclosed,
+  END_PX,
   gestured,
   heldPlace,
   measured,
@@ -33,7 +34,12 @@ import {
 } from '../lib/followIntent'
 import { anchorShift, readingNode } from '../lib/readingAnchor'
 import { rowType, transcriptOpening, type TranscriptAnchor, type TranscriptRow } from '../lib/transcriptRows'
-import { PANEL_TRANSCRIPT_CLASS, TRANSCRIPT_COLUMN_CLASS, TRANSCRIPT_VIEWPORT_CLASS } from '../styles'
+import {
+  PANEL_TRANSCRIPT_CLASS,
+  TRANSCRIPT_COLUMN_CLASS,
+  TRANSCRIPT_VIEWPORT_CLASS,
+  UNDER_COMPOSER_CLASS,
+} from '../styles'
 import { ScrollToLatestButton, TRANSCRIPT_END_SPACE_CLASS } from './ScrollToLatestButton'
 import { OpenRows, rememberedRows } from '../lib/openRows'
 
@@ -58,13 +64,24 @@ const ESTIMATED_ROW_PX = 160
 /** How near the first row, in view heights, the reader comes before the turns above it are added. */
 const EARLIER_WITHIN = 1
 /**
- * How the list sits in its place: the thread's centred reading column, or a sub-agent's conversation in the narrow
- * panel beside it. Both are turns spaced alike.
+ * How the list sits in its place: the thread's centred reading column, a sub-agent's conversation in the narrow panel
+ * beside it, both turns spaced alike, or an aside's closer set questions and answers under its message box.
  */
 const LAYOUT = {
   // The chat's title bar floats over the view's top, as the message box does over its foot.
-  thread: { viewport: `${TRANSCRIPT_VIEWPORT_CLASS} scroll-pt-(--pane-bar-h)`, column: TRANSCRIPT_COLUMN_CLASS },
-  panel: { viewport: PANEL_TRANSCRIPT_CLASS, column: 'min-w-0' },
+  thread: {
+    viewport: `${TRANSCRIPT_VIEWPORT_CLASS} scroll-pt-(--pane-bar-h)`,
+    column: TRANSCRIPT_COLUMN_CLASS,
+    head: 'pt-[calc(var(--pane-bar-h,0px)+16px)]',
+    gap: 'pt-5',
+  },
+  panel: { viewport: PANEL_TRANSCRIPT_CLASS, column: 'min-w-0', head: 'pt-4', gap: 'pt-5' },
+  aside: {
+    viewport: `${PANEL_TRANSCRIPT_CLASS} ${UNDER_COMPOSER_CLASS}`,
+    column: 'min-w-0',
+    head: 'pt-3.5',
+    gap: 'pt-2.5',
+  },
 }
 
 const editable = (target: EventTarget | null) =>
@@ -198,21 +215,27 @@ export function TranscriptList({
     const release = () => {
       if (hold) cancelAnimationFrame(hold.frame)
       hold = null
+      if (!state.headingToEnd) return
+      state.headingToEnd = false
+      sync()
     }
     const onClick = (event: MouseEvent) => {
       const trigger = event.target instanceof Element ? event.target.closest(DISCLOSURE) : null
       if (!trigger || !viewport.contains(trigger)) return
       const opening = trigger.getAttribute('aria-expanded') === 'false'
+      const fromEnd = opening && (!state.released || state.headingToEnd || gap() <= END_PX)
+      release()
       disclosed(state, opening)
+      state.headingToEnd = fromEnd
       sync()
       read(trigger)
-      release()
       // Where the pressed disclosure belongs: where it was, then higher as the view moves down to show what it opened.
       let was = trigger.getBoundingClientRect().top
       const row = trigger.closest('[data-transcript-row]')
       const before = opening && row ? heightsAround(trigger, row) : null
       const started = performance.now()
       let last = started
+      let frames = 0
       const reduced = reducedMotion()
       // The bottom of what opened: the part the disclosure names, or what grew beside it.
       const opened = () => {
@@ -226,8 +249,10 @@ export function TranscriptList({
         const time = performance.now()
         const waited = time - started
         if (!trigger.isConnected || waited > (opening ? REVEAL_MS : HOLD_MS)) {
-          if (!opening) {
-            closedAt(state, gap())
+          if (state.headingToEnd) {
+            // The last of the way, and whatever streamed in during the glide; from here the list follows.
+            viewport.scrollTop = viewport.scrollHeight
+            wentToEnd(state)
             sync()
           }
           return release()
@@ -236,11 +261,20 @@ export function TranscriptList({
         const now = trigger.getBoundingClientRect().top
         // How far its row's new height moved it, undone; then the way left to what it opened, a frame's share of it.
         const drift = now - was
-        const bottom = opening ? opened() : undefined
-        const left =
+        const bottom = opening && !fromEnd ? opened() : undefined
+        let left =
           bottom === undefined
             ? 0
             : revealShift(was - view.top, bottom - drift - view.top, clearView(viewport).bottom - view.top)
+        if (fromEnd) {
+          const toEnd = gap() - drift
+          left = endShift(was - clearView(viewport).top, toEnd, REVEAL_PAD_PX)
+          const reaches = left >= toEnd - 0.5
+          if (state.headingToEnd !== reaches) {
+            state.headingToEnd = reaches
+            sync()
+          }
+        }
         const glide = glideStep(left, time - last, reduced)
         last = time
         const from = viewport.scrollTop
@@ -253,8 +287,16 @@ export function TranscriptList({
           was = now - (ownTop - from)
           read(trigger)
         }
+        // Closed with the end in view: the list follows from here, with nothing of the row left to hold. Not on the
+        // first frame, which comes before the list has the row's new size and so still reads the end where it was.
+        if (!opening && ++frames > 1 && gap() <= END_PX) {
+          closedAt(state, gap())
+          sync()
+          return release()
+        }
         // Shown, and its row had the time to settle.
-        if (opening && waited > HOLD_MS && left === 0) return release()
+        // Heading to the end it stays until the time is up, so a part that loads late is still weighed.
+        if (opening && waited > HOLD_MS && left === 0 && !state.headingToEnd) return release()
         hold.frame = requestAnimationFrame(step)
       }
       hold = { frame: requestAnimationFrame(step) }
@@ -456,7 +498,7 @@ export function TranscriptList({
         // The space between rows: the list places rows itself, so a CSS gap would not reach them, and its own gap
         // leaves one more below the last row.
         renderItem={({ item, index }) => (
-          <div ref={observeRow} data-transcript-row={item.key} className={index ? 'min-w-0 pt-5' : 'min-w-0'}>
+          <div ref={observeRow} data-transcript-row={item.key} className={index ? `min-w-0 ${place.gap}` : 'min-w-0'}>
             {item.render()}
           </div>
         )}
@@ -478,9 +520,7 @@ export function TranscriptList({
           })
         }
         onStartReachedThreshold={EARLIER_WITHIN}
-        ListHeaderComponent={
-          <div className={layout === 'panel' ? 'pt-4' : 'pt-[calc(var(--pane-bar-h,0px)+16px)]'}>{header}</div>
-        }
+        ListHeaderComponent={<div className={place.head}>{header}</div>}
         ListFooterComponent={<div ref={endSpace} className={TRANSCRIPT_END_SPACE_CLASS} />}
         contentContainerClassName={place.column}
         role="region"

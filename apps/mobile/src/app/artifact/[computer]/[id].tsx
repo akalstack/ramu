@@ -31,6 +31,7 @@ import { plainErrorText } from '../../../runtime/plainError'
 import { contentStorage } from '../../../storage'
 import { Header, HeaderButton, Screen } from '../../../components/Screen'
 import { Button, Card, Row, Sheet, SheetScrollView, T, TextField } from '../../../components/ui'
+import { SheetSlot } from '../../../components/SheetSlot'
 import InteractiveFrame from '../../../components/InteractiveFrame'
 import { ArtifactSettings } from '../../../components/ArtifactSettings'
 import { MakeProjectSheet } from '../../../components/MakeProjectSheet'
@@ -1037,47 +1038,49 @@ export default function PageScreen() {
           </SheetScrollView>
         ) : null}
       </Sheet>
-      {page && pending.length ? (
-        <Sheet
-          open
-          onClose={() => void invoke(computerId, 'artifacts.grant', artifactId, denyAll(page)).then(() => load())}
-          title={say('{title} asks to', { title: page.title })}
-        >
-          <View style={{ padding: space.l, gap: space.m }}>
-            {pending.map((name) => (
-              <View key={name} style={{ gap: 2 }}>
-                <T>• {grantText(say, name, page)}</T>
-                {name === 'mail' || name === 'calendar' ? (
-                  <T size={font.caption} tone="text2" style={{ paddingLeft: space.m }}>
-                    {accounts.filter((account) => account[name]).length
-                      ? accounts
-                          .filter((account) => account[name])
-                          .map((account) => account.label)
-                          .join(', ')
-                      : say(
-                          'No Google or Microsoft account is signed in with this on. Add one in Customize → Connectors.',
-                        )}
-                  </T>
-                ) : null}
-              </View>
-            ))}
-            <T size={font.caption} tone="text2">
-              {say('The artifact never sees your keys or other artifacts. Change this later in Artifact settings.')}
-            </T>
-            <Button
-              title={say('Allow')}
-              onPress={() =>
-                void invoke(computerId, 'artifacts.grant', artifactId, allowAll(page, accounts)).then(() => load())
-              }
-            />
-            <Button
-              kind="ghost"
-              title={say('Not now')}
-              onPress={() => void invoke(computerId, 'artifacts.grant', artifactId, denyAll(page)).then(() => load())}
-            />
-          </View>
-        </Sheet>
-      ) : null}
+      <SheetSlot>
+        {page && pending.length ? (
+          <Sheet
+            open
+            onClose={() => void invoke(computerId, 'artifacts.grant', artifactId, denyAll(page)).then(() => load())}
+            title={say('{title} asks to', { title: page.title })}
+          >
+            <View style={{ padding: space.l, gap: space.m }}>
+              {pending.map((name) => (
+                <View key={name} style={{ gap: 2 }}>
+                  <T>• {grantText(say, name, page)}</T>
+                  {name === 'mail' || name === 'calendar' ? (
+                    <T size={font.caption} tone="text2" style={{ paddingLeft: space.m }}>
+                      {accounts.filter((account) => account[name]).length
+                        ? accounts
+                            .filter((account) => account[name])
+                            .map((account) => account.label)
+                            .join(', ')
+                        : say(
+                            'No Google or Microsoft account is signed in with this on. Add one in Customize → Connectors.',
+                          )}
+                    </T>
+                  ) : null}
+                </View>
+              ))}
+              <T size={font.caption} tone="text2">
+                {say('The artifact never sees your keys or other artifacts. Change this later in Artifact settings.')}
+              </T>
+              <Button
+                title={say('Allow')}
+                onPress={() =>
+                  void invoke(computerId, 'artifacts.grant', artifactId, allowAll(page, accounts)).then(() => load())
+                }
+              />
+              <Button
+                kind="ghost"
+                title={say('Not now')}
+                onPress={() => void invoke(computerId, 'artifacts.grant', artifactId, denyAll(page)).then(() => load())}
+              />
+            </View>
+          </Sheet>
+        ) : null}
+      </SheetSlot>
       {page && publishing ? (
         <PublishSheet
           open={publishing}
