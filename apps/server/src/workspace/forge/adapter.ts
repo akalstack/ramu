@@ -138,8 +138,11 @@ export interface ForgeAdapter {
   hasConflicts?(cwd: string, url: string): Promise<boolean>
   /** Marks a file of `url` viewed or not for the account, where the service keeps that state (GitHub). */
   setFileViewed?(cwd: string, url: string, path: string, viewed: boolean): Promise<void>
-  /** How many commits `head` has that `base` does not, on `url`'s repository; absent where the service cannot say. */
-  commitsBetween?(cwd: string, url: string, base: string, head: string): Promise<number>
+  /**
+   * How many commits `url` gained from `base` to `head`; null when `base` is no longer part of its history (a force push
+   * or rebase), where counting would name commits the person already read. Absent where the service cannot say.
+   */
+  commitsBetween?(cwd: string, url: string, base: string, head: string): Promise<number | null>
   /** The latest history of `url`, oldest first, for its full view. */
   pullRequestTimeline(cwd: string, url: string): Promise<PullRequestTimelineEvent[]>
   /** The files `url` changes with their diffs, for its full view; absent where not supported yet. */
