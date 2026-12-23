@@ -8,7 +8,7 @@ For a quick choice, a short form or a status summary used once in the conversati
 
 An artifact is always a web app shown as HTML in the same sandbox, whether it is a calculator, tracker, report, plan, diagram, dashboard, game or small app. A small app can be a single `index.html`. For a larger app, the agent creates a project folder with its own `package.json`, chooses suitable current stable tools, builds it, and previews the generated HTML. Artifacts keep versions, screenshots, capabilities and state on the host.
 
-The desktop **Docs** section lists artifacts for compatibility with existing installs. Existing Markdown Docs continue to open, version, restore and export in their original formats; new artifacts are HTML apps. The desktop PDF export works for HTML apps, and the existing Word, Markdown and HTML exports remain available for old Docs.
+New artifacts are HTML apps, which the desktop can export as PDF. Older Markdown documents still open, keep their versions, and export as Word, Markdown and HTML too.
 
 ## Who it belongs to
 
@@ -18,7 +18,7 @@ An artifact has no timer of its own. To update one every morning or when somethi
 
 ## In a thread
 
-Each artifact appears as a card with its title and version. **Expand** opens it full screen (on the phone, so does tapping the title), where an app on the desktop can switch width (Fit, Tablet, Phone). The card's menu has **Ask about this**, which adds the artifact, with its current values, to your next message; **View code**; **Reset**; older **Versions**; and its exports. **Artifact** on a kept artifact's card (or **Open** in its menu) opens it as a tab beside the thread, with the same toolbar as under **Docs**. Its back arrow closes the tab.
+Each artifact appears as a card with its title and version. **Expand** opens it full screen (on the phone, so does tapping the title), where an app on the desktop can switch width (Fit, Tablet, Phone). The card's menu has **Ask about this**, which adds the artifact, with its current values, to your next message; **View code**; **Reset**; older **Versions**; and its exports. **Artifact** on a kept artifact's card (or **Open** in its menu) opens it as a tab beside the thread, with the same toolbar as under **Artifacts**. Its back arrow closes the tab.
 
 Only the newest version's card is live. When the agent revises it, the older card collapses in place to one row (the title, "v2 · replaced by v4", what changed, and **Go to latest**). Expanding it shows that version read-only with **Restore**, which makes it the newest again. While the agent checks a revision, the live card says **Updating…**, and a revision that fails its checks leaves the current version alone and says why.
 
@@ -30,7 +30,7 @@ Artifacts run in an isolated, sandboxed frame with no access to your files or Ra
 
 Ask for something to keep ("make me a page to split our trip costs") and the agent shows it as an artifact, or choose **Keep as artifact** on a page the agent showed only in its thread.
 
-Artifacts are in **Docs**, a place in the desktop's sidebar (⌘6), and in **More → Artifacts** on the phone. It lists every artifact on the hosts **Work**'s host filter shows, naming each one's host when there are several, newest first, pinned ones on top, searchable by title, with a **Pinned** filter once something is pinned. However many there are, the next ones load as you scroll to the end. A project's menu lists its artifacts too. An artifact opens from the host that keeps it, full window on the desktop and full screen on the phone.
+Find them in **Artifacts**, a place in the desktop's sidebar, and in **More → Artifacts** on the phone. It lists every artifact on the hosts **Work**'s host filter shows, naming each one's host when there are several, newest first, pinned ones on top, searchable by title, with a **Pinned** filter once something is pinned. However many there are, the next ones load as you scroll to the end. A project's menu lists its artifacts too. An artifact opens from the host that keeps it, full window on the desktop and full screen on the phone.
 
 Saved values live on the host, so what you enter on the laptop is there on the phone. Each artifact runs on an origin of its own, so an app can use the browser's own features as any website does: `localStorage`, `sessionStorage`, IndexedDB, Cache Storage, workers and so on. That storage lasts between openings on each device; `localStorage` up to 256 keys and 16 KB is also mirrored to the host per artifact, so it follows you between devices. Use Records for structured collections that need queries, export, AI access or migrations. When two devices change it at once, the later one sees the other's values instead of overwriting them. The last version opened stays as a **Saved copy** while the host is away, never shown as current.
 
@@ -45,20 +45,20 @@ On the phone, **Add to Home Screen or share** shares a `ramu://artifact/…` lin
 
 ## Pinned pages
 
-Pin a page you want at hand (a dashboard, a budget, your inbox and day) with **Pin to top** in its menu, up to six per host. Pinned pages list first in **Docs** on the desktop, and show as small cards in a **Pinned** row at the top of the phone's **Work**. Each card shows the page's own summary: the stat tiles it names in its `summary` declaration, or its first three, as the page last showed them on any device, with when that was. Tap a card to open the page full screen. **Move earlier in Pinned** and **Move later in Pinned** in a pinned page's menu on the desktop set the row's order. **Unpin** in the menu takes it off.
+Pin a page you want at hand (a dashboard, a budget, your inbox and day) with **Pin to top** in its menu, up to six per host. Pinned pages list first in **Artifacts** on the desktop, and show as small cards in a **Pinned** row at the top of the phone's **Work**. Each card shows the page's own summary: the stat tiles it names in its `summary` declaration, or its first three, as the page last showed them on any device, with when that was. Tap a card to open the page full screen. **Move earlier in Pinned** and **Move later in Pinned** in a pinned page's menu on the desktop set the row's order. **Unpin** in the menu takes it off.
 
 Pinned pages don't go into **Needs you**. A pinned page that uses **Notifications** (a budget passed, say) sends one notification linking to the page; a newer one replaces it. It needs the page's grant and has no switch of its own.
 
 ## Live data
 
-A page can read its data again while it's open, every few minutes or more: the header then says **Updated 2m ago**, with a refresh button that reads it now. It pauses while the page is out of sight (another tab, scrolled away, a hidden window, or the phone app in the background) and catches up when it's back. Refreshing reads data only, never asks the page's model, and adds no version. A routine that changes the artifact on a schedule still adds a version each time, for its history.
+A page can read its data again while it's open, as often as every minute: the header then says **Updated 2m ago**, with a refresh button that reads it now. It pauses while the page is out of sight (another tab, scrolled away, a hidden window, or the phone app in the background) and catches up when it's back. Refreshing reads data only, never asks the page's model, and adds no version. A routine that changes the artifact on a schedule still adds a version each time, for its history.
 
 ## What a page may use
 
 A page declares what it uses and asks once in plain words the first time it opens, item by item. **Artifact settings** shows the same list later, with today's usage, run history and share links. A new version asks again only for what's new. The page never sees a key, a token or another artifact.
 
 - **Records:** named collections kept on the host (up to 10,000 records and 20 MB per artifact), checked against the fields the page declares. **Export records** downloads them as JSON and CSV, and **Import CSV into** a collection adds rows. A version that renames or adds fields moves existing records with its declared rules, and its preview fails if records wouldn't fit.
-- **AI:** through the providers already signed in on the host, with the model you choose for the artifact (**Fast** uses the **Upkeep model**, **Smart** the default model) and a daily request limit. The model sees only what the page sends. Artifact AI shows in **Notifications and activity** with the artifact's name, where you can stop it.
+- **AI:** through the providers already signed in on the host, with the model you choose for the artifact (**Fast** uses the **Upkeep model**, **Smart** the default model) and a daily request limit. The model sees only what the page sends. Artifact AI shows in **Background tasks** with the artifact's name, where you can stop it.
   - **Ask:** one call with no tools, for parsing "coffee 35k yesterday", categorizing or reading a receipt photo. It returns text or JSON in the shape the page asked for.
   - **Run:** an artifact agent whose only tools are the artifact's records, functions the page offers, the HTTPS sites it declared, web search when you allow it, and MCP connectors you allow for this artifact one by one. Each MCP call asks you first, unless you tick **Run ‹server›’s read-only tools without asking, so routine runs keep going** for that server in **Artifact settings**, which lets tools the server marks read-only run unasked. Its steps show in the artifact, **Stop** ends it, deleting records waits for your **Allow**, and **Undo run** in the history puts back every record it changed. A page can offer its own runs as toolbar buttons.
   - **Hand off to a thread:** for work that needs code or a new version of the artifact. You confirm the request first.
