@@ -14,6 +14,7 @@ import {
   SIDE_BY_SIDE_ROOM,
   sidebarWidth,
   sizeClass,
+  SUMMARY_ROOM,
 } from '../src/workspace/paneSizes'
 
 const WIDTHS = [900, 1100, 1280, 1440, 1512, 1728, 1920, 2560, 3440]
@@ -120,6 +121,28 @@ it('narrows a dragged sidebar before it folds it, and leaves it alone with no pa
   expect(sidebarWidth(1221, 'wide', 480)).toMatchObject({ width: 480, fits: false })
   expect(sidebarWidth(1240, 'wide', 480, false).fits).toBe(false)
   expect(sidebarWidth(1246, 'wide', 480, false).fits).toBe(true)
+})
+
+it('sizes the lists of a thread and of the pages from the room beside the sidebar', () => {
+  const lists = (window: number) => {
+    const page = window - sidebarWidth(window, null, null).width - DIVIDER
+    return [listWidth('summary', page), listWidth('items', page), listWidth('sections', page)]
+  }
+  // The thread summary, the list beside an open pull request, and the sections of Customize.
+  expect(Object.fromEntries(WIDTHS.map((width) => [width, lists(width)]))).toEqual({
+    900: [280, 320, 200],
+    1100: [280, 344, 200],
+    1280: [280, 416, 208],
+    1440: [286, 476, 238],
+    1512: [301, 502, 251],
+    1728: [340, 520, 260],
+    1920: [340, 520, 260],
+    2560: [340, 520, 260],
+    3440: [340, 520, 260],
+  })
+  // The conversation stays readable wherever the summary stands beside it.
+  for (let chat = SUMMARY_ROOM; chat < 3600; chat += 7)
+    expect(chat - listWidth('summary', chat)).toBeGreaterThanOrEqual(CHAT_MIN)
 })
 
 it('stops a list growing where its rows have no more use for the width', () => {
