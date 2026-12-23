@@ -6,7 +6,6 @@ import { PermissionsAndroid, Platform } from 'react-native'
 import { requireOptionalNativeModule } from 'expo'
 import {
   UNAVAILABLE_VOICE_ENGINE,
-  UNSUPPORTED_VOICE,
   VoiceError,
   type VoiceAudio,
   type VoiceCapability,
@@ -102,13 +101,8 @@ export function createPhoneVoiceEngine(native: RamuSpeechNative | null = nativeM
       },
     },
     transcriber: {
-      async capability(language) {
-        try {
-          return await native.capability(language)
-        } catch {
-          return UNSUPPORTED_VOICE
-        }
-      },
+      // A failed check rejects rather than saying "unsupported": the composer keeps the last answer.
+      capability: (language) => native.capability(language),
       async prepare(language) {
         // Android can start the system's own model download; iOS models come from system dictation settings.
         if (!native.downloadModel) throw new VoiceError('model')

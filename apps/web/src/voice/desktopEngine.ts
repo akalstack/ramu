@@ -146,8 +146,8 @@ export function createDesktopVoiceEngine(
       },
     },
     transcriber: {
-      capability: (language) =>
-        bridge.capability(language).catch(() => ({ readiness: 'unsupported', languages: [], onDevice: false })),
+      // A failed check rejects rather than saying "unsupported": the composer keeps the last answer.
+      capability: (language) => bridge.capability(language),
       // Apple's models come with the system; there is nothing Ramu downloads on this platform.
       prepare: () => Promise.reject(new VoiceError('model')),
       async transcribe(audio, language, { signal }) {
