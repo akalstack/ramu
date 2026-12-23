@@ -46,6 +46,7 @@ import { VIEWED_KEYS, fileInView, useDiffViewed } from './diffSteps'
 import { formatKeys } from '../commands'
 import { queryInvokerFor } from './hostQuery'
 import { scrollMotion } from '../workspace/panelMotion'
+import { useKeptState } from '../lib/folds'
 
 /** Files that start open; a larger pull request starts folded so its list can be read first. */
 const OPEN_AT_FIRST = 10
@@ -527,7 +528,10 @@ export function PullRequestFiles({
   setPending: React.Dispatch<React.SetStateAction<PendingComment[]>>
 }) {
   const files = usePullRequestFiles(taskId, repoId, url, !given)
-  const [closed, setClosed] = useState<Set<string> | null>(null)
+  // How the person left each file, kept while the window runs so another tab or a search never changes it.
+  const [folds, setFolds] = useKeptState<Record<string, boolean>>(`pull-request-files:${url}`, {})
+  const setOpen = (paths: string[], open: boolean) =>
+    setFolds((current) => ({ ...current, ...Object.fromEntries(paths.map((path) => [path, open])) }))
   const [error, setError] = useState<string | null>(null)
   const [wrap, setWrap] = useState(savedWrap)
   // A large pull request is read one file at a time, as the Changes tab reads a large run.
@@ -546,17 +550,13 @@ export function PullRequestFiles({
   const { viewedMarks, markViewed } = useViewedFiles(`pull-request:${url}`)
   const data = given ?? files.data
   const focusKey = focus?.key
+  // Kept, so coming back to this tab does not open again a file closed since.
+  const [reached, setReached] = useKeptState<number | null>(`pull-request-focus:${url}`, null)
   useEffect(() => {
-    if (!focus || !data?.files.some((file) => file.path === focus.path)) return
+    if (!focus || focus.key === reached || !data?.files.some((file) => file.path === focus.path)) return
+    setReached(focus.key)
     setQuery('')
-    setClosed((current) => {
-      // Before any file was folded by hand, the later ones start folded (none when shown one at a time).
-      const lines = data.files.reduce((sum, file) => sum + file.additions + file.deletions, 0)
-      const oneByOne = isLargeDiff(data.files.length, lines) && !showAll
-      const next = new Set(current ?? (oneByOne ? [] : data.files.slice(OPEN_AT_FIRST).map((file) => file.path)))
-      next.delete(focus.path)
-      return next
-    })
+    setOpen([focus.path], true)
     setActivePath(focus.path)
     setVisited((current) => new Set(current).add(focus.path))
     const section = () => document.getElementById(`pull-request-file-${encodeURIComponent(focus.path)}`)
@@ -614,19 +614,14 @@ export function PullRequestFiles({
     list.findIndex((file) => file.path === activePath),
   )
   const activeFile = list[activeIndex]
-  // While searching, matching files open so the marked lines show without another click.
-  const startsClosed = (index: number) =>
-    !oneAtATime && !query.trim() && (index >= OPEN_AT_FIRST || !!foldedAtFirst?.(list[index]!))
-  const isClosed = (path: string, index: number) => (closed ? closed.has(path) : startsClosed(index))
-  const toggle = (path: string, index: number) =>
-    setClosed((current) => {
-      const next = new Set(current ?? list.filter((_, at) => startsClosed(at)).map((file) => file.path))
-      if (isClosed(path, index)) next.delete(path)
-      else next.add(path)
-      return next
-    })
+  const late = new Set(data.files.slice(OPEN_AT_FIRST).map((file) => file.path))
+  // While searching, matching files nobody closed open so the marked lines show without another click.
+  const isOpen = (file: PullRequestFile) =>
+    Object.hasOwn(folds, file.path)
+      ? folds[file.path]!
+      : oneAtATime || !!query.trim() || (!late.has(file.path) && !foldedAtFirst?.(file))
   // One button expands every file while any is closed, and collapses them all once every one is open.
-  const allOpen = list.every((file, index) => !isClosed(file.path, index))
+  const allOpen = list.every(isOpen)
   const pick = (path: string) => {
     if (oneAtATime) {
       setActivePath(path)
@@ -644,8 +639,7 @@ export function PullRequestFiles({
   // A tick folds the file away and goes on to the next one not viewed yet, opened at its own top.
   const tickViewed = (file: PullRequestFile, viewed: boolean) => {
     setViewed(file, viewed)
-    const index = list.indexOf(file)
-    if (viewed === !isClosed(file.path, index)) toggle(file.path, index)
+    setOpen([file.path], !viewed)
     if (!viewed) return
     const next = nextUnviewed(
       list.map((each) => ({ id: each.path })),
@@ -655,11 +649,7 @@ export function PullRequestFiles({
     if (next === null) return
     // Focus stays with the review, not on the file just left, so the next shortcut acts on the file now in view.
     page.current?.focus({ preventScroll: true })
-    setClosed((current) => {
-      const folded = new Set(current ?? list.filter((_, at) => startsClosed(at)).map((each) => each.path))
-      folded.delete(next)
-      return folded
-    })
+    setOpen([next], true)
     if (oneAtATime) return pick(next)
     // At once rather than gliding, since the fold has already moved everything below it.
     requestAnimationFrame(() =>
@@ -738,7 +728,12 @@ export function PullRequestFiles({
               size="icon-sm"
               aria-label={allOpen ? t('Collapse all files') : t('Expand all files')}
               title={allOpen ? t('Collapse all files') : t('Expand all files')}
-              onClick={() => setClosed(allOpen ? new Set(list.map((file) => file.path)) : new Set())}
+              onClick={() =>
+                setOpen(
+                  list.map((file) => file.path),
+                  !allOpen,
+                )
+              }
             >
               {allOpen ? <ChevronsDownUp size={15} /> : <ChevronsUpDown size={15} />}
             </Button>
@@ -759,6 +754,7 @@ export function PullRequestFiles({
           {large && (
             <div className="hidden @[760px]:block">
               <ReviewFileTree
+                treeKey={url}
                 files={list.map((file) => ({
                   id: file.path,
                   path: file.path,
@@ -791,10 +787,10 @@ export function PullRequestFiles({
                 />
               </div>
             )}
-            {list.map((file, index) => {
+            {list.map((file) => {
               const shown = !oneAtATime || file.path === activeFile?.path
               if (oneAtATime && !shown && !visited.has(file.path)) return null
-              const open = !isClosed(file.path, index)
+              const open = isOpen(file)
               const status = STATUS_LABEL[file.status]
               const fileThreads = threads.filter(
                 (thread) => thread.path === file.path && !thread.outdated && thread.line,
@@ -826,7 +822,7 @@ export function PullRequestFiles({
                         isViewed(file) && 'opacity-70',
                       )}
                       aria-expanded={open}
-                      onClick={() => toggle(file.path, index)}
+                      onClick={() => setOpen([file.path], !open)}
                     >
                       <ChevronRight size={13} className={cn('flex-none transition-transform', open && 'rotate-90')} />
                       <FileIcon path={file.path} size={14} className="flex-none" />

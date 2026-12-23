@@ -25,7 +25,7 @@ import { TurnRunning, TurnSummary } from './TurnSummary'
 import { turnThinking } from '../lib/turnThinking'
 import { useElapsed } from '../hooks/useElapsed'
 import { turnParts } from '../lib/turns'
-import { blockOpenKeys, summaryKey, eventRunKey } from '../lib/openRows'
+import { agentsKey, blockOpenKeys, eventRunKey, summaryKey } from '../lib/openRows'
 import { groupToolThinking, isLiveToolGroup, type ToolEntry } from '../lib/toolThinking'
 import { conversationBlocks } from '../lib/conversationBlocks'
 import { sameTurnProps } from '../lib/turnProps'
@@ -307,7 +307,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
           assistantActions={false}
         >
           <AgentGroup
-            memoryKey={`${ctx.sessionId}:${agentOf(item[0]!).agentId}`}
+            memoryKey={agentsKey(agentOf(item[0]!).agentId)}
             tasks={item.map(agentOf)}
             live={ctx.live}
             onOpen={ctx.onOpenAgent}

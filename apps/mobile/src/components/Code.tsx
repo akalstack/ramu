@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { memo, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import * as Clipboard from 'expo-clipboard'
 import { Check, Copy, Play } from '../icons'
@@ -7,6 +7,8 @@ import { PROSE } from '@ramu/shared/prose'
 import { TEXT_SCALE, font, radius, space, useTheme } from '../theme'
 import { grammarFor, highlightLines, type Token } from '../runtime/highlight'
 import { Button, tap } from './ui'
+import { GalleryItem } from './ImageGallery'
+import { useRememberedOpen } from './openRows'
 import { TouchRow } from './TouchRow'
 import { FileIcon } from './FileIcon'
 import { useSay } from '../i18n'
@@ -159,7 +161,11 @@ export function CodeBlock({
   const runCommand = useRunCommand()
   const command = runCommand ? runnableCommand(source, hint) : null
   const total = useMemo(() => source.split('\n').length, [source])
-  const [expanded, setExpanded] = useState(false)
+  // Named by its message and first lines, which stay as the rest is written.
+  const row = useContext(GalleryItem)
+  const [expanded, setExpanded] = useRememberedOpen(
+    row && `code:${row}:${source.split('\n', 2).join('\n').slice(0, 80)}`,
+  )
   const collapsed = total > COLLAPSE_OVER && !expanded
   // Only what is shown is highlighted; the grammar is still chosen from the whole block.
   const shown = useMemo(

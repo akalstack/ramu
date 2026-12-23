@@ -109,6 +109,7 @@ import {
 } from './workspaceModel'
 import { stableContext } from '../lib/stableContext'
 import { deletedOpenThreads, sayThreadDeleted } from '../navigation/findThread'
+import { arriveAt } from '../navigation/folds'
 import type { HostDestination } from '@ramu/shared/hostOverview'
 import { onHostChanges } from './hostChanges'
 
@@ -1201,6 +1202,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         }),
       openTask(taskId) {
         setComposing(null)
+        arriveAt(taskId)
         // An unreachable host's thread opens from what is kept here; its bindings are read once it is back.
         void refreshBindings(taskId).catch(() => {})
         const shared = workspaceOf(taskId)
