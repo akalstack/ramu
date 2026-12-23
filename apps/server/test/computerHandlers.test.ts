@@ -30,6 +30,7 @@ function setup(
   eligible = () => false,
   local = admin,
   computerUpdates?: unknown,
+  simlockUpdates?: unknown,
 ) {
   const scales: number[] = []
   const backend: ComputerBackend = {
@@ -51,6 +52,8 @@ function setup(
   const methods = registerComputerHandlers({
     computer,
     computerUpdates,
+    simlockUpdates,
+    testDevices: { status: async () => ({ installed: true }), statusChanged: () => {} },
     host: {
       send: () => {},
       canAdministerIntegrations: () => admin,
@@ -71,10 +74,26 @@ function setup(
   } as unknown as HandlerContext)
   const call = (name: string, ...args: unknown[]) =>
     methods[name]!.run(...(methods[name]!.args.parse(args) as unknown[]))
-  return { call, computer, scales }
+  return { call, computer, scales, state }
 }
 
 describe('computer handlers', () => {
+  it('shows and changes the test device update only for a device that may change settings', async () => {
+    const updates = { status: () => ({ automatic: true }), update: vi.fn(), rollBack: vi.fn(), start: vi.fn() }
+    const host = setup('local', true, undefined, undefined, true, undefined, updates)
+    expect(await host.call('testDevices.status')).toEqual({ installed: true, update: { automatic: true } })
+    host.call('testDevices.setAutoUpdate', false)
+    expect(host.state.get('test-devices:autoUpdate')).toBe(false)
+    expect(updates.start).not.toHaveBeenCalled()
+    host.call('testDevices.update')
+    host.call('testDevices.rollBack')
+    expect(updates.update).toHaveBeenCalledWith(true)
+    expect(updates.rollBack).toHaveBeenCalledOnce()
+    const other = setup('phone', false, undefined, undefined, false, undefined, updates)
+    for (const method of ['testDevices.update', 'testDevices.rollBack'])
+      expect(() => other.call(method)).toThrow(/Change settings/)
+  })
+
   it('maps input from display video at the scale the video reports', async () => {
     const host = setup('local', true)
     await host.call('computer.grant', 't1', { observe: true, input: true })

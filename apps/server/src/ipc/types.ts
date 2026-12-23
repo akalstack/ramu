@@ -36,6 +36,8 @@ export interface Services {
   computerVideo?: import('../computer/rtc').RtcViewers
   /** Keeps Ramu's own copy of Open Computer Use current. */
   computerUpdates?: import('../computer/ocuUpdates').OcuUpdates
+  /** Keeps Ramu's own Simlock and agent-device current. */
+  simlockUpdates?: import('../testDevice/simlockUpdate').SimlockUpdates
   hostBrowser?: import('../browser/hostBrowser').HostBrowser
   browser?: import('../browser/desktopBroker').DesktopBrowserBroker
   getMcpConnector?: () => import('../connectors/mcp/service').McpConnectorService

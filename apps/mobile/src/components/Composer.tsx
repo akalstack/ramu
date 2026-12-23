@@ -2019,6 +2019,9 @@ export function Composer({
                 dictation.snapshot.state.phase === 'recording' ? dictation.session.stop() : startDictation()
               }
             />
+          ) : voiceSettings.enabled && !voiceCapability ? (
+            // Nothing known yet: the button's room is held so nothing moves when it appears.
+            <View style={{ width: 32, height: 32 }} />
           ) : null}
           {/* Stop and Resume take Send's place and are tapped while a thread streams, so they share its native tap. */}
           {running && !has && !offline ? (
