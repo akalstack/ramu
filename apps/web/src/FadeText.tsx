@@ -4,6 +4,8 @@ import { useLayoutEffect, useRef } from 'react'
 const ROW = '.project-row, .task-row'
 /** Every title moves at this one speed, in pixels a second, however much of it is hidden. */
 const SPEED = 60
+/** A pointer passing over the list moves no titles. */
+const HOVER_DELAY = 350
 
 /** How long revealing `overflow` hidden pixels takes, so a short and a long title slide at the same pace. */
 export const slideDuration = (overflow: number) => (Math.max(0, overflow) / SPEED) * 1000
@@ -11,6 +13,7 @@ export const slideDuration = (overflow: number) => (Math.max(0, overflow) / SPEE
 /**
  * One line of text that fades only at an edge that has more text beyond it, like every other scroll fade (`.fade-text` in styles.css).
  * While the row it sits in is hovered or focused, the text slides to reveal the rest, then back when the pointer leaves.
+ * The fades follow what is on screen at each moment: the right one stays until the end of the text is in view.
  */
 export function FadeText({
   text,
@@ -29,43 +32,68 @@ export function FadeText({
       inner = line.current
     if (!el || !inner) return
     const row = el.closest<HTMLElement>(ROW)
-    let slide: Animation | null = null,
-      shown = 0
+    let slide: { animation: Animation; from: number; to: number } | null = null,
+      waiting: ReturnType<typeof setTimeout> | undefined,
+      // The hidden pixels passed so far when nothing moves.
+      rest = 0,
+      revealing = false
+    // The line's own width: the box's scrollWidth shrinks while the line is moved to the left.
+    const overflow = () => Math.max(0, inner.offsetWidth - el.clientWidth)
+    const shown = () => {
+      if (!slide) return rest
+      const { animation, from, to } = slide
+      const progress = Number(animation.currentTime ?? 0) / slideDuration(Math.abs(to - from))
+      return from + (to - from) * Math.min(1, progress)
+    }
     const fades = () => {
-      el.toggleAttribute('data-fade-left', shown > 1)
-      el.toggleAttribute('data-fade-right', shown + el.clientWidth < el.scrollWidth - 1)
+      const at = shown()
+      el.toggleAttribute('data-fade-left', Math.max(at, slide?.to ?? 0) > 1)
+      el.toggleAttribute('data-fade-right', overflow() - at > 1)
     }
-    const stop = () => {
-      slide?.cancel()
+    const settle = (at: number) => {
+      slide?.animation.cancel()
       slide = null
+      rest = at
+      inner.style.transform = at ? `translateX(${-at}px)` : ''
+      fades()
     }
-    const enter = () => {
-      const overflow = el.scrollWidth - el.clientWidth
-      if (overflow <= 1) return
-      stop()
-      shown = overflow
-      if (reducedMotion()) {
-        inner.style.transform = `translateX(${-overflow}px)`
-        fades()
-        return
-      }
+    // Goes on from wherever the line is now, so buttons that narrow the box mid-slide only move the end further.
+    const reveal = () => {
+      const to = overflow() > 1 ? overflow() : 0
+      if (to === (slide ? slide.to : rest)) return fades()
+      if (reducedMotion()) return settle(to)
+      const from = shown()
+      slide?.animation.cancel()
       // A transform runs on the compositor at an even pace, where stepping scrollLeft moved in whole pixels and stalled
       // whenever the app was busy, so the same title looked fast one time and slow the next.
-      slide = inner.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${-overflow}px)` }], {
-        duration: slideDuration(overflow),
-        delay: 350,
-        easing: 'linear',
-        fill: 'forwards',
-      })
-      el.setAttribute('data-fade-left', '')
-      slide.onfinish = fades
+      const animation = inner.animate(
+        [{ transform: `translateX(${-from}px)` }, { transform: `translateX(${-to}px)` }],
+        { duration: slideDuration(Math.abs(to - from)), easing: 'linear', fill: 'forwards' },
+      )
+      animation.onfinish = () => settle(to)
+      slide = { animation, from, to }
+      fades()
+    }
+    const enter = () => {
+      if (revealing || waiting !== undefined) return
+      const start = () => {
+        waiting = undefined
+        revealing = true
+        reveal()
+      }
+      if (reducedMotion()) start()
+      else waiting = setTimeout(start, HOVER_DELAY)
     }
     // Going back is immediate: only the slide forward is animated.
     const leave = () => {
-      stop()
-      shown = 0
-      inner.style.transform = ''
-      fades()
+      clearTimeout(waiting)
+      waiting = undefined
+      revealing = false
+      settle(0)
+    }
+    // Focus moving between the row and its buttons, or leaving a row still under the pointer, is not leaving the row.
+    const blur = (event: FocusEvent) => {
+      if (!row?.contains(event.relatedTarget as Node | null) && !row?.matches(':hover')) leave()
     }
     // The first measurement lands with no transition: rows remount when another host comes on screen, and a name that
     // is already truncated must show its fade at once, not fade it in again.
@@ -73,19 +101,21 @@ export function FadeText({
     fades()
     void el.offsetWidth
     el.style.transition = ''
-    const observer = new ResizeObserver(fades)
+    const observer = new ResizeObserver(() => (revealing ? reveal() : fades()))
     observer.observe(el)
     row?.addEventListener('mouseenter', enter)
     row?.addEventListener('mouseleave', leave)
     row?.addEventListener('focusin', enter)
-    row?.addEventListener('focusout', leave)
+    row?.addEventListener('focusout', blur)
     return () => {
-      stop()
+      clearTimeout(waiting)
+      slide?.animation.cancel()
+      inner.style.transform = ''
       observer.disconnect()
       row?.removeEventListener('mouseenter', enter)
       row?.removeEventListener('mouseleave', leave)
       row?.removeEventListener('focusin', enter)
-      row?.removeEventListener('focusout', leave)
+      row?.removeEventListener('focusout', blur)
     }
   }, [text])
   return (
