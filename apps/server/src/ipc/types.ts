@@ -34,6 +34,8 @@ export interface Services {
   /** Threads' own test devices: the same sessions as computers', kept apart from them. */
   testDeviceScreens?: import('../computer/service').ComputerService
   computerVideo?: import('../computer/rtc').RtcViewers
+  /** Keeps Ramu's own copy of Open Computer Use current. */
+  computerUpdates?: import('../computer/ocuUpdates').OcuUpdates
   hostBrowser?: import('../browser/hostBrowser').HostBrowser
   browser?: import('../browser/desktopBroker').DesktopBrowserBroker
   getMcpConnector?: () => import('../connectors/mcp/service').McpConnectorService

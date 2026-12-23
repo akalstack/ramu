@@ -62,6 +62,35 @@ it('uses a switch for pointer drags and an action button for a tested runtime up
   expect(html).toContain('Update to the tested version 1.1.2')
 })
 
+it('shows its own row for a copy Ramu updates by itself, with what is next or the way back', () => {
+  const render = (appUpdate: Record<string, unknown>) => {
+    state.status = {
+      ...state.status,
+      apps: { available: true },
+      appPermissions: { allGranted: true, accessibilityTrusted: true, screenCaptureGranted: true },
+      appUpdate: {
+        installedVersion: '1.1.7',
+        supportedVersion: '1.1.7',
+        updateAvailable: false,
+        managed: true,
+        automatic: true,
+        ...appUpdate,
+      },
+    }
+    return renderToStaticMarkup(createElement(ComputerSettings, { hostId: 'local' }))
+  }
+  const current = render({ previousVersion: '1.1.2' })
+  expect(current).toContain('aria-label="Auto-update Open Computer Use"')
+  expect(current).toContain('Go back to {0}</button>')
+  const next = render({ supportedVersion: '1.1.8', updateAvailable: true })
+  expect(next).toContain('Update to {0}</button>')
+  expect(next).toContain('Permissions granted')
+  expect(next).not.toContain('Update</button>')
+  expect(render({ supportedVersion: '1.1.8', updateAvailable: true, approval: 'macOS asks again' })).toContain(
+    'waits for you',
+  )
+})
+
 it.each([true, false])('offers permission setup while computer access is %s', (available) => {
   state.status = {
     ...state.status,

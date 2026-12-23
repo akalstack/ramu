@@ -1,5 +1,5 @@
 import { execFile, execFileSync, spawn } from 'node:child_process'
-import { readdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -16,6 +16,7 @@ import {
   type ComputerWindow,
 } from '@ramu/shared/computerBridge'
 import { MAX_COMPUTER_TREE_TEXT } from '@ramu/shared/computerBridge'
+import { inDesktopSession, outsideDesktopSession } from './desktopSession'
 import { ensureToolsOnPath, findExecutable } from '../providers/providerBinaries'
 
 /** The part of an MCP client this backend uses, so a fake can stand in for the native process in tests. */
@@ -94,6 +95,8 @@ interface ToolResult {
   content?: { type: string; text?: string; data?: string; mimeType?: string }[]
 }
 
+const pictureOf = (result: ToolResult) => result.content?.find((part) => part.type === 'image' && part.data)?.data
+
 const XDOTOOL_KEYS: Record<string, string> = {
   Enter: 'Return',
   Return: 'Return',
@@ -158,13 +161,29 @@ export function typingKeys(text: string): string[] | null {
   return keys
 }
 
-/** Element numbers of scroll areas in an app-state tree: lines like `4 scroll area ID: StandardResultView, …`. */
+const WEB_PAGE = /^\s*\d+ HTML content\b/
+
+/**
+ * Element numbers of scroll areas in an app-state tree: lines like `4 scroll area ID: StandardResultView, …`. The one
+ * holding a web page comes first, since a browser's own toolbar is a scroll area too.
+ */
 export function scrollAreas(tree: string): string[] {
-  return tree
-    .split('\n')
-    .map((line) => /^\s*(\d+) scroll area\b/.exec(line)?.[1])
-    .filter((index): index is string => !!index)
+  const lines = tree.split('\n')
+  const found = lines.flatMap((line, at) => {
+    const index = /^\s*(\d+) scroll area\b/.exec(line)?.[1]
+    return index ? [{ index, page: WEB_PAGE.test(lines[at + 1] ?? '') }] : []
+  })
+  return [...found.filter((area) => area.page), ...found.filter((area) => !area.page)].map((area) => area.index)
 }
+
+/**
+ * The background method refused before sending anything, so the same input may go the ordinary way: no window to address,
+ * a hidden app, a button it cannot press, or a macOS or release without it.
+ */
+const backgroundRefused = (error: unknown) =>
+  /method 'sky_\w+' (requires|is unavailable|is not supported|only supports|supports click_count)|sky_\w+ target (app is hidden|window no longer)/i.test(
+    String(error),
+  )
 
 export function parseApps(text: string): string[] {
   return text
@@ -201,16 +220,47 @@ export function pngSize(bytes: Buffer): { width: number; height: number } {
   return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) }
 }
 
-/** The release Ramu installs and has been checked against. */
+/** The release Ramu was checked against. It installs this one first, then updates it by itself (see ocuUpdates.ts). */
 export const OCU_VERSION = '1.1.7'
-/** Earlier releases Ramu installed that still work with it, so nothing stops until the person updates. */
-const USABLE_OCU_VERSIONS = ['1.1.2']
+/** The oldest release that still works with this Ramu, so nothing stops until a newer one is in place. */
+const OLDEST_OCU_VERSION = '1.1.2'
+
+const major = (version: string) => version.split('.')[0]
+/** A release this Ramu can drive: the same major version, and not too old. */
+export const supportedOcu = (version: string) =>
+  /^\d+\.\d+\.\d+$/.test(version) && major(version) === major(OCU_VERSION) && !older(version, OLDEST_OCU_VERSION)
 
 export const ocuToolsDir = () => process.env.RAMU_TOOLS_DIR ?? join(homedir(), '.ramu/tools')
-const managedDir = (version: string) => join(ocuToolsDir(), `ocu-${version}`)
-const managedOcu = (version: string) => {
-  const path = findExecutable(join(managedDir(version), 'node_modules/.bin/ocu'))
+export const managedDir = (version: string) => join(ocuToolsDir(), `ocu-${version}`)
+const OCU_BIN = 'node_modules/.bin/ocu'
+/** The copy of `version` Ramu installed, when it is there and starts. */
+export const managedOcu = (version: string) => {
+  const path = findExecutable(join(managedDir(version), OCU_BIN))
   return path && versionOf(path) === version ? path : null
+}
+
+/** Which installed release Ramu runs, and the one it replaced. Kept beside them, so it always matches what is there. */
+export interface ActiveOcu {
+  version: string
+  previous?: string
+}
+const activeFile = () => join(ocuToolsDir(), 'ocu-active.json')
+
+export function activeOcu(): ActiveOcu | null {
+  try {
+    const { version, previous } = JSON.parse(readFileSync(activeFile(), 'utf8')) as Record<string, unknown>
+    if (typeof version !== 'string' || !supportedOcu(version)) return null
+    return { version, ...(typeof previous === 'string' && supportedOcu(previous) ? { previous } : {}) }
+  } catch {
+    return null
+  }
+}
+
+export function setActiveOcu(active: ActiveOcu): void {
+  mkdirSync(ocuToolsDir(), { recursive: true })
+  const temporary = `${activeFile()}.${process.pid}`
+  writeFileSync(temporary, JSON.stringify(active))
+  renameSync(temporary, activeFile())
 }
 
 type Exec = (file: string, args: string[]) => Promise<string>
@@ -221,18 +271,22 @@ const execute: Exec = (file, args) =>
     ),
   )
 
-/** Installs the pinned release under Ramu's own tools folder, never globally and never as an unpinned latest. */
-export async function installOcu(exec: Exec = execute, npm?: string | null): Promise<string> {
+/** Installs one exact release under Ramu's own tools folder, beside any other and never globally. */
+export async function installOcu(
+  release: string = OCU_VERSION,
+  exec: Exec = execute,
+  npm?: string | null,
+): Promise<string> {
   if (process.platform !== 'darwin') throw new Error('App-scoped computer use currently supports macOS.')
   // npm is looked for once the person's tools are on PATH, so one only their shell knows of is found too.
   await ensureToolsOnPath()
   if (npm === undefined) npm = findExecutable('npm')
   if (!npm) throw new Error('Install Node.js (npm) first, then try again.')
-  const dir = managedDir(OCU_VERSION)
-  await exec(npm, ['install', '--prefix', dir, '--no-audit', '--no-fund', `open-computer-use@${OCU_VERSION}`])
-  const installed = join(dir, 'node_modules/.bin/ocu')
+  const dir = managedDir(release)
+  await exec(npm, ['install', '--prefix', dir, '--no-audit', '--no-fund', `open-computer-use@${release}`])
+  const installed = join(dir, OCU_BIN)
   const version = (await exec(installed, ['--version'])).trim()
-  if (version !== OCU_VERSION) throw new Error(`Installed Open Computer Use ${version}, expected ${OCU_VERSION}.`)
+  if (version !== release) throw new Error(`Installed Open Computer Use ${version}, expected ${release}.`)
   versions.clear()
   return version
 }
@@ -252,8 +306,8 @@ function versionOf(path: string): string | null {
 }
 
 /**
- * Ramu's own pinned install first; any other copy only when it is exactly the release Ramu was checked against. Failing
- * those, the usable release Ramu installed before.
+ * The release Ramu put in place, then its own copy of the checked one; any other copy only when it is exactly that
+ * release. Failing those, the newest usable release Ramu installed before.
  */
 export function ocuExecutable(): string | null {
   const configured = process.env.RAMU_OCU_PATH
@@ -261,29 +315,40 @@ export function ocuExecutable(): string | null {
     const path = findExecutable(configured)
     return path && versionOf(path) === OCU_VERSION ? path : null
   }
-  const pinned = managedOcu(OCU_VERSION)
-  if (pinned) return pinned
+  const active = activeOcu()
+  const own = (active && managedOcu(active.version)) ?? managedOcu(OCU_VERSION)
+  if (own) return own
   const others = [
     findExecutable('ocu'),
     findExecutable('open-computer-use'),
     findExecutable('/opt/homebrew/bin/ocu'),
     findExecutable('/usr/local/bin/ocu'),
   ]
-  return (
-    others.find((path): path is string => !!path && versionOf(path) === OCU_VERSION) ??
-    USABLE_OCU_VERSIONS.map(managedOcu).find((path) => !!path) ??
-    null
-  )
+  const same = others.find((path): path is string => !!path && versionOf(path) === OCU_VERSION)
+  if (same) return same
+  for (const version of managedVersions()) {
+    const path = supportedOcu(version) ? managedOcu(version) : null
+    if (path) return path
+  }
+  return null
 }
 
-/** The folders Ramu may have installed a release into, the pinned one first and then the newest. */
-function managedRoots(): string[] {
+/** Every release Ramu has a folder for, newest first. */
+export function managedVersions(): string[] {
   let names: string[] = []
   try {
-    names = readdirSync(ocuToolsDir()).filter((name) => /^ocu-\d+\.\d+\.\d+$/.test(name))
+    names = readdirSync(ocuToolsDir())
   } catch {}
-  names.sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
-  return [...new Set([managedDir(OCU_VERSION), ...names.map((name) => join(ocuToolsDir(), name)), ocuToolsDir()])]
+  return names
+    .flatMap((name) => /^ocu-(\d+\.\d+\.\d+)$/.exec(name)?.[1] ?? [])
+    .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
+}
+
+/** The folders Ramu may have installed a release into: the one it runs, the checked one, then the newest. */
+function managedRoots(): string[] {
+  const active = activeOcu()
+  const first = active ? [managedDir(active.version)] : []
+  return [...new Set([...first, managedDir(OCU_VERSION), ...managedVersions().map(managedDir), ocuToolsDir()])]
 }
 
 /** Reports the actual managed installation, including an old release that cannot run with this Ramu. */
@@ -306,7 +371,7 @@ export function ocuUpdateStatus(): {
   return {
     installedVersion,
     supportedVersion: OCU_VERSION,
-    updateAvailable: !!installedVersion && installedVersion !== OCU_VERSION && !process.env.RAMU_OCU_PATH,
+    updateAvailable: !!installedVersion && older(installedVersion, OCU_VERSION) && !process.env.RAMU_OCU_PATH,
     managed: !process.env.RAMU_OCU_PATH,
   }
 }
@@ -360,10 +425,11 @@ export async function setupOcu(
   await start(executable, ['doctor'])
 }
 
+export const LOCKED_USE_STATUS = ['locked-use', 'status', '--json']
 /** Open Computer Use's own Locked Use status, which changes nothing. */
 const lockedUseStatus = (executable: string) =>
   new Promise<{ enabled?: unknown; installedPluginVersion?: unknown }>((resolve) =>
-    execFile(executable, ['locked-use', 'status', '--json'], { timeout: 20_000 }, (error, stdout) => {
+    execFile(executable, LOCKED_USE_STATUS, { timeout: 20_000 }, (error, stdout) => {
       try {
         resolve(error ? {} : (JSON.parse(stdout) as object))
       } catch {
@@ -381,6 +447,43 @@ const lockedUseProblem = async (executable: string) => {
 const UNLOCK_CHECK_MS = 5000
 const ALIVE_TIMEOUT_MS = 10_000
 
+/** Starts Open Computer Use's MCP server, in the person's desktop session when this service runs outside it. */
+export async function connectOcu(
+  command: string,
+  globalPointer = false,
+  extraEnv: Record<string, string> = {},
+): Promise<Client & OcuClient> {
+  const launch = {
+    command,
+    args: ['mcp'],
+    env: {
+      ...(process.env as Record<string, string>),
+      // Window moves and text selection need the real pointer. Open Computer Use only does that when told to.
+      ...(globalPointer ? { OPEN_COMPUTER_USE_ALLOW_GLOBAL_POINTER_FALLBACKS: '1' } : {}),
+      ...extraEnv,
+    },
+  }
+  const outside = process.platform === 'darwin' && (await outsideDesktopSession())
+  const client = new Client({ name: 'ramu-computer', version: '0.1.0' }, { capabilities: {} })
+  await client.connect(
+    new StdioClientTransport({ ...(outside ? await inDesktopSession(launch) : launch), stderr: 'ignore' }),
+    { timeout: 30_000 },
+  )
+  return Object.assign(client, {
+    alive: () =>
+      client.ping({ timeout: ALIVE_TIMEOUT_MS }).then(
+        () => true,
+        () => false,
+      ),
+    noticeUnlock: async () => {
+      const reply = await client.request({ method: 'ocu/locked-use/ready', params: {} }, ResultSchema, {
+        timeout: 30_000,
+      })
+      return reply.passed === true
+    },
+  }) as unknown as Client & OcuClient
+}
+
 /**
  * Open Computer Use (MIT): acts on one named app through the Accessibility tree and posts input to that app, so the
  * person's own cursor and focus stay theirs. Coordinates are pixels of the app screenshot that capture returns.
@@ -389,38 +492,7 @@ export class OcuBackend implements ComputerBackend {
   private client: Promise<OcuClient> | null = null
   constructor(
     private readonly executable: () => string | null = ocuExecutable,
-    private readonly connect: (executable: string, globalPointer: boolean) => Promise<OcuClient> = async (
-      command,
-      globalPointer,
-    ) => {
-      const client = new Client({ name: 'ramu-computer', version: '0.1.0' }, { capabilities: {} })
-      await client.connect(
-        new StdioClientTransport({
-          command,
-          args: ['mcp'],
-          stderr: 'ignore',
-          // Window moves and text selection need the real pointer. Open Computer Use only does that when told to.
-          env: {
-            ...(process.env as Record<string, string>),
-            ...(globalPointer ? { OPEN_COMPUTER_USE_ALLOW_GLOBAL_POINTER_FALLBACKS: '1' } : {}),
-          },
-        }),
-        { timeout: 30_000 },
-      )
-      return Object.assign(client as unknown as OcuClient, {
-        alive: () =>
-          client.ping({ timeout: ALIVE_TIMEOUT_MS }).then(
-            () => true,
-            () => false,
-          ),
-        noticeUnlock: async () => {
-          const reply = await client.request({ method: 'ocu/locked-use/ready', params: {} }, ResultSchema, {
-            timeout: 30_000,
-          })
-          return reply.passed === true
-        },
-      })
-    },
+    private readonly connect: (executable: string, globalPointer: boolean) => Promise<OcuClient> = connectOcu,
     /** Whether drags may use the person's real pointer (off by default). Read each time, so a change applies at once. */
     private readonly globalPointer: () => boolean = () => false,
     /** Whether Locked Use is on, so a helper is kept running to see the next unlock. */
@@ -562,20 +634,54 @@ export class OcuBackend implements ComputerBackend {
   }
 
   /**
-   * An action on the window the agent chose. Open Computer Use refuses, before sending anything, input it cannot be sure
-   * reaches that window, and names the method that addresses the window itself; that one is used then.
+   * A click in the app's observed window. A web page (a browser, an Electron app) can ignore an ordinary click without
+   * any error while another app is in front, so it gets the method that addresses the window itself. So does any window
+   * the agent chose, once Open Computer Use refuses, before sending anything, a click it cannot be sure reaches it.
    */
-  private async callInWindow(
-    target: ComputerTarget,
-    name: 'click' | 'type_text' | 'press_key',
-    args: Record<string, unknown>,
-  ): Promise<ToolResult> {
+  private async click(target: ComputerTarget, args: Record<string, unknown>): Promise<ToolResult> {
+    if (this.views.get(target.name)?.web) {
+      try {
+        return await this.call('click', { ...args, click_method: 'sky_click' })
+      } catch (error) {
+        if (!backgroundRefused(error)) throw error
+      }
+    }
     try {
-      return await this.call(name, args)
+      return await this.call('click', args)
     } catch (error) {
-      const method = target.window === undefined ? null : /use (click|key)_method '(sky_\w+)'/i.exec(String(error))
+      const method = target.window === undefined ? null : /use click_method '(sky_\w+)'/i.exec(String(error))
       if (!method) throw error
-      return this.call(name, { ...args, [`${method[1]!.toLowerCase()}_method`]: method[2] })
+      return this.call('click', { ...args, click_method: method[1] })
+    }
+  }
+
+  /**
+   * Keys for the observed window itself. Chromium and Electron ignore ordinary keys, without any error, while another
+   * app is in front, and an app's shortcuts do nothing there either.
+   */
+  private async keys(name: 'type_text' | 'press_key', args: Record<string, unknown>): Promise<ToolResult> {
+    try {
+      return await this.call(name, { ...args, key_method: 'sky_key' })
+    } catch (error) {
+      if (!backgroundRefused(error)) throw error
+      return this.call(name, args)
+    }
+  }
+
+  private async type(target: ComputerTarget, text: string): Promise<ToolResult> {
+    const args = { app: target.name, text }
+    if (this.views.get(target.name)?.web) return this.keys('type_text', args)
+    try {
+      return await this.call('type_text', args)
+    } catch (error) {
+      if (/key_method 'sky_key'/i.test(String(error))) return this.keys('type_text', args)
+      // No focused text field: press the keys instead when every character has one.
+      const keys = /focused editable|text entry/i.test(String(error)) ? typingKeys(text) : null
+      if (!keys) throw error
+      let last: ToolResult | undefined
+      for (const key of keys) last = await this.keys('press_key', { app: target.name, key })
+      if (!last) throw error
+      return last
     }
   }
 
@@ -584,7 +690,7 @@ export class OcuBackend implements ComputerBackend {
     return parseApps(result.content?.find((part) => part.type === 'text')?.text ?? '')
   }
 
-  private trees = new Map<string, string[]>()
+  private views = new Map<string, { areas: string[]; web: boolean; picture?: string }>()
 
   /** The window Open Computer Use reads and acts on for each app; it is shared by every thread using that app. */
   private selected = new Map<string, number | undefined>()
@@ -642,7 +748,11 @@ export class OcuBackend implements ComputerBackend {
   private snapshot(target: ComputerTarget, result: ToolResult): ComputerCapture | undefined {
     const tree = result.content?.find((part) => part.type === 'text')?.text ?? ''
     const areas = scrollAreas(tree)
-    if (areas.length || !this.trees.has(target.name)) this.trees.set(target.name, areas)
+    const before = this.views.get(target.name)
+    this.views.set(target.name, {
+      ...(areas.length || !before ? { areas, web: tree.split('\n').some((line) => WEB_PAGE.test(line)) } : before),
+      picture: pictureOf(result),
+    })
     const image = result.content?.find((part) => part.type === 'image' && part.data)
     if (!image?.data) return undefined
     const { width, height } = pngSize(Buffer.from(image.data, 'base64'))
@@ -669,7 +779,7 @@ export class OcuBackend implements ComputerBackend {
       case 'click':
         if (action.x === undefined || action.y === undefined)
           throw new ComputerNotRun('Click coordinates are required for an app target.')
-        return this.callInWindow(target, 'click', {
+        return this.click(target, {
           app,
           x: action.x,
           y: action.y,
@@ -677,18 +787,9 @@ export class OcuBackend implements ComputerBackend {
           ...(action.clickCount ? { click_count: action.clickCount } : {}),
         })
       case 'type':
-        try {
-          return await this.callInWindow(target, 'type_text', { app, text: action.text })
-        } catch (error) {
-          // No focused text field: press the keys instead when every character has one.
-          const keys = /focused editable|text entry/i.test(String(error)) ? typingKeys(action.text) : null
-          if (!keys) throw error
-          let last: ToolResult | undefined
-          for (const key of keys) last = await this.callInWindow(target, 'press_key', { app, key })
-          return last
-        }
+        return this.type(target, action.text)
       case 'key':
-        return this.callInWindow(target, 'press_key', { app, key: ocuKey(action.key, action.modifiers) })
+        return this.keys('press_key', { app, key: ocuKey(action.key, action.modifiers) })
       // Open Computer Use posts into the app without moving the person's pointer, so there is nothing to follow.
       case 'move':
         return undefined
@@ -706,13 +807,16 @@ export class OcuBackend implements ComputerBackend {
         })
       case 'scroll': {
         // Scroll the app's own scroll area, in either direction, when the last observation showed one.
-        const area = this.trees.get(app)?.[0]
+        const { areas, picture } = this.views.get(app) ?? {}
+        const area = areas?.[0]
         const vertical = Math.abs(action.dy) >= Math.abs(action.dx)
         const amount = Math.max(0.25, Math.min(10, Math.abs(vertical ? action.dy : action.dx) / 600))
         const direction = vertical ? (action.dy > 0 ? 'down' : 'up') : action.dx > 0 ? 'right' : 'left'
         if (area) {
           try {
-            return await this.call('scroll', { app, element_index: area, direction, pages: amount })
+            const result = await this.call('scroll', { app, element_index: area, direction, pages: amount })
+            // A web page behind another app can ignore the wheel without any error. Its page keys still work there.
+            if (!vertical || !this.views.get(app)?.web || !picture || pictureOf(result) !== picture) return result
           } catch (error) {
             if (!vertical) throw error
           }
@@ -721,7 +825,7 @@ export class OcuBackend implements ComputerBackend {
         const times = Math.max(1, Math.min(10, Math.round(Math.abs(action.dy) / 300)))
         let last: ToolResult | undefined
         for (let i = 0; i < times; i++)
-          last = await this.callInWindow(target, 'press_key', {
+          last = await this.keys('press_key', {
             app,
             key: action.dy > 0 ? 'Page_Down' : 'Page_Up',
           })

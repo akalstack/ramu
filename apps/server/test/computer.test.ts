@@ -652,21 +652,97 @@ describe('open computer use frames', () => {
   })
 })
 
+describe('a web page behind another app', () => {
+  const app = { id: 'app:Chrome', kind: 'app' as const, name: 'Chrome' }
+  const png = Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), Buffer.alloc(16, 1)])
+  const page = '4 toolbar\n\t5 scroll area\n\t\t6 toolbar\n21 scroll area\n\t22 HTML content Report, URL: http://x'
+  const setup = async (options: { tree?: string; moves?: boolean; refuses?: string } = {}) => {
+    const { OcuBackend } = await import('../src/computer/ocu')
+    const calls: { name: string; arguments: Record<string, unknown> }[] = []
+    let picture = 1
+    const backend = new OcuBackend(
+      () => '/bin/ocu',
+      async () => ({
+        callTool: async (request: { name: string; arguments: Record<string, unknown> }) => {
+          const { name, arguments: args } = request
+          if (name === 'list_windows') return { content: [{ type: 'text', text: '{"windows":[]}' }] }
+          if (name !== 'get_app_state') calls.push(request)
+          if (options.refuses && (args.key_method || args.click_method))
+            return { isError: true, content: [{ type: 'text', text: options.refuses }] }
+          if (name !== 'scroll' || options.moves) png[23] = ++picture
+          return {
+            content: [
+              { type: 'text', text: options.tree ?? page },
+              { type: 'image', data: png.toString('base64') },
+            ],
+          }
+        },
+        close: async () => {},
+      }),
+    )
+    await backend.capture(app)
+    return { backend, calls }
+  }
+
+  it('addresses clicks, text and keys to the window, since the page ignores ordinary ones there', async () => {
+    const { backend, calls } = await setup()
+    await backend.perform(app, { kind: 'click', x: 1, y: 1 })
+    await backend.perform(app, { kind: 'type', text: 'hi' })
+    await backend.perform(app, { kind: 'key', key: 's', modifiers: ['Meta'] })
+    expect(calls.map((call) => call.arguments.click_method ?? call.arguments.key_method)).toEqual([
+      'sky_click',
+      'sky_key',
+      'sky_key',
+    ])
+  })
+
+  it('sends the same input the ordinary way when that is refused before anything was sent', async () => {
+    const { backend, calls } = await setup({ refuses: "click_method 'sky_click' only supports mouse_button 'left'" })
+    await backend.perform(app, { kind: 'click', x: 1, y: 1, button: 'right' })
+    expect(calls).toHaveLength(2)
+    expect(calls[1]!.arguments).not.toHaveProperty('click_method')
+    const failed = await setup({ refuses: "sky_key could not press the menu item for 'super+s' (AXError -25204)" })
+    await expect(failed.backend.perform(app, { kind: 'key', key: 's', modifiers: ['Meta'] })).rejects.toThrow(/menu/)
+    expect(failed.calls).toHaveLength(1)
+  })
+
+  it('scrolls the page rather than the toolbar, and uses its page keys when the wheel changed nothing', async () => {
+    const still = await setup()
+    await still.backend.perform(app, { kind: 'scroll', x: 1, y: 1, dx: 0, dy: 600 })
+    expect(still.calls[0]).toMatchObject({ name: 'scroll', arguments: { element_index: '21' } })
+    expect(still.calls.slice(1).map((call) => call.arguments.key)).toEqual(['Page_Down', 'Page_Down'])
+    const moving = await setup({ moves: true })
+    await moving.backend.perform(app, { kind: 'scroll', x: 1, y: 1, dx: 0, dy: 600 })
+    expect(moving.calls).toHaveLength(1)
+  })
+
+  it('leaves a native app’s clicks and text to accessibility, which needs no focus', async () => {
+    const { backend, calls } = await setup({ tree: '1 scroll area\n\t2 text entry area' })
+    await backend.perform(app, { kind: 'click', x: 1, y: 1 })
+    await backend.perform(app, { kind: 'type', text: 'hi' })
+    expect(calls.some((call) => call.arguments.click_method || call.arguments.key_method)).toBe(false)
+  })
+})
+
 describe('open computer use install', () => {
   it.runIf(process.platform === 'darwin')(
     'installs the pinned release into Ramu’s tools folder and verifies its version',
     async () => {
       const { installOcu, OCU_VERSION } = await import('../src/computer/ocu')
       const calls: string[][] = []
-      const version = await installOcu(async (file, args) => {
-        calls.push([file, ...args])
-        return args[0] === '--version' ? `${OCU_VERSION}\n` : ''
-      }, '/usr/bin/npm')
+      const version = await installOcu(
+        OCU_VERSION,
+        async (file, args) => {
+          calls.push([file, ...args])
+          return args[0] === '--version' ? `${OCU_VERSION}\n` : ''
+        },
+        '/usr/bin/npm',
+      )
       expect(version).toBe(OCU_VERSION)
       expect(calls[0]).toEqual(expect.arrayContaining(['install', '--prefix', `open-computer-use@${OCU_VERSION}`]))
       expect(calls[0]).not.toContain('-g')
-      await expect(installOcu(async () => '9.9.9\n', '/usr/bin/npm')).rejects.toThrow(/expected/)
-      await expect(installOcu(async () => '', null)).rejects.toThrow(/npm/)
+      await expect(installOcu(OCU_VERSION, async () => '9.9.9\n', '/usr/bin/npm')).rejects.toThrow(/expected/)
+      await expect(installOcu(OCU_VERSION, async () => '', null)).rejects.toThrow(/npm/)
     },
   )
 })

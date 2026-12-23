@@ -12,7 +12,7 @@ import { Switch } from '@/components/ui/switch'
 import { Button } from '@/components/desktop-button'
 import { invokeOn } from '../ipc'
 import { t, useLanguage } from '../i18n'
-import { appControlHelp, runtimeHelp } from '@ramu/shared/computerStatus'
+import { appControlHelp, appUpdateHelp, nextAppRelease, runtimeHelp } from '@ramu/shared/computerStatus'
 import { errorText } from '../lib/errors'
 
 type Status = ReturnType<RamuMethods['computer.status']>
@@ -64,17 +64,19 @@ export function ComputerSettings({ hostId, readOnly = false }: { hostId: string;
       await refresh()
     },
   )
+  // A host that does not update it by itself offers the update in App control instead.
+  const oldUpdate = !!status?.appUpdate?.updateAvailable && status.appUpdate.automatic === undefined
   const install = async () => {
     if (!canWrite()) return
     setBusy(true)
     setError('')
     try {
       setSetupStarted(false)
-      if (status?.apps?.available && status.appPermissions === null && !status.appUpdate?.updateAvailable) {
+      if (status?.apps?.available && status.appPermissions === null && !oldUpdate) {
         await refresh()
         return
       }
-      if (status?.apps?.available && !status.appUpdate?.updateAvailable) await invokeOn(hostId, 'computer.openSetup')
+      if (status?.apps?.available && !oldUpdate) await invokeOn(hostId, 'computer.openSetup')
       else await invokeOn(hostId, 'computer.installApps')
       setSetupStarted(true)
       await refresh()
@@ -105,16 +107,12 @@ export function ComputerSettings({ hostId, readOnly = false }: { hostId: string;
           {!(!status.apps.available && status.apps.reason === 'unsupported') && (
             <Button
               size="sm"
-              disabled={
-                busy ||
-                hostId !== ownHostId() ||
-                (!!status.appPermissions?.allGranted && !status.appUpdate?.updateAvailable)
-              }
+              disabled={busy || hostId !== ownHostId() || (!!status.appPermissions?.allGranted && !oldUpdate)}
               onClick={() => void install()}
             >
               {busy ? (
                 t('Setting up…')
-              ) : status.appUpdate?.updateAvailable ? (
+              ) : oldUpdate ? (
                 t('Update')
               ) : status.appPermissions?.allGranted ? (
                 <>
@@ -138,6 +136,9 @@ export function ComputerSettings({ hostId, readOnly = false }: { hostId: string;
             'Permission setup started on this Mac. Follow Open Computer Use’s prompts to allow Accessibility and Screen Recording, then return here.',
           )}
         </p>
+      )}
+      {status?.appUpdate?.automatic !== undefined && (
+        <AppUpdateRow hostId={hostId} update={status.appUpdate} canWrite={canWrite} refresh={refresh} />
       )}
       {status?.apps?.available && (
         <SettingsRow>
@@ -165,6 +166,86 @@ export function ComputerSettings({ hostId, readOnly = false }: { hostId: string;
           )}
         </p>
       )}
+      {error && (
+        <p role="alert" className="m-[0_0_12px] text-caption text-destructive">
+          {error}
+        </p>
+      )}
+    </>
+  )
+}
+
+/** Ramu's own copy of Open Computer Use: what runs, what is next, and whether it moves there by itself. */
+function AppUpdateRow({
+  hostId,
+  update,
+  canWrite,
+  refresh,
+}: {
+  hostId: string
+  update: NonNullable<Status['appUpdate']>
+  canWrite: () => boolean
+  refresh: () => Promise<void>
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [automatic, stageAutomatic] = useStagedValue('computer.appAutoUpdate', !!update.automatic, async (checked) => {
+    if (!canWrite()) return
+    await invokeOn(hostId, 'computer.setAppAutoUpdate', checked)
+    await refresh()
+  })
+  const act = async (method: 'computer.installApps' | 'computer.rollBackApps') => {
+    if (!canWrite()) return
+    setBusy(true)
+    setError('')
+    try {
+      await invokeOn(hostId, method)
+    } catch (reason) {
+      setError(t(errorText(reason)))
+    } finally {
+      await refresh().catch(() => {})
+      setBusy(false)
+    }
+  }
+  const help = appUpdateHelp(update)
+  const next = nextAppRelease(update)
+  const working = busy || update.phase === 'installing'
+  return (
+    <>
+      <SettingsRow>
+        <SettingsLabel
+          title={t('Auto-update Open Computer Use')}
+          help={t(help.text, Object.fromEntries(help.values.map((value, at) => [at, t(value)])))}
+        />
+        <span className="flex flex-none items-center gap-2.5">
+          {next ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={working || (!!update.approval && hostId !== ownHostId())}
+              onClick={() => void act('computer.installApps')}
+            >
+              {working ? t('Updating…') : t('Update to {0}', { 0: next })}
+            </Button>
+          ) : (
+            update.previousVersion && (
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={working}
+                onClick={() => void act('computer.rollBackApps')}
+              >
+                {t('Go back to {0}', { 0: update.previousVersion })}
+              </Button>
+            )
+          )}
+          <Switch
+            aria-label={t('Auto-update Open Computer Use')}
+            checked={automatic}
+            onCheckedChange={stageAutomatic}
+          />
+        </span>
+      </SettingsRow>
       {error && (
         <p role="alert" className="m-[0_0_12px] text-caption text-destructive">
           {error}
