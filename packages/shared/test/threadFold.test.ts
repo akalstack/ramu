@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { Task } from '../src/types/workspace'
 import { chatsShown, chatThreadList, chatThreadsUnder, foldText, pickedThreadList } from '../src/chat/threadFold'
+import { startedGroup } from '../src/chat/startedThreads'
+import { threadLifecycle } from '../src/chat/threadLifecycle'
+import { threadStatus } from '../src/chat/threadStatus'
+import { workGroup } from '../src/workGroups'
 
 const task = (id: string, extra: Partial<Task> = {}): Task => ({
   id,
@@ -479,5 +483,32 @@ describe('chatsShown', () => {
     groups.push([chat('busy', { status: 'running' })])
     expect(heads(chatsShown(rowsOf(...groups), { ...state, sort: 'manual' }).rows).at(-1)).toBe('busy')
     expect(chatsShown(rowsOf(...groups), { ...state, filtering: true }).fold).toBeNull()
+  })
+})
+
+describe('a thread marked done reads as done everywhere', () => {
+  const marked = (extra: Partial<Task>) => task('t', { doneAt: 5, ...extra })
+  const goal = { status: 'paused' as const, objective: 'x' }
+
+  it.each<[string, Partial<Task>]>([
+    ['waiting for room', { hold: { kind: 'room', host: 'mac', position: 2 } }],
+    ['set to start after another thread', { waitsOn: { threadId: 'other', title: 'Other' } }],
+    ['waiting out a limit', { waitingUntil: 99 }],
+    ['stopped before it started', { executionState: 'stopped' }],
+    ['never started', { executionState: undefined }],
+    ['failed', { status: 'failed' }],
+  ])('%s', (_name, extra) => {
+    const own = marked(extra)
+    expect(threadStatus(own, false, goal)).toBeNull()
+    expect(threadLifecycle(own, goal).waiting).toBeUndefined()
+    expect(workGroup(own, goal)).toBe('idle')
+    expect(startedGroup(own, goal)).toBe('done')
+  })
+
+  it('still shows work going on and a question for the person', () => {
+    expect(threadStatus(marked({ status: 'running' }), false)?.kind).toBe('working')
+    expect(
+      threadStatus(marked({ inputSummary: { count: 1, approvals: 0 } as Task['inputSummary'] }), false)?.kind,
+    ).toBe('input')
   })
 })

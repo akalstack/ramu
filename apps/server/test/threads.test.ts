@@ -4659,6 +4659,99 @@ describe('orchestrating threads', () => {
     ).toMatchObject({ sent: true, queued: true })
   })
 
+  // Two threads, the second set to start after the first, which never ran: it waits for room.
+  const waitingPair = async () => {
+    checkoutDefault = 'worktree'
+    const admission = new AdmissionQueue({
+      pressure: () => ({ memory: true, cpu: false }),
+      running: () => 0,
+      limit: () => 4,
+    })
+    service.admission = admission
+    await callerIn(api)
+    sessions.get('caller')!.state = 'idle'
+    const start = async (input: Record<string, unknown>) =>
+      (await tools('caller').call('thread_start', { threads: [input] })).started[0].threadId as string
+    const first = await start({ prompt: 'Rename the field' })
+    const second = await start({ prompt: 'Use the renamed field', title: 'Use it', after: first })
+    return { admission, first, second }
+  }
+  const markDone = (id: string) => {
+    ws.setDone(id, true)
+    service.admission?.leave(id)
+  }
+  const reopen = (id: string) => {
+    ws.setDone(id, false)
+    service.rejoin(id)
+  }
+
+  it('holds a thread set to start after one marked done unfinished, and tells the thread that asked', async () => {
+    const { first, second } = await waitingPair()
+    markDone(first)
+    await service.tick()
+    await service.tick()
+    expect(sessions.has('started-1')).toBe(false)
+    expect(service.parked(second)?.waiting).toEqual({
+      kind: 'stopped',
+      after: { taskId: first, title: expect.any(String) },
+    })
+    expect(service.waitsOn(second)).toBeNull()
+    expect(delivered).toEqual([{ id: 'caller', text: expect.stringContaining('"Use it" (threadId') }])
+
+    reopen(first)
+    await service.tick()
+    expect(service.parked(second)?.waiting).toMatchObject({ kind: 'thread', taskId: first })
+    expect(service.parked(first)?.waiting).toMatchObject({ kind: 'room' })
+  })
+
+  it('takes a waiting thread marked done out of the line for good, keeping its brief for reopening', async () => {
+    const { admission, first, second } = await waitingPair()
+    markDone(second)
+    markDone(first)
+    await service.tick()
+    // As after a restart, which puts every waiting start back in line.
+    service.resumeWaitingStarts()
+    await service.tick()
+    expect(sessions.has('started-1')).toBe(false)
+    expect(admission.startNow(second)).toBe(false)
+    expect(service.waitsOn(second)).toBeNull()
+    expect(delivered).toEqual([])
+
+    reopen(first)
+    reopen(second)
+    expect(service.parked(second)).toMatchObject({
+      prompt: expect.stringContaining('Use the renamed field'),
+      waiting: { kind: 'thread' },
+    })
+    expect(service.parked(first)?.waiting).toMatchObject({ kind: 'room' })
+  })
+
+  it('starts a thread a person writes to after marking it done with the brief it waited with', async () => {
+    const { first } = await waitingPair()
+    markDone(first)
+    await service.startParked(first, 'Go on')
+    expect(ws.getTask(first).doneAt).toBeFalsy()
+    expect((events.get('started-1')![0] as { text: string }).text).toMatch(/^Rename the field/)
+  })
+
+  it('keeps a message held for after a thread marked done unfinished, and tells its sender', async () => {
+    const { first } = await waitingPair()
+    service.admission = undefined
+    const other = (await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the docs' }] })).started[0]
+      .threadId as string
+    await tools('caller').call('thread_message', { threadId: other, text: 'Now the field.', after: first })
+    const before = submitted.length
+    markDone(first)
+    await service.tick()
+    await service.tick()
+    expect(submitted.slice(before).filter((entry) => entry.text.includes('Now the field.'))).toEqual([])
+    expect(delivered.filter((entry) => entry.text.includes('was not sent'))).toHaveLength(1)
+    expect(service.waitsOn(other)).toBeNull()
+
+    reopen(first)
+    expect(service.waitsOn(other)).toMatchObject({ threadId: first })
+  })
+
   it('starts a waiting thread once the thread it starts after is deleted', async () => {
     checkoutDefault = 'worktree'
     await callerIn(api)

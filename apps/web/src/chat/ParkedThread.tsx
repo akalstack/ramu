@@ -288,6 +288,7 @@ function SendsWhenStarted({
   const after = waiting.kind === 'thread' ? waiting : null
   const stopped = waiting.kind === 'stopped'
   const failure = waiting.kind === 'stopped' ? waiting.reason : undefined
+  const unfinished = waiting.kind === 'stopped' ? waiting.after : undefined
   const openable = !!after && ws.tasks.some((entry) => entry.id === after.taskId)
   return (
     <MessageStatus
@@ -356,6 +357,8 @@ function SendsWhenStarted({
             after.title
           )}
         </>
+      ) : unfinished ? (
+        t('“{0}” was marked done before it finished', { '0': unfinished.title })
       ) : failure ? (
         t('Could not start: {0}', { '0': failure })
       ) : stopped ? (

@@ -350,11 +350,20 @@ export function threadOps({
   const setDone = (taskId: string, done: boolean, stopTurn = false, byAgent = false) => {
     const task = workspace.setDone(taskId, done)
     // A parked thread leaves the line at once, so those behind it move up; Undo puts it back in its place.
+    const waitedKey = `done-waited:${taskId}`
     if (!done) {
       threads?.rejoin(taskId)
       agents.reopenThread(taskId)
+      // Its next turn waited in line when it was marked done, so its held messages go back to waiting.
+      const waited = workspace.getAppState<string | null>(waitedKey, null)
+      if (waited) {
+        workspace.setAppState(waitedKey, null)
+        if (agents.list(taskId).some((session) => session.id === waited)) agents.resumeQueue(waited)
+      }
     }
     if (done) {
+      const main = agents.list(taskId).find((session) => !session.parentId)
+      if (main && admission?.waiting(taskId) && !agents.queuePaused(main.id)) workspace.setAppState(waitedKey, main.id)
       admission?.leave(taskId)
       notices?.settleTask(taskId)
       // Holds the queue first, so the turn that stops is not followed by the next queued message.

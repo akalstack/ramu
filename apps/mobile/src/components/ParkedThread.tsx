@@ -127,19 +127,22 @@ export function ParkedConversation({
   const after = parked.waiting.kind === 'thread' ? parked.waiting : null
   const stopped = parked.waiting.kind === 'stopped'
   const failure = parked.waiting.kind === 'stopped' ? parked.waiting.reason : undefined
+  const unfinished = parked.waiting.kind === 'stopped' ? parked.waiting.after : undefined
   const firstText = sender.kind === 'person' && sender.text ? sender.text : parked.prompt
   const own = sender.kind === 'person'
   const status = (
     <MessageStatus
       own={own || editing !== null}
       text={
-        failure
-          ? say('Could not start: {0}', { 0: failure })
-          : stopped
-            ? say('Stopped before it started · not in the waiting line')
-            : after
-              ? say('Sends when it starts · after {0}', { 0: after.title })
-              : say('Sends when it starts · waiting for room')
+        unfinished
+          ? say('Stopped before it started · “{0}” was marked done before it finished', { 0: unfinished.title })
+          : failure
+            ? say('Could not start: {0}', { 0: failure })
+            : stopped
+              ? say('Stopped before it started · not in the waiting line')
+              : after
+                ? say('Sends when it starts · after {0}', { 0: after.title })
+                : say('Sends when it starts · waiting for room')
       }
     >
       {editing === null && !readOnly ? (

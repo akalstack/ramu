@@ -10193,6 +10193,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} failed after approval': '{0} gagal setelah disetujui',
   '{0} was declined': '{0} ditolak',
   '{0} did not run': '{0} tidak dijalankan',
+  '{0} did not start': '{0} tidak dimulai',
+  '“{0}” was marked done before it finished': '“{0}” ditandai selesai sebelum rampung',
+  'Stopped before it started · “{0}” was marked done before it finished':
+    'Dihentikan sebelum mulai · “{0}” ditandai selesai sebelum rampung',
   'Quiet until needed': 'Senyap sampai diperlukan',
   'Every {0} hours': 'Setiap {0} jam',
   'Every 4 hours': 'Setiap 4 jam',

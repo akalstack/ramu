@@ -182,3 +182,38 @@ it('answers archive with the saved thread and releases its watching after', asyn
   workspace.setTaskStatus(task.id, 'needs-input')
   expect(archive.run(...archive.args.parse([task.id, false]))).toMatchObject({ status: 'needs-input' })
 })
+
+it('puts a thread whose next turn waited for room back in line when marking it done is undone', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'ramu-done-'))
+  const db = openDb(join(directory, 'test.sqlite'))
+  const workspace = new Workspace(db, join(directory, 'worktrees'))
+  const task = await workspace.createTask({ projectId: NO_PROJECT, title: 'Waiting', mode: 'current' })
+  cleanups.push(() => {
+    db.close()
+    rmSync(directory, { recursive: true, force: true })
+  })
+  const agents = {
+    list: vi.fn(() => [{ id: 'main', state: 'idle' }]),
+    queuePaused: vi.fn(() => false),
+    resumeQueue: vi.fn(),
+    holdThread: vi.fn(),
+    releaseIdle: vi.fn(),
+    reopenThread: vi.fn(),
+  }
+  const admission = { waiting: vi.fn(() => true), leave: vi.fn() }
+  const table = registerWorkspaceHandlers({
+    workspace,
+    agents,
+    admission,
+    terminals: { listBackground: () => [], releaseTask: () => {} },
+    lock: new KeyedLock(),
+    host: {},
+    watchers: { release: vi.fn() },
+  } as unknown as HandlerContext)
+  const done = table['tasks.done']!
+  done.run(...done.args.parse([task.id, true]))
+  expect(admission.leave).toHaveBeenCalledWith(task.id)
+  expect(agents.resumeQueue).not.toHaveBeenCalled()
+  done.run(...done.args.parse([task.id, false]))
+  expect(agents.resumeQueue).toHaveBeenCalledWith('main')
+})
