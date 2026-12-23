@@ -4,14 +4,7 @@ import { Link2, Radar } from '@/icons'
 import { findPairLink, normalizePairCode, parsePairInput } from '@ramu/contracts'
 import type { Computer } from '@ramu/shared/types'
 import { isSshTarget } from '@ramu/shared/hostTarget'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/dialog'
 import { Button } from '@/components/desktop-button'
 import { DIALOG_SCROLLS, DialogScrollBody } from '@/components/dialog-scroll-body'
 import { Dropdown } from '../../Menu'

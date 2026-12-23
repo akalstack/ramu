@@ -14,14 +14,7 @@ import {
   type TargetProblem,
 } from '@ramu/shared/continuation'
 import { Button } from '@/components/desktop-button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/dialog'
 import { AccessMenu, accessName } from '../../../chat/AgentControls'
 import { t, useLanguage } from '../../../i18n'
 import { invokeOn } from '../../../ipc'

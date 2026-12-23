@@ -1,13 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { TaskPullRequest } from '@ramu/shared/types'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/dialog'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
 import { X } from '@/icons'

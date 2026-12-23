@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Textarea } from '@/components/desktop-input'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogTitle } from '@/components/dialog'
 import { Button } from '@/components/desktop-button'
 import { LocalInlineAction } from '@/components/inline-action'
 import type { RamuTheme } from '@ramu/shared/theme'

@@ -1,4 +1,4 @@
-import { AlertDialogCancel, AlertDialogFooter } from '@/components/ui/alert-dialog'
+import { AlertDialogCancel, AlertDialogFooter } from '@/components/dialog'
 import { t } from '../i18n'
 import { Button } from './desktop-button'
 

@@ -1,6 +1,6 @@
 import { ThemeRecoveryButton } from '@/components/theme-recovery-button'
 import { useEffect, useMemo, useState } from 'react'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogTitle } from '@/components/dialog'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
 import {

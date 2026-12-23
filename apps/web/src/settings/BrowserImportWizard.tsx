@@ -11,7 +11,7 @@ import type {
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
 import { SearchField } from '@/components/search-field'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/dialog'
 import { invokeOn, ramu } from '../ipc'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'

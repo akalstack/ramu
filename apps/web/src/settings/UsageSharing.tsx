@@ -1,14 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/desktop-button'
 import { DIALOG_SCROLLS, DialogScrollBody } from '@/components/dialog-scroll-body'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/dialog'
 import { notifyError } from '../chat/Notifications'
 import { t } from '../i18n'
 import type { invoke as hostInvoke } from '../ipc'

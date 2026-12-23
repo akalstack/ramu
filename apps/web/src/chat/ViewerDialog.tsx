@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, ChevronLeft, ChevronRight } from '@/icons'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogTitle } from '@/components/dialog'
 import { Button } from '@/components/desktop-button'
 import { cn } from 'cn'
 import { errorText } from '../lib/errors'
@@ -33,6 +33,7 @@ export function ViewerDialog({
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
+        large
         className={cn(
           'flex flex-col gap-0 overflow-hidden p-0 sm:max-w-[none]! [background:var(--raised)] [backdrop-filter:none]',
           fill ? 'h-[92vh] w-[95vw]' : 'max-h-[88vh] w-[min(92vw,_1100px)]',

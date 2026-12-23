@@ -1,13 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { NetworkStatus } from '@ramu/shared/types'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/dialog'
 import { Button } from '@/components/desktop-button'
 import { Dropdown } from '../Menu'
 import { invoke, ramu } from '../ipc'

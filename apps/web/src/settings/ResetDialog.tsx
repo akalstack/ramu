@@ -5,7 +5,7 @@ import {
   AlertDialogDescription,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+} from '@/components/dialog'
 import { t } from '../i18n'
 import { SETTINGS_SECTIONS, type SettingsSection } from './SettingsPage'
 

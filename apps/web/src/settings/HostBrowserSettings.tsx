@@ -8,14 +8,7 @@ import { t } from '../i18n'
 import { errorText } from '../lib/errors'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/dialog'
 import { SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Dropdown } from '../Menu'
 import { BrowserImportPanel } from './BrowserImportPanel'

@@ -1,7 +1,7 @@
 import { useSettingsField } from './settings/settingsField'
 import { t, useLanguage, formatLocale } from './i18n'
 import { Separator } from '@/components/ui/separator'
-import { Dialog as ShadcnDialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog as ShadcnDialog, DialogContent, DialogTitle } from '@/components/dialog'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { Select as SelectPrimitive } from '@base-ui/react/select'
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectGroup, SelectItem } from '@/components/ui/select'

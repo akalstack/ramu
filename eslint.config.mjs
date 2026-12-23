@@ -104,6 +104,22 @@ export default tseslint.config(
     },
   },
   {
+    // The app's own dialogs open and close with one motion; the registry's vanish when their parent stops drawing them.
+    files: ['apps/web/src/**/*.{ts,tsx}'],
+    ignores: ['apps/web/src/components/dialog.tsx', 'apps/web/src/components/ui/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: ['dialog', 'alert-dialog'].map((name) => ({
+            name: `@/components/ui/${name}`,
+            message: 'Use @/components/dialog.',
+          })),
+        },
+      ],
+    },
+  },
+  {
     // Tests stub partial objects and private internals.
     files: ['**/test/**/*.{ts,tsx,mjs}'],
     rules: { '@typescript-eslint/no-explicit-any': 'off' },

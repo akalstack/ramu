@@ -7,7 +7,7 @@ import { MODEL_TIER_NOTES, cheaperModelsOnly, modelSize, orchestrationKey } from
 import type { AppPreferences, StartedThreadRules } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/dialog'
 import { SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { t } from '../i18n'
 import { useModelSets } from '../models/ModelSets'

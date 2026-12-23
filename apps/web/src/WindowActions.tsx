@@ -2,7 +2,7 @@ import { DragHandle } from '@/components/drag-handle'
 import { Input, Textarea } from '@/components/desktop-input'
 import { t, useLanguage } from './i18n'
 import { Kbd } from '@/components/ui/kbd'
-import { Dialog as ShadcnDialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog as ShadcnDialog, DialogContent, DialogTitle } from '@/components/dialog'
 import { Button } from '@/components/desktop-button'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import {
