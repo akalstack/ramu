@@ -107,7 +107,7 @@ export function AgentTaskRow({
   return (
     <div
       className={cn(
-        'agent-task-row group/agent flex min-w-0 gap-1 rounded-(--radius-row) pr-1 hover:bg-hover',
+        'agent-task-row group/agent flex min-w-0 gap-1 rounded-(--radius-row) pr-2 hover:bg-hover',
         wrap ? 'items-start' : 'items-center',
       )}
       onContextMenu={context.onContextMenu}
