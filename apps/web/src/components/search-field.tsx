@@ -60,10 +60,16 @@ export function SearchField({
         size={size}
         maxLength={maxLength}
         // A long placeholder or query ends in an ellipsis instead of being cut mid-letter at the field's edge.
-        className={cn('truncate pl-8', (value || shortcut) && 'pr-9', size === 'sm' && SMALL_INPUT, inputClassName)}
+        className={cn(
+          'truncate pl-8',
+          (value || shortcut) && 'pr-9',
+          !value && '@max-[128px]/search:pr-2.5',
+          size === 'sm' && SMALL_INPUT,
+          inputClassName,
+        )}
       />
       {shortcut && !value && (
-        <Kbd className="absolute top-1/2 right-2.5 -translate-y-1/2" aria-hidden>
+        <Kbd className="absolute top-1/2 right-2.5 -translate-y-1/2 @max-[128px]/search:hidden!" aria-hidden>
           {shortcut}
         </Kbd>
       )}

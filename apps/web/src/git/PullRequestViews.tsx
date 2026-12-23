@@ -9,6 +9,7 @@ import {
 import { Bookmark, BookmarkCheck } from '@/icons'
 import { Input } from '@/components/desktop-input'
 import { TOOLBAR_CONTROL_CLASS } from '@/components/button-classes'
+import { FILTER_CHOSEN } from '@/components/page-header'
 import { cn } from 'cn'
 import { afterMenuCloses, Dialog, Menu, type MenuEntry } from '../Menu'
 import { t } from '../i18n'
@@ -99,7 +100,7 @@ export function PullRequestViewsMenu({
       <Menu
         standard
         label={t('Saved views')}
-        className={cn(TOOLBAR_CONTROL_CLASS, 'max-w-44', active && 'bg-(--selected) text-foreground')}
+        className={cn(TOOLBAR_CONTROL_CLASS, 'max-w-60 min-w-7 shrink', active && FILTER_CHOSEN)}
         icon={
           <>
             {active ? <BookmarkCheck size={13} /> : <Bookmark size={13} />}

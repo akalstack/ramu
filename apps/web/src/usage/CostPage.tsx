@@ -27,6 +27,7 @@ import { useCurrency, type Currency } from './currency'
 import { USAGE_VIEW_KEY } from './showUsage'
 import { Menu } from '../Menu'
 import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
+import { TOOLBAR_CONTROL_CLASS } from '@/components/button-classes'
 import { PageHeader } from '@/components/page-header'
 import { LoadingLine } from '@/components/loading-line'
 import { MarkedBar } from '@/components/meter'
@@ -244,7 +245,7 @@ export function CostPage({ usage, onClose }: { usage: CostView; onClose?: () => 
         }
       />
       <div className="min-h-0 flex-1 overflow-y-auto scroll-fade-y">
-        <div className="mx-auto flex w-full max-w-[1240px] flex-col gap-6 px-8 pt-5 pb-10">
+        <div className="mx-auto flex w-full max-w-[1240px] flex-col gap-6 px-5 pt-5 pb-10">
           {view.tab === 'limits' ? (
             <section aria-label={t('Plan limits')} className="flex flex-col gap-5">
               <h2 className="m-0 text-control font-semibold text-foreground">{t('Plan limits now')}</h2>
@@ -363,7 +364,7 @@ function FilterMenu<V extends string | null>({
     <Menu
       label={label}
       align="end"
-      className="ghost flex h-7 max-w-[220px] flex-none items-center gap-1 rounded-(--radius-s) bg-fill px-2.5 text-[length:var(--font-caption)] text-muted-foreground hover:bg-fill-hover hover:text-foreground"
+      className={`${TOOLBAR_CONTROL_CLASS} max-w-60`}
       icon={
         <>
           {chosen.icon}
@@ -401,7 +402,7 @@ function CurrencyMenu({ currency }: { currency: Currency }) {
     <Menu
       label={t('Also show cost in')}
       align="end"
-      className="ghost flex h-7 flex-none items-center gap-1 rounded-(--radius-s) bg-fill px-2.5 text-[length:var(--font-caption)] text-muted-foreground hover:bg-fill-hover hover:text-foreground"
+      className={TOOLBAR_CONTROL_CLASS}
       icon={
         <>
           <span>{label}</span>

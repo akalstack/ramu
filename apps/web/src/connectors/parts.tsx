@@ -232,7 +232,7 @@ export function ToolSettingsHeader({
           maxLength={200}
           onChange={onQuery}
         />
-        {actions && <div className="flex flex-none items-center gap-1.5">{actions}</div>}
+        {actions && <div className="flex min-w-0 items-center gap-1.5">{actions}</div>}
       </div>
     </header>
   )

@@ -38,14 +38,14 @@ function Line({
   action?: ReactNode
 }) {
   return (
-    <li className="flex min-h-7 min-w-0 items-center gap-2.5 text-control">
+    <li className="flex min-h-7 min-w-0 flex-wrap items-center gap-x-2.5 text-control">
       <StatusGlyph status={status} size={14} label={null} />
       {/* A long list of reviewers is cut off; the tip gives the whole line while it is. */}
-      <span className="min-w-0 flex-1 truncate text-foreground" title={children}>
+      <span className="min-w-24 flex-1 truncate text-foreground" title={children}>
         {children}
       </span>
       {meta && <span className="flex-none text-caption text-(--text-3) tabular-nums">{meta}</span>}
-      {action && <span className="flex flex-none items-center gap-1">{action}</span>}
+      {action && <span className="ml-auto flex flex-none items-center gap-1">{action}</span>}
     </li>
   )
 }

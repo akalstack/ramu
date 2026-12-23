@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { createElement } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HostPicker, hostPlaceName, type HostChoice } from '../src/components/host-picker'
-import { DetailHeader, PageHeader, ServiceLink } from '../src/components/page-header'
+import { ChipMenu } from '../src/components/chip-menu'
+import { DetailHeader, PageHeader, RefreshButton, ServiceLink, ToolbarFilter } from '../src/components/page-header'
 
 afterEach(cleanup)
 
@@ -68,6 +69,45 @@ describe('headers', () => {
   })
 })
 
+describe('toolbar controls', () => {
+  const filter = (value: string, onClear = vi.fn()) =>
+    createElement(ToolbarFilter, {
+      chosen: value !== 'all',
+      clearLabel: 'Clear project filter',
+      onClear,
+      children: createElement(ChipMenu, {
+        label: 'Project',
+        value,
+        onChange: vi.fn(),
+        options: [
+          { value: 'all', label: 'All projects' },
+          { value: 'long', label: 'bop-specification' },
+        ],
+      }),
+    })
+
+  it('clears a filter from inside it and keeps the keyboard on it', () => {
+    const onClear = vi.fn()
+    const view = render(filter('all', onClear))
+    expect(screen.queryByRole('button', { name: 'Clear project filter' })).toBeNull()
+    view.rerender(filter('long', onClear))
+    const trigger = screen.getByRole('button', { name: 'Project: bop-specification' })
+    fireEvent.click(screen.getByRole('button', { name: 'Clear project filter' }))
+    expect(onClear).toHaveBeenCalledOnce()
+    expect(document.activeElement).toBe(trigger)
+  })
+
+  it('reads and refreshes a list with one button', () => {
+    const onClick = vi.fn()
+    render(createElement(RefreshButton, { label: 'Refresh issues', updatedAt: Date.now(), busy: false, onClick }))
+    const button = screen.getByRole('button')
+    expect(button.textContent).toMatch(/^Updated /)
+    expect(button.getAttribute('aria-label')).toBe(`Refresh issues · ${button.textContent}`)
+    fireEvent.click(button)
+    expect(onClick).toHaveBeenCalledOnce()
+  })
+})
+
 // Pages drew their own title, toolbar and host mark, and each came out a little different.
 describe('pages use the shared header pieces', () => {
   const SRC = join(import.meta.dirname, '../src')
@@ -84,6 +124,12 @@ describe('pages use the shared header pieces', () => {
       expect(text, path).not.toMatch(/<h1\b/)
       expect(text, path).not.toMatch(/text-heading|--font-heading/)
       expect(text, path).not.toMatch(/h-11[^"]*border-b/)
+    }
+  })
+
+  it('leaves clearing a filter and refreshing a list to them', () => {
+    for (const { path, text } of pages) {
+      expect(text, path).not.toMatch(/aria-label=\{t\('(Clear [^']*filter|Refresh [^']*)'/)
     }
   })
 

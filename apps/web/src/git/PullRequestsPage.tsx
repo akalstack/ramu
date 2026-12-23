@@ -1,4 +1,11 @@
-import { FILTER_CHOSEN, ListToolbar, ToolbarFilter, ToolbarSearch } from '@/components/page-header'
+import {
+  FILTER_CHOSEN,
+  ListToolbar,
+  RefreshButton,
+  ToolbarButton,
+  ToolbarFilter,
+  ToolbarSearch,
+} from '@/components/page-header'
 import { HostPicker, hostPlaceName } from '@/components/host-picker'
 import type { ComputerStatus } from '@ramu/shared/types'
 import { forgeBrand } from '@ramu/shared/brands'
@@ -23,7 +30,6 @@ import {
   Layers,
   MessageSquare,
   MessagesSquare,
-  RefreshCw,
   SlidersHorizontal,
   User,
   type LucideIcon,
@@ -730,24 +736,14 @@ export function PullRequestsPage() {
                 setSelected(null)
               }}
             />
-            {updatedAt > 0 && (
-              <span className="truncate text-caption text-(--text-3)" title={new Date(updatedAt).toLocaleString()}>
-                {t('Updated {0}', { '0': timeAgo(updatedAt) })}
-              </span>
-            )}
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t('Refresh pull requests')}
+            <RefreshButton
+              label={t('Refresh pull requests')}
               title={`${t('Refresh')} (r)`}
+              updatedAt={updatedAt}
+              busy={refreshing || fetching}
               disabled={refreshing}
               onClick={() => void refresh()}
-            >
-              <RefreshCw
-                size={14}
-                className={cn((refreshing || fetching) && 'animate-spin motion-reduce:animate-none')}
-              />
-            </Button>
+            />
           </>
         }
       />
@@ -782,7 +778,6 @@ export function PullRequestsPage() {
                     <ChipMenu
                       label={t('Filter')}
                       value={openFilter}
-                      className={cn('shrink', openFilter !== 'open' && FILTER_CHOSEN)}
                       options={PULL_REQUEST_OPEN_FILTERS.map((entry) => ({
                         value: entry,
                         label:
@@ -814,11 +809,7 @@ export function PullRequestsPage() {
                         { value: ALL, label: t('All identities') },
                         ...identityNames.map((name) => ({ value: name, label: name })),
                       ]}
-                      className={cn(
-                        TOOLBAR_CONTROL_CLASS,
-                        'max-w-32 min-w-14 shrink',
-                        shownIdentity !== ALL && FILTER_CHOSEN,
-                      )}
+                      className={TOOLBAR_CONTROL_CLASS}
                       onChange={(value) => {
                         setIdentity(value)
                         setSelected(null)
@@ -841,12 +832,7 @@ export function PullRequestsPage() {
                       searchPlaceholder={t('Search repositories')}
                       value={repoKey}
                       options={repoOptions}
-                      className={cn(
-                        TOOLBAR_CONTROL_CLASS,
-                        'min-w-14 shrink',
-                        selected ? 'max-w-32' : 'max-w-44',
-                        repoKey !== ALL && FILTER_CHOSEN,
-                      )}
+                      className={TOOLBAR_CONTROL_CLASS}
                       onChange={(value) => {
                         setRepoKey(value)
                         setSelected(null)
@@ -866,10 +852,10 @@ export function PullRequestsPage() {
             )}
             <div
               ref={listRef}
-              className="@container flex min-h-0 flex-1 flex-col overflow-auto px-3 pt-1 pb-3"
+              className="@container flex min-h-0 flex-1 flex-col overflow-auto px-3 pb-3 scroll-fade-y"
               onKeyDown={move}
             >
-              <div className="flex flex-col gap-1 pt-2">
+              <div className="flex flex-col gap-1 px-2 empty:hidden">
                 <RepositoryAccessNotices
                   repos={attention}
                   hosts={unreachable.map(({ host, query }) => ({
@@ -1013,15 +999,15 @@ function CustomizePullRequests({
     <Popover>
       <PopoverTrigger
         render={
-          <Button
-            variant="ghost"
+          <ToolbarButton
+            square={compact}
             aria-label={t('Customize list')}
             title={t('Customize list')}
-            className={cn(TOOLBAR_CONTROL_CLASS, compact && 'w-7 justify-center px-0', customized && FILTER_CHOSEN)}
+            className={customized ? FILTER_CHOSEN : undefined}
           >
             <SlidersHorizontal size={13} aria-hidden="true" />
             {!compact && <span>{t('Customize')}</span>}
-          </Button>
+          </ToolbarButton>
         }
       />
       <PopoverContent align="end" sideOffset={6} className="w-60 gap-3 p-3">

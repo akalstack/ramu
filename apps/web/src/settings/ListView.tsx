@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import { LIST_SEARCH_MIN, listEmptyState, matchesWords, searchWords } from '@ramu/shared/listView'
 import { Button } from '@/components/desktop-button'
-import { Dropdown } from '../Menu'
-import { SearchInput } from '../SearchInput'
+import { ChipMenu } from '@/components/chip-menu'
+import { TOOLBAR_ROW_CLASS, ToolbarFilter, ToolbarSearch } from '@/components/page-header'
+import { SearchField } from '@/components/search-field'
 import { t } from '../i18n'
 import { usePaged } from './cards'
 
@@ -10,9 +11,9 @@ export interface ListFilter {
   key: string
   label: string
   value: string
+  /** The first one is the default, which clearing the filter returns to. */
   options: { value: string; label: string }[]
   onChange: (value: string) => void
-  width?: 'narrow' | 'wide'
 }
 
 /**
@@ -60,28 +61,23 @@ export function ListToolbar({
 }) {
   if (!alwaysShow && !view.searchable && !filters.length && !actions) return null
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className={TOOLBAR_ROW_CLASS}>
       {view.searchable || alwaysShow ? (
-        <SearchInput
-          className="flex-1 min-w-[160px]"
-          aria-label={label}
-          placeholder={label}
-          value={view.query}
-          onChange={(e) => view.setQuery(e.target.value)}
-          onClear={() => view.setQuery('')}
-        />
+        <ToolbarSearch>
+          <SearchField size="sm" label={label} value={view.query} onChange={view.setQuery} />
+        </ToolbarSearch>
       ) : (
-        <span className="flex-1" />
+        <span />
       )}
       {filters.map((filter) => (
-        <Dropdown
+        <ToolbarFilter
           key={filter.key}
-          className={`${filter.width === 'wide' ? 'w-[150px]!' : 'w-[120px]!'} flex-none`}
-          label={filter.label}
-          value={filter.value}
-          options={filter.options}
-          onChange={filter.onChange}
-        />
+          chosen={filter.value !== filter.options[0]?.value}
+          clearLabel={t('Clear {0} filter', { '0': filter.label })}
+          onClear={() => filter.onChange(filter.options[0]?.value ?? '')}
+        >
+          <ChipMenu label={filter.label} value={filter.value} options={filter.options} onChange={filter.onChange} />
+        </ToolbarFilter>
       ))}
       {actions}
     </div>

@@ -1,6 +1,5 @@
-import { FILTER_CHOSEN, ListToolbar, ToolbarFilter, ToolbarSearch } from '@/components/page-header'
+import { ListToolbar, ToolbarButton, ToolbarFilter, ToolbarSearch } from '@/components/page-header'
 import { ChipMenu } from '@/components/chip-menu'
-import { cn } from 'cn'
 import { PAGE_EMPTY_CLASS } from '@/components/page-tabs'
 import { ListDetail } from '@/components/list-detail'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -277,15 +276,14 @@ export function PagesPage() {
         icon={FileText}
         title={t('Artifacts')}
         actions={
-          <Button
-            variant="ghost"
+          <ToolbarButton
             title={t('Import an artifact…')}
             disabled={viewOnly || !targetReady}
             onClick={() => setImporting(true)}
           >
-            <Upload size={14} />
+            <Upload size={13} />
             {t('Import')}
-          </Button>
+          </ToolbarButton>
         }
       />
       {importing && (
@@ -315,7 +313,6 @@ export function PagesPage() {
                       label={t('Filter')}
                       value={kind}
                       onChange={(value) => setKind(value === 'pinned' ? 'pinned' : 'all')}
-                      className={cn('shrink', kind !== 'all' && FILTER_CHOSEN)}
                       options={[
                         { value: 'all', label: t('All artifacts') },
                         { value: 'pinned', label: t('Pinned') },
@@ -325,11 +322,14 @@ export function PagesPage() {
                 )}
               </ListToolbar>
             )}
-            <div aria-label={t('Artifacts')} className="flex min-h-0 flex-1 flex-col overflow-auto px-3 pt-2 pb-4">
+            <div
+              aria-label={t('Artifacts')}
+              className="flex min-h-0 flex-1 flex-col overflow-auto px-3 pb-4 scroll-fade-y"
+            >
               {offline.map((entry) => (
                 <InlineNote
                   key={entry.id}
-                  className="mb-1"
+                  className="mx-2 mb-1"
                   icon={manyHosts ? <DeviceIcon name={entry.name} size={13} /> : undefined}
                 >
                   {[

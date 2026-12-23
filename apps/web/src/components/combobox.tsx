@@ -84,7 +84,9 @@ export function Combobox({
         disabled={disabled || !!field?.disabled || !options.length}
         aria-label={label}
         aria-haspopup="listbox"
-        title={title ?? selected?.title ?? (selected?.detail ? `${selected.label} · ${selected.detail}` : undefined)}
+        title={
+          title ?? selected?.title ?? (selected?.detail ? `${selected.label} · ${selected.detail}` : selected?.label)
+        }
         className={
           bare
             ? `flex items-center min-w-0 disabled:opacity-50 [&_>_svg]:flex-none [&_>_svg:last-child]:size-3 [&_>_svg:last-child]:ml-auto [&_>_svg:last-child]:text-muted-foreground ${className}`

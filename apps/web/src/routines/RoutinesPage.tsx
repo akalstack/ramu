@@ -35,7 +35,7 @@ import {
 } from '@/icons'
 import { StatusGlyph } from '@/components/status-glyph'
 import { PAGE_EMPTY_CLASS, PageTabs } from '@/components/page-tabs'
-import { DETAIL_COLUMN_CLASS, DetailHeader, PageHeader } from '@/components/page-header'
+import { DETAIL_COLUMN_CLASS, DetailHeader, PageHeader, ToolbarButton } from '@/components/page-header'
 import { Row, RowSection } from '@/components/list-row'
 import { InlineNote } from '@/components/inline-note'
 import { CHIP_CLASS } from '@/components/button-classes'
@@ -336,8 +336,7 @@ export function RoutinesPage({
         }
         actions={
           <>
-            <Button
-              variant="ghost"
+            <ToolbarButton
               disabled={viewOnly}
               onClick={() =>
                 // An open new routine keeps what was typed in it; anything else gives way to a new one.
@@ -349,7 +348,7 @@ export function RoutinesPage({
               }
             >
               {t('Templates')}
-            </Button>
+            </ToolbarButton>
             {!none && (
               <Button
                 title={viewOnly ? t(VIEW_ONLY_WRITE_NOTICE) : undefined}

@@ -1,9 +1,9 @@
 import {
   DETAIL_COLUMN_CLASS,
   DetailHeader,
-  FILTER_CHOSEN,
   ListToolbar,
   ServiceLink,
+  RefreshButton,
   ToolbarFilter,
   ToolbarSearch,
 } from '@/components/page-header'
@@ -34,7 +34,7 @@ import {
 import { forgeBrand } from '@ramu/shared/brands'
 import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
 import type { Computer } from '@ramu/shared/types'
-import { CircleDot, RefreshCw, UserRound, UsersRound } from '@/icons'
+import { CircleDot, UserRound, UsersRound } from '@/icons'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import { BrandIcon } from '@/components/brand-icon'
@@ -340,18 +340,12 @@ export function IssuesPage() {
           />
         }
         actions={
-          <>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t('Refresh issues')}
-              title={t('Assigned to you, mentioning you or in your projects')}
-              disabled={refreshing}
-              onClick={() => void refresh()}
-            >
-              <RefreshCw size={14} className={refreshing ? 'animate-spin motion-reduce:animate-none' : undefined} />
-            </Button>
-          </>
+          <RefreshButton
+            label={t('Refresh issues')}
+            title={t('Assigned to you, mentioning you or in your projects')}
+            busy={refreshing}
+            onClick={() => void refresh()}
+          />
         }
       />
       <ListDetail
@@ -381,7 +375,6 @@ export function IssuesPage() {
                       label={t('Tracker')}
                       value={tracker}
                       onChange={setTracker}
-                      className={cn('shrink', tracker !== ALL && FILTER_CHOSEN)}
                       options={[
                         { value: ALL, label: t('All trackers') },
                         ...trackers.map((entry) => ({ value: entry.id, label: entry.name })),
@@ -400,11 +393,7 @@ export function IssuesPage() {
                       label={t('Identity')}
                       value={shownIdentity}
                       onChange={setIdentity}
-                      className={cn(
-                        TOOLBAR_CONTROL_CLASS,
-                        'max-w-32 min-w-14 shrink',
-                        shownIdentity !== ALL && FILTER_CHOSEN,
-                      )}
+                      className={TOOLBAR_CONTROL_CLASS}
                       options={[
                         { value: ALL, label: t('All identities') },
                         ...identityNames.map((name) => ({ value: name, label: name })),
@@ -424,11 +413,7 @@ export function IssuesPage() {
                       searchPlaceholder={t('Search projects')}
                       value={project}
                       onChange={setProject}
-                      className={cn(
-                        TOOLBAR_CONTROL_CLASS,
-                        'max-w-44 min-w-14 shrink',
-                        project !== ALL && FILTER_CHOSEN,
-                      )}
+                      className={TOOLBAR_CONTROL_CLASS}
                       options={[
                         { value: ALL, label: t('All projects') },
                         ...projects.map((name) => ({ value: name, label: name })),
@@ -438,11 +423,11 @@ export function IssuesPage() {
                 )}
               </ListToolbar>
             )}
-            <div className="flex min-h-0 flex-1 flex-col overflow-auto px-3 pt-1 pb-3">
+            <div className="flex min-h-0 flex-1 flex-col overflow-auto px-3 pb-3 scroll-fade-y">
               {errors.map((error) => (
                 <InlineNote
                   key={error.key}
-                  className="mt-2"
+                  className="mx-2 mb-2"
                   icon={<StatusGlyph status="failed" size={12} label={null} />}
                 >
                   {error.text}
