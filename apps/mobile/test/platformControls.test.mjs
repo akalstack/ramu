@@ -8964,7 +8964,7 @@ test('several agents in the transcript start as one closed line, and a finished 
   const store = { language: 'en', isOnline: () => true, computers: [{ id: 'a', status: 'online', access: 'owner' }] }
   const { Helpers } = load('components/Helpers.tsx', 'ios', {
     react: { ...card.react, createContext: require('react').createContext, useContext: () => null },
-    './TranscriptRow': { TranscriptRow: 'TranscriptRow' },
+    './TranscriptRow': { TranscriptRow: 'TranscriptRow', useFirstLine: () => ({ words: 20, beside: 20 }) },
     './ui': { Card: 'Card', Divider: 'Divider', T: 'T', tap() {}, iconRowDivider: () => ({}) },
     '../runtime/store': { useStore: () => store },
   })
@@ -9058,6 +9058,44 @@ test('a transcript row opens in place, keeps that choice when the list reuses it
   row(quiet).props.onLongPress()
   row(quiet).props.onAccessibilityAction({ nativeEvent: { actionName: 'hold' } })
   assert.equal(holds, 2)
+  hooks.dispose()
+})
+
+test('every kind of transcript row keeps one column of marks and words, inside one evenly padded fill', () => {
+  const hooks = hookHarness()
+  const { TranscriptRow } = load('components/TranscriptRow.tsx', 'ios', {
+    react: { ...require('react'), ...hooks.react, useContext: () => new openFolds.OpenMemory() },
+    './Motion': { Collapse: 'Collapse', Disclosure: 'Disclosure' },
+    './ui': { T: 'T', tap() {}, paletteTone: (tone) => tone },
+  })
+  const draw = (props) => hooks.render(() => TranscriptRow({ label: 'Row', title: 'Tidy up', ...props }))
+  const layout = (tree) => {
+    const all = nodes(tree)
+    const fill = all.find((node) => node.props?.style?.borderRadius && node.props.style.marginHorizontal).props.style
+    const button = all.find((node) => node.props?.accessibilityLabel?.startsWith('Row')).props.style
+    const title = all.find((node) => node.type === 'T' && [node.props.children].flat().includes('Tidy up')).props.style
+    return { fill, button, title }
+  }
+  const press = { onPress() {} }
+  const kinds = {
+    done: { ...press, lead: 'Marked done', actions: 'Undo' },
+    started: { ...press, lead: 'Started', state: { text: 'Working', tone: 'accent' }, actions: 'Open' },
+    message: { line: { text: 'Hello', tone: 'muted', preview: true }, at: 1, actions: 'Open', children: 'all of it' },
+    waiting: { line: { text: 'Hello', tone: 'muted' }, status: 'Sends when it starts', actions: 'Open' },
+    agents: { note: '2 active', children: 'the agents' },
+  }
+  for (const [kind, props] of Object.entries(kinds)) {
+    const { fill, button, title } = layout(draw(props))
+    // The fill reaches past the mark by its own padding, so the mark stays on the transcript's edge, pressed or not.
+    assert.equal(fill.marginHorizontal, -fill.paddingHorizontal, kind)
+    assert.ok(fill.paddingHorizontal > 0, kind)
+    // A row of one line is as tall as a finger needs; one of more lines has the same room on every side.
+    if (kind === 'done') assert.equal(2 * button.paddingTop + title.lineHeight, 44)
+    else assert.equal(button.paddingTop, fill.paddingHorizontal, kind)
+  }
+  // Opening a row leaves its first line where it was.
+  for (const props of [{ children: 'more' }, kinds.message])
+    assert.equal(layout(draw({ ...props, startsOpen: true })).button.paddingTop, layout(draw(props)).button.paddingTop)
   hooks.dispose()
 })
 

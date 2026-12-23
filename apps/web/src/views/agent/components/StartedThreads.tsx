@@ -397,7 +397,7 @@ export function ThreadRow({
               <Button
                 variant="secondary"
                 size="xs"
-                className="text-need"
+                className="mr-2 text-need"
                 aria-expanded={form ? answering : undefined}
                 onClick={form ? () => setAnswering(!answering) : open}
                 data-row-ask={view.ask}

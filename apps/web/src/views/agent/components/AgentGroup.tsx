@@ -91,7 +91,7 @@ export function AgentGroup({
         render={
           <Button
             variant="ghost"
-            className="h-7 min-h-7 w-full justify-start gap-3 rounded-(--radius-row) px-2 py-0 text-control font-normal text-muted-foreground hover:bg-hover hover:text-muted-foreground"
+            className="h-7 min-h-7 w-full justify-start gap-3 rounded-(--radius-row) px-2 py-0 text-control font-normal text-muted-foreground hover:bg-hover hover:text-muted-foreground aria-expanded:bg-transparent aria-expanded:hover:bg-hover"
           />
         }
       >

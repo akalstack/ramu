@@ -143,7 +143,7 @@ export function PullRequestWritesCard({ computerId, cardId }: { computerId: stri
   return (
     <TranscriptRowGroup
       title={name}
-      icon={<GitPullRequest size={16} color={c.text2} />}
+      icon={<GitPullRequest size={14} color={c.text2} />}
       note={account}
       asks={card.items.some((item) => item.state === 'waiting')}
       actions={openPullRequest}

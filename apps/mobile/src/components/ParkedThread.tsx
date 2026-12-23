@@ -11,7 +11,7 @@ import { useSay } from '../i18n'
 import { useLatestStore, useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import type { Chat } from '../runtime/types'
-import { font, slopFor, space, useTheme } from '../theme'
+import { font, slopFor, space, transcriptRow, useTheme } from '../theme'
 import { offerThreadUndo } from './ChatActions'
 import type { ModelChoice } from './Composer'
 import { ChooseAnother, LimitMoves, SetUpFallback } from './LimitMoves'
@@ -244,7 +244,7 @@ function WaitingBubble({ text, chat, status }: { text: string; chat: Chat; statu
 
 /**
  * One quiet line saying where a waiting message stands: under the person's bubble at the right, as the bubble is; in an
- * incoming message's row under its words, with its buttons in line with the row's own.
+ * incoming message's row its last line, with its clock in the marks' column and its words under the title.
  */
 function MessageStatus({ own, text, children }: { own: boolean; text: string; children?: ReactNode }) {
   const { c } = useTheme()
@@ -258,12 +258,14 @@ function MessageStatus({ own, text, children }: { own: boolean; text: string; ch
           flexWrap: own ? 'wrap' : 'nowrap',
           alignItems: 'center',
           justifyContent: own ? 'flex-end' : 'flex-start',
-          gap: 6,
+          gap: own ? 6 : transcriptRow.gap,
         },
         ROOM,
       ]}
     >
-      <Clock size={12} color={c.text2} />
+      <View style={own ? undefined : { width: transcriptRow.mark, alignItems: 'center' }}>
+        <Clock size={12} color={c.text2} />
+      </View>
       <T size={font.caption} tone="text2" style={own ? { flexShrink: 1 } : { flex: 1 }}>
         {text}
       </T>

@@ -84,7 +84,7 @@ export function ToolSuggestionCard({ computerId, cardId }: { computerId: string;
   return (
     <TranscriptRow
       label={`${state} · ${card.title}`}
-      icon={<Lightbulb size={16} color={c.text2} />}
+      icon={<Lightbulb size={14} color={c.text2} />}
       state={{ text: state, tone: status.state === 'on' ? 'good' : 'muted' }}
       title={card.title}
       note={card.description}

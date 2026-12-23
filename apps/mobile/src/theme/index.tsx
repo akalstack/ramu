@@ -112,7 +112,17 @@ const light: Palette = {
   stage: '#f3f3f5',
 }
 
-export { TOUCH_TARGET, control, iconButtonGlyph, radius, sheetLayout, slopFor, space, surfaceRadius } from './scale'
+export {
+  TOUCH_TARGET,
+  control,
+  iconButtonGlyph,
+  radius,
+  sheetLayout,
+  slopFor,
+  space,
+  surfaceRadius,
+  transcriptRow,
+} from './scale'
 export const font = {
   ...typeScale,
   mono: Platform.select({

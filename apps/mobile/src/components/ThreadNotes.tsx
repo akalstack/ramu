@@ -8,7 +8,7 @@ import { useSay } from '../i18n'
 import { useLatestStore, useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import type { Chat } from '../runtime/types'
-import { font, space } from '../theme'
+import { font, space, transcriptRow as ROW } from '../theme'
 import { EventIcon } from './EventIcon'
 import { ThreadPlaceLine, useThreadPlace } from './ThreadPlaceLine'
 import { RowAction, TranscriptRow, TranscriptRowGroup } from './TranscriptRow'
@@ -147,7 +147,7 @@ function NotesGroup({ id, notes, chat }: { id: string; notes: readonly ThreadNot
         <NotedThread key={row.taskId} row={row} chat={chat} threads={threads} />
       ))}
       {undoable || busy || outcome ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingLeft: space.l }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingLeft: ROW.indent - ROW.pad }}>
           {undoable || busy ? (
             <RowAction label={say('Undo all')} quiet busy={busy || threads.viewer} onPress={undoAll} />
           ) : null}

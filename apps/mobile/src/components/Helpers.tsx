@@ -21,7 +21,7 @@ import {
 } from '@ramu/shared/chat/helperPresentation'
 import { translate } from '@ramu/shared/i18n'
 import type { AgentProvider, AgentTask } from '@ramu/shared/types'
-import { font, radius, space, useTheme } from '../theme'
+import { font, radius, space, transcriptRow as ROW, useTheme } from '../theme'
 import type { Chat, TranscriptItem } from '../runtime/types'
 import { useStore } from '../runtime/store'
 import { formatDuration } from '../runtime/turns'
@@ -30,7 +30,7 @@ import { StatusGlyph } from './StatusGlyph'
 import { Markdown } from './Markdown'
 import { Button, Card, Divider, Pill, T, iconRowDivider, tap } from './ui'
 import { ActivityText } from './Motion'
-import { RowAction, rowPreview, TranscriptRow } from './TranscriptRow'
+import { RowAction, rowPreview, TranscriptRow, useFirstLine } from './TranscriptRow'
 
 type Helper = Extract<TranscriptItem, { kind: 'agents' }>['agents'][number]
 /** What a helper is, beside its name: Sub-agent · Explore, Command (as on the desktop). */
@@ -111,6 +111,7 @@ function HelperRow({
   const { c } = useTheme()
   const say = useSay()
   const { language } = useStore()
+  const first = useFirstLine()
   const time = useHelperTime(helper, online)
   const { role, label, detail } = helperRole(helper)
   const working = online && helperActive(helper)
@@ -138,18 +139,20 @@ function HelperRow({
         onOpen()
       }}
       style={({ pressed }) => ({
-        paddingHorizontal: bare ? 0 : space.m,
-        paddingVertical: bare ? space.xs : space.s,
+        // On the page, the pressed fill reaches past the mark and the words, as every compact row's does.
+        marginHorizontal: bare ? -ROW.pad : 0,
+        paddingHorizontal: bare ? ROW.pad : space.m,
+        paddingVertical: ROW.pad,
         minHeight: bare ? 44 : 52,
         justifyContent: 'center',
         borderRadius: bare ? radius.row : 0,
-        gap: 3,
+        gap: bare ? ROW.line : 3,
         backgroundColor: pressed ? c.pressed : undefined,
       })}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
         {/* The agent's own mark is its provider's logo, with its status on the corner, as on the desktop. */}
-        <View style={{ width: 16, height: 16, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width: ROW.mark, height: ROW.mark, alignItems: 'center', justifyContent: 'center' }}>
           {helper.taskType === 'local_bash' ? (
             <SquareTerminal size={14} color={c.text2} />
           ) : (
@@ -172,7 +175,7 @@ function HelperRow({
           weight={!bare ? '500' : helperActive(helper) ? '600' : '400'}
           tone={bare && !helperActive(helper) ? 'text2' : 'text'}
           numberOfLines={1}
-          style={{ flex: 1 }}
+          style={{ flex: 1, lineHeight: bare ? first.words : undefined }}
         >
           {helper.name}
         </T>
@@ -182,7 +185,7 @@ function HelperRow({
           </T>
         ) : null}
       </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, paddingLeft: 16 + space.s }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, paddingLeft: ROW.indent }}>
         <View style={{ flexShrink: 1, minWidth: 0 }}>
           {working && !waiting && still ? (
             <T size={font.caption} tone="text2" numberOfLines={1}>
@@ -271,7 +274,7 @@ export function Helpers({ item, chat }: { item: Extract<TranscriptItem, { kind: 
   return (
     <TranscriptRow
       label={[title, failed, note].filter(Boolean).join(', ')}
-      icon={<Bot size={16} color={c.text2} />}
+      icon={<Bot size={14} color={c.text2} />}
       title={title}
       state={failed ? { text: failed, tone: 'bad' } : undefined}
       note={note}

@@ -290,6 +290,17 @@
   padding: 0;
 }
 
+/*
+ * Marks and words stand on the reading column's own edges, as a tool call's do; only the fill under the pointer reaches
+ * past them. A card that asks keeps its own surface inside the column, and a row inside another follows that one.
+ */
+[data-transcript-row]
+  :is([data-transcript-card]:not([data-asks]), .agent-group, .agent-task-row):not(
+    :is([data-transcript-card], .agent-group) *
+  ) {
+  margin-inline: -8px;
+}
+
 .transcript-arrival {
   animation: arrive var(--chat-enter-duration, 180ms) var(--chat-enter-ease, var(--ease)) both;
 }

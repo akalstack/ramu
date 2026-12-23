@@ -143,7 +143,10 @@ export function TranscriptRow({
   )
   const words = (
     <>
-      <span className="grid w-4 flex-none place-items-center text-muted-foreground [&>svg]:size-3.5" aria-hidden="true">
+      <span
+        className="grid w-4 flex-none place-items-center text-muted-foreground [&>svg]:size-3.5!"
+        aria-hidden="true"
+      >
         {glyph ? <StatusGlyph status={glyph} label={null} /> : icon}
       </span>
       {(lead || stateWord) && (
@@ -208,8 +211,8 @@ export function TranscriptRow({
         onClick={(foldable && !open) || onPress ? pressUnder : undefined}
         data-row-block=""
       >
-        {/* Words end 8px from the edge, as the line under them does; a button brings its own room. */}
-        <div className={cn(LINE, actions || menu ? 'pr-1' : 'pr-2')} onClick={linked && open ? pressUnder : undefined}>
+        {/* Words end 8px from the fill's edge, as the line's under them do. A plain button brings that room itself; a filled one takes `mr-2`. */}
+        <div className={cn(LINE, !actions && !menu && 'pr-2')} onClick={linked && open ? pressUnder : undefined}>
           {foldable && !linked ? (
             <CollapsibleTrigger render={<Button variant="ghost" className={TRIGGER} />} data-row-trigger="">
               {words}
@@ -245,7 +248,7 @@ export function TranscriptRow({
           </FoldPanel>
         )}
         {status && (
-          <div className={cn('min-w-0 pb-1', UNDER, 'pr-1')} data-row-status="">
+          <div className={cn('min-w-0 pb-1', UNDER)} data-row-status="">
             {status}
           </div>
         )}
@@ -287,7 +290,7 @@ export function TranscriptRowGroup({
   const words = (
     <>
       {icon && (
-        <span className="grid w-4 flex-none place-items-center [&>svg]:size-3.5" aria-hidden="true">
+        <span className="grid w-4 flex-none place-items-center [&>svg]:size-3.5!" aria-hidden="true">
           {icon}
         </span>
       )}
@@ -314,7 +317,7 @@ export function TranscriptRowGroup({
       {...(asks ? { 'data-asks': '' } : {})}
       {...data}
     >
-      <div className={cn(LINE, 'text-muted-foreground', folds ? HOVER : 'pr-1 pl-2')}>
+      <div className={cn(LINE, 'text-muted-foreground', folds ? HOVER : 'pl-2', !folds && !actions && 'pr-2')}>
         {folds ? (
           <CollapsibleTrigger
             render={

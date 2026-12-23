@@ -135,7 +135,7 @@ import { FactChip, RequestCard, RequestCode, RequestDetails } from './RequestCar
 import { ResolvedBox, ResolvedPart } from './ResolvedDetail'
 import { RowAction, RowActions, rowPreview, RowText, TranscriptRow } from './TranscriptRow'
 import { pickFolder } from '../runtime/folderPick'
-import { TEXT_SCALE, control, font, radius, space, useTheme } from '../theme'
+import { TEXT_SCALE, control, font, radius, space, transcriptRow, useTheme } from '../theme'
 import { phoneProse } from '../runtime/prose'
 import { useSay } from '../i18n'
 import { agentErrorView } from '@ramu/shared/chat/agentErrorView'
@@ -226,11 +226,13 @@ function WorkRowIcon({ icon, color, failedLabel }: { icon: WorkRowMark; color: s
   const { c } = useTheme()
   const tint = failedLabel ? c.bad : color
   const I = icon === 'ramu' ? null : workIcons[icon]
-  const mark = I ? <I size={14} color={tint} strokeWidth={1.8} /> : <RamuGlyph size={14} color={tint} />
-  if (!failedLabel) return mark
   return (
-    <View accessible accessibilityLabel={failedLabel} style={{ opacity: 0.6 }}>
-      {mark}
+    <View
+      accessible={!!failedLabel}
+      accessibilityLabel={failedLabel}
+      style={{ width: transcriptRow.mark, alignItems: 'center', opacity: failedLabel ? 0.6 : 1 }}
+    >
+      {I ? <I size={14} color={tint} strokeWidth={1.8} /> : <RamuGlyph size={14} color={tint} />}
     </View>
   )
 }
@@ -979,7 +981,7 @@ function ErrorCard({ message, last, chat, repeats }: { message: string; last: bo
       <TranscriptRow
         label={say(title)}
         alert
-        icon={<CircleAlert size={16} color={c.bad} />}
+        icon={<CircleAlert size={14} color={c.bad} />}
         title={say(title)}
         aside={repeats && repeats > 1 ? <RepeatCount count={repeats} /> : undefined}
         ongoing
@@ -1232,7 +1234,7 @@ function ReviewDraftCard({ item, chat }: { item: Extract<TranscriptItem, { kind:
   return (
     <TranscriptRow
       label={title}
-      icon={<GitPullRequest size={16} color={c.text2} />}
+      icon={<GitPullRequest size={14} color={c.text2} />}
       title={title}
       note={say('Open the pull request to check and send it')}
       ongoing
@@ -2161,7 +2163,7 @@ function ToolRefusal({ output }: { output: string | undefined }) {
   const line = knownToolFailure(output, say)
   if (!line) return null
   return (
-    <T size={font.caption} tone="text2" numberOfLines={2} style={{ marginLeft: 22, marginBottom: 4 }}>
+    <T size={font.caption} tone="text2" numberOfLines={2} style={{ marginLeft: transcriptRow.indent, marginBottom: 4 }}>
       {line}
     </T>
   )
@@ -2171,7 +2173,7 @@ function ToolRefusal({ output }: { output: string | undefined }) {
 const noToolText = () => Promise.resolve(null)
 
 /** The height of a closed row of work in the transcript: a call, a thought or a group. */
-const WORK_ROW = 32
+const WORK_ROW = transcriptRow.quiet
 
 /**
  * The line under the newest closed row of work while the turn runs: its latest thought, or room for one. A call, a
@@ -2180,8 +2182,10 @@ const WORK_ROW = 32
 function LiveLine({ thought = '' }: { thought?: string }) {
   const { c } = useTheme()
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, marginLeft: 1 }}>
-      {thought ? <Lightbulb size={12} color={c.text2} /> : null}
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: transcriptRow.gap }}>
+      <View style={{ width: transcriptRow.mark, alignItems: 'center' }}>
+        {thought ? <Lightbulb size={12} color={c.text2} /> : null}
+      </View>
       <T size={font.caption} tone="text2" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
         {thought || ' '}
       </T>
