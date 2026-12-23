@@ -92,7 +92,8 @@ vi.mock('../src/models/ModelSets', () => ({
 }))
 
 const { SettingsPanel } = await import('../src/settings/SettingsPanel')
-const panel = () => createElement(SettingsPanel, { onClose: () => {}, initialSection: 'notifications' })
+const panel = () =>
+  createElement(SettingsPanel, { onClose: () => {}, onClosed: () => {}, initialSection: 'notifications' })
 const saved = (patch: Partial<AppPreferences>) => ({ ...structuredClone(DEFAULT_APP_PREFERENCES), ...patch })
 const dialog = () => screen.queryByRole('alertdialog')
 

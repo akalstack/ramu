@@ -65,6 +65,7 @@ import { ChannelsSection } from '../connectors/ChannelsSection'
 import { settingsLinkSection } from '@ramu/shared/settingsCatalog'
 import { IdentitySettings } from './Identities'
 import { AccountSettings } from './AccountSettings'
+import { matchesKeys } from '../commands'
 import { AboutSettings } from './AboutSettings'
 import { SettingsTransfer } from './SettingsTransfer'
 
@@ -76,13 +77,18 @@ const SETUP_TABS: Record<string, SetupView> = {
   Rules: 'rules',
 }
 export function SettingsPanel({
+  open = true,
   onClose,
+  onClosed,
   initialSection = 'appearance',
   initialTarget,
   initialHost,
   shortcuts = [],
 }: {
+  /** Closed, the panel stays only until its last changes are saved, then asks to be removed (`onClosed`). */
+  open?: boolean
   onClose: () => void
+  onClosed: () => void
   /** A section id, or the id of one folded into another (`settingsLinkSection`). */
   initialSection?: string
   initialTarget?: string
@@ -225,6 +231,8 @@ export function SettingsPanel({
     // unsaved changes and locked the host picker.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [scope.loadKey, scope.loading] by design; the values it reads beyond these are current as of that run
   }, [scope.loadKey, scope.loading])
+  const latestOpen = useRef(open)
+  latestOpen.current = open
   /** Set while saving what an Undo put back, which offers no Undo of its own. */
   const undoing = useRef(false)
   /** The Undo toast of the last save; it closes with Settings, whose drafts its Undo puts back. */
@@ -307,7 +315,7 @@ export function SettingsPanel({
         // Save is done; the lists catch up behind it. The host already drops its catalog when providers change.
         void store.reload({ rediscover: false }).catch(() => {})
       }
-      if (!quiet) offerUndo(before)
+      if (!quiet && latestOpen.current) offerUndo(before)
       return true
     } catch (reason) {
       setError(errorText(reason))
@@ -380,20 +388,66 @@ export function SettingsPanel({
     askShorter,
     scope.preferences,
   ])
+  /**
+   * Closing never waits: a save can take as long as the slowest host. A field still being typed in gives its value
+   * first, and what is not saved yet is saved behind the closed window.
+   */
   const close = () => {
-    if (busy) return
-    if (!hasChanges) return onClose()
-    // These changes could not be saved already: closing again leaves them unsaved rather than trapping the person.
-    if (failedDrafts.current === drafts) {
-      notify.add({ timeout: TOAST_MS.info, title: t('Settings closed without saving your last changes') })
-      return onClose()
-    }
-    // A field still being typed in saves before Settings closes; a refused save keeps Settings open to say why.
-    void saveNow.current().then((saved) => {
-      if (saved) onClose()
-      else failedDrafts.current = drafts
-    })
+    const field = document.activeElement
+    if (field instanceof HTMLElement && field.closest('.settings-page-content')) field.blur()
+    commit()
+    onClose()
   }
+  const latestClose = useRef(close)
+  latestClose.current = close
+  const openKeys = shortcuts.find((shortcut) => shortcut.id === 'settings.open')?.keys
+  // The shortcut that opens Settings closes it too, except while a new shortcut is being recorded.
+  useEffect(() => {
+    if (!open || !openKeys) return
+    const onKey = (event: KeyboardEvent) => {
+      if (!matchesKeys(event, openKeys)) return
+      if (event.target instanceof Element && event.target.closest('[data-records-keys]')) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (!event.repeat) latestClose.current()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [open, openKeys])
+  // Closed: the panel goes once its last changes are saved, or cannot be.
+  useEffect(() => {
+    if (open) return
+    if (askShorter !== null) {
+      // Nobody is left to confirm deleting threads sooner, so the saved window stays.
+      setAskShorter(null)
+      setAppDraft((current) => ({ ...current, cleanupArchivedDays: scope.preferences.cleanupArchivedDays }))
+      return
+    }
+    if (busy || scope.saving || scope.loading || scope.stale) return
+    if (hasChanges) {
+      // The save above starts on this same render, unless these changes cannot be saved.
+      if (scope.editable && failedDrafts.current !== drafts) return
+      const title = t('Settings closed without saving your last changes')
+      const reason = error ?? scope.error
+      if (reason) notifyError(reason, title)
+      else notify.add({ timeout: TOAST_MS.info, title })
+    }
+    onClosed()
+  }, [
+    open,
+    askShorter,
+    busy,
+    scope.saving,
+    scope.loading,
+    scope.stale,
+    scope.editable,
+    scope.error,
+    scope.preferences.cleanupArchivedDays,
+    hasChanges,
+    drafts,
+    error,
+    onClosed,
+  ])
   const draftProps = { draft: appDraft, onChange: setAppDraft, busy }
   const pageKeys = RESET_KEYS[page]
   const resetPage = (section: SettingsSection) => {
@@ -435,10 +489,9 @@ export function SettingsPanel({
       })
     },
   }
-  // Unsaved changes keep Settings open beneath the thread rather than discarding them.
   const threads = {
     open: (taskId: string) => {
-      if (!hasChanges && !busy) onClose()
+      close()
       ws.openTask(taskId)
     },
     has: (taskId: string) => ws.tasks.some((task) => task.id === taskId),
@@ -451,6 +504,7 @@ export function SettingsPanel({
             <AppSettingsOverride value={{ ...app, preferences: appDraft }}>
               <ModelSetsOverride value={{ ...store, catalogs: scope.catalogs, preferences: draft }}>
                 <SettingsPage
+                  open={open}
                   section={page}
                   target={jump}
                   onSection={setPage}
@@ -504,10 +558,8 @@ export function SettingsPanel({
                   {page === 'editor' && <EditorSettings {...draftProps} />}
                   {page === 'browser' && <BrowserSettings {...draftProps} />}
                   {page === 'computer' && <ComputerUseSettings />}
-                  {page === 'devices' && <TestDevicesPage onLeave={hasChanges ? undefined : onClose} />}
-                  {page === 'projects' && (
-                    <ProjectSettings onLeave={hasChanges || busy ? undefined : onClose} onOpen={openAt} />
-                  )}
+                  {page === 'devices' && <TestDevicesPage onLeave={close} />}
+                  {page === 'projects' && <ProjectSettings onLeave={close} onOpen={openAt} />}
                   {page === 'memory' && (
                     <>
                       <MemorySettings

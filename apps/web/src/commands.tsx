@@ -724,7 +724,7 @@ const SYMBOL_KEYS: Record<string, string> = Object.fromEntries(
 )
 
 /** Matches a keydown against "mod+shift+p"-style bindings. */
-function matches(
+export function matchesKeys(
   e: Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>,
   keys: string,
 ): boolean {
@@ -771,7 +771,7 @@ export function useKeybindings(commands: Command[], enabled: boolean) {
       )
         return
       for (const c of ref.current) {
-        if (c.keys && matches(e, c.keys) && (!c.when || c.when())) {
+        if (c.keys && matchesKeys(e, c.keys) && (!c.when || c.when())) {
           if (c.yieldsToFocus && focusKeepsKey(e.target, isMac)) return
           e.preventDefault()
           e.stopPropagation()
