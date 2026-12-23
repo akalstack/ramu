@@ -46,6 +46,11 @@ export const foldText = {
         : { text: '{0} more', values: { 0: format(count) } },
   done: ({ count, open }: NonNullable<ThreadsFold['done']>, format: (count: number) => string): FoldText =>
     open ? { text: 'Hide done' } : { text: '{0} done', values: { 0: format(count) } },
+  /** After the done threads that show: how many are still to come. */
+  moreDone: (count: number, format: (count: number) => string): FoldText => ({
+    text: '{0} more done',
+    values: { 0: format(count) },
+  }),
 }
 
 const foldOf = (more: ThreadsFold['more'], done: ThreadsFold['done']): ThreadsFold | null =>
@@ -137,6 +142,36 @@ export function chatThreadList<T extends ChatThreadTask & Partial<Pick<Task, 'pi
     doneCount: done.length,
     done: done.filter((task) => !past.held.has(task) && !later.has(task)),
     doneHidden: later.size,
+  }
+}
+
+/**
+ * A list whose open threads the caller has sorted and picked, split by the same rules as `chatThreadList`: the open ones
+ * it shows `atRest`, one line for the others and the done ones, then the done ones once opened. `older` counts done
+ * threads still on their hosts, which the line counts too. The caller keeps threads at work in `atRest`, so none is held.
+ */
+export function pickedThreadList<T>(
+  { open, atRest, done, older }: { open: readonly T[]; atRest: readonly T[]; done: readonly T[]; older: number },
+  state: { moreLive: boolean; doneOpen: boolean; doneShown?: number },
+): Pick<ChatThreadList<T>, 'live' | 'fold' | 'done' | 'doneHidden'> {
+  const none = () => false
+  const lead = new Set(atRest)
+  const more = holdBack(
+    open.filter((thread) => !lead.has(thread)),
+    state.moreLive,
+    none,
+  )
+  const count = done.length + older
+  const doneOpen = state.doneOpen || count < 2
+  const later = holdBack(doneOpen ? done.slice(state.doneShown ?? DONE_SHOWN) : [], false, none).held
+  return {
+    live: more.held.size ? [...atRest] : [...open],
+    fold: foldOf(
+      more.folds ? { count: more.held.size, working: 0, open: state.moreLive } : null,
+      count > 1 ? { count, open: doneOpen } : null,
+    ),
+    done: doneOpen ? done.filter((thread) => !later.has(thread)) : [],
+    doneHidden: doneOpen ? later.size + older : 0,
   }
 }
 

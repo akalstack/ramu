@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Task } from '../src/types/workspace'
-import { chatsShown, chatThreadList, chatThreadsUnder, foldText } from '../src/chat/threadFold'
+import { chatsShown, chatThreadList, chatThreadsUnder, foldText, pickedThreadList } from '../src/chat/threadFold'
 
 const task = (id: string, extra: Partial<Task> = {}): Task => ({
   id,
@@ -343,6 +343,42 @@ describe('chatThreadsUnder with a number shown', () => {
   })
 })
 
+describe('pickedThreadList', () => {
+  const ids = (count: number, name: string) => Array.from({ length: count }, (_, index) => `${name}${index}`)
+  const closed = { moreLive: false, doneOpen: false }
+
+  it('counts the open threads not at rest and every done one, those still on their hosts too', () => {
+    const open = ids(20, 'o')
+    const lists = { open, atRest: open.slice(0, 10), done: ids(12, 'd'), older: 20 }
+    expect(pickedThreadList(lists, closed)).toEqual({
+      live: open.slice(0, 10),
+      fold: { more: { count: 10, working: 0, open: false }, done: { count: 32, open: false } },
+      done: [],
+      doneHidden: 0,
+    })
+    const opened = pickedThreadList(lists, { moreLive: true, doneOpen: true })
+    expect(opened.live).toEqual(open)
+    expect(opened.fold).toEqual({ more: { count: 0, working: 0, open: true }, done: { count: 32, open: true } })
+    expect(opened.done).toHaveLength(10)
+    expect(opened.doneHidden).toBe(22)
+    const stepped = pickedThreadList(lists, { moreLive: false, doneOpen: true, doneShown: 20 })
+    expect(stepped.done).toHaveLength(12)
+    expect(stepped.doneHidden).toBe(20)
+  })
+
+  it('never holds back a single row, and has no line with nothing held', () => {
+    const open = ids(11, 'o')
+    const list = pickedThreadList({ open, atRest: open.slice(0, 10), done: ['d'], older: 0 }, closed)
+    expect(list).toEqual({ live: open, fold: null, done: ['d'], doneHidden: 0 })
+    const eleven = pickedThreadList(
+      { open: [], atRest: [], done: ids(11, 'd'), older: 0 },
+      { moreLive: false, doneOpen: true },
+    )
+    expect(eleven.done).toHaveLength(11)
+    expect(eleven.doneHidden).toBe(0)
+  })
+})
+
 describe('foldText', () => {
   it('says how many a list holds, that some work, and the way back once open', () => {
     expect(foldText.more({ count: 10, working: 0, open: false }, String)).toEqual({
@@ -359,6 +395,7 @@ describe('foldText', () => {
       values: { 0: '1,234' },
     })
     expect(foldText.done({ count: 32, open: true }, String).text).toBe('Hide done')
+    expect(foldText.moreDone(22, String)).toEqual({ text: '{0} more done', values: { 0: '22' } })
   })
 })
 

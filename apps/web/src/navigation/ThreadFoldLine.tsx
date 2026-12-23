@@ -83,6 +83,7 @@ export function MoreDoneLine({ hidden, place, onMore }: { hidden: number; place:
   const foldRows = useFoldRows()
   const line = useRef<HTMLDivElement>(null)
   if (!hidden) return null
+  const words = foldText.moreDone(hidden, formatCount)
   return (
     <div
       ref={line}
@@ -97,7 +98,7 @@ export function MoreDoneLine({ hidden, place, onMore }: { hidden: number; place:
           if (!line.current) list?.querySelector<HTMLElement>('.fold-line button:last-of-type')?.focus()
         }}
       >
-        {t('{0} more done', { 0: formatCount(hidden) })}
+        {t(words.text, words.values)}
       </FoldButton>
     </div>
   )

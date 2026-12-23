@@ -1,14 +1,10 @@
-import { View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import { foldText, type FoldText, type ThreadsFold } from '@ramu/shared/chat/threadFold'
 import { useSay } from '../i18n'
 import { useAppLanguage } from '../runtime/store'
-import { font, space } from '../theme'
+import { font, space, TOUCH_TARGET } from '../theme'
 import { CHAT_THREAD_INDENT, ChatThreadGuide } from './ChatRow'
-import { TouchRow } from './TouchRow'
 import { T } from './ui'
-
-/** Drawn as tall as a chat's one-line threads; each half still takes a whole finger (`TouchRow`). */
-const HEIGHT = 36
 
 /** Whose rows the line ends, which says where its text starts: with their titles. */
 export type FoldPlace = 'threads' | 'chats' | 'chat'
@@ -19,49 +15,65 @@ const INSET: Record<FoldPlace, number> = {
   chat: CHAT_THREAD_INDENT + 20,
 }
 
-/** Room at the sides of each half, for the finger and the pressed fill. */
+/** Room at the sides of each half, for the finger. */
 const SIDE = space.s
 
-type Half = { key: string; label: string; open?: boolean; onPress: () => void }
+type Half = { key: string; words: FoldText; open?: boolean; onPress: () => void }
+/** Writes a count as the reader does. */
+type Count = (value: number) => string
 
-/** Up to two quiet buttons on one short line, parted by a dot. */
-function QuietLine({ halves, place }: { halves: Half[]; place: FoldPlace }) {
+function useCount(): Count {
+  const language = useAppLanguage()
+  return (value) => value.toLocaleString(language === 'id' ? 'id-ID' : 'en-US')
+}
+
+/**
+ * Up to two quiet buttons on one line of small text, parted by a dot. The line takes a whole finger's height itself:
+ * room borrowed from the rows around it would go to whichever is drawn last. Text too large for one line wraps.
+ */
+function QuietLine({ halves, place, of }: { halves: Half[]; place: FoldPlace; of: string }) {
+  const say = useSay()
   return (
     <View
       style={{
         flexDirection: 'row',
+        flexWrap: 'wrap',
         alignItems: 'center',
         paddingLeft: space.l + INSET[place] - SIDE,
         paddingRight: space.l,
       }}
     >
-      {halves.map((half, index) => (
-        <View key={half.key} style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 1 }}>
-          {index ? (
-            <T size={font.caption} tone="text2" accessibilityElementsHidden importantForAccessibility="no">
-              ·
-            </T>
-          ) : null}
-          <TouchRow
-            height={HEIGHT}
-            outer={{ flexShrink: 1 }}
-            accessibilityRole="button"
-            accessibilityLabel={half.label}
-            accessibilityState={half.open === undefined ? undefined : { expanded: half.open }}
-            onPress={half.onPress}
-            style={(pressed) => ({
-              minHeight: HEIGHT,
-              justifyContent: 'center',
-              paddingHorizontal: SIDE,
-              opacity: pressed ? 0.5 : 1,
-            })}
-          >
-            <T size={font.caption} tone="text2" numberOfLines={1} style={{ fontVariant: ['tabular-nums'] }}>
-              {half.label}
-            </T>
-          </TouchRow>
-        </View>
-      ))}
+      {halves.map(({ key, words, open, onPress }, index) => {
+        const label = say(words.text, words.values)
+        return (
+          <View key={key} style={{ flexDirection: 'row', alignItems: 'center', maxWidth: '100%' }}>
+            <Pressable
+              accessibilityRole="button"
+              // The words that show come first, so Voice Control finds the button by them.
+              accessibilityLabel={`${label}, ${of}`}
+              accessibilityState={open === undefined ? undefined : { expanded: open }}
+              onPress={onPress}
+              style={({ pressed }) => ({
+                minWidth: TOUCH_TARGET,
+                minHeight: TOUCH_TARGET,
+                flexShrink: 1,
+                justifyContent: 'center',
+                paddingHorizontal: SIDE,
+                opacity: pressed ? 0.5 : 1,
+              })}
+            >
+              <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
+                {label}
+              </T>
+            </Pressable>
+            {index < halves.length - 1 ? (
+              <T size={font.caption} tone="text2" accessibilityElementsHidden importantForAccessibility="no">
+                ·
+              </T>
+            ) : null}
+          </View>
+        )
+      })}
       {place === 'chat' ? <ChatThreadGuide /> : null}
     </View>
   )
@@ -69,35 +81,47 @@ function QuietLine({ halves, place }: { halves: Half[]; place: FoldPlace }) {
 
 /**
  * The one line that ends a list's open rows and holds what the list keeps back, "10 more · 32 done", as on the desktop:
- * each half opens its part, and then reads "Show less" or "Hide done" in the same place.
+ * each half opens its part, and then reads "Show less" or "Hide done" in the same place. `of` names the list for a
+ * screen reader.
  */
 export function ThreadFoldLine({
   fold: { more, done },
   place,
+  of,
   onMore,
   onDone,
 }: {
   fold: ThreadsFold
   place: FoldPlace
+  of: string
   onMore: () => void
   onDone: () => void
 }) {
-  const say = useSay()
-  const language = useAppLanguage()
-  const count = (value: number) => value.toLocaleString(language === 'id' ? 'id-ID' : 'en-US')
-  const words = ({ text, values }: FoldText) => say(text, values)
+  const count = useCount()
   return (
     <QuietLine
       place={place}
+      of={of}
       halves={[
-        ...(more ? [{ key: 'more', label: words(foldText.more(more, count)), open: more.open, onPress: onMore }] : []),
-        ...(done ? [{ key: 'done', label: words(foldText.done(done, count)), open: done.open, onPress: onDone }] : []),
+        ...(more ? [{ key: 'more', words: foldText.more(more, count), open: more.open, onPress: onMore }] : []),
+        ...(done ? [{ key: 'done', words: foldText.done(done, count), open: done.open, onPress: onDone }] : []),
       ]}
     />
   )
 }
 
 /** The next step of a long list, after the rows that show. */
-export function MoreLine({ label, place, onPress }: { label: string; place: FoldPlace; onPress: () => void }) {
-  return <QuietLine place={place} halves={[{ key: 'more', label, onPress }]} />
+export function MoreLine({
+  words,
+  place,
+  of,
+  onPress,
+}: {
+  words: (count: Count) => FoldText
+  place: FoldPlace
+  of: string
+  onPress: () => void
+}) {
+  const count = useCount()
+  return <QuietLine place={place} of={of} halves={[{ key: 'more', words: words(count), onPress }]} />
 }

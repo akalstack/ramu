@@ -13,7 +13,7 @@ import {
   type ChatRowThreads,
   pinnedSplit,
 } from '../runtime/threadGroups'
-import { DONE_SHOWN, THREADS_SHOWN, type ThreadsFold } from '@ramu/shared/chat/threadFold'
+import { DONE_SHOWN, foldText, pickedThreadList, THREADS_SHOWN, type ThreadsFold } from '@ramu/shared/chat/threadFold'
 import { collapseRoutineRuns } from '@ramu/shared/chat/routineRuns'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { staysInView, workGroup } from '@ramu/shared/workGroups'
@@ -90,10 +90,11 @@ type HomeRow = { key: string } & Position &
         namesProject?: boolean
         otherHost?: boolean
       }
-    // What a list keeps back, on one line after its open rows; the keys name its halves in `expanded`.
-    | { kind: 'fold'; fold: ThreadsFold; place: FoldPlace; moreKey: string; doneKey: string }
+    // What a list keeps back, on one line after its open rows; the keys name its halves in `expanded`, and `title` the
+    // chat whose threads they are.
+    | { kind: 'fold'; fold: ThreadsFold; place: FoldPlace; title?: string; moreKey: string; doneKey: string }
     // The next done threads of a long list; `last` when the ones after these are still on their hosts.
-    | { kind: 'done-more'; count: number; place: FoldPlace; doneKey: string; last?: boolean }
+    | { kind: 'done-more'; count: number; place: FoldPlace; title?: string; doneKey: string; last?: boolean }
     // More of the flat filtered list.
     | { kind: 'more'; count: number }
     | { kind: 'chats-head'; host: string; folded: boolean; attention: 'needs-you' | 'running' | null }
@@ -375,6 +376,7 @@ export function WorkThreads() {
                 kind: 'fold',
                 fold: row.fold,
                 place: 'chat',
+                title: row.chat.title,
                 moreKey: chatMoreKey(row.chat.computerId, row.chat.taskId),
                 doneKey: chatDoneKey(row.chat.computerId, row.chat.taskId),
                 key: `chats-fold:${row.chat.id}`,
@@ -384,6 +386,7 @@ export function WorkThreads() {
                   kind: 'done-more',
                   count: row.count,
                   place: 'chat',
+                  title: row.chat.title,
                   doneKey: chatDoneKey(row.chat.computerId, row.chat.taskId),
                   key: `chats-done-more:${row.chat.id}`,
                 }
@@ -443,30 +446,24 @@ export function WorkThreads() {
       ),
     )
     const runs = collapseRoutineRuns(unpinned, (chat) => !!chat.sessionId && unread.has(chat.sessionId))
-    const opened = expanded.has(OPEN_KEY)
     // What needs the person, works or waits for room is never held back.
     const keep = (chat: Chat) => staysInView(chat, rowGoal(chat))
-    const atRest = runs.visible.filter((chat, index) => index < THREADS_SHOWN || keep(chat))
-    // Folded runs count too, so opening shows them as well; a single thread is not held back, as the line would cost
-    // as much room.
-    const held = unpinned.length - atRest.length
-    const all = opened || held === 1
-    const shown = all ? unpinned : atRest
+    const older = olderDone.reduce((sum, host) => sum + host.count, 0)
+    // Folded runs are held back too, so opening shows them as well.
+    const list = pickedThreadList(
+      {
+        open: unpinned,
+        atRest: runs.visible.filter((chat, index) => index < THREADS_SHOWN || keep(chat)),
+        done,
+        older,
+      },
+      { moreLive: expanded.has(OPEN_KEY), doneOpen: expanded.has(DONE_KEY), doneShown: doneShown[DONE_KEY] },
+    )
+    const all = list.live.length === unpinned.length
     // One flat Threads section, as on the desktop: open threads, then the line that holds the rest and the done ones.
     if (unpinned.length || done.length) out.push({ key: 'label:open', kind: 'label', text: 'Threads' })
-    const older = olderDone.reduce((sum, host) => sum + host.count, 0)
-    // A single done thread shows on its own, since a "1 done" line takes the same room and hides it.
-    const doneFolds = done.length + older > 1
-    const doneOpen = !doneFolds || expanded.has(DONE_KEY)
-    const fold: ThreadsFold = {
-      more: held > 1 ? { count: held, working: 0, open: opened } : null,
-      done: doneFolds ? { count: done.length + older, open: doneOpen } : null,
-    }
-    const step = doneShown[DONE_KEY] ?? DONE_SHOWN
-    const listed = !doneOpen ? [] : done.length === step + 1 ? done : done.slice(0, step)
-    const later = doneOpen ? done.length - listed.length + older : 0
     group('open', [
-      ...shown.map(
+      ...list.live.map(
         (chat) =>
           ({
             key: chat.id,
@@ -475,21 +472,30 @@ export function WorkThreads() {
             earlierRuns: all ? undefined : runs.earlierRuns[chat.id],
           }) as HomeRow,
       ),
-      ...(fold.more || fold.done
-        ? [{ key: 'fold', kind: 'fold', fold, place: 'threads', moreKey: OPEN_KEY, doneKey: DONE_KEY } as HomeRow]
+      ...(list.fold
+        ? [
+            {
+              key: 'fold',
+              kind: 'fold',
+              fold: list.fold,
+              place: 'threads',
+              moreKey: OPEN_KEY,
+              doneKey: DONE_KEY,
+            } as HomeRow,
+          ]
         : []),
     ])
     group('done', [
-      ...listed.map((chat) => ({ key: chat.id, kind: 'chat', chat }) as HomeRow),
-      ...(later
+      ...list.done.map((chat) => ({ key: chat.id, kind: 'chat', chat }) as HomeRow),
+      ...(list.doneHidden
         ? [
             {
               key: 'more',
               kind: 'done-more',
-              count: later,
+              count: list.doneHidden,
               place: 'threads',
               doneKey: DONE_KEY,
-              last: done.length < step + DONE_SHOWN,
+              last: list.doneHidden - older < DONE_SHOWN,
             } as HomeRow,
           ]
         : []),
@@ -567,13 +573,15 @@ export function WorkThreads() {
         <ThreadFoldLine
           fold={row.fold}
           place={row.place}
+          of={row.title ?? say(row.place === 'chats' ? 'Chats' : 'Threads')}
           onMore={() => toggle(row.moreKey)}
           onDone={() => toggle(row.doneKey)}
         />
       ) : row.kind === 'done-more' ? (
         <MoreLine
-          label={loadingOlder && row.last ? say('Loading…') : say('{0} more done', { 0: row.count.toLocaleString() })}
+          words={(count) => (loadingOlder && row.last ? { text: 'Loading…' } : foldText.moreDone(row.count, count))}
           place={row.place}
+          of={row.title ?? say('Threads')}
           onPress={() => {
             if (row.last && loadingOlder) return
             setDoneShown((current) => ({
@@ -608,8 +616,9 @@ export function WorkThreads() {
         <StartChatRow onStart={newWork.startChat} />
       ) : row.kind === 'more' ? (
         <MoreLine
-          label={say('{0} more', { 0: row.count.toLocaleString() })}
+          words={(count) => foldText.more({ count: row.count, working: 0, open: false }, count)}
           place="threads"
+          of={say('Threads')}
           onPress={() => setHistoryLimit((limit) => limit + 20)}
         />
       ) : null
