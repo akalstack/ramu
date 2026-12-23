@@ -68,7 +68,7 @@ describe('commandGate.ciWait', () => {
     const gate = commandGate(
       queue,
       owner,
-      () => [],
+      () => null,
       () => active,
     )
     expect(gate.ciWait?.('gh pr checks --watch')).toBeNull()

@@ -1,3 +1,5 @@
+import { SHELLS, SUBSTITUTED, programName, shellCommands, type ShellCommand } from './shellLine'
+
 /**
  * What makes a command heavy: it installs dependencies, runs a whole test suite, builds a project or typechecks all of
  * one. These are the commands that, started by several threads at once, keep a host's processor and disk saturated for minutes, so the
@@ -10,11 +12,31 @@
  */
 export type HeavyKind = 'install' | 'test' | 'build' | 'project' | 'app'
 
+/** What one command is: heavy, known to be quick, or unknown (null), such as a project's own script. */
+type Verdict = HeavyKind | 'light' | null
+
+/** The commands inside a script a command calls, or null when it calls none that can be read. It never runs anything. */
+export type ScriptReader = (command: ShellCommand) => ShellCommand[] | null
+
 const PACKAGE_MANAGERS = new Set(['pnpm', 'npm', 'yarn', 'bun'])
 /** Words that only run what follows them. */
-const WRAPPERS = new Set(['env', 'time', 'nice', 'nohup', 'caffeinate', 'command', 'exec', 'sudo', 'corepack', 'arch'])
+const WRAPPERS = new Set([
+  ...['env', 'time', 'gtime', 'nice', 'nohup', 'caffeinate', 'command', 'exec', 'sudo', 'corepack', 'arch', 'setsid'],
+  ...['stdbuf', 'unbuffer', 'xcrun'],
+])
+/** Wrappers whose first plain word is theirs: `timeout 600 …`, `flock build.lock …`. */
+const WRAPPERS_WITH_WORD = new Set(['timeout', 'gtimeout', 'flock', 'lockf'])
+/** Tools that run what follows in the project's own setup: `uv run pytest`, `mise exec -- make test`. */
+const RUNS_NEXT = new Map([
+  ['uv', 'run'],
+  ['poetry', 'run'],
+  ['pipenv', 'run'],
+  ['mise', 'exec'],
+])
 /** Wrapper options that take a value as the next word: `env -u NAME`, `nice -n 10`, `timeout -s KILL`. */
-const WRAPPER_VALUE_FLAGS = new Set(['-u', '--unset', '-C', '--chdir', '-S', '-n', '-s', '--signal', '-k', '-a'])
+const WRAPPER_VALUE_FLAGS = new Set([
+  ...['-u', '--unset', '-C', '--chdir', '-S', '-n', '-s', '--signal', '-k', '-a', '-w', '--sdk', '-sdk'],
+])
 /** Package-manager options that take a value as the next word. */
 const VALUE_FLAGS = new Set(['--filter', '-F', '--dir', '-C', '--prefix', '--workspace', '-w', '--cwd'])
 const INSTALL_VERBS = new Set(['install', 'i', 'ci', 'add'])
@@ -23,42 +45,71 @@ const TEST_SCRIPT = /^(test|tests|check|ci|verify|e2e)(:.+)?$/
 const APP_SCRIPT = /(^|[:-])(smoke|e2e|screenshots?|shots|perf)([:-]|$)/
 /** A script that launches an app or a browser cannot be told from its command, so its name or `RAMU_HEAVY=app` says so. */
 const APP_SCRIPT_FILE = /(launch|shots?|screenshots?|smoke|e2e|perf|playwright|puppeteer|electron)[^/\s]*\.[cm]?[jt]s$/i
-const MARKED_APP = /(^|\s)RAMU_HEAVY=app(\s|$)/
+const MARKED_APP = 'RAMU_HEAVY=app'
 const APP_BINARIES = new Set(['electron', 'chromium', 'chrome', 'google-chrome', 'chromium-browser', 'msedge'])
 const BUILD_SCRIPT = /^(build|dist|package|compile)(:.+)?$/
 const TYPECHECK_SCRIPT = /^(typecheck|type-check|check-types)$/
 /** Options that run a package script in one named folder or workspace. */
 const ONE_PACKAGE_FLAGS = /^(-C|--dir|--prefix|--cwd|--workspace)(=|$)/
 /** Runs that keep going until stopped hold no turn: they never end, so they would keep their room forever. */
-const WATCHING = /(^|\s)(--watch|--watchAll|watch|dev|serve|start)(\s|$)|--watch=/
+const WATCHING = new Set(['--watch', '--watchAll', 'watch', 'dev', 'serve', 'start'])
+/** Asked only to say something: the tool prints it and ends. */
+const ONLY_SAYS =
+  /^(--version|--help|--dry-run|--list|--show-bin-path|--show-codecov-path|-showBuildSettings|-showsdks|-list|-version|(PLAN|DRY_RUN)=[^0].*)$/
+/** Targets of make, just and task named for building or testing everything. */
+const BUILD_TARGET =
+  /^(all|build|test|tests|check|ci|verify|e2e|dist|package|compile|release)([-_:](all|full|release|debug|unit|integration|e2e|ci|app|apps))*$/
+/** Quick everyday programs: they are never remembered as heavy, whatever they once read. */
+const EVERYDAY = new Set([
+  ...[
+    'cat',
+    'sed',
+    'grep',
+    'egrep',
+    'rg',
+    'awk',
+    'head',
+    'tail',
+    'find',
+    'fd',
+    'ls',
+    'wc',
+    'sort',
+    'uniq',
+    'cut',
+    'tr',
+  ],
+  ...['tee', 'xargs', 'jq', 'diff', 'cmp', 'file', 'stat', 'du', 'df', 'tree', 'less', 'which', 'type', 'read', 'test'],
+  ...['[', '[[', 'cd', 'echo', 'printf', 'export', 'set', 'unset', 'local', 'shift', 'trap', 'exit', 'return', 'true'],
+  ...['false', ':', 'sleep', 'wait', 'date', 'env', 'pwd', 'for', 'case', 'function', 'done', 'fi', 'esac', 'break'],
+  ...['continue', 'cp', 'mv', 'rm', 'mkdir', 'rmdir', 'ln', 'touch', 'chmod', 'mktemp', 'kill', 'pkill', 'pgrep', 'ps'],
+  ...['lsof', 'top', 'open', 'osascript', 'defaults', 'sysctl', 'uptime', 'git', 'gh', 'glab', 'curl', 'wget', 'ssh'],
+  ...['scp', 'rsync', 'nc', 'ping', 'dig', 'az', 'aws', 'gcloud', 'kubectl', 'psql', 'sqlite3', 'seq', 'basename'],
+  ...['dirname', 'realpath', 'source', '.', 'tput', 'clear', 'man', 'log', 'ulimit', 'if', 'pmset', 'sw_vers', 'uname'],
+])
 /** A run narrowed to some files or names is a quick check, not the suite. */
 const NARROWED =
   /(\.(test|spec)\.[cm]?[jt]sx?\b|_test\.(go|py)\b|\btest_\w+\.py\b|::|(^|\s)(-t|-k|-run|--grep|--testNamePattern|--test-name-pattern)(\s|=|$))/
 /** A path with a wildcard names many files: `node --test test/*.test.mjs` is the suite, not one file. */
 const GLOB = /\S*[*?]\S*\.(test|spec)\.|\S*\.(test|spec)\.\S*[*{]/
-/** `bash -c "…"` and `sh -lc '…'` run the line they are given. */
-const SHELL_LINE = /(?:^|[\s;&|(])(?:ba|z|da)?sh\s+-[a-z]*c\s+(?:"([^"]*)"|'([^']*)')/g
 
-function words(segment: string): string[] {
-  const all = segment
-    .trim()
-    .split(/\s+/)
-    // A subshell or a group runs what is inside it: `(cd app && pnpm test)`.
-    .map((word) => word.replace(/^[({]+|[)}]+$/g, '').replace(/^['"]|['"]$/g, ''))
-    .filter(Boolean)
+/** A command's words without its wrappers: `timeout 600 env CI=1 pnpm test` runs `pnpm test`. */
+function unwrapped(words: readonly string[]): string[] {
   let start = 0
-  // `FOO=1 timeout 600 pnpm test` and `env -u FOO nice -n 10 pnpm test` run pnpm test.
-  while (start < all.length) {
-    const word = all[start]!
+  while (start < words.length) {
+    const word = words[start]!
+    const name = programName(word)
     if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(word)) start += 1
-    else if (WRAPPERS.has(word) || word === 'timeout' || word === 'gtimeout') {
+    else if (WRAPPERS.has(name) || WRAPPERS_WITH_WORD.has(name)) {
       start += 1
-      while (all[start]?.startsWith('-')) start += WRAPPER_VALUE_FLAGS.has(all[start]!) ? 2 : 1
-      // timeout's duration comes before the command it runs.
-      if (word === 'timeout' || word === 'gtimeout') start += 1
+      while (words[start]?.startsWith('-')) start += WRAPPER_VALUE_FLAGS.has(words[start]!) ? 2 : 1
+      if (WRAPPERS_WITH_WORD.has(name)) start += 1
+    } else if (RUNS_NEXT.has(name) && words[start + 1] === RUNS_NEXT.get(name)) {
+      start += 2
+      while (words[start]?.startsWith('-')) start += 1
     } else break
   }
-  return all.slice(start)
+  return words.slice(start)
 }
 
 /** The script or subcommand a package manager runs, past its options: `pnpm --filter web run build` gives `build`. */
@@ -77,18 +128,6 @@ function packageVerb(args: string[]): { verb: string; rest: string[] } | null {
 /** Runners whose plain arguments filter which test files run. */
 const FILTERING = new Set(['vitest', 'jest'])
 
-/** A command's words without where its output goes: `> log`, `2>&1`. */
-function withoutRedirects(all: string[]): string[] {
-  const kept: string[] = []
-  for (let index = 0; index < all.length; index += 1) {
-    const redirect = /^(\d*|&)(>>?|<)(.*)$/.exec(all[index]!)
-    if (!redirect) kept.push(all[index]!)
-    // `> log` names its file in the next word.
-    else if (!redirect[3]) index += 1
-  }
-  return kept
-}
-
 /**
  * Whether Vitest or Jest is given files to run (`vitest run test/queue`), or a `test` script a name to hand on
  * (`pnpm test queue`). A word after an option may be that option's value, so it does not count.
@@ -100,9 +139,11 @@ function filtered(all: string[]): boolean {
   if (from < 0) return false
   return all.slice(from + 1).some((word, index) => {
     const before = all[from + index]!
+    // `vitest run $(git diff --name-only)` names the files a command lists.
+    if (word === SUBSTITUTED) return true
     if (word.startsWith('-') || (before.startsWith('-') && before !== '--')) return false
-    // Not a subcommand, a redirection, or the whole test folder.
-    return !/^(run|related)$|[&$]|^(\.\/)?(src|tests?|__tests__)?\/?$|^\.$/.test(word)
+    // Not a subcommand, a variable that may be empty, or the whole test folder.
+    return !/^(run|related)$|[$]|^(\.\/)?(src|tests?|__tests__)?\/?$|^\.$/.test(word)
   })
 }
 
@@ -121,9 +162,29 @@ function onePackage(manager: string, args: string[]): boolean {
   return args.some((arg) => ONE_PACKAGE_FLAGS.test(arg) || (manager === 'npm' && arg === '-w'))
 }
 
-function runnerKind(name: string, args: string[]): HeavyKind | null {
+/**
+ * Whether make, just or task is asked for a target that builds or tests everything. `ONLY=x` and other settings do not
+ * narrow it: what they pick is still compiled with everything it needs.
+ */
+function targetKind(name: string, args: string[]): Verdict {
+  const targets = args.filter((arg, index) => {
+    const before = args[index - 1] ?? ''
+    return (
+      !arg.startsWith('-') &&
+      !/^\w+:?=/.test(arg) &&
+      !/^(-[Cfdj]|--(directory|file|justfile|working-directory))$/.test(before)
+    )
+  })
+  if (name === 'make' && args.some((arg) => arg === '-n' || arg === '--just-print')) return 'light'
+  // `make` on its own builds; `just` and `task` list what there is.
+  if (!targets.length) return name === 'make' ? 'build' : null
+  return targets.some((target) => BUILD_TARGET.test(target)) ? 'build' : null
+}
+
+function runnerKind(program: string, args: string[]): Verdict {
+  const name = programName(program)
   const sub = args.find((arg) => !arg.startsWith('-'))
-  if (APP_BINARIES.has(name.split('/').at(-1)!.toLowerCase())) return 'app'
+  if (APP_BINARIES.has(name.toLowerCase())) return 'app'
   switch (name) {
     case 'vitest':
     case 'jest':
@@ -135,7 +196,30 @@ function runnerKind(name: string, args: string[]): HeavyKind | null {
     case 'tox':
     case 'nox':
     case 'ctest':
+    case 'xctest':
       return 'test'
+    case 'unittest':
+      // `python -m unittest` finds every test; given a name, it runs that one.
+      return sub === undefined || sub === 'discover' ? 'test' : 'light'
+    case 'make':
+    case 'gmake':
+      return targetKind('make', args)
+    case 'just':
+    case 'task':
+      return targetKind(name, args)
+    case 'ninja':
+    case 'autoninja':
+    case 'siso':
+      // `-t` runs one of ninja's own small tools and `-n` only says what it would do.
+      return args.includes('-t') || args.includes('-n') || sub === 'clean' ? 'light' : 'build'
+    case 'meson':
+    case 'bazelisk':
+    case 'buck2':
+    case 'sbt':
+    case 'mix':
+    case 'scons':
+      if (name === 'scons') return args.includes('-c') ? 'light' : 'build'
+      return sub === 'test' ? 'test' : sub === 'compile' || sub === 'build' ? 'build' : null
     case 'playwright':
       return sub === 'test' || sub === 'open' || sub === 'codegen' ? 'app' : null
     case 'cypress':
@@ -156,8 +240,8 @@ function runnerKind(name: string, args: string[]): HeavyKind | null {
     case 'zig':
       // Checking every crate or package compiles all of them short of code; one `-p` crate or one folder is quick.
       if (name === 'cargo' && (sub === 'check' || sub === 'clippy'))
-        return args.some((arg) => /^(-p|--package)(=|$)/.test(arg)) ? null : 'build'
-      if (name === 'go' && sub === 'vet') return args.includes('./...') ? 'build' : null
+        return args.some((arg) => /^(-p|--package)(=|$)/.test(arg)) ? 'light' : 'build'
+      if (name === 'go' && sub === 'vet') return args.includes('./...') ? 'build' : 'light'
       return sub === 'test' || sub === 'nextest' ? 'test' : sub === 'build' || sub === 'publish' ? 'build' : null
     case 'cmake':
       return args.includes('--build') ? 'build' : null
@@ -178,7 +262,6 @@ function runnerKind(name: string, args: string[]): HeavyKind | null {
     case 'xcodebuild':
       return args.includes('test') ? 'test' : 'build'
     case 'gradle':
-    case './gradlew':
     case 'gradlew':
       return sub === 'test' || sub === 'check' || (sub && /^(connected|test)\w*Test$/.test(sub))
         ? 'test'
@@ -186,7 +269,7 @@ function runnerKind(name: string, args: string[]): HeavyKind | null {
           ? 'build'
           : null
     case 'mvn':
-    case './mvnw':
+    case 'mvnw':
       return sub === 'test' || sub === 'verify' ? 'test' : sub === 'package' || sub === 'install' ? 'build' : null
     case 'docker':
       return sub === 'build' || (sub === 'compose' && args.includes('build')) ? 'build' : null
@@ -219,23 +302,27 @@ function runnerKind(name: string, args: string[]): HeavyKind | null {
     case 'pyright':
     case 'basedpyright':
       // Given files, it checks those; otherwise the whole project.
-      return args.some((arg) => /\.pyi?$|^(--version|-V|--help|-h)$/.test(arg)) ? null : 'build'
+      return args.some((arg) => /\.pyi?$|^(--version|-V|--help|-h)$/.test(arg)) ? 'light' : 'build'
     case 'tsc':
     case 'vue-tsc':
       // `tsc --noEmit` checks one tsconfig, one package's typecheck; `-b` follows every reference, as a build does.
-      return args.includes('-b') || args.includes('--build') ? 'build' : null
+      return args.includes('-b') || args.includes('--build') ? 'build' : 'light'
     default:
       return null
   }
 }
 
-function segmentKind(segment: string): HeavyKind | null {
-  if (MARKED_APP.test(segment)) return 'app'
-  if (WATCHING.test(segment)) return null
-  const all = words(segment)
-  const [name, ...args] = all
-  if (!name) return null
-  let kind: HeavyKind | null
+const watching = (words: readonly string[]) => words.some((word) => WATCHING.has(word) || word.startsWith('--watch='))
+
+function verdict(command: ShellCommand): Verdict {
+  if (command.assignments.includes(MARKED_APP) || command.words.includes(MARKED_APP)) return 'app'
+  if (watching(command.words)) return 'light'
+  const all = unwrapped(command.words)
+  const [first, ...args] = all
+  if (!first) return 'light'
+  const name = programName(first)
+  if (args.some((arg) => ONLY_SAYS.test(arg))) return 'light'
+  let kind: Verdict
   if (PACKAGE_MANAGERS.has(name)) {
     const run = packageVerb(args)
     // `yarn` on its own installs.
@@ -246,7 +333,7 @@ function segmentKind(segment: string): HeavyKind | null {
     else if (TEST_SCRIPT.test(run.verb)) kind = 'test'
     else if (BUILD_SCRIPT.test(run.verb)) kind = 'build'
     // Every package's compiler at once holds gigabytes, as a build does; one package's is a quick check.
-    else if (TYPECHECK_SCRIPT.test(run.verb)) kind = onePackage(name, args) ? null : 'build'
+    else if (TYPECHECK_SCRIPT.test(run.verb)) kind = onePackage(name, args) ? 'light' : 'build'
     else if (run.verb === 'exec' || run.verb === 'dlx' || run.verb === 'x')
       kind = runnerKind(run.rest[0] ?? '', run.rest.slice(1))
     else kind = runnerKind(run.verb, run.rest)
@@ -254,96 +341,89 @@ function segmentKind(segment: string): HeavyKind | null {
     const at = args.findIndex((arg) => !arg.startsWith('-'))
     kind = at < 0 ? null : runnerKind(args[at]!, args.slice(at + 1))
   } else if (name === 'bundle' && args[0] === 'exec') kind = runnerKind(args[1] ?? '', args.slice(2))
-  else if (name === 'python' || name === 'python3')
-    kind = args[0] === '-m' ? runnerKind(args[1] ?? '', args.slice(2)) : null
-  else if (name === 'make') kind = args.every((arg) => /^(all|build|test|check|-j\d*)$/.test(arg)) ? 'build' : null
-  else kind = runnerKind(name, args)
-  return kind === 'test' && (NARROWED.test(segment) || filtered(withoutRedirects(all))) && !GLOB.test(segment)
-    ? null
-    : kind
+  else if (/^python[\d.]*$/.test(name)) {
+    const module = args.indexOf('-m')
+    const script = args.findIndex((arg) => !arg.startsWith('-'))
+    kind =
+      module >= 0 && (script < 0 || module < script) ? runnerKind(args[module + 1] ?? '', args.slice(module + 2)) : null
+  } else kind = runnerKind(name, args)
+  return kind === 'test' && narrowed(all) ? 'light' : kind
 }
 
-/** Shells whose heredoc is the script they run, so its lines count like the rest of the command. */
-const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash'])
-const HEREDOC = /^<<-?[ \t]*\\?(['"]?)([A-Za-z_][\w-]*)\1/
+/** Whether a test run is given some files or names, so it is a quick check and not the suite. */
+function narrowed(words: string[]): boolean {
+  const text = words.join(' ')
+  return (NARROWED.test(text) || filtered(words)) && !GLOB.test(text)
+}
+
+/** Words that stand for the same command however it was reached: no wrappers, no shell before a script, no `./`. */
+function plain(words: readonly string[]): string[] {
+  const all = unwrapped(words)
+  const script = SHELLS.has(programName(all[0] ?? ''))
+    ? all.findIndex((word, index) => index > 0 && !word.startsWith('-'))
+    : 0
+  return all.slice(Math.max(0, script)).map((word) => word.replace(/^\.\//, ''))
+}
+
+/** A project's own heavy command, ready to compare: its words, or a pattern when it has a `*`. */
+type OwnCommand = (words: string[]) => number
+
+const ownCommands = new Map<string, OwnCommand[]>()
+
+/** The commands of one entry, each telling how many words of a command it covers, or 0 for another command. */
+function ownCommand(entry: string): OwnCommand[] {
+  const kept = ownCommands.get(entry)
+  if (kept) return kept
+  const made = shellCommands(entry)
+    .map(({ words }) => plain(words))
+    .filter((words) => words.length && words[0] !== 'cd')
+    .map((words): OwnCommand => {
+      const patterns = words.map((word) =>
+        word.includes('*')
+          ? new RegExp(
+              `^${word
+                .split('*')
+                .map((text) => text.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
+                .join('.*')}$`,
+            )
+          : word,
+      )
+      return (given) =>
+        patterns.every((pattern, index) => {
+          const word = given[index]
+          return word !== undefined && (typeof pattern === 'string' ? pattern === word : pattern.test(word))
+        })
+          ? patterns.length
+          : 0
+    })
+  // Entries are few and change with the project's file; a host that sees many keeps only the newest.
+  if (ownCommands.size > 500) ownCommands.clear()
+  ownCommands.set(entry, made)
+  return made
+}
 
 /**
- * A shell line's parts, split at `&&`, `||`, `;`, `|` and new lines. Quoted text stays whole, so the pattern of
- * `grep -E "vitest|electron"` is never read as two commands, and comments and the text a heredoc writes are left out.
+ * Whether the line runs one of the project's own heavy commands: it starts the same way, so redirections, wrappers and
+ * more arguments make no difference, except test files or names that narrow it. An entry of several commands counts
+ * when all of them run, in order.
  */
-function splitLine(line: string): string[] {
-  const parts: string[] = []
-  let part = ''
-  /** What is open, innermost last: a quote, or `(` for a `$(…)` inside double quotes. */
-  const open: string[] = []
-  let heredocs: { end: string; script: boolean }[] = []
-  const flush = () => {
-    parts.push(part)
-    part = ''
-  }
-  for (let index = 0; index < line.length; index += 1) {
-    const char = line[index]!
-    const next = line[index + 1]
-    const inside = open.at(-1)
-    if (inside === "'") {
-      if (char === "'") open.pop()
-    } else if (char === '\\') {
-      part += char + (next ?? '')
-      index += 1
-      continue
-    } else if (inside === '"') {
-      if (char === '"') open.pop()
-      else if (char === '$' && next === '(') {
-        open.push('(')
-        flush()
-        index += 1
-        continue
-      }
-    } else if (char === '"' || char === "'") open.push(char)
-    else if (char === '(' && inside === '(') open.push(char)
-    else if (char === ')' && inside === '(') open.pop()
-    else if (char === '#' && (index === 0 || /[\s;&|(]/.test(line[index - 1]!))) {
-      const end = line.indexOf('\n', index)
-      index = (end < 0 ? line.length : end) - 1
-      continue
-    } else if (char === '<' && next === '<' && line[index + 2] !== '<' && line[index - 1] !== '<') {
-      const heredoc = HEREDOC.exec(line.slice(index))
-      if (heredoc) {
-        heredocs.push({ end: heredoc[2]!, script: SHELLS.has(words(part)[0] ?? '') })
-        part += heredoc[0]
-        index += heredoc[0].length - 1
-        continue
-      }
-    } else if (char === '\n') {
-      flush()
-      for (const { end, script } of heredocs) {
-        const body: string[] = []
-        while (index < line.length - 1) {
-          const stop = line.indexOf('\n', index + 1)
-          const text = line.slice(index + 1, stop < 0 ? line.length : stop)
-          index = stop < 0 ? line.length - 1 : stop
-          if (text.trim() === end) break
-          body.push(text)
-        }
-        if (script) parts.push(...splitLine(body.join('\n')))
-      }
-      heredocs = []
-      continue
-    } else if (char === ';' || char === '|' || (char === '&' && next === '&')) {
-      flush()
-      if (char !== ';' && next === char) index += 1
-      continue
+function runsOwn(commands: readonly ShellCommand[], project: readonly string[]): boolean {
+  if (!project.length) return false
+  const given = commands.map((command) => plain(command.words))
+  return project.some((entry) => {
+    const wanted = ownCommand(entry)
+    if (!wanted.length) return false
+    let next = 0
+    for (const words of given) {
+      const covered = wanted[next]!(words)
+      if (!covered || words.slice(covered).some((word) => ONLY_SAYS.test(word))) continue
+      // Test files or names after it make it a quick check, unless the entry itself names them.
+      if (narrowed(words) && !narrowed(words.slice(0, covered))) continue
+      next += 1
+      if (next === wanted.length) return true
     }
-    part += char
-  }
-  flush()
-  return parts
-}
-
-/** The command's parts, with a line handed to a shell (`bash -c "pnpm test"`) split like the rest. */
-function segmentsOf(command: string): string[] {
-  const inner = [...command.matchAll(SHELL_LINE)].map((match) => match[1] ?? match[2] ?? '')
-  return [command, ...inner].flatMap(splitLine)
+    return false
+  })
 }
 
 /**
@@ -351,38 +431,95 @@ function segmentsOf(command: string): string[] {
  * `set -e; cd app && env -u CI pnpm test > log 2>&1`. It names a command that came with no description.
  */
 export function heavyPart(command: string): string | null {
-  const segment = segmentsOf(command).find((part) => segmentKind(part) !== null)
-  if (segment === undefined) return null
-  return withoutRedirects(words(segment)).join(' ') || null
+  const heavy = shellCommands(command).find((part) => isHeavy(verdict(part)))
+  return heavy ? unwrapped(heavy.words).join(' ') || null : null
 }
 
-const normalize = (command: string) => command.trim().replace(/\s+/g, ' ')
+const isHeavy = (kind: Verdict): kind is HeavyKind => kind !== null && kind !== 'light'
+
+/** Asked of a script that can also build, these are the quick things it does: `make format`, `scripts/tool.sh --clean`. */
+const QUICK_JOB = /^-*(format|fmt|clean|help|status|stop|logs?)$/
+
+/** How deep a script may call another one before the search ends: a make target that runs the project's build script. */
+const DEEPEST_SCRIPT = 2
+
+/** What a script runs, for a command that says nothing of it itself. A script that also watches never ends by itself. */
+function insideKind(command: ShellCommand, scripts: ScriptReader, depth: number): Verdict {
+  if (command.words.some((word) => QUICK_JOB.test(word))) return null
+  const inside = scripts(command)
+  if (!inside?.length || inside.some((part) => watching(part.words))) return null
+  const kinds = inside.map((part) => {
+    const kind = verdict(part)
+    if (kind !== null) return kind
+    // A script's own helper in front of a build tool: `limited ninja -C out app`.
+    const helped =
+      part.words.length > 1 && !EVERYDAY.has(programName(part.words[0]!))
+        ? verdict({ ...part, words: part.words.slice(1) })
+        : null
+    if (isHeavy(helped)) return helped
+    return depth < DEEPEST_SCRIPT ? insideKind(part, scripts, depth + 1) : null
+  })
+  return strongest(kinds.filter(isHeavy))
+}
+
+/** An app launch names the line it waits in, which has the fewest places, whatever else the line also runs. */
+function strongest(kinds: readonly HeavyKind[]): HeavyKind | null {
+  return (['app', 'install', 'build', 'test', 'project'] as const).find((kind) => kinds.includes(kind)) ?? null
+}
+
+export interface HeavyContext {
+  /**
+   * The project's own heavy commands: `heavyCommands` and the actions with `heavy: true` of its `ramu.json`, and the
+   * stack's build and test. `*` stands for any text within a word.
+   */
+  project?: readonly string[]
+  /** The folder the line runs in, which `scripts` reads from. */
+  cwd?: string
+  /** Reads the script, make target or package script a command calls. */
+  scripts?: ScriptReader
+}
 
 /**
- * Whether a command line is heavy, and what kind: any of its `&&`, `||`, `;` or `|` parts installing, testing the
- * whole suite or building. `project` lists the project's own commands marked heavy (`ramu.json` actions with
- * `heavy: true`, the stack's build and test); a line running one of them counts too.
+ * Whether a command line is heavy, and what kind: any command it runs, also inside a loop, a condition or a group,
+ * installs, tests the whole suite, builds, is one of the project's own heavy commands, or calls a script that does.
  */
-export function heavyCommand(command: string, project: readonly string[] = []): HeavyKind | null {
-  const segments = segmentsOf(command)
-  const kinds = segments.map(segmentKind).filter((kind): kind is HeavyKind => kind !== null)
-  // An app launch names the line it waits in, which has the fewest places, whatever else the line also runs.
-  if (kinds.length)
-    return kinds.includes('app')
-      ? 'app'
-      : kinds.includes('install')
-        ? 'install'
-        : kinds.includes('build')
-          ? 'build'
-          : 'test'
-  const line = normalize(command)
-  const own = segments.map(normalize)
-  return project.some((entry) => {
-    const wanted = normalize(entry)
-    return !!wanted && (line === wanted || own.includes(wanted))
+export function heavyCommand(line: string, context: HeavyContext = {}): HeavyKind | null {
+  const commands = shellCommands(line, context.cwd)
+  const kinds = commands.map(verdict)
+  const named = strongest(kinds.filter(isHeavy))
+  if (named) return named
+  if (runsOwn(commands, context.project ?? [])) return 'project'
+  const { scripts } = context
+  if (!scripts) return null
+  return strongest(
+    commands.map((command, index) => (kinds[index] === null ? insideKind(command, scripts, 1) : null)).filter(isHeavy),
+  )
+}
+
+/** Programs that run the file they are given; on their own, or with code on the line, they say nothing lasting. */
+const INTERPRETERS = /^(python[\d.]*|node|tsx|ts-node|deno|bun|ruby|perl|php|osascript|swift|Rscript)$/
+const LONGEST_FORM = 160
+
+/**
+ * What of a line can be remembered as heavy: one form for each command that is neither quick by its nature nor heavy by
+ * its name, such as `python3 scripts/checks.py engine`. Options, addresses, and code written on the line are left out,
+ * so the next run of the same command has the same form.
+ */
+export function commandForms(line: string): string[] {
+  const forms = shellCommands(line).flatMap((command) => {
+    if (verdict(command) !== null) return []
+    const [first, ...rest] = plain(command.words)
+    if (!first || !/^[\w./~@+-]*[A-Za-z][\w./~@+-]*$/.test(first) || EVERYDAY.has(programName(first))) return []
+    const file = (word: string) => /\/|\.\w+$/.test(word)
+    const kept = rest.filter((word, index) => {
+      if (/^-|[$*\s]|:\/\/|=/.test(word) || word.length > 100) return false
+      // The word after an option may be its value.
+      return file(word) || !rest[index - 1]?.startsWith('-')
+    })
+    if (INTERPRETERS.test(programName(first)) && !kept.some(file)) return []
+    return [[first, ...kept.slice(0, 2)].join(' ').slice(0, LONGEST_FORM)]
   })
-    ? 'project'
-    : null
+  return [...new Set(forms)]
 }
 
 /**
@@ -390,7 +527,7 @@ export function heavyCommand(command: string, project: readonly string[] = []): 
  * watcher. It holds no turn in the heavy-command line, but it holds room on the host until it is stopped.
  */
 export function longRunningCommand(command: string): boolean {
-  return segmentsOf(command).some((segment) => WATCHING.test(segment))
+  return shellCommands(command).some(({ words }) => watching(words))
 }
 
 /**
@@ -411,8 +548,8 @@ const FASTLANE_UPLOAD = /^(pilot|deliver|supply|upload_\w+|testflight|appstore|f
 /** Words that do no work of their own between the parts of a line that waits on a remote. */
 const FILLERS = new Set(['cd', 'sleep', 'echo', 'export', 'true', ':', 'date', 'printf'])
 
-function remoteSegment(segment: string): RemoteKind | null {
-  const all = words(segment)
+function remoteCommand(command: ShellCommand): RemoteKind | null {
+  const all = unwrapped(command.words)
   const packaged = all[0] === 'npx' || all[0] === 'bunx' || all[0] === 'pnpx' ? all.slice(1) : all
   const run = PACKAGE_MANAGERS.has(packaged[0] ?? '') ? packageVerb(packaged.slice(1)) : null
   const [name, ...args] =
@@ -436,8 +573,6 @@ function remoteSegment(segment: string): RemoteKind | null {
       return sub === 'deploy' ? 'deploy' : null
     case 'fastlane':
       return plain.some((word) => FASTLANE_UPLOAD.test(word)) ? 'upload' : null
-    case 'xcrun':
-      return sub === 'altool' || sub === 'notarytool' ? 'upload' : null
     case 'altool':
     case 'notarytool':
       return 'upload'
@@ -452,8 +587,8 @@ function remoteSegment(segment: string): RemoteKind | null {
  * the command never waits in the line for heavy commands.
  */
 export function remoteWork(command: string): RemoteKind | null {
-  for (const segment of segmentsOf(command)) {
-    const kind = remoteSegment(segment)
+  for (const part of shellCommands(command)) {
+    const kind = remoteCommand(part)
     if (kind) return kind
   }
   return null
@@ -465,12 +600,11 @@ export function remoteWork(command: string): RemoteKind | null {
  * slot on the host: the work is on someone else's machines.
  */
 export function remoteWait(command: string, project: readonly string[] = []): RemoteKind | null {
-  if (heavyCommand(command, project)) return null
+  if (heavyCommand(command, { project })) return null
   let found: RemoteKind | null = null
-  for (const segment of command.split(/&&|\|\||[;|\n]/)) {
-    const [name] = words(segment)
-    if (!name) continue
-    const kind = remoteSegment(segment)
+  for (const part of shellCommands(command)) {
+    const name = part.words[0]!
+    const kind = remoteCommand(part)
     if (kind) found ??= kind
     else if (!FILLERS.has(name)) return null
   }

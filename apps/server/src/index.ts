@@ -43,6 +43,8 @@ import { eventWrites } from './agent/eventWrites'
 import { AdmissionQueue, threadsAtWork } from './background/admission'
 import { stopRestingAgents, type IdleStop } from './agent/idleAgents'
 import { CommandQueue, IDLE_HOLD_GRACE_MS } from './background/commandQueue'
+import { HeavyRecognition, type LearnedCommands } from './background/heavyRecognition'
+import { CommandWatch, readCommandLines, readWatched } from './background/commandWatch'
 import {
   appLaunchLimit,
   automaticHeavyLimit,
@@ -364,7 +366,7 @@ import { PluginService } from './plugins/service'
 import { registerPluginTools } from './plugins/tools'
 import { registerPluginCliTools } from './plugins/cli'
 import { SkillDirectory } from './memory/skillDirectory'
-import { projectHeavyCommands, projectOwnCommands } from './workspace/projectConfig'
+import { projectOwnCommands } from './workspace/projectConfig'
 import { AccountService } from './account/service'
 import { exportSettings } from './ipc/handlers/settingsTransfer'
 import { TRANSFER_GROUP_IDS } from '@ramu/shared/settingsTransfer'
@@ -981,6 +983,8 @@ function releaseDoneAgent(taskId: string) {
   }
 }
 let admissionReady = false
+/** Measures the commands agents run; made once the agents and terminals it reads exist. */
+let commandWatch: CommandWatch | undefined
 // Heavy commands agents start wait here for room; the person changes how many run at once in Settings → System.
 const chosenHeavyLimit = () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).heavyCommandsAtOnce
 // The limit keeper is made below, once the resources it reads exist.
@@ -995,6 +999,18 @@ const commandQueue = new CommandQueue(
     lowMemory: () => !!resources.pressure()?.memory,
   },
 )
+const recognition = new HeavyRecognition({
+  projectOf: (taskId) => {
+    try {
+      return workspace.getTask(taskId).projectId
+    } catch {
+      return null
+    }
+  },
+  scratchOf: (taskId) => workspace.scratchpads.pathOf(taskId),
+  load: () => workspace.getAppState<LearnedCommands>('heavy-learned', {}),
+  save: (learned) => workspace.setAppState('heavy-learned', learned),
+})
 /** When each thread became idle, stopped or limit-reached, for releasing its abandoned command/server room holds. */
 const threadIdleAt = new Map<string, number>()
 const idleReclaimTimers = new Map<string, NodeJS.Timeout>()
@@ -1021,6 +1037,7 @@ const agents = new AgentService(
   db,
   (sessionId, event, seq, revision) => {
     send('agent:event', { sessionId, event, seq, revision })
+    commandWatch?.heard(sessionId, event)
     // A turn that ends makes room for a start waiting in line; events during boot come before the line exists.
     if (event.kind === 'state') {
       try {
@@ -1255,7 +1272,7 @@ const terminals = new TerminalService(
   (taskId) => send('term:changed', { taskId }),
   new SqliteBackgroundTerminalHistory(db),
 )
-setAcpTerminalService(terminals, { queue: commandQueue, projectCommands: projectHeavyCommands })
+setAcpTerminalService(terminals, { queue: commandQueue, kindOf: (asked) => recognition.kindOf(asked) })
 // A chat's folder takes the chat's title once it has one; agents, terminals and every device follow it.
 const chatFolders = new ChatFolderNames(db, workspace, {
   followAgents: (taskId, realFrom, move) => agents.followFolder(taskId, realFrom, move),
@@ -1274,6 +1291,7 @@ workspace.titled = (taskId, kind) => {
 }
 agents.commandWakes = commandWakes
 agents.commandQueue = commandQueue
+agents.heavyKind = (asked) => recognition.kindOf(asked)
 const testDevices = new TestDevices(() => workspace.getAppState<boolean>('test-devices:enabled', false) === true, {
   projectName: (id) => workspace.listProjects().find((project) => project.id === id)?.name ?? null,
   projectOf: (taskId) => {
@@ -1872,7 +1890,12 @@ const pauser: PressurePauser | null =
           if (!holding.size) return []
           const roots = threadRoots().filter((root) => holding.has(root.taskId))
           const [rows, programs] = await Promise.all([readProcesses(), readPrograms()])
-          return commandTrees(rows, roots, (pid) => programs.get(pid)).map((work) => ({
+          // A command that was only found to be heavy while it ran was never asked to wait, and is not paused either.
+          const found = commandWatch?.found() ?? new Set<number>()
+          const works = commandTrees(rows, roots, (pid) => programs.get(pid)).filter(
+            (work) => !work.pids.some((pid) => found.has(pid)),
+          )
+          return works.map((work) => ({
             ...work,
             // The person's own turn, or a thread they are looking at, is never paused.
             priority: agents.list(work.taskId).some((session) => mobilePush.onScreen(session.id))
@@ -1889,6 +1912,28 @@ const pauser: PressurePauser | null =
         },
         changed: () => send('workspace:changed', {}),
       })
+// Windows' process list names no processor time or command line here, so there commands are known by their text only.
+if (process.platform !== 'win32') {
+  commandWatch = new CommandWatch({
+    queue: commandQueue,
+    recognition,
+    cores: availableParallelism(),
+    processes: readWatched,
+    commandLines: readCommandLines,
+    roots: threadRoots,
+    terminals: () => terminals.liveBackgroundByTask(),
+    folderOf: (taskId, sessionId) => {
+      try {
+        return sessionId ? agents.get(sessionId).cwd : (agents.list(taskId).at(-1)?.cwd ?? null)
+      } catch {
+        return null
+      }
+    },
+    taskOf: sessionTask,
+    suspended: () => new Set((pauser?.all() ?? []).flatMap((entry) => entry.pids)),
+  })
+  commandWatch.start()
+}
 admissionReady = true
 computer.waitingChanged = threadRowsChanged
 resources.checked = () => {
@@ -3496,6 +3541,7 @@ async function stop(reason: string, intentional = false, exitCode = 0, restart?:
   agents.beginShutdown()
   clearInterval(tick)
   sleepWatch.stop()
+  commandWatch?.stop()
   // Nothing this service suspended may stay suspended once it is gone.
   pauser?.stop()
   sessionWork.stop()
@@ -4104,7 +4150,10 @@ const mcpHttp = createServer(async (req, res) => {
     source,
     () => agents.get(source.id),
     (detail, signal) => agents.requestPermission(source.id, 'Background command', detail, signal),
-    { queue: commandQueue, projectCommands: () => projectHeavyCommands(agents.get(source.id).cwd) },
+    {
+      queue: commandQueue,
+      kindOf: (command) => recognition.kindOf({ command, taskId: source.taskId, root: agents.get(source.id).cwd }),
+    },
     () => projectOwnCommands(agents.get(source.id).cwd),
     (ids) => commandWakes.watch(ids),
   )

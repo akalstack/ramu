@@ -10,12 +10,14 @@ export interface ProjectConfigResult {
 }
 
 /**
- * The project's own commands agents' runs of which count as heavy: actions marked `heavy`, and the stack's build and
- * test. Read from the checkout the agent works in.
+ * The project's own commands agents' runs of which count as heavy: `heavyCommands`, actions marked `heavy`, and the
+ * stack's build and test. Read from the checkout the agent works in. The stack's quick check is not among them: it is
+ * heavy only where it is known by name or measured to be.
  */
 export function projectHeavyCommands(root: string | null): string[] {
   const { config } = loadProjectConfig(root)
   return [
+    ...(config.heavyCommands ?? []),
     ...(config.actions ?? []).filter((action) => action.heavy).map((action) => action.command),
     ...[config.stack?.build, config.stack?.test].filter((command): command is string => !!command),
   ]

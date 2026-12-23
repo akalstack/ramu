@@ -1,3 +1,4 @@
+import { heavyCommand } from '@ramu/shared/heavyCommands'
 import { describe, expect, it, vi } from 'vitest'
 import type { HookCallback, HookInput } from '@anthropic-ai/claude-agent-sdk'
 import { roomInUse } from '@ramu/shared/resources'
@@ -148,14 +149,14 @@ describe('CommandQueue', () => {
 
   it('holds a launched background command’s room until it exits, and none for one already running', async () => {
     const queue = new CommandQueue(() => 1)
-    const fresh = await launchWhenRoom(queue, owner('a'), true, undefined, () => ({
+    const fresh = await launchWhenRoom(queue, owner('a'), 'build', undefined, () => ({
       id: 't1',
       startedAt: Date.now(),
       state: 'running',
     }))
     expect(fresh.note).toBeNull()
     expect(await hasRoom(queue)).toBe(false)
-    const again = launchWhenRoom(queue, owner('b'), true, undefined, () => ({
+    const again = launchWhenRoom(queue, owner('b'), 'build', undefined, () => ({
       id: 't0',
       startedAt: 0,
       state: 'running',
@@ -170,10 +171,11 @@ describe('CommandQueue', () => {
 
 describe('heavyCommandHooks', () => {
   const pre = (queue: CommandQueue, taskId: string) =>
-    heavyCommandHooks(queue, { taskId, sessionId: `session-${taskId}` }, () => ['./e2e.sh']).PreToolUse![0]!
-      .hooks[0] as HookCallback
+    heavyCommandHooks(queue, { taskId, sessionId: `session-${taskId}` }, (command) =>
+      heavyCommand(command, { project: ['./e2e.sh'] }),
+    ).PreToolUse![0]!.hooks[0] as HookCallback
   const post = (queue: CommandQueue, taskId: string) =>
-    heavyCommandHooks(queue, { taskId, sessionId: `session-${taskId}` }, () => []).PostToolUse![0]!
+    heavyCommandHooks(queue, { taskId, sessionId: `session-${taskId}` }, () => null).PostToolUse![0]!
       .hooks[0] as HookCallback
   const call = (command: string, id: string, extra: Record<string, unknown> = {}) =>
     ({

@@ -72,6 +72,7 @@ An optional `ramu.json` at a project's root (or `.ramu/config.json`) shares team
 {
   "$schema": "https://getramu.dev/schema/ramu.json",
   "actions": [{ "id": "test", "name": "Test", "command": "pnpm test", "keys": "mod+shift+t" }],
+  "heavyCommands": ["scripts/bench.sh", "scripts/engine/*.sh"],
   "agent": { "preferredProvider": "codex" },
   "workspace": { "defaultCheckoutMode": "worktree", "branchPrefix": "feat/" },
   "commit": { "commitStyle": "conventional" },
@@ -92,6 +93,7 @@ An optional `ramu.json` at a project's root (or `.ramu/config.json`) shares team
 - **Unknown keys.** Your editor flags keys the schema doesn't know, so typos show. Ramu ignores them, so a file written for a newer release still loads, and says once in its log which keys it ignored.
 
 - **Actions** appear in the project menu and run only when you choose them. **Manage actions** reorders and hides them for this host. `heavy: true` makes agents wait for room before running one, as they do for installs and test suites.
+- **Heavy commands** (`heavyCommands`) names more commands and scripts agents wait for room to run, up to 50. A command counts when it starts the same way, whatever arguments, redirections or wrappers come with it, and `*` stands for any text within a word. Most need no entry: see [Heavy commands](background-work.md#heavy-commands).
 - **Agent** (`preferredProvider`, `preferredModel`) applies to new threads until you pick another. If it isn't available, Ramu asks you to choose.
 - **Workspace** (`defaultCheckoutMode`, `branchPrefix`, `branchNaming`, `branchInstructions`) and **commit** (`commitStyle`, `commitInstructions`) fields override the host's defaults for this project. `defaultCheckoutMode` is `current` (new threads work in the project's own checkout) or `worktree` (each gets its own branch and files); without it, the host's setting applies, which is `current` unless you changed it.
 - **Stack** says how to run, build and test the project. `id` names one of Ramu's stacks; any other framework has a `name` instead. New threads in the project read it, so the agent uses these commands without being told. Add it yourself or ask an agent to. `"quickCheck"` is a cheap check, such as a type check, that Ramu runs after each goal turn that changed files; `"test"` and `"build"` check goals the same way. All three are read only from the default branch. `"database": true` says the project stores data in Postgres.

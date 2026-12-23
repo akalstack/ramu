@@ -74,6 +74,8 @@ import { followSessionsToFolder } from './agent/folderFollow'
 import { isConversationThread } from './workspace/channelThreads'
 import { isQuietReply } from '@ramu/shared/chat/quietReply'
 import type { CommandQueue } from './background/commandQueue'
+import type { AskedCommand } from './background/heavyRecognition'
+import type { HeavyKind } from '@ramu/shared/heavyCommands'
 import { ContextUsageTracker } from './agent/contextUsage'
 import type { AgentHost, Collaborators } from './agent/hosts'
 import { reportedStop } from '@ramu/shared/chat/turnResult'
@@ -213,6 +215,8 @@ export class AgentService {
   commandWakes?: CommandWakes
   /** Where agents' heavy commands (installs, test suites, builds) wait for room on the host; set by the host. */
   commandQueue?: CommandQueue
+  /** Says which commands are heavy; set by the host together with the queue. */
+  heavyKind?: (asked: AskedCommand) => HeavyKind | null
 
   /**
    * Starts a parked Claude Code process (the SDK's `prewarm`), so the next helper skips the start-up; set by the host,
@@ -421,6 +425,7 @@ export class AgentService {
       scratchpadFull: () => this.scratchpadFull,
       settleTasks: (...a) => parts.tasks.settleTasks(...a),
       commandQueue: () => this.commandQueue,
+      heavyKind: (asked) => this.heavyKind?.(asked) ?? null,
       backgroundCommandEnded: (id, agentId, toolUseId) => this.commandQueue?.taskEnded(id, agentId, toolUseId),
       shutdown: () => this.shutdown,
       threadCommand: (id, text) => this.threadCommand?.(id, text) ?? false,

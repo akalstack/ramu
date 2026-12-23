@@ -2,7 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { AgentSessionInfo } from '@ramu/shared/types'
 import { z } from 'zod'
 import type { TerminalService } from '../workspace/pty'
-import { heavyCommand } from '@ramu/shared/heavyCommands'
+import type { HeavyKind } from '@ramu/shared/heavyCommands'
 import { launchWhenRoom, type CommandQueue } from '../background/commandQueue'
 
 /** The launch tool's whole guide, read when the agent loads the tool; the session's instructions carry its rules. */
@@ -23,8 +23,8 @@ export function registerBackgroundTerminalTools(
   current: () => AgentSessionInfo,
   /** Asks the person through the thread's existing approval prompt. Resolves false when refused. */
   requestApproval?: (detail: string, signal?: AbortSignal) => Promise<boolean>,
-  /** Where heavy commands wait for room, with the project's own commands marked heavy. */
-  heavy?: { queue: CommandQueue; projectCommands: () => string[] },
+  /** Where heavy commands wait for room, and what says which are. */
+  heavy?: { queue: CommandQueue; kindOf: (command: string) => HeavyKind | null },
   /** The project's own dev, build and test commands, which Auto access runs without asking. */
   ownCommands: () => string[] = () => [],
   /** Told when a wait call starts on commands and, through the result, which of them it saw end. */
@@ -73,7 +73,7 @@ export function registerBackgroundTerminalTools(
       const launched = await launchWhenRoom(
         heavy?.queue,
         { taskId: session.taskId, sessionId: source.parentId ?? source.id, command },
-        !!heavy && !!heavyCommand(command, heavy.projectCommands()),
+        heavy?.kindOf(command) ?? null,
         extra.signal,
         () => {
           const now = scope()

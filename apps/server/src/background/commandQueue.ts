@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { appLaunch } from '@ramu/shared/heavyCommands'
+import { appLaunch, type HeavyKind } from '@ramu/shared/heavyCommands'
 import type { QueuedCommand, ThreadHold } from '@ramu/shared/types'
 
 /**
@@ -17,6 +17,9 @@ export interface IdleHoldPolicy {
   /** Called after an idle slot is released so the host can also stop abandoned app/Electron terminals. */
   onIdleRelease?(slot: { taskId: string; command: string; app: boolean; terminalId?: string }): void
 }
+
+/** The line a command of this kind waits in. */
+export const laneOf = (kind: HeavyKind): 'app' | 'heavy' => (kind === 'app' ? 'app' : 'heavy')
 
 /** Who runs a heavy command: the thread, the agent session and, when the provider names it, the call. */
 export interface CommandOwner {
@@ -55,7 +58,14 @@ interface Running extends CommandOwner {
   app: boolean
   since: number
   /** What the slot is waiting on to end: the call itself, or a background command it became. */
-  until: { kind: 'call' } | { kind: 'task'; agentId?: string } | { kind: 'terminal'; terminalId: string }
+  until:
+    | { kind: 'call' }
+    | { kind: 'task'; agentId?: string }
+    | { kind: 'terminal'; terminalId: string }
+    /** It was found to be heavy while it ran, and is followed by what measured it. */
+    | { kind: 'measured' }
+  /** It stands still, such as while it waits for a lock of the project's own, so its place serves another meanwhile. */
+  resting?: boolean
 }
 
 /**
@@ -123,7 +133,7 @@ export class CommandQueue {
 
   private runningOf(app: boolean): number {
     let count = 0
-    for (const slot of this.running.values()) if (slot.app === app) count += 1
+    for (const slot of this.running.values()) if (slot.app === app && !slot.resting) count += 1
     return count
   }
 
@@ -223,7 +233,44 @@ export class CommandQueue {
   /** Heavy commands running now, which weigh on the room agents start in. */
   runningCount(): number {
     this.reclaimIdle()
-    return this.running.size
+    return this.runningOf(false) + this.runningOf(true)
+  }
+
+  /**
+   * Counts a command that already runs and turned out to be heavy, so what starts after it sees the room it takes. It
+   * waits for nothing, also past the limit, and gives the place back with `release`.
+   */
+  countRunning(owner: CommandOwner): string {
+    const id = randomUUID()
+    this.running.set(id, { ...owner, id, app: false, since: this.now(), until: { kind: 'measured' } })
+    this.announce()
+    return id
+  }
+
+  /** The command stands still, so its place goes to the next until it works again; it never waits to go on. */
+  rest(id: string, resting: boolean): void {
+    const slot = this.running.get(id)
+    if (!slot || !!slot.resting === resting) return
+    slot.resting = resting
+    if (!resting) return this.announce()
+    this.pump()
+    this.onSlotFreed?.()
+  }
+
+  /** The place a running command holds, by its call or background command, or by its text when it named neither. */
+  placeOf(
+    command: { command: string } & ({ sessionId: string; toolUseId: string } | { terminalId: string }),
+  ): string | null {
+    for (const slot of this.running.values()) {
+      if ('terminalId' in command) {
+        if (slot.until.kind === 'terminal' && slot.until.terminalId === command.terminalId) return slot.id
+      } else if (
+        slot.sessionId === command.sessionId &&
+        (slot.toolUseId ? slot.toolUseId === command.toolUseId : slot.command === command.command)
+      )
+        return slot.id
+    }
+    return null
   }
 
   /** Each command running now with its thread and lane, for measuring and explaining what holds room. */
@@ -281,7 +328,7 @@ export class CommandQueue {
   /** The room a call holds, by the call's id. */
   roomOfCall(sessionId: string, toolUseId: string): string | null {
     for (const slot of this.running.values())
-      if (slot.sessionId === sessionId && slot.toolUseId === toolUseId) return slot.id
+      if (slot.sessionId === sessionId && slot.toolUseId === toolUseId && slot.until.kind !== 'measured') return slot.id
     return null
   }
 
@@ -308,7 +355,7 @@ export class CommandQueue {
    */
   turnEnded(sessionId: string, stillRunning: (slot: { agentId?: string; toolUseId?: string }) => boolean): void {
     for (const slot of [...this.running.values()]) {
-      if (slot.sessionId !== sessionId || slot.until.kind === 'terminal') continue
+      if (slot.sessionId !== sessionId || slot.until.kind === 'terminal' || slot.until.kind === 'measured') continue
       if (
         slot.until.kind === 'task' &&
         stillRunning({
@@ -328,7 +375,8 @@ export class CommandQueue {
     for (const entry of dropped) entry.drop()
     let freed = false
     for (const slot of [...this.running.values()])
-      if (slot.sessionId === sessionId && slot.until.kind !== 'terminal') freed = this.running.delete(slot.id) || freed
+      if (slot.sessionId === sessionId && slot.until.kind !== 'terminal' && slot.until.kind !== 'measured')
+        freed = this.running.delete(slot.id) || freed
     if (freed) {
       this.pump()
       this.onSlotFreed?.()
@@ -446,7 +494,7 @@ const LONGEST_LAUNCH_WAIT_MS = 55 * 60_000
 export async function launchWhenRoom<T extends { id: string; startedAt: number; state: string }>(
   queue: CommandQueue | undefined,
   owner: CommandOwner,
-  heavy: boolean,
+  heavy: HeavyKind | null,
   signal: AbortSignal | undefined,
   launch: () => T,
 ): Promise<{ info: T; note: string | null }> {
@@ -454,7 +502,7 @@ export async function launchWhenRoom<T extends { id: string; startedAt: number; 
   let room: CommandRoom | null = null
   try {
     const timeout = AbortSignal.timeout(LONGEST_LAUNCH_WAIT_MS)
-    room = await queue.acquire(owner, signal ? AbortSignal.any([signal, timeout]) : timeout)
+    room = await queue.acquire(owner, signal ? AbortSignal.any([signal, timeout]) : timeout, laneOf(heavy))
   } catch (error) {
     if (signal?.aborted) throw error
   }

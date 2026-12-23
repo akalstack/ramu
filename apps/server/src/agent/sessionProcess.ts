@@ -40,7 +40,6 @@ import { scratchpadCapHooks } from './scratchpadTools'
 import { commandGate } from './commandGate'
 import { ciWaitHooks } from './ciWaitHooks'
 import { heavyCommandHooks } from './heavyCommandHooks'
-import { projectHeavyCommands } from '../workspace/projectConfig'
 import { claudeLaunchOptions } from './claudeOptions'
 import {
   guidanceBlock,
@@ -159,6 +158,8 @@ export interface SessionProcessHost
   providerTitle(): AgentService['providerTitle']
   reviewHooks(): AgentService['reviewHooks']
   commandQueue(): AgentService['commandQueue']
+  /** What a command is, as every provider's commands are judged. */
+  heavyKind: NonNullable<AgentService['heavyKind']>
 }
 
 /** The provider process behind a session: launching it, halting it, interrupting it and failing it. */
@@ -677,7 +678,7 @@ export class SessionProcess {
         ? commandGate(
             queue,
             { taskId: s.taskId, sessionId: id },
-            () => projectHeavyCommands(s.cwd),
+            (command) => this.host.heavyKind({ command, taskId: s.taskId, root: s.cwd }),
             () => this.host.deliversWatchedChecks(id),
           )
         : undefined
@@ -833,8 +834,8 @@ export class SessionProcess {
             : undefined,
           connection && !connection.helper ? subagentCheckHooks() : undefined,
           !readOnly && this.host.commandQueue()
-            ? heavyCommandHooks(this.host.commandQueue()!, { taskId: s.taskId, sessionId: id }, () =>
-                projectHeavyCommands(s.cwd),
+            ? heavyCommandHooks(this.host.commandQueue()!, { taskId: s.taskId, sessionId: id }, (command, cwd) =>
+                this.host.heavyKind({ command, taskId: s.taskId, root: s.cwd, ...(cwd ? { cwd } : {}) }),
               )
             : undefined,
         ),

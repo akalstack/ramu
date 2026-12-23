@@ -1,11 +1,12 @@
 import { expect, it } from 'vitest'
+import { heavyCommand } from '@ramu/shared/heavyCommands'
 import { commandGate, whenRoom } from '../src/agent/commandGate'
 import { CommandQueue } from '../src/background/commandQueue'
 
 const tick = () => new Promise((done) => setTimeout(done, 0))
 
 function gateFor(queue: CommandQueue, sessionId: string, project: string[] = []) {
-  return commandGate(queue, { taskId: `task-${sessionId}`, sessionId }, () => project)
+  return commandGate(queue, { taskId: `task-${sessionId}`, sessionId }, (command) => heavyCommand(command, { project }))
 }
 
 it('lets a light command through at once, without taking room', () => {

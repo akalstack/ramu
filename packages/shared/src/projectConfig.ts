@@ -65,6 +65,13 @@ export const projectConfigSchema = z
       )
       .optional()
       .describe('Commands in the project menu, run only when someone chooses them.'),
+    heavyCommands: z
+      .array(command(300))
+      .max(50)
+      .optional()
+      .describe(
+        'More commands and scripts agents wait for room on the host to run, such as `scripts/bench.sh`. A command counts when it starts the same way, whatever arguments follow. `*` stands for any text within a word: `scripts/engine/*.sh`.',
+      ),
     workspace: z
       .object({
         defaultCheckoutMode: checkoutModeSchema
