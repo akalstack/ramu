@@ -8,6 +8,8 @@ import {
   PULL_REQUEST_REVIEW_STAGE_LABEL,
   PULL_REQUEST_REVIEW_STAGE_TONE,
   headMoved,
+  newCommitsText,
+  withPullRequestHead,
   viewedNow,
   viewedOnService,
   DEFAULT_PULL_REQUEST_LIST_PREFS,
@@ -885,6 +887,21 @@ describe('headMoved', () => {
     expect(headMoved(undefined, 'b2')).toBe(false)
     expect(headMoved('a1', undefined)).toBe(false)
   })
+})
+
+it('counts the new commits where it can, and explains itself where it cannot', () => {
+  expect(newCommitsText(1)).toEqual(['1 new commit', {}])
+  expect(newCommitsText(3)).toEqual(['{0} new commits', { 0: '3' }])
+  expect(newCommitsText(null)[0]).toBe('Changed since you opened it')
+  expect(newCommitsText(0)[0]).toBe('Changed since you opened it')
+})
+
+it('moves only the named pull request to a newer head, and keeps a list that already has it', () => {
+  const list = { pullRequests: [pr({ url: 'a', headCommit: 'old' }), pr({ url: 'b', headCommit: 'old' })] }
+  const next = withPullRequestHead(list, 'a', 'new')
+  expect(next.pullRequests.map((entry) => entry.headCommit)).toEqual(['new', 'old'])
+  expect(withPullRequestHead(next, 'a', 'new')).toBe(next)
+  expect(withPullRequestHead(list, 'elsewhere', 'new')).toBe(list)
 })
 
 describe('viewed ticks on the service', () => {

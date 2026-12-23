@@ -209,7 +209,7 @@ export async function setFileViewed(cwd: string, url: string, path: string, view
   if (!adapter.setFileViewed) throw new Error('This service keeps no viewed state; Ramu keeps the tick on this device.')
   return adapter.setFileViewed(cwd, url, path, viewed)
 }
-/** How many commits a pull request gained from `since` to `head`; null where its service cannot say. */
+/** How many commits a pull request gained from `since` to `head`; null where its service cannot say or they were rewritten. */
 export async function newCommits(cwd: string, url: string, since: string, head: string): Promise<number | null> {
   if (since === head) return 0
   const adapter = await adapterFor(cwd)

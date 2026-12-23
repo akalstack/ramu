@@ -1,19 +1,21 @@
 import { ActionError } from './Screen'
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, Pressable, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import {
-  artifactLink,
   declaredCapabilities,
   type ArtifactInfo,
   type ArtifactRun,
   type ArtifactShare,
+  type ArtifactUsage,
   type PublicArtifactStatus,
 } from '@ramu/shared/artifacts'
 import { shareContent } from '../runtime/feedback'
 import { control, font, radius, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { useSay } from '../i18n'
-import { showError } from '../runtime/toast'
+import { showError, showToast } from '../runtime/toast'
+import { useArtifactCommands } from './artifactCommands'
+import { shareFile } from './interactiveShare'
 import { Button, SectionLabel, Sheet, T, TextField, tap } from './ui'
 import { EmojiGrid } from './EmojiGrid'
 
@@ -27,8 +29,8 @@ const RUN_STATUS: Record<ArtifactRun['status'], string> = {
 
 /**
  * An artifact's settings on the phone, as the desktop's Artifact settings has them for someone away from the computer:
- * its name, opening it to anyone (and closing it again), share links for paired devices, what its runs changed with
- * Undo run, and Delete. Grants stay in the toolbar's Allow sheet.
+ * its name, today's usage, opening it to anyone (and closing it again), share links for paired devices, its records as
+ * files, what its runs changed with Undo run, and Delete. Grants stay in the toolbar's Allow sheet.
  */
 export function ArtifactSettings({
   computerId,
@@ -54,6 +56,8 @@ export function ArtifactSettings({
   const [shares, setShares] = useState<ArtifactShare[]>([])
   const [runs, setRuns] = useState<ArtifactRun[]>([])
   const [status, setStatus] = useState<PublicArtifactStatus | null>(null)
+  const [usage, setUsage] = useState<ArtifactUsage | null>(null)
+  const commands = useArtifactCommands(computerId)
   const [busy, setBusy] = useState(false)
   const viewer = store.computers.find((x) => x.id === computerId)?.access === 'viewer'
   const online = store.isOnline(computerId)
@@ -65,6 +69,10 @@ export function ArtifactSettings({
     void store
       .invoke(computerId, 'artifacts.runs', page.id)
       .then(setRuns)
+      .catch(() => {})
+    void store
+      .invoke(computerId, 'artifacts.usage', page.id)
+      .then(setUsage)
       .catch(() => {})
     void store
       .invoke(computerId, 'artifacts.publicStatus', page.id)
@@ -89,12 +97,12 @@ export function ArtifactSettings({
       setBusy(false)
     }
   }
-  const shareLink = (share: ArtifactShare) => artifactLink({ computerId, artifactId: page.id, share: share.token })
   const servable = declaredCapabilities(page.capabilities).length === 0
   const publicOpen = !!status && status.state !== 'off'
   // Only a Doc's text can be edited through a link; a Page changes through its thread.
   const editable = page.kind === 'doc'
   const writable = online && !viewer
+  const records = Object.keys(page.capabilities.records ?? {})
   return (
     <Sheet open={open} onClose={onClose} title={say('Artifact settings')}>
       <View style={{ padding: space.l, gap: space.s }}>
@@ -142,6 +150,11 @@ export function ArtifactSettings({
           }
         />
       </View>
+      {usage && declaredCapabilities(page.capabilities).length ? (
+        <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l }}>
+          {say('Today: {ai} model requests, {notify} notifications', { ai: usage.ai, notify: usage.notify })}
+        </T>
+      ) : null}
       {picking ? (
         <EmojiGrid
           value={page.icon}
@@ -254,12 +267,7 @@ export function ArtifactSettings({
               · {say('expires {when}', { when: new Date(share.expiresAt).toLocaleDateString() })}
             </T>
             <View style={{ flexDirection: 'row', gap: space.m }}>
-              <TextAction
-                label={say('Share link')}
-                onPress={() =>
-                  void shareContent({ title: page.title, message: shareLink(share), url: shareLink(share) })
-                }
-              />
+              <TextAction label={say('Share link')} onPress={() => void commands.share(page, share.token)} />
               <TextAction
                 label={say('Renew')}
                 disabled={!writable || busy}
@@ -308,25 +316,63 @@ export function ArtifactSettings({
         </>
       ) : null}
 
+      {records.length ? (
+        <>
+          <SectionLabel>{say('Records')}</SectionLabel>
+          <View style={{ paddingHorizontal: space.l, gap: space.s }}>
+            <Button
+              kind="secondary"
+              title={say('Export records')}
+              disabled={!online || busy}
+              onPress={() =>
+                void act(async () => {
+                  const { json } = await store.invoke(computerId, 'artifacts.exportRecords', page.id)
+                  await shareFile({ name: `${page.title}.json`, content: json, mimeType: 'application/json' })
+                })
+              }
+            />
+            {records.map((collection) => (
+              <View key={collection} style={{ flexDirection: 'row', gap: space.s, flexWrap: 'wrap' }}>
+                <Button
+                  kind="secondary"
+                  title={say('Export {name} as CSV', { name: collection })}
+                  disabled={!online || busy}
+                  onPress={() =>
+                    void act(async () => {
+                      const { csv } = await store.invoke(computerId, 'artifacts.exportRecords', page.id)
+                      await shareFile({
+                        name: `${page.title}-${collection}.csv`,
+                        content: csv[collection] ?? '',
+                        mimeType: 'text/csv',
+                      })
+                    })
+                  }
+                />
+                <Button
+                  kind="secondary"
+                  title={say('Import CSV into {collection}', { collection })}
+                  disabled={!writable || busy}
+                  onPress={() =>
+                    void act(async () => {
+                      const text = await pickCsv()
+                      if (text === null) return
+                      const { added } = await store.invoke(computerId, 'artifacts.importCsv', page.id, collection, text)
+                      showToast(say('Imported {count} records', { count: added }), undefined, { success: true })
+                    })
+                  }
+                />
+              </View>
+            ))}
+          </View>
+        </>
+      ) : null}
+
       <View style={{ padding: space.l }}>
         <Button
           kind="destructive"
-          title={say('Delete')}
+          title={say('Delete artifact…')}
           disabled={!writable || busy}
-          onPress={() =>
-            Alert.alert(say('Delete {title}?', { title: page.title }), undefined, [
-              { text: say('Cancel'), style: 'cancel' },
-              {
-                text: say('Delete artifact'),
-                style: 'destructive',
-                onPress: () =>
-                  void act(async () => {
-                    await store.invoke(computerId, 'artifacts.delete', page.id)
-                    onDeleted()
-                  }),
-              },
-            ])
-          }
+          onPress={() => void commands.remove(page, onDeleted)}
         />
       </View>
     </Sheet>
@@ -351,4 +397,16 @@ function TextAction({
       </T>
     </Pressable>
   )
+}
+
+/** The text of a CSV file the person chooses, or null when they choose none. */
+async function pickCsv(): Promise<string | null> {
+  const { getDocumentAsync } = await import('expo-document-picker')
+  const result = await getDocumentAsync({ copyToCacheDirectory: true, multiple: false })
+  const asset = result.canceled ? null : result.assets[0]
+  if (!asset) return null
+  // The browser hands over the file itself; a phone hands over where it put its copy.
+  if (asset.file) return asset.file.text()
+  const { File } = await import('expo-file-system')
+  return new File(asset.uri).text()
 }

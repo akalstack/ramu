@@ -103,3 +103,44 @@ export function publishChoice(
   const update = page.published?.target === 'github-pages'
   return { kind: 'publish', update, outdated: update && (page.published?.version ?? 0) < page.version }
 }
+
+/** What this phone kept of a deleted artifact: its saved copy and any changes still waiting to be sent. */
+export function forgetArtifact(storage: Storage, computerId: string, artifactId: string) {
+  try {
+    storage.setItem(copyKey(computerId, artifactId), 'null')
+    storage.setItem(queueKey(computerId, artifactId), '[]')
+  } catch {
+    // A full cache keeps a copy the host no longer answers for, which shows as saved, never as current.
+  }
+}
+
+export type DeleteRefusal = 'offline' | 'viewer'
+
+/**
+ * Deletes an artifact once the person agrees. Whether the host can take it is asked before and after the question, since
+ * it can go away while the person reads; `removed` runs only when the host said it is gone.
+ */
+export async function deleteArtifact(steps: {
+  refusal(): DeleteRefusal | null
+  confirm(): Promise<boolean>
+  remove(): Promise<unknown>
+  removed(): void
+  refused(why: DeleteRefusal): void
+  failed(error: unknown): void
+}): Promise<void> {
+  let why = steps.refusal()
+  if (why) return steps.refused(why)
+  if (!(await steps.confirm())) return
+  why = steps.refusal()
+  if (why) return steps.refused(why)
+  try {
+    await steps.remove()
+  } catch (error) {
+    return steps.failed(error)
+  }
+  steps.removed()
+}
+
+/** The paired computer a link names: the phone's own id for it, or the host's, which links from other devices carry. */
+export const linkedComputer = <T extends { id: string; hostId?: string }>(computers: readonly T[], named: string) =>
+  computers.find((computer) => computer.id === named) ?? computers.find((computer) => computer.hostId === named)

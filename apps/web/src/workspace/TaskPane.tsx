@@ -22,10 +22,10 @@ import { glideColumn } from './paneMotion'
 import { SummaryPane } from './ThreadSummary'
 import { setChatHeaderSlot } from './chatHeaderSlot'
 import { useNarrowForSummary, useSummaryPane } from './summaryPane'
+import { QuietNote } from '@/components/quiet-note'
 import { Button } from '@/components/desktop-button'
 import { StatusGlyph } from '@/components/status-glyph'
 import { ConversationState } from '../chat/ConversationState'
-import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { DEFAULT_AGENT_SETTINGS, NO_PROJECT, type Attachment, type FileContext } from '@ramu/shared/types'
 import { notifyError } from '../chat/Notifications'
 import { useModelSets } from '../models/ModelSets'
@@ -52,7 +52,8 @@ import {
   X,
 } from '@/icons'
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
-import { ChangesTab } from '../changes/ChangesTab'
+import { ChangesTab, type BesideColumn } from '../changes/ChangesTab'
+import type { ChangesTarget } from '../changes/useCheckoutChanges'
 import { PageView } from '../pages/PageView'
 import { type AgentSettings, type AgentSessionInfo, type ViewDescriptor } from '@ramu/shared/types'
 import { formatKeys, type TaskAction } from '../commands'
@@ -75,13 +76,15 @@ import { TerminalPanel } from './TerminalPanel'
 import { NewThread } from '../NewThread'
 import { FILE_DRAG_TYPE } from '../composer/ComposerSuggestions'
 import { TAB_DRAG_TYPE } from '../lib/dragState'
-import { useChatHidden, useTreeHidden } from './layoutPrefs'
+import { settleThreadAsked, SHOW_FILE_COLUMN, useChatHidden, useThreadAsked, useTreeHidden } from './layoutPrefs'
+import { besideColumn, besideRoom, FILE_COLUMN, panelContent } from './panelWidth'
+import { useRoom } from './useRoom'
 import { isPreviewable, isWorkspaceCtx, tabOrder, useHostRuntime, useWorkspace } from './workspace'
-import { ColumnRail, ExplorerTab, WorkspaceColumn } from './WorkspaceTools'
+import { ColumnRail, FileColumn } from './WorkspaceTools'
 import { useAppear } from '../lib/appear'
 import { keptView } from '../lib/keptView'
 import { keepChats, type ChatTab } from './keptChats'
-import { panelTabs, treeFor } from './workspaceModel'
+import { columnFor, panelTabs } from './workspaceModel'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
 import { PanelPlusMenu } from './PanelPlusMenu'
 import { fileTabContextLabel, isDifferentTabSource, terminalTargetTitle, useChatPanelTarget } from './panelTarget'
@@ -180,8 +183,6 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   const [chatHost] = useState(() => createPaneHost('chat-slot'))
   const [editorHost] = useState(() => createPaneHost('editor-slot'))
   const [chatHidden, setChatHidden] = useChatHidden(workspaceId)
-  const chatHiddenRef = useRef(chatHidden)
-  chatHiddenRef.current = chatHidden
   const [treeHidden, setTreeHidden] = useTreeHidden()
   const runtime = useHostRuntime()
   // The terminal tab: shells another device opened here join as tabs first, instead of a new shell.
@@ -210,6 +211,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   const showTerminalRef = useRef(showTerminal)
   showTerminalRef.current = showTerminal
   const terminalShownRef = useRef(false)
+  const toggleChatRef = useRef(() => {})
 
   // Palette and shortcut actions that act on this task's own view state.
   useEffect(() => {
@@ -217,7 +219,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
       const { taskId: target, action } = (e as CustomEvent<{ taskId: string; action: TaskAction }>).detail
       if (target !== taskId) return
       if (action === 'new-chat') ws.newTask(ws.projectOf(taskId)?.id)
-      if (action === 'toggle-chat') setChatHidden(!chatHiddenRef.current)
+      if (action === 'toggle-chat') toggleChatRef.current()
       if (action === 'toggle-terminal') {
         if (terminalShownRef.current) ws.toggleRightPanel(taskId)
         else showTerminalRef.current()
@@ -225,7 +227,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
     }
     window.addEventListener('ramu:task-action', onAction)
     return () => window.removeEventListener('ramu:task-action', onAction)
-  }, [taskId, ws, setChatHidden])
+  }, [taskId, ws])
 
   useEffect(() => {
     let cancelled = false
@@ -309,7 +311,64 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   const [lastViewId, setLastViewId] = useState(editorView?.id ?? null)
   if (editorView && editorView.id !== lastViewId) setLastViewId(editorView.id)
   const drawn = editorView ?? tabs.find((v) => v.id === lastViewId) ?? null
-  const tree = treeHidden ? null : treeFor(drawn)
+  const column = columnFor(drawn)
+  // Where the chat and the panel do not both fit, the panel takes the whole work area and Show thread closes it.
+  const content = panelContent(panelTabList)
+  const [bothFit, measureWorkArea] = useRoom(besideRoom(content))
+  const coversChat = editorOpen && !bothFit
+  const chatAway = chatHidden || coversChat
+  const toggleChat = () => {
+    if (!chatAway) return setChatHidden(true)
+    setChatHidden(false)
+    if (coversChat) ws.toggleRightPanel(taskId)
+  }
+  toggleChatRef.current = toggleChat
+  const threadAsked = useThreadAsked(workspaceId)
+  useLayoutEffect(() => {
+    if (!visible || !threadAsked) return
+    settleThreadAsked(workspaceId)
+    if (coversChat) ws.hideWorkspace(taskId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the thread is asked for, with the layout it opens in
+  }, [visible, threadAsked, workspaceId])
+  const [columnFits, measurePanel] = useRoom(besideColumn(drawn) + FILE_COLUMN.min)
+  const narrowPanel = !columnFits
+  // Over the tab the column starts closed, as the file or diff is what the tab is for; Files starts with it open.
+  const [drawer, setDrawer] = useState({ view: drawn?.id, open: drawn?.kind === 'explorer' })
+  if (drawer.view !== drawn?.id) setDrawer({ view: drawn?.id, open: drawn?.kind === 'explorer' })
+  const openDrawer = (open: boolean) => setDrawer((now) => (now.open === open ? now : { ...now, open }))
+  const drawerColumn = useAppear<HTMLDivElement>(!!column && drawer.open, narrowPanel)
+  const columnOpen = narrowPanel ? drawer.open : !treeHidden
+  const columnDrawn = !!column && (narrowPanel ? drawerColumn.shown : !treeHidden)
+  const setColumnOpen = (open: boolean) => (narrowPanel ? openDrawer(open) : setTreeHidden(!open))
+  const columnRoot = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!visible) return
+    const show = () => setDrawer((now) => ({ ...now, open: true }))
+    window.addEventListener(SHOW_FILE_COLUMN, show)
+    return () => window.removeEventListener(SHOW_FILE_COLUMN, show)
+  }, [visible])
+  const beside: BesideColumn = {
+    shown: columnOpen,
+    show: () => setColumnOpen(true),
+    filter: () => {
+      setColumnOpen(true)
+      requestAnimationFrame(() =>
+        Array.from(columnRoot.current?.querySelectorAll<HTMLInputElement>('.file-filter input') ?? [])
+          .find((input) => input.checkVisibility())
+          ?.focus(),
+      )
+    },
+  }
+  // One column for the thread's own files, kept while a terminal or browser is shown, and one for each other thread
+  // whose changes are open.
+  const columns = [
+    { key: 'own', target: undefined, shown: column === 'own' },
+    ...tabs.flatMap((v) =>
+      v.kind === 'review' || v.kind === 'checkout'
+        ? [{ key: v.id, target: changesTarget(v), shown: drawn?.id === v.id }]
+        : [],
+    ),
+  ]
   // Beside a chat that has the window to itself the summary floats over its right edge, so the transcript's scrollbar
   // stays at the window's edge; next to the workspace panel it keeps its own column.
   const overlaySummary = summaryOpen && !editorOpen
@@ -326,10 +385,10 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
   const headerSlot = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const element = headerSlot.current
-    if (!visible || chatHidden || !element) return
+    if (!visible || chatAway || !element) return
     setChatHeaderSlot(element)
     return () => setChatHeaderSlot(null)
-  }, [visible, chatHidden])
+  }, [visible, chatAway])
   // Which workspace's terminals someone is looking at, so output elsewhere marks the panel toggle.
   useLayoutEffect(() => {
     if (!visible) return
@@ -407,14 +466,14 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
         </PaneBanner>
       )}
       <div className="task-body relative flex-1 min-h-0 min-w-0 flex" ref={body}>
-        <div className="task-main relative flex-1 min-h-0 min-w-0">
+        <div ref={measureWorkArea} className="task-main relative flex-1 min-h-0 min-w-0">
           <WorkspaceSplit
             id={`${workspaceId}.editor`}
             open={editorOpen}
             onClosed={() => setLastViewId(null)}
-            primaryCollapsed={chatHidden}
+            primaryCollapsed={chatAway}
             label={t('Resize thread pane')}
-            defaultShare={55}
+            content={content}
             primary={<PaneSlot host={chatHost} />}
             secondary={<PaneSlot host={editorHost} />}
           />
@@ -652,15 +711,15 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                   }
                 />
                 <div className="flex-1 min-w-0" />
-                {treeFor(shown) && (
+                {columnFor(shown) && (
                   <Button
                     variant="ghost"
                     size="icon-sm"
                     className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-pressed:text-foreground icon p-0 size-(--action-size) flex-none justify-center"
-                    aria-label={treeHidden ? t('Show file tree') : t('Hide file tree')}
-                    aria-pressed={!treeHidden}
-                    title={treeHidden ? t('Show file tree') : t('Hide file tree')}
-                    onClick={() => setTreeHidden(!treeHidden)}
+                    aria-label={columnOpen ? t('Hide file list') : t('Show file list')}
+                    aria-pressed={columnOpen}
+                    title={columnOpen ? t('Hide file list') : t('Show file list')}
+                    onClick={() => setColumnOpen(!columnOpen)}
                   >
                     <ListTree data-icon="inline-start" />
                   </Button>
@@ -668,16 +727,16 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                 {editorOpen && (
                   <Button
                     variant="ghost"
-                    size={chatHidden ? 'sm' : 'icon-sm'}
+                    size={chatAway ? 'sm' : 'icon-sm'}
                     className="ghost relative transition-colors bg-transparent border-transparent text-muted-foreground hover:bg-transparent hover:text-foreground aria-pressed:bg-transparent aria-expanded:bg-transparent gap-1.5 px-2 min-h-(--action-size) flex-none justify-center"
-                    aria-label={chatHidden ? t('Show thread') : t('Maximize workspace')}
-                    aria-pressed={chatHidden}
-                    title={`${chatHidden ? t('Show thread') : t('Maximize workspace')} (${formatKeys('mod+alt+c')})`}
-                    onClick={() => setChatHidden(!chatHidden)}
+                    aria-label={chatAway ? t('Show thread') : t('Maximize workspace')}
+                    aria-pressed={chatAway}
+                    title={`${chatAway ? t('Show thread') : t('Maximize workspace')} (${formatKeys('mod+alt+c')})`}
+                    onClick={toggleChat}
                   >
-                    {chatHidden ? <Minimize2 data-icon="inline-start" /> : <Maximize2 data-icon="inline-start" />}
-                    {chatHidden && <span>{t('Show thread')}</span>}
-                    {chatHidden && (ws.task(taskId)?.status === 'needs-input' || ws.unread.has(taskId)) && (
+                    {chatAway ? <Minimize2 data-icon="inline-start" /> : <Maximize2 data-icon="inline-start" />}
+                    {chatAway && <span>{t('Show thread')}</span>}
+                    {chatAway && (ws.task(taskId)?.status === 'needs-input' || ws.unread.has(taskId)) && (
                       <span
                         role="status"
                         aria-label={
@@ -690,9 +749,9 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                     )}
                   </Button>
                 )}
-                <HideWorkspaceButton onHide={() => ws.toggleRightPanel(taskId)} />
+                {!coversChat && <HideWorkspaceButton onHide={() => ws.toggleRightPanel(taskId)} />}
               </div>
-              <div className="flex flex-1 min-h-0 min-w-0">
+              <div ref={measurePanel} className="relative flex flex-1 min-h-0 min-w-0 overflow-clip">
                 <div className="relative isolate flex flex-1 flex-col min-w-0 min-h-0 overflow-clip">
                   <div
                     className="terminal-area flex-1 min-h-0 min-w-0 flex"
@@ -751,36 +810,19 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                                   {v.kind === 'diff' && binding && (
                                     <DiffView taskId={workspaceId} view={v} binding={binding} />
                                   )}
-                                  {v.kind === 'explorer' && (
-                                    // The list stays at the side here too: the middle is a file or the placeholder.
-                                    <div className="flex min-h-0 min-w-0 flex-1">
-                                      <NoFileOpen />
-                                      <ColumnRail>
-                                        <ExplorerTab />
-                                      </ColumnRail>
-                                    </div>
-                                  )}
-                                  {v.kind === 'scm' && <ChangesTab visible={shown} />}
+                                  {v.kind === 'explorer' && <NoFileOpen column={beside} />}
+                                  {v.kind === 'scm' && <ChangesTab taskId={taskId} visible={shown} column={beside} />}
                                   {v.kind === 'sources' && <SourcesTab taskId={taskId} />}
                                   {v.kind === 'aside' && <AsideTab view={v} />}
                                   {v.kind === 'agents' && <AgentsTab view={v} />}
                                   {v.kind === 'command' && <CommandTab view={v} />}
-                                  {v.kind === 'review' && (
+                                  {(v.kind === 'review' || v.kind === 'checkout') && (
                                     <ChangesTab
+                                      taskId={taskId}
                                       visible={shown}
-                                      target={{
-                                        taskId: v.taskId,
-                                        review: {
-                                          id: v.reviewId,
-                                          fileId: v.fileId,
-                                          threadId: v.threadId,
-                                          requestId: v.requestId,
-                                        },
-                                      }}
+                                      target={changesTarget(v)}
+                                      column={beside}
                                     />
-                                  )}
-                                  {v.kind === 'checkout' && (
-                                    <ChangesTab visible={shown} target={{ taskId: v.taskId }} />
                                   )}
                                   {v.kind === 'browser' && <BrowserView taskId={taskId} view={v} visible={shown} />}
                                   {v.kind === 'screen' && (
@@ -807,7 +849,33 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                       })}
                   </div>
                 </div>
-                {tree && <WorkspaceColumn tool={tree} shown={drawn} />}
+                {narrowPanel && column && drawer.open && (
+                  <div className="absolute inset-0 z-20" aria-hidden onClick={() => openDrawer(false)} />
+                )}
+                <ColumnRail
+                  over={narrowPanel}
+                  whole={drawn?.kind === 'explorer'}
+                  beside={besideColumn(drawn)}
+                  shown={columnDrawn}
+                  appear={drawerColumn.props}
+                  onClose={narrowPanel ? () => openDrawer(false) : undefined}
+                >
+                  <div ref={columnRoot} className="relative isolate flex min-h-0 flex-1 flex-col">
+                    {columns.map((entry) => (
+                      <div key={entry.key} className="min-h-0 flex-1 flex-col" style={keptView(entry.shown)}>
+                        <VisitedView visible={visible && entry.shown && columnDrawn}>
+                          <FileColumn
+                            taskId={taskId}
+                            target={entry.target}
+                            shown={drawn}
+                            visible={visible && entry.shown}
+                            onPicked={() => openDrawer(false)}
+                          />
+                        </VisitedView>
+                      </div>
+                    ))}
+                  </div>
+                </ColumnRail>
               </div>
             </div>
           </div>,
@@ -836,6 +904,16 @@ function PaneSlot({ host }: { host: HTMLDivElement }) {
   }, [host])
   return <div ref={slot} className="h-full w-full min-w-0 min-h-0" />
 }
+
+/** Whose changes a tab opened beside this thread shows. */
+const changesTarget = (view: Extract<ViewDescriptor, { kind: 'review' | 'checkout' }>): ChangesTarget => ({
+  taskId: view.taskId,
+  ...(view.kind === 'review'
+    ? {
+        review: { id: view.reviewId, fileId: view.fileId, threadId: view.threadId, requestId: view.requestId },
+      }
+    : {}),
+})
 
 /** Restore tab state without constructing editors for tabs the user has not opened. */
 function VisitedView({ visible, children }: { visible: boolean; children: ReactNode }) {
@@ -1350,16 +1428,19 @@ function ThreadUnavailable({
   )
 }
 
-function NoFileOpen() {
+function NoFileOpen({ column }: { column: BesideColumn }) {
   useLanguage()
   return (
-    <Empty className="flex-1">
-      <EmptyHeader>
-        <EmptyMedia variant="icon">
-          <FileText />
-        </EmptyMedia>
-        <EmptyTitle>{t('Select a file to open it here.')}</EmptyTitle>
-      </EmptyHeader>
-    </Empty>
+    <QuietNote
+      action={
+        !column.shown && (
+          <Button variant="secondary" size="sm" onClick={column.show}>
+            {t('Show file list')}
+          </Button>
+        )
+      }
+    >
+      {t('Select a file to open it here.')}
+    </QuietNote>
   )
 }

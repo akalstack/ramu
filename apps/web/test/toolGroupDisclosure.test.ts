@@ -297,15 +297,13 @@ it("offers a running command's Run in background as the row's quiet tag, outside
   expect(tag).toBeGreaterThan(-1)
   // Closed: the tag is on the row's line, not in its folded detail, and not inside the row's own button.
   expect(html.indexOf('aria-expanded="false"')).toBeLessThan(tag)
-  // A quiet link: no border or fill at rest, a rounded fill and underline only on hover or focus.
+  // A quiet button: the shared ghost look with muted words, a fill on hover, a focus ring and never an underline.
   const button = html.slice(html.lastIndexOf('<button', tag), tag)
-  expect(button).toContain('border-0')
-  expect(button).toContain('bg-transparent')
-  expect(button).toContain('hover:underline')
-  expect(button).toContain('focus-visible:ring-2')
-  expect(button).not.toContain('rounded-full')
-  expect(button).not.toContain('border-line')
-  expect(html.slice(html.lastIndexOf('<button', tag), tag)).not.toContain('aria-expanded="')
+  expect(button).toContain('text-muted-foreground')
+  expect(button).toContain('hover:bg-fill-hover')
+  expect(button).toContain('focus-visible:ring-3')
+  expect(button).not.toContain('underline')
+  expect(button).not.toContain('aria-expanded="')
 })
 
 it('unwraps stored call_mcp_tool + tool_invoke rows and stacks opened details under the row header', () => {

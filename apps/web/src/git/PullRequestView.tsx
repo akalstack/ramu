@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { DETAIL_COLUMN_CLASS, DetailHeader, ServiceLink } from '@/components/page-header'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { carryComments } from '@ramu/shared/review/carryComments'
 import { CountBadge } from '@/components/count-badge'
 import { draftsReady, unsentReplies } from '@ramu/shared/pullRequestRoles'
 import { threadWrite, withPullRequestWrite, withThreadWrite } from '@ramu/shared/pullRequestThreadWrites'
-import { SERVICE_LINK_TARGET } from '@ramu/shared/browserLinks'
 import { revertOutcomeText } from '@ramu/shared/pullRequestRevert'
 import { keptPullRequestRead } from './keptPullRequests'
 import { PullRequestTimeline } from './PullRequestTimeline'
@@ -23,7 +24,6 @@ import {
   Check,
   CircleCheck,
   CircleX,
-  ExternalLink,
   FolderDown,
   GitPullRequest,
   Info,
@@ -34,7 +34,6 @@ import {
   MessagesSquare,
   MoreHorizontal,
   RefreshCw,
-  SquareArrowOutUpRight,
   TriangleAlert,
 } from '@/icons'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
@@ -171,6 +170,15 @@ export function PullRequestView({
     inOpen ?? closedList.data?.pullRequests.find((entry) => entry.url === view.url)
   // The diff under review stays as read; a newer head the list reports is offered, never swapped in.
   const commits = useNewCommits(taskId, view.repoId, view.url, pr?.headCommit)
+  // Comments not sent yet stay on the code they were written on when a newer diff replaces it.
+  const diff = fileCount.data
+  const shownDiff = useRef(diff)
+  useLayoutEffect(() => {
+    const before = shownDiff.current
+    shownDiff.current = diff
+    if (before && diff && before !== diff)
+      setPending((current) => (current.length ? carryComments(before.files, diff.files, current) : current))
+  }, [diff])
   const linked = (list.data?.threads ?? closedList.data?.threads ?? {})[view.url] ?? []
   // A list without a service is GitHub's.
   const service = list.data?.service ?? closedList.data?.service ?? 'github'
@@ -474,130 +482,129 @@ export function PullRequestView({
 
   return (
     <OverlayScrollArea className="flex-1 min-h-0">
-      <div className="@container mx-auto flex w-full max-w-[860px] flex-col gap-3.5 px-6 pt-[18px] pb-6">
-        <header className="flex flex-col gap-2">
-          <div className="flex min-w-0 items-center gap-1.5 text-caption text-(--text-3)">
-            {/* The forge's icon and the Open on link already name it, so the line names only the repository. */}
-            <span className="flex flex-none" title={FORGE_NAMES[service]}>
-              <BrandIcon brand={forgeBrand(service)} size={12} />
-            </span>
-            {repoName && (
-              <span className="min-w-0 truncate" title={repoName}>
-                {repoName}
+      <div className={cn(DETAIL_COLUMN_CLASS, 'mx-auto max-w-[860px] gap-3.5')}>
+        <DetailHeader
+          lead={
+            <>
+              {/* The forge's icon and the Open on link already name it, so the line names only the repository. */}
+              <span className="flex flex-none" title={FORGE_NAMES[service]}>
+                <BrandIcon brand={forgeBrand(service)} size={12} />
               </span>
-            )}
-            <span className="flex-1" />
-            {place}
-            {thread ? (
-              <Button variant="secondary" onClick={() => ws.openTask(thread.taskId)}>
-                <SquareArrowOutUpRight size={13} />
-                {t('Open thread')}
-              </Button>
-            ) : (
-              open &&
-              !outside && (
-                <Button
-                  variant="secondary"
-                  disabled={!!busy || (pr.fork && !mine)}
-                  title={
-                    pr.fork && !mine
-                      ? t(
-                          'This pull request comes from a fork. An agent can review it here, but only its author can push to it.',
-                        )
-                      : undefined
-                  }
-                  onClick={() => void openThread('work')}
-                >
-                  <MessagesSquare size={13} />
-                  {busy === 'work' ? t('Starting…') : t('Open in thread')}
-                </Button>
-              )
-            )}
-            <a
-              href={pr.url}
-              target={SERVICE_LINK_TARGET}
-              rel="noreferrer"
-              title={t('Open on {0}', { '0': FORGE_NAMES[service] })}
-              aria-label={t('Open on {0}', { '0': FORGE_NAMES[service] })}
-              className="inline-flex size-7 flex-none items-center justify-center rounded-(--radius-control) text-muted-foreground no-underline hover:bg-fill-hover hover:text-foreground focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            >
-              <ExternalLink size={15} aria-hidden="true" />
-            </a>
-            <Menu
-              label={t('More actions')}
-              icon={<MoreHorizontal size={15} aria-hidden="true" />}
-              disabled={!!busy}
-              align="end"
-              items={moreActions({
-                service,
-                pr,
-                on: {
-                  onReview: !mine && !outside && step !== 'review' ? () => void openThread('review') : undefined,
-                  onReady: step !== 'mark-ready' ? () => void act({ kind: 'ready' }) : undefined,
-                  // Conflicts are resolved in a thread, which needs a checkout; the service itself brings a branch up to date.
-                  onUpdate:
-                    step === 'update-branch' ||
-                    step === 'resolve-conflicts' ||
-                    (pr.mergeable === 'conflicts' && !!outside)
-                      ? undefined
-                      : () => void updateBranch(),
-                  onRerun:
-                    rerun?.state === 'waiting' ? undefined : () => void write('rerun-checks', { kind: 'rerun-checks' }),
-                  onWithdraw: () => void write('withdraw-review', { kind: 'withdraw-review' }),
-                  onDraft: () => void act({ kind: 'draft' }),
-                  onRevert: outside ? undefined : () => void revert(),
-                  onReopen: () => void act({ kind: 'reopen' }),
-                  onPeople: (kind) => {
-                    setError(null)
-                    afterMenuCloses(() => setPeople(kind))
-                  },
-                  onCopyLink: () => void copyText(pr.url),
-                  onRefresh: () => void run('refresh', () => Promise.resolve()),
-                  onClose: () => afterMenuCloses(() => setClosing(true)),
-                },
-              })}
-            />
-          </div>
-          <h2 className="m-0 text-heading leading-snug font-semibold tracking-[-0.01em] [overflow-wrap:anywhere]">
-            {pr.title} <span className="font-normal text-(--text-3)">{pullRequestRef(service, pr.number)}</span>
-          </h2>
-          {/* Its one status, then who wants what merged where, then when and how big: the order a reviewer reads it in. */}
-          <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1.5 text-caption text-(--text-3)">
-            <StateBadge state={pullRequestStatusOf(row).badge} className="mr-1" />
-            {pr.author && (
-              <span className="inline-flex min-w-0 items-center gap-1.5 text-muted-foreground">
-                <CommentAvatar name={pr.author} url={pr.authorAvatarUrl} size={18} />
-                <span className="min-w-0 truncate">{pr.author}</span>
-              </span>
-            )}
-            {/* The two branches wrap as one, so the arrow never starts a line of its own. */}
-            <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
-              <BranchName name={pr.headBranch} />
-              <span aria-label={t('into')}>→</span>
-              <BranchName name={pr.baseBranch} />
-            </span>
-            {pr.fork && <Pill>{t('From a fork')}</Pill>}
-            <span aria-hidden="true">·</span>
-            <span className="whitespace-nowrap" title={new Date(pr.updatedAt).toLocaleString()}>
-              {t('Updated {0}', { '0': timeAgo(pr.updatedAt) })}
-            </span>
-            {sizeKnown && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span
-                  className="tabular-nums"
-                  title={t('{0} lines added, {1} removed', {
-                    '0': formatCount(pr.additions!),
-                    '1': formatCount(pr.deletions!),
-                  })}
-                >
-                  <span className="text-ok">+{formatCount(pr.additions!)}</span>{' '}
-                  <span className="text-bad">−{formatCount(pr.deletions!)}</span>
+              {repoName && (
+                <span className="min-w-0 truncate" title={repoName}>
+                  {repoName}
                 </span>
-              </>
-            )}
-          </div>
-        </header>
+              )}
+            </>
+          }
+          actions={
+            <>
+              {place}
+              {thread ? (
+                <Button variant="secondary" onClick={() => ws.openTask(thread.taskId)}>
+                  <MessagesSquare size={14} />
+                  {t('Open thread')}
+                </Button>
+              ) : (
+                open &&
+                !outside && (
+                  <Button
+                    variant="secondary"
+                    disabled={!!busy || (pr.fork && !mine)}
+                    title={
+                      pr.fork && !mine
+                        ? t(
+                            'This pull request comes from a fork. An agent can review it here, but only its author can push to it.',
+                          )
+                        : undefined
+                    }
+                    onClick={() => void openThread('work')}
+                  >
+                    <MessagesSquare size={14} />
+                    {busy === 'work' ? t('Starting…') : t('Open in thread')}
+                  </Button>
+                )
+              )}
+              <ServiceLink href={pr.url} label={t('Open on {0}', { '0': FORGE_NAMES[service] })} />
+              <Menu
+                label={t('More actions')}
+                icon={<MoreHorizontal size={16} aria-hidden="true" />}
+                disabled={!!busy}
+                align="end"
+                items={moreActions({
+                  service,
+                  pr,
+                  on: {
+                    onReview: !mine && !outside && step !== 'review' ? () => void openThread('review') : undefined,
+                    onReady: step !== 'mark-ready' ? () => void act({ kind: 'ready' }) : undefined,
+                    // Conflicts are resolved in a thread, which needs a checkout; the service itself brings a branch up to date.
+                    onUpdate:
+                      step === 'update-branch' ||
+                      step === 'resolve-conflicts' ||
+                      (pr.mergeable === 'conflicts' && !!outside)
+                        ? undefined
+                        : () => void updateBranch(),
+                    onRerun:
+                      rerun?.state === 'waiting'
+                        ? undefined
+                        : () => void write('rerun-checks', { kind: 'rerun-checks' }),
+                    onWithdraw: () => void write('withdraw-review', { kind: 'withdraw-review' }),
+                    onDraft: () => void act({ kind: 'draft' }),
+                    onRevert: outside ? undefined : () => void revert(),
+                    onReopen: () => void act({ kind: 'reopen' }),
+                    onPeople: (kind) => {
+                      setError(null)
+                      afterMenuCloses(() => setPeople(kind))
+                    },
+                    onCopyLink: () => void copyText(pr.url),
+                    onRefresh: () => void run('refresh', () => Promise.resolve()),
+                    onClose: () => afterMenuCloses(() => setClosing(true)),
+                  },
+                })}
+              />
+            </>
+          }
+          title={
+            <>
+              {pr.title} <span className="font-normal text-(--text-3)">{pullRequestRef(service, pr.number)}</span>
+            </>
+          }
+        >
+          {/* Its one status, then who wants what merged where, then when and how big: the order a reviewer reads it in. */}
+          <StateBadge state={pullRequestStatusOf(row).badge} className="mr-1" />
+          {pr.author && (
+            <span className="inline-flex min-w-0 items-center gap-1.5 text-muted-foreground">
+              <CommentAvatar name={pr.author} url={pr.authorAvatarUrl} size={18} />
+              <span className="min-w-0 truncate">{pr.author}</span>
+            </span>
+          )}
+          {/* The two branches wrap as one, so the arrow never starts a line of its own. */}
+          <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
+            <BranchName name={pr.headBranch} />
+            <span aria-label={t('into')}>→</span>
+            <BranchName name={pr.baseBranch} />
+          </span>
+          {pr.fork && <Pill>{t('From a fork')}</Pill>}
+          <span aria-hidden="true">·</span>
+          <span className="whitespace-nowrap" title={new Date(pr.updatedAt).toLocaleString()}>
+            {t('Updated {0}', { '0': timeAgo(pr.updatedAt) })}
+          </span>
+          {sizeKnown && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span
+                className="tabular-nums"
+                title={t('{0} lines added, {1} removed', {
+                  '0': formatCount(pr.additions!),
+                  '1': formatCount(pr.deletions!),
+                })}
+              >
+                <span className="text-ok">+{formatCount(pr.additions!)}</span>{' '}
+                <span className="text-bad">−{formatCount(pr.deletions!)}</span>
+              </span>
+            </>
+          )}
+        </DetailHeader>
 
         {/* Who reviews it, who owns it and how it is filed, changed in place as on the service's own page. */}
         <PullRequestPeople
@@ -725,7 +732,7 @@ export function PullRequestView({
                 {
                   value: 'overview',
                   label: t('Overview'),
-                  icon: <LayoutList size={13} className="@max-[440px]:hidden" />,
+                  icon: <LayoutList size={13} className="@max-[440px]/detail:hidden" />,
                 },
                 {
                   value: 'files',
@@ -739,10 +746,14 @@ export function PullRequestView({
                       ) : null}
                     </>
                   ),
-                  icon: <FileDiff size={13} className="@max-[440px]:hidden" />,
+                  icon: <FileDiff size={13} className="@max-[440px]/detail:hidden" />,
                   count: fileCount.data?.more ? undefined : fileCount.data?.files.length,
                 },
-                { value: 'guide', label: t('Guide'), icon: <BookOpen size={13} className="@max-[440px]:hidden" /> },
+                {
+                  value: 'guide',
+                  label: t('Guide'),
+                  icon: <BookOpen size={13} className="@max-[440px]/detail:hidden" />,
+                },
               ]}
             />
             {open && (
@@ -826,13 +837,13 @@ export function PullRequestView({
                   </Button>
                 )}
                 {/* Filters and an order, as GitHub's Overview page gives its comments. */}
-                <div className="ml-auto flex min-w-0 items-center gap-1.5 @max-[440px]:w-full">
+                <div className="ml-auto flex min-w-0 items-center gap-1.5 @max-[440px]/detail:w-full">
                   <SearchField
                     value={threadSearch}
                     onChange={setThreadSearch}
                     label={t('Search review threads')}
                     placeholder={t('Search comments, people or files')}
-                    className="w-44 min-w-20 shrink @max-[440px]:grow"
+                    className="w-44 min-w-20 shrink @max-[440px]/detail:grow"
                     size="sm"
                   />
                   <ChipMenu

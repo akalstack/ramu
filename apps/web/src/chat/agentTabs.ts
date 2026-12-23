@@ -34,6 +34,7 @@ export interface AgentsHost {
     open: (terminal: BackgroundTerminalInfo) => void
   }
   onStopTask: (task: AgentTask) => void
+  onBackground?: (toolUseId: string) => void | Promise<void>
   onStopCommand: (command: BackgroundCommand, force: boolean) => void
   onMessageTask: (task: AgentTask, text: string) => Promise<void>
 }

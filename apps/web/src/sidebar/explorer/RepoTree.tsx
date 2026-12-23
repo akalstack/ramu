@@ -10,6 +10,7 @@ import { ramu, copyText, invoke as ownInvoke } from '../../ipc'
 import { LOCAL_HOST } from '../../hosts'
 import { useComputers } from '../../workspace/computers'
 import { FILE_DRAG_TYPE } from '../../composer/ComposerSuggestions'
+import { changesKey, chooseChanges } from '../../changes/changesChoice'
 import { useWorkspace } from '../../workspace/workspace'
 import { ActionDialog } from './ActionDialog'
 import { REPO_TREE_CLASS, TREE_CHILDREN_CLASS, TREE_ROOT_CLASS } from './constants'
@@ -41,6 +42,7 @@ export function RepoTree({
   terminalTitle,
   binding,
   primary,
+  rootless = false,
   nested,
 }: {
   taskId: string
@@ -50,6 +52,8 @@ export function RepoTree({
   terminalTitle?: string
   binding: RepositoryBinding
   primary: boolean
+  /** The only folder listed: its files stand at the top level, and the empty room below them is the folder itself. */
+  rootless?: boolean
   /** Folders shown as their own tree, left out here. */
   nested: Set<string>
 }) {
@@ -113,6 +117,11 @@ export function RepoTree({
     selectedRow,
     nested,
   )
+  // Folded as a root row earlier: without that row nothing else would open it.
+  const closed = rootless && !open.has('')
+  useEffect(() => {
+    if (closed) setOpen((current) => new Set([...current, '']))
+  }, [closed, setOpen])
   useExplorerReveal(host.id, ws.workspaceOf(taskId), binding.repoId, (path) => {
     revealFolder(path)
     if (!path) return
@@ -659,7 +668,7 @@ export function RepoTree({
   }
 
   const markOf = (entry: DirEntry) => gitMarkOf(marks, entry)
-  /** Files deleted from the working tree keep a row in their folder until committed; it opens their diff. */
+  /** Files deleted from the working tree keep a row in their folder until committed; it opens their diff in Changes. */
   const deletedRows = (dir: string, listed: DirEntry[]) =>
     marks.deleted
       .filter((path) => parentOf(path) === dir && !listed.some((entry) => entry.path === path))
@@ -677,15 +686,23 @@ export function RepoTree({
           handlers={deletedHandlers}
         />
       ))
-  const depthOf = (path: string) => path.split('/').length
-  const deletedHandlers: TreeRowHandlers = {
+  const top = rootless ? 0 : 1
+  const depthOf = (path: string) => path.split('/').length - 1 + top
+  const deletedHandlers: Partial<TreeRowHandlers> = {
     ...handlers,
     onContextMenu: (event) => event.preventDefault(),
     onContextKey: () => {},
     onDragStart: (event) => event.preventDefault(),
-    onOpenPinned: (e) =>
-      ws.openView(taskId, { kind: 'diff', repoId: binding.repoId, path: e.path, staged: 'all', preview: false }),
-    onClick: (_event, e) => ws.openView(taskId, { kind: 'diff', repoId: binding.repoId, path: e.path, staged: 'all' }),
+    onOpenPinned: undefined,
+    onClick: (_event, e) => {
+      chooseChanges(changesKey(host.id, ws.workspaceOf(taskId)), {
+        repoId: binding.repoId,
+        scope: 'uncommitted',
+        commit: null,
+        file: { path: e.path, staged: 'all' },
+      })
+      ws.openView(viewTaskId, { kind: 'scm' })
+    },
   }
   const newField = (dir: string, depth: number) =>
     action?.type === 'create' && action.parent === dir ? (
@@ -738,12 +755,26 @@ export function RepoTree({
           )
         })}
         {deletedRows(dir, children[dir])}
+        {rootless && !dir && !children[dir].length && !marks.deleted.length && !action && (
+          <p className="m-0 flex h-7 items-center px-2 text-control text-muted-foreground">{t('No files yet')}</p>
+        )}
       </>
     )
 
+  const targetRoot = () => setTarget({ name: binding.repoName, path: '', kind: 'dir' })
   return (
     <div
-      className={REPO_TREE_CLASS}
+      className={`${REPO_TREE_CLASS}${rootless ? ' pb-7' : ''}${rootless && dropDir === '' ? ' drop-target' : ''}`}
+      // Rows open their own menu and stop there, so this is the room below them.
+      onContextMenu={
+        rootless
+          ? (event) => {
+              targetRoot()
+              void readSystemFiles()
+              context.onContextMenu(event)
+            }
+          : undefined
+      }
       onDragOver={(event) => dragOver(event, '')}
       onDragLeave={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropDir(null)
@@ -770,40 +801,42 @@ export function RepoTree({
           onConfirm={() => void confirmAction()}
         />
       )}
-      <Button
-        variant="tree"
-        className={`${TREE_ROOT_CLASS}${dropDir === '' ? ' drop-target' : ''}`}
-        onDragOver={(event) => dragOver(event, '')}
-        onDragLeave={() => setDropDir(null)}
-        onDrop={(event) => dropInto(event, '')}
-        onContextMenu={(event) => {
-          setTarget({ name: binding.repoName, path: '', kind: 'dir' })
-          void readSystemFiles()
-          context.onContextMenu(event)
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
-            setTarget({ name: binding.repoName, path: '', kind: 'dir' })
-            context.onKeyDown(event)
-          }
-        }}
-        onClick={() => toggle('')}
-        title={binding.cwd}
-      >
-        <TreeCaret open={open.has('')} />
-        <span className="strong flex-none font-semibold text-foreground">{binding.repoName}</span>
-        <span className="muted min-w-0 truncate text-caption text-(--text-3)">
-          {[
-            computers ? hostName(host.id) : null,
-            binding.folderOnly ? t('folder') : binding.mode === 'worktree' ? binding.taskBranch : t('checkout'),
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </span>
-      </Button>
-      {open.has('') && (
+      {!rootless && (
+        <Button
+          variant="tree"
+          className={`${TREE_ROOT_CLASS}${dropDir === '' ? ' drop-target' : ''}`}
+          onDragOver={(event) => dragOver(event, '')}
+          onDragLeave={() => setDropDir(null)}
+          onDrop={(event) => dropInto(event, '')}
+          onContextMenu={(event) => {
+            targetRoot()
+            void readSystemFiles()
+            context.onContextMenu(event)
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+              targetRoot()
+              context.onKeyDown(event)
+            }
+          }}
+          onClick={() => toggle('')}
+          title={binding.cwd}
+        >
+          <TreeCaret open={open.has('')} />
+          <span className="strong flex-none font-semibold text-foreground">{binding.repoName}</span>
+          <span className="muted min-w-0 truncate text-caption text-(--text-3)">
+            {[
+              computers ? hostName(host.id) : null,
+              binding.folderOnly ? t('folder') : binding.mode === 'worktree' ? binding.taskBranch : t('checkout'),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+        </Button>
+      )}
+      {(rootless || open.has('')) && (
         <div className={TREE_CHILDREN_CLASS} style={{ '--tree-guide-left': '14px' } as CSSProperties}>
-          {render('', 1)}
+          {render('', top)}
         </div>
       )}
     </div>

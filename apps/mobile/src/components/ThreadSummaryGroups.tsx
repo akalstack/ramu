@@ -253,16 +253,23 @@ function useThreadArtifacts(chat: Chat): ArtifactInfo[] {
   useEffect(() => {
     if (!online || !sessionId) return
     let current = true
-    latest()
-      .invoke(computerId, 'artifacts.list')
-      .then(
-        (list) =>
-          current &&
-          setPages(list.filter((page) => page.sessionId === sessionId).sort((a, b) => b.changedAt - a.changedAt)),
-        () => undefined,
-      )
+    const read = () =>
+      void latest()
+        .invoke(computerId, 'artifacts.list')
+        .then(
+          (list) =>
+            current &&
+            setPages(list.filter((page) => page.sessionId === sessionId).sort((a, b) => b.changedAt - a.changedAt)),
+          () => undefined,
+        )
+    read()
+    // One deleted or renamed while the panel is open leaves or changes here too.
+    const off = latest().subscribe(computerId, (...[channel, payload]) => {
+      if (channel === 'artifacts:changed' && !(payload as { run?: unknown }).run) read()
+    })
     return () => {
       current = false
+      off()
     }
   }, [online, computerId, sessionId, latest])
   return pages

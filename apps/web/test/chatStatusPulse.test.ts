@@ -3,14 +3,12 @@ import { expect, it } from 'vitest'
 import { ChatStatus } from '../src/chat/ChatMotion'
 import { WorkingText } from '../src/views/agent/components/WorkingText'
 
-type Node = ReactElement<{ children: Node }>
+type Node = ReactElement<{
+  children: [ReactElement<{ children: ReactElement<{ children: [unknown, ReactElement] }> }>]
+}>
 /** The element that pulses under the line: the status slot, its entrance, then the working label after its icon. */
-const pulsing = (props: Parameters<typeof ChatStatus>[0]) => {
-  const row = (ChatStatus(props) as Node).props.children.props.children as unknown as ReactElement<{
-    children: [unknown, Node]
-  }>
-  return row.props.children[1]
-}
+const pulsing = (props: Parameters<typeof ChatStatus>[0]) =>
+  (ChatStatus(props) as Node).props.children[0].props.children.props.children[1]
 
 it('keeps one pulse on the bottom line as its words change and its timer starts', () => {
   const lines = [

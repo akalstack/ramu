@@ -34,7 +34,7 @@ export function NewEntryField({
   const { viewOnly, canWrite } = useHostWriteAccess()
   const Icon = kind === 'file' ? File : Folder
   // The caret's gutter stays empty, so the name lines up with the names of the rows beside it.
-  const indent = 4 + depth * 12 + 18
+  const indent = 8 + depth * 12 + 18
   return (
     <div className="relative">
       <span className="tree-row-guides" aria-hidden="true">

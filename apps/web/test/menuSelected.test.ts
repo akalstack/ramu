@@ -30,3 +30,18 @@ it('ticks the chosen item of each separated set, such as a filter and a sort ord
       .map((entry) => entry.textContent),
   ).toEqual(['All threads', 'Sort by dragging'])
 })
+
+it('ticks every switch that is on, however many stand together', async () => {
+  const item = (key: string, checked: boolean) => ({ key, label: key, checked })
+  render(
+    createElement(Menu, {
+      label: 'More actions',
+      icon: null,
+      items: [item('Split', true), item('Wrap long lines', false), item('Hide whitespace changes', true)],
+    }),
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+  await screen.findByRole('menu')
+  const ticks = screen.getAllByRole('menuitemcheckbox').map((entry) => entry.getAttribute('aria-checked'))
+  expect(ticks).toEqual(['true', 'false', 'true'])
+})

@@ -86,7 +86,7 @@ const SECTION_COMMANDS: Partial<Record<Section, { id: string; title: string }>> 
   pulls: { id: 'view.pulls', title: 'Show pull requests' },
   issues: { id: 'view.issues', title: 'Show issues' },
   routines: { id: 'view.routines', title: 'Show routines' },
-  artifacts: { id: 'view.artifacts', title: 'Show Docs' },
+  artifacts: { id: 'view.artifacts', title: 'Show Artifacts' },
   customize: { id: 'view.customize', title: 'Show Customize' },
   usage: { id: 'view.usage', title: 'Show usage' },
 }
@@ -763,10 +763,12 @@ export function useKeybindings(commands: Command[], enabled: boolean) {
   useEffect(() => {
     if (!enabled) return
     const onKey = (e: KeyboardEvent) => {
-      // Toasts are (alert)dialogs too, but a visible notification must not switch shortcuts off.
+      // Toasts are (alert)dialogs too, but a visible notification must not switch shortcuts off. Neither must a closed
+      // list, which stays in the page, hidden, once its control has been used, nor a dialog that is closed and only
+      // fading (lib/dialogMotion.ts), whose lists are still on the page.
       if (
         document.querySelector(
-          ':is([role="dialog"], [role="alertdialog"]):not([data-slot="toast"]), [role="menu"], [role="listbox"], .menu',
+          ':is([role="dialog"], [role="alertdialog"]):not([data-slot="toast"]), :is([role="menu"], [role="listbox"]:not([hidden] *), .menu):not([data-leaving-dialog] *)',
         )
       )
         return

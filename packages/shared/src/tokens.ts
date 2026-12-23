@@ -24,7 +24,7 @@ export const SPACE = { 1: 4, 2: 8, 3: 12, 4: 16, 5: 20, 6: 24, 8: 32 } as const
 /**
  * Corners. `control` is an ordinary button's, field's or select's corner, the same 8 as a chip-sized badge or menu row.
  * `full` makes a capsule or circle, kept for what is round by identity: floating controls, chips and status pills, the
- * message box's round buttons, tab pills and the search field. Toasts and banners take `pane`.
+ * message box's round buttons, tab pills and the search field. Toasts and banners take `pane` on the desktop.
  */
 export const RADIUS = {
   kbd: 4,
@@ -47,6 +47,9 @@ export const MOTION = {
   pressMs: 120,
   /** Something entering or leaving. */
   enterMs: 180,
+  /** A desktop dialog's one short fade, in and quicker out. */
+  dialogInMs: 120,
+  dialogOutMs: 80,
   /** A sheet's spring settles in about this long. */
   sheetMs: 300,
   easing: [0.2, 0.8, 0.2, 1] as const,
