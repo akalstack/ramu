@@ -1,7 +1,6 @@
 // Newer Simlock and agent-device pairs: which ones go together, whether one still does everything Ramu relies on, and
 // moving to it or back. Nothing here takes a device: every check only reads, or is refused for want of one.
 import { mkdir, rm } from 'node:fs/promises'
-import { join } from 'node:path'
 import { newerVersion } from '@ramu/shared/version'
 import { AgentDeviceSession } from './agentDevice'
 import {
