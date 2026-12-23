@@ -66,6 +66,7 @@ import { afterDismissals } from '../runtime/presentation'
 import { useSay } from '../i18n'
 import { badgeText } from '@ramu/shared/countBadges'
 import { mixColors } from '@ramu/shared/color'
+import { useRowResize } from './useRowResize'
 
 export type Icon = ComponentType<LucideProps>
 
@@ -167,6 +168,7 @@ export function ClampedText({
 }: Omit<ComponentProps<typeof T>, 'children' | 'numberOfLines'> & { text: string; lines?: number }) {
   const say = useSay()
   const [open, setOpen] = useState(false)
+  useRowResize(open)
   const [measured, setMeasured] = useState<number | null>(null)
   const toggle = clampToggle(measured, lines, open)
   return (
