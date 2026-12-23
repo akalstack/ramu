@@ -22,10 +22,10 @@ import { glideColumn } from './paneMotion'
 import { SummaryPane } from './ThreadSummary'
 import { setChatHeaderSlot } from './chatHeaderSlot'
 import { useNarrowForSummary, useSummaryPane } from './summaryPane'
+import { QuietNote } from '@/components/quiet-note'
 import { Button } from '@/components/desktop-button'
 import { StatusGlyph } from '@/components/status-glyph'
 import { ConversationState } from '../chat/ConversationState'
-import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { DEFAULT_AGENT_SETTINGS, NO_PROJECT, type Attachment, type FileContext } from '@ramu/shared/types'
 import { notifyError } from '../chat/Notifications'
 import { useModelSets } from '../models/ModelSets'
@@ -363,7 +363,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
     filter: () => {
       setColumnOpen(true)
       requestAnimationFrame(() =>
-        Array.from(columnRoot.current?.querySelectorAll<HTMLInputElement>('.panel-tree input') ?? [])
+        Array.from(columnRoot.current?.querySelectorAll<HTMLInputElement>('.file-filter input') ?? [])
           .find((input) => input.checkVisibility())
           ?.focus(),
       )
@@ -871,6 +871,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                 )}
                 <ColumnRail
                   over={narrowPanel}
+                  whole={drawn?.kind === 'explorer'}
                   beside={besideColumn(drawn)}
                   shown={columnDrawn}
                   appear={drawerColumn.props}
@@ -1458,20 +1459,16 @@ function ThreadUnavailable({
 function NoFileOpen({ column }: { column: BesideColumn }) {
   useLanguage()
   return (
-    <Empty className="flex-1">
-      <EmptyHeader>
-        <EmptyMedia variant="icon">
-          <FileText />
-        </EmptyMedia>
-        <EmptyTitle>{t('Select a file to open it here.')}</EmptyTitle>
-      </EmptyHeader>
-      {!column.shown && (
-        <EmptyContent>
+    <QuietNote
+      action={
+        !column.shown && (
           <Button variant="secondary" size="sm" onClick={column.show}>
             {t('Show file list')}
           </Button>
-        </EmptyContent>
-      )}
-    </Empty>
+        )
+      }
+    >
+      {t('Select a file to open it here.')}
+    </QuietNote>
   )
 }

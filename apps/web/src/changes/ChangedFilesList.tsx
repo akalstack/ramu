@@ -10,6 +10,7 @@ import { copyText } from '../ipc'
 import { errorText } from '../lib/errors'
 import { useContextMenu } from '../Menu'
 import { FILE_DRAG_TYPE } from '../composer/ComposerSuggestions'
+import { COLUMN_SCROLL } from '../sidebar/explorer/constants'
 import { TreeRow } from '../sidebar/explorer/TreeRow'
 import { fileEntry, sharedNames } from '../sidebar/FileRow'
 import { CHANGE_ROW, ICON_BUTTON } from '../sidebar/scm/classes'
@@ -24,14 +25,9 @@ type Item =
   | { key: string; header: 'staged' | 'unstaged'; count: number }
 
 /** Where the changed files sit in their section: `explorer-panel` gives their rows the look of All files below. */
-export const CHANGED_LIST = 'explorer-panel px-2 pb-1'
-
-/** The height of `NoChanges`, all an open section with nothing to list needs. */
-export const NO_CHANGES_PX = 28
-
-export const NoChanges = () => (
-  <p className="m-0 flex h-7 flex-none items-center px-3 text-caption text-muted-foreground">{t('No changes')}</p>
-)
+// The virtual list keeps the widest width it had as its least one, which would leave the rows cut after the column
+// narrows.
+export const CHANGED_LIST = "explorer-panel px-2 pb-1 [&_[style*='min-width']]:min-w-0!"
 
 /**
  * The uncommitted files of one repository. A click shows a file's diff; ⌘-click and ⇧-click pick several, which the
@@ -218,7 +214,7 @@ export function ChangedFilesList({
       <div className={`${CHANGE_ROW} relative rounded-(--radius-s)`}>
         <TreeRow
           entry={fileEntry(entry.path)}
-          depth={1}
+          depth={0}
           repoId={binding.repoId}
           isOpen={false}
           isSelected={picked.size <= 1 && shown === row.key}
@@ -252,7 +248,7 @@ export function ChangedFilesList({
             },
           }}
         />
-        <span className="change-actions absolute inset-y-0 right-6 hidden items-center gap-0.5">
+        <span className="change-actions absolute inset-y-0 right-7 hidden items-center gap-0.5">
           {!row.staged && (
             <Button
               variant="ghost"
@@ -282,7 +278,6 @@ export function ChangedFilesList({
     )
   }
 
-  if (!items.length) return <NoChanges />
   return (
     <div className="flex h-full min-h-0 flex-col">
       {menu.menu}
@@ -307,7 +302,11 @@ export function ChangedFilesList({
           ))}
         </div>
       )}
-      <OverlayScrollArea className="min-h-0 flex-1" contentClassName={CHANGED_LIST} viewportRef={setScroller}>
+      <OverlayScrollArea
+        className={`min-h-0 flex-1 ${COLUMN_SCROLL}`}
+        contentClassName={CHANGED_LIST}
+        viewportRef={setScroller}
+      >
         <LegendList<Item>
           scrollElement={scroller}
           data={items}
@@ -320,7 +319,7 @@ export function ChangedFilesList({
             ) : 'conflict' in item ? (
               <TreeRow
                 entry={fileEntry(item.conflict.path)}
-                depth={1}
+                depth={0}
                 repoId={binding.repoId}
                 isOpen={false}
                 isSelected={false}
@@ -338,6 +337,7 @@ export function ChangedFilesList({
                 actionLabel={item.header === 'staged' ? t('Unstage all') : t('Stage all')}
                 actionIcon={item.header === 'staged' ? <Minus size={13} /> : <Plus size={13} />}
                 busy={readOnly || busy}
+                quiet
                 onAction={() =>
                   onStage(pathsOf(item.header === 'staged' ? staged : unstaged), item.header !== 'staged')
                 }

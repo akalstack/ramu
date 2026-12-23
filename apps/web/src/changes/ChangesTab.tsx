@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/desktop-button'
 import { LoadingLine } from '@/components/loading-line'
 import { PaneBanner } from '@/components/pane-banner'
-import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
-import { ArrowLeft, CircleAlert, FileDiff } from '@/icons'
+import { QuietNote } from '@/components/quiet-note'
+import { ArrowLeft, CircleAlert } from '@/icons'
 import { notifyError } from '../chat/Notifications'
+import { ipcQueryKeyOn } from '../dataQueries'
+import { queryInvokerFor } from '../git/hostQuery'
+import { useHost } from '../workspace/HostProvider'
 import { WorkspaceAccessBoundary } from '../components/workspace-access-boundary'
 import { useGitChanges } from '../git/useGitChangeCount'
 import { t, useLanguage } from '../i18n'
@@ -18,7 +22,7 @@ import { GitDetailsView } from '../views/GitDetailsView'
 import { BorrowedCheckout } from '../workspace/BorrowedCheckout'
 import { useWorkspace } from '../workspace/workspace'
 import { ChangeReviewTab } from './ChangeReviewTab'
-import { COMPACT_HEADER_PX, compactHeader } from './headerLayout'
+import { FULL_HEADER_PX } from './headerLayout'
 import { ChangesHeader, type ScopeChoice } from './ChangesHeader'
 import { CommitList } from './CommitList'
 import { ConflictSection } from './ConflictSection'
@@ -67,21 +71,17 @@ export function ChangesTab({
   const main = () => {
     if (picked?.kind === 'chat')
       return (
-        <Empty className="flex-1">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <FileDiff />
-            </EmptyMedia>
-            <EmptyTitle>{t('This chat has no repository. Pick a project or worktree above the file list.')}</EmptyTitle>
-          </EmptyHeader>
-          {!column.shown && (
-            <EmptyContent>
+        <QuietNote
+          action={
+            !column.shown && (
               <Button variant="secondary" size="sm" onClick={column.show}>
                 {t('Show file list')}
               </Button>
-            </EmptyContent>
-          )}
-        </Empty>
+            )
+          }
+        >
+          {t('This chat has no repository. Pick a project or worktree above the file list.')}
+        </QuietNote>
       )
     if (binding)
       return (
@@ -146,6 +146,7 @@ function RepositoryChanges({
   column: BesideColumn
 }) {
   const ws = useWorkspace()
+  const { id: host } = useHost()
   const { checkoutId: taskId, picked } = checkout
   const { choice, choose, bindings, review, pinned, scope: current, shownRow, readOnly, readOnlyThread } = changes
   const reportError = useCallback(
@@ -157,9 +158,10 @@ function RepositoryChanges({
   const git = useChangesGit({ taskId, binding, data, reportError, readOnly })
   const [settings] = useAgentSettings(taskId)
   const totals = useGitChanges(taskId, [binding], true)
-  const [width, measure] = useElementWidth(COMPACT_HEADER_PX)
+  const [width, measure] = useElementWidth(FULL_HEADER_PX)
   const [splitFits, measureSplit] = useRoom(SIDE_BY_SIDE_ROOM)
   const { commit } = choice
+  const [branchTotals, setBranchTotals] = useState<ScopeChoice['counts']>(null)
   const [defaultBase, setDefaultBase] = useState<string | null>(null)
 
   const { invoke, root: shortcutRoot } = git
@@ -199,9 +201,18 @@ function RepositoryChanges({
     ),
   ]
   const comparedWith = choice.base ?? bases[0] ?? null
+  // With nothing uncommitted, what the branch itself changed is the next thing to read, so it is offered when there is any.
+  const clean = !!status && !status.entries.length && current === 'uncommitted'
+  const comparison = useQuery({
+    queryKey: [...ipcQueryKeyOn(host, 'git.compareUpstream', taskId, binding.repoId, comparedWith ?? ''), status?.oid],
+    queryFn: () => queryInvokerFor(host)('git.compareUpstream', taskId, binding.repoId, comparedWith!),
+    enabled: clean && !!comparedWith && !!status?.branch,
+    retry: false,
+  })
+  const differs = !!comparison.data?.trim()
   const scopes: ScopeChoice[] = [
     { id: 'uncommitted', label: t('Uncommitted'), counts: { added: totals.added, removed: totals.removed } },
-    ...(comparedWith && status?.branch ? [{ id: 'branch' as const, label: t('Branch') }] : []),
+    ...(comparedWith && status?.branch ? [{ id: 'branch' as const, label: t('Branch'), counts: branchTotals }] : []),
     ...(review
       ? [
           {
@@ -240,6 +251,8 @@ function RepositoryChanges({
           taskId={taskId}
           binding={binding}
           base={comparedWith}
+          embedded
+          onTotals={setBranchTotals}
           view={{
             kind: 'git',
             id: 'changes-branch',
@@ -261,6 +274,7 @@ function RepositoryChanges({
             key={commit.oid}
             taskId={taskId}
             binding={binding}
+            embedded
             view={{ kind: 'git', id: 'changes-commit', repoId: binding.repoId, oid: commit.oid, title: commit.title }}
           />
         </>
@@ -275,14 +289,18 @@ function RepositoryChanges({
     if (!status) return <LoadingLine className="flex-1" />
     if (!shownRow)
       return (
-        <Empty className="flex-1">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <FileDiff />
-            </EmptyMedia>
-            <EmptyTitle>{t('No changes in this checkout.')}</EmptyTitle>
-          </EmptyHeader>
-        </Empty>
+        <QuietNote
+          action={
+            comparedWith &&
+            differs && (
+              <Button variant="secondary" size="sm" onClick={() => choose({ scope: 'branch', commit: null })}>
+                {t('Compare with {0}', { '0': comparedWith })}
+              </Button>
+            )
+          }
+        >
+          {t('No uncommitted changes.')}
+        </QuietNote>
       )
     return (
       <DiffView
@@ -303,9 +321,6 @@ function RepositoryChanges({
 
   // The picker over the file list names the project, so it is only repeated here while the list is hidden.
   const project = picked?.kind === 'project' ? picked.label : picked?.kind === 'worktree' ? picked.projectName : null
-  const contextLabel = picked
-    ? [column.shown ? null : project, current === 'branch' ? null : status?.branch].filter(Boolean).join(' · ')
-    : ''
 
   return (
     <div ref={attach} className="flex min-h-0 w-full min-w-0 flex-1 flex-col">
@@ -317,7 +332,7 @@ function RepositoryChanges({
             <RepositoryPicker changes={changes} />
           ) : undefined
         }
-        contextLabel={contextLabel}
+        project={column.shown ? null : project}
         scope={current}
         scopes={scopes}
         // Last turn is the thread's latest, also after an earlier run was opened.
@@ -329,7 +344,7 @@ function RepositoryChanges({
         more={git.more}
         git={git.git}
         onSearch={column.filter}
-        compact={compactHeader(width)}
+        width={width}
         inlineOnly={!splitFits}
         onRefresh={() => {
           void refresh()

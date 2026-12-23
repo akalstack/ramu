@@ -415,12 +415,18 @@ function TextFileView({
     }
   }, [comparing, conflict])
 
+  // One folder needs no name over each of its files; the file list and the tab's tooltip have it.
+  const named =
+    isScratchpadRepo(binding.repoId) || !!view.taskId || (ws.bindings[ws.workspaceOf(taskId)] ?? []).length > 1
+
   return (
     <div className="file-view flex flex-col flex-1 min-h-0 min-w-0">
-      <div className="view-header [&_.path]:flex-1 [&_button]:text-control [&_button]:p-[2px_8px] [&>[aria-pressed='true']]:bg-hover [&>[aria-pressed='true']]:text-foreground flex gap-2.5 items-center h-8 p-[0_12px] flex-none min-w-0 text-control text-muted-foreground">
-        <span className="strong font-semibold">
-          {isScratchpadRepo(binding.repoId) ? t('Scratchpad') : binding.repoName}
-        </span>
+      <div className="view-header [&_.path]:flex-1 [&_button]:text-control [&_button]:p-[2px_8px] [&>[aria-pressed='true']]:bg-hover [&>[aria-pressed='true']]:text-foreground flex gap-1 items-center h-10 p-[0_8px_0_18px] flex-none min-w-0 text-control text-muted-foreground">
+        {named && (
+          <span className="strong mr-1.5 font-semibold">
+            {isScratchpadRepo(binding.repoId) ? t('Scratchpad') : binding.repoName}
+          </span>
+        )}
         <span className="path text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap min-w-0">
           {view.path}
         </span>
