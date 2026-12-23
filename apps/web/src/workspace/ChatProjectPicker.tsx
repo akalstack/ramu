@@ -7,7 +7,7 @@ import { useWorkspace } from './workspace'
 import type { ChatPanelTargetState } from './panelTarget'
 
 /**
- * Searchable dropdown row at the top of Files and Changes inside a chat: switches what the panel inspects
+ * Compact searchable dropdown beside the file filter inside a chat: switches what the panel inspects
  * ("This chat", a project this chat's threads worked in with its live worktrees, or another project on this host)
  * without leaving the chat.
  */
@@ -58,7 +58,7 @@ export function ChatProjectPicker({ picker, className = '' }: { picker: ChatPane
   })()
 
   return (
-    <div className={`chat-project-picker flex-none ${className}`}>
+    <div className={`chat-project-picker min-w-0 max-w-[55%] flex-none ${className}`}>
       <Combobox
         label={t('Project or worktree')}
         value={picker.target.value}
@@ -67,7 +67,7 @@ export function ChatProjectPicker({ picker, className = '' }: { picker: ChatPane
         icon={selectedIcon}
         searchPlaceholder={t('Search projects or worktrees…')}
         emptyText={t('No matches')}
-        className="h-7 min-h-7 w-full rounded-(--radius-control) bg-field px-2.5 text-control"
+        className="h-7 min-h-7 max-w-full gap-1.5 bg-transparent px-2 text-control text-muted-foreground hover:text-foreground"
       />
     </div>
   )

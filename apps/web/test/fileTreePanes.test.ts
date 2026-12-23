@@ -22,7 +22,7 @@ const panelState = vi.hoisted(() => ({
   explorerCalls: [] as { targetTaskId?: string; viewTaskId?: string; readOnly?: boolean }[],
 }))
 
-vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (text: string) => text }))
+vi.mock('../src/i18n', () => ({ useLanguage() {}, formatCount: String, t: (text: string) => text }))
 vi.mock('../src/ipc', () => ({ ramu: {}, invoke: vi.fn(), copyText: vi.fn() }))
 const openView = vi.hoisted(() => vi.fn())
 vi.mock('../src/workspace/workspace', () => ({
@@ -70,7 +70,6 @@ vi.mock('../src/sidebar/ExplorerPanel', () => ({
 }))
 vi.mock('../src/changes/ChangedFilesList', () => ({
   CHANGED_LIST: '',
-  NO_CHANGES_PX: 28,
   ChangedFilesList: ({
     entries,
     shown,
@@ -197,7 +196,7 @@ const sections = (tree: HTMLElement) =>
       .map((section) => [
         section.getAttribute('aria-label')!,
         [
-          section.querySelector('[aria-expanded]')!.getAttribute('aria-expanded') === 'true' ? 'open' : 'folded',
+          section.querySelector('[aria-expanded]')?.getAttribute('aria-expanded') === 'true' ? 'open' : 'folded',
           Math.round(heightOf(section.closest('[data-panel]')!)),
         ],
       ]),
@@ -276,8 +275,9 @@ it('starts on the first repository with changes and stays on it once that one is
   expect(view.getByRole('button', { name: 'other.ts' })).toBeTruthy()
 })
 
-it('folds Changed files while nothing has changed, without flickering or remembering it', async () => {
-  const tree = (unchanged: boolean | undefined) => createElement(FileTree, { taskId: 't1', unchanged, changed: 'rows' })
+it('is one line for Changed files while nothing has changed, without flickering or remembering it', async () => {
+  const tree = (unchanged: boolean | undefined) =>
+    createElement(FileTree, { filter: '', taskId: 't1', unchanged, changed: 'rows' })
   const view = await show(tree(true))
   const state = () => sections(view.container)['Changed files']![0]
   expect(state()).toBe('folded')
@@ -292,11 +292,11 @@ it('folds Changed files while nothing has changed, without flickering or remembe
   expect(state()).toBe('folded')
   expect(Object.keys(localStorage).filter((key) => key.startsWith('ramu.'))).toEqual([])
 
-  // Opened by hand it stays open, first at the height of its one line.
-  await toggle(view.container, 'Changed files')
-  expect(sections(view.container)['Changed files']).toEqual(['open', 60])
+  // One quiet line stands for it, with nothing to unfold.
+  expect(view.getByRole('region', { name: 'Changed files' }).textContent).toBe('No changes')
+  expect(sections(view.container)['Changed files']![1]).toBe(32)
+  // Folded by hand it stays so when changes come back.
   await view.update(tree(false))
-  expect(state()).toBe('open')
   await toggle(view.container, 'Changed files')
   await view.update(tree(true))
   await view.update(tree(false))
@@ -322,7 +322,9 @@ it('restores the sizes and folds an older version stored', async () => {
 })
 
 it('omits the Changed files section completely when there is no repository', async () => {
-  const view = await show(createElement(FileTree, { taskId: 't1', hasRepo: false, unchanged: true, changed: null }))
+  const view = await show(
+    createElement(FileTree, { filter: '', taskId: 't1', hasRepo: false, unchanged: true, changed: null }),
+  )
   expect(Object.keys(sections(view.container))).toEqual(['All files', 'Scratchpad'])
   expect(view.queryByRole('region', { name: 'Changed files' })).toBeNull()
 })
@@ -332,7 +334,7 @@ it('keeps the chat project picker and the picked checkout at the top of the colu
   panelState.picker = {
     isChat: true,
     showPicker: true,
-    options: [],
+    options: [{}, {}],
     target: { kind: 'project', value: 'project:p-ramu', contextId: 'project:p-ramu', label: 'ramu' },
     setTarget: vi.fn(),
   }

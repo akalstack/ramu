@@ -24,7 +24,7 @@ import { useWorkspace } from '../../workspace/workspace'
 import { ipcQueryKeyOn } from '../../dataQueries'
 import { queryInvokerFor } from '../../git/hostQuery'
 import { FileRowLabel } from '../FileRow'
-import { ICON_BUTTON_CLASS, TREE_CHILDREN_CLASS } from './constants'
+import { COLUMN_SCROLL, ICON_BUTTON_CLASS, TREE_CHILDREN_CLASS } from './constants'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { SectionFrame } from '@/components/stacked-sections'
 
@@ -252,7 +252,7 @@ export function ScratchpadSection({
     >
       {context.menu}
       {
-        <OverlayScrollArea className="min-h-0 flex-1" contentClassName="px-2 pb-1">
+        <OverlayScrollArea className={`min-h-0 flex-1 ${COLUMN_SCROLL}`} contentClassName="px-2 pb-1">
           <div className={TREE_CHILDREN_CLASS} style={{ '--tree-guide-left': '14px' } as CSSProperties}>
             {listing.full && (
               <p className="text-caption text-need py-1 pl-5 pr-2 leading-[1.45]" role="status">

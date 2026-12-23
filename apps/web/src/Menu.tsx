@@ -3,6 +3,7 @@ import { t, useLanguage, formatLocale } from './i18n'
 import { Separator } from '@/components/ui/separator'
 import { Dialog as ShadcnDialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
+import { Menu as MenuPrimitive } from '@base-ui/react/menu'
 import { Select as SelectPrimitive } from '@base-ui/react/select'
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectGroup, SelectItem } from '@/components/ui/select'
 import {
@@ -20,7 +21,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Pill } from '@/components/tone'
 import { Button } from '@/components/desktop-button'
-import { ChevronRight } from '@/icons'
+import { Check, ChevronRight } from '@/icons'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
@@ -39,9 +40,15 @@ export type MenuEntry =
       danger?: boolean
       disabled?: boolean
       selected?: boolean
+      /** A switch of its own, ticked while on; `selected` is one choice out of its set. */
+      checked?: boolean
       heading?: undefined
       separator?: undefined
     }
+
+/** The menu's own row look, for a switch: the menu component has only choices out of a set. */
+const MENU_CHECK_ITEM =
+  "relative flex cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg:not([class*='size-'])]:size-4"
 
 /** A menu's entries, or how to work them out: a function runs only while the menu is open. */
 export type MenuItemsInput = MenuEntry[] | (() => MenuEntry[])
@@ -197,6 +204,28 @@ function StandardMenuItems({ items: input }: { items: MenuItemsInput }) {
                 <StandardMenuItems items={it.submenu} />
               </DropdownMenuSubContent>
             </DropdownMenuSub>
+          )
+        if (it.checked !== undefined)
+          return (
+            <MenuPrimitive.CheckboxItem
+              key={it.key}
+              // Takes the look of a ticked choice from the menu's own styles.
+              data-slot="dropdown-menu-radio-item"
+              checked={it.checked}
+              closeOnClick
+              disabled={it.disabled}
+              title={it.title}
+              className={MENU_CHECK_ITEM}
+              onClick={() => it.onSelect?.()}
+            >
+              <MenuLabel label={it.label} />
+              <MenuPrimitive.CheckboxItemIndicator
+                data-slot="dropdown-menu-radio-item-indicator"
+                className="absolute right-2 flex size-4 items-center justify-center"
+              >
+                <Check />
+              </MenuPrimitive.CheckboxItemIndicator>
+            </MenuPrimitive.CheckboxItem>
           )
         if (it.selected !== undefined)
           return (

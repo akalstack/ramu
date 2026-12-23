@@ -11,7 +11,7 @@ export function RepositoryPicker({ changes, className }: { changes: CheckoutChan
   return (
     <Dropdown
       label={t('Switch repository')}
-      className={className}
+      className={`w-auto! bg-transparent! px-2 text-control text-muted-foreground hover:bg-hover! ${className ?? ''}`}
       value={binding.repoId}
       onChange={(repoId) => choose({ repoId })}
       options={bindings.map((b) => ({

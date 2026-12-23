@@ -704,7 +704,7 @@ kbd,
   @apply [background:var(--hover)];
   @apply [box-shadow:inset_0_0_0_1px_var(--line-2)];
 }
-.explorer-panel :is(.tree-row, .tree-root).drop-target {
+.explorer-panel :is(.tree-row, .tree-root, .repo-tree).drop-target {
   @apply bg-brand-wash;
   @apply [box-shadow:inset_0_0_0_1px_color-mix(in_srgb,_var(--accent)_45%,_transparent)];
 }
