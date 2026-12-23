@@ -193,6 +193,20 @@ function WorkspaceSearch({ taskId }: { taskId: string }) {
       setReplaceBusy(false)
     }
   }
+  const openMatch = (match: SearchMatch, preview: boolean) =>
+    taskId &&
+    ws.openView(taskId, {
+      kind: 'file',
+      repoId: match.repoId,
+      path: match.path,
+      preview,
+      selection: {
+        line: match.line,
+        column: match.column,
+        endColumn: match.endColumn,
+        requestId: crypto.randomUUID(),
+      },
+    })
   const toggle = (key: string) =>
     setCollapsed((current) => {
       const next = new Set(current)
@@ -332,20 +346,10 @@ function WorkspaceSearch({ taskId }: { taskId: string }) {
         className="search-match [&_mark]:bg-search-match [&_mark]:text-foreground [&_mark]:rounded-xs [&_mark]:underline [&_mark]:decoration-accent [&_mark]:underline-offset-2 flex items-center gap-2 w-full p-[4px_12px_4px_8px] [border:0] [border-radius:0] text-left bg-transparent justify-start"
         style={style}
         title={`${match.path}:${match.line}:${match.column}\n${match.text}`}
-        onClick={() =>
-          ws.openView(taskId, {
-            kind: 'file',
-            repoId: match.repoId,
-            path: match.path,
-            preview: true,
-            selection: {
-              line: match.line,
-              column: match.column,
-              endColumn: match.endColumn,
-              requestId: crypto.randomUUID(),
-            },
-          })
-        }
+        onClick={(event) => openMatch(match, !(event.metaKey || event.ctrlKey))}
+        onAuxClick={(event) => {
+          if (event.button === 1) openMatch(match, false)
+        }}
       >
         <span className="muted text-muted-foreground search-line-number flex-none w-7 text-right text-caption">
           {match.line}

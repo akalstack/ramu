@@ -58,6 +58,15 @@ function savedTree(host: string): 'shown' | 'hidden' {
   return saved === 'hidden' ? 'hidden' : 'shown'
 }
 
+/** Sent when something in the file column is asked for, so a narrow panel opens its column too. */
+export const SHOW_FILE_COLUMN = 'ramu:show-file-column'
+
+/** Brings the file column back from outside the panel, e.g. when Files or a search in it is opened. */
+export function showFileColumn(): void {
+  deviceStorage.setItem(TREE_KEY, 'shown')
+  window.dispatchEvent(new Event(SHOW_FILE_COLUMN))
+}
+
 /** Whether the file tree beside Files and Changes is folded away: one choice per computer, in every workspace and host. */
 export const useTreeHidden = () => {
   const host = useHost().id

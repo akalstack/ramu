@@ -528,7 +528,8 @@ function Shell() {
           },
           showSearch: () => {
             ws.setSidebar('search')
-            window.dispatchEvent(new Event('ramu:focus-search'))
+            // Once the panel shows it: a hidden field takes no focus.
+            requestAnimationFrame(() => window.dispatchEvent(new Event('ramu:focus-search')))
           },
         },
       ),

@@ -22,11 +22,12 @@ import { useConfirmation } from '../sidebar/scm/useConfirmation'
 import { useGitActions } from '../sidebar/scm/useGitActions'
 import type { useRepositoryData } from '../sidebar/scm/useRepositoryData'
 import { useHost } from '../workspace/HostProvider'
+import { stashBlockedBy } from './useChangedFileActions'
 import { useWorkspace } from '../workspace/workspace'
 
 /**
- * Everything Git can do with one repository from the Changes tab: the Git menu, the "…" menu's entries, the file list's
- * actions, and the dialogs they open.
+ * Everything Git can do with one repository from the Changes tab: the Git menu, the "…" menu's entries and the dialogs
+ * they open.
  */
 export function useChangesGit({
   taskId,
@@ -67,18 +68,7 @@ export function useChangesGit({
   const staged = status?.entries.filter((entry) => entry.staged && entry.staged !== 'unmerged') ?? []
   const unstaged = status?.entries.filter((entry) => entry.unstaged && entry.unstaged !== 'unmerged') ?? []
   const conflicted = !!status?.entries.some((entry) => entry.staged === 'unmerged')
-  // Why the changes can't be stashed now; null when they can.
-  const stashBlocked = !status
-    ? t('Loading changes…')
-    : !status.oid
-      ? t('No commits yet.')
-      : conflicted
-        ? t('Resolve the conflicts first')
-        : status.operation
-          ? t('Finish the {0} in progress first', { '0': status.operation })
-          : !status.entries.length
-            ? t('Nothing to stash')
-            : null
+  const stashBlocked = stashBlockedBy(status)
   const commitBlocked =
     readOnly || !status || busy || !!status.operation || conflicted || (!staged.length && !unstaged.length)
 
@@ -294,8 +284,5 @@ export function useChangesGit({
     git,
     more,
     dialogs,
-    stashBlocked,
-    discard: (paths: string[]) => confirm.request({ kind: 'discard', paths }),
-    stash: (paths: string[]) => confirm.ask({ kind: 'stash', paths }),
   }
 }

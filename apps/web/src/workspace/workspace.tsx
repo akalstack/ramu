@@ -17,7 +17,9 @@ import {
 import { requestBrowserNavigation } from '../views/browserNavigation'
 import { requestBrowserTab } from '../views/browserPane'
 import { closingPanel } from '@ramu/shared/workspace/panelClose'
-import { showChat } from './layoutPrefs'
+import { isConversation } from '@ramu/shared/chat/conversations'
+import { changesKey, changesRequest, chooseChanges } from '../changes/changesChoice'
+import { showChat, showFileColumn } from './layoutPrefs'
 import { persistentTaskUi } from '@ramu/shared/workspace/sourceNavigation'
 import { animatePanelChange, type PanelMotionScope } from './panelMotion'
 import { t, useLanguage } from '../i18n'
@@ -87,7 +89,9 @@ import {
   focus,
   activeViewAfterClose,
   nextReturnViewId,
+  columnFor,
   isPreviewable,
+  placeView,
   activeAfterRefresh,
   isProjectCtx,
   isWorkspaceCtx,
@@ -1186,7 +1190,11 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         const tool = workspaceToolOf(sidebar)
         const taskId = ui.activeTaskId
         if (!tool || !taskId) return setUi((u) => ({ ...u, sidebar }))
-        api.openView(taskId, { kind: tool === 'scm' ? 'scm' : 'explorer' })
+        const state = effectiveUi[taskId]
+        const shown = state?.views.find((view) => view.id === state.activeViewId)
+        // The files and their search are already beside a file or a change: they need no tab of their own.
+        if (tool !== 'scm' && columnFor(shown) === 'own') showFileColumn()
+        else api.openView(taskId, { kind: tool === 'scm' ? 'scm' : 'explorer' })
         setUi((u) => ({ ...u, sidebar: tool === 'search' ? 'search' : 'projects' }))
       },
       showSection: (sidebar, activeTaskId) => {
@@ -1248,6 +1256,28 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         if (view.kind === 'agent')
           view = { ...view, sourceRequestId: view.sourceSeq || view.focusRequestId ? crypto.randomUUID() : undefined }
         const owner = view.kind === 'agent' ? taskId : workspaceOf(taskId)
+        // A thread has one Changes tab: its own changes open there, at the file or run asked for. A chat's Changes
+        // shows the project picked in it, so what the chat itself changed keeps a tab of its own.
+        const isOwn = (id: string) => {
+          const task = id === taskId ? tasks.find((entry) => entry.id === id) : undefined
+          return !!task && !isConversation(task)
+        }
+        const request = changesRequest(view, isOwn)
+        if (request) {
+          chooseChanges(changesKey(hostId, owner), request)
+          view = { kind: 'scm' }
+        } else if (view.kind === 'scm')
+          // Opened without naming a run: an earlier one opened before gives way to the thread's latest.
+          chooseChanges(changesKey(hostId, owner), { review: null, reviewFile: null })
+        const standIns =
+          view.kind === 'scm'
+            ? viewsOf(taskId).flatMap((entry) =>
+                (entry.kind === 'review' || entry.kind === 'checkout') && isOwn(entry.taskId) ? [entry.id] : [],
+              )
+            : []
+        // Files is its column, so opening it brings a hidden one back.
+        if (view.kind === 'explorer') showFileColumn()
+        const browsing = view.kind === 'file' && view.preview === true
         if (view.kind === 'agent') updateTaskUi(workspaceOf(taskId), (state) => ({ ...state, activeViewId: null }))
         const key = viewKey(view)
         // The workspace has one Browser pane; opening a page or tab shows it there instead of adding another.
@@ -1302,17 +1332,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
             (base.kind === 'agents' || base.kind === 'command') && returnViewId !== undefined
               ? { ...base, returnViewId }
               : base
-          // The new preview replaces the previous one, unless that one has unsaved edits.
-          const keep = s.views.filter(
-            (entry) =>
-              existing ||
-              !isPreviewable(shown) ||
-              !shown.preview ||
-              !isPreviewable(entry) ||
-              !entry.preview ||
-              dirty[entry.id],
-          )
-          const views = existing ? s.views.map((entry) => (entry.id === shown.id ? shown : entry)) : [...keep, shown]
+          const views = placeView(s, shown, { browsing, standIns, dirty })
           return focus(
             {
               ...s,

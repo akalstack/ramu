@@ -5,10 +5,10 @@ import {
   emptyPanelKind,
   launcherUrl,
   openPlaceViews,
+  columnFor,
   PANEL_PLACES,
   panelMenuResults,
   panelTabs,
-  treeFor,
   withoutLauncher,
   withoutUnknownViews,
 } from '../src/workspace/workspaceModel'
@@ -29,13 +29,14 @@ describe('the panel tab strip', () => {
     expect(panelTabs(state).map((view) => view.id)).toEqual(['one', 'other', 'a'])
   })
 
-  it('puts the matching tree beside a file or a change and none beside a terminal or the tree tabs', () => {
-    expect(treeFor({ id: 'a', kind: 'file', repoId: 'repo', path: 'a' })).toBe('explorer')
-    expect(treeFor({ id: 'd', kind: 'diff', repoId: 'repo', path: 'a', staged: false })).toBe('scm')
-    expect(treeFor({ id: 't', kind: 'terminal' })).toBeNull()
-    expect(treeFor({ id: 'e', kind: 'explorer' })).toBeNull()
-    expect(treeFor({ id: 's', kind: 'scm' })).toBeNull()
-    expect(treeFor(null)).toBeNull()
+  it('puts the one file column beside Files, a file and every change, and none beside a terminal', () => {
+    expect(columnFor({ id: 'e', kind: 'explorer' })).toBe('own')
+    expect(columnFor({ id: 'a', kind: 'file', repoId: 'repo', path: 'a' })).toBe('own')
+    expect(columnFor({ id: 's', kind: 'scm' })).toBe('own')
+    expect(columnFor({ id: 'd', kind: 'diff', repoId: 'repo', path: 'a', staged: false })).toBe('own')
+    expect(columnFor({ id: 'c', kind: 'checkout', taskId: 'another' })).toBe('other')
+    expect(columnFor({ id: 't', kind: 'terminal' })).toBeNull()
+    expect(columnFor(null)).toBeNull()
   })
 })
 
@@ -85,7 +86,7 @@ describe('the + menu', () => {
       [
         { id: 'c', kind: 'agent', sessionId: 's1' },
         { id: 'f', kind: 'explorer' },
-        { id: 'd', kind: 'diff', repoId: 'r', path: 'a.ts', staged: false },
+        { id: 'd', kind: 'scm' },
         { id: 't', kind: 'terminal' },
         { id: 'a1', kind: 'aside', sessionId: 's1' },
         { id: 'a2', kind: 'aside', sessionId: 's2' },

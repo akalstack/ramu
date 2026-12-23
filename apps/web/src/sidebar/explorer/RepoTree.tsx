@@ -10,6 +10,7 @@ import { ramu, copyText, invoke as ownInvoke } from '../../ipc'
 import { LOCAL_HOST } from '../../hosts'
 import { useComputers } from '../../workspace/computers'
 import { FILE_DRAG_TYPE } from '../../composer/ComposerSuggestions'
+import { changesKey, chooseChanges } from '../../changes/changesChoice'
 import { useWorkspace } from '../../workspace/workspace'
 import { ActionDialog } from './ActionDialog'
 import { REPO_TREE_CLASS, TREE_CHILDREN_CLASS, TREE_ROOT_CLASS } from './constants'
@@ -659,7 +660,7 @@ export function RepoTree({
   }
 
   const markOf = (entry: DirEntry) => gitMarkOf(marks, entry)
-  /** Files deleted from the working tree keep a row in their folder until committed; it opens their diff. */
+  /** Files deleted from the working tree keep a row in their folder until committed; it opens their diff in Changes. */
   const deletedRows = (dir: string, listed: DirEntry[]) =>
     marks.deleted
       .filter((path) => parentOf(path) === dir && !listed.some((entry) => entry.path === path))
@@ -678,14 +679,21 @@ export function RepoTree({
         />
       ))
   const depthOf = (path: string) => path.split('/').length
-  const deletedHandlers: TreeRowHandlers = {
+  const deletedHandlers: Partial<TreeRowHandlers> = {
     ...handlers,
     onContextMenu: (event) => event.preventDefault(),
     onContextKey: () => {},
     onDragStart: (event) => event.preventDefault(),
-    onOpenPinned: (e) =>
-      ws.openView(taskId, { kind: 'diff', repoId: binding.repoId, path: e.path, staged: 'all', preview: false }),
-    onClick: (_event, e) => ws.openView(taskId, { kind: 'diff', repoId: binding.repoId, path: e.path, staged: 'all' }),
+    onOpenPinned: undefined,
+    onClick: (_event, e) => {
+      chooseChanges(changesKey(host.id, ws.workspaceOf(taskId)), {
+        repoId: binding.repoId,
+        scope: 'uncommitted',
+        commit: null,
+        file: { path: e.path, staged: 'all' },
+      })
+      ws.openView(viewTaskId, { kind: 'scm' })
+    },
   }
   const newField = (dir: string, depth: number) =>
     action?.type === 'create' && action.parent === dir ? (
