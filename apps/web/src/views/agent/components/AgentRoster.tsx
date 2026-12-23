@@ -56,7 +56,11 @@ export function AgentRoster({
             {done.length === 1 ? translate('1 agent done') : translate('{0} agents done', { 0: done.length })}
           </FoldRow>
         )}
-        {showDone && done.map(row)}
+        {showDone && (
+          <div data-unfolded="" className="flex flex-col gap-0.5">
+            {done.map(row)}
+          </div>
+        )}
       </>
     )
   }

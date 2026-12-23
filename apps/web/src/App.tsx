@@ -806,6 +806,7 @@ function Shell() {
   const renderSidebar = () => (
     <AppSidebar
       current={section}
+      starting={section === 'threads' && threadShown && (landing || chatStarting || !!startProject)}
       counts={{ needsYou: badges['needs-you'], pullRequests: badges.pulls }}
       onPlace={(place) => {
         closeResources()
@@ -941,7 +942,7 @@ function Shell() {
                 style={{ '--pane-bar-h': 'var(--titlebar-h)' } as React.CSSProperties}
               >
                 {!pageShown && !inChatHeader && taskHeader}
-                <div className="task-area relative flex-1 min-h-0 flex">
+                <div className="task-area relative isolate flex-1 min-h-0 flex">
                   <SectionMount section="threads" active={section === 'threads'}>
                     {/* With no thread open the center is a new thread, as in a chat app: the sidebar holds the list.
                         `work`, the old Threads page, opens the same. */}
