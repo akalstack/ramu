@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Textarea } from '@/components/desktop-input'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { cn } from 'cn'
 import { Clock, Gauge, PenLine, X } from '@/icons'
 import { limitedStartNote } from '@ramu/shared/chat/threadStatus'
 import { limitMoves } from '@ramu/shared/chat/startLimit'
@@ -30,7 +31,7 @@ import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { LimitMoves } from '../views/agent/components/LimitMoves'
 import { ThreadMessageCard } from '../views/agent/components/StartedThreads'
 import { composerInset } from '../views/agent/lib/composerInset'
-import { COMPOSER_OVER_CLASS, UNDER_COMPOSER_CLASS } from '../views/agent/styles'
+import { COMPOSER_OVER_CLASS, TRANSCRIPT_COLUMN_CLASS, TRANSCRIPT_VIEWPORT_CLASS } from '../views/agent/styles'
 import { offerThreadUndo } from '../sidebar/projects/threadUndo'
 
 /** A thread's parked start, kept current as the host changes it; null once its agent started or when it never waited. */
@@ -51,7 +52,7 @@ export function useParkedThread(taskId: string) {
 /**
  * A thread whose agent has not started: it waits for room on its host, or for the thread it starts after. It reads as
  * the conversation it becomes: the first message as the person's bubble (or, written by a chat or thread, as an
- * incoming message), a quiet line under it saying it sends when the thread starts and what it waits for, and each
+ * incoming message), a quiet line belonging to it saying it sends when the thread starts and what it waits for, and each
  * message queued after it the same way. The first message edits in place with the usual pencil; the message box
  * queues more. Once its agent starts, the transcript draws the same rows, so nothing moves.
  */
@@ -109,8 +110,11 @@ export function ParkedThreadView({ task, parked }: { task: Task; parked: ParkedT
     )
   return (
     <div className="parked-thread relative flex min-h-0 flex-1 flex-col" data-parked="">
-      <div className={`min-h-0 flex-1 overflow-auto ${UNDER_COMPOSER_CLASS}`}>
-        <div className="mx-auto flex w-full max-w-(--chat-column-width) flex-col px-4 pt-6 pb-[calc(var(--composer-inset,0px)+24px)]">
+      {/* The transcript's own edges and spacing, so nothing moves once the agent starts. */}
+      <div className={`min-h-0 flex-1 overflow-auto ${TRANSCRIPT_VIEWPORT_CLASS}`}>
+        <div
+          className={`${TRANSCRIPT_COLUMN_CLASS} flex w-full flex-col gap-5 pt-[calc(var(--pane-bar-h,0px)+16px)] pb-[calc(var(--composer-inset,0px)+24px)]`}
+        >
           <ParkedMessage
             text={parked.prompt}
             from={parked.from}
@@ -118,31 +122,40 @@ export function ParkedThreadView({ task, parked }: { task: Task; parked: ParkedT
             taskId={task.id}
             editor={editor}
             onEdit={busy ? undefined : () => setEditing(parked.prompt)}
-          />
-          <SendsWhenStarted
-            task={task}
-            parked={parked}
-            busy={busy}
-            onEdit={
-              editing === null && messageSender(parked.from).kind !== 'person'
-                ? () => setEditing(parked.prompt)
-                : undefined
+            status={
+              <SendsWhenStarted
+                task={task}
+                parked={parked}
+                own={messageSender(parked.from).kind === 'person'}
+                busy={busy}
+                onEdit={
+                  editing === null && messageSender(parked.from).kind !== 'person'
+                    ? () => setEditing(parked.prompt)
+                    : undefined
+                }
+              />
             }
           />
-          {parked.messages.map((message, index) => (
-            <div key={`${message.at}-${index}`} className="flex flex-col" data-parked-message="">
-              <ParkedMessage
-                text={message.text}
-                from={message.origin ?? (message.from ? fromThread(message.from, message.text) : undefined)}
-                at={message.at}
-                taskId={task.id}
-              />
-              <QueuedLine
-                busy={busy}
-                onRemove={() => void act(t('Remove'), () => invoke('threads.unqueueParked', task.id, index))}
-              />
-            </div>
-          ))}
+          {parked.messages.map((message, index) => {
+            const from = message.origin ?? (message.from ? fromThread(message.from, message.text) : undefined)
+            return (
+              <div key={`${message.at}-${index}`} className="empty:hidden" data-parked-message="">
+                <ParkedMessage
+                  text={message.text}
+                  from={from}
+                  at={message.at}
+                  taskId={task.id}
+                  status={
+                    <QueuedLine
+                      own={messageSender(from).kind === 'person'}
+                      busy={busy}
+                      onRemove={() => void act(t('Remove'), () => invoke('threads.unqueueParked', task.id, index))}
+                    />
+                  }
+                />
+              </div>
+            )
+          })}
         </div>
       </div>
       <div ref={composerInset} className={`${COMPOSER_OVER_CLASS} pb-4`}>
@@ -173,7 +186,7 @@ const fromThread = (title: string, detail: string): MessageOrigin => ({ kind: 't
 
 /**
  * One message the thread will read, drawn by the same rows the transcript uses once it is sent: the person's bubble, or
- * an incoming message for anyone else.
+ * an incoming message for anyone else. Its `status` is part of it: inside the row, or right under the bubble.
  */
 function ParkedMessage({
   text,
@@ -182,6 +195,7 @@ function ParkedMessage({
   taskId,
   editor,
   onEdit,
+  status,
 }: {
   text: string
   from?: MessageOrigin
@@ -189,21 +203,62 @@ function ParkedMessage({
   taskId: string
   editor?: ReactNode
   onEdit?: () => void
+  status: ReactNode
 }) {
   const sender = messageSender(from)
-  if (sender.kind !== 'person' && editor) return <div className="mt-3.5">{editor}</div>
-  if (from?.kind === 'ramu') return <RamuEventRow from={from} at={at} />
-  if (from && sender.kind !== 'person') return <ThreadMessageCard from={from} at={at} />
+  if (sender.kind !== 'person' && editor)
+    return (
+      <div className="flex flex-col gap-1.5">
+        {editor}
+        {status}
+      </div>
+    )
+  if (from?.kind === 'ramu') return <RamuEventRow from={from} at={at} status={status} />
+  if (from && sender.kind !== 'person') return <ThreadMessageCard from={from} at={at} status={status} />
   const via = sender.kind === 'person' ? sender.via : undefined
   return (
-    <UserMessage
-      event={{ kind: 'user', text: via && sender.kind === 'person' && sender.text ? sender.text : text, at }}
-      via={via}
-      taskId={taskId}
-      latest
-      editor={editor}
-      onEdit={onEdit}
-    />
+    <div className="flex flex-col gap-0.5">
+      <UserMessage
+        event={{ kind: 'user', text: via && sender.kind === 'person' && sender.text ? sender.text : text, at }}
+        via={via}
+        taskId={taskId}
+        latest
+        editor={editor}
+        onEdit={onEdit}
+      />
+      {status}
+    </div>
+  )
+}
+
+/**
+ * One quiet line saying where a waiting message stands: under the person's bubble at the right, as the bubble is; in an
+ * incoming message's row under its words, with the actions in line with the row's time.
+ */
+function MessageStatus({
+  own,
+  children,
+  actions,
+  ...data
+}: {
+  /** The message is the person's bubble. */
+  own: boolean
+  children: ReactNode
+  actions?: ReactNode
+} & Record<`data-${string}`, string | undefined>) {
+  return (
+    <div
+      className={cn(
+        'flex min-h-6 min-w-0 items-center gap-1.5 text-caption text-muted-foreground',
+        own && 'justify-end',
+      )}
+      role="status"
+      {...data}
+    >
+      <Clock size={12} className="flex-none" aria-hidden="true" />
+      <span className={cn('min-w-0 [overflow-wrap:anywhere]', !own && 'flex-1')}>{children}</span>
+      {actions && <span className="flex flex-none items-center gap-1">{actions}</span>}
+    </div>
   )
 }
 
@@ -215,11 +270,13 @@ function ParkedMessage({
 function SendsWhenStarted({
   task,
   parked,
+  own,
   busy,
   onEdit,
 }: {
   task: Task
   parked: ParkedThread
+  own: boolean
   busy: boolean
   /** Set when the first message is drawn as an incoming message, which has no pencil of its own. */
   onEdit?: () => void
@@ -233,16 +290,63 @@ function SendsWhenStarted({
   const failure = waiting.kind === 'stopped' ? waiting.reason : undefined
   const openable = !!after && ws.tasks.some((entry) => entry.id === after.taskId)
   return (
-    <p
-      className="m-0 mt-1.5 flex flex-wrap items-center justify-end gap-x-1.5 text-caption text-muted-foreground"
-      role="status"
+    <MessageStatus
+      own={own}
       data-parked-status={waiting.kind}
+      actions={
+        (onEdit || after || stopped) && (
+          <>
+            {stopped && (
+              <Button
+                size="xs"
+                variant="ghost"
+                disabled={busy}
+                onClick={() =>
+                  void invoke('threads.startNow', task.id).catch((error: unknown) =>
+                    notifyError(errorText(error), t('Start now')),
+                  )
+                }
+              >
+                {t('Start now')}
+              </Button>
+            )}
+            {(after || stopped) && (
+              <Button
+                size="xs"
+                variant="ghost"
+                className="font-normal text-muted-foreground"
+                disabled={busy}
+                title={t('Marks it done; Undo puts it back in its place.')}
+                onClick={() =>
+                  void invoke('tasks.done', task.id, true)
+                    .then(() => offerThreadUndo('done', 1, () => invoke('tasks.done', task.id, false)))
+                    .catch((error: unknown) => notifyError(errorText(error), t('Cancel start')))
+                }
+              >
+                {t('Cancel start')}
+              </Button>
+            )}
+            {onEdit && (
+              <Button
+                size="icon-xs"
+                variant="ghost"
+                className="text-muted-foreground"
+                disabled={busy}
+                aria-label={t('Change message')}
+                title={t('Edit message')}
+                onClick={onEdit}
+              >
+                <PenLine size={13} />
+              </Button>
+            )}
+          </>
+        )
+      }
     >
-      <Clock size={12} className="flex-none" aria-hidden="true" />
-      <span>{stopped ? t('Stopped before it started') : t('Sends when it starts')}</span>
-      <span aria-hidden="true">·</span>
+      {stopped ? t('Stopped before it started') : t('Sends when it starts')}
+      <span aria-hidden="true"> · </span>
       {after ? (
-        <span>
+        <>
           {t('after')}{' '}
           {openable ? (
             <InlineAction tone="muted" title={t('Open thread')} onClick={() => ws.openTask(after.taskId)}>
@@ -251,81 +355,40 @@ function SendsWhenStarted({
           ) : (
             after.title
           )}
-        </span>
+        </>
+      ) : failure ? (
+        t('Could not start: {0}', { '0': failure })
+      ) : stopped ? (
+        t('not in the waiting line')
       ) : (
-        <span>
-          {failure
-            ? t('Could not start: {0}', { '0': failure })
-            : stopped
-              ? t('not in the waiting line')
-              : t('waiting for room')}
-        </span>
+        t('waiting for room')
       )}
-      {onEdit && (
+    </MessageStatus>
+  )
+}
+
+/** Under a message queued after the first: it is queued, with a way to drop it. */
+function QueuedLine({ own, busy, onRemove }: { own: boolean; busy: boolean; onRemove: () => void }) {
+  useLanguage()
+  return (
+    <MessageStatus
+      own={own}
+      actions={
         <Button
           size="icon-xs"
           variant="ghost"
           className="text-muted-foreground"
           disabled={busy}
-          aria-label={t('Change message')}
-          title={t('Edit message')}
-          onClick={onEdit}
+          aria-label={t('Drop this waiting message')}
+          title={t('Remove')}
+          onClick={onRemove}
         >
-          <PenLine size={13} />
+          <X size={12} />
         </Button>
-      )}
-      {stopped && (
-        <Button
-          size="xs"
-          variant="ghost"
-          disabled={busy}
-          onClick={() =>
-            void invoke('threads.startNow', task.id).catch((error: unknown) =>
-              notifyError(errorText(error), t('Start now')),
-            )
-          }
-        >
-          {t('Start now')}
-        </Button>
-      )}
-      {(after || stopped) && (
-        <Button
-          size="xs"
-          variant="ghost"
-          className="font-normal text-muted-foreground"
-          disabled={busy}
-          title={t('Marks it done; Undo puts it back in its place.')}
-          onClick={() =>
-            void invoke('tasks.done', task.id, true)
-              .then(() => offerThreadUndo('done', 1, () => invoke('tasks.done', task.id, false)))
-              .catch((error: unknown) => notifyError(errorText(error), t('Cancel start')))
-          }
-        >
-          {t('Cancel start')}
-        </Button>
-      )}
-    </p>
-  )
-}
-
-/** Under a message queued after the first: it is queued, with a way to drop it. */
-function QueuedLine({ busy, onRemove }: { busy: boolean; onRemove: () => void }) {
-  useLanguage()
-  return (
-    <div className="mt-1 flex items-center justify-end gap-1.5 text-caption text-muted-foreground">
-      <Clock size={12} className="flex-none" aria-hidden="true" />
-      <span>{t('Queued · sent after the first message')}</span>
-      <Button
-        size="icon-xs"
-        variant="ghost"
-        disabled={busy}
-        aria-label={t('Drop this waiting message')}
-        title={t('Remove')}
-        onClick={onRemove}
-      >
-        <X size={12} />
-      </Button>
-    </div>
+      }
+    >
+      {t('Queued · sent after the first message')}
+    </MessageStatus>
   )
 }
 

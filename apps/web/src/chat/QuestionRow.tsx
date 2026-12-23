@@ -44,7 +44,7 @@ export function QuestionRow({
         ongoing
         asks
         actions={
-          <Button variant="secondary" size="xs" className="text-need" onClick={() => onOpen?.(request.requestId)}>
+          <Button variant="secondary" size="xs" className="mr-2 text-need" onClick={() => onOpen?.(request.requestId)}>
             {t('Answer')}
           </Button>
         }

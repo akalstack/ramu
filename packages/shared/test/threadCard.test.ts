@@ -41,12 +41,19 @@ describe('the line a thread leaves', () => {
 
   it('offers Undo while the change holds, and says when it was taken back', () => {
     expect(threadNote(done, task({ doneAt: 2 }))).toEqual({
+      kind: 'done',
       text: 'Marked “{0}” done.',
       values: { '0': 'Fix' },
       undoable: true,
     })
     expect(threadNote(done, task())).toMatchObject({ text: 'Kept “{0}” open.', undoable: false })
     expect(threadNote(done, task({ doneAt: 2 }), true).undoable).toBe(false)
+    // Archived since, so it is the archive that can be undone, not this line.
+    expect(threadNote(done, task({ doneAt: 2, status: 'archived' }))).toMatchObject({
+      kind: 'done',
+      undoable: false,
+      changed: true,
+    })
   })
 
   it('waits for the turn to end when a thread did it to itself', () => {

@@ -24,12 +24,6 @@ export function UserEntry({ reports, ...props }: Props) {
   // Every report in it is on the row of the thread that sent it.
   if (reports && !reports.length) return null
   if (e.from && (e.from.kind === 'ramu' || sender.kind !== 'person')) {
-    const card =
-      e.from.kind === 'ramu' ? (
-        <RamuEventRow from={e.from} at={e.at} />
-      ) : (
-        <ThreadMessageCard from={e.from} at={e.at} reports={reports} here={props.taskId} />
-      )
     // One that joined a running turn waited with a status row under it; it keeps a row of that height once delivered.
     const row =
       actions ??
@@ -38,14 +32,13 @@ export function UserEntry({ reports, ...props }: Props) {
           {e.from.kind !== 'ramu' && e.from.detail && <CopyButton text={e.from.detail} />}
         </MessageActions>
       ) : null)
-    return row ? (
-      <div className="group/message flex min-w-0 flex-col">
-        {card}
-        {row}
-      </div>
-    ) : (
-      card
-    )
+    const card =
+      e.from.kind === 'ramu' ? (
+        <RamuEventRow from={e.from} at={e.at} status={row} />
+      ) : (
+        <ThreadMessageCard from={e.from} at={e.at} reports={reports} here={props.taskId} status={row} />
+      )
+    return row ? <div className="group/message min-w-0">{card}</div> : card
   }
   // The person's own words from a chat app of theirs keep their bubble, showing what they wrote there.
   const via = sender.kind === 'person' ? sender.via : undefined
