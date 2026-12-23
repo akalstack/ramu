@@ -1,0 +1,191 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import { createElement, useImperativeHandle, useRef, type ReactNode, type Ref } from 'react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+
+/** What the transcript last asked of its list and of the way back to the end. */
+const shown = vi.hoisted(() => ({ following: false, away: [] as boolean[] }))
+vi.mock('../src/i18n', () => ({ useLanguage: () => {}, t: (text: string) => text }))
+vi.mock('../src/workspace/panelMotion', () => ({ reducedMotion: () => false, scrollMotion: () => 'auto' }))
+vi.mock('../src/views/agent/components/ScrollToLatestButton', () => ({
+  TRANSCRIPT_END_SPACE_CLASS: '',
+  ScrollToLatestButton: ({ active }: { active: boolean }) => {
+    shown.away.push(active)
+    return null
+  },
+}))
+// The list's place in the page only: a scroller with its rows.
+vi.mock('@legendapp/list/react', () => ({
+  LegendList: ({
+    ref,
+    data,
+    renderItem,
+    onReady,
+    maintainScrollAtEnd,
+  }: {
+    ref: Ref<unknown>
+    data: unknown[]
+    renderItem: (info: { item: unknown; index: number }) => ReactNode
+    onReady: () => void
+    maintainScrollAtEnd: unknown
+  }) => {
+    shown.following = !!maintainScrollAtEnd
+    const scroller = useRef<HTMLDivElement>(null)
+    useImperativeHandle(ref, () => ({
+      getScrollableNode: () => scroller.current,
+      getState: () => ({ listen: () => () => {}, isFollowingEnd: true }),
+      anchorVisibleContent: () => undefined,
+      scrollToEnd: () => {},
+    }))
+    // Landed where it opens at once.
+    queueMicrotask(onReady)
+    return createElement(
+      'div',
+      { ref: scroller },
+      data.map((item, index) => renderItem({ item, index })),
+    )
+  },
+}))
+
+const { TranscriptList } = await import('../src/views/agent/components/TranscriptList')
+
+const VIEW = 600
+
+beforeEach(() => {
+  vi.useFakeTimers({
+    toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout', 'performance', 'Date'],
+  })
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  )
+})
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  shown.away = []
+})
+
+/**
+ * A thread of `height` px read at `top`, with a disclosure `at` px down it: a turn still running, so a working line
+ * and the space after it follow the disclosure. Pressing opens or closes `opens` px under it.
+ */
+async function thread({ height = 2000, top = 1400, at = 1800, opens = 120 } = {}) {
+  const page = { height, top }
+  const view = render(
+    createElement(TranscriptList, {
+      rows: [
+        {
+          key: 'turn:message:a',
+          render: () => createElement('button', { 'aria-expanded': 'false' }, 'Ran 2 commands'),
+        },
+      ],
+      header: null,
+      initial: undefined,
+      everything: false,
+      pinned: null,
+      working: true,
+    }),
+  )
+  const trigger = view.getByRole('button')
+  const scroller = trigger.parentElement!.parentElement!
+  const clamp = () => (page.top = Math.max(0, Math.min(page.top, page.height - VIEW)))
+  Object.defineProperties(scroller, {
+    clientHeight: { get: () => VIEW },
+    scrollHeight: { get: () => page.height },
+    scrollTop: {
+      get: () => page.top,
+      set: (value: number) => {
+        page.top = value
+        clamp()
+      },
+    },
+  })
+  scroller.getBoundingClientRect = () => ({ top: 0, bottom: VIEW }) as DOMRect
+  trigger.getBoundingClientRect = () => ({ top: at - page.top, bottom: at - page.top + 24 }) as DOMRect
+  const run = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+  const grow = (by: number) => {
+    page.height += by
+    clamp()
+  }
+  await run(20)
+  return {
+    page,
+    run,
+    grow,
+    scroller,
+    /** What is left below the view. */
+    gap: () => page.height - VIEW - page.top,
+    top: () => at - page.top,
+    async press() {
+      const opening = trigger.getAttribute('aria-expanded') === 'false'
+      shown.away = []
+      await act(async () => {
+        fireEvent.click(trigger)
+      })
+      trigger.setAttribute('aria-expanded', String(opening))
+      grow(opening ? opens : -opens)
+    },
+  }
+}
+
+it('finishes at the end, still following, when a row opened there stays in view', async () => {
+  const page = await thread()
+  await page.press()
+  await page.run(100)
+  // More of the running turn arrives while the view is on its way.
+  page.grow(40)
+  await page.run(1500)
+  expect(page.gap()).toBe(0)
+  expect(page.top()).toBe(400 - 160)
+  expect(shown.following).toBe(true)
+  // The way back was never offered, not for a frame of the glide.
+  expect(shown.away).not.toContain(true)
+})
+
+it('keeps a row whose opened part is too tall at the top, and lets later output arrive below', async () => {
+  const page = await thread({ opens: 900 })
+  await page.press()
+  await page.run(1500)
+  expect(page.top()).toBeCloseTo(16, 0)
+  expect(shown.following).toBe(false)
+  expect(shown.away.at(-1)).toBe(true)
+  page.grow(200)
+  await page.run(500)
+  expect(page.top()).toBeCloseTo(16, 0)
+})
+
+it('follows again when closing a tall part brings the end back into view', async () => {
+  const page = await thread({ opens: 900 })
+  await page.press()
+  await page.run(1500)
+  await page.press()
+  await page.run(100)
+  expect(page.gap()).toBe(0)
+  expect(shown.following).toBe(true)
+  expect(shown.away.at(-1) ?? false).toBe(false)
+})
+
+it('stays at the end when a row is closed there', async () => {
+  const page = await thread()
+  await page.press()
+  await page.run(1500)
+  await page.press()
+  await page.run(100)
+  expect(page.gap()).toBe(0)
+  expect(shown.following).toBe(true)
+  expect(shown.away).not.toContain(true)
+})
+
+it('moves only as far as what opened when the reader is not at the end', async () => {
+  const page = await thread({ top: 1000, at: 1300 })
+  await page.press()
+  await page.run(1500)
+  expect(page.gap()).toBeGreaterThan(0)
+  expect(shown.following).toBe(false)
+})

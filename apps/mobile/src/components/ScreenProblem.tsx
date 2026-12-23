@@ -3,6 +3,7 @@ import { View } from 'react-native'
 import { SCREEN_NEXT_STEP_LABEL, type ScreenNextStep, type ScreenViewerProblem } from '@ramu/shared/screenViewerProblem'
 import { font, space } from '../theme'
 import { Button, T } from './ui'
+import { useRowResize } from './useRowResize'
 
 /**
  * Why a computer or test device screen cannot be shown or used: a short message, its one next step and, when the host
@@ -22,6 +23,7 @@ export function ScreenProblem({
   center?: boolean
 }) {
   const [open, setOpen] = useState(false)
+  useRowResize(open)
   return (
     <View style={{ gap: space.s, alignItems: center ? 'center' : 'stretch' }}>
       <T size={font.control} style={center ? { textAlign: 'center' } : undefined}>

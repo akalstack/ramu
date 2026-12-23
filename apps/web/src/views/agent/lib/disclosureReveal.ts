@@ -21,6 +21,13 @@ export function glideStep(left: number, elapsed: number, reduced: boolean) {
   return Math.abs(step) < 1 ? Math.sign(left) : step
 }
 
+/**
+ * How far down the view moves for a disclosure pressed at the end: all of `gap`, the way left to the end, while the
+ * pressed row (`header`, its top below the view's) stays in view; else only until that row is at the top, so what it
+ * opened is read from its start.
+ */
+export const endShift = (header: number, gap: number, pad: number) => Math.max(0, Math.min(gap, header - pad))
+
 /** What finding the opened part needs of an element; every DOM element has it. */
 export type RevealNode<T> = {
   readonly parentElement: T | null

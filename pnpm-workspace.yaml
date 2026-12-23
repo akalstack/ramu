@@ -41,6 +41,7 @@ patchedDependencies:
   react-native@0.88.1: patches/react-native@0.88.1.patch
   react-native-screens@4.30.1: patches/react-native-screens@4.30.1.patch
   appdmg@0.6.6: patches/appdmg@0.6.6.patch
+  '@legendapp/list@3.9.4': patches/@legendapp__list@3.9.4.patch
 # Patched transitive versions (pnpm audit).
 overrides:
   dompurify: '>=3.4.17'

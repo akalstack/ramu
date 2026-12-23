@@ -5,6 +5,7 @@ import { font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { Card, T, tap, type Icon } from './ui'
 import { ProviderIcon } from './Logos'
+import { useRowResize } from './useRowResize'
 import type { AgentProvider } from '@ramu/shared/types'
 
 /**
@@ -97,6 +98,7 @@ export function RequestDetails({ children }: { children: ReactNode }) {
   const say = useSay()
   const { c } = useTheme()
   const [open, setOpen] = useState(false)
+  useRowResize(open)
   return (
     <View style={{ gap: space.xs + 2 }}>
       <Pressable

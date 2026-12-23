@@ -253,6 +253,7 @@ import { ActionPlaceButton, actionAnswerLabel, OpenThreadViewer } from './Action
 import { useOpenThread } from './paneContext'
 import { afterDismissals, whenUncovered } from '../runtime/presentation'
 import { SmoothImage } from './SmoothImage'
+import { useRowResize } from './useRowResize'
 
 /** Drops the model change waiting for the next send; set by the chat screen that holds it. */
 export const CancelPendingSettings = createContext<() => void>(() => {})
@@ -1661,6 +1662,7 @@ export function UserBubble({
   const prose = phoneProse('reply', TEXT_SCALE[textSize], font)
   const say = useSay()
   const [expanded, setExpanded] = useState(false)
+  useRowResize(expanded)
   const [quoteOpen, setQuoteOpen] = useState<string>()
   const menu = useContext(MessageMenu)
   // The row this message is; one still on its way has none, and comes after every row.
@@ -1843,6 +1845,7 @@ function SentContextChips({ raw, computer }: { raw: string; computer: string }) 
   const context = useMemo(() => sentContext(raw), [raw])
   const [open, setOpen] = useState<number | null>(null)
   const [openElement, setOpenElement] = useState<number | null>(null)
+  useRowResize(`${open}:${openElement}`)
   if (!hasSentContext(context)) return null
   const where = (comment: SentReviewComment) => {
     if (comment.scope === 'file') return say('File')
@@ -2867,6 +2870,7 @@ function QuestionOptions({
 }) {
   const say = useSay()
   const [expanded, setExpanded] = useState(false)
+  useRowResize(expanded)
   const { rows, hidden } = questionOptionRows(q.options, { expanded, picked: new Set(picked) })
   return (
     <>

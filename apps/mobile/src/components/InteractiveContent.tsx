@@ -28,6 +28,7 @@ import type { Chat } from '../runtime/types'
 import { Button, Card, IconButton, Row, Sheet, T } from './ui'
 import InteractiveFrame from './InteractiveFrame'
 import { afterDismissals } from '../runtime/presentation'
+import { useRowResize } from './useRowResize'
 /** An action in the content menu, drawn as a settings row. */
 function ContentAction({ title, disabled, onPress }: Parameters<typeof Button>[0]) {
   return (
@@ -630,6 +631,7 @@ export function InteractiveOlderVersion({
   const t = (text: string) => translate(store.language, text)
   const [open, setOpen] = useState(false)
   const [preview, setPreview] = useState<string | null>(null)
+  useRowResize(`${open}:${!!preview}`)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   useEffect(() => {

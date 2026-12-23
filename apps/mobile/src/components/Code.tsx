@@ -12,6 +12,7 @@ import { FileIcon } from './FileIcon'
 import { useSay } from '../i18n'
 import { runnableCommand } from '@ramu/shared/chat/runnableCommand'
 import { useRunCommand } from '../runtime/runCommand'
+import { useRowResize } from './useRowResize'
 
 export { grammarFor, highlightLines, type Token }
 
@@ -160,6 +161,7 @@ export function CodeBlock({
   const command = runCommand ? runnableCommand(source, hint) : null
   const total = useMemo(() => source.split('\n').length, [source])
   const [expanded, setExpanded] = useState(false)
+  useRowResize(expanded)
   const collapsed = total > COLLAPSE_OVER && !expanded
   // Only what is shown is highlighted; the grammar is still chosen from the whole block.
   const shown = useMemo(
