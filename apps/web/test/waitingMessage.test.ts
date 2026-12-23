@@ -18,13 +18,19 @@ vi.hoisted(() => {
   })
   ;(window as unknown as { ramu: unknown }).ramu = bridge
 })
-vi.mock('../src/workspace/workspace', () => ({ useWorkspace: () => ({ tasks: [], openTask: vi.fn() }) }))
+vi.mock('../src/workspace/workspace', () => ({
+  useWorkspace: () => ({ tasks: [], projects: [], ui: {}, task: () => undefined, openTask: vi.fn() }),
+}))
 
 afterEach(cleanup)
 
 const draw = (element: ReactElement) => {
   const { container } = render(element)
-  return { text: container.textContent ?? '', card: container.querySelector('[data-incoming-kind]')?.outerHTML }
+  const text = container.textContent ?? ''
+  // Where it stands is the card's last line, and the one part that changes as the agent takes it.
+  const status = container.querySelector('[data-incoming-kind] [data-row-status]')
+  status?.replaceChildren()
+  return { text, status: !!status, card: container.querySelector('[data-incoming-kind]')?.outerHTML }
 }
 
 const waiting = (message: QueuedMessage) => draw(createElement(PendingSteer, { message, rise: false }))
@@ -43,7 +49,7 @@ it('draws a waiting thread message as the card it is delivered as, without the a
   const before = waiting(fromThread)
   cleanup()
   const after = delivered(fromThread)
-  expect(before.card).toBeTruthy()
+  expect(before.status).toBe(true)
   expect(before.card).toBe(after.card)
   expect(before.text).toContain('Use the other host.')
   expect(before.text).not.toContain('More of your brief')

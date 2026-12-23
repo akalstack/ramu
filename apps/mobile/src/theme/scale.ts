@@ -95,5 +95,25 @@ export const control = {
 /** The icon in an icon-only button of this size: in scale with it, and never smaller than the compact icon beside text. */
 export const iconButtonGlyph = (box: number) => Math.max(control.icon.sm, Math.round(box * 0.45))
 
+/**
+ * The one spacing of the compact rows in a transcript (messages from threads, started and finished threads, events,
+ * agents, goals, tool calls), so their marks stand in one column and their words in another.
+ */
+export const transcriptRow = {
+  /** The column a row's mark is centred in, and the room between it and the words. */
+  mark: 16,
+  gap: SPACE[2],
+  /** Where the words start. */
+  indent: 16 + SPACE[2],
+  /** Between the pressed fill's edge and what is in it, on every side of a row of two lines or more. */
+  pad: SPACE[2],
+  /** The first line's height, which its mark, time and buttons are centred on. */
+  first: 20,
+  /** Between a row's lines. */
+  line: 2,
+  /** A row of tool calls or a line nothing can be done with, whose whole width is easy to hit. */
+  quiet: 32,
+} as const
+
 /** Hit slop that brings a control of this height up to the touch target. */
 export const slopFor = (height: number) => Math.max(0, Math.ceil((TOUCH_TARGET - height) / 2))

@@ -309,7 +309,10 @@ function ReplyItem({
           <T size={font.caption} tone="text2" weight="600">
             {last.author ?? (role === 'reviewer' ? say('Author') : say('Reviewer'))}
           </T>
-          <PullRequestMarkdown text={last.body.length > 600 ? `${last.body.slice(0, 600)}…` : last.body} />
+          <PullRequestMarkdown
+            name={last.id}
+            text={last.body.length > 600 ? `${last.body.slice(0, 600)}…` : last.body}
+          />
         </View>
       ) : null}
       {/* Chips wrap onto a second line, where four equal segments cut words like "Tanpa perubahan". */}

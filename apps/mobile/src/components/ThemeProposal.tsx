@@ -85,7 +85,7 @@ export function ThemeProposal({
   return (
     <TranscriptRow
       label={parsed.theme.name}
-      icon={<Palette size={16} color={c.text2} />}
+      icon={<Palette size={14} color={c.text2} />}
       title={parsed.theme.name}
       note={extras.join(' · ')}
       ongoing

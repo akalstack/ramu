@@ -12,6 +12,7 @@ import type {
   ThreadHold,
 } from '../types'
 import type { TranslationValues } from '../i18n'
+import type { EventMark } from './eventMarks'
 import { helperModelLabel } from './helperPresentation'
 import { shownDone } from './threadDone'
 import { lifecycleChip, asksPerson, threadLifecycle, type LifecycleGoal, type LifecycleTask } from './threadLifecycle'
@@ -218,26 +219,34 @@ export type ThreadNoteEvent = Extract<
   { kind: 'thread-archived' } | { kind: 'thread-done' } | { kind: 'thread-room-started' }
 >
 
+/** What happened to a thread, as it stands now: `ending` waits for a turn to end, `kept` was taken back. */
+export type ThreadNoteKind = Extract<EventMark, 'started' | 'done' | 'ending' | 'archived' | 'kept'>
+
 /**
  * The line a thread leaves when an agent marked it done, Ramu archived it, or when it started after waiting for room, and
- * whether it can still be undone. `task` is the thread as it is now: restored or reopened since reads as undone.
+ * whether it can still be undone. `text` is the whole line, for a screen reader; the row shows `kind`'s own label before
+ * the title, so a long title never cuts off what happened. `task` is the thread as it is now: restored or reopened since
+ * reads as undone, and one marked done that was archived since is no longer this line's to undo (`changed`).
  */
 export function threadNote(
   event: ThreadNoteEvent,
   task: Pick<Task, 'status' | 'doneAt'> | undefined,
   undone = false,
-): { text: string; values: Record<string, string>; undoable: boolean } {
+): { kind: ThreadNoteKind; text: string; values: Record<string, string>; undoable: boolean; changed?: true } {
   const values = { '0': event.title }
-  if (event.kind === 'thread-room-started') return { text: '“{0}” started.', values, undoable: false }
+  if (event.kind === 'thread-room-started') return { kind: 'started', text: '“{0}” started.', values, undoable: false }
   const done = event.kind === 'thread-done'
   const applied = !undone && (task === undefined || (done ? !!task.doneAt : task.status === 'archived'))
-  if (!applied && (undone || !(done && event.afterTurn))) return { text: 'Kept “{0}” open.', values, undoable: false }
-  const text = !applied
-    ? 'Marks “{0}” done when this turn ends.'
-    : done
-      ? event.reason === 'delivered'
-        ? 'Delivered, so “{0}” moved to Done.'
-        : 'Marked “{0}” done.'
-      : 'Archived “{0}”.'
-  return { text, values, undoable: true }
+  if (!applied && (undone || !(done && event.afterTurn)))
+    return { kind: 'kept', text: 'Kept “{0}” open.', values, undoable: false }
+  if (!applied) return { kind: 'ending', text: 'Marks “{0}” done when this turn ends.', values, undoable: true }
+  if (!done) return { kind: 'archived', text: 'Archived “{0}”.', values, undoable: true }
+  const changed = task?.status === 'archived'
+  return {
+    kind: 'done',
+    text: event.reason === 'delivered' ? 'Delivered, so “{0}” moved to Done.' : 'Marked “{0}” done.',
+    values,
+    undoable: !changed,
+    ...(changed ? { changed } : {}),
+  }
 }

@@ -29,6 +29,10 @@ type Say = Parameters<typeof startedView>[3]
 
 export interface ThreadRowView {
   glyph: StatusKind
+  /** Drawn in place of the glyph where a plain idle circle would not say why the thread rests. */
+  mark?: 'waiting' | 'archived'
+  /** Set while a thread this card started works: alone, its row says it started, with the state after its title. */
+  begun?: true
   /** The state word, already in the reader's language. */
   state: string
   tone: ReportTone
@@ -55,7 +59,7 @@ const firstLine = (text: string | undefined) => {
  */
 export function threadRowView(
   input: {
-    thread?: Pick<StartedThread, 'error' | 'pending' | 'host'>
+    thread?: Pick<StartedThread, 'error' | 'pending' | 'host' | 'followed'>
     report?: ThreadReportOrigin
     task?: Task
     goal?: Goal
@@ -88,6 +92,7 @@ export function threadRowView(
           : REPORT_STATUS[report.outcome]
     return {
       glyph: REPORT_GLYPHS[key],
+      ...(key === 'waiting' && ongoing ? { mark: 'waiting' as const } : {}),
       state: say(state.label),
       tone: state.tone,
       ongoing,
@@ -101,6 +106,8 @@ export function threadRowView(
   const line = needsYou ? asked || view.reason || why : failed ? firstLine(view.reason) || why : ''
   return {
     glyph: asked ? 'needs-you' : view.glyph,
+    ...(!asked && (view.phase === 'waiting' || view.phase === 'archived') ? { mark: view.phase } : {}),
+    ...(thread && !thread.followed && !asked && view.phase === 'working' ? { begun: true as const } : {}),
     state: asked ? say('Needs you') : view.status,
     tone: asked ? 'warn' : view.tone,
     ongoing: needsYou || view.ongoing,

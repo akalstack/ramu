@@ -242,7 +242,7 @@ export function PullRequestComments({
               </View>
             </View>
           ) : (
-            <PullRequestMarkdown text={comment.body} />
+            <PullRequestMarkdown name={comment.id} text={comment.body} />
           )}
           {canWrite ? (
             <ReactionRow

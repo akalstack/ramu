@@ -85,7 +85,7 @@ export function RecordingCard({ recording, chat }: { recording: ThreadRecording;
   return (
     <TranscriptRow
       label={title}
-      icon={<Clapperboard size={16} color={c.text2} />}
+      icon={<Clapperboard size={14} color={c.text2} />}
       title={title}
       note={[ended && say(ended), facts[0]].filter(Boolean).join(' · ')}
       memoryKey={`recording:${recording.id}`}

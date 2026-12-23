@@ -1,4 +1,4 @@
-import { createElement } from 'react'
+import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import type { ParkedThread, Task } from '@ramu/shared/types'
@@ -37,8 +37,8 @@ vi.mock('../src/views/agent/components/UserMessage', () => ({
     createElement('div', { 'data-bubble': via ?? '' }, event.text),
 }))
 vi.mock('../src/views/agent/components/StartedThreads', () => ({
-  ThreadMessageCard: ({ from }: { from: { title: string; detail?: string } }) =>
-    createElement('div', { 'data-incoming': from.title }, from.detail),
+  ThreadMessageCard: ({ from, status }: { from: { title: string; detail?: string }; status?: ReactNode }) =>
+    createElement('div', { 'data-incoming': from.title }, from.detail, status),
 }))
 
 vi.mock('@tanstack/react-query', () => ({ useQuery: vi.fn(), useQueryClient: () => ({}) }))
