@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { keepsOpen, OpenMemory, turnFoldStep } from '@ramu/shared/chat/openFolds'
+import { keepsOpen, OpenMemory } from '@ramu/shared/chat/openFolds'
 import { keepOpenRowsIn, newestTurn, openKeysOf, openRowsOf } from '../src/runtime/openFolds.ts'
 import { holdsReadingRow } from '../src/runtime/chatViewport.ts'
 
@@ -30,7 +30,6 @@ test('a call the person opened keeps its group and its turn open once they finis
 test('a new turn folds only what Ramu opened', () => {
   const memory = new OpenMemory([['summary:s1', true]])
   memory.openByItself('summary:s2')
-  assert.equal(turnFoldStep({ key: 'u1', state: 'done' }, newestTurn(rows, true)), 'fold')
   memory.foldOwn()
   assert.equal(memory.get('summary:s1'), true)
   assert.equal(memory.get('summary:s2'), undefined)
@@ -44,12 +43,15 @@ test('what the person opened and closed is saved on the phone', () => {
   assert.deepEqual(JSON.parse(draft), { chat: { 'tool:b': 1, 'summary:s1': 0 } })
 })
 
-test('a running turn that is stopped reads as stopped, so it opens', () => {
-  const items = [...rows.slice(0, 3), { kind: 'end', id: 'e', ended: true, interrupted: true }]
-  assert.deepEqual(newestTurn(items, false), { key: 'u1', state: 'stopped' })
-  assert.equal(turnFoldStep({ key: 'u1', state: 'running' }, newestTurn(items, false)), 'open')
-  assert.deepEqual(newestTurn(items.slice(0, 3), false), { key: 'u1', state: 'done' })
-  assert.equal(newestTurn([], false), undefined)
+test('the newest turn is the one the last message that is not a steer started', () => {
+  assert.equal(newestTurn([...rows, { kind: 'user', id: 'u3', steered: true }]), 'u2')
+  assert.equal(newestTurn([]), undefined)
+})
+
+test('older steps the person opened while a turn ran keep it open once it ends', () => {
+  const [turn] = openKeysOf({ kind: 'summary', id: 'summary-7', items: [] })
+  assert.equal(keepsOpen(new OpenMemory([['summary:earlier-7', true]]), turn.names, turn.inside), true)
+  assert.equal(keepsOpen(new OpenMemory(), turn.names, turn.inside), false)
 })
 
 test('the row being read is held only away from the end, where the list follows new output', () => {

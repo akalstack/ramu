@@ -162,7 +162,8 @@ import { inConversation } from '@ramu/shared/chat/steerRows'
 import { usePendingSteers } from './agent/hooks/usePendingSteers'
 import { PendingSteer } from './agent/components/PendingSteer'
 import { composerInset } from './agent/lib/composerInset'
-import { COMPOSER_DOCK_CLASS, WORKING_CLASS } from './agent/styles'
+import { WorkRowIcon } from './agent/components/ToolIcon'
+import { COMPOSER_DOCK_CLASS, TOOL_ICON_CLASS, WORKING_CLASS } from './agent/styles'
 import type { StartingThread } from '../workspace/startingThreads'
 import { useTranscriptArrival } from './agent/hooks/useTranscriptArrival'
 import { ChatStatus, ChatSyncStatus } from '../chat/ChatMotion'
@@ -1298,6 +1299,7 @@ export const AgentView = memo(function AgentView({
     toolCalls,
     stopped,
     failed: session?.state === 'failed',
+    restored: session?.state === 'restored',
     goalActive: liveGoal?.status === 'active',
     turnStartedAt: liveTurnStart,
     helpersWorking: !!waitingOn?.length,
@@ -1330,7 +1332,7 @@ export const AgentView = memo(function AgentView({
     canFork: !viewOnly && !hostOffline && !!session && !session.parentId,
     chat: inChat,
   })
-  useTurnFolds(chatKey, turns, transcript, eventSequences)
+  useTurnFolds(chatKey, turns, eventSequences)
 
   // Each row draws itself when the list puts it on the page; the list keeps only the rows near the view there.
   const namedTurns = new Set<string>()
@@ -1366,7 +1368,6 @@ export const AgentView = memo(function AgentView({
         })
       : 'worked'
     const topCounts =
-      toolCalls !== 'hidden' &&
       !!lastTurn &&
       ((!lastTurnFinished && working && session?.state !== 'needs-input') ||
         (lastTurnFinished &&
@@ -1377,7 +1378,8 @@ export const AgentView = memo(function AgentView({
     const liveWorking = !turnHold && !compacting && !openingShown && (activityLabel === 'Working' || waitingStatus)
     const statusWaiting = lastTurn?.ended || waitingStatus ? waitingOn : undefined
     const statusThinking = thinking && !lastTurn?.ended && !waitingStatus
-    // With tool calls hidden this line is where the latest call shows: in place, until the next one or the turn's end.
+    // With tool calls hidden this line is where the latest call shows, as its row would: in place, until the next one or
+    // the turn's end.
     const call = toolCalls === 'hidden' && liveWorking && !waitingStatus ? latestCall(events) : null
     const liveLabel = call
       ? 'words' in call
@@ -1404,8 +1406,9 @@ export const AgentView = memo(function AgentView({
         }
         label={liveLabel}
         compacting={compacting}
-        // A running turn counts at its own top; this line then only names the phase. With tool calls hidden (or when
-        // no top summary counts) this line counts instead.
+        icon={call ? <WorkRowIcon icon={call.icon} className={TOOL_ICON_CLASS} /> : undefined}
+        // A running turn counts at its own top; this line then only names the phase. When nothing counts there this
+        // line does.
         since={liveWorking && !topCounts && !call ? liveTurnStart : null}
         goal={liveGoal?.status === 'active'}
         // The starting thread's view drew this line already; it stays rather than fading in again.

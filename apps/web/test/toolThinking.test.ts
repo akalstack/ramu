@@ -44,7 +44,7 @@ it('retains reasoning inside tool groups during work and after completion', () =
   ])
   for (const finished of [false, true]) {
     const [turn] = turnThinking([[first, tools, next, message]], finished, new Map(), results)
-    expect(groupToolThinking(finished ? turn!.folded : turn!.kept.filter((block) => block !== message))).toEqual([
+    expect(groupToolThinking(finished ? turn!.folded : turn!.live.filter((block) => block !== message))).toEqual([
       { kind: 'work', block: tools, entries: [first.event, call, next.event], first },
     ])
   }

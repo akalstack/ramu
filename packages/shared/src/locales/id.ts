@@ -8404,6 +8404,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Function keys': 'Tombol fungsi',
   Symbols: 'Simbol',
   'Stopped after {0}': 'Dihentikan setelah {0}',
+  'Interrupted after {0}': 'Terhenti setelah {0}',
+  'Continued with your next message': 'Dilanjutkan dengan pesanmu berikutnya',
   'Limit reached · resuming automatically': 'Batas tercapai · lanjut otomatis',
   'Message to {0}': 'Pesan untuk {0}',
   'Temporary profile · not shared': 'Profil sementara · tidak dibagikan',

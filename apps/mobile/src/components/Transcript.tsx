@@ -138,7 +138,7 @@ import { FactChip, RequestCard, RequestCode, RequestDetails } from './RequestCar
 import { ResolvedBox, ResolvedPart } from './ResolvedDetail'
 import { RowAction, RowActions, rowPreview, RowText, TranscriptRow } from './TranscriptRow'
 import { pickFolder } from '../runtime/folderPick'
-import { TEXT_SCALE, control, font, radius, space, transcriptRow, useTheme } from '../theme'
+import { QuietText, TEXT_SCALE, control, font, radius, space, transcriptRow, useTheme } from '../theme'
 import { phoneProse } from '../runtime/prose'
 import { useSay } from '../i18n'
 import { agentErrorView } from '@ramu/shared/chat/agentErrorView'
@@ -226,7 +226,7 @@ const workIcons: Record<Exclude<WorkRowMark, 'ramu'>, Icon> = {
 }
 
 /** The mark of a row of work: its tool's kind, or Ramu's own. A failed call only tints it, and says so. */
-function WorkRowIcon({ icon, color, failedLabel }: { icon: WorkRowMark; color: string; failedLabel?: string }) {
+export function WorkRowIcon({ icon, color, failedLabel }: { icon: WorkRowMark; color: string; failedLabel?: string }) {
   const { c } = useTheme()
   const tint = failedLabel ? c.bad : color
   const I = icon === 'ramu' ? null : workIcons[icon]
@@ -1112,7 +1112,9 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
           from="assistant"
           seq={meta?.streaming ? undefined : item.seq}
         >
-          <Markdown text={item.text} streaming={meta?.streaming} fresh={meta?.fresh} />
+          <QuietText on={!!item.quiet}>
+            <Markdown text={item.text} streaming={meta?.streaming} fresh={meta?.fresh} />
+          </QuietText>
           {meta?.footer && !meta.streaming ? <ReplyFooter at={item.at} text={item.text} seq={item.seq} /> : null}
         </MessageActions>
       )
@@ -1187,7 +1189,8 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
           memoryKey={item.id}
           running={item.running}
           empty={!item.items.length}
-          inside={item.items.flatMap(openKeysOf)}
+          earlier={!!item.earlier}
+          inside={openKeysOf(item).slice(1)}
           computerId={chat.computerId}
         >
           {item.items.map((child) => (
@@ -1553,6 +1556,7 @@ function TurnSummary({
   memoryKey,
   running,
   empty = false,
+  earlier = false,
   computerId,
   inside = NO_KEYS,
   children,
@@ -1564,6 +1568,8 @@ function TurnSummary({
   running?: Extract<TranscriptItem, { kind: 'summary' }>['running']
   /** A turn still running: its steps show under this row instead of folding into it, so there is nothing to open. */
   empty?: boolean
+  /** The older steps of a turn at work: a plain line among its steps, not a heading over them. */
+  earlier?: boolean
   /** The disclosures of the steps it folds. */
   inside?: readonly Inside[]
   children: ReactNode
@@ -1596,10 +1602,14 @@ function TurnSummary({
           flexDirection: 'row',
           alignItems: 'center',
           gap: 4,
-          paddingTop: 6,
-          paddingBottom: 8,
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: c.line,
+          ...(earlier
+            ? { paddingVertical: 4 }
+            : {
+                paddingTop: 6,
+                paddingBottom: 8,
+                borderBottomWidth: StyleSheet.hairlineWidth,
+                borderBottomColor: c.line,
+              }),
         }}
       >
         {/* A section heading over the steps, so its chevron stays beside the label as on the desktop; the row is the target. */}
