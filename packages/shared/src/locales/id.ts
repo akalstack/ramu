@@ -1477,6 +1477,16 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Review comments on {0}': 'Komentar review di {0}',
   '1 new commit': '1 commit baru',
   '{0} new commits': '{0} commit baru',
+  'Changed since you opened it': 'Berubah sejak kamu membukanya',
+  'Offline · you can load them once {0} is back': 'Offline · bisa dimuat setelah {0} kembali',
+  'Could not load them: {0}': 'Tidak bisa dimuat: {0}',
+  'Its lines changed': 'Barisnya berubah',
+  'The lines of 1 comment changed. It goes in your review’s summary.':
+    'Baris dari 1 komentar berubah. Komentar itu masuk ke ringkasan review kamu.',
+  'The lines of {0} comments changed. They go in your review’s summary.':
+    'Baris dari {0} komentar berubah. Komentar itu masuk ke ringkasan review kamu.',
+  'The lines you were commenting on changed. Your text is kept: choose the lines again.':
+    'Baris yang sedang kamu komentari berubah. Teksmu disimpan: pilih lagi barisnya.',
   'New commits': 'Commit baru',
   Load: 'Muat',
   Guide: 'Panduan',
@@ -6580,8 +6590,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   Icon: 'Ikon',
   'Import CSV into {collection}': 'Impor CSV ke {collection}',
   'Imported {count} records': '{count} catatan diimpor',
-  'Its records, photos, runs and share links are deleted too. Threads keep their cards.':
-    'Catatan, foto, run, dan tautan berbaginya juga dihapus. Thread tetap menyimpan kartunya.',
   'Keep as a panel': 'Simpan sebagai panel',
   'Keep them': 'Biarkan',
   'Keeps records on this host: {list}': 'Menyimpan catatan di host ini: {list}',
@@ -10356,6 +10364,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} hosts': '{0} host',
   '{0} of {1} online': '{0} dari {1} online',
   Docs: 'Dokumen',
+  'Show Artifacts': 'Tampilkan artefak',
   'Answer in the thread': 'Jawab di thread',
   'Waiting for you below': 'Menunggu kamu di bawah',
   Decide: 'Putuskan',
@@ -12561,4 +12570,16 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Open this file in an app on your phone.': 'Buka file ini di aplikasi di ponsel Anda.',
   'All artifacts': 'Semua artefak',
   'Standby: {0}': 'Cadangan: {0}',
+  'Its versions, records, photos, runs and share links are deleted too. Threads keep their cards. This can’t be undone.':
+    'Versi, catatan, foto, proses, dan tautan berbaginya juga dihapus. Utas tetap menyimpan kartunya. Ini tidak dapat diurungkan.',
+  'Its published site stays online.': 'Situs yang sudah diterbitkan tetap daring.',
+  'Actions for {title}': 'Tindakan untuk {title}',
+  'Export {name} as CSV': 'Ekspor {name} sebagai CSV',
+  'Connect this phone to the host that shared it, then try again.':
+    'Hubungkan ponsel ini ke host yang membagikannya, lalu coba lagi.',
+  'Paste a share link from another host paired with this phone. The artifact’s code comes over; its records and values stay there.':
+    'Tempel tautan berbagi dari host lain yang dipasangkan dengan ponsel ini. Kode artefaknya disalin; catatan dan nilainya tetap di sana.',
+  'Deleted {0}': '{0} dihapus',
+  'Could not delete the artifact': 'Tidak bisa menghapus artefak',
+  'This device can only view this host.': 'Perangkat ini hanya bisa melihat host ini.',
 }
