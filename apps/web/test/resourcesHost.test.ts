@@ -44,6 +44,7 @@ vi.mock('../src/chat/ThreadServers', () => ({ useOpenServer: () => ({}) }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (text: string) => text }))
 vi.mock('../src/components/host-picker', () => ({
+  hostPlaceName: (_id: string, name = '') => name,
   HostPicker: (props: { value: string; onChange: (id: string) => void }) =>
     createElement('button', { 'data-testid': 'host', onClick: () => props.onChange('mini') }, props.value),
 }))
