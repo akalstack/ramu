@@ -69,7 +69,16 @@ There is no switch to let agents use the computer: the thread's access mode deci
 
 **Settings → Test devices** (off by default) lets agents check an app on an iOS Simulator or Android emulator on the host. Each thread gets a fresh device of its own and keeps it across turns, until the thread stops, is archived or deleted, you press **Stop**, or nobody uses it for 30 minutes. The device is then deleted. Your own simulators and emulators are never used.
 
-**Setup:** **Set up test devices** installs pinned releases of [Simlock](https://github.com/callstackincubator/simlock) and [agent-device](https://www.npmjs.com/package/agent-device) in `~/.ramu/tools`, with nothing system-wide. You install Xcode and the Android SDK yourself. The page lists each platform as **Ready** or names what is missing with its fix; steps that need an administrator come as **Copy command** (Ramu never runs `sudo`). After a Ramu update that moves to newer releases, press **Set up** again.
+**Setup:** **Set up test devices** installs [Simlock](https://github.com/callstackincubator/simlock) and [agent-device](https://www.npmjs.com/package/agent-device) in `~/.ramu/tools`, with nothing system-wide. You install Xcode and the Android SDK yourself. The page lists each platform as **Ready** or names what is missing with its fix; steps that need an administrator come as **Copy command** (Ramu never runs `sudo`).
+
+**Auto-update Simlock and agent-device** (on by default, shown while test devices are on): Ramu looks for a new Simlock a few times a day and shows the version you have and the next one. **Update to …** takes it at once.
+
+- The two always move together: Ramu installs the agent-device that Simlock release was made for, never another.
+- A small fix (0.12.0 to 0.12.1) waits a day and a larger release (0.12 to 0.13) three days, unless **Wait a day before offering updates** is off. A new major version waits for a Ramu release that supports it.
+- Before switching, Ramu installs the new pair beside the current one, checks both npm packages, and checks that every command and setting it needs is still there. It then restarts Simlock on the new pair and checks that both speak the same protocol and still list your devices and starting points.
+- It switches only while no thread uses, opens or waits for a device. A thread that asks for one during the switch waits a few seconds.
+- If a check fails, the pair you have stays in use, the setting says why, and that release is not tried again by itself.
+- **Go back to …** returns to the pair before. Starting points saved since the update can be lost, because an older Simlock may not read newer data.
 
 **The page** also has:
 

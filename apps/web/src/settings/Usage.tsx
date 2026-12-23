@@ -119,16 +119,19 @@ export function useUsage(): UsageReading[] {
 
 /** Readings for every login of every provider; the shared copy above only holds the selected one. Reloads when usage or logins change. */
 export function useAccountUsage(enabled = true): UsageReading[] {
-  const { invoke } = useHost()
+  const { invoke, id: host } = useHost()
   const { on } = useHostRuntime()
-  const [all, setAll] = useState<UsageReading[]>([])
+  // The last reading draws at once in a composer that just mounted, then is corrected.
+  const [all, setAll] = useState<UsageReading[]>(() => lastReading('account-usage', host) ?? [])
   useEffect(() => {
     if (!enabled) return
     let cancelled = false
     const load = () => {
       void invoke('usage.accounts').then(
         (next) => {
-          if (!cancelled) setAll(next)
+          if (cancelled) return
+          keepReading('account-usage', host, next)
+          setAll(next)
         },
         () => {},
       )
@@ -140,7 +143,7 @@ export function useAccountUsage(enabled = true): UsageReading[] {
       cancelled = true
       for (const off of offs) off()
     }
-  }, [enabled, invoke, on])
+  }, [enabled, host, invoke, on])
   return all
 }
 
@@ -149,16 +152,20 @@ export function useAccountUsage(enabled = true): UsageReading[] {
  * Read again when a login is signed in or given a key, or the list of logins changes, so every picker names it at once.
  */
 export function useAccountLogins(enabled = true): Record<string, Record<string, AccountLogin>> {
-  const { invoke } = useHost()
+  const { invoke, id: host } = useHost()
   const { on } = useHostRuntime()
-  const [logins, setLogins] = useState<Record<string, Record<string, AccountLogin>>>({})
+  const [logins, setLogins] = useState<Record<string, Record<string, AccountLogin>>>(
+    () => lastReading('account-logins', host) ?? {},
+  )
   useEffect(() => {
     if (!enabled) return
     let cancelled = false
     const load = () =>
       void invoke('providers.accountLogins').then(
         (next) => {
-          if (!cancelled) setLogins(next)
+          if (cancelled) return
+          keepReading('account-logins', host, next)
+          setLogins(next)
         },
         () => {},
       )
@@ -170,7 +177,7 @@ export function useAccountLogins(enabled = true): Record<string, Record<string, 
       offLogins()
       offSettings()
     }
-  }, [enabled, invoke, on])
+  }, [enabled, host, invoke, on])
   return logins
 }
 

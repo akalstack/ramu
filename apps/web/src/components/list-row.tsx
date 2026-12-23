@@ -2,6 +2,8 @@ import type { ComponentProps, ReactNode } from 'react'
 import { cn } from 'cn'
 import { RowButton } from './row-button'
 import { CountBadge } from './count-badge'
+import { SelectionGlide } from './selection-glide'
+import { pickThen, useChosen } from '../lib/selection'
 
 type RowProps = {
   /** The lead slot, 18px square: a `StatusGlyph`, an emoji or a 16px line icon. */
@@ -27,6 +29,11 @@ type RowProps = {
    */
   height?: 'nav' | 'content' | 'dense'
   selected?: boolean
+  /**
+   * For a list whose rows each open a view: the group's name and this row's key in it. The row looks selected from the
+   * click on, before its view is drawn, and the group's one highlight glides to it.
+   */
+  choice?: { group: string; key: string; className?: string }
   className?: string
 }
 
@@ -47,7 +54,8 @@ export function Row({
   aside,
   meta,
   height = 'content',
-  selected = false,
+  selected: open = false,
+  choice,
   className,
   onClick,
   ...rest
@@ -60,6 +68,7 @@ export function Row({
     tooltip?: string
   }) {
   const { tooltip: asked, ...buttonProps } = rest
+  const selected = useChosen(choice?.group, choice?.key ?? '', open)
   // A tooltip that only repeats the title moves onto the title, where Ramu's tooltip shows it only while it is cut off.
   const titleTip = typeof title === 'string' && (!asked?.trim() || asked.trim() === title.trim()) ? title : undefined
   const tooltip = titleTip === undefined ? asked : undefined
@@ -137,7 +146,7 @@ export function Row({
           ? 'h-7 min-h-7'
           : 'h-(--row-content) min-h-(--row-content)',
     'text-[length:var(--font-control)]',
-    selected && 'bg-(--selected)',
+    choice ? 'relative isolate overflow-visible' : selected && 'bg-(--selected)',
     className,
   )
   if (!onClick)
@@ -149,11 +158,12 @@ export function Row({
   return (
     <RowButton
       {...buttonProps}
-      onClick={onClick}
+      onClick={choice ? (event) => pickThen(choice.group, choice.key, () => onClick(event)) : onClick}
       title={tooltip}
       aria-current={selected || undefined}
-      className={cn(shape, 'whitespace-nowrap')}
+      className={cn(shape, 'whitespace-nowrap', choice && selected && 'hover:bg-transparent')}
     >
+      {choice && selected && <SelectionGlide group={choice.group} className={choice.className ?? 'bg-(--selected)'} />}
       {body}
     </RowButton>
   )

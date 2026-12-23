@@ -3,6 +3,7 @@ import { SECTIONS, type Section } from '@ramu/shared/sections'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import { Row } from '@/components/list-row'
+import { SelectionGlide } from '@/components/selection-glide'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import {
   ArrowLeft,
@@ -22,6 +23,7 @@ import { RamuLogo } from '../Brand'
 import { formatKeys, NEW_CHAT_KEYS } from '../commands'
 import { CountBadge } from '@/components/count-badge'
 import { t, useLanguage } from '../i18n'
+import { pickThen, useChosen } from '../lib/selection'
 import { Menu, type MenuEntry } from '../Menu'
 import { CustomizeSidebar } from './CustomizeSidebar'
 import { useSidebarLayout, type MovablePlace } from './sidebarRows'
@@ -56,6 +58,7 @@ export interface PlaceCounts {
  */
 export function AppSidebar({
   current,
+  starting,
   counts,
   onPlace,
   onNewThread,
@@ -66,6 +69,8 @@ export function AppSidebar({
 }: {
   /** The place marked as the one on screen. */
   current: Section
+  /** A chat or thread is being started, so New is what is on screen. */
+  starting: boolean
   counts: PlaceCounts
   onPlace: (place: Place) => void
   /** Opens New thread, as ⌘N does. */
@@ -140,6 +145,8 @@ export function AppSidebar({
           className={cn(ROW_CLASS, 'sidebar-new-thread')}
           lead={<SquarePen size={15} strokeWidth={1.6} />}
           title={onNewChat ? t('New chat') : t('New thread')}
+          selected={starting}
+          choice={{ group: 'sidebar', key: 'new', className: 'bg-(--row-selected)' }}
           tooltip={
             onNewChat
               ? `${t('New chat')} (${formatKeys(NEW_CHAT_KEYS)})`
@@ -256,6 +263,7 @@ function PlaceRow({
       tooltip={`${t(label)} (${placeKeys(place)})`}
       meta={meta || undefined}
       selected={current === place}
+      choice={{ group: 'sidebar', key: `place:${place}`, className: 'bg-(--row-selected)' }}
       aria-description={description}
       data-place={place}
       onClick={() => onPlace(place)}
@@ -294,7 +302,7 @@ function MorePlaces({
           </span>
         ),
         keys: placeKeys(place),
-        onSelect: () => onPlace(place),
+        onSelect: () => pickThen('sidebar', 'more', () => onPlace(place)),
       }
     }),
     { key: 'sep', separator: true },
@@ -305,13 +313,14 @@ function MorePlaces({
       onSelect: () => setTimeout(onCustomize, 0),
     },
   ]
-  const active = (hidden as string[]).includes(current)
+  const active = useChosen('sidebar', 'more', (hidden as string[]).includes(current))
   return (
     <Menu
       standard
       label={t('More')}
       icon={
         <>
+          {active && <SelectionGlide group="sidebar" className="bg-(--row-selected)" />}
           <span className="grid size-[18px] flex-none place-items-center text-muted-foreground">
             <Ellipsis size={15} strokeWidth={1.6} />
           </span>
@@ -320,8 +329,8 @@ function MorePlaces({
       }
       items={items}
       className={cn(
-        'sidebar-more flex h-(--row-nav) min-h-(--row-nav) w-full flex-none items-center justify-start gap-2 rounded-(--radius-row) border-transparent bg-transparent px-2 text-[length:var(--font-control)] font-normal text-(--text-2) hover:bg-(--row-hover) hover:text-foreground',
-        active && 'bg-(--selected) text-foreground hover:bg-(--selected)',
+        'sidebar-more relative isolate flex h-(--row-nav) min-h-(--row-nav) w-full flex-none items-center justify-start gap-2 rounded-(--radius-row) border-transparent bg-transparent px-2 text-[length:var(--font-control)] font-normal text-(--text-2) hover:bg-(--row-hover) hover:text-foreground',
+        active && 'text-foreground hover:bg-transparent',
       )}
     />
   )

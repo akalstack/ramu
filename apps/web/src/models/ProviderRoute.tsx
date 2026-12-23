@@ -6,6 +6,7 @@ import { providerName } from '@ramu/shared/providers/providers'
 import { useAccountLabel } from '../settings/accountNames'
 import { useAppSettings } from '../settings/AppSettings'
 import { useHost } from '../workspace/HostProvider'
+import { keepReading, lastReading } from '../lib/lastReading'
 import { Menu, type MenuEntry } from '../Menu'
 import { autoResumeSection, type AutoResumeControl } from './autoResumeMenu'
 import { modelDisplayName, useModelSets } from './ModelSets'
@@ -46,33 +47,57 @@ export function ProviderRouteChip({
   autoResume?: AutoResumeControl
 }) {
   useLanguage()
-  const { invoke } = useHost()
+  const { invoke, id: host } = useHost()
+  const scope = `${host}:${sessionId}`
   const selectedUsage = useUsage()
   const allUsage = useAccountUsage()
   const usage = allUsage.length ? allUsage : selectedUsage
   const { preferences } = useAppSettings()
   const mention = useAccountLabel('mention')
   const { catalogs } = useModelSets()
-  const [hold, setHold] = useState<'message' | 'chat' | 'picked' | null>(null)
+  // Both of the host's answers are kept, so a thread opened again draws the same chip at once.
+  const [hold, setHold] = useState<'message' | 'chat' | 'picked' | null>(() => lastReading('route-hold', scope) ?? null)
   // Refresh any explicit usage-limit hold when the model changes.
   useEffect(() => {
-    void invoke('agent.providerHold', sessionId).then(setHold, () => {})
-  }, [sessionId, settings.provider, settings.model, invoke])
+    void invoke('agent.providerHold', sessionId).then(
+      (next) => {
+        keepReading('route-hold', scope, next)
+        setHold(next)
+      },
+      () => {},
+    )
+  }, [sessionId, scope, settings.provider, settings.model, invoke])
   // The host's own answer for the next message; without one, the local estimate below stands.
-  const [hosted, setHosted] = useState<NextMessageRoute | null>(null)
+  const [hosted, setHosted] = useState<NextMessageRoute | null>(() => lastReading('next-route', scope) ?? null)
   const usageKey = usage
     .map((r) => `${r.provider}:${r.accountId ?? ''}:${r.window}:${r.usedPercent}:${r.status}`)
     .join()
   useEffect(() => {
     let current = true
     void invoke('agent.nextRoute', sessionId).then(
-      (projection) => current && setHosted(projection.state === 'unknown' ? null : projection),
-      () => current && setHosted(null),
+      (projection) => {
+        if (!current) return
+        const next = projection.state === 'unknown' ? null : projection
+        keepReading('next-route', scope, next)
+        setHosted(next)
+      },
+      // A failed read keeps the answer already shown.
+      () => {},
     )
     return () => {
       current = false
     }
-  }, [sessionId, settings.provider, settings.model, settings.accountId, settings.autoFallback, usageKey, hold, invoke])
+  }, [
+    sessionId,
+    settings.provider,
+    settings.model,
+    settings.accountId,
+    settings.autoFallback,
+    usageKey,
+    hold,
+    scope,
+    invoke,
+  ])
   const now = Date.now()
   // Readings count only until their window resets, exactly as the main process sees them.
   const ownUsage = ownReadings(usage, settings, preferences.providerBinaries)
@@ -101,9 +126,10 @@ export function ProviderRouteChip({
     ? `${providerName(settings.provider)} ${windowLabel(peak, true)} ${peak.status === 'limited' ? t('limited') : t('{0}% left', { '0': usageLeftPercent(peak) ?? 0 })}`
     : t('Plan usage')
   const tone = peak ? usageTone(peak) : ''
-  const keep = (scope: 'message' | 'chat' | null) => {
-    setHold(scope)
-    void invoke('agent.holdProvider', sessionId, scope).catch(() => {})
+  const keep = (chosen: 'message' | 'chat' | null) => {
+    setHold(chosen)
+    keepReading('route-hold', scope, chosen)
+    void invoke('agent.holdProvider', sessionId, chosen).catch(() => {})
   }
   const name = (step: FallbackStep & { accountId?: string }) => {
     const model = catalogs.find((c) => c.provider === step.provider)?.models.find((m) => m.id === step.model)
