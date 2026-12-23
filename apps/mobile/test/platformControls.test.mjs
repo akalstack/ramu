@@ -369,6 +369,7 @@ function load(file, os, given = {}, globals = {}) {
       if (id === '@ramu/shared/usageAcrossHosts') return usageAcrossHosts
       if (id.endsWith('/runtime/places')) return places
       if (id === '@ramu/shared/workThreads') return workThreads
+      if (id === '@ramu/shared/chat/threadFold') return sharedModule('chat/threadFold')
       if (id === '@ramu/shared/workGroups') return load('../../../packages/shared/src/workGroups.ts', os, {}, globals)
       // A chat row's preview line as the app builds it; the text it previews is taken as already plain.
       if (id === '@ramu/shared/chat/lastMessagePreview')
@@ -13624,7 +13625,7 @@ test('Work → Threads lists open threads by what they need whatever their proje
     items: [],
     ...extra,
   })
-  const chats = [
+  let chats = [
     thread('asked', 'a', 'a:work', { channel: { id: 'c1', name: 'Telegram @ramu_bot' } }),
     thread('mine', 'a', 'a:work', { status: 'needs-input' }),
     thread('home', 'b', 'b:home'),
@@ -13710,6 +13711,27 @@ test('Work → Threads lists open threads by what they need whatever their proje
   )
   drafts = { 'pref-device:identityView': 'only:w' }
   assert.deepEqual(rows(render()), ['label:Threads', 'asked', 'mine'])
+  // A long list ends its open rows in one line that holds the rest and the done ones.
+  drafts = {}
+  const extra = (count, name, own) =>
+    Array.from({ length: count }, (_, index) => ({
+      ...chats[0],
+      id: `a:${name}${index}`,
+      taskId: `${name}${index}`,
+      ...own,
+    }))
+  const idle = { status: 'idle', executionState: 'idle', step: undefined, waitingOn: undefined }
+  chats = [
+    ...extra(20, 'open', { ...idle, doneAt: null, lastActiveAt: 1 }),
+    ...extra(3, 'done', { ...idle, doneAt: 1, lastActiveAt: 1 }),
+  ]
+  const folds = nodes(hooks.render(() => WorkThreads({})))
+    .find((node) => node.props?.data && node.props?.ListHeaderComponent)
+    .props.data.filter((row) => row.kind !== 'chat' && row.kind !== 'label')
+  assert.equal(
+    JSON.stringify(folds.map((row) => row.fold)),
+    JSON.stringify([{ more: { count: 10, working: 0, open: false }, done: { count: 3, open: false } }]),
+  )
   hooks.dispose()
 })
 
