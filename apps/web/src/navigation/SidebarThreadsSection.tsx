@@ -10,6 +10,7 @@ import { deviceStorage } from '../deviceStorage'
 import { t, useLanguage } from '../i18n'
 import { ICON_BUTTON_CLASS } from '../sidebar/projects/constants'
 import { SectionHead } from '../sidebar/projects/SectionHead'
+import { useRevealOnArrival } from './folds'
 
 /** Whether a sidebar section is folded, remembered under `key` on this device across windows and restarts. */
 export function useSectionFolded(key: string): [boolean, (folded: boolean) => void] {
@@ -30,6 +31,7 @@ const FOLDED_KEY = 'ramu.threads-folded'
  */
 export function SidebarThreadsSection({
   tasks,
+  selected,
   quiet,
   newThreadLabel,
   onNewThread,
@@ -37,6 +39,8 @@ export function SidebarThreadsSection({
 }: {
   /** The threads the section lists, for its empty state and the folded heading's mark. */
   tasks: readonly Task[]
+  /** The thread on screen. */
+  selected: string | null
   /** Filtering: no Start a thread row. */
   quiet: boolean
   /** The "+" button's name and tooltip: New thread with its shortcut. */
@@ -47,10 +51,18 @@ export function SidebarThreadsSection({
   useLanguage()
   const [folded, setFolded] = useSectionFolded(FOLDED_KEY)
   const body = useId()
+  const current = folded && tasks.some((task) => task.id === selected)
+  useRevealOnArrival(selected, current, () => setFolded(false))
   const attention = chatsAttention(tasks, (task) => workGroup(task, task.goalState))
   return (
     <div className="flex flex-col" aria-label={t('Threads')} role="group">
-      <SectionHead title={t('Threads')} open={!folded} onToggle={() => setFolded(!folded)} controls={body}>
+      <SectionHead
+        title={t('Threads')}
+        open={!folded}
+        current={current}
+        onToggle={() => setFolded(!folded)}
+        controls={body}
+      >
         {folded && attention && (
           <StatusGlyph
             status={attention}

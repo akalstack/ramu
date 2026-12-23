@@ -13,11 +13,18 @@ import {
   type ChatRowThreads,
   pinnedSplit,
 } from '../runtime/threadGroups'
-import { DONE_SHOWN, foldText, pickedThreadList, THREADS_SHOWN, type ThreadsFold } from '@ramu/shared/chat/threadFold'
+import {
+  DONE_SHOWN,
+  foldText,
+  pickedThreadList,
+  THREADS_SHOWN,
+  type FoldChoice,
+  type ThreadsFold,
+} from '@ramu/shared/chat/threadFold'
 import { collapseRoutineRuns } from '@ramu/shared/chat/routineRuns'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { staysInView, workGroup } from '@ramu/shared/workGroups'
-import { chatAppsToOpen, type ConversationGroup } from '@ramu/shared/chat/conversations'
+import type { ConversationGroup } from '@ramu/shared/chat/conversations'
 import { BackHandler, Platform, Pressable, ScrollView as HScroll, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { projectSettingsHref } from '../runtime/projectSettingsModel'
@@ -90,7 +97,7 @@ type HomeRow = { key: string } & Position &
         namesProject?: boolean
         otherHost?: boolean
       }
-    // What a list keeps back, on one line after its open rows; the keys name its halves in `expanded`, and `title` the
+    // What a list keeps back, on one line after its open rows; the keys name its halves for `partOpen`, and `title` the
     // chat whose threads they are.
     | { kind: 'fold'; fold: ThreadsFold; place: FoldPlace; title?: string; moreKey: string; doneKey: string }
     // The next done threads of a long list; `last` when the ones after these are still on their hosts.
@@ -109,7 +116,8 @@ type HomeRow = { key: string } & Position &
     | { kind: 'chats-start'; host: string }
   )
 
-/** What `expanded` holds: the parts of each list that are open. */
+/** Where this phone keeps which parts of its lists are open, each by its key below. */
+const PART_KEY = 'pref-device:fold:'
 const OPEN_KEY = 'open'
 const DONE_KEY = 'section:done'
 const chatDoneKey = (host: string, id: string) => `chat-done:${host}:${id}`
@@ -191,20 +199,8 @@ export function WorkThreads() {
 
   type StatusFilter = 'all' | 'running' | 'needs-input' | 'failed'
   const [filter, setFilter] = useState<StatusFilter>('all')
-  // The parts of the lists that are open, by key. Done starts closed, as on the desktop: it stays reachable without
-  // crowding the threads.
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
   // How many done threads each open Done shows, a step at a time.
   const [doneShown, setDoneShown] = useState<Readonly<Record<string, number>>>({})
-  const toggle = (key: string) => {
-    // A group opens at once: this list is toggled many times a day, and the rows are virtualised.
-    setExpanded((current) => {
-      const next = new Set(current)
-      if (!next.delete(key)) next.add(key)
-      return next
-    })
-    setDoneShown(({ [key]: _, ...others }) => others)
-  }
   // A project by name, as on the desktop, so the same project on several hosts is one choice.
   const [project, setProject] = useState<string | null>(null)
   const [pickingProject, setPickingProject] = useState(false)
@@ -261,6 +257,21 @@ export function WorkThreads() {
   const [sorting, setSorting] = useState(false)
   const { drafts, setDraft } = store
   const chatsFolded = drafts?.[CHATS_FOLDED_KEY] === '1'
+  // The parts of the lists the person opened or closed, by key, remembered on this phone; all start closed. As one value
+  // for the same reason as the folds below.
+  const left = Object.entries(drafts ?? {})
+    .filter(([key]) => key.startsWith(PART_KEY))
+    .map(([key, value]) => `${key.slice(PART_KEY.length)}\n${value}`)
+    .join('\n\n')
+  const partOpen = useMemo(() => {
+    const parts = new Map(left.split('\n\n').map((part) => part.split('\n') as [string, string]))
+    return (key: string): FoldChoice => (parts.has(key) ? parts.get(key) === '1' : undefined)
+  }, [left])
+  const toggle = (key: string) => {
+    // A group opens at once: this list is toggled many times a day, and the rows are virtualised.
+    setDraft(PART_KEY + key, partOpen(key) ? '0' : '1')
+    setDoneShown(({ [key]: _, ...others }) => others)
+  }
   // The folded chat app groups as one value, so typing a draft elsewhere does not build the list again.
   const foldedApps = Object.keys(drafts ?? {})
     .filter((key) => key.startsWith(chatAppFoldedKey({ key: '' })) && drafts[key] === '1')
@@ -278,10 +289,10 @@ export function WorkThreads() {
         folded: chatsFolded,
         appFolded: (key) => foldedApps.split('\n').includes(chatAppFoldedKey({ key })),
         threadsFolded: (host, id) => foldedThreads.split('\n').includes(chatThreadsFoldedKey(host, id)),
-        doneOpen: (host, id) => expanded.has(chatDoneKey(host, id)),
+        doneOpen: (host, id) => partOpen(chatDoneKey(host, id)),
         doneShown: (host, id) => doneShown[chatDoneKey(host, id)],
-        allOpen: (host, id) => expanded.has(chatMoreKey(host, id)),
-        moreChats: (part) => expanded.has(chatsMoreKey(part)),
+        allOpen: (host, id) => partOpen(chatMoreKey(host, id)),
+        moreChats: (part) => partOpen(chatsMoreKey(part)),
         quiet: filtering || shownProject !== null,
         sort,
         needOf: (chat) => workGroup(chat, rowGoal(chat)),
@@ -294,23 +305,13 @@ export function WorkThreads() {
       chatsFolded,
       foldedApps,
       foldedThreads,
-      expanded,
+      partOpen,
       doneShown,
       filtering,
       shownProject,
       sort,
     ],
   )
-  // A folded chat app's group opens by itself when a chat inside starts needing the person.
-  const neededBefore = useRef(new Map<string, ReadonlySet<string>>())
-  useEffect(() => {
-    for (const key of chatAppsToOpen(neededBefore.current, chatsPart.apps)) setDraft(chatAppFoldedKey({ key }), '0')
-  }, [chatsPart.apps, setDraft])
-  // So do a chat's folded threads when one of them starts needing the person.
-  const threadsNeededBefore = useRef(new Map<string, ReadonlySet<string>>())
-  useEffect(() => {
-    for (const key of chatAppsToOpen(threadsNeededBefore.current, chatsPart.chats)) setDraft(key, '0')
-  }, [chatsPart.chats, setDraft])
   const channelKind = useChannelKinds(
     chatsPart.rows.flatMap((row) =>
       row.kind === 'chats-group' && row.group.kind === 'chat-app' ? [row.group.host] : [],
@@ -457,7 +458,7 @@ export function WorkThreads() {
         done,
         older,
       },
-      { moreLive: expanded.has(OPEN_KEY), doneOpen: expanded.has(DONE_KEY), doneShown: doneShown[DONE_KEY] },
+      { moreLive: partOpen(OPEN_KEY), doneOpen: partOpen(DONE_KEY), doneShown: doneShown[DONE_KEY] },
     )
     const all = list.live.length === unpinned.length
     // One flat Threads section, as on the desktop: open threads, then the line that holds the rest and the done ones.
@@ -516,7 +517,7 @@ export function WorkThreads() {
     identities,
     identityView,
     computers,
-    expanded,
+    partOpen,
     doneShown,
     t,
     scoped,

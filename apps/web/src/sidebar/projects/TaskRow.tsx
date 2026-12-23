@@ -126,7 +126,7 @@ export function TaskRow({
   /** Every row in the list has the same one agent, so naming it here would repeat what every row says. */
   hideAgents?: boolean
   /** The threads this one started, listed under it, and whether they are showing. */
-  subthreads?: { count: number; open: boolean; onToggle: () => void; attention?: boolean }
+  subthreads?: { count: number; open: boolean; onToggle: () => void; attention?: boolean; current?: boolean }
   /** Called once the thread opens, so a list shown over the window can get out of the way. */
   onOpen?: () => void
   /**
@@ -889,11 +889,14 @@ function SubthreadsToggle({
   open,
   onToggle,
   attention = false,
+  current = false,
 }: {
   count: number
   open: boolean
   onToggle: () => void
   attention?: boolean
+  /** Closed with the thread on screen among them. */
+  current?: boolean
 }) {
   useLanguage()
   const label = open ? t('Hide {0} threads it started', { 0: count }) : t('Show {0} threads it started', { 0: count })
@@ -901,8 +904,9 @@ function SubthreadsToggle({
     <Button
       variant="ghost"
       size="xs"
-      className="h-4 min-h-4 flex-none rounded-(--radius-s) px-0.5 text-muted-foreground hover:bg-hover hover:text-foreground"
+      className="h-4 min-h-4 flex-none rounded-(--radius-s) px-0.5 text-muted-foreground hover:bg-hover hover:text-foreground aria-[current=true]:bg-(--row-selected) aria-[current=true]:text-foreground"
       aria-expanded={open}
+      aria-current={current || undefined}
       aria-label={attention ? `${label} · ${t('A thread needs you')}` : label}
       title={label}
       onClick={(e) => {

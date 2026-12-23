@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   IN_APP_CHAT_ID,
   chatAppFoldKey,
-  chatAppsToOpen,
   chatHostBlock,
   chatHostOf,
   chatsAttention,
@@ -12,8 +11,6 @@ import {
   groupRows,
   isConversation,
   isInAppChat,
-  needingIn,
-  newlyNeeding,
   withTheirChats,
 } from '../src/chat/conversations'
 import { isQuietReply } from '../src/chat/quietReply'
@@ -323,75 +320,6 @@ describe('chatsParts', () => {
       ['b:sl', false],
     ])
     expect(chatAppFoldKey(apps[0]!.group)).not.toBe(chatAppFoldKey(apps[1]!.group))
-  })
-})
-
-describe('a folded chat app group opening by itself', () => {
-  const need = (task: { id: string; need?: 'needs-you' | 'running' }) => task.need ?? 'idle'
-  const row = (id: string, state?: 'needs-you' | 'running', depth = 0) => ({ task: { id, need: state }, depth })
-
-  it('reads the threads inside that need the person, a chat’s own threads included', () => {
-    expect(needingIn([row('a', 'needs-you'), row('b', 'running'), row('c'), row('d', 'needs-you', 1)], need)).toEqual([
-      'a',
-      'd',
-    ])
-  })
-
-  it('opens when a chat starts needing the person, not on the first read and not for one already needing them', () => {
-    expect(newlyNeeding(null, ['a'])).toBe(false)
-    expect(newlyNeeding(new Set(), ['a'])).toBe(true)
-    expect(newlyNeeding(new Set(['a']), ['a'])).toBe(false)
-    expect(newlyNeeding(new Set(['a']), ['a', 'b'])).toBe(true)
-    expect(newlyNeeding(new Set(['a']), [])).toBe(false)
-  })
-
-  it('opens only the folded groups with a new need, across reads of the whole list', () => {
-    const seen = new Map<string, ReadonlySet<string>>()
-    const read = (groups: [key: string, folded: boolean, needing: string[]][]) =>
-      chatAppsToOpen(
-        seen,
-        groups.map(([key, folded, needing]) => ({ key, folded, needing })),
-      )
-    // The first read opens nothing: the person folded it knowing what was inside.
-    expect(
-      read([
-        ['tg', true, ['x']],
-        ['sl', true, []],
-      ]),
-    ).toEqual([])
-    expect(
-      read([
-        ['tg', true, ['x']],
-        ['sl', true, ['y']],
-      ]),
-    ).toEqual(['sl'])
-    // Folded again while it still needs them, it stays folded; an open group has nothing to open.
-    expect(
-      read([
-        ['tg', true, ['x']],
-        ['sl', true, ['y']],
-      ]),
-    ).toEqual([])
-    expect(
-      read([
-        ['tg', false, ['x', 'z']],
-        ['sl', true, ['y']],
-      ]),
-    ).toEqual([])
-    // A group that left the list is read afresh when it returns.
-    expect(read([['sl', true, ['y']]])).toEqual([])
-    expect(
-      read([
-        ['tg', true, ['x', 'z', 'new']],
-        ['sl', true, ['y']],
-      ]),
-    ).toEqual([])
-    expect(
-      read([
-        ['tg', true, ['x', 'z', 'new', 'newer']],
-        ['sl', true, ['y']],
-      ]),
-    ).toEqual(['tg'])
   })
 })
 

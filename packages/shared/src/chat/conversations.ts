@@ -179,37 +179,6 @@ export function chatsParts<
 /** The key a chat app's group keeps its fold under on a device: one per linked app and host. */
 export const chatAppFoldKey = (group: Pick<ConversationGroup<unknown>, 'key'>) => `chat-app-folded:${group.key}`
 
-/** The threads of a chat app's group that need the person: its conversations and the threads reporting to them. */
-export const needingIn = <T extends Pick<Task, 'id'>>(
-  rows: readonly ChatRow<T>[],
-  needOf: (task: T) => Need,
-): string[] => rows.filter((row) => needOf(row.task) === 'needs-you').map((row) => row.task.id)
-
-/**
- * Whether a folded group opens by itself: a thread inside started needing the person since `before` was read. Never on
- * the first read (`before` null), so a group the person folded stays folded when the list is first drawn, and never for
- * one that already needed them when they folded it.
- */
-export const newlyNeeding = (before: ReadonlySet<string> | null | undefined, needing: readonly string[]): boolean =>
-  !!before && needing.some((id) => !before.has(id))
-
-/**
- * The folded chat app groups to open now, for a list that draws every group from one place: `seen` holds what each
- * group needed at the last read and is brought up to date here.
- */
-export function chatAppsToOpen(
-  seen: Map<string, ReadonlySet<string>>,
-  groups: readonly { key: string; folded: boolean; needing: readonly string[] }[],
-): string[] {
-  const open = groups
-    .filter((group) => group.folded && newlyNeeding(seen.get(group.key), group.needing))
-    .map((group) => group.key)
-  const shown = new Set(groups.map((group) => group.key))
-  for (const key of [...seen.keys()]) if (!shown.has(key)) seen.delete(key)
-  for (const group of groups) seen.set(group.key, new Set(group.needing))
-  return open
-}
-
 /**
  * What a narrowed list keeps of one host's threads: every match, and the chat a match lists under even when the chat
  * itself does not match, with the threads between them, so it stays under that chat instead of moving to the threads

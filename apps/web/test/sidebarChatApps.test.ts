@@ -81,6 +81,7 @@ function section(
       groups: chatsSection(tasks, hostOf).groups,
       hosts: ['a', 'b'],
       quiet,
+      selected: null,
       rows: (list: { task: Task; depth: number }[]) =>
         list.map(({ task, depth }) => createElement('span', { key: task.id }, `<${task.id}:${depth}>`)),
     }),
@@ -145,20 +146,10 @@ it('remembers a folded group on this device, and marks it while a chat inside ne
   expect(mount([telegram('tg', 2, { status: 'needs-input' })]).text()).toBe('ChatsStart a chatTelegram· 1<tg:0>')
 })
 
-it('opens a folded group by itself when a chat inside starts needing the person', () => {
+it('keeps a folded group folded when a chat inside starts needing the person, and marks it', () => {
   device.kept.set(FOLD, '1')
   const list = mount([telegram('tg', 2), telegram('tg-2', 1)])
-  expect(list.text()).not.toContain('<tg:0>')
-  list.render(section([telegram('tg', 2), telegram('tg-2', 1, { status: 'running' })]))
-  expect(list.text()).not.toContain('<tg:0>')
   list.render(section([telegram('tg', 2, { status: 'needs-input' }), telegram('tg-2', 1)]))
-  expect(list.text()).toContain('Telegram· 2<tg:0><tg-2:0>')
-  expect(device.kept.has(FOLD)).toBe(false)
-  // Folded again while it still needs them, it stays folded, with its mark.
-  list.update(() => {
-    device.kept.set(FOLD, '1')
-    device.listeners.forEach((listener) => listener(FOLD))
-  })
   expect(list.text()).toContain('Telegram· 2[A chat needs you]')
   expect(list.text()).not.toContain('<tg:0>')
 })
