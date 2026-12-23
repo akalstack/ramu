@@ -1,5 +1,10 @@
-/** Below this pane width the header's view options fold into its "…" menu so the bar stays on one row. */
-export const COMPACT_HEADER_PX = 640
+/** From this width the Changes toolbar shows everything. */
+export const FULL_HEADER_PX = 460
 
-/** Whether the Changes header is too narrow for every action beside the scope picker. */
-export const compactHeader = (width: number) => width < COMPACT_HEADER_PX
+/**
+ * What the Changes toolbar gives up as its pane narrows, always in this order: the word Git, search (which moves into
+ * the "…" menu), then the branch's name. What is compared, the "…" menu and the Git menu always stay.
+ */
+export function headerFolds(width: number) {
+  return { gitWord: width < FULL_HEADER_PX, search: width < 350, branch: width < 300 }
+}

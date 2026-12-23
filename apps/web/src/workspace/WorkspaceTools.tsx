@@ -4,7 +4,7 @@ import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { ArrowLeft } from '@/icons'
 import { fuzzy } from '@ramu/shared/fuzzy'
 import type { ChangeReview, GitStatus, RepositoryBinding, ViewDescriptor } from '@ramu/shared/types'
-import { CHANGED_LIST, ChangedFilesList, NO_CHANGES_PX } from '../changes/ChangedFilesList'
+import { CHANGED_LIST, ChangedFilesList } from '../changes/ChangedFilesList'
 import type { ChangeRow } from '../changes/changeRows'
 import type { ChangesChoice } from '../changes/changesChoice'
 import { RepositoryPicker } from '../changes/RepositoryPicker'
@@ -17,13 +17,16 @@ import {
 } from '../changes/useCheckoutChanges'
 import { notifyError } from '../chat/Notifications'
 import { LineStats } from '../git/LineStats'
+import { useGitChanges } from '../git/useGitChangeCount'
 import type { useAppear } from '../lib/appear'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { t, useLanguage } from '../i18n'
+import { formatCount, t, useLanguage } from '../i18n'
 import { rankTop } from '../palette/sources'
 import { ExplorerPanel } from '../sidebar/ExplorerPanel'
+import { COLUMN_SCROLL } from '../sidebar/explorer/constants'
+import { ExplorerActions } from '../sidebar/explorer/ExplorerActions'
 import { ScratchpadSection, useScratchpad } from '../sidebar/explorer/ScratchpadTree'
-import { SectionFrame, StackedSections } from '@/components/stacked-sections'
+import { SectionFrame, SectionLine, StackedSections } from '@/components/stacked-sections'
 import { TreeRow } from '../sidebar/explorer/TreeRow'
 import { fileEntry, sharedNames } from '../sidebar/FileRow'
 import { SearchPanel } from '../sidebar/SearchPanel'
@@ -61,26 +64,43 @@ export function FileColumn({
   const { picker, checkoutId } = checkout
   const searching = visible && !target && ws.ui.sidebar === 'search'
   const key = ws.workspaceOf(checkoutId)
+  // Another checkout starts with no filter.
+  const [filter, setFilter] = useState({ key, text: '' })
+  const query = filter.key === key ? filter.text : ''
   return (
     <aside
       className="workspace-tools [&_.sidebar-body]:flex-1 [&_.sidebar-body]:min-h-0 [&_.explorer-title]:m-[0_0_4px] [&_.explorer-title]:min-h-7 [&_.search-title]:m-[0_0_4px] [&_.search-title]:min-h-7 flex flex-col flex-1 h-full min-w-0 min-h-0 overflow-hidden"
       aria-label={t('Files')}
     >
-      {picker.showPicker && (
-        <div className="flex-none px-2 pt-2">
-          <ChatProjectPicker picker={picker} />
-        </div>
-      )}
-      {searching && (
-        <header className="flex flex-none px-2 pt-2">
+      <header className="flex h-10 flex-none items-center gap-1 px-2">
+        {picker.showPicker && picker.options.length > 1 && <ChatProjectPicker picker={picker} />}
+        {searching ? (
           <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => ws.setSidebar('explorer')}>
             <ArrowLeft data-icon="inline-start" />
             {t('Files')}
           </Button>
-        </header>
-      )}
+        ) : (
+          <SearchField
+            size="sm"
+            className="file-filter flex-1"
+            value={query}
+            onChange={(text) => setFilter({ key, text })}
+            label={t('Filter files')}
+            placeholder={t('Filter files…')}
+            inputClassName="bg-transparent! hover:bg-(--row-hover)! focus:bg-fill!"
+          />
+        )}
+      </header>
       <CachedTool active={!searching}>
-        <CheckoutTree key={key} taskId={taskId} checkout={checkout} target={target} shown={shown} onPicked={onPicked} />
+        <CheckoutTree
+          key={key}
+          filter={query}
+          taskId={taskId}
+          checkout={checkout}
+          target={target}
+          shown={shown}
+          onPicked={onPicked}
+        />
       </CachedTool>
       <CachedTool active={searching}>
         <SearchPanel key={key} />
@@ -91,6 +111,7 @@ export function FileColumn({
 
 /** The file column's list: a filter over every file, the changed files, then all files. */
 export function FileTree({
+  filter,
   taskId,
   viewTaskId = taskId,
   readOnly = false,
@@ -99,8 +120,11 @@ export function FileTree({
   unchanged,
   changed,
   changedMeta,
+  changedTotal,
   changedActions,
 }: {
+  /** What is typed over the list: it shows the matching files instead of the sections. */
+  filter: string
   taskId: string
   /** Where opened file tabs live (differs from `taskId` when browsing another checkout from a chat). */
   viewTaskId?: string
@@ -114,6 +138,8 @@ export function FileTree({
   changed: ReactNode
   /** Which changes they are, beside the heading, and what picks others. */
   changedMeta?: ReactNode
+  /** How many lines they are, at the heading's end. */
+  changedTotal?: ReactNode
   changedActions?: ReactNode
 }) {
   useLanguage()
@@ -122,7 +148,6 @@ export function FileTree({
   if (unchanged !== undefined && unchanged !== clean) setClean(unchanged)
   const ws = useWorkspace()
   const { invoke } = useHost()
-  const [filter, setFilter] = useState('')
   const [files, setFiles] = useState<{ repoId: string; path: string }[] | null>(null)
   const query = filter.trim()
   useEffect(() => {
@@ -137,7 +162,10 @@ export function FileTree({
     }
   }, [query, files, invoke, taskId])
   const scratchpad = useScratchpad(taskId)
-  const many = (ws.bindings[taskId] ?? []).length > 1
+  const bindings = ws.bindings[taskId] ?? []
+  const many = bindings.length > 1
+  // With one folder its heading stands in for the folder's own row, which is left out.
+  const only = bindings.length === 1 ? bindings[0] : undefined
   const borrowed = viewTaskId !== taskId
   const openFile = (file: { repoId: string; path: string }, preview: boolean) =>
     ws.openView(viewTaskId, {
@@ -151,18 +179,8 @@ export function FileTree({
   const matches = query ? rankTop(files ?? [], (file) => fuzzy(query, file.path)?.score ?? null, 200).items : []
   return (
     <div className="panel-tree flex flex-col flex-1 min-h-0 min-w-0">
-      <div className="flex-none px-2 pt-2 pb-1">
-        <SearchField
-          size="sm"
-          value={filter}
-          onChange={setFilter}
-          label={t('Filter files')}
-          placeholder={t('Filter files…')}
-          inputClassName="bg-transparent! hover:bg-(--row-hover)! focus:bg-fill!"
-        />
-      </div>
       {query ? (
-        <OverlayScrollArea className="flex-1 min-h-0" contentClassName="explorer-panel px-2 pb-3">
+        <OverlayScrollArea className={`flex-1 min-h-0 ${COLUMN_SCROLL}`} contentClassName="explorer-panel px-2 pb-3">
           <ul className="m-0 list-none p-0" aria-label={t('Matching files')}>
             {matches.map((file) => (
               <li key={`${file.repoId}:${file.path}`}>
@@ -191,10 +209,18 @@ export function FileTree({
                     {
                       id: 'changed',
                       size: 30,
-                      folded: clean,
-                      fit: clean ? NO_CHANGES_PX : undefined,
-                      node: (
-                        <SectionFrame label={t('Changed files')} meta={changedMeta} actions={changedActions}>
+                      quiet: clean,
+                      node: clean ? (
+                        <SectionLine label={t('Changed files')} actions={changedActions}>
+                          {t('No changes')}
+                        </SectionLine>
+                      ) : (
+                        <SectionFrame
+                          label={t('Changed files')}
+                          meta={changedMeta}
+                          total={changedTotal}
+                          actions={changedActions}
+                        >
                           {changed}
                         </SectionFrame>
                       ),
@@ -205,7 +231,11 @@ export function FileTree({
                 id: 'all',
                 size: hasRepo ? 50 : 80,
                 node: (
-                  <SectionFrame label={t('All files')}>
+                  <SectionFrame
+                    label={t('All files')}
+                    title={only?.cwd}
+                    hoverActions={<ExplorerActions readOnly={readOnly} />}
+                  >
                     <ExplorerPanel
                       targetTaskId={taskId}
                       viewTaskId={viewTaskId}
@@ -225,7 +255,7 @@ export function FileTree({
                       node: (
                         <ScratchpadSection
                           taskId={taskId}
-                          bindings={ws.bindings[taskId] ?? []}
+                          bindings={bindings}
                           listing={scratchpad.listing}
                           refresh={scratchpad.refresh}
                         />
@@ -266,7 +296,7 @@ function TreeFileButton({
   return (
     <TreeRow
       entry={fileEntry(path)}
-      depth={1}
+      depth={0}
       repoId={repoId}
       isOpen={false}
       isSelected={active}
@@ -295,7 +325,7 @@ export function ReviewFiles({
   const many = (ws.bindings[taskId] ?? []).length > 1
   const shared = sharedNames(review.files.map((file) => file.path))
   return (
-    <OverlayScrollArea className="min-h-0" contentClassName={CHANGED_LIST}>
+    <OverlayScrollArea className={`min-h-0 ${COLUMN_SCROLL}`} contentClassName={CHANGED_LIST}>
       <ul className="m-0 list-none p-0">
         {review.files.map((file) => (
           <li key={file.id}>
@@ -314,14 +344,31 @@ export function ReviewFiles({
   )
 }
 
+/** The changed lines, at the end of the Changed files heading. */
+function LineTotals({ added, removed }: { added: number; removed: number }) {
+  if (!added && !removed) return null
+  return (
+    <span
+      className="flex flex-none items-center gap-1 pr-2 text-caption tabular-nums"
+      role="note"
+      aria-label={t('{0} lines added, {1} lines removed', { 0: added, 1: removed })}
+    >
+      {added > 0 && <span className="text-ok">+{formatCount(added)}</span>}
+      {removed > 0 && <span className="text-bad">−{formatCount(removed)}</span>}
+    </span>
+  )
+}
+
 /** The files of a checkout, with the changes chosen in it. Picking one of those shows it in the Changes tab. */
 function CheckoutTree({
+  filter,
   taskId: viewTaskId,
   checkout,
   target,
   shown,
   onPicked,
 }: {
+  filter: string
   taskId: string
   checkout: PanelCheckout
   target?: ChangesTarget
@@ -332,6 +379,7 @@ function CheckoutTree({
   const { checkoutId: taskId, terminalTitle } = checkout
   const changes = useCheckoutChanges(checkout, target)
   const { binding, bindings, status, review, pinned, scope, choice, choose, shownRow, readOnly } = changes
+  const lines = useGitChanges(taskId, binding ? [binding] : [], true)
   const inChanges = !!target || shown?.kind === 'scm'
   // The tab comes first: opening it without naming a run would let go of the one picked in.
   const show = (patch: Partial<ChangesChoice>) => {
@@ -347,16 +395,35 @@ function CheckoutTree({
       : null
   return (
     <FileTree
+      filter={filter}
       taskId={taskId}
       viewTaskId={viewTaskId}
       readOnly={readOnly}
       terminalTitle={terminalTitle}
       hasRepo={bindings.length > 0 || !!turn}
       unchanged={turn ? !turn.files.length : status ? !status.entries.length : undefined}
-      changedMeta={turn && <span className="truncate font-normal text-caption">{t('Last turn')}</span>}
+      changedMeta={
+        <>
+          <span className="font-normal text-caption tabular-nums">
+            {formatCount(turn ? turn.files.length : lines.count)}
+          </span>
+          {turn && <span className="truncate font-normal text-caption">{t('Last turn')}</span>}
+        </>
+      }
+      changedTotal={
+        turn ? (
+          <LineTotals
+            added={turn.files.reduce((sum, file) => sum + (file.addedLines ?? 0), 0)}
+            removed={turn.files.reduce((sum, file) => sum + (file.removedLines ?? 0), 0)}
+          />
+        ) : (
+          // With several repositories the picker takes this room; the Changes toolbar has the lines.
+          bindings.length < 2 && <LineTotals added={lines.added} removed={lines.removed} />
+        )
+      }
       changedActions={
         bindings.length > 1 && !turn ? (
-          <RepositoryPicker changes={changes} className="max-w-[45%] flex-none text-caption" />
+          <RepositoryPicker changes={changes} className="max-w-[45%] flex-none" />
         ) : undefined
       }
       changed={
@@ -468,6 +535,7 @@ const savedRailWidth = () =>
  */
 export function ColumnRail({
   over,
+  whole = false,
   beside,
   shown,
   appear,
@@ -475,6 +543,8 @@ export function ColumnRail({
   children,
 }: {
   over: boolean
+  /** While it hangs over a tab with nothing to show, it takes the whole panel. */
+  whole?: boolean
   /** The least it leaves the tab while it stands beside it. */
   beside: number
   shown: boolean
@@ -547,9 +617,9 @@ export function ColumnRail({
         if (appear) appear.ref.current = element
       }}
       data-appear-edge={over ? '' : undefined}
-      className={`workspace-rail isolate h-full min-w-0 flex-none flex-col bg-surface [border-left:1px_solid_var(--pane-border-color)] ${over ? 'absolute inset-y-0 right-0 z-20 max-w-[85%] shadow-(--shadow-float)' : 'relative'}`}
+      className={`workspace-rail isolate h-full min-w-0 flex-none flex-col bg-surface [border-left:1px_solid_var(--pane-border-color)] ${over ? `absolute inset-y-0 right-0 z-20 ${whole ? '' : 'max-w-[85%] shadow-(--shadow-float)'}` : 'relative'}`}
       style={{
-        width,
+        width: over && whole ? '100%' : width,
         maxWidth: over ? undefined : `calc(100% - ${beside}px)`,
         display: shown ? 'flex' : 'none',
       }}
