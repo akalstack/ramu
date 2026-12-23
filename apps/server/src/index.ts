@@ -281,6 +281,7 @@ import { INTEGRATED_BROWSER_GUIDE, registerBrowserTools } from './browser/tools'
 import { HostBrowser } from './browser/hostBrowser'
 import { MacosComputerBackend } from './computer/macos'
 import { OcuBackend } from './computer/ocu'
+import { OcuUpdates } from './computer/ocuUpdates'
 import { SckDisplayBackend } from './computer/sck'
 import { RtcViewers } from './computer/rtc'
 import { VideoFeed } from './computer/video'
@@ -919,6 +920,22 @@ const ocuBackend = new OcuBackend(
   undefined,
   () => workspace.getAppState<boolean>('computer:globalPointer', false) === true,
 )
+const computerUpdates = new OcuUpdates({
+  read: () => workspace.getAppState('computer:appUpdates', {}),
+  write: (saved) => workspace.setAppState('computer:appUpdates', saved),
+  automatic: () => workspace.getAppState<boolean>('computer:appAutoUpdate', true) !== false,
+  checks: () => appPreferences().providerUpdateChecks,
+  waits: () => appPreferences().updateWait !== false,
+  busy: async () => {
+    if (await computer.backend.locked?.()) return 'Unlock this Mac first, then update.'
+    const used = computer.sessionThreads().some((id) => computer.session(id)?.state.controller.kind !== 'none')
+    return used ? 'Stop computer use in every thread before updating.' : null
+  },
+  close: () => ocuBackend.close(),
+  start: () => ocuBackend.apps(),
+  warm: () => ocuBackend.warm(),
+  changed: () => send('settings:changed', appPreferences()),
+})
 const computer = new ComputerService(new ComputerRouter(new SckDisplayBackend(new MacosComputerBackend()), ocuBackend))
 /** Threads' own test devices, apart from their computers: control, refusals and Stop on one never touch the other. */
 const testDeviceScreens = new ComputerService(computer.backend, Date.now, TEST_DEVICE_GENERATIONS)
@@ -946,6 +963,8 @@ const recordings = new Recordings({
 // had the retired Computer use switch on has used it too.
 if (['computer:used', 'computer:enabled'].some((key) => workspace.getAppState<boolean>(key, false) === true))
   computer.backend.warm?.()
+// A test service must not change the tools of the person whose Mac it runs on.
+if (!process.env.RAMU_FAKE_AGENT) computerUpdates.start()
 // Made once connectors and MCP connector are, below; events from before then suggest nothing.
 const suggestions: { service?: ToolSuggestions } = {}
 /**
@@ -3420,6 +3439,7 @@ const dispatcher = createDispatcher(
     testDeviceScreens,
     recordings,
     computerVideo,
+    computerUpdates,
     terminals,
     resources,
     storage,
@@ -3523,6 +3543,7 @@ async function stop(reason: string, intentional = false, exitCode = 0, restart?:
   await threadTitles?.stop()
   computerVideo.closeAll()
   // The app-control helper is a child process; end it with the server.
+  computerUpdates.close()
   void ocuBackend.close()
   agents.stopAll(!intentional)
   await Promise.all(workspace.listTasks().flatMap((task) => agents.list(task.id).map((s) => agents.stopAndWait(s.id))))
