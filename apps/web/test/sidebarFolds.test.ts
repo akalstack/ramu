@@ -83,7 +83,7 @@ vi.mock('../src/composer/WaitingThreads', () => ({ PendingThreadsSection: () => 
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/ipc', () => ({ invoke: vi.fn(), invokerFor: () => vi.fn(), invokeOn: vi.fn(), copyText: vi.fn() }))
 vi.mock('../src/Menu', () => ({ Menu: () => null }))
-vi.mock('@/components/search-field', () => ({ SearchField: () => null }))
+vi.mock('@/components/search-field', () => ({ LIST_FILTER_INPUT: '', SearchField: () => null }))
 vi.mock('@/components/status-glyph', () => ({ StatusGlyph: () => null }))
 
 const { SidebarThreads } = await import('../src/navigation/SidebarThreads')
