@@ -47,6 +47,9 @@ export const MOTION = {
   pressMs: 120,
   /** Something entering or leaving. */
   enterMs: 180,
+  /** A desktop dialog's one short fade, in and quicker out. */
+  dialogInMs: 120,
+  dialogOutMs: 80,
   /** A sheet's spring settles in about this long. */
   sheetMs: 300,
   easing: [0.2, 0.8, 0.2, 1] as const,
@@ -70,6 +73,13 @@ export const MOTION_SPRING_CSS = `linear(${MOTION.spring.join(', ')})`
  * at the wall clock's phase (`pulse.ts`). `apps/web/src/styles.css` and `index.html` repeat these, which a test holds them to.
  */
 export const PULSE = { periodMs: 2000, minOpacity: 0.45 } as const
+
+/**
+ * The slower, gentler pulse of the words that say work is under way (a tool group, a call, the working line): a copy in
+ * the text color rises to `peak` over the muted label and back. Words are read while they move, so they breathe calmer
+ * than the marks. `working-fade` and `working-glow` in `styles.css` repeat `peak`, which a test holds them to.
+ */
+export const WORKING_PULSE = { periodMs: 3200, peak: 0.7 } as const
 
 export const STATUS_KINDS = ['running', 'needs-you', 'failed', 'done', 'idle'] as const
 export type StatusKind = (typeof STATUS_KINDS)[number]

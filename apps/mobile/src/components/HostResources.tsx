@@ -44,6 +44,7 @@ import { useOpenThread } from './paneContext'
 import { StatusGlyph } from './StatusGlyph'
 import { HostStorage } from './WorkHosts'
 import type { StatusKind } from '@ramu/shared/tokens'
+import { useKeptState } from '../runtime/keptState'
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
 const POLL_MS = 5000
@@ -397,6 +398,17 @@ function RoomMeter({
             text: String(breakdown.agents),
             color: c.accent,
           },
+          ...(room.subagents
+            ? [
+                {
+                  key: 'subagents',
+                  label: say('Subagents'),
+                  value: breakdown.subagents,
+                  text: String(breakdown.subagents),
+                  color: c.accent,
+                },
+              ]
+            : []),
           {
             key: 'devices',
             label: say('Test devices'),
@@ -618,7 +630,8 @@ function ThreadRow({
   const say = useSay()
   const store = useStore()
   const invoke = store.invoke as unknown as Invoke
-  const [open, setOpen] = useState(false)
+  // Kept: a poll that fails takes every row away until the next one.
+  const [open, setOpen] = useKeptState(`resources:${hostId}:${thread.taskId}`, false)
   const [stopping, setStopping] = useState(false)
   const chat = store.chats.find((entry) => entry.computerId === hostId && entry.taskId === thread.taskId)
   const activity = threadActivity(chat, thread)

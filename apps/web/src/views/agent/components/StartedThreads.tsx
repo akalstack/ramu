@@ -9,18 +9,19 @@ import {
   GitMerge,
   GitPullRequest,
   MessageCircle,
-  MessageSquareShare,
   MessageSquareOff,
   MoreHorizontal,
   Square,
   Undo2,
   X,
 } from '@/icons'
-import { messageSender, senderLabel } from '@ramu/shared/chat/messageSender'
+import { messageSender, senderLabel, senderLine } from '@ramu/shared/chat/messageSender'
 import type { ChatBlock } from '@ramu/shared/chat/chatFolding'
+import { EVENT_MARKS } from '@ramu/shared/chat/eventMarks'
 import { threadKey, type RowNews } from '@ramu/shared/chat/reportPlaces'
 import { threadRowPullRequests, threadRowView } from '@ramu/shared/chat/threadRowView'
 import type { ThreadQuestionEvent } from '@ramu/shared/chat/threadQuestions'
+import { EventIcon } from '../../../chat/EventIcon'
 import { IncomingMessage } from '../../../chat/IncomingMessage'
 import { continuedFrom } from '@ramu/shared/continuation'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
@@ -38,7 +39,6 @@ import { cardAgent, leadProvider } from '@ramu/shared/chat/threadCard'
 import { startedHeading, threadPlace } from '@ramu/shared/chat/threadRow'
 import { cn } from 'cn'
 import { providerName } from '@ramu/shared/providers/providers'
-import { ProviderIcon } from '../../../models/ProviderIcon'
 import { ThreadPlaceLine } from '../../../chat/ThreadPlaceLine'
 import { TONE, TranscriptRow, TranscriptRowGroup } from '../../../chat/TranscriptRow'
 import { OpenThreadQuestion } from './OpenThreadQuestion'
@@ -186,6 +186,7 @@ export function ThreadsStartedCard({
 }) {
   useLanguage()
   const ws = useWorkspace()
+  const alone = threads.length === 1 && !request
   const rows = threads.map((thread, index) => {
     const at = threadKey(thread)
     return (
@@ -194,11 +195,12 @@ export function ThreadsStartedCard({
         thread={thread}
         news={news?.get(at)}
         here={here}
-        foot={threads.length === 1 && !request ? <StartedThreadsActions threads={threads} /> : undefined}
+        alone={alone}
+        foot={alone ? <StartedThreadsActions threads={threads} /> : undefined}
       />
     )
   })
-  if (threads.length === 1 && !request) return <div data-started-threads="">{rows}</div>
+  if (alone) return <div data-started-threads="">{rows}</div>
   const heading = startedHeading(
     threads.length,
     threads.every((thread) => thread.followed),
@@ -269,6 +271,7 @@ export function ThreadRow({
   at = news?.at,
   question = news?.question && questionOf(news.question),
   here,
+  alone,
   foot,
 }: {
   thread?: StartedThread
@@ -278,6 +281,8 @@ export function ThreadRow({
   question?: ThreadQuestionEvent
   /** The thread whose transcript shows the row, so a report there can stop coming. */
   here?: string
+  /** No line above it says it was started, so the row does. */
+  alone?: boolean
   /** More actions, inside the opened row. */
   foot?: ReactNode
 }) {
@@ -332,15 +337,28 @@ export function ThreadRow({
     (report ? reportsHere(task, here) : !!parentThreadId(task))
   const reason = words.reason ?? thread?.error
   const open = task ? () => ws.openTask(task.id) : undefined
+  const begun = alone && view.begun
+  const mark = begun ? 'started' : view.mark
   return (
     <>
       <TranscriptRow
         label={`${name}: ${view.state}`}
         role={report ? 'note' : 'group'}
-        glyph={view.glyph}
+        glyph={mark ? undefined : view.glyph}
+        icon={mark && <EventIcon mark={mark} />}
+        lead={begun ? t(EVENT_MARKS.started.label) : undefined}
         state={{ text: view.state, tone: view.tone }}
         title={name}
-        note={note}
+        note={
+          place.project ? (
+            <span className="flex min-w-0 items-center gap-2">
+              <ThreadPlaceLine place={{ project: place.project }} project={project} />
+              {note && <span className="min-w-0 truncate">{note}</span>}
+            </span>
+          ) : (
+            note
+          )
+        }
         ongoing={view.ongoing}
         line={view.line}
         aside={
@@ -379,7 +397,7 @@ export function ThreadRow({
               <Button
                 variant="secondary"
                 size="xs"
-                className="text-need"
+                className="mr-2 text-need"
                 aria-expanded={form ? answering : undefined}
                 onClick={form ? () => setAnswering(!answering) : open}
                 data-row-ask={view.ask}
@@ -519,7 +537,7 @@ function DeliveryLines({
 }
 
 /** The place line's inputs for a thread: its project (with icon where it is a local one) and what it runs on. */
-function useThreadPlace(input: {
+export function useThreadPlace(input: {
   task: Task | undefined
   name: string
   provider?: AgentProvider
@@ -685,16 +703,25 @@ export function ThreadMessageCard({
   at,
   reports,
   here,
+  status,
 }: {
   from: Exclude<MessageOrigin, { kind: 'ramu' }>
   at?: number
+  /** Where the message stands while it waits, with its actions. */
+  status?: ReactNode
   reports?: readonly ThreadReportOrigin[]
   /** The thread whose transcript shows the card, so a report there can stop coming. */
   here?: string
 }) {
   useLanguage()
-  if (from.kind === 'thread-report') return <ThreadReports from={from} reports={reports} at={at} here={here} />
-  return <MessageFrom from={from} at={at} />
+  if (from.kind === 'thread-report')
+    return (
+      <>
+        <ThreadReports from={from} reports={reports} at={at} here={here} />
+        {status && <div className="pr-1 pl-8">{status}</div>}
+      </>
+    )
+  return <MessageFrom from={from} at={at} status={status} />
 }
 
 /** The sending thread's title, as a link to it where it is a thread on this host. */
@@ -790,49 +817,42 @@ function SenderLink({ label, sender, personId }: { label: string; sender: string
  * message: who sent it (a link to that thread, or to the person in People) and when, then what it said, folded with
  * Show more when long. The person's own messages keep the message bubble.
  */
-function MessageFrom({ from, at }: { from: Exclude<MessageOrigin, { kind: 'ramu' | 'thread-report' }>; at?: number }) {
+function MessageFrom({
+  from,
+  at,
+  status,
+}: {
+  from: Exclude<MessageOrigin, { kind: 'ramu' | 'thread-report' }>
+  at?: number
+  status?: ReactNode
+}) {
   const ws = useWorkspace()
   const thread = from.kind === 'thread-message' ? from : null
-  const provider = leadProvider(
-    thread?.taskId && !thread.host ? ws.tasks.find((task) => task.id === thread.taskId) : undefined,
-  )
-  const sender = messageSender(from)
-  const label = senderLabel(sender as Exclude<typeof sender, { kind: 'person' }>, t)
+  const sender = messageSender(from) as Extract<ReturnType<typeof messageSender>, { kind: 'thread' | 'channel' }>
+  const label = senderLabel(sender, t)
+  const { lead, name } = senderLine(sender, t)
+  const task = thread?.taskId && !thread.host ? ws.task(thread.taskId) : undefined
+  const { place, project } = useThreadPlace({ task, name, host: thread?.host })
+  const provider = leadProvider(task)
   return (
     <IncomingMessage
       label={label}
-      icon={
-        from.kind === 'channel-message' ? (
-          <MessageCircle />
-        ) : provider ? (
-          <span title={providerName(provider)}>
-            <ProviderIcon provider={provider} size={14} />
-          </span>
-        ) : (
-          <MessageSquareShare />
-        )
-      }
+      icon={from.kind === 'channel-message' ? <MessageCircle /> : <EventIcon mark="received" />}
+      lead={lead}
+      name={name}
       sender={
         thread && !thread.ramuChat ? (
-          <span className="flex min-w-0 items-center gap-1">
-            <span className="flex-none font-normal">{t('From')}</span>
+          <span title={[name, provider && providerName(provider)].filter(Boolean).join(' · ')}>
             <ThreadLink taskId={thread.taskId} host={thread.host} title={thread.title} />
           </span>
-        ) : from.kind === 'channel-message' && from.personId && label.includes(from.sender) ? (
-          <SenderLink label={label} sender={from.sender} personId={from.personId} />
-        ) : (
-          label
-        )
+        ) : from.kind === 'channel-message' && from.personId && name.includes(from.sender) ? (
+          <SenderLink label={name} sender={from.sender} personId={from.personId} />
+        ) : undefined
       }
-      meta={
-        thread?.host
-          ? t('on {0}', { '0': thread.host })
-          : from.kind === 'channel-message'
-            ? from.conversation
-            : undefined
-      }
+      meta={from.kind === 'channel-message' ? from.conversation : <ThreadPlaceLine place={place} project={project} />}
       at={at}
       text={from.detail ?? ''}
+      status={status}
       data-message-from=""
       data-incoming-kind={from.kind === 'channel-message' ? 'channel' : 'thread'}
     />

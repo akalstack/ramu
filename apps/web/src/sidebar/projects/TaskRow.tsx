@@ -126,7 +126,7 @@ export function TaskRow({
   /** Every row in the list has the same one agent, so naming it here would repeat what every row says. */
   hideAgents?: boolean
   /** The threads this one started, listed under it, and whether they are showing. */
-  subthreads?: { count: number; open: boolean; onToggle: () => void; attention?: boolean }
+  subthreads?: { count: number; open: boolean; onToggle: () => void; attention?: boolean; current?: boolean }
   /** Called once the thread opens, so a list shown over the window can get out of the way. */
   onOpen?: () => void
   /**
@@ -602,6 +602,9 @@ export function TaskRow({
   // One quiet word beside the title: the host when the thread runs elsewhere than its chat, else its project when the
   // chat's threads span several.
   const beside = otherHost ? hostName && shortHostName(hostName) : namesProject ? chip : undefined
+  // Which provider runs it shows with the row's actions, right before the buttons, so it stands in one place on a chat,
+  // a thread and a thread under a chat however long their other words are.
+  const providerMark = agents && <span className="task-provider flex flex-none items-center px-0.5">{agents}</span>
   const compactContent = (
     <TaskEnd
       task={task}
@@ -640,6 +643,7 @@ export function TaskRow({
           {time}
           <span className={`${ROW_ACTIONS_CLASS} task-actions self-center`} hidden={viewOnly}>
             <NeedsYouAction task={task} disabled={unavailable} />
+            {providerMark}
             {actionButtons}
           </span>
         </span>
@@ -663,6 +667,7 @@ export function TaskRow({
             {end}
             <span className={`${ROW_ACTIONS_CLASS} task-actions self-center`} hidden={viewOnly}>
               <NeedsYouAction task={task} disabled={unavailable} />
+              {providerMark}
               {actionButtons}
             </span>
           </span>
@@ -700,10 +705,6 @@ export function TaskRow({
             {/* The status word keeps its whole width: the project and the branch give way first, and only a word longer
                 than the line itself is cut. */}
             <span className="ml-auto flex max-w-full flex-none items-center justify-end gap-1.5 overflow-hidden">
-              {/* Which provider runs it shows on hover and focus, in room it always holds, so the word never moves. */}
-              <span className="task-provider flex flex-none items-center opacity-0 transition-opacity empty:hidden group-focus-within/row:opacity-100 group-hover/row:opacity-100">
-                {agents}
-              </span>
               {ownWord && (
                 <span
                   className={cn('task-state-word min-w-0 truncate font-medium', wordTone(ownWord.tone))}
@@ -889,11 +890,14 @@ function SubthreadsToggle({
   open,
   onToggle,
   attention = false,
+  current = false,
 }: {
   count: number
   open: boolean
   onToggle: () => void
   attention?: boolean
+  /** Closed with the thread on screen among them. */
+  current?: boolean
 }) {
   useLanguage()
   const label = open ? t('Hide {0} threads it started', { 0: count }) : t('Show {0} threads it started', { 0: count })
@@ -901,8 +905,9 @@ function SubthreadsToggle({
     <Button
       variant="ghost"
       size="xs"
-      className="h-4 min-h-4 flex-none rounded-(--radius-s) px-0.5 text-muted-foreground hover:bg-hover hover:text-foreground"
+      className="h-4 min-h-4 flex-none rounded-(--radius-s) px-0.5 text-muted-foreground hover:bg-hover hover:text-foreground aria-[current=true]:bg-(--row-selected) aria-[current=true]:text-foreground"
       aria-expanded={open}
+      aria-current={current || undefined}
       aria-label={attention ? `${label} · ${t('A thread needs you')}` : label}
       title={label}
       onClick={(e) => {

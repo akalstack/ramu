@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, AppState, Image, Pressable, Text, TextInput, View, useWindowDimensions } from 'react-native'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
-import { MoreHorizontal, RefreshCw } from '../../../icons'
+import { MoreHorizontal, Play, RefreshCw } from '../../../icons'
 import { docBlocks, withDocBlocks, type DocBlock } from '@ramu/shared/docBlocks'
 import { inlineRuns } from '@ramu/shared/inlineMarks'
-import { openLink, shareContent } from '../../../runtime/feedback'
-import { showError, showToast } from '../../../runtime/toast'
 import {
   interactiveHtml,
   readInteractiveState,
@@ -14,7 +12,6 @@ import {
 } from '@ramu/shared/interactive'
 import { interactiveThemeVariables } from '@ramu/shared/interactiveTheme'
 import {
-  artifactLink,
   editableSource,
   declaredCapabilities,
   type ArtifactAccount,
@@ -30,9 +27,11 @@ import { ago, useSay } from '../../../i18n'
 import { plainErrorText } from '../../../runtime/plainError'
 import { contentStorage } from '../../../storage'
 import { Header, HeaderButton, Screen } from '../../../components/Screen'
-import { Button, Card, Row, Sheet, SheetScrollView, T, TextField } from '../../../components/ui'
+import { Button, Card, Sheet, SheetScrollView, T, TextField } from '../../../components/ui'
+import { SheetSlot } from '../../../components/SheetSlot'
 import InteractiveFrame from '../../../components/InteractiveFrame'
-import { ArtifactSettings } from '../../../components/ArtifactSettings'
+import { ArtifactMenu, useLinkedComputer } from '../../../components/ArtifactActions'
+import { SheetGroup, SheetOption } from '../../../components/SheetOptions'
 import { MakeProjectSheet } from '../../../components/MakeProjectSheet'
 import { PublishSheet } from '../../../components/ArtifactPublish'
 import { HOST_SHARE_LABELS, SHARE_LABELS } from '../../../components/ArtifactKindMark'
@@ -69,7 +68,7 @@ const unreachable = (error: unknown) =>
  */
 export default function PageScreen() {
   const params = useLocalSearchParams<{ computer: string; id: string; share?: string }>()
-  const computerId = String(params.computer ?? '')
+  const computerId = useLinkedComputer(String(params.computer ?? ''))
   const artifactId = String(params.id ?? '')
   const shareToken = params.share ? String(params.share) : undefined
   const store = useStore()
@@ -90,10 +89,8 @@ export default function PageScreen() {
   const [error, setError] = useState('')
   const [messages, setMessages] = useState<{ id: number; data: object }[]>([])
   const [menu, setMenu] = useState(false)
-  const [settingsOpen, setSettingsOpen] = useState(false)
   const [makingProject, setMakingProject] = useState(false)
   const [publishing, setPublishing] = useState(false)
-  const [duplicating, setDuplicating] = useState(false)
   const [versions, setVersions] = useState<ArtifactVersion[] | null>(null)
   const [running, setRunning] = useState<ArtifactRun | null>(null)
   const [confirm, setConfirm] = useState<{ id: string; text: string } | null>(null)
@@ -111,15 +108,6 @@ export default function PageScreen() {
   // from: the host merges a save with edits made since then, or refuses it when they overlap.
   const [editing, setEditing] = useState<{ base: number; text: string; blocks?: DocBlock[] } | null>(null)
   const [savingEdit, setSavingEdit] = useState(false)
-  // A row that opens a sheet or the share sheet waits for the menu to leave the screen: on iOS a sheet presented while
-  // another is still closing never appears.
-  const cancelNext = useRef<() => void>(undefined)
-  useEffect(() => () => cancelNext.current?.(), [])
-  const afterMenu = (run: () => void) => {
-    setMenu(false)
-    cancelNext.current?.()
-    cancelNext.current = afterDismissals(run)
-  }
   const [frameError, setFrameError] = useState('')
   const [generation, setGeneration] = useState(0)
   const state = useRef<InteractiveState | null>(null)
@@ -675,198 +663,73 @@ export default function PageScreen() {
           />
         ) : null}
       </View>
-      <Sheet open={menu} onClose={() => setMenu(false)} title={page?.title ?? say('Artifacts')}>
-        <View style={{ padding: space.l, gap: space.m }}>
-          {runs.length && !shared ? (
-            <Card>
+      <ArtifactMenu
+        computerId={computerId}
+        page={shared ? null : page}
+        title={page?.title ?? document?.reference.title ?? say('Artifacts')}
+        open={menu}
+        onClose={() => setMenu(false)}
+        surface="artifact"
+        shared={shared ? { token: shared.token, artifactId } : undefined}
+        editableText={!!document && editableSource(document) !== null && online && (shared ? !!shared.editor : !viewer)}
+        exports={[
+          ...(document ? kindExports(document, theme) : []).map(({ format, file }) => ({
+            key: format,
+            label: say(SHARE_LABELS[format]),
+            onPress: () => void shareFile(file).catch(() => setError(say('Could not share this content. Try again.'))),
+          })),
+          ...(page && online && !shared && !viewer ? hostExportFormats(page.kind) : []).map((format) => ({
+            key: format,
+            label: say(HOST_SHARE_LABELS[format]),
+            onPress: () =>
+              void invoke(computerId, 'artifacts.export', artifactId, document?.reference.version, format)
+                .then(shareFile)
+                .catch(() => setError(say('Could not share this content. Try again.'))),
+          })),
+        ]}
+        on={{
+          edit: () => post({ type: 'pick', value: true }),
+          ask: () => setAbout(''),
+          'edit-text': () => {
+            const text = document ? editableSource(document) : null
+            if (document && text !== null)
+              setEditing({
+                base: document.reference.version,
+                text,
+                ...(page?.kind === 'doc' ? { blocks: docBlocks(text) } : {}),
+              })
+          },
+          versions: () =>
+            void invoke(computerId, 'artifacts.versions', artifactId).then(setVersions, () => setVersions([])),
+          // One that keeps records or uses a model needs a server of its own, so it becomes a project.
+          publish: () => {
+            if (page && publishChoice(page).kind === 'project') setMakingProject(true)
+            else setPublishing(true)
+          },
+          project: () => setMakingProject(true),
+        }}
+        onChanged={(next) => (next ? setPage(next) : void load())}
+        onDeleted={() => (router.canGoBack() ? router.back() : router.replace('/more/docs'))}
+        header={
+          runs.length && !shared ? (
+            <SheetGroup>
               {runs.map(([name, declared]) => (
-                <Row
+                <SheetOption
                   key={name}
+                  icon={Play}
+                  title={declared.label}
                   disabled={!online || !!running}
-                  onPress={() =>
-                    afterMenu(() => {
-                      run(name)
-                    })
-                  }
-                >
-                  <T>{declared.label}</T>
-                </Row>
+                  onPress={() => {
+                    setMenu(false)
+                    run(name)
+                  }}
+                />
               ))}
-            </Card>
-          ) : null}
-          <Card>
-            {!shared && !viewer ? (
-              <Row
-                onPress={() =>
-                  afterMenu(() => {
-                    post({ type: 'pick', value: true })
-                  })
-                }
-              >
-                <T>{say('Edit')}</T>
-              </Row>
-            ) : null}
-            {!shared && !viewer ? (
-              <Row
-                onPress={() =>
-                  afterMenu(() => {
-                    setAbout('')
-                  })
-                }
-              >
-                <T>{say('Ask about this')}</T>
-              </Row>
-            ) : null}
-            {page && online && !shared && !viewer ? (
-              <Row
-                onPress={() => {
-                  setMenu(false)
-                  void invoke(computerId, 'artifacts.update', artifactId, { pinned: !page.pinned }).then(
-                    (next) => setPage(next),
-                    (failure) => Alert.alert(say('That didn’t work'), reason(failure)),
-                  )
-                }}
-              >
-                <T>{page.pinned ? say('Unpin') : say('Pin to top')}</T>
-              </Row>
-            ) : null}
-            {!shared ? (
-              <Row
-                onPress={() =>
-                  void invoke(computerId, 'artifacts.versions', artifactId).then(setVersions, () => setVersions([]))
-                }
-              >
-                <T>{say('Versions')}</T>
-              </Row>
-            ) : null}
-            {page && !shared && !viewer ? (
-              <Row
-                onPress={() =>
-                  afterMenu(() => {
-                    setSettingsOpen(true)
-                  })
-                }
-              >
-                <T>{say('Artifact settings')}</T>
-              </Row>
-            ) : null}
-            {page && online && !shared && !viewer ? (
-              <Row
-                onPress={() =>
-                  afterMenu(() => {
-                    setMakingProject(true)
-                  })
-                }
-              >
-                <T>{say('Make it a project…')}</T>
-              </Row>
-            ) : null}
-            {page && online && !shared && !viewer ? (
-              <Row
-                accessibilityHint={say('The site is public: anyone with its address can open it, without Ramu.')}
-                onPress={() =>
-                  afterMenu(() => {
-                    // One that keeps records or uses a model needs a server of its own, so it becomes a project.
-                    if (publishChoice(page).kind === 'project') setMakingProject(true)
-                    else setPublishing(true)
-                  })
-                }
-              >
-                <T>{publishLabel(page, say)}</T>
-              </Row>
-            ) : null}
-            {page?.published && !shared ? (
-              <Row
-                onPress={() => {
-                  setMenu(false)
-                  void openLink(page.published!.url)
-                }}
-              >
-                <T>{say('Open live site')}</T>
-              </Row>
-            ) : null}
-            {page && online && !shared && !viewer ? (
-              <Row
-                disabled={duplicating}
-                onPress={() => {
-                  setMenu(false)
-                  setDuplicating(true)
-                  invoke(computerId, 'artifacts.duplicate', artifactId)
-                    .then((copy) => {
-                      showToast(say('Duplicated as {0}', { 0: copy.title }), undefined, { success: true })
-                      afterDismissals(() =>
-                        router.push({
-                          pathname: '/artifact/[computer]/[id]',
-                          params: { computer: computerId, id: copy.id },
-                        }),
-                      )
-                    })
-                    .catch((failure: unknown) => showError(reason(failure), { again: true }))
-                    .finally(() => setDuplicating(false))
-                }}
-              >
-                <T>{duplicating ? say('Duplicating…') : say('Duplicate')}</T>
-              </Row>
-            ) : null}
-            <Row
-              onPress={() =>
-                afterMenu(() => {
-                  void shareContent({
-                    title: page?.title,
-                    message: `${page?.title ?? ''} ${artifactLink({ computerId, artifactId, ...(shared ? { share: shared.token } : {}) })}`,
-                    url: artifactLink({ computerId, artifactId, ...(shared ? { share: shared.token } : {}) }),
-                  })
-                })
-              }
-            >
-              <T>{say('Add to Home Screen or share')}</T>
-            </Row>
-            {document && editableSource(document) !== null && online && (shared ? !!shared.editor : !viewer) ? (
-              <Row
-                onPress={() =>
-                  afterMenu(() => {
-                    const text = editableSource(document)
-                    if (text !== null)
-                      setEditing({
-                        base: document.reference.version,
-                        text,
-                        ...(page?.kind === 'doc' ? { blocks: docBlocks(text) } : {}),
-                      })
-                  })
-                }
-              >
-                <T>{say('Edit text')}</T>
-              </Row>
-            ) : null}
-            {(document ? kindExports(document, theme) : []).map(({ format, file }) => (
-              <Row
-                key={format}
-                onPress={() =>
-                  afterMenu(() => {
-                    void shareFile(file).catch(() => setError(say('Could not share this content. Try again.')))
-                  })
-                }
-              >
-                <T>{say(SHARE_LABELS[format])}</T>
-              </Row>
-            ))}
-            {page && online && !shared && !viewer
-              ? hostExportFormats(page.kind).map((format) => (
-                  <Row
-                    key={format}
-                    onPress={() =>
-                      afterMenu(() => {
-                        void invoke(computerId, 'artifacts.export', artifactId, document?.reference.version, format)
-                          .then(shareFile)
-                          .catch(() => setError(say('Could not share this content. Try again.')))
-                      })
-                    }
-                  >
-                    <T>{say(HOST_SHARE_LABELS[format])}</T>
-                  </Row>
-                ))
-              : null}
-          </Card>
+            </SheetGroup>
+          ) : null
+        }
+      >
+        <View style={{ padding: space.l, gap: space.m }}>
           {page && !shared && declaredCapabilities(page.capabilities).length ? (
             <T size={font.caption} tone="text2">
               {say('Change what this artifact may use in Artifact settings on the desktop.')}
@@ -895,7 +758,7 @@ export default function PageScreen() {
             </Card>
           ))}
         </View>
-      </Sheet>
+      </ArtifactMenu>
       <Sheet
         presentation="screen"
         scroll={false}
@@ -1037,47 +900,49 @@ export default function PageScreen() {
           </SheetScrollView>
         ) : null}
       </Sheet>
-      {page && pending.length ? (
-        <Sheet
-          open
-          onClose={() => void invoke(computerId, 'artifacts.grant', artifactId, denyAll(page)).then(() => load())}
-          title={say('{title} asks to', { title: page.title })}
-        >
-          <View style={{ padding: space.l, gap: space.m }}>
-            {pending.map((name) => (
-              <View key={name} style={{ gap: 2 }}>
-                <T>• {grantText(say, name, page)}</T>
-                {name === 'mail' || name === 'calendar' ? (
-                  <T size={font.caption} tone="text2" style={{ paddingLeft: space.m }}>
-                    {accounts.filter((account) => account[name]).length
-                      ? accounts
-                          .filter((account) => account[name])
-                          .map((account) => account.label)
-                          .join(', ')
-                      : say(
-                          'No Google or Microsoft account is signed in with this on. Add one in Customize → Connectors.',
-                        )}
-                  </T>
-                ) : null}
-              </View>
-            ))}
-            <T size={font.caption} tone="text2">
-              {say('The artifact never sees your keys or other artifacts. Change this later in Artifact settings.')}
-            </T>
-            <Button
-              title={say('Allow')}
-              onPress={() =>
-                void invoke(computerId, 'artifacts.grant', artifactId, allowAll(page, accounts)).then(() => load())
-              }
-            />
-            <Button
-              kind="ghost"
-              title={say('Not now')}
-              onPress={() => void invoke(computerId, 'artifacts.grant', artifactId, denyAll(page)).then(() => load())}
-            />
-          </View>
-        </Sheet>
-      ) : null}
+      <SheetSlot>
+        {page && pending.length ? (
+          <Sheet
+            open
+            onClose={() => void invoke(computerId, 'artifacts.grant', artifactId, denyAll(page)).then(() => load())}
+            title={say('{title} asks to', { title: page.title })}
+          >
+            <View style={{ padding: space.l, gap: space.m }}>
+              {pending.map((name) => (
+                <View key={name} style={{ gap: 2 }}>
+                  <T>• {grantText(say, name, page)}</T>
+                  {name === 'mail' || name === 'calendar' ? (
+                    <T size={font.caption} tone="text2" style={{ paddingLeft: space.m }}>
+                      {accounts.filter((account) => account[name]).length
+                        ? accounts
+                            .filter((account) => account[name])
+                            .map((account) => account.label)
+                            .join(', ')
+                        : say(
+                            'No Google or Microsoft account is signed in with this on. Add one in Customize → Connectors.',
+                          )}
+                    </T>
+                  ) : null}
+                </View>
+              ))}
+              <T size={font.caption} tone="text2">
+                {say('The artifact never sees your keys or other artifacts. Change this later in Artifact settings.')}
+              </T>
+              <Button
+                title={say('Allow')}
+                onPress={() =>
+                  void invoke(computerId, 'artifacts.grant', artifactId, allowAll(page, accounts)).then(() => load())
+                }
+              />
+              <Button
+                kind="ghost"
+                title={say('Not now')}
+                onPress={() => void invoke(computerId, 'artifacts.grant', artifactId, denyAll(page)).then(() => load())}
+              />
+            </View>
+          </Sheet>
+        ) : null}
+      </SheetSlot>
       {page && publishing ? (
         <PublishSheet
           open={publishing}
@@ -1093,19 +958,6 @@ export default function PageScreen() {
           onClose={() => setMakingProject(false)}
           page={page}
           computerId={computerId}
-        />
-      ) : null}
-      {page && settingsOpen ? (
-        <ArtifactSettings
-          computerId={computerId}
-          page={page}
-          open={settingsOpen}
-          onClose={() => setSettingsOpen(false)}
-          onChanged={() => void load()}
-          onDeleted={() => {
-            setSettingsOpen(false)
-            router.back()
-          }}
         />
       ) : null}
     </Screen>
@@ -1171,10 +1023,4 @@ function allowAll(page: ArtifactInfo, accounts: ArtifactAccount[]) {
 
 function denyAll(page: ArtifactInfo) {
   return Object.fromEntries(page.pendingGrants.map((name) => [name, false]))
-}
-
-/** The menu's publish row: Update live site while the live copy is behind, Publish to the web otherwise. */
-function publishLabel(page: ArtifactInfo, say: ReturnType<typeof useSay>): string {
-  const choice = publishChoice(page)
-  return choice.kind === 'publish' && choice.outdated ? say('Update live site') : say('Publish to the web…')
 }

@@ -1,7 +1,7 @@
 import { openThread } from '../navigation/openThread'
 import { searchableChats } from './chatSearch'
 import { t, useLanguage } from '../i18n'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogTitle } from '@/components/dialog'
 import { MessageSquare, Sparkles, User } from '@/icons'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { ChatSearchHit, Task } from '@ramu/shared/types'

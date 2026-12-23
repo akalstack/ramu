@@ -65,6 +65,7 @@ function render(tasks: Task[], summary: Partial<ChannelsSummary> | null, quiet =
         hosts: [HOST],
         onNewChat: state.onNewChat,
         quiet,
+        selected: null,
         rows: (list: { task: Task; depth: number }[]) =>
           list.map(({ task, depth }) => createElement('span', { key: task.id }, `row:${task.id}:${depth}`)),
       }),

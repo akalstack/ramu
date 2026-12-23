@@ -15,6 +15,8 @@ function fixture(initial: AgentTask) {
     get: () => ({ state: 'running' }),
     continueNative: vi.fn(),
     submit: vi.fn(),
+    subagentEnded: vi.fn(),
+    backgroundCommandEnded: vi.fn(),
   }
   const db = openDb(':memory:')
   return {
@@ -100,5 +102,21 @@ it('keeps duplicate native request IDs isolated and restores answer routing from
     expect(() => requests.replyPermission('unrelated', second, true)).toThrow(/does not belong/)
   } finally {
     db.close()
+  }
+})
+
+it('says a subagent ended by the call that started it, and nothing for a background command', () => {
+  const agent = fixture({ agentId: 'a', toolUseId: 'call-1', name: 'A', status: 'running' })
+  const command = fixture({ agentId: 'b', toolUseId: 'call-2', name: 'B', status: 'running', taskType: 'local_bash' })
+  try {
+    agent.service.updateTask('parent', 'a', { summary: 'halfway' })
+    expect(agent.host.subagentEnded).not.toHaveBeenCalled()
+    agent.service.updateTask('parent', 'a', { status: 'failed' })
+    expect(agent.host.subagentEnded).toHaveBeenCalledExactlyOnceWith('call-1')
+    command.service.updateTask('parent', 'b', { status: 'completed' })
+    expect(command.host.subagentEnded).not.toHaveBeenCalled()
+  } finally {
+    agent.close()
+    command.close()
   }
 })

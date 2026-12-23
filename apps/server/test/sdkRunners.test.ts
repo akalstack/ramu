@@ -385,8 +385,12 @@ describe('OpenCode 2 helpers', () => {
     expect(openCodePermissions('full')).toEqual([
       { action: '*', resource: '*', effect: 'allow' },
       { action: 'bash', resource: '*', effect: 'ask' },
+      { action: 'subagent', resource: '*', effect: 'ask' },
     ])
     expect(openCodePermissions('auto')).toEqual([])
+    // Subagents off: no access level lets OpenCode start one.
+    for (const access of ['full', 'auto', 'edits'] as const)
+      expect(openCodePermissions(access, false)).toContainEqual({ action: 'subagent', resource: '*', effect: 'deny' })
   })
 
   it('splits provider/model and passes effort as the variant', () => {
@@ -895,4 +899,75 @@ setInterval(() => {}, 1000);
       rmSync(dir, { recursive: true, force: true })
     }
   }, 15_000)
+})
+
+describe('subagent control', () => {
+  it.each([
+    ['refuses one with the reason', 'Low on memory', { decision: 'reject', message: 'Low on memory' }],
+    ['lets one start', null, { decision: 'once' }],
+  ])('OpenCode: %s, in Full access', async (_name, reason, answer) => {
+    const { client, replies } = fakeOpenCode('subagent')
+    const events: AgentEvent[] = []
+    const runner = new OpenCodeSession(
+      scope,
+      { ...DEFAULT_AGENT_SETTINGS, provider: 'opencode', access: 'full' },
+      (event) => events.push(event),
+      false,
+      async () => client as never,
+    )
+    runner.setSubagents({ offered: true, single: false, admit: () => reason })
+    try {
+      await runner.start('Survey it', null)
+      await settle(events)
+      await vi.waitFor(() => expect(replies).toEqual([{ sessionID: 'session-1', requestID: 'p1', ...answer }]))
+    } finally {
+      await runner.stop()
+    }
+  })
+
+  it('OpenCode: denies them when off, and a resumed session gets the rule or loses it again', async () => {
+    const deny = { action: 'subagent', resource: '*', effect: 'deny' }
+    for (const offered of [false, true]) {
+      const { client, configurations } = fakeOpenCode('bash')
+      const events: AgentEvent[] = []
+      const runner = new OpenCodeSession(
+        scope,
+        { ...DEFAULT_AGENT_SETTINGS, provider: 'opencode', access: 'auto' },
+        (event) => events.push(event),
+        false,
+        async () => client as never,
+      )
+      runner.setSubagents({ offered, single: false, admit: () => null })
+      try {
+        await runner.start('Go on', 'session-1')
+        await settle(events)
+        const { input } = configurations.find((entry) => entry.method === 'update')!
+        expect(input.permissions).toEqual(offered ? [] : [deny])
+      } finally {
+        await runner.stop()
+      }
+    }
+  })
+
+  it.each([
+    [true, undefined],
+    [false, ['task']],
+  ])('Cursor: subagents offered %s', async (offered, disallowed) => {
+    for (const resume of [null, 'agent-resume']) {
+      const { sdk, calls } = fakeCursor([])
+      const events: AgentEvent[] = []
+      const runner = new CursorSession(
+        scope,
+        { ...DEFAULT_AGENT_SETTINGS, provider: 'cursor' },
+        (event) => events.push(event),
+        false,
+        sdk,
+      )
+      runner.setSubagents({ offered, single: false, admit: () => null })
+      await runner.start('hi', resume)
+      await settle(events)
+      expect((resume ? calls.resumeOptions : calls.create).disallowedTools).toEqual(disallowed)
+      await runner.stop()
+    }
+  })
 })

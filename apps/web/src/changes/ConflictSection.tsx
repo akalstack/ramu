@@ -10,6 +10,7 @@ import { useAgentSettings } from '../sidebar/scm/useAgentSettings'
 import type { GitActions } from '../sidebar/scm/useGitActions'
 import { useResolveWithAi } from '../sidebar/scm/useResolveWithAi'
 import { useHost } from '../workspace/HostProvider'
+import { useFoldChoice } from '../lib/folds'
 
 const ALL_TITLE: Record<ConflictChoice, string> = {
   current: 'Keep the current side in every conflicted file?',
@@ -35,7 +36,8 @@ export function ConflictSection({
 }) {
   const { invoke } = useHost()
   const [settings] = useAgentSettings(taskId)
-  const [open, setOpen] = useState(true)
+  const [choice, setOpen] = useFoldChoice('conflicts')
+  const open = choice ?? true
   const [acceptAll, setAcceptAll] = useState<ConflictChoice | null>(null)
   const conflicts = status?.entries.filter((entry) => entry.staged === 'unmerged') ?? []
   const { resolving, resolveWithAi } = useResolveWithAi({

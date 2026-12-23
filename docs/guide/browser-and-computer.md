@@ -15,7 +15,7 @@ On the desktop each opens as a workspace tab beside the thread: **Browser**, **C
 
 ## Browser
 
-There is no switch to let agents use the browser: the thread's access mode decides. **Agent browser** in **Settings → Browser** picks **Ramu integrated browser** (default) or **Provider browser setup**, the provider's own tools.
+There is no switch to let agents use the browser: the thread's access mode decides. **Agent browser** in **Settings → Browser** picks **Ramu’s browser** (default) or **Agent’s own browser**, the provider's own tools. The phone calls them **Ramu integrated browser** and **Provider browser setup**.
 
 - In Full access the agent opens tabs, reads pages, clicks, types and scrolls. Other modes, and helper threads, ask once per turn with an approval card.
 - The agent can resize a tab to a phone, tablet or desktop size, and switch it to light or dark mode, to check a layout.
@@ -23,7 +23,7 @@ There is no switch to let agents use the browser: the thread's access mode decid
 - **Limits:** 8 tabs per thread and 24 per host. When the host is low on memory, idle background tabs unload and reload when used.
 - **Profiles:** **Default** keeps sign-ins on this host. **Temporary** is cleared after each run. **Import…** copies sign-in cookies from Chrome, Edge, Brave, Vivaldi, Arc (macOS) or Firefox. On Windows only Firefox can be imported.
 - **Browser engine:** **Automatic** uses the desktop app's browser when Ramu is open on the host, and the host's Chromium otherwise. **Host Chromium** always uses the host's Chromium, so tabs and sign-ins match across the desktop, the phone and remote threads.
-- When the agent wants you to see a page, the chip reads **Browser: page ready for you**. When you must act, such as signing in, the agent asks you with a button that opens the tab, plus **Done** and **I can't** ([When an agent needs you to do something](working-with-agents.md#when-an-agent-needs-you-to-do-something)).
+- When the agent wants you to see a page, the **Browser** chip changes color and its row says **Ready for you to look**. When you must act, such as signing in, the agent asks you with a button that opens the tab, plus **Done** and **I can't** ([When an agent needs you to do something](working-with-agents.md#when-an-agent-needs-you-to-do-something)).
 - **Pick element** (the pointer button in the toolbar) shows the box model of whatever is under the pointer; click to pick it, or press Esc to cancel. The element joins the thread's message box as a chip such as `<button.primary> · Header.tsx`, and goes out with its markup, a stable selector, key computed styles, its size and position, a cropped picture, and its React or Vue component and source file when a development build exposes them. Picking from a tab the agent is using takes it over. Picking works in the desktop app's browser; the phone shows picked elements under sent messages.
 - An agent can ask you to pick an element. The tab's pane then shows what it asks for, with **Pick element** and **Not now**, and the element goes straight to the agent, which gets the tab back.
 - Right-click a tab for **Reopen closed tab**.
@@ -40,6 +40,8 @@ In the viewer, pinch to zoom the page, up to five times; this needs no control a
 
 ## Computer use
 
+Computer use works on macOS hosts only.
+
 There is no switch to let agents use the computer: the thread's access mode decides. In Full access the agent opens the main display or an app at once; other modes, and helper threads, ask with an approval card first. Paired devices need the host's **Computer use** permission to watch or control it (**Settings → Hosts and phones**).
 
 - The agent opens the computer with `computer_open`, optionally naming one app, and looks again later with `computer_observe`, which never takes control from you.
@@ -52,7 +54,7 @@ There is no switch to let agents use the computer: the thread's access mode deci
 
 **Settings → Computer** holds what the host itself needs:
 
-- **App control:** on macOS, **Install & set up** installs the Open Computer Use tool and asks for Accessibility and Screen Recording. While a permission is missing, **Settings → Tools** says so with **Set up**.
+- **App control:** on macOS, **Install & set up** installs the Open Computer Use tool and asks for Accessibility and Screen Recording. While a permission is missing, **Settings → What Ramu can do** says so with **Set up**.
 - **Auto-update Open Computer Use** (on by default): Ramu looks for a new release a few times a day, as it does for provider CLIs, and shows the version you have and the next one. **Update to …** takes it at once.
   - Before a release is used, Ramu installs it beside the current one and checks its npm package, its signature and notarization, and that it comes from the same developer. It then starts it, checks the tools Ramu needs, and reads the list of apps once.
   - It takes over only while the Mac is unlocked and nobody is using computer use. macOS keeps the permissions you gave.
@@ -67,7 +69,7 @@ There is no switch to let agents use the computer: the thread's access mode deci
 
 ## Test devices
 
-**Settings → Test devices** (off by default) lets agents check an app on an iOS Simulator or Android emulator on the host. Each thread gets a fresh device of its own and keeps it across turns, until the thread stops, is archived or deleted, you press **Stop**, or nobody uses it for 30 minutes. The device is then deleted. Your own simulators and emulators are never used.
+**Settings → Test devices** (off by default) lets agents check an app on an iOS Simulator or Android emulator on a macOS host, or an Android emulator on a Linux one. Each thread gets a fresh device of its own and keeps it across turns, until the thread stops, is archived or deleted, you press **Stop**, or nobody uses it for 30 minutes. The device is then deleted. Your own simulators and emulators are never used.
 
 **Setup:** **Set up test devices** installs [Simlock](https://github.com/callstackincubator/simlock) and [agent-device](https://www.npmjs.com/package/agent-device) in `~/.ramu/tools`, with nothing system-wide. You install Xcode and the Android SDK yourself. The page lists each platform as **Ready** or names what is missing with its fix; steps that need an administrator come as **Copy command** (Ramu never runs `sudo`).
 

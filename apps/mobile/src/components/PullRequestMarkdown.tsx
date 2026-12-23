@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import type { ProseDensity } from '@ramu/shared/prose'
 import { Pressable, View } from 'react-native'
 import { forgeSegments, type ForgeSegment } from '../runtime/forgeMarkdown'
@@ -9,12 +9,21 @@ import { useStore } from '../runtime/store'
 import { Markdown } from './Markdown'
 import { Disclosure } from './Motion'
 import { T, tap } from './ui'
+import { useKeptState } from '../runtime/keptState'
 
 /** A <details> fold: closed unless the author opened it, as GitHub shows it, with its body read the same way. */
-function Fold({ segment, density }: { segment: Extract<ForgeSegment, { kind: 'details' }>; density: ProseDensity }) {
+function Fold({
+  name,
+  segment,
+  density,
+}: {
+  name: string
+  segment: Extract<ForgeSegment, { kind: 'details' }>
+  density: ProseDensity
+}) {
   const say = useSay()
   const { c } = useTheme()
-  const [open, setOpen] = useState(segment.open)
+  const [open, setOpen] = useKeptState(`details:${name}`, segment.open)
   return (
     <View style={{ borderRadius: radius.s, backgroundColor: c.fill, paddingHorizontal: space.m }}>
       <Pressable
@@ -34,7 +43,7 @@ function Fold({ segment, density }: { segment: Extract<ForgeSegment, { kind: 'de
       </Pressable>
       {open ? (
         <View style={{ paddingBottom: space.s }}>
-          <PullRequestMarkdown text={segment.body} density={density} />
+          <PullRequestMarkdown name={name} text={segment.body} density={density} />
         </View>
       ) : null}
     </View>
@@ -46,22 +55,32 @@ function Fold({ segment, density }: { segment: Extract<ForgeSegment, { kind: 'de
  * the same Markdown, hidden comments left out, <details> folded, and suggestions shown as the lines they add.
  */
 export function PullRequestMarkdown({
+  name,
   text,
   density = 'compact',
 }: {
+  /** Names what the text belongs to, so its folds stay as the person left them. */
+  name: string
   text: string
   /** A comment reads as a card; a description, which is the page's main text, as a reply. */
   density?: ProseDensity
 }) {
   const { language } = useStore()
   const segments = useMemo(() => forgeSegments(text, (key) => translate(language, key)), [text, language])
+  // A fold goes by its title, and by which of those with the same title it is.
+  const titles = new Map<string, number>()
+  const foldName = (summary: string) => {
+    const nth = titles.get(summary) ?? 0
+    titles.set(summary, nth + 1)
+    return `${name}/${summary}:${nth}`
+  }
   return (
     <View style={{ gap: space.s }}>
       {segments.map((segment, index) =>
         segment.kind === 'markdown' ? (
           <Markdown key={index} text={segment.text} density={density} />
         ) : (
-          <Fold key={index} segment={segment} density={density} />
+          <Fold key={index} name={foldName(segment.summary)} segment={segment} density={density} />
         ),
       )}
     </View>

@@ -8,6 +8,7 @@ export function SectionHead({
   icon: Icon,
   count,
   open,
+  current,
   onToggle,
   controls,
   children,
@@ -16,6 +17,8 @@ export function SectionHead({
   icon?: LucideIcon
   count?: number
   open: boolean
+  /** Closed with the item on screen inside, which the heading says. */
+  current?: boolean
   onToggle: () => void
   controls: string
   children?: React.ReactNode
@@ -23,8 +26,9 @@ export function SectionHead({
   return (
     <div className="section-head group/head flex min-h-8 items-center justify-between gap-2 px-2 pb-1 pt-3 first:pt-1 text-caption font-medium text-(--text-3)">
       <SidebarDisclosureButton
-        className="-ml-1 h-6 w-auto min-w-0 shrink overflow-hidden gap-1.5 px-1 py-0 text-[length:var(--font-caption)]"
+        className="-ml-1 h-6 w-auto min-w-0 shrink overflow-hidden gap-1.5 px-1 py-0 text-[length:var(--font-caption)] aria-[current=true]:bg-(--row-selected) aria-[current=true]:text-foreground"
         aria-expanded={open}
+        aria-current={current || undefined}
         aria-controls={controls}
         onClick={onToggle}
       >

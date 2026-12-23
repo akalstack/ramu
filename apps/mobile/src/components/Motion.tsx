@@ -1,5 +1,5 @@
 import { CHAT_MOTION, SENT_MOTION, TOOL_MOTION } from '@ramu/shared/chat/presentation'
-import { MOTION, PULSE } from '@ramu/shared/tokens'
+import { MOTION, PULSE, WORKING_PULSE } from '@ramu/shared/tokens'
 import {
   createContext,
   useContext,
@@ -39,6 +39,7 @@ import { EXIT_MS, motionMs, pulseLevel } from '../runtime/motionPhysics'
 import { ChevronDown, ChevronRight } from '../icons'
 import { useScreenCovered } from './screenCovered'
 import { T } from './ui'
+import { useRowResize } from './useRowResize'
 
 // The system "Reduce Motion" setting, read once at start and kept current. The startup screen waits for the first
 // read, so a screen that decides on mount (an entrance, the mark drawing itself) already sees the real value.
@@ -67,36 +68,49 @@ export function useReducedMotion() {
   return reduced
 }
 
-/** The shared pulse's clock, in passes: its fraction is the phase. One for everything on screen that breathes. */
-const pulseClock = makeMutable(0)
-/** An hour of passes in one ramp: a repeat for each pass would lose part of a frame every time and drift off the clock. */
+/** An hour or so of passes in one ramp: a repeat for each pass would lose part of a frame every time and drift off the clock. */
 const PULSE_PASSES = 1800
-let pulsing = 0
-
-/** Runs the clock for one more user, from the wall clock's phase, until the returned function lets go. */
-function holdPulse() {
-  if (pulsing++ === 0) {
-    const from = pulsePhase(Date.now())
-    pulseClock.value = from
-    const ramp = { duration: PULSE_PASSES * PULSE.periodMs, easing: ReEasing.linear }
-    pulseClock.value = withRepeat(withTiming(from + PULSE_PASSES, ramp), -1)
-  }
-  return () => {
-    if (--pulsing === 0) cancelAnimation(pulseClock)
-  }
-}
 
 /**
- * The shared pulse on the UI thread, started at the wall clock's phase by its first user and stopped with its last, so
- * marks and labels that appeared at different moments move together. Draw nothing moving while `moving` is false
- * (Reduce Motion, a covered screen, or `active` off): the clock may still run for the screen on top.
+ * A clock on the UI thread for everything on screen that breathes at `periodMs`, counting passes: its fraction is the
+ * phase. Its first user starts it at the wall clock's phase and its last one stops it.
  */
-export function usePulse(active = true) {
+function sharedPulse(periodMs: number) {
+  const clock = makeMutable(0)
+  let pulsing = 0
+  /** Runs the clock for one more user until the returned function lets go. */
+  const hold = () => {
+    if (pulsing++ === 0) {
+      const from = pulsePhase(Date.now(), periodMs)
+      clock.value = from
+      const ramp = { duration: PULSE_PASSES * periodMs, easing: ReEasing.linear }
+      clock.value = withRepeat(withTiming(from + PULSE_PASSES, ramp), -1)
+    }
+    return () => {
+      if (--pulsing === 0) cancelAnimation(clock)
+    }
+  }
+  return { clock, hold }
+}
+
+/** The marks' pulse, and the slower one of working words. */
+const markPulse = sharedPulse(PULSE.periodMs)
+const wordPulse = sharedPulse(WORKING_PULSE.periodMs)
+
+function useHeldPulse({ clock, hold }: ReturnType<typeof sharedPulse>, active: boolean) {
   const reduced = useReducedMotion()
   const covered = useScreenCovered()
   const moving = active && !reduced && !covered
-  useEffect(() => (moving ? holdPulse() : undefined), [moving])
-  return { clock: pulseClock, moving, reduced }
+  useEffect(() => (moving ? hold() : undefined), [moving, hold])
+  return { clock, moving, reduced }
+}
+
+/**
+ * The marks' shared pulse, so marks that appeared at different moments move together. Draw nothing moving while `moving`
+ * is false (Reduce Motion, a covered screen, or `active` off): the clock may still run for the screen on top.
+ */
+export function usePulse(active = true) {
+  return useHeldPulse(markPulse, active)
 }
 
 /**
@@ -114,11 +128,14 @@ export function Shimmer({
   size?: number
   style?: StyleProp<TextStyle>
 }) {
-  const { clock, moving, reduced } = usePulse()
+  const { clock, moving, reduced } = useHeldPulse(wordPulse, true)
   // `moving` is named as a dependency: a label mounted under another screen must light up once it is uncovered.
-  const lit = useAnimatedStyle(() => ({ opacity: moving ? pulseLevel(clock.value) : 0 }), [moving])
+  const lit = useAnimatedStyle(() => ({ opacity: moving ? WORKING_PULSE.peak * pulseLevel(clock.value) : 0 }), [moving])
   // The muted text fades out as the copy fades in: both at full opacity, their edges add up and the label looks bold.
-  const base = useAnimatedStyle(() => ({ opacity: moving ? 1 - pulseLevel(clock.value) : 1 }), [moving])
+  const base = useAnimatedStyle(
+    () => ({ opacity: moving ? 1 - WORKING_PULSE.peak * pulseLevel(clock.value) : 1 }),
+    [moving],
+  )
   const textStyle = [{ fontVariant: ['tabular-nums' as const] }, style]
   return (
     <View style={{ minWidth: 0 }}>
@@ -153,12 +170,15 @@ export function ActivityText({
   children,
   size = font.control,
   code,
+  immediate = false,
 }: {
   active: boolean
   children: string
   size?: number
   /** The part of the words the machine was given (a command, a path), set in the code face at inline code's size. */
   code?: string
+  /** Shimmer at once: for a line that takes over from one already at work, which the delay would interrupt. */
+  immediate?: boolean
 }) {
   const reduced = useReducedMotion()
   const { textSize } = useTheme()
@@ -175,7 +195,7 @@ export function ActivityText({
   ) : (
     children
   )
-  const [settled, setSettled] = useState(false)
+  const [settled, setSettled] = useState(immediate && active)
   useEffect(() => {
     if (!active) return
     const timer = setTimeout(() => setSettled(true), TOOL_MOTION.shimmerDelayMs)
@@ -312,6 +332,7 @@ export function Collapse({ open, children }: { open: boolean; children: ReactNod
   // A layout effect, because the panel's size can arrive before the effect below has run.
   const opening = useRef(false)
   const shown = useRef(open)
+  useRowResize(open)
   useLayoutEffect(() => {
     opening.current = open && !shown.current
     shown.current = open

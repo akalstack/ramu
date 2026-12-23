@@ -86,7 +86,7 @@ const SECTION_COMMANDS: Partial<Record<Section, { id: string; title: string }>> 
   pulls: { id: 'view.pulls', title: 'Show pull requests' },
   issues: { id: 'view.issues', title: 'Show issues' },
   routines: { id: 'view.routines', title: 'Show routines' },
-  artifacts: { id: 'view.artifacts', title: 'Show Docs' },
+  artifacts: { id: 'view.artifacts', title: 'Show Artifacts' },
   customize: { id: 'view.customize', title: 'Show Customize' },
   usage: { id: 'view.usage', title: 'Show usage' },
 }
@@ -724,7 +724,7 @@ const SYMBOL_KEYS: Record<string, string> = Object.fromEntries(
 )
 
 /** Matches a keydown against "mod+shift+p"-style bindings. */
-function matches(
+export function matchesKeys(
   e: Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>,
   keys: string,
 ): boolean {
@@ -763,16 +763,17 @@ export function useKeybindings(commands: Command[], enabled: boolean) {
   useEffect(() => {
     if (!enabled) return
     const onKey = (e: KeyboardEvent) => {
-      // Toasts are (alert)dialogs too, but a visible notification must not switch shortcuts off. Neither must a closed
-      // list, which stays in the page, hidden, once its control has been used.
+      // Toasts are (alert)dialogs too, but a visible notification must not switch shortcuts off; nor does a dialog
+      // that is closed and only fading (lib/dialogMotion.ts), whose lists are still on the page, nor a closed list,
+      // which stays in the page, hidden, once its control has been used.
       if (
         document.querySelector(
-          ':is([role="dialog"], [role="alertdialog"]):not([data-slot="toast"]), [role="menu"], [role="listbox"]:not([hidden] *), .menu',
+          ':is([role="dialog"], [role="alertdialog"]):not([data-slot="toast"]), :is([role="menu"], [role="listbox"], .menu):not([data-leaving-dialog] *, [hidden] *)',
         )
       )
         return
       for (const c of ref.current) {
-        if (c.keys && matches(e, c.keys) && (!c.when || c.when())) {
+        if (c.keys && matchesKeys(e, c.keys) && (!c.when || c.when())) {
           if (c.yieldsToFocus && focusKeepsKey(e.target, isMac)) return
           e.preventDefault()
           e.stopPropagation()

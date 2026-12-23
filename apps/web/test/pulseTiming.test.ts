@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
-import { PULSE } from '@ramu/shared/tokens'
+import { PULSE, WORKING_PULSE } from '@ramu/shared/tokens'
 
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8')
 
@@ -25,4 +25,12 @@ it('Reduce Motion, the system’s and the app’s, leaves a running mark without
   expect(css).toMatch(
     /prefers-reduced-motion: reduce\) \{\s*\.status-glyph\[data-status='running'\] \{\s*animation: none/,
   )
+})
+
+it('working words rise to the shared peak, and their two copies always add up to one', () => {
+  const styles = read('../src/styles.css')
+  const halfway = (name: string) =>
+    Number(new RegExp(`@keyframes ${name} \\{\\s*50% \\{\\s*opacity: ([\\d.]+)`).exec(styles)?.[1])
+  expect(halfway('working-glow')).toBe(WORKING_PULSE.peak)
+  expect(halfway('working-fade')).toBeCloseTo(1 - WORKING_PULSE.peak, 6)
 })

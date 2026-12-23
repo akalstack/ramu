@@ -172,6 +172,13 @@ export type TranscriptItem = (
       threads: import('@ramu/shared/types').StartedThread[]
       request?: import('@ramu/shared/types').ReportRequest
     }
+  /** Small event rows of one family back to back, drawn as one row named by the first (`eventRows.ts`). */
+  | {
+      kind: 'events'
+      id: string
+      family: import('@ramu/shared/chat/eventRuns').EventFamily
+      items: TranscriptItem[]
+    }
   /** Pull request writes the agent asked for in one turn; the card is read from the host by id. */
   | { kind: 'pull-request-writes'; id: string; cardId: string }
   /** A request a thread split across projects; the card is read from the host by id. */

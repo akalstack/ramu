@@ -224,6 +224,8 @@ export interface AppPreferences extends WorkspaceDefaults {
    * null is a quarter of this host's cores.
    */
   heavyCommandsAtOnce: number | null
+  /** Whether agents may start subagents and helpers: the provider decides, only when the person asks, or never. */
+  subagents: import('../subagents').SubagentMode
   /**
    * How many seconds a finished thread's report waits for the others before the thread that started them is woken
    * once with all of them; 0 wakes it for each. A thread that needs the person never waits.
@@ -318,6 +320,7 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   keepAwake: false,
   agentsAtOnce: null,
   heavyCommandsAtOnce: null,
+  subagents: 'auto',
   reportsTogetherSeconds: DEFAULT_REPORTS_TOGETHER_SECONDS,
   testDevices: DEFAULT_TEST_DEVICE_PREFERENCES,
   fallback: DEFAULT_FALLBACK_PREFERENCES,

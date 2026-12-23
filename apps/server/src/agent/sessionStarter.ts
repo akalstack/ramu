@@ -262,7 +262,7 @@ export class SessionStarter {
       await this.host.finalizing.get(id)
     }
     await this.host.continueFreshIfDue(id)
-    await this.host.refreshProviderTools(id)
+    await this.host.refreshProviderTools(id, text, from)
     s = this.host.get(id)
     // A person continuing a thread Ramu restored after a restart gets the same report as an automatic resume.
     if (recordUser && s.state === 'restored' && !s.parentId) {

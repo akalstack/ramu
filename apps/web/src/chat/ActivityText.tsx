@@ -10,12 +10,15 @@ export function ActivityText({
   active,
   children,
   className = '',
+  immediate = false,
 }: {
   active: boolean
   children: ReactNode
   className?: string
+  /** Pulse at once: for a line that takes over from one already at work, which the delay would interrupt. */
+  immediate?: boolean
 }) {
-  const [settled, setSettled] = useState(false)
+  const [settled, setSettled] = useState(immediate && active)
   useEffect(() => {
     if (!active) return
     const timer = setTimeout(() => setSettled(true), TOOL_MOTION.shimmerDelayMs)
