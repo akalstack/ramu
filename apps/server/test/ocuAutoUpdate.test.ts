@@ -2,18 +2,12 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { OCU_VERSION, activeOcu, ocuExecutable, setActiveOcu } from '../src/computer/ocu'
-import {
-  OcuUpdates,
-  parseReleases,
-  pickRelease,
-  toolProblem,
-  verifyRelease,
-  type OcuReleases,
-  type OcuTool,
-} from '../src/computer/ocuUpdates'
+import { OCU_VERSION, activeOcu, ocuExecutable, setActiveOcu, supportedOcu } from '../src/computer/ocu'
+import { parseReleases, pickRelease as pick, type ToolReleases } from '../src/background/toolUpdates'
+import { OcuUpdates, toolProblem, verifyRelease, type OcuTool } from '../src/computer/ocuUpdates'
 
 const NEXT = '1.1.8'
+const pickRelease = (found: ToolReleases) => pick(found, supportedOcu, OCU_VERSION)
 let root: string
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'ramu-ocu-auto-'))
@@ -38,14 +32,14 @@ function managed(version: string, integrity = `sha512-${version}`) {
   chmodSync(join(modules, '.bin/ocu'), 0o755)
 }
 const has = (version: string) => existsSync(join(root, `ocu-${version}`))
-const releases = (latest: string, ...others: string[]): OcuReleases => ({
+const releases = (latest: string, ...others: string[]): ToolReleases => ({
   latest,
   integrity: Object.fromEntries([OCU_VERSION, ...others, latest].map((v) => [v, `sha512-${v}`])),
 })
 
 function setup(
   options: {
-    found?: OcuReleases
+    found?: ToolReleases
     automatic?: boolean
     waits?: boolean
     busy?: () => string | null
@@ -97,6 +91,7 @@ describe('the release to use', () => {
           'dist-tags': { latest: '1.1.9' },
           versions: { '1.1.9': { dist }, '1.2.0-beta.1': { dist }, '1.1.8': { dist, deprecated: 'broken' } },
         }),
+        'Open Computer Use',
       ),
     ).toEqual({ latest: '1.1.9', integrity: { '1.1.9': 'sha512-x' } })
   })

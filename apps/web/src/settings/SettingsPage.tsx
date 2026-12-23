@@ -384,6 +384,7 @@ export function SettingsPage({
                       lead={<entry.Icon size={15} />}
                       title={t(entry.label)}
                       selected={entry.id === section}
+                      choice={{ group: 'settings', key: entry.id }}
                       className={cn(
                         'settings-nav-button',
                         entry.id === section

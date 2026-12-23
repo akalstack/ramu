@@ -720,6 +720,7 @@ export function PullRequestView({
           {/* Pinned while scrolling, so either tab is one click away from anywhere in a long pull request. */}
           <div className="sticky top-0 z-20 flex flex-wrap items-center gap-2 border-b border-(--line) bg-surface pb-2.5">
             <PageTabsList
+              value={tab}
               tabs={[
                 {
                   value: 'overview',

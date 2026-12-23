@@ -264,6 +264,8 @@ export function Composer({
   const toggleRef = useRef(toggleDictation)
   toggleRef.current = toggleDictation
   const micVisible = mic.kind !== 'hidden' && !viewOnly
+  // Nothing known yet (first run, or a language never asked about): its place is held so nothing moves.
+  const micPending = voiceSettings.enabled && !voiceCapability && !viewOnly
   // The "Dictate message" command (and its shortcut) reaches the composer the person is working in.
   useEffect(() => {
     const onCommand = () => {
@@ -1073,8 +1075,9 @@ export function Composer({
           ) : (
             <span className="grow flex-1 min-w-0 text-left" />
           )}
-          {micVisible && (
+          {(micVisible || micPending) && (
             <MicButton
+              placeholder={micPending}
               active={dictating}
               disabled={
                 mic.kind === 'blocked' && mic.reason === 'language-unsupported' ? true : dictating && !recording

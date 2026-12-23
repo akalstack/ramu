@@ -107,7 +107,7 @@ function TextFileView({
       endColumn: target.endColumn,
     })
     editor.revealLineInCenter(target.line)
-    if (host.current?.offsetParent !== null) editor.focus()
+    if (host.current?.checkVisibility()) editor.focus()
   }
   useEffect(() => {
     revealMatch()

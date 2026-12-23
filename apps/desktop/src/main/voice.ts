@@ -109,23 +109,20 @@ export class DesktopVoice {
 
   async capability(language: string): Promise<VoiceCapability> {
     if (this.platform !== 'darwin') return UNSUPPORTED_VOICE
-    try {
-      const reply = JSON.parse(await this.run(['capability', language || SYSTEM_LANGUAGE])) as Partial<VoiceCapability>
-      const microphone = this.options.microphone.status()
-      let readiness = reply.readiness ?? 'unsupported'
-      // The recognizer is ready only if the microphone is too; permission is asked when the person starts recording.
-      if (readiness === 'ready' || readiness === 'permission-needed') {
-        if (microphone === 'denied' || microphone === 'restricted') readiness = 'permission-denied'
-        else if (microphone === 'not-determined') readiness = 'permission-needed'
-      }
-      return {
-        readiness,
-        languages: Array.isArray(reply.languages) ? reply.languages.filter((tag) => typeof tag === 'string') : [],
-        resolvedLanguage: reply.resolvedLanguage,
-        onDevice: true,
-      }
-    } catch {
-      return UNSUPPORTED_VOICE
+    // A helper that fails or answers nonsense rejects: it says nothing about what this computer supports.
+    const reply = JSON.parse(await this.run(['capability', language || SYSTEM_LANGUAGE])) as Partial<VoiceCapability>
+    const microphone = this.options.microphone.status()
+    let readiness = reply.readiness ?? 'unsupported'
+    // The recognizer is ready only if the microphone is too; permission is asked when the person starts recording.
+    if (readiness === 'ready' || readiness === 'permission-needed') {
+      if (microphone === 'denied' || microphone === 'restricted') readiness = 'permission-denied'
+      else if (microphone === 'not-determined') readiness = 'permission-needed'
+    }
+    return {
+      readiness,
+      languages: Array.isArray(reply.languages) ? reply.languages.filter((tag) => typeof tag === 'string') : [],
+      resolvedLanguage: reply.resolvedLanguage,
+      onDevice: true,
     }
   }
 
@@ -144,7 +141,7 @@ export class DesktopVoice {
     try {
       if (status !== 'granted' && !(await this.options.microphone.ask()))
         throw new Error(voiceErrorMessage('permission'))
-      const capability = await this.capability(language)
+      const capability = await this.capability(language).catch(() => UNSUPPORTED_VOICE)
       if (capability.readiness === 'permission-needed') {
         const answer = JSON.parse(await this.run(['authorize'])) as { status?: string }
         if (answer.status !== 'authorized') throw new Error(voiceErrorMessage('permission'))

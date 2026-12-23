@@ -617,7 +617,7 @@ export function PullRequestsPage() {
     const onKey = (event: KeyboardEvent) => {
       const node = root.current
       if (event.metaKey || event.ctrlKey || event.altKey) return
-      if (!node?.isConnected || !node.getClientRects().length || typing(event.target)) return
+      if (!node?.isConnected || !node.checkVisibility() || typing(event.target)) return
       if (event.key === '/') {
         event.preventDefault()
         searchRef.current?.querySelector('input')?.focus()

@@ -18,6 +18,7 @@ import {
 } from '@ramu/shared/settingsMenu'
 import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
 import { PROVIDER_SWITCH_LABELS, TASK_SIZE_LABELS } from '@ramu/shared/startedThreads'
+import { SUBAGENT_CHOICES } from '@ramu/shared/subagents'
 import { REPORTS_TOGETHER_CHOICES } from '@ramu/shared/reportGathering'
 import type { AgentProvider, ProviderSwitch, TaskSize } from '@ramu/shared/types'
 import {
@@ -964,6 +965,14 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
         },
         {
           kind: 'choice',
+          path: 'subagents',
+          title: 'Subagents',
+          help: 'Whether agents may split work with subagents. Automatic lets the provider decide, one at a time while memory or your plan runs low. Changes reach a working thread with its next message.',
+          words: 'subagent sub-agent helper delegate parallel spawn agents off only when I ask',
+          options: [...SUBAGENT_CHOICES],
+        },
+        {
+          kind: 'choice',
           path: 'reportsTogetherSeconds',
           title: 'Gather thread reports',
           help: 'Reports from finished threads wait this long for each other, so the thread that started them is woken once with all of them. A thread that needs you reports at once.',
@@ -1033,6 +1042,7 @@ const FROM_CATALOG = new Set([
   'fallback.switchAt',
   'agentsAtOnce',
   'heavyCommandsAtOnce',
+  'subagents',
   'reportsTogetherSeconds',
   'memory.staleAfterDays',
   'intelligence.learning',

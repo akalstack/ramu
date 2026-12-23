@@ -47,7 +47,7 @@ function PanelPickerRow({ picker }: { picker: ReturnType<typeof useChatPanelTarg
 /** The column beside a file or a change: the chat's picker (if any), a filter, the changed files and all files. */
 function WorkspaceTools({ tool, shown }: { tool: 'explorer' | 'scm'; shown: ViewDescriptor | null }) {
   useLanguage()
-  const { taskId, picker, targetTaskId, readOnly, terminalTitle } = usePanelTreeTarget()
+  const { ws, taskId, picker, targetTaskId, readOnly, terminalTitle } = usePanelTreeTarget()
   return (
     <aside
       className="workspace-tools [&_.sidebar-body]:flex-1 [&_.sidebar-body]:min-h-0 [&_.explorer-title]:m-[0_0_4px] [&_.explorer-title]:min-h-7 flex flex-col h-full min-w-0 min-h-0 overflow-hidden"
@@ -57,7 +57,7 @@ function WorkspaceTools({ tool, shown }: { tool: 'explorer' | 'scm'; shown: View
       <CachedTool active>
         {taskId && targetTaskId && (
           <CheckoutTree
-            key={targetTaskId}
+            key={ws.workspaceOf(targetTaskId)}
             taskId={targetTaskId}
             viewTaskId={taskId}
             readOnly={readOnly}
@@ -90,7 +90,7 @@ export function ExplorerTab() {
       <CachedTool active={!searching}>
         {taskId && targetTaskId && (
           <CheckoutTree
-            key={targetTaskId}
+            key={ws.workspaceOf(targetTaskId)}
             taskId={targetTaskId}
             viewTaskId={taskId}
             readOnly={readOnly}

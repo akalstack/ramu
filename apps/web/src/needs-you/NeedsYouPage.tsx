@@ -93,7 +93,7 @@ function Waiting({ triage, pending, notices }: { triage: Triage; pending: boolea
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       const node = root.current
-      if (!node || !node.isConnected || !node.getClientRects().length) return
+      if (!node || !node.isConnected || !node.checkVisibility()) return
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
       const target = event.target instanceof Element ? event.target : null
       if (

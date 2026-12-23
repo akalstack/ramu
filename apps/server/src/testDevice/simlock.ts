@@ -2,18 +2,26 @@
 // Ramu's tools folder, run with Ramu's own Node, and configured for what Ramu relies on. Agents never see either.
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { chmod, mkdir, rm, writeFile } from 'node:fs/promises'
+import { chmodSync, existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { chmod, copyFile, mkdir, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { newerVersion } from '@ramu/shared/version'
+import { BadRelease } from '../background/toolUpdates'
 import { defaultUserData } from '../config'
 import { ocuToolsDir } from '../computer/ocu'
 import { ensureToolsOnPath, findExecutable } from '../providers/providerBinaries'
 
-/** The releases Ramu installs and was checked against; the pin moves only after the plan's checks pass again. */
-export const SIMLOCK_VERSION = '0.9.0'
-/** Simlock 0.9.0 speaks agent-device's RPC protocol 3, which 0.21.40 began; they move together. */
-export const AGENT_DEVICE_VERSION = '0.21.41'
+/** A Simlock release and the agent-device it was built with. They speak one RPC protocol, so they only move together. */
+export interface SimlockPair {
+  simlock: string
+  agentDevice: string
+}
+
+/** The pair a new setup starts from. Newer ones are found and checked on the host (simlockUpdate.ts). */
+export const TESTED_PAIR: SimlockPair = { simlock: '0.12.0', agentDevice: '0.22.4' }
+/** The oldest release this Ramu works with, so an installation keeps working until its update is checked. */
+export const OLDEST_SIMLOCK = '0.9.0'
 
 /** Simlock's own cap on devices running at once, put back when the person leaves it to the host's memory. */
 export const SIMLOCK_DEFAULT_MAX_RUNNING = 7
@@ -39,14 +47,86 @@ export const SIMLOCK_CONFIG: Record<string, string> = {
   'capabilities.agent-device.enabled': 'true',
 }
 
-export const simlockToolDir = () => join(ocuToolsDir(), `simlock-${SIMLOCK_VERSION}`)
+const releaseDir = (version: string) => join(ocuToolsDir(), `simlock-${version}`)
+/** Which installed pair is in use. Beside the tools, since every Ramu on this computer shares them and the daemon. */
+const choiceFile = () => join(ocuToolsDir(), 'simlock.json')
+
+/** The pair in use and the one kept to go back to, by their Simlock versions. */
+export interface SimlockChoice {
+  active: string
+  previous?: string
+}
+
+export function simlockChoice(): SimlockChoice | null {
+  try {
+    const value = JSON.parse(readFileSync(choiceFile(), 'utf8')) as Partial<SimlockChoice>
+    if (typeof value.active !== 'string' || !RELEASE.test(value.active)) return null
+    return {
+      active: value.active,
+      ...(typeof value.previous === 'string' && RELEASE.test(value.previous) ? { previous: value.previous } : {}),
+    }
+  } catch {
+    return null
+  }
+}
+
+export function chooseSimlock(choice: SimlockChoice): void {
+  // Renamed into place, so another Ramu never reads half of it.
+  const next = `${choiceFile()}.${process.pid}`
+  writeFileSync(next, `${JSON.stringify(choice)}\n`)
+  renameSync(next, choiceFile())
+}
+
+const RELEASE = /^\d+\.\d+\.\d+$/
+const complete = (dir: string) =>
+  existsSync(join(dir, 'node_modules/simlock/dist/cli/main.js')) &&
+  existsSync(join(dir, 'node_modules/.bin/agent-device'))
+
+/** Installed releases, newest first. */
+export function simlockReleases(): string[] {
+  try {
+    return readdirSync(ocuToolsDir())
+      .filter((name) => name.startsWith('simlock-') && RELEASE.test(name.slice('simlock-'.length)))
+      .map((name) => name.slice('simlock-'.length))
+      .filter((version) => complete(releaseDir(version)))
+      .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
+  } catch {
+    return []
+  }
+}
+
+/** The release in use: the chosen one, otherwise what an earlier Ramu set up and this one still works with. */
+export function activeSimlock(): string | null {
+  const usable = (version: string) => !newerVersion(OLDEST_SIMLOCK, version) && complete(releaseDir(version))
+  const chosen = simlockChoice()?.active
+  if (chosen && usable(chosen)) return chosen
+  return [TESTED_PAIR.simlock, OLDEST_SIMLOCK].find(usable) ?? null
+}
+
+export const simlockToolDir = (version = activeSimlock() ?? TESTED_PAIR.simlock) => releaseDir(version)
+
+/** The pair installed as `version`, read from its own packages. */
+export function installedPair(version: string): SimlockPair | null {
+  const of = (name: string) => {
+    const value = JSON.parse(readFileSync(join(releaseDir(version), 'node_modules', name, 'package.json'), 'utf8')) as {
+      version?: unknown
+    }
+    if (typeof value.version !== 'string') throw new Error(`${name} has no version.`)
+    return value.version
+  }
+  try {
+    return { simlock: of('simlock'), agentDevice: of('agent-device') }
+  } catch {
+    return null
+  }
+}
 /** Kept short: the daemon's socket path must fit macOS's 103-byte limit. */
 export const simlockHome = () => process.env.RAMU_SIMLOCK_HOME ?? join(homedir(), '.ramu/simlock')
 /** agent-device's own state, apart from any copy the person runs themselves in ~/.agent-device. */
-export const agentDeviceHome = () => join(simlockHome(), 'agent-device')
-const shimDir = () => join(simlockToolDir(), 'bin')
-const cliMain = () => join(simlockToolDir(), 'node_modules/simlock/dist/cli/main.js')
-export const agentDeviceExecutable = () => join(simlockToolDir(), 'node_modules/.bin/agent-device')
+export const agentDeviceHome = (home = simlockHome()) => join(home, 'agent-device')
+const shimDir = (dir: string) => join(dir, 'bin')
+const cliMain = (dir: string) => join(dir, 'node_modules/simlock/dist/cli/main.js')
+export const agentDeviceExecutable = (dir = simlockToolDir()) => join(dir, 'node_modules/.bin/agent-device')
 
 /** Android's SDK tools need Java; Android Studio carries one when the person has none installed. */
 function javaHome(): string | undefined {
@@ -68,8 +148,8 @@ const shimText = () => `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec "${process.execPa
  * Points the `node` shim at the Ramu running now. The executable it was installed with moves: a development checkout
  * is deleted, an update replaces the service's copy of the app, and a shim left on the old path breaks test devices.
  */
-export function refreshSimlockShim(): void {
-  const shim = join(shimDir(), 'node')
+function refreshSimlockShim(dir: string): void {
+  const shim = join(shimDir(dir), 'node')
   if (!existsSync(shim)) return
   try {
     if (readFileSync(shim, 'utf8') === shimText()) return
@@ -81,42 +161,34 @@ export function refreshSimlockShim(): void {
 }
 
 /** The environment Simlock and agent-device run in: Ramu's Node first on PATH, and their homes under Ramu's folder. */
-export function simlockEnvironment(): NodeJS.ProcessEnv {
-  refreshSimlockShim()
+export function simlockEnvironment(dir = simlockToolDir(), home = simlockHome()): NodeJS.ProcessEnv {
+  refreshSimlockShim(dir)
   const java = javaHome()
   return {
     ...process.env,
-    PATH: `${shimDir()}:${process.env.PATH ?? '/usr/bin:/bin'}`,
-    SIMLOCK_HOME: simlockHome(),
-    AGENT_DEVICE_HOME: agentDeviceHome(),
+    PATH: `${shimDir(dir)}:${process.env.PATH ?? '/usr/bin:/bin'}`,
+    SIMLOCK_HOME: home,
+    AGENT_DEVICE_HOME: agentDeviceHome(home),
     ...(java ? { JAVA_HOME: java } : {}),
   }
 }
 
-export const simlockInstalled = () => existsSync(cliMain()) && existsSync(agentDeviceExecutable())
+export const simlockInstalled = () => activeSimlock() !== null
 
-/** The newest earlier release installed here, which **Set up** moves on from. */
-export function earlierSimlock(): string | null {
-  try {
-    return (
-      readdirSync(ocuToolsDir())
-        .filter((name) => /^simlock-\d+\.\d+\.\d+$/.test(name) && name !== `simlock-${SIMLOCK_VERSION}`)
-        .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))
-        .map((name) => join(ocuToolsDir(), name))
-        .find((dir) => existsSync(join(dir, 'node_modules/simlock/dist/cli/main.js'))) ?? null
-    )
-  } catch {
-    return null
-  }
+/** The newest release installed here that this Ramu does not use, which **Set up** moves on from. */
+function earlierSimlock(): string | null {
+  const active = activeSimlock()
+  const earlier = simlockReleases().find((version) => version !== active)
+  return earlier ? releaseDir(earlier) : null
 }
 
-export type Exec = (file: string, args: string[], env?: NodeJS.ProcessEnv) => Promise<string>
-const execute: Exec = (file, args, env) =>
+export type Exec = (file: string, args: string[], env?: NodeJS.ProcessEnv, timeoutMs?: number) => Promise<string>
+export const execute: Exec = (file, args, env, timeoutMs = 600_000) =>
   new Promise((resolve, reject) =>
     execFile(
       file,
       args,
-      { timeout: 600_000, maxBuffer: 32 * 1024 * 1024, encoding: 'utf8', env },
+      { timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024, encoding: 'utf8', env },
       (error, stdout, stderr) =>
         error ? reject(new SimlockCliError(stderr.trim() || error.message, stdout)) : resolve(stdout),
     ),
@@ -148,18 +220,27 @@ function parseError(text: string): { code: string; message: string } | null {
   return null
 }
 
-/** Runs the pinned Simlock CLI with Ramu's Node; output is its JSON or text, as the command prints it. */
-export function simlock(args: string[], exec: Exec = execute): Promise<string> {
-  return exec(join(shimDir(), 'node'), [cliMain(), ...args], simlockEnvironment())
+/** Which installation and data a Simlock command runs on, when not the one in use. */
+export interface SimlockAt {
+  dir?: string
+  home?: string
+  timeoutMs?: number
+}
+
+/** Runs the installed Simlock CLI with Ramu's Node; output is its JSON or text, as the command prints it. */
+export function simlock(args: string[], exec: Exec = execute, at: SimlockAt = {}): Promise<string> {
+  const dir = at.dir ?? simlockToolDir()
+  return exec(join(shimDir(dir), 'node'), [cliMain(dir), ...args], simlockEnvironment(dir, at.home), at.timeoutMs)
 }
 
 /** A Simlock passthrough command whose output is bytes, such as an Android screenshot. */
 export function simlockBytes(args: string[]): Promise<Buffer> {
+  const dir = simlockToolDir()
   return new Promise((resolve, reject) =>
     execFile(
-      join(shimDir(), 'node'),
-      [cliMain(), ...args],
-      { encoding: 'buffer', maxBuffer: 64 * 1024 * 1024, timeout: 60_000, env: simlockEnvironment() },
+      join(shimDir(dir), 'node'),
+      [cliMain(dir), ...args],
+      { encoding: 'buffer', maxBuffer: 64 * 1024 * 1024, timeout: 60_000, env: simlockEnvironment(dir) },
       (error, stdout, stderr) =>
         error ? reject(new SimlockCliError(stderr.toString().trim() || error.message)) : resolve(stdout),
     ),
@@ -178,15 +259,19 @@ export function lastJson<T>(stdout: string): T {
 }
 
 /**
- * Installs the pinned Simlock and agent-device under Ramu's tools folder with npm, and a `node` that is Ramu's own, so
+ * Installs one pair of Simlock and agent-device under Ramu's tools folder with npm, and a `node` that is Ramu's own, so
  * their scripts and the daemon run on the Node Ramu ships rather than whatever is on PATH.
  */
-export async function installSimlock(exec: Exec = execute, npm?: string | null): Promise<void> {
+export async function installSimlock(
+  exec: Exec = execute,
+  npm?: string | null,
+  pair: SimlockPair = TESTED_PAIR,
+): Promise<void> {
   // npm is looked for once the person's tools are on PATH, so one only their shell knows of is found too.
   await ensureToolsOnPath()
   if (npm === undefined) npm = findExecutable('npm')
   if (!npm) throw new Error('Install Node.js (npm) first, then try again.')
-  const dir = simlockToolDir()
+  const dir = releaseDir(pair.simlock)
   await mkdir(join(dir, 'bin'), { recursive: true })
   await exec(npm, [
     'install',
@@ -194,14 +279,20 @@ export async function installSimlock(exec: Exec = execute, npm?: string | null):
     dir,
     '--no-audit',
     '--no-fund',
-    `simlock@${SIMLOCK_VERSION}`,
-    `agent-device@${AGENT_DEVICE_VERSION}`,
+    '--save-exact',
+    `simlock@${pair.simlock}`,
+    `agent-device@${pair.agentDevice}`,
   ])
   const shim = join(dir, 'bin/node')
   await writeFile(shim, shimText())
   await chmod(shim, 0o755)
-  const version = (await simlock(['--version'], exec)).trim()
-  if (!version.includes(SIMLOCK_VERSION)) throw new Error(`Installed Simlock ${version}, expected ${SIMLOCK_VERSION}.`)
+  const version = await simlock(['--version'], exec, { dir }).then(
+    (printed) => printed.trim(),
+    (error: unknown) => {
+      throw new BadRelease(`Simlock ${pair.simlock} does not start: ${String(error).split('\n')[0]!.slice(0, 200)}`)
+    },
+  )
+  if (version !== pair.simlock) throw new BadRelease(`Installed Simlock ${version}, expected ${pair.simlock}.`)
 }
 
 /** One `simlock doctor` finding, as the setup checklist shows it. */
@@ -255,6 +346,59 @@ interface TokenRecord {
   label?: string
 }
 
+/** What the check of a pair that just started may ask of its daemon. */
+export interface SimlockProbe {
+  run: (args: string[]) => Promise<string>
+  /** As Ramu's operator, or with `token`. */
+  send: (path: string, init?: RequestInit, token?: string) => Promise<Response>
+  createToken: () => Promise<{ id: string; secret: string }>
+  revokeToken: (id: string) => Promise<void>
+}
+
+/** How often to look for the daemon's end, a quarter second apart. */
+const STOP_LOOKS = 80
+
+/** Simlock's records and settings. Devices and starting points are folders beside them that no release rewrites. */
+const DATA_FILES = ['state.db', 'state.db-wal', 'state.db-shm', 'config.json']
+const keptData = (version: string) => join(simlockHome(), 'ramu-kept', version)
+
+async function keepData(version: string) {
+  await rm(keptData(version), { recursive: true, force: true })
+  await mkdir(keptData(version), { recursive: true, mode: 0o700 })
+  for (const name of DATA_FILES)
+    if (existsSync(join(simlockHome(), name))) await copyFile(join(simlockHome(), name), join(keptData(version), name))
+}
+
+async function restoreData(version: string) {
+  if (!existsSync(keptData(version))) return
+  for (const name of DATA_FILES) {
+    await rm(join(simlockHome(), name), { force: true })
+    if (existsSync(join(keptData(version), name)))
+      await copyFile(join(keptData(version), name), join(simlockHome(), name))
+  }
+}
+
+/**
+ * agent-device refuses to keep its state under a folder others may write to, which a Linux account with umask 002
+ * makes of `~/.ramu`. Only Ramu's own folders are changed; it alone writes in them.
+ */
+async function keepFoldersPrivate() {
+  await mkdir(simlockHome(), { recursive: true, mode: 0o700 })
+  for (const folder of [simlockHome(), join(homedir(), '.ramu')]) {
+    const mode = await stat(folder).then(
+      (found) => found.mode & 0o777,
+      () => 0,
+    )
+    if (mode & 0o022) await chmod(folder, mode & ~0o022)
+  }
+}
+
+/** Removes an installed pair with the data kept for it. */
+export async function removeSimlock(version: string): Promise<void> {
+  await rm(releaseDir(version), { recursive: true, force: true })
+  await rm(keptData(version), { recursive: true, force: true })
+}
+
 /**
  * The daemon on this host as Ramu uses it: installed, configured with Ramu's settings, running, and reached over
  * loopback with an operator token made at each start and held only in memory, so no Simlock secret is ever stored.
@@ -263,6 +407,8 @@ export class SimlockHost {
   private operator: string | null = null
   private preparing: Promise<void> | null = null
   private renewing: Promise<void> | null = null
+  /** A move to another pair under way, which everything that needs the daemon waits for. Never rejects. */
+  private switching: Promise<void> | null = null
 
   constructor(
     /** Settings the person chose, written over Ramu's own, such as keeping a spare device ready. */
@@ -280,6 +426,7 @@ export class SimlockHost {
 
   /** Configures and starts the daemon once per server start; later calls wait for the same work. */
   ready(): Promise<void> {
+    if (this.switching) return this.switching.then(() => this.ready())
     if (!simlockInstalled()) return Promise.reject(new Error('Set up test devices first.'))
     this.preparing ??= this.prepare().catch((error: unknown) => {
       this.preparing = null
@@ -289,9 +436,10 @@ export class SimlockHost {
   }
 
   /**
-   * Installs the pinned release. One installed earlier moves to it on the same data: only one daemon runs per user and
-   * several Ramus share it, so it is stopped only while no thread of any of them holds or waits for a device, and
-   * only once this release is installed, so a download that fails leaves test devices as they were.
+   * Installs the tested pair, or repairs the one in use. A release too old for this Ramu moves to the tested pair on
+   * the same data: only one daemon runs per user and several Ramus share it, so it is stopped only while no thread of
+   * any of them holds or waits for a device, and only once the new pair is installed, so a download that fails leaves
+   * test devices as they were.
    */
   async install(): Promise<void> {
     const earlier = simlockInstalled() ? null : earlierSimlock()
@@ -307,14 +455,16 @@ export class SimlockHost {
         throw new Error('A thread is using a test device. Set up again once every device is given back.')
     }
     if (earlier) await free()
-    await installSimlock(this.exec)
+    const active = activeSimlock()
+    const pair = (active && installedPair(active)) || TESTED_PAIR
+    await installSimlock(this.exec, undefined, pair)
     if (earlier) {
       try {
         // Asked again, since installing takes long enough for a thread to open one.
         await free()
       } catch (error) {
         // Left as if it were not installed, so this can be done again later.
-        await rm(join(simlockToolDir(), 'node_modules'), { recursive: true, force: true })
+        await rm(join(releaseDir(pair.simlock), 'node_modules'), { recursive: true, force: true })
         throw error
       }
       await before(['daemon', 'stop']).catch(() => {})
@@ -322,12 +472,92 @@ export class SimlockHost {
     this.preparing = null
   }
 
-  private async prepare() {
-    const wanted = {
-      ...SIMLOCK_CONFIG,
-      ...this.chosen(),
-      'capabilities.agent-device.command': agentDeviceExecutable(),
+  /** Every setting Ramu writes for the pair installed in `dir`: its own, the person's choices and agent-device's path. */
+  settings(dir = simlockToolDir()): Record<string, string> {
+    return { ...SIMLOCK_CONFIG, ...this.chosen(), 'capabilities.agent-device.command': agentDeviceExecutable(dir) }
+  }
+
+  /**
+   * Moves the daemon to another installed pair on the same data, and stays there only when `verify` passes. Simlock runs
+   * one daemon per user, so the new one can start only once the old one stopped: anything that asks for a device
+   * meanwhile waits. Resolves with false, changing nothing, while a thread of any Ramu here uses or waits for a device.
+   *
+   * A release may upgrade Simlock's data, which an older one then refuses to open. The data is copied first, and put
+   * back when the new pair fails. Going `back` keeps today's data when the older release can still read it.
+   */
+  switchTo(
+    version: string,
+    options: { busy: () => boolean; verify: (daemon: SimlockProbe) => Promise<void>; back?: boolean },
+  ): Promise<boolean> {
+    if (this.switching) return Promise.resolve(false)
+    const work = this.moveTo(version, options)
+    this.switching = work.then(
+      () => void (this.switching = null),
+      () => void (this.switching = null),
+    )
+    return work
+  }
+
+  private async moveTo(version: string, { busy, verify, back }: Parameters<SimlockHost['switchTo']>[1]) {
+    const from = activeSimlock()
+    if (!from) throw new Error('Set up test devices first.')
+    await (this.preparing ??= this.prepare())
+    const status = lastJson<SimlockStatus>(await simlock(['status', '--json'], this.exec))
+    if (busy() || status.leases.length || status.waiting.length || status.installs?.length) return false
+    const chosen = simlockChoice()
+    try {
+      await this.stopDaemon()
+      await keepData(from)
+      chooseSimlock({ active: version, previous: from })
+      try {
+        await this.startAs(version)
+      } catch (error) {
+        if (!back || !existsSync(keptData(version))) throw error
+        await this.stopDaemon()
+        await restoreData(version)
+        await this.startAs(version)
+      }
+      await verify({
+        run: (args) => simlock(args, this.exec),
+        send: (path, init, token) => this.send(path, init, token ?? this.operator),
+        createToken: () => this.createToken('agent', 'check'),
+        revokeToken: (id) => this.revokeToken(id),
+      })
+    } catch (error) {
+      if (simlockChoice()?.active === version) {
+        await this.stopDaemon().catch(() => {})
+        await restoreData(from)
+      }
+      chooseSimlock(chosen ?? { active: from })
+      // The working pair runs again before anything that waited goes on; a failure here is met by the next use.
+      await this.startAs(from).catch(() => (this.preparing = null))
+      throw error
     }
+    return true
+  }
+
+  /** Starts the chosen pair, naming its agent-device before the daemon first runs so it never starts the other one's. */
+  private async startAs(version: string) {
+    const command = agentDeviceExecutable(simlockToolDir(version))
+    await simlock(['config', 'set', 'capabilities.agent-device.command', command], this.exec)
+    this.preparing = this.prepare()
+    await this.preparing
+  }
+
+  /** Stops the daemon and waits until it closed its database, which it does after it answered. */
+  private async stopDaemon() {
+    await simlock(['daemon', 'stop'], this.exec)
+    for (let look = 0; look < STOP_LOOKS; look++) {
+      const text = await simlock(['daemon', 'status'], this.exec).catch(() => '')
+      if (/stopped/i.test(text) && (look >= STOP_LOOKS / 2 || !existsSync(join(simlockHome(), 'state.db-wal')))) return
+      await new Promise((done) => setTimeout(done, 250))
+    }
+    throw new Error('Simlock did not stop.')
+  }
+
+  private async prepare() {
+    await keepFoldersPrivate()
+    const wanted = this.settings()
     let changed = false
     for (const [key, value] of Object.entries(wanted)) {
       const current = configValue(await simlock(['config', 'get', key], this.exec).catch(() => ''))
@@ -378,6 +608,7 @@ export class SimlockHost {
 
   /** Simlock's findings for what this host still needs, per platform, with each fix. */
   async doctor(): Promise<DoctorFinding[]> {
+    await this.switching
     const stdout = await simlock(['doctor'], this.exec).catch((error: unknown) =>
       error instanceof SimlockCliError && error.stdout ? error.stdout : Promise.reject(error),
     )
@@ -413,17 +644,20 @@ export class SimlockHost {
     return lastJson<SimlockCatalog>(await simlock(['catalog', '--json'], this.exec))
   }
 
+  private send(path: string, init: RequestInit = {}, token: string | null): Promise<Response> {
+    return this.http(`${simlockUrl()}${path}`, {
+      ...init,
+      headers: { ...init.headers, authorization: `Bearer ${token}` },
+    })
+  }
+
   /**
    * A loopback request as the operator, or as `holder` (a thread's own token) for what only a lease's holder may do,
    * such as turning its device. Tokens never leave this process.
    */
   async request(path: string, init: RequestInit = {}, holder?: string): Promise<Response> {
     await this.ready()
-    const send = (token: string | null) =>
-      this.http(`${simlockUrl()}${path}`, {
-        ...init,
-        headers: { ...init.headers, authorization: `Bearer ${token}` },
-      })
+    const send = (token: string | null) => this.send(path, init, token)
     if (holder) return send(holder)
     const used = this.operator
     const response = await send(used)
@@ -484,6 +718,11 @@ export interface SimlockStatus {
     reason?: string
   }[]
   capacity: Record<'ios' | 'android', { running: number; maxRunning: number; limit: number }>
+  /** System images being installed now. */
+  installs?: unknown[]
+  /** Absent from releases that do not say. */
+  capabilities?: { name: string; state: string; reason?: string }[]
+  daemon?: { version?: string }
 }
 
 export interface SimlockCatalog {

@@ -8,6 +8,8 @@ import type { GitStatus, RepositoryBinding } from '@ramu/shared/types'
 import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime } from '../workspace/workspace'
 
+const KEPT_MS = 60 * 60_000
+
 export interface GitChanges {
   count: number
   /** Lines added and removed across the checkout; only loaded when asked for. */
@@ -32,12 +34,15 @@ export function useGitChanges(taskId: string | null, bindings: RepositoryBinding
     queries: repositories.map((repo) => ({
       queryKey: repositoryQueryKey(host, 'git.status', repo),
       queryFn: () => call('git.status', taskId!, repo.repoId),
+      // Commit & Push and the branch row show only once this is read, so it outlives a while spent in other threads.
+      gcTime: KEPT_MS,
     })),
   })
   const stats = useQueries({
     queries: (lines ? repositories : []).map((repo) => ({
       queryKey: repositoryQueryKey(host, 'git.lineStats', repo),
       queryFn: () => call('git.lineStats', taskId!, repo.repoId),
+      gcTime: KEPT_MS,
     })),
   })
   useEffect(() => {

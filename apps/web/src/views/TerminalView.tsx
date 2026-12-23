@@ -236,7 +236,7 @@ export function TerminalView({
         fitFrame = 0
         if (disposed) return
         fitPending = false
-        if (host.current?.offsetParent) fit.fit()
+        if (host.current?.checkVisibility()) fit.fit()
         if (flushOnFit) {
           flushOnFit = false
           ptyResize.flush()
@@ -281,7 +281,7 @@ export function TerminalView({
       () => resize.dispose(),
       () => selection.dispose(),
     )
-    if (host.current?.offsetParent) fit.fit()
+    if (host.current?.checkVisibility()) fit.fit()
 
     // A terminal view restored after restart gets a new shell; say so instead of pretending it survived.
     const cols = Math.max(term.cols, 2),

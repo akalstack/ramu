@@ -89,6 +89,12 @@ describe('waiting before an update is offered', () => {
     expect(offeredVersion(seen, '1.1.0', { wait: true, pins: true, now: t0 + day * 2 })).toBe('1.1.0')
     expect(offeredVersion(seen, '1.1.0', { wait: false, pins: true, now: t0 })).toBe('1.1.0')
   })
+  it('lets a release that needs less waiting through while a larger one still waits', () => {
+    const seen = { '1.0.1': new Date(t0).toISOString(), '1.1.0': new Date(t0).toISOString() }
+    const waitMs = (version: string) => (version === '1.1.0' ? 3 * day : day)
+    expect(offeredVersion(seen, '1.1.0', { wait: true, pins: true, now: t0 + 2 * day, waitMs })).toBe('1.0.1')
+    expect(offeredVersion(seen, '1.1.0', { wait: true, pins: true, now: t0 + 3 * day, waitMs })).toBe('1.1.0')
+  })
   it('holds a self-updating tool until its newest release has waited', () => {
     const seen = { '1.0.0': new Date(t0).toISOString(), '1.1.0': new Date(t0 + day / 2).toISOString() }
     expect(offeredVersion(seen, '1.1.0', { wait: true, pins: false, now: t0 + day })).toBeNull()

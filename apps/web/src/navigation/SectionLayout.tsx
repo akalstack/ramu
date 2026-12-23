@@ -5,6 +5,7 @@ import type { Section } from '@ramu/shared/sections'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { RowButton } from '@/components/row-button'
 import { cn } from 'cn'
+import { keptView } from '../lib/keptView'
 
 /** The column a list is drawn into. */
 const ColumnCtx = createContext<HTMLElement | null>(null)
@@ -23,14 +24,28 @@ export function ListColumnProvider({ column, children }: { column: HTMLElement |
  * One section, kept mounted once it has been shown so its selection, filters and the scroll of its list are where the
  * person left them when they come back. Its center hides while another section is on screen.
  */
-export function SectionMount({ active, children }: { section: Section; active: boolean; children: ReactNode }) {
+export function SectionMount({
+  section,
+  active,
+  children,
+}: {
+  section: Section
+  active: boolean
+  children: ReactNode
+}) {
   const [shown, setShown] = useState(active)
   if (active && !shown) setShown(true)
   if (!shown) return null
   return (
     <ActiveCtx.Provider value={active}>
-      {/* `contents` lets the section's center take the task area's own flex row as a thread pane does. */}
-      <div className={active ? 'contents' : 'hidden'}>{children}</div>
+      {section === 'threads' ? (
+        // `contents` lets the start screen take the task area's own flex row as a thread pane does.
+        <div className={active ? 'contents' : 'hidden'}>{children}</div>
+      ) : (
+        <div className="min-h-0 min-w-0 flex-1" style={keptView(active)}>
+          {children}
+        </div>
+      )}
     </ActiveCtx.Provider>
   )
 }

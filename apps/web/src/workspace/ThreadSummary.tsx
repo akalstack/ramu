@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import {
   showsSummaryBranch,
   SUMMARY_GROUPS,
@@ -57,6 +57,7 @@ export function ThreadSummary({ taskId, panelOpen }: { taskId: string; panelOpen
       variant="ghost"
       size="icon-sm"
       className="ghost relative bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center"
+      data-summary-button=""
       aria-label={t('Thread summary')}
       title={t('Thread summary')}
       aria-expanded={open}
@@ -87,8 +88,30 @@ export function ThreadSummary({ taskId, panelOpen }: { taskId: string; panelOpen
  * The summary beside the chat: what the thread is doing, what came of it and where it belongs, in the order every
  * device uses (`SUMMARY_GROUPS`). A row that has nothing to say is left out, so a new thread shows little but its agent.
  */
-export function SummaryPane({ taskId, overlay = false }: { taskId: string; overlay?: boolean }) {
+export function SummaryPane({
+  taskId,
+  overlay = false,
+  appear,
+}: {
+  taskId: string
+  overlay?: boolean
+  /** How the card opens and closes, from `useAppear`. */
+  appear?: { ref: RefObject<HTMLDivElement | null>; 'data-appear': string; inert: boolean }
+}) {
   useLanguage()
+  const pane = useRef<HTMLElement>(null)
+  const phase = appear?.['data-appear']
+  // The card grows out of its button, wherever the title bar has it. The pane around it never moves, so it is measured.
+  useLayoutEffect(() => {
+    const button = pane.current?.closest('.task-pane')?.querySelector('[data-summary-button]')
+    if (!pane.current || !button || phase === 'still') return
+    const from = button.getBoundingClientRect(),
+      to = pane.current.getBoundingClientRect()
+    pane.current.style.setProperty(
+      '--appear-origin',
+      `${Math.round(from.left + from.width / 2 - to.left)}px ${Math.round(from.top + from.height / 2 - to.top)}px`,
+    )
+  }, [phase])
   const viewOnly = useViewOnly()
   const task = useWorkspace().task(taskId)
   // The chat holds the state of the rows with a slot and draws them itself (see summarySlot).
@@ -103,13 +126,17 @@ export function SummaryPane({ taskId, overlay = false }: { taskId: string; overl
     // The chat gives it a column, so nothing runs under the card: an outline sets it apart, with no shadow. It is only as
     // tall as it needs, with the same gap above as beside it.
     <aside
+      ref={pane}
       className={cn(
         'summary-pane flex h-full w-[332px] flex-none flex-col items-stretch min-h-0 pt-2 pr-2 pb-2',
         overlay && 'pointer-events-none absolute inset-y-0 top-(--pane-bar-h,0px) right-0 z-10',
       )}
       aria-label={t('Thread summary')}
     >
-      <div className="pointer-events-auto flex min-h-0 max-h-full flex-col rounded-(--radius-m) bg-popover text-popover-foreground ring-1 ring-foreground/10">
+      <div
+        {...appear}
+        className="pointer-events-auto flex min-h-0 max-h-full flex-col rounded-(--radius-m) bg-popover text-popover-foreground ring-1 ring-foreground/10"
+      >
         <OverlayScrollArea className="min-h-0" contentClassName="flex flex-col">
           {SUMMARY_GROUPS.map((group) => (
             <SummaryGroup key={group.name} label={t(group.name)}>
@@ -271,7 +298,7 @@ function SourceRows({ taskId }: { taskId: string }) {
         {t('Sources')} · {groups.length}
       </FoldRow>
       {open && (
-        <>
+        <div data-unfolded="" className="flex flex-col gap-0.5">
           {capped.shown.map((group) => (
             <Row
               key={group.key}
@@ -298,7 +325,7 @@ function SourceRows({ taskId }: { taskId: string }) {
           >
             {t('Add a source')}
           </Row>
-        </>
+        </div>
       )}
     </>
   )

@@ -528,6 +528,7 @@ it('scales room usage for a meter and maps every wait reason to copy', () => {
     devices: 1,
     heavy: 0.5,
     servers: 0.5,
+    subagents: 0,
   })
   // When used exceeds the limit (for example after Start now), the bar's whole expands to fit it.
   expect(

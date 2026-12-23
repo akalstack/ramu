@@ -22,6 +22,18 @@ function helperFor(replies: Record<string, string>, seen: string[][] = []): Spee
 
 const ready = JSON.stringify({ readiness: 'ready', languages: ['en-US', 'id-ID'], resolvedLanguage: 'en-US' })
 
+it('rejects a failed check rather than calling the computer unsupported', async () => {
+  const voice = new DesktopVoice({
+    dir,
+    platform: 'darwin',
+    microphone: granted,
+    helper: async () => {
+      throw new Error('helper timed out')
+    },
+  })
+  await expect(voice.capability('system')).rejects.toThrow('helper timed out')
+})
+
 it('is unsupported off macOS so typing and system dictation stay the only options', async () => {
   const voice = new DesktopVoice({ dir, platform: 'linux', microphone: granted, helper: helperFor({}) })
   expect((await voice.capability('system')).readiness).toBe('unsupported')

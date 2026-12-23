@@ -1,4 +1,5 @@
 import { SelectionGlide } from '@/components/selection-glide'
+import { pickThen, useChosen } from '../../lib/selection'
 import { cn } from 'cn'
 import { pullRequestStageDetail } from '@ramu/shared/pullRequests'
 import { pullRequestChecksChip, taskPullRequestState } from '@ramu/shared/pullRequestState'
@@ -232,7 +233,9 @@ export function TaskRow({
   )
   const [error, setError] = useState<string | null>(null)
   const shownActive = useRowSelect((ws) => onScreen && ws?.ui.activeTaskId === task.id && !ws.composing)
-  const active = chat ? chat.selected : shownActive
+  // Marked as chosen from the click on, while the thread itself is still being drawn (lib/selection.ts).
+  const rowKey = `thread:${host.id}:${task.id}`
+  const active = useChosen('sidebar', rowKey, chat ? chat.selected : shownActive)
   const tabOpen = useRowSelect((ws) => onScreen && !!ws?.ui.openTaskIds.includes(task.id))
   const unread = useRowSelect((ws) => !!ws?.unread.has(task.id))
   const archived = task.status === 'archived'
@@ -751,7 +754,7 @@ export function TaskRow({
             }
             // A plain click leaves selection mode and opens the thread, as in a file list.
             if (picked.size) threadSelection.clear()
-            open()
+            if (openable) pickThen('sidebar', rowKey, open)
           }}
           onDoubleClick={() => {
             if (!unavailable && canWrite()) setRenaming(true)

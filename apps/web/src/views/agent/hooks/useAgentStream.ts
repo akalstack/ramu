@@ -66,6 +66,9 @@ export function useAgentStream(sessionId: string, visible = true) {
     queryFn: () => (own ? ramu.invoke('agent.get', sessionId) : ramu.invokeOn(host, 'agent.get', sessionId)),
     enabled: false,
     notifyOnChangeProps: [],
+    // Kept for the app's lifetime: without it a thread opened after a while has no model, access or Stop to draw
+    // until the host answers. It is a small record; the rows below are the part worth letting go.
+    gcTime: Infinity,
   })
   useQuery({
     queryKey: ipcQueryKeyOn(host, 'agent.events', sessionId),
