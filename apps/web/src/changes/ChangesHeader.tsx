@@ -122,7 +122,7 @@ export function ChangesHeader({
       {scope === 'branch' && base && (
         <Menu
           label={t('Compare with')}
-          className={`${QUIET_CHIP} max-w-60`}
+          className={`${QUIET_CHIP} shrink-0! max-w-[30%]`}
           icon={
             <>
               <span className="text-muted-foreground" aria-hidden="true">

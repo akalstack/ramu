@@ -58,7 +58,7 @@ export function ChatProjectPicker({ picker, className = '' }: { picker: ChatPane
   })()
 
   return (
-    <div className={`chat-project-picker min-w-0 max-w-[55%] flex-none ${className}`}>
+    <div className={`chat-project-picker flex min-w-0 max-w-[55%] flex-none ${className}`}>
       <Combobox
         label={t('Project or worktree')}
         value={picker.target.value}
