@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, ChevronLeft, ChevronRight } from '@/icons'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogTitle } from '@/components/dialog'
 import { Button } from '@/components/desktop-button'
 import { cn } from 'cn'
 import { errorText } from '../lib/errors'

@@ -20,6 +20,9 @@ function harness(reduced = false) {
   let effects = []
   const timings = []
   const completions = []
+  // How often a row asked the list to measure it, as the list's own hook would be called.
+  const measures = []
+  const listSync = () => measures.push(true)
   const react = {
     useState(initial) {
       const index = cursor++
@@ -122,6 +125,14 @@ function harness(reduced = false) {
     withDelay: (_delay, value) => value,
     cancelAnimation() {},
   }
+  // The hook as it ships, over the list's own, which counts here what it was asked.
+  const rowResize = {}
+  runInNewContext(
+    ts.transpileModule(readFileSync(new URL('../src/components/useRowResize.ts', import.meta.url), 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText,
+    { exports: rowResize, require: (id) => (id === 'react' ? react : { useSyncLayout: () => listSync }) },
+  )
   const module = { exports: {} }
   const code = ts.transpileModule(readFileSync(new URL('../src/components/Motion.tsx', import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
@@ -152,14 +163,17 @@ function harness(reduced = false) {
                         ? { useScreenCovered: () => screen.covered }
                         : id === './ui'
                           ? { T: 'T' }
-                          : id === '../theme'
-                            ? { font: {} }
-                            : id === 'react/jsx-runtime'
-                              ? require(id)
-                              : {},
+                          : id === './useRowResize'
+                            ? rowResize
+                            : id === '../theme'
+                              ? { font: {} }
+                              : id === 'react/jsx-runtime'
+                                ? require(id)
+                                : {},
   })
   return {
     ...module.exports,
+    measures,
     screen,
     loops,
     clocks,
@@ -201,6 +215,21 @@ test('a disclosure unmounts when closed, opens at natural height with a fade, an
   const reopened = draw(true)
   assert.equal(reopened.props.children, 'Details')
   assert.ok(h.timings.some((timing) => timing.toValue === 1 && timing.duration === 120))
+})
+
+test('a disclosure tells the list it is in as it opens and as it closes, so both are placed in one commit', () => {
+  const h = harness()
+  const draw = (open) => h.render(h.Collapse, { open, children: 'Details' })
+  draw(false)
+  draw(false)
+  assert.equal(h.measures.length, 0)
+  draw(true)
+  assert.equal(h.measures.length, 1)
+  // Streaming rows render again and again; only a change of what is open is measured.
+  draw(true)
+  assert.equal(h.measures.length, 1)
+  draw(false)
+  assert.equal(h.measures.length, 2)
 })
 
 test('a disclosure that starts open renders immediately without replaying its entrance', () => {

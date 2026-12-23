@@ -20,9 +20,9 @@ A sign-in that runs in a terminal (a provider login, `gh auth login`, `glab auth
 
 ### Updates
 
-Newer provider CLIs and Ramu releases on every connected host come as one notice: **Update all**, or **Choose** to update one at a time. With **Wait a day before offering updates** on (the default), a release is offered once it has been out 24 hours. **Update now** skips the wait.
+A newer provider CLI shows on its card, with **Update all** when there are several. For Ramu itself and your other hosts, see [keeping hosts up to date](remote-hosts.md#keeping-hosts-up-to-date). With **Wait a day before offering updates** on (the default), a release is offered once it has been out 24 hours. **Update now** skips the wait after you confirm with **Install it anyway**.
 
-A provider card stays quiet while Ramu can use the installed version. With **Auto-update** on, a new major version waits until it has been tested with Ramu. When a version can't be used, the card says so in red with the fix.
+A provider card stays quiet while Ramu can use the installed version. With **Auto-update CLI** on (**Auto-update runtime** for Antigravity), a new major version waits until it has been tested with Ramu. When a version can't be used, the card says so in red with the fix.
 
 ## Models
 
@@ -66,7 +66,7 @@ Pick a thread's mode beside the message box. It applies from the next step. New 
 - **Auto:** Ramu's own tools run without asking; everything else follows the provider's automatic review, so risky commands still ask.
 - **Full access:** commands, edits, deploys, pull request writes and starts on other hosts run without asking; Ramu shows no approval cards except for a connector tool you set to **Ask**. The agent still asks you its own questions and plans. Use it only for work you trust.
 
-In every mode and on every provider, a command that only reads inside the thread's folder or one of your projects (such as `rg`, `ls`, `cat`, or `git status`, `diff` and `log`) runs without a card, unless you saved an **Always ask** rule for it.
+In every mode and on every provider, a command that only reads inside the thread's folder or one of your projects (such as `rg`, `ls`, `cat`, or `git status`, `diff` and `log`) runs without a card.
 
 Approvals offer **Allow once**, **Always in this thread** and **Deny**. For a command you can save a prefix rule (such as `git diff *`) for the project or every project. **Saved approvals** in **Settings → Permissions** lists and removes them.
 
@@ -74,14 +74,14 @@ An approval for something that leaves your computer (a message, mail, comment, p
 
 ## Usage
 
-Open **Usage** from **Usage and limits** under **More** in the sidebar (⌘8), the command palette, or the usage meter in the status bar. On the phone, it is **Settings → Usage and limits**. Narrow it by period, host, provider or login.
+Open **Usage** from **Usage and limits** under **More** in the sidebar, the command palette, or the usage meter in the status bar. On the phone, it is **Settings → Usage and limits**. Narrow it by period, host, provider or login.
 
-- **Plan limits:** one row per login across your hosts, with each limit window and its reset time. Account names and emails stay masked until you choose **Show accounts**. Claude, Codex and Antigravity report their own usage. OpenCode and Cursor show a limit only once it is reached.
+- **Plan limits:** one row per login across your hosts, with each limit window and its reset time. Account names and emails stay masked until you choose **Show account**. Claude, Codex and Antigravity report their own usage. OpenCode and Cursor show a limit only once it is reached.
 - **Cost & tokens:** what agents and Ramu's own model calls would cost at public API prices, beside what API keys were really billed, with tokens and cost by model. Models with no published price count in tokens only.
 
 ## Advisor
 
-**Settings → What Ramu can do → Advisor** lets an agent ask a second model for an opinion. It starts a read-only thread on that model, given the conversation, which reads the checkout and reports back as a card. When both are Claude, Claude Code's own advisor answers instead.
+**Settings → Goals and advisor → Advisor** lets an agent ask a second model for an opinion. It starts a read-only thread on that model, given the conversation, which reads the checkout and reports back as a card. When both are Claude, Claude Code's own advisor answers instead.
 
 ## Artifacts using a provider
 

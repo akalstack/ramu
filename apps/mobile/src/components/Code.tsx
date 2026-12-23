@@ -16,6 +16,7 @@ import { FileIcon } from './FileIcon'
 import { useSay } from '../i18n'
 import { runnableCommand } from '@ramu/shared/chat/runnableCommand'
 import { useRunCommand } from '../runtime/runCommand'
+import { useRowResize } from './useRowResize'
 
 export { grammarFor, highlightLines, type Token }
 
@@ -174,6 +175,7 @@ export function CodeBlock({
   const found = useMemo(() => (find ? codeLineOf(source, find.query, find.nth) : null), [source, find])
   // A match past the lines shown opens the block.
   const collapsed = total > COLLAPSE_OVER && !expanded && !(found && found.line >= COLLAPSED_LINES)
+  useRowResize(collapsed)
   const { ref: lineRef, measure: measureLine } = useFindLine(!!found, () =>
     found ? { top: found.line * codeLineHeight, height: codeLineHeight } : null,
   )
