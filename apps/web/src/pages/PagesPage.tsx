@@ -28,6 +28,7 @@ import { ImportPageDialog } from './ImportPageDialog'
 import { useViewOnly } from '../composer/useViewOnly'
 import { ArtifactKindMark, artifactKindLabel } from './ArtifactKindMark'
 import { onHostChanges } from '../workspace/hostChanges'
+import { Button } from '../components/desktop-button'
 import { GHOST_ICON_BUTTON_CLASS } from '../components/button-classes'
 import { ArtifactRowMenu } from './ArtifactRowMenu'
 
