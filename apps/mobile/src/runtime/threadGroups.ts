@@ -6,8 +6,8 @@ import {
   CHAT_THREADS_SHOWN,
   chatsShown,
   chatThreadsUnder,
-  type ChatThreadsMore,
   type ChatThreadsUnder,
+  type ThreadsFold,
 } from '@ramu/shared/chat/threadFold'
 import type { Identity, IdentitySnapshot } from '@ramu/shared/identities'
 import {
@@ -145,7 +145,7 @@ export function inIdentityView(identity: string | undefined, only: string | null
 }
 
 /** What a chat's row says of the threads under it: how many, whether they show and how they stand. */
-export type ChatRowThreads = Pick<ChatThreadsUnder<unknown>, 'count' | 'open' | 'attention' | 'counts' | 'more'>
+export type ChatRowThreads = Pick<ChatThreadsUnder<unknown>, 'count' | 'open' | 'attention' | 'counts'>
 
 /** One row of the Chats section that leads the Threads tab. */
 export type ChatsRow<T> =
@@ -179,12 +179,12 @@ export type ChatsRow<T> =
       /** On a thread under a chat: it runs on another host than the chat, so it says which. */
       otherHost?: boolean
     }
-  /** The row under a chat's threads that opens the quieter ones ("7 waiting · 2 finished"). */
-  | { kind: 'chat-more'; chat: T; more: ChatThreadsMore }
-  /** The quiet "N done" row under a chat, which shows or hides the chat's done threads. */
-  | { kind: 'chat-done'; chat: T; count: number; open: boolean }
-  /** The one row that holds a list's older idle chats ("Show 3 more"), or folds them back once open. */
-  | { kind: 'chats-more'; key: string; hidden: number }
+  /** The line that ends a chat's open threads and holds the rest and its done ones ("10 more · 32 done"). */
+  | { kind: 'chat-fold'; chat: T; fold: ThreadsFold }
+  /** The next step of a chat's done threads, after those that show. */
+  | { kind: 'chat-done-more'; chat: T; count: number }
+  /** The line that ends a list of chats and holds its older idle ones. */
+  | { kind: 'chats-fold'; key: string; fold: ThreadsFold }
   /** Chats are on and there is none yet: one quiet row that starts the first. */
   | { kind: 'chats-start'; host: string }
 
@@ -206,8 +206,8 @@ export const chatThreadsFoldedKey = (host: string, chatId: string) => `pref-devi
  * sections below: the chats in the app as one list by recency with no heading, then each linked chat app's
  * conversations under a heading that folds (`appFolded`, by the group's key). Every conversation stays here whatever it
  * is doing, pinned or done, and each thread reporting to a chat on its host sits under that chat, so neither is listed
- * twice, as `chatThreadsUnder` lists them, until the chat's chevron folds them away (`threadsFolded`): the quieter ones
- * behind its "more" row (`allOpen`) and done ones behind its own "N done" row (`doneOpen`). The "Chats" heading shows while a shown host keeps chats in the app; with chats off, linked chat apps'
+ * twice, as `chatThreadsUnder` lists them, until the chat's chevron folds them away (`threadsFolded`): the first
+ * few, then one line that holds the rest (`allOpen`) and the done ones (`doneOpen`). The "Chats" heading shows while a shown host keeps chats in the app; with chats off, linked chat apps'
  * conversations still lead the list without it. `quiet` (a status or project filter) leaves out Start a chat and an
  * empty section altogether, and shows a folded group's or chat's matches. `needOf` is `workGroup`, passed in because its imports
  * do not load outside the app.
@@ -236,6 +236,8 @@ export function chatsRows<
     threadsFolded: (host: string, chatId: string) => boolean
     /** Whether a chat's done threads show, for this visit to the list. */
     doneOpen: (host: string, chatId: string) => boolean
+    /** How many of them show once opened. */
+    doneShown?: (host: string, chatId: string) => number | undefined
     /** Whether a chat's waiting, stopped and finished threads show, for this visit to the list. */
     allOpen: (host: string, chatId: string) => boolean
     quiet: boolean
@@ -280,7 +282,7 @@ export function chatsRows<
     })
   if (folded) return { rows, rest, apps, chats }
   const list = (all: readonly { task: T; depth: number }[], partKey: string) => {
-    // Chats with work under way lead and older idle ones wait behind Show more, as on the desktop.
+    // Chats with work under way lead and older idle ones wait behind one line, as on the desktop.
     const shown = chatsShown(all, {
       sort: options.sort,
       more: options.moreChats?.(partKey) ?? false,
@@ -299,6 +301,7 @@ export function chatsRows<
         filtering: options.quiet,
         selected: null,
         doneOpen: options.doneOpen(host, chat.taskId),
+        doneShown: options.doneShown?.(host, chat.taskId),
         allOpen: options.allOpen(host, chat.taskId),
         sort: options.sort,
         shown: CHAT_THREADS_SHOWN,
@@ -317,7 +320,6 @@ export function chatsRows<
                 open: under.open,
                 attention: under.attention,
                 counts: under.counts,
-                more: under.more,
               },
             }
           : {}),
@@ -332,12 +334,11 @@ export function chatsRows<
           otherHost: options.hostOf(row.task) !== host,
         })
       under.live.forEach(child)
-      if (under.more) rows.push({ kind: 'chat-more', chat, more: under.more })
-      if (under.open && under.doneCount > 1 && !options.quiet)
-        rows.push({ kind: 'chat-done', chat, count: under.doneCount, open: under.doneOpen })
+      if (under.fold) rows.push({ kind: 'chat-fold', chat, fold: under.fold })
       under.done.forEach(child)
+      if (under.doneHidden) rows.push({ kind: 'chat-done-more', chat, count: under.doneHidden })
     })
-    if (shown.hidden > 0 || shown.folds) rows.push({ kind: 'chats-more', key: partKey, hidden: shown.hidden })
+    if (shown.fold) rows.push({ kind: 'chats-fold', key: partKey, fold: shown.fold })
   }
   list(parts.own, 'own')
   // Where the chats in the app list, above the chat apps' groups.

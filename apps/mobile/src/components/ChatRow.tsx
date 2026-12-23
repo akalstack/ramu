@@ -163,7 +163,6 @@ const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
   a.threads?.count === b.threads?.count &&
   a.threads?.open === b.threads?.open &&
   a.threads?.attention === b.threads?.attention &&
-  !!a.threads?.more === !!b.threads?.more &&
   a.threads?.counts.working === b.threads?.counts.working &&
   a.threads?.counts.waiting === b.threads?.counts.waiting &&
   a.threads?.counts.needsYou === b.threads?.counts.needsYou &&

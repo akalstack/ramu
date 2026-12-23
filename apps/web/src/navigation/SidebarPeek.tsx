@@ -89,7 +89,7 @@ export function SidebarPeek({
         <div
           ref={panel}
           data-state={phase}
-          className="sidebar-peek absolute left-2 bottom-2 z-40 flex flex-col overflow-hidden rounded-(--radius-m) border border-line bg-surface [box-shadow:0_12px_40px_rgba(0,0,0,0.28)] top-[var(--titlebar-h)]"
+          className="sidebar-peek absolute left-2 bottom-2 z-40 flex flex-col overflow-hidden rounded-(--radius-m) border border-line bg-surface [--sidebar:var(--surface)] [box-shadow:0_12px_40px_rgba(0,0,0,0.28)] top-[var(--titlebar-h)]"
           style={{ width }}
           onPointerEnter={() => {
             inside.current = true

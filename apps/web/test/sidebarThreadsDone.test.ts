@@ -49,7 +49,10 @@ vi.mock('../src/navigation/SidebarChats', () => ({
 vi.mock('../src/navigation/SidebarThreadsSection', () => ({
   SidebarThreadsSection: ({ children }: { children: ReactNode }) => children,
 }))
-vi.mock('../src/navigation/RowGlide', () => ({ RowGlide: ({ children }: { children: ReactNode }) => children }))
+vi.mock('../src/navigation/RowGlide', () => ({
+  RowGlide: ({ children }: { children: ReactNode }) => children,
+  useFoldRows: () => (change: () => void) => change(),
+}))
 vi.mock('../src/navigation/threadSort', () => ({ useThreadSort: () => ['auto', () => {}] }))
 vi.mock('../src/composer/WaitingThreads', () => ({ PendingThreadsSection: () => null, SendingThreadRow: () => null }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
@@ -89,7 +92,7 @@ const draw = (selected: string | null) => {
     ),
   )
   // What the list shows, in order: its thread rows and the done row's label.
-  return html.match(/row:[a-z-]+|\d+ done/g)
+  return html.replace(/ title="[^"]*"/g, '').match(/row:[a-z-]+|\d+ done/g)
 }
 
 it('keeps read idle threads of this and a linked host open, whichever row is selected', () => {
@@ -104,4 +107,34 @@ it('keeps read idle threads of this and a linked host open, whichever row is sel
   state.linked = [thread('linked-idle', { lastActiveAt: 3 }), thread('linked-done', { doneAt: 1 })]
   const open = ['row:idle', 'row:linked-idle', '3 done']
   for (const selected of [null, 'idle', null, 'linked-idle', null]) expect(draw(selected)).toEqual(open)
+})
+
+const lines = () => {
+  state.linked = []
+  const html = renderToStaticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client: new QueryClient() },
+      createElement(SidebarThreads, { onNewThread() {} }),
+    ),
+  )
+  return [...html.matchAll(/<div[^>]*class="fold-line.*?<\/div>/g)].map(([line]) => ({
+    text: line.replace(/<[^>]+>/g, ''),
+    buttons: [...line.matchAll(/<button[^>]*aria-expanded="(\w+)"/g)].map(([, open]) => open),
+  }))
+}
+const some = (count: number, name: string, own: (index: number) => Partial<Task> = () => ({})) =>
+  Array.from({ length: count }, (_, index) => thread(`${name}-${index}`, own(index)))
+
+it('holds the rest and the done ones on one line, each half its own button, and only what there is', () => {
+  state.selected = null
+  const done = some(32, 'done', (index) => ({ doneAt: index + 1 }))
+  state.local = [...some(20, 'open'), ...done]
+  expect(lines()).toEqual([{ text: '10 more·32 done', buttons: ['false', 'false'] }])
+  state.local = some(1220, 'open')
+  expect(lines()).toEqual([{ text: '1,210 more', buttons: ['false'] }])
+  state.local = done
+  expect(lines()).toEqual([{ text: '32 done', buttons: ['false'] }])
+  state.local = [...some(11, 'open'), ...done.slice(0, 1)]
+  expect(lines()).toEqual([])
 })

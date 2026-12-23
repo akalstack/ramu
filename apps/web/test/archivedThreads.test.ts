@@ -43,7 +43,6 @@ it('keeps archived threads out of the sidebar, chat threads and title search unl
     selected: null,
     doneOpen: true,
     moreLive: true,
-    moreDone: true,
   })
   expect([...nested.live, ...nested.done].map((entry) => entry.id)).not.toContain('gone')
   expect(searchableChats(tasks).map((entry) => entry.id)).toEqual(['open', 'done'])

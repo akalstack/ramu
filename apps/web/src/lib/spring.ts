@@ -58,11 +58,8 @@ export function springFrom(element: Element, from: Offset, done?: () => void) {
     settle(element)
     return done?.()
   }
-  const animation = play(
-    element,
-    [frameOf(from), frameOf({ ...(from.opacity === undefined ? {} : { opacity: 1 }) })],
-    spring(),
-  )
+  // No opacity to end on: it fades to the element's own, which a dimmed row keeps.
+  const animation = play(element, [frameOf(from), frameOf({})], spring())
   if (done)
     animation.addEventListener('finish', () => {
       if (!running.has(element)) done()

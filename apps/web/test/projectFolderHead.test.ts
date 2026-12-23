@@ -8,7 +8,6 @@ it('renders the desktop Threads section as a flat list without project folder gr
   expect(sidebar).toContain('<ThreadRows tasks={rest} {...props} />')
   expect(sidebar).not.toContain('ProjectFolder')
   expect(sidebar).not.toContain('ProjectThreads')
-  expect(sidebar).toContain('list.doneCount > 1')
 })
 
 it('draws the shared project menu everywhere a project has one', () => {
