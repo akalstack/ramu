@@ -1,13 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Computer } from '@ramu/shared/types'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/dialog'
 import { Button } from '@/components/desktop-button'
 import { invokeOn } from '../../ipc'
 import { ownHostId } from '../../hosts'
