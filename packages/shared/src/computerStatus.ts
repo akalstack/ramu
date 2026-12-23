@@ -1,4 +1,4 @@
-import type { ComputerAppUpdate, ComputerSessionSummary, RamuMethods } from '@ramu/shared/api'
+import type { ToolUpdate, ComputerSessionSummary, RamuMethods } from '@ramu/shared/api'
 
 type Status = ReturnType<RamuMethods['computer.status']>
 
@@ -10,19 +10,33 @@ export function runtimeHelp(status: Status | null): string {
 }
 
 /** The release Update takes now: the offered one, or one still inside its waiting day. */
-export const nextAppRelease = (update: ComputerAppUpdate): string | null =>
+export const nextAppRelease = (update: ToolUpdate): string | null =>
   update.waitingVersion ?? (update.updateAvailable ? update.supportedVersion : null)
 
-/** What the Open Computer Use update setting says, as copy to translate and what goes into it. */
-export function appUpdateHelp(update: ComputerAppUpdate): { text: string; values: string[] } {
+const UPDATE_WORDS = {
+  computer: {
+    waiting: 'Version {0} is ready. It takes over once the Mac is unlocked and nobody is using computer use.',
+    settling: 'Version {1} is installed. {0} is less than a day old, and a bad release is usually pulled by then.',
+    automatic:
+      'Version {0} is installed. New versions are checked first and take over while nobody is using computer use.',
+  },
+  testDevices: {
+    waiting: 'Version {0} is ready. It takes over once no thread is using a test device.',
+    settling: 'Version {1} is installed. {0} is new, so it waits up to 3 days in case it is pulled.',
+    automatic: 'Version {0} is installed. New versions are checked first and take over while no test device is in use.',
+  },
+}
+
+/** What a tool's update setting says, as copy to translate and what goes into it. */
+export function appUpdateHelp(
+  update: ToolUpdate,
+  tool: keyof typeof UPDATE_WORDS = 'computer',
+): { text: string; values: string[] } {
+  const words = UPDATE_WORDS[tool]
   const installed = update.installedVersion ?? ''
   const next = update.supportedVersion
   if (update.phase === 'installing') return { text: 'Installing and checking the new version…', values: [] }
-  if (update.phase === 'waiting')
-    return {
-      text: 'Version {0} is ready. It takes over once the Mac is unlocked and nobody is using computer use.',
-      values: [next],
-    }
+  if (update.phase === 'waiting') return { text: words.waiting, values: [next] }
   if (update.approval)
     return {
       text: 'Version {0} waits for you: {1}. Update it when you are at this Mac. {2} keeps working until then.',
@@ -31,20 +45,14 @@ export function appUpdateHelp(update: ComputerAppUpdate): { text: string; values
   if (update.problem)
     return { text: 'Could not update to {0}: {1}. {2} keeps working.', values: [next, update.problem, installed] }
   if (update.updateAvailable) return { text: 'Version {0} is available. You have {1}.', values: [next, installed] }
-  if (update.waitingVersion)
-    return {
-      text: 'Version {1} is installed. {0} is less than a day old, and a bad release is usually pulled by then.',
-      values: [update.waitingVersion, installed],
-    }
+  if (update.waitingVersion) return { text: words.settling, values: [update.waitingVersion, installed] }
   if (update.heldVersion)
     return {
       text: 'Version {1} is installed. {0} is a new major version, so it waits for a Ramu release that supports it.',
       values: [update.heldVersion, installed],
     }
   return {
-    text: update.automatic
-      ? 'Version {0} is installed. New versions are checked first and take over while nobody is using computer use.'
-      : 'Version {0} is installed. New versions wait until you update.',
+    text: update.automatic ? words.automatic : 'Version {0} is installed. New versions wait until you update.',
     values: [installed],
   }
 }

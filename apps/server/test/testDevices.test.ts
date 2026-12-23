@@ -743,7 +743,7 @@ it('moves an earlier Simlock on only while nobody uses a device, installing befo
       place(real.simlockToolDir())
       return ''
     }
-    if (args[1] === '--version') return real.SIMLOCK_VERSION
+    if (args[1] === '--version') return real.TESTED_PAIR.simlock
     // Asked with the newest earlier release's own command.
     expect(file).toBe(join(tools, 'simlock-0.10.0/bin/node'))
     steps.push(args.slice(1, 3).join(' '))
