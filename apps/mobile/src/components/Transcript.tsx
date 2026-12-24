@@ -695,7 +695,7 @@ function AttachmentTile({ file, computerId }: { file: Attachment; computerId: st
         })}
       >
         <FileIcon path={file.name} size={14} />
-        <T size={font.control} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
+        <T size={font.control} tone="text2" numberOfLines={1} ellipsizeMode="middle" style={{ flexShrink: 1 }}>
           {file.name}
         </T>
       </Pressable>

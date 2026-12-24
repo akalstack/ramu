@@ -662,6 +662,17 @@
   max-height: 240px;
   outline: none;
 }
+/* What scrolls in the message box fades out over 12px at an edge with more beyond it, and only there. The longhands are
+   on purpose: the build folds scroll-fade-y's own timeline into the `animation` shorthand, which Chromium drops, and it
+   leaves a list without every longhand alone. */
+.composer :is([data-composer-input], .composer-files) {
+  --scroll-fade-size: 12px;
+  --scroll-fade-reveal: 12px;
+  animation-name: scroll-fade-reveal-t, scroll-fade-reveal-b;
+  animation-duration: 1ms;
+  animation-timing-function: linear;
+  animation-timeline: scroll(self y);
+}
 .composer-inline-atom {
   display: inline;
   white-space: nowrap;

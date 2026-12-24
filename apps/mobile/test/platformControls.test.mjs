@@ -89,6 +89,7 @@ import * as explorerDrafts from '../src/runtime/composerDrafts.ts'
 import * as routingChoices from '../src/runtime/routingChoices.ts'
 import * as localCommitStorage from '../src/storage/localCommit.ts'
 import * as fileContextKeys from '../../../packages/shared/src/chat/fileContext.ts'
+import * as formatSizes from '../../../packages/shared/src/formatSize.ts'
 import * as replyPreviews from '../../../packages/shared/src/chat/replyPreview.ts'
 import * as composerTriggers from '../../../packages/shared/src/chat/composerTrigger.ts'
 import * as agentDraftModel from '../../../packages/shared/src/workspace/agentDefaults.ts'
@@ -563,6 +564,7 @@ function load(file, os, given = {}, globals = {}) {
       if (id.endsWith('/otherHostTargets')) return otherHostTargets
       if (id.endsWith('/correlationId')) return correlation
       if (id === '@ramu/shared/chat/fileContext') return fileContextKeys
+      if (id === '@ramu/shared/formatSize') return formatSizes
       if (id === '@ramu/shared/chat/replyPreview' || id === './replyPreview') return replyPreviews
       // A work row's icon, title and tag are the rules both apps share, used as they are.
       if (id === '@ramu/shared/chat/workRow') return sharedModule('chat/workRow')
@@ -5089,6 +5091,11 @@ for (const scenario of ['offline', 'missing', 'available', 'changed-owner']) {
     }
     const render = () => hooks.render(() => Composer(props))
     let tree = render()
+    // The file's chip carries its size, and the room around the words is outside what scrolls, in whole lines.
+    assert.match(nodes(tree).find((node) => node.props?.label === 'shot.png').props.note, /^4 ?(B|byte)/)
+    const field = find(tree, 'TextInput').props.style
+    assert.deepEqual([field.paddingTop, field.paddingBottom, field.marginVertical], [0, 0, 6])
+    assert.equal(field.maxHeight % field.lineHeight, 0)
     let nativeClears = 0
     find(tree, 'TextInput').props.ref.current = {
       clear() {
