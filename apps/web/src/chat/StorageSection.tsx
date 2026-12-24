@@ -4,6 +4,7 @@ import { memorySize } from '@ramu/shared/resources'
 import {
   checkedItems,
   freeCandidates,
+  freedSummary,
   groupByUndo,
   hasUnsavedWork,
   isSafeToFree,
@@ -11,6 +12,7 @@ import {
   preselected,
   selectedBytes,
   isScratchpadItem,
+  keepOrder,
   scratchpadItemName,
   STORAGE_CATEGORY_LABEL,
   STORAGE_UNDO_GROUP,
@@ -137,6 +139,14 @@ function ItemLine({ item, lead, dim }: { item: StorageItem; lead?: ReactNode; di
 const WORTH_FREEING = 1024 * 1024
 const NO_CHANGES: FreeChoice = { unchecked: [], checked: [] }
 
+/** The items with their rows left where the person first saw them, so newer figures move none. */
+function useKeptOrder(items: StorageItem[]) {
+  const [order, setOrder] = useState(() => items.map((item) => item.id))
+  const kept = keepOrder(order, items)
+  if (kept.some((item, index) => item.id !== order[index])) setOrder(kept.map((item) => item.id))
+  return kept
+}
+
 /**
  * Free up space: every removable item, grouped by what removing it does (or biggest first), the safe ones checked. One
  * holding work that is not committed or pushed is never checked for the person, and removing it takes a second,
@@ -145,16 +155,21 @@ const NO_CHANGES: FreeChoice = { unchecked: [], checked: [] }
 export function FreeUpSpace({
   hostId,
   items,
+  checksOnFree,
   onClose,
   onFreed,
 }: {
   hostId: string
   items: StorageItem[]
+  /** The host keeps what stopped being safe since these figures. */
+  checksOnFree?: boolean
   onClose: () => void
   onFreed: (result: StorageFreeResult) => void
 }) {
   // Something too small to show a size frees nothing worth a row, such as an empty trash.
-  const candidates = freeCandidates(items).filter((item) => item.bytes >= WORTH_FREEING || hasUnsavedWork(item))
+  const found = freeCandidates(items).filter((item) => item.bytes >= WORTH_FREEING || hasUnsavedWork(item))
+  const candidates = useKeptOrder(found)
+  const biggest = useKeptOrder([...found].sort((a, b) => b.bytes - a.bytes))
   const [choice, setChoice] = useState<FreeChoice>(NO_CHANGES)
   const chosen = checkedItems(candidates, choice)
   const safeIds = preselected(candidates)
@@ -180,6 +195,10 @@ export function FreeUpSpace({
         'storage.free',
         chosen,
         unsaved.map((item) => item.id),
+        // What was offered as safe stays if it no longer is.
+        ...(checksOnFree
+          ? [candidates.filter((item) => chosen.includes(item.id) && isSafeToFree(item)).map((item) => item.id)]
+          : []),
       )) as StorageFreeResult
       onFreed(result)
     } catch (error) {
@@ -260,7 +279,7 @@ export function FreeUpSpace({
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 pt-0.5 pb-1.5">
         {order === 'biggest' ? (
           <>
-            <ul className="m-0 list-none p-0 pt-1">{[...candidates].sort((a, b) => b.bytes - a.bytes).map(row)}</ul>
+            <ul className="m-0 list-none p-0 pt-1">{biggest.map(row)}</ul>
             {confirm}
           </>
         ) : (
@@ -276,7 +295,12 @@ export function FreeUpSpace({
                 <span className="min-w-0 truncate">{t(STORAGE_UNDO_GROUP[group.undo])}</span>
                 <span className="ml-auto font-normal tabular-nums">{memorySize(group.bytes)}</span>
               </h5>
-              <ul className="m-0 list-none p-0">{group.items.map(row)}</ul>
+              <ul className="m-0 list-none p-0">
+                {keepOrder(
+                  candidates.map((item) => item.id),
+                  group.items,
+                ).map(row)}
+              </ul>
               {group.unsaved &&
                 (confirm || (
                   <p className="m-0 mx-2 my-0.5 ml-[30px] px-2 text-caption text-(--text-2)">
@@ -450,23 +474,14 @@ export function StorageSection({ hostId, focus }: { hostId: string; focus?: numb
           {result && (
             <p className="m-0 flex items-center gap-1.5 text-caption text-(--text-3)" role="status">
               <Check size={13} className="flex-none text-ok" aria-hidden="true" />
-              <span className="min-w-0 truncate">
-                {t('Freed {0}', { 0: memorySize(result.freedBytes) })}
-                {result.skipped.length > 0 &&
-                  ` · ${t('{0} left as they were: {1}', {
-                    0: result.skipped.length,
-                    1: result.skipped
-                      .slice(0, 2)
-                      .map((entry) => `${entry.label} (${t(entry.reason)})`)
-                      .join(', '),
-                  })}`}
-              </span>
+              <span className="min-w-0 truncate">{freedSummary(result, t)}</span>
             </p>
           )}
           {freeing ? (
             <FreeUpSpace
               hostId={hostId}
               items={data.items}
+              checksOnFree={data.checksOnFree}
               onClose={() => setFreeing(false)}
               onFreed={(freed) => {
                 setResult(freed)

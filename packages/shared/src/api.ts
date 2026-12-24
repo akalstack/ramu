@@ -1142,9 +1142,10 @@ export interface RamuMethods extends ArtifactMethods {
   'storage.measure'(): Promise<import('./storage').StorageSnapshot>
   /**
    * Free up space: removes the chosen items of the last measurement. Items holding unsaved work are removed only when
-   * `confirmed` names them too, after their changes are kept in Git.
+   * `confirmed` names them too, after their changes are kept in Git. Items in `asSafe` stay when they are no longer
+   * safe; send it only to a host whose snapshot says `checksOnFree`.
    */
-  'storage.free'(ids: string[], confirmed: string[]): Promise<import('./storage').StorageFreeResult>
+  'storage.free'(ids: string[], confirmed: string[], asSafe?: string[]): Promise<import('./storage').StorageFreeResult>
   'activity.cancel'(id: string): void
   'updates.status'(): Promise<AppUpdateStatus>
   'updates.check'(): Promise<AppUpdateStatus>
